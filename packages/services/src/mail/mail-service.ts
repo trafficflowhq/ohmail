@@ -590,6 +590,8 @@ export class MailService {
       erasureAt: Date | null;
       /** The account has never had a mailbox (the pass reads it at send time). */
       noMailbox?: boolean;
+      /** A closure that is a trial's end: the day the trial ended. */
+      trialEnded?: Date | null;
     },
   ): Promise<MailSendResult> {
     return this.guarded(ctx, input.to, "transactional", (to) =>
@@ -598,6 +600,7 @@ export class MailService {
         locale: input.locale,
         anchorDate: formatUtc(input.anchor, input.locale),
         erasureDate: input.erasureAt ? formatUtc(input.erasureAt, input.locale) : null,
+        trialEndDate: input.trialEnded ? formatUtc(input.trialEnded, input.locale) : null,
         // The app routes by hash; a `/settings/account` path is the web app's 404.
         accountUrl: `${trimSlash(this.cfg.appUrl)}/#/settings/account`,
         // Sign-in if needed, then the signup wizard's mailbox step, which asks for a lapsed step-up in place.

@@ -41,16 +41,19 @@ describe("after paying", () => {
     expect(screen.queryAllByRole("button")).toEqual([]);
   });
 
-  it("back: says the one true sentence, when ohmail opens again, and Open ohmail is the door's act", () => {
+  it("back: thanks, says when ohmail opens again and where a person who came from an app goes, and its act opens ohmail here", () => {
     const { open } = draw({ at: "back" });
     expect(document.querySelector("main p")?.textContent).toBe(W.title.replace(/\.$/, ""));
     expect(screen.queryByRole("heading")).toBeNull();
     expect(document.body.textContent).toContain(
       "ohmail opens your account again as soon as the payment is confirmed.",
     );
+    expect(document.querySelector("main p")?.textContent).toBe("Thank you");
     expect(document.body.textContent).toContain(
-      "If ohmail is an app on your home screen, close this window and switch to it.",
+      "If you use the ohmail app on your computer or phone, go back to it: your account opens there by itself.",
     );
+    expect(document.body.textContent).not.toMatch(/home screen/i);
+    expect(screen.getByRole("button", { name: "Open ohmail in this browser" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: W.open }));
     expect(open).toHaveBeenCalledTimes(1);
   });

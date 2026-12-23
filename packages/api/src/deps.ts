@@ -394,6 +394,7 @@ export interface ApiServices {
         anchor: Date;
         erasureAt: Date | null;
         noMailbox?: boolean;
+        trialEnded?: Date | null;
       },
     ): Promise<{ status: "sent" | "skipped" | "failed" }>;
     /**

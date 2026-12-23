@@ -28,7 +28,7 @@ const room = device === "foldl" ? ROOMS.land : ROOMS[device];
 
 const NOTICES: Record<string, FrameNotice> = {
   full: {
-    kind: "mailboxFull",
+    kind: "sentCopy",
     title: "milabrunner.example is full",
     hot: true,
     line: "Sent copies wait until your mail server has room.",
@@ -44,19 +44,10 @@ const NOTICES: Record<string, FrameNotice> = {
     acts: [{ label: "Show", onPress: () => undefined }],
   },
   waiting: {
-    kind: "waiting",
+    kind: "unsaved",
+    id: "waiting",
     title: "3 changes wait for ohmail Cloud",
     acts: [{ label: "Show", onPress: () => undefined }],
-  },
-  storage: {
-    kind: "storage",
-    title: "Storage 92% full",
-    hot: true,
-    line: "6.1 GB after the import.",
-    acts: [
-      { label: "Storage", onPress: () => undefined },
-      { label: "Not now", onPress: () => undefined },
-    ],
   },
   trial: {
     kind: "trial",

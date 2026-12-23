@@ -1,9 +1,9 @@
 import { useState, type ReactNode } from "react";
 import { Button, Dot, Page, Tag } from "@ohmail/ui/base";
-import { AccountSentence, useWanted, type AccountField } from "../stage/AccountSentence.js";
+import { AccountSentence, accountWanted, useWanted, type AccountField } from "../stage/AccountSentence.js";
 import { Note } from "../stage/DoorLine.js";
 import { DoorForm } from "../stage/DoorForm.js";
-import { PASSWORD_MIN, accountReady, passwordLength } from "../stage/fields.js";
+import { PASSWORD_MIN, passwordLength } from "../stage/fields.js";
 import { Address, SaidWith } from "../../text/Said.js";
 import { SentenceBlank } from "../../text/SentenceBlank.js";
 import { refusalOf, SignOutAgain, JoinBack, JoinSignIn, type StepProps } from "./parts.js";
@@ -68,13 +68,16 @@ export function AccountStep({ door, state, join, progress }: StepProps<"account"
     if (withCode) door.type("code", "");
     setWithCode(!withCode);
   };
-  const { at, wanted, typed } = useWanted(ACCOUNT_FIELDS);
+  const { at, wanted, press, typed } = useWanted(ACCOUNT_FIELDS);
   const type = (field: AccountField, value: string): void => {
     typed(field);
     door.type(field, value);
   };
+  const submit = (): void => {
+    if (!busy && !pending.signingOut) press(accountWanted(fields), door.register);
+  };
   return (
-    <DoorForm onSubmit={door.register}>
+    <DoorForm onSubmit={submit}>
       <Page
         smaller
         aside={progress}
@@ -128,12 +131,7 @@ export function AccountStep({ door, state, join, progress }: StepProps<"account"
         }
         acts={
           <>
-            <Button
-              type="submit"
-              size="l"
-              keyHint="↵"
-              disabled={busy || pending.signingOut || !accountReady(fields)}
-            >
+            <Button type="submit" size="l" keyHint="↵" disabled={busy || pending.signingOut}>
               {busy ? join("working") : join("continue")}
             </Button>
             {door.note !== "selfhost" && <Note>{join("productNews")}</Note>}

@@ -100,6 +100,8 @@ export interface AccountLifecycle {
   closedReason: null | "trial_ended" | "canceled" | "unpaid" | "suspended";
   closedAt?: string | null;
   erasureAt?: string | null;
+  /** Money ever landed for the account: with a closure that names no reason and no date, what tells a plan that lapsed from a trial never started. */
+  formerlyPaid?: boolean;
 }
 
 /** The states this window knows. An unknown one is dropped — see {@link lifecycleOf}. */
@@ -132,6 +134,7 @@ export function lifecycleOf(value: unknown): AccountLifecycle | undefined {
         : null,
     closedAt: isoOrNull(raw.closedAt),
     erasureAt: isoOrNull(raw.erasureAt),
+    formerlyPaid: raw.formerlyPaid === true,
   };
 }
 

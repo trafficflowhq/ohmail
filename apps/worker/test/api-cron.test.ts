@@ -374,6 +374,12 @@ describe("startApiCron", () => {
     expect(byName("storage_mails")).toMatchObject({
       route: "/internal/storage-mails/run", everyMs: 60 * 60 * 1000, firstDelayMs: 13 * 60 * 1000, timeoutMs: 60 * 1000,
     });
+    // The wall's pass is HOURLY: the closure's mail reaches a person within the hour their apps stopped.
+    expect(byName("account_lifecycle")).toMatchObject({
+      route: "/internal/account-lifecycle/run", everyMs: 60 * 60 * 1000, firstDelayMs: 11 * 60 * 1000, timeoutMs: 60 * 1000,
+      // ...and whole once a day: twenty-four hourly fires to one pass that expires and erases.
+      wholeEvery: 24,
+    });
     for (const n of ["sessions_reap", "smtp_size"]) {
       expect(byName(n).everyMs, `${n} is daily`).toBe(24 * 60 * 60 * 1000);
       // One interval plus jitter must stay inside a day, or the clock would drift a poke.
@@ -597,6 +603,42 @@ describe("the lifecycle sweep's continuation and its erasures", () => {
       `/internal/account-lifecycle/erase?account=${id(103)}`,
     ]);
     expect(cron.health()[0]!.outcome).toBe("ok");
+    cron.stop();
+  });
+
+  it("the hourly fires between two whole passes ask for the mails alone and erase nothing, whatever the API names", async () => {
+    // An API that names an erasure on every answer, as one that does not know `only=notices` would.
+    const { urls, fire, cron } = drive((url) => url.includes("/erase?")
+      ? okResponse(200, JSON.stringify({ outcome: "erased" }))
+      : okResponse(200, JSON.stringify({ next: null, erasureDue: [id(7)] })));
+    const path = (u: string): string => u.replace("https://api.example.test", "");
+    // The first fire after a start is the whole pass, as the daily one was: it follows its erasure.
+    await fire();
+    expect(urls.map(path)).toEqual(["/internal/account-lifecycle/run", `/internal/account-lifecycle/erase?account=${id(7)}`]);
+    // Twenty-three hourly fires follow: each asks for the mails alone, and none reaches the erase door.
+    urls.length = 0;
+    for (let hour = 1; hour < 24; hour += 1) await fire();
+    expect(urls.map(path)).toEqual(Array.from({ length: 23 }, () => "/internal/account-lifecycle/run?only=notices"));
+    // The twenty-fifth fire, a day after the first, is whole again.
+    urls.length = 0;
+    await fire();
+    expect(urls.map(path)).toEqual(["/internal/account-lifecycle/run", `/internal/account-lifecycle/erase?account=${id(7)}`]);
+    cron.stop();
+  });
+
+  it("a mails-only sweep that answers next goes on with the word kept", async () => {
+    let page = 0;
+    const { urls, fire, cron } = drive(() => {
+      page += 1;
+      return okResponse(200, JSON.stringify({ next: page === 2 ? id(1) : null, erasureDue: [] }));
+    });
+    await fire();
+    urls.length = 0;
+    await fire();
+    expect(urls.map((u) => u.replace("https://api.example.test", ""))).toEqual([
+      "/internal/account-lifecycle/run?only=notices",
+      `/internal/account-lifecycle/run?only=notices&after=${id(1)}`,
+    ]);
     cron.stop();
   });
 

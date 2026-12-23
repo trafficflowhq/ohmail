@@ -31,11 +31,17 @@ export function takeReloadedMark(place: Place = location, entries: Entries = his
   return true;
 }
 
-/** The one sentence, standing until dismissed. Inside the window report (a polite live region) and the language provider. */
+/**
+ * How long the sentence stands: the window comes back with it, so it stays through the start and long enough to be
+ * read after it. It asks for no press: nothing is left for the person to do.
+ */
+export const RELOADED_SAID_FOR_MS = 12_000;
+
+/** The one sentence, passing by itself. Inside the window report (a polite live region, named by its sentence) and the language provider. */
 export function RendererReloaded({ reloaded }: { reloaded: boolean }): null {
   const report = useWindowReport();
   useEffect(() => {
-    if (reloaded) report?.(DOOR_COPY.rendererReloaded, { dismiss: DOOR_COPY.rendererReloadedDismiss });
+    if (reloaded) report?.(DOOR_COPY.rendererReloaded, { duration: RELOADED_SAID_FOR_MS });
   }, [reloaded, report]);
   return null;
 }

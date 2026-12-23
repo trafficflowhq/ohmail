@@ -1,6 +1,7 @@
 import { useContext, useState, type ComponentProps } from "react";
 import { ContactCard } from "@ohmail/ui/mail";
 import type { RulesInPlay } from "@ohmail/client-engine";
+import type { Folder } from "@ohmail/wire";
 import { displayAddress } from "@ohmail/app-logic/text/idn";
 import { Dialog, Field, MenuItem, RadioLines, Switch } from "@ohmail/ui/base";
 import { placeOfFolder } from "@ohmail/app-logic/reader";
@@ -231,9 +232,11 @@ function screeningExtras({
     t("nowSplitPart", { place: placeName(place), count }),
   );
   const ruleLines =
-    inPlay.lines.length > 0
+    inPlay.lines.length > 0 || inPlay.inside
       ? inPlay.lines.flatMap(({ rules: [rule], count }) => (rule ? [{ rule, count }] : []))
       : sender.rules.map((rule) => ({ rule, count: null }));
+  const ownPlace = (folder: Folder) =>
+    placeName((placeOfFolder(folder) as ScreeningPlace | null) ?? "history");
   return {
     scope:
       shared || !sender.domain
@@ -282,17 +285,24 @@ function screeningExtras({
       places,
       onChange: onFile,
     },
-    rules: ruleLines.slice(0, 3).map(({ rule: r, count }) => ({
-      detail: count === null ? undefined : t("scopeCountOne", { count }),
-      place: placeName((placeOfFolder(r.destination) as ScreeningPlace | null) ?? "history"),
-      note: r.subjectContains
-        ? t("ruleSubject", { term: r.subjectContains })
-        : r.bodyContains
-          ? t("ruleBody", { term: r.bodyContains })
-          : r.kind === "domain"
-            ? t("scopeDomain", { domain: displayDomainLabel(address) })
-            : t("ruleAll"),
-    })),
+    rules: [
+      ...ruleLines.map(({ rule: r, count }) => ({
+        detail: count === null ? undefined : t("scopeCountOne", { count }),
+        place: ownPlace(r.destination),
+        note: r.subjectContains
+          ? t("ruleSubject", { term: r.subjectContains })
+          : r.bodyContains
+            ? t("ruleBody", { term: r.bodyContains })
+            : r.kind === "domain"
+              ? t("scopeDomain", { domain: displayDomainLabel(address) })
+              : t("ruleAll"),
+      })),
+      ...(inPlay.inside?.places ?? []).map(({ place, senders, count }) => ({
+        detail: t("scopeCountOne", { count }),
+        place: ownPlace(place),
+        note: t("cardOwnRules", { senders }),
+      })),
+    ].slice(0, 3),
     switches: [
       ...(model.waiting ? [] : [{ label: t("ruleToggle"), on: rule, onChange: setRule }]),
       ...(makeRule ? [{ label: t("retroToggleAria"), on: retro, onChange: setRetro }] : []),

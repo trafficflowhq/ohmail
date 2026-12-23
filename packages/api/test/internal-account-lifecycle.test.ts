@@ -62,6 +62,40 @@ describe("GET /internal/account-lifecycle/run and /erase", () => {
     expect((await H(get("/internal/account-lifecycle/run?after=1%20or%201=1"), d)).status).toBe(400);
   });
 
+  it("asked for the mails alone the sweep names no erasure, and a word it does not know is refused", async () => {
+    const { db, deps } = await makeDeps();
+    const s = await seedSession(db, { now: FIXED_NOW });
+    // An account whose erasure has been due for two days.
+    const lifecycle: AccessLifecycle = {
+      state: "closed", closedReason: "trial_ended", trialEndsAt: null, graceUntil: null,
+      closedAt: new Date(FIXED_NOW.getTime() - 32 * DAY).toISOString(),
+      erasureAt: new Date(FIXED_NOW.getTime() - 2 * DAY).toISOString(),
+      erasedAt: null, formerlyPaid: false, lifecycleEpoch: new Date(FIXED_NOW.getTime() - 60 * DAY).toISOString(),
+    };
+    const d = {
+      ...deps, alerts: { secret: SECRET, sinks: [] },
+      services: {
+        ...deps.services,
+        entitlementsPort: {
+          ...openPort([]),
+          async accessOrFault(id: string) {
+            return id === s.accountId ? { ok: false, reason: "payment_required", lifecycle } : UNMETERED_ACCESS;
+          },
+        },
+      },
+    } as unknown as ApiDeps;
+    const due = async (path: string): Promise<unknown> => (await (await H(get(path), d)).json() as { erasureDue: unknown }).erasureDue;
+    expect(await due("/internal/account-lifecycle/run?only=notices")).toEqual([]);
+    expect(await due(`/internal/account-lifecycle/run?only=notices&after=${ID}`)).toEqual([]);
+    // The whole pass, the one of the day, names it as before.
+    expect(await due("/internal/account-lifecycle/run")).toEqual([s.accountId]);
+    for (const word of ["all", "", "notices,erasures"]) {
+      const res = await H(get(`/internal/account-lifecycle/run?only=${encodeURIComponent(word)}`), d);
+      expect(res.status, word).toBe(400);
+      expect(await res.json()).toEqual({ error: { code: "bad_only" } });
+    }
+  });
+
   it("the sweep runs the connect reminder log-only unless the host switched it to send, and send only beside its cutoff", async () => {
     const d = await armed();
     const run = async (deps: ApiDeps) =>

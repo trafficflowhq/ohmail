@@ -90,6 +90,7 @@
     "account": "Ich bin <name>,</name> unter <email>,</email> mit dem Passwort <password></password>.",
     "tokenLabel": "Setup-Token",
     "tokenBlank": "einfügen",
+    "tokenMissing": "Das Setup-Token fehlt.",
     "tokenWhere": "Wo das Token steht",
     "tokenFine": "Führ ihn auf der Maschine aus, auf der der Server läuft. Das Token steht in einem eingerahmten Block am Ende des Logs, und ein Neustart druckt ein neues.",
     "copy": "Kopieren",
@@ -181,7 +182,7 @@
     "mailboxConnected": "{address} ist verbunden.",
     "openOhmail": "ohmail öffnen",
     "later": "Später machen",
-    "planLater": "Jetzt nicht",
+    "planLater": "Nicht jetzt",
     "planLaterHint": "Dein Account bleibt, und die Testphase wartet, bis du sie startest.",
     "step_done_title": "Alles eingerichtet",
     "continue": "Weiter",
@@ -205,6 +206,8 @@
     "refusedEmail": "Diese Adresse ist nicht vollständig. Prüf den Teil nach dem @, zum Beispiel gmail.com.",
     "refusedPassword": "Das Passwort braucht mindestens 12 Zeichen und höchstens 1024.",
     "refusedName": "Dein Name fehlt.",
+    "missingEmail": "Deine E-Mail-Adresse fehlt.",
+    "shortPassword": "Das Passwort braucht 12 Zeichen oder mehr.",
     "refusedTooMany": "Zu viele Registrierungen von dieser Verbindung. Warte ein paar Minuten und versuch es nochmal.",
     "refusedTaken": "Für diese Adresse gibt es schon einen ohmail-Account. Melde dich stattdessen an.",
     "refusedUnavailable": "Die offene Registrierung ist auf diesem Server gerade nicht verfügbar. Ein Einladungscode funktioniert weiterhin; sonst versuch es später nochmal.",
@@ -489,7 +492,7 @@
     "deleteHintUndated": "Das löscht heute alles, was ohmail behält. Dein Postfach bleibt unberührt.",
     "deleteHintNeverStarted": "Das entfernt den Account. Du kannst dich jederzeit neu registrieren.",
     "back": "Zurück",
-    "openAccount": "Dein ohmail-Account öffnen",
+    "openAccount": "Deinen ohmail-Account öffnen",
     "openPage": "Im Browser öffnen",
     "openInBrowser": "Öffne ohmail.app im Browser, um diesen Account zu verwalten oder zu löschen.",
     "manage": "Abo verwalten",
@@ -503,10 +506,10 @@
     "erasedHome": "Zurück zur Startseite"
   },
   "subscribed": {
-    "title": "Zurück zu ohmail.",
+    "title": "Danke.",
     "body": "ohmail öffnet deinen Account wieder, sobald die Zahlung bestätigt ist.",
-    "note": "Wenn ohmail als App auf deinem Homescreen liegt, schließ dieses Fenster und wechsle dorthin.",
-    "open": "ohmail öffnen",
+    "note": "Nutzt du die ohmail-App auf deinem Computer oder Telefon, geh dorthin zurück: Dein Account öffnet sich dort von selbst.",
+    "open": "ohmail in diesem Browser öffnen",
     "continuing": "Weiter zu ohmail"
   },
   "stepUp": {

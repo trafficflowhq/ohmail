@@ -295,7 +295,8 @@ export interface SendLineItem {
   /** The lane (`sendKeyOf`). */
   key: string;
   state: "sending" | "queued" | "sent" | "ended";
-  recovered?: "sent" | "earlier";
+  /** A letter that went with earlier words than its editor held: it stands until it is let go. */
+  recovered?: "earlier";
   undoKey?: string;
   restored?: WaitingSend;
   onPresented?: () => void;
@@ -314,6 +315,17 @@ export interface SendLineItem {
   /** The mailbox that sent this letter, when the current window knows it. */
   mailboxId?: string;
   copy?: SentCopyNote;
+}
+
+/**
+ * A send that ended in this window without the press that made it, by an answer this window's own engine
+ * received: the press it was (the line names its letter by it), the compose message it was for, and whether
+ * something else already says it (its copy's note on the line, a release that says "Sent" itself).
+ */
+interface RestoredEnding {
+  m: MailSend | undefined;
+  held: ComposeHeld | undefined;
+  noted: boolean;
 }
 
 export interface SendState {
@@ -2213,21 +2225,34 @@ export function useMailSend(
   const lineSeenNow = useCallback((): boolean => [...lineProbes.current].some((seen) => seen()), []);
   const recovered = useRef(new Map<string, SendLineItem>());
   const reportedRestoredSends = useRef(new Set<string>());
+  /** Late-bound: the line's "Sent" beat is declared below. `false`: no seen line can say this letter went. */
+  const sayRestoredOnLine = useRef<(m: MailSend | undefined, held: ComposeHeld | undefined) => boolean>(
+    () => false,
+  );
+  /**
+   * A SEND THAT ENDED WITHOUT THE WINDOW THAT PRESSED IT: a restart or a reload inside its undo window or while it
+   * was leaving, another tab's replay. A letter that went says so as every send does, once and at the moment: on
+   * the line for its beat, or in a report where no line can say it. The moment is this window's when its own
+   * engine received the answer (`at`), or when it pressed the send or listed it waiting from the outbox. A letter
+   * that had gone before this window stood is a letter in Sent, and a start that says "Sent" about it tells the
+   * person what they did. Its record goes either way, so no later start says it. Two endings are more than a
+   * success and are said regardless: a letter that went with earlier words than its editor held stands until it
+   * is let go, because the later words did not go; and a copy that is not in Sent is said with its reason.
+   */
   const reportRestoredSent = useCallback(
-    (id: string, earlier = false, copy: SentCopyNote | null = null): void | false => {
+    (id: string, earlier = false, copy: SentCopyNote | null = null, at?: RestoredEnding): void | false => {
       if (recovered.current.has(id)) return false;
       if (reportedRestoredSends.current.has(id)) return;
-      reportedRestoredSends.current.add(id);
-      if (lineProbes.current.size > 0) {
-        const delivery = earlier ? "earlier" : "sent";
-        finishQueuedSend(sentCopyNotesKey(scope), id, delivery);
+      if (earlier && lineProbes.current.size > 0) {
+        reportedRestoredSends.current.add(id);
+        finishQueuedSend(sentCopyNotesKey(scope), id, "earlier");
         recovered.current.set(id, {
           id: `recovered:${id}`,
           key: COMPOSE_SEND_KEY,
           state: "sent",
           to: null,
           subject: null,
-          recovered: delivery,
+          recovered: "earlier",
           onPresented: () => markQueuedSendNoticePresented(sentCopyNotesKey(scope), id),
           ...(copy ? { copy } : {}),
         });
@@ -2236,8 +2261,15 @@ export function useMailSend(
         return false;
       }
       finishQueuedSend(sentCopyNotesKey(scope), id);
-      const said = t(earlier ? "compose.toastEarlierWent" : "compose.toastSent");
+      // Its copy's note already stands on the line and names the letter: nothing more to say.
+      if (at?.noted && !earlier) return;
+      const m = at ? at.m : restoredPress.current.get(id);
+      const here = at !== undefined || m !== undefined || ownKeys.current.has(id);
+      if (!earlier && copy === null && !here) return;
+      reportedRestoredSends.current.add(id);
       const why = copy && sentCopySay(copy, scheduleLabel);
+      if (!earlier && !why && sayRestoredOnLine.current(m, at?.held)) return;
+      const said = t(earlier ? "compose.toastEarlierWent" : "compose.toastSent");
       if (why) toast(sentCopyReport(said, t(why.key, why.values)), { duration: SENT_COPY_TOAST_MS });
       else toast(said);
     },
@@ -2404,6 +2436,12 @@ export function useMailSend(
     },
     [bumpLine, endLaneOn],
   );
+  /* A restored compose send's beat: only where a line is seen and no editor shows that very letter. */
+  sayRestoredOnLine.current = (m, held) => {
+    if (!lineSeenNow() || shownHolding(COMPOSE_SEND_KEY, held)) return false;
+    sayLineSent(COMPOSE_SEND_KEY, m, held);
+    return true;
+  };
   useEffect(
     () => () => {
       for (const s of sentLine.current.values()) if (s.timer) clearTimeout(s.timer);
@@ -3197,7 +3235,13 @@ export function useMailSend(
     const record = recordForEndedSend(res.key, owner.current);
     if (record === null) {
       if (receiptKey !== null)
-        takeQueuedSendNotices(notesKey, composeOrigin(), reportRestoredSent, receiptKey);
+        takeQueuedSendNotices(
+          notesKey,
+          composeOrigin(),
+          (id, earlier) =>
+            reportRestoredSent(id, earlier, null, { m: restored, held: undefined, noted: false }),
+          receiptKey,
+        );
       return;
     }
     /* WHICH SURFACE THIS ANSWER MAY SPEAK TO, asked ONCE because both endings below need it
@@ -3276,14 +3320,20 @@ export function useMailSend(
        * which no re-mint can change). Those settle as before: a rule that fails closed needs the state it fails
        * closed ON to be distinguishable from "this shell has no such thing".
        */
-      /* A restored send that went finishes on the foot line, where it said "Sending…" — also when the
-         composer holds another message, which is not this one's to finish. Its note, when it has one, says so. */
+      /* A restored send that went finishes on the foot line, where it said "Sending…", for the line's beat —
+         also when the composer holds another message, which is not this one's to finish. Its note, when it has
+         one, says so; a release that says "Sent" itself (Send + Done) is the only one to say it. */
+      const ending: RestoredEnding = {
+        m: restored,
+        held: recordHeld,
+        noted: copyOnLine || res.andDone !== undefined,
+      };
       if (receiptKey !== null) {
         if (ownReceipt) {
           takeQueuedSendNotices(
             notesKey,
             composeOrigin(),
-            (id, earlier) => reportRestoredSent(id, earlier, copy),
+            (id, earlier) => reportRestoredSent(id, earlier, copy, ending),
             receiptKey,
           );
         }
@@ -3293,7 +3343,7 @@ export function useMailSend(
         res.sentDraftId !== undefined &&
         !res.andDone
       ) {
-        if (!copyOnLine) reportRestoredSent(res.key, res.earlierWordsKept, copy);
+        if (!copyOnLine) reportRestoredSent(res.key, res.earlierWordsKept, copy, ending);
       } else if (!res.andDone && !copyOnLine && lineSeenNow() && !shownHolding(record.lane, recordHeld)) {
         sayLineSent(record.lane, restored, recordHeld);
       }

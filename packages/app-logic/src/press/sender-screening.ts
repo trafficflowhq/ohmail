@@ -23,7 +23,8 @@ import {
   isPersonsOwnFolder,
   mailboxProfiles,
   oneRowPerKey,
-  pressOverTwins,
+  pressedAddressWrites,
+  pressLadder,
   PRESS_VISIBLE_ROWS,
   retroPassWouldMove,
   retroWalkWouldMove,
@@ -497,7 +498,8 @@ export interface ScreeningPlan {
   mutations: PlanMutation[];
   /**
    * The prefix of {@link ScreeningPlan.mutations} that writes the rule — the SAME objects, so
-   * the two cannot disagree about what was dispatched. Empty for `promoted` and `none`. The
+   * the two cannot disagree about what was dispatched. Empty for `none`, and for `promoted` but for the
+   * pressed address's own rule at a whole domain ({@link pressLadder}). The
    * caller awaits exactly these to decide what to claim; see {@link screeningToast}.
    */
   ruleMutations: PlanMutation[];
@@ -505,7 +507,7 @@ export interface ScreeningPlan {
   ruleState: ScreeningRuleState;
   /**
    * `already` over a rule ohmail inferred: the press made it the person's, so their automated
-   * mail follows it from now on ({@link pressOverTwins}). Absent reads as false.
+   * mail follows it from now on ({@link pressLadder}). Absent reads as false.
    */
   claimed?: boolean;
   /**
@@ -588,27 +590,16 @@ export function planScreeningChange(
   const representative = gate === "decide" && subject.waiting ? subject.representativeId : null;
   const promoted = representative !== null;
 
-  /**
-   * The rule ladder, before the moves — the durable half lands first, so an interrupted sequence leaves a rule with
-   * mail on its way rather than moved mail with nothing remembering why. A WAITING subject makes no rule write:
-   * `decide` promotes one, carrying the past-mail answer. Past the gate the twins decide ({@link pressOverTwins},
-   * the phone's own ladder): `already` only when the twin the router files by is at the destination, every twin
-   * elsewhere retargeted, one rule written when there is none. A rule of the OTHER kind is not consulted (a new
-   * `sender` rule outranks a `domain` one); a subject- or body-term rule is one SLICE and never a twin. The created
-   * rule's `match` and the moves below both come from `scope`, so a domain rule cannot ride one address's mail.
-   */
-  const ruleMutations: PlanMutation[] = [];
-  let ruleState: ScreeningRuleState = "none";
-  let claimed = false;
-  if (promoted) {
-    ruleState = "promoted";
-  } else if (makeRule && !s.relay) {
-    const press = pressOverTwins(s.rules, scope, ruleMatchOf(s, scope), wanted, applyRetro);
-    ruleState = press.state;
-    claimed = press.claimed;
-    // The ladder writes rules only; a move reaching here would be a plan the type refuses.
-    ruleMutations.push(...press.writes.filter((w): w is PlanMutation => w.kind !== "move"));
-  }
+  // Before the moves: the durable half lands first, so an interrupted sequence leaves a rule with mail on its way
+  // rather than moved mail with nothing remembering why.
+  const { ruleMutations, ruleState, claimed } = planPressRules(
+    s,
+    scope,
+    wanted,
+    applyRetro,
+    promoted,
+    makeRule,
+  );
   mutations.push(...ruleMutations);
 
   if (representative) {
@@ -692,6 +683,35 @@ export function planScreeningChange(
   };
 }
 
+/**
+ * THE RULE HALF OF A PRESS. A WAITING subject makes no rule write: `decide` promotes one, carrying the past-mail
+ * answer. Past the gate the twins decide ({@link pressLadder}, the phone's own ladder): `already` only when the twin
+ * the router files by is at the destination, every twin elsewhere retargeted, one rule written when there is none.
+ * At a whole domain the pressed address's own rule takes the press first, at the gate too: it outranks the domain's
+ * and would keep the letters in front of the person. A subject- or body-term rule is one SLICE and never a twin. The
+ * created rule's `match` and the plan's moves both come from `scope`, so a domain rule cannot ride one address's mail.
+ */
+function planPressRules(
+  s: SenderScreening,
+  scope: ScreeningScope,
+  wanted: Folder,
+  applyRetro: boolean,
+  promoted: boolean,
+  makeRule: boolean,
+): Pick<ScreeningPlan, "ruleMutations" | "ruleState"> & { claimed: boolean } {
+  const on = { scope, match: ruleMatchOf(s, scope), address: s.address };
+  // The ladder writes rules only; a move reaching here would be a plan the type refuses.
+  const rulesOnly = (writes: readonly EngineMutation[]) =>
+    writes.filter((w): w is PlanMutation => w.kind !== "move");
+  if (promoted) {
+    const ruleMutations = rulesOnly(pressedAddressWrites(s.rules, on, wanted, applyRetro));
+    return { ruleMutations, ruleState: "promoted", claimed: false };
+  }
+  if (!makeRule || s.relay) return { ruleMutations: [], ruleState: "none", claimed: false };
+  const press = pressLadder(s.rules, on, wanted, applyRetro);
+  return { ruleMutations: rulesOnly(press.writes), ruleState: press.state, claimed: press.claimed };
+}
+
 /** What {@link movesAtLanding} reads of a forecast: the rows each answer lands at the place, and the seed's move. */
 export type LandingForecast = Readonly<
   Record<
@@ -764,7 +784,7 @@ export function withResolution(plan: ScreeningPlan, extras: readonly PlanMutatio
   const mutations = promoted
     ? [...extras, ...plan.mutations]
     : [...plan.ruleMutations, ...extras, ...plan.mutations.filter((m) => !plan.ruleMutations.includes(m))];
-  return { ...plan, mutations, ruleMutations: [...(promoted ? [] : plan.ruleMutations), ...extras] };
+  return { ...plan, mutations, ruleMutations: [...plan.ruleMutations, ...extras] };
 }
 
 /**

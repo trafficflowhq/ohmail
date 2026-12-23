@@ -122,6 +122,9 @@ it("answers the shortcut on the focused switch side and reports a blocked popup"
   expect(screen.getAllByRole("status").map((status) => status.textContent)).toEqual(
     expect.arrayContaining([expect.stringMatching(/browser blocked the new window/i)]),
   );
+  // It is the answer to that press and passes by itself: nothing is left to dismiss.
+  const said = screen.getAllByRole("status").find((status) => /browser blocked the new window/i.test(status.textContent ?? ""))!;
+  expect(within(said).queryByRole("button")).toBeNull();
 });
 
 it("does not offer windows at phone width", async () => {

@@ -108,7 +108,7 @@ export function WebContactScreening({ person, onClose, children }: ContactScreen
       reader: current.read,
       ...(current.rules ? { rules: current.rules } : {}),
       options: options(), subject: current.sender.scopes[scope].messages, scope,
-      match: ruleMatchOf(current.sender, scope), wanted: FOLDER_OF_VIEW[dest],
+      match: ruleMatchOf(current.sender, scope), address: current.sender.address, wanted: FOLDER_OF_VIEW[dest],
       makeRule, applyRetro, now: now(), seedId: current.message.id,
       ...(decide?.kind === "screener_decide" ? { decide } : {}),
     });
@@ -210,7 +210,7 @@ export function WebContactScreening({ person, onClose, children }: ContactScreen
       return press.fileAndRefresh(engine.mutate(over ? outrankCoveringDomains(over, scoped) : scoped));
     };
     const seedMove = latest[resolution].seedMove;
-    const waiting = path === "decide" && extras.length === 0
+    const waiting = path === "decide" && plan.ruleMutations.length === 0
       ? screener.waiting.find((row) => row.id === subject.representativeId)
       : undefined;
     if (waiting) {

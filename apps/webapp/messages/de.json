@@ -107,6 +107,7 @@
     "account": "Ich bin <name>,</name> unter <email>,</email> mit dem Passwort <password></password>.",
     "tokenLabel": "Setup-Token",
     "tokenBlank": "einfügen",
+    "tokenMissing": "Das Setup-Token fehlt.",
     "tokenWhere": "Wo das Token steht",
     "tokenFine": "Führ ihn auf der Maschine aus, auf der der Server läuft. Das Token steht in einem eingerahmten Block am Ende des Logs, und ein Neustart druckt ein neues.",
     "copy": "Kopieren",
@@ -198,7 +199,7 @@
     "mailboxConnected": "{address} ist verbunden.",
     "openOhmail": "ohmail öffnen",
     "later": "Später machen",
-    "planLater": "Jetzt nicht",
+    "planLater": "Nicht jetzt",
     "planLaterHint": "Dein Account bleibt, und die Testphase wartet, bis du sie startest.",
     "step_done_title": "Alles eingerichtet",
     "continue": "Weiter",
@@ -222,6 +223,8 @@
     "refusedEmail": "Diese Adresse ist nicht vollständig. Prüf den Teil nach dem @, zum Beispiel gmail.com.",
     "refusedPassword": "Das Passwort braucht mindestens 12 Zeichen und höchstens 1024.",
     "refusedName": "Dein Name fehlt.",
+    "missingEmail": "Deine E-Mail-Adresse fehlt.",
+    "shortPassword": "Das Passwort braucht 12 Zeichen oder mehr.",
     "refusedTooMany": "Zu viele Registrierungen von dieser Verbindung. Warte ein paar Minuten und versuch es nochmal.",
     "refusedTaken": "Für diese Adresse gibt es schon einen ohmail-Account. Melde dich stattdessen an.",
     "refusedUnavailable": "Die offene Registrierung ist auf diesem Server gerade nicht verfügbar. Ein Einladungscode funktioniert weiterhin; sonst versuch es später nochmal.",
@@ -2071,7 +2074,7 @@
       "question": "Hilfst du uns, Fehler zu finden?",
       "explain": "Wenn du zustimmst, meldet ohmail die Anzahl der App-Starts und der Fehler je Fehlerart, die App-Version, die Plattform, das Betriebssystem, die Sprache der App, die Ladezeit in groben Stufen und den Namen der Ansicht. Die Berichte enthalten nie Mails, Adressen oder das, was du eingibst. Deine Wahl gilt für alle Geräte, auf denen du mit diesem Account angemeldet bist. Du kannst das jederzeit in den Einstellungen ändern.",
       "yes": "Berichte senden",
-      "no": "Jetzt nicht",
+      "no": "Nicht jetzt",
       "privacy": "Datenschutz"
     },
     "images": {
@@ -3524,6 +3527,15 @@
     "smtpPortLabel": "SMTP-Port",
     "keepCurrent": "Leer lassen, um es so zu behalten",
     "portInvalid": "Gib einen Port zwischen 1 und 65535 ein.",
+    "missingAddress": "Deine E-Mail-Adresse fehlt.",
+    "missingPassword": "Das Passwort fehlt.",
+    "missingServers": "ohmail kennt diesen Mailserver nicht. Trag den Server für Eingang und Ausgang ein.",
+    "missingBoth": "Trag den Server für Eingang und Ausgang ein.",
+    "missingIncoming": "Trag den Server für den Eingang ein.",
+    "missingOutgoing": "Trag den Server für den Ausgang ein.",
+    "missingFound": "ohmail hat die Server dieser Adresse gefunden: {servers}. Verwende sie oder trag eigene ein.",
+    "missingAtProvider": "Diese Adresse ist bei {provider}. Verbinde sie dort oder trag die Server selbst ein.",
+    "useProvider": "Mit {provider} verbinden",
     "cancelledNothingChanged": "Es wurde nichts geändert. Du bist zurückgegangen, bevor die Prüfung fertig war.",
     "factorBody": "Das Postfach ist verbunden, sobald das bestätigt ist.",
     "factorBodyEdit": "Die neuen Postfacheinstellungen werden gespeichert, sobald das bestätigt ist.",
@@ -4558,6 +4570,7 @@
     "cardFuture": "Regel für künftige Nachrichten",
     "cardExisting": "Vorhandene Nachrichten verschieben",
     "cardSubject": "Regel für einen Betreff",
+    "cardOwnRules": "{senders, plural, one {Eigene Regel, 1 Absender} other {Eigene Regeln, # Absender}}",
     "askAgain": "Noch einmal fragen",
     "scopeShared": "{domain} ist ein geteilter Anbieter. Entscheide hier pro Adresse.",
     "action": "Einordnen",
@@ -5488,7 +5501,6 @@
     "cancel": "Abbrechen",
     "reload": "Neu laden",
     "rendererReloaded": "Das ohmail-Fenster war stehen geblieben und wurde neu geladen.",
-    "rendererReloadedDismiss": "Ausblenden",
     "updateClosing": "Das Update wird installiert. ohmail schließt sich, sobald es fertig ist.",
     "mailboxLabel": "Postfach",
     "mailboxesLabel": "Postfächer",
@@ -6045,7 +6057,7 @@
         "title": "Im Hintergrund organisieren.",
         "why": "Zum Sortieren im Hintergrund ist eine Benachrichtigung nötig.",
         "continue": "Weiter",
-        "notNow": "Jetzt nicht"
+        "notNow": "Nicht jetzt"
       }
     },
     "newMail": {
@@ -6402,7 +6414,7 @@
     "deleteHintUndated": "Das löscht heute alles, was ohmail behält. Dein Postfach bleibt unberührt.",
     "deleteHintNeverStarted": "Das entfernt den Account. Du kannst dich jederzeit neu registrieren.",
     "back": "Zurück",
-    "openAccount": "Dein ohmail-Account öffnen",
+    "openAccount": "Deinen ohmail-Account öffnen",
     "openPage": "Im Browser öffnen",
     "openInBrowser": "Öffne ohmail.app im Browser, um diesen Account zu verwalten oder zu löschen.",
     "manage": "Abo verwalten",
@@ -6416,10 +6428,10 @@
     "erasedHome": "Zurück zur Startseite"
   },
   "subscribed": {
-    "title": "Zurück zu ohmail.",
+    "title": "Danke.",
     "body": "ohmail öffnet deinen Account wieder, sobald die Zahlung bestätigt ist.",
-    "note": "Wenn ohmail als App auf deinem Homescreen liegt, schließ dieses Fenster und wechsle dorthin.",
-    "open": "ohmail öffnen",
+    "note": "Nutzt du die ohmail-App auf deinem Computer oder Telefon, geh dorthin zurück: Dein Account öffnet sich dort von selbst.",
+    "open": "ohmail in diesem Browser öffnen",
     "continuing": "Weiter zu ohmail"
   },
   "appError": {
@@ -6453,7 +6465,6 @@
   },
   "frame": {
     "windows": {
-      "dismiss": "Schließen",
       "open": "In neuem Fenster öffnen",
       "popupsBlocked": "Dein Browser hat das neue Fenster blockiert.",
       "openFailed": "Das Fenster konnte nicht geöffnet werden.",
@@ -6566,6 +6577,10 @@
       "payment": {
         "title": "Zahlung fehlgeschlagen"
       },
+      "grace": {
+        "title": "Testphase beendet"
+      },
+      "organizingUntil": "Organisiert bis {date}.",
       "signedOut": {
         "title": "Abgemeldet",
         "restart": "Starte ohmail neu, um dich anzumelden."

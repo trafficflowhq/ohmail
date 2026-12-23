@@ -11,6 +11,12 @@ import { FrameContext } from "./commands.js";
 
 export const OPEN_WINDOW_CHORD = "mod+shift+.";
 
+/**
+ * How long "the window could not open" is said. It is the answer to the press that asked for the window, so it
+ * passes by itself: the press is still there to be pressed again, and a Dismiss would give nothing back.
+ */
+export const WINDOW_REFUSED_MS = 6000;
+
 export type WindowTarget =
   | { kind: "settings"; route?: string }
   | { kind: "mail"; route?: string }
@@ -76,9 +82,7 @@ export function useReaderWindowActions(host: FrameHost, report: ReportSlotApi["r
     (target: WindowTarget, letter?: LinkedDraft) => {
       if (!windows || scope === null) return false;
       const refused = () =>
-        report(t(web ? "windows.popupsBlocked" : "windows.openFailed"), {
-          dismiss: t("windows.dismiss"),
-        });
+        report(t(web ? "windows.popupsBlocked" : "windows.openFailed"), { duration: WINDOW_REFUSED_MS });
       const opening = windows.reserve({ ...target, owner: scope });
       if (!opening) {
         refused();
@@ -159,7 +163,7 @@ export function useOpenWindow(allowSmall = false) {
   const failed = () =>
     frame.report(
       words(frame.host.device.build.surface === "web" ? "windows.popupsBlocked" : "windows.openFailed"),
-      { dismiss: words("windows.dismiss") },
+      { duration: WINDOW_REFUSED_MS },
     );
   const reserve = (target: WindowTarget) => {
     const opening = windows.reserve({ ...target, owner: frame.host.session.scope! });

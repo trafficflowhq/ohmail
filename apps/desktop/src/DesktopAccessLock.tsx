@@ -46,6 +46,15 @@ function headlineOf(
   return plain;
 }
 
+/**
+ * An account that never started its trial, by the browser tab's own rule (`neverStarted`, mirrored): closed with
+ * no reason, no closing date, no erasure clock and nothing ever paid. It is owed its free trial, not a purchase.
+ */
+function neverStarted(lifecycle: AccountLifecycle | undefined): boolean {
+  return lifecycle !== undefined && lifecycle.state === "closed" && lifecycle.closedReason === null
+    && !lifecycle.closedAt && !lifecycle.erasureAt && lifecycle.formerlyPaid !== true;
+}
+
 /** One fresh read of the account through the door: `true` only for its own `access: "open"`. */
 async function accountOpens(): Promise<boolean> {
   const res = await bridgeFetch(ACCOUNT_ACCESS_PATH);
@@ -127,6 +136,14 @@ export function DesktopAccessLock(
      control would leave a person with nowhere, which is the trap this lock may never be. */
   const mayLinkOut = linksOutToBilling();
   const browserOnly = Boolean(facts.manageUrl) && !mayLinkOut;
+  /* The way back says what it does, in the browser tab's words: a closure a payment undoes is "Subscribe", with
+     the line that says what the press opens; an account that never started its trial is offered the trial; a hold
+     is not undone by paying, and an older server names no reason. */
+  const wayBack = Boolean(facts.manageUrl) && mayLinkOut;
+  const paysBack = lifecycle !== undefined && !held;
+  const fresh = !held && neverStarted(lifecycle);
+  const wayBackLabel = lifecycle === undefined ? t("manage")
+    : held ? t("openAccount") : fresh ? t("startTrial") : t("subscribe");
 
   const title = headline.date !== undefined
     ? t(headline.key, { date: dayStamp(headline.date) })
@@ -140,7 +157,8 @@ export function DesktopAccessLock(
 
   const signOutSaid = signOutRefused === null ? null : DOOR_COPY.accessLockSignOutRefused(signOutRefused);
 
-  const hasFeedback = browserOnly || check !== "idle" || mintSaid !== null || signOutSaid !== null;
+  const subscribeHint = wayBack && paysBack && check !== "checking";
+  const hasFeedback = browserOnly || subscribeHint || check !== "idle" || mintSaid !== null || signOutSaid !== null;
 
   return (
     <div className="app-root oh-root">
@@ -151,6 +169,7 @@ export function DesktopAccessLock(
         afterLine={hasFeedback ? (
           <>
             {browserOnly ? <p className="oh-text">{t("openInBrowser")}</p> : null}
+            {subscribeHint ? <p className="oh-text">{t(fresh ? "startTrialHint" : "subscribeHint")}</p> : null}
             {check === "checking" ? (
               <div role="status" aria-busy="true">
                 <p className="oh-text">{t("checking")}</p>
@@ -165,10 +184,10 @@ export function DesktopAccessLock(
         acts={
           <>
             {check === "pending" ? <Button kind="two" onPress={checkAgain}>{t("checkAgain")}</Button> : null}
-            {facts.manageUrl && mayLinkOut && check !== "checking"
+            {wayBack && check !== "checking"
               ? page.href !== null
                 ? <AccountPageLink href={page.href} label={t("openPage")} onFollow={page.followed} />
-                : <Button busy={minting} onPress={() => void doMint()}>{lifecycle !== undefined ? t("openAccount") : t("manage")}</Button>
+                : <Button busy={minting} onPress={() => void doMint()}>{wayBackLabel}</Button>
               : null}
             <Button kind="quiet" onPress={() => void doSignOut()} disabled={signingOut}>{t("signOut")}</Button>
           </>

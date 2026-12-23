@@ -107,6 +107,7 @@
     "account": "I’m <name>,</name> at <email>,</email> with a password of <password></password>.",
     "tokenLabel": "Setup token",
     "tokenBlank": "paste it",
+    "tokenMissing": "The setup token is missing.",
     "tokenWhere": "Where the token is",
     "tokenFine": "Run it on the machine the server runs on. The token is in a framed block near the end of the log, and a restart prints a new one.",
     "copy": "Copy",
@@ -222,6 +223,8 @@
     "refusedEmail": "This address is not complete. Check the part after the @, for example gmail.com.",
     "refusedPassword": "The password needs at least 12 characters, and at most 1024.",
     "refusedName": "Your name is missing.",
+    "missingEmail": "Your email address is missing.",
+    "shortPassword": "The password needs 12 characters or more.",
     "refusedTooMany": "Too many signups from this connection. Wait a few minutes and try again.",
     "refusedTaken": "There is already an ohmail account for this address. Sign in instead.",
     "refusedUnavailable": "Open signup is not available on this server right now. An invite code still works; otherwise try again later.",
@@ -3524,6 +3527,15 @@
     "smtpPortLabel": "SMTP port",
     "keepCurrent": "Leave blank to keep current",
     "portInvalid": "Enter a port between 1 and 65535.",
+    "missingAddress": "Your email address is missing.",
+    "missingPassword": "The password is missing.",
+    "missingServers": "ohmail does not know this mail server. Fill in the incoming and the outgoing server.",
+    "missingBoth": "Fill in the incoming and the outgoing server.",
+    "missingIncoming": "Fill in the incoming server.",
+    "missingOutgoing": "Fill in the outgoing server.",
+    "missingFound": "ohmail found the servers of this address: {servers}. Use them, or fill in your own.",
+    "missingAtProvider": "This address is with {provider}. Connect it there, or fill in the servers yourself.",
+    "useProvider": "Connect with {provider}",
     "cancelledNothingChanged": "Nothing changed. You went back before the check finished.",
     "factorBody": "The mailbox is connected as soon as this verifies.",
     "factorBodyEdit": "The new mailbox settings are saved as soon as this verifies.",
@@ -4558,6 +4570,7 @@
     "cardFuture": "Rule for future mail",
     "cardExisting": "Move mail already here",
     "cardSubject": "Rule on a subject",
+    "cardOwnRules": "{senders, plural, one {1 sender’s own rule} other {# senders’ own rules}}",
     "askAgain": "Ask me again",
     "scopeShared": "{domain} is a shared provider. Decisions here are per address.",
     "action": "Screening",
@@ -5488,7 +5501,6 @@
     "cancel": "Cancel",
     "reload": "Reload",
     "rendererReloaded": "ohmail's window stopped and was reloaded.",
-    "rendererReloadedDismiss": "Dismiss",
     "updateClosing": "Installing the update. ohmail closes when it is done.",
     "mailboxLabel": "Mailbox",
     "mailboxesLabel": "Mailboxes",
@@ -6416,10 +6428,10 @@
     "erasedHome": "Back to the start page"
   },
   "subscribed": {
-    "title": "Back to ohmail.",
+    "title": "Thank you.",
     "body": "ohmail opens your account again as soon as the payment is confirmed.",
-    "note": "If ohmail is an app on your home screen, close this window and switch to it.",
-    "open": "Open ohmail",
+    "note": "If you use the ohmail app on your computer or phone, go back to it: your account opens there by itself.",
+    "open": "Open ohmail in this browser",
     "continuing": "Continuing to ohmail"
   },
   "appError": {
@@ -6453,7 +6465,6 @@
   },
   "frame": {
     "windows": {
-      "dismiss": "Dismiss",
       "open": "Open in new window",
       "popupsBlocked": "Your browser blocked the new window.",
       "openFailed": "The window could not open.",
@@ -6566,6 +6577,10 @@
       "payment": {
         "title": "Payment failed"
       },
+      "grace": {
+        "title": "Trial ended"
+      },
+      "organizingUntil": "Organizing until {date}.",
       "signedOut": {
         "title": "Signed out",
         "restart": "Start ohmail again to sign in."
