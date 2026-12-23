@@ -37,6 +37,10 @@ function nameOf(name: ServersName, t: ServersWords["t"]): string {
   return name.k === "own" ? t("ownName") : name.k === "hosted" ? t("ways.cloud.name") : name.address;
 }
 
+function tagOf(tag: NonNullable<PairedLine["tag"]>, t: ServersWords["t"]): string {
+  return tag === "open" ? t("openTag") : tag === "opening" ? t("opening") : t(`kind.${tag}`);
+}
+
 /** What stands first: the open session and how its sync went, or why there is none. */
 function OpenSheetOf({ open, door }: { readonly open: OpenSheet; readonly door: ServersDoor }): ReactNode {
   const { t, say } = useServersWords();
@@ -102,7 +106,7 @@ function PairedSheet({
           key={line.id}
           label={nameOf(line.name, t)}
           icon={line.own ? "phone" : "desktop"}
-          tag={line.tag === null ? undefined : t(line.tag === "open" ? "openTag" : `kind.${line.tag}`)}
+          tag={line.tag === null ? undefined : tagOf(line.tag, t)}
           value={
             line.value.k === "account"
               ? line.value.account
@@ -145,7 +149,7 @@ function WaysSheet({ view, door }: { readonly view: ServersView; readonly door: 
           label={t(`ways.${way.id}.name`)}
           icon={WAY_SIGN[way.id]}
           value={lineOf(way.id)}
-          narrow="under"
+          narrow="detail"
           activateLabel
           onPress={() => door.waysIn(way.opens)}
         />

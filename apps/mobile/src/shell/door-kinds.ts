@@ -52,7 +52,7 @@ export interface PairedRow {
   readonly kind: "hosted" | "server" | "computer" | "own";
   /** The server's address; empty for this phone's own mailbox, whose address nothing dials. */
   readonly address: string;
-  /** The account the server named, as a label; null for this phone's own mailbox and for an ended pairing. */
+  /** What the account is called, where native knows a name for it; never the server's id of it. */
   readonly account: string | null;
   /** The row this phone opens at its next start. */
   readonly open: boolean;

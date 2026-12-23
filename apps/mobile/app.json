@@ -173,10 +173,10 @@
           "image": "./assets/splash-icon.png",
           "imageWidth": 200,
           "resizeMode": "contain",
-          "backgroundColor": "#fbfaf9",
+          "backgroundColor": "#F0EBE3",
           "dark": {
             "image": "./assets/splash-icon-dark.png",
-            "backgroundColor": "#0e0b08"
+            "backgroundColor": "#0E0D0C"
           }
         }
       ],
@@ -192,6 +192,7 @@
       "./plugins/release-minification",
       "./plugins/with-ios-scene-lifecycle",
       "./plugins/live-text-size",
+      "./plugins/window-ground",
       "./plugins/optional-screen-orientation",
       "./plugins/shell-assets",
       "./plugins/variant-modules",

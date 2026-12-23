@@ -1,3 +1,4 @@
+import { design } from "@ohmail/tokens/design";
 import { discardRetiredListSwitch, markStartup, startEnabled, rememberStartVeto } from "@ohmail/app-logic/session";
 import { mirrorStart } from "@ohmail/app/mail";
 import { KeptIdbStore } from "./kept-store";
@@ -349,6 +350,8 @@ async function start(bridge: Bridge, kept: KeptStorage, root: Root): Promise<voi
 }
 
 if (bridge && kept && element) {
+  // The calendar's own accent before its first frame: stamped later, today's mark fades in from the mail's.
+  if (calendarBuild) Object.assign(document.documentElement.dataset, { face: "paper", accent: design.productAccent.cal });
   const root = createRoot(element);
   root.render(<Standing />);
   void start(bridge, kept, root);

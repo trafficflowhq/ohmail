@@ -27,7 +27,7 @@ function variantOfAppId(id) {
 
 const nameOf = (plugin) => (Array.isArray(plugin) ? plugin[0] : plugin);
 
-/** The calendar app's own look: its icons, and its splash, which is its icon's foreground on paper in both schemes. */
+/** The calendar app's own look: its icons, and its splash: its mark on the page's ground, in both schemes. */
 const OHCAL_LOOK = {
   icon: "./assets/ohcal/icon-ios.png",
   adaptiveIcon: {
@@ -39,7 +39,8 @@ const OHCAL_LOOK = {
     image: "./assets/ohcal/android-icon-foreground.png",
     imageWidth: 200,
     resizeMode: "contain",
-    backgroundColor: "#fbfaf9",
+    backgroundColor: "#F0EBE3",
+    dark: { image: "./assets/ohcal/splash-icon-dark.png", backgroundColor: "#0E0D0C" },
   },
   locales: { en: "./locales/ohcal.en.json", de: "./locales/ohcal.de.json" },
 };

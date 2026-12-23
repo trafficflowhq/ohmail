@@ -99,6 +99,18 @@ describe("the rows", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
+  it("shows an account that is opening once, on its own row", () => {
+    const fake = fakeServersDoor({ state: { session: "opening", paired: [HOSTED, COMPUTER] } });
+    draw(fake);
+    expect(within(row(S.ways.cloud.name)).getByText(S.opening)).toBeTruthy();
+    expect(within(row(S.ways.cloud.name)).queryByText(S.openTag)).toBeNull();
+    expect(screen.queryByRole("heading", { name: S.ways.cloud.name })).toBeNull();
+    expect(says(S.openingLine)).toBe(false);
+    // The first pairing has no row yet: the sheet says what goes on.
+    tell(fake, { paired: [] });
+    expect(says(S.openingLine)).toBe(true);
+  });
+
   it("shows opening and forgetting a pairing as separate controls", async () => {
     const fake = fakeServersDoor({ state: live(), answers: { switch: () => ({ ok: true }) } });
     draw(fake);

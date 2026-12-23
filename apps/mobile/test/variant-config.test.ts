@@ -9,6 +9,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
+import { design } from "@ohmail/tokens/design";
 import { decode } from "../../../test/compare/png.mjs";
 
 const APP = fileURLToPath(new URL("..", import.meta.url));
@@ -159,9 +160,26 @@ describe("the configuration as a function of the variant", () => {
     expect(names).toEqual(base.plugins.map(nameOf).filter((n) => n !== "expo-unified-push" && n !== "./plugins/wake-push-renderer"));
     expect(optionsOf(ohcal, "expo-camera")?.cameraPermission).toBe("ohcal uses the camera only to scan a pairing QR code.");
     expect(optionsOf(ohcal, "expo-image-picker")).toMatchObject({ photosPermission: false });
-    expect(optionsOf(ohcal, "expo-splash-screen")).not.toHaveProperty("dark");
+    // The launch picture is this app's own in both schemes, on the page's ground: nothing flashes as the page follows.
+    for (const app of [base, ohcal]) {
+      const splash = optionsOf(app, "expo-splash-screen") as { image: string; backgroundColor: string; dark: { image: string; backgroundColor: string } };
+      expect([splash.backgroundColor, splash.dark.backgroundColor])
+        .toEqual([design.faces.paper.light.ground, design.faces.paper.dark.ground]);
+      expect([splash.image, splash.dark.image].map((image) => image.includes("/ohcal/"))).toEqual([app === ohcal, app === ohcal]);
+    }
     // The base is never written to: ohmail's own configuration stays as it was read.
     expect(base).toEqual(appJson());
+  });
+
+  it("stands the Android window on the launch picture's ground, in both apps", () => {
+    const { onLaunchGround } = req("./plugins/window-ground.js") as { onLaunchGround: (styles: object) => object };
+    const themes = { resources: { style: [{ $: { name: "AppTheme", parent: "Theme.AppCompat.DayNight.NoActionBar" }, item: [] }] } };
+    expect(onLaunchGround(structuredClone(themes))).toMatchObject({
+      resources: { style: [{ item: [{ $: { name: "android:windowBackground" }, _: "@color/splashscreen_background" }] }] },
+    });
+    for (const app of ["ohmail", "ohcal"]) {
+      expect(resolveVariant(appJson(), app).plugins, app).toContain("./plugins/window-ground");
+    }
   });
 
   it("uses the same version and build numbers across all variants", () => {
