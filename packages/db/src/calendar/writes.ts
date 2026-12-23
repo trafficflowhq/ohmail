@@ -9,11 +9,9 @@ import { CALENDAR_SYNC_FAULTS } from "./closed-sets.js";
 
 /** What a write asks of the provider. A move without a provider's own call is a create and a delete, two rows. */
 export const CAL_WRITE_OPS = ["create", "update", "delete", "answer", "move"] as const;
-export type CalWriteOp = (typeof CAL_WRITE_OPS)[number];
 
 /** `pending`: owed to the provider. `applied`: the provider took it. `refused`: it will not be sent again unless the person asks. */
 export const CAL_WRITE_STATES = ["pending", "applied", "refused"] as const;
-export type CalWriteState = (typeof CAL_WRITE_STATES)[number];
 
 /** Why a write was refused: the reading's words, the writers' own and the queue's. */
 export const CALENDAR_WRITE_FAULTS = [
@@ -29,8 +27,6 @@ const memberOf = <T extends string>(list: readonly T[]) => {
   return (v: unknown): v is T => typeof v === "string" && set.has(v);
 };
 
-export const isCalWriteOp = memberOf(CAL_WRITE_OPS);
-export const isCalWriteState = memberOf(CAL_WRITE_STATES);
 export const isCalendarWriteFault = memberOf(CALENDAR_WRITE_FAULTS);
 
 /** A stored or received refusal word as a word of the list: one this build does not know reads as `unknown`. */

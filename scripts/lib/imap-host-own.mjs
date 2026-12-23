@@ -31,14 +31,5 @@ export const HOST_OWNERS = new Set(["packages/core/test/adapters/_imapenv.ts"]);
 /** The module specifiers whose EDGE alone makes a file GreenMail class, whatever words it uses. */
 export const GREENMAIL_EDGES = [/(^|\/)_imapenv(\.[cm]?[jt]s)?$/];
 
-export function opensImapClient(src) { return OPENS_IMAP.test(code(src)); }
-export function derivesOwnHost(src) { const c = code(src); return DERIVES_IMAP_HOST.some((re) => re.test(c)); }
-
-/** Does this file decide its own IMAP host — so that nothing else can vouch for which server it dials? */
-export function ownsItsImapHost(rel, src) {
-  if (HOST_OWNERS.has(String(rel).replace(/\\/g, "/"))) return false;
-  return opensImapClient(src) && derivesOwnHost(src);
-}
-
 /** Does this specifier reach the GreenMail resolver? The EDGE, not a word the file happens to spell. */
 export function isGreenmailEdge(spec) { return GREENMAIL_EDGES.some((re) => re.test(String(spec).replace(/\.[cm]?js$/, ""))); }

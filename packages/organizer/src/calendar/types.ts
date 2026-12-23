@@ -10,9 +10,6 @@ import type { KeyProvider, Logger, MicrosoftClientCredentials, MicrosoftClientKi
 import type { CalendarPool, ConnectionDb, ConnectionKey } from "./connection.js";
 import type { CalendarSyncFault } from "./words.js";
 
-/** The names the two passes carry in the registry and in their log lines. */
-export const CALENDAR_PASSES = { sync: "calendar_sync", notices: "calendar_notices" } as const;
-
 /** One connection the roster found due: both ids from one row, and what it was when read. */
 export interface DueConnection extends ConnectionKey {
   /** The stored provider word; a word this build does not serve is `provider_off`, never a dial. */

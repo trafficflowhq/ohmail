@@ -29,7 +29,6 @@ import { DraftsService, DRAFT_SUBJECT_MAX_CHARS, type DraftCreateIdempotency } f
 import { claimDraftReceipt, type DraftReceipt } from "./draft-attempt-receipt.js";
 import { KbService } from "./kb-service.js";
 import { SEARCH_QUERY_MAX_CHARS } from "./search-service.js";
-import { answersIdOf } from "./dto/header-people.js";
 import { materializeMessages } from "./dto/materialize.js";
 import { wentToItsPeople } from "@trafficflow/core/mailbox-address";
 
@@ -454,10 +453,9 @@ export class DraftingService {
     if (!sent) return null;
     let at = id;
     for (let i = 0; i < 20; i++) {
-      const [line] = await ctx.db.select({ answers: dialect(ctx.db).jsonGet(messageBodies.headers, "in-reply-to").as("draft_answers") })
-        .from(messageBodies).where(and(eq(messageBodies.messageId, at), eq(messageBodies.accountId, ctx.accountId))).limit(1);
-      const named = answersIdOf(line?.answers);
-      if (named === null) return null;
+      // Named only for a copy in the mailbox's Sent folder: that, and not the From line, makes a letter one's own.
+      const named = (at === id ? sent : (await materializeMessages(db, ctx.accountId, [at])).get(at))?.answersId;
+      if (!named) return null;
       const [found] = await ctx.db.select({ id: messages.id, from: messages.fromAddress }).from(messages).where(and(
         eq(messages.accountId, ctx.accountId), eq(messages.threadId, threadId), eq(messages.messageIdHeader, named), isNull(messages.deletedAt),
       )).limit(1);

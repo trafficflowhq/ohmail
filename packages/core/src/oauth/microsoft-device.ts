@@ -485,8 +485,7 @@ export function isLoopbackRedirectUri(uri: string): boolean {
 }
 
 /**
- * The client kind each door authenticates as, named so a host wiring one cannot pick by feel.
- * `confidential` is the managed cloud's; both self-service doors are `public`.
+ * The client kind this door authenticates as, named so a host wiring it cannot pick by feel.
+ * `confidential` is the managed cloud's; both self-service doors, this one and the desktop's, are `public`.
  */
-export const DESKTOP_CLIENT_KIND: MicrosoftClientKind = "public";
 export const DEVICE_CLIENT_KIND: MicrosoftClientKind = "public";

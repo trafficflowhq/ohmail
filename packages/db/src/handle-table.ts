@@ -198,6 +198,3 @@ export const HANDLE_TABLE = {
 
 /** The roles a server handle is built for. */
 export type HandleRole = keyof typeof HANDLE_TABLE;
-
-/** The kinds of pool `role` has a cell for. */
-export type PoolKindOf<R extends HandleRole> = keyof (typeof HANDLE_TABLE)[R];

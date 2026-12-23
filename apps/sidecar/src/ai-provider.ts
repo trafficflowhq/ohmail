@@ -55,9 +55,6 @@ export interface HostedSettings {
   draftModel: string;
 }
 
-/** Kept as the name the settings surface has always used for the Anthropic half. */
-export type AnthropicSettings = HostedSettings;
-
 /** Requests go to a model server on this machine (or one the person names). */
 interface LocalEndpointSettings {
   /** e.g. `http://127.0.0.1:11434`. Narrowed to an http(s) origin when it is saved. */
@@ -65,8 +62,6 @@ interface LocalEndpointSettings {
   classifyModel: string;
   draftModel: string;
 }
-
-export type OllamaSettings = LocalEndpointSettings;
 
 type LocalEndpointInput = { [K in keyof LocalEndpointSettings]?: unknown };
 

@@ -12,6 +12,12 @@ export function useCursorWindow(count: number, cursorIndex: number, cursor: stri
     node.scrollTop = Math.max(0, window.offsetOf(index) - window.rowHeight);
     node.dispatchEvent(new Event("scroll"));
   });
-  useLayoutEffect(() => reveal(cursorIndex), [cursor, cursorIndex, reveal]);
+  /* Only a cursor that went to another row is followed: rows taken above it change its index, not its letter. */
+  const shown = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    if (cursor === null || cursorIndex < 0 || shown.current === cursor) return;
+    shown.current = cursor;
+    reveal(cursorIndex);
+  }, [cursor, cursorIndex, reveal]);
   return { scroller, window };
 }

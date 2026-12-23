@@ -1,7 +1,13 @@
 /**
  * A PASTE's MARKUP, ITS LINES AS LINES: the half of the paste rule (`paste.ts`) that reads markup from a page or another
- * program before ProseMirror parses it. Moved out of `paste.ts` as it stood.
+ * program before ProseMirror parses it.
+ *
+ * EVERY WORD THAT WAS COPIED STANDS IN THE LETTER, and stands apart from the next one. The editor knows few of the
+ * shapes a page is built of, and the parser drops the others' tags and runs their words together; so what set two
+ * words apart on the page (a cell, a caption, a box) is read here as a line or a gap before the parser sees it.
+ * What the page did not show is not copied (`paste-unseen.ts`).
  */
+import { dropUnseen, stated } from "./paste-unseen.js";
 
 /* ── markup ───────────────────────────────────────────────────────────────────────────────── */
 
@@ -12,6 +18,7 @@ const BLOCKS = new Set([
   "ASIDE",
   "BLOCKQUOTE",
   "CAPTION",
+  "CENTER",
   "DD",
   "DETAILS",
   "DIV",
@@ -29,7 +36,9 @@ const BLOCKS = new Set([
   "H5",
   "H6",
   "HEADER",
+  "HGROUP",
   "HR",
+  "LEGEND",
   "LI",
   "MAIN",
   "NAV",
@@ -37,6 +46,7 @@ const BLOCKS = new Set([
   "P",
   "PRE",
   "SECTION",
+  "SUMMARY",
   "TABLE",
   "TBODY",
   "TD",
@@ -46,8 +56,15 @@ const BLOCKS = new Set([
   "TR",
   "UL",
 ]);
-/** Markup that starts inside a table: the browser's parser would drop its tags, so it is left as is. */
-const TABLE_PART = /^\s*(?:<meta[^>]*>\s*)*<(?:tr|td|th|thead|tbody|tfoot|col|colgroup|caption)\b/i;
+/** Boxes the editor's parser does not know as such: it reads their words as part of the line before them. */
+const UNKNOWN_BOXES = "center, dd, details, dt, legend, main, nav, summary";
+/** What a clipboard puts around the piece that was copied. */
+const FRAME = String.raw`\s*(?:(?:<!--[^>]*-->|<!doctype[^>]*>|<\/?(?:html|head|body|meta)\b[^>]*>)\s*)*`;
+/** Markup that starts inside a table: the browser's parser would drop its tags, so the table is put around it. */
+const TABLE_PART = new RegExp(
+  String.raw`^${FRAME}(?=<(?:tr|td|th|thead|tbody|tfoot|col|colgroup|caption)\b)`,
+  "i",
+);
 
 /** Do these declarations set both vertical margins to zero? `null` when they do not say. */
 function zeroMargins(declarations: string): boolean | null {
@@ -94,6 +111,108 @@ const blank = (n: Node): boolean => (n.textContent ?? "").replace(/[\s ]/g, "")
 const isBr = (n: Node): boolean => n.nodeName === "BR";
 const hasBlock = (el: Element): boolean =>
   Array.from(el.querySelectorAll("*")).some((e) => BLOCKS.has(e.nodeName));
+
+/** What the page's own style says an element is drawn as; "" where the markup does not say. */
+const drawnAs = (el: Element | null): string => stated(el).get("display") ?? "";
+const BOX = /^(?:block|flex|flow-root|grid|list-item|table|table-row|table-caption)$/;
+const SIDE_BY_SIDE = /^(?:inline-block|inline-flex|inline-grid|inline-table|table-cell)$/;
+const HOLDS_COLUMNS = /^(?:inline-)?(?:flex|grid)$|^table-row$/;
+/** A word a page draws letter by letter (each one moves by itself) stays one word. */
+const isLetter = (el: Element): boolean => /^\p{L}$/u.test((el.textContent ?? "").trim());
+
+/** The same box as a `<div>`, its own style with it. */
+function asDiv(el: Element): void {
+  const div = el.ownerDocument.createElement("div");
+  for (const name of ["class", "style"]) {
+    const value = el.getAttribute(name);
+    if (value !== null) div.setAttribute(name, value);
+  }
+  div.append(...Array.from(el.childNodes));
+  el.replaceWith(div);
+}
+
+/** Boxes the parser would not see, by name or by the page's style, as `<div>`s; columns with a gap between them. */
+function readBoxes(root: Element): void {
+  const doc = root.ownerDocument;
+  const apart = (a: Node | null, b: Node | null): void => {
+    if (a?.nodeType !== 1 || b?.nodeType !== 1 || (isLetter(a as Element) && isLetter(b as Element))) return;
+    (a as Element).after(doc.createTextNode(" "));
+  };
+  const styled = Array.from(root.querySelectorAll("[style]"));
+  for (const row of styled)
+    if (HOLDS_COLUMNS.test(drawnAs(row)))
+      for (const cell of Array.from(row.children)) apart(cell, cell.nextSibling);
+  for (const el of styled) {
+    if (BLOCKS.has(el.nodeName) || !SIDE_BY_SIDE.test(drawnAs(el))) continue;
+    apart(el.previousSibling, el);
+    apart(el, el.nextSibling);
+  }
+  for (const el of Array.from(root.querySelectorAll(UNKNOWN_BOXES))) asDiv(el);
+  /* A link or a mark drawn as a box is a box around it: its address and its weight are its own. */
+  for (const el of styled) {
+    if (!el.parentNode || BLOCKS.has(el.nodeName) || !BOX.test(drawnAs(el))) continue;
+    const div = doc.createElement("div");
+    el.replaceWith(div);
+    div.append(el);
+  }
+  /* A paragraph cannot hold a box: read back from markup, it would end before each one and leave empty lines. */
+  for (const p of Array.from(root.querySelectorAll("p"))) if (hasBlock(p)) asDiv(p);
+}
+
+/** Between two cells on one line: wide enough to read as columns, and the line may still wrap there. */
+const CELL_GAP = "\u00a0\u00a0 ";
+
+/** The one block an element holds and nothing beside it, as a cell of a document program holds its paragraph. */
+function onlyBlock(el: Element): Element | null {
+  const words = Array.from(el.childNodes).filter((n) => n.nodeType !== 8 && !blank(n));
+  return words.length === 1 && BLOCKS.has(words[0].nodeName) ? (words[0] as Element) : null;
+}
+
+/** Does this cell hold one run of words, so that it can stand beside its neighbours on a line? */
+function isOneLine(cell: Element): boolean {
+  const inner = onlyBlock(cell);
+  if (!inner) return !hasBlock(cell);
+  return /^(?:DIV|P|H[1-6])$/.test(inner.nodeName) && isOneLine(inner);
+}
+
+/** Such a cell's words, with the styles of the cell and of the blocks around them. */
+function cellWords(cell: Element): HTMLElement {
+  const span = cell.ownerDocument.createElement("span");
+  const style = cell.getAttribute("style");
+  if (style) span.setAttribute("style", style);
+  const inner = onlyBlock(cell);
+  if (inner) span.append(cellWords(inner));
+  else span.append(...withoutTrailingBreak(Array.from(cell.childNodes)));
+  return span;
+}
+
+/**
+ * A table as lines, for a letter has none: each row a line with its cells apart. A row whose cells hold
+ * lines of their own (a page laid out in columns) is its cells one under the other.
+ */
+function readTables(root: Element): void {
+  const doc = root.ownerDocument;
+  // The inner tables first: the last in the document's order holds none of those before it.
+  for (const table of Array.from(root.querySelectorAll("table")).reverse()) {
+    const lines: Element[] = [];
+    const line = (...nodes: Node[]): void => {
+      const div = doc.createElement("div");
+      div.append(...nodes);
+      lines.push(div);
+    };
+    if (table.caption) line(...Array.from(table.caption.childNodes));
+    for (const row of Array.from(table.rows)) {
+      const cells = Array.from(row.cells).filter((c) => !blank(c));
+      if (cells.length === 0) continue;
+      if (cells.every(isOneLine))
+        line(
+          ...cells.flatMap((c, i) => (i > 0 ? [doc.createTextNode(CELL_GAP), cellWords(c)] : [cellWords(c)])),
+        );
+      else for (const cell of cells) line(...Array.from(cell.childNodes));
+    }
+    table.replaceWith(...lines);
+  }
+}
 
 /** The nodes without their last `<br>`, which a browser never draws as a line of its own. */
 function withoutTrailingBreak(nodes: Node[]): Node[] {
@@ -169,8 +288,8 @@ function readBlocks(el: Element, lines: ReadonlySet<string>): void {
   const holdsBlocks = Array.from(el.children).some((c) => BLOCKS.has(c.nodeName) || hasBlock(c));
   const endRun = (before: Node | null): void => {
     endLoose();
-    const rewrite = holdsBlocks && (items.length > 1 || (items.length === 1 && items[0].kind === "empty"));
-    if (rewrite) {
+    // One item alone too: reading a block takes its words out of it, so it is never left standing empty.
+    if (holdsBlocks && items.length > 0) {
       const p = joinRun(doc, items);
       if (p) el.insertBefore(p, before);
       for (const n of sources) if (n.parentNode === el) el.removeChild(n);
@@ -201,9 +320,13 @@ function readBlocks(el: Element, lines: ReadonlySet<string>): void {
  * (`data-pm-slice`) are the editor's structure already and pass untouched.
  */
 export function htmlAsLines(html: string): string {
-  if (html.includes("data-pm-slice") || TABLE_PART.test(html) || typeof DOMParser === "undefined")
-    return html;
-  const doc = new DOMParser().parseFromString(html, "text/html");
-  readBlocks(doc.body, lineClasses(doc));
+  if (html.includes("data-pm-slice") || typeof DOMParser === "undefined") return html;
+  const whole = TABLE_PART.test(html) ? `<table>${html.replace(TABLE_PART, "")}</table>` : html;
+  const doc = new DOMParser().parseFromString(whole, "text/html");
+  const lines = lineClasses(doc);
+  dropUnseen(doc.body);
+  readBoxes(doc.body);
+  readTables(doc.body);
+  readBlocks(doc.body, lines);
   return doc.body.innerHTML;
 }

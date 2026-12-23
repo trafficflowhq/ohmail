@@ -19,9 +19,6 @@ export type { OutboundAddress, OutboundCalendar, OutboundMessage, SendOptions } 
  * surfaced to the user. A silent auto-resend on ambiguity is prohibited.
  */
 
-/** The lifecycle of an `outbound_sends` reservation row. */
-export type OutboundSendStatus = "pending" | "sent" | "failed" | "unverified";
-
 /**
  * Mint a globally-unique Message-ID (RFC 5322) for a send reservation. The SAME
  * string is stored on the `pending` row AND passed to SMTP, so a crashed attempt
