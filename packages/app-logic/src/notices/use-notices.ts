@@ -19,7 +19,7 @@ import {
   type NoticeTaken,
 } from "@ohmail/client-engine";
 import { CalendarSummary } from "./calendar-summary.js";
-import { InvitationHistory, mayDeliver, scheduleNoticeWake, singleArrival } from "./notice-delivery.js";
+import { InvitationHistory, mayDeliver, scheduleNoticeWake } from "./notice-delivery.js";
 import type { HostNoticeEmitter, NoticeReads, NoticesMount } from "./notice-reads.js";
 import type { ToldDevices } from "./told-devices.js";
 
@@ -91,8 +91,12 @@ export class NoticeCaller {
     // Mail is compared with the sample before; the first sample with itself, so nothing of it is
     // an event. The devices are compared with what this device has told, at the first sample too.
     const previous = this.before ?? after;
+    const arrived = [...after.unreadIds].filter((id) => !previous.ohboxIds.has(id));
     const before: NoticeSample = {
       ...previous,
+      // A letter read elsewhere since the last look cancels none that arrived, and one marked unread
+      // again is none: the rise is the arrivals.
+      ohboxUnread: after.ohboxUnread - arrived.length,
       calendar: this.invitations.before(scope, previous.calendar, after.calendar, nowMs, endOf),
       devices:
         seen === null || told === null ? null : { made: told.made, revoked: told.revoked, live: seen.live },
@@ -108,10 +112,7 @@ export class NoticeCaller {
       changes?.look,
     );
     for (const notice of answer) {
-      const letter =
-        notice.kind === "ohbox" && notice.count === 1
-          ? singleArrival(previous.unreadIds, after.unreadIds)
-          : undefined;
+      const letter = notice.kind === "ohbox" && notice.count === 1 ? arrived[0] : undefined;
       const message =
         letter !== undefined && choices.showMailDetails === true
           ? reader.get<EngineMessage>("message", letter)

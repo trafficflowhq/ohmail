@@ -47,8 +47,8 @@ const REMAINDER: ReadonlyArray<readonly [string, number, string]> = [
   ["app-logic/writing/mail-send.ts", 1,
    "a settled reply's one after-effect — clearing the answered message's Answer Later. Nothing is "
    + "claimed about it: the sentence the person reads is the send's own"],
-  ["app-logic/writing/shell-compose.ts", 4,
-   "the discarded reply seed, two watched scheduled-send cancellations and the reply Discard Undo save; "
+  ["app-logic/writing/shell-compose.ts", 2,
+   "the discarded reply seed and the reply Discard Undo save; "
    + "the Undo reports a failed save and offers the draft again"],
 ];
 
@@ -117,6 +117,23 @@ const REPORTED = [
       /const res = await engine\.mutate\(\s*\{ kind: "draft_discard", draftId, \.\.\.version \}/,
       /res\.status === "rolled_back" && res\.error\?\.code === "send_recorded"/,
       /return pressVerdict\(res\)/,
+    ],
+  },
+  // Cancel send and Edit of a scheduled letter: both presses run the one cancel below, which reads its answer.
+  {
+    file: "writing/scheduled-take-back.ts", declaration: "useScheduledTakeBack",
+    steps: [
+      /cancelSchedule: \(id\) => run\(/,
+      /editScheduled: \(d, [^)]*\) => undefined\) => run\(/,
+      /void takeBack\(around, d, work, withoutFiles, opening\)/,
+    ],
+  },
+  {
+    file: "writing/scheduled-take-back.ts", declaration: "takeBack",
+    steps: [
+      /const \{ status \} = await engine\.mutate\(\s*\{ kind: "draft_schedule_cancel", draftId: d\.id \}/,
+      /if \(status !== "confirmed" && status !== "queued"\)/,
+      /await ended\(status, false\)/,
     ],
   },
 ] as const;
