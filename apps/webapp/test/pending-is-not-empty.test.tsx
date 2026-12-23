@@ -351,6 +351,21 @@ describe("opening an account", () => {
     }
   });
 
+  it("says that the server does not answer once a refused check has lasted", async () => {
+    const { EngineProvider } = await import("../app/shell/engine");
+    const resolveOwner = vi.fn(async (): Promise<OwnerOutcome> => ({ kind: "unknown", retryAfterMs: 60_000 }));
+    // The first ask is slow to be refused, as it is while the server waits for its database.
+    resolveOwner.mockImplementationOnce(() => new Promise((answer) => {
+      setTimeout(() => answer({ kind: "unknown", retryAfterMs: 60_000 }), 9_000);
+    }));
+    await mountCloudShell(() => React.createElement(EngineProvider, { demo: false, resolveOwner, children: null }));
+    await confirmTick(9_100);
+    expectOpeningLine();
+    await confirmTick(1_500);
+    expect(status().textContent).toBe(messages.setup.unreachableTitle);
+    expect(reload()).not.toBeNull();
+  });
+
   async function mountProvidedEngine() {
     const read = vi.fn(async () => ({
       changes: { creates: [], updates: [], moves: [], deletes: [] },

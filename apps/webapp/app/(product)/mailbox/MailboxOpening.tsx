@@ -13,12 +13,16 @@ export function MailboxOpening({
   serverFrame = false,
   network = true,
   immediate = false,
+  unanswered = false,
 }: {
   serverFrame?: boolean;
   network?: boolean;
   immediate?: boolean;
+  /** The server was asked and gave no answer: a wait this long is its fault, and the page says so. */
+  unanswered?: boolean;
 }) {
   const session = useTranslations("session");
+  const unreachable = useTranslations("setup")("unreachableTitle");
   const reload = useTranslations("appError")("reload");
   const online = useBrowserOnline();
   const served = useSyncExternalStore(noSubscription, () => false, () => serverFrame);
@@ -33,7 +37,7 @@ export function MailboxOpening({
   return (
     <Opening
       kind="web"
-      label={immediate || waiting ? session("opening") : undefined}
+      label={unanswered && late ? unreachable : immediate || waiting ? session("opening") : undefined}
       action={offerReload ? <Button kind="two" onPress={() => window.location.reload()}>{reload}</Button> : undefined}
     />
   );
