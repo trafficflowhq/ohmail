@@ -65,7 +65,7 @@ export function useActionMenu(
     anchor.current = menuAnchor(stop.current, which);
     setMenu((open) => (open === which ? null : which));
   };
-  return { armed, anchor, menu, setMenu, close, toggle, byKey, trash, confirmTrash, trashAcknowledged };
+  return { stop, armed, anchor, menu, setMenu, close, toggle, byKey, trash, confirmTrash, trashAcknowledged };
 }
 
 const MORE_REPEAT_MS = 300;
@@ -146,9 +146,10 @@ export function ActionMenus({
 }: ActionMenusProps) {
   const t = useText("reader");
   const tp = useText("place");
-  const deleteKey = useBinding(CARD_DELETE_KEY);
   const shortcuts = useShortcutsMenu(close);
   const more = menu === "more" || menu === "cardDelete";
+  /* The delete key opens More on Delete: the keyboard stands on what a second press does. */
+  const deleteItem = useRef<HTMLButtonElement>(null);
   const draft = separate ? null : verbs.draft;
   const folders = useConversationMovePicker(menu === "move" ? verbs.moving : null, close);
   const actions =
@@ -198,6 +199,7 @@ export function ActionMenus({
         upFrom={place ? (anchor.current?.closest(".oh-actionpanel-bar") ?? undefined) : undefined}
         fit="beside"
         open={more}
+        initialFocus={menu === "cardDelete" ? deleteItem : undefined}
         onClose={close}
         anchor={anchor}
         label={words.more}
@@ -217,16 +219,14 @@ export function ActionMenus({
         ))}
         {draft && actions.length > 0 ? <MenuRule /> : null}
         <DraftReplyItem draft={draft} close={close} words={words} />
-        {(separate || place) && behind.length > 0 ? <MenuRule /> : null}
-        <MenuItem
-          icon="trash"
-          keyHint={deleteKey?.chord ?? (place ? CARD_DELETE_KEY : undefined)}
-          shortcut={deleteKey?.chord ?? (place ? CARD_DELETE_KEY : undefined)}
-          onPress={confirm ? () => setMenu("confirmDelete") : trash}
-        >
-          {words.delete}
-        </MenuItem>
         {calendarAction ? <CalendarItem action={calendarAction} close={close} /> : null}
+        {((separate || place) && behind.length > 0) || calendarAction ? <MenuRule /> : null}
+        <DeleteItem
+          item={deleteItem}
+          pill={Boolean(place)}
+          onPress={confirm ? () => setMenu("confirmDelete") : trash}
+          words={words}
+        />
         {menu === "more" && !place ? shortcuts.item : null}
       </Menu>
       {confirm ? (
@@ -245,6 +245,25 @@ export function ActionMenus({
   );
 }
 
+function DeleteItem({
+  item,
+  pill,
+  onPress,
+  words,
+}: {
+  item: RefObject<HTMLButtonElement | null>;
+  pill: boolean;
+  onPress: () => void;
+  words: ActionWords;
+}) {
+  const key = useBinding(CARD_DELETE_KEY)?.chord ?? (pill ? CARD_DELETE_KEY : undefined);
+  return (
+    <MenuItem ref={item} icon="trash" keyHint={key} shortcut={key} onPress={onPress}>
+      {words.delete}
+    </MenuItem>
+  );
+}
+
 function CalendarItem({
   action,
   close,
@@ -253,18 +272,15 @@ function CalendarItem({
   close: () => void;
 }) {
   return (
-    <>
-      <MenuRule />
-      <MenuItem
-        icon="calendar"
-        onPress={() => {
-          close();
-          action.onPress();
-        }}
-      >
-        {action.label}
-      </MenuItem>
-    </>
+    <MenuItem
+      icon="calendar"
+      onPress={() => {
+        close();
+        action.onPress();
+      }}
+    >
+      {action.label}
+    </MenuItem>
   );
 }
 

@@ -231,6 +231,26 @@ export function world(language, empty, preview = false) {
         actRefusal: null,
       });
   }
+  if (!empty)
+    add("draft", {
+      id: "planned",
+      mailboxId: "workshop",
+      threadId: null,
+      inReplyToMessageId: null,
+      subject: "Workshop invitation for the spring exhibition",
+      body: "The invitation and the plan of the rooms are attached.",
+      html: null,
+      to: [{ name: longSender, address: address("action") }],
+      cc: [],
+      bcc: [],
+      rationale: null,
+      status: "scheduled",
+      sendAt: stamp(3 * 24 * 60 + 45),
+      sendFiles: 1,
+      attachmentNames: ["Plan of the exhibition rooms.pdf"],
+      createdAt: updatedAt,
+      updatedAt,
+    });
   const bodies = letters.map((m) => ({
     messageId: m.id,
     text: m.snippet + " See you in the workshop for " + m.id + ".",

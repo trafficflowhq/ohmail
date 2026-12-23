@@ -2,11 +2,18 @@
 import type { EngineDraft } from "@ohmail/wire";
 import { useMemo } from "react";
 import type { DiscardRefusalWhy, DiscardWords } from "@ohmail/app-logic/drafts";
+import { standDownReasonKeys } from "@ohmail/app-logic/drafts/stand-down";
 import { useText, type Text } from "../text/index.js";
 
 /** Everybody it is for, by name where it has one, or nothing. */
 export function recipientsOf(d: Pick<EngineDraft, "to" | "cc" | "bcc">): string {
   return [...d.to, ...d.cc, ...d.bcc].map((a) => a.name || a.address).join(", ");
+}
+
+/** Why a scheduled letter did not go, in the row and over the letter. */
+export function notSentNote(t: Text, reason: string): string {
+  const key = standDownReasonKeys.get(reason);
+  return t("scheduleFailedNote", { reason: key && t.has(key) ? t(key) : reason });
 }
 
 export interface VersionDetails {

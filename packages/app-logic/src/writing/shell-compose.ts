@@ -193,6 +193,7 @@ import {
   type SendPhase,
   type SendState,
 } from "./mail-send.js";
+import { useScheduledTakeBack } from "./scheduled-take-back.js";
 import { sendLine } from "./send-line.js";
 import { useSendText } from "./mail-send-text.js";
 import type { MailboxFacts } from "../mail-state/mail-state.js";
@@ -4232,10 +4233,17 @@ export function useShellCompose({
     if (!autosave.draftId || !composerReady) return;
     const { sig } = compose;
     const lane = `draft:${autosave.draftId}`;
-    const { forwardSources, recovery, recipientText } = readReplyMeta(lane, scope);
+    const { forwardSources, recovery, recipientText, plannedFor, plannedTold } = readReplyMeta(lane, scope);
     writeReplyMeta(
       lane,
-      { sig: sig?.kind !== "following" ? sig : undefined, forwardSources, recovery, recipientText },
+      {
+        sig: sig?.kind !== "following" ? sig : undefined,
+        forwardSources,
+        recovery,
+        recipientText,
+        plannedFor,
+        plannedTold,
+      },
       scope,
     );
   }, [autosave.draftId, compose.sig, composerReady, scope]);
@@ -4432,7 +4440,7 @@ export function useShellCompose({
             adoptedEdits.current = {
               ...adopted,
               envelope: recipientText ? draftRecipientLines(d, recipientText) : adopted.envelope,
-              attachments: undoFiles,
+              attachments: undoFiles ?? engine.recoveredDraftFiles?.(d.id),
             };
             openedBy.undoFiles.delete(d.id);
           }
@@ -4711,52 +4719,19 @@ export function useShellCompose({
       openKept();
     },
   );
-  /**
-   * THE SCHEDULED SENDS (mail 0077), and their two verbs: The list is every `scheduled` draft, soonest first
-   * (`scheduledSendsList`). CANCEL flips the row back to an ordinary draft; the interesting outcome is the refusal —
-   * the server's claim got there first and the mail is leaving — which is reported in its own sentence rather than
-   * pretending the cancel landed (the overlay rolls back with the rejection, so the row on screen never falsely reads
-   * "cancelled"). EDIT is cancel-then-open, in that order and gated on the cancel confirming, because a `scheduled`
-   * row is frozen on the server (`DraftsService.update` refuses it) and adopting one for autosave would point every
-   * PUT at a 409.
-   */
-  /**
-   * ONLY `confirmed` IS A CANCELLATION. `queued` means the wire refused retryably and the intent is parked — the
-   * appointment STILL EXISTS server-side and its clock is still running, so saying "cancelled" (or opening the editor
-   * over it) would be the row promising something the server has not done, on the one surface whose whole content is
-   * a promise about time. The queued sentence says exactly that state; `rolled_back` is the server's own refusal (the
-   * claim won — "already being sent"). The overlay follows the same truth: a queued mutation keeps its optimistic
-   * effect, so the row shows un-scheduled while the banner says the cancel has not landed — user-always-wins, with
-   * the sentence carrying the doubt.
-   */
-  const cancelOutcomeToast = useStableCallback((res: { status: string }) => {
-    toast(
-      res.status === "confirmed"
-        ? t("drafts.scheduleCancelled")
-        : res.status === "queued"
-          ? t("drafts.scheduleCancelQueued")
-          : t("drafts.scheduleCancelTooLate"),
-    );
-  });
-  const cancelSchedule = useStableCallback((draftId: string) => {
-    void engine.mutate({ kind: "draft_schedule_cancel", draftId }).then((res) => {
-      if (res.status !== "superseded") cancelOutcomeToast(res);
-    });
-  });
-  const editScheduled = useStableCallback((d: EngineDraft) => {
-    void engine.mutate({ kind: "draft_schedule_cancel", draftId: d.id }).then((res) => {
-      // A newer press about this row replaced the cancel: it owns the sentence.
-      if (res.status === "superseded") return;
-      if (res.status !== "confirmed") {
-        // NOT opened: adopting a row whose appointment may still stand would point autosave
-        // at a frozen row (409 per PUT) and let edits race a send the user believes stopped.
-        cancelOutcomeToast(res);
-        return;
-      }
-      // The row is a plain draft now, confirmed; hand `openDraft` the same reading so it
-      // ADOPTS rather than treating the row as a stranded send.
-      openDraft({ ...d, status: "draft", sendAt: null });
-    });
+  /** The scheduled sends' two verbs: a cancel, and a cancel that opens the letter (`scheduled-take-back.ts`). */
+  const takeBack = useScheduledTakeBack({
+    engine,
+    scope,
+    toast,
+    t,
+    editing: activeDraft,
+    detaching: () => detaching.current,
+    holdFiles: (id, files) => {
+      if (files) draftFrame.current?.undoFiles.set(id, files);
+      else draftFrame.current?.undoFiles.delete(id);
+    },
+    open: (d) => openDraft(d),
   });
   // A delayed answer can settle only the keys held when the person pressed the action.
   const captureDraftSendRelease = useStableCallback((draftId: string, session: string | null) => {
@@ -5426,6 +5401,7 @@ export function useShellCompose({
     };
     const composePressed = withWhen(withSignature(pressed, sigText, sigHtml));
     if (mailSend.send(composePressed, pressOpts)) {
+      takeBack.leaves(row);
       noteOutgoing(COMPOSE_SEND_KEY, composePressed, null);
       lastComposePress.current = pressed;
       autosave.sending(firstSave?.key);
@@ -5499,6 +5475,7 @@ export function useShellCompose({
       draftReply?.forget(NEW_LETTER);
       // This message's own press, withdrawn or thrown away with it, owes no door anything.
       if (own) handedPress.current.delete(COMPOSE_SEND_KEY);
+      takeBack.leaves(autosave.rowNow());
       const discarding = autosave.discard();
       if (keeps !== null) toast(t(keeps === "held" ? "compose.discardHeld" : "compose.discardUnknown"));
       else if (undo && (worthSaving(snapshot) || (snapshot.attachments?.length ?? 0) > 0)) {
@@ -5983,7 +5960,7 @@ export function useShellCompose({
     drafts: listedDrafts,
     cancelCompose,
     discardKeepsCompose,
-    cancelSchedule,
+    cancelSchedule: takeBack.cancelSchedule,
     closeCompose,
     detachCompose,
     detachingCompose,
@@ -6024,7 +6001,8 @@ export function useShellCompose({
     draftRepliesHere,
     draftReply,
     draftReplyChrome,
-    editScheduled,
+    editScheduled: takeBack.editScheduled,
+    plannedBefore: takeBack.plannedBefore,
     heldReplyRow,
     discardRefusal,
     sendAgain,

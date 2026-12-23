@@ -422,7 +422,11 @@ export class DraftsService {
     const incomingAlternate = this.validReplyAlternate(patch.replyAlternate);
     const sources = readDraftForwardSources(patch.forwardSources);
     if (sources !== undefined) set.forwardSources = sources;
-    if (patch.attachmentNames !== undefined) set.attachmentNames = readAttachmentNames(patch.attachmentNames);
+    // The editor says which files the letter has, so an ended appointment's "not kept" mark is answered.
+    if (patch.attachmentNames !== undefined) {
+      set.attachmentNames = readAttachmentNames(patch.attachmentNames);
+      set.sendFiles = 0;
+    }
 
     const seq = await withAccountTx(ctx, async (tx) => {
       // A reply target moves FIRST, before the draft row is written: the FK check on the new

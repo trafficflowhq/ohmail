@@ -45,6 +45,8 @@ export interface ToastOptions {
    * must not miss, such as the window having been reloaded.
    */
   dismiss?: string;
+  /** A notice of work under way: it stands until `signal` ends (or a newer notice replaces it), for any `duration`. */
+  untilSignal?: boolean;
 }
 
 export type ToastFn = (message: string, options?: ToastOptions) => void;

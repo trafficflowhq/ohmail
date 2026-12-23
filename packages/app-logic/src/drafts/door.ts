@@ -4,7 +4,7 @@
  * door's.
  */
 import type { EngineDraft } from "@ohmail/wire";
-import { HELD_SEND_RECHECK_MS, type PressVerdict } from "@ohmail/client-engine";
+import { HELD_SEND_RECHECK_MS, type OhmailEngine, type PressVerdict } from "@ohmail/client-engine";
 
 /** Why a Discard did nothing, said in its row. */
 export type DiscardRefusalWhy = "still-sending" | "unknown-jar" | "cancel-unknown";
@@ -47,8 +47,15 @@ export interface DraftsDoor {
   saving?(row: EngineDraft): string | undefined;
   saved?(id: string, ticket: string): EngineDraft | undefined;
   discard(draftId: string, shown?: DraftDiscardTarget): Promise<DiscardResult>;
+  /** Opens a scheduled letter to read. Its appointment stands. */
+  readScheduled(id: string): void;
+  /** What has become of a letter opened as a scheduled one; `null`: not here, or a held send's own view. */
+  scheduled?(id: string): ScheduledLetter | null;
+  /** This device holds the files of an ended appointment. */
+  filesHere?(id: string): boolean;
   cancelSchedule(id: string): void;
-  editScheduled(d: EngineDraft): void;
+  /** Takes the appointment off, then opens the letter in the editor. */
+  editScheduled(d: EngineDraft, opening?: () => void): void;
   resolve(id: string, outcome: "arrived" | "not_arrived"): void;
   sendAgain(d: EngineDraft): void;
   /** The letter this draft answers is on this device. */
@@ -59,6 +66,30 @@ export interface DraftsDoor {
   readonly waiting: ReadonlySet<string>;
   /** Rows a send left Not sent, with the line it said. */
   readonly notSent: ReadonlyMap<string, string>;
+}
+
+/** `asking`: the cancel is on its way. `cancelling`: it waits for a connection, so the letter's time still runs. */
+export interface ScheduledLetter {
+  readonly row: EngineDraft;
+  readonly stand: "scheduled" | "asking" | "cancelling" | "draft" | "sending" | "sent";
+}
+
+export function scheduledLetter(
+  engine: Pick<OhmailEngine, "read" | "confirmedDraft" | "pendingMutations">,
+  id: string,
+): ScheduledLetter | null {
+  const row = engine.read().get<EngineDraft>("draft", id);
+  if (!row || row.status === "unverified") return null;
+  if (row.status !== "draft") return { row, stand: row.status };
+  const held = engine.confirmedDraft(id);
+  // A cancel on its way to the server leaves the letter as the server has it.
+  const waits = engine
+    .pendingMutations()
+    .some(({ mutation: m }) => m.kind === "draft_schedule_cancel" && m.draftId === id);
+  if (waits) return { row: held ?? row, stand: "cancelling" };
+  if (held?.status === "scheduled") return { row: held, stand: "asking" };
+  // A plain status over a standing time is a send that has begun.
+  return { row, stand: row.sendAt ? "sending" : "draft" };
 }
 
 /** A row that holds the only copy of a send nobody could confirm. */

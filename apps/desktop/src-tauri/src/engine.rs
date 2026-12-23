@@ -5994,7 +5994,8 @@ fn detached_mail_request_allowed(reader: bool, method: &str, path: &str) -> bool
             | ["sync", "snapshot"] | ["account", "access"] | ["auth", "session"] | ["cloud", "session", "wait"]
             | ["calendar", "settings" | "sync"] | ["calendar", "sync", "snapshot"] | ["local", "ai"]
             | ["local", "window", "outbox"] | ["messages", "bodies"]
-            | ["attachments", _] | ["drafts", _] | ["drafts", _, "send-attempt"]) => true,
+            | ["attachments", _] | ["drafts", _] | ["drafts", _, "send-attempt"]
+            | ["drafts", _, "schedule", "files"]) => true,
         ("POST", ["cloud", "session", "renew"] | ["auth", "reuse-sweeps", "ack"]
             | ["local", "window", "attention" | "outbox" | "sync-failed" | "consent-read-failed"]
             | ["attachments", "staging"] | ["sends", "withdraw"] | ["drafts"]

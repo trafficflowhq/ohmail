@@ -42,8 +42,9 @@ export function editorHelp(t: Text, marks = formatHelpShortcuts) {
       t.has(`marks.${id}`) ? chords.map((chord) => teachWritingKey(chord, t(`marks.${id}`))) : [],
     ),
     ...paragraphChoices(t).map(([style, label]) => teachWritingKey(paragraphKey(style), label)),
+    // The editor also takes these keys on a Cyrillic keyboard; the list names the ones every keyboard has.
     ...historyHelpShortcuts.flatMap(([chord, label]) =>
-      t.has(label) ? [teachWritingKey(chord, t(label))] : [],
+      t.has(label) && !chord.endsWith("я") ? [teachWritingKey(chord, t(label))] : [],
     ),
   ];
 }

@@ -1,6 +1,12 @@
 import { useSwitchEnded } from "@ohmail/app-logic/session/ui-vitals";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { draftsOwed, isHeld, useDraftsList, type DraftsDoor } from "@ohmail/app-logic/drafts";
+import {
+  draftsOwed,
+  isHeld,
+  scheduledLetter,
+  useDraftsList,
+  type DraftsDoor,
+} from "@ohmail/app-logic/drafts";
 import { useMailState } from "@ohmail/app-logic/mail-state";
 import { useDayClock } from "@ohmail/app-logic/session/day-clock";
 import { scheduleLabel, stampOver } from "@ohmail/app-logic/text/format";
@@ -80,6 +86,9 @@ export function DraftsSeat({ children }: { readonly children: ReactNode }) {
     saving: composer.savingDraft,
     saved: composer.savedDraft,
     discard: (id, shown) => composer.discardDraftRow(id, shown, true),
+    readScheduled: (id) => commands.go({ place: "drafts", open: id }),
+    scheduled: (id) => scheduledLetter(host.engine, id),
+    filesHere: (id) => host.engine.recoveredDraftFiles?.(id) !== undefined,
     cancelSchedule: composer.cancelSchedule,
     editScheduled: composer.editScheduled,
     resolve: composer.resolveHeldSend,

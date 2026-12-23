@@ -52,6 +52,7 @@ function Drafts({ drafts }: { drafts: EngineDraft[] }) {
       decide: () => ({ kind: "go" }),
       withdrawWaiting: async () => "none",
       discard: async () => ({ kind: "applied" }),
+      readScheduled: () => {},
       cancelSchedule: () => {},
       editScheduled: () => {},
       resolve: (id, outcome) => resolved.push(`${id}:${outcome}`),

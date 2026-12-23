@@ -236,7 +236,7 @@ async function expectDatedResurface(): Promise<void> {
   await click(within(pill()!).getByRole("button", { name: en.ohbox.actionMore }));
   expect(sent.filter(({ kind }) => kind === "triage_set")).toEqual([]);
   const menu = screen.getByRole("menu", { name: en.ohbox.actionMore });
-  const action = within(menu).getByRole("menuitem", { name: /resurface.*Jul 30.*09:00/i });
+  const action = within(menu).getByRole("menuitem", { name: /resurface.*tomorrow.*09:00/i });
   await click(action);
   expect(sent.filter(({ kind }) => kind === "triage_set")).toEqual([
     expect.objectContaining({

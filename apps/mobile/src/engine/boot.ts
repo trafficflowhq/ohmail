@@ -657,6 +657,8 @@ function accountGuarded(
     restoreFromTrash: (id, opts) => adapter.restoreFromTrash(id, opts),
     listAttachments: (id) => adapter.listAttachments(id),
     fetchAttachment: (id) => adapter.fetchAttachment(id),
+    // The files of a scheduled letter somebody takes back: left out, the letter could not come back whole.
+    fetchScheduledFiles: (id) => adapter.fetchScheduledFiles(id),
     fetchAllAttachments: (id) => adapter.fetchAllAttachments(id),
     // The Screener's queue from the store, forwarded on `listMessages`' rule: a read of this
     // account's own held senders, whose answer the engine's partition and count are built from.

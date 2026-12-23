@@ -228,6 +228,13 @@ describe("the rail from the registrations", () => {
     ]);
   });
 
+  it("marks the list a letter is written beside: a place without an entry of its own stands in the one it draws", () => {
+    const write = { ...place("write", null), body: "drafts" };
+    mount({ places: { ...PLACES, write }, address: fakeAddress("#/compose") });
+    expect(named("Drafts").getAttribute("aria-current")).toBe("page");
+    expect(named("Ohbox").getAttribute("aria-current")).toBeNull();
+  });
+
   it("a group a place draws itself is the place's own: it folds, it leads to its place, and it stands behind More, never in the dock", () => {
     const { address, window } = mount();
     fireEvent.click(named("Pottery"));

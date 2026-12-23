@@ -135,7 +135,9 @@ export function draftRowToDTO(d: typeof drafts.$inferSelect): DraftDTO {
     forwardParts: d.forwardOfMessageId ? d.forwardParts ?? null : null,
     ...(d.forwardSources != null ? { forwardSources: d.forwardSources } : {}),
     ...(d.replyAlternate && d.status !== "sent" ? { replyAlternate: d.replyAlternate } : {}),
-    ...(d.status === "draft" && d.attachmentNames != null ? { attachmentNames: d.attachmentNames } : {}),
+    // A scheduled letter names the files its appointment keeps, so whoever reads it sees what goes out.
+    ...((d.status === "draft" || (d.status === "scheduled" && d.sendFiles > 0)) && d.attachmentNames != null
+      ? { attachmentNames: d.attachmentNames } : {}),
     subject: d.subject,
     body: d.body,
     html: d.html ?? null,

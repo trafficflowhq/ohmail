@@ -1039,6 +1039,14 @@ export function createSyncGate(mirrorOwner: string | null): SyncGate {
         ...(adapter.fetchForwardSource
           ? { fetchForwardSource: gatedRead(adapter.fetchForwardSource.bind(adapter), "an original message") }
           : {}),
+        ...(adapter.fetchScheduledFiles
+          ? {
+              fetchScheduledFiles: gatedRead(
+                adapter.fetchScheduledFiles.bind(adapter),
+                "a scheduled letter's files",
+              ),
+            }
+          : {}),
         /* Whether a forward's Remove is offered: forwarded, bound and spread on the same rule, or the
            live web never offers it while the bare-adapter suites stay green. */
         ...(adapter.forwardPartsAnnounced
