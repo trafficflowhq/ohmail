@@ -222,9 +222,9 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
         mailboxId: m.mailboxId ?? parent.mailboxId,
         threadId: m.threadId ?? parent.threadId,
         subject: m.subject ?? replySubject(parent.subject),
-        // The reply goes to the sender of the message being answered. `Reply-To` is not in
-        // the mirror (the DTO has no field for it), so a sender who set one is answered at
-        // their From — filed as owed rather than silently approximated.
+        // The reply goes to the sender of the message being answered. A letter that asks for its
+        // answer elsewhere (`replyTo`, several authors) arrives with `to` named by the composer:
+        // only it knows which addresses are the account's own (`compose-from.ts#replyRecipients`).
         to: m.to ?? [parent.from],
       };
     }

@@ -411,6 +411,20 @@ export function folderWatchConfigFrom(env: NodeJS.ProcessEnv): { folderWatch: Fo
   return folderWatch === "off" ? { folderWatch } : { folderWatch, folderWatchMax: folderWatchMaxFrom(env) };
 }
 
+/**
+ * `TF_GATE_RETURN`: whether the held letters of people the person knows go back to the Inbox, a
+ * hundred a visit (`releaseKnownAtGate`). `off` stops the moves at the next start and takes none back;
+ * people are still learned, and none of their new letters is held. Unset, empty and `on` are the
+ * same; `0` is `off`.
+ */
+export type GateReturnMode = "off" | "on";
+export function gateReturnFrom(env: NodeJS.ProcessEnv): GateReturnMode {
+  const value = env.TF_GATE_RETURN?.trim() ?? "";
+  if (value === "" || value === "on") return "on";
+  if (value === "0" || value === "off") return "off";
+  throw new WorkerConfigError("TF_GATE_RETURN", "TF_GATE_RETURN must be off or on");
+}
+
 export interface WorkerConfig extends Partial<ReturnType<typeof quietConfigFrom>> {
   /** See {@link folderWatchFrom}. Absent is off. */
   folderWatch?: FolderWatchMode;
@@ -418,6 +432,8 @@ export interface WorkerConfig extends Partial<ReturnType<typeof quietConfigFrom>
   folderWatchMax?: number;
   meter?: boolean;
   costLogMs?: number;
+  /** See {@link gateReturnFrom}. Absent is on. */
+  gateReturn?: GateReturnMode;
   databaseUrl: string;          // session-mode / direct URL (NOT the transaction pooler)
   /**
    * Where this host asks about money, or `null` on a deployment that meters nothing. The organizer
@@ -1526,6 +1542,7 @@ export function loadConfig(
     ...folderWatchConfigFrom(env),
     meter: meter === "1", costLogMs,
     imapIdle: env.TF_IMAP_IDLE?.trim() !== "0",
+    gateReturn: gateReturnFrom(env),
     sentDomain: env.TF_SENT_DOMAIN ?? "trafficflow.ch",
     maxMailboxes: optInt(env, "TF_MAX_MAILBOXES", DEFAULT_MAX_MAILBOXES),
     cycleLanes: cycleLanesFrom(env),

@@ -406,7 +406,39 @@ describe("the touch layer under a real finger", () => {
     await page.context().close();
   }, 10_000);
 
-  it("marks the same thread read on a left swipe and unread on a right swipe", async () => {
+  it("keeps every row where it is when a letter arrives above the ones being read", async () => {
+    const { page, errors } = await open("motion=full");
+    try {
+      await page.locator(".ob-scroll").evaluate((list) => (list.scrollTop = 1100));
+      await page.waitForTimeout(300);
+      const moved = await page.evaluate(async () => {
+        const list = document.querySelector<HTMLElement>(".ob-scroll")!;
+        const port = list.getBoundingClientRect();
+        const rows = [...list.querySelectorAll<HTMLElement>(".oh-row[data-id]")].filter((row) => {
+          const box = row.getBoundingClientRect();
+          return box.bottom > port.top && box.top < port.bottom;
+        });
+        const before = rows.map((row) => row.getBoundingClientRect().top);
+        let most = 0;
+        document.dispatchEvent(new Event("test-arrival"));
+        for (let frame = 0; frame < 30; frame++) {
+          await new Promise(requestAnimationFrame);
+          rows.forEach((row, k) => {
+            most = Math.max(most, Math.abs(row.getBoundingClientRect().top - before[k]!));
+          });
+        }
+        return { rows: rows.length, most, top: list.scrollTop };
+      });
+      expect(moved.rows).toBeGreaterThan(4);
+      expect(moved.most, "a row moved under the reader").toBeLessThanOrEqual(1);
+      expect(moved.top, "the letter arrived above").toBeGreaterThan(1100);
+      expect(errors).toEqual([]);
+    } finally {
+      await page.context().close();
+    }
+  }, 30_000);
+
+  it("marks an unread letter read on a left swipe, and does not move it to the right", async () => {
     const { page, cdp } = await open();
     const point = await rowAt(page, 0);
     await run(cdp, point, { x: -30, y: 0 });
@@ -414,9 +446,8 @@ describe("the touch layer under a real finger", () => {
     await run(cdp, point, { x: -120, y: 0 });
     await run(cdp, point, { x: 120, y: 0 });
     const said = await saidOf(page);
-    expect(said.marked).toHaveLength(2);
-    expect(said.marked[0]).toEqual({ ids: said.marked[1]!.ids, unread: false });
-    expect(said.marked[1]!.unread).toBe(true);
+    expect(said.marked).toHaveLength(1);
+    expect(said.marked[0]!.unread).toBe(false);
     expect(said.acted).toEqual([]);
     expect(said.opened).toEqual([]);
     await page.context().close();
@@ -426,9 +457,9 @@ describe("the touch layer under a real finger", () => {
     const { page, cdp, errors } = await open();
     const each: number[] = [];
     for (let k = 0; k < 50; k++) {
-      const side = k % 2 === 0 ? 1 : -1;
       const before = presses(await saidOf(page));
-      await run(cdp, await rowAt(page, k), { x: side * 120, y: (k % 5) * 3 });
+      // Toward the one state an unread letter has not.
+      await run(cdp, await rowAt(page, k), { x: -120, y: (k % 5) * 3 });
       each.push(presses(await saidOf(page)) - before);
     }
     const said = await saidOf(page);

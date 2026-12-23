@@ -7,11 +7,14 @@ import { MailRow } from "./MailRowMenu.js";
 import type { ListMenuItem } from "./ListMenu.js";
 import type { MenuTarget } from "./MailRowMenu.js";
 import type { ListVerbs } from "@ohmail/app-logic/place-list";
+import { useSentLabel } from "@ohmail/app-logic/text/row-copy";
+import { sentRowRecipient } from "@ohmail/app-logic/text/format";
 import type { EngineMessage } from "@ohmail/wire";
 import type { ReactNode } from "react";
 import type { RowSelection } from "./use-row-selection.js";
 import type { RowContact } from "./use-row-contact.js";
 import { Rows } from "@ohmail/ui/mail";
+import { useText } from "../text/index.js";
 import { useRowPeople } from "./people.js";
 
 export interface LetterRowsProps {
@@ -34,8 +37,8 @@ export interface LetterRowsProps {
   readonly press: (id: string) => void;
   /** An instant as the row prints it. */
   readonly stamp: (iso: string) => string;
-  /** What line one says: the sender, or for one's own letter whom it went to. */
-  readonly who: (m: EngineMessage) => string;
+  /** What line one says, where the place names a letter its own way: else the sender, or whom one's own went to. */
+  readonly who?: (m: EngineMessage) => string;
   /** The place the letter is in, as a word. */
   readonly where?: (m: EngineMessage) => string | undefined;
   /** One tag, whole. */
@@ -72,6 +75,16 @@ export function LetterRows({
   menuItems,
 }: LetterRowsProps) {
   const rowPeople = useRowPeople();
+  const sentLabel = useSentLabel(useText("ohbox"));
+  /* One's own letter is about whom it went to, as in the Ohbox: "Me → name", their circle and their address. */
+  const lineOf = (m: EngineMessage) => {
+    const from = { name: m.from.name ?? m.from.address, address: m.from.address };
+    const sent = who ? null : sentLabel(m);
+    const to = sent && sentRowRecipient(m);
+    if (!sent || !to) return { name: who?.(m) ?? from.name, address: from.address, lead: from };
+    const one = to.extra === 0 && m.to?.[0]?.name ? to.address : undefined;
+    return { name: sent.label, address: one, lead: to };
+  };
   return (
     <Rows label={label} many={selection !== undefined}>
       {windowed ? <div data-window-top="" aria-hidden style={{ height: windowed.top }} /> : null}
@@ -92,7 +105,7 @@ export function LetterRows({
               style={{ height: windowed?.rowHeight }}
             />
           );
-        const name = who(m);
+        const { name, address, lead } = lineOf(m);
         const open = m.id === cursor;
         const pick = selection?.rowProps(m.id);
         return (
@@ -100,8 +113,8 @@ export function LetterRows({
             key={m.id}
             {...pick}
             who={name}
-            address={m.from.address}
-            {...rowPeople(m, { name: m.from.name ?? m.from.address, address: m.from.address })}
+            address={address}
+            {...rowPeople(m, lead)}
             subject={m.subject}
             preview={m.snippet ?? undefined}
             when={m.date === null ? undefined : stamp(m.date)}

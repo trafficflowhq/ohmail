@@ -140,6 +140,56 @@ function measureRows(
   return { moved, found };
 }
 
+/** A drawn row: the letters it stands for, its slot, and where it stood in the scroller's content. */
+interface DrawnRow {
+  ids: readonly string[];
+  index: number;
+  top: number;
+  height: number;
+}
+
+function drawnRows(el: HTMLElement, topOf: (index: number) => number, heightOf: (index: number) => number) {
+  const rows: DrawnRow[] = [];
+  for (const node of el.querySelectorAll<HTMLElement>("[data-index]")) {
+    const named = node.dataset.id ? node : node.querySelector<HTMLElement>("[data-id]");
+    const id = named?.dataset.id;
+    if (!id) continue;
+    const index = Number(node.dataset.index);
+    const ids = named.dataset.ids?.split(" ") ?? [id];
+    rows.push({ ids, index, top: topOf(index), height: heightOf(index) });
+  }
+  return rows;
+}
+
+/**
+ * WHAT IS BEING READ STANDS STILL when rows come or go above it: how far the scroller has to follow. The first row
+ * in view that kept its place among the others is held; a row in view that left was put away, and those under it
+ * rise into its place. 0 at the list's top, where arrivals show themselves, and where the list became another one
+ * (a filter): then too few of its rows are left to hold on to.
+ */
+export function followRows(was: readonly DrawnRow[], now: readonly DrawnRow[], edge: number): number {
+  if (!was.some((row) => row.top < edge)) return 0;
+  const place = new Map(now.flatMap((row) => row.ids.map((id) => [id, row] as const)));
+  const find = (row: DrawnRow) => row.ids.map((id) => place.get(id)).find((at) => at !== undefined);
+  const kept = was.map((row) => ({ row, at: find(row) }));
+  if (kept.filter(({ at }) => at).length * 2 < kept.length) return 0;
+  const inView = kept.filter(({ row }) => row.top + row.height > edge);
+  const moved = ({ row, at }: (typeof kept)[number]) => (at ? at.index - row.index : NaN);
+  /* A row that moved alone is no hold: its neighbour under it moved another way. */
+  const first = inView.findIndex((row, i) => {
+    const next = inView.slice(i + 1).find(({ at }) => at);
+    return row.at !== undefined && (next === undefined || moved(next) === moved(row));
+  });
+  const held = inView[first];
+  if (!held?.at) return 0;
+  const left = inView
+    .slice(0, first)
+    .filter(({ at }) => at === undefined || at.index > held.at!.index)
+    .reduce((sum, { row }) => sum + row.height, 0);
+  if (moved(held) === 0 && left === 0) return 0;
+  return held.at.top - held.row.top + left;
+}
+
 /**
  * A list whose items carry no `data-index` renders whole up to this: the window could price its
  * rows only at one measured height, and rows of mixed height then drift past the reader — the
@@ -310,6 +360,8 @@ export function useListWindow({
   const [samples, setSamples] = useState(0);
   /** Did the first layout pass find `data-index` items? `null` until a pass has drawn some. */
   const [stamped, setStamped] = useState<boolean | null>(null);
+  /** The rows as the last layout pass drew them, by the letters they stand for ({@link followRows}). */
+  const drawn = useRef<readonly DrawnRow[]>([]);
   /** `inserted` as the last layout pass applied it. */
   const insertedAt = useRef(inserted);
 
@@ -591,7 +643,14 @@ export function useListWindow({
     };
     /* While the top edge was inside the rows, the item under it is held through a move of the
        origin too; above them, the chrome is what is being read and the rows follow it. */
-    const a = anchor.current;
+    const rows = bounded ? [] : drawnRows(section, (i) => o + drawnOffset(i), priced);
+    const follow = target ? 0 : followRows(drawn.current, rows, el.scrollTop);
+    drawn.current = rows;
+    const a = follow === 0 ? anchor.current : null;
+    if (Math.abs(follow) >= 0.5) {
+      el.scrollTop += follow;
+      setScrollTop(el.scrollTop);
+    }
     if (a && a.count === count && a.index >= start && a.index < end) {
       const delta = drawnOffset(a.index) - a.offset + (a.inRows ? o - a.origin : 0);
       if (Math.abs(delta) >= 0.5) {

@@ -216,7 +216,7 @@ export function LetterRowMenu({
       ...(verbs && message
         ? {
             reply: act("reply"),
-            replyAll: hasReplyAll(message, own) ? act("reply_all") : undefined,
+            replyAll: hasReplyAll(message, own, host?.engine.read() ?? null) ? act("reply_all") : undefined,
             forward: act("forward"),
             later: act("later"),
             park: act("aside"),

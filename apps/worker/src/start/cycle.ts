@@ -757,6 +757,7 @@ export function cycleSection(scope: WorkerScope): void {
             }
             return;
           }
+          if (census.wrote === true) scope.knownAtGateOwed.add(rt.accountId);
           /* THIS CYCLE TOOK MAIL IN AND EMPTIED THE INBOUND BACKLOG: nothing the server stamped before
              its claim waits unorganized, so a hand-back's window may start there (mail 0169). */
           if (organize && cycleMayStillWrite && cycleError === null && syncOutcome !== null

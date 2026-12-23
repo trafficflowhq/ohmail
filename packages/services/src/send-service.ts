@@ -31,6 +31,7 @@ import {
   readerFor, repairedPart, REPAIRS_PER_REQUEST, type FetchedBytes, type OpenAdapter, type RepairBudget,
 } from "./attachments-service.js";
 import { ServiceError, SettleFailed, TransientDialRefusal } from "./errors.js";
+import { headerPeople } from "./dto/header-people.js";
 import { answerEnvelopeRefusal, isInvitationAnswerDraft, threadHeadersFit, type AnswerCalendar } from "./invitation-answer-draft.js";
 import { requireUuid } from "./ids.js";
 import { draftForwardSourceTuples, hasEditedQuotedHistory, repairLegacyDraftHtml } from "@trafficflow/core/outbound-text";
@@ -3462,7 +3463,16 @@ export class SendService {
       let replyBody: ReturnType<typeof composeReply> | undefined;
       if (d.inReplyToMessageId && !forwardOf && !input.calendar && !hasEditedQuotedHistory(d.html)) {
         // A readdressed reply may reach new people. Quote only to the original's visible audience.
+        // Whom the original asked to answer (its Reply-To) is its audience too, as is each of its authors.
+        const [asked] = await tx.select({
+          from: dialect(ctx.db).jsonGet(messageBodies.headers, "from").as("asked_from"),
+          replyTo: dialect(ctx.db).jsonGet(messageBodies.headers, "reply-to").as("asked_reply_to"),
+        }).from(messageBodies)
+          .where(and(eq(messageBodies.messageId, d.inReplyToMessageId), eq(messageBodies.accountId, ctx.accountId))).limit(1);
         const recipients = new Set([...to, ...cc, ...bcc].map((person) => person.address.toLowerCase()));
+        for (const people of [headerPeople(asked?.from), headerPeople(asked?.replyTo)]) {
+          for (const person of people ?? []) recipients.delete(person.address);
+        }
         const audience = [...recipients].map((address) => or(
           sql`lower(${messages.fromAddress}) = ${address}`,
           dialect(ctx.db).search.recipient({ accountId: ctx.accountId, address, message: sql`${messages}` }),

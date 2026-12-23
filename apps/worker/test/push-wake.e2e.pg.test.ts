@@ -268,6 +268,53 @@ describe.skipIf(!AVAILABLE)("acceptance — the new-mail wake, both arms", () =>
     }
   }, 60_000);
 
+  it("a letter moved into the Ohbox wakes only when it arrived lately: one coming back from months ago is no new mail", async () => {
+    const accountId = await anAccount();
+    const host = "coming-back.example.test";
+    const guard = makePushEndpointGuard(fixedResolver({ [host]: [PUBLIC_IP] }), { allowPrivate: false });
+    await makePushService({ endpointGuard: guard }).subscribe(ctxFor(accountId), { transport: "unifiedpush", endpoint: `https://${host}/up` });
+    const hub = makeChangeWakeHub(PG_TEST_URL);
+    let delivered = 0n;
+    let posts = 0;
+    const unsubscribe = hub.subscribe(accountId, (seq) => { delivered = seq; });
+    const wake = startPushWake({
+      dbOf: () => db, source: hub, guard, ownsAccount: OWN_ALL, vapid: NO_VAPID,
+      post: async () => { posts++; return { status: 201 }; }, debounceMs: 30, minIntervalMs: 0,
+    });
+    /** An unread letter that arrived `daysAgo`, moved from the Screener into the Ohbox now. */
+    const comesBack = async (daysAgo: number): Promise<void> => {
+      const at = new Date(Date.now() - daysAgo * 86_400_000);
+      const seq = await dz.transaction(async (tx) => {
+        const [message] = await tx.insert(messages).values({
+          accountId, mailboxId: boxes.get(accountId)!, bodyHash: "fixture", dedupKey: randomUUID(),
+          subject: "Moved", fromAddress: "sender@example.test", date: at, arrivedAt: at, createdAt: at,
+        }).returning({ id: messages.id });
+        await tx.insert(folderState).values({
+          accountId, messageId: message!.id, observedFolder: "ohmail/Screener", desiredFolder: "INBOX", lastSetBy: "us",
+        });
+        return (await recordChanges(tx as never, [{
+          accountId, entityType: "message", entityId: message!.id, op: "move", meta: { from: "ohmail/Screener", to: "INBOX" },
+        }])).at(-1);
+      });
+      await waitFor(() => delivered === seq);
+      expect(delivered).toBe(seq);
+      await tick(250);
+    };
+    try {
+      await settleHub(accountId, () => delivered);
+      await waitFor(() => posts > 0);
+      const before = posts;
+      await comesBack(200);
+      expect(posts, "an old letter coming back rang").toBe(before);
+      await comesBack(0);
+      expect(posts, "CONTROL: a letter of today, let in, is new mail").toBe(before + 1);
+    } finally {
+      wake.stop();
+      unsubscribe();
+      await hub.end();
+    }
+  }, 60_000);
+
   it("MANAGED ARM — registers a public endpoint, wakes once per batch, coalesces, prunes, revokes", async () => {
     const accountId = await anAccount();
     const host = "push.managed-arm.example.com";

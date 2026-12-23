@@ -1,7 +1,7 @@
 /**
- * THE DOCK'S OWN SEND, where no panel stands under it (a short window, a phone): the one ink capsule at the end of
- * the composer's foot, with the rest of the reply's verbs behind More beside it. Where Discard is the only other verb
- * it stands beside Send itself, and no More is drawn. It wears the same gate as the
+ * THE DOCK'S OWN SEND, where no panel stands under it (a short window, a phone): the one ink capsule in the
+ * composer's foot, first as in the panel of a new letter, with the rest of the reply's verbs behind More after it.
+ * Where Discard is the only other verb it stands after Send itself, and no More is drawn. It wears the same gate as the
  * panel's Send: off while the reply may not go or is on its way; past the draft ceiling and with nothing to send it
  * stays pressable and its press says why.
  */
@@ -39,6 +39,15 @@ export function DockSend({
   const discard = (): void => (waits ? w.closeReply : w.discardReply)();
   return (
     <>
+      <Button
+        kind="ink"
+        icon="send"
+        disabled={going || (!gate.mayGo && !says)}
+        busy={reply.send.phase === "sending"}
+        onPress={onSend}
+      >
+        {t("send")}
+      </Button>
       {bare ? null : done === null ? (
         <Button kind="quiet" size="s" icon="trash" disabled={going && !waits} onPress={discard}>
           {t("discard")}
@@ -54,15 +63,6 @@ export function DockSend({
           onPress={(event) => setAnchor(event.currentTarget)}
         />
       )}
-      <Button
-        kind="ink"
-        icon="send"
-        disabled={going || (!gate.mayGo && !says)}
-        busy={reply.send.phase === "sending"}
-        onPress={onSend}
-      >
-        {t("send")}
-      </Button>
       {anchor && done !== null ? (
         <Menu open portal anchor={anchor} label={more} onClose={close} anchored up right>
           <MenuItem

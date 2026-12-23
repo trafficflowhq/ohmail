@@ -2,7 +2,7 @@ import { shareVerdict } from "./document-share.js";
 import { campaignMail } from "./campaign-mail.js";
 import { classifierHeaderDigest, classifierHeaderFacts } from "./classify-prompt.js";
 import type { AuthVerdict } from "@ohmail/wire";
-import { countRealFiles, itipReplyByHeaders, normalizeMime } from "./mime.js";
+import { automaticAnswerByHeaders, countRealFiles, normalizeMime } from "./mime.js";
 import type { PlannedInvitation } from "./invitation-mail.js";
 import type { Logger } from "./log.js";
 import { prepareHtmlForStorage } from "./html-storage.js";
@@ -37,7 +37,7 @@ import { classifyDedup, type DedupOutcome } from "./dedup.js";
 // file's `move` arm implements.
 import { isMessageGone } from "./gone.js";
 // The door's refusal class, from the adapter's import-free types module (no `imapflow` behind it).
-import { WriteDeclinedError, type WriteDoor } from "./adapters/imap-types.js";
+import { WriteDeclinedError, type SentHead, type WriteDoor } from "./adapters/imap-types.js";
 import { nameRoleOf } from "./adapters/folder-roles.js";
 // The ref's epoch half, from the MODEL layer's own module rather than the adapter's — and as a
 // discriminated value, so the same-epoch test below cannot be satisfied by two refs that each
@@ -1080,8 +1080,9 @@ function bodySnippet(normalized: NormalizedMessage): string {
  * their own. `'peer'`: another install of this account placed it, in a folder ohmail organizes —
  * before it existed a reader wrote `'external'` here, and mail behind a decision already made
  * stayed frozen at the gate. Only `rule-retro` (on a press), the gap offer (on a press, after the
- * count) and the own-mail release (own mail at the gate) move a `'peer'` row. Decided by the WRITER: only the code that knows it is a reader can
- * tell adoption from a person's drag. The `?? "external"` default is pinned by its own control.
+ * count) and two releases at the gate (own mail, and the letters of people the person knows) move a
+ * `'peer'` row. Decided by the WRITER: only the code that knows it is a reader can tell adoption from
+ * a person's drag. The `?? "external"` default is pinned by its own control.
  */
 function readerAdoption(arrivalFolder: string): { adoption?: "peer" } {
   return isOrganizedFolder(arrivalFolder) ? { adoption: "peer" } : {};
@@ -1213,9 +1214,9 @@ function domainOf(value: string): string {
  * Who one of the account's own Sent copies was written to, when it teaches — To, Cc and a Bcc
  * the copy kept, lower-cased. Nothing before the consent point ({@link
  * PlanDeps.correspondenceSince}) and nothing a machine wrote: an out-of-office copy addressed to
- * every stranger who wrote is not the person writing to them. Nor an answer to an invitation (an
- * iTIP REPLY, by its type or its calendar part): a "No" to an invitation a stranger sent is not
- * writing to them, and must not let them past the gate for good.
+ * every stranger who wrote is not the person writing to them. Nor an answer to an invitation or a
+ * report ({@link automaticAnswerByHeaders}, or the answer read off the calendar part): a "No" to an
+ * invitation a stranger sent is not writing to them, and must not let them past the gate for good.
  */
 function sentCopyRecipients(
   msg: NormalizedMessage, internalDate: Date | null, since: Date | undefined,
@@ -1224,7 +1225,7 @@ function sentCopyRecipients(
   if (since === undefined || at === null || at.getTime() <= since.getTime()) return [];
   if (autoReplySuppression(msg.headers, msg.from.address) !== null) return [];
   const method = msg.calendar?.invitation?.method;
-  if (itipReplyByHeaders(msg) || method === "REPLY" || method === "COUNTER" || method === "DECLINECOUNTER") return [];
+  if (automaticAnswerByHeaders(msg) || method === "REPLY" || method === "COUNTER" || method === "DECLINECOUNTER") return [];
   const bcc = (msg.headers["bcc"] ?? []).flatMap((line) => line.split(","))
     .map((part) => /<([^<>@\s]+@[^<>\s]+)>/.exec(part)?.[1] ?? part.trim());
   return [...new Set([...msg.to.map((a) => a.address), ...msg.cc.map((a) => a.address), ...bcc]
@@ -1246,6 +1247,15 @@ function historicLetterOf(msg: NormalizedMessage, internalDate: Date | null): Hi
   if (all.length === 0 || all.length > HISTORIC_LETTER_MAX_RECIPIENTS) return null;
   const recipients = all.filter((a) => !isRobotAddress(a));
   return recipients.length === 0 ? null : { author, recipients, observedInSent: true };
+}
+
+/** The same reading of a Sent letter known by its header lines and its parts' types (`MailboxAdapter.recentSentHeads`). */
+export async function historicLetterOfHead(head: SentHead): Promise<HistoricLetter | null> {
+  const msg = await normalizeMime(head.lines);
+  // Our own answer to an invitation names its method on a part, which the header lines never show.
+  if (automaticAnswerByHeaders({ headers: msg.headers, attachments: head.parts.map((contentType) => ({ contentType })) })) return null;
+  // Whoever asks reads older mail, and a letter without a date was written too.
+  return historicLetterOf(msg, msg.date ?? new Date());
 }
 
 /**

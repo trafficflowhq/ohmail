@@ -1,6 +1,7 @@
 import { sortAtOf } from "@trafficflow/core/adapters/drizzle-repo";
 export { sortAtOf, SORT_TOLERANCE_MS } from "@trafficflow/core/adapters/drizzle-repo";
 import { cleanDisplayName, cleanPeople } from "@trafficflow/core/mailbox-address";
+import { headerFacts, mirroredPeople, openGroups } from "./header-people.js";
 import { and, asc, eq, getTableColumns, inArray, isNotNull, isNull, or, sql, type SQL, type Table } from "drizzle-orm";
 import { foldersEnabled, userFolderById, type UserFolderRow } from "../folders.js";
 import { ownSentReaderCopy } from "../sent-reader-audience.js";
@@ -527,9 +528,18 @@ async function materializeRows(
         or (${outboundSends.sentBcc} is null and ${drafts.id} is not null))
     limit 1
   ) end`.mapWith(drafts.bcc).as("sent_bcc");
+  // A group is one entry without an address in the columns, in either store's spelling of the json.
+  const groupLines = (column: typeof messages.toAddresses | typeof messages.ccAddresses, key: "to" | "cc") => sql`case
+    when cast(${column} as text) like '%"address": ""%' or cast(${column} as text) like '%"address":""%'
+    then ${d.jsonGet(messageBodies.headers, key)} end`;
   const fields = {
     m: messages,
     sentBcc,
+    headerFrom: sql`${d.jsonGet(messageBodies.headers, "from")}`.as("mb_header_from"),
+    headerReplyTo: sql`${d.jsonGet(messageBodies.headers, "reply-to")}`.as("mb_header_reply_to"),
+    headerAnswers: sql`case when ${ownSentReaderCopy()} then ${d.jsonGet(messageBodies.headers, "in-reply-to")} end`.as("mb_header_answers"),
+    headerTo: groupLines(messages.toAddresses, "to").as("mb_header_to"),
+    headerCc: groupLines(messages.ccAddresses, "cc").as("mb_header_cc"),
     fs: prefixed(folderState, "fs"),
     st: prefixed(messageStates, "st"),
     inv: prefixed(messageInvitations, "inv"),
@@ -572,6 +582,7 @@ async function materializeRows(
     previousInvitation: PreviousInvitation | string | null;
     loadedRemoteContent: boolean | null;
     sentBcc: EmailAddress[] | null;
+    headerFrom: unknown; headerReplyTo: unknown; headerAnswers: unknown; headerTo: unknown; headerCc: unknown;
     naId: string | null; naReason: string | null; naDeadline: string | null; naPlace: string | null; naOpenedAt: Date | null;
     awaySentAt: Date | null; filedInAt: Date | null; autoReply: unknown; invitation: unknown; itipReply: unknown; listAddress: unknown;
   } & Record<string, unknown>;
@@ -651,7 +662,12 @@ async function materializeRows(
         },
     );
     out.push({
-      dto: r.sentBcc?.length ? { ...dto, sentBcc: cleanPeople(r.sentBcc) } : dto,
+      dto: {
+        ...dto, to: openGroups(dto.to, r.headerTo), cc: openGroups(dto.cc, r.headerCc),
+        // A paired desktop holds no headers: its row carries what the account's server said (`cloud-mirror.ts`).
+        ...headerFacts({ from: r.headerFrom, replyTo: r.headerReplyTo, answers: r.headerAnswers }), ...mirroredPeople(r.m.nativeLocator),
+        ...(r.sentBcc?.length ? { sentBcc: cleanPeople(r.sentBcc) } : {}),
+      },
       keys: (source?.keys ?? []).map((_, i) => r[`k${i}`]),
     });
   }

@@ -1013,6 +1013,8 @@ export async function startWorkerWithLock(
     scope.lastBubbleUpAt = 0;
     /** When each served account last had its correspondent retro — due at a new leader's first cycle. */
     const correspondentRetroAt = new Map<string, number>();
+    /** Accounts whose held letters of known people are owed a step before that hour is over. */
+    const knownAtGateOwed = new Set<string>();
     /** The act's past admissions retired, per account, once per process: where each walk stands. */
     const actAdmissionsRetired = new Set<string>();
     const actAdmissionCursor = new Map<string, string>();
@@ -1185,7 +1187,7 @@ export async function startWorkerWithLock(
       maxMailboxes, cycleLanes, heavyLanes, heavyTurnMs, sharedAccountTurnMs, rosterIntervalMs, retryBaseMs,
       retryMaxMs, maxSyncFailures, syncBlockGraceMs, leaseUnavailableDetachMs, selection, makeAdapter, dialHostGuard,
       environment, startedAt, log, leaderToken, fence, alertSinks, alertDeliveryStreak, alertLastResort,
-      alertHeartbeat, alertHeartbeatLogged, visitStarts, maintenanceDue, stagingStorage, correspondentRetroAt,
+      alertHeartbeat, alertHeartbeatLogged, visitStarts, maintenanceDue, stagingStorage, correspondentRetroAt, knownAtGateOwed,
       actAdmissionsRetired, actAdmissionCursor, goneLettersTidied, joinHealWalk, awayReplySweep, suggestOwedHints,
       impersonationSettled, impersonationWalks, noteScreenerHold, quarantine, awaitingCreds, leaseBlocked,
       capDropped, readLimited, parkedBlocked, closureDropped, aiFor, screeningFor, kickCycle, handleLockLoss,

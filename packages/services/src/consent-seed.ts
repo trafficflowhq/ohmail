@@ -8,7 +8,7 @@ import { ruleMatchKey } from "@trafficflow/core/rule-order";
 import { isSubjectHeading, subjectHeadingOf, type SubjectHeading } from "@trafficflow/core/adapters/organizer-profile";
 import {
   accountSettings, carryBinding, clearRuleRemovals, clearScreenerSuggestionRetries, contacts, mailboxes, mailboxProfileMirror, messageBodies,
-  messageInResolvedSentSql, messages, lockAccountRuleKeys, knownOrDecidedCorrespondents, readAccountSettings, recordChanges, recordRuleDelta, ruleMatchKeySql, rules, statePreference,
+  automaticAnswerWhere, messageInResolvedSentSql, messages, lockAccountRuleKeys, knownOrDecidedCorrespondents, readAccountSettings, recordChanges, recordRuleDelta, ruleMatchKeySql, rules, statePreference,
   PROFILE_SIGNATURE_MAX,
   TRAVELLING_SIGNATURE_HTML_MAX_BYTES, type LedgerTx, type OrganizedBy, type Tx, upsertPersonContacts,
 } from "@trafficflow/db";
@@ -341,6 +341,10 @@ export async function buildSeedReview(ctx: ServiceContext, limit = SEED_SCAN_LIM
         'precedence', ${messageBodies.headers} -> 'precedence',
         'x-auto-response-suppress', ${messageBodies.headers} -> 'x-auto-response-suppress'
       ))`,
+      /* A calendar's answer or a receipt: its type says so, on a part the five keys do not show. */
+      automatic: sql<number>`case when ${automaticAnswerWhere(dialect(ctx.db), {
+        id: sql`${messages.id}`, accountId: sql`${messages.accountId}`,
+      })} then 1 else 0 end`.as("sr_automatic"),
     })
     .from(messages)
     .innerJoin(mailboxes, and(eq(mailboxes.id, messages.mailboxId), eq(mailboxes.accountId, messages.accountId)))
@@ -371,7 +375,7 @@ export async function buildSeedReview(ctx: ServiceContext, limit = SEED_SCAN_LIM
       (knownAt <= answeredAt && instantOf(r.createdAt) <= answeredAt)
       || instantOf(r.arrivedAt ?? r.date ?? r.createdAt) > Math.max(mailboxConnected, knownAt, answeredAt)
     );
-    if (isMachineSent(headers, r.subject ?? "")) {
+    if (Number(r.automatic) === 1 || isMachineSent(headers, r.subject ?? "")) {
       for (const rec of recipientsOf(headers)) {
         if (!found.has(rec.address)) excluded.set(rec.address, excluded.get(rec.address) ?? "machine-sent");
       }

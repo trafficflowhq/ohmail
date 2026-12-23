@@ -1,6 +1,7 @@
 import { describe, it, expect, afterEach } from "vitest";
 import { ImapFlow } from "imapflow";
 import { ImapAdapter } from "../../src/adapters/imap.js";
+import { historicLetterOfHead } from "../../src/pipeline.js";
 import { greenmailConfig } from "./_imapenv.js";
 
 /**
@@ -86,5 +87,45 @@ describe("ImapAdapter.scanSentRecipients (GreenMail)", () => {
     await c.logout();
 
     expect(await adapter.scanSentRecipients(2)).toHaveLength(2);
+  });
+});
+
+describe("ImapAdapter.recentSentHeads (GreenMail)", () => {
+  let adapter: ImapAdapter | undefined;
+  afterEach(async () => { await adapter?.close(); adapter = undefined; });
+
+  /** Our own answer to an invitation: the calendar part stands inside the letter, never in its header lines. */
+  const declined = [
+    "Message-ID: <h4@t>", "From: owner@trafficflow.test", "To: host@stranger.example", "Subject: Declined: Prize",
+    "MIME-Version: 1.0", 'Content-Type: multipart/alternative; boundary="b"', "", "--b", "Content-Type: text/plain", "", "No.",
+    "--b", "Content-Type: text/calendar; charset=utf-8; method=REPLY", "", "BEGIN:VCALENDAR", "METHOD:REPLY", "END:VCALENDAR", "--b--", "",
+  ].join("\r\n");
+  const receipt = [
+    "Message-ID: <h5@t>", "From: owner@trafficflow.test", "To: asker@stranger.example", "Subject: Read: Offer", "MIME-Version: 1.0",
+    'Content-Type: multipart/report; report-type=disposition-notification; boundary="b"', "", "--b", "Content-Type: text/plain", "",
+    "Read.", "--b", "Content-Type: message/disposition-notification", "", "Disposition: manual-action/MDN-sent-manually; displayed", "--b--", "",
+  ].join("\r\n");
+
+  it("reads whom the person wrote to, newest first, and tells an automatic answer from a letter", async () => {
+    const cfg = greenmailConfig();
+    adapter = new ImapAdapter(cfg);
+    await adapter.connect();
+    expect(await adapter.recentSentHeads(10, 5_000), "no Sent folder").toEqual([]);
+
+    const c = new ImapFlow({ host: cfg.host, port: cfg.port, secure: cfg.secure, auth: cfg.auth, logger: false });
+    await c.connect();
+    expect((await c.list()).filter((f) => /sent/i.test(f.path)), "and none was made").toEqual([]);
+    await c.mailboxCreate("Sent");
+    await c.append("Sent", sentEml({ to: "anna@work.example", cc: "Ben@work.example", messageId: "h1@t" }));
+    await c.append("Sent", `Auto-Submitted: auto-replied\r\n${sentEml({ to: "stranger@work.example", messageId: "h2@t" })}`);
+    await c.append("Sent", declined);
+    await c.append("Sent", receipt);
+    await c.append("Sent", sentEml({ to: "carol@other.example", messageId: "h3@t" }));
+    await c.logout();
+
+    const read = async (limit: number): Promise<(string[] | null)[]> =>
+      Promise.all((await adapter!.recentSentHeads(limit, 5_000)).map(async (h) => (await historicLetterOfHead(h))?.recipients.slice() ?? null));
+    expect(await read(10)).toEqual([["carol@other.example"], null, null, null, ["anna@work.example", "ben@work.example"]]);
+    expect(await read(1)).toEqual([["carol@other.example"]]);
   });
 });

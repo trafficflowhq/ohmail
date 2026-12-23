@@ -274,6 +274,18 @@ describe("the wrote arm — a Sent copy past the consent point teaches its recip
       expect(next.plan.new!.desired).toBe("ohmail/Screener");
     }
   });
+
+  it("a read receipt the person's mail program sent is not writing to them", async () => {
+    const s = setup();
+    const receipt = Buffer.from([
+      "Message-ID: <read-1@own.invalid>", `From: ${ME}`, `To: ${THEM}`, "Subject: Read: Spring sale", "MIME-Version: 1.0",
+      'Content-Type: multipart/report; report-type=disposition-notification; boundary="b"', "", "--b", "Content-Type: text/plain", "",
+      "Your message was displayed.", "--b", "Content-Type: message/disposition-notification", "",
+      "Disposition: manual-action/MDN-sent-manually; displayed", "--b--", "",
+    ].join("\r\n"));
+    await ingest(s, sent(receipt, AFTER), { correspondenceSince: CUT });
+    expect(s.repo.senders.has(THEM)).toBe(false);
+  });
 });
 
 describe("the invitation a letter carries reaches the commit", () => {

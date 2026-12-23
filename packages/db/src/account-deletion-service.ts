@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { getTableConfig, type PgTable } from "drizzle-orm/pg-core";
 import { dialect } from "./dialect/index.js";
 import { mailboxRowsInIdOrder } from "./mailbox-row-order.js";
+import { fieldsOf } from "./transition/report.js";
 // The calendar's tables by name: this sweep is outside the phone's engine, whose schema has none.
 import {
   calAlarms, calAttendees, calCalendars, calConnections, calCredentials, calEvents, calLinks, calSettings,
@@ -340,8 +341,40 @@ export async function releaseAcceptedErasure(
   return outcome;
 }
 
+/**
+ * One slice of an accepted erasure. A writer that was already at work when the erasure was accepted
+ * (a suggestion on its way back from a model, a picture still loading) can add a row to a table whose
+ * step has finished, and that row's key then holds its letter back. The step of the table the database
+ * names runs again in the next slice, so a late row costs one slice and never the erasure.
+ */
 export async function resumeAccountErasure(
   ctx: ErasureContext, opts: Pick<ErasureOptions, "throttleKeys"> & { slice?: ErasureSlice } = {},
+): Promise<DeleteAccountResult | null> {
+  try {
+    return await erasureSlice(ctx, opts);
+  } catch (err) {
+    const { sqlState, relation } = fieldsOf(err);
+    if (sqlState !== "23503" || !relation || !(await reopenStep(ctx, relation))) throw err;
+    return null;
+  }
+}
+
+/** Takes a finished step off the saved list. False when the step was still open: then no late row explains the refusal. */
+async function reopenStep(ctx: ErasureContext, step: string): Promise<boolean> {
+  return ctx.db.transaction(async (raw) => {
+    const tx = raw as unknown as LedgerTx;
+    await tx.execute(ERASURE_LOCK_TIMEOUT);
+    const [row] = await tx.select({ state: accounts.erasureProgress }).from(accounts)
+      .where(eq(accounts.id, ctx.accountId)).for("update");
+    if (!row?.state?.finished?.includes(step)) return false;
+    const finished = row.state.finished.filter((key) => key !== step);
+    await tx.update(accounts).set({ erasureProgress: { ...row.state, finished } }).where(eq(accounts.id, ctx.accountId));
+    return true;
+  });
+}
+
+async function erasureSlice(
+  ctx: ErasureContext, opts: Pick<ErasureOptions, "throttleKeys"> & { slice?: ErasureSlice },
 ): Promise<DeleteAccountResult | null> {
   return ctx.db.transaction(async (raw) => {
     const tx = raw as unknown as LedgerTx;
@@ -447,7 +480,11 @@ function erasurePage(table: PgTable, where: SQL | undefined, limit: number | und
     : sql`(${qualified}) in (${page})`);
 }
 
-/** Delete one page of letters with their positions, children first. Answers the letters' own delete. */
+/**
+ * Delete one page of letters with their positions and search documents, children first. Answers the
+ * letters' own delete. The documents have a step before this one; a search build that was already
+ * running can write one after it, and a single such row would hold every letter of its page back.
+ */
 async function eraseLetterPage(
   tx: LedgerTx, accountId: string, limit: number, deleted: Record<string, number>,
 ): Promise<unknown> {
@@ -455,7 +492,7 @@ async function eraseLetterPage(
   const page = await tx.select({ id: messages.id }).from(messages).where(eq(messages.accountId, accountId))
     .orderBy(asc(messages.threadId)).limit(limit);
   const ids = page.map((row) => row.id);
-  for (const table of [messageStates, messageInstances, folderState, flagState]) {
+  for (const table of [messageSearch, messageStates, messageInstances, folderState, flagState]) {
     const { name } = getTableConfig(table);
     deleted[name] = (deleted[name] ?? 0)
       + n(await tx.delete(table).where(and(eq(table.accountId, accountId), inArray(table.messageId, ids))));

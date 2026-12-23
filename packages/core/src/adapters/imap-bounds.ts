@@ -204,6 +204,15 @@ export const IMAP_FLAG_SCAN_MAX_ROWS = 100_000;
  */
 export const IMAP_SAMPLE_MAX_ROWS = 10_000;
 
+/** Sent letters the first page of `recentSentHeads` asks for: a slow line shows its pace on few. */
+export const SENT_HEADS_FIRST_PAGE = 10;
+/** Sent letters one page asks for at most: the clock is read between pages. */
+export const SENT_HEADS_PAGE = 250;
+/** Bytes of one letter's header lines kept: past it they name a crowd, which teaches nobody. */
+export const SENT_HEAD_MAX_BYTES = 64 * 1024;
+/** Bytes one read keeps in all, in a process other mailboxes share. */
+export const SENT_HEADS_MAX_BYTES = 8 * 1024 * 1024;
+
 /**
  * Addresses read out of one message's envelope. The samplers bound their OUTPUT and iterate
  * `[...to, ...cc, ...bcc]` per message to produce it — a spread that materialises the whole

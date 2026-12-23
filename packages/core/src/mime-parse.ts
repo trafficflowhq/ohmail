@@ -1,4 +1,4 @@
-import { MailParser, type ParsedMail } from "mailparser";
+import { MailParser, type AddressObject, type ParsedMail } from "mailparser";
 
 /**
  * How long a parse may go WITHOUT PROGRESS before it is refused: the splitter reading a line or the
@@ -163,6 +163,21 @@ class SettlingMailParser extends MailParser {
     return (MailParser.prototype as unknown as ParserInternals).processChunk.call(this, data, finished);
   }
 }
+
+/**
+ * One address line as {@link MailParser} reads it in a letter: its own header step, on the line alone. It works on the
+ * instance's settings and keeps no state, so one parser serves every line. `line` is text; the step wants its bytes.
+ */
+export function parseAddressLine(line: string): AddressObject["value"] {
+  lineParser ??= new MailParser({}) as unknown as LineParser;
+  const bytes = Buffer.from(`reply-to: ${line}`, "utf8").toString("latin1");
+  const read = lineParser.processHeaders([{ key: "reply-to", line: bytes }]).get("reply-to");
+  return (Array.isArray(read) ? read : [read]).flatMap((field) => field?.value ?? []);
+}
+interface LineParser {
+  processHeaders(lines: readonly { key: string; line: string }[]): Map<string, AddressObject | AddressObject[] | undefined>;
+}
+let lineParser: LineParser | undefined;
 
 /** The options this module's callers pass: cid links are always kept, so no image rewrite runs. */
 export type BoundedParseOptions = {

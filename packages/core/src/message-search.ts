@@ -480,7 +480,8 @@ const BACKFILL = "search_index_backfill" as const;
  * The accounts the backfill still owes: living mail and no marker, or a marker older than the
  * shape it is current in ({@link markerShape}). The tail walks this list, not its snapshot of enabled
  * mailboxes, so an account whose only mailbox is disabled, or whose account is parked, is still indexed
- * from the store. `shard` is the caller's predicate over `accounts.id`.
+ * from the store. An account being erased is owed nothing: its letters are on their way out, and a new
+ * document would only bring their words back. `shard` is the caller's predicate over `accounts.id`.
  */
 export async function searchIndexOwedAccounts(
   db: Tx, opts: { limit: number; shard?: SQL; forAccount?: (accountId: string) => Tx; refillParts?: boolean },
@@ -489,6 +490,7 @@ export async function searchIndexOwedAccounts(
   const query = db.select({ id: accounts.id }).from(accounts)
     .leftJoin(passProgress, onPass(BACKFILL, accounts.id))
     .where(and(
+      isNull(accounts.erasedAt),
       markerOwed(db, markerShape(db, opts.refillParts)),
       opts.forAccount === undefined ? sql`exists (select 1 from ${messages} where ${messages.accountId} = ${accounts.id} and ${messages.deletedAt} is null)` : undefined,
       opts.shard,

@@ -22,7 +22,7 @@ import {
 /* THE CORRESPONDENT RETRO, the worker's pass for `ruleRetroPass`'s reason: nobody this account
    wrote to waits at the gate, and on this door no worker will ever walk the held set. */
 import {
-  CORRESPONDENT_RETRO_EVERY_MS, screenerCorrespondentRetroPass,
+  CORRESPONDENT_RETRO_EVERY_MS, learnSentPeople, releaseKnownAtGate, screenerCorrespondentRetroPass,
 } from "@ohmail/organizer/screener-correspondent-retro";
 import { threadJoinHealPass } from "@ohmail/organizer/thread-join-heal";
 import { inboundQuietPass } from "@ohmail/organizer/inbound-quiet";
@@ -78,11 +78,19 @@ export function drainSection(scope: EngineScope, box: MailboxScope, config: Side
       /**
        * One drain's run of the agree's sweep: one settings-folder read, then up to the core's slice
        * bound. Keeps the cursor while slices remain. Never throws: a failure leaves the letters to
-       * the Screener's offer, and says so.
+       * the Screener's offer, and says so. Before the first slice, and so before this mailbox's first
+       * letter is judged here, whom the person wrote to is read from the server's Sent folder.
        */
-      const sweepAfterAgree = async (sweep: { stamp: Date; cursor: AgreeSweepCursor | null }): Promise<void> => {
+      const sweepAfterAgree = async (
+        sweep: { stamp: Date; cursor: AgreeSweepCursor | null }, conn: MailboxAdapter,
+      ): Promise<void> => {
         try {
           const clearance = await box.profileSync.sweepClearance();
+          if (sweep.cursor === null) {
+            await learnSentPeople(scope.db as unknown as Tx, {
+              accountId: scope.world.accountId, mailboxId: mb.id, adapter: conn, log: scope.log,
+            });
+          }
           const out = await agreeSweepRun(scope.db as unknown as Parameters<typeof agreeSweepRun>[0], {
             accountId: scope.world.accountId, mailboxId: mb.id, stamp: sweep.stamp, held: sweepHeld(clearance), now: scope.now(),
             knowledgeFor: (tx) => makeDrizzleRepo(tx as unknown as Parameters<typeof makeDrizzleRepo>[0]),
@@ -130,7 +138,7 @@ export function drainSection(scope: EngineScope, box: MailboxScope, config: Side
         /* THE AGREE'S SWEEP, after the hold preflight: `agreeSweepRun` decides whether the spent
            stamp was a person's first agree and moves the counted set as intents, slice by slice,
            which this drain's cycles then carry to the mailbox. */
-        if (organizing && box.agreeSweep !== null) await sweepAfterAgree(box.agreeSweep);
+        if (organizing && box.agreeSweep !== null) await sweepAfterAgree(box.agreeSweep, conn);
         // BEFORE the cycles, not after: a resurface is a local database fact and does not depend on
         // the mailbox being reachable, so it must survive a cycle that throws on a dead connection.
         /* THE INSTALL'S OWN WORK, ONCE. See {@link onceForTheAccount}: another mailbox's drain that
@@ -466,9 +474,19 @@ export function drainSection(scope: EngineScope, box: MailboxScope, config: Side
           if (organizing) await scope.onceForTheAccount(impersonationDue);
           tail.phase("correspondent-retro");
           const correspondentRetroDue = async (): Promise<void> => {
-            if (!scope.passDue(scope.lastCorrespondentRetroAt, CORRESPONDENT_RETRO_EVERY_MS)) return;
-            scope.lastCorrespondentRetroAt = stampNow(scope.cadenceClocks);
+            const hourly = scope.passDue(scope.lastCorrespondentRetroAt, CORRESPONDENT_RETRO_EVERY_MS);
+            /* BETWEEN TWO RUNS, ONLY THE STEP THAT CANNOT WAIT: this drain read a letter the person sent,
+               or the last step left some, so a held letter of somebody they know is let in now. */
+            if (!hourly && census.wrote !== true && !scope.knownAtGateOwed) return;
+            scope.knownAtGateOwed = false;
+            if (hourly) scope.lastCorrespondentRetroAt = stampNow(scope.cadenceClocks);
             try {
+              if (!hourly) {
+                const step = await releaseKnownAtGate(scope.db as unknown as Tx, { accountId: scope.world.accountId, now: scope.now() });
+                scope.knownAtGateOwed = step.more;
+                if (step.released > 0) scope.log("correspondent_retro", { learned: 0, released: step.released, retired: 0 });
+                return;
+              }
               const r = await screenerCorrespondentRetroPass(scope.db as unknown as Tx, {
                 accountId: scope.world.accountId, now: scope.now,
                 // The history walk's fault keeps the releases above it, and is still said here.
@@ -477,6 +495,7 @@ export function drainSection(scope: EngineScope, box: MailboxScope, config: Side
                   reason: "the walk passed the page it was reading; the next drain goes on after it, and the next daily walk reads it again",
                 }),
               });
+              scope.knownAtGateOwed = r.knownOwed;
               if (r.released > 0 || r.retired > 0 || r.learned + r.known > 0) {
                 scope.log("correspondent_retro", { learned: r.learned + r.known, released: r.released, retired: r.retired });
               }

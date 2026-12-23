@@ -791,6 +791,17 @@ describe("the head", () => {
     expect(line.textContent).toBe(`to you (${ME[0]!.address}) · cc Ada Kiln details`);
   });
 
+  it("on a phone two recipients of one first name keep their whole names", async () => {
+    const to = ["Lea Hofer", "Lea Amsler", "Samir Aziz"].map((name) => ({
+      name,
+      address: `${name.replace(" ", ".").toLowerCase()}@people.example`,
+    }));
+    mountReader({ letters: [letter("k2", { to })], open: "k2", size: "phone" });
+    const line = (await screen.findByRole("button", { name: "Lea Hofer" })).closest("p")!;
+    expect(line.textContent).toMatch(/^to Lea Hofer, Lea Amsler/);
+    expect(line.textContent).not.toContain("Aziz");
+  });
+
   it("Later, Park and Resurface are toggles that say whether the letter is filed there", () => {
     const filed = (state: "reply_later" | "set_aside" | "bubbled_up" | null) =>
       letter("f1", {
@@ -1156,4 +1167,15 @@ describe("in German", () => {
     }
     expect(pane.textContent).not.toMatch(/\b(?:verb|reader|message|toast)\.[a-zA-Z]/);
   });
+});
+
+it("a letter several people wrote shows them all as its sender", () => {
+  const authors = [
+    { name: "Mira", address: "mira@hall.example" },
+    { name: "Jan", address: "jan@hall.example" },
+  ];
+  mountReader({ letters: [letter("joint", { from: authors[0]!, authors })], open: "joint" });
+  expect(
+    screen.getByRole("button", { name: "Mira, Jan mira@hall.example, jan@hall.example" }).textContent,
+  ).toContain("Mira, Jan");
 });

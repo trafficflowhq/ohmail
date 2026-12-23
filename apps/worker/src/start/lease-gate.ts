@@ -6,6 +6,7 @@ import {
 } from "@trafficflow/db";
 import type { OwnedDb } from "@trafficflow/db/cloud";
 import { agreeSweepRun, makeDrizzleRepo } from "@trafficflow/core/adapters/drizzle-repo";
+import { learnSentPeople } from "@ohmail/organizer/screener-correspondent-retro";
 import type { MailboxAdapter } from "@trafficflow/core/adapters/imap";
 import { gapOpenStart, type TravelledGap } from "@ohmail/organizer/gap-catchup";
 import { dialect } from "@trafficflow/db/dialect";
@@ -239,13 +240,20 @@ export function leaseGateSection(scope: WorkerScope): void {
      * it while slices remain: `agreeSweepRun` decides whether the spent stamp was a person's first
      * agree and moves the counted set as intents (the reconciler moves them this cycle). One
      * settings-folder read per visit. Never throws: a failure leaves the letters to the Screener's
-     * offer, said here.
+     * offer, said here. Before the first slice, and so before this mailbox's first letter is judged
+     * here, whom the person wrote to is read from the server's Sent folder.
      */
     async function agreeSweepVisit(rt: MailboxRuntime): Promise<void> {
       const sweep = rt.agreeSweep;
       if (!sweep) return;
       try {
         const clearance = await rt.profile.sweepClearance();
+        if (sweep.cursor === null) {
+          await learnSentPeople(scope.forAccount(rt.accountId).db as unknown as Tx, {
+            accountId: rt.accountId, mailboxId: rt.mailboxId, adapter: rt.adapter,
+            log: (event, detail) => { scope.log.info(event, detail); },
+          });
+        }
         const out = await agreeSweepRun(scope.forAccount(rt.accountId).db as unknown as Parameters<typeof agreeSweepRun>[0], {
           accountId: rt.accountId, mailboxId: rt.mailboxId, stamp: sweep.stamp, held: sweepHeld(clearance), now: new Date(),
           knowledgeFor: (tx) => makeDrizzleRepo(tx as unknown as Parameters<typeof makeDrizzleRepo>[0]),

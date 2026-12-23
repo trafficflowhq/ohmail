@@ -38,14 +38,19 @@ function Queue({
   );
 }
 
-it("animates a restored sender after the queue was cleared, but skips first fill, filter changes and reduced motion", () => {
+it("animates a restored sender after the queue was cleared, but skips first fill, filter changes and reduced motion", async () => {
   const animate = vi.fn(() => ({ cancel() {}, addEventListener() {} }) as unknown as Animation);
   Object.defineProperty(Element.prototype, "animate", { configurable: true, value: animate });
-  const { rerender } = render(<Queue ids={[]} />);
-  rerender(<Queue ids={["sender"]} />);
+  const queue = render(<Queue ids={[]} />);
+  /* The rows travel once the commit is over. */
+  const rerender = async (next: Parameters<typeof queue.rerender>[0]) => {
+    queue.rerender(next);
+    await Promise.resolve();
+  };
+  await rerender(<Queue ids={["sender"]} />);
   expect(animate).not.toHaveBeenCalled();
-  rerender(<Queue ids={[]} />);
-  rerender(<Queue ids={["sender"]} />);
+  await rerender(<Queue ids={[]} />);
+  await rerender(<Queue ids={["sender"]} />);
   expect(animate).toHaveBeenCalledTimes(1);
   expect(animate).toHaveBeenCalledWith(
     [
@@ -55,9 +60,9 @@ it("animates a restored sender after the queue was cleared, but skips first fill
     { duration: 220, easing: "cubic-bezier(.16,1,.3,1)", fill: "none" },
   );
   animate.mockClear();
-  rerender(<Queue ids={["another"]} scope="filter" />);
+  await rerender(<Queue ids={["another"]} scope="filter" />);
   expect(animate).not.toHaveBeenCalled();
-  rerender(<Queue ids={[]} scope="filter" reduced />);
-  rerender(<Queue ids={["another"]} scope="filter" reduced />);
+  await rerender(<Queue ids={[]} scope="filter" reduced />);
+  await rerender(<Queue ids={["another"]} scope="filter" reduced />);
   expect(animate).not.toHaveBeenCalled();
 });

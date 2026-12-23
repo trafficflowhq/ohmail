@@ -141,6 +141,7 @@ export interface EngineScope {
   passDue: (at: CadenceStamp | null, everyMs: number) => boolean;
   lastJoinHealAt: CadenceStamp | null;   // changes
   lastCorrespondentRetroAt: CadenceStamp | null;   // changes
+  knownAtGateOwed: boolean;   // changes
   lastInboundQuietAt: CadenceStamp | null;   // changes
   joinHealCursor: ThreadJoinHealCursor | undefined;   // changes
   backfillSenderChecks: () => Promise<void>;
