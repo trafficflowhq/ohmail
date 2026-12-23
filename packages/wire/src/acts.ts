@@ -43,8 +43,17 @@ export type MessageAct =
    * `pressRule`: the move of a press that also writes the sender's rule, so the server does not
    * count it against the route that press rewrites. Older servers ignore it. Neither goes with a
    * person's own folder: the server refuses both there (400).
+   * `undecided`: the way back of a move of a letter no person had placed: its place is again no
+   * decision of theirs. Older servers ignore it and keep the letter as placed.
    */
-  | { kind: "move"; messageId: string; folder: Folder | FolderPath; from?: Folder; pressRule?: true }
+  | {
+      kind: "move";
+      messageId: string;
+      folder: Folder | FolderPath;
+      from?: Folder;
+      pressRule?: true;
+      undecided?: true;
+    }
   /**
    * DELETE — the message rides to the provider's native `\Trash` on the server (never an
    * expunge) and leaves the mirror's living views everywhere (`DELETE /messages/:id`, mail

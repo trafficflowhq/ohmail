@@ -137,11 +137,13 @@ describe("a sender's competing rules decide the same way on the client as in the
     expect(decidedDestination(consentIndex(rules), "other@shop.example")).toBe("ohmail/Screened");
   });
 
-  it("admits the ordinary case: one rule decides, and a disabled or Screener-pointing twin decides nothing", () => {
+  it("admits the ordinary case: one rule decides, a disabled twin decides nothing, and a twin to the Screener keeps asking", () => {
     const one = [rule({ id: "1", destination: "ohmail/News" })];
     expect(decidedDestination(consentIndex(one), ADDR)).toBe("ohmail/News");
-    const inert = [...one, rule({ id: "0", destination: "ohmail/Screened", enabled: false }), rule({ id: "00", destination: "ohmail/Screener" })];
+    const inert = [...one, rule({ id: "0", destination: "ohmail/Screened", enabled: false })];
     expect(decidedDestination(consentIndex(inert), ADDR)).toBe("ohmail/News");
+    // The router ranks the rule that holds mail back first, so their mail waits at the gate and nobody has decided.
+    expect(decidedDestination(consentIndex([...inert, rule({ id: "00", destination: "ohmail/Screener" })]), ADDR)).toBeNull();
     expect(decidedDestination(consentIndex([]), ADDR)).toBeNull();
   });
 });

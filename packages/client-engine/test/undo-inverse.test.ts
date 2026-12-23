@@ -127,13 +127,25 @@ describe("move", () => {
   it("moves back to the folder the row was in", async () => {
     const reader = await seeded([msg("m1")]);
     const inv = inverseMutations(reader, { kind: "move", messageId: "m1", folder: "ohmail/Screened" });
-    expect(inv).toEqual([{ kind: "move", messageId: "m1", folder: "INBOX" }]);
+    expect(inv).toEqual([{ kind: "move", messageId: "m1", folder: "INBOX", undecided: true }]);
   });
 
   it("a rule press's move is taken back as that press's (`pressRule`): no correction of the route", async () => {
     const reader = await seeded([msg("m1")]);
     expect(inverseMutations(reader, { kind: "move", messageId: "m1", folder: "ohmail/Receipts", pressRule: true }))
       .toEqual([{ kind: "move", messageId: "m1", folder: "INBOX", pressRule: true }]);
+  });
+
+  it("the way back leaves the letter as it was: placed by nobody, or still by the person", async () => {
+    for (const placed of [false, true]) {
+      const reader = await seeded([msg("m1", { folder: "ohmail/News", ...(placed ? { placeDecided: true as const } : {}) })]);
+      const press: EngineMutation = { kind: "move", messageId: "m1", folder: "INBOX" };
+      const [back] = inverseMutations(reader, press);
+      const there = mutationEffects(reader, press, CTX)[0] as { entity: EngineMessage };
+      expect(there.entity.placeDecided).toBe(true);
+      const again = mutationEffects(await seeded([there.entity]), back!, CTX)[0] as { entity: EngineMessage };
+      expect([again.entity.folder, again.entity.placeDecided === true]).toEqual(["ohmail/News", placed]);
+    }
   });
 
   it("a move that changes nothing offers nothing", async () => {
@@ -146,7 +158,7 @@ describe("move", () => {
     const reader = await seeded([msg("m1", { triage: pin("m1", "resurfaced") })]);
     const inv = inverseMutations(reader, { kind: "move", messageId: "m1", folder: "ohmail/Screened" });
     expect(inv).toEqual([
-      { kind: "move", messageId: "m1", folder: "INBOX" },
+      { kind: "move", messageId: "m1", folder: "INBOX", undecided: true },
       { kind: "triage_set", messageId: "m1", state: "resurfaced" },
     ]);
   });
@@ -161,7 +173,7 @@ describe("move", () => {
     ]);
     const inv = inverseMutations(reader, { kind: "move", messageId: "m1", folder: "ohmail/Receipts" });
     expect(inv.slice(0, 2)).toEqual([
-      { kind: "move", messageId: "m1", folder: "INBOX" },
+      { kind: "move", messageId: "m1", folder: "INBOX", undecided: true },
       { kind: "triage_set", messageId: "m1", state: "resurfaced" },
     ]);
     expect(inv.slice(2).map((mu) => (mu.kind === "triage_set" ? `${mu.messageId}:${mu.state}` : mu.kind)).sort(), "a booking is never spent")
@@ -171,7 +183,7 @@ describe("move", () => {
     expect(inverseMutations(reader, { kind: "move", messageId: "m1", folder: "Archive" }).length).toBe(4);
     const filed = await seeded([msg("m1", { ...T, folder: "ohmail/Receipts", triage: pin("m1", "resurfaced") }), msg("m2", { ...T, triage: pin("m2", "resurfaced") })]);
     expect(inverseMutations(filed, { kind: "move", messageId: "m1", folder: "INBOX" })).toEqual([
-      { kind: "move", messageId: "m1", folder: "ohmail/Receipts" },
+      { kind: "move", messageId: "m1", folder: "ohmail/Receipts", undecided: true },
       { kind: "triage_set", messageId: "m1", state: "resurfaced" },
     ]);
   });
@@ -214,21 +226,21 @@ describe("move", () => {
     it("pile to folder: the Undo files it back where it was", async () => {
       const store = await world([msg("m1")], [ACME]);
       const m: EngineMutation = { kind: "move", messageId: "m1", folder: "Clients/Acme" };
-      expect(inverseMutations(store, m)).toEqual([{ kind: "move", messageId: "m1", folder: "INBOX" }]);
+      expect(inverseMutations(store, m)).toEqual([{ kind: "move", messageId: "m1", folder: "INBOX", undecided: true }]);
       await roundTrip(store, m);
     });
 
     it("folder to pile: back into the folder, by its listed name", async () => {
       const store = await world([inAcme()], [ACME]);
       const m: EngineMutation = { kind: "move", messageId: "m1", folder: "ohmail/News" };
-      expect(inverseMutations(store, m)).toEqual([{ kind: "move", messageId: "m1", folder: "Clients/Acme" }]);
+      expect(inverseMutations(store, m)).toEqual([{ kind: "move", messageId: "m1", folder: "Clients/Acme", undecided: true }]);
       await roundTrip(store, m);
     });
 
     it("folder to folder", async () => {
       const store = await world([inAcme()], [ACME, BETA]);
       const m: EngineMutation = { kind: "move", messageId: "m1", folder: "Clients/Beta" };
-      expect(inverseMutations(store, m)).toEqual([{ kind: "move", messageId: "m1", folder: "Clients/Acme" }]);
+      expect(inverseMutations(store, m)).toEqual([{ kind: "move", messageId: "m1", folder: "Clients/Acme", undecided: true }]);
       await roundTrip(store, m);
     });
 
@@ -236,7 +248,7 @@ describe("move", () => {
       const store = await world([inAcme({ triage: pin("m1", "resurfaced") })], [ACME]);
       const m: EngineMutation = { kind: "move", messageId: "m1", folder: "ohmail/Receipts" };
       expect(inverseMutations(store, m)).toEqual([
-        { kind: "move", messageId: "m1", folder: "Clients/Acme" },
+        { kind: "move", messageId: "m1", folder: "Clients/Acme", undecided: true },
         { kind: "triage_set", messageId: "m1", state: "resurfaced" },
       ]);
       await roundTrip(store, m);

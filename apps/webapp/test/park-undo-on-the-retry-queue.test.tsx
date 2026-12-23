@@ -198,7 +198,7 @@ describe("a conversation's Park with letters on the retry queue", () => {
       expect(CONVO.filter((id) => !triagePosts.some((p) => p.id === id && p.state === "none")), "Undo left these letters out").toEqual([]);
       expect(CONVO.map(last), "a letter is still parked on the server").toEqual(["none", "none", "none"]);
       expect(CONVO.map((id) => winningStates(engine.read()).get(id)?.state ?? "none")).toEqual(["none", "none", "none"]);
-      expect(toasts.at(-1)?.message).toBe(messages.ohbox.toastUndone);
+      expect(toasts.at(-1)?.message).toBe("Undone · Parked 3");
     });
   }
 
@@ -225,7 +225,7 @@ describe("a conversation's Park with letters on the retry queue", () => {
       "control: the Undo's writes met the 503").toEqual(CONVO);
     const said = toasts.slice(before).map((x) => x.message);
     expect(said, "a queued Undo said nothing changed").not.toContain(messages.ohbox.refusedPress);
-    expect(said).toEqual([messages.ohbox.toastUndone]);
+    expect(said).toEqual(["Undone · Parked 3"]);
     await act(async () => { await engine.flushPending(); });
     await flush();
     const last = (id: string) => triagePosts.filter((p) => p.id === id && p.status === 200).at(-1)?.state ?? "none";
@@ -312,32 +312,58 @@ describe("a conversation's Park with letters on the retry queue", () => {
 });
 
 describe("Later and scheduled Resurface while the server is answering", () => {
-  for (const undo of [false, true]) {
-    it(`skips progress on a quick reply with early keyboard Undo ${undo}`, async () => {
+  for (const state of ["reply_later", "bubbled_up"] as const) {
+    it(`reports ${state} at the press, and Undo waits for the server before it takes it back`, async () => {
       convo = true;
       const engine = createEngine(false, ARMED);
       await engine.start();
       await mount(engine);
       const reply = Promise.withResolvers<Response>();
       holdFiling = reply.promise;
+      const bubbleUpAt = state === "bubbled_up" ? new Date(Date.now() + 86400000).toISOString() : null;
       await act(async () => {
-        void dispatch.current!.mutateAndReport({ kind: "triage_set", messageId: "c2", state: "reply_later" }, "Filed");
-        if (undo) expect(dispatch.current!.runArmedUndo()).toBe(true);
+        void dispatch.current!.mutateAndReport({ kind: "triage_set", messageId: "c2", state, bubbleUpAt }, "Filed");
       });
       await flush();
-      expect.soft(toasts).toHaveLength(0);
-      expect(triagePosts.map(post => post.state)).toEqual(["reply_later"]);
+      expect(toasts.map(report => report.message)).toEqual(["Filed"]);
+      await act(async () => { toasts[0]!.onAction!(); });
+      expect(triagePosts.map(post => post.state)).toEqual([state]);
       await act(async () => {
-        reply.resolve(json(200, { messageId: "c2", state: "reply_later", bubbleUpAt: null, updatedAt: AT }));
+        reply.resolve(json(200, { messageId: "c2", state, bubbleUpAt, updatedAt: AT }));
       });
       await flush();
-      expect(toasts.map(report => report.message)).toEqual([undo ? messages.ohbox.toastUndone : "Filed"]);
-      if (!undo) expect(toasts[0]?.onAction).toBeTypeOf("function");
-      expect(triagePosts.map(post => post.state)).toEqual(undo ? ["reply_later", "none"] : ["reply_later"]);
+      expect(triagePosts.map(post => post.state)).toEqual([state, "none"]);
+      expect(toasts.at(-1)?.message).toBe("Undone · Filed");
     });
   }
 
-  it("takes Undo while Later is pending and waits for acceptance before sending the inverse", async () => {
+  it("two acts on one letter undone at once go back newest first, whichever answer comes first", async () => {
+    convo = true;
+    const engine = createEngine(false, ARMED);
+    await engine.start();
+    await mount(engine);
+    await act(async () => {
+      void dispatch.current!.mutateAndReport({ kind: "triage_set", messageId: "c2", state: "set_aside" }, "Parked");
+    });
+    await flush();
+    const reply = Promise.withResolvers<Response>();
+    holdFiling = reply.promise;
+    await act(async () => {
+      void dispatch.current!.mutateAndReport({ kind: "triage_set", messageId: "c2", state: "reply_later" }, "Later");
+    });
+    await flush();
+    await act(async () => { toasts.at(-1)!.onAction!(); });
+    await act(async () => { toasts.find((x) => x.message === "Parked")!.onAction!(); });
+    await flush();
+    expect(triagePosts.map((post) => post.state), "the older Undo left first").toEqual(["set_aside", "reply_later"]);
+    await act(async () => {
+      reply.resolve(json(200, { messageId: "c2", state: "reply_later", bubbleUpAt: null, updatedAt: AT }));
+    });
+    await flush();
+    expect(triagePosts.map((post) => post.state)).toEqual(["set_aside", "reply_later", "set_aside", "none"]);
+  });
+
+  it("a refused Later takes its report back and says so", async () => {
     convo = true;
     const engine = createEngine(false, ARMED);
     await engine.start();
@@ -348,70 +374,41 @@ describe("Later and scheduled Resurface while the server is answering", () => {
       void dispatch.current!.mutateAndReport({ kind: "triage_set", messageId: "c2", state: "reply_later" }, "Filed");
     });
     await flush();
-    expect.soft(toasts).toHaveLength(0);
-    await vi.waitFor(() => expect(toasts.length).toBeGreaterThan(0));
-    const pending = toasts.at(-1);
-    expect(triagePosts.map(post => post.state)).toEqual(["reply_later"]);
-    expect.soft(pending?.onAction).toBeTypeOf("function");
-    await act(async () => { pending?.onAction?.(); });
-    expect(triagePosts.map(post => post.state)).toEqual(["reply_later"]);
     await act(async () => {
-      reply.resolve(json(200, { messageId: "c2", state: "reply_later", bubbleUpAt: null, updatedAt: AT }));
+      reply.resolve(json(403, { error: { code: "forbidden", message: "Filing refused" } }));
     });
     await flush();
-    expect(triagePosts.map(post => post.state)).toEqual(["reply_later", "none"]);
-    expect(toasts.map(report => report.message)).not.toContain("Filed");
-    expect(toasts.at(-1)?.message).toBe(messages.ohbox.toastUndone);
+    expect(toasts[0]?.signal?.aborted).toBe(true);
+    expect(toasts.at(-1)?.message).toBe(messages.ohbox.refusedPress);
+    expect(toasts.at(-1)?.onAction).toBeUndefined();
   });
 
-  for (const state of ["reply_later", "bubbled_up"] as const) {
-    for (const batch of [false, true]) {
-      for (const accepted of [false, true]) {
-        it(`shows progress for ${state} on ${batch ? "a conversation" : "one letter"} until ${accepted ? "acceptance" : "refusal"}`, async () => {
-          convo = true;
-          splitMailboxes = true;
-          const engine = createEngine(false, ARMED);
-          await engine.start();
-          await mount(engine);
-          const reply = Promise.withResolvers<Response>();
-          holdFiling = reply.promise;
-          const bubbleUpAt = state === "bubbled_up" ? new Date(Date.now() + 86400000).toISOString() : null;
-          const filing = (messageId: string) => ({ kind: "triage_set" as const, messageId, state, bubbleUpAt });
-          await act(async () => {
-            if (batch) void dispatch.current!.mutateSetAndReport(["c1", "c2"].map(filing), n => `Filed ${n}`);
-            else void dispatch.current!.mutateAndReport(filing("c2"), "Filed 1");
-          });
-          await flush();
-          expect(triagePosts.some(post => post.id === "c2" && post.state === state)).toBe(true);
-          expect.soft(toasts).toHaveLength(0);
-          await vi.waitFor(() => expect(toasts.length).toBeGreaterThan(0));
-          const pending = toasts.at(-1);
-          expect.soft(pending?.message).toBe("Your change is in progress.");
-          expect.soft(pending?.onAction).toBeTypeOf("function");
-          expect.soft(pending?.actionDeadline).toBeGreaterThan(Date.now());
-          await act(async () => {
-            reply.resolve(accepted
-              ? json(200, { messageId: "c2", state, bubbleUpAt, updatedAt: AT })
-              : json(403, { error: { code: "forbidden", message: "Filing refused" } }));
-          });
-          await flush();
-          const result = toasts.at(-1);
-          expect(pending?.signal?.aborted).toBe(true);
-          if (!batch && !accepted) {
-            expect(result?.message).toBe(messages.ohbox.refusedPress);
-            expect(result?.onAction).toBeUndefined();
-            return;
-          }
-          expect(result?.message).toBe(batch && accepted ? "Filed 2" : "Filed 1");
-          if (!accepted) expect(result?.line).toContain("1 message did not change");
-          expect(result?.actionDeadline).toBe(pending?.actionDeadline);
-          expect(result?.onAction).toBeTypeOf("function");
-          await act(async () => { result!.onAction!(); });
-          await flush();
-          expect(triagePosts.filter(post => post.state === "none").map(post => post.id).sort())
-            .toEqual([...(batch ? ["c1"] : []), ...(accepted ? ["c2"] : [])]);
-        });
-      }
-    }
-  }
+  it("a conversation of which one letter is refused says so, and Undo takes back only the other", async () => {
+    convo = true;
+    splitMailboxes = true;
+    const engine = createEngine(false, ARMED);
+    await engine.start();
+    await mount(engine);
+    const reply = Promise.withResolvers<Response>();
+    holdFiling = reply.promise;
+    await act(async () => {
+      void dispatch.current!.mutateSetAndReport(
+        ["c1", "c2"].map((messageId) => ({ kind: "triage_set" as const, messageId, state: "reply_later" as const })),
+        n => `Filed ${n}`,
+      );
+    });
+    await flush();
+    const deadline = toasts[0]?.actionDeadline;
+    await act(async () => {
+      reply.resolve(json(403, { error: { code: "forbidden", message: "Filing refused" } }));
+    });
+    await flush();
+    const result = toasts.at(-1)!;
+    expect(result.message).toBe("Filed 1");
+    expect(result.line).toContain("1 message did not change");
+    expect(result.actionDeadline).toBe(deadline);
+    await act(async () => { result.onAction!(); });
+    await flush();
+    expect(triagePosts.filter(post => post.state === "none").map(post => post.id)).toEqual(["c1"]);
+  });
 });

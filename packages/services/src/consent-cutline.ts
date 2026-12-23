@@ -3,8 +3,8 @@ import { DEFAULT_DORMANCY_DAYS, LEGACY_NEWS_FOLDER, SCREENING_AUTH_VERDICTS, typ
 import { bridgeTx, type ServiceContext } from "./context.js";
 import { dialect, type Dialect } from "@trafficflow/db/dialect";
 import {
-  activeSenderExpr, activeSenderMessageSql, anyOf, cutlineArms, CUTLINE_SPAM_FOLDER, cutlineInstant, destinationIsDecisionSql, heldArrivedInsideSql, heldClaimWaitsSql, hasScreenerReview, perMailboxSql,
-  notGoneSql, readGoneMailboxIds, resolveCutline, ruleMatchKeySql, senderHasHeldClaimSql, senderIsDecidedSql, senderIsOwnSql, type CutlineSet,
+  activeSenderExpr, activeSenderMessageSql, anyOf, cutlineArms, CUTLINE_SPAM_FOLDER, cutlineInstant, heldArrivedInsideSql, heldClaimWaitsSql, hasScreenerReview, perMailboxSql,
+  notGoneSql, readGoneMailboxIds, resolveCutline, senderHasHeldClaimSql, senderIsDecidedSql, senderIsOwnSql, type CutlineSet,
   type ResolvedCutline,
 } from "@trafficflow/db";
 import { cutlinesOf, type EffectiveScreeningWindow } from "./screening-window.js";
@@ -146,13 +146,9 @@ export async function cutlineCounts(
   const undecidedResidences = sql`(${sql.join(UNDECIDED_RESIDENCES.map((f) => sql`${f}`), sql`, `)})`;
 
   /**
-   * Four constructs here spell differently on the two stores, and three were invisible to the
-   * construct census until this file was read: `bool_or`, `position(x IN y)` and `substring(x
-   * FROM n)` are SQL SYNTAX whose separator is a keyword, so no list of function names could
-   * match them. `bool_or` needs no dialect member — `max(case when … then 1 else 0 end) = 1` is
-   * the same question in a spelling both stores accept, and a member for something already
-   * expressible on both would be a third dialect nobody tests. The other two do: the server's
-   * take keywords where this store takes commas, and `strpos` reverses the argument order.
+   * The two stores spell some constructs differently, and `bool_or` is SQL SYNTAX no list of function names
+   * could match. It needs no dialect member: `max(case when … then 1 else 0 end) = 1` ({@link anyOf}) is the
+   * same question in a spelling both accept.
    */
   const d = dialect(ctx.db);
   // `anyOf`, the ACTIVE test and the INSTANT come from `@trafficflow/db#screener-cutline`, which
@@ -179,20 +175,6 @@ export async function cutlineCounts(
   const liveRows = live === undefined ? sql`` : sql` and ${live}`;
   const rows = await d.exec(ctx.db, sql`
     with
-    -- The destination test comes from destinationIsDecisionSql, never a local comparison: this
-    -- file spelled one itself, so it read a DENY rule as a decision while the queue page did not,
-    -- and the same sender was first-time waiting on one screen and already decided on the other
-    -- (the 2026-09-16 ruling). One expression now, three readers.
-    decided_sender as (
-      select ${ruleMatchKeySql(sql`match`)} m from rules
-       where account_id = ${d.castUuid(ctx.accountId)} and enabled
-         and kind = 'sender' and ${destinationIsDecisionSql(sql`destination`)}
-    ),
-    decided_domain as (
-      select ${ruleMatchKeySql(sql`match`)} m from rules
-       where account_id = ${d.castUuid(ctx.accountId)} and enabled
-         and kind = 'domain' and ${destinationIsDecisionSql(sql`destination`)}
-    ),
     inbound as (
       select lower(m.from_address) addr,${perMailbox === null ? sql`` : sql` m.mailbox_id mbx,`}
              ${anyOf(sql`${counts} and m.unread`)} any_unread,
@@ -245,19 +227,12 @@ export async function cutlineCounts(
     ),
     classified as (
       select i.addr, i.undecided_residence, i.held_review,
-             -- The two CTEs above and the shared predicate now decide a DESTINATION the same way
-             -- (both through destinationIsDecisionSql), so the rule arms agree by construction
-             -- rather than by having been read side by side. The OR is still carried: the shared
-             -- expression's own contribution is the CONTACT arm and the gate's defeat of it, which
-             -- these CTEs do not have. A sender the queue refuses to list can never be one this
-             -- count still calls first-time. (NO BACKTICKS in this template literal -- see above.)
+             -- Whether a rule or a contact answers for the sender is the shared predicate's to say, the queue page's
+             -- own: a second reading of the rules here told the count and the list apart more than once.
+             -- (NO BACKTICKS in this template literal -- see above.)
              -- A claim the gate holds inside the cutline makes a decided sender waiting again (mail
              -- 0147, 0148): the queue's own term, so the count beside the Screener counts the sender its list shows.
-             ((exists (select 1 from decided_sender r where r.m = i.addr)
-              or (${d.strpos(sql`i.addr`, sql`'@'`)} > 0
-                  and exists (select 1 from decided_domain dd
-                               where dd.m = ${d.substr(sql`i.addr`, sql`${d.strpos(sql`i.addr`, sql`'@'`)} + 1`)}))
-              or ${senderIsDecidedSql(d, ctx.accountId, sql`i.addr`)})
+             (${senderIsDecidedSql(d, ctx.accountId, sql`i.addr`)}
               and not i.held_review
               and not ${senderHasHeldClaimSql(d, ctx.accountId, sql`i.addr`, set, SCREENING_AUTH_VERDICTS, gone)}) as decided,
              (i.waiting_letter or i.held_claim or i.held_arrival or i.held_review) as waiting,

@@ -345,7 +345,7 @@ const HELD: readonly HeldPress[] = [
       await click(menuItem("News"));
     },
     sends: () => sent.filter((m) => m.kind.startsWith("rule_")).length,
-    undone: /^The mail is back where it was, and no rule was made/,
+    undone: /^Undone · News, no rule$/,
   },
   {
     name: "the delete window (Backspace)",

@@ -187,7 +187,7 @@ describe("a routing press is two halves and one sentence", () => {
       "taking the press back would count against the route as a correction").toBe(true);
     expect(new Set(back.map((m) => m.folder)), "the mail went back to the place it was filed in")
       .not.toContain("ohmail/News");
-    expect(toastText()).toBe("The mail is back where it was, and no rule was made");
+    expect(toastText(), "the Undo does not say that no rule was made").toBe("Undone · News, no rule");
 
     /* AND THE WINDOW IS GONE WITH IT: letting the clock run past it sends nothing. */
     sent = [];
@@ -249,6 +249,6 @@ describe("a routing press is two halves and one sentence", () => {
     expect(kinds("move").length, "the late Undo dispatched no move, so nothing below reads")
       .toBeGreaterThan(0);
     expect(toastText(), "a late Undo claimed no rule was made over a rule that was")
-      .toBe("Undone");
+      .toBe("Undone · 1 · News");
   });
 });

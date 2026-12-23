@@ -57,6 +57,8 @@ export interface MoveBody {
   from?: string;
   /** The move of a press that also writes the sender's rule: not an override of the route it rewrites, nor a place decided on its own. Never with a person's own folder. */
   pressRule?: boolean;
+  /** The way back of a move: no person had placed the letter before it, so none has once it is taken back. */
+  undecided?: boolean;
 }
 
 // ── triage ──────────────────────────────────────────────────────────────────

@@ -166,7 +166,7 @@ function bulkContext(
       },
       mutateSetAndReport: (writes, say) => {
         const report = Promise.all(writes.map((write) => engine.mutate(write))).then(() => {
-          sentences.push(say(writes.length));
+          sentences.push(say === null ? null : say(writes.length));
           return writes.length;
         });
         reports.push(report);

@@ -135,7 +135,7 @@ function PlaceRailEntry({
         disabled={disabled}
         hint={hint}
         label={spoken}
-        onPress={disabled ? undefined : () => go({ place: place.id })}
+        onPress={disabled ? undefined : () => go({ place: place.id }, { whole: true })}
       >
         {label}
       </MailPlaceButton>
@@ -321,7 +321,7 @@ export function DockRail({
             icon: p.rail!.icon,
             useCount: p.rail!.useCount,
             current: p.id === route.place,
-            onPress: () => commands.go({ place: p.id }),
+            onPress: () => commands.go({ place: p.id }, { whole: true }),
           })),
   );
   const tabs = all.filter((p) => DOCK_TABS.includes(p.id));

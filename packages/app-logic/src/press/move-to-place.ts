@@ -15,7 +15,6 @@ import {
   PRESS_THREW,
   UNDO_CLASS,
   inverseMutations,
-  tallyVerdicts,
   type PressVerdict,
 } from "@ohmail/client-engine";
 import { filingVerdict, markReported, moveRetry } from "../engine/filing-report.js";
@@ -31,7 +30,7 @@ import {
   type ScreeningPlan,
 } from "./sender-screening.js";
 import { planOver, withRow, withRows, type MoveContext } from "./verb-context.js";
-import { organizerRefusalOf } from "./organizer-refusal.js";
+import { reportFiling, type Confirmation, type ReportContext } from "./move-report.js";
 import { showIfPending } from "./undo-door.js";
 import { UNDO_MS } from "./undo-window.js";
 
@@ -121,70 +120,15 @@ export function planMoveToPlace(
 export const decidesAtGate = (plan: ScreeningPlan): boolean =>
   plan.mutations.some((mu) => mu.kind === "screener_decide");
 
-type ReportContext = Pick<MoveContext, "engine" | "press" | "t" | "toast">;
-type Confirmation = (count: number) => string;
-
-function refusalForMove(cx: ReportContext, verdict: Extract<PressVerdict, { kind: "refused" }>): string {
-  const { refusal } = verdict;
-  const organizer = organizerRefusalOf(refusal);
-  if (organizer) {
-    const copy = cx.press.refusalCopy;
-    if (organizer.kind === "nobody" || organizer.kind === "starting") return copy.nobody();
-    return organizer.name ? copy.named(organizer.name) : copy.unknown();
-  }
-  if (refusal?.status === 404) return cx.t("ohbox.toastMoveGone");
-  return cx.t(refusal?.status ? "ohbox.toastMoveDenied" : "ohbox.toastMoveFailed");
-}
-
-function reportFiling(
-  cx: ReportContext,
-  view: OhmailView,
-  outcomes: readonly PressVerdict[],
-  changesRouting: boolean,
-  confirmed?: Confirmation,
-): { sentence: string; line?: string } {
-  const { applied, queued, refused, holder } = tallyVerdicts(outcomes);
-  const organizer = outcomes.filter((out) => out.kind === "queued" && out.wait === "organizer").length;
-  const retrying = queued - organizer;
-  const place = PLACE_LABEL[view] ?? view;
-  if (confirmed) {
-    if (applied === outcomes.length) return { sentence: confirmed(applied) };
-    const first = outcomes[0];
-    if (outcomes.length === 1 && first?.kind === "refused") {
-      return {
-        sentence: refusalForMove(cx, first),
-        ...(changesRouting ? { line: cx.t("ohbox.toastMoveRoutingStays", { place }) } : {}),
-      };
-    }
-  }
-  /* Nothing moved, while the senders' routing still changes: a short verdict, and the routing on a line of its own
-     that wraps beside Undo rather than being cut off in the pill. */
-  if (applied === 0 && queued === 0 && outcomes.length > 0) {
-    return changesRouting
-      ? {
-          sentence: cx.t("ohbox.toastBulkMoveFailedWithRouting"),
-          line: cx.t("ohbox.toastBulkMoveRoutingStays", { place }),
-        }
-      : { sentence: cx.t("ohbox.toastBulkMoveFailed") };
-  }
-
-  const filed =
-    applied > 0 || outcomes.length === 0
-      ? cx.t("ohbox.toastBulkMovedSenders", { count: applied, place })
-      : null;
-  const details = [
-    refused > 0 ? cx.t("ohbox.pressPartlyRefused", { count: refused }) : "",
-    organizer > 0 ? cx.t("ohbox.pressPartlyQueued", { count: organizer }) : "",
-    retrying > 0 ? cx.t("ohbox.pressPartlyRetrying", { count: retrying }) : "",
-  ]
-    .filter(Boolean)
-    .join(" ");
-  if (filed === null && organizer === queued && refused === 0)
-    return { sentence: cx.press.queuedSentence(holder) };
-  return { sentence: filed === null ? details : details ? `${filed}. ${details}` : filed };
-}
-
-type HeldFiling = { subjects: Map<string, string>; lost: boolean; requiresMove?: boolean };
+type HeldFiling = {
+  subjects: Map<string, string>;
+  lost: boolean;
+  requiresMove?: boolean;
+  /** The senders whose later mail this press decides too, as the report names them. */
+  ruled?: readonly string[];
+  /** The rows the person moved, where a row stands for several letters. */
+  rows?: number | undefined;
+};
 type FilingReservation = ReturnType<MoveContext["press"]["reserveUndo"]>;
 
 function routingUndo(
@@ -214,7 +158,8 @@ export function fileThroughRouting(
   input: {
     plans: readonly RoutingPressPlan[];
     view: OhmailView;
-    undone: string;
+    /** The rows the press was made on: what its report counts. */
+    rows?: number | undefined;
   } & ({ confirmed: Confirmation } | { extraMoves: readonly PressMove[] }),
 ): void {
   const { engine } = cx;
@@ -251,7 +196,8 @@ export function fileThroughRouting(
   if ("extraMoves" in input) answers.push(...input.extraMoves.map(send));
 
   // Pagehide and the journal must already own the rule change while the filing replies are in flight.
-  const held: HeldFiling = { subjects: new Map(), lost: false };
+  const ruled = groups.filter(({ planned }) => planned.plan.rule).map(({ planned }) => planned.who);
+  const held: HeldFiling = { subjects: new Map(), lost: false, ruled, rows: input.rows };
   for (const { planned, split, note } of groups) {
     if (split.routing.length === 0) continue;
     const id = crypto.randomUUID();
@@ -270,7 +216,7 @@ export function fileThroughRouting(
     confirmed,
     retry,
     view: input.view,
-    undone: input.undone,
+    undone: cx.t(ruled.length > 0 ? "ohbox.toastUndoneMove" : "ohbox.toastUndoneWhat", { what: place }),
     mail,
     inverses,
     answers,
@@ -347,12 +293,14 @@ export function reportMove(
     showIfPending(pending.signal, () => cx.toast(cx.t("ohbox.toastMoving"), { signal: pending.signal }));
   }
 
+  /* The press is answered with no Undo of its own: what was offered while it waited goes with it. */
+  const close = () => {
+    pending.abort();
+    reservation?.drop();
+  };
   const report = ({ outcomes, reverse }: ReturnType<typeof resultOf>, retrying = false) => {
     if (taken || reservation?.signal.aborted) return;
-    const ownsOffer = reservation?.ownsOffer();
-    if (!retrying || !ownsOffer) pending.abort();
-    reservation?.drop();
-    if (outcomes.length > 0 && outcomes.every((out) => out.kind === "silent")) return;
+    if (outcomes.length > 0 && outcomes.every((out) => out.kind === "silent")) return close();
     const refused = held.requiresMove && outcomes[0]?.kind === "refused" ? outcomes[0] : null;
     const { sentence, line } = reportFiling(
       cx,
@@ -360,14 +308,17 @@ export function reportMove(
       outcomes,
       !refused && (held.subjects.size > 0 || held.lost),
       confirmed,
+      held.ruled,
+      held.rows,
     );
     markReported(cx.engine, outcomes);
     const lined = line === undefined ? {} : { line };
-    if (refused && (held.lost || !refused.refusal?.status || refused.refusal.status === 404))
-      cx.toast(sentence, lined);
-    else if (held.lost) cx.toast(`${sentence} ${cx.t("session.noUndoHere")}`, lined);
-    else if (reservation && Date.now() < deadline && (ownsOffer || mail.length === 0)) {
-      // Replace the pending report with the actual results, using the same Undo deadline.
+    const nothingLeft =
+      refused !== null && (held.lost || !refused.refusal?.status || refused.refusal.status === 404);
+    if (!nothingLeft && !held.lost && reservation?.ownsOffer() && Date.now() < deadline) {
+      // Replace the pending report with the actual results, using the same Undo deadline. Behind a newer act only
+      // the step back is kept, so what did not go through is still said.
+      if (!reservation.newest() && outcomes.some((out) => out.kind === "refused")) cx.toast(sentence, lined);
       toastWithUndo(sentence, reverse, ruleUndo, reservation.claim, {
         engine: cx.engine,
         signal: reservation.signal,
@@ -376,7 +327,11 @@ export function reportMove(
         undoDuringFade: !!confirmed && !!ruleUndo && reverse.length > 0 && !retrying,
         ...lined,
       });
-    } else cx.toast(sentence, lined);
+      if (!retrying) pending.abort();
+      return;
+    }
+    close();
+    cx.toast(!nothingLeft && held.lost ? `${sentence} ${cx.t("session.noUndoHere")}` : sentence, lined);
   };
   void settled.then((result) => {
     const first = result.outcomes[0];

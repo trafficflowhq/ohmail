@@ -33,7 +33,7 @@ function moveToPlace(cx: MoveContext, m: EngineMessage, view: OhmailView, subjec
     ),
   );
   if (senders.size > 1) {
-    pressMoveSet(cx, view, subjects);
+    pressMoveSet(cx, view, subjects, undefined, 1);
     return;
   }
   const planned =
@@ -60,7 +60,7 @@ function moveToPlace(cx: MoveContext, m: EngineMessage, view: OhmailView, subjec
     view,
     confirmed: (count) =>
       t(`screening.${screeningToast(planned.plan, null, count)}`, { sender: planned.who, place, count }),
-    undone: t("screening.toastRoutingUndone"),
+    rows: 1,
   });
 }
 
@@ -104,10 +104,11 @@ function pressPile(cx: VerbContext, action: "later" | "aside", m: EngineMessage)
           messageId,
           state: off ? ("none" as const) : state,
         })),
-      (applied) =>
+      // One row was pressed: its letters are not counted out.
+      () =>
         off
           ? t(state === "reply_later" ? "ohbox.toastUnqueued" : "ohbox.toastUnparked")
-          : t(state === "reply_later" ? "ohbox.toastBulkLater" : "ohbox.toastBulkAside", { count: applied }),
+          : t(state === "reply_later" ? "ohbox.toastQueued" : "ohbox.toastAside"),
     );
   } else if (m.triage?.state === state) {
     void mutateAndReport(
@@ -178,6 +179,8 @@ function pressDone(cx: VerbContext, m: EngineMessage): void {
     runBulkAction(cx, "done", released);
     return;
   }
+  // Reserved at the press: `z` before the answer takes back this act, never the one before it.
+  const reservation = cx.press.reserveUndo();
   const release = async (): Promise<void> => {
     /* Both halves' inverses, off the pre-press mirror: the deliberate read's (re-pin a spent pin, unread back) and
        the booking clear's (re-book at its own date). A row is pinned OR booked, never both. */
@@ -191,8 +194,10 @@ function pressDone(cx: VerbContext, m: EngineMessage): void {
     if (
       m.triage?.state === "bubbled_up" &&
       !(await cx.press.mutateAndReport({ kind: "triage_set", messageId: m.id, state: "none" }, null))
-    )
+    ) {
+      reservation?.drop();
       return;
+    }
     /* WHERE IT WENT, named. A resurfaced letter is placed by the moment it was done: the top of
        Earlier. A booked one never came back, and files at its arrival day. */
     if (await cx.markSeen([m.id], false, undefined, m.id)) {
@@ -201,8 +206,10 @@ function pressDone(cx: VerbContext, m: EngineMessage): void {
           ? cx.t("ohbox.toastResurfaceDoneTop")
           : cx.t("ohbox.toastResurfaceDone", { count: 1 }),
         inverses,
+        undefined,
+        reservation?.claim,
       );
-    }
+    } else reservation?.drop();
   };
   void release();
 }

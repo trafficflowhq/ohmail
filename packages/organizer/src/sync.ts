@@ -36,7 +36,7 @@ import {
   SPAM_PILE, TOMBSTONE_MAX_PER_CYCLE, type SpecialFolderMap,
 } from "./junk-filing.js";
 import { junkRestoreDue, junkRestorePass, oweJunkWalk } from "./junk-restore.js";
-import { junkProved, junkGonePass } from "./junk-gone.js";
+import { forgetJunkProof, junkProved, junkGonePass } from "./junk-gone.js";
 import { trashProved, forgetTrashProof, trashGonePass, TRASH_GONE_PAGE } from "./trash-gone.js";
 import { refillStateFor, REFILL_EVERY_MS, storageRefillPass } from "./storage-refill.js";
 import { invitationDone, invitationBackfillPass } from "./invitation-backfill.js";
@@ -1152,7 +1152,16 @@ export async function runSyncCycle(input: SyncDeps): Promise<SyncCycleOutcome> {
   let backlog = false;
   try {
     if (input.seenOnly === true) return await seenOnlyCycle(input, at);
-    const result = await cycleWithKnownSet(turn ? { ...input, imapTurn: turn } : input, at);
+    const deps = turn ? { ...input, imapTurn: turn } : input;
+    let result = await cycleWithKnownSet(deps, at);
+    // {@link LookAgain}: what this pass missed for the first time is looked for at once, and ONCE: a
+    // pass that looks never asks for another in the same visit, so nothing can keep a visit going.
+    if (input.inboxOnly !== true && lookAgain.get(input.adapter)?.fresh) {
+      // It reads the store for itself: the first look has moved the cursors the host read before it.
+      result = await cycleWithKnownSet({
+        ...deps, visit: undefined, ...(deps.startHistorySweep ? { startHistorySweep: false } : {}),
+      }, at);
+    }
     backlog = result.hasBacklog;
     return result;
   } catch (err) {
@@ -1521,6 +1530,7 @@ async function syncCycleWithin(
   const boundedColdRead = adapter instanceof ImapAdapter && memo !== undefined && !memo.warm
     && !!repo.listKnownLocatorsWithin && !!repo.listKnownLocatorRange;
   const releaseProjection = boundedColdRead && !memo.paged ? await memo.reserveWorking(KNOWN_COLD_PROJECTION_ROWS + 1) : undefined;
+  const looking = deps.inboxOnly ? undefined : lookAgain.get(adapter);
   let cursor: ImapCursor;
   let batch: Awaited<ReturnType<typeof adapter.changesSince>>;
   try {
@@ -1532,6 +1542,7 @@ async function syncCycleWithin(
     if (cursor.knownWindows) releaseProjection?.();
     batch = !deps.inboxOnly && deps.batchMessages === undefined && deps.startHistorySweep === undefined && deps.imapTurn === undefined
       && deps.exchangeHistoryTargetMs === undefined && deps.exchangeHistorySliceMs === undefined && !deps.preserveStoredBodies
+      && looking === undefined
       ? await adapter.changesSince(cursor)
       : await adapter.changesSince(cursor, {
         ...(deps.inboxOnly ? { inboxOnly: true } : {}),
@@ -1541,6 +1552,7 @@ async function syncCycleWithin(
         ...(deps.exchangeHistorySliceMs === undefined ? {} : { exchangeHistorySliceMs: deps.exchangeHistorySliceMs }),
         ...(deps.startHistorySweep === undefined ? {} : { startHistorySweep: deps.startHistorySweep }),
         ...(deps.preserveStoredBodies ? { newestHistoryFirst: true } : {}),
+        ...(looking === undefined ? {} : { lookAgain: looking.folders }),
       });
   } finally {
     releaseProjection?.();
@@ -1832,6 +1844,34 @@ async function syncCycleWithin(
   const vanishing = new Set<string | null>([...believed, ...[...proved.values()].flatMap((g) => g.changes)]
     .map((ch) => goneKey(ch.locator)));
   vanishing.delete(null);
+  // {@link LookAgain}: a letter missed for the first time is only looked for.
+  const notSeen = batch.notSeen ?? 0;
+  const look: LookAgain = { missing: new Set(), folders: new Map(), again: false, fresh: false, kicked: false };
+  const lookFor = (ch: Change): void => {
+    const key = goneKey(ch.locator);
+    if (key === null) return;
+    look.missing.add(key);
+    const uids = look.folders.get(ch.locator.folder) ?? [];
+    uids.push(parseRef(ch.locator.ref).uid);
+    look.folders.set(ch.locator.folder, uids);
+  };
+  if (batch.notSeen !== undefined) {
+    for (const ch of believed.splice(0)) {
+      const key = goneKey(ch.locator);
+      if (notSeen === 0 && key !== null && looking?.missing.has(key)) believed.push(ch);
+      else lookFor(ch);
+    }
+    if (notSeen > 0) {
+      // A folder's end is stated again by every pass, so it can wait; a reset's proof is made ONCE.
+      look.again = goneFolders.size > 0;
+      for (const folder of goneFolders) { look.folders.set(folder, []); proved.delete(folder); }
+      goneFolders.clear();
+    }
+  }
+  // What a proof takes away was first missed by this very pass, which may have opened its new place
+  // before: the reaper waits for the next one.
+  const provedNow = batch.notSeen !== undefined && [...proved.keys()].some((folder) => !looking?.folders.has(folder));
+  if (provedNow) look.again = true;
   // A copy the expunge promoted is where the letter now is: a settled, live row follows it, as the
   // arrival would have had the expunge come first. In the forget's own group: once that commits the
   // vanished UID leaves the known-set and is never reported again. No IMAP command here.
@@ -1859,7 +1899,11 @@ async function syncCycleWithin(
     // BOUNDED — see {@link DELETE_EVIDENCE_PER_CYCLE}. The cap is counted over the deletes this
     // cycle BELIEVES, not over everything the adapter reported: a UIDVALIDITY reset's prior-epoch
     // refs are skipped above and must not spend a budget meant for real disappearances.
-    if (deletesRecorded >= DELETE_EVIDENCE_PER_CYCLE) { deletesCapped = true; break; }
+    if (deletesRecorded >= DELETE_EVIDENCE_PER_CYCLE) {
+      deletesCapped = true;
+      if (batch.notSeen !== undefined) believed.slice(deletesRecorded).forEach(lookFor);
+      break;
+    }
     await fencedLiveGroup(deps, (r) => forgetAndSettle(r, ch.locator));
     deletesRecorded++;
   }
@@ -1881,6 +1925,11 @@ async function syncCycleWithin(
         ? "the server stated this remembered folder does not exist, so its letters left with it"
         : "a UIDVALIDITY reset's whole re-read holds none of these letters, so they are gone",
     });
+  }
+  // Junk's and Trash's own checks answer for letters without a place, and these have just lost theirs.
+  if (deletesRecorded > 0 || proved.size > 0) {
+    forgetJunkProof(adapter);
+    forgetTrashProof(adapter);
   }
   for (const id of withdrawnConsent) await recheckThreadConsent(deps, id);
   await runOwedDemotions(repo, accountId, mailboxId, owedDemotions, log);
@@ -1928,6 +1977,21 @@ async function syncCycleWithin(
           "rows are tombstoned so clients stop presenting mail the mailbox no longer holds",
       });
     }
+  };
+  /* A letter with no place left, whoever took the last one away, may lie in a folder this pass left
+     closed: the reaper waits for a pass that opened them all. One that could not settle it (a folder
+     nobody can read) is not asked for again before a while, or every pass would open every folder. */
+  const lookForPlaceless = async (): Promise<void> => {
+    if (!reapOwed) return;
+    if (repo.hasPlacelessLetters !== undefined && !await repo.hasPlacelessLetters(accountId, mailboxId)) {
+      reaperMarks.set(adapter, { drained: true, at: Date.now(), removals });
+      return;
+    }
+    oweReap(adapter);
+    const last = placelessLookAt.get(adapter);
+    if (last !== undefined && Date.now() - last < PLACELESS_LOOK_MS) return;
+    placelessLookAt.set(adapter, Date.now());
+    look.again = true;
   };
   // Two-phase, transaction-safe ingest. PLAN performs the reads +
   // optional classifier network call OUTSIDE any transaction; COMMIT persists the
@@ -2151,7 +2215,8 @@ async function syncCycleWithin(
     // Folder enumeration can be incomplete while an exact Message-ID search still answers.
     // Keep the body until each unread destination has independently ruled out a moved copy.
     // Allow a proof across the whole built-in folder set, with a fixed cap on additional reads.
-    if (!scanInterrupted && !ingestIncomplete && reapOwed && unreadFolders.size > 0 && unreadFolders.size <= WATCHED_FOLDERS.length
+    if (!scanInterrupted && !ingestIncomplete && notSeen > 0) await lookForPlaceless();
+    if (!scanInterrupted && !ingestIncomplete && notSeen === 0 && reapOwed && unreadFolders.size > 0 && unreadFolders.size <= WATCHED_FOLDERS.length
       && repo.listInstanceless && adapter.messageIdsGone && adapter.folderKeys) {
       const limit = 32;
       const rows = await repo.listInstanceless(accountId, mailboxId, limit, reapAfterId);
@@ -2196,10 +2261,22 @@ async function syncCycleWithin(
       }
       await reapAfterScan(remaining.map((row) => row.id));
     }
+  } else if (provedNow) {
+    oweReap(adapter);
+  } else if (notSeen > 0) {
+    await lookForPlaceless();
   } else {
     reapAfterId = undefined;
     await reapAfterScan();
+    // The reap took its limit: the next pass opens every folder again and takes the rest.
+    if (looking && reaperMarks.get(adapter)?.drained === false) look.again = true;
   }
+  look.fresh = looking === undefined && (look.missing.size > 0 || look.again);
+  // Missed first by the pass that looks: one more visit comes at once, and that one asks for none.
+  look.kicked = looking !== undefined && !looking.kicked
+    && (provedNow || [...look.missing].some((key) => !looking.missing.has(key)));
+  if (look.missing.size > 0 || look.again) lookAgain.set(adapter, look);
+  else lookAgain.delete(adapter);
 
   // AFTER the commit loop, deliberately. The adapter holds a truncated folder's cursor at its
   // previous value, so this writes the ADVANCED cursor only for folders that genuinely drained;
@@ -2211,7 +2288,11 @@ async function syncCycleWithin(
   const cursorWrites: Array<{ folder: string; cursor: PersistedFolderCursor }> = [];
   for (const [folder, fc] of Object.entries(batch.newCursor.folders)) {
     if (deferred.has(folder) || yieldedHistoryFolders.has(folder)) continue;
-    if (deletesCapped && (fc.scanNextUid !== undefined || persistedFolders.get(folder)?.scanNextUid !== undefined)) continue;
+    // Past the cap, a folder read by the page must meet the rest again on the same page. NOT where the
+    // next pass asks for them by UID ({@link LookAgain}): a position held for a missing letter would hold
+    // back the new letters read under it.
+    if (deletesCapped && batch.notSeen === undefined
+      && (fc.scanNextUid !== undefined || persistedFolders.get(folder)?.scanNextUid !== undefined)) continue;
     const next = epochAware(fc, observedEpochs.get(folder));
     if (sameStoredCursor(persistedFolders.get(folder), next)) continue;
     cursorWrites.push({ folder, cursor: next });
@@ -2282,9 +2363,28 @@ async function syncCycleWithin(
   // Recovery works by UID after the cursor writes. Give it one claim on a turn that yielded for
   // live mail, so repeated history yields still make progress on due messages.
   // An empty durable ledger needs no fenced claim on an empty walk.
-  if (deferred.size === 0 && (!deps.visit || failures.length || batch.creates.length || batch.moves.length)) {
+  const owedAgain = ingestIncomplete || looking !== undefined ? 0 : await releaseWronglyGone(deps, version);
+  if (deferred.size === 0 && (!deps.visit || failures.length || batch.creates.length || batch.moves.length || owedAgain > 0)) {
     await retryFailedMessages(deps, deadLetters, version, signatures, specialFoldersForCycle,
       yieldedExchangeHistory ? 1 : MAX_MESSAGE_RETRIES_PER_CYCLE);
+  }
+  // Nothing else waits: more of them come back in this visit, never more letters in memory at a time.
+  if (batch.hasBacklog !== true && batch.creates.length === 0 && batch.moves.length === 0) {
+    const until = performance.now() + WRONGLY_GONE_MS;
+    // A press of the person's, or a new letter in INBOX, ends it between two steps.
+    const inbox = batch.newCursor.folders.INBOX?.uidNext;
+    const waited = async (): Promise<boolean> => {
+      if ((await repo.listPendingFolderStates(mailboxId, 1)).length > 0) return true;
+      if ((await repo.listPendingFlagStates(mailboxId, 1)).length > 0) return true;
+      const now = await adapter.folderKeys?.("INBOX", { fresh: true });
+      return now?.k === "keys" && inbox !== undefined && now.keys.uidNext > inbox;
+    };
+    for (let owed = owedAgain; owed === WRONGLY_GONE_AT_A_TIME && performance.now() < until && !(await waited());) {
+      owed = await releaseWronglyGone(deps, version);
+      if (owed > 0) {
+        await retryFailedMessages(deps, deadLetters, version, signatures, specialFoldersForCycle, MAX_MESSAGE_RETRIES_PER_CYCLE);
+      }
+    }
   }
 
   // THE SECOND DOOR OUT OF JUNK — refill `junk_filed` husks whose message this scan can see
@@ -2478,7 +2578,7 @@ async function syncCycleWithin(
   }
   if (firstDeferredError !== null) throw firstDeferredError;
   return {
-    hasBacklog: (batch.hasBacklog === true) || yieldedExchangeHistory || deletesCapped || retirementOwesMore,
+    hasBacklog: (batch.hasBacklog === true) || yieldedExchangeHistory || deletesCapped || retirementOwesMore || look.kicked,
     ...(batch.incompleteFolders?.length || batch.historyRetryAt !== undefined ? { importIncomplete: true as const } : {}),
     owesFiling: owesMore || folderOpsOweMore || junkRescueOwesMore || sweepOwesMore || repairOwesMore,
   };
@@ -2506,6 +2606,61 @@ async function syncCycleWithin(
  */
 const ownMailReleaseDone = new Set<string>();
 
+/**
+ * LETTERS AN OLDER VERSION MARKED DELETED THOUGH THEY LIE ON THE SERVER. One moved into Sent (or Junk)
+ * while a pass ran was marked, and its copy there was then only noted as a second place. Such a row
+ * tells itself apart: the reaper marks no letter that has a place, so a place on a marked letter was
+ * found afterwards. Each place is given back with a re-read owed, a few at a time, and the ordinary
+ * re-read does the rest: the letter comes back with its text if the server still holds it there, and
+ * stays deleted if not. A letter the person deleted is never among them. Asked on a new connection,
+ * until a page comes back short. Answers how many re-reads are owed now.
+ */
+const WRONGLY_GONE_AT_A_TIME = MAX_MESSAGE_RETRIES_PER_CYCLE;
+/** How long a visit with nothing else to do goes on with them. */
+const WRONGLY_GONE_MS = 5_000;
+const wronglyGoneDone = new WeakSet<object>();
+async function releaseWronglyGone(deps: SyncDeps, version: string): Promise<number> {
+  const { repo, adapter, accountId, mailboxId, log } = deps;
+  if (wronglyGoneDone.has(adapter) || typeof repo.listWronglyGone !== "function" || !adapter.fetchByUid) return 0;
+  try {
+    const places = await repo.listWronglyGone(accountId, mailboxId, WRONGLY_GONE_AT_A_TIME);
+    for (const place of places) {
+      await fencedLiveGroup(deps, async (r) => {
+        const { uidValidity, uid } = parseRef(place.ref);
+        await r.forgetInstanceAt(mailboxId, place);
+        await r.recordMessageFailure(mailboxId, {
+          accountId, folder: place.folder, uidValidity, uid, code: "unclassified", version, nextAttemptAt: new Date(),
+        });
+      });
+    }
+    if (places.length < WRONGLY_GONE_AT_A_TIME) wronglyGoneDone.add(adapter);
+    if (places.length > 0) log?.info("sync_wrongly_gone_released", { mailboxId, accountId, released: places.length });
+    return places.length;
+  } catch (err) {
+    rethrowRefusal(err);
+    log?.warn("sync_wrongly_gone_failed", { mailboxId, accountId, err });
+    return 0;
+  }
+}
+
+/**
+ * WHEN A LETTER MAY BE CALLED GONE: only by a pass that BEGAN after the letter was first missed and
+ * that saw every folder to the end (`ChangeBatch.notSeen`). A letter moved while a pass runs is missed
+ * where it was and was not yet where it went; one moved into a folder the LIST calls unchanged is not
+ * looked for there; one moved once more under the pass that looks leaves a UID with no letter behind.
+ * Until then nothing about it is written down: its place stays in the store, so the next pass, a
+ * reconnect and a restart all meet the same disappearance again, and a move is still read as one
+ * move. NO POSITION WAITS FOR IT EITHER: every folder's cursor goes on as read, or new letters under
+ * it would never arrive. This only says what the NEXT pass on the connection must look for: the
+ * places missed, by folder and UID, and whether a letter without any place, or a folder's end, waits. `fresh`: nobody
+ * has looked yet. `kicked`: this pass was the looking one, missed more, and asked for one visit more.
+ */
+interface LookAgain { missing: Set<string>; folders: Map<string, number[]>; again: boolean; fresh: boolean; kicked: boolean }
+const lookAgain = new WeakMap<object, LookAgain>();
+/** Adapter → when a pass was last asked to look for letters without a place. */
+const placelessLookAt = new WeakMap<object, number>();
+const PLACELESS_LOOK_MS = 15 * 60 * 1000;
+
 /** Adapter → its last reap: under its limit, when, and the memo's removal count then. Per
     connection, so a new one reaps first. */
 const reaperMarks = new WeakMap<object, { drained: boolean; at: number; removals: number | undefined; afterId?: string }>();
@@ -2515,7 +2670,7 @@ export const REAP_BELT_MS = 60 * 60 * 1000;
 /** A light turn has no change batch. It needs the local removal count as well as the deadline. */
 export function reapDue(adapter: MailboxAdapter, removals: number | undefined, now: number, unchanged = false) {
   const mark = reaperMarks.get(adapter);
-  return mark === undefined || !mark.drained
+  return mark === undefined || !mark.drained || lookAgain.has(adapter)
     || (removals === undefined ? !unchanged : removals !== mark.removals)
     || now - mark.at >= REAP_BELT_MS;
 }

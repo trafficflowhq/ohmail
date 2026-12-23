@@ -224,6 +224,22 @@ describe("a sent message is at the TOP of Earlier, not at the bottom of it", () 
   });
 });
 
+describe("our reply in a conversation a person moved away", () => {
+  const answered = (folder: string, placed: boolean) => [
+    { ...msg({ id: "theirs", folder, threadId: "T" }), ...(placed ? { placeDecided: true as const } : {}) },
+    msg({ id: "reply", folder: "Sent", threadId: "T", date: "2026-08-04T10:00:00.000Z" }),
+  ];
+
+  it("leaves the Ohbox with it, and comes back with it", async () => {
+    expect((await presentedOhbox(answered("ohmail/Receipts", true))).earlier).toEqual([]);
+    expect((await presentedOhbox(answered("INBOX", true))).earlier).toEqual(["reply", "theirs"]);
+  });
+
+  it("stays when nobody placed the letter it answers", async () => {
+    expect((await presentedOhbox(answered("ohmail/Receipts", false))).earlier).toEqual(["reply"]);
+  });
+});
+
 /* ═══ 2 · THE CUTLINE ════════════════════════════════════════════════════════════════════ */
 
 describe("own-sent mail meets the same cutline as inbound mail", () => {

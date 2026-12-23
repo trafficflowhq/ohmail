@@ -529,11 +529,14 @@ function effectsOf(reader: EntityReader, m: EngineMutation, ctx: EffectContext):
       // Re-filing spends the resurface — the server's `move` clears the pin in the same
       // transaction, so the overlay unpins with the same gesture (see `spentResurface`).
       const spent = spentResurface(msg, iso);
+      // As the server stamps it: a move is a person's placement, a rule press's keeps what stood, an undone one is none.
+      const { placeDecided, ...rest } = msg;
+      const decided = m.undecided === true ? false : m.pressRule === true ? placeDecided === true : true;
       const effects: MutationEffect[] = [{
         type: "message",
         id: msg.id,
         entity: {
-          ...msg, folder: to, ...filedIn(msg, to, iso), ...(spent ? { triage: spent } : {}), updatedAt: iso,
+          ...rest, folder: to, ...filedIn(msg, to, iso), ...(decided ? { placeDecided: true as const } : {}), ...(spent ? { triage: spent } : {}), updatedAt: iso,
         } satisfies EngineMessage,
         move: { from: msg.folder, to },
       }];

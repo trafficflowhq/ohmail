@@ -24,6 +24,14 @@ const loggedByAdapter = new WeakMap<MailboxAdapter, string>();
 /** Per connection: where a paged walk resumes. */
 const cursorByAdapter = new WeakMap<MailboxAdapter, string>();
 
+/**
+ * A letter lost its last place, so this check is the one that answers for it now: Junk is asked again,
+ * although it has not changed since.
+ */
+export function forgetJunkProof(adapter: MailboxAdapter): void {
+  proofByAdapter.delete(adapter);
+}
+
 export interface JunkGoneDeps {
   repo: WorkerRepo;
   adapter: MailboxAdapter;

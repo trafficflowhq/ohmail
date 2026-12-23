@@ -253,7 +253,7 @@ async function expectPaletteResurface(): Promise<void> {
   await key("k", { ctrlKey: true });
   const palette = within(screen.getByRole("dialog", { name: en.palette.ariaLabel }));
   expect(sent).toEqual([]);
-  const action = palette.getByRole("option", { name: /resurface selection.*Jul 30.*09:00/i });
+  const action = palette.getByRole("option", { name: /resurface selection.*30 Jul.*09:00/i });
   await click(action);
   expect(sent.filter(({ kind }) => kind === "triage_set")).toEqual([
     expect.objectContaining({
@@ -560,7 +560,7 @@ describe("a reader is refused AT THE PRESS, once, with the selection kept", () =
   it("`AppShell.onBulkAction` refuses move and screen BEFORE dispatching, and keeps the pick", () => {
     // Follow the bulk action into the move arm and require the refusal before it dispatches.
     const bulk = pressSliceOf("selection-verbs.ts", "runBulkAction");
-    expect(bulk).toContain('return pressMoveSet(cx, action.slice("move:".length)');
+    expect(bulk).toMatch(/return pressMoveSet\(\s*cx,\s*action\.slice\("move:"\.length\)/);
     const move = pressSliceOf("selection-verbs.ts", "pressMoveSet");
     const dispatchAt = move.indexOf("return moveSet(cx, view, ids,");
     expect(dispatchAt, "fixture: the bulk move's dispatch is not in pressMoveSet").toBeGreaterThan(-1);
@@ -667,9 +667,9 @@ describe("a reader is refused AT THE PRESS, once, with the selection kept", () =
     // a set thrown away by a press that did nothing has to be rebuilt before the person can try
     // the verb that would have worked.
     const view = readFileSync("packages/app-logic/src/ohbox/picks.ts", "utf8");
-    expect(view).toMatch(/if \(bulk\.run\(action, pickedIds, \{ \.\.\.options, conversationIds \}\)\) clearPicked\(\);/);
+    expect(view).toMatch(/if \(bulk\.run\(action, pickedIds, \{ \.\.\.options, conversationIds, rows: pickedRowCount \}\)\) clearPicked\(\);/);
     expect(view, "runBulk clears unconditionally again").not.toMatch(
-      /bulk\.run\(action, pickedIds, \{ \.\.\.options, conversationIds \}\);\s*\n\s*clearPicked\(\);/,
+      /bulk\.run\(action, pickedIds, \{[^}]*\}\);\s*\n\s*clearPicked\(\);/,
     );
   });
 });

@@ -94,12 +94,12 @@ async function world(): Promise<World> {
 
 /** A rule as a person's press writes it — `manual`, enabled, weeks before the mail. */
 async function writeRule(
-  w: World, over: { kind?: string; match: string; destination: string; subjectContains?: string; bodyContains?: string },
+  w: World, over: { kind?: string; match: string; destination: string; subjectContains?: string; bodyContains?: string; priority?: number },
 ): Promise<void> {
   await db.insert(rules).values({
     accountId: w.accountId, kind: over.kind ?? "sender", match: over.match,
     destination: over.destination, enabled: true, provenance: "manual",
-    priority: 0, subjectContains: over.subjectContains ?? null, bodyContains: over.bodyContains ?? null,
+    priority: over.priority ?? 0, subjectContains: over.subjectContains ?? null, bodyContains: over.bodyContains ?? null,
     createdAt: RULE_WRITTEN, updatedAt: RULE_WRITTEN,
   });
 }
@@ -125,9 +125,9 @@ async function ingest(
 }
 
 /** Every row this account holds, as the database has it after ingest. */
-async function filed(w: World): Promise<Array<{ id: string; from: string; desired: string }>> {
+async function filed(w: World): Promise<Array<{ id: string; from: string; desired: string; subject: string | null }>> {
   return db.select({
-    id: messages.id, from: messages.fromAddress, desired: folderState.desiredFolder,
+    id: messages.id, from: messages.fromAddress, desired: folderState.desiredFolder, subject: messages.subject,
   }).from(messages)
     .innerJoin(folderState, eq(folderState.messageId, messages.id))
     .where(eq(messages.accountId, w.accountId));
@@ -149,6 +149,7 @@ async function mirrorOf(w: World): Promise<{ store: MemoryMirrorStore; ruleDTOs:
   const ruleDTOs = storedRules.map((r) => ({
     id: r.id, kind: r.kind, match: r.match, destination: r.destination,
     priority: r.priority, provenance: r.provenance, enabled: r.enabled,
+    subjectContains: r.subjectContains, bodyContains: r.bodyContains,
     stats: { hits: 0, lastHitAt: null, demotions: 0 },
     createdAt: RULE_WRITTEN.toISOString(), updatedAt: RULE_WRITTEN.toISOString(),
   } as unknown as RuleDTO));
@@ -157,7 +158,7 @@ async function mirrorOf(w: World): Promise<{ store: MemoryMirrorStore; ruleDTOs:
       type: "message", op: "create", id: m.id, seq: ++seq, updatedAt: NOW.toISOString(),
       entity: {
         id: m.id, accountId: w.accountId, mailboxId: w.mailboxId, threadId: null,
-        messageIdHeader: null, subject: "", from: { name: null, address: m.from }, to: [], cc: [],
+        messageIdHeader: null, subject: m.subject, from: { name: null, address: m.from }, to: [], cc: [],
         date: "2026-09-11T09:00:00.000Z", folder: m.desired as Folder, snippet: "", unread: true,
         hasAttachments: false, attachmentCount: 0,
         sensitivity: { sensitive: false, category: null, no_ai: false, no_forward: false, no_kb: false, priority: false },
@@ -312,6 +313,79 @@ describe.skipIf(!PG_UP)("a rule is applied to the mail that arrived after it", (
     // four senders and differ about the fifth.
     expect(queue).toEqual(["stranger@ex.test"]);
     expect(counts.activeUndecidedSenders).toBe(1);
+  });
+
+  /**
+   * "ASK ME AGAIN" ON ONE ADDRESS, AND A RULE FOR ITS DOMAIN. The router ranks the address first, so it holds their
+   * mail at the gate; both lists read the domain's rule as an answer about them, and the mail waited where nothing
+   * showed it. A domain rule with a higher priority ranks before the address, and is an answer.
+   */
+  it.each(["INBOX", "ohmail/Screened"])("a sender to be asked about again is asked about, with their domain filed to %s", async (destination) => {
+    const w = await world();
+    await writeRule(w, { match: "again@corp.test", destination: GATE });
+    await writeRule(w, { kind: "domain", match: "corp.test", destination });
+    await writeRule(w, { match: "again@loud.test", destination: GATE });
+    await writeRule(w, { kind: "domain", match: "loud.test", destination, priority: 1 });
+    for (const from of ["again@corp.test", "colleague@corp.test", "again@loud.test"]) await ingest(w, from);
+
+    const rows = await filed(w);
+    expect(["again@corp.test", "colleague@corp.test", "again@loud.test"].map((from) => placed(rows, from)))
+      .toEqual([GATE, destination, destination]);
+    expect(await serverQueue(w)).toEqual(["again@corp.test"]);
+    expect((await cutlineCounts(ctx(w), {})).activeUndecidedSenders).toBe(1);
+    const { segments, part } = await clientShelves(w);
+    expect(segments.waiting.map((row) => row.from.address)).toEqual(["again@corp.test"]);
+    expect(rows.map((row) => part.placeOf.get(row.id))).toEqual(rows.map((row) => row.desired));
+  });
+
+  /**
+   * …AND WHATEVER RULES STAND BESIDE IT, the address's own on a subject or a text among them: the router is the truth.
+   * A sender with a letter at the gate is in the queue, in the number and in the app's list, and nobody else is.
+   */
+  it("every sender on \"ask me again\" whose mail the gate holds is asked about, whatever other rules name them", async () => {
+    const w = await world();
+    type Other = Omit<Parameters<typeof writeRule>[1], "match" | "kind">;
+    const own: Record<string, Other | null> = {
+      alone: null,
+      subject: { destination: "ohmail/News", subjectContains: "invoice" },
+      subjectout: { destination: "ohmail/Screened", subjectContains: "invoice" },
+      subjectfirst: { destination: "ohmail/News", subjectContains: "invoice", priority: 1 },
+      text: { destination: "ohmail/News", bodyContains: "numbers" },
+      twin: { destination: "ohmail/News" },
+    };
+    const wide: Record<string, Other | null> = {
+      none: null,
+      inbox: { destination: "INBOX" },
+      out: { destination: "ohmail/Screened" },
+      first: { destination: "INBOX", priority: 1 },
+      subjectfirst: { destination: "INBOX", subjectContains: "invoice", priority: 1 },
+    };
+    for (const [o, mine] of Object.entries(own)) for (const [d, theirs] of Object.entries(wide)) {
+      const domain = `${o}.${d}.test`;
+      await writeRule(w, { match: `again@${domain}`, destination: GATE });
+      if (mine) await writeRule(w, { match: `again@${domain}`, ...mine });
+      if (theirs) await writeRule(w, { kind: "domain", match: domain, ...theirs });
+      await ingest(w, `again@${domain}`);
+      await ingest(w, `again@${domain}`, "Your invoice");
+    }
+
+    const rows = await filed(w);
+    const at = (o: string, d: string) => rows.filter((row) => row.from === `again@${o}.${d}.test`)
+      .sort((a, b) => (a.subject === "Your invoice" ? 1 : 0) - (b.subject === "Your invoice" ? 1 : 0)).map((row) => row.desired);
+    // What the gate does with the plain letter and the invoice: a holding rule ranks before one that lets in.
+    expect(at("subject", "none")).toEqual([GATE, GATE]);
+    expect(at("subjectout", "none")).toEqual([GATE, "ohmail/Screened"]);
+    expect(at("subjectfirst", "inbox")).toEqual([GATE, "ohmail/News"]);
+    expect(at("alone", "first")).toEqual(["INBOX", "INBOX"]);
+
+    const held = [...new Set(rows.filter((row) => row.desired === GATE).map((row) => row.from))].sort();
+    expect(await serverQueue(w)).toEqual(held);
+    expect((await cutlineCounts(ctx(w), {})).activeUndecidedSenders).toBe(held.length);
+    const { segments, part } = await clientShelves(w);
+    expect(segments.waiting.map((row) => row.from.address).sort()).toEqual(held);
+    expect(part.counts.activeUndecidedSenders).toBe(held.length);
+    const shown = (row: { id: string; from: string; subject: string | null }) => `${row.from} ${row.subject}: `;
+    expect(rows.map((row) => shown(row) + part.placeOf.get(row.id))).toEqual(rows.map((row) => shown(row) + row.desired));
   });
 
   /**

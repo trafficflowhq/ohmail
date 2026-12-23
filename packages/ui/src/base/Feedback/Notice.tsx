@@ -1,4 +1,4 @@
-import type { MouseEventHandler, ReactNode } from "react";
+import { useId, type MouseEventHandler, type ReactNode } from "react";
 import { Button } from "../Primitives/Button.js";
 import { EndDot } from "../Primitives/EndDot.js";
 import { useSaidOnArrival } from "../said-on-arrival.js";
@@ -26,13 +26,16 @@ type NoticeButton = Omit<NoticeAct, "onPress"> & {
 export interface NoticeProps {
   /** Where the one slot is: the rail's foot, or the bar over a list where no rail stands. */
   place: "rail" | "bar";
-  /** What is true, in six words or fewer. It ends in the dot. */
+  /** What is true, in six words or fewer. It ends in the dot, except on the small card (`compact`). */
   title: string;
   /** Hot while it needs you. */
   hot?: boolean;
   /** Draw a waiting line and put the count below the title. */
   progress?: boolean;
-  /** Use the compact notice layout for a short status and its actions. */
+  /**
+   * The small card for a short status and its answers. Its title is a line of small text, so no dot ends it.
+   * `inline`: one line, the answers at its end.
+   */
   compact?: boolean | "inline";
   /** A download meter. Null lets it run without a known total. */
   progressPercent?: number | null;
@@ -61,19 +64,22 @@ export function Notice({
 }: NoticeProps) {
   /* Said when it appears: its words are given to a screen reader once the region stands; its answers at once. */
   const held = useSaidOnArrival(true) ? true : undefined;
+  const small = compact === true;
+  const titleId = useId();
   const collapsed = disclosure?.collapsed === true;
   return (
     <div
       className="oh-notice"
       role="status"
+      aria-labelledby={small ? titleId : undefined}
       data-place={place}
       data-progress={progress || undefined}
       data-compact={compact || undefined}
       data-collapsed={collapsed || undefined}
     >
       <p className="oh-text oh-notice-say" aria-hidden={held}>
-        <b className="oh-notice-title">
-          <EndDot kind={hot || progress ? "hot" : "ink"}>{title}</EndDot>
+        <b className="oh-notice-title" id={small ? titleId : undefined}>
+          {small ? title : <EndDot kind={hot || progress ? "hot" : "ink"}>{title}</EndDot>}
         </b>
         {!collapsed &&
           line &&

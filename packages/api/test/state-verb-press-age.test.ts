@@ -81,6 +81,15 @@ describe("the press age: a move replayed past a day", () => {
     expect((await w.placement())!.desiredFolder).toBe("ohmail/News");
   });
 
+  it("a move taken back leaves no decision of a person, so the sender's rules and the Ohbox treat the letter as before", async () => {
+    const w = await world();
+    expect((await w.send("POST", `/messages/${w.m.id}/move`, { folder: "ohmail/News" }, "k-a", null)).status).toBe(200);
+    expect((await w.placement())!.decidedAt).not.toBeNull();
+    const back = await w.send("POST", `/messages/${w.m.id}/move`, { folder: "INBOX", undecided: true }, "k-b", null);
+    expect((await back.json()).placeDecided).toBeUndefined();
+    expect([(await w.placement())!.desiredFolder, (await w.placement())!.decidedAt]).toEqual(["INBOX", null]);
+  });
+
   it("H: a malformed age is 400; an absent one applies as today", async () => {
     const w = await world();
     // A year and a day, and 15-digit ages whose floor falls before year 1: 400, never a 500.

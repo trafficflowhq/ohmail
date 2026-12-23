@@ -1414,7 +1414,14 @@ async function planFromRaw(change: Change, deps: PlanDeps, parsed: NormalizedMes
     && change.ownAuthored !== true && canonicalDestination(change.locator.folder) === "INBOX"
     ? specialFolders?.sentFolder ?? null
     : null;
-  const outcome = classifyDedup({ change, dedupKey: key, existing, pendingMoveFolders, evidence, sentFolder });
+  let outcome = classifyDedup({ change, dedupKey: key, existing, pendingMoveFolders, evidence, sentFolder });
+  /* A LETTER MARKED DELETED BECAUSE ITS LAST PLACE WAS GONE, AND MET AGAIN: it was moved here. In every
+     other folder the evidence above says so; Sent and Junk only note a second place, which would leave
+     a letter that lies on the server deleted for good. The person's own delete is no such mark. */
+  const metAgain = existing?.deletedAt !== undefined && evidence.kind === "verified_absence"
+    && (outcome.kind === "own_copy" || mirroredJunk || nameRoleOf(change.locator.folder) === "junk")
+    && (await repo.goneWithoutPress?.(existing.id)) === true;
+  if (metAgain && outcome.kind === "own_copy") outcome = { kind: "external_move", existing: outcome.existing };
 
   if (outcome.kind === "new") {
     if (change.attachments !== undefined) {
@@ -1934,7 +1941,7 @@ async function planFromRaw(change: Change, deps: PlanDeps, parsed: NormalizedMes
   // Record that physical copy through the existing own-copy path, without clearing the tombstone
   // or touching placement. Other folders use the normal re-appearance path below, which restores
   // a row the reaper marked deleted after its last watched copy disappeared.
-  if (providerJunkArrival && existingMsg.deletedAt !== undefined) {
+  if (providerJunkArrival && existingMsg.deletedAt !== undefined && !metAgain) {
     return {
       outcome: "own_copy",
       ownCopy: { messageId: existingMsg.id, arrivalLocator: change.locator },
@@ -1982,6 +1989,9 @@ async function planFromRaw(change: Change, deps: PlanDeps, parsed: NormalizedMes
         state,
         action: { type: "none" },
         junkMirror: true,
+        ...(metAgain ? {
+          body: { text: normalized.textBody, html: prepareHtmlForStorage(normalized.htmlBody), headers: normalized.headers },
+        } : {}),
       },
       ...(upgrade ? { upgrade } : {}),
       ...clears,
@@ -2551,6 +2561,28 @@ export async function commitChange(plan: ChangePlan, deps: CommitDeps): Promise<
   // reconcile runner; `adopt_external` records the user-wins outcome + a corrective
   // move change; `none` converges.
   const e = plan.existing!;
+  /* A re-appearance un-deletes and refills the row; answers whether it was marked. The counter lock the
+     body takes comes before any change row (the lock-order rule). */
+  const bringBack = async (): Promise<boolean> => {
+    const marked = (await repo.clearDeletedOnAdopt?.(e.messageId)) === true;
+    // The husk restore: a `junk_filed`/`expunged` body whose bytes just arrived is refilled under
+    // the normal storage-cap accounting; a `storage_cap` husk is standing policy and is refused
+    // inside the repo method. Before any recordChange — counter row, then seq row, always.
+    if (e.body) {
+      await repo.restoreWithheldBody?.(e.messageId, e.body, {
+        accountId,
+        capBytes: deps.storageCap === UNMETERED_STORAGE_CAP ? null : deps.storageCap,
+        preserveStoredBodies: deps.preserveStoredBodies,
+      });
+      // A letter back from the server: what its expunge emptied besides the text, from these bytes.
+      if (marked) {
+        await repo.refillGone?.(e.messageId, {
+          snippet: snippetOfText(e.body.text, e.body.html), searchBody: searchBodyOf(e.body.text, e.body.html), headers: e.body.headers,
+        }, accountId);
+      }
+    }
+    return marked;
+  };
   if (e.junkMirror) {
     const ownsSpam = canonicalDestination(e.state.desiredFolder) === "ohmail/Quarantine"
       && e.state.lastSetBy === "us";
@@ -2561,6 +2593,8 @@ export async function commitChange(plan: ChangePlan, deps: CommitDeps): Promise<
       await repo.updateLocator(e.messageId, e.arrivalLocator, e.storedLocator);
     } else if (sameFolderSameEpoch) await repo.recordInstance(e.messageId, e.arrivalLocator);
     else await repo.updateLocator(e.messageId, e.arrivalLocator, e.storedLocator);
+    // Only a letter met again carries its text here (`metAgain`): it left the lists, and is Spam now.
+    const back = e.body !== undefined && await bringBack();
     const next: FolderStateRow = {
       desiredFolder: "ohmail/Quarantine",
       observedFolder: e.arrivalLocator.folder,
@@ -2576,7 +2610,7 @@ export async function commitChange(plan: ChangePlan, deps: CommitDeps): Promise<
         accountId, entityType: "message", entityId: e.messageId, op: "move",
         meta: { from: e.state.desiredFolder, to: next.desiredFolder },
       });
-    }
+    } else if (back) await repo.recordChange({ accountId, entityType: "message", entityId: e.messageId, op: "update", meta: null });
     return { outcome: e.kind, messageId: e.messageId, action: { type: "none" } };
   }
   // A withheld move does not repoint; a second physical copy is recorded, never repointed to.
@@ -2638,23 +2672,7 @@ export async function commitChange(plan: ChangePlan, deps: CommitDeps): Promise<
   // and the arrival then classifies as `own_move`/`none`, which adopts nothing. The resurrection
   // delta is emitted after the switch, and the seq allocation stays behind the counter lock the
   // body restore may take — the lock-order rule.
-  const resurrected = (await repo.clearDeletedOnAdopt?.(e.messageId)) === true;
-  // The husk restore: a `junk_filed`/`expunged` body whose bytes just arrived is refilled under
-  // the normal storage-cap accounting; a `storage_cap` husk is standing policy and is refused
-  // inside the repo method. Before any recordChange — counter row, then seq row, always.
-  if (e.body) {
-    await repo.restoreWithheldBody?.(e.messageId, e.body, {
-      accountId,
-      capBytes: deps.storageCap === UNMETERED_STORAGE_CAP ? null : deps.storageCap,
-      preserveStoredBodies: deps.preserveStoredBodies,
-    });
-    // A letter back from the server: what its expunge emptied besides the text, from these bytes.
-    if (resurrected) {
-      await repo.refillGone?.(e.messageId, {
-        snippet: snippetOfText(e.body.text, e.body.html), searchBody: searchBodyOf(e.body.text, e.body.html), headers: e.body.headers,
-      }, accountId);
-    }
-  }
+  const resurrected = await bringBack();
 
   const restoredChanges = resurrected ? await repo.probeThreadAnchors?.(accountId, e.messageId, true) : undefined;
 

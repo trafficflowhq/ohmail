@@ -80,7 +80,7 @@ const toasts = (): string[] => [reportSays()].filter(Boolean);
 function expectNewsMove(said: string): void {
   const undo = reportPress();
   expect(undo?.textContent).toContain("Undo");
-  expect(said).toBe("1 message is now in News. Future mail goes there too" + undo!.textContent);
+  expect(said).toBe("1 · News New mail from friend@example.invalid goes there too." + undo!.textContent);
 }
 
 /** Every write the shell sent, as `METHOD path body`. */
@@ -197,7 +197,7 @@ describe("Move waits for the filing reply", () => {
     reply.resolve(liveAccountResponse(Response.json({})));
     await settle();
     expect(named(writes(), "/rules/rule_friend")).toHaveLength(1);
-    expect(reportSays()).toContain("1 message is now in News");
+    expect(reportSays()).toContain("1 · News");
     expect(reportPress()).toBeNull();
   });
 

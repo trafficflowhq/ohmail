@@ -768,6 +768,14 @@ export interface WorkerRepo extends RepoPort, RoutingPort {
    * organizer has looked for the copy. Optional; returns how many rows were tombstoned.
    */
   tombstoneInstanceless?(accountId: string, mailboxId: string, limit: number, confirmed?: readonly string[]): Promise<number>;
+  /** Would {@link tombstoneInstanceless} take a letter now? Writes nothing. */
+  hasPlacelessLetters?(accountId: string, mailboxId: string): Promise<boolean>;
+  /**
+   * Places on record of letters the reaper marked deleted. It marks none that has a place, so each was
+   * found afterwards: the letter lies there, or did when it was last read. Never a letter the person
+   * deleted.
+   */
+  listWronglyGone?(accountId: string, mailboxId: string, limit: number): Promise<NativeLocator[]>;
   /** Bounded candidates for checking whether a missing letter moved into an unread folder. */
   listInstanceless?(accountId: string, mailboxId: string, limit: number, after?: string):
     Promise<Array<{ id: string; messageIdHeader: string | null }>>;
@@ -1211,6 +1219,51 @@ async function instancelessCandidates(
   const rows = await (page ? query.limit(page.limit) : query);
   return rows.map((r) => r.id);
 }
+
+/** The reaper's victims and their threads: live letters with no place left, less every exclusion. */
+async function placelessLetters(
+  db: Db, accountId: string, mailboxId: string, limit: number, confirmed?: readonly string[],
+): Promise<{ victims: string[]; threadsOf: Set<string> }> {
+  const candidates = confirmed ?? await instancelessCandidates(db, accountId, mailboxId);
+  const victims: string[] = [];
+  const threadsOf = new Set<string>();
+  for (let at = 0; at < candidates.length && victims.length < limit; at += REAPER_CHECK_CHUNK) {
+    const chunk = candidates.slice(at, at + REAPER_CHECK_CHUNK);
+    // Padded with its own last id, so the statement's text (and its plan) is one for every chunk.
+    while (chunk.length < REAPER_CHECK_CHUNK) chunk.push(chunk[chunk.length - 1]!);
+    const rows = await db.select({ id: messages.id, threadId: messages.threadId }).from(messages)
+      .where(and(
+        inArray(messages.id, chunk),
+        eq(messages.mailboxId, mailboxId),
+        eq(messages.accountId, accountId),
+        isNull(messages.deletedAt),
+        sql`${messages.nativeLocator} is not null`,
+        isNull(messages.serverMissingAt),
+        sql`not exists (select 1 from ${messageInstances}
+              where ${messageInstances.messageId} = ${messages.id})`,
+        sql`not ${JUNK_PARKED}`,
+        sql`not ${AWAITING_ITS_COPY}`,
+      ))
+      .orderBy(asc(messages.id))
+      .limit(limit - victims.length);
+    for (const r of rows) {
+      victims.push(r.id);
+      if (r.threadId !== null) threadsOf.add(r.threadId);
+    }
+  }
+  return { victims, threadsOf };
+}
+
+/**
+ * Marked deleted because no place was left, not by the person: a delete of theirs files the letter to
+ * Trash, or is owed, or left its origin behind (`folder_state.trashed_from`), and a folder of theirs
+ * swept into Trash left no locator.
+ */
+const GONE_WITHOUT_PRESS = sql`(${messages.deletedAt} is not null and ${messages.nativeLocator} is not null and not exists (
+    select 1 from ${folderState} gwp_fs join ${mailboxes} gwp_mb on gwp_mb.id = ${messages.mailboxId}
+     where gwp_fs.message_id = ${messages.id}
+       and (gwp_fs.desired_folder = gwp_mb.trash_folder or gwp_fs.reconcile_status = 'pending' or gwp_fs.trashed_from is not null)
+  ))`;
 
 /**
  * Messages of one mailbox whose locator, an instance or a `folder_state` folder is spelled the
@@ -2353,35 +2406,38 @@ export class DrizzleRepo implements WorkerRepo, RoutingPort {
   async tombstoneInstanceless(
     accountId: string, mailboxId: string, limit: number, confirmed?: readonly string[],
   ): Promise<number> {
-    const candidates = confirmed ?? await instancelessCandidates(this.db, accountId, mailboxId);
-    const victims: string[] = [];
-    const threadsOf = new Set<string>();
-    for (let at = 0; at < candidates.length && victims.length < limit; at += REAPER_CHECK_CHUNK) {
-      const chunk = candidates.slice(at, at + REAPER_CHECK_CHUNK);
-      // Padded with its own last id, so the statement's text (and its plan) is one for every chunk.
-      while (chunk.length < REAPER_CHECK_CHUNK) chunk.push(chunk[chunk.length - 1]!);
-      const rows = await this.db.select({ id: messages.id, threadId: messages.threadId }).from(messages)
-        .where(and(
-          inArray(messages.id, chunk),
-          eq(messages.mailboxId, mailboxId),
-          eq(messages.accountId, accountId),
-          isNull(messages.deletedAt),
-          sql`${messages.nativeLocator} is not null`,
-          isNull(messages.serverMissingAt),
-          sql`not exists (select 1 from ${messageInstances}
-                where ${messageInstances.messageId} = ${messages.id})`,
-          sql`not ${JUNK_PARKED}`,
-          sql`not ${AWAITING_ITS_COPY}`,
-        ))
-        .orderBy(asc(messages.id))
-        .limit(limit - victims.length);
-      for (const r of rows) {
-        victims.push(r.id);
-        if (r.threadId !== null) threadsOf.add(r.threadId);
-      }
-    }
+    const { victims, threadsOf } = await placelessLetters(this.db, accountId, mailboxId, limit, confirmed);
     await this.tombstoneGone(accountId, victims, threadsOf);
     return victims.length;
+  }
+
+  async hasPlacelessLetters(accountId: string, mailboxId: string): Promise<boolean> {
+    return (await placelessLetters(this.db, accountId, mailboxId, 1)).victims.length > 0;
+  }
+
+  async goneWithoutPress(messageId: string): Promise<boolean> {
+    const [row] = await this.db.select({ id: messages.id }).from(messages)
+      .where(and(eq(messages.id, messageId), GONE_WITHOUT_PRESS)).limit(1);
+    return row !== undefined;
+  }
+
+  async listWronglyGone(accountId: string, mailboxId: string, limit: number): Promise<NativeLocator[]> {
+    const rows = await this.db.select({
+      folder: messageInstances.folder, uidvalidity: messageInstances.uidvalidity, uid: messageInstances.uid,
+    }).from(messageInstances)
+      .innerJoin(messages, eq(messages.id, messageInstances.messageId))
+      .where(and(
+        eq(messageInstances.mailboxId, mailboxId),
+        eq(messageInstances.isPrimary, false),
+        eq(messages.accountId, accountId),
+        isNull(messages.serverMissingAt),
+        GONE_WITHOUT_PRESS,
+        sql`not exists (select 1 from ${messageInstances} own_place
+              where own_place.message_id = ${messages.id} and own_place.is_primary)`,
+      ))
+      .orderBy(asc(messageInstances.id))
+      .limit(limit);
+    return rows.map((r) => ({ folder: r.folder, ref: `${String(r.uidvalidity)}:${r.uid}` }));
   }
 
   async listInstanceless(accountId: string, mailboxId: string, limit: number, after?: string) {

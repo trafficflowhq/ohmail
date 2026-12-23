@@ -252,6 +252,8 @@ export interface GoHow {
   readonly selectSearch?: true;
   readonly entered?: true;
   readonly replace?: true;
+  /** A press on the place itself (the rail, its key): the list stands whole, without the words typed in its field. */
+  readonly whole?: true;
 }
 
 /** The few named commands between features. Nothing else crosses a feature's border. */

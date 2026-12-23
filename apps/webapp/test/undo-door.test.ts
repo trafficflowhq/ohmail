@@ -109,6 +109,34 @@ describe("the undo door", () => {
     expect(shown.map((s) => s.message)).toEqual(["Deleted.", "Parked."]);
   });
 
+  it("z pressed again takes back the act before, in order, also while the newest has no answer yet", () => {
+    const { door, shown } = rig();
+    const taken: string[] = [];
+    const offer = (name: string, claim?: { asked: boolean }) =>
+      door.toast(name, { action: "Undo", duration: 8000, undo: true, onAction: () => { taken.push(name); }, claim });
+    offer("one");
+    const second = door.expect();
+    const third = door.expect();
+    offer("two", second);
+    expect(shown.map((s) => s.message)).toEqual(["one", "two"]);
+    expect([door.press(), door.press(), door.press()]).toEqual([true, true, true]);
+    expect(taken).toEqual([]);
+    offer("three", third);
+    expect(taken).toEqual(["three", "two", "one"]);
+    expect(door.press()).toBe(false);
+  });
+
+  it("nothing is taken back past an act whose time is over", () => {
+    const { door, advance } = rig();
+    let taken = 0;
+    door.toast("Long.", { action: "Undo", duration: 9000, undo: true, onAction: () => { taken++; } });
+    door.toast("Short.", { action: "Undo", duration: 1000, undo: true, onAction: () => { taken++; } });
+    advance(2000);
+    expect(door.press()).toBe(false);
+    expect(door.press()).toBe(false);
+    expect(taken).toBe(0);
+  });
+
   it("an action that is not an Undo passes through and arms nothing (the control)", () => {
     const { door, shown } = rig();
     let pressed = 0;

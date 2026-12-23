@@ -751,6 +751,20 @@ export function ohboxView(reader: EntityReader, openHeld: string | null = null):
   return keptPerHeld(ohboxCache, reader, derivedStamp(reader), openHeld, () => deriveOhboxView(reader, openHeld));
 }
 
+/**
+ * THE CONVERSATIONS A PERSON MOVED OUT OF THE OHBOX: a letter of somebody else's was placed elsewhere by hand
+ * (`placeDecided`) and none of theirs is left in the inbox. The conversation is the unit of place, so our own
+ * replies go with it instead of standing behind as a row of their own; they stay in Sent and beside the letters.
+ */
+function conversationsMovedAway(
+  all: readonly EngineMessage[], inbox: readonly EngineMessage[],
+): ReadonlySet<string> {
+  const away = new Set<string>();
+  for (const m of all) if (m.placeDecided === true && isFromSomeone(m)) away.add(conversationKeyOf(m));
+  for (const m of inbox) if (isFromSomeone(m)) away.delete(conversationKeyOf(m));
+  return away;
+}
+
 function deriveOhboxView(reader: EntityReader, openHeld: string | null): OhboxView {
   // The shared date-desc order (`messagesByDateDesc`): a filter of it is newest-first by
   // construction, so the groups below carry no sorts of their own any more.
@@ -769,8 +783,10 @@ function deriveOhboxView(reader: EntityReader, openHeld: string | null): OhboxVi
    * Use folders): the Sent cutline, as an old letter in 'Sent' is History and not "Earlier".
    */
   const inHistory = new Set(reader.list<{ id: string }>(SENT_IN_HISTORY_TYPE).map((r) => r.id));
+  const movedAway = conversationsMovedAway(all, inbox);
   const sent = all.filter(
-    (m) => isOwnSent(m) && m.autoReplyByUs !== true && !isItipAcknowledgement(m) && !inHistory.has(m.id),
+    (m) => isOwnSent(m) && m.autoReplyByUs !== true && !isItipAcknowledgement(m) && !inHistory.has(m.id)
+      && !movedAway.has(conversationKeyOf(m)),
   );
 
   /**

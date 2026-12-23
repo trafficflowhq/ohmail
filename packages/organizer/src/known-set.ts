@@ -317,6 +317,7 @@ export const KNOWN_SET_NEUTRAL: ReadonlySet<string> = new Set([
      `messages` column the memo reads. */
   "markAwayReplyUndeliverable",
   "isGraduated", "getMailbox", "listScreenerBacklog", "getMailboxFolders", "listKnownLocators", "listKnownLocatorsWithin", "listKnownLocatorRange", "listPriorKnownLocators",
+  "hasPlacelessLetters", "listWronglyGone", "goneWithoutPress",
   /* `mailboxes.status` and the erasure stamp beside it, locked for the transaction — the ingest's
      own "is this mailbox still here". A read of a table this projection does not join at all. */
   "mailboxStatusForWrite",

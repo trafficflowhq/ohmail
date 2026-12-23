@@ -62,7 +62,12 @@ export function removeSpending(
  * chunk's verdict. The inverse is read ONCE before the first dispatch and chunked alike, so Undo flips back exactly
  * the ids this press flipped, and a press over the cap that partly lands offers an Undo for the chunks that landed.
  */
-function markSet(cx: VerbContext, unread: boolean, ids: string[], via?: "glance"): boolean {
+function markSet(
+  cx: VerbContext,
+  unread: boolean,
+  ids: string[],
+  { via, rows }: Pick<BulkActionOptions, "via" | "rows"> = {},
+): boolean {
   const { t } = cx;
   const pre = setRead(cx);
   /* A folded row hands in every member: a read takes them all, and Mark unread leaves our own reply read beside its
@@ -73,18 +78,27 @@ function markSet(cx: VerbContext, unread: boolean, ids: string[], via?: "glance"
   const inverses = chunks.map((c) =>
     chunkMarkSeen(inverseMutations(pre, { kind: "mark_seen", messageIds: c, unread, via })),
   );
+  // Reserved at the press: `z` before the answer takes back this act, never the one before it.
+  const reservation = inverses.some((undo) => undo.length > 0) ? cx.press.reserveUndo() : null;
   void Promise.all(chunks.map((c) => cx.markSeen(c, unread, via))).then((oks) => {
     const done = chunks.filter((_, i) => oks[i]).reduce((n, c) => n + c.length, 0);
-    if (done === 0) return;
+    if (done === 0) {
+      reservation?.drop();
+      return;
+    }
     const undo = inverses.filter((_, i) => oks[i]).flat();
     cx.press.toastWithUndo(
-      done === marked.length
-        ? t(unread ? "ohbox.toastBulkUnread" : "ohbox.toastBulkRead", { count: marked.length })
-        : t(unread ? "ohbox.toastBulkUnreadPartial" : "ohbox.toastBulkReadPartial", {
-            done,
-            count: marked.length,
-          }),
+      done === marked.length && rows === 1 && !unread
+        ? t("ohbox.toastRead")
+        : done === marked.length
+          ? t(unread ? "ohbox.toastBulkUnread" : "ohbox.toastBulkRead", { count: rows ?? marked.length })
+          : t(unread ? "ohbox.toastBulkUnreadPartial" : "ohbox.toastBulkReadPartial", {
+              done,
+              count: marked.length,
+            }),
       undo,
+      undefined,
+      reservation?.claim,
     );
   });
   return true;
@@ -98,6 +112,7 @@ function markSet(cx: VerbContext, unread: boolean, ids: string[], via?: "glance"
 function releaseSet(cx: VerbContext, ids: string[]): boolean {
   const rows = ids.map((id) => rowOf(cx, id)).filter((m): m is EngineMessage => m != null);
   const booked = rows.filter((m) => m.triage?.state === "bubbled_up").map((m) => m.id);
+  const reservation = cx.press.reserveUndo();
   void (async () => {
     /* Both halves' inverses off the pre-press mirror, so one Undo re-books the booked and re-pins the pinned. */
     const pre = setRead(cx);
@@ -111,18 +126,26 @@ function releaseSet(cx: VerbContext, ids: string[]): boolean {
       // A clear queued to be sent again stands, as the single arm's does: the read follows it.
       const stood = await cx.press.mutateSetAndReport(
         booked.map((messageId) => ({ kind: "triage_set" as const, messageId, state: "none" as const })),
-        () => null,
+        null,
       );
-      if (stood === 0) return;
+      if (stood === 0) {
+        reservation?.drop();
+        return;
+      }
     }
     if (await cx.markSeen(ids, false, undefined, ids[0])) {
       // A spent pin places the row at the top of Earlier (2026-12-07).
       if (rows.some((m) => (m.triage?.state as string | undefined) === "resurfaced")) {
-        cx.press.toastWithUndo(cx.t("ohbox.toastResurfaceDoneTop"), inverses);
+        cx.press.toastWithUndo(cx.t("ohbox.toastResurfaceDoneTop"), inverses, undefined, reservation?.claim);
         return;
       }
-      cx.press.toastWithUndo(cx.t("ohbox.toastResurfaceDone", { count: ids.length }), inverses);
-    }
+      cx.press.toastWithUndo(
+        cx.t("ohbox.toastResurfaceDone", { count: ids.length }),
+        inverses,
+        undefined,
+        reservation?.claim,
+      );
+    } else reservation?.drop();
   })();
   return true;
 }
@@ -133,6 +156,7 @@ function pileSet(
   action: "later" | "aside" | "resurface",
   ids: string[],
   resurfaceAt?: string,
+  rows = ids.length,
 ): boolean {
   const { t, nowAt, pileSetFor } = cx;
   const state = action === "later" ? "reply_later" : action === "aside" ? "set_aside" : "bubbled_up";
@@ -152,10 +176,12 @@ function pileSet(
       state,
       ...(when ? { bubbleUpAt: when } : {}),
     })),
-    (applied) =>
-      action === "resurface"
-        ? t("ohbox.toastBulkResurface", { count: applied, when: resurfaceLabel(when!, nowAt(), cx.zone) })
-        : t(action === "later" ? "ohbox.toastBulkLater" : "ohbox.toastBulkAside", { count: applied }),
+    (applied) => {
+      const count = applied === subjects.length ? rows : applied;
+      return action === "resurface"
+        ? t("ohbox.toastBulkResurface", { count, when: resurfaceLabel(when!, nowAt(), cx.zone) })
+        : t(action === "later" ? "ohbox.toastBulkLater" : "ohbox.toastBulkAside", { count });
+    },
   );
   return true;
 }
@@ -171,6 +197,7 @@ function fileSenders(
   plans: readonly RoutingPressPlan[],
   place: string,
   unheld: readonly PressMove[],
+  rows?: number,
 ): void {
   const { engine, t } = cx;
   const decided = plans.filter((p) => decidesAtGate(p.plan));
@@ -197,7 +224,7 @@ function fileSenders(
       plans: held,
       view,
       extraMoves: unheld,
-      undone: t("screening.toastRoutingUndone"),
+      rows,
     });
   } else {
     for (const mu of unheld) void cx.press.fileAndRefresh(engine.mutate(mu));
@@ -209,7 +236,13 @@ function fileSenders(
  * (`planMoveToPlace` per sender, narrowed to that sender's picked messages) and names both numbers, because a
  * selection spanning senders changes where mail from every one of them goes from now on.
  */
-function moveSet(cx: MoveContext, view: OhmailView, ids: string[], gate: "decide" | "leave"): boolean {
+function moveSet(
+  cx: MoveContext,
+  view: OhmailView,
+  ids: string[],
+  gate: "decide" | "leave",
+  rows?: number,
+): boolean {
   const { t } = cx;
   /* The destination has to BE one: the single arm's own guard, asked here too. */
   const wanted = FOLDER_OF_VIEW[view];
@@ -238,7 +271,7 @@ function moveSet(cx: MoveContext, view: OhmailView, ids: string[], gate: "decide
     );
     return true;
   }
-  fileSenders(cx, view, plans, place, unheld);
+  fileSenders(cx, view, plans, place, unheld, rows);
   return true;
 }
 
@@ -258,13 +291,17 @@ export function runBulkAction(
       ids.map((id) => ({ id, mailboxId: rowOf(cx, id)?.mailboxId })),
     );
   }
-  if (action === "read" || action === "unread") return markSet(cx, action === "unread", ids, options?.via);
+  if (action === "read" || action === "unread") return markSet(cx, action === "unread", ids, options);
   if (action === "done") return releaseSet(cx, ids);
   if (action === "later" || action === "aside" || action === "resurface")
-    return pileSet(cx, action, ids, options?.resurfaceAt);
-  return pressMoveSet(cx, action.slice("move:".length) as OhmailView, ids, {
-    conversationIds: options?.conversationIds,
-  });
+    return pileSet(cx, action, ids, options?.resurfaceAt, options?.rows);
+  return pressMoveSet(
+    cx,
+    action.slice("move:".length) as OhmailView,
+    ids,
+    { conversationIds: options?.conversationIds },
+    options?.rows,
+  );
 }
 
 export function pressMoveSet(
@@ -272,6 +309,7 @@ export function pressMoveSet(
   view: OhmailView,
   pickedIds: string[],
   selection?: { conversationIds?: ReadonlySet<string> },
+  rows?: number,
 ): boolean {
   // A single-message row supplies its own id. Only folded rows can move their conversation's other letters.
   const read = setRead(cx);
@@ -294,5 +332,5 @@ export function pressMoveSet(
     return false;
   }
   // The single-row path may still decide a sender at the gate. A selection only names letters.
-  return moveSet(cx, view, ids, selection === undefined ? "decide" : "leave");
+  return moveSet(cx, view, ids, selection === undefined ? "decide" : "leave", rows);
 }

@@ -5745,7 +5745,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
    * discovery: `learnPassiveFolders` runs before the name fallback, so its field is a candidate
    * list and this is the authority.
    */
-  private async foldersToScan(): Promise<{
+  private async foldersToScan(afresh = false): Promise<{
     folders: string[];
     organizerFoldersSkipped: boolean;
     sent: string | null;
@@ -5774,8 +5774,8 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
     // would be a second command for a byte-identical answer. Two Sent-folder tests count LISTs
     // exactly and would go red on the difference, which is the right thing for them to do — a
     // per-cycle LIST on every connection in the fleet is what the memoisation exists to avoid.
-    const stale = this.passiveCycle > 0
-      && this.passiveCycle % ImapAdapter.PASSIVE_RELIST_CYCLES === 0;
+    const stale = afresh || (this.passiveCycle > 0
+      && this.passiveCycle % ImapAdapter.PASSIVE_RELIST_CYCLES === 0);
     this.passiveCycle++;
     // A refresh this pass asked for and did not get: the cached inventory still drives the scan,
     // but no absence is read from it — a LIST that errors retires nothing.
@@ -6243,7 +6243,8 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
       return knownIds;
     };
     const scanAt = this.observeQuiet ? this.now() : 0;
-    const scan = this.preparedScan ?? await this.foldersToScan();
+    // A missing letter may lie in a folder made since the last LIST.
+    const scan = asked?.lookAgain ? await this.foldersToScan(true) : this.preparedScan ?? await this.foldersToScan();
     const startProof = this.preparedScan ? this.preparedProof
       : this.observeQuiet ? this.quietSnapshot(scan, scanAt) : undefined;
     this.preparedScan = undefined;
@@ -6425,6 +6426,12 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
 
     /** Folders this pass proved unchanged without reading them — see {@link ChangeBatch.unchanged}. */
     let unchangedFolders = 0;
+    /** Folders left closed on the LIST's word, or with new letters left over: {@link ChangeBatch.notSeen}. */
+    let notSeen = 0;
+    /** While a missing letter is looked for: each folder opened so far, and its UIDNEXT then. */
+    const openedSoFar = new Map<string, number>();
+    /** Of those, the ones opened before a folder that a letter came to and left again unseen, if one did. */
+    let openedBeforePassing: Map<string, number> | undefined;
     let gmailHistoryFolder: string | undefined;
     // A zero position means this folder has completed the current historical sweep.
     const cleanupUntil = this.now() + IMAP_CYCLE_DEADLINE_MS / 4;
@@ -6480,7 +6487,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
       // SELECT. Keep INBOX selected and never borrow a stale or partial LIST.
       const status = listStatus.get(folder);
       const listedEpoch = epochOf(status?.uidValidity);
-      if (folder !== "INBOX" && !isPassive && caps.condstore && !cursor.knownWindows && !ranked
+      if (folder !== "INBOX" && !isPassive && caps.condstore && !cursor.knownWindows && !ranked && !asked?.lookAgain
         && prev && prev.scanNextUid === undefined && prev.scanResetAfter === undefined
         && this.passiveStatusPass === this.passiveCycle && listedPaths?.has(folder)
         && listedEpoch.known && status?.messages != null && status.uidNext != null && status.highestModseq != null
@@ -6490,17 +6497,19 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
           uidValidity: prev.uidValidity, uidNext: prev.uidNext, highestModseq: prev.highestModseq, serverExists: status.messages,
         };
         unchangedFolders++;
+        notSeen++;
         continue;
       }
       // PROVABLY UNCHANGED PASSIVE FOLDER — not even a SELECT. See {@link unchangedPassive} for the
       // epoch and the three equalities, and why each is required. This is what keeps a mailbox
       // with a hundred customer folders costing one LIST per cycle instead of a hundred SELECTs.
       if (isPassive && !cursor.knownWindows && prev?.scanNextUid === undefined && prev?.scanResetAfter === undefined
-        && this.unchangedPassive(listStatus.get(folder), prev, caps.condstore)) {
+        && !asked?.lookAgain && this.unchangedPassive(listStatus.get(folder), prev, caps.condstore)) {
         newFolders[folder] = {
           uidValidity: prev!.uidValidity, uidNext: prev!.uidNext, highestModseq: prev!.highestModseq,
         };
         unchangedFolders++;
+        notSeen++;
         continue;
       }
       let lock: { release(): void };
@@ -6554,6 +6563,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
         const selected = {
           uidValidity: mb.uidValidity, uidNext: mb.uidNext, exists: mb.exists, highestModseq: mb.highestModseq,
         };
+        if (asked?.lookAgain && typeof selected.uidNext === "number") openedSoFar.set(folder, selected.uidNext);
         // PROVED QUIET: this SELECT repeats the keys of a full read that found nothing, so the UID
         // enumeration is skipped. With CONDSTORE (or in Sent, which takes no flag read) the folder
         // is done; without it the flag read still runs this pass, against the known-set.
@@ -7208,6 +7218,16 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
           }
         }
         if (this.turn?.providerRefusal) throw this.historyCooldownError();
+        // A UID given out since the last read with no letter behind it: one came and went. It may be the
+        // letter being looked for, on its way to a folder this pass has read already.
+        if (asked?.lookAgain && typeof selected.uidNext === "number") {
+          const since = sameWindowEpoch && prev.uidNext > 0 ? prev.uidNext : 1;
+          const here = currentUids.filter((uid) => uid >= since && uid < selected.uidNext!).length;
+          if (selected.uidNext - since > here) {
+            openedBeforePassing = new Map(openedSoFar);
+            openedBeforePassing.delete(folder);
+          }
+        }
         // Deletes: previously-known UIDs that are gone, at their PRIOR epoch — or, on a UIDVALIDITY
         // change, every prior UID with the whole-folder proof read above.
         if (uidValidityChanged) settleReset();
@@ -7216,6 +7236,27 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
             if (!currentSet.has(uid)) {
               deletes.push({ folder, uidValidity: priorUidValidity, uid, messageId });
             }
+          }
+        }
+
+        // Read a page at a time, the letters the last pass missed may lie outside this pass's page.
+        const missed = windowed && !uidValidityChanged ? asked?.lookAgain?.get(folder) ?? [] : [];
+        if (missed.length > 0) {
+          releaseKnown?.();
+          releaseKnown = undefined;
+          const reported = new Set(deletes.slice(before.deletes).map((d) => d.uid));
+          const wanted = new Set(missed.filter((uid) => !reported.has(uid)));
+          for (const uids = [...wanted].sort((a, b) => a - b); uids.length > 0;) {
+            const from = uids[0]!;
+            const through = uids.splice(0, uids.filter((uid) => uid < from + width).length).at(-1)!;
+            const present = new Set(await this.enumerateUidWindow(from, through, folder));
+            readingLocators = true;
+            const page = await windows?.read(folder, String(curUidValidity), from, through);
+            readingLocators = false;
+            for (const { uid, messageId } of page?.rows ?? prev?.known ?? []) {
+              if (wanted.delete(uid) && !present.has(uid)) deletes.push({ folder, uidValidity: priorUidValidity, uid, messageId });
+            }
+            page?.release();
           }
         }
 
@@ -7323,7 +7364,9 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
         const nextWatermark = !windowed ? nextUnpagedWatermark
           : savedWatermark === 0 ? (canPublishFirstWatermark ? firstWatermark : 0)
           : arrivalThrough === undefined || arrivalsTruncated || flagsTruncated ? savedWatermark : arrivalThrough + 1;
+        if (createArrivalFrom !== undefined ? arrivalsTruncated : truncated && !windowed) notSeen++;
         if (arrivalThrough !== undefined && arrivalThrough + 1 < mailboxHigh) {
+          notSeen++;
           hasBacklog = true;
           createsOwed = true;
         }
@@ -7459,6 +7502,11 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
       }
     }
 
+    // Did anything arrive, while this pass went on, in a folder opened before one a letter passed through?
+    // A pass cut short has not seen everything as it is, and its connection may be gone.
+    const cutShort = stoppedAt !== undefined || scanFailure !== undefined || overrun !== undefined;
+    if (openedBeforePassing && !cutShort && notSeen === 0 && await this.arrivedSince(openedBeforePassing, listedPaths)) notSeen++;
+
     // Hosts that distinguish polls from wakes retain the completed sweep across both and across restarts.
     if (asked?.startHistorySweep === undefined && !hasBacklog && stoppedAt === undefined) {
       for (const fc of Object.values(newFolders)) {
@@ -7517,11 +7565,34 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
       ...(resetGone.length > 0 ? { resetGone: resetGone.map(asDelete) } : {}),
       ...(overrun !== undefined ? { overrun } : {}),
       ...(setAsideStale.length > 0 ? { setAsideStale } : {}),
+      ...(initialImport || ranked ? {}
+        : { notSeen: notSeen + Number(cutShort) }),
       ...(unchangedFolders === scanOrder.length && creates.length === 0 && deletes.length === 0
         && flagChanges.length === 0 && setAsideStale.length === 0 && !hasBacklog
         && stoppedAt === undefined && overrun === undefined && unreadableCursors.length === 0
         ? { unchanged: true } : {}),
     };
+  }
+
+  /**
+   * Has one of these folders, none of them selected, given out a UID since, or has a folder been made
+   * that `listed` does not know? No answer reads as yes.
+   */
+  private async arrivedSince(opened: ReadonlyMap<string, number>, listed: ReadonlySet<string> | null): Promise<boolean> {
+    try {
+      const withStatus = this.client.capabilities?.has?.("LIST-STATUS") ?? false;
+      const now = new Map((await this.listBounded(withStatus ? {
+        statusQuery: { messages: true, uidNext: true, highestModseq: true, uidValidity: true },
+      } : undefined)).map((entry) => [this.toCanonical(entry.path), entry.status?.uidNext] as const));
+      if ([...now.keys()].some((folder) => !listed?.has(folder))) return true;
+      for (const [folder, uidNext] of opened) {
+        const answer = withStatus ? undefined : await this.folderKeys(folder, { fresh: true });
+        if ((answer?.k === "keys" ? answer.keys.uidNext : now.get(folder)) !== uidNext) return true;
+      }
+      return false;
+    } catch {
+      return true;
+    }
   }
 
   private createChanges(

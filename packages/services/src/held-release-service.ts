@@ -2,7 +2,7 @@ import { relayShareSql } from "./relay-share.js";
 import { and, desc, eq, inArray, isNotNull, isNull, or, sql, type SQL } from "drizzle-orm";
 import {
   AccountErasedError, accountSettings, applyScreenerDecision, auditAction, auditLog, authScreensSql, changeLog,
-  contactOnlyHeldWhere, CUTLINE_ALLOW_DESTINATIONS, destinationIsDecisionSql, folderState, lockAccountMailboxes, lockAccountRuleKeys,
+  askedAgainSql, contactOnlyHeldWhere, CUTLINE_ALLOW_DESTINATIONS, destinationIsDecisionSql, folderState, lockAccountMailboxes, lockAccountRuleKeys,
   heldUnconfirmedOnlySql, mailboxes, messages, notHeldForIdentitySql, personSkipSql,
   recordRuleDelta, ruleCanNameDomainSql, ruleMatchKeySql, ruleNamesSenderSql, rules as rulesTbl, seqBounds, type LedgerTx, type Tx,
 } from "@trafficflow/db";
@@ -218,10 +218,12 @@ function decidedRule(accountId: string) {
  * goes through {@link Dialect.domainOf} because the phone bundle loads this module, and a pg-only
  * `substring … position` would crash the release screen (`dialect-census.test.ts` refuses it).
  * `ruleNamesSenderSql` is the SQL spelling of the pass's `ruleMatchKey(rule.match)`, spaces only,
- * on both stores.
+ * on both stores. No rule claims an address asked to be asked about again: the pass leaves their mail waiting,
+ * and the Screener lists it.
  */
-const ruleClaimsSender = (d: ReturnType<typeof dialect>, sender = sql`lower(${messages.fromAddress})`) =>
-  ruleNamesSenderSql(d, { kind: rulesTbl.kind, match: rulesTbl.match, destination: rulesTbl.destination }, sender);
+const ruleClaimsSender = (d: ReturnType<typeof dialect>, accountId: string, sender = sql`lower(${messages.fromAddress})`) =>
+  sql`(${ruleNamesSenderSql(d, { kind: rulesTbl.kind, match: rulesTbl.match, destination: rulesTbl.destination }, sender)}
+    and not ${askedAgainSql(d, accountId, sender)})`;
 
 /**
  * The pass keeps a letter with a screening verdict under an admitting rule. A denying rule
@@ -249,7 +251,7 @@ function heldRuleMatches(db: Tx, accountId: string, ids?: string[]): SQL {
     from ${folderState} join ${messages} on ${messages.id} = ${folderState.messageId} ${folderAccount}
     where (${sender} in (select sender_key from eligible_rules where kind = 'sender')
       or ${d.domainOf(sender)} in (select sender_key from eligible_rules where kind = 'domain'))
-      and ${heldAtGate(d, accountId)}
+      and ${heldAtGate(d, accountId)} and not ${askedAgainSql(d, accountId, sender)}
   ), keys as (
     select id, auth_verdict, 'sender' as kind, sender as sender_key from held
     union all
@@ -346,7 +348,7 @@ async function heldReleaseJoinedSince(
   const [placed] = await db.select({ one: sql`1` }).from(changeLog)
     .innerJoin(messages, and(eq(messages.id, changeLog.entityId), eq(messages.accountId, changeLog.accountId)))
     .innerJoin(folderState, eq(folderState.messageId, messages.id))
-    .innerJoin(rulesTbl, and(eq(rulesTbl.accountId, messages.accountId), ruleClaimsSender(d)))
+    .innerJoin(rulesTbl, and(eq(rulesTbl.accountId, messages.accountId), ruleClaimsSender(d, accountId)))
     .where(and(placedAtGate, decidedRule(accountId), heldAtGate(d, accountId), releaseMoves(), inArray(rulesTbl.id, ids)))
     .limit(1);
   if (placed !== undefined) return true;
@@ -373,7 +375,7 @@ async function heldReleaseNewest(
   const [placed] = await db
     .select({ at: folderState.updatedAt })
     .from(rulesTbl)
-    .innerJoin(messages, and(eq(messages.accountId, rulesTbl.accountId), ruleClaimsSender(d)))
+    .innerJoin(messages, and(eq(messages.accountId, rulesTbl.accountId), ruleClaimsSender(d, accountId)))
     .innerJoin(folderState, eq(folderState.messageId, messages.id))
     .where(and(decidedRule(accountId), heldAtGate(d, accountId), releaseMoves(), inArray(rulesTbl.id, ids)))
     .orderBy(desc(folderState.updatedAt))

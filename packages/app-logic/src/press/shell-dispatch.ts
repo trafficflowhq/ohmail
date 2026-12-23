@@ -37,7 +37,7 @@ import { restoreDispatch, UNDO_MS, useDeleteIntentReplay, useDeleteUndo } from "
 import { useRoutingUndo } from "./routing-undo.js";
 import { usePressWatch, type PressWatch } from "./press-watch.js";
 import { useStableCallback } from "./stable-callback.js";
-import { createUndoDoor, showIfPending, type UndoClaim, type UndoToastFn } from "./undo-door.js";
+import { createUndoDoor, type UndoClaim, type UndoToastFn } from "./undo-door.js";
 import { sayIfLate } from "./undo-window.js";
 import type { ScreenerReleaseWindow } from "./release-window.js";
 import type { StorageScope } from "../storage/scope.js";
@@ -103,6 +103,9 @@ type UndoOwner = {
   line?: string;
 };
 
+/** The longest report an Undo repeats: four words. */
+const UNDONE_WORDS = 32;
+
 /** A press that stands: applied, or on this client's retry queue to land on the next drive. */
 const stands = (v: PressVerdict): boolean =>
   v.kind === "applied" || (v.kind === "queued" && v.wait === "retry");
@@ -134,6 +137,7 @@ export interface ShellDispatch {
     claim: UndoClaim;
     signal: AbortSignal;
     ownsOffer: () => boolean;
+    newest: () => boolean;
     drop: () => void;
   } | null;
   toastWithUndo: (
@@ -154,7 +158,8 @@ export interface ShellDispatch {
   /** Answers how many of the presses stand: applied, or queued to be sent again. */
   mutateSetAndReport: (
     mutations: readonly EngineMutation[],
-    say: (stood: number) => string | null,
+    /** `null`: a part of a larger press, which reports and is taken back as one. */
+    say: ((stood: number) => string | null) | null,
     options?: { undoPartial: boolean },
   ) => Promise<number>;
   /** Where the Ohbox registers its answer to an Undo — see {@link UndoLink}. */
@@ -497,6 +502,13 @@ export function useShellDispatch({
     if (!took) toast(t("shortcuts.nothingToUndo"));
     return took;
   });
+  /** The way back that is still waiting to leave, or none. */
+  const undoing = useRef<Promise<void> | null>(null);
+  /** What was taken back, in the words its own report had; a long report leaves the one word. */
+  const undoneOf = (report: string): string => {
+    const what = report.replace(/[.…]$/u, "");
+    return what.length <= UNDONE_WORDS ? t("ohbox.toastUndoneWhat", { what }) : t("ohbox.toastUndone");
+  };
   /**
    * AND A ROUTING PRESS TAKES BACK A SECOND THING, which is the one shape an inverse cannot
    * carry: the rule it was about has not been sent yet, so Undo CANCELS it rather than reversing
@@ -524,7 +536,7 @@ export function useShellDispatch({
       }
       const restored = () => {
         if (typeof held?.undone === "function") held.undone();
-        else toast(held?.undone ?? t("ohbox.toastUndone"));
+        else toast(held?.undone ?? undoneOf(sentence));
       };
       const fire = (cancelled: boolean) => {
         if (owner?.signal.aborted) return;
@@ -555,7 +567,7 @@ export function useShellDispatch({
           // An Undo stands as a press does: applied, or queued for retry and landing on the next drive.
           if (outs.some(stands)) {
             if (held && (cancelled || !held.cancel)) restored();
-            else toast(t("ohbox.toastUndone"));
+            else toast(undoneOf(sentence));
             return;
           }
           // Every inverse replaced by a newer press for the same thing: that press says the sentence.
@@ -572,11 +584,22 @@ export function useShellDispatch({
         if (owner?.signal.aborted) return;
         // Take back the rule before waiting for any filing replies.
         const cancelled = held?.cancel?.() === true;
-        if (ready === undefined) fire(cancelled);
-        else
-          void ready().then((stood) => {
-            if (stood) fire(cancelled);
-          });
+        /* The newest act goes back first. Two acts on one letter undo each other, so an older one waits until the
+           newer one's way back has left, however late that one's answer comes. */
+        const before = undoing.current;
+        if (before === null && ready === undefined) {
+          fire(cancelled);
+          return;
+        }
+        const mine = (async () => {
+          const stood = ready === undefined || (await ready());
+          await before;
+          if (stood) fire(cancelled);
+        })().catch(() => undefined);
+        undoing.current = mine;
+        void mine.then(() => {
+          if (undoing.current === mine) undoing.current = null;
+        });
       };
       const deadline = owner?.deadline;
       toast(sentence, {
@@ -618,6 +641,7 @@ export function useShellDispatch({
       claim,
       signal: owner.lifetime.signal,
       ownsOffer: () => door.ownsOffer(claim),
+      newest: () => door.newest(claim),
       drop: () => {
         if (owner.pendingUndo === claim) delete owner.pendingUndo;
         door.drop(claim);
@@ -625,7 +649,7 @@ export function useShellDispatch({
     };
   });
   /**
-   * Park shows the painted move. Later and scheduled Resurface show progress.
+   * Park, Later and Resurface are done where the person sees them, so they are reported at the press.
    * Take Undo immediately but send inverses only after the original writes stand.
    */
   const showFilingUndo = (
@@ -633,7 +657,6 @@ export function useShellDispatch({
     inverses: readonly EngineMutation[] | (() => EngineMutation[]),
     claim: UndoClaim,
     ready: Promise<boolean>,
-    progress: boolean,
   ): ((sentence: string, line?: string) => boolean) | undefined => {
     const owner = committedOwner.current;
     if (!owner) return;
@@ -654,7 +677,7 @@ export function useShellDispatch({
         return ready;
       },
     };
-    toastWithUndo(sentence, inverses, undefined, claim, { ...offer, progress });
+    toastWithUndo(sentence, inverses, undefined, claim, offer);
     return (corrected, line) => {
       if (taken || report.signal.aborted || !door.ownsOffer(claim)) return true;
       if (Date.now() >= deadline) return false;
@@ -662,20 +685,11 @@ export function useShellDispatch({
       return true;
     };
   };
-  const schedulesFiling = (mutation: EngineMutation): boolean =>
+  /** The list already shows the letter where the press put it. */
+  const showsPile = (mutation: EngineMutation, read: EntityReader): boolean =>
     mutation.kind === "triage_set" &&
-    (mutation.state === "reply_later" || (mutation.state === "bubbled_up" && !!mutation.bubbleUpAt));
-
-  const showFilingProgress = (answer: Promise<unknown>) => {
-    const pending = new AbortController();
-    showIfPending(pending.signal, () => toast(t("ohbox.toastFiling"), { signal: pending.signal }));
-    void answer.then(() => pending.abort());
-  };
-
-  const showsPark = (mutation: EngineMutation, read: EntityReader): boolean =>
-    mutation.kind === "triage_set" &&
-    mutation.state === "set_aside" &&
-    read.get<EngineMessage>("message", mutation.messageId)?.triage?.state === "set_aside";
+    mutation.state !== "none" &&
+    read.get<EngineMessage>("message", mutation.messageId)?.triage?.state === mutation.state;
 
   const mutateAndReport = useStableCallback<ShellDispatch["mutateAndReport"]>(
     (...[mutation, okSentence, owner]) => {
@@ -685,22 +699,12 @@ export function useShellDispatch({
       // The undo is armed at the press: a `z` before the answer is kept for its offer (`undo-door.ts`).
       const claim = inverses.length > 0 ? door.expect() : undefined;
       const answered = dispatchPress(mutation, owner);
-      const scheduled = schedulesFiling(mutation);
       const here = owner === undefined || owner === engine;
       const early =
-        claim && okSentence !== null && here && (scheduled || showsPark(mutation, engine.verbRead()))
-          ? showFilingUndo(
-              scheduled ? t("ohbox.toastFiling") : okSentence,
-              inverses,
-              claim,
-              answered.then(stands),
-              scheduled,
-            )
+        claim && okSentence !== null && here && showsPile(mutation, engine.verbRead())
+          ? showFilingUndo(okSentence, inverses, claim, answered.then(stands))
           : undefined;
-      if (okSentence !== null && !early) {
-        if (scheduled && here) showFilingProgress(answered);
-        else sayIfLate(answered, () => toast(t("ohbox.pressStillRunning")));
-      }
+      if (okSentence !== null && !early) sayIfLate(answered, () => toast(t("ohbox.pressStillRunning")));
       return answered.then((out) => {
         // A departing engine can finish its queue without reporting over the replacement frame.
         if (owner !== undefined && committedOwner.current?.engine !== owner)
@@ -725,13 +729,7 @@ export function useShellDispatch({
           toast(queuedSentence(out.holder));
           return false;
         }
-        if (okSentence !== null) {
-          if (!early) toastWithUndo(okSentence, inverses, undefined, claim);
-          else if (scheduled) {
-            const result = out.kind === "queued" ? t("ohbox.pressPartlyRetrying", { count: 1 }) : okSentence;
-            if (!early(result)) toast(result);
-          }
-        }
+        if (okSentence !== null && !early) toastWithUndo(okSentence, inverses, undefined, claim);
         return true;
       });
     },
@@ -776,19 +774,18 @@ export function useShellDispatch({
    * organizer is counted separately again, because nothing has happened to it.
    */
   const mutateSetAndReport = useStableCallback<ShellDispatch["mutateSetAndReport"]>(
-    (mutations, say, options) => {
+    (mutations, report, options) => {
+      const say = report ?? (() => null);
       /* One pre-press read for the whole set; the sentence, the count and the undo cover exactly the
          presses that STAND (`stands`), as `mutateAndReport` does for one: a retry-queued press lands
          on the next drive, and an inverse of a refused press would change state it never touched. */
       const preRead = engine.verbRead();
       const inversesOf = mutations.map((mu) => inverseMutations(preRead, mu));
-      const claim = inversesOf.some((i) => i.length > 0) ? door.expect() : undefined;
+      const claim = report !== null && inversesOf.some((i) => i.length > 0) ? door.expect() : undefined;
       const answered = Promise.all(mutations.map((mu) => dispatchPress(mu)));
-      const scheduled = mutations.length > 0 && mutations.every(schedulesFiling);
       const painted = engine.verbRead();
-      const earlySentence = scheduled
-        ? t("ohbox.toastFiling")
-        : claim && mutations.every((mu, i) => inversesOf[i]!.length > 0 && showsPark(mu, painted))
+      const earlySentence =
+        claim && mutations.every((mu, i) => inversesOf[i]!.length > 0 && showsPile(mu, painted))
           ? say(mutations.length)
           : null;
       const inversesThatStood = (outs: readonly PressVerdict[]) =>
@@ -804,10 +801,8 @@ export function useShellDispatch({
                 filingInverses = inversesThatStood(outs);
                 return filingInverses.length > 0;
               }),
-              scheduled,
             )
           : undefined;
-      if (scheduled && !filingReport) showFilingProgress(answered);
       return answered.then((outs) => {
         const tally = tallyVerdicts(outs);
         if (tally.refused) {
@@ -818,8 +813,7 @@ export function useShellDispatch({
         const waiting = organizerWaits(outs);
         const stood = outs.filter(stands).length;
         const whole = tally.refused === 0 && waiting === 0;
-        const sentence =
-          stood === 0 && outs.length > 0 ? null : say(scheduled && tally.applied ? tally.applied : stood);
+        const sentence = stood === 0 && outs.length > 0 ? null : say(stood);
         if (!filingReport && sentence !== null && !whole && options?.undoPartial) {
           // Keep the result and its Undo in one report. A separate notice would replace the offer.
           const parts = [sentence];
@@ -847,12 +841,8 @@ export function useShellDispatch({
               ? t("ohbox.pressPartlyQueued", { count: waiting })
               : undefined;
         if (filingReport && sentence !== null) {
-          if (!scheduled && stood === outs.length) return stood;
-          const retrying = scheduled ? tally.queued - waiting : 0;
-          const retry = retrying ? t("ohbox.pressPartlyRetrying", { count: retrying }) : undefined;
-          const result = retry && tally.applied === 0 ? retry : sentence;
-          const line = [detail, tally.applied ? retry : undefined].filter(Boolean).join(" ") || undefined;
-          if (!filingReport(result, line)) toast(result, { line });
+          if (stood === outs.length) return stood;
+          if (!filingReport(sentence, detail)) toast(sentence, { line: detail });
           return stood;
         }
         if (sentence !== null) {

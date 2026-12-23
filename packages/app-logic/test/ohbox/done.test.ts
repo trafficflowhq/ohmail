@@ -21,11 +21,11 @@ afterEach(async () => {
 });
 
 describe("Done on a row", () => {
-  it("one unread letter is marked read on its own", async () => {
+  it("one unread letter goes as one press, which has a report and an Undo", async () => {
     ohbox = await mount({ newForYou: [msg({ id: "a" }), msg({ id: "b", date: at(8) })] });
     await ohbox.run(() => ohbox!.model.doneRow(ohbox!.model.groupedNew[1]!));
-    expect(ohbox.calls.marked).toEqual([{ ids: ["b"], unread: false }]);
-    expect(ohbox.calls.bulk).toEqual([]);
+    expect(ohbox.calls.bulk).toMatchObject([{ action: "read", ids: ["b"] }]);
+    expect(ohbox.calls.marked).toEqual([]);
   });
 
   it("a conversation's unread letters go as one read, without the read one and without our own Sent copy", async () => {
@@ -42,7 +42,7 @@ describe("Done on a row", () => {
     const row = ohbox.model.groupedNew[0]!;
     expect(row.members.map((m) => m.id).sort()).toEqual(["c1", "c2", "c3", "s1"]);
     await ohbox.run(() => ohbox!.model.doneRow(row));
-    expect(ohbox.calls.bulk).toEqual([{ action: "read", ids: ["c3", "c2"] }]);
+    expect(ohbox.calls.bulk).toMatchObject([{ action: "read", ids: ["c3", "c2"] }]);
     expect(ohbox.calls.marked).toEqual([]);
   });
 
@@ -56,7 +56,7 @@ describe("Done on a row", () => {
     });
     await ohbox.run(() => ohbox!.model.pressRow(ohbox!.model.groupedNew[0]!));
     await ohbox.run(() => ohbox!.model.doneRow(ohbox!.model.groupedNew[0]!));
-    expect(ohbox.calls.bulk).toEqual([{ action: "read", ids: ["a", "a0"] }]);
+    expect(ohbox.calls.bulk).toMatchObject([{ action: "read", ids: ["a", "a0"] }]);
   });
 
   it("a pinned row releases every pin in one press", async () => {
@@ -101,7 +101,7 @@ describe("Done on a row", () => {
     ohbox = await mount({ resurfacedRows: [row] });
     await ohbox.run(() => ohbox!.model.markRowRead(ohbox!.model.groupedResurfaced[0]!));
     expect(ohbox.calls.marked).toEqual([]);
-    expect(ohbox.calls.bulk).toEqual([{ action: "read", ids: pinned.map((m) => m.id), via: "glance" }]);
+    expect(ohbox.calls.bulk).toMatchObject([{ action: "read", ids: pinned.map((m) => m.id), via: "glance" }]);
   });
 
   it("a read row offers nothing to be done", async () => {

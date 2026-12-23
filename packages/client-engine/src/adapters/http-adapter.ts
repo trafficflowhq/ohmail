@@ -2163,6 +2163,7 @@ export class HttpAdapter implements EngineAdapter {
           body: {
             folder: m.folder, ...(m.from !== undefined ? { from: m.from } : {}),
             ...(m.pressRule === true ? { pressRule: true } : {}),
+            ...(m.undecided === true ? { undecided: true } : {}),
           },
           copyEchoLater: this.copyEchoLater, idempotencyKey: opts.idempotencyKey, ...sig, ...age,
         });

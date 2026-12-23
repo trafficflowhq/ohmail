@@ -80,7 +80,8 @@ describe("the reader's read slot covers the conversation on screen", () => {
 
     await click(readSlot(col()), "Mark read");
     expect(deliberate(), "ONE deliberate mark_seen over the rest of the conversation").toEqual([{ ids: ["a1"], unread: false, openRead: true }]);
-    expect(toastText()).toContain("1 · Read");
+    // One conversation is one row: the report names the act and counts no letters.
+    expect(toastText()).toMatch(/^Read(?:Undo|$)/);
     expect(undoPress()?.textContent).toContain("Undo");
     expect(label(col())).toBe("Mark unread");
     expect(unseenPanel("a1"), "a1's panel is read").toBe(false);
@@ -155,7 +156,7 @@ describe("the reader's read slot covers the conversation on screen", () => {
     await click(readSlot(col()), "Mark read");
     await settle();
     expect(deliberate()).toEqual([{ ids: ["a1"], unread: false, openRead: true }]);
-    expect(toastText(), "no success sentence").not.toMatch(/\d+ · Read/);
+    expect(toastText(), "no success sentence").not.toMatch(/\bRead\b/);
     expect(toastText().trim().length, "a refusal sentence shows").toBeGreaterThan(0);
     expect(unseenPanel("a1"), "the overlay rolled back").toBe(true);
     expect(label(col())).toBe("Mark read");
@@ -196,8 +197,9 @@ describe("the reader's read slot covers the conversation on screen", () => {
     await openAndRead("x");
     await click(readSlot(col()), "Mark read");
     expect(deliberate().map((p) => [p.ids.length, p.unread])).toEqual([[200, false], [1, false]]);
-    expect(toastText()).toContain("201 · Read");
-    expect(toastText().match(/201 · Read/g)?.length, "one sentence").toBe(1);
+    // One conversation was marked: its letters are not counted to the person, who sees one row.
+    expect(toastText()).toMatch(/^Read/);
+    expect(toastText().match(/\bRead(?=Undo|\b)/g)?.length, "one sentence").toBe(1);
     await click(undoPress(), "Undo");
     expect(deliberate().slice(2).map((p) => [p.ids.length, p.unread])).toEqual([[200, true], [1, true]]);
     expect(patches.every((p) => p.ids.length <= 200), "nothing the route refuses").toBe(true);
