@@ -681,7 +681,7 @@ body.reading .shell {
 }
 
 /* ================= this browser is not keeping it =================
-   The durability strips (`DurabilityNotice.tsx`, the paired page's `HostOutboxNotice.tsx`): a
+   The durability strips (`DurabilityNotice.tsx`): a
    fact about the whole app, said once, above everything — `flex: none` inside .shell, centred
    row, 11.5px, on a neutral ground because this is information and the sync strip is a fault. */
 .ohx-durability {

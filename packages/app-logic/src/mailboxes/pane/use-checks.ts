@@ -1,8 +1,7 @@
 "use client";
 
 /**
- * A MAILBOX AGAINST ITS SERVER, AND ITS FILINGS THAT WAIT: the two readers of an opened row (moved out of the web
- * shell's `MailboxSelfCheck.tsx` and `MailboxFilings.tsx`). The check is one press, one sentence back, and reads only;
+ * A MAILBOX AGAINST ITS SERVER, AND ITS FILINGS THAT WAIT: the two readers of an opened row. The check is one press, one sentence back, and reads only;
  * the filings are re-read when the row's own figures move, and their two presses move no mail here.
  */
 import { useCallback, useEffect, useRef, useState } from "react";

@@ -32,7 +32,7 @@ interface Door {
  */
 const WEB: Door = {
   roots: [
-    "apps/webapp/app/(product)", "apps/webapp/app/components", "apps/webapp/app/letter-body",
+    "apps/webapp/app/(product)", "apps/webapp/app/components",
     "packages/app/src", "packages/letter-body/src", "apps/desktop/src", "apps/paired-page/src",
   ],
   tags: new Set(["MessageBody", "MessageBodyView", "BodyText", "StreamCard"]),

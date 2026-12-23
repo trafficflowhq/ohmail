@@ -251,9 +251,3 @@ export function paletteOf(scheme: SchemeName, face: FaceName = DEFAULT_FACE, slu
   if (face !== "mono") return palettes[scheme];
   return (slug ? monoPaletteSetOf(scheme, slug) : null) ?? monoPalettes[scheme];
 }
-
-/**
- * A letter shown inverted in a dark reader — the web's pair (`message-body.css`, `.mb-sheet[data-dark]`):
- * the document's paper is `paper`, which the inversion turns into exactly `canvas`, the sheet behind it.
- */
-export const letterInDark = { paper: "#e4e4e4", canvas: "#1b1b1b" } as const;

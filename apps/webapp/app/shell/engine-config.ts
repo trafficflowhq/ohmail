@@ -8,7 +8,6 @@ import {
   sessionEndedResponse,
   SYNC_ANSWER_TIMEOUT_MS,
   SYNC_BODY_TIMEOUT_MS,
-  type StorePolicy,
 } from "@ohmail/client-engine";
 import { DEMO_NOW, FixturesAdapter } from "@ohmail/testing/adapter";
 import { ERASED_DECLARATION, erasedAwareFetch } from "@ohmail/app-logic/session/account-erased";

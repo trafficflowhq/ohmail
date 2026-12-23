@@ -15,14 +15,11 @@ import type { EntityReader } from "./store.js";
 import { folderLeaf, VIEW_OF_FOLDER } from "./types.js";
 
 /**
- * Instant local search over the mirror: field-weighted lexical tokens over
- * subject / from / recipients / the 200-char snippet, plus a padded-trigram
- * fuzzy arm, which runs only when the exact tier is empty.
+ * Instant local search over the mirror: weighted words of subject, sender, recipients and the 200-character
+ * preview, and a trigram arm for typos that runs only when nothing matches exactly.
  *
- * BODY TEXT IS NOT IN THIS INDEX — the archive is the body search (`GET
- * /search`, Postgres FTS). Indexing bodies whole made one build seconds of
- * main-thread work that a version bump asked for again. Coverage is partial
- * by construction: every result reports {@link SearchCoverage}.
+ * Body text is not in this index. The archive is the body search (`GET /search`); indexing bodies here cost seconds
+ * of the main thread. Every result therefore reports {@link SearchCoverage}.
  */
 
 export interface SearchMatch {
@@ -40,21 +37,14 @@ export interface SearchHit {
 }
 
 /**
- * Which side of a message an address appeared on — the address view's
- * toggle, as a type. `"from"` is mail that address wrote; `"to"` is mail
- * sent to it (`To` or `Cc`); `"any"` is both — the only union of the three.
- * `Cc` counts as `"to"` and is deliberately not its own member: the question
- * is "did this mail go to them", and a person copied on a message received
- * it.
+ * Which side of a letter an address appeared on. `"from"`: it wrote the letter. `"to"`: it received it, `Cc`
+ * included, since a person copied on a letter received it. `"any"`: either.
  */
 export type AddressDirection = "any" | "from" | "to";
 
 /**
- * How much mail this device holds for one address, per direction. `any` is
- * the UNION and never `from + to`: a self-CC or a list echo sits on both
- * sides, and adding the two would say "All 12" over a list of eleven rows —
- * a number a reader can disprove by counting. So `any <= from + to`, with
- * equality exactly when no message is on both sides.
+ * How much mail this device holds for one address. `any` is the union and not `from + to`: a self-CC or a list echo
+ * is on both sides, and a sum would say twelve over a list of eleven rows.
  */
 export interface AddressCounts {
   /** Messages where the address is on EITHER side — each counted once. */
@@ -66,13 +56,9 @@ export interface AddressCounts {
 }
 
 /**
- * WHAT THIS DEVICE CAN ANSWER ABOUT ONE ADDRESS — see {@link SearchIndex.messagesWith}.
- *
- * `items` reuses {@link SearchHit} so a surface renders an address result with the same row it
- * renders a search result with. **The `score` on every hit is `0` and `matches` is empty, and
- * both are honest rather than lazy:** an address query is an EQUALITY, so there is no relevance
- * dimension to report and nothing "matched a token". The order is the array's own — newest
- * first — and a caller that re-sorts by `score` gets one arbitrary order for every row.
+ * What this device can answer about one address ({@link SearchIndex.messagesWith}). `items` reuses
+ * {@link SearchHit} so a surface draws the same row. Every `score` is 0 and `matches` is empty, because an address
+ * either equals or does not; the order is the array's own, newest first.
  */
 export interface AddressResult {
   items: SearchHit[];
@@ -82,14 +68,9 @@ export interface AddressResult {
 }
 
 /**
- * The address equality, in one place — `lower()`, and deliberately NOT
- * `trim()`. It is the rule the rest of the tree applies:
- * `messages_account_from_addr_idx` folds case and nothing else,
- * `SearchService`'s sender filter is `lower() = lower()` with no trim, and
- * `address-book.ts` keys `raw.toLowerCase()`. A trim here would make the
- * device answer a wider question than the archive; `address-key.ts` states
- * the general form: a grouping may be narrower than the constraint it
- * mirrors, never wider. Trimming is wider.
+ * The address equality, in one place: `lower()` and deliberately no `trim()`. The server's index
+ * (`messages_account_from_addr_idx`), its sender filter and `address-book.ts` fold case and nothing else, and a
+ * trim here would make the device answer a wider question than the archive.
  */
 export function addressMatchKey(address: string): string {
   return address.toLowerCase();
@@ -104,14 +85,8 @@ export interface SearchFacets {
 }
 
 /**
- * WHAT THE LOCAL INDEX WAS ABLE TO READ — reported with every result, because a surface that
- * shows these hits is implicitly making a claim about the corpus.
- *
- * `full` counts messages whose whole text this index read. It is ZERO, always, and that is the
- * statement rather than an omission: every message contributes subject, sender, recipients and
- * at most 200 characters of preview, and the whole text is searched in the archive. The field
- * stays because the surface's sentence is built from it — a device that indexes bodies again
- * sets it, and the test beside it pins the zero until one does.
+ * What the local index was able to read, reported with every result. `full` counts letters whose whole text was
+ * read and is always zero; the surface's sentence is built from it, and a test pins the zero.
  */
 export interface SearchCoverage {
   /** Messages in the mirror when this index was built. */
@@ -122,20 +97,13 @@ export interface SearchCoverage {
 
 export interface LocalSearchResult {
   /**
-   * THE EXACT TIER — every token matched literally (an exact term or a prefix of one). This is
-   * the answer, and a hit here never carries a fuzzy match.
-   *
-   * The field keeps its name and its meaning narrows, which is deliberate: a caller that reads
-   * only `items` and ignores `similar` gets a strictly better list than it used to, never a
-   * mixed one. There is no way to opt into the old interleaving by forgetting a field.
+   * The exact tier: every word matched as a term or the start of one. A fuzzy match is never in here, so a caller
+   * that ignores `similar` gets a clean list.
    */
   items: SearchHit[];
   /**
-   * THE SIMILAR TIER — hits at least one of whose tokens only matched through typo tolerance.
-   *
-   * **Non-empty only when `items` is empty** (`showSimilar`, and the argument for the floor is
-   * in `@trafficflow/core/search-rank`). A surface renders these under their own heading and
-   * below the exact ones; because of the rule, "below the exact ones" is always "below none".
+   * The similar tier: at least one word matched only through typo tolerance. Filled only when `items` is empty
+   * (`showSimilar` in `@trafficflow/core/search-rank`), and drawn under its own heading.
    */
   similar: SearchHit[];
   /** Which tier `items ++ similar` came from — `similar` exactly when `items` is empty. */
@@ -144,33 +112,23 @@ export interface LocalSearchResult {
   /** What this answer is an answer OVER. See {@link SearchCoverage}. */
   coverage: SearchCoverage;
   /**
-   * A NEWER INDEX IS STILL BEING BUILT — these rows are over an older mirror than the one on
-   * screen, or (with `coverage.messages === 0`) over nothing yet. A surface says so: an empty
-   * list while the index is filling is "not yet", never "nothing", and the two are different
-   * sentences. {@link SearchIndex.search} always reports `false` — an index that answers is
-   * built; whether the ENGINE has a newer build in flight is the engine's fact and it overrides
-   * this on the way out.
+   * A newer index is still being built: these rows are over an older mirror than the one on screen, or over nothing
+   * yet when `coverage.messages` is 0. The surface must say "not yet" and never "nothing".
+   * {@link SearchIndex.search} answers `false`; the engine overrides it while a build runs.
    */
   indexing: boolean;
 }
 
 /**
- * Field weights. Subject over sender over preview text — a term in the subject line is a stronger
- * statement about what a message is about than the same term buried in the first 200 characters.
- *
- * These now only ever compare LIKE WITH LIKE. Before the tiers they also decided exact-versus-
- * guess contests, which is the comparison they are useless for: `3 × 0.43` beat `1 × 1.0` and
- * put a trigram guess above the reader's own word.
+ * Subject over sender over preview: a word in the subject says more about a letter. They only compare exact matches
+ * with each other.
  */
 const FIELD_WEIGHT = { subject: 3, from: 2, text: 1 } as const;
 const FUZZY_THRESHOLD = 0.4;
 
 /**
- * HOW LONG ONE SYNCHRONOUS STRETCH OF AN INDEX BUILD MAY RUN — see {@link SearchIndex.buildSliced}.
- *
- * One frame at 60 Hz is 16.7 ms, so a slice that ends at 16 leaves the browser its frame. It is a
- * FLOOR on the check rather than a ceiling on the work: the slice ends at the first message whose
- * indexing carried it past the mark, so the real stretch is 16 ms plus one message.
+ * How long one stretch of an index build may run ({@link SearchIndex.buildSliced}): a frame at 60 Hz is 16.7 ms.
+ * The slice ends at the first letter that passes the mark, so a stretch is 16 ms plus one letter.
  */
 export const BUILD_SLICE_MS = 16;
 
@@ -178,24 +136,16 @@ export const BUILD_SLICE_MS = 16;
 const ZERO_CLOCK = (): number => 0;
 
 /**
- * Multi-word queries prefer the phrase — a bonus when the typed words appear
- * together, in order. Applied to subject and sender only, a memory decision:
- * those strings are already on the `EngineMessage`, while holding every
- * hydrated body as a searchable string would double the index's footprint
- * for a signal that matters most where it is cheapest — a subject is a
- * phrase, a body is prose. Additive on top of token scores, never a
- * multiplier: a promotion within the exact tier, not a way out of it.
+ * A bonus when the typed words stand together in order. Only for subject and sender, whose text is on the
+ * `EngineMessage` already; keeping bodies as strings would double the index. Added to the score, never multiplied:
+ * a step up within the exact tier.
  */
 const PHRASE_BONUS = { subject: 2, from: 1 } as const;
 
 /**
- * Text → terms, and a hyphenated compound is itself beside its parts:
- * `compoundForms` (`@trafficflow/core/search-rank`) makes `Your D-U-N-S
- * Number` index `d-u-n-s` beside `your` and `number`, as the stores do, so
- * this first paint never finds what the store's answer drops. The query
- * runs through this same function. Compounds come first so `matches[0]` is
- * the form present in the subject (the view highlights by finding it). A
- * compound-free text is untouched.
+ * Text to terms. A hyphenated compound is indexed whole beside its parts (`compoundForms` in core: `d-u-n-s` beside
+ * `your` and `number`), as the stores do, so this first answer never finds what the store's drops. The query runs
+ * through the same function. Compounds come first so `matches[0]` is the form the subject shows.
  */
 function tokenize(text: string): string[] {
   const lower = text.toLowerCase();
@@ -228,11 +178,8 @@ function trigrams(term: string): Set<string> {
 }
 
 /**
- * CAN DICE REACH THE THRESHOLD AT ALL, FROM THE TWO SET SIZES? A cheap refusal before the
- * intersection, and it is EXACT rather than a heuristic: `2c/(|A|+|B|)` with `c ≤ min(|A|,|B|)`
- * is at most `2min/(min+max)`, which drops below 0.4 exactly once `max > 4·min`. So a term this
- * refuses could not have cleared the threshold whatever its trigrams were — no match is lost,
- * which is what makes it a prune and not a narrowing of typo tolerance.
+ * Can the similarity reach the threshold at all, given the two set sizes? Exact, not a guess: `2c/(|A|+|B|)` with
+ * `c ≤ min(|A|,|B|)` falls below 0.4 once `max > 4·min`, so no match is lost.
  */
 function cannotReach(a: number, b: number): boolean {
   return (a > b ? a : b) > 4 * (a < b ? a : b);
@@ -257,11 +204,8 @@ interface PostedBy {
 }
 
 /**
- * THE MESSAGES THAT MOVED — what {@link SearchIndex.apply} costs its time in.
- *
- * An update is an `upserted` entry, not a patch: a message is re-indexed whole, which is both
- * simpler and exact, and is still O(one message). `removed` carries ids because a removed message
- * is gone from the mirror and there is nothing left to read fields off.
+ * The letters that moved; {@link SearchIndex.apply} costs time only for these. An update is an `upserted` entry,
+ * because a letter is indexed whole. `removed` carries ids: there is nothing left to read.
  */
 export interface SearchDelta {
   upserted: readonly EngineMessage[];
@@ -273,37 +217,24 @@ export class SearchIndex {
   // Each posting stores only the strongest field weight for this term and message.
   private readonly postings = new Map<string, Map<string, number>>();
   /**
-   * EXACT ADDRESS → messageId → which sides — a SEPARATE map from {@link postings}, and the separation is the whole
-   * feature. {@link tokenize} splits on every non-alphanumeric character, so `anna@corp.com` enters `postings` as the
-   * three unrelated terms `anna`, `corp`, `com` — and `com` is a term that every address on the internet shares.
-   * There is therefore no way to ask `postings` for one ADDRESS: the query `anna@corp.com` matches `anna@other.com`
-   * and `bob@corp.com` on two of its three tokens each, and a prefix arm widens it further. That is right for
-   * searching and useless for identity. So an address is stored WHOLE and lowercased, and the only operation on this
-   * map is a map lookup — no prefix arm, no trigrams, no scoring. It costs one entry per distinct address per
-   * message, which is bounded by the recipients a message actually names.
+   * Whole address, lowercased, to the letters and sides it is on. Apart from {@link postings}, because
+   * {@link tokenize} splits an address into words every address shares (`com`), which is right for searching and
+   * useless for identity. Only ever looked up, never matched by prefix or similarity.
    */
   private readonly addresses = new Map<string, Map<string, AddressSides>>();
   private readonly trigramCache = new Map<string, Set<string>>();
   private readonly messages = new Map<string, EngineMessage>();
   /**
-   * messageId → the terms and address keys it posted — the REVERSE MAP that makes a removal
-   * exact without a second pass. The alternative that LOOKS equivalent is re-tokenizing the
-   * message's fields at removal time, and it is not: it pays the tokenize work again, which is
-   * the work this whole change exists to stop paying, and it is correct only while the caller
-   * removes BEFORE it replaces. Written by {@link add} from the same loop that posts, so the two
-   * cannot disagree about what was posted — which is the property the removal reads.
+   * What each letter posted, so a removal takes exactly that back out. Reading the fields again at removal would
+   * repeat the work, and would be wrong once the caller has replaced the letter. {@link add} writes it in the loop
+   * that posts, so the two cannot disagree.
    */
   private readonly postedBy = new Map<string, { terms: string[]; addresses: string[] }>();
 
   /**
-   * ONE INDEXING LOOP, TWO DOORS — a generator, so the time-sliced door and the synchronous one
-   * cannot drift into two loops with two sets of rules. It yields whenever the current slice has
-   * run for `sliceMs`; `null` means never yield, which is what {@link SearchIndex.build} passes.
-   *
-   * `rows` is read from the reader ONCE by the caller and is the corpus for the whole walk: it
-   * holds entity references, and every mirror write replaces the entity object rather than
-   * mutating it, so what this walk sees is the mirror as of that one read. That is what makes a
-   * finished index attributable to one version even though the walk spans several.
+   * The one indexing loop behind both doors. Yields when a slice has run for `sliceMs`, never when that is `null`.
+   * The caller reads `rows` once: every mirror write replaces the entity object, so the finished index belongs to
+   * one version of the mirror even though the walk spans several.
    */
   private *fill(rows: readonly EngineMessage[], sliceMs: number | null, now: () => number): Generator<void> {
     let mark = now();
@@ -317,9 +248,8 @@ export class SearchIndex {
   }
 
   /**
-   * Build over the mirror in one synchronous pass — the door for a corpus small enough that the
-   * cost does not matter (tests, a fixture world) and the fallback shape of the sliced door.
-   * A surface on the keystroke path takes {@link SearchIndex.buildSliced} instead.
+   * Build in one synchronous pass, for a small corpus: tests and fixtures. A surface that is typed into takes
+   * {@link SearchIndex.buildSliced}.
    */
   static build(reader: EntityReader): SearchIndex {
     return fillSync(new SearchIndex(), reader.list<EngineMessage>("message"));
@@ -331,14 +261,9 @@ export class SearchIndex {
   }
 
   /**
-   * THE SYNCHRONOUS BUILD, BUT ONLY IF THE CORPUS IS SMALL ENOUGH TO BE WORTH IT — `null` when
-   * it is not, and the caller then goes through {@link SearchIndex.buildSliced}.
-   *
-   * The bound is read from the reader's own row array BEFORE a single message is indexed, so a
-   * refusal costs the walk nothing. It exists because a demo world, a fixture mount and a young
-   * mailbox all index inside a frame, and making those wait a macrotask for their first answer
-   * would be a regression dressed as a fix: the keystroke path is only worth protecting from work
-   * that is actually large.
+   * The synchronous build if the mirror is small enough, else `null` and the caller takes
+   * {@link SearchIndex.buildSliced}. Asked before a letter is indexed, so a refusal costs nothing. A demo or a
+   * young mailbox indexes within a frame and should not wait.
    */
   static buildWithin(reader: EntityReader, maxMessages: number): SearchIndex | null {
     const rows = reader.list<EngineMessage>("message");
@@ -346,13 +271,9 @@ export class SearchIndex {
   }
 
   /**
-   * THE SAME BUILD, HANDED BACK TO THE EVENT LOOP EVERY {@link BUILD_SLICE_MS}.
-   *
-   * The build is main-thread JavaScript over the whole mirror, and it used to run to completion
-   * inside one call from a keystroke handler. Sliced, no single stretch of it can miss a frame,
-   * so a person keeps typing into a box that is still filling. `cancelled` is asked on both
-   * sides of every yield and answering `true` abandons the walk and returns `null`: a mirror
-   * that was wiped under a build must not have that build's index installed over the new one.
+   * The same build, handing the main thread back every {@link BUILD_SLICE_MS}, so typing never stalls. `cancelled`
+   * is asked on both sides of every yield; `true` ends the walk with `null`, because the index of a mirror that was
+   * wiped meanwhile must not replace the new one's.
    */
   static async buildSliced(
     reader: EntityReader,
@@ -386,13 +307,8 @@ export class SearchIndex {
     if (!map) {
       map = new Map();
       this.postings.set(term, map);
-      /*
-       * A TRIGRAM SET ONLY FOR A TERM THE FUZZY ARM CAN REACH. `fuzzyHits` skips every term
-       * shorter than MIN_FUZZY_TERM_LEN before it looks the set up, so one minted for a shorter
-       * term is memory nothing ever reads — and short terms are the common ones. The floor is
-       * the same constant both sides read, so the invariant "every term the arm reaches has a
-       * set" holds by construction rather than by a check.
-       */
+      /* Only for a term the fuzzy arm can reach: `fuzzyHits` skips shorter ones by the same constant, so every term
+         it reaches has a set. */
       if (term.length >= MIN_FUZZY_TERM_LEN) this.trigramCache.set(term, trigrams(term));
     }
     const existing = map.get(messageId);
@@ -401,14 +317,9 @@ export class SearchIndex {
   }
 
   /**
-   * Record that ONE address sat on ONE side of ONE message. Idempotent per side, and a second
-   * call for the other side keeps the first: a self-CC is `from` AND `to`, not the later of the
-   * two.
-   *
-   * An empty address is dropped rather than stored under the key `""`. A `From` header can
-   * genuinely be blank (`messages.from_address` is `NOT NULL DEFAULT ''` on the server), and a
-   * bucket under the empty key would collect every such message and then answer them all to a
-   * caller whose address happened to normalize to nothing.
+   * Record that one address sat on one side of one letter. A second call for the other side keeps the first: a
+   * self-CC is both. An empty address is dropped: `From` can really be blank, and all those letters would answer
+   * under the empty key.
    */
   private indexAddress(address: string, messageId: string, side: "from" | "to", posted: PostedBy): void {
     const key = addressMatchKey(address);
@@ -427,19 +338,10 @@ export class SearchIndex {
   }
 
   /**
-   * EVERY MESSAGE ON THIS DEVICE INVOLVING ONE ADDRESS, newest first, with the counts for all three directions — the
-   * address view's whole device half. THE COUNTS ARE ALWAYS ALL THREE, WHATEVER `direction` ASKS FOR: `items` is
-   * filtered by `direction`; `counts` is not, and that asymmetry is deliberate. The toggle has to be able to say "All
-   * 12 · From them 9 · To them 4" while showing one of the three, and a caller that had to call three times to fill
-   * in its own control would either walk the postings three times or (far more likely) label the two it did not ask
-   * for with the number it did. ORDER: NEWEST FIRST, BY {@link compareRanked} WITH AN EQUAL SCORE: Not a private date
-   * comparator.
-   */
-
-  /**
-   * With every `score` equal, `compareRanked` degrades exactly to `date desc, nulls last, id` — which IS
-   * newest-first, with the undated-sorts-last rule and the stable `id` tail that keep a list from reshuffling itself
-   * between renders. Writing a second comparator here would be a second place for those two rules to be got wrong.
+   * Every letter on this device involving one address, newest first. The three counts are always given, whatever
+   * `direction` asks for, because the toggle shows all three. Ordered by {@link compareRanked} with equal scores,
+   * which gives newest first, undated last, and a stable order; a second comparator would be a second place for
+   * those rules.
    */
   messagesWith(address: string, direction: AddressDirection = "any"): AddressResult {
     const key = addressMatchKey(address);
@@ -450,9 +352,8 @@ export class SearchIndex {
     const rows: Array<{ hit: SearchHit; row: RankedRow }> = [];
     for (const [id, sides] of byMessage) {
       const message = this.messages.get(id);
-      // A posting with no message would be a torn index. `add` writes both from one call, so
-      // this cannot happen — and it is skipped rather than asserted because the alternative is
-      // throwing out of a keystroke-path selector on a mirror we could still answer from.
+      // Cannot happen, since `add` writes both. Skipped, because throwing here would break the answer to a
+      // keystroke.
       if (message === undefined) continue;
       counts.any++;
       if (sides.from) counts.from++;
@@ -472,13 +373,8 @@ export class SearchIndex {
   }
 
   /**
-   * ONE MESSAGE'S HEADERS AND ITS PREVIEW — never its body.
-   *
-   * It used to take the hydrated `message_body` text as a second argument and tokenize the whole
-   * mail. A body is prose of thousands of characters against a subject's handful, so the term set
-   * it minted was most of the index and most of the build; the archive already searches bodies
-   * with Postgres FTS, and a second whole-text index on the device bought a narrower answer for
-   * main-thread seconds. What stays is what the wire already carries on the message row.
+   * One letter's headers and preview, never its body: bodies would be most of the index and most of the build, and
+   * the archive searches them already.
    */
   add(m: EngineMessage): void {
     this.messages.set(m.id, m);
@@ -486,24 +382,18 @@ export class SearchIndex {
     this.postedBy.set(m.id, posted);
     for (const t of tokenize(m.subject)) this.index(t, m.id, FIELD_WEIGHT.subject, posted);
     for (const t of tokenize(`${m.from.name ?? ""} ${m.from.address}`)) this.index(t, m.id, FIELD_WEIGHT.from, posted);
-    // THE EXACT ADDRESSES, on top of the tokens above — see {@link SearchIndex.addresses}.
-    // `?? []` on the recipients and not on `from`: the mirror is persisted on the device and a
-    // row written by a build that predates `to`/`cc` genuinely has neither, exactly as
-    // `address-book.ts` guards them; `from` has been on the DTO since the first message row.
+    // `?? []` for the recipients only: a row an older build stored may lack `to` and `cc`, `from` was always there.
     this.indexAddress(m.from.address, m.id, "from", posted);
     for (const who of m.to ?? []) this.indexAddress(who.address, m.id, "to", posted);
     for (const who of m.cc ?? []) this.indexAddress(who.address, m.id, "to", posted);
-    // The preview — `bodySnippet()` in core, whitespace-collapsed and cut at 200 characters. The
-    // whole of the body text this index holds, and the reason a term past that cut is an archive
-    // question rather than a device one.
+    // The preview is at most 200 characters (`bodySnippet()` in core). A word past that cut is a question for the
+    // archive.
     for (const t of tokenize(m.snippet)) this.index(t, m.id, FIELD_WEIGHT.text, posted);
   }
 
   /**
-   * BRING THE INDEX UP TO A SET OF CHANGED MESSAGES — O(the messages that moved), never O(the
-   * mirror). An upsert is a removal followed by an add, in that order: a message whose subject
-   * was edited ends up posting under its new terms and under none of its old ones, and doing it
-   * the other way round would add the new postings and then take them straight back out.
+   * Bring the index up to a set of changed letters. An upsert removes before it adds: the other way round would
+   * take the new postings straight back out.
    */
   apply(delta: SearchDelta): void {
     for (const id of delta.removed) this.remove(id);
@@ -514,9 +404,8 @@ export class SearchIndex {
   }
 
   /**
-   * EVERYTHING ONE MESSAGE POSTED, TAKEN BACK OUT. A term whose last posting goes takes its
-   * posting map and its trigram set with it, so a mailbox that turns over does not accumulate
-   * empty maps the prefix and fuzzy arms then walk on every keystroke.
+   * Take back everything one letter posted. A term without postings goes whole, or empty maps would pile up and be
+   * walked on every keystroke.
    */
   private remove(id: string): void {
     const posted = this.postedBy.get(id);
@@ -541,14 +430,9 @@ export class SearchIndex {
   }
 
   /**
-   * BRING THE INDEX UP TO THE MIRROR — the delta producer, and `null` when more than
-   * `maxChanges` messages moved, which tells the caller to build afresh instead.
-   *
-   * The changed set is found by ENTITY IDENTITY, not by a subscription: every mirror write
-   * replaces the entity object rather than mutating it, so `messages.get(id) === entity` is an
-   * exact "unchanged". Deliberate over hooking the sixteen writers, one of which a hand-wired
-   * feed would miss silently. The walk is a pointer compare per row; the INDEXING work, which is
-   * the cost this exists to remove, is proportional to what moved.
+   * Bring the index up to the mirror, or answer `null` when more than `maxChanges` letters moved: build anew then.
+   * A change is found by identity, because every mirror write replaces the entity object; hooking each writer would
+   * silently miss the next one.
    */
   refresh(reader: EntityReader, maxChanges: number): number | null {
     const rows = reader.entries<EngineMessage>("message");
@@ -562,12 +446,8 @@ export class SearchIndex {
       upserted.push(entity);
       if (upserted.length > maxChanges) return null;
     }
-    /*
-     * REMOVALS WITHOUT A THIRD WALK. After the loop `seen` is the mirror's id set, so
-     * |mirror| = |kept| + |added| and the messages this index still holds that the mirror does
-     * not are |held| + |added| - |seen|. Equal means none, and the walk below is skipped — which
-     * is the common case, since nothing removes a message on an ordinary drain.
-     */
+    /* How many removals there are, without another walk: held + added - seen. Zero is the common case, and the walk
+       below is skipped. */
     const removed: string[] = [];
     if (this.messages.size + added !== seen.size) {
       for (const id of this.messages.keys()) if (!seen.has(id)) removed.push(id);
@@ -578,13 +458,9 @@ export class SearchIndex {
   }
 
   /**
-   * One query token's hits from the LITERAL arms: exact term (×1), prefix of a term (×0.7).
-   *
-   * The prefix arm is what makes the index answer as-you-type — "invoi" has to find the invoice
-   * before the reader has finished the word — and it is counted as literal rather than as a
-   * guess because the reader's characters are all present, in order, at the start of the term.
-   * `stopword`: the term itself counts only in the subject or sender, as the server finds it there by
-   * its characters; its text never holds it whole.
+   * One word's literal hits: the exact term, or the start of one, which is what answers while a person is still
+   * typing. `stopword`: the term itself counts only in subject or sender, where the server finds it too; its text
+   * index never holds one.
    */
   private literalHits(q: string, stopword = false): Map<string, { score: number; match: SearchMatch }> {
     const hits = new Map<string, { score: number; match: SearchMatch }>();
@@ -627,13 +503,9 @@ export class SearchIndex {
   }
 
   /**
-   * One query token's hits WITH typo tolerance — the literal arms plus the padded-trigram arm. Two length floors, and
-   * they bound different strings. The QUERY token must be long enough to be worth guessing about at all; the INDEXED
-   * TERM must be long enough that a guess against it means something. The second one did not exist, and its absence
-   * was the loudest half of the complaint this tier model answers: on the demo corpus `invoce` matched the two-letter
-   * word `in` at a similarity over the threshold and dragged nineteen unrelated messages into a one-answer query, and
-   * `anna` reached twelve of them through `and`. Both floors live in `@trafficflow/core/search-rank` so the hosted
-   * door can be held to the same shape.
+   * One word's hits with typo tolerance: the literal arms and the trigram arm. Two length floors: the typed word
+   * must be long enough to guess about, and so must the indexed term, or `invoce` would match every `in`. Both live
+   * in `@trafficflow/core/search-rank`, shared with the server.
    */
   private fuzzyHits(q: string, stopword = false, compound?: NonNullable<ReturnType<typeof compoundPrefixOf>>): Map<string, { score: number; match: SearchMatch }> {
     const hits = compound === undefined ? this.literalHits(q, stopword) : this.compoundHits(compound);
@@ -687,9 +559,9 @@ export class SearchIndex {
   }
 
   /**
-   * The letters excluded words leave out, or `null` when none is excluded: a letter whose terms hold
-   * one of their words, a longer word starting with it, or a start of it of four letters or more
-   * (`thank` for `thanks`). The stores stem the word; a letter in doubt is left out.
+   * The letters that excluded words leave out, `null` when none is excluded: a letter with the word, a longer word
+   * starting with it, or a start of it of four letters or more (`thank` for `thanks`), since the stores stem. A
+   * letter in doubt is left out.
    */
   private holding(excluded: readonly string[]): ((id: string) => boolean) | null {
     const words = excluded.flatMap((t) => t.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []);
@@ -726,20 +598,12 @@ export class SearchIndex {
   }
 
   /**
-   * A query that tokenizes to nothing is still a question — matched verbatim over subject and sender,
-   * case-insensitively. This used to return the empty answer, the shape the `D-U-N-S` report arrived as: silence
-   * indistinguishable from an empty mailbox. `x`, `#4` and `y@d` all name something; a two-character floor is a
-   * sensible rule for TERMS and a wrong answer to a person who typed one character on purpose. The scan is acceptable
-   * here and nowhere else: it walks every message — exactly what the postings map exists to avoid — but is reached
-   * only by a query the postings map cannot answer at all (every run of letters and digits a single character), which
-   * is the first keystroke of an ordinary query and nothing else.
-   */
-
-  /**
-   * Two strings per message, `includes` on each; `search-budget.test.ts` measures it on a synthetic
-   * twenty-thousand-row index so the claim is a number (spelled out — the publish prose gate reads a bare count
-   * beside "messages" as a count of somebody's mail). `tier` is `exact`: the reader's characters are present, in
-   * order, in the field — not a guess, and not Similar.
+   * A query without a single whole word (`x`, `#4`) still names something, so it is matched as typed over subject
+   * and sender. This walks every letter, which only such a query may do.
+   *
+   * Two strings per letter; `search-budget.test.ts` holds the time on a synthetic index of twenty thousand rows
+   * (spelled out, because the publish gate reads a bare count beside "messages" as somebody's mail). `tier` is
+   * `exact`: the typed characters are there, in order.
    */
   private verbatim(query: string, limit: number, leftOut: ((id: string) => boolean) | null): LocalSearchResult {
     const needle = query.trim().toLowerCase();
@@ -748,19 +612,13 @@ export class SearchIndex {
     }
     const match: SearchMatch = { token: needle, term: needle, fuzzy: false };
     /**
-     * ORDERED ON A PRECOMPUTED KEY, and this is not a micro-optimisation — it is what keeps the scan inside a
-     * keystroke. `rank` calls `stampOf` (a `Date.parse`) on BOTH SIDES OF EVERY COMPARISON, which is right and free
-     * for a token arm's handful of candidates and about 285 000 parses for a single common character that matched a
-     * whole mirror: measured 25.7 ms on the twenty-thousand-row benchmark index, most of it there, against 12 ms for
-     * the scan and the sort themselves. So the date is parsed ONCE PER MESSAGE and the rows are ordered by {@link
-     * compareRanked} — the shared comparator, unchanged — before the surviving page is materialised. A top-of-list
-     * selection under the ordering rule, never a window ranked after the fact. There is no phrase bonus to apply: a
-     * query with no tokens has no token sequence to prefer.
+     * Dates are parsed once per letter, before the sort: `rank` parses on both sides of every comparison, which is
+     * fine for a handful of hits and too slow when one common character matches the whole mirror. Same comparator,
+     * {@link compareRanked}. No phrase bonus, there are no words to stand together.
      */
     const rows: RankedRow[] = [];
     for (const [id, m] of this.messages) {
-      // Subject over sender, the same weights the token arms use — and the subject is checked
-      // first so a message matching both is scored as the stronger of the two, not the last.
+      // Subject first, so a letter that matches both scores as the stronger one.
       const weight = m.subject.toLowerCase().includes(needle)
         ? FIELD_WEIGHT.subject
         : `${m.from.name ?? ""} ${m.from.address}`.toLowerCase().includes(needle)
@@ -779,12 +637,9 @@ export class SearchIndex {
   }
 
   /**
-   * THE ANSWER, IN TIERS. Exact and prefix matches are the result; typo tolerance is a second, separately-labelled
-   * answer that exists only when the first one is empty. THE FUZZY ARM IS NOT RUN AT ALL WHEN THERE ARE EXACT HITS:
-   * That is the rule's shape and it is also where the cost went. The literal arms are a map lookup plus one pass over
-   * the term list for prefixes; the fuzzy arm computes a trigram set intersection against EVERY indexed term, for
-   * every query token, on every keystroke. On a large mirror that is the dominant cost of a search, and under this
-   * rule the common case — a query with an answer — never pays it.
+   * The answer in tiers: exact and prefix matches, and only when there are none the similar ones under their own
+   * heading. The fuzzy arm compares every indexed term and is the dear part of a search, so a query with an answer
+   * never runs it.
    */
   search(query: string, opts: { limit?: number; accept?: (message: EngineMessage) => boolean; compare?: (a: EngineMessage, b: EngineMessage) => number } = {}): LocalSearchResult {
     // AN EXCLUDED WORD ONLY LEAVES LETTERS OUT, as in the stores: the words asked are searched, and
@@ -831,8 +686,8 @@ export class SearchIndex {
       return { items, similar: [], tier: "exact", facets: facetsOf(items), coverage: this.coverage(), indexing: false };
     }
 
-    // `exact` is empty here under today's floor; the subtraction below does not assume that, so
-    // the floor can move without this quietly listing a message under both headings.
+    // `exact` is empty here under today's floor. The subtraction does not rely on that, so a letter is never listed
+    // twice.
     const withFuzzy = without(this.intersect(qTokens, (q) => hitsOf(q, true, stopword)), leftOut);
     for (const id of exact.keys()) withFuzzy.delete(id);
     const items = ordered(this.rank(exact, phrase, rankLimit));
@@ -848,11 +703,7 @@ export class SearchIndex {
   }
 }
 
-/**
- * Drain {@link SearchIndex.fill} with no yielding — the shape both synchronous doors take. A
- * function rather than a repeated `for` loop so there is exactly one place that says "never
- * yield" and the two doors cannot come to mean different things by it.
- */
+/** Run {@link SearchIndex.fill} to its end without yielding, for both synchronous doors. */
 function fillSync(idx: SearchIndex, rows: readonly EngineMessage[]): SearchIndex {
   for (const _ of idx.fillAll(rows)) {
     // `fillAll` never yields; the loop exists to drive the generator to completion.
@@ -877,20 +728,16 @@ function stampOf(m: EngineMessage): number | null {
 }
 
 /**
- * A field reduced to " token token token " — the same normalization {@link tokenize} applies,
- * rejoined and padded. The padding is what makes a plain `includes` a whole-token-sequence
- * test: " glaze evening " cannot match inside "unglazed evenings".
+ * A field as " token token token ", padded so that a plain `includes` tests a sequence of whole words: " glaze
+ * evening " is not found in "unglazed evenings".
  */
 function phraseField(text: string): string {
   return ` ${(text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).join(" ")} `;
 }
 
 /**
- * THE ANSWER WHEN THERE IS NO INDEX YET — an empty list that SAYS it is empty for want of an
- * index rather than for want of mail. The distinction is the whole of it: a surface handed
- * `items: []` with nothing else to read prints "Nothing on this device", which is a claim about
- * somebody's mailbox made by a build that has not run. `coverage.messages` is 0 for the same
- * reason — this is an answer over nothing, and it reports that rather than borrowing a count.
+ * The answer while there is no index yet. It says so, because an empty list alone reads as "nothing on this
+ * device", a claim about somebody's mailbox.
  */
 export function indexingResult(): LocalSearchResult {
   return {

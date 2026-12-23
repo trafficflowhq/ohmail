@@ -1008,7 +1008,6 @@ describe("the whole-file exemptions, which were never opened", () => {
    * list is a visible act with a reviewer, where widening a regex is not.
    */
   const EXEMPT_STRINGS: Record<string, readonly string[]> = {
-    "src/ui/Icon.tsx": ["ohmail"],
     "src/net/push.ts": [
       "refused", "distributor_refused", "server_unavailable", "endpoint_refused",
       "server_answer_unrecognised", "could_not_record_debt:",

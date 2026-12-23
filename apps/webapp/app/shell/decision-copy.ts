@@ -13,8 +13,7 @@
  */
 import { useMemo } from "react";
 import { useTranslations } from "next-intl";
-import { DECISION_KEY, DECISION_QUIET, type DecisionDestination } from "@ohmail/app-logic/screener";
-import type { DecisionBarCopy } from "@ohmail/ui";
+import type { DecisionDestination } from "@ohmail/app-logic/screener";
 import { LEGACY_NEWS_FOLDER } from "@trafficflow/core/folder-name";
 
 export const PILE_KEY: Record<DecisionDestination, string> = {
@@ -70,46 +69,4 @@ export function pileNames(t: T): Record<DecisionDestination, string> {
     screened: t(PILE_KEY.screened),
     spam: t(PILE_KEY.spam),
   };
-}
-
-/**
- * Every word the decision bar renders, built from the catalogue. `ruleTarget` is the address or
- * domain the consequence line names — already display-decoded by the caller, because what the rule
- * is WRITTEN against is the stored address and what is SHOWN may be its Unicode form (`idn.ts`).
- * The ✓ half is supplied for exactly the destinations `DECISION_QUIET` does not name, from that
- * same set rather than a second hand-written list: "a demoting destination has no read verb" is
- * one fact, and the day it moves it has to move once.
- */
-export function useDecisionBarCopy(ruleTarget: string, claimsAlone = false): DecisionBarCopy {
-  const t = useTranslations("screener") as unknown as T;
-  return useMemo(() => {
-    const dest = {} as DecisionBarCopy["dest"];
-    for (const d of Object.keys(PILE_KEY) as DecisionDestination[]) {
-      const place = t(PILE_KEY[d]);
-      const key = DECISION_KEY[d];
-      dest[d] = {
-        label: t(PILE_VERB_KEY[d]),
-        title: t("barTitle", { dest: place, key }),
-        ...(DECISION_QUIET.has(d)
-          ? {}
-          : {
-              check: {
-                label: t("barMarkRead", { dest: place }),
-                title: t("barMarkReadTitle", { dest: place, key: key.toUpperCase() }),
-              },
-            }),
-      };
-    }
-    return {
-      dest,
-      scopeAria: t("barScopeAria"),
-      scopeSender: t("barScopeSender"),
-      scopeDomain: t("barScopeDomain"),
-      // Where a screen-out files a list's claims alone, Screen out and Spam write no rule (mail 0150).
-      rule: t(claimsAlone ? "barRuleListClaim" : "barRule", { target: ruleTarget }),
-      halvesLabel: t("barHalvesLabel"),
-      halves: t("barHalves"),
-      back: t("back"),
-    };
-  }, [t, ruleTarget, claimsAlone]);
 }

@@ -30,6 +30,3 @@ export const PAGE_AHEAD_PX = 480;
 
 /** One address and nothing else — the query shape whose empty state may offer the address door. */
 export const ADDRESS_QUERY = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-/** A `from:` or `in:` scope typed into the field. */
-export const OPERATOR_WORD = /(^|\s)(from|in):\S/i;

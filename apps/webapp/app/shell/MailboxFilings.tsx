@@ -3,8 +3,7 @@
  * and links here; these are the lines it links to, drawn under the other lines of the mailbox's own
  * sheet: how many, since when, into which folder, why, and two presses — "Try again now" (the
  * worker picks them up on its next pass) and "Leave them where they are" (the intent settles on the
- * folder the mail is in). Neither press moves mail. Each host hands in its own transport, as
- * `MailboxSelfCheck` does. A mailbox with nothing waiting draws nothing and asks for nothing; a
+ * folder the mail is in). Neither press moves mail. Each host hands in its own transport. A mailbox with nothing waiting draws nothing and asks for nothing; a
  * press that cleared the wait keeps the lines standing to say what the press did.
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";

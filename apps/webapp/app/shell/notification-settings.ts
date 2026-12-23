@@ -11,7 +11,6 @@
 import {
   type NoticeChoices,
   type NoticePermission,
-  type NotificationChannels,
 } from "@ohmail/client-engine";
 import { NONE, type DeviceNotifications, type None, type Signal } from "@ohmail/app/host";
 import type { HostNoticeEmitter } from "@ohmail/app-logic/notices/use-notices";
@@ -612,7 +611,6 @@ async function syncWebPushNow(
     return "not_registered";
   }
 }
-
 
 /* ══════════════════════════════════════════════════════════════════════════════════════════
  *  SIGNING OUT — the registration must not outlive the session that minted it

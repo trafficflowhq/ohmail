@@ -6,15 +6,7 @@
 import { useSwitchEnded } from "@ohmail/app-logic/session/ui-vitals";
 import { KeymapContext } from "@ohmail/app-logic/keys";
 import { ConsentContext, type ConsentRow } from "@ohmail/app-logic/consent";
-import {
-  useCallback,
-  useContext,
-  useEffect,
-  useRef,
-  type ComponentProps,
-  type ReactNode,
-  type RefObject,
-} from "react";
+import { useCallback, useContext, useRef, type ComponentProps, type ReactNode, type RefObject } from "react";
 import { Overlay } from "@ohmail/ui/base";
 import { NONE, type None } from "../host/contract.js";
 import { CompanionSwitchContext, ProductKeys, ProductSwitch } from "./ProductSwitch.js";
