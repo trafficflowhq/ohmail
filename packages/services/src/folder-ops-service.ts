@@ -154,6 +154,7 @@ export class FolderOpsService {
       await lockAccountRow(tx as LedgerTx, dialect(ctx.db), ctx.accountId, "share");
       await lockAccountRuleKeys(tx, ctx.accountId);
       await this.requireCommandableMailbox(tx, ctx, subject.mailboxId);
+      await fenceErasedMailboxOnly(tx, dialect(ctx.db), subject.mailboxId);
       await recheckIdempotency(tx, ctx, opts.idempotency);
       await this.assertNoOpOverlap(tx, subject.mailboxId, [subject.folder, name]);
       const [collision] = await tx.select({ id: mailboxFolders.id }).from(mailboxFolders)
@@ -190,6 +191,7 @@ export class FolderOpsService {
       await lockAccountRow(tx as LedgerTx, dialect(ctx.db), ctx.accountId, "share");
       await lockAccountRuleKeys(tx, ctx.accountId);
       const mb = await this.requireCommandableMailbox(tx, ctx, subject.mailboxId);
+      await fenceErasedMailboxOnly(tx, dialect(ctx.db), subject.mailboxId);
       if (mb.trashFolder === null) {
         throw new ServiceError(
           "no_trash_folder", 422,

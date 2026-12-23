@@ -4,16 +4,13 @@
  * alone on a fresh one. The post-push driver reads this marker and runs the file by itself. */
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { randomUUID } from "node:crypto";
-import postgres from "postgres";
-import { drizzle } from "drizzle-orm/postgres-js";
-import { brandDialect } from "@trafficflow/db/dialect";
 import { eq, sql } from "drizzle-orm";
 import { accounts, learningSignals, mailboxes, messages, messageBodies, folderState, rules, unsubscribeRecords } from "@trafficflow/db";
-import { schema } from "@trafficflow/db/cloud";
+import { makeOwnedDb, type OwnedDb } from "@trafficflow/db/cloud";
 import { runMigrations } from "@trafficflow/db/admin";
 import { PG_TEST_URL, realPgAvailable } from "@trafficflow/db/testing";
 import {
-  makeUnsubscribeService, unsubscribeListKey,
+  dbFor, makeUnsubscribeService, unsubscribeListKey,
   type ServiceContext, type HostResolver, type OneClickPost,
 } from "@trafficflow/services";
 
@@ -32,17 +29,17 @@ import {
  * server, the request is made on the user's behalf, and there is no undo.
  *
  * **NO REAL SENDER IS CONTACTED.** Every request goes to an injected recording port that opens
- * no socket. A `max: 8` pool, deliberately: `max: 1` would queue the "concurrent" statements in
+ * no socket. The worker's own pool of several connections, deliberately: one would queue the "concurrent" statements in
  * the client and reintroduce the exact blind spot this file exists to remove — which is a
  * mistake this repository has already made once, in `admin`.
  */
 const PG_UP = await realPgAvailable();
 
-let client: ReturnType<typeof postgres>;
-let db: ReturnType<typeof drizzle<typeof schema>>;
+let owned: OwnedDb;
+let db: OwnedDb["db"];
 
 const ctx = (accountId: string): ServiceContext => ({
-  db: db as unknown as ServiceContext["db"],
+  db: dbFor(db, accountId),
   accountId,
   userId: null,
   now: () => new Date(),
@@ -133,10 +130,10 @@ const recordsOf = async (accountId: string) =>
 describe.skipIf(!PG_UP)("auto-unsubscribe — the concurrency PGlite cannot see", () => {
   beforeAll(async () => {
     await runMigrations(PG_TEST_URL);
-    client = postgres(PG_TEST_URL, { max: 8, onnotice: () => {} });
-    db = brandDialect(drizzle(client, { schema }), "pg");
+    owned = makeOwnedDb(PG_TEST_URL);
+    db = owned.db;
   }, 120_000);
-  afterAll(async () => { await client?.end({ timeout: 5 }); });
+  afterAll(async () => { await owned?.close(); });
 
   it("EIGHT concurrent triggers for one list make exactly ONE request", async () => {
     const w = await newWorld(8);
