@@ -21,6 +21,9 @@ build selects its own messages. A fresh browser context separates full, empty an
 The 390 px cases exercise the touch layout. Run `npx vitest run test/visual/guard.test.ts --hookTimeout 90000`
 for the browser fixtures that prove each check can fail.
 
+At 390 px in English the web run also presses the browser's Back through open menus, chosen letters and a reply
+(`back-step.mjs`). `node test/visual/back-step.mjs` runs that part alone.
+
 Add a visit in `tour.mjs` for every new place and its primary states. Wait for evidence of the requested
 state before taking the picture. Keep synthetic data in `world.mjs` and use the same answers on both
 surfaces. Every visit runs all checks, including when a required control never appears.

@@ -5,6 +5,7 @@
  * took it) and how many unsent letters the page holds; the page answers each at once.
  */
 import type { BackSignal, HostAddress, FoldReading, KeyboardReading, LinkIn, LinkedDraft, SafeInsets, Signal, WakeSignal } from "@ohmail/app/host";
+import { takeCall } from "@ohmail/app-logic/session/call-link";
 import { enableExternalLinks, externalTargetOf } from "@ohmail/app-logic/session/open-external";
 import { closeTopOverlay } from "@ohmail/ui/base";
 import { parseMailto, type MailNotice, type NOTICE_COUNT_MAX, type NoticePermission } from "./engine-package";
@@ -88,7 +89,8 @@ export function phoneSignals(bridge: Bridge, facts: ShellConfig["facts"], unsent
       case "wake": for (const w of wakes) w(e.why); return;
       case "linkIn": if (e.target.to === "compose") handIn(e.target.draft); return;
       case "linkAsk":
-        if (externalTargetOf(e.url)) {
+        // A number is called only where the page saw the press on that very number.
+        if (externalTargetOf(e.url) || takeCall(e.url)) {
           void bridge.request("linkAskOpen", { token: e.token }).catch(() => {});
         }
         return;

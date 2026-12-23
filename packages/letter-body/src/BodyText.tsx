@@ -33,7 +33,8 @@ import { Fragment, memo, useId, useMemo, useState, type CSSProperties, type Reac
 import { BODY_PAGE_CHARS, pageEnd, pageEnds, type TagHueName } from "@ohmail/ui/body-parts";
 import { LetterHistoryHandle } from "@ohmail/ui/mail";
 import { QUOTED_HISTORY_LIMITS, quotedHistoryOfText, type QuotedAt, type QuotedHint, type QuotedVerdict } from "@ohmail/client-engine";
-import { mailtoTargetOf, proseDestination, writeMailto } from "@ohmail/app-logic/session/open-external";
+import { externalLinksEnabled, mailtoTargetOf, proseDestination, writeMailto } from "@ohmail/app-logic/session/open-external";
+import { contactRuns } from "./contact-runs";
 import { bodyCopy } from "./words";
 import { RenderedLinks } from "./rendered-links";
 import { ASK_ATTR, useAskPage } from "./link-ask";
@@ -404,7 +405,10 @@ export function anchorFor(candidate: string, compact = false): { href: string; l
  * opens one. `askPage`: on a page that asks in a tab of its own (the web), the ask page a marked
  * link opens instead of its address (`link-ask.ts`).
  */
-interface DrawnLinks { compact?: boolean; hrefs: string[]; asks: string[]; askPage?: (url: string) => string; askHref?: (url: string) => string }
+interface DrawnLinks {
+  /** A finger reads: the letter's telephone numbers and addresses can be pressed (`contact-runs.ts`). */
+  contacts?: boolean;
+  compact?: boolean; hrefs: string[]; asks: string[]; askPage?: (url: string) => string; askHref?: (url: string) => string }
 
 /** A marked link on the web: it opens the ask page, never its address, and has no href until that exists. */
 function AskedLink({ url, page, hosted, title, children }: {
@@ -416,6 +420,43 @@ function AskedLink({ url, page, hosted, title, children }: {
       {children}
     </a>
   );
+}
+
+/** Whether the page is read on a phone or a tablet, as its host stamped it on the root. */
+function byTouch(): boolean {
+  if (typeof document === "undefined") return false;
+  const { touch, device } = document.documentElement.dataset;
+  return touch === "1" && device !== "desktop";
+}
+
+/**
+ * The letter's words with its telephone numbers and addresses as links. A number says itself where it leads, and the
+ * phone asks before it calls. An address leads to a map the sender did not name, so it is a marked link: the web asks
+ * on its page and the shell in its own question, both with the map's address in full, before anything is opened.
+ */
+function withContacts(text: string, keyBase: string, links: DrawnLinks): ReactNode[] {
+  if (!links.contacts) return [text];
+  const out: ReactNode[] = [];
+  let cursor = 0;
+  for (const run of contactRuns(text)) {
+    const key = `c${keyBase}-${run.at}`;
+    let drawn: ReactNode;
+    if (run.kind === "phone") {
+      drawn = <a key={key} className="msg-link" href={run.href}>{run.text}</a>;
+    } else if (links.askPage || externalLinksEnabled()) {
+      links.hrefs.push(run.href);
+      links.asks.push(run.href);
+      const title = COPY.linkTitle(new URL(run.href).host);
+      drawn = links.askPage
+        ? <AskedLink key={key} url={run.href} page={links.askPage} hosted={links.askHref} title={title}>{run.text}</AskedLink>
+        : <a key={key} className="msg-link" href={run.href} target="_blank" rel="noopener noreferrer" title={title}>{run.text}</a>;
+    } else continue;
+    if (run.at > cursor) out.push(text.slice(cursor, run.at));
+    out.push(drawn);
+    cursor = run.at + run.text.length;
+  }
+  if (cursor < text.length) out.push(text.slice(cursor));
+  return out;
 }
 
 /**
@@ -433,7 +474,7 @@ function linkify(block: string, keyBase: string, links: DrawnLinks): ReactNode[]
     const candidate = match[2] ?? proseDestination(raw, block[start - 1]);
     if (!candidate) continue;
     if (label === undefined && mailtoTargetOf(candidate)) {
-      if (start > cursor) out.push(block.slice(cursor, start));
+      if (start > cursor) out.push(...withContacts(block.slice(cursor, start), `${keyBase}-${cursor}`, links));
       out.push(
         <button key={`write${keyBase}-${n++}`} type="button" className="msg-link"
           onClick={(event) => writeMailto(event.currentTarget.ownerDocument, candidate)}>
@@ -448,7 +489,7 @@ function linkify(block: string, keyBase: string, links: DrawnLinks): ReactNode[]
     // run and reaches the DOM as a text node — visible, inert, exactly as the sender wrote it.
     if (!anchor) continue;
 
-    if (start > cursor) out.push(block.slice(cursor, start));
+    if (start > cursor) out.push(...withContacts(block.slice(cursor, start), `${keyBase}-${cursor}`, links));
     links.hrefs.push(anchor.href);
     out.push(
       <a
@@ -465,7 +506,7 @@ function linkify(block: string, keyBase: string, links: DrawnLinks): ReactNode[]
     cursor = start + (label === undefined ? candidate.length : raw.length);
   }
 
-  if (cursor < block.length) out.push(block.slice(cursor));
+  if (cursor < block.length) out.push(...withContacts(block.slice(cursor), `${keyBase}-${cursor}`, links));
   return out;
 }
 
@@ -485,11 +526,14 @@ function linkify(block: string, keyBase: string, links: DrawnLinks): ReactNode[]
  * than the destination ({@link LinkRun.elsewhere}), the real host is printed beside it — the
  * framed path's anti-phishing marker, carried natively.
  */
+/** The same report, and no link of the app's own inside a link or a piece of code. */
+const bare = (links: DrawnLinks): DrawnLinks => (links.contacts ? { ...links, contacts: false } : links);
+
 function renderInline(nodes: InlineNode[], keyBase: string, own: ReadonlySet<string>, links: DrawnLinks): ReactNode[] {
   return nodes.map((node, i) => {
     const key = `${keyBase}i${i}`;
     switch (node.kind) {
-      case "text": return node.text;
+      case "text": return links.contacts ? <Fragment key={key}>{withContacts(node.text, key, links)}</Fragment> : node.text;
       case "break": return <br key={key} />;
       case "strong": return <strong key={key}>{renderInline(node.children, key, own, links)}</strong>;
       case "em": return <em key={key}>{renderInline(node.children, key, own, links)}</em>;
@@ -497,11 +541,11 @@ function renderInline(nodes: InlineNode[], keyBase: string, own: ReadonlySet<str
       case "ink": return <span className="msg-ink" data-tone={node.tone} key={key}>{renderInline(node.children, key, own, links)}</span>;
       // Literal characters inside a sentence. Faint tint, no border, no highlighting — this is
       // received mail, and the app is not pretending to be an editor for somebody else's source.
-      case "code": return <code className="msg-code" key={key}>{renderInline(node.children, key, own, links)}</code>;
+      case "code": return <code className="msg-code" key={key}>{renderInline(node.children, key, own, bare(links))}</code>;
       case "write":
         return (
           <button key={key} type="button" className="msg-link" onClick={(event) => writeMailto(event.currentTarget.ownerDocument, node.href)}>
-            {renderInline(node.children, key, own, links)}
+            {renderInline(node.children, key, own, bare(links))}
           </button>
         );
       case "link":
@@ -511,7 +555,7 @@ function renderInline(nodes: InlineNode[], keyBase: string, own: ReadonlySet<str
         if (node.elsewhere && links.askPage) {
           return (
             <AskedLink key={key} url={node.href} page={links.askPage} hosted={links.askHref} title={COPY.linkTitle(node.host)}>
-              {renderInline(node.children, key, own, links)}
+              {renderInline(node.children, key, own, bare(links))}
               <bdi className="msg-link-host" dir="ltr"> ({node.host})</bdi>
             </AskedLink>
           );
@@ -525,7 +569,7 @@ function renderInline(nodes: InlineNode[], keyBase: string, own: ReadonlySet<str
             rel="noopener noreferrer"
             title={COPY.linkTitle(node.host)}
           >
-            {renderInline(node.children, key, own, links)}
+            {renderInline(node.children, key, own, bare(links))}
             {/* Isolated: an override the label leaves open cannot reorder the host. */}
             {node.elsewhere ? <bdi className="msg-link-host" dir="ltr"> ({node.host})</bdi> : null}
           </a>
@@ -685,7 +729,7 @@ function parsePlain(text: string): BodyNode[] {
  * it reports its own links, as a surface of its own, once it is drawn.
  */
 const BodyPage = memo(function BodyPage({ text, index, compact }: { text: string; index: number; compact?: boolean }) {
-  const links: DrawnLinks = { hrefs: [], asks: [], compact };
+  const links: DrawnLinks = { hrefs: [], asks: [], compact, contacts: byTouch() };
   const drawn = renderNodes(parsePlain(text), `p${index}-`, NO_OWN_IMAGES, links);
   return <div className="msg-page">{drawn}<RenderedLinks hrefs={links.hrefs} asks={links.asks} /></div>;
 });
@@ -804,7 +848,7 @@ export function BodyText({ text, rich, richHistory, ownImages = NO_OWN_IMAGES, f
   const open = openedFor === key;
   // Every href drawn below, reported as on screen (`rendered-links.ts`): a folded history draws
   // nothing, so it reports nothing until it is open.
-  const links: DrawnLinks = { hrefs: [], asks: [], compact: htmlFold !== undefined, askPage, askHref };
+  const links: DrawnLinks = { hrefs: [], asks: [], compact: htmlFold !== undefined, contacts: byTouch(), askPage, askHref };
   const toggle = (
     <HistoryToggle key="t" open={open} controls={region} onToggle={(richHistory ?? range)?.envelope && onOpenEnvelope ? onOpenEnvelope : () => setOpenedFor(open ? null : key)} />
   );

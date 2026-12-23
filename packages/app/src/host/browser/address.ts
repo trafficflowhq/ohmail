@@ -2,6 +2,7 @@
 import type { AddressMark, HostAddress, ListEntryPosition, ReaderEntryPosition } from "../device.js";
 import { historyPosition, type EntryPosition } from "./history-position.js";
 import { historyListPosition } from "./list-history.js";
+import { layerHistory } from "./layer-history.js";
 import { markEntry, pageMarks } from "./page-marks.js";
 import { leaveHold } from "../leave-hold.js";
 
@@ -77,6 +78,18 @@ function subscribeToFragment(
   };
 }
 
+/** The browser's own question before the page goes. A listener of each address's own: another may still hold. */
+function unloadQuestion(window: Window) {
+  const ask = (event: BeforeUnloadEvent) => {
+    event.preventDefault();
+    event.returnValue = "";
+  };
+  return {
+    stand: () => window.addEventListener("beforeunload", ask),
+    leave: () => window.removeEventListener("beforeunload", ask),
+  };
+}
+
 export function fragmentAddress(window: Window): HostAddress {
   const position = historyPosition(window);
   let standing = window.location.hash;
@@ -88,16 +101,20 @@ export function fragmentAddress(window: Window): HostAddress {
   const listPosition = historyListPosition(window, position);
   const dismissDialog = dialogBack(window);
   const preview = previewBack(window, position);
+  const unload = unloadQuestion(window);
+  const layers = layerHistory(window, position, () => returning !== null || preview.from() !== undefined);
+  /** The page's own entry, under those of the layers open over it. */
+  const ownEntry = (at: EntryPosition): EntryPosition => ({ ...at, index: at.index - layers.depth() });
   const hold = leaveHold((held) => {
     holding = held;
     if (held) {
       standing = window.location.hash;
-      origin = position.current();
-      window.addEventListener("beforeunload", beforeUnload);
+      origin = ownEntry(position.current());
+      unload.stand();
       window.addEventListener("hashchange", external, true);
       window.addEventListener("popstate", external, true);
     } else {
-      window.removeEventListener("beforeunload", beforeUnload);
+      unload.leave();
       if (!returning) stopWatching();
       if (parked !== null) {
         parked = null;
@@ -106,11 +123,6 @@ export function fragmentAddress(window: Window): HostAddress {
     }
   });
   const { heldBefore } = hold;
-
-  function beforeUnload(event: BeforeUnloadEvent) {
-    event.preventDefault();
-    event.returnValue = "";
-  }
 
   function stopWatching() {
     window.removeEventListener("popstate", external, true);
@@ -124,7 +136,7 @@ export function fragmentAddress(window: Window): HostAddress {
       returning = null;
       if (origin) position.returned(origin);
       if (!holding) stopWatching();
-      if (visit.approved) window.history.go(visit.delta);
+      if (visit.approved) layers.travel(visit.delta);
       return;
     }
     if (returning || !holding || parked === href()) return;
@@ -135,7 +147,7 @@ export function fragmentAddress(window: Window): HostAddress {
     const index = position.arrived();
     if (!hold.leaving(next)) {
       standing = next;
-      origin = index;
+      origin = index && ownEntry(index);
       return;
     }
     if (!index || !origin || index.sequence !== origin.sequence) {
@@ -152,7 +164,7 @@ export function fragmentAddress(window: Window): HostAddress {
       window.history.go(-visit.delta);
       heldBefore(next, () => {
         if (returning === visit) visit.approved = true;
-        else window.history.go(visit.delta);
+        else layers.travel(visit.delta);
       });
     } else {
       // A host replaced this same history entry; there is no traversal to replay.
@@ -167,6 +179,7 @@ export function fragmentAddress(window: Window): HostAddress {
 
   function write(next: string, how: "push" | "replace", mark?: AddressMark, view?: ListEntryPosition) {
     if (heldBefore(next, () => write(next, how, mark, view))) return;
+    if (layers.before(how, () => write(next, how, mark, view))) return;
     if (mark === "dismiss-dialog" && dismissDialog()) return;
     if (mark === "dismiss-preview" && preview.dismiss(next)) return;
     if (window.location.hash === next) return;
@@ -189,7 +202,7 @@ export function fragmentAddress(window: Window): HostAddress {
     read,
     write,
     listPosition,
-    openOverlay: (dismiss) => overlayBack(window, position, dismiss),
+    layers: layers.stand,
     readerClosed: () => window.history.state?.ohmailReaderClosed === true,
     ...readerEntryPosition(window, read),
     holdLeave: hold.holdLeave,
@@ -287,22 +300,4 @@ function previewBack(window: Window, position: ReturnType<typeof historyPosition
   }
 
   return { dismiss, from: () => pending?.from };
-}
-
-function overlayBack(window: Window, position: ReturnType<typeof historyPosition>, dismiss: () => void) {
-  const { history } = window;
-  const previous = position.current();
-  const marker = Math.random().toString(36);
-  history.pushState({ ...pageMarks(window), ...history.state, ohmailOverlay: marker }, "");
-  position.pushed(previous);
-  const leave = () => {
-    position.arrived();
-    dismiss();
-  };
-  window.addEventListener("popstate", leave, { once: true });
-  return () => {
-    window.removeEventListener("popstate", leave);
-    // A route change or Back may already have left this entry.
-    if (history.state?.ohmailOverlay === marker) history.back();
-  };
 }

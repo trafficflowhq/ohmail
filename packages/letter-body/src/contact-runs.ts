@@ -1,0 +1,142 @@
+/**
+ * TELEPHONE NUMBERS AND STREET ADDRESSES IN A LETTER'S OWN WORDS, for a finger: a number that can be called and an
+ * address that can be looked up. Rather too few than a wrong one: a row of digits is taken whole or not at all, a
+ * number without its country is one only after a word such as Phone, a plus before a sum is no country, and an address
+ * has a street's name in it. The words on screen are the sender's, unchanged: a number leads to that number, and an
+ * address asks first, naming the map it opens.
+ *
+ * The letter is a stranger's, so the walk is linear: each row of digits and each postcode is found once, and judged
+ * by the few characters around it, of which there is a fixed number ({@link NEAR}, {@link MOST}).
+ */
+import { dialled } from "@ohmail/app-logic/session/call-link";
+
+export interface ContactRun {
+  readonly at: number;
+  readonly text: string;
+  readonly kind: "phone" | "place";
+  readonly href: string;
+}
+
+/** How many characters around a row or a postcode are read. */
+const NEAR = 90;
+/** How many rows and how many postcodes of one text are looked at: far more than a letter has. */
+const MOST = 200;
+/** The longest number, with its signs. */
+const LONGEST = 28;
+
+/** A row of digits with everything that may stand in a number. */
+const ROW = /[+(]?\d[\d ()./-]*/g;
+/** What stands right before a row that is part of something else. */
+const JOINED = /(?:[\p{L}\p{N}_#/,=*+-]|\d[.: ])$/u;
+/** What goes on right after a row that is part of something else: more letters, a decimal, an extension, a range. */
+const GOES_ON = /^(?:[\p{L}\p{N}_%‰°]|[.,:][\d\p{L}-]|[/–-]| *(?:[+*=]|[–-] *\d|x\b|ext))/u;
+/** A sum or a measure around a number with a plus. */
+const MONEY = String.raw`[€$£¥]|EUR|CHF|USD|GBP|SEK|NOK|DKK|PLN|Fr\b|SFr|Franken|Euro|Dollar|Pfund|Rappen|Cent`;
+const SUM_BEFORE = new RegExp(String.raw`(?:^|[^\p{L}])(?:${MONEY})\.? *$`, "iu");
+const SUM_AFTER = new RegExp(
+  String.raw`^ *(?:${MONEY}|[%‰°]|(?:Prozent|percent|Punkte?|points?|Stück|Stk|pcs|pieces|Mio|Mrd|Tsd|Millionen|million|billion|kg|mg|km|cm|mm|m²|m³|ml|kWh?|MWh?|Hz|kB|MB|GB|TB|min|Std|Stunden|hours|Tage|days|Jahre|years|Grad|degrees)(?![\p{L}\p{N}]))`,
+  "iu",
+);
+/** A unit of one letter, unless the letter names the next number, as in "T +41 … M +41 …". */
+const LETTER_AFTER = /^ *[kgtmlhsWVACFK](?![\p{L}\p{N}'’]|[.:]? *[+(\d])/u;
+/** The countries' numbers, and how many digits a whole number has where that is one length or close to it. */
+const COUNTRY = new RegExp(
+  "^(?:1|7|2[07]|3[0-469]|4[013-9]|5[1-8]|6[0-6]|8[1246]|9[0-58]|21[1-368]|2[2346]\\d|25[0-8]|29[0179]|35\\d|37[0-8]" +
+    "|38[0-35-79]|42[013]|50\\d|59\\d|67[02-9]|68[0-35-9]|69[0-2]|800|85[02356]|88[06]|96[0-8]|97[0-7]|99[2-68])",
+);
+const LENGTHS: Readonly<Record<string, readonly [number, number]>> = {
+  "1": [11, 11],
+  "7": [11, 11],
+  "31": [11, 11],
+  "32": [10, 11],
+  "33": [11, 11],
+  "34": [11, 11],
+  "41": [11, 11],
+  "43": [9, 14],
+  "44": [11, 12],
+  "48": [11, 11],
+  "49": [9, 14],
+};
+/** The word that says a national number is one to call, right before it. */
+const CALL =
+  /(?:^|[^\p{L}])(?:tel|phone|telephone|mobile?|cell|handy|natel|call|ring|dial|hotline|whatsapp|ruf)(?:nummer|efon|efonnummer|ephone)?(?:[.:]| (?:is|ist|me|us|on|at|an|unter|number|no\.?))*[ :.]{0,3}$/iu;
+/** North America: three, three and four, the only national form that does not begin with a zero. */
+const AMERICAN = /^(?:\(\d{3}\) ?|\d{3}[ .-])\d{3}[ .-]\d{4}$/;
+const NATIONAL = /^\(?0\d{1,4}\)?(?:[ ./-]\d{2,7}){1,6}$|^0\d{8,10}$/;
+const DAY = /^\(?\d{1,2}[./-]\d{1,2}[./-](?:19|20)?\d{2}(?!\d)/;
+
+/** A number with its country: one that exists, as long as its numbers are, and not a sum in groups of three. */
+function abroad(number: string, before: string, after: string): boolean {
+  const groups = number.slice(1).replace(/\(0\)/, " ").split(/[ ()./-]+/).filter(Boolean);
+  const digits = groups.join("");
+  const country = COUNTRY.exec(digits)?.[0];
+  if (country === undefined || SUM_BEFORE.test(before) || SUM_AFTER.test(after) || LETTER_AFTER.test(after)) return false;
+  const [least, most] = LENGTHS[country] ?? [9, 15];
+  if (digits.length < least || digits.length > most) return false;
+  const threes = groups.length > 1 && groups.slice(1).every((group) => group.length === 3);
+  if (threes && number.includes(".")) return false;
+  /* The country stands alone, or the number has no groups, or only its first group runs on, as in +49171 5550188. */
+  return groups[0] === country || (!threes && !number.includes("."));
+}
+
+function phoneRuns(text: string): ContactRun[] {
+  const runs: ContactRun[] = [];
+  let looked = 0;
+  for (const match of text.matchAll(ROW)) {
+    if (looked++ >= MOST) break;
+    // The signs after the last digit are the sentence's.
+    let end = match[0].length;
+    while (end > 0 && !/\d/.test(match[0][end - 1]!)) end--;
+    if (end < 9 || end > LONGEST) continue;
+    const number = match[0].slice(0, end);
+    const before = text.slice(Math.max(0, match.index - 40), match.index);
+    const after = text.slice(match.index + end, match.index + end + 20);
+    if (JOINED.test(before) || GOES_ON.test(after) || DAY.test(number)) continue;
+    const callable = number.startsWith("+")
+      ? abroad(number, before, after)
+      : (NATIONAL.test(number) || AMERICAN.test(number)) && CALL.test(before);
+    const href = callable ? dialled(number) : null;
+    if (href !== null) runs.push({ at: match.index, text: number, kind: "phone", href });
+  }
+  return runs;
+}
+
+/** The street's name with its number, by the words streets are called by. */
+const STREET = [
+  String.raw`(?:\p{Lu}[\p{L}'’-]{0,40}(?:strasse|straße|str\.|weg|gasse|platz|allee|ufer|damm|graben|steig|halde|rain)|\p{Lu}[\p{L}'’-]{1,40} (?:Strasse|Straße|Weg|Gasse|Platz|Allee|Ring|Ufer|Damm)) \d{1,4} ?[a-z]?`,
+  String.raw`\d{1,4}(?: ?bis)?,? (?:[Rr]ue|[Aa]venue|[Cc]hemin|[Rr]oute|[Bb]oulevard|[Pp]lace|[Qq]uai) (?:[\p{L}.'’-]{1,20} ){0,4}[\p{L}'’-]{1,30}`,
+  String.raw`(?:[Rr]ue|[Aa]venue|[Cc]hemin|[Rr]oute|[Bb]oulevard|[Pp]lace|[Qq]uai|[Vv]iale?|[Pp]iazza|[Cc]orso) (?:[\p{L}.'’-]{1,20} ){1,4}\d{1,4}`,
+].join("|");
+/** A street, after a comma or on the line before, right up to the postcode. */
+const UP_TO_POSTCODE = new RegExp(String.raw`(?<![\p{L}\p{N}])(?:${STREET})(?:, ?|,?\n)(?:[A-Z]{1,2}-)?$`, "u");
+/** The postcode with its town. What may be a year is no postcode here. */
+const POSTCODE = /(?<!\d)(?!(?:19|20)\d\d )\d{4,5} (?=\p{Lu})/gu;
+const TOWN = /^(?:\p{Lu}[\p{L}'’]{1,3}\.? )?\p{Lu}[\p{L}'’-]{1,40}/u;
+
+const MAPS = "https://www.openstreetmap.org/search";
+
+function placeRuns(text: string): ContactRun[] {
+  const runs: ContactRun[] = [];
+  let looked = 0;
+  for (const match of text.matchAll(POSTCODE)) {
+    if (looked++ >= MOST) break;
+    const street = UP_TO_POSTCODE.exec(text.slice(Math.max(0, match.index - NEAR), match.index))?.[0];
+    if (street === undefined) continue;
+    const from = match.index + match[0].length;
+    const town = TOWN.exec(text.slice(from, from + NEAR))?.[0];
+    if (town === undefined) continue;
+    const written = street + match[0] + town;
+    const href = `${MAPS}?${new URLSearchParams({ query: written.replace(/\s+/g, " ") })}`;
+    runs.push({ at: match.index - street.length, text: written, kind: "place", href });
+  }
+  return runs;
+}
+
+/** The runs of `text`, in order, none over another. */
+export function contactRuns(text: string): ContactRun[] {
+  if (!/\d{2}/.test(text)) return [];
+  const places = placeRuns(text);
+  const clear = (run: ContactRun) =>
+    places.every((place) => run.at + run.text.length <= place.at || run.at >= place.at + place.text.length);
+  return [...places, ...phoneRuns(text).filter(clear)].sort((a, b) => a.at - b.at);
+}

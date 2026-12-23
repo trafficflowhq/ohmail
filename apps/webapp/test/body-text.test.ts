@@ -637,3 +637,45 @@ describe("the links it draws are the links it reports", () => {
     expect(reports).toEqual([]);
   });
 });
+
+describe("telephone numbers and addresses on a phone", () => {
+  afterEach(() => {
+    delete document.documentElement.dataset.touch;
+    delete document.documentElement.dataset.device;
+  });
+  const phone = () => {
+    document.documentElement.dataset.touch = "1";
+    document.documentElement.dataset.device = "phone";
+  };
+
+  it("draws the number as a link under a finger, and as text on a desk", async () => {
+    const text = "Phone 044 555 01 00, or see https://example.test/way.";
+    await render(text);
+    expect(anchors().map((a) => a.getAttribute("href"))).toEqual(["https://example.test/way"]);
+    phone();
+    await render(text);
+    expect(anchors().map((a) => a.getAttribute("href"))).toEqual(["tel:0445550100", "https://example.test/way"]);
+    expect(host!.textContent).toBe("Phone 044 555 01 00, or see example.test/way.");
+  });
+
+  it("draws a hostile line on a phone about as fast as on a desk", async () => {
+    /** What drawing costs the processor, the best of three: a busy machine's waiting is not in it. */
+    const work = async (line: string) => {
+      const costs: number[] = [];
+      for (let run = 0; run < 3; run++) {
+        await render("");
+        const from = process.cpuUsage();
+        await render(line);
+        costs.push(process.cpuUsage(from).user);
+      }
+      return Math.min(...costs);
+    };
+    for (const shape of ["A'", "(1", "1    ", "A-"]) {
+      const line = `Weg 12, ${shape.repeat(60_000 / shape.length)}x`;
+      delete document.documentElement.dataset.touch;
+      const desk = Math.max(await work(line), 1000);
+      phone();
+      expect((await work(line)) / desk, JSON.stringify(shape)).toBeLessThan(50);
+    }
+  });
+});

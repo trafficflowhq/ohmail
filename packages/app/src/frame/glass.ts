@@ -6,6 +6,7 @@
  */
 import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import { foldLineOf, type FoldLine } from "@ohmail/app-logic/touch";
+import { closeLayers, closeTopOverlay, openLayers, watchLayers } from "@ohmail/ui/base";
 import { NONE } from "../host/contract.js";
 import type { Signal } from "../host/signals.js";
 import { useFrame, useRailOpen } from "./commands.js";
@@ -42,7 +43,7 @@ function marksOf(
 }
 
 export function useGlass(drawn: RefObject<HTMLElement | null>): void {
-  const { host, route, commands } = useFrame();
+  const { host, route, plan, commands } = useFrame();
   const [railOpen] = useRailOpen();
   const { insets, keyboard, posture, back } = host.signals;
   const facts = useSignal(host.device.window);
@@ -85,12 +86,23 @@ export function useGlass(drawn: RefObject<HTMLElement | null>): void {
       return watchKeyboardRoom(root, keyboard === NONE ? SILENT : keyboard);
   }, [drawn, facts.pointer, keyboard]);
 
-  /* The system's back closes the rail first, then an open sender or letter. */
+  /*
+   * Back closes what lies over the page first, the newest before the rest (the one list of open layers), then the
+   * rail, then an open sender or letter, and only then leaves the place. Where the shell has no back of its own,
+   * the browser's is the address, and it keeps the same list.
+   */
+  const byTouch = plan.device === "phone" || facts.pointer === "coarse";
+  const { address } = host.device;
+  useEffect(() => {
+    if (back !== NONE || !byTouch) return;
+    return address.layers?.({ open: openLayers, close: closeLayers, watch: watchLayers });
+  }, [back, byTouch, address]);
   const now = useRef({ railOpen, route });
   now.current = { railOpen, route };
   useEffect(() => {
     if (back === NONE) return;
     return back.subscribe(() => {
+      if (closeTopOverlay()) return true;
       const { railOpen, route } = now.current;
       if (railOpen) {
         commands.rail(false);

@@ -1,0 +1,37 @@
+/**
+ * A NUMBER THAT IS CALLED BY A PRESS. Only one the person reads: a link whose words are the number it dials. A link
+ * that calls behind other words opens nothing, whoever made it, and what was pressed is known to the shell that asks
+ * before it dials ({@link takeCall}).
+ */
+
+/** What a written number dials, or null for one that is not understood whole. The zero in "(0)" is not dialled. */
+export function dialled(text: string): string | null {
+  const written = text.trim();
+  const international = /^(?:\+|00)/.test(written);
+  const plain = (international ? written.replace(/ ?\(0\) ?/, " ").replace(/^00/, "+") : written)
+    .replace(/ ?\((\d+)\) ?/, " $1 ")
+    .trim();
+  // One sign between two groups. Anything else in the row, and it is not one number.
+  if (!/^\+?\d+(?:[ ./-]\d+)*$/.test(plain)) return null;
+  const digits = plain.replace(/\D/g, "");
+  const [least, most] = international ? [8, 15] : [9, 11];
+  if (digits.length < least || digits.length > most || (international && digits.startsWith("0"))) return null;
+  return `tel:${international ? "+" : ""}${digits}`;
+}
+
+let pressed: string | null = null;
+
+/** The press on a link that calls: whether its own words are the number. Kept for the shell's question. */
+export function pressCall(anchor: Element): boolean {
+  const href = anchor.getAttribute("href") ?? "";
+  const seen = dialled(anchor.textContent ?? "");
+  pressed = seen !== null && seen === href.replace(/[^+\d:a-z]/gi, "").toLowerCase() ? href : null;
+  return pressed !== null;
+}
+
+/** Whether `url` is the number just pressed, once: the shell opens no other `tel:` address. */
+export function takeCall(url: string): boolean {
+  const same = pressed !== null && url.replace(/\s|%20/g, "") === pressed.replace(/\s|%20/g, "");
+  pressed = null;
+  return same;
+}

@@ -2,6 +2,7 @@ import { createPortal } from "react-dom";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import "./time-picker.css";
 
+import { useOpenLayer } from "@ohmail/ui/base";
 import { cssRect, cssViewport } from "@ohmail/ui/viewport";
 import { placeDatePicker } from "@ohmail/ui/date-picker-view";
 import { useText } from "../text/index.js";
@@ -47,6 +48,7 @@ export function TimePicker({
 }: TimePickerProps) {
   const root = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
+  useOpenLayer(true, onClose);
   const [style, setStyle] = useState<{ top: number; left: number } | null>(null);
   const current = parseTimeInput(value);
   const dayWords = useText("day");

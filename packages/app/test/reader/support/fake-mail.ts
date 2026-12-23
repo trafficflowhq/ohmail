@@ -107,6 +107,7 @@ export function fakeMail(
   const held = { id: null as string | null, said: [] as string[] };
   const lifts: string[] = [];
   const engine = {
+    fetchMessage: async () => ({ state: "unavailable" as const }),
     read: () => reader,
     store: reader,
     storePageRowById: () => undefined,

@@ -142,8 +142,6 @@ export function OhboxGroup({
 
 function useRowContact(model: OhboxListModel, beside: OhboxBeside, canScreen: boolean, displayOnly: boolean) {
   const [contact, setContact] = useState<{ person: ContactOf; openId: string | undefined } | null>(null);
-  const frame = useContext(FrameContext)?.api;
-  const host = frame?.host;
   const openId = model.selected?.id;
   const visibleContact =
     !displayOnly &&
@@ -154,17 +152,6 @@ function useRowContact(model: OhboxListModel, beside: OhboxBeside, canScreen: bo
     contact.person.anchor.isConnected
       ? contact.person
       : null;
-  const phone = frame?.plan.device === "phone";
-  useLayoutEffect(() => {
-    if (!visibleContact || !phone || !host) return;
-    const dismiss = () => {
-      setContact(null);
-      return true;
-    };
-    const back = host.signals.back;
-    if (back !== NONE) return back.subscribe(dismiss);
-    return host.device.address.openOverlay?.(dismiss);
-  }, [visibleContact, phone, host]);
   const showScreening = useStableCallback((letter: EngineMessage, anchor: HTMLElement) =>
     setContact({
       person: {

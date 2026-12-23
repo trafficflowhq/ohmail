@@ -11,6 +11,30 @@ afterEach(() => {
   window.history.replaceState(null, "", "#");
 });
 
+const settled = () => new Promise((r) => setTimeout(r, 30));
+
+/** The open layers by name, as the kit's list hands them to an address. */
+function layerStack() {
+  let names: string[] = [];
+  const told = new Set<() => void>();
+  const set = (next: string[]) => {
+    names = next;
+    for (const changed of told) changed();
+  };
+  return {
+    open: () => names,
+    layers: {
+      open: () => names.length,
+      close: (left: number) => set(names.slice(0, left)),
+      push: (name: string) => set([...names, name]),
+      watch(changed: () => void) {
+        told.add(changed);
+        return () => void told.delete(changed);
+      },
+    },
+  };
+}
+
 describe("the fragment as the frame's address", () => {
   it("reads the fragment, and a push and a replace each reach a subscriber", async () => {
     const address = fragmentAddress(window);
@@ -123,6 +147,54 @@ describe("the fragment as the frame's address", () => {
     expect(address.read()).toBe("#/cal/week");
     window.history.back();
     await vi.waitFor(() => expect(address.read()).toBe("#/ohbox"));
+  });
+
+  it("closes what lies over the page on Back, the newest first, before it leaves the place", async () => {
+    const address = fragmentAddress(window);
+    address.write("#/ohbox", "replace");
+    address.write("#/reads", "push");
+    const { layers, open } = layerStack();
+    const stop = address.layers!(layers);
+    const back = async (left: readonly string[], at: string) => {
+      window.history.back();
+      await vi.waitFor(() => expect([open(), address.read()]).toEqual([left, at]));
+      await settled();
+    };
+    try {
+      layers.push("chosen letters");
+      layers.push("a menu");
+      await settled();
+      await back(["chosen letters"], "#/reads");
+      await back([], "#/reads");
+      await back([], "#/ohbox");
+    } finally {
+      stop();
+    }
+  });
+
+  it("keeps no entry for a layer closed by hand, nor for one whose verb leaves the letter", async () => {
+    const address = fragmentAddress(window);
+    address.write("#/ohbox", "replace");
+    address.write("#/ohbox/m/42", "push");
+    const { layers } = layerStack();
+    const stop = address.layers!(layers);
+    try {
+      layers.push("a menu");
+      await settled();
+      layers.close(0);
+      await settled();
+      layers.push("a menu");
+      await settled();
+      // The verb writes while its menu still stands.
+      address.write("#/later", "replace");
+      layers.close(0);
+      await vi.waitFor(() => expect(address.read()).toBe("#/later"));
+      await settled();
+      window.history.back();
+      await vi.waitFor(() => expect(address.read()).toBe("#/ohbox"));
+    } finally {
+      stop();
+    }
   });
 
   it("writes nothing and says nothing for the fragment that already stands", () => {

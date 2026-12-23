@@ -219,7 +219,7 @@ function useOhboxListFocus(
   useOhboxScroll(model);
   useLayoutEffect(() => page.from(scroller), [page, scroller]);
   /* The selection's bar stands at the list's foot while rows are picked: on a phone the frame draws no dock over it. */
-  useSelectionBar(model.pickedRowCount > 0);
+  useSelectionBar(model.pickedRowCount > 0, model.clearPicked);
   useRowFocusFollow(model.selected?.id ?? null, page.read);
   useStagedKeys(model.staged, page.read);
   useListKeepsKeyboard(page.read);
