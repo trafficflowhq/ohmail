@@ -91,9 +91,9 @@ type Emitting = {
 };
 
 /**
- * mailparser runs its work in callbacks with no caller to land in: `readData` from the splitter's
- * `readable` event and from `setImmediate`, a text part's content-stream listeners, the charset and
- * flowed decoders piped from it, an attachment's stream. A throw in any of them escaped as an
+ * mailparser runs its work in callbacks with no caller to land in: the splitter's lines from
+ * `setImmediate`, `readData` from the splitter's `readable` event and from `setImmediate`, a text
+ * part's content-stream listeners, the charset and flowed decoders piped from it, an attachment's stream. A throw in any of them escaped as an
  * uncaught exception, which exits the worker and the desktop engine. Each of those emitters is
  * guarded at its `emit` (decoders when created, pipe targets when piped), and every throw leaves by
  * {@link refuse}: the parser's own `error`, which the parse turns into a rejection.
@@ -109,7 +109,7 @@ class SettlingMailParser extends MailParser {
     if (splitter && typeof processLine === "function") {
       splitter.processLine = (...args: unknown[]): unknown => {
         try { this.progress(); } catch { /* progress never fails a line */ }
-        return processLine.apply(splitter, args);
+        try { return processLine.apply(splitter, args); } catch (err) { this.refuse(err); return undefined; }
       };
     }
   }

@@ -17,7 +17,7 @@ import { NextIntlClientProvider } from "next-intl";
 import messages from "../messages/en.json";
 import { installInviteLinkDigest } from "./fixtures/invite-link-digest.js";
 import { resumeOnceKey } from "../app/(product)/resume/use-resume-door.js";
-import { REVOKE_OWED_PREFIX, shareSignedOutNote } from "../app/(product)/resume/signed-out-note.js";
+import { REVOKE_OWED_PREFIX, SHARED_NOTE_KEY, shareSignedOutNote } from "../app/(product)/resume/signed-out-note.js";
 import { SESSION_MINTED_KEY, SETTLE_DEADLINE_MS } from "../app/session-refresh.js";
 import { fixturePassword } from "../../../test/support/fixture-credentials.js";
 
@@ -295,6 +295,7 @@ describe("(d) the door's refusals go to /login on the FIRST attempt, with the se
     expect(reloads).toBe(1);
     expect(replaced).toEqual([]);
     expect(sessionStorage.getItem(NOTE_KEY)).toBeNull();
+    expect(localStorage.getItem(SHARED_NOTE_KEY), "the other tabs were told signed out over the new session").toBeNull();
   });
 
   it("the sign-in form does not wait for the cache purge the refusal sends", async () => {
@@ -1431,6 +1432,17 @@ describe("(h) a revoke heard on any page: the copy goes before the page acts, an
     expect(await until(() => !engine.holdsMirrorOf("acct_A")), "the owed wipe was left").toBe(true);
     expect(await until(() => owed().length === 0), "the finished wipe stayed owed").toBe(true);
     expect([refreshes - asked, wire], "the server was asked").toEqual([0, []]);
+
+    // The same where the refusal left the jar naming the account: that name is no new sign-in.
+    vi.resetModules();
+    document.cookie = "__Host-tf_owner=acct_A; Path=/; Secure";
+    await holdCopyOf("acct_A");
+    script = [refused("refresh_revoked")];
+    await closedMidWipe();
+    expect(owed(), "the closed page left no record of its wipe").toEqual([`${REVOKE_OWED_PREFIX}acct_A`]);
+    await import("../app/(product)/providers.js");
+    expect(await until(() => owed().length === 0), "the owed wipe was left").toBe(true);
+    expect(engine.holdsMirrorOf("acct_A"), "the revoked account's mail stayed on this browser").toBe(false);
   });
 
   it.each(["acct_A", "acct_B"])("a sign-in as %s that mints while the wipe still sweeps keeps its stamp and its copy", async (who) => {

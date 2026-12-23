@@ -25,10 +25,16 @@ import { FIXTURE_LEASE } from "../../../packages/organizer/test/_door.js";
 const coreRequire = createRequire(fileURLToPath(new URL("../../../packages/core/package.json", import.meta.url)));
 const { MailParser } = coreRequire("mailparser") as { MailParser: { prototype: Record<string, unknown> } };
 const proto = MailParser.prototype as Record<string, (...a: unknown[]) => unknown>;
+/** The mail splitter as mailparser resolves it: its line step runs from `setImmediate`, before mailparser sees anything. */
+const { Splitter } = createRequire(coreRequire.resolve("mailparser"))("@zone-eu/mailsplit") as {
+  Splitter: { prototype: { processLine(line: Buffer | false, ...rest: unknown[]): unknown } };
+};
+const processLine = Splitter.prototype.processLine;
 const originals = { processHeaders: proto.processHeaders!, processChunk: proto.processChunk! };
 afterEach(() => {
   proto.processHeaders = originals.processHeaders;
   proto.processChunk = originals.processChunk;
+  Splitter.prototype.processLine = processLine;
   vi.useRealTimers();
 });
 
@@ -57,6 +63,14 @@ function injectTextStreamThrow(): void {
       };
     }
     return out;
+  };
+}
+
+/** A throw inside the splitter's own line step, on the `X-Fault` line. */
+function injectLineThrow(): void {
+  Splitter.prototype.processLine = function (line, ...rest) {
+    if (line && line.toString("latin1").startsWith("X-Fault:")) throw new TypeError("injected: the splitter's line threw");
+    return processLine.call(this, line, ...rest);
   };
 }
 
@@ -108,6 +122,7 @@ describe("the drain continues past a message whose parser callback throws", () =
   for (const [where, inject, extra] of [
     ["header callback", injectHeaderThrow, [PAD]],
     ["text part's stream callback", injectTextStreamThrow, []],
+    ["splitter's line step", injectLineThrow, []],
   ] as const) it(`${where}: the cycle settles, the other two messages land, and the one is recorded mime_unparseable`, async () => {
     const ACCOUNT = "00000000-0000-4000-8000-00000000fa26";
     const db = (await makeTestDb()) as unknown as Tx;

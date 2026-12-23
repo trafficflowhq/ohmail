@@ -94,6 +94,8 @@ const NODE_MODULES = {
   net: path.join(SHIMS, "net.js"),
   tls: path.join(SHIMS, "tls.js"),
   url: path.join(SHIMS, "url.js"),
+  /* Names only, no disk: the mail splitter asks it for the type of an attachment that names none. */
+  path: path.join(SHIMS, "node-path.js"),
   /* THE INJECTED GLOBAL'S OWN OBJECT. Unaliased, readable-stream's explicit `process/` import bundled
      `process@0.11.10/browser.js`, whose `nextTick` is a 0 ms timer: ~17 serial timer turns per
      message parsed, most of a phone's first sync. `process/` is its row in PACKAGE_ALIASES. */
@@ -106,7 +108,6 @@ const NODE_MODULES = {
   fs: path.join(SHIMS, "node-fs.js"),
   "fs/promises": path.join(SHIMS, "node-fs.js"),
   os: path.join(SHIMS, "node-os.js"),
-  path: path.join(SHIMS, "node-path.js"),
   http: path.join(SHIMS, "node-http.js"),
   https: path.join(SHIMS, "node-https.js"),
   child_process: path.join(SHIMS, "node-child_process.js"),
