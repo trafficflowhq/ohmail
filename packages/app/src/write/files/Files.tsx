@@ -216,14 +216,13 @@ function AttachmentUsage({
   const t = useText("write");
   const { size } = useWriteBeside();
   const saved = model.notes.saved;
-  const hasOriginals = list.some(forwardSourceOf);
   const hasPicture = list.some((file) => fileLookOf(file.contentType) === "image");
   return (
     <AttachRoom
       used={t("files.used", { used: size(model.used), total })}
       weight={saved === null ? undefined : t("files.saved", { from: size(saved.from), to: size(saved.to) })}
     >
-      {model.level === "none" || (hasOriginals && !hasPicture) ? null : (
+      {model.level === "none" || !hasPicture ? null : (
         <Quality level={model.level} locked={locked} onLevel={model.setLevel} />
       )}
     </AttachRoom>

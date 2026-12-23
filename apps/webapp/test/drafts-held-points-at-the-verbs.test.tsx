@@ -42,6 +42,7 @@ function Drafts({ drafts, overrides }: { drafts: EngineDraft[]; overrides: Parti
       decide: () => ({ kind: "go" }),
       withdrawWaiting: async () => "none",
       discard: async () => ({ kind: "applied" }),
+      readScheduled: () => {},
       cancelSchedule: () => {},
       editScheduled: () => {},
       resolve: () => {},

@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { and, asc, eq, inArray, lt, sql } from "drizzle-orm";
 import { drafts, reclaimSpace, scheduledSendFiles, type Tx } from "@trafficflow/db";
+import type { ScheduledFilesPage } from "@ohmail/wire";
 import { bridgeTx, type Db, type BoundDb, type UnboundDb } from "./context.js";
 
 /**
@@ -197,19 +198,8 @@ export async function readScheduledFiles(
           eq(scheduledSendFiles.seq, seq),
         )).limit(1);
       if (!p) break;
-      let bytes: Buffer;
-      if (p.dekEnc === null && p.dekKeyVersion === null) {
-        // A plain piece is a whole run of base64 quads, so it decodes on its own.
-        bytes = Buffer.from(p.s, "base64");
-      } else if (p.dekEnc !== null && p.dekKeyVersion !== null && open) {
-        try {
-          bytes = await open({ rawB64: p.s, dekEnc: p.dekEnc, dekKeyVersion: p.dekKeyVersion }, { accountId, draftId, fileNo: h.fileNo, seq });
-        } catch {
-          return null;
-        }
-      } else {
-        return null;
-      }
+      const bytes = await pieceBytes(p, { accountId, draftId, fileNo: h.fileNo, seq }, open);
+      if (bytes === null) return null;
       if (at + bytes.byteLength > h.sizeBytes) return null;
       bytes.copy(content, at);
       at += bytes.byteLength;
@@ -218,6 +208,65 @@ export async function readScheduledFiles(
     out.push({ filename: h.filename, contentType: h.contentType, content });
   }
   return out;
+}
+
+/** One stored piece's bytes; `null` when it does not open here. */
+async function pieceBytes(
+  p: { s: string; dekEnc: string | null; dekKeyVersion: number | null }, at: PiecePlace, open?: ScheduledFileSealer["open"],
+): Promise<Buffer | null> {
+  // A plain piece is a whole run of base64 quads, so it decodes on its own.
+  if (p.dekEnc === null && p.dekKeyVersion === null) return Buffer.from(p.s, "base64");
+  if (p.dekEnc === null || p.dekKeyVersion === null || !open) return null;
+  return open({ rawB64: p.s, dekEnc: p.dekEnc, dekKeyVersion: p.dekKeyVersion }, at).catch(() => null);
+}
+
+/** Which appointment a page of its files belongs to, without handing out its key. */
+const appointmentMark = (sendKey: string): string => sha256(Buffer.from(sendKey, "utf8")).slice(0, 16);
+
+/**
+ * The appointment's files for the person who wrote it, a page at a time: whole pieces up to
+ * {@link SEALED_FILE_PIECE_BYTES} together, so an answer fits every host's ceiling. `after` is the last
+ * page's `next`; one that names another appointment answers `null`, as files that do not read back do.
+ */
+export async function scheduledFilesPage(
+  db: Db, at: { accountId: string; draftId: string; sendKey: string; expected: number },
+  after: string | null, open?: ScheduledFileSealer["open"],
+): Promise<ScheduledFilesPage | null> {
+  const { accountId, draftId, sendKey, expected } = at;
+  const tx = bridgeTx(db);
+  const heads = await scheduledFilesMeta(tx, accountId, draftId, sendKey);
+  if (heads.length !== expected) return null;
+  const mark = appointmentMark(sendKey);
+  const [of, fileAt, seqAt] = (after ?? `${mark}.0.0`).split(".");
+  let fileNo = Number(fileAt);
+  let seq = Number(seqAt);
+  const piece = (heads[fileNo]?.sizeBytes ?? 0) - seq * SEALED_FILE_PIECE_BYTES;
+  if (of !== mark || !heads[fileNo] || !Number.isInteger(seq) || seq < 0 || (seq > 0 && piece <= 0)) return null;
+  const parts: ScheduledFilesPage["parts"] = [];
+  let room = SEALED_FILE_PIECE_BYTES;
+  while (fileNo < heads.length) {
+    const left = heads[fileNo]!.sizeBytes - seq * SEALED_FILE_PIECE_BYTES;
+    if (parts.length > 0 && Math.min(left, SEALED_FILE_PIECE_BYTES) > room) break;
+    const [p] = await tx.select({
+      s: scheduledSendFiles.rawB64, dekEnc: scheduledSendFiles.dekEnc, dekKeyVersion: scheduledSendFiles.dekKeyVersion,
+    }).from(scheduledSendFiles)
+      .where(and(
+        eq(scheduledSendFiles.accountId, accountId), eq(scheduledSendFiles.draftId, draftId),
+        eq(scheduledSendFiles.sendKey, sendKey), eq(scheduledSendFiles.fileNo, fileNo),
+        eq(scheduledSendFiles.seq, seq),
+      )).limit(1);
+    const bytes = p ? await pieceBytes(p, { accountId, draftId, fileNo, seq }, open) : null;
+    if (bytes === null || bytes.byteLength !== Math.min(left, SEALED_FILE_PIECE_BYTES)) return null;
+    parts.push({ file: fileNo, contentBase64: bytes.toString("base64") });
+    room -= bytes.byteLength;
+    if (left > SEALED_FILE_PIECE_BYTES) seq += 1;
+    else { fileNo += 1; seq = 0; }
+  }
+  return {
+    files: heads.map(({ filename, contentType, sizeBytes }) => ({ filename, contentType, sizeBytes })),
+    parts,
+    next: fileNo < heads.length ? `${mark}.${fileNo}.${seq}` : null,
+  };
 }
 
 /**

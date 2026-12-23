@@ -1,4 +1,4 @@
-import type { EngineMessage } from "@ohmail/wire";
+import type { ComposeAttachment, EngineMessage } from "@ohmail/wire";
 import { calendarPartRank } from "@trafficflow/core/ics";
 import type { ScheduleFilesAnswer } from "../adapters/adapter.js";
 import { attachmentFaultClass } from "../attachment-fault.js";
@@ -51,6 +51,12 @@ export abstract class EngineAttachments extends EngineHydration {
   fetchForwardSource(messageId: string, maxBytes: number): Promise<Blob> {
     return this.adapter.fetchForwardSource?.(messageId, maxBytes)
       ?? Promise.reject(new Error("Message source unavailable"));
+  }
+
+  /** The files a scheduled letter keeps; rejects when the server keeps none here or one does not come back whole. */
+  fetchScheduledFiles(draftId: string): Promise<ComposeAttachment[]> {
+    return this.adapter.fetchScheduledFiles?.(draftId)
+      ?? Promise.reject(new Error("Scheduled files unavailable"));
   }
 
   attachmentsAvailable(): boolean {

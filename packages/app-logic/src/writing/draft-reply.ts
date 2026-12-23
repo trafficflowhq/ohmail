@@ -298,7 +298,6 @@ export function useDraftReply(opts: {
   if (wire === "none") return null;
   return {
     offered: wire.availability === undefined,
-    setupNotice: wire.availability === "needsSetup" ? t("draftReply.setupServer") : undefined,
     phase,
     preview,
     messageId,

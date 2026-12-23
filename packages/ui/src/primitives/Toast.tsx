@@ -17,6 +17,7 @@ interface ActiveToast {
   signal?: AbortSignal;
   yields?: boolean;
   dismiss?: string;
+  untilSignal?: boolean;
   key: number;
 }
 
@@ -58,6 +59,7 @@ export function ToastHost({ children }: ToastHostProps) {
     heldOn: false,
     noticeOn: false,
     noticeYields: false,
+    noticeKey: 0,
     arrived: false,
     pressing: false,
     pending: 0,
@@ -83,10 +85,15 @@ export function ToastHost({ children }: ToastHostProps) {
     const s = at.current;
     if (noticeTimer.current) clearTimeout(noticeTimer.current);
     if (next.yields) waiting.current = null;
-    Object.assign(s, { noticeOn: true, noticeYields: next.yields === true, arrived: true });
+    Object.assign(s, {
+      noticeOn: true,
+      noticeYields: next.yields === true,
+      noticeKey: next.key,
+      arrived: true,
+    });
     setNotice(next);
     setNoticeOn(true);
-    noticeTimer.current = next.dismiss ? null : setTimeout(endNotice, duration);
+    noticeTimer.current = next.dismiss || next.untilSignal ? null : setTimeout(endNotice, duration);
   }, []);
 
   // The notice's window ends (its timer, or its dismiss button).
@@ -118,6 +125,7 @@ export function ToastHost({ children }: ToastHostProps) {
         signal: options?.signal,
         yields: options?.yields,
         dismiss: options?.dismiss,
+        untilSignal: options?.untilSignal,
         key: ++seq.current,
       };
       const duration = options?.duration ?? 2600;
@@ -152,8 +160,13 @@ export function ToastHost({ children }: ToastHostProps) {
         return;
       }
       drawNotice(next, duration);
+      if (next.untilSignal) {
+        next.signal?.addEventListener("abort", () => s.noticeOn && s.noticeKey === next.key && endNotice(), {
+          once: true,
+        });
+      }
     },
-    [release, drawNotice],
+    [release, drawNotice, endNotice],
   );
 
   // The notice's height is known once it is in the tree; its ARRIVAL lifts a standing Undo capsule.

@@ -232,6 +232,7 @@ export function writingOf(compose: ShellCompose, ctx: WritingContext) {
       : null,
     composeHeld: row !== null && send.phase === "unverified" ? { draftId: row } : null,
     composeFilesNotKept: filesNotKeptFor(ctx.drafts, row),
+    plannedBefore: compose.plannedBefore,
     signatures: ctx.consent.signaturesKnown
       ? { text: ctx.consent.signatures, html: ctx.consent.signaturesHtml }
       : ("unknown" as const),

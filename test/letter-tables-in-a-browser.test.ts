@@ -231,6 +231,37 @@ it("fits the complete letter at each reading width and keeps responsive and pros
   }
 }, 90000);
 
+const link = `https://track.example.invalid/c/${"a7f3e9".repeat(50)}`;
+
+it("keeps the size of a letter that holds one very long word, and scrolls only what is wider than any design", async () => {
+  for (const width of [390, 1024]) {
+    const sizes: Record<string, { scale: number; right: number; column: number; sideways: boolean }> = {};
+    const plain = letters.newsletter.html;
+    for (const [name, html] of Object.entries({
+      plain,
+      beside: `${plain}<p>${link}</p>`,
+      inCell: plain.replace("lemon tart.", `lemon tart. <a href="https://example.invalid">${link}</a>`),
+      sheet: `<p>Hello Anna,</p><table border="1" style="width:1400px"><tr>${"<td>Column with text</td>".repeat(14)}</tr></table><p>${link}</p>`,
+    })) {
+      await read(html, "light", width);
+      if (process.env.LETTER_SHOTS) await page.screenshot({ path: `${process.env.LETTER_SHOTS}/long-${name}-${width}.png` });
+      sizes[name] = await page.evaluate(() => {
+        const doc = document.querySelector("iframe")!.contentDocument!;
+        const last = doc.body.lastElementChild!.getBoundingClientRect();
+        return {
+          scale: Number(doc.documentElement.style.getPropertyValue("--ohmail-scale") || 1),
+          right: last.right, column: doc.documentElement.clientWidth,
+          sideways: doc.documentElement.getAttribute("data-ohmail-fitclip") === "sideways",
+        };
+      });
+    }
+    expect.soft(sizes.beside!.scale, `beside ${width}`).toBeCloseTo(sizes.plain!.scale, 2);
+    expect.soft(sizes.inCell!.scale, `inCell ${width}`).toBeCloseTo(sizes.plain!.scale, 2);
+    expect.soft(sizes.sheet, `sheet ${width}`).toMatchObject({ scale: 1, sideways: true });
+    expect.soft(sizes.sheet!.right, `the sentences beside the sheet ${width}`).toBeLessThanOrEqual(sizes.sheet!.column);
+  }
+}, 60000);
+
 it("leaves a reading gap above the phone actions at the end of a long letter", async () => {
   await read(letters.newsletter.html.repeat(10), "light", 390);
   const gap = await page.evaluate(() => {

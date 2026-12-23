@@ -1,9 +1,9 @@
-import { and, desc, eq, exists, isNull, ne, not, sql } from "drizzle-orm";
+import { and, desc, eq, exists, isNull, ne, not, notInArray, sql } from "drizzle-orm";
 import {
   recordAiUse,
   autoReplyByUsWhere, mailboxes, messageBodies, messageInstances, messages,
   claimIdempotencyKey, draftAttemptKey, draftFromTextAttemptKey, modelConsentGate, ModelConsentWithdrawn,
-  readManagedModelConsent, reverseCharge, settleIdempotencyKey,
+  readManagedModelConsent, readOwnAddresses, reverseCharge, settleIdempotencyKey,
   type IdempotencyKey, type ReverseChargeFact, type ReverseChargeResult,
 } from "@trafficflow/db";
 import { dialect } from "@trafficflow/db/dialect";
@@ -406,21 +406,40 @@ export class DraftingService {
     });
   }
 
-  /** The letter a draft answers. The body is read through its account-scoped message. */
+  /** The letter a draft is written on, and the words it answers. The body is read through its account-scoped message. */
   private async letterOf(ctx: ServiceContext, id: string, fullConversation: boolean) {
-    const query = ctx.db
+    const select = () => ctx.db
       .select({
         id: messages.id, mailboxId: messages.mailboxId, threadId: messages.threadId, subject: messages.subject,
         from: messages.fromAddress, fromName: messages.fromName, snippet: messages.snippet, at: draftLetterDate,
         ...(fullConversation ? draftLetterBody : {}),
       })
       .from(messages);
+    const query = select();
     const [target] = await (fullConversation ? query.leftJoin(messageBodies, draftBodyJoin) : query)
       .where(and(eq(messages.id, id), eq(messages.accountId, ctx.accountId)))
       .limit(1);
     if (!target) throw new ServiceError("not_found", 404, "message not found");
-    const { mailboxId, threadId, at, from, fromName, subject, snippet } = target;
-    return { id, mailboxId, threadId, at, incoming: { from, fromName, subject, snippet, ...bodyOf(target) } };
+    const read = (letter: typeof target) => {
+      const { from, fromName, subject, snippet } = letter;
+      return { from, fromName, subject, snippet, ...bodyOf(letter) };
+    };
+    const { mailboxId, threadId, at } = target;
+    const letter = { id, mailboxId, threadId, at, answered: id, incoming: read(target) };
+    if (threadId === null) return letter;
+    /* Reply on a letter of one's own goes to the people of the conversation, so what is answered is the last letter
+       the other side wrote before it; the own letter stays in the context. Without one there is nobody else's word. */
+    const own = await readOwnAddresses(bridgeTx(ctx.db), ctx.accountId);
+    if (!own.has(target.from.toLowerCase())) return letter;
+    const before = select();
+    const [theirs] = await (fullConversation ? before.leftJoin(messageBodies, draftBodyJoin) : before)
+      .where(and(
+        eq(messages.accountId, ctx.accountId), eq(messages.threadId, threadId), isNull(messages.deletedAt),
+        notInArray(sql`lower(${messages.fromAddress})`, [...own]),
+        sql`${draftLetterDate} <= ${dialect(ctx.db).ts(at)}`,
+      ))
+      .orderBy(desc(draftLetterDate), desc(messages.id)).limit(1);
+    return theirs ? { ...letter, answered: theirs.id, incoming: read(theirs) } : letter;
   }
 
   /**
@@ -567,9 +586,11 @@ export class DraftingService {
       // A DECLINE IS SAID AS ONE: a 422 the person can read, never a retryable 503 — pressing again
       // draws the same refusal. The credits take the same two states as any failed draft.
       const declined = err instanceof ModelDeclinedError;
+      const empty = declined && err.stopReason === "empty";
       const failure = err instanceof ModelConsentWithdrawn
         ? new ServiceError("ai_unavailable", 503, "AI drafting is temporarily unavailable; please retry")
-        : err;
+        // An unmetered host is run by the person or somebody they know: a model that cannot be reached is theirs to put right.
+        : deps.credits || declined || err instanceof ServiceError ? err : providerFailed(ctx.accountId, err);
       // `refund: true` only for an attempt THIS request charged. A `duplicate` names an earlier
       // attempt whose work may have been delivered, and reversing that one because this request
       // failed would hand back a charge for a draft the customer already has.
@@ -601,7 +622,7 @@ export class DraftingService {
           true,
         );
       }
-      if (declined) throw draftDeclined(null);
+      if (declined) throw draftDeclined(null, empty);
       throw failure;
     }
 
@@ -663,7 +684,7 @@ export class DraftingService {
   /** Earlier messages in the target thread, newest first. A Sent copy identifies the person's writing. */
   private async retrieveThreadContext(
     ctx: ServiceContext,
-    target: { threadId: string | null; id: string; at: Date },
+    target: { threadId: string | null; answered: string; at: Date },
     fullConversation: boolean,
   ): Promise<DraftContext["threadMessages"]> {
     if (target.threadId === null) return [];
@@ -695,7 +716,7 @@ export class DraftingService {
           eq(messages.accountId, ctx.accountId),
           eq(messages.threadId, target.threadId),
           isNull(messages.deletedAt),
-          ne(messages.id, target.id),
+          ne(messages.id, target.answered),
           sql`${draftLetterDate} <= ${store.ts(target.at)}`,
         ),
       )
@@ -708,7 +729,7 @@ export class DraftingService {
 /**
  * The model declined or hit its output limit. Report the credit outcome when known.
  */
-function draftDeclined(credits: "returned" | "owed" | "used" | null): ServiceError {
+function draftDeclined(credits: "returned" | "owed" | "used" | null, empty = false): ServiceError {
   const message = credits === "returned"
     ? "the model declined to write this draft; your credits are back"
     : credits === "owed"
@@ -716,7 +737,17 @@ function draftDeclined(credits: "returned" | "owed" | "used" | null): ServiceErr
       : credits === "used"
         ? "the draft stopped; your credits were used"
         : "the model declined to write this draft";
-  return new ServiceError("ai_draft_declined", 422, message, credits === null ? undefined : { credits }, false);
+  const details = credits === null ? (empty ? { answer: "empty" } : undefined) : { credits };
+  return new ServiceError("ai_draft_declined", 422, message, details, false);
+}
+
+/** The provider of an unmetered host failed. The log names the fault; the answer says where to look. */
+function providerFailed(accountId: string, err: unknown): ServiceError {
+  log.warn("draft_provider_failed", { accountId, err });
+  return new ServiceError(
+    "ai_provider_unavailable", 503, "the AI model did not answer; check its name and address where AI is set up",
+    { provider: "failed" }, false,
+  );
 }
 
 /**

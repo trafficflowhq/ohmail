@@ -10,6 +10,31 @@ function groupOf(button: HTMLButtonElement) {
   return button.hasAttribute("data-more") ? "more" : button.dataset.id === "later" ? "later" : "place";
 }
 
+/**
+ * Where the pointer last moved on each page. A letter that leaves draws the next one's bar under a resting pointer, and
+ * the browser says so with a mouseover at that same place: only the pointer's own way onto a button opens its menu.
+ */
+const pointerAt = new WeakMap<Document, { x: number; y: number }>();
+
+function notePointer(event: MouseEvent) {
+  const page = (event.target as Node | null)?.ownerDocument;
+  if (page) pointerAt.set(page, { x: event.clientX, y: event.clientY });
+}
+
+function usePointerNotes(stop: RefObject<HTMLElement | null>, on: boolean) {
+  useEffect(() => {
+    const page = stop.current?.ownerDocument;
+    if (!on || !page) return;
+    page.addEventListener("mousemove", notePointer, { capture: true, passive: true });
+    return () => page.removeEventListener("mousemove", notePointer, true);
+  }, [on, stop]);
+}
+
+function restingPointer(event: { clientX: number; clientY: number; currentTarget: Element }): boolean {
+  const at = pointerAt.get(event.currentTarget.ownerDocument);
+  return at !== undefined && at.x === event.clientX && at.y === event.clientY;
+}
+
 function focusGroup(trigger: HTMLElement) {
   const popup = trigger.ownerDocument.querySelector("[data-toolbar-menu] .oh-menu");
   const first =
@@ -18,14 +43,17 @@ function focusGroup(trigger: HTMLElement) {
   first?.focus({ preventScroll: true });
 }
 
+interface PillMenus {
+  stop: RefObject<HTMLElement | null>;
+  menu: OpenPanel;
+  setMenu: (which: OpenPanel) => void;
+  anchor: RefObject<HTMLElement | null>;
+}
+
 export function usePillGroups(
   enabled: boolean,
   phone: boolean,
-  {
-    menu,
-    setMenu,
-    anchor,
-  }: { menu: OpenPanel; setMenu: (which: OpenPanel) => void; anchor: RefObject<HTMLElement | null> },
+  { stop, menu, setMenu, anchor }: PillMenus,
   card?: (at: HTMLElement) => void,
 ): DOMAttributes<HTMLDivElement> {
   const hovering = useRef(false);
@@ -34,6 +62,7 @@ export function usePillGroups(
   const leave = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const hold = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const consumed = useRef(false);
+  usePointerNotes(stop, enabled && !phone);
   const active = enabled && (menu === "later" || menu === "place" || menu === "more");
   useEffect(() => {
     if (!active) {
@@ -70,7 +99,7 @@ export function usePillGroups(
       const trigger = triggerOf(event.target);
       if (!trigger && !(event.target instanceof Element && event.target.closest(".oh-menu"))) return;
       clearTimeout(leave.current);
-      if (!trigger || (menu && !hovering.current)) return;
+      if (!trigger || (menu && !hovering.current) || restingPointer(event)) return;
       anchor.current = trigger;
       hovering.current = true;
       hovered.current = groupOf(trigger);

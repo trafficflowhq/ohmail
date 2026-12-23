@@ -1,4 +1,4 @@
-import type { EmailAddress } from "@ohmail/wire";
+import type { EmailAddress, ScheduledFilesPage } from "@ohmail/wire";
 import { randomUUID } from "node:crypto";
 import { dialect, type Dialect } from "@trafficflow/db/dialect";
 import { and, eq, ne, sql } from "drizzle-orm";
@@ -11,7 +11,8 @@ import { instantRefusal, readInstant } from "./instant.js";
 import { materializeDraft } from "./dto/materialize.js";
 import type { DraftMutation } from "./drafts-service.js";
 import {
-  dropScheduledFiles, scheduledFileRows, sealedFileRows, SCHEDULED_FILES_PLAIN, SCHEDULED_FILES_QUOTA_LOCK_CLASS,
+  dropScheduledFiles, scheduledFileRows, scheduledFilesPage, sealedFileRows, SCHEDULED_FILES_PLAIN,
+  SCHEDULED_FILES_QUOTA_LOCK_CLASS,
   type ScheduledFile, type ScheduledFilesKeeping, type SealedFileRow,
 } from "./scheduled-send-files.js";
 import { fenceErasedScope } from "./erasure-fence.js";
@@ -83,6 +84,11 @@ function refuseDisabled(mb: { status: string } | undefined): void {
     );
   }
 }
+
+/** The names a letter's own files go under. The originals it forwards stand first, and the draft names those itself. */
+const pickedNames = (
+  sources: readonly unknown[] | null, files: readonly { filename: string }[],
+): string[] => files.slice(sources?.length ?? 0).map(({ filename }) => filename);
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -212,6 +218,7 @@ export class ScheduleService {
         // derived from the time: two appointments at the same instant are still two intents.
         sendKey,
         sendFiles: files.length,
+        ...(files.length > 0 ? { attachmentNames: pickedNames(d.forwardSources, files) } : {}),
         // A new appointment answers an old failure; a stale sentence over a live schedule
         // would be the row contradicting itself.
         sendError: null,
@@ -356,6 +363,7 @@ export class ScheduleService {
       // scoped-by: d is the draft loaded by (id, accountId) above; the organizer was just asserted
       await tx.update(drafts).set({
         status: "scheduled", sendAt, sendKey, sendFiles: count, sendError: null, updatedAt: ctx.now(),
+        attachmentNames: pickedNames(sources, rows.filter(({ seq }) => seq === 0)),
       }).where(eq(drafts.id, draftId));
       return recordChange(tx, {
         accountId: ctx.accountId, entityType: "draft", entityId: draftId, op: "update", meta: null,
@@ -363,6 +371,28 @@ export class ScheduleService {
     });
 
     return this.finish(ctx, draftId, seq);
+  }
+
+  /**
+   * `GET /drafts/:id/schedule/files` — a page of the files the appointment keeps, so a letter taken back to edit
+   * comes back whole. Asked BEFORE the cancel, which removes them: a file that cannot be read is known while the
+   * letter still goes out. Reads only, and only while the appointment stands.
+   */
+  async files(
+    ctx: ServiceContext, draftId: string, after: string | null, keeping: ScheduledFilesKeeping,
+  ): Promise<ScheduledFilesPage> {
+    const [d] = await asTx(ctx).select({ status: drafts.status, sendKey: drafts.sendKey, sendFiles: drafts.sendFiles })
+      .from(drafts).where(and(eq(drafts.id, draftId), eq(drafts.accountId, ctx.accountId))).limit(1);
+    if (!d) throw new ServiceError("not_found", 404, "draft not found");
+    if (d.status !== "scheduled" || d.sendKey === null) {
+      throw new ServiceError("conflict", 409, "this message is no longer scheduled");
+    }
+    const page = await scheduledFilesPage(
+      ctx.db, { accountId: ctx.accountId, draftId, sendKey: d.sendKey, expected: d.sendFiles },
+      after, keeping.atRest === "sealed" ? keeping.sealer.open : undefined,
+    );
+    if (page === null) throw new ServiceError("not_found", 404, "this message's files could not be read back");
+    return page;
   }
 
   /** `DELETE /drafts/:id/schedule` — take the appointment off; the row is an ordinary draft again. */

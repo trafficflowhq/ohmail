@@ -1,5 +1,6 @@
 import { MESSAGE_PREVIEW_LIMIT, redactAiDraftWords, redactAiLetter, redactAiPayload } from "./ai-credential-redaction.js";
 import type { DraftIncoming, DraftInput, DraftResult } from "./draft-port.js";
+import { ModelDeclinedError } from "./model-declined.js";
 
 /**
  * The drafting question — what is asked, what may travel with it, and how an answer is read. The
@@ -205,11 +206,13 @@ export function draftUserPayload(input: DraftInput): DraftUserPayload {
   return replying ? { ...payload, own: words } : { ...unanswered, own: words };
 }
 
+/** Every transport's answer passes here. One without a letter in it is a decline: it is refunded and never stored. */
 export function coerceDraftResult(raw: unknown): DraftResult {
   const o = (raw ?? {}) as Record<string, unknown>;
   const subject = typeof o.subject === "string" ? o.subject : "";
   const body = typeof o.body === "string" ? normalizeDraftBody(o.body) : "";
   const rationale = typeof o.rationale === "string" ? o.rationale : "";
+  if (body === "") throw new ModelDeclinedError("empty", null);
   return { subject, body, rationale };
 }
 

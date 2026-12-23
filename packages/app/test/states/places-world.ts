@@ -488,6 +488,7 @@ export function scheduledDraft(held: boolean): EngineDraft {
     rationale: null,
     status: held ? "unverified" : "scheduled",
     sendAt: new Date(Date.UTC(2026, 10, 11, 8)).toISOString(),
+    ...(held ? {} : { sendFiles: 1, attachmentNames: ["Glaze samples for December.pdf"] }),
     createdAt: ago(1),
     updatedAt: ago(1),
   } as EngineDraft;

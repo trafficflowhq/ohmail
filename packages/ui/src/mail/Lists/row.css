@@ -3,7 +3,6 @@
   :root {
     /* An enclosing list can supply a different paper for the row's own button. */
     --oh-row-own-background: initial;
-    --oh-row-subject-whitespace: initial;
   }
 
   .oh-rows {
@@ -681,7 +680,7 @@
 
   .oh-row-subject {
     font-weight: var(--w-text);
-    white-space: var(--oh-row-subject-whitespace, inherit);
+    white-space: inherit;
   }
 
   :root[data-touch="0"] .oh-row-subject {
@@ -971,6 +970,27 @@
     > .oh-row-first {
       flex-wrap: wrap;
       gap: 0 var(--s1);
+    }
+  }
+
+  /* Where the labels may go, the time keeps the first line and the name ends early beside it. Large text leaves less
+     than a name's start: the time then stands under it. */
+  :root[data-touch="0"] .oh-row[data-own] > .oh-row-first[data-fold-verb]:has(> .oh-row-labels[data-yield]) {
+    column-gap: var(--s2);
+
+    > .oh-row-who {
+      flex: 1 1 6em;
+      max-width: max-content;
+      margin-inline-end: auto;
+    }
+
+    > .oh-row-when {
+      flex-shrink: 1;
+      white-space: normal;
+    }
+
+    > :is(.oh-row-labels, .oh-row-address, .oh-row-room) {
+      display: none;
     }
   }
 

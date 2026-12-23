@@ -128,6 +128,16 @@ export interface ComposeAttachment {
   contentBase64: string;
 }
 
+/**
+ * A page of the files a scheduled letter keeps (`GET /drafts/:id/schedule/files`): every file by name, and whole
+ * pieces of them in order. A file's pieces join as they stand. `next` asks for the rest; `null`: that was all.
+ */
+export interface ScheduledFilesPage {
+  files: { filename: string; contentType: string; sizeBytes: number }[];
+  parts: { file: number; contentBase64: string }[];
+  next: string | null;
+}
+
 export interface EngineDraft {
   id: string;
   mailboxId: string;

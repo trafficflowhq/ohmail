@@ -9,6 +9,7 @@ import type {
   AutoFiledItemWire,
   AutoFiledUndoWire,
   AutoFiledWire,
+  ComposeAttachment,
   DraftReplyAlternate,
   EngineMutation,
   FetchingDTO as FetchingStanding,
@@ -419,4 +420,11 @@ export interface EngineAdapter {
    */
   fetchAllAttachments?(messageId: string): Promise<Blob>;
   fetchForwardSource?(messageId: string, maxBytes: number): Promise<Blob>;
+
+  /**
+   * `GET /drafts/:id/schedule/files` — the files a scheduled letter keeps, whole, in their order. Asked before its
+   * appointment is taken off: the cancel removes them. A file that does not come back whole THROWS; never a shorter
+   * list. Optional: without it the files cannot be had.
+   */
+  fetchScheduledFiles?(draftId: string): Promise<ComposeAttachment[]>;
 }

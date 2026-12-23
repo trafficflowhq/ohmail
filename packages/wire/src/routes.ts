@@ -31,7 +31,7 @@ import type {
 } from "./screener-answers.js";
 import type { AddressSearchResult, SearchPlacesResult, SearchResult } from "./search.js";
 import type { AwayResponderBody, AwayResponderRead, AwayResponderSaveAnswer } from "./rest-only.js";
-import type { AttachmentWire, DraftDTO, DraftProposalAnswer, DraftWrittenAnswer } from "./drafts.js";
+import type { AttachmentWire, DraftDTO, DraftProposalAnswer, DraftWrittenAnswer, ScheduledFilesPage } from "./drafts.js";
 import type { InvitationAnswerBody, InvitationAnswerResult } from "./invitations.js";
 import type { QueuedAnswer, RuleQueuedAnswer, RuleTravel, WithdrawSendOutcome } from "./act-answers.js";
 import type { UnboundCall } from "./unbound-calls.js";
@@ -387,6 +387,8 @@ export interface Routes {
   "POST /drafts/:id/resolve": { params: Id; body: { outcome: SendResolution; ifUpdatedAt?: string }; answer: DraftDTO };
   "POST /drafts/:id/schedule": { params: Id; body: { sendAt: ISODateTime; ifContentRevision?: string }; answer: DraftDTO };
   "DELETE /drafts/:id/schedule": { params: Id; body: never; answer: DraftDTO };
+  /** The files the appointment keeps, a page at a time (`?after=<next>`), for the person taking it back to edit. */
+  "GET /drafts/:id/schedule/files": { params: Id; body: never; answer: ScheduledFilesPage };
   "POST /drafts/:id/schedule-with-files": {
     params: Id;
     body: { sendAt: ISODateTime; ifContentRevision?: string; attachments?: SendAttachmentWire[]; stagedAttachmentIds?: string[] };

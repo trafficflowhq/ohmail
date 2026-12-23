@@ -224,6 +224,9 @@ const FORWARDED_IN_CLOUD_MODE = [
      account keeps none. The 404 is the client's `schedule_files_unsupported`, and the composer has
      already said so from Cloud's `/hello` before anybody pressed. The standalone door serves it. */
   "POST /drafts/x/schedule-with-files",
+  /* THOSE FILES READ BACK, before the letter is taken back to edit: a read that joined on purpose. The hosted account
+     keeps them sealed and the mirror has none. Its answer names no sequence number. */
+  "GET /drafts/x/schedule/files",
   /* THE FOLDER VERBS (FOLDERS-SPEC.md §18) — four mutations on the active account. Cloud records
      the command for its hosted worker, while the standalone engine records it for its own IMAP
      worker. The same client calls are valid on both doors. */
