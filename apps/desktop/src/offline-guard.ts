@@ -72,8 +72,3 @@ export function installOfflineGuard(
   const nav = (scope as { navigator?: Record<string, unknown> }).navigator;
   if (nav && typeof nav.sendBeacon === "function") seal(nav, "sendBeacon", platform);
 }
-
-/** True when `installOfflineGuard` has run in this realm — asserted by the smoke test. */
-export function offlineGuardInstalled(scope: Record<string, unknown> = globalThis as never): boolean {
-  return (scope.fetch as Guarded | undefined)?.__ohmailOfflineGuard === true;
-}

@@ -1,5 +1,5 @@
 import { useState, type RefObject } from "react";
-import { Menu, MenuItem, MenuRule, type Point } from "@ohmail/ui/base";
+import { MenuItem, MenuRule, type Point } from "@ohmail/ui/base";
 import type { CalendarRecord } from "@ohmail/app-logic/calendar";
 import type { CalendarChange, CalendarSetupPort } from "@ohmail/app-logic/calendar/setup";
 import { useFrame, useReport } from "../frame/commands.js";

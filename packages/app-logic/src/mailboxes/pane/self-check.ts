@@ -1,7 +1,7 @@
 /**
- * CHECK A MAILBOX AGAINST ITS MAIL SERVER: the one sentence a press answers (moved out of the web shell's
- * `MailboxSelfCheck.tsx` as it stood). The reading is the engine's, narrowed by `readSelfCheck`; the sentence states
- * what was counted, never a promise and never a repair. Pure over the catalogue, so every arm is driven by a test.
+ * CHECK A MAILBOX AGAINST ITS MAIL SERVER: the one sentence a press answers. The reading is the engine's, narrowed by
+ * `readSelfCheck`; the sentence states what was counted, never a promise and never a repair. Pure over the catalogue, so
+ * every arm is driven by a test.
  */
 import {
   selfCheckSaid,

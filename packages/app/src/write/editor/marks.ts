@@ -35,8 +35,6 @@ export const EDITOR_RULES = [
   ["one-caret", "Arrow keys move one caret, the editor is the one focus owner, and no key that moves the caret writes a character."],
 ] as const;
 
-export type EditorRuleId = (typeof EDITOR_RULES)[number][0];
-
 /**
  * Marks a space typed at their END leaves: code alone. A link is non-inclusive in the schema, so a
  * space at its end is plain by ProseMirror's own rule — listing it here too would be a second

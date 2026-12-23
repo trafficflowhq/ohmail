@@ -20,9 +20,8 @@ import {
 } from "./types.js";
 
 /**
- * WHICH STORE LOST A WRITE, for the notice's log line. The mirror's stable label and not the
- * database NAME: the name carries the account id, and a `window` event anything on the page can
- * hear is the wrong place to spell one when two accounts' mirrors fail for the same reasons.
+ * Which store lost a write, for the notice's log line. A stable label and not the database name: the name carries
+ * the account id, and anything on the page can hear a `window` event.
  */
 const MIRROR_STORE = "idb:ohmail-mirror";
 
@@ -32,23 +31,16 @@ const CURSOR_KEY = "cursor";
 const CALENDAR_ONLY_KEY = "__calendarOnly";
 
 /**
- * Where the mirror records WHOSE mail it is holding. Read before anything is hydrated.
- *
- * The `__` prefix keeps it out of the application's own meta namespace, and `load()`
- * strips it the same way it strips the cursor, so `getMeta` can never hand that value back
- * to a selector as though it were product state.
+ * Whose mail this mirror holds; read before anything is hydrated. `load()` strips the `__` keys, so `getMeta` never
+ * hands one to a selector.
  */
 const OWNER_KEY = "__owner";
 
 /**
- * The cross-tab wipe fence: no store may write against a baseline another
- * tab has emptied. A counter bumped, inside the emptying transaction, by
- * every write that empties this database (wipe, the foreign-owner clear in
- * `bindOwner`); `persist` re-reads it inside its own write transaction and
- * refuses a stale one. Inside, not before: a 410 in one tab wipes under the
- * others, and IndexedDB serializes readwrite transactions, so the
- * in-transaction read is the only observation the write is guaranteed
- * consistent with. Like {@link OWNER_KEY}, `load()` strips it.
+ * The fence between tabs: no store may write against a baseline another tab has emptied. Every write that empties
+ * this database bumps the counter in its own transaction, and `persist` reads it inside its write transaction and
+ * refuses a stale one. Inside, not before: only there is the read sure to belong to the same moment as the write.
+ * `load()` strips it.
  */
 const GEN_KEY = "__gen";
 const RETIRED_START_VIEW = "__startView";
@@ -59,20 +51,14 @@ const LOCAL_LOADING = Object.freeze({ state: "loading" });
 export const MIRROR_DB_PREFIX = "ohmail-mirror";
 
 /**
- * THE DATABASE NAME THAT MUST NEVER BE USED AGAIN.
- *
- * Every build before this repair opened exactly this name, for every account, on every
- * browser. {@link purgeLegacyMirror} deletes it; it is never opened.
+ * The name every early build opened, for every account. Never opened again; {@link purgeLegacyMirror} deletes it.
  */
 export const LEGACY_MIRROR_DB = "ohmail-mirror";
 
 /**
- * The database that holds `owner`'s mirror and no one else's.
- *
- * The account id is a server-issued opaque identifier and is not a secret from the origin
- * that is already holding the account's mail — it is in memory in this tab either way. It
- * is used verbatim rather than hashed so that a human looking at the browser's storage
- * inspector during a support call can tell whose mirror is whose.
+ * The database that holds `owner`'s mirror and no one else's: `ohmail-mirror:<account id>`. The id is opaque and no
+ * secret from this origin; it stands there as it is, so a person looking at the browser's storage on a support call
+ * can tell whose mirror is whose.
  */
 export function mirrorDbName(owner: string): string {
   return `${MIRROR_DB_PREFIX}:${owner}`;
@@ -100,13 +86,8 @@ function txDone(tx: IDBTransaction): Promise<void> {
 }
 
 /**
- * SETTLE A WRITE TRANSACTION THROUGH THE DOOR, AND STILL FAIL LOUDLY.
- *
- * The door raises the once-per-session notice for a commit that did not land — a quota refusal,
- * a closing connection, an explicit `abort()` — which is what this file had no way to say before.
- * It then throws, exactly as `txDone` did, because the recovery above (`BaseMirrorStore`'s
- * re-persist, the engine's queue) is what keeps the records; a verdict swallowed here would be
- * the same silence one layer down.
+ * Settle a write transaction through the door, which raises the once-per-session notice when a commit did not land
+ * (quota, a closing connection, an abort). Then throw, because the recovery above keeps the records.
  */
 async function commitWrite(tx: IDBTransaction): Promise<void> {
   if (await durableIdbCommit(tx, MIRROR_STORE) === "stored") return;
@@ -114,11 +95,9 @@ async function commitWrite(tx: IDBTransaction): Promise<void> {
 }
 
 /**
- * The carried rows THIS DATABASE holds — {@link wipeKeepUnion}'s disk half, read on the caller's
- * open transaction so the answer belongs to the same serialized moment as the clear. Keys first
- * and then only the rows whose key could carry ({@link keyMayCarry}): a `getAll` here would
- * materialise a whole mailbox — a second copy of one that is already in memory — to rescue an
- * outbox of a handful of rows.
+ * The carried rows this database holds, the disk half of {@link wipeKeepUnion}, read in the caller's transaction so
+ * the answer belongs to the same moment as the clear. Keys first, then only the rows whose key could carry: a
+ * `getAll` would load a whole mailbox to save a few rows.
  */
 async function carriedOnDisk(entities: IDBObjectStore): Promise<MirrorRecord[]> {
   const keys = await requestDone(entities.getAllKeys());
@@ -192,22 +171,16 @@ export function detachedSendMayWait(owner: string, ceilingMs: number): Promise<b
 export interface IndexedDbMirrorStoreOptions {
   calendarOnly?: boolean;
   /**
-   * THE ACCOUNT THIS MIRROR BELONGS TO — a server-verified account id, never a client guess. Required unless {@link
-   * IndexedDbMirrorStoreOptions.dbName} is given. It does two separate jobs and both are load-bearing:
-   * 1. it NAMES the database ({@link mirrorDbName}), so two accounts on one browser open two different databases
-   *   and can never see each other's cursor or records;
-   * 2. it is STAMPED inside the database and checked on every open, so a database whose name says one account and
-   *   whose contents were written by another is wiped rather than read.
-   * (2) is not redundant with (1). A name is a convention; the stamp is what makes the guarantee survive a future
-   * change to the naming scheme, a restored profile, or a database somebody opened by hand.
+   * The account this mirror belongs to: a server-verified id, never a client's guess. Required unless
+   * {@link IndexedDbMirrorStoreOptions.dbName} is given. It does two jobs:
+   * - it names the database ({@link mirrorDbName}), so two accounts on one browser never see each other's mail;
+   * - it is stamped inside and checked on every open, so a database written by another account is wiped and not
+   *   read. The stamp still holds after a new naming scheme or a restored profile, where the name would not.
    */
   owner?: string;
   /**
-   * Database name, overriding {@link IndexedDbMirrorStoreOptions.owner}'s derivation.
-   *
-   * FOR TESTS AND TOOLS. Passing this without an `owner` opts out of the ownership stamp
-   * entirely, which is correct for a fixture database in `fake-indexeddb` and wrong for
-   * anything a real account's mail lands in — `apps/webapp` never passes it.
+   * Overrides the name derived from `owner`, for tests and tools. Without an `owner` there is no ownership stamp:
+   * right for a fixture, wrong for a real account's mail. `apps/webapp` never passes it.
    */
   dbName?: string;
   /** Injectable factory — `fake-indexeddb`'s IDBFactory in tests, else global. */
@@ -217,20 +190,15 @@ export interface IndexedDbMirrorStoreOptions {
 }
 
 /**
- * Delete a mirror database, and SAY WHICH OF THE THREE THINGS HAPPENED.
- *
- * This used to answer `Promise<void>` for all three, with the reasoning that "the caller is
- * doing hygiene, not enforcing an invariant". One of its two callers is `signOut`, and there
- * hygiene is exactly the invariant: `onblocked` fires when ANOTHER TAB still holds the mirror
- * open, the delete then does not happen, and resolving quietly turned "your mail is off this
- * browser" into a sentence nobody had checked. A blocked delete settles at once as `blocked`.
+ * Delete a mirror database and say which of the three things happened. `onblocked` means another tab still holds it
+ * open and nothing was deleted; sign-out must know that, or "your mail is off this browser" would be untrue. A
+ * blocked delete settles at once.
  */
 type DeleteOutcome = "deleted" | "blocked" | "error";
 
 /**
- * How long a delete or a `databases()` read may go unanswered. A blocked delete stays queued
- * until the connection holding the mirror closes, and a second delete of that name waits behind
- * it with no event at all: the second Sign out press awaited it for ever. Unanswered is still here.
+ * How long a delete or a `databases()` read may go unanswered. A blocked delete stays queued, and a second delete
+ * of that name waits behind it with no event at all. Unanswered counts as still here.
  */
 export const IDB_ANSWER_BUDGET_MS = 5_000;
 
@@ -265,13 +233,8 @@ function listDatabases(factory: IDBFactory): Promise<IDBDatabaseInfo[]> {
 }
 
 /**
- * Delete the pre-repair, un-owned mirror.
- *
- * Every account that signed in on a given browser before this change wrote into ONE
- * database called {@link LEGACY_MIRROR_DB}. Renaming forward is not enough on its own:
- * whatever the last account left there is still on disk, still readable by anything on
- * this origin, and still exactly the cross-account material the rename exists to prevent.
- * So it is deleted, once, the first time an owned mirror is constructed.
+ * Delete the shared mirror that early builds wrote for every account on this browser. A new name alone would leave
+ * the last account's mail readable on disk. Done once, when the first owned mirror is made.
  */
 export function purgeLegacyMirror(factory?: IDBFactory): Promise<void> {
   const f = factory ?? (typeof indexedDB !== "undefined" ? indexedDB : undefined);
@@ -282,53 +245,27 @@ export function purgeLegacyMirror(factory?: IDBFactory): Promise<void> {
 }
 
 /**
- * Every mirror name this origin has ever opened — the answer for a browser that will not enumerate its own databases.
- * `IDBFactory.databases()` is the only way to ask the browser what it holds and does not exist everywhere (Firefox
- * shipped it late; some privacy modes stub it away). Without it, `clearAllMirrors` could only delete the legacy name
- * and the caller's own mirror — then reported an empty survivor list ("this browser holds no mail") over an earlier
- * account's database it had never even named, breaking sign-out's promise that this browser forgets "including
- * whatever an earlier account left behind".
- */
-
-/**
- * So the store writes its own name down when it opens one. `localStorage`, deliberately: the registry must be
- * readable when the databases cannot be listed, and a synchronous read is what a sign-out's last act can rely on. It
- * holds NAMES ONLY — the account id is already in the mirror's name and the `tf_owner` cookie beside it — and is
- * swept by the same sign-out that empties it. Failure here is silent by design: a private mode that refuses writes
- * leaves the registry empty, exactly the state this function had before it existed.
+ * Every mirror name this origin has ever opened, written down when it is opened. `databases()` does not exist in
+ * every browser, and without it a sign-out could only delete the names it already knew and would then call the
+ * browser clean over an earlier account's mail. In `localStorage`, because a sign-out's last act needs a
+ * synchronous read. Names only; the same sign-out sweeps them. A browser that refuses the write leaves the registry
+ * empty.
  */
 export const MIRROR_REGISTRY_PREFIX = "ohmail.mirror.";
 
 /**
- * THE ANCHOR — set once, on an origin observed to hold NO mirror before the registry did. Enumeration is trusted for
- * what it SHOWS and not for what it OMITS: a name the browser lists is there, a name it does not list is not evidence
- * of absence. That asymmetry is already why the read-back may only ADD — and it means a successful `databases()`
- * cannot, by itself, prove the inventory is COMPLETE. A database created before this build existed is exactly the one
- * a partial listing would leave out, and it is exactly the one an earlier account left behind. So completeness rests
- * on the registry instead, and the registry can only be authoritative if it has named every mirror this origin ever
- * made. That is provable in one moment and only one: the first time a mirror is opened on an origin the browser then
- * reports as holding no OTHER mirror. From there, every mirror is registry-named by construction.
- */
-
-/**
- * A browser that already held mirrors when this shipped never gets the anchor, and its wipes report `partial` —
- * honestly, because on that browser they are. The cost falls exactly where the doubt is real.
+ * Written once, when a first mirror is opened on an origin that holds no other. From then on the registry has named
+ * every mirror, which is what makes a wipe's inventory complete. `databases()` cannot prove that: a name it lists
+ * is there, a name it omits may still exist, above all one made before this build. A browser that already held
+ * mirrors never gets the mark and its wipes say `partial`, which is true.
  */
 const REGISTRY_SINCE = `${MIRROR_REGISTRY_PREFIX}__since`;
 
 /**
- * THE WIPE EPOCH — an origin-wide fence, because a per-database one has a hole. `versionchange` reaches CONNECTIONS.
- * A store instance that exists but has not opened yet gets nothing: tab B constructs its engine, tab A signs out and
- * deletes everything it can see, and then tab B's first `open()` — a moment later, after the final read-back —
- * CREATES the database again and starts writing mail into it, while tab A has already been told the browser is clean
- * and navigated away. Ordinary second-tab timing, and no amount of care inside the delete can see it, because at
- * delete time there is nothing to send an event to. So the fence is a value on the ORIGIN, not a property of a
- * connection. Every store captures it when it is CONSTRUCTED and refuses to open once it has moved: an instance that
- * predates a wipe is fenced whether or not its database existed when the wipe ran.
- */
-
-/**
- * A store built afterwards captures the new value and works normally, which is what a fresh sign-in is.
+ * The origin-wide wipe fence. `versionchange` reaches only open connections: a second tab whose store exists but
+ * has not opened yet would create the database again after a sign-out was told the browser is clean. So every store
+ * takes this value when it is made and refuses to open once it has moved. A store made afterwards takes the new
+ * value.
  */
 const WIPE_EPOCH = `${MIRROR_REGISTRY_PREFIX}__epoch`;
 
@@ -342,55 +279,40 @@ function readEpoch(): string {
 
 function bumpEpoch(): DurableWrite {
   const now = Number.parseInt(readEpoch(), 10);
-  // Through the door, so a blocked jar is SAID rather than swallowed: there is no origin-wide
-  // fence in that case, the wipe's own verdict already reports `partial`, and the reader now also
-  // learns that this browser is keeping nothing.
+  // Through the door, so a blocked storage is said: without it there is no fence, and the wipe reports `partial`.
   return durableSet(WIPE_EPOCH, String((Number.isFinite(now) ? now : 0) + 1), MIRROR_STORE);
 }
 
 /**
- * What a fenced store throws from every write path. Not a sentinel anyone branches on today —
- * it is a sentence a bug report can carry, and the reason a write does not vanish quietly.
- */
-/**
- * What a wipe can honestly say. `remaining` is the mirror names still on this origin; `inventory`
- * is whether the question could be answered COMPLETELY at all — a browser with neither
- * `databases()` nor a usable registry can only report on the two names it already knew, and an
- * empty list from it is not a clean browser.
+ * What a wipe can honestly say. `remaining`: the mirror names still on this origin. `inventory`: whether that could
+ * be answered completely; an empty list from a browser that cannot say is no clean browser.
  */
 export interface WipeVerdict {
   remaining: string[];
   inventory: "complete" | "partial";
 }
 
+/**
+ * What a fenced store throws from every write path, so that a write does not vanish quietly and a report can carry
+ * the sentence.
+ */
 export const MIRROR_FENCED =
   "this browser's copy of the mailbox was removed by a sign-out; reload the page";
 
 /**
- * CAN THIS BROWSER'S INVENTORY BE TRUSTED TO BE COMPLETE? Two independent sources answer "what mirrors are on this
- * origin": `IDBFactory.databases()`, and the registry the store writes as it opens one. Where NEITHER is available
- * the delete set is just the legacy name plus the caller's own mirror — and an empty survivor list then means "the
- * two names I know about are gone", not "this browser holds no mail". Reporting that as a clean wipe is the precise
- * shape this whole function was changed to stop. A registry write is best-effort by design (a private mode refuses
- * storage), so an EMPTY registry cannot be told apart from a registry that was never writable. This probes the store
- * instead: if a round trip works, an empty registry is evidence; if it does not, the inventory is admitted as partial
- * and the caller must not claim a clean browser.
+ * Can this browser's registry be trusted? A private mode refuses storage, so an empty registry looks the same as
+ * one that was never writable. A round trip tells them apart; where it fails the inventory is `partial` and nobody
+ * may claim a clean browser.
  */
 function registryReadable(): boolean {
-  // `durableProbe` and not `durableSet`: a probe's refusal IS the answer asked for, so it raises
-  // no notice — the false it returns becomes `inventory: "partial"`, which is stricter than the
-  // door's sentence. The round trip happens in the door, so this file touches no jar.
+  // `durableProbe` and not `durableSet`: the refusal is the answer asked for, so it raises no notice.
   return durableProbe(`${MIRROR_REGISTRY_PREFIX}__probe`);
 }
 
 /**
- * ONE KEY PER MIRROR, NOT ONE ARRAY OF THEM — and the difference is a lost database. The registry was a single JSON
- * array, read-modify-written on first open. `localStorage` is shared across every tab of the origin and offers no
- * atomic update, so two tabs first-opening different mirrors at once both read the same list and the second write
- * erases the first's name. That is ordinary multi-tab use, and it defeated the registry's ONE purpose: on a browser
- * without `databases()` the lost name is a database nothing can enumerate and nothing can name, so a later sign-out
- * deletes what it knows about and reports a clean browser over it. One key per name has no read-modify-write at all:
- * two tabs writing different names touch different keys, and two tabs writing the SAME name write the same bytes.
+ * One key per mirror, not one array: `localStorage` has no atomic update, so two tabs opening different mirrors at
+ * once would each write the whole list and one name would be lost. On a browser without `databases()` nothing could
+ * ever name that database again.
  */
 function registry(): string[] {
   const out: string[] = [];
@@ -401,10 +323,8 @@ function registry(): string[] {
       const key = ls.key(i);
       if (key !== null && key.startsWith(MIRROR_REGISTRY_PREFIX)) {
         const name = key.slice(MIRROR_REGISTRY_PREFIX.length);
-        // `__`-prefixed members are the registry's own bookkeeping, not mirror names. Without
-        // this, {@link REGISTRY_SINCE} read as a database called `__since`: it joined the delete
-        // set, and — the half that mattered — the sweep at the end removed it, so the anchor
-        // could never survive the first wipe and no origin ever reached a `complete` verdict.
+        // `__` members are the registry's own bookkeeping. Read as names, {@link REGISTRY_SINCE} would be swept
+        // with the mirrors and no origin could ever answer `complete`.
         if (name !== "" && !name.startsWith("__")) out.push(name);
       }
     }
@@ -415,9 +335,8 @@ function registry(): string[] {
 }
 
 /**
- * Try to set {@link REGISTRY_SINCE}. Called from the store's open, fire-and-forget: it is an
- * observation about the origin, not a step in opening anything, and a browser that refuses to
- * answer simply leaves the anchor unset (which reads as `partial`, the safe direction).
+ * Try to set {@link REGISTRY_SINCE}. Called when a store opens and not awaited: it only observes the origin, and
+ * without an answer the mark stays unset, which reads as `partial`.
  */
 async function anchorRegistry(factory: IDBFactory, mine: string): Promise<void> {
   try {
@@ -434,23 +353,17 @@ async function anchorRegistry(factory: IDBFactory, mine: string): Promise<void> 
 }
 
 /**
- * Record a mirror name so a browser without `databases()` can still be told to forget it, and
- * SAY whether the record landed — a refused write leaves this database unnamed, which is what
- * `registryReadable()` turns into a `partial` verdict at the next wipe.
+ * Record a mirror's name for a browser without `databases()`, and say whether it landed: a refused write makes the
+ * next wipe `partial`.
  */
 export function rememberMirror(name: string): DurableWrite {
   return durableSet(`${MIRROR_REGISTRY_PREFIX}${name}`, "1", MIRROR_STORE);
 }
 
 /**
- * DROP THE REGISTRY RECORDS OF DATABASES THAT ARE GONE — the one storage write here that does
- * NOT go through the door, and the reason is the same one the web app's sign-out sweep gives.
- *
- * The caller has just deleted these databases and already reports their survival in
- * `WipeVerdict.remaining`: a record whose removal is refused names a database that is gone, and
- * costs the next wipe one delete of nothing. So a refusal loses no decision — and the door's
- * sentence ("this browser is not keeping your decisions between reloads") describes neither what
- * somebody signing out did nor what they lost.
+ * Drop the records of databases that are gone. The one storage write here that does not go through the door: a
+ * record left behind costs the next wipe one delete of nothing, and the door's sentence about lost decisions would
+ * be wrong for somebody signing out.
  */
 function forgetMirrorNames(gone: readonly string[]): void {
   for (const name of gone) {
@@ -463,28 +376,19 @@ function forgetMirrorNames(gone: readonly string[]): void {
 }
 
 /**
- * Delete EVERY mirror on this origin — the sign-out / "this is not my computer" path — and answer with the names that
- * are STILL THERE. The delete set unions three sources: the legacy name, the caller's own mirror, and every name this
- * origin has opened ({@link rememberMirror}); `databases()` is still used where it exists — the only source that can
- * see a mirror written before the registry existed or by another tab. The return value is the point, and it used to
- * be `void`: an IndexedDB delete is BLOCKED — not failed, not queued — while any other connection holds the database
- * open, and `deleteDatabase` resolved on `onblocked` as though it had worked.
- */
-
-/**
- * Our own page yields (the store's `onversionchange` closes its handle) but a second tab does not: sign out in tab A
- * with tab B on the mailbox, and the browser reported a clean sign-out while every message, thread and screener
- * decision stayed on disk. An empty `remaining` is the only thing that means "this browser holds no mirror" — and
- * only when `inventory` is `complete`. Anything else is the caller's to say out loud.
+ * Delete every mirror on this origin, for a sign-out, and answer with the names that are still there. The names
+ * come from the old shared one, the caller's own, the registry ({@link rememberMirror}) and `databases()` where it
+ * exists. A delete is blocked while another tab holds the database open; this page's own store lets go, a second
+ * tab may not. Only an empty `remaining` with a `complete` inventory means that this browser holds no mail.
+ * Anything else the caller must say.
  */
 export async function clearAllMirrors(
   owner?: string,
   factory?: IDBFactory,
   /**
-   * `only: true` deletes `owner`'s mirror and NOTHING else — the erased-account door, where another
-   * account's mirror on this origin is not the erasure's to take. The origin epoch does not move
-   * either: it would fence every other account's live store. The named mirror's own connections
-   * are fenced by the delete (`onversionchange`), and every other tab runs the same door.
+   * `only: true` deletes `owner`'s mirror and nothing else, for an erased account: another account's mirror is not
+   * its to take. The origin's epoch does not move then, it would fence every other account's live store; the named
+   * mirror's own connections are fenced by the delete.
    */
   opts: { only?: boolean; mayDelete?: () => boolean } = {},
 ): Promise<WipeVerdict> {
@@ -495,9 +399,7 @@ export async function clearAllMirrors(
     if (!owner) return { remaining: [], inventory: "complete" };
     return clearOneMirror(f, mirrorDbName(owner), opts.mayDelete);
   }
-  // THE EPOCH MOVES FIRST, before anything is enumerated or deleted. Every store instance that
-  // existed a moment ago is now fenced, including ones that have not opened yet — which is the
-  // race a per-connection `versionchange` cannot reach. See {@link WIPE_EPOCH}.
+  // The epoch moves first, so stores that have not opened yet are fenced too ({@link WIPE_EPOCH}).
   bumpEpoch();
   const names = new Set<string>([LEGACY_MIRROR_DB, ...registry()]);
   if (owner) names.add(mirrorDbName(owner));
@@ -516,23 +418,14 @@ export async function clearAllMirrors(
   );
 
   /**
-   * AND THEN READ BACK, because the delete's own answer is not the whole story: `blocked` is the one this exists for:
-   * another tab of this origin still holds the mirror open, so the database is still on disk with the mail in it. But
-   * a `deleted` is worth re-checking too where the browser can be asked, because between the delete and this read the
-   * same other tab may have re-OPENED (and so recreated) the name. Where `databases()` does not exist (older Firefox,
-   * some privacy modes) the delete's own outcome is the best evidence available and is used as such — an unavailable
-   * enumeration must not be reported as a survival.
+   * Then read back. `blocked` means the mail is still on disk. A `deleted` is checked again where the browser can
+   * be asked, because another tab may have opened, and so recreated, the name meanwhile. Without `databases()` the
+   * delete's own answer is the best there is and is no survival.
    */
   const stillHere = new Set(outcomes.filter(([, o]) => o !== "deleted").map(([n]) => n));
   /**
-   * COMPLETENESS COMES FROM THE ANCHORED REGISTRY, NEVER FROM ENUMERATION.
-   *
-   * `enumerable` was standing in for it, and that was the same mistake one level up: a
-   * `databases()` call that resolves may still omit a database created before this build, which
-   * is precisely the earlier account's mirror this verdict exists to notice. Enumeration still
-   * ADDS below — it is the only way to see a name the registry never learned — but it cannot
-   * certify that there is nothing else. Only {@link REGISTRY_SINCE} can, and only because it is
-   * written at the one moment the origin was observed to hold no mirror at all.
+   * Completeness comes from the registry with its mark ({@link REGISTRY_SINCE}), never from the browser's list,
+   * which may omit a database made before this build.
    */
   let inventory: WipeVerdict["inventory"] =
     registryReadable() && globalThis.localStorage?.getItem(REGISTRY_SINCE) !== null
@@ -541,23 +434,9 @@ export async function clearAllMirrors(
   if (enumerable) {
     try {
       const present = new Set((await listDatabases(f)).map((i) => i.name).filter((n): n is string => !!n));
-      // ENUMERATION MAY ONLY ADD, NEVER CLEAR. This used to delete a name the second read did
-      // not list, letting `databases()` outrank a direct `onblocked` — and it is the weaker
-      // witness: implementations ship it stale or partial, so a name it omits is not evidence
-      // the database is gone, while `onblocked` IS evidence the delete did not happen. That
-      // handed `signOut` a clean `cleared: true` over a mirror another tab still held. The
-      // read-back is therefore one-directional: it can only find a name the delete's own
-      // outcome missed. The cost — over-reporting a `blocked` that completed a moment later —
-      // is the safe direction: the copy says "close the other tab and press again", and
-      // pressing again on a clean browser answers empty.
-
-      // EVERY MIRROR THE BROWSER STILL ADMITS TO, not only the ones this call attempted.
-      // Scoping the read-back to `outcomes` assumed the delete set was the whole inventory —
-      // the assumption the first enumeration may have already broken. A listing partial on the
-      // first call and complete on the second surfaces a mirror this call never tried to
-      // delete (an earlier account's, older than the registry), and it would have been
-      // reported absent because it was never attempted. A name the browser says is there is
-      // there, whoever asked for it.
+      // The browser's list may only add a name, never clear one: it can be stale or partial, while `onblocked` is
+      // proof that the delete did not happen. Every mirror it names counts, also one this call never tried to
+      // delete. Reporting a delete that completed a moment later is the safe error: pressing again answers empty.
       for (const n of present) if (n === LEGACY_MIRROR_DB || n.startsWith(MIRROR_DB_PREFIX)) stillHere.add(n);
     } catch {
       /* the read-back is unavailable: the delete outcomes stand, and `inventory` was never
@@ -572,9 +451,8 @@ export async function clearAllMirrors(
 }
 
 /**
- * One named mirror, deleted and read back: the delete's own outcome, then `databases()` where it
- * exists (a name it still lists is still there). `complete` — the question is about ONE name, and
- * both witnesses were asked. Only that name's registry record is dropped, and only once it is gone.
+ * One named mirror, deleted and read back. `complete`, because the question is about one name and both witnesses
+ * were asked. Only its own registry record is dropped, and only once it is gone.
  */
 async function clearOneMirror(f: IDBFactory, name: string, mayDelete: () => boolean = () => true): Promise<WipeVerdict> {
   if (!mayDelete()) return { remaining: [name], inventory: "partial" };
@@ -591,8 +469,8 @@ async function clearOneMirror(f: IDBFactory, name: string, mayDelete: () => bool
 }
 
 /**
- * Has this origin opened `owner`'s mirror? The registry record the store writes before it opens one
- * (`rememberMirror`), read synchronously. `false` for a jar that cannot be read.
+ * Has this origin opened `owner`'s mirror? Read from the registry, synchronously. `false` where storage cannot be
+ * read.
  */
 export function holdsMirrorOf(owner: string): boolean {
   try {
@@ -690,12 +568,11 @@ export async function prepareCalendarCopies(
 }
 
 /**
- * The IndexedDB-backed mirror (brief §2: "apply them into a local store — IndexedDB for web"). Layout:
- * - object store `entities`: key "type:id" → MirrorRecord (tombstones INCLUDED — they carry the seq guard that
- *   makes replays converge);
- * - object store `meta`: key string → value; the /sync cursor lives at "cursor".
- * Every page is flushed in ONE readwrite transaction across both stores, so the cursor never persists ahead of its
- * page (contract §3.3 step 3).
+ * The mirror in IndexedDB.
+ * - `entities`: "type:id" to the record. Tombstones are kept, they carry the seq guard that makes replays converge.
+ * - `meta`: key to value; the /sync cursor is at "cursor".
+ *
+ * Each page is written in one transaction over both stores, so the cursor never stands ahead of its page.
  */
 export class IndexedDbMirrorStore extends BaseMirrorStore {
   async prepareCalendarOnly(): Promise<void> {
@@ -724,8 +601,8 @@ export class IndexedDbMirrorStore extends BaseMirrorStore {
   // reject so the outbox never promises a durable send on a memory-only page.
   private denied: DOMException | null = null;
   /**
-   * The {@link GEN_KEY} value this store last observed on disk — the baseline every write is
-   * fenced against. Refreshed by `open()`, by `load()`, and by this store's own `wipe()`.
+   * The {@link GEN_KEY} value last seen on disk, which every write is fenced against. Refreshed by `open()`,
+   * `load()` and this store's own `wipe()`.
    */
   private generation = 0;
   private resident = new Set<string>();
@@ -819,15 +696,14 @@ export class IndexedDbMirrorStore extends BaseMirrorStore {
   }
 
   /**
-   * This database was DELETED under us — see the `onversionchange` handler. Once set, this
-   * instance never opens again: reopening would recreate the mail a sign-out just removed.
+   * This database was deleted under us (see `onversionchange`). Final: opening again would bring back the mail a
+   * sign-out just removed.
    */
   private fenced = false;
 
   /**
-   * The origin's wipe epoch as it stood when this instance was constructed. See
-   * {@link WIPE_EPOCH}: a wipe that happened after this is a wipe this instance must honour,
-   * even though it was never open to be told about it.
+   * The origin's wipe epoch when this instance was made. A later wipe binds it even though it was never open to be
+   * told ({@link WIPE_EPOCH}).
    */
   private readonly bornEpoch = readEpoch();
 
@@ -846,11 +722,8 @@ export class IndexedDbMirrorStore extends BaseMirrorStore {
       this.owner = null;
       this.dbName = opts.dbName;
     } else {
-      // THE DEFAULT THAT WAS THE BUG. `dbName ?? "ohmail-mirror"` meant every account on a
-      // browser opened the same database and inherited the previous one's cursor and
-      // records — /sync is account-filtered but it only MERGES, so nothing ever removed
-      // the other account's mail from the mirror and it rendered. There is no safe default
-      // for "whose mail is this", so there is no default.
+      // There is no safe default for "whose mail is this". A shared default name once gave every account on a
+      // browser the previous one's records.
       throw new Error(
         "IndexedDbMirrorStore requires `owner` (a server-verified account id) — an unowned mirror is shared between accounts on the same browser",
       );
@@ -875,11 +748,8 @@ export class IndexedDbMirrorStore extends BaseMirrorStore {
     if (this.fenced) throw new Error(MIRROR_FENCED);
     if (!this.factory || this.denied) throw this.denied;
     if (this.db) return this.db;
-    // WRITTEN DOWN BEFORE THE DATABASE EXISTS, not after. `open` with a version CREATES the
-    // database, so a name recorded on success would be missing for exactly the failure that
-    // leaves one behind — and the registry's whole job is to name mirrors a later sign-out
-    // could otherwise not see (see `rememberMirror`). A name for a database that was never
-    // created costs one delete of nothing.
+    // Before the database exists: `open` creates it, and a name written only on success would be missing for the
+    // failure that leaves one behind.
     rememberMirror(this.dbName);
     // See {@link REGISTRY_SINCE}: the one moment an origin can be observed to hold no mirror
     // other than the one about to exist. Not awaited — it decides nothing here.
@@ -891,40 +761,22 @@ export class IndexedDbMirrorStore extends BaseMirrorStore {
       if (!db.objectStoreNames.contains(META)) db.createObjectStore(META);
     };
     const db = await requestDone(req as IDBRequest<IDBDatabase>);
-    // BEFORE the handle is published, and therefore before `load()` can read a record out
-    // of it. An ownership check that ran after hydration would be a check on data already
-    // in memory and already renderable.
+    // Before the handle is published, so no record can be read, let alone drawn, before the owner is checked.
     await this.bindOwner(db);
-    // AFTER `bindOwner`, because its foreign-stamp branch is itself a wipe and bumps the counter.
-    // This is the baseline every write from this instance is fenced against until `load()` or a
-    // `wipe()` moves it.
+    // After `bindOwner`, which wipes and bumps the counter for a foreign stamp.
     this.generation = await this.readGeneration(db);
     /**
-     * YIELD TO A DELETE. Measured, not theorised. `deleteDatabase` fires `versionchange` on every OPEN connection and
-     * is BLOCKED until they all close. `deleteDatabase` here resolves on `onblocked` deliberately — hygiene must not
-     * hang — so a connection that ignores `versionchange` turns "the local copy is wiped" into a silent no-op. And
-     * the connection that blocks it is normally OUR OWN: the sign-out and account-erasure paths both run in the page
-     * whose engine holds the mirror. Found by deleting a live account through the product's own screen and then
-     * asking the browser what databases it still had: `ohmail-mirror:<account>` was still there, and a subsequent
-     * `open()` hung behind the pending delete. Every existing test in `idb-owner.test.ts` called `close()` first, so
-     * none of them could see it.
+     * Let go for a delete. `deleteDatabase` is blocked until every open connection closes, and the one in the way
+     * is normally our own: sign-out and account erasure run in the page whose engine holds the mirror.
      */
     db.onversionchange = (ev) => {
       db.close();
       if (this.db === db) this.db = null;
       /**
-       * AND A DELETE FENCES THIS STORE FOR GOOD: Yielding is only half of cooperating. `newVersion === null` means
-       * the connection was closed for a DELETE, and every modern tab of this app runs this same handler — so the
-       * usual two-tab sign-out does not even produce a `blocked`: both stores close, the delete succeeds, the verdict
-       * is clean, and then the OTHER tab's next drain, flush or tap calls `open()`, recreates the database at
-       * generation 0 and writes mail back into it. The person was told this browser holds nothing while a live tab
-       * was re-filling it. So a delete is permanent for this instance. `open()` refuses afterwards; `load()` reads
-       * that refusal as "empty", which is the truth and keeps a lingering page from throwing; every WRITE path lets
-       * it through, because a write that silently vanished would be the same lie one layer down.
-       */
-
-      /**
-       * The tab recovers by reloading, which is what a signed-out tab has to do anyway.
+       * And a delete fences this store for good. `newVersion === null` means the connection closed for a delete;
+       * without the fence another tab's next drain would create the database again and write mail into a browser
+       * its person was told is empty. `open()` refuses from now on, `load()` reads that as empty, and every write
+       * throws. A signed-out tab recovers by reloading.
        */
       if ((ev as IDBVersionChangeEvent).newVersion === null) this.fenced = true;
     };
@@ -933,13 +785,11 @@ export class IndexedDbMirrorStore extends BaseMirrorStore {
   }
 
   /**
-   * Claim this database for {@link owner}, or empty it first. Three cases, and the middle one is the whole point:
-   * - **unstamped** — a database this build has never opened. Claim it. (A mirror written by a pre-repair build
-   *   cannot appear here: that one is called {@link LEGACY_MIRROR_DB} and {@link purgeLegacyMirror} deletes it.)
-   * - **stamped with somebody else** — should be unreachable, because the account is part of the name. Unreachable
-   *   states are exactly the ones worth handling: WIPE, then claim. Refusing to open instead would leave a user
-   *   staring at a broken client with no way out; wiping costs a re-bootstrap from `/sync` and is invisible.
-   * - **stamped with us** — the ordinary path, one extra indexed read per session.
+   * Claim this database for {@link owner}, or empty it first.
+   * - No stamp: a database this build has never opened. Claim it.
+   * - Another account's stamp: should not happen, the account is in the name. Wipe, then claim; a refusal would
+   *   leave the person without a way out, and a wipe costs only a new bootstrap.
+   * - Our stamp: the ordinary case.
    */
   private async bindOwner(db: IDBDatabase): Promise<void> {
     if (this.owner === null) return;
@@ -950,9 +800,8 @@ export class IndexedDbMirrorStore extends BaseMirrorStore {
 
     const tx = db.transaction([ENTITIES, META], "readwrite");
     const meta = tx.objectStore(META);
-    // Read the counter BEFORE the clear, in the same transaction: the clear takes it with
-    // everything else, and a generation that reset to 0 on every foreign claim would let a stale
-    // store's baseline match again by coincidence.
+    // The counter is read before the clear and carried on. Reset to 0, it could match a stale store's baseline
+    // again by chance.
     const gen = generationOf(await requestDone(meta.get(GEN_KEY)));
     if (stamped !== undefined) {
       tx.objectStore(ENTITIES).clear();
@@ -979,9 +828,8 @@ export class IndexedDbMirrorStore extends BaseMirrorStore {
   protected async readPersisted(): Promise<void> {
     this.resident = new Set();
     if (readEpoch() !== this.bornEpoch) this.fenced = true;
-    // A FENCED STORE READS AS EMPTY, and does not throw. A page that lingers after a wipe (ours
-    // shows a confirmation before navigating) must not die on an `InvalidStateError`, and the
-    // honest answer to "what does this browser hold" is: nothing.
+    // A fenced store reads as empty and does not throw: a page that lingers after a wipe must not fail, and this
+    // browser really holds nothing.
     if (this.fenced) {
       this.records.clear();
       this.meta.clear();
@@ -1049,10 +897,8 @@ export class IndexedDbMirrorStore extends BaseMirrorStore {
 
     this.cursor = (this.meta.get(CURSOR_KEY) as Cursor | undefined) ?? "0";
     this.meta.delete(CURSOR_KEY);
-    // The ownership stamp is this store's bookkeeping, not the application's meta — it
-    // must not reach `getMeta` and from there a selector. The generation counter is the same
-    // kind of thing, and `load()` is also where this instance's write baseline is re-read: a
-    // hydration is by definition a fresh observation of the disk.
+    // The stamp and the counter are this store's own and must not reach `getMeta`. A hydration sees the disk
+    // afresh, so the write baseline is read again here.
     this.meta.delete(OWNER_KEY);
     this.generation = generationOf(this.meta.get(GEN_KEY));
     this.meta.delete(GEN_KEY);
@@ -1102,8 +948,8 @@ export class IndexedDbMirrorStore extends BaseMirrorStore {
   }
 
   /**
-   * EVERY WRITE TRANSACTION THAT TOUCHED AN OUTBOX ROW SAYS SO once it has committed, so the other
-   * windows re-read the outbox: a row on disk that a window's memory lacks is a send it cannot see.
+   * Every write that touched an outbox row says so once it has committed, so the other windows read the outbox
+   * again: a row they do not know is a send they cannot see.
    */
   private noticeOutbox(keys: Iterable<string>): void {
     this.bus.changed(keys);
@@ -1199,9 +1045,9 @@ export class IndexedDbMirrorStore extends BaseMirrorStore {
   }
 
   /**
-   * THE COMPARE-AND-SET behind {@link BaseMirrorStore.adoptOrphanedOutbox}: the outbox's key range read and re-stamped
-   * inside one write transaction under the generation fence, so two tabs adopting at once serialize here and the
-   * second sees the first's stamp. A key range, never the whole store: a drive asks this, and a mailbox has 74k rows.
+   * The disk's half of {@link BaseMirrorStore.adoptOrphanedOutbox}: the outbox's rows are read and stamped inside
+   * one write transaction under the fence, so of two tabs the second sees the first's stamp. A key range, never the
+   * whole store.
    */
   protected async adoptOrphans(
     me: string, live: ReadonlySet<string>, exclude: ReadonlySet<string>,
@@ -1247,24 +1093,15 @@ export class IndexedDbMirrorStore extends BaseMirrorStore {
     const tx = db.transaction([ENTITIES, META], "readwrite");
     const entities = tx.objectStore(ENTITIES);
     const meta = tx.objectStore(META);
-    // ── THE FENCE. See {@link GEN_KEY} for why this read is HERE and not before the transaction.
-    //
-    // Awaiting a request inside an open IndexedDB transaction is sound and is what `load()`
-    // already does: the transaction stays alive while a request is pending and commits only when
-    // control returns to the event loop with none outstanding, so the puts below are still in
-    // this transaction. `tx.abort()` on a mismatch is what makes the refusal atomic — nothing
-    // this call was asked to write reaches disk, which is the same all-or-nothing shape the
-    // persistence contract already assumes of a failure.
+    // The fence, read inside the transaction ({@link GEN_KEY}). Awaiting a request keeps an IndexedDB transaction
+    // open, so the puts below are still part of it, and the abort on a mismatch keeps all of them off the disk.
     const found = generationOf(await requestDone(meta.get(GEN_KEY)));
     if (found !== this.generation) {
       const expected = this.generation;
-      // Adopt the new baseline BEFORE throwing: the recovery in `BaseMirrorStore` re-persists the
-      // client-local records onto it immediately, and a store still holding the superseded number
-      // would fence its own recovery for ever.
+      // Take the new baseline before throwing: the recovery writes onto it at once and would otherwise be fenced
+      // itself.
       this.generation = found;
-      // Not awaited, deliberately. The abort's outcome is already decided and the only thing an
-      // await could add is a hang if the event never arrives; IndexedDB serializes the next
-      // transaction on these stores behind this one either way.
+      // Not awaited: the outcome is decided, and an abort event that never came would hang this.
       try { tx.abort(); } catch { /* already settled */ }
       throw new MirrorGenerationChanged(expected, found);
     }
@@ -1278,12 +1115,9 @@ export class IndexedDbMirrorStore extends BaseMirrorStore {
   }
 
   /**
-   * The persisted half of {@link BaseMirrorStore.prune}: `delete`, not a tombstone `put`.
-   *
-   * ONE transaction over `entities` alone. It deliberately does not open `meta`: the cursor lives
-   * there, and a prune that could not touch it even by mistake is a stronger statement than one
-   * that merely does not. If this transaction aborts the rows come back on the next `load()`,
-   * which is the harmless direction — the pass simply runs again after the next drain.
+   * The disk's half of {@link BaseMirrorStore.prune}: a real delete, in one transaction over `entities` alone, so
+   * it cannot touch the cursor in `meta`. An abort brings the rows back at the next `load()`, and the next pass
+   * removes them again.
    */
   protected async purge(keys: string[]): Promise<void> {
     if (keys.length === 0) return;
@@ -1296,13 +1130,9 @@ export class IndexedDbMirrorStore extends BaseMirrorStore {
   }
 
   /**
-   * ONE TRANSACTION for the outbox's puts and deletes together — see `MirrorStore.commitLocal`. The generation fence
-   * is read INSIDE the transaction for the same reason `persist` reads it there, and the same abort-on-mismatch makes
-   * the refusal atomic: nothing this call was asked to write reaches disk. `META` is in the transaction only to read
-   * that stamp. It writes no cursor, so it cannot move the sync
-   * cursor. "Died mid-transaction" and "aborted" are the same state to IndexedDB, which is exactly why this is the
-   * seam the fault-injection tests use: a transaction that never completes is indistinguishable from a process that
-   * stopped, and both leave disk untouched.
+   * The outbox's puts and deletes in one transaction (`MirrorStore.commitLocal`), with the fence read inside as in
+   * `persist`. `META` is open only to read the stamp; no cursor is written. A process that dies half-way and an
+   * abort are the same to IndexedDB: nothing reached the disk.
    */
   protected async transact(puts: MirrorRecord[], deletes: string[]): Promise<void> {
     if (puts.length === 0 && deletes.length === 0) return;
@@ -1318,9 +1148,8 @@ export class IndexedDbMirrorStore extends BaseMirrorStore {
       try { tx.abort(); } catch { /* already settled */ }
       throw new MirrorGenerationChanged(expected, found);
     }
-    /* A WITHDRAWN MARK, ITS DEBT AND THE WIRE FACT ARE NEVER WRITTEN OVER: another window's Cancel won
-       its compare-and-set, and no later put of the row, the owning engine's included, takes them back
-       (`carriedOutboxMarks`, the rule the paired page's store applies too). */
+    /* A withdrawn mark, its debt and the wire fact are never written over (`carriedOutboxMarks`): another window's
+       Cancel has won, and no later put takes it back. */
     for (const rec of puts) {
       const entity = rec.entity as Record<string, unknown> | null;
       if (rec.type !== OUTBOX_TYPE || entity === null || typeof entity !== "object") continue;
@@ -1337,21 +1166,9 @@ export class IndexedDbMirrorStore extends BaseMirrorStore {
   }
 
   /**
-   * `keep` RIDES THROUGH THE CLEAR, inside this transaction.
-   *
-   * A 410 is a statement about the CURSOR, never about the user's intents, and the seq-0 rows —
-   * the durable outbox above all — derive from nothing a re-bootstrap can bring back. The engine
-   * used to snapshot them, call this, and write them back one at a time; a kill between the clear
-   * and the write-back, or a single refused re-put, lost them. Here there is no window: the clear
-   * and the re-put are the same transaction, so either the wipe happened with the rows intact or
-   * it did not happen at all.
-   */
-
-  /**
-   * WHAT rides is read HERE, not remembered by a caller. This database is the account's, shared
-   * with every other tab, so the carried rows on it are read inside this same transaction and
-   * unioned with what the caller holds ({@link wipeKeepUnion}) — the transaction that empties the
-   * store is the only place the tabs are serialized, and therefore the only honest reader.
+   * The carried rows survive the clear inside this transaction, so there is no moment without them. They are read
+   * here, not remembered by the caller: other tabs write to this database too, and only the transaction that
+   * empties it sees them all ({@link wipeKeepUnion}).
    */
   protected async wipe(keep: MirrorRecord[] = []): Promise<void> {
     this.resident.clear();
@@ -1367,18 +1184,14 @@ export class IndexedDbMirrorStore extends BaseMirrorStore {
     // Straight back in, before this transaction commits.
     for (const rec of wipeKeepUnion(onDisk, keep.filter((rec) => !isCalendarQueueType(rec.type)))) entities.put(rec, `${rec.type}:${rec.id}`);
     meta.clear();
-    // Clearing META drops the stamp too. Re-write it in the SAME transaction: a database
-    // that is empty and unowned would be silently claimable by the next account to open
-    // it, which is the state this whole mechanism exists to make impossible.
+    // The clear took the stamp too. Written again in the same transaction, or the next account to open this empty
+    // database could claim it.
     if (this.owner !== null) meta.put(this.owner, OWNER_KEY);
     if (this.calendarOnly) {
       meta.put(true, CALENDAR_ONLY_KEY);
       meta.put(true, CALENDAR_KEEPER_READY);
     }
-    // THE BUMP, in the transaction that does the emptying. Every OTHER connection open on this
-    // database is now writing against a baseline that no longer exists and will be refused by
-    // the fence in `persist`; this instance moves its own baseline forward so its own next write
-    // is not refused for the wipe it just performed.
+    // The bump that fences every other connection. This instance moves its own baseline along.
     const next = gen + 1;
     meta.put(next, GEN_KEY);
     await commitWrite(tx);

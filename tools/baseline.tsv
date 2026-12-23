@@ -15,7 +15,7 @@ apps/desktop/src/DesktopAutoSuggest.tsx	ohmail/package-borders:apps/webapp	1	des
 apps/desktop/src/DesktopDevices.tsx	ohmail/declared-dependency	1	desktop-layer
 apps/desktop/src/DesktopDevices.tsx	ohmail/package-borders:apps/webapp	1	desktop-layer
 apps/desktop/src/DesktopFrame.tsx	ohmail/package-borders:apps/webapp	5	ruling:frame-hosts
-apps/desktop/src/DesktopGate.tsx	ohmail/package-borders:apps/webapp	7	desktop-layer
+apps/desktop/src/DesktopGate.tsx	ohmail/package-borders:apps/webapp	4	desktop-layer
 apps/desktop/src/DesktopLocale.tsx	ohmail/package-borders:apps/webapp	4	desktop-layer
 apps/desktop/src/DesktopMailboxes.tsx	ohmail/declared-dependency	1	desktop-layer
 apps/desktop/src/DesktopMailboxes.tsx	ohmail/package-borders:apps/webapp	3	desktop-layer
@@ -438,7 +438,7 @@ packages/app-logic/src/keys/zone-nav.ts	max-lines	1	ruling:lift-b-search
 packages/app-logic/src/keys/zone-nav.ts	max-lines-per-function	2	ruling:lift-b-search
 packages/app-logic/src/keys/zone-nav.ts	no-restricted-globals	24	ruling:lift-b-search
 packages/app-logic/src/keys/zone-nav.ts	prettier	1	ruling:lift-b-removals
-packages/app-logic/src/layout/narrow.ts	no-restricted-globals	34	ruling:lift-b-removals
+packages/app-logic/src/layout/narrow.ts	no-restricted-globals	12	ruling:lift-b-removals
 packages/app-logic/src/layout/narrow.ts	prettier	1	ruling:lift-b-removals
 packages/app-logic/src/lists/bar-density.ts	max-lines	1	lift-a
 packages/app-logic/src/lists/bar-density.ts	max-lines-per-function	2	lift-a
@@ -483,7 +483,6 @@ packages/app-logic/src/lists/trash-page.ts	prettier	1	lift-a
 packages/app-logic/src/lists/trash-page.ts	react-hooks/exhaustive-deps	1	lift-a
 packages/app-logic/src/lists/visible-dom.ts	no-restricted-globals	2	lift-a
 packages/app-logic/src/lists/visible-dom.ts	prettier	1	lift-a
-packages/app-logic/src/lists/visit.ts	prettier	1	lift-a
 packages/app-logic/src/mail-state/mail-state-binding.ts	max-lines	1	ruling:lift-b-mailboxes
 packages/app-logic/src/mail-state/mail-state-binding.ts	max-lines-per-function	1	ruling:lift-b-mailboxes
 packages/app-logic/src/mail-state/mail-state-binding.ts	no-restricted-globals	1	ruling:lift-b-mailboxes
@@ -590,7 +589,6 @@ packages/app-logic/src/storage/persisted-ui.ts	ohmail/no-inline-config	1	lift-a
 packages/app-logic/src/storage/persisted-ui.ts	react-hooks/exhaustive-deps	1	lift-a
 packages/app-logic/src/storage/storage-owner.ts	no-restricted-globals	1	lift-a
 packages/app-logic/src/text/format.ts	max-lines	1	ruling:composition-lift
-packages/app-logic/src/text/idn.ts	prettier	1	ruling:lift-b-removals
 packages/app-logic/src/text/row-copy.ts	prettier	1	ruling:composition-lift
 packages/app-logic/src/write/image-quality.ts	prettier	1	ruling:composition-lift
 packages/app-logic/src/writing/compose-autosave.ts	max-lines	1	ruling:lift-b-write

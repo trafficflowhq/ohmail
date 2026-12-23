@@ -2570,8 +2570,8 @@ export const mailboxes = {
 
   /**
    * CHECK THIS MAILBOX: the server's folder counts against this account's copy, one STATUS per
-   * folder under one bounded budget. Read-only on both sides; the answer is narrowed by the pane
-   * (`shell/MailboxSelfCheck.tsx`), so it is typed `unknown` here.
+   * folder under one bounded budget. Read-only on both sides; the pane narrows the answer, so it is
+   * typed `unknown` here.
    */
   selfCheck: (id: string) => api<unknown>(`/mailboxes/${encodeURIComponent(id)}/self-check`),
 

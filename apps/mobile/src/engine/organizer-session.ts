@@ -11,7 +11,7 @@
 import { faultDetail, refuse, type Refusal } from "../refusal";
 import {
   CLAIM_LAPSES_AFTER_MINUTES,
-  type ClaimHereOutcome, type PhoneServerSettings, type StandaloneEngine, type StopOrganizingOutcome,
+  type ClaimHereOutcome, type StandaloneEngine, type StopOrganizingOutcome,
 } from "./standalone-door";
 import { gateBlockOf, type GateBlock, type ReadingAtConnect } from "../ui/standalone-form";
 import {
@@ -229,17 +229,6 @@ export async function claimHereStandalone(): Promise<ClaimHereOutcome> {
   if (outcome === "claimed") settingsLeftBehind = null;
   notifyOrganizerState();
   return outcome;
-}
-
-/**
- * WHERE THE MAILBOX ON THE DOOR IN THIS PROCESS LIVES — the engine's own read of its stored
- * credentials. `null` where no door is held or the engine could not say: the Settings sheet then
- * offers nothing to edit rather than a form of guesses.
- */
-export async function standaloneServerSettings(): Promise<PhoneServerSettings | null> {
-  const held = door;
-  if (held === null) return null;
-  return held.serverSettings().catch(() => null);
 }
 
 /**

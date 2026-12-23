@@ -10,7 +10,7 @@ import { useLocale } from "../i18n/LocaleProvider";
 import { useLocaleControls } from "../i18n/locale-controls";
 import { useTheme } from "../theme";
 import { onboardingLook, points } from "../theme/onboarding";
-import { onboardingDisplay, onboardingTagType, onboardingType } from "../theme/type";
+import { onboardingDisplay, onboardingType } from "../theme/type";
 import { Button, Screen, Scroller, Tap, Txt, useTopPad } from "./base";
 import { Icon } from "./Icon";
 import { useNavDrawn } from "./nav-drawn";
@@ -125,44 +125,6 @@ export function useOnboardingTitle(text: string, compact = false, end: "hot" | "
       </Svg>
     )}</>,
   };
-}
-
-export function OnboardingTag({ label, accessibilityLabel, onPress, expanded, large, disclosure }: {
-  label: string;
-  accessibilityLabel?: string;
-  onPress?: () => void;
-  expanded?: boolean;
-  large?: boolean;
-  disclosure?: boolean;
-}) {
-  const { palette, type } = useOnboardingLook();
-  const words = <Txt style={[onboardingTagType(type, large), { color: palette.ink2 }]}>{label}</Txt>;
-  const shape = {
-    alignSelf: "flex-start" as const,
-    backgroundColor: palette.soft,
-    paddingVertical: 4,
-    paddingHorizontal: 9,
-    borderRadius: 999,
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    gap: 4,
-  };
-  return onPress === undefined ? <View style={shape}>{words}</View> : (
-    <Tap
-      accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel ?? label}
-      accessibilityState={{ expanded: expanded }}
-      onPress={onPress}
-      style={shape}
-    >
-      {words}
-      {disclosure ? (
-        <View style={{ transform: [{ rotate: expanded ? "180deg" : "0deg" }] }}>
-          <Icon name="down" size={14} color={palette.ink2} />
-        </View>
-      ) : null}
-    </Tap>
-  );
 }
 
 export function OnboardingButton({ label, onPress, kind = "ink", short = false, grow = false, subtle = false }: {

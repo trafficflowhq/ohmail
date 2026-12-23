@@ -163,7 +163,7 @@ describe("both primitives read the one hook", () => {
     expect(base).toContain("const nav = listNavClearance(plan, t.space.tabClearance, useNavDrawn());");
     expect(base).toContain("return listInsets(t.space, foot > 0 ? foot : safe.bottom, nav, useBottomChromeExtent(), room, flush && !inPane && win <= 560);");
     // …over the plan the posture answers, so the rail's side is in the arithmetic and not guessed.
-    expect(base).toContain("const plan = scaffoldPlan(usePosture(), Platform.OS === \"ios\" ? \"ios\" : \"android\");");
+    expect(base).toContain("const plan = scaffoldPlan(posture, Platform.OS === \"ios\" ? \"ios\" : \"android\");");
     expect(base.match(/function useListInsets/g)).toHaveLength(1);
   });
 

@@ -2,13 +2,7 @@
 
 import { awayPiles, awayRules } from "@ohmail/app-logic/press/away-settings";
 import { isAppLocale, type AppLocale } from "@ohmail/app-logic/text/locale";
-import {
-  isTextSize,
-  readTextSize,
-  setTextSize,
-  TEXT_SIZES,
-  type TextSize,
-} from "@ohmail/app-logic/text/text-size";
+import { isTextSize, readTextSize, setTextSize, TEXT_SIZES } from "@ohmail/app-logic/text/text-size";
 import { AwaySettings, type AwaySettingsProps } from "./AwaySettings.js";
 import { BrowserGeneralPane, type GeneralSettingsProps } from "./GeneralSettings.js";
 

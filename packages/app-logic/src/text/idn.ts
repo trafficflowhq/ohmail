@@ -192,19 +192,6 @@ export function displayAddressee(name: string | null | undefined, address: strin
 }
 
 /**
- * The address UNDER the name — readable, and `undefined` when the name already said it.
- *
- * The counterpart of {@link displayAddressee}, and the same rule `format.ts`'s `rowAddress`
- * documents: printing both when the name IS the address says it twice in one line.
- */
-export function displayAddressUnder(
-  name: string | null | undefined,
-  address: string,
-): string | undefined {
-  return name ? displayAddress(address) : undefined;
-}
-
-/**
  * A RULE'S MATCH, READABLY — the one place a value is either an address or a bare domain.
  *
  * `RuleDTO.match` carries `someone@müller.example` for a sender rule and `müller.example` for a

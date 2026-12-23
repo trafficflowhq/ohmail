@@ -249,10 +249,6 @@ export function onboardingDisplay(type: Readonly<Record<"t-head" | "t-display", 
   return { fontSize, lineHeight: fontSize * 1.07, fontWeight: "800" as const, letterSpacing: -fontSize * 0.022 };
 }
 
-export function onboardingTagType(type: Readonly<Record<"t-ui", string>>, large = false): TextStyle {
-  return { fontSize: large ? px(type["t-ui"]) : size.bodyS, fontWeight: "600" };
-}
-
 export const onboardingType = {
   button: { fontSize: size.h4, lineHeight: 20, fontWeight: "700" },
   body: { fontSize: size.h4, lineHeight: 22 },

@@ -150,7 +150,6 @@ export function Icon({ name, size = 15, color, weight = 1.3, ...rest }: IconProp
   );
 }
 
-
 /** The compact web mail navigation signs, drawn on the same 24-point grid. */
 const NAVIGATION_PATHS = {
   ohbox: "M4 13.5 6.2 6h11.6L20 13.5V18a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z M4 13.5h4.5a3.5 3.5 0 0 0 7 0H20",
@@ -190,43 +189,6 @@ export function NavigationIcon({ name, color, size = 20 }: { name: NavigationIco
       {name === "calendar" ? <Rect x={4} y={5.5} width={16} height={14.5} rx={2.5} /> : null}
       {name === "calendar" ? <Path d="M8.6 15v.4" strokeWidth={2.6} /> : null}
       <Path d={NAVIGATION_PATHS[name]} strokeWidth={name === "more" ? 2.8 : undefined} />
-    </Svg>
-  );
-}
-
-/**
- * The "oh." wordmark — the product mark, not a redraw of it.
- *
- * The two glyph outlines and the dot are the exact geometry from the product
- * mark's master SVG (letterforms outlined from Inter Bold, optically
- * refined for the mark; the master is a design source and is not published).
- * Only the viewBox differs: it crops the 1024 icon
- * canvas to the mark's own bounding box so the wordmark can sit inline in a
- * top bar without the squircle plate around it.
- */
-const OH_O =
-  "M306.64 706.00L306.64 706.00Q263.53 706.00 231.96 687.39Q200.40 668.79 183.34 635.56Q166.27 602.33 166.27 558.19L166.27 558.19Q166.27 513.80 183.34 480.44Q200.40 447.08 231.96 428.47Q263.53 409.87 306.64 409.87L306.64 409.87Q349.75 409.87 381.31 428.47Q412.87 447.08 429.94 480.44Q447.00 513.80 447.00 558.19L447.00 558.19Q447.00 602.33 429.94 635.56Q412.87 668.79 381.31 687.39Q349.75 706.00 306.64 706.00ZM306.64 645.44L306.64 645.44Q337.43 645.44 353.08 620.54Q368.73 595.65 368.73 557.93L368.73 557.93Q368.73 519.95 353.08 495.19Q337.43 470.43 306.64 470.43L306.64 470.43Q275.84 470.43 260.32 495.19Q244.79 519.95 244.79 557.93L244.79 557.93Q244.79 595.65 260.32 620.54Q275.84 645.44 306.64 645.44Z";
-const OH_H =
-  "M566.05 534.32L566.05 534.32L566.05 700.35L489.07 700.35L489.07 318.00L564.51 318.00L564.51 468.38Q577.09 440.41 598.64 425.14Q620.20 409.87 652.01 409.87L652.01 409.87Q696.66 409.87 723.74 438.61Q750.81 467.35 750.81 517.90L750.81 517.90L750.81 700.35L673.57 700.35L673.57 531.25Q673.57 504.56 659.84 489.42Q646.11 474.28 621.74 474.28L621.74 474.28Q597.10 474.28 581.58 490.06Q566.05 505.84 566.05 534.32Z";
-
-export function Wordmark({ color, dot, size = 16 }: { color: string; dot: string; size?: number }) {
-  return (
-    <Svg width={size * 1.86} height={size} viewBox="156 308 758 408" accessibilityLabel="ohmail">
-      <Path d={OH_O} fill={color} />
-      <Path d={OH_H} fill={color} />
-      <Circle cx={849.39} cy={651.07} r={54.16} fill={dot} />
-    </Svg>
-  );
-}
-
-/** Welcome uses the shared type mark. Its two outlines are from the admitted Bricolage Grotesque
- * 96pt ExtraBold font (OFL-1.1 in packages/tokens/fonts). The app icon keeps its own artwork. */
-export function WelcomeWordmark({ color, dot, em }: { color: string; dot: string; em: number }) {
-  return (
-    <Svg width={1.32 * em} height={0.825 * em} viewBox="0 -700 1320 825" accessibilityLabel="ohmail">
-      <Path fill={color} d="M282 14Q206 14 147 -16Q88 -47 55 -108Q22 -170 22 -263Q22 -360 56 -421Q91 -483 150 -512Q210 -542 285 -542Q363 -542 421 -511Q480 -481 512 -419Q545 -358 545 -264Q545 -167 510 -105Q476 -44 416 -15Q357 14 282 14ZM286 -105Q317 -105 338 -122Q359 -140 370 -174Q381 -208 381 -255Q381 -307 369 -342Q357 -378 334 -397Q312 -416 280 -416Q250 -416 229 -398Q208 -381 197 -347Q186 -313 186 -265Q186 -189 212 -147Q239 -105 286 -105Z" />
-      <Path fill={color} transform="translate(517 0)" d="M36 0L36 -700L198 -700L198 -568Q198 -547 195 -512Q193 -478 188 -439Q184 -400 179 -364Q175 -329 172 -305L181 -305Q190 -388 212 -440Q234 -493 272 -517Q310 -542 364 -542Q449 -542 490 -481Q531 -421 531 -299L531 0L369 0L369 -292Q369 -348 354 -374Q339 -400 305 -400Q275 -400 251 -377Q227 -355 212 -306Q198 -257 198 -179L198 0Z" />
-      <Circle cx={1195} cy={0} r={125} fill={dot} />
     </Svg>
   );
 }
