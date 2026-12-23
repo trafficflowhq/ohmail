@@ -35,8 +35,8 @@ export interface PairedLine {
   /** What stands under the name: the account, this phone's own line, or the pairing that ended. */
   readonly value:
     { readonly k: "account"; readonly account: string } | { readonly k: "own" | "ended" | "none" };
-  /** The tag after the name: the open row says so; an ended one says nothing; the others say what they are. */
-  readonly tag: "open" | ServersRow["kind"] | null;
+  /** The tag after the name: the row the session stands on says so; an ended one says nothing; the others what they are. */
+  readonly tag: "open" | "opening" | ServersRow["kind"] | null;
   readonly pairAgain: boolean;
   /** The row's one verb: a pairing is forgotten, this phone's own mailbox is stopped and removed. */
   readonly verb: "forget" | "stopAndRemove";
@@ -93,6 +93,8 @@ function openSheetOf(state: ServersState): OpenSheet {
     return { k: "refused", said: state.said, pairAgain: state.said?.code === PAIR_ENDED };
   if (state.session === "none") return { k: "none" };
   const row = openRowOf(state);
+  /* An account that is opening says so on its own row: a sheet beside it would show it twice. */
+  if (state.session === "opening" && row !== undefined) return { k: "none" };
   const sync: SyncNote | null =
     state.syncStopped !== null
       ? { k: "stopped", why: state.syncStopped }
@@ -109,7 +111,7 @@ function openSheetOf(state: ServersState): OpenSheet {
   };
 }
 
-function lineOf(row: ServersRow, openId: string | null): PairedLine {
+function lineOf(row: ServersRow, openId: string | null, opening: boolean): PairedLine {
   const own = row.kind === "own";
   return {
     id: row.id,
@@ -122,7 +124,7 @@ function lineOf(row: ServersRow, openId: string | null): PairedLine {
         : row.account === null
           ? { k: "none" }
           : { k: "account", account: row.account },
-    tag: row.id === openId ? "open" : row.needsPair ? null : row.kind,
+    tag: row.id === openId ? (opening ? "opening" : "open") : row.needsPair ? null : row.kind,
     pairAgain: row.needsPair,
     verb: own ? "stopAndRemove" : "forget",
   };
@@ -143,7 +145,9 @@ function waysOf(config: ServersConfig): ServersWay[] {
 
 export function serversView(state: ServersState, config: ServersConfig): ServersView {
   const open = openSheetOf(state);
-  const lines = state.paired.map((row) => lineOf(row, openRowOf(state)?.id ?? null));
+  const lines = state.paired.map((row) =>
+    lineOf(row, openRowOf(state)?.id ?? null, state.session === "opening"),
+  );
   return {
     after: state.after,
     open,

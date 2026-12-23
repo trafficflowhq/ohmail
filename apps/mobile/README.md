@@ -336,8 +336,8 @@ the same settings, nothing reads them any more, and leaving them beside the plug
 entry left two sources for one setting with nothing to say which the build honours.
 Deleting them changes no generated file: a clean `expo prebuild --platform android`
 produces the same tree, sha256 for sha256, before and after. What that tree carries
-is the plugin's own output — `splashscreen_background` is `#fbfaf9` in `values/` and
-`#0e0b08` in `values-night/`, and `splashscreen_logo.png` is the product mark across
+is the plugin's own output — `splashscreen_background` is `#F0EBE3` in `values/` and
+`#0E0D0C` in `values-night/`, and `splashscreen_logo.png` is the product mark across
 ten buckets, five densities and five night.
 
 ### Two phone-only decisions the desktop never had to make
@@ -378,7 +378,7 @@ edge — the desktop dock's shape, at thumb height.
 | `/more` | The desktop rail's lower half: piles, the Folders group while "Use folders" is on, settings, the pairing door — and one honest sentence about search arriving later. |
 | `/folder/[id]` | One of the mailbox's own folders: New / Earlier over the mirror's rows, with a tail that states what is on this phone rather than claiming the folder is empty. |
 | `/triage` **Piles** | Answer Later · Parked · Resurface, counts derived from the items. |
-| `/settings` | Appearance, the Use-folders switch (the server-confirmed answer, never an optimistic one), and an About block that names the build — `Version 2.2.13 (193)`, read from the app config the artifact embeds — then states what is live on this build and what is not. |
+| `/settings` | Appearance, the Use-folders switch (the server-confirmed answer, never an optimistic one), and an About block that names the build — `Version 2.2.14 (194)`, read from the app config the artifact embeds — then states what is live on this build and what is not. |
 
 Light and dark throughout; reduced motion honoured; 44/48 pt touch targets;
 every row and control carries an accessibility label.

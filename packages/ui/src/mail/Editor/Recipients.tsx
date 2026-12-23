@@ -284,6 +284,16 @@ function FoldedLine({ folded, tools }: { folded: NonNullable<RecipientsProps["fo
   );
 }
 
+/** After the subject comes the letter. Its format bar is one step back from the text (Shift and Tab). */
+function intoText(e: KeyboardEvent<HTMLElement>) {
+  const text = e.currentTarget
+    .closest(".oh-composer")
+    ?.querySelector<HTMLElement>('.oh-composer-text :is([contenteditable="true"], textarea)');
+  if (!text) return;
+  e.preventDefault();
+  text.focus();
+}
+
 function SubjectLine({
   subject,
   reply,
@@ -306,6 +316,7 @@ function SubjectLine({
         value={subject.value}
         onChange={(e) => subject.onChange?.(e.target.value)}
         onKeyDown={(e) => {
+          if (e.key === "Tab" && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) return intoText(e);
           if (e.key !== "Escape" || subject.onEscape === undefined || e.nativeEvent.isComposing) return;
           e.preventDefault();
           e.stopPropagation();

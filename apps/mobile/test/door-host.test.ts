@@ -646,9 +646,9 @@ describe("the door's host: the list of servers", () => {
     const config: DoorConfig = await w.ask("config", {});
     expect(config.at).toBe("servers");
     expect(config.state.paired).toEqual([
-      { id: "row-1", kind: "server", address: "https://mail.example.test", account: "account-1", open: true, needsPair: false },
+      { id: "row-1", kind: "server", address: "https://mail.example.test", account: null, open: true, needsPair: false },
       { id: "row-2", kind: "computer", address: "https://192.168.1.20:8443", account: null, open: false, needsPair: true },
-      { id: "row-3", kind: "hosted", address: "https://api.ohmail.app", account: "account-1", open: false, needsPair: false },
+      { id: "row-3", kind: "hosted", address: "https://api.ohmail.app", account: null, open: false, needsPair: false },
       { id: "row-own", kind: "own", address: "", account: null, open: false, needsPair: false },
     ]);
     w.conn.state = shell(profile({ pin: KEY }));
@@ -834,6 +834,14 @@ describe("the door's host: the list of servers", () => {
     w.conn.profiles = [profile({})];
     w.conn.switched = { ok: false, reason: refuse("notPairedHere") };
     expect(await w.host.leave(), "a refused switch keeps the list").toBe("stayed");
+  });
+
+  it("goes back to an account that is still opening", async () => {
+    const w = world();
+    w.conn.profiles = [profile({})];
+    w.conn.state = { k: "connecting", origin: "https://mail.example" };
+    expect(await w.host.leave()).toBe("left");
+    expect(w.log).toEqual(["back"]);
   });
 
   it("asks the page for back, and takes no answer of a page that ended", async () => {

@@ -480,6 +480,8 @@ const READ = [
   "GET /contacts/:id/notes",
   "GET /devices",
   "GET /drafts/:id",
+  // The files a scheduled letter keeps, back to the person who wrote it: own rows only, nothing written.
+  "GET /drafts/:id/schedule/files",
   // What happened under this idempotency key: one equality read of the caller's own
   // `outbound_sends` row. It writes nothing, reserves nothing and cannot send.
   "GET /drafts/:id/send-attempt",
@@ -1004,11 +1006,12 @@ describe("the route table declares what every handler causes", () => {
     // 274 -> 275: the credential-checked verification resend joins CEREMONY.
     // 275 -> 273: the mail-routing approval read and write were retired.
     // 273 -> 275: bootstrap reads, client reports are gated work.
+    // 275 -> 276: a scheduled letter's files read back, a `read`.
     const conditionalDiscard = apiRoutes.filter((r) => key(r) === CONDITIONAL_DISCARD);
     expect(conditionalDiscard.map((r) => ({
       cost: r.cost, public: r.options?.public === true, anonymous: r.options?.anonymous === true,
     }))).toEqual([{ cost: "work", public: false, anonymous: false }]);
-    expect(apiRoutes.filter((r) => key(r) !== CONDITIONAL_DISCARD)).toHaveLength(275);
+    expect(apiRoutes.filter((r) => key(r) !== CONDITIONAL_DISCARD)).toHaveLength(276);
 
     for (const r of apiRoutes) {
       expect(ALL_CLASSES, `${key(r)} declares an unrecognised cost ${JSON.stringify(r.cost)}`)
@@ -1256,7 +1259,7 @@ describe("the route table declares what every handler causes", () => {
     // Google sign-in adds two gated routes and two exemptions. The public resend adds one exemption.
     expect(gated.filter((r) => key(r) === CONDITIONAL_DISCARD).map(key)).toEqual([CONDITIONAL_DISCARD]);
     expect(gated.filter((r) => key(r) !== CONDITIONAL_DISCARD)).toHaveLength(
-      275 - UNAUTHENTICATED.length - CEREMONY.length - READ.length,
+      276 - UNAUTHENTICATED.length - CEREMONY.length - READ.length,
     );
 
     expect(gated.length).toBeGreaterThan(50);

@@ -152,7 +152,7 @@ function FirstLineMarks(props: RowProps) {
     <>
       <span className="oh-row-room" />
       {props.labels && props.labels.length > 0 ? (
-        <span className="oh-row-labels">
+        <span className="oh-row-labels" data-yield={props.labelsYield ? "" : undefined}>
           {props.labels.map((label) => (
             <Tag key={label}>{label}</Tag>
           ))}

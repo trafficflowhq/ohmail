@@ -114,6 +114,7 @@ const ABOVE: Record<string, (props: { children: ReactNode }) => ReactNode> = {
         decide: () => ({ kind: "go" }),
         withdrawWaiting: async () => "none",
         discard: async () => ({ kind: "applied" }),
+        readScheduled: () => {},
         cancelSchedule: () => {},
         editScheduled: () => {},
         resolve: () => {},

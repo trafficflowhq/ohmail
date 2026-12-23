@@ -21,6 +21,52 @@ release gathers those files into its own section below.
 Signed installers — a real Apple Developer ID and an Authenticode certificate. See
 [Roadmap](README.md#roadmap).
 
+## [2.2.14] — 2026-12-23
+
+### A large deleted account is erased the same day, not over days
+
+Deleting an account with a great many letters used to take days to finish on ohmail Cloud and on your own
+server, because the work was done in small steps between other jobs. It now runs on its own until nothing
+is left, the same day, while everybody else's mail keeps arriving as before. Sign-ins and mailbox
+passwords go first, then contacts and calendars, then the letters with their senders and subjects. The
+address you signed in with goes near the end and can be used for a new account from then on. When the server
+is busy, the erasure works more slowly so that mail is not held up. If one is ever still unfinished after a
+day, whoever runs the server is told.
+
+### A long word no longer shrinks a letter
+
+One very long word or link no longer shrinks a whole letter until it cannot be read. The word breaks, and a sheet that is wider than any newsletter scrolls by itself. Receipts no longer say that they are loading when nothing is.
+
+### The phone apps open on your mail or calendar, not on the list of servers
+
+Opening ohmail or ohcal with an account it knows no longer passes through the Servers page. The app shows its own
+copy at once, on a slow or missing connection too; ohcal waited for the server first. An opening that takes unusually
+long says so and offers the list of servers. A widget with nothing to show opens the app too. The list no longer
+shows an internal account number, shows an account that is opening once, and keeps its lines inside their cards. The
+launch picture follows the dark theme in ohcal.
+
+### Opening a scheduled message no longer stops it from being sent
+
+Pressing a message under Scheduled, or opening it with a key or a link, now shows it: who it goes to, its text,
+its files by name and when it goes out. It stays scheduled. **Edit** gets the files, cancels the scheduled send,
+says so, and opens the message with everything in it; if the files cannot be fetched, you are asked before anything
+is cancelled. **Send later** then offers the time you had set as the first choice. If you leave the message without
+sending or scheduling it, ohmail tells you once that it is a draft now and will not go out by itself.
+
+**Cancel send** cancels at once and does not wait for the files. Files that could not be kept are named as such in
+the same sentence, so you can attach them again.
+
+If the message is sent or cancelled somewhere else while you read it, it says which. A message scheduled and
+cancelled while you were offline now becomes a draft when the connection returns; before, it still went out. In the
+list the time now stands beside the name, on one line. On the web, desktop and phone apps; a self-hosted server
+needs this release to give the files back.
+
+### Writing and the menu of a letter behave as expected
+
+Tab goes from the subject into the letter. A forward says how many files go with it. Pictures and the AI model are only mentioned where they matter. An AI draft answers the other person's last letter, also when you wrote the newest one, and an answer without words is never saved as an empty draft.
+
+The menu of a letter stays closed once you closed it, and the key d opens it on Delete. Plain letters in Hebrew and Arabic read from the right.
+
 ## [2.2.13] — 2026-12-22
 
 ### Pull new mail and mark all read in one press
@@ -25028,7 +25074,8 @@ no network in any of them.
   Gatekeeper, SmartScreen and the AppImage's executable bit all need a manual
   step, and that is a real cost of a preview rather than something to gloss over.
 
-[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.13...HEAD
+[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.14...HEAD
+[2.2.14]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.14
 [2.2.13]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.13
 [2.2.12]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.12
 [2.2.11]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.11

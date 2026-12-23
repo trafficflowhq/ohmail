@@ -50,6 +50,7 @@ export function useForwarded(
   messageId: string | null,
 ): ForwardedView {
   const t = useText("write");
+  const facts = useText("attachments");
   const { size } = useWriteBeside();
   const files = useContext(DoorsContext)?.files;
   const usePdf = useContext(PdfLookContext);
@@ -77,7 +78,14 @@ export function useForwarded(
   );
   return {
     forwarded: {
-      heading: t("forwarded.head"),
+      // The tiles scroll in a low box, so several files are counted as the letter itself counts them.
+      heading:
+        rows.length > 1
+          ? `${t("forwarded.head")} · ${facts("count", {
+              count: rows.length,
+              size: size(rows.reduce((sum, row) => sum + row.sizeBytes, 0)),
+            })}`
+          : t("forwarded.head"),
       files: (
         <Files summary={summary}>
           {rows.map((row) => {

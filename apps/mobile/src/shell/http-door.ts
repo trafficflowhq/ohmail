@@ -288,7 +288,8 @@ export class HttpDoor {
       count("notRelayed");
       return answerOf(403, "not_relayed");
     }
-    // A renewed credential is checked before the page reads under it: the read waits for that check.
+    // The account is checked before the page reads under it, at the start and after a renewal: a read or a change that
+    // meets that check waits for it.
     const account = live.session.boundAccount() ?? await live.session.rebind?.() ?? null;
     if (account === null || account !== live.session.profile.accountId) {
       return answerOf(503, DRAIN_PATHS.has(path) ? "sync_held_pre_identity" : "account_held_pre_identity");

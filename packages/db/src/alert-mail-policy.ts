@@ -56,6 +56,8 @@ export const MAIL_POLICY: { readonly [K in AlertKind]: (a: Alert) => MailVerdict
   plane_ops_unreadable: page,
   // The pager's last resort when the database is gone or unusable (`alert-last-resort.ts`).
   alert_db_unreadable: page,
+  // A promise about somebody's data, running late.
+  erasure_overdue: page,
   api_fault_rate: (a) => (isEntitlements(a) || onPageRoute(a) ? "page" : "digest"),
   sync_lag: (a) =>
     a.severity === "critical" && (a.affectedAccounts ?? 0) >= SYNC_LAG_PAGE_ACCOUNTS ? "page" : "digest",

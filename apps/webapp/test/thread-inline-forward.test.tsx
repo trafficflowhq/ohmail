@@ -652,8 +652,11 @@ describe("the forward dock lists the original's files", () => {
     await mountForwardShell({ supported: true });
     expect(await waitUntil(() => listedParts().length === 3), "the three parts listed").toBe(true);
     expect(fwdDock().textContent).toContain("embedded");
+    // The tiles scroll in a low box: the heading counts them.
+    expect(fwdDock().querySelector("h3")!.textContent).toMatch(/3 attachments · 4.*KB/);
     await act(async () => { removeButtons()[2]!.click(); });
     expect(listedParts()).toEqual([PART_A, PART_B]);
+    expect(fwdDock().querySelector("h3")!.textContent).toContain("2 attachments");
     const m = await fwdSend();
     expect(m?.forwardParts, "the send did not name the kept files").toEqual([PART_A, PART_B]);
     const copy = fwdEngine!.read().list<EngineMessage>("message").find((x) => x.id !== "m1");

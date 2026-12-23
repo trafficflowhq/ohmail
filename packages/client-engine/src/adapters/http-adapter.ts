@@ -59,6 +59,7 @@ import type {
   CalendarSignInBody,
   CalendarWay,
   CalendarWriteAnswer,
+  ComposeAttachment,
   EngineMessage,
   EngineMutation,
   HeldReleaseGroupWire,
@@ -79,6 +80,7 @@ import type {
   RuleEntity as RuleDTO,
   ScreenerWaitingItemWire,
   ScreenerWaitingWire,
+  ScheduledFilesPage,
   SearchPlaceCount,
   SearchResult,
   StayedWire,
@@ -329,6 +331,9 @@ export const SERVER_VIEW_OF: Record<OhmailView, ServerMessageView | null> = {
  * link (~8 s floor) and stays short of "the app is broken, reload".
  */
 export const ATTACHMENT_LIST_TIMEOUT_MS = 12_000;
+
+/** One page of a scheduled letter's files, 3 MiB at most: time for a slow phone link. */
+export const SCHEDULED_FILES_PAGE_TIMEOUT_MS = 90_000;
 
 /** Allow the admission slot to expire before inviting a retry on silent response headers. */
 export const ATTACHMENT_HEADERS_TIMEOUT_MS = IMAP_ADMISSION_WINDOW_MS + 15_000;
@@ -2013,6 +2018,34 @@ export class HttpAdapter implements EngineAdapter {
       if (type !== "application/octet-stream") throw new Error("Message source unavailable");
       return responseBlob(res);
     });
+  }
+
+  async fetchScheduledFiles(draftId: string): Promise<ComposeAttachment[]> {
+    const files: ComposeAttachment[] = [];
+    const sizes: number[] = [];
+    let after: string | null = null;
+    do {
+      const query: { query?: URLSearchParams } = after === null ? {} : { query: new URLSearchParams({ after }) };
+      const page: ScheduledFilesPage = await this.withDeadline(SCHEDULED_FILES_PAGE_TIMEOUT_MS, async (signal) => {
+        const res = await this.call("GET /drafts/:id/schedule/files", {
+          params: { id: draftId }, ...query, urgent: true, ...(signal ? { signal } : {}),
+        });
+        if (!res.ok) throw await this.rejectionOf(res, "read");
+        return this.readAnswer<"GET /drafts/:id/schedule/files">(res);
+      });
+      if (files.length === 0) for (const { filename, contentType, sizeBytes } of page.files) {
+        files.push({ filename, contentType, contentBase64: "" });
+        sizes.push(sizeBytes);
+      }
+      // Each piece is whole bytes and only a file's last one is padded, so the pieces join as they stand.
+      for (const { file, contentBase64 } of page.parts) files[file]!.contentBase64 += contentBase64;
+      if (page.next !== null && page.parts.length === 0) break;
+      after = page.next;
+    } while (after !== null);
+    const whole = files.every(({ contentBase64: b64 }, i) =>
+      (b64.length / 4) * 3 - (b64.endsWith("==") ? 2 : b64.endsWith("=") ? 1 : 0) === sizes[i]);
+    if (after !== null || !whole) throw new Error("the scheduled files did not come back whole");
+    return files;
   }
 
   /**

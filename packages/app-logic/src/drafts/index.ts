@@ -2,9 +2,11 @@
 export {
   heldSentence,
   isHeld,
+  scheduledLetter,
   type DiscardRefusal,
   type DiscardRefusalWhy,
   type DraftsDoor,
+  type ScheduledLetter,
 } from "./door.js";
 export { useDiscardWindow, type DiscardWindow, type DiscardWords } from "./discard-window.js";
 export {

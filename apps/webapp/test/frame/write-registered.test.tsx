@@ -197,12 +197,33 @@ describe("the place that writes, registered for every host", () => {
     const row: EngineDraft = {
       ...replyDraft("later", "elsewhere", "Keep the words"), inReplyToMessageId: null,
       subject: "Later letter", status: "scheduled", sendAt: "2031-12-12T12:00:00.000Z",
+      sendFiles: 1, attachmentNames: ["plan.pdf"],
     };
-    const { sent } = await stand("#/drafts", [row]);
+    const { sent, engine, address } = await stand("#/drafts", [row]);
+    vi.spyOn(engine, "scheduleFilesAnnounced").mockResolvedValue({ kept: true, days: null });
+    vi.spyOn(engine, "fetchScheduledFiles").mockResolvedValue([
+      { filename: "plan.pdf", contentType: "application/pdf", contentBase64: "cGxhbg==" },
+    ]);
     const scheduled = await screen.findByRole("list", { name: en.drafts.scheduledTitle });
     fireEvent.click(within(scheduled).getByRole("button", { name: /Later letter/ }).parentElement!);
-    await waitFor(() => theComposer().compose.subject === row.subject, "cancelled and reopened");
+    expect(await screen.findByRole("button", { name: en.drafts.scheduledEdit })).toBeTruthy();
+    expect(address.read()).toBe("#/drafts/m/later");
+    await act(async () => address.visit("#/drafts"));
+    await act(async () => address.visit("#/drafts/m/later"));
+    expect(await screen.findByText("plan.pdf")).toBeTruthy();
+    expect(screen.queryByRole("textbox", { name: en.compose.subject })).toBeNull();
+    expect(sent, "looking at it leaves the appointment alone").toEqual([]);
+
+    fireEvent.click(screen.getByRole("button", { name: en.drafts.scheduledEdit }));
+    await waitFor(() => theComposer().compose.subject === row.subject, "taken back and open in Write");
     expect(sent.filter(m => m.kind === "draft_schedule_cancel")).toEqual([{ kind: "draft_schedule_cancel", draftId: row.id }]);
+    expect(theComposer().compose.attachments?.map(({ filename }) => filename)).toEqual(["plan.pdf"]);
+    expect(theComposer().compose.body).toBe("Keep the words");
+    await screen.findByRole("textbox", { name: en.compose.subject });
+    fireEvent.click(screen.getByRole("button", { name: en.write.later.verb }));
+    const before = await screen.findByText(en.write.later.before);
+    expect(before.compareDocumentPosition(screen.getByText(en.write.later.monday)), "the old time stands first")
+      .toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect(sent.filter(m => m.kind === "mail_send")).toHaveLength(0);
   });
 

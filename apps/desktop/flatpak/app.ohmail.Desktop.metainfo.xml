@@ -78,6 +78,17 @@
   </screenshots>
 
   <releases>
+    <release version="2.2.14" date="2026-12-23">
+      <description>
+        <ul>
+          <li>A large deleted account is erased the same day, not over days</li>
+          <li>A long word no longer shrinks a letter</li>
+          <li>The phone apps open on your mail or calendar, not on the list of servers</li>
+          <li>Opening a scheduled message no longer stops it from being sent</li>
+          <li>Writing and the menu of a letter behave as expected</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.2.13" date="2026-12-22">
       <description>
         <ul>
@@ -106,20 +117,6 @@
           <li>Illustrated letters use less memory</li>
           <li>Invitations show a shorter guest list</li>
           <li>Less work when scrolling through News and Receipts</li>
-        </ul>
-      </description>
-    </release>
-    <release version="2.2.9" date="2026-12-21">
-      <description>
-        <ul>
-          <li>Done clears the Action row immediately</li>
-          <li>Answer an unchanged meeting on the first press</li>
-          <li>Start an event from a calendar day or time</li>
-          <li>Reading illustrated newsletters uses less memory on Linux</li>
-          <li>Open an Outlook meeting from its invitation email</li>
-          <li>Reading through a mailbox keeps fewer copies in memory</li>
-          <li>A conversation you take part in never waits in the Screener</li>
-          <li>Settings shows your current choices</li>
         </ul>
       </description>
     </release>

@@ -34,7 +34,6 @@
     "actionReplyAll": "Allen antworten",
     "actionSetAside": "Parken",
     "actionResurface": "Wieder auftauchen",
-    "actionResurfaceAt": "Am {date} um {time} wieder auftauchen lassen.",
     "resurfaceWhen": "Wann wieder auftauchen?",
     "resurfaceNow": "Jetzt",
     "resurfaceTomorrow": "Morgen",
@@ -209,7 +208,7 @@
     },
     "bar": {
       "label": "Auswahl",
-      "screen": "Screenen",
+      "screen": "Einordnen",
       "screenCommit": "Screenen",
       "screenConfirm": "{count, plural, one {1 Nachricht wird verschoben} other {# Nachrichten werden verschoben}}. Es entsteht keine Regel.",
       "screenConfirmRules": "{count, plural, one {1 Nachricht wird verschoben} other {# Nachrichten werden verschoben}}. Es entsteht eine Regel.",

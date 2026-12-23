@@ -133,10 +133,21 @@ describe("the places' states, each drawn", () => {
     expect(KEYS.every((k) => sizeOf.has(k))).toBe(true);
   });
 
-  it("keeps a scheduled reply's recipient, label and cancel button readable at enlarged German text size", async () => {
-    const key = "face=mono&open=draft-nadja&screen=drafts";
+  it("keeps a scheduled reply's recipient, time and cancel button readable at enlarged German text size, and the time beside the recipient at the usual one", async () => {
+    const usual = "open=draft-nadja&screen=drafts";
+    const key = `face=mono&${usual}`;
     const page = await browser!.newPage({ viewport: sizeOf.get(key)! });
     try {
+      await openPlacesPage(page, `${usual}&lang=de`);
+      const [who, when] = await Promise.all(
+        [".oh-row-who", ".oh-row-when"].map((part) =>
+          page.locator(`[data-id="draft-nadja"] ${part}`).boundingBox(),
+        ),
+      );
+      expect(when!.x, "the time stands after the name").toBeGreaterThanOrEqual(who!.x + who!.width);
+      expect(Math.abs(when!.y + when!.height / 2 - (who!.y + who!.height / 2)), "on its line").toBeLessThan(
+        4,
+      );
       await openPlacesPage(page, `${key}&lang=de`);
       await page.evaluate(() => {
         document.documentElement.style.zoom = "1.5";
@@ -163,7 +174,7 @@ describe("the places' states, each drawn", () => {
         return lines.length > 0;
       };
       const row = page.locator(".oh-row").filter({ hasText: "An Nadja Lehner" });
-      for (const label of ["An Nadja Lehner", "Antwort"]) {
+      for (const label of ["An Nadja Lehner", "Mi. 11. Nov., 08:00"]) {
         await expect.poll(() => row.getByText(label, { exact: true }).evaluate(fits)).toBe(true);
       }
       expect(await action.getByText("Versand abbrechen", { exact: true }).evaluate(fits)).toBe(true);

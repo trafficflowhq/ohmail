@@ -141,6 +141,7 @@ describe("the hosted jobs each event starts", () => {
       "needs.version.outputs.promote_public": "yes",
       // The dispatch fixture represents a release the fence has accepted.
       "needs.fence.outputs.fence": "fenced",
+      "github.run_attempt": "1",
       "inputs.play_operation": event === "workflow_dispatch" ? "none" : null,
       "inputs.app": event === "workflow_dispatch" ? "ohmail" : null,
       "vars.OHCAL_PLAY_UPLOAD": "", "github.event.deleted": false, "inputs.play_version_code": "", ...PLAN, ...extra,
@@ -234,6 +235,13 @@ describe("the hosted jobs each event starts", () => {
       "ghcr-images.yml: gate-boot (amd64, ubuntu-24.04) @ubuntu-24.04", "ghcr-images.yml: gate-boot (arm64, ubuntu-24.04-arm) @ubuntu-24.04-arm",
       "ghcr-images.yml: gate-visibility @ubuntu-24.04", "ghcr-images.yml: promote @ubuntu-24.04",
     ]);
+  });
+
+  it("a v* tag run again: the Mac build and its signing ask the hosted Intel Macs, the shipped app still opens on Apple Silicon", () => {
+    const macs = (attempt: string) => hosted("push", "refs/tags/v0.30.7", {}, { "github.run_attempt": attempt }).filter((j) => j.includes("@macos-"));
+    const intel = ["build.yml: macos @macos-15-intel", "build.yml: macos-sign @macos-15-intel", "build.yml: macos-signed-check @macos-15"];
+    expect(macs("2")).toEqual(intel);
+    expect(macs("3")).toEqual(intel.map((j) => j.replace("-intel", "")));
   });
 
   it("an Android tag builds, signs, then uploads to Play in its protected environment", () => {

@@ -19,6 +19,7 @@ import type { ReactNode } from "react";
 
 interface Seen {
   opened: string[];
+  read: string[];
   cancelled: string[];
   edited: string[];
   discarded: string[];
@@ -36,6 +37,7 @@ function door(seen: Seen, over: Partial<DraftsDoor> = {}): DraftsDoor {
       seen.discarded.push(id);
       return { kind: "applied" };
     },
+    readScheduled: (id) => seen.read.push(id),
     cancelSchedule: (id) => seen.cancelled.push(id),
     editScheduled: (d) => seen.edited.push(d.id),
     resolve: (id, outcome) => seen.resolved.push([id, outcome]),
@@ -91,10 +93,18 @@ function Drafts(props: {
 }
 
 /** The frame's address around both columns, as the app's own frame stands it. */
-function InFrame({ place, children }: { place: "drafts" | "write"; children: ReactNode }) {
+function InFrame({
+  place,
+  open = () => undefined,
+  children,
+}: {
+  place: "drafts" | "write";
+  open?: (letter: string | null) => void;
+  children: ReactNode;
+}) {
   const { host } = fakeHost({ engine: NO_ENGINE, service: "self", scope: "a" });
   const inner = {
-    api: { host, route: pane(place).route, plan: DESKTOP, commands: { go: () => undefined } },
+    api: { host, route: pane(place).route, plan: DESKTOP, commands: { go: () => undefined, open } },
   } as unknown as FrameInner;
   return <FrameContext.Provider value={inner}>{children}</FrameContext.Provider>;
 }
@@ -125,6 +135,7 @@ const appointment = (iso: string): string => `due ${iso.slice(5, 16).replace("T"
 
 const fresh = (): Seen => ({
   opened: [],
+  read: [],
   cancelled: [],
   edited: [],
   discarded: [],
@@ -209,11 +220,84 @@ describe("Drafts lists the sends set for later first, then the drafts", () => {
     const scheduled = screen.getByRole("list", { name: "Scheduled" });
     const rows = scheduled.querySelectorAll("[data-id]");
     expect([...rows].map((r) => r.getAttribute("data-id"))).toEqual(["s-soon", "s-late"]);
-    // When it sends is an appointment, printed as one (the shipped list's own form for a time to come).
-    expect(scheduled.textContent).toContain(`Sends ${appointment(at(4))}`);
+    // Its time stands beside the name, in the slot of every other row's; the subject has the line below.
+    expect(rows[0]!.querySelector(".oh-row-when")?.textContent).toBe(appointment(at(4)));
+    expect(
+      within(scheduled).getByLabelText(`Sends ${appointment(at(4))}`),
+      "spoken with its verb",
+    ).toBeTruthy();
+    // A press opens it to read: nothing is taken off.
+    fireEvent.click(rows[0]!);
+    expect([seen.read, seen.edited, seen.cancelled]).toEqual([["s-soon"], [], []]);
     fireEvent.click(screen.getAllByRole("button", { name: "Cancel send" })[0]!);
     expect(seen.cancelled).toEqual(["s-soon"]);
     expect(scheduled.textContent).not.toContain("Discard");
+  });
+
+  it("read while it is taken back or sent elsewhere, says which in its place, and offers only what still stands", () => {
+    const seen = fresh();
+    const row = draft({
+      id: "s1",
+      subject: "Studio visit",
+      body: "See you at the kiln",
+      status: "scheduled",
+      sendAt: at(4),
+    });
+    let letter: ReturnType<NonNullable<DraftsDoor["scheduled"]>> = { row, stand: "scheduled" };
+    const reading = () => (
+      <Drafts seen={seen} drafts={[]} scheduled={[row]} open="s1" door={{ scheduled: () => letter }} />
+    );
+    const view = draw(reading());
+    const verbs = () =>
+      [words.drafts.scheduledEdit, words.drafts.scheduledCancel].filter(
+        (name) => within(sheet()).queryByRole("button", { name }) !== null,
+      );
+    const sheet = () =>
+      screen
+        .getByText("See you at the kiln", { selector: ".oh-message *" })
+        .closest<HTMLElement>(".oh-sheet")!;
+    expect(sheet().textContent).toContain(`Sends ${appointment(at(4))}`);
+    expect(verbs()).toEqual(["Edit", "Cancel send"]);
+
+    // Edit without a connection: the cancel waits, and when it lands the letter is still here and says what it is.
+    fireEvent.click(within(sheet()).getByRole("button", { name: words.drafts.scheduledEdit }));
+    letter = { row, stand: "cancelling" };
+    view.rerender(inWords(reading(), "en"));
+    expect(sheet().textContent).toContain(words.drafts.scheduleCancelQueued);
+    expect(verbs()).toEqual([]);
+
+    letter = { row: { ...row, status: "draft", sendAt: null }, stand: "draft" };
+    view.rerender(inWords(reading(), "en"));
+    expect(sheet().textContent).toContain(words.drafts.scheduledNowDraft);
+    expect(verbs()).toEqual(["Edit"]);
+
+    letter = { row: { ...letter.row, sendError: "The mail server refused it" }, stand: "draft" };
+    view.rerender(inWords(reading(), "en"));
+    expect(sheet().textContent).toContain("The mail server refused it");
+
+    letter = { row: { ...row, status: "sent", body: null }, stand: "sent" };
+    view.rerender(inWords(reading(), "en"));
+    expect(sheet().textContent).toContain(words.drafts.scheduledGone);
+    expect(verbs()).toEqual([]);
+  });
+
+  it("leads back to the list from a scheduled letter on a phone", () => {
+    const row = draft({ id: "s1", subject: "Studio visit", status: "scheduled", sendAt: at(4) });
+    const open = vi.fn();
+    draw(
+      <InFrame place="drafts" open={open}>
+        <Drafts
+          seen={fresh()}
+          drafts={[]}
+          scheduled={[row]}
+          open="s1"
+          door={{ scheduled: () => ({ row, stand: "scheduled" }) }}
+          phone
+        />
+      </InFrame>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: words.drafts.title }));
+    expect(open).toHaveBeenCalledWith(null);
   });
 
   it("keeps the body preview and Cancel send when a scheduled draft has no send time", () => {

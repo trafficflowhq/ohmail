@@ -28,6 +28,7 @@ import { registerBundledPhoneEngine } from "../src/engine/engine-bundle-native";
 import { assertEmbeddedApp } from "../src/variant";
 import { APP } from "../src/variant-native";
 import { installNativeEngineLogWriter } from "../src/engine/engine-log-native";
+import { usePageGround } from "../src/shell/page-ground";
 import { setPadDevice } from "../src/i18n/device";
 
 /* ONE APP PER BUILD: the identifier the system installed this app under must be the one its embedded configuration
@@ -73,13 +74,14 @@ export default function RootLayout() {
 
 function Routes() {
   const t = useTheme();
+  const ground = usePageGround();
   return (
     <>
       <BrowserCodeSheet />
       <StatusBar style={t.scheme === "dark" ? "light" : "dark"} />
       {/* THE NET UNDER EVERY ROUTE: a render throw ends here as a sentence with Retry, never as a process abort. */}
       <SurfaceBoundary surface="shell">
-        <Stack screenOptions={{ headerShown: false, animation: "none", gestureEnabled: false, contentStyle: { backgroundColor: t.c.canvas } }}>
+        <Stack screenOptions={{ headerShown: false, animation: "none", gestureEnabled: false, contentStyle: { backgroundColor: ground } }}>
           <Stack.Screen name="index" />
           <Stack.Screen name="shell" />
           <Stack.Screen name="door" />
