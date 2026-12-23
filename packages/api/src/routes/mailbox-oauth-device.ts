@@ -63,19 +63,6 @@ const tokenFetch = (deps: ApiDeps): FetchLike =>
   deps.oauthFetch ?? (globalThis.fetch as unknown as FetchLike);
 
 /**
- * Is the device door armed — the one predicate, shared with the capability read. `GET
- * /mailboxes/oauth/microsoft/availability` publishes this as `device`, and both routes gate on
- * the identical expression, so a button can never be shown for a press that then 503s. It
- * collapses the registration to a boolean before anything leaves the process: the client id and
- * tenant never reach a browser. It lives in `packages/core` (`deviceFlowAvailable`) so the
- * availability handler can call it without importing this module — which would put the device
- * handlers into every composition that mounts the redirect ceremony.
- */
-export function microsoftDeviceAvailable(client: MicrosoftDeviceClient | undefined): boolean {
-  return deviceFlowAvailable(client);
-}
-
-/**
  * The refusal when this install has no public client.
  *
  * 503 and not 404: the surface EXISTS — this composition mounted it — and the operator has not

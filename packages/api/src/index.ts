@@ -25,16 +25,10 @@ export { sessionCookies, enrollmentCookies, clearSessionCookies, ownerCookieValu
  * session cookies is work only a host with a sign-in ceremony does. */
 export { csrfTokenFor } from "./csrf.js";
 
-// Route groups: auth (§2) + slice C (sync/SSE/push/mailboxes/rules) + the full table.
+// The full route table, and the groups a suite mounts alone.
 export {
   authRoutes, apiRoutes, desktopApprovalRoutes,
-  syncRoutesGroup, eventsRoutesGroup, pushRoutesGroup, mailboxRoutesGroup, rulesRoutesGroup,
-  messageRoutesGroup, threadRoutesGroup,
-  screenerRoutesGroup, triageRoutesGroup, searchRoutesGroup, privacyRoutesGroup,
-  unsubscribeRoutesGroup,
-  contactsRoutesGroup, snippetsRoutesGroup, notifyRoutesGroup, awayRoutesGroup, attachmentRoutesGroup,
-  kbRoutesGroup, draftsRoutesGroup, workflowsRoutesGroup, healthRoutesGroup,
-  internalRoutesGroup, adminRoutesGroup,
+  screenerRoutesGroup, privacyRoutesGroup, unsubscribeRoutesGroup,
 } from "./routes/index.js";
 
 // Shared-secret authentication for the two endpoints whose caller is a machine
@@ -78,7 +72,7 @@ export type { ConnectAttemptFacts, ConnectDoor } from "./deps.js";
 
 // The mail-domain lookup behind `POST /mailboxes/discover`; the hosted root wires `nodeMailDns`.
 export {
-  discoverMailHosting, nodeMailDns, DISCOVER_MX_PRESETS, DISCOVER_PROTON_MX, NOTHING_DISCOVERED,
+  discoverMailHosting, nodeMailDns, DISCOVER_MX_PRESETS, DISCOVER_PROTON_MX,
   type MailDnsResolver, type MailboxDiscovery, type DiscoveredServer,
 } from "./mailbox-discovery.js";
 

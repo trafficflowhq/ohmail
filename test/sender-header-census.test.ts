@@ -206,8 +206,8 @@ const CLASSIFIED: Record<string, Row> = {
 
   // ── the server's projections and passes ────────────────────────────────────────────────
   "packages/services/src/dto/materialize.ts": {
-    terms: ["ccAddresses", "messageIdHeader", "toAddresses"], classes: ["display"],
-    why: "the projection copies the columns onto the DTO",
+    terms: ["ccAddresses", "in-reply-to", "messageIdHeader", "toAddresses"], classes: ["display", "threading-corroborated"],
+    why: "the projection copies the columns onto the DTO; the letter an own letter answers (`answersId`) is read only off a copy in the mailbox's Sent folder (`ownSentReaderCopy`, the server's locator), so nobody else's In-Reply-To says whom a reply goes to",
   },
   "packages/services/src/send-service.ts": {
     terms: ["inReplyTo", "messageIdHeader", "references"], classes: ["display"],

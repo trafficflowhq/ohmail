@@ -43,6 +43,8 @@ const MODULE_ALLOWED: readonly Allowed[] = [
     reason: "a stored header parsed as JSON: no I/O" },
   { file: "packages/organizer/src/screener-correspondent-retro.ts", anchor: "return v as string",
     reason: "a stored header parsed as JSON: no I/O" },
+  { file: "packages/organizer/src/screener-correspondent-retro.ts", anchor: "return {}",
+    reason: "a stored header map parsed as JSON: no I/O" },
   { file: "packages/core/src/message-search.ts", anchor: "A body nobody can render",
     reason: "an html body converted to text: no I/O" },
   { file: "packages/core/src/message-search.ts", anchor: "return false",

@@ -262,12 +262,7 @@ export const BOX_TOKEN_PATH = "/tmp/ohmail-pg.token";
  * {@link BOX_TOKEN_PATH} inside the real lock and exports it; the shared box is admitted only when
  * the two agree, so a run that did not come through the door — or came through a fixture door
  * under BOX_LOCK_DIR — is refused.
- */
-export function boxDoorHeld(env: NodeJS.ProcessEnv, tokenPath: string = BOX_TOKEN_PATH): boolean {
-  return boxDoorVerdict(env, tokenPath) === null;
-}
-
-/**
+ *
  * Why the door's token does not license this run, or `null` when it does. A matching token is not
  * enough: a SIGKILLed door never removes its file, and the 0600 file is readable by every lane on this
  * one user (BOX-TOKEN-OUTLIVES-A-KILLED-DOOR). So a process in THIS run's own

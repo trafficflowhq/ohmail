@@ -39,8 +39,6 @@ export interface MailboxDiscovery {
   readonly smtp: DiscoveredServer | null;
 }
 
-export const NOTHING_DISCOVERED: MailboxDiscovery = { preset: null, proton: false, imap: null, smtp: null };
-
 /**
  * The exchangers each preset's provider publishes for the domains it hosts, matched as the name or
  * a suffix of it. The ids are `packages/client-engine/src/providers.ts`'s, held there by

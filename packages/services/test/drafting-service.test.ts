@@ -59,6 +59,21 @@ async function seedMsg(db: Awaited<ReturnType<typeof setup>>["db"], o: SeedMsg):
   return m!.id;
 }
 
+/** Stores letters of one conversation with their headers: `own` ones as copies in Sent, unless a folder is named. */
+function ownLetters(db: Awaited<ReturnType<typeof setup>>["db"], here: { accountId: string; mailboxId: string; threadId: string }) {
+  const person = (name: string) => ({ name: null, address: `${name}@people.example` });
+  return async (seconds: number, from: string, to: string[], snippet: string, own = "", answers?: string, folder = own ? "Sent" : "INBOX") => {
+    const [m] = await db.insert(messages).values({
+      ...here, bodyHash: "h", dedupKey: randomUUID(), subject: "Lunch", snippet,
+      fromAddress: own || person(from).address, toAddresses: to.map(person), messageIdHeader: `${snippet}@post`, date: new Date(NOW.getTime() + seconds * 1000),
+      nativeLocator: { provider: "imap", folder, uidvalidity: "1", uid: seconds },
+    }).returning();
+    const headers = { from: [own || person(from).address], ...(answers ? { "in-reply-to": [`<${answers}@post>`] } : {}) };
+    await db.insert(messageBodies).values({ messageId: m!.id, accountId: here.accountId, text: snippet, headers });
+    return m!.id;
+  };
+}
+
 const svc = new DraftingService();
 const draftsSvc = new DraftsService();
 
@@ -459,17 +474,9 @@ describe("DraftingService.draftFromMessage — thread context", () => {
 
   it("answers the letter the person's own answered, and never the original of a forward", async () => {
     const { db, A, mbA, ctxA } = await setup();
+    await db.update(mailboxes).set({ sentFolder: "Sent" }).where(eq(mailboxes.id, mbA));
     const [th] = await db.insert(threads).values({ accountId: A, subject: "Lunch" }).returning();
-    const person = (name: string) => ({ name: null, address: `${name}@people.example` });
-    const letter = async (seconds: number, from: string, to: string[], snippet: string, own = "", answers?: string) => {
-      const [m] = await db.insert(messages).values({
-        accountId: A, mailboxId: mbA, threadId: th!.id, bodyHash: "h", dedupKey: randomUUID(), subject: "Lunch", snippet,
-        fromAddress: own || person(from).address, toAddresses: to.map(person), messageIdHeader: `${snippet}@post`, date: new Date(NOW.getTime() + seconds * 1000),
-      }).returning();
-      const headers = { from: [own || person(from).address], ...(answers ? { "in-reply-to": [`<${answers}@post>`] } : {}) };
-      await db.insert(messageBodies).values({ messageId: m!.id, accountId: A, text: snippet, headers });
-      return m!.id;
-    };
+    const letter = ownLetters(db, { accountId: A, mailboxId: mbA, threadId: th!.id });
     const me = "A@x-ch.example";
     await letter(1, "sofia", ["boss"], "friday");
     await letter(2, "boss", ["sofia"], "unrelated");
@@ -481,6 +488,18 @@ describe("DraftingService.draftFromMessage — thread context", () => {
     expect(drafter.inputs.map((i) => i.incoming.snippet)).toEqual(["friday", "see-below"]);
     expect(drafter.inputs[0]!.context.threadMessages.map((m) => m.snippet)).toEqual(["away", "unrelated"]);
     expect((await draftsSvc.get(ctxA, draftId)).inReplyToMessageId).toBe(away);
+  });
+
+  it("answers the letter on screen where it is no copy in Sent", async () => {
+    const { db, A, mbA, ctxA } = await setup();
+    await db.update(mailboxes).set({ sentFolder: "Sent" }).where(eq(mailboxes.id, mbA));
+    const [th] = await db.insert(threads).values({ accountId: A, subject: "Lunch" }).returning();
+    const letter = ownLetters(db, { accountId: A, mailboxId: mbA, threadId: th!.id });
+    await letter(1, "sofia", ["boss"], "friday");
+    const inbox = await letter(2, "", ["sofia"], "on-screen", "A@x-ch.example", "friday", "INBOX");
+    const drafter = mockDrafter();
+    await svc.draftFromMessage(ctxA, inbox, { drafter });
+    expect(drafter.inputs[0]!.incoming.snippet).toBe("on-screen");
   });
 
   it("names the model as the fault where an unmetered server's provider refuses it", async () => {

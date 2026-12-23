@@ -9,7 +9,6 @@
  * reads), and a schema change committed apart from its record is replayed, loud for a `CREATE
  * TABLE`, silent duplication for an `INSERT`.
  */
-import { sql } from "drizzle-orm";
 /* THE JOURNAL'S OWN ENTRANCE, not the package barrel. The barrel computes two migration
    directories at module scope from `fileURLToPath(import.meta.url)`; this module is bundled into
    the phone's engine, where `url` is a substitute that refuses by name, so importing it through
@@ -149,6 +148,3 @@ export async function migrateSqlite(
   for (const [name, ms] of took) hooks.onApplied?.(name, ms);
   return took.map(([name]) => name);
 }
-
-/** The statement that names this store's version, for the capability check at open time. */
-export const SQLITE_VERSION_QUERY = sql`select sqlite_version() as version`;

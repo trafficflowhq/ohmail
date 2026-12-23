@@ -29,20 +29,3 @@ export const DERIVES_URL = [
   /\btrafficflow_test\b/,
   /\bprocess\.env\.DATABASE_URL(?:_SESSION|_PG_TEST)?(?![A-Z_])(?!\s*=[^=])/,
 ];
-
-/** The two files that own the fallback URL by design — the resolver and the lane-db script. */
-export const URL_OWNERS = new Set(["packages/db/src/testing.ts", "scripts/lane-db.mjs"]);
-
-export function opensPgClient(src) { return OPENS_PG.test(code(src)); }
-export function derivesOwnUrl(src) { const c = code(src); return DERIVES_URL.some((re) => re.test(c)); }
-
-/**
- * Does this file decide its own Postgres URL — so that no lane database can vouch for it?
- *
- * @param {string} src  the file's source
- * @param {string} [rel] its repo-relative path, for the two owners above
- */
-export function ownsItsPgUrl(src, rel = "") {
-  if (URL_OWNERS.has(rel)) return false;
-  return opensPgClient(src) && derivesOwnUrl(src);
-}

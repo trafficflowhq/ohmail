@@ -956,9 +956,6 @@ const UNSUPPORTED_SCRIPT_MIN = 4;
 /** Per-representation scan bound. Exceeding it is `scan_truncated`, not a silent short read. */
 const SCAN_CAP_CHARS = 128_000;
 
-/** The measured ceiling the seeded-corpus guard holds this design to. */
-export const SEEDED_INDETERMINATE_CEILING = 0.05;
-
 /* ══════════════════════════════════════════════════════════════════════════════════════════
  * 8. THE DECISION
  * ════════════════════════════════════════════════════════════════════════════════════════ */
