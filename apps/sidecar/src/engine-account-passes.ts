@@ -365,6 +365,8 @@ export function accountPassesSection(scope: EngineScope, config: SidecarConfig):
      * releases whoever it wrote to while the app was closed; then once per
      * `CORRESPONDENT_RETRO_EVERY_MS`, the hosted cadence. */
     scope.lastCorrespondentRetroAt = null;
+    /** Its last step left held letters of known people: the next drain takes the next step. */
+    scope.knownAtGateOwed = false;
     /** When the inbound-quiet pass last ran in THIS launch — same seeding and cadence
      * (`LOCAL_INBOUND_QUIET_EVERY_MS`) as the heal above. */
     scope.lastInboundQuietAt = null;

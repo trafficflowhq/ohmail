@@ -454,6 +454,8 @@ export interface CycleCensus {
   cursorFolders: number;
   observed: number;
   importProgress?: boolean;
+  /** A letter the person wrote was stored: whoever it names is known from now on. */
+  wrote?: boolean;
   /** A folder read lost the transport after the cycle durably recorded its continuation. */
   scanFailure?: Error;
 }
@@ -1941,6 +1943,7 @@ async function syncCycleWithin(
     if (deps.census && (plan.outcome !== "duplicate" || relearnedUnderNewEpoch(plan))) {
       deps.census.importProgress = true;
     }
+    if (deps.census && (plan.new?.learnCorrespondents ?? plan.new?.learnHistoricCorrespondents) !== undefined) deps.census.wrote = true;
     // A message STORED: the backstop's run of write-offs ends here, and a hold with it.
     if (plan.outcome === "new") { deadLetters.noteStored(); deadLetters.noteProgressIn(ch.locator.folder); }
     // A message RE-LEARNED, which a renumbered folder's re-read does once per message: progress

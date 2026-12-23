@@ -29,7 +29,7 @@ import { screenerAutoActPass, screenerActConsentFrom } from "@ohmail/organizer/s
 import { screenerImpersonationPass } from "@ohmail/organizer/screener-impersonation";
 import { expireRoutingApprovalsPass } from "@ohmail/organizer/routing-approval-expiry";
 import { retireActAdmissionsPass } from "@ohmail/organizer/act-admission-retire";
-import { CORRESPONDENT_RETRO_EVERY_MS, screenerCorrespondentRetroPass } from "@ohmail/organizer/screener-correspondent-retro";
+import { CORRESPONDENT_RETRO_EVERY_MS, releaseKnownAtGate, screenerCorrespondentRetroPass } from "@ohmail/organizer/screener-correspondent-retro";
 import { screenerAutoSuggestPass } from "@ohmail/organizer/screener-auto-suggest";
 import { needsActionMeter, needsActionPass } from "@ohmail/organizer/needs-action-pass";
 import { refundObligationDrainPass } from "../refund-obligation-drain.js";
@@ -759,13 +759,24 @@ export function cycleTailSection(scope: WorkerScope): void {
         // Before the three Screener passes below, so a held correspondent is released rather than
         // bought a suggestion or acted on. Hourly per account: its evidence moves when somebody
         // writes, and the ingest already admits their new mail at once. Its own runner call.
+        // Between two runs, only the step that cannot wait: a cycle stored a letter the person sent, or
+        // the last step left some, so the held letters of somebody they know are let in now.
         run: async (accountId) => {
-          if (Date.now() - (scope.correspondentRetroAt.get(accountId) ?? 0) < CORRESPONDENT_RETRO_EVERY_MS) return;
-          scope.correspondentRetroAt.set(accountId, Date.now());
+          const returnKnown = scope.config.gateReturn !== "off";
+          const hourly = Date.now() - (scope.correspondentRetroAt.get(accountId) ?? 0) >= CORRESPONDENT_RETRO_EVERY_MS;
+          const owedStep = scope.knownAtGateOwed.delete(accountId) && returnKnown;
+          if (!owedStep && !hourly) return;
+          if (hourly) scope.correspondentRetroAt.set(accountId, Date.now());
           await scope.runTailStage("cycle.screenerCorrespondentRetroPass", "database",
-            () => screenerCorrespondentRetroPass(scope.forAccount(accountId).db as unknown as Tx, {
-              accountId, log: scope.log, noteFault: scope.tailFaultNote("cycle.screenerCorrespondentRetroPass"),
-            }), (err) => {
+            async () => {
+              const db = scope.forAccount(accountId).db as unknown as Tx;
+              const owed = hourly
+                ? (await screenerCorrespondentRetroPass(db, {
+                  accountId, log: scope.log, noteFault: scope.tailFaultNote("cycle.screenerCorrespondentRetroPass"), returnKnown,
+                })).knownOwed
+                : (await releaseKnownAtGate(db, { accountId })).more;
+              if (owed) scope.knownAtGateOwed.add(accountId);
+            }, (err) => {
               scope.log.error("screener_correspondent_retro_failed", {
                 accountId, err,
                 reason: "each sender is released in its own transaction and nothing is marked, so the "

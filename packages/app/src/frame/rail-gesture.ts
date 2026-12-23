@@ -91,10 +91,13 @@ function snapDrawer(target: HTMLElement, next: boolean, finish: () => void): Ani
   return animation;
 }
 
+/** The strip at the window's edge that is the drawer's: it ends where a row's picture starts. */
+const EDGE = 14;
+
 /** The frame reserves rightward starts in this strip for the drawer. */
 export function startsAtDrawerEdge(target: Element, x: number): boolean {
   const frame = target.closest("[data-drawer-edge]");
-  return frame !== null && x - frame.getBoundingClientRect().left <= INTENT;
+  return frame !== null && x - frame.getBoundingClientRect().left <= EDGE;
 }
 
 function fromDrawerStart(frame: HTMLElement, target: Element, x: number): boolean {

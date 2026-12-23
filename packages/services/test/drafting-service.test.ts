@@ -457,18 +457,30 @@ describe("DraftingService.draftFromMessage — thread context", () => {
     expect(snippets).not.toContain("target snippet");
   });
 
-  it("answers the other side's last letter where the letter on screen is the person's own", async () => {
+  it("answers the letter the person's own answered, and never the original of a forward", async () => {
     const { db, A, mbA, ctxA } = await setup();
     const [th] = await db.insert(threads).values({ accountId: A, subject: "Lunch" }).returning();
-    const at = (seconds: number) => new Date(NOW.getTime() + seconds * 1000);
-    await seedMsg(db, { accountId: A, mailboxId: mbA, threadId: th!.id, fromAddress: "sofia@people.example", snippet: "Lunch on Friday?", date: at(1) });
-    const own = await seedMsg(db, { accountId: A, mailboxId: mbA, threadId: th!.id, fromAddress: "A@x-ch.example", snippet: "I am away until Monday", date: at(2) });
+    const person = (name: string) => ({ name: null, address: `${name}@people.example` });
+    const letter = async (seconds: number, from: string, to: string[], snippet: string, own = "", answers?: string) => {
+      const [m] = await db.insert(messages).values({
+        accountId: A, mailboxId: mbA, threadId: th!.id, bodyHash: "h", dedupKey: randomUUID(), subject: "Lunch", snippet,
+        fromAddress: own || person(from).address, toAddresses: to.map(person), messageIdHeader: `${snippet}@post`, date: new Date(NOW.getTime() + seconds * 1000),
+      }).returning();
+      const headers = { from: [own || person(from).address], ...(answers ? { "in-reply-to": [`<${answers}@post>`] } : {}) };
+      await db.insert(messageBodies).values({ messageId: m!.id, accountId: A, text: snippet, headers });
+      return m!.id;
+    };
+    const me = "A@x-ch.example";
+    await letter(1, "sofia", ["boss"], "friday");
+    await letter(2, "boss", ["sofia"], "unrelated");
+    const away = await letter(3, "", ["sofia"], "away", me, "friday");
+    const forward = await letter(4, "", ["dora"], "see-below", me, "friday");
     const drafter = mockDrafter();
-    const { draftId } = await svc.draftFromMessage(ctxA, own, { drafter });
-    const { incoming, context } = drafter.inputs[0]!;
-    expect(incoming).toMatchObject({ from: "sofia@people.example", snippet: "Lunch on Friday?" });
-    expect(context.threadMessages.map((m) => m.snippet)).toEqual(["I am away until Monday"]);
-    expect((await draftsSvc.get(ctxA, draftId)).inReplyToMessageId).toBe(own);
+    const { draftId } = await svc.draftFromMessage(ctxA, away, { drafter });
+    await svc.draftFromMessage(ctxA, forward, { drafter });
+    expect(drafter.inputs.map((i) => i.incoming.snippet)).toEqual(["friday", "see-below"]);
+    expect(drafter.inputs[0]!.context.threadMessages.map((m) => m.snippet)).toEqual(["away", "unrelated"]);
+    expect((await draftsSvc.get(ctxA, draftId)).inReplyToMessageId).toBe(away);
   });
 
   it("names the model as the fault where an unmetered server's provider refuses it", async () => {

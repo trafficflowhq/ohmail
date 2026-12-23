@@ -13,6 +13,7 @@ import {
 } from "@ohmail/app-logic/reader";
 import { sharedFileService, senderCheckFact } from "@ohmail/app-logic/screener";
 import { headSenderCheck } from "./head-sender-check.js";
+import { firstNames, whole } from "./head-names.js";
 import { protectionMark } from "./head-protection-mark.js";
 import { forwardedToNames, recipientRows, type RecipientRows } from "@ohmail/app-logic/text/format";
 import { displayAddress } from "@ohmail/app-logic/text/idn";
@@ -27,10 +28,8 @@ import type { LetterControl, LetterDetailsState, LetterNotice } from "./ports.js
 const CARD_RECIPIENT_CHIPS = 2;
 
 const nameOf = (p: { name: string | null; address: string }): string => p.name?.trim() || p.address;
-
-/** A person as the details print them: the name and the whole address, or the address alone. */
-const whole = (p: { name: string | null; address: string }): string =>
-  p.name?.trim() ? `${p.name.trim()} ${p.address}` : p.address;
+/** Everybody who wrote it: a joint letter names several, and shows them all. */
+const authorsOf = (message: EngineMessage) => message.authors ?? [message.from];
 
 export interface LetterHeadProps {
   detailsState?: LetterDetailsState;
@@ -92,9 +91,11 @@ export function useLetterHeadPresentation(props: LetterHeadProps) {
     staticMetadata: props.pending || listSender ? true : undefined,
     selection: props.selection,
     sender: {
-      name: nameOf(message.from),
+      name: authorsOf(message).map(nameOf).join(", "),
       address: message.from.address,
-      displayAddress: displayAddress(message.from.address),
+      displayAddress: authorsOf(message)
+        .map((author) => displayAddress(author.address))
+        .join(", "),
       printed: props.pending || mine(message.from.address) ? t("head.youSender") : undefined,
       expanded: card === `${message.id} from`,
       controls: senderCard,
@@ -315,6 +316,7 @@ function recipientGroups(
     recipients.to.some((person) => person.me) ||
     recipients.cc.some((person) => person.me) ||
     recipients.bcc.length > 0;
+  const short = firstNames([...recipients.to, ...recipients.cc, ...recipients.bcc].map(name));
   const groups = [
     { word: t("head.to"), people: recipients.to, slot: "to" },
     { word: t("head.cc"), people: recipients.cc, slot: "cc" },
@@ -332,7 +334,7 @@ function recipientGroups(
           ? compact
             ? t("head.you")
             : t("head.youAt", { address })
-          : ((compact ? displayName?.split(/\s+/, 1)[0] : displayName) ?? address);
+          : ((compact ? short(displayName) : displayName) ?? address);
         if (pending || (preview && recipientCount === 1 && p.me))
           return { name: label, own: p.me, textOnly: true };
         return {
@@ -377,7 +379,9 @@ function detailLines({
   const location = place !== null && tp.has(place) ? tp(place) : message.folder;
   return [
     ...(date ? [{ term: t("sent"), value: date }] : []),
-    { term: t("from"), value: nameOf(message.from), note: message.from.address },
+    message.authors
+      ? { term: t("from"), value: message.authors.map(whole).join(", ") }
+      : { term: t("from"), value: nameOf(message.from), note: message.from.address },
     ...(message.to.length > 0 ? [{ term: t("detail.to"), value: message.to.map(whole).join(", ") }] : []),
     ...(message.cc.length > 0 ? [{ term: t("detail.cc"), value: message.cc.map(whole).join(", ") }] : []),
     ...(bcc.length > 0 ? [{ term: t("detail.bcc"), value: bcc.map(whole).join(", ") }] : []),

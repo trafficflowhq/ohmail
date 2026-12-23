@@ -198,6 +198,13 @@ Each entry counts attached mailboxes by provider family and advertised IMAP
 features, including how many offer both LIST-STATUS and CONDSTORE. Both
 settings are off by default.
 
+### Letters from people you know
+
+Letters that an earlier version left in the Screener folder although you had
+written to the sender go back to the Inbox, a hundred a visit. To stop that, set
+`TF_GATE_RETURN=off` on the worker and restart it. Letters already moved stay in
+the Inbox. The default is `on`.
+
 ### Quiet mailbox settings
 
 Leave these settings unset to keep the usual behavior. Restart the worker

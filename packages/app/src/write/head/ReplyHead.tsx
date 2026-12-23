@@ -5,7 +5,7 @@
 import { useEffect, useState, type ReactNode, type RefObject } from "react";
 import { SendStatus, type RecipientsProps } from "@ohmail/ui/mail";
 import { displayAddress } from "@ohmail/app-logic/text/idn";
-import { useText } from "../../text/index.js";
+import { useText, type Text } from "../../text/index.js";
 import { useWriting } from "../above.js";
 import { FilesNote, MissingFilesNote } from "../files/Files.js";
 import { ForwardRefusal } from "../files/Forwarded.js";
@@ -13,7 +13,11 @@ import type { WritePerson, WriteReply } from "../ports.js";
 import { fieldIn } from "./field.js";
 import { People } from "./People.js";
 
-export const named = (p: WritePerson): string => p.name ?? displayAddress(p.address);
+export const named = (p: WritePerson): string => {
+  const address = displayAddress(p.address);
+  if (p.name === null) return address;
+  return p.elsewhere ? `${p.name} (${address})` : p.name;
+};
 
 /**
  * Who the reply goes to: folded into names until they are changed, then the three lines; its subject. Opening the
@@ -61,16 +65,21 @@ export function ReplyPeople({
       tools={tools}
       rows={w.replyEnvelope ?? reply.seed}
       invalid={reply.invalid}
+      whole={audience === "forward" ? undefined : elsewhereOf([...audience.to, ...audience.cc])}
       locked={locked}
       onRows={(rows) => w.setReplyEnvelope(rows)}
       {...(folded
         ? {
             folded: {
               label: t("reply.to"),
-              names:
-                audience.cc.length > 0
-                  ? t("reply.namesCc", { to: names(audience.to), cc: names(audience.cc) })
-                  : t("reply.names", { to: names(audience.to) }),
+              asked: audience.to
+                .filter((p) => p.elsewhere)
+                .map((p) => ({ name: p.name, address: displayAddress(p.address) })),
+              names: foldedNames(
+                audience.to.filter((p) => !p.elsewhere),
+                audience.cc,
+                t,
+              ),
               change: {
                 label: t("reply.change"),
                 onPress: () => {
@@ -90,6 +99,15 @@ export function ReplyPeople({
             : {})}
     />
   );
+}
+
+const elsewhereOf = (people: readonly WritePerson[]): ReadonlySet<string> =>
+  new Set(people.filter((p) => p.elsewhere).map((p) => p.address.toLowerCase()));
+
+/** The people beside those told by their address: the To line's, then the copies. */
+function foldedNames(to: readonly WritePerson[], cc: readonly WritePerson[], t: Text): string {
+  if (cc.length === 0) return to.length > 0 ? t("reply.names", { to: names(to) }) : "";
+  return to.length > 0 ? t("reply.namesCc", { to: names(to), cc: names(cc) }) : `${t("cc")} ${names(cc)}`;
 }
 
 /**

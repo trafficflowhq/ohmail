@@ -23,6 +23,73 @@ afterAll(async () => {
   await browser?.close();
 });
 
+const at = (name: string | null, address: string) => ({ name, address, elsewhere: true });
+const ASKED = {
+  short: at("Vera Frei", "vera@home.example"),
+  "a long name": at(
+    `Anna Berger, ${"Leiterin Kundendienst ".repeat(6)}(anna@bank.example)`,
+    "anna@evil.example",
+  ),
+  "a long address": at(
+    "Anna Berger",
+    "anna.berger.kundendienst.vorgang@kundendienst.bank-example.langer-name.evil.example",
+  ),
+  "a Hebrew name": at("ענת ברגר", "anat@home.example"),
+  "no name": at(null, "desk@shop.example"),
+};
+
+it.each([390, 1024, 1440])(
+  "at %i draws the address an answer goes to instead of the sender's whole, told and opened",
+  async (width) => {
+    const phone = width === 390;
+    const page = await browser!.newPage({ viewport: { width, height: 844 }, hasTouch: phone });
+    try {
+      await page.route(`${ORIGIN}/**`, (route) => route.fulfill({ contentType: "text/html", body: html }));
+      for (const [what, who] of Object.entries(ASKED)) {
+        const line = who.name === null ? who.address : `"${who.name}" <${who.address}>`;
+        const told = { to: [who], cc: [{ name: "Cara Wyss", address: "cara@post.example" }] };
+        for (const opened of [undefined, { to: `${line}, `, cc: "", bcc: "" }]) {
+          const asked = encodeURIComponent(JSON.stringify({ told, opened }));
+          await page.goto(
+            `${ORIGIN}/?state=draft&device=${phone ? "phone" : "desktop"}&inline=reply&people=${asked}`,
+          );
+          await page.locator('html[data-ready="1"]').waitFor();
+          const name = `${what.replaceAll(" ", "-")}-${opened ? "opened" : "told"}-${width}`;
+          if (process.env.WRITE_SHOTS)
+            await page
+              .locator(".oh-recipients")
+              .first()
+              .screenshot({ path: `${process.env.WRITE_SHOTS}/${name}.png` });
+          const drawn = await page.evaluate((address) => {
+            const parts = [...document.querySelectorAll(".oh-recipients bdi, .oh-recipients-who > *")];
+            const part = parts.find((element) => element.textContent === address);
+            if (!part) return "nowhere";
+            const range = document.createRange();
+            range.selectNodeContents(part);
+            const lines = [...range.getClientRects()];
+            if (lines.length === 0) return "not drawn";
+            for (let box: Element | null = part; box; box = box.parentElement) {
+              if (getComputedStyle(box).overflowX === "visible") continue;
+              const edge = box.getBoundingClientRect();
+              if (
+                lines.some(
+                  (l) => l.left < edge.left - 1 || l.right > edge.right + 1 || l.bottom > edge.bottom + 1,
+                )
+              )
+                return `cut by ${box.className}`;
+            }
+            return "whole";
+          }, who.address);
+          expect.soft(drawn, name).toBe("whole");
+        }
+      }
+    } finally {
+      await page.close();
+    }
+  },
+  60_000,
+);
+
 it.each(["reply", "forward"])(
   "keeps the sender readable beside a substitution notice in %s",
   async (mode) => {
@@ -413,6 +480,45 @@ it.each([
   },
   30_000,
 );
+
+it.each([
+  ["on its side", 844, 390, "device=foldl"],
+  ["with text at 150 %", 390, 844, "device=phone&zoom=1.5"],
+] as const)(
+  "keeps a new letter's verbs clear of its files and format row on a phone %s",
+  async (_how, width, height, query) => {
+    const page = await browser!.newPage({ viewport: { width, height }, hasTouch: true });
+    try {
+      await page.route(`${ORIGIN}/**`, (route) => route.fulfill({ contentType: "text/html", body: html }));
+      await page.goto(`${ORIGIN}/?${query}`);
+      await page.locator('html[data-ready="1"]').waitFor();
+      const letter = page.getByRole("region", { name: en.write.letter, exact: true });
+      await letter.locator(".oh-composer-foot").scrollIntoViewIfNeeded();
+      const scroll = (await letter.locator("[data-reading-scroll]").boundingBox())!;
+      const verbs = (await letter.locator(".oh-sheet-foot").boundingBox())!;
+      const tools = (await letter.locator(".oh-composer-foot").boundingBox())!;
+      expect(scroll.y + scroll.height, "the text runs under the verbs").toBeLessThanOrEqual(verbs.y + 1);
+      expect(tools.y + tools.height, "the format row runs under the verbs").toBeLessThanOrEqual(verbs.y + 1);
+      expect(verbs.y + verbs.height).toBeLessThanOrEqual(height);
+    } finally {
+      await page.close();
+    }
+  },
+  30_000,
+);
+
+it("keeps the bar of a new German letter clear of the glass's end on a phone", async () => {
+  const page = await browser!.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true });
+  try {
+    await page.route(`${ORIGIN}/**`, (route) => route.fulfill({ contentType: "text/html", body: html }));
+    await page.goto(`${ORIGIN}/?device=phone&lang=de`);
+    await page.locator('html[data-ready="1"]').waitFor();
+    const bar = (await page.getByRole("toolbar").last().boundingBox())!;
+    expect(bar.x + bar.width).toBeLessThanOrEqual(390 - 16);
+  } finally {
+    await page.close();
+  }
+}, 30_000);
 
 it.each([344, 390, 884])(
   "keeps Send and the editor above a keyboard at width %i",

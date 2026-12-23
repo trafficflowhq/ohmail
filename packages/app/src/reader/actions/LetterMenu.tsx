@@ -17,7 +17,7 @@ import {
   noteContextPress,
   type Point,
 } from "@ohmail/ui/base";
-import { markSeenOver, mayMarkUnread } from "@ohmail/app-logic/reader";
+import { markSeenOver, mayMarkUnread, useMirror } from "@ohmail/app-logic/reader";
 import {
   copyLetterSelection,
   LETTER_FRAME,
@@ -52,7 +52,7 @@ export function LetterMenu({
   const press = usePressWhereOn();
   const windows = useMessageWindow(message.id);
   const answer = useAnswer();
-  const replyAll = hasReplyAll(message, useOwnAddresses());
+  const replyAll = hasReplyAll(message, useOwnAddresses(), useMirror().mirror);
   const then = (run: () => void) => () => {
     onClose();
     run();

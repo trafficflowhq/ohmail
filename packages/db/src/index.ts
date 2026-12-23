@@ -65,7 +65,7 @@ export {
 export {
   readDrainCursor, writeDrainCursor, UNSUB_DRAIN_PASS, type DrainCursor,
 } from "./unsubscribe-drain-cursor.js";
-export { invitationWithoutEventWhere, itipReplyHeaderWhere } from "./calendar-facts.js";
+export { automaticAnswerWhere, invitationWithoutEventWhere, itipReplyHeaderWhere } from "./calendar-facts.js";
 
 // The ONE spelling of every predicate over `folder_state`'s pending set — `dueNow` for the
 // reconciler's queue, and the strip's `due`/`deferred` split for the DTO. Both sites import from

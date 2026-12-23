@@ -6,7 +6,7 @@
  */
 import { Sheet } from "@ohmail/ui/mail";
 import type { EngineMessage } from "@ohmail/wire";
-import { Fragment, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { readerZones } from "@ohmail/app-logic/calendar";
 import { useOhboxList, type OhboxListInput } from "@ohmail/app-logic/ohbox";
@@ -54,7 +54,10 @@ const letter = (k: number): EngineMessage =>
     threadId: null,
     messageIdHeader: null,
     subject: `Letter ${k}`,
-    from: { name: PEOPLE[k % PEOPLE.length], address: `p${k % PEOPLE.length}@ex.example` },
+    from: {
+      name: PEOPLE[Math.abs(k) % PEOPLE.length],
+      address: `p${Math.abs(k) % PEOPLE.length}@ex.example`,
+    },
     to: [],
     cc: [],
     date: new Date(Date.UTC(2026, 7, 2, 11, 59 - (k % 60))).toISOString(),
@@ -145,7 +148,14 @@ const side: OhboxBeside = {
 };
 
 function OhboxPane({ route, plan }: PaneProps) {
-  const model = useOhboxList(input);
+  /* `test-arrival` on the document: one more unread letter, the newest. */
+  const [arrived, setArrived] = useState<readonly EngineMessage[]>([]);
+  useEffect(() => {
+    const arrive = () => setArrived((was) => [letter(-1 - was.length), ...was]);
+    document.addEventListener("test-arrival", arrive);
+    return () => document.removeEventListener("test-arrival", arrive);
+  }, []);
+  const model = useOhboxList({ ...input, newForYou: [...arrived, ...input.newForYou] });
   said.picked = model.picked.size;
   return (
     <OhboxAbove model={model} beside={side}>

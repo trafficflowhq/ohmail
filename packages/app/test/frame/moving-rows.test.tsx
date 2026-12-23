@@ -23,7 +23,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-it("moves a neighboring row to its new place after a removal and after Undo", () => {
+it("moves a neighboring row to its new place after a removal and after Undo", async () => {
   const style = document.createElement("style");
   style.textContent = ".oh-row { --d-move: 260ms; --e-move: linear; }";
   document.head.append(style);
@@ -40,9 +40,11 @@ it("moves a neighboring row to its new place after a removal and after Undo", ()
   try {
     const list = render(<List ids={["one", "two", "three"]} />);
     list.rerender(<List ids={["one", "three"]} />);
+    await Promise.resolve();
     expect(frames).toContainEqual([{ transform: "translate(0px, 50px)" }, { transform: "none" }]);
     frames.length = 0;
     list.rerender(<List ids={["one", "two", "three"]} />);
+    await Promise.resolve();
     expect(frames).toContainEqual([{ transform: "translate(0px, -50px)" }, { transform: "none" }]);
   } finally {
     Element.prototype.animate = original;

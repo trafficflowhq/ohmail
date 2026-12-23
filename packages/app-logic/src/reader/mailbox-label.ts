@@ -113,17 +113,34 @@ export function mailboxChips(addresses: readonly string[]): Map<string, string> 
   );
 }
 
+/**
+ * The name a mailbox may be called by: its own, where no other address carries the same one. The name is the person's
+ * as recipients see it, so two mailboxes of one person share it, and then only the address tells them apart.
+ */
+function tellingNames(facts: readonly MailboxLabelFact[]): (m: MailboxLabelFact) => string | null {
+  const holders = new Map<string, Set<string>>();
+  for (const m of facts) {
+    const name = m.displayName?.trim();
+    if (name) holders.set(name, (holders.get(name) ?? new Set()).add(m.address.trim().toLowerCase()));
+  }
+  return (m) => {
+    const name = m.displayName?.trim();
+    return name && holders.get(name)!.size === 1 ? name : null;
+  };
+}
+
 export function mailboxLabelResolver(
   facts: readonly MailboxLabelFact[] | null,
 ): (mailboxId: string, form?: "short" | "label" | "chip") => string | null {
   if (facts === null || mailboxAddressCount(facts) <= 1) return () => null;
-  const byId = new Map(facts.map((m) => [m.id, m.displayName?.trim() || m.address] as const));
+  const nameOf = tellingNames(facts);
+  const byId = new Map(facts.map((m) => [m.id, nameOf(m) ?? m.address] as const));
   const addresses = [...new Set(facts.map((m) => m.address.trim().toLowerCase()))];
   const seen = (i: 0 | 1, v: string): number =>
     addresses.filter((a) => halves(a)[i] === v.toLowerCase()).length;
   const shortById = new Map(
     facts.map((m) => {
-      const named = m.displayName?.trim();
+      const named = nameOf(m);
       if (named) return [m.id, named] as const;
       const [local, domain] = halves(m.address);
       if (local && seen(0, local) === 1) return [m.id, local] as const;
@@ -131,7 +148,7 @@ export function mailboxLabelResolver(
       return [m.id, m.address] as const;
     }),
   );
-  const labelById = new Map(facts.map((m) => [m.id, m.displayName?.trim() || null] as const));
+  const labelById = new Map(facts.map((m) => [m.id, nameOf(m)] as const));
   const chips = mailboxChips(addresses);
   const chipById = new Map(
     facts.map((m) => [m.id, chips.get(m.address.trim().toLowerCase()) ?? null] as const),

@@ -158,7 +158,7 @@ function useOwn(
     },
     setupHref: firstRun === NONE ? undefined : firstRun.setupHref,
     answer,
-    replyAll: (m) => hasReplyAll(m, ownAddresses),
+    replyAll: (m) => hasReplyAll(m, ownAddresses, host.engine.read()),
     pickTags,
     onRowEntered: useKeyboardToEnteredLetter(route.open, page, plan.columns === 1),
     askRow,

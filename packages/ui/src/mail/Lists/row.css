@@ -1123,6 +1123,15 @@
     font-size: var(--t-meta);
   }
 
+  /* A finger reaches it at 44: down to the row's edge, and the rest above it. */
+  :root[data-touch="1"] .oh-row-verb[data-own]::after {
+    --oh-row-own-reach: -12px 0 -6px;
+
+    content: "";
+    position: absolute;
+    inset: var(--oh-row-own-reach);
+  }
+
   :root[data-touch="1"] .oh-row[data-own] .oh-row-preview {
     --oh-row-own-room: 104px;
 
@@ -1227,17 +1236,42 @@
     position: absolute;
     inset: 0 auto 0 0;
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 64px)) minmax(0, 48px);
+    /* Leave room for the longer fourth label and keep the icons aligned if a word wraps. */
+    grid-template-columns: 1fr 0.85fr 1.1fr 1.35fr 0.85fr;
     width: min(304px, 92%);
     background: var(--sheet);
   }
   .oh-row-tray-button {
+    appearance: none;
     display: grid;
+    grid-template-rows: 26px 2lh;
     place-content: center;
     justify-items: center;
     gap: var(--s1);
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
     color: var(--ink);
+    font-family: inherit;
     font-size: var(--t-meta);
+    line-height: var(--oh-lh-tight);
+    overflow-wrap: anywhere;
+    text-align: center;
+  }
+  .oh-row-tray-button > .oh-icon {
+    align-self: center;
+  }
+  .oh-row-tray-button[data-suggested] {
+    font-weight: var(--w-bold);
+  }
+  .oh-row-tray-button[data-suggested] > .oh-icon {
+    width: 26px;
+    height: 26px;
+    padding: var(--s1);
+    border-radius: var(--dot-r);
+    background: var(--solid);
+    color: var(--on-solid);
   }
   .oh-row-back[data-side="left"] {
     justify-content: end;

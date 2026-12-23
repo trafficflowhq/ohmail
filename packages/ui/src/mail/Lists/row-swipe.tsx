@@ -139,7 +139,7 @@ export function SwipeHeading({ id, swipe, children }: { id: string; swipe?: RowS
   if (!swipe?.tray) return <>{children}</>;
   const surface = rowSwipe(swipe);
   return (
-    <div className="oh-swipe-heading" data-swipe-slot="">
+    <div className="oh-swipe-heading" data-swipe-slot="" data-swipe-right={swipe.right ? "" : undefined}>
       <SwipeActions swipe={swipe} />
       {surface.back}
       <div

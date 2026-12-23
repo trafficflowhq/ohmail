@@ -273,7 +273,7 @@ const URGENCY = [
 ];
 
 /** Generic service words a display name wears; never evidence of a claimed ORGANISATION. */
-const GENERIC_NAME_TOKENS = new Set([
+export const GENERIC_NAME_TOKENS: ReadonlySet<string> = new Set([
   "support", "kundensupport", "kundendienst", "kundenservice", "service", "team", "info",
   "news", "newsletter", "noreply", "no-reply", "mail", "mailer", "admin", "administrator",
   "account", "accounts", "konto", "billing", "invoice", "rechnung", "abrechnung", "buchhaltung",

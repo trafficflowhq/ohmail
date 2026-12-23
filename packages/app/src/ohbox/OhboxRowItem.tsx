@@ -166,7 +166,7 @@ export const OhboxRowItem = memo(function OhboxRowItem({
     onContact ? (at) => onContact(row.openTarget, at) : undefined,
   );
   const swipe = useRowSwipe(row.openTarget.id, {
-    ...ohboxRowSides(committedModel, row, t, routes?.right),
+    ...ohboxRowSides(committedModel, row, t, unread, routes?.right),
     tray: routes?.tray,
   });
   return (

@@ -19,7 +19,7 @@ const require_ = createRequire(import.meta.url);
 const LEFT_OUT = /node_modules\/(?:\.pnpm\/[^/]+\/node_modules\/)?nodemailer\/lib\/(smtp-pool|sendmail-transport|stream-transport|json-transport|ses-transport|dkim)\//;
 const SHIM = /shims\/nodemailer-[a-z-]+\.js$/;
 const SHIMS = [
-  "dkim", "json-transport", "refused", "sendmail-transport", "ses-transport", "smtp-pool", "stream-transport",
+  "dkim", "json-transport", "mime-types", "refused", "sendmail-transport", "ses-transport", "smtp-pool", "stream-transport",
 ].map((n) => `apps/mobile/src/engine/shims/nodemailer-${n}.js`);
 /** The nodemailer the engine sends with: the one the IMAP adapter's package resolves. */
 const NODEMAILER_ENTRY = createRequire(join(REPO, "packages", "core", "package.json")).resolve("nodemailer");
@@ -46,6 +46,28 @@ describe("the artifact carries none of the six", () => {
         expect(source, `${importer} requires ${specifier}`).toContain(`require('${specifier}')`);
         expect(() => readFileSync(target), target).not.toThrow();
       }
+    }
+  });
+});
+
+describe("one table of file types", () => {
+  it("the shim over libmime's table answers what nodemailer's own does, for every row of either and for odd input", () => {
+    type Types = { detectMimeType(name: unknown): string; detectExtension(type: unknown): string };
+    const own = require_(join(NODEMAILER_ROOT, "lib", "mime-funcs", "mime-types.js")) as Types;
+    const shim = require_(join(REPO, "apps", "mobile", "src", "engine", "shims", "nodemailer-mime-types.js")) as Types;
+    const table = require_("libmime/lib/mimetypes.js") as { list: Record<string, unknown>; extensions: Record<string, unknown> };
+    // The artifact takes the copy mailparser brings (`ONE_COPY`): it must hold the rows compared here.
+    const shipped = createRequire(createRequire(join(REPO, "packages", "core", "package.json")).resolve("mailparser"));
+    expect(shipped("libmime/lib/mimetypes.js")).toEqual(table);
+    const source = readFileSync(join(NODEMAILER_ROOT, "lib", "mime-funcs", "mime-types.js"), "utf8");
+    const ownRows = [...source.matchAll(/^ {4}\['([^']+)'/gm)].map((m) => m[1]!);
+    expect(ownRows.length).toBeGreaterThan(2000);
+    const words = [...ownRows, ...Object.keys(table.list), ...Object.keys(table.extensions),
+      "", undefined, "constructor", "__proto__", "text/none", "TEXT/PLAIN ", "a.PDF?x=1", "archive.tar.gz", ".geojson"];
+    for (const w of words) {
+      expect(shim.detectMimeType(w), String(w)).toBe(own.detectMimeType(w));
+      expect(shim.detectMimeType(`letter.${w}`), `letter.${w}`).toBe(own.detectMimeType(`letter.${w}`));
+      expect(shim.detectExtension(w), String(w)).toBe(own.detectExtension(w));
     }
   });
 });

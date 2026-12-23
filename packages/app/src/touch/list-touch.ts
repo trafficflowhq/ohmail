@@ -54,6 +54,8 @@ export interface ListTouchStore {
 
 /** A press on a control inside a row is the control's, never the start of a swipe. */
 const CONTROLS = "button, a, input, textarea, select, [data-press]";
+/** The one control a swipe may start on: the sender's picture, where a thumb comes down. A tap on it still picks. */
+const PICTURE = ".oh-row-slot > .oh-selection-circle";
 const PULL_CONTROLS = `${CONTROLS}, [role=button]:not(.oh-row-open), [role=menuitem], [contenteditable]`;
 const MARK = "data-touch-list";
 const PULL_MARK = "data-pull-list";
@@ -114,8 +116,11 @@ function swipeListeners(scroller: HTMLElement, press: Press, drawn: Drawn, live:
     press.swiping = null;
     if (event.pointerType !== "touch") return;
     const target = event.target as Element | null;
-    if (!target || target.closest(CONTROLS)) return;
-    const row = target.closest<HTMLElement>("[data-id]");
+    const picture = target?.closest(PICTURE);
+    if (!target || (!picture && target.closest(CONTROLS))) return;
+    const row = picture
+      ? picture.parentElement!.querySelector<HTMLElement>(":scope > [data-id]")
+      : target.closest<HTMLElement>("[data-id]");
     const id = row && scroller.contains(row) ? row.dataset.id : undefined;
     const sides = id === undefined ? undefined : drawn.verbs(id);
     if (id === undefined || !sides) return;

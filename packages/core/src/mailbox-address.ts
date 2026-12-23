@@ -76,3 +76,25 @@ export function cleanPeople(people: EmailAddress[]): EmailAddress[] {
   }
   return result;
 }
+
+/**
+ * DID EVERYBODY ONE'S OWN LETTER WENT TO STAND ON THE LETTER IT NAMES AS ANSWERED? A forward leaves with the same
+ * reference an answer does, so the reference alone does not say that its people are one conversation: only then may
+ * the people of that letter be written to again, or its words be answered. Nobody at all is no conversation.
+ */
+export function wentToItsPeople(
+  sentTo: readonly { address: string }[],
+  letter: {
+    from: { address: string };
+    to: readonly { address: string }[];
+    cc?: readonly { address: string }[];
+    replyTo?: readonly { address: string }[];
+    authors?: readonly { address: string }[];
+  },
+  own: ReadonlySet<string>,
+): boolean {
+  const key = (p: { address: string }) => p.address.trim().toLowerCase();
+  const on = new Set([letter.from, ...letter.to, ...(letter.cc ?? []), ...(letter.replyTo ?? []), ...(letter.authors ?? [])].map(key));
+  const others = sentTo.map(key).filter((a) => a !== "" && !own.has(a));
+  return others.length > 0 && others.every((a) => on.has(a));
+}
