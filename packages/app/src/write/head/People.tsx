@@ -18,6 +18,7 @@ import {
 } from "@ohmail/ui/mail";
 import { useText, type Text } from "../../text/index.js";
 import { useWriteBeside } from "../above.js";
+import { nameOf } from "./field.js";
 import type { RecipientRow, WriteBeside } from "../ports.js";
 
 const ROWS: readonly RecipientRow[] = ["to", "cc", "bcc"];
@@ -27,14 +28,6 @@ const personOf = (id: string): { row: RecipientRow; at: number; entry: string } 
   const [row, at, ...rest] = id.split(SEP);
   return { row: row as RecipientRow, at: Number(at), entry: rest.join(SEP) };
 };
-
-/** The address in a wire entry ("Name <a@b>" or "a@b"), and the name it wears. */
-function nameOf(entry: string): { name: string; address?: string } {
-  const person = parseRecipients(entry).addresses[0];
-  return person && entry.endsWith(">")
-    ? { name: person.name ?? person.address, address: person.address }
-    : { name: entry.trim() };
-}
 
 /** The three lines of people, each the wire text of its line. */
 export type PeopleRows = { readonly to: string; readonly cc: string; readonly bcc: string };
@@ -46,6 +39,7 @@ function linesOf(
   refusedOf: (row: RecipientRow) => string[],
   beside: WriteBeside,
   t: Text,
+  whole: ReadonlySet<string> | undefined,
 ): RecipientLine[] {
   const label = { to: t("to"), cc: t("cc"), bcc: t("bcc") };
   return shown.map((row) => {
@@ -64,7 +58,8 @@ function linesOf(
       people: people.map((who, at): RecipientPerson => {
         const entry = chips[at]!;
         const address = addresses[at]!;
-        const label = labels[at]!;
+        const asked = whole?.has((who.address ?? who.name).toLowerCase()) === true;
+        const label = asked ? address : labels[at]!;
         const named = who.address !== undefined && who.name !== who.address;
         return {
           id: personId(row, at, entry),
@@ -78,6 +73,7 @@ function linesOf(
                 accessible: named ? `${who.name} ${address}` : address,
               },
           refused: bad.has(entry) || undefined,
+          whole: asked || undefined,
           remove: t("remove", { name: who.name }),
         };
       }),
@@ -201,6 +197,8 @@ interface PeopleProps {
     readonly cc: readonly string[];
     readonly bcc: readonly string[];
   };
+  /** Addresses the answer goes to instead of its sender's: drawn whole in their chips. */
+  whole?: ReadonlySet<string>;
   locked: boolean;
   onRows: (next: PeopleRows) => void;
   /** The subject line and its change; left out, none is drawn. */
@@ -288,6 +286,7 @@ function rowEdits(
 export function People({
   rows,
   invalid,
+  whole,
   locked,
   onRows,
   from,
@@ -308,7 +307,7 @@ export function People({
   const refusedOf = (row: RecipientRow): string[] =>
     beside.lines.refused(rows[row], focused === row, [...invalid[row]]);
   const refused = ROWS.flatMap(refusedOf);
-  const lines = linesOf(shown, rows, refusedOf, beside, t);
+  const lines = linesOf(shown, rows, refusedOf, beside, t, whole);
   const notice = blindCopyNotice(rows, beside, t, (next) => {
     focusAfterChange.current = { line: "bcc" };
     onRows(next);

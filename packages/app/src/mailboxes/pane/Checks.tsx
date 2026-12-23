@@ -139,7 +139,7 @@ function Filings(props: RowProps): ReactNode {
   return (
     <>
       <h3 className="oh-text mbx-filings-title" ref={heading} tabIndex={-1}>
-        {t("title", { mailbox: m.displayName?.trim() || displayAddress(m.address) })}
+        {t("title", { mailbox: displayAddress(m.address) })}
       </h3>
       {filings.read.k === "unread" && f ? (
         <SettingNote>{t("unread", { count: f.due + f.deferred })}</SettingNote>

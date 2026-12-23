@@ -8,6 +8,7 @@ import {
   type PullBinding,
 } from "@ohmail/app-logic/session/pull-new-mail";
 import { syncMayRead } from "@ohmail/app-logic/session/sync-scheduler";
+import { displayAddress } from "@ohmail/app-logic/text/idn";
 import { Button, Icon, MenuRule } from "@ohmail/ui/base";
 import { SyncMeter } from "@ohmail/ui/sync-trigger";
 import { NONE } from "../host/index.js";
@@ -99,7 +100,8 @@ function MailActivity({ pull, syncing, header = false, menu }: MailProps & Phone
   const issue = !!active[0]?.issue;
   const target = pull.result?.mailboxId ?? pull.result?.waitingFor;
   const box = target ? rows.find((row) => row.id === target) : undefined;
-  const name = box?.displayName?.trim() || box?.address;
+  // The address and not the name: a mailbox's name is the person's own, as recipients see it.
+  const name = box ? displayAddress(box.address) : undefined;
   const feedback = manualFeedback(pull, t, canLoad && !issue && !rosterFailed, name);
   const moving =
     !pull.result && !pull.arrived && (catchingUp || (canLoad && (pull.pulling || syncing || loading)));

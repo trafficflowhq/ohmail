@@ -89,6 +89,10 @@ describe.each(["imap", "google", "live-holder"] as const)("adding a mailbox on C
           }),
         );
         await server.append("INBOX", emlOf({ from: filtered, subject: "Account rule", messageId: filtered }));
+        await server.append(
+          "INBOX",
+          emlOf({ from: correspondent, subject: "Waiting for you", messageId: "waiting@fixture.example" }),
+        );
         if (door !== "google") {
           // Let the server stamp a live claim. Avoiding GreenMail's noon hour can age it by nearly an hour.
           const staleAt = door === "live-holder" ? undefined : rigAppendDate(86_400_000, now.getTime());
@@ -304,6 +308,16 @@ describe.each(["imap", "google", "live-holder"] as const)("adding a mailbox on C
         );
         expect(first.folder).toBe("ohmail/Screener");
         expect(await placement(filtered)).toMatchObject({ folder: "ohmail/News" });
+        // Written to in the Sent folder, which is imported after the Inbox: known before the Inbox is judged.
+        const waiting = await vi.waitFor(
+          async () => {
+            const stored = await placement("waiting@fixture.example");
+            expect(stored).toBeDefined();
+            return stored;
+          },
+          { timeout: 10_000 },
+        );
+        expect(waiting?.folder).toBe("INBOX");
 
         expect(await get(`/mailboxes/${mailboxId}`)).toMatchObject({
           organizerRole: "organizer",

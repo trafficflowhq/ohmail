@@ -241,8 +241,11 @@
 
     /* Another's name gives way before yours, and keeps its first letters. */
     .oh-messagehead-person:not([data-own], [data-details]) {
+      --oh-messagehead-own-few: calc(var(--oh-messagehead-letters, 9) * 0.4ch);
+
       flex-shrink: 8;
-      min-inline-size: var(--oh-messagehead-few);
+      /* Never wider than a short name is: no gap before its comma. */
+      min-inline-size: min(var(--oh-messagehead-few), var(--oh-messagehead-own-few));
     }
 
     &[data-single-disclosure] .oh-messagehead-person:not([data-details]) {

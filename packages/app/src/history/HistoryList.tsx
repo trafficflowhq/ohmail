@@ -127,7 +127,6 @@ export function HistoryList({ plan }: PaneProps) {
               press={model.list.press}
               stamp={model.stamp}
               file={t("row.file")}
-              who={(m) => m.from.name ?? m.from.address}
               where={model.placeOf}
               squares={(m) => {
                 const marks = model.conversationMarks?.get(m.id);

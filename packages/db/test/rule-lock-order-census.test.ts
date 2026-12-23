@@ -726,6 +726,7 @@ const EXPECTED: ReadonlyArray<{ file: string; fn?: string; closure?: string; tak
   { file: "packages/organizer/src/screener-auto-act.ts", fn: "screenerAutoActPass", takes: [ACCOUNT, SETTINGS, RULE_KEY, CONTACTS, FOLDER_STATE, COUNTER] },
   { file: "packages/organizer/src/screener-correspondent-retro.ts", fn: "screenerCorrespondentRetroPass", takes: [ACCOUNT, CONTACTS] },
   { file: "packages/organizer/src/screener-correspondent-retro.ts", fn: "release", takes: [ACCOUNT, RULE_KEY, CONTACTS, FOLDER_STATE, COUNTER] },
+  { file: "packages/organizer/src/screener-correspondent-retro.ts", fn: "releaseKnownAtGate", takes: [ACCOUNT, RULE_KEY, FOLDER_STATE, COUNTER] },
   { file: "packages/organizer/src/screener-correspondent-retro.ts", fn: "retireAutoActRules", takes: [ACCOUNT, RULE_KEY, COUNTER] },
   { file: "packages/services/src/learning-service.ts", fn: "promoteOrDemote", takes: [ACCOUNT, RULE_KEY, COUNTER] },
   { file: "packages/services/src/consent-seed.ts", fn: "confirmSeed", takes: [ACCOUNT, SETTINGS, RULE_KEY, CONTACTS, COUNTER] },

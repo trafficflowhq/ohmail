@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lte, or, sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import {
-  accountSettings, autoReplyByUsWhere, folderState, hasAdvisoryHoldReason, heldSortKey, mailboxFolders, mailboxes, messageBodies,
+  accountSettings, automaticAnswerWhere, autoReplyByUsWhere, folderState, hasAdvisoryHoldReason, heldSortKey, mailboxFolders, mailboxes, messageBodies,
   messageInstances, messages, notFailedAuthSql, readListAddresses, readOwnAddresses, ruleMatchKeySql,
   rules as rulesTbl, threads, type AccountRelations, type Tx,
 } from "@trafficflow/db";
@@ -23,8 +23,8 @@ import { CONSENTING_DESTINATIONS, SENT_SHAPED_PATHS } from "./types.js";
  * In-Reply-To/References (`replied`). A copy's id travels with every reply, forward and list
  * archive, so only a copy whose To or Cc names them makes them somebody this account wrote to
  * (`named`); an answer from another address is a correspondent for that message alone. An
- * automatic reply is not writing. The `wrote` arm counts only writing AFTER the consent point:
- * older Sent mail is the Sent review's question. An answer from somebody a letter the person wrote
+ * automatic reply is not writing, nor is a calendar's answer or a receipt ({@link writtenByHandSql}).
+ * The `wrote` arm counts only writing AFTER the consent point: older Sent mail is the Sent review's question. An answer from somebody a letter the person wrote
  * names counts whenever that letter was written (owner, 21 Dec 2026: a running conversation is never
  * screened); an answer from an address it does not name, only for a copy after the consent point.
  */
@@ -256,6 +256,46 @@ export async function sendersAnsweringOwnWriting(
   return out;
 }
 
+/**
+ * WHO OF THESE ADDRESSES IS KNOWN THROUGH AN AUTOMATIC ANSWER ALONE. Until such answers stopped
+ * teaching, a No to a stranger's invitation made the stranger a contact like any letter did, and the
+ * contact does not say why it was made. The store still does: a letter in a Sent folder names them,
+ * every such letter is an automatic one ({@link writtenByHandSql}), and no letter of theirs was placed
+ * in the Ohbox by hand. An address no Sent letter names is not answered: it is known some other way.
+ */
+export async function knownByAnswerAlone(db: Tx, accountId: string, addresses: readonly string[]): Promise<Set<string>> {
+  const asked = new Set(addresses.map((a) => a.trim().toLowerCase()).filter(Boolean));
+  const inSent = asked.size === 0 ? null : await inOwnSentSql(db, accountId);
+  if (inSent === null) return new Set();
+  const d = dialect(db);
+  const wanted = sql`(${sql.join([...asked].map((a) => sql`${a}`), sql`, `)})`;
+  const names = (column: typeof messages.toAddresses | typeof messages.ccAddresses, alias: string): SQL => {
+    const e = d.jsonArrayElements(column, alias);
+    return sql`exists (select 1 from ${e.from} where lower(${e.value}->>'address') in ${wanted})`;
+  };
+  const sentTo = async (byHand: boolean): Promise<Set<string>> => {
+    const hand = writtenByHandSql(d);
+    // One CASE, as in {@link ownWritingScope}: a letter's headers are read only once it names one of them.
+    const rows = await db.select({ to: messages.toAddresses, cc: messages.ccAddresses }).from(messages).where(and(
+      eq(messages.accountId, accountId), inSent,
+      sql`(case when ${names(messages.toAddresses, "ka_to")} or ${names(messages.ccAddresses, "ka_cc")}
+        then ${byHand ? hand : sql`not ${hand}`} else false end)`,
+    ));
+    return new Set(rows.flatMap((r) => [...addressesOf(r.to), ...addressesOf(r.cc)]).filter((a) => asked.has(a)));
+  };
+  const out = await sentTo(false);
+  if (out.size === 0) return out;
+  for (const a of await sentTo(true)) out.delete(a);
+  if (out.size === 0) return out;
+  const sender = sql<string>`lower(${messages.fromAddress})`;
+  const placed = await db.selectDistinct({ sender }).from(messages)
+    .innerJoin(folderState, eq(folderState.messageId, messages.id))
+    .where(and(eq(messages.accountId, accountId), inArray(sender, [...out]),
+      eq(folderState.desiredFolder, OHBOX), isNotNull(folderState.decidedAt)));
+  for (const p of placed) out.delete(p.sender);
+  return out;
+}
+
 /** One of the account's own Sent copies, by its Message-ID — see {@link ownSentCopies}. */
 export interface OwnSentCopy {
   /** The newest copy's arrival, else its date. */
@@ -272,9 +312,11 @@ export interface OwnSentCopy {
  */
 export async function ownSentCopies(
   db: Tx, accountId: string, ids: readonly string[],
+  /** `automatic`: a calendar's answer counts too. A delivery report about one is still about the person's own letter. */
+  opts: { automatic?: boolean } = {},
 ): Promise<Map<string, OwnSentCopy>> {
   if (ids.length === 0) return new Map();
-  const scope = await ownWritingScope(db, accountId);
+  const scope = await ownWritingScope(db, accountId, opts);
   return scope === null ? new Map() : sentCopiesIn(db, scope, ids);
 }
 
@@ -392,12 +434,25 @@ export async function sentReplyParents(
 interface OwnWritingScope { ownWriting: SQL[]; arrival: SQL }
 
 /**
+ * NOBODY'S FORM: not one of our automatic replies, and not a calendar's answer or a report
+ * (`automaticAnswerWhere`), over `messages`. The one meaning of "the person wrote it" for every reader
+ * that makes somebody known by it.
+ */
+function writtenByHandSql(d: ReturnType<typeof dialect>, opts: { automatic?: boolean } = {}): SQL {
+  const row = { id: messages.id as unknown as SQL, accountId: messages.accountId as unknown as SQL };
+  const away = sql`not ${autoReplyByUsWhere(d, {
+    ...row, fromAddress: messages.fromAddress as unknown as SQL, messageIdHeader: messages.messageIdHeader as unknown as SQL,
+  })}`;
+  return opts.automatic === true ? away : sql`(${away} and not ${automaticAnswerWhere(d, row)})`;
+}
+
+/**
  * THE ACCOUNT'S OWN WRITING, as predicates over `messages ⋈ message_instances ⋈ mailboxes ⟕
  * account_settings`: an instance in a Sent folder ({@link inSentFolderSql}), arrived after the
- * consent point, not an automatic reply. `null` when no mailbox holds a Sent folder. The folders
- * are read first and spelled exactly, so the instance read is the unique index.
+ * consent point, written by hand ({@link writtenByHandSql}). `null` when no mailbox holds a Sent
+ * folder. The folders are read first and spelled exactly, so the instance read is the unique index.
  */
-async function ownWritingScope(db: Tx, accountId: string): Promise<OwnWritingScope | null> {
+async function ownWritingScope(db: Tx, accountId: string, opts: { automatic?: boolean } = {}): Promise<OwnWritingScope | null> {
   const d = dialect(db);
   const sentFolders = await db.select({ mailboxId: mailboxFolders.mailboxId, folder: mailboxFolders.folder })
     .from(mailboxFolders)
@@ -410,12 +465,7 @@ async function ownWritingScope(db: Tx, accountId: string): Promise<OwnWritingSco
   const arrival = sql`coalesce(${messages.arrivedAt}, ${messages.date}, ${messages.createdAt})`;
   const afterConsent = sql`${arrival} > ${d.greatest(mailboxes.createdAt,
     sql`coalesce(${accountSettings.seedConfirmedAt}, ${mailboxes.createdAt})`)}`;
-  const notAutoReply = sql`not ${autoReplyByUsWhere(d, {
-    accountId: messages.accountId as unknown as SQL,
-    id: messages.id as unknown as SQL,
-    fromAddress: messages.fromAddress as unknown as SQL,
-    messageIdHeader: messages.messageIdHeader as unknown as SQL,
-  })}`;
+  const byHand = writtenByHandSql(d, opts);
   return {
     arrival,
     ownWriting: [
@@ -426,7 +476,7 @@ async function ownWritingScope(db: Tx, accountId: string): Promise<OwnWritingSco
          account ever stored, before the join that brings the consent point: a large Sent folder
          made `GET /screener` pass its statement ceiling (57014). The CASE names the mailbox and the
          settings, so it runs after them, the cheap date first. */
-      sql`(case when ${afterConsent} then ${notAutoReply} else false end)`,
+      sql`(case when ${afterConsent} then ${byHand} else false end)`,
     ],
   };
 }
@@ -438,35 +488,37 @@ const sentAtOf = (r: { arrivedAt: Date | null; date: Date | null; createdAt: Dat
  * A LETTER THE PERSON WROTE, WHENEVER IT WAS WRITTEN, as predicates over `messages ⋈ mailboxes ⟕
  * account_settings`: an instance in a Sent folder of one of the account's mailboxes ({@link
  * inSentFolderSql}) — the server's locator, which no stranger writes; never a `From` header, which
- * anybody can forge with a pass a shared sender's SPF lends them — and never one of our automatic
- * replies. Whether the person took part in a conversation does not wait for the consent point; it
- * rides as `afterConsent` for the readers that weigh it ({@link ownWritingScope} keeps it as a filter
+ * anybody can forge with a pass a shared sender's SPF lends them — and written by hand ({@link
+ * writtenByHandSql}). Whether the person took part in a conversation does not wait for the consent
+ * point; it rides as `afterConsent` for the readers that weigh it ({@link ownWritingScope} keeps it as a filter
  * for what is learned silently). Asked by id or by Message-ID, never as a scan. `null` with no Sent folder.
  */
 interface OwnLetterScope { where: SQL[]; afterConsent: SQL }
 
-async function ownLetterScope(db: Tx, accountId: string): Promise<OwnLetterScope | null> {
-  const d = dialect(db);
+/** An instance of this row in a Sent folder of one of the account's mailboxes; null when none holds one. */
+async function inOwnSentSql(db: Tx, accountId: string): Promise<SQL | null> {
   const sentFolders = await db.select({ mailboxId: mailboxFolders.mailboxId, folder: mailboxFolders.folder })
     .from(mailboxFolders)
     .innerJoin(mailboxes, eq(mailboxes.id, mailboxFolders.mailboxId))
     .where(and(eq(mailboxes.accountId, accountId), inSentFolderSql(mailboxFolders.folder, mailboxes.sentFolder)));
   if (sentFolders.length === 0) return null;
+  return sql`exists (
+    select 1 from ${messageInstances}
+     where ${messageInstances.messageId} = ${messages.id}
+       and (${or(...sentFolders.map((f) => and(eq(messageInstances.mailboxId, f.mailboxId), eq(messageInstances.folder, f.folder))))})
+  )`;
+}
+
+async function ownLetterScope(db: Tx, accountId: string): Promise<OwnLetterScope | null> {
+  const d = dialect(db);
+  const inSent = await inOwnSentSql(db, accountId);
+  if (inSent === null) return null;
   const arrival = sql`coalesce(${messages.arrivedAt}, ${messages.date}, ${messages.createdAt})`;
   return {
     where: [
       eq(messages.accountId, accountId),
-      sql`exists (
-        select 1 from ${messageInstances}
-         where ${messageInstances.messageId} = ${messages.id}
-           and (${or(...sentFolders.map((f) => and(eq(messageInstances.mailboxId, f.mailboxId), eq(messageInstances.folder, f.folder))))})
-      )`,
-      sql`not ${autoReplyByUsWhere(d, {
-        accountId: messages.accountId as unknown as SQL,
-        id: messages.id as unknown as SQL,
-        fromAddress: messages.fromAddress as unknown as SQL,
-        messageIdHeader: messages.messageIdHeader as unknown as SQL,
-      })}`,
+      inSent,
+      writtenByHandSql(d),
     ],
     afterConsent: sql`${arrival} > ${d.greatest(mailboxes.createdAt,
       sql`coalesce(${accountSettings.seedConfirmedAt}, ${mailboxes.createdAt})`)}`,

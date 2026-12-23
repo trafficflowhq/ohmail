@@ -1,3 +1,5 @@
+import type { CSSProperties } from "react";
+
 /** Somebody the head names, optionally with a contact action. */
 export interface HeadPerson {
   name: string;
@@ -24,6 +26,7 @@ export function MessageHeadPerson({ person }: { person: HeadPerson }) {
       type="button"
       className="oh-control oh-messagehead-person"
       data-own={own}
+      style={{ "--oh-messagehead-letters": person.name.length } as CSSProperties}
       aria-haspopup="dialog"
       aria-expanded={person.expanded ?? false}
       title={person.title}

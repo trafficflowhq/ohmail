@@ -277,13 +277,13 @@ export function addressBook(
     })),
   ]);
 
-  /* Every name a letter nobody vouched for paired with an address. A reply copies its letter's From
-     and Cc with their names, so the account's own sent copy repeats such a name without choosing it. */
+  /* Every name a letter nobody vouched for paired with an address. A reply copies its letter's From,
+     Reply-To and Cc with their names, so the account's own sent copy repeats such a name without choosing it. */
   const pair = (who: EmailAddress) => `${who.address.trim().toLowerCase()}\n${(who.name ?? "").trim().toLowerCase()}`;
   const unvouched = new Set<string>();
   for (const m of rows) {
     if (isOwnSent(m)) continue;
-    const heard = [...(m.to ?? []), ...(m.cc ?? []), ...(m.from && m.authVerdict !== "pass" ? [m.from] : [])];
+    const heard = [...(m.to ?? []), ...(m.cc ?? []), ...(m.replyTo ?? []), ...(m.authors ?? []), ...(m.from && m.authVerdict !== "pass" ? [m.from] : [])];
     for (const who of heard) if (who?.address && who.name?.trim()) unvouched.add(pair(who));
   }
   const ours = (who: EmailAddress | null | undefined) => (who && unvouched.has(pair(who)) ? unnamed(who) : who);

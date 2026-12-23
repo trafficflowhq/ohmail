@@ -151,6 +151,15 @@ describe("History", () => {
     expect(screen.getByTestId("column").textContent).toBe("Nothing open");
   });
 
+  it("names a letter of one's own by whom it went to, as the Ohbox does", () => {
+    const own = msg({ id: "own", date: at(4), folder: "Sent" });
+    own.to = [{ name: "Ruth Amsler", address: "ruth@people.example" }];
+    draw(<History messages={[own]} seen={fresh()} />);
+    const row = screen.getByRole("list", { name: "History" }).querySelector('[data-id="own"]')!;
+    expect(row.textContent).toContain("Me → Ruth Amsler");
+    expect(row.textContent).toContain("ruth@people.example");
+  });
+
   it("the title ends in the hot dot while an unread letter stands in it; a letter with a file shows the paper-clip", () => {
     const title = () => screen.getByRole("heading", { name: "History" }).querySelector(".oh-dot")!;
     draw(<History messages={mail} seen={fresh()} />);

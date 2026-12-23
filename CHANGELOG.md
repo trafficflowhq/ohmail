@@ -21,6 +21,53 @@ release gathers those files into its own section below.
 Signed installers — a real Apple Developer ID and an Authenticode certificate. See
 [Roadmap](README.md#roadmap).
 
+## [2.2.15] — 2026-12-23
+
+### Answers go where a letter asks for them
+
+Contact forms, shops, ticket systems and mailing lists often write from an address nobody reads and name the real person in the letter's Reply-To. Reply now writes to that person, on the web, the desktop and the phones, also for letters you received earlier. The address stands whole beside the name before you send, so you see where the answer goes. Reply all writes to them and to everyone else on the letter. A Reply-To that is empty, broken or your own address is ignored, and the sender is answered as before.
+
+Reply all also reaches each member of a group address, and a letter several people wrote shows all of them and is answered to all of them.
+
+### A deleted account is erased to the end
+
+Erasing a deleted account could stop before its last letters, because the search went on preparing them.
+The search now leaves such an account alone, and the erasure takes along whatever was prepared in between.
+
+### Letters from people you wrote to stay in your Inbox
+
+When ohmail starts to organize a mailbox, it now reads first whom you wrote to. Letters from these
+people stay in the Inbox on your mail server, so your other mail apps keep showing them there.
+Letters that an earlier version had put into the Screener folder move back to the Inbox by
+themselves, a hundred at a time, the newest first, and History and Search say Ohbox for them again.
+Letters so old that they stand in History stay where they are. If somebody waits in the Screener and
+you write to them, their letters follow within minutes instead of an hour. If you put one of these
+letters into the Screener folder in another mail app, ohmail may move it back once; put it there
+again and it stays.
+
+Answering an invitation no longer counts as writing to somebody. Until now, a No to a stranger's
+invitation could let the stranger's later mail past the Screener for good.
+
+### Letters carry your name, and Reply all reaches everyone
+
+A mailbox you connect from now on sends under the name you gave at sign-up, where its address speaks for you: the address says your name, or it is your first mailbox at a provider private people use. You see the name in Settings under Mailboxes and can change or empty it there. Other new addresses, such as hello@ or info@, send without a name until you give them one, and a mailbox you connected earlier stays as it is.
+
+Reply all under a letter of your own now also writes to the people of the letter you answered, not only to the one you wrote to last. It adds them only when everybody you wrote to was on that letter, so somebody outside is never brought together with them. The button is there only when it reaches more people than Reply.
+
+### Steadier lists, writing and swipes on the phone
+
+- A message that arrives while you read further down a list no longer moves the row under your thumb.
+- When you write a message, the bar with Send has its own row. It no longer covers the files or the format row, also
+  with the phone on its side or with large text. Send comes first and Discard after it, in new messages and replies.
+- A swipe works the same when it starts on the sender's picture. A read message offers Mark unread, and the places
+  behind a long swipe look like the rest of the app.
+- In History, folders and tags, your own messages show who you wrote to. Two people with the same first name are shown
+  with their full names, and a subject uses the whole line above the message.
+
+### The phone apps are a little smaller
+
+The part of the phone apps that talks to your mail server carried the same list of file types twice. It carries it once now.
+
 ## [2.2.14] — 2026-12-23
 
 ### A large deleted account is erased the same day, not over days
@@ -25074,7 +25121,8 @@ no network in any of them.
   Gatekeeper, SmartScreen and the AppImage's executable bit all need a manual
   step, and that is a real cost of a preview rather than something to gloss over.
 
-[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.14...HEAD
+[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.15...HEAD
+[2.2.15]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.15
 [2.2.14]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.14
 [2.2.13]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.13
 [2.2.12]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.12

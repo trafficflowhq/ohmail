@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import { useListWindow } from "../src/lists/list-window.js";
+import { followRows, useListWindow } from "../src/lists/list-window.js";
 
 afterEach(cleanup);
 
@@ -48,5 +48,23 @@ describe("a History window over a million messages", () => {
     expect(result.current.end).toBe(count);
     expect(result.current.end - result.current.start).toBeLessThanOrEqual(60);
     expect(result.current.offsetOf(count)).toBeLessThanOrEqual(maxScrollHeight);
+  });
+});
+
+describe("the row being read, when letters come and go", () => {
+  const rows = (...ids: string[]) =>
+    ids.map((id, index) => ({ ids: [id], index, top: 40 + index * 88, height: 88 }));
+  const before = rows("a", "b", "c", "d", "e", "f");
+  /** The top edge a little into "c". */
+  const reading = 40 + 2 * 88 + 10;
+
+  it("follows it when a letter arrives above, and shows the arrival to a reader at the top", () => {
+    expect(followRows(before, rows("new", "a", "b", "c", "d", "e", "f"), reading)).toBe(88);
+    expect(followRows(before, rows("new", "a", "b", "c", "d", "e", "f"), 0)).toBe(0);
+  });
+
+  it("does not run after a row that moved to the top, and lets the others rise when one is put away", () => {
+    expect(followRows(before, rows("c", "a", "b", "d", "e", "f"), reading)).toBe(0);
+    expect(followRows(before, rows("a", "b", "d", "e", "f"), reading)).toBe(0);
   });
 });

@@ -1,4 +1,4 @@
-import { and, desc, eq, exists, isNull, ne, not, notInArray, sql } from "drizzle-orm";
+import { and, desc, eq, exists, isNull, ne, not, sql } from "drizzle-orm";
 import {
   recordAiUse,
   autoReplyByUsWhere, mailboxes, messageBodies, messageInstances, messages,
@@ -22,13 +22,16 @@ import {
 } from "@trafficflow/core/mail";
 import type { CreateDraftBody, DraftFromTextBody, DraftProposal, DraftProposalAnswer, UntrustedBody } from "@ohmail/wire";
 import { usageLines } from "./ai-usage-lines.js";
-import { bridgeTx, withAccountTx, type ServiceContext } from "./context.js";
+import { bridgeDb, bridgeTx, withAccountTx, type ServiceContext } from "./context.js";
 import { IdempotencyRaceLost, ServiceError } from "./errors.js";
 import { refuseAiSpend } from "./ai-refusal.js";
 import { DraftsService, DRAFT_SUBJECT_MAX_CHARS, type DraftCreateIdempotency } from "./drafts-service.js";
 import { claimDraftReceipt, type DraftReceipt } from "./draft-attempt-receipt.js";
 import { KbService } from "./kb-service.js";
 import { SEARCH_QUERY_MAX_CHARS } from "./search-service.js";
+import { answersIdOf } from "./dto/header-people.js";
+import { materializeMessages } from "./dto/materialize.js";
+import { wentToItsPeople } from "@trafficflow/core/mailbox-address";
 
 /**
  * How much of the message's SNIPPET the KB retrieval hint may carry.
@@ -427,19 +430,45 @@ export class DraftingService {
     const { mailboxId, threadId, at } = target;
     const letter = { id, mailboxId, threadId, at, answered: id, incoming: read(target) };
     if (threadId === null) return letter;
-    /* Reply on a letter of one's own goes to the people of the conversation, so what is answered is the last letter
-       the other side wrote before it; the own letter stays in the context. Without one there is nobody else's word. */
+    /* Reply on a letter of one's own goes on with whom it answered, so the letter it answered is what the model
+       answers; the own letter stays in the context. A forward answers nobody, and then there is no other word. */
     const own = await readOwnAddresses(bridgeTx(ctx.db), ctx.accountId);
     if (!own.has(target.from.toLowerCase())) return letter;
+    const answered = await this.answeredByOwn(ctx, id, threadId, own);
+    if (answered === null) return letter;
     const before = select();
     const [theirs] = await (fullConversation ? before.leftJoin(messageBodies, draftBodyJoin) : before)
-      .where(and(
-        eq(messages.accountId, ctx.accountId), eq(messages.threadId, threadId), isNull(messages.deletedAt),
-        notInArray(sql`lower(${messages.fromAddress})`, [...own]),
-        sql`${draftLetterDate} <= ${dialect(ctx.db).ts(at)}`,
-      ))
-      .orderBy(desc(draftLetterDate), desc(messages.id)).limit(1);
+      .where(and(eq(messages.id, answered), eq(messages.accountId, ctx.accountId))).limit(1);
     return theirs ? { ...letter, answered: theirs.id, incoming: read(theirs) } : letter;
+  }
+
+  /**
+   * The letter somebody else wrote that an own letter answers, by the reference it left with, past further letters of
+   * one's own; `null` unless everybody the own letter went to stands on it (`wentToItsPeople`).
+   */
+  private async answeredByOwn(
+    ctx: ServiceContext, id: string, threadId: string, own: ReadonlySet<string>,
+  ): Promise<string | null> {
+    const db = bridgeDb(ctx.db);
+    const sent = (await materializeMessages(db, ctx.accountId, [id])).get(id);
+    if (!sent) return null;
+    let at = id;
+    for (let i = 0; i < 20; i++) {
+      const [line] = await ctx.db.select({ answers: dialect(ctx.db).jsonGet(messageBodies.headers, "in-reply-to").as("draft_answers") })
+        .from(messageBodies).where(and(eq(messageBodies.messageId, at), eq(messageBodies.accountId, ctx.accountId))).limit(1);
+      const named = answersIdOf(line?.answers);
+      if (named === null) return null;
+      const [found] = await ctx.db.select({ id: messages.id, from: messages.fromAddress }).from(messages).where(and(
+        eq(messages.accountId, ctx.accountId), eq(messages.threadId, threadId), eq(messages.messageIdHeader, named), isNull(messages.deletedAt),
+      )).limit(1);
+      if (!found || found.id === at) return null;
+      if (!own.has(found.from.toLowerCase())) {
+        const letter = (await materializeMessages(db, ctx.accountId, [found.id])).get(found.id);
+        return letter && wentToItsPeople([...sent.to, ...sent.cc, ...(sent.sentBcc ?? [])], letter, own) ? found.id : null;
+      }
+      at = found.id;
+    }
+    return null;
   }
 
   /**

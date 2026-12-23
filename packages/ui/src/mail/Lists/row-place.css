@@ -411,41 +411,6 @@
     transform: none;
   }
 
-  /* Leave room for the longer fourth label and keep the icons aligned if a word wraps. */
-  .oh-row-slot:has(> .oh-row-beside) > .oh-row-tray {
-    grid-template-columns: 1fr 0.85fr 1.1fr 1.35fr 0.85fr;
-
-    .oh-row-tray-button {
-      appearance: none;
-      border: 0;
-      background: transparent;
-      min-width: 0;
-      padding: 0;
-      grid-template-rows: 26px 2lh;
-      line-height: var(--oh-lh-tight);
-      overflow-wrap: anywhere;
-      text-align: center;
-      font-family: inherit;
-    }
-
-    .oh-icon {
-      align-self: center;
-    }
-
-    .oh-row-tray-button[data-suggested] {
-      font-weight: var(--w-bold);
-    }
-
-    .oh-row-tray-button[data-suggested] .oh-icon {
-      width: 26px;
-      height: 26px;
-      padding: var(--s1);
-      border-radius: var(--dot-r);
-      background: var(--solid);
-      color: var(--on-solid);
-    }
-  }
-
   .oh-row-place-word > .oh-icon {
     display: none;
   }

@@ -1,7 +1,7 @@
 import { accountOfMessage } from "@trafficflow/db";
 import { describe, it, expect } from "vitest";
 import { randomUUID } from "node:crypto";
-import { accounts, mailboxes, messageBodies, messages } from "@trafficflow/db";
+import { accounts, attachments, mailboxes, messageBodies, messages } from "@trafficflow/db";
 import { makeTestDb } from "@trafficflow/db/testing";
 import { buildSeedReview } from "../src/consent-seed.js";
 import type { ServiceContext } from "../src/context.js";
@@ -42,7 +42,7 @@ async function seeded(): Promise<{ ctx: ServiceContext; own: string }> {
     accountId, provider: "imap", address: own,
   }).returning({ id: mailboxes.id });
 
-  const sent = async (headers: Record<string, string[]>, at: Date) => {
+  const sent = async (headers: Record<string, string[]>, at: Date, part?: string) => {
     const [m] = await db.insert(messages).values({
       accountId, mailboxId: mb!.id,
       bodyHash: randomUUID(), dedupKey: randomUUID(),
@@ -50,6 +50,7 @@ async function seeded(): Promise<{ ctx: ServiceContext; own: string }> {
       nativeLocator: { folder: "Sent Messages", uid: 1 }, snippet: "",
     }).returning({ id: messages.id });
     await db.insert(messageBodies).values({ messageId: m!.id, accountId: accountOfMessage(m!.id), headers });
+    if (part) await db.insert(attachments).values({ accountId, messageId: m!.id, contentType: part, createdAt: at });
   };
 
   // A person, with NO `cc` — the absent-header case the projection has to preserve: an absent
@@ -59,6 +60,8 @@ async function seeded(): Promise<{ ctx: ServiceContext; own: string }> {
   await sent({
     to: ["robot@list.example"], "auto-submitted": ["auto-replied"],
   }, new Date("2026-07-02T09:00:00.000Z"));
+  // A No to a stranger's invitation: the calendar part says so, no header line does.
+  await sent({ to: ["prize@stranger.example"] }, new Date(Date.UTC(2026, 6, 2, 10)), "text/calendar; method=REPLY");
   // The user's own address is never a candidate.
   await sent({ to: [own] }, new Date("2026-07-03T09:00:00.000Z"));
 
@@ -84,6 +87,8 @@ describe("the seed reads the same headers on both stores", () => {
     const review = await buildSeedReview(ctx);
     expect(review.excluded).toContainEqual({ address: "robot@list.example", reason: "machine-sent" });
     expect(review.candidates.map((c) => c.address)).not.toContain("robot@list.example");
+    expect(review.excluded).toContainEqual({ address: "prize@stranger.example", reason: "machine-sent" });
+    expect(review.candidates.map((c) => c.address)).not.toContain("prize@stranger.example");
   });
 
   it("never offers the user their own address", async () => {
@@ -97,7 +102,7 @@ describe("the seed reads the same headers on both stores", () => {
     // list empty, which is what three of the assertions above would report as a pass.
     const { ctx } = await seeded();
     const review = await buildSeedReview(ctx);
-    expect(review.scannedMessages).toBe(3);
+    expect(review.scannedMessages).toBe(4);
     expect(review.candidates.length + review.excluded.length).toBeGreaterThan(1);
   });
 });

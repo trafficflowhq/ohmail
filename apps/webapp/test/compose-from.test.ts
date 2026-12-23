@@ -14,6 +14,7 @@ import {
   domainMatchedFrom,
   optionsFromFacts,
   optionsFromMirror,
+  answeredBefore,
   replyAllRecipients,
   replyRecipients,
   resolveComposeFrom,
@@ -622,6 +623,25 @@ describe("replyRecipients — the correspondent, not yourself", () => {
     const parent = { from: addr("me@example.test"), to: [addr("lena@atelier.example")] };
     expect(replyRecipients(parent, [])).toBeNull();
   });
+  it("answers whom the letter asks to answer, and the From where that names nobody else", () => {
+    const [shop, visitor, desk] = [addr("no-reply@shop.example"), addr("vera@home.example", "Vera"), addr("desk@shop.example")];
+    const to = [addr("me@example.test")];
+    expect(replyRecipients({ from: shop, to, replyTo: [visitor] }, MINE)).toEqual([visitor]);
+    expect(replyRecipients({ from: shop, to, replyTo: [visitor, desk] }, MINE)).toEqual([visitor, desk]);
+    expect(replyRecipients({ from: shop, to, replyTo: [addr("ME@example.test"), visitor] }, MINE), "own address dropped").toEqual([visitor]);
+    for (const replyTo of [undefined, [], [addr("me@example.test")], [addr("")], [addr("NO-REPLY@shop.example")]])
+      expect(replyRecipients({ from: shop, to, replyTo }, MINE), JSON.stringify(replyTo)).toBeNull();
+    // A form on one's own site writes from the own address to the own address; one's own letter to somebody stays theirs.
+    const own = addr("me@example.test");
+    expect(replyRecipients({ from: own, to, replyTo: [visitor] }, MINE)).toEqual([visitor]);
+    expect(replyRecipients({ from: own, to: [desk], replyTo: [visitor] }, MINE)).toEqual([desk]);
+  });
+
+  it("answers everybody who wrote a joint letter", () => {
+    const [mira, jan] = [addr("mira@hall.example", "Mira"), addr("jan@hall.example", "Jan")];
+    expect(replyRecipients({ from: mira, to: [addr("me@example.test")], authors: [mira, jan] }, MINE)).toEqual([mira, jan]);
+  });
+
 });
 
 /**
@@ -687,6 +707,50 @@ describe("replyAllRecipients — everyone on the message, or null when that is n
       to: [addr("lena@atelier.example"), addr("piet@atelier.example")],
       cc: [],
     });
+  });
+
+  it("on a letter with a Reply-To the asked people lead, and the From stays out unless a line names it", () => {
+    const [ana, list, piet] = [addr("ana@post.example"), addr("club@hall.example"), addr("piet@post.example")];
+    const to = [addr("me@example.test"), piet];
+    expect(replyAllRecipients({ from: ana, to, replyTo: [list], cc: [list] }, MINE)).toEqual({ to: [list, piet], cc: [] });
+    expect(replyAllRecipients({ from: ana, to: [ana, piet], replyTo: [list] }, MINE)).toEqual({ to: [list, ana, piet], cc: [] });
+    expect(replyAllRecipients({ from: ana, to: [addr("me@example.test")], replyTo: [list] }, MINE), "nobody more").toBeNull();
+    // Under one's own letter the answered letter's own wish counts too.
+    expect(replyAllRecipients({ from: addr("me@example.test"), to: [piet] }, MINE, { from: ana, to, replyTo: [list] })).toEqual({ to: [piet, list], cc: [] });
+  });
+
+  it("on an own letter to one person it takes the people of the letter that one answered", () => {
+    const at = (id: string, day: number, from: string, to: string[], cc: string[] = [], answersId?: string) => ({
+      id, threadId: "party", mailboxId: "mb", date: new Date(Date.UTC(2026, 5, day)).toISOString(), messageIdHeader: `${id}@mail`,
+      from: addr(from), to: to.map((a) => addr(a)), cc: cc.map((a) => addr(a)), ...(answersId ? { answersId: `${answersId}@mail` } : {}),
+    });
+    const [dana, lukas, petra, reto, dora] = ["dana", "lukas", "petra", "reto", "dora"].map((n) => `${n}@party.example`) as [string, string, string, string, string];
+    type Letter = ReturnType<typeof at>;
+    const all = (thread: Letter[], mine: Letter) => {
+      const reader = {
+        get: (_: string, id: string) => thread.find((m) => m.id === id),
+        list: (type: string) => (type === "message" ? thread : []),
+      } as unknown as Parameters<typeof answeredBefore>[0];
+      return replyAllRecipients(mine, MINE, answeredBefore(reader, mine, MINE));
+    };
+    const wide = at("wide", 1, dana, ["me@example.test", lukas, petra], [reto]);
+    const mine = at("mine", 5, "me@example.test", [lukas], [], "wide");
+    const reached = { to: [addr(lukas), addr(dana), addr(petra)], cc: [addr(reto)] };
+    expect(all([wide, mine], mine)).toEqual(reached);
+    // Reply stays with the one person; a second own letter to them still belongs to the same conversation.
+    expect(replyRecipients(mine, MINE)).toEqual([addr(lukas)]);
+    const again = at("again", 6, "me@example.test", [lukas], [], "mine");
+    expect(all([wide, mine, again], again)).toEqual(reached);
+    // A letter it did not answer adds nobody, wherever it stands; nor does one whose answer is not known.
+    const aside = at("aside", 3, lukas, ["me@example.test"]);
+    const back = at("back", 7, "me@example.test", [lukas], [], "aside");
+    expect(all([wide, aside, back], back)).toBeNull();
+    const { answersId: _unknown, ...bare } = mine;
+    expect(all([wide, bare], bare)).toBeNull();
+    // What was forwarded to somebody outside is no conversation with them.
+    const forward = at("forward", 8, "me@example.test", [dora], [], "wide");
+    expect(all([wide, forward], forward)).toBeNull();
+    expect(all([wide, at("both", 8, "me@example.test", [dora, lukas], [], "wide")], at("both", 8, "me@example.test", [dora, lukas], [], "wide"))).toBeNull();
   });
 
   it("on a SELF-authored parent it is offered only for a surviving Cc line — the plain reply already covers To", () => {

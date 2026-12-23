@@ -1,15 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { sql } from "drizzle-orm";
 import {
-  attachments, invitationWithoutEventWhere, itipReplyHeaderWhere, mailboxes, messageBodies, messages,
+  attachments, automaticAnswerWhere, invitationWithoutEventWhere, itipReplyHeaderWhere, mailboxes, messageBodies, messages,
 } from "@trafficflow/db";
 import { makeTestDb } from "@trafficflow/db/testing";
 import { dialect } from "@trafficflow/db/dialect";
-import { invitationWithoutEvent, itipReplyByHeaders } from "@trafficflow/core/mail";
+import { automaticAnswerByHeaders, invitationWithoutEvent, itipReplyByHeaders } from "@trafficflow/core/mail";
 
 /**
- * THE PARITY CONTROL for the two calendar facts. `invitationWithoutEvent` / `itipReplyByHeaders`
- * (core's `mime.ts`) and `invitationWithoutEventWhere` / `itipReplyHeaderWhere` (db's
+ * THE PARITY CONTROL for the calendar facts. `invitationWithoutEvent`, `itipReplyByHeaders`, `automaticAnswerByHeaders`
+ * (core's `mime.ts`) and `invitationWithoutEventWhere`, `itipReplyHeaderWhere`, `automaticAnswerWhere` (db's
  * `calendar-facts.ts`) are one definition written twice, because two runtimes ask it: ingest holds
  * the parsed message in Node, the DTO batch asks it in SQL inside a `WHERE`. Neither copy is the
  * definition — THE PAIR IS, and this file is what makes that a fact.
@@ -27,6 +27,8 @@ interface Shape {
   parts: string[];
   invitation: boolean;
   itipReply: boolean;
+  /** An own letter nobody wrote (`automaticAnswerByHeaders`); a REPLY always is one. */
+  automatic?: boolean;
 }
 
 const SHAPES: readonly Shape[] = [
@@ -158,6 +160,21 @@ const SHAPES: readonly Shape[] = [
     what: "a non-calendar part naming a method is not the calendar part",
     headers: {}, parts: ["text/plain; method=REPLY"], invitation: false, itipReply: false,
   },
+  // ── the other letters a calendar or a mail program answers with ─────────────────────────────
+  {
+    what: "a counter-proposal is a calendar's answer too, and no REPLY",
+    headers: {}, parts: ["text/calendar; method=COUNTER"], invitation: false, itipReply: false, automatic: true,
+  },
+  {
+    what: "a declined counter-proposal, by its header's quoted method",
+    headers: { "content-type": ['text/calendar; charset="utf-8"; method="DECLINECOUNTER"'] },
+    parts: ["text/calendar"], invitation: false, itipReply: false, automatic: true,
+  },
+  {
+    what: "a read receipt or a delivery report",
+    headers: { "content-type": ["Multipart/Report; report-type=disposition-notification"] },
+    parts: ["message/disposition-notification"], invitation: false, itipReply: false, automatic: true,
+  },
   {
     what: "a part parameter merely ENDING in method is not the method parameter",
     headers: {}, parts: ["text/calendar; x-method=REPLY"], invitation: false, itipReply: false,
@@ -177,18 +194,21 @@ async function seed() {
 
 type TestDb = Awaited<ReturnType<typeof makeTestDb>>;
 
-/** Both fragments' answers for one message, read positionally so both drivers agree. */
-async function sqlVerdicts(db: TestDb, id: string): Promise<{ invitation: boolean; itipReply: boolean }> {
+interface Verdicts { invitation: boolean; itipReply: boolean; automatic: boolean }
+
+/** The fragments' answers for one message, read positionally so both drivers agree. */
+async function sqlVerdicts(db: TestDb, id: string): Promise<Verdicts> {
   const d = dialect(db);
   const rows = await d.exec(db, sql`
     select ${invitationWithoutEventWhere(d, { id: sql`m.id`, accountId: sql`m.account_id` })} as invitation,
-           ${itipReplyHeaderWhere(d, { id: sql`m.id`, accountId: sql`m.account_id` })} as itip_reply
+           ${itipReplyHeaderWhere(d, { id: sql`m.id`, accountId: sql`m.account_id` })} as itip_reply,
+           ${automaticAnswerWhere(d, { id: sql`m.id`, accountId: sql`m.account_id` })} as automatic
       from ${messages} m where m.id = ${d.castUuid(sql`${id}`)}`);
   expect(rows.length).toBe(1);
   // One store answers booleans and the other 0/1 integers — a driver difference, not a dialect
   // one, so the answers are normalised here.
   const yes = (v: unknown) => v === true || v === 1;
-  return { invitation: yes(rows[0]![0]), itipReply: yes(rows[0]![1]) };
+  return { invitation: yes(rows[0]![0]), itipReply: yes(rows[0]![1]), automatic: yes(rows[0]![2]) };
 }
 
 async function insertShape(
@@ -212,12 +232,12 @@ async function insertShape(
 }
 
 /** The TS half takes the parsed shape the parser hands it. */
-function tsVerdicts(shape: Shape): { invitation: boolean; itipReply: boolean } {
+function tsVerdicts(shape: Shape): Verdicts {
   const facts = {
     headers: shape.headers as Record<string, string[]>,
     attachments: shape.parts.map((contentType) => ({ contentType })),
   };
-  return { invitation: invitationWithoutEvent(facts), itipReply: itipReplyByHeaders(facts) };
+  return { invitation: invitationWithoutEvent(facts), itipReply: itipReplyByHeaders(facts), automatic: automaticAnswerByHeaders(facts) };
 }
 
 describe("the calendar facts: the TS predicates and the SQL fragments agree", () => {
@@ -234,6 +254,9 @@ describe("the calendar facts: the TS predicates and the SQL fragments agree", ()
       if (pg.invitation !== shape.invitation) wrong.push(`SQL invitation ${shape.what}: expected ${shape.invitation}, got ${pg.invitation}`);
       if (ts.itipReply !== shape.itipReply) wrong.push(`TS itipReply ${shape.what}: expected ${shape.itipReply}, got ${ts.itipReply}`);
       if (pg.itipReply !== shape.itipReply) wrong.push(`SQL itipReply ${shape.what}: expected ${shape.itipReply}, got ${pg.itipReply}`);
+      const automatic = shape.automatic ?? shape.itipReply;
+      if (ts.automatic !== automatic) wrong.push(`TS automatic ${shape.what}: expected ${automatic}, got ${ts.automatic}`);
+      if (pg.automatic !== automatic) wrong.push(`SQL automatic ${shape.what}: expected ${automatic}, got ${pg.automatic}`);
       // And the parity, so an arm deleted on ONE side cannot pass either.
       if (ts.invitation !== pg.invitation) disagreed.push(`${shape.what}: invitation TS ${ts.invitation} vs SQL ${pg.invitation}`);
       if (ts.itipReply !== pg.itipReply) disagreed.push(`${shape.what}: itipReply TS ${ts.itipReply} vs SQL ${pg.itipReply}`);

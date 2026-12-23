@@ -4,6 +4,7 @@ import {
   accountSettings,
   auditAction,
   auditLog,
+  automaticAnswerWhere,
   contacts,
   fencedAccountWrite,
   folderState,
@@ -29,18 +30,21 @@ import {
 /* The mail leaf, never the barrel: the local engines bundle this pass. */
 import {
   boundedReferenceIds,
+  historicLetterOfHead,
   isDeliveryReportShape,
   isListOrBulkMail,
-  itipReplyByHeaders,
   parseMessageIds,
   type HistoricLetter,
 } from "@trafficflow/core/mail";
 import {
   HISTORIC_LETTER_MAX_RECIPIENTS,
   OUT_OF_OFFICE,
+  SEED_SCAN_LIMIT,
   hasMachineSentHeaders,
   isRobotAddress,
 } from "@trafficflow/core/seed-filters";
+import type { MailboxAdapter } from "@trafficflow/core/adapters/imap";
+import { dialect } from "@trafficflow/db/dialect";
 
 /* WHOM THE ACCOUNT ALREADY KNOWS, READ FROM ITS OWN HISTORY (owner, 21 Dec 2026: "he's already in my
  * ohbox and I have a running thread. solve this at the core"). The gate reads `contacts` as the people
@@ -50,7 +54,7 @@ import {
  * alone. This walk reads that history in pages and writes the lasting decision the live paths write,
  * a person's contact, account-wide.
  *  - A letter the person wrote (an instance in a Sent folder of any mailbox; no machine-sent letter, no
- *    automatic or invitation answer, no mass mailing, no robot): after its mailbox's consent point its
+ *    calendar's answer or receipt by its parts' stored types, no mass mailing, no robot): after its mailbox's consent point its
  *    recipients are known; before it they go through the store's rule for older Sent mail
  *    (`learnHistoricCorrespondents`, which keeps the Sent review's answers; a letter stored by the
  *    review's answer could have been shown in it and is left out without asking).
@@ -78,6 +82,8 @@ const OHBOX = "INBOX";
 const WRITE_CHUNK = 500;
 /** Older Sent letters one history question takes, each its own short transaction. */
 const HISTORY_CHUNK = 25;
+/** Header blocks read between two turns of the loop. */
+const HEADS_PER_TURN = 50;
 
 export interface KnownSenderBackfillDeps {
   accountId: string;
@@ -282,6 +288,11 @@ async function learnFrom(db: Tx, accountId: string, range: Range, ids: readonly 
       headers: messageBodies.headers,
       desired: folderState.desiredFolder,
       decidedAt: folderState.decidedAt,
+      automatic: range.sent
+        ? sql<number>`case when ${automaticAnswerWhere(dialect(db), { id: sql`${messages.id}`, accountId: sql`${messages.accountId}` })} then 1 else 0 end`.as(
+            "ks_automatic",
+          )
+        : sql<number>`0`.as("ks_automatic"),
     })
     .from(messages)
     .leftJoin(messageBodies, eq(messageBodies.messageId, messages.id))
@@ -312,6 +323,8 @@ type LetterRow = {
   headers: unknown;
   desired: string | null;
   decidedAt: Date | null;
+  /** A calendar's answer or a report in the person's Sent folder: nobody wrote it. */
+  automatic: number;
 };
 
 /** Letters the person wrote: recipients after the consent point are known, older ones go through the history rule. */
@@ -333,11 +346,7 @@ async function learnFromSent(
   const historic: HistoricLetter[] = [];
   for (const r of rows) {
     const headers = headersOf(r.headers);
-    if (
-      hasMachineSentHeaders(headers) ||
-      OUT_OF_OFFICE.test(r.subject) ||
-      itipReplyByHeaders({ headers, attachments: [] })
-    )
+    if (Number(r.automatic) === 1 || hasMachineSentHeaders(headers) || OUT_OF_OFFICE.test(r.subject))
       continue;
     const all = [...new Set([...addressesOf(r.to), ...addressesOf(r.cc)])].filter(
       (a) => a.includes("@") && !own.has(a),
@@ -354,19 +363,91 @@ async function learnFromSent(
     if (answered !== null && r.createdAt.getTime() <= answered.getTime()) continue;
     historic.push({ author: r.from.trim().toLowerCase(), recipients, observedInSent: true });
   }
+  return (
+    (await learnPeople(db, accountId, [...fresh])) + (await learnHistoric(db, accountId, mailboxId, historic))
+  );
+}
+
+/** Older letters of the person's through the store's rule for them, each address asked once, until `until`. */
+async function learnHistoric(
+  db: Tx,
+  accountId: string,
+  mailboxId: string,
+  historic: readonly HistoricLetter[],
+  until = Infinity,
+): Promise<number> {
   // A list's address is nobody's acceptance, in older mail as in new (one read for the page).
   const lists = await readListAddresses(db, accountId, [...new Set(historic.flatMap((h) => h.recipients))]);
-  const older = historic
-    .map((h) => ({ ...h, recipients: h.recipients.filter((a) => !lists.has(a)) }))
-    .filter((h) => h.recipients.length > 0);
-  let learned = await learnPeople(db, accountId, [...fresh]);
+  const asked = new Set(lists.keys());
+  const older: HistoricLetter[] = [];
+  for (const h of historic) {
+    const recipients = h.recipients.filter((a) => !asked.has(a));
+    for (const a of recipients) asked.add(a);
+    if (recipients.length > 0) older.push({ ...h, recipients });
+  }
+  let learned = 0;
   for (let at = 0; at < older.length; at += HISTORY_CHUNK) {
+    // What was read is learned, its newest part however late it is.
+    if (at > 0 && Date.now() >= until) break;
     const part = older.slice(at, at + HISTORY_CHUNK);
     learned += await fencedAccountWrite(db, { accountId }, (tx) =>
       makeDrizzleRepo(tx as never).learnHistoricCorrespondents(accountId, mailboxId, part),
     );
   }
   return learned;
+}
+
+/** How long {@link learnSentPeople} may take; what it did not reach is learned as Sent is imported. */
+const SENT_PEOPLE_MS = 10_000;
+
+/**
+ * WHOM THE PERSON WROTE TO, BEFORE THE FIRST LETTER IS JUDGED: the header lines and the parts' types
+ * of the newest Sent letters, read off the mail server once when this install starts to organize a
+ * mailbox (the person's agree, or a mailbox added to an account that organizes). The Inbox is imported
+ * beside Sent, newest first, so without this a known person's letter was judged, and moved out of the
+ * Inbox, before the letter written to them was read. An automatic answer teaches nobody, as at the import.
+ * Never throws: what is not read here is learned by the import and the walk, and
+ * `releaseKnownAtGate` brings back what was held meanwhile.
+ */
+export async function learnSentPeople(
+  db: Tx,
+  o: {
+    accountId: string;
+    mailboxId: string;
+    adapter: Pick<MailboxAdapter, "recentSentHeads">;
+    log?: (event: string, detail: Record<string, unknown>) => void;
+  },
+): Promise<number> {
+  if (typeof o.adapter.recentSentHeads !== "function") return 0;
+  const until = Date.now() + SENT_PEOPLE_MS;
+  try {
+    const heads = await o.adapter.recentSentHeads(SEED_SCAN_LIMIT, SENT_PEOPLE_MS * 0.6);
+    const letters: HistoricLetter[] = [];
+    // The newest first, so a slow device that runs out of time has read the people that matter most.
+    for (const [i, head] of heads.entries()) {
+      if (i > 0 && i % HEADS_PER_TURN === 0 && Date.now() >= until) break;
+      const letter = await historicLetterOfHead(head);
+      if (letter !== null) letters.push(letter);
+      // A turn for whoever shares this thread: the desktop's window reads from it meanwhile.
+      if (i % HEADS_PER_TURN === HEADS_PER_TURN - 1) await new Promise<void>((r) => setTimeout(r, 0));
+    }
+    const learned = await learnHistoric(db, o.accountId, o.mailboxId, letters, until);
+    o.log?.("sent_people_learned", {
+      mailboxId: o.mailboxId,
+      accountId: o.accountId,
+      examined: heads.length,
+      learned,
+    });
+    return learned;
+  } catch (err) {
+    o.log?.("sent_people_read_failed", {
+      mailboxId: o.mailboxId,
+      accountId: o.accountId,
+      err,
+      reason: "the people the account wrote to are learned as their Sent letters are imported instead",
+    });
+    return 0;
+  }
 }
 
 /** Letters in the Ohbox: a sender written to in its conversation, or one the person placed there. */

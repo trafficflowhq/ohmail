@@ -65,17 +65,17 @@ describe("a swipe on an Ohbox row", () => {
 
   it("presses nothing when the system takes the finger, and puts the row back", () => {
     const world = touchWorld(letters());
-    const f = finger(rowOf("a: Kiln")).move(20, 0).move(100, 0);
-    expect(rowOf("a: Kiln").style.transform, "the row follows the finger").not.toBe("");
+    const f = finger(rowOf("r: Glaze")).move(20, 0).move(100, 0);
+    expect(rowOf("r: Glaze").style.transform, "the row follows the finger").not.toBe("");
     f.cancel();
     expect(world.said.marked).toEqual([]);
-    expect(rowOf("a: Kiln").style.transform).toBe("");
+    expect(rowOf("r: Glaze").style.transform).toBe("");
   });
 
   it("presses nothing when a second finger lands mid-swipe, and puts the row back", () => {
     const world = touchWorld(letters());
-    const f = finger(rowOf("a: Kiln")).move(20, 0).move(100, 0);
-    expect(rowOf("a: Kiln").style.transform).not.toBe("");
+    const f = finger(rowOf("r: Glaze")).move(20, 0).move(100, 0);
+    expect(rowOf("r: Glaze").style.transform).not.toBe("");
     act(() => {
       world.scroller().dispatchEvent(pointer("pointerdown", { x: 50, y: 50 }, "touch", 2));
     });
@@ -85,7 +85,7 @@ describe("a swipe on an Ohbox row", () => {
     });
     expect(world.said.marked).toEqual([]);
     expect(world.said.acted).toEqual([]);
-    expect(rowOf("a: Kiln").style.transform, "row left drawn after the second finger").toBe("");
+    expect(rowOf("r: Glaze").style.transform, "row left drawn after the second finger").toBe("");
     expect(document.querySelector(".oh-row-back")?.hasAttribute("data-armed") ?? false).toBe(false);
   });
 
@@ -141,10 +141,23 @@ describe("a swipe on an Ohbox row", () => {
     expect(world.said.marked).toEqual([]);
   });
 
+  it("starts on the sender's picture too, and does not move toward a state the letter has", () => {
+    const world = touchWorld(letters());
+    const picture = within(rowOf("a: Kiln").parentElement!).getByRole("button", {
+      name: "Select the message",
+    });
+    finger(picture).move(-20, 0).move(-90, 0).up();
+    expect(world.said.marked).toEqual([{ ids: ["a"], unread: false }]);
+    const f = finger(rowOf("r: Glaze")).move(-20, 0).move(-90, 0);
+    expect(rowOf("r: Glaze").style.transform).toBe("");
+    f.up();
+    expect(world.said.marked).toHaveLength(1);
+  });
+
   it("draws the row by the phone's travel and arms it past 76", () => {
     touchWorld(letters());
-    const f = finger(rowOf("a: Kiln")).move(20, 0).move(60, 0);
-    expect(rowOf("a: Kiln").style.transform).toBe("translateX(60px)");
+    const f = finger(rowOf("r: Glaze")).move(20, 0).move(60, 0);
+    expect(rowOf("r: Glaze").style.transform).toBe("translateX(60px)");
     f.move(112, 0);
     expect(document.querySelector(".oh-row-back")?.hasAttribute("data-armed")).toBe(true);
     f.up();

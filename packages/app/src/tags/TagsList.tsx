@@ -177,7 +177,6 @@ function OneTag({
       press={model.list.press}
       stamp={model.stamp}
       file={t("row.file")}
-      who={(m) => m.from.name ?? m.from.address}
       spoken={(m) => (m.unread ? t("row.unread") : t("row.read"))}
     />
   );
@@ -228,7 +227,6 @@ function EveryTag({
                 press={model.list.press}
                 stamp={model.stamp}
                 file={t("row.file")}
-                who={(m) => m.from.name ?? m.from.address}
                 spoken={(m) => (m.unread ? t("row.unread") : t("row.read"))}
               />
             ) : null}

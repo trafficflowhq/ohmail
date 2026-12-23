@@ -38,7 +38,13 @@ export interface RecipientsProps {
   };
   lines: readonly RecipientLine[];
   /** A reply's recipients, folded into names until they are changed. */
-  folded?: { label: string; names: string; change: { label: string; onPress?: () => void } };
+  folded?: {
+    label: string;
+    /** People the answer goes to at another address than its sender's: the address stands whole after the name. */
+    asked?: readonly { name: string | null; address: string }[];
+    names: string;
+    change: { label: string; onPress?: () => void };
+  };
   /** The way to the lines that are not shown yet, at the first line's end: "Cc Bcc". */
   more?: RecipientTypeProps["more"];
   /** What ends the head's first line: the sheet's own controls (a docked reply's Expand). */
@@ -273,7 +279,21 @@ function FoldedLine({ folded, tools }: { folded: NonNullable<RecipientsProps["fo
   return (
     <div className="oh-recipients-line" data-line="folded">
       <b className="oh-recipients-label">{folded.label}</b>
-      <span className="oh-recipients-names">{folded.names}</span>
+      {folded.asked?.length ? (
+        <span className="oh-recipients-names" data-asked="">
+          {folded.asked.map((person) => (
+            <span key={person.address} className="oh-recipients-asked">
+              {person.name ? <bdi className="oh-recipients-asked-name">{person.name}</bdi> : null}
+              <bdi className="oh-recipients-asked-address" dir="ltr">
+                {person.address}
+              </bdi>
+            </span>
+          ))}
+          {folded.names ? <span className="oh-recipients-asked-rest">{folded.names}</span> : null}
+        </span>
+      ) : (
+        <span className="oh-recipients-names">{folded.names}</span>
+      )}
       <span className="oh-recipients-change">
         <Button kind="quiet" size="s" icon="user" label={folded.change.label} onPress={folded.change.onPress}>
           {folded.change.label}
@@ -316,7 +336,8 @@ function SubjectLine({
         value={subject.value}
         onChange={(e) => subject.onChange?.(e.target.value)}
         onKeyDown={(e) => {
-          if (e.key === "Tab" && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) return intoText(e);
+          const plain = !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey && !e.nativeEvent.isComposing;
+          if (e.key === "Tab" && plain) return intoText(e);
           if (e.key !== "Escape" || subject.onEscape === undefined || e.nativeEvent.isComposing) return;
           e.preventDefault();
           e.stopPropagation();

@@ -1,6 +1,6 @@
 import { RowPlaceMenu } from "../reader/actions/RowPlaceMenu.js";
 import { useRowRoutes } from "../reader/contact/route-sender.js";
-import { useRowSwipe } from "../touch/index.js";
+import { readSide, useRowSwipe } from "../touch/index.js";
 import { MailRow } from "../place-list/MailRowMenu.js";
 /**
  * A STREAM PLACE'S LIST: the head with its count of new items, Pull new mail and Mark all read, one row per item, and
@@ -83,13 +83,13 @@ function ItemRow({
     sent || selection.active ? null : m,
     contact.screen(m),
   );
-  const read = useText("reader")("verb.markRead");
+  const reader = useText("reader");
   const swipe = useRowSwipe(
     m.id,
     route
       ? {
           ...route,
-          left: { label: read, icon: "read", press: () => model.verbs?.bulkVerbs.run("read", [m.id]) },
+          left: readSide(unread, reader, (to) => model.verbs?.bulkVerbs.run(to, [m.id])),
         }
       : {},
   );

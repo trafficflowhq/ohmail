@@ -21,7 +21,7 @@ import { heldCheckOf } from "./held-check.js";
 import { domainOfAddress } from "./consent-cutline.js";
 import { ruleKeyOf, twinWinner } from "./rule-twins.js";
 import { ruleMatchKey } from "@trafficflow/core/rule-order";
-import { isOwnSent, lineHoldsAbove, rulesList, screenerWaitingOf, senderKey } from "./selectors.js";
+import { isOwnSent, lineHoldsAbove, messageIdKey, rulesList, screenerWaitingOf, senderKey } from "./selectors.js";
 import type { EntityReader } from "./store.js";
 import { storeInstantOf } from "./store-pages.js";
 import {
@@ -167,6 +167,7 @@ export function sentOverlayMessage(
     mailboxId,
     threadId,
     messageIdHeader: providerMessageId,
+    ...(parent?.messageIdHeader ? { answersId: messageIdKey(parent.messageIdHeader) } : {}),
     subject,
     from,
     to,

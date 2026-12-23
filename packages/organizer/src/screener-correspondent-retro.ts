@@ -1,20 +1,26 @@
-import { and, asc, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
 import {
+  accountSettings, activeSenderMessageSql, contactOnlyHeldWhere, cutlineInstant, hasAdvisoryHoldReason, heldArrivedInsideSql, heldSortKey,
+  notHeldForIdentitySql, recordChanges, resolveCutline, senderHasPersonConsentSql,
   hasScreenerReview, auditAction, auditLog, contacts, fencedAccountWrite, folderState, learningSignals, lockAccountRuleKeys, messageBodies,
   messages, notFailedAuthSql, readListAddresses, recordChange, recordRuleDelta, ruleMatchKeySql, rules as rulesTbl,
   SCREENER_FOLDER, admitsDestination, SCREENER_ACT_TRIGGER_PREFIX, type LedgerTx, type Tx, upgradeContactsToPerson, upsertPersonContacts,
 } from "@trafficflow/db";
 import { dialect } from "@trafficflow/db/dialect";
 import {
-  correspondentsAmong, messagesCitingOwnWriting, notAClaimSql, recipientsOfOwnWriting, sendersAnsweringOwnWriting,
+  correspondentsAmong, knownByAnswerAlone, makeDrizzleRepo, writePlacementIntents, messagesCitingOwnWriting, notAClaimSql, recipientsOfOwnWriting, sendersAnsweringOwnWriting,
   sendersInConversationsTakenPart, type CorrespondentEvidence,
 } from "@trafficflow/core/adapters/drizzle-repo";
-import { isDeliveryReportShape, silentLogger, type Logger } from "@trafficflow/core/mail";
+import {
+  asAuthVerdict, DEFAULT_OHBOX_POLICY, evaluateRules, isDeliveryReportShape, silentLogger, type Logger, type Rule,
+} from "@trafficflow/core/mail";
 import { ruleMatchKey } from "@trafficflow/core/rule-order";
-import { upsertDesired } from "./rule-pass.js";
+import { ruleInputOf, upsertDesired } from "./rule-pass.js";
 import { writeSenderChecks } from "./sender-check-backfill.js";
 import { screenerThreadAdmissionPass } from "./screener-thread-admission.js";
 import { knownSenderBackfill, type KnownSenderBackfillDeps, type KnownSenderBackfillResult } from "./known-sender-backfill.js";
+/** For the hosts, which import this pass already: the same knowledge, read before the first letter is judged. */
+export { learnSentPeople } from "./known-sender-backfill.js";
 
 /* THE SCREENER'S CORRESPONDENT RETRO — what the gate knows at ingest, applied once to what it held
  * before it knew, for somebody this account wrote to after its consent point (`correspondent.ts`):
@@ -24,13 +30,22 @@ import { knownSenderBackfill, type KnownSenderBackfillDeps, type KnownSenderBack
  * claim (mail 0148) goes with the fact riding, unless the address is one a list posts as (mail
  * 0150), whose claims stay. A citer the copy does not name is a correspondent for the messages
  * that cite it only: never a claim nor a delivery report, and nothing is taught. A row that FAILED
- * authentication is never moved, nor anything in Junk. Counts only. */
+ * authentication is never moved, nor anything in Junk. Counts only.
+ *
+ * AND THE HELD MAIL OF ANYBODY WHO IS A CONTACT BY NOW ({@link releaseKnownAtGate}), whoever taught
+ * them: the Screener's queue leaves a contact out and the Ohbox shows their held letters, so a letter
+ * left at the gate would lie on the mail server where no place of the app shows it. */
 
 /** Senders one run may examine in each of its two walks. */
 const CORRESPONDENT_RETRO_SENDERS = 50;
 
 /** How often one account is re-examined — the evidence it reads changes when somebody writes. */
 export const CORRESPONDENT_RETRO_EVERY_MS = 60 * 60 * 1000;
+
+/** Held letters of known people one step releases: a short transaction, and a few moves per visit. */
+export const KNOWN_AT_GATE_BATCH = 100;
+/** Senders one step asks about, those with the newest held letters first. */
+const KNOWN_AT_GATE_SENDERS = 200;
 
 /** The Ohbox, as the gate's own destination spells it. */
 const OHBOX = "INBOX";
@@ -45,6 +60,10 @@ interface CorrespondentRetroDeps {
   noteFault?: (err: unknown) => void;
   /** Test seam. Default {@link knownSenderBackfill}. */
   walk?: (db: Tx, deps: KnownSenderBackfillDeps) => Promise<KnownSenderBackfillResult>;
+  /** Test seam. Default {@link KNOWN_AT_GATE_BATCH}. */
+  knownBatch?: number;
+  /** False: learn people, and let none of their held letters in ({@link releaseKnownAtGate}); the hosted switch. */
+  returnKnown?: boolean;
 }
 
 interface CorrespondentRetroResult {
@@ -56,6 +75,8 @@ interface CorrespondentRetroResult {
   examined: number;
   /** Held messages released to the Ohbox. */
   released: number;
+  /** More held letters of known people wait: the host calls {@link releaseKnownAtGate} at its next visit. */
+  knownOwed: boolean;
   /** Auto-act rules switched off. */
   retired: number;
   /** Senders who replied into a conversation the person accepted and got their own rule (`screener-thread-admission.ts`). */
@@ -77,7 +98,7 @@ export async function screenerCorrespondentRetroPass(
   const limit = deps.senders ?? CORRESPONDENT_RETRO_SENDERS;
   const { accountId } = deps;
   const result: CorrespondentRetroResult = {
-    learned: 0, known: 0, examined: 0, released: 0, retired: 0, threadRuled: 0, threadReleased: 0, threadUndone: 0,
+    learned: 0, known: 0, examined: 0, released: 0, knownOwed: false, retired: 0, threadRuled: 0, threadReleased: 0, threadUndone: 0,
   };
 
   // Every write below goes through the erasure fence: a contact is a correspondent's ADDRESS in a
@@ -138,6 +159,13 @@ export async function screenerCorrespondentRetroPass(
     });
   }
 
+  // After everything above that teaches a contact, so whoever this run learned is let in by it.
+  if (deps.returnKnown !== false) {
+    const known = await releaseKnownAtGate(db, { accountId, now, ...(deps.knownBatch !== undefined ? { limit: deps.knownBatch } : {}) });
+    result.released += known.released;
+    result.knownOwed = known.more;
+  }
+
   if (result.learned + result.known + result.released + result.retired > 0) {
     log.info("screener_correspondent_retro", {
       accountId, learned: result.learned + result.known, examined: result.examined, moved: result.released,
@@ -167,12 +195,19 @@ async function heldSenders(db: Tx, accountId: string, limit: number): Promise<st
  */
 function heldWhere(accountId: string): SQL[] {
   return [
-    eq(messages.accountId, accountId),
-    eq(folderState.desiredFolder, SCREENER_FOLDER),
+    ...atGateHere(accountId),
     eq(folderState.lastSetBy, "us"),
-    isNull(messages.deletedAt),
     notFailedAuthSql(messages),
     sql`not ${hasScreenerReview(messages.accountId, messages.id)}`,
+  ];
+}
+
+/** Desired at the gate, live, on a mailbox this install organizes. */
+function atGateHere(accountId: string): SQL[] {
+  return [
+    eq(messages.accountId, accountId),
+    eq(folderState.desiredFolder, SCREENER_FOLDER),
+    isNull(messages.deletedAt),
     sql`not exists (
       select 1 from mailboxes mb
        where mb.id = ${messages.mailboxId}
@@ -258,6 +293,138 @@ async function release(
     }
     return rows.length;
   });
+}
+
+/**
+ * ONE STEP OF LETTING IN THE HELD MAIL OF PEOPLE THE ACCOUNT KNOWS: up to `limit` letters, the newest
+ * first, whose sender is a person's contact with no rule about them (`contactOnlyHeldWhere`), desired
+ * where the gate files a known person's letter today ({@link placeOf}); the visit's reconciler moves
+ * them. A contact is often learned after the letter was held: their Sent letter is imported later, or
+ * the history walk reaches it later.
+ *
+ * Only what the app shows outside the Screener now: a letter older than the screening window stands in
+ * History and stays where it is. Never one the person placed at the gate where this install saw it
+ * happen (`decided_at`, or an outside move's `external`), an unconfirmed hold, a held review or a failed
+ * authentication, nor a company claim unless a person consented to its address, as at the gate, nor a
+ * letter gone from the server. A row the identity check never reached is checked first. Nobody known
+ * through an automatic answer alone (`knownByAnswerAlone`).
+ *
+ * An install that first meets a letter in the Screener folder cannot tell a person's hand from another
+ * organizer's filing, so it lets that letter in once; put back, it carries the person's stamp and stays.
+ * Never twice otherwise: the gate and every sweep know its sender by now. A row the reconciler had not
+ * moved yet simply stays in INBOX.
+ */
+export async function releaseKnownAtGate(
+  db: Tx, o: { accountId: string; now?: Date; limit?: number },
+): Promise<{ released: number; more: boolean }> {
+  const { accountId } = o;
+  const now = o.now ?? new Date();
+  const limit = o.limit ?? KNOWN_AT_GATE_BATCH;
+  const d = dialect(db);
+  const sender = sql<string>`lower(${messages.fromAddress})`;
+  const at = heldSortKey(d, { date: sql`${messages.date}`, arrivedAt: sql`${messages.createdAt}` });
+  const [settings] = await db.select({
+    baselineAt: accountSettings.screeningBaselineAt, dormancyDays: accountSettings.dormancyDays, scope: accountSettings.screeningScope,
+  }).from(accountSettings).where(eq(accountSettings.accountId, accountId)).limit(1);
+  const window = resolveCutline({ ...settings, now });
+  const where = and(
+    ...atGateHere(accountId),
+    inArray(folderState.lastSetBy, ["us", "peer"]),
+    isNull(folderState.decidedAt),
+    isNull(messages.serverMissingAt),
+    sql`(${notHeldForIdentitySql({ senderCheck: messages.senderCheck, unconfirmed: messages.unconfirmedHold })}
+      or (${messages.unconfirmedHold} is not true
+        and ${senderHasPersonConsentSql(d, accountId, sender, sql`${messages.senderCheckBrand}`)}))`,
+    sql`not ${hasAdvisoryHoldReason()}`,
+    // Having answered them is one more reason to let them in, so no own reply is excluded here.
+    ...contactOnlyHeldWhere(d, { ownAddresses: [] }),
+    // Known by the person's own doing: a contact an automatic pass inferred lets nothing old in.
+    sql`exists (select 1 from ${contacts} kc where kc.account_id = ${messages.accountId} and lower(kc.address) = ${sender}
+      and (kc.source is null or kc.source = 'person'))`,
+    sql`(${activeSenderMessageSql(d, window, {
+      at: cutlineInstant({ date: sql`${messages.date}`, arrivedAt: sql`${messages.createdAt}` }),
+      unread: sql`${messages.unread}`, mailboxId: sql`${messages.mailboxId}`,
+    })} or ${heldArrivedInsideSql(d, {
+      folder: sql`${folderState.desiredFolder}`, deletedAt: sql`${messages.deletedAt}`, date: sql`${messages.date}`,
+      arrivedAt: sql`${messages.arrivedAt}`, recordedAt: sql`${messages.createdAt}`, mailboxId: sql`${messages.mailboxId}`,
+    }, window)})`,
+  );
+  // Read first without a transaction: a settled account pays two statements and takes no lock.
+  const senders = (await db.select({ sender }).from(folderState)
+    .innerJoin(messages, eq(messages.id, folderState.messageId)).where(where)
+    .groupBy(sender).orderBy(desc(sql`max(${at})`)).limit(KNOWN_AT_GATE_SENDERS)).map((r) => r.sender);
+  const strangers = senders.length === 0 ? new Set<string>() : await knownByAnswerAlone(db, accountId, senders);
+  const letIn = senders.filter((s) => !strangers.has(s));
+  if (letIn.length === 0) return { released: 0, more: false };
+  // A sender or domain rule keeps a letter out of the page; a rule about a header still files it.
+  const rules = (await makeDrizzleRepo(db as never).listRules(accountId)).filter((r) => r.enabled && r.kind === "header");
+  const needsText = rules.some((r) => (r.bodyContains ?? "") !== "");
+  return fencedAccountWrite(db, { accountId }, async (tx) => {
+    // The order every release keeps: the rule-key lock, then the rows, then the change log.
+    await lockAccountRuleKeys(tx, accountId);
+    const page = await dialect(tx).forUpdate(tx.select({
+      id: messages.id, mailboxId: messages.mailboxId, observedFolder: folderState.observedFolder,
+      fromName: messages.fromName, fromAddress: messages.fromAddress, subject: messages.subject,
+      senderCheck: messages.senderCheck, auth: messages.authVerdict, sensitivity: messages.sensitivityCategory,
+      headers: messageBodies.headers, text: needsText ? messageBodies.text : sql<string>`''`.as("rk_text"),
+    }).from(folderState)
+      .innerJoin(messages, eq(messages.id, folderState.messageId))
+      .leftJoin(messageBodies, eq(messageBodies.messageId, messages.id))
+      .where(and(where, inArray(sender, letIn)))
+      .orderBy(desc(at), desc(messages.id))
+      .limit(limit), { of: folderState });
+    // A claim found only now carries its mark and leaves the next step's selection, or comes back with consent.
+    const marked = new Set((await writeSenderChecks(tx, accountId, page.filter((r) => r.senderCheck === null))).map((r) => r.id));
+    const moving = page.filter((r) => !marked.has(r.id))
+      .flatMap((r) => { const to = placeOf(r, rules); return to === null ? [] : [{ ...r, to }]; });
+    for (const to of new Set(moving.map((r) => r.to))) {
+      await writePlacementIntents(tx, moving.filter((r) => r.to === to)
+        .map((r) => ({ messageId: r.id, observedFolder: r.observedFolder })), to, now);
+    }
+    await recordChanges(ledger(tx), moving.map((r) => ({
+      accountId, entityType: "message" as const, entityId: r.id, op: "move" as const, meta: { from: SCREENER_FOLDER, to: r.to },
+    })));
+    if (moving.length > 0) {
+      await tx.insert(auditLog).values(moving.map((r) => ({
+        accountId, action: auditAction("screener.correspondent_admitted"),
+        payload: { mailboxId: r.mailboxId, messageId: r.id, via: "contact", named: true, from: SCREENER_FOLDER, to: r.to },
+        inverse: { messageId: r.id, from: r.to, to: SCREENER_FOLDER },
+      })));
+    }
+    return { released: moving.length, more: moving.length > 0 && (page.length >= limit || senders.length >= KNOWN_AT_GATE_SENDERS) };
+  });
+}
+
+/**
+ * Where the gate files this letter now that its author is known: the Inbox, or News and Receipts for a
+ * list's or a shop's mail, or where a rule about a header says; null when that is the Screener.
+ * A letter with a code in it stays where a person looks first, as at the gate.
+ */
+function placeOf(
+  r: { fromAddress: string; fromName: string | null; subject: string; auth: string | null; sensitivity: string | null; headers: unknown; text: string | null },
+  rules: readonly Rule[],
+): string | null {
+  const author = r.fromAddress.trim().toLowerCase();
+  const decision = evaluateRules({
+    msg: ruleInputOf({
+      fromAddress: author, fromName: r.fromName, subject: r.subject, headers: headerMap(r.headers), bodyText: r.text ?? "",
+      senderCheck: null, senderCheckBrand: null,
+    }),
+    rules: rules as Rule[], knownSenders: { addresses: new Set([author]), inferred: new Set(), lists: new Map() },
+    auth: asAuthVerdict(r.auth) ?? "unavailable", ohboxPolicy: DEFAULT_OHBOX_POLICY, ownAddresses: new Set(), identity: null,
+  });
+  // A rule that says the Screener leaves it there, or every step would let it in again and write.
+  if (decision.source === "screener" || decision.destination === SCREENER_FOLDER) return null;
+  return r.sensitivity !== null && decision.source !== "rule" ? OHBOX : decision.destination ?? OHBOX;
+}
+
+/** A stored header map: JSON on the server, JSON text on the device store. */
+function headerMap(value: unknown): Record<string, string[]> {
+  let v = value;
+  if (typeof v === "string") {
+    try { v = JSON.parse(v); } catch { return {}; }
+  }
+  return v !== null && typeof v === "object" ? v as Record<string, string[]> : {};
 }
 
 /** A list author's held rows the check never reached get the fact first, so a claim among them stays. */

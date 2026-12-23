@@ -136,7 +136,7 @@ describe("the waiting filings block", () => {
     facts = [mbx("mbx1", "Work", { due: 6, stuck: 6 })];
     const text = (await render()).textContent ?? "";
     expect(api.read).toHaveBeenCalledWith("mbx1");
-    expect(within(el).getByRole("heading", { name: "Waiting to be filed · Work" })).toBeTruthy();
+    expect(within(el).getByRole("heading", { name: "Waiting to be filed · mbx1@example.invalid" })).toBeTruthy();
     expect(text).toContain("6 messages wait to be filed into Receipts since");
     expect(text).toContain("the last try did not go through");
     expect(text).toContain("They are in News on your mail server.");
@@ -162,7 +162,7 @@ describe("the waiting filings block", () => {
     facts = [mbx("mbx1", "Work", { due: 6, stuck: 6 }), mbx("mbx2", "Home", { deferred: 2, stuck: 2 })];
     window.location.hash = "#/settings/mailboxes?mailbox=mbx2";
     await render();
-    expect(document.activeElement).toBe(within(el).getByRole("heading", { name: "Waiting to be filed · Home" }));
+    expect(document.activeElement).toBe(within(el).getByRole("heading", { name: "Waiting to be filed · mbx2@example.invalid" }));
     expect(scroll).toHaveBeenCalled();
   });
 

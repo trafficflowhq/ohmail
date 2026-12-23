@@ -797,6 +797,19 @@
   container-type: size;
 }
 
+/* In a short room under a finger the empty lines give way first, so the files and the format row stand in view. */
+@container (max-height: 430px) {
+  :root:is([data-touch="1"], [data-device="phone"])
+    .oh-sheet:not([data-writing-keyboard])
+    :is(.oh-composer[data-fill], .oh-composer[data-fill] .oh-composer-scroll) {
+    --oh-composer-text-min: clamp(
+      calc(2 * var(--oh-composer-lh)),
+      calc(100cqh - 23rem),
+      calc(6 * var(--oh-composer-lh))
+    );
+  }
+}
+
 .oh-sheet-scroll:has(.oh-composer) {
   scroll-padding-block-end: var(--oh-sheet-foot-room);
 }

@@ -401,7 +401,6 @@
     font-variation-settings: var(--opsz-l);
     line-height: var(--oh-sheet-title-lh);
     letter-spacing: var(--track);
-    text-wrap: balance;
     overflow-wrap: anywhere;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
@@ -745,25 +744,35 @@
   padding-block-start: var(--s1);
 }
 
+/* A new letter under a finger: its verbs take a row of their own, so they never lie over the files, the format row or
+   the text, however short the window or large the type. */
+:root:is([data-touch="1"], [data-device="phone"])
+  .oh-sheet[data-kind="reading"]:has(.oh-composer[data-fill]):not([data-writing-keyboard]) {
+  --oh-sheet-foot-room: var(--s2);
+}
+
+:root:is([data-touch="1"], [data-device="phone"])
+  .oh-sheet[data-kind="reading"]:has(.oh-composer[data-fill]):not([data-writing-keyboard])
+  > .oh-sheet-foot {
+  position: relative;
+  inset: auto;
+  flex: none;
+  margin-block: var(--s3) var(--oh-sheet-foot-own);
+}
+
+/* The phone's bar keeps its room at the screen's edge: a longer language folds a verb instead of filling the glass. */
+:root[data-device="phone"]
+  .oh-sheet[data-kind="reading"]:has(.oh-composer[data-fill]):not([data-writing-keyboard])
+  > .oh-sheet-foot {
+  margin-inline-end: var(--s4);
+}
+
 /* Tall touch columns run the writing sheet down to its verbs without a second blank pane between them. */
 @media (min-height: 840px) {
-  :root[data-touch="1"]:not([data-device="phone"])
-    .oh-sheet[data-kind="reading"]:has(.oh-composer[data-fill]):not([data-writing-keyboard]) {
-    --oh-sheet-foot-room: var(--s2);
-  }
-
   :root[data-touch="1"]:not([data-device="phone"])
     .oh-sheet:not([data-writing-keyboard])
     .oh-sheet-run:has(> .oh-composer[data-fill]) {
     min-height: 100%;
-  }
-
-  :root[data-touch="1"]:not([data-device="phone"])
-    .oh-sheet[data-kind="reading"]:has(.oh-composer[data-fill]):not([data-writing-keyboard])
-    > .oh-sheet-foot {
-    position: relative;
-    inset: auto;
-    margin-block: var(--s3) var(--oh-sheet-foot-own);
   }
 }
 
