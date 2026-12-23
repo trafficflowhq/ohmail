@@ -36,7 +36,9 @@ export type AdminAlertKind =
   // a driver that cannot read the plane.
   | "plane_pass_stale" | "billing_alert" | "plane_ops_unreadable"
   // The last-resort page when the database is gone; sent from memory, never a row.
-  | "alert_db_unreadable";
+  | "alert_db_unreadable"
+  // A deleted account not fully erased after a day.
+  | "erasure_overdue";
 /**
  * INCIDENT or SIGNAL — the class that decided whether this row went to a sink.
  *

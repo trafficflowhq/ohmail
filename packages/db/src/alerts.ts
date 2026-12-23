@@ -1,7 +1,7 @@
 import { and, desc, eq, exists, gt, gte, isNotNull, isNull, lt, lte, ne, or, sql, TransactionRollbackError, type SQL } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import {
-  alertDriverGaps, alertPassRuns, alertState, authEvents,
+  accounts, alertDriverGaps, alertPassRuns, alertState, authEvents,
   devices, mailboxes, outboundSends, platformSignals, sessions, workerHeartbeats,
 } from "./schema.js";
 import { imapRefusalsInWindow, imapRefusalsReadable } from "./imap-admission.js";
@@ -220,6 +220,8 @@ export interface AlertThresholds {
    * dark. Thirty minutes: the poller runs every five, and the largest gap measured live was ten.
    */
   signalSourceDarkMs: number;
+  /** An erasure somebody asked for that is not complete after this. The product promises it at once. */
+  erasureOverdueMs: number;
   /**
    * Failed reads of the billing plane's `/v1/ops` in a row, per driver, before `plane_ops_unreadable`
    * pages; below it the row is a signal. Five: a restart or a deploy swap fails a read or two, and
@@ -284,6 +286,7 @@ export const DEFAULT_ALERT_THRESHOLDS: AlertThresholds = {
   driverUndeliverableStreak: 3,
   apiCronStaleFloorMs: 15 * 60 * 1000,
   signalSourceDarkMs: 30 * 60 * 1000,
+  erasureOverdueMs: 24 * 60 * 60 * 1000,
   planeOpsUnreadableReads: 5,
   reuseWideAccounts: 3,
   refreshReplayedWindowMs: 60 * 60 * 1000,
@@ -710,6 +713,8 @@ export const ALERT_KIND_ARMS: { readonly [K in AlertKind]: AlertKindArms } = {
       && key === `plane_ops_unreadable:${s.driver}`,
     unconfirmedAfterMs: UNCONFIRMED_AFTER,
   },
+  // Only the worker reads the erased accounts' rows; any other pass is unread.
+  erasure_overdue: readHere("erasure_overdue"),
   // Inert: the last-resort page writes no row. Shaped like `schema_behind`'s should one ever exist.
   alert_db_unreadable: {
     evaluated: (key, s) => s.driver !== undefined && key === `alert_db_unreadable:${s.driver}`,
@@ -2396,6 +2401,40 @@ export async function evaluateAlertsWithScope(
       }
     }
     if (!opts.driver) markUnread("plane_ops_unreadable", "no_reader");
+  }
+
+  // 21. A deleted account not fully erased. The largest takes hours at most, so a day means the
+  // erasure is failing or not running. Counts and an age only, never which account.
+  if (opts.driver === "worker") {
+    const [late] = await db
+      .select({ count: sql<number>`count(*)::int`, oldest: sql<Date | null>`min(${accounts.erasedAt})` })
+      .from(accounts)
+      .where(and(
+        lt(accounts.erasedAt, new Date(now.getTime() - t.erasureOverdueMs)),
+        sql`${accounts.erasureProgress}->>'complete' = 'false'`,
+      ));
+    const lateCount = Number(late?.count ?? 0);
+    if (lateCount > 0) {
+      const oldestSeconds = secondsBetween(now, new Date(late!.oldest as unknown as string));
+      alerts.push({
+        key: "erasure_overdue",
+        kind: "erasure_overdue",
+        severity: "warning",
+        title: `${lateCount} deleted account${lateCount === 1 ? " is" : "s are"} not fully erased`,
+        detail:
+          `${lateCount} account(s) deleted more than ${humanAge(Math.round(t.erasureOverdueMs / 1000))} ago still ` +
+          `have rows here; the oldest was deleted ${humanAge(oldestSeconds)} ago. Their owners were told the data ` +
+          `is gone. The worker's account_erasure_progress lines and /health accountErasures say how much is ` +
+          `left; account_erasure_slice_failed says why it stopped.`,
+        count: lateCount,
+        oldestSeconds,
+        cls: "incident",
+        affectedAccounts: lateCount,
+        fixHref: "/worker",
+      });
+    }
+  } else {
+    markUnread("erasure_overdue", "no_reader");
   }
 
   return {

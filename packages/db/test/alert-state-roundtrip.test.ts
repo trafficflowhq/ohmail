@@ -50,6 +50,7 @@ const EVERY_KIND: ReadonlyArray<{ kind: AlertKind; count: number }> = [
   { kind: "billing_alert", count: 13 },
   { kind: "plane_ops_unreadable", count: 6 },
   { kind: "alert_db_unreadable", count: 1 },
+  { kind: "erasure_overdue", count: 2 },
 ];
 
 describe("alert_state round-trips every field, for every kind", () => {

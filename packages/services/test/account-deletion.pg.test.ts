@@ -17,7 +17,9 @@ import type { Tx } from "@trafficflow/db";
 import { ERASED_REFRESH_KEEP_DAYS } from "../../db/src/erased-bearers.js";
 import { runMigrations } from "@trafficflow/db/admin";
 import { PG_TEST_URL, realPgAvailable } from "@trafficflow/db/testing";
-import { deleteAccount, ErasureUnwarnedError, type ServiceContext } from "../src/index.js";
+import {
+  acceptAccountErasure, deleteAccount, ErasureUnwarnedError, resumeAccountErasure, type ServiceContext,
+} from "../src/index.js";
 import {
   EMAIL_NOT_A_CUSTOMERS, EXPIRED_NOT_DELETED, LATER, NOW, RETAINED, accountScopedTables,
   emailBearingTables, erasureScopeTables, rowsOf, seedFullAccount, unseededScopedTables, type Db,
@@ -277,6 +279,40 @@ describe.skipIf(!PG_UP)("Art. 17 erasure — real Postgres, real foreign keys", 
     // `settings-reset-deadlock.pg.test.ts`).
     expect(acct!.erasedAt, "the erasure fence's stamp is missing").not.toBeNull();
   }, 60_000);
+
+  it("a resumed erasure leaves nothing either, in any column of any table", async () => {
+    // The worker's path, one row a slice, over the same full account and the same catalog scope.
+    const seeded = await seedFullAccount(db, "Resumed");
+    const scope = await erasureScopeTables(db);
+    const ctx = ctxFor(seeded.accountId, seeded.userId);
+    await acceptAccountErasure(ctx, {});
+    let receipt = null;
+    for (let i = 0; receipt === null && i < 2_000; i++) {
+      receipt = await resumeAccountErasure(ctx, { slice: { page: 1, rows: 1, ms: 30_000 } });
+    }
+    expect(receipt, "the erasure did not finish").not.toBeNull();
+    const covered = new Set([...Object.keys(receipt!.deleted), ...EXPIRED_NOT_DELETED, ...RETAINED]);
+    expect(scope.filter((t) => !covered.has(t)), "a table the resumed erasure never reaches").toEqual([]);
+
+    // Not by column name: a table that holds the account, a mailbox, the person or their address
+    // under any other name, or inside a document, is found by its text.
+    const names = [seeded.accountId, seeded.userId, seeded.mailboxId, seeded.messageId, seeded.email];
+    const tables = rowsOf<{ t: string }>(await db.execute(sql`
+      select table_name as t from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE'`));
+    const survivors: string[] = [];
+    for (const { t } of tables) {
+      if (RETAINED.has(t) || EXPIRED_NOT_DELETED.has(t)) continue;
+      const [row] = rowsOf<{ c: number }>(await db.execute(sql`select count(*)::int as c from ${sql.identifier(t)} r
+        where ${sql.join(names.map((name) => sql`strpos(r::text, ${name}) > 0`), sql` or `)}`));
+      if (row!.c > 0) survivors.push(`${t} (${row!.c})`);
+    }
+    // The invite keeps the random id of the user it once opened, who is gone; its address is not.
+    expect(survivors, "something still names the erased account").toEqual(["invites (1)"]);
+    const [invite] = rowsOf<{ email: string; row: string }>(await db.execute(sql`
+      select email, (to_jsonb(i) - 'consumed_by_user_id')::text as row from invites i where id = ${seeded.inviteId}`));
+    expect(invite!.email).toBe(`erased-${seeded.inviteId}@invalid`);
+    expect(names.filter((name) => invite!.row.includes(name))).toEqual([]);
+  }, 120_000);
 
   /**
    * THE ONE ROW A RETENTION ERASURE KEEPS: the delivered erasure warning for the date it erases on,

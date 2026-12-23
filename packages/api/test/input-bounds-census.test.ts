@@ -1847,6 +1847,10 @@ const IN_SINKS: Readonly<Record<string, { origin: ArrayOrigin; count: number }>>
     origin: { subquery: "a `select messages.id where account_id = …` inside the predicate — the ids never leave PostgreSQL, so an account of any size erases in one statement per table" },
     count: 3,
   },
+  "account-deletion-service.ts :: ids": {
+    origin: { bounded: "one page of a resumed erasure's letters, cut by the `limit` of the page's own select" },
+    count: 2,
+  },
   // The per-mailbox erasure, now in bounded STEPS (`packages/db/src/mailbox-erasure.ts`): every
   // per-row list is one step's page, read by a `limit` on the step's own select, so a mailbox of
   // any size is many bounded statements rather than one unbounded one.
