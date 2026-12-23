@@ -6,8 +6,8 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
-  CAP_JOBS, CAP_S, DIRECT_BASES, MAX_SHARDS, SQLITE_CAP_S, TARGET_S, WHOLE_SHARE, admittedLock, admittedManifest, admittedTsconfig, admittedVitestAlias, areaOf,
-  composeOutputs, decideScope, deferredLog, directBase, directSet, eventWhole, isJudge, namedPaths, packFiles, parseNameStatus, pathTriggers,
+  BUNDLE_ENTRIES, CAP_JOBS, CAP_S, CORE, DIRECT_BASES, MAIL_SMOKE, MAX_SHARDS, NEAR_S, NEXT_TARGET_S, SAFETY, SQLITE_CAP_S, TARGET_S, WHOLE_SHARE, WIDE_PATHS, admittedLock, admittedManifest, admittedTsconfig, admittedVitestAlias, areaOf,
+  composeOutputs, coreFiles, decideScope, deferredLog, directBase, eventWhole, isJudge, namedPaths, packFiles, parseNameStatus, pathTriggers,
   planProblems, readerHits, readersOf, relatedInputs, select, setupClosure, sourceEntries, stripComments, summaryText, versionOnly,
   vitestGraph, type Ctx, type GraphOptions, type Plan, type Tree,
 } from "../.github/scripts/ci-select.mjs";
@@ -18,9 +18,9 @@ import { relativeImports } from "./support/service-needs.mjs";
  * WHAT A PULL REQUEST'S RUN TESTS (.github/scripts/ci-select.mjs). A maintainer's pull request runs the
  * test files its diff can reach; the nightly, dispatch, a batch branch, a fork, a bot and a harness change
  * run the whole suite, and so does any fault of the selector. Each rule is held on a planted tree or
- * repository, and the reader rules on this tree's own censuses. A pull request into next runs the direct
- * set and names what it leaves to the whole run on next, a harness change that only adds a package's lines
- * among it; test/fixtures/ci-select-history holds the changed paths of the last pull requests (README.md
+ * repository, and the reader rules on this tree's own censuses. A pull request into next runs the core and what
+ * the change reaches, held to a cap, and names what it leaves to the whole run on next, a harness change that only
+ * adds a package's lines among it; test/fixtures/ci-select-history holds the changed paths of the last pull requests (README.md
  * there), which both bases plan here.
  */
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -28,9 +28,11 @@ const SELECT = join(ROOT, ".github/scripts/ci-select.mjs");
 const scratch = mkdtempSync(join(tmpdir(), "ohmail-ci-select-"));
 afterAll(() => rmSync(scratch, { recursive: true, force: true }));
 let n = 0;
+/** A planted tree. Its core, what every change into next runs, is its files directly under test/ unless it brings a list. */
 const plantTree = (files: Record<string, string>): string => {
   const dir = join(scratch, `t${n++}`);
-  for (const [rel, text] of Object.entries(files)) {
+  const core = { [CORE]: JSON.stringify({ planted: Object.keys(files).filter((f) => /^test\/[^/]+\.test\.ts$/.test(f)) }) };
+  for (const [rel, text] of Object.entries({ ...core, ...files })) {
     mkdirSync(dirname(join(dir, rel)), { recursive: true });
     writeFileSync(join(dir, rel), text);
   }
@@ -113,7 +115,7 @@ describe("the scope: who runs the whole suite", () => {
     }
   });
 
-  it("gives the direct set to a maintainer's pull request into next alone, and never to main merged across", () => {
+  it("gives the capped plan to a maintainer's pull request into next alone, and never to main merged across", () => {
     const own = { full_name: "trafficflowhq/ohmail" };
     expect(DIRECT_BASES).toEqual(["next"]);
     expect(directBase(pr({ base: { ref: "next" } }))).toBe("next");
@@ -274,7 +276,8 @@ describe("the graph: vitest's own related set", () => {
     const a = await vitestGraph(dir, ["src/a.ts"], opts);
     expect(a.related).toEqual(["test/a.test.ts", "test/barrel.test.ts", "test/dyn.test.ts"]);
     expect(a.all).toHaveLength(5);
-    expect(await vitestGraph(dir, ["src/a.ts"], { ...opts, sharedWalk: true })).toEqual(a);
+    // The shared walk says the same, and how far each test is.
+    expect(await vitestGraph(dir, ["src/a.ts"], { ...opts, sharedWalk: true })).toEqual({ ...a, far: { "test/a.test.ts": 1, "test/dyn.test.ts": 1, "test/barrel.test.ts": 2 } });
     expect((await vitestGraph(dir, ["package.json"], { ...opts, sharedWalk: true })).related).toEqual(["test/pkg.test.ts"]);
     expect((await vitestGraph(dir, ["package.json"], opts)).related).toEqual(["test/pkg.test.ts"]);
     // The control: vitest's default triggers turn a package.json into every file.
@@ -426,6 +429,24 @@ describe("the readers: test files that read the tree by path", () => {
     // A fixture a reader names is claimed: only that reader runs.
     expect(picked("packages/pb/test/fixtures/named.eml")).toEqual(["packages/pb/test/names.test.ts"]);
     expect(readers.has("packages/pd/test/plain.test.ts")).toBe(false);
+  });
+
+  it("selects a reader for a whole folder outside apps/ and packages/ when it computes the first piece of the path", () => {
+    const text = {
+      "test/dirs.test.ts": 'for (const d of ["a", "b"]) readdirSync(publicPath(`github/${d}`));\n',
+      "test/constant.test.ts": 'readFileSync(publicPath(`${FORGE}/workflows/android.yml`), "utf8");\n',
+      "test/pieces.test.ts": 'readFileSync(publicPath(`${["git", "hub"].join("")}/workflows/android.yml`), "utf8");\n',
+      "test/tools.test.ts": 'readFileSync(ROOT + "/scripts/" + name, "utf8");\n',
+      "test/other.test.ts": 'readFileSync(join(ROOT, "packages/p/scripts", name), "utf8"); const w = "workflows";\n',
+    };
+    const dir = plantTree({ ...text, ".github/workflows/android.yml": "x\n", "scripts/release.sh": "x\n", "packages/p/scripts/x.sh": "x\n" });
+    const readers = readersOf(dir, Object.keys(text), { code: stripComments, relativeImports, includeRoot: true });
+    const hit = (p: string, narrow: boolean) => [...readerHits(dir, [M(p)], readers, [], { narrow }).keys()].sort();
+    for (const narrow of [true, false]) {
+      expect(hit(".github/workflows/android.yml", narrow)).toEqual(["test/constant.test.ts", "test/dirs.test.ts", "test/pieces.test.ts"]);
+      expect(hit(".github/scripts/new.sh", narrow)).toEqual(["test/constant.test.ts", "test/dirs.test.ts", "test/pieces.test.ts"]);
+      expect(hit("scripts/release.sh", narrow)).toEqual(["test/tools.test.ts"]);
+    }
   });
 
   it("names a deleted file and a directory above a deleted path, when the diff says so", () => {
@@ -582,7 +603,11 @@ describe("the readers of this tree", () => {
     const h = hit(".github/workflows/build.yml");
     const naming = [...h].filter(([f]) => !readers.get(f)!.git);
     expect(naming.length).toBeGreaterThan(0);
-    for (const [f] of naming) expect(readers.get(f)!.paths.some((p) => p.startsWith(".github/")), f).toBe(true);
+    for (const [f] of naming) expect(readers.get(f)!.paths.some((p) => p.startsWith(".github")) || readers.get(f)!.tops!.includes(".github"), f).toBe(true);
+    // Two that compute the folder's name: the runners' safety test, and the phone's release build.
+    const everyReader = readersOf(ROOT, files, { code: stripComments, relativeImports, includeRoot: true });
+    const near = readerHits(ROOT, [M(".github/workflows/build.yml")], everyReader, [], { narrow: true });
+    for (const f of ["test/workflows-route-linux-jobs.test.ts", "apps/mobile/test/release-minification.test.ts"]) expect(near.has(f), f).toBe(true);
   });
 
   it("select the engine's metafile readers for the engine's source and for the bundlers", () => {
@@ -622,59 +647,37 @@ describe("the readers of this tree", () => {
     }
   }, 120_000);
 
-  it("keep that census for a pull request into next and defer another app's test that only imports the change", async () => {
+  it("run that census for a pull request into next as an entry's reader, behind the tests nearer to the change", async () => {
     const census = "packages/db/test/server-only-modules.test.ts";
     const far = "apps/sidecar/test/act-admission-retire-drain.test.ts";
     // This tree's own config and resolver, held to the two files and the census's entries: the whole graph takes minutes.
     const entries = sourceEntries(new Map([[census, readers.get(census)!]]));
-    const graph = async (root: string, related: string[], o: GraphOptions) => (o.config === "vitest.config.ts"
-      ? vitestGraph(root, related, { ...o, entries: (o.entries ?? []).filter((e) => entries.includes(e)), overrides: { include: [census, far] } })
-      : { related: [], all: [] });
-    const plan = (base: string) => select({ root: ROOT, ctx: pr({ base: { ref: base } }), changes: [M("packages/db/src/junk-sweep.ts")], graph }) as Promise<Plan>;
-    const handed = (p: Plan) => [...p.shards.flatMap((s) => s.files.split("\n")), ...p.alone];
-    const main = await plan("main");
-    expect(handed(main)).toEqual(expect.arrayContaining([census, far]));
-    const next = await plan("next");
-    expect(next.mode).toBe("direct");
-    expect(handed(next)).toContain(census);
-    expect(handed(next)).not.toContain(far);
-    expect(next.deferred).toContainEqual({ file: far, rule: "graph" });
+    const seen: Array<Record<string, number> | undefined> = [];
+    const graph = async (root: string, related: string[], o: GraphOptions) => {
+      if (o.config !== "vitest.config.ts") return { related: [], all: [] };
+      const g = await vitestGraph(root, related, { ...o, entries: (o.entries ?? []).filter((e) => entries.includes(e)), overrides: { include: [census, far] } });
+      seen.push(g.far);
+      return g;
+    };
+    const plan = await select({ root: ROOT, ctx: pr({ base: { ref: "next" } }), changes: [M("packages/db/src/junk-sweep.ts")], graph }) as Plan;
+    const handed = [...plan.shards.flatMap((s) => s.files.split("\n")), ...plan.alone];
+    expect(handed).toEqual(expect.arrayContaining([census, far]));
+    expect(plan.summary!.rules).toMatchObject({ entry: expect.any(Number), graph: 1 });
+    expect(seen[0]![far]).toBeGreaterThan(1);
   }, 120_000);
 });
 
-describe("the direct set: a pull request into next", () => {
+describe("one change, planned for each base", () => {
   const sha = "1".repeat(40);
   const event = (base: string, ref = "pr/x") => pr({ number: 812, base: { ref: base }, head: { ref, sha, repo: { full_name: "trafficflowhq/ohmail" } } });
   const reads = 'import { readFileSync } from "node:fs";\n';
   const own = "packages/p/test/own.test.ts";
   const across = "packages/q/test/across.test.ts";
   const names = "packages/r/test/names.test.ts";
+  const page = "packages/t/test/page.test.ts";
 
-  it("keeps what the change can break in its own workspaces and what names it, and defers the rest by its rule", () => {
-    const rule = new Map([
-      [own, "graph"], ["packages/p/test/edited.test.ts", "changed"], [across, "graph"], ["packages/q/test/sweeps.test.ts", "graph"],
-      ["packages/q/test/condstore.test.ts", "graph"], [names, "named"], ["test/reached.test.ts", "graph"],
-      ["test/census.test.ts", "root"], ["test/plain.test.ts", "root"],
-    ]);
-    const sets = {
-      picked: [...rule.keys()].sort(), rule, related: ["packages/p/src/x.ts", "packages/p/test/edited.test.ts"],
-      graphRelated: [own, across, "packages/q/test/sweeps.test.ts", "packages/q/test/condstore.test.ts", "test/reached.test.ts"],
-      hits: new Map([[names, "named"], ["packages/q/test/sweeps.test.ts", "sweep"]]),
-      rootHits: new Map([["test/census.test.ts", "named"]]),
-      dovecot: new Set(["packages/q/test/condstore.test.ts"]),
-    };
-    const left = [{ file: across, rule: "graph" }, { file: "test/plain.test.ts", rule: "root" }];
-    const got = directSet(sets);
-    expect(got.deferred).toEqual(left);
-    expect(got.direct).toEqual(sets.picked.filter((f) => !left.some((d) => d.file === f)));
-    // A changed module that no workspace owns keeps the graph's whole reach; a root test file or a document does not.
-    expect(directSet({ ...sets, related: [...sets.related, "scripts/lib/tool.mjs"] }).deferred).toEqual([left[1]]);
-    expect(directSet({ ...sets, related: [...sets.related, "test/other.test.ts", "docs/guide.md"] }).deferred).toEqual(left);
-    // A second workspace in the change brings its own tests back.
-    expect(directSet({ ...sets, related: [...sets.related, "packages/q/src/y.ts"] }).deferred).toEqual([left[1]]);
-  });
-
-  /** p's test imports p's module, q's test imports it across the workspaces, r's test and a root census name its path. */
+  /** p's test imports p's module, q's test imports it across the workspaces, r's test and a root census name its path,
+   *  and t's test bundles a page that imports it. */
   const planted = () => plantTree({
     "vitest.config.ts": 'export default { test: { include: ["packages/*/test/**/*.test.ts", "test/**/*.test.ts"] } };\n',
     "test/vitest.sqlite.config.ts": `export default { test: { include: ${JSON.stringify([own, across, "packages/s/test/far0.test.ts"])} } };\n`,
@@ -684,10 +687,12 @@ describe("the direct set: a pull request into next", () => {
     [names]: `${reads}export const src = readFileSync(new URL("../../p/src/x.ts", import.meta.url), "utf8");\n`,
     "test/census.test.ts": `${reads}export const src = readFileSync(new URL("../packages/p/src/x.ts", import.meta.url), "utf8");\n`,
     "test/plain.test.ts": "export {};\n",
+    [page]: 'import { build } from "esbuild";\nimport { join } from "node:path";\nexport const js = () => build({ entryPoints: [join(__dirname, "page/entry.ts")] });\n',
+    "packages/t/test/page/entry.ts": 'import { x } from "../../../p/src/x";\nexport const shown = x;\n',
     ...Object.fromEntries(Array.from({ length: 6 }, (_, i) => [`packages/s/test/far${i}.test.ts`, "export {};\n"])),
   });
 
-  it("plans the same change for each base through the CLI, on vitest's own graph, and says what it deferred", () => {
+  it("runs through the CLI, on vitest's own graph, and says what it runs", () => {
     const dir = planted();
     const files = join(scratch, "direct.tsv");
     writeFileSync(files, "M\tpackages/p/src/x.ts\n");
@@ -701,25 +706,22 @@ describe("the direct set: a pull request into next", () => {
     const main = run("main");
     expect(main.stdout).toBe(said);
     expect(Object.keys(main.plan)).toEqual(["scope", "why", "shards", "alone", "sqlite", "summary"]);
-    expect(main.plan.shards[0]!.files.split("\n")).toEqual([own, across, names, "test/census.test.ts", "test/plain.test.ts"]);
+    expect(main.plan.shards[0]!.files.split("\n")).toEqual([own, across, names, page, "test/census.test.ts", "test/plain.test.ts"]);
     expect(main.plan.sqlite).toEqual([{ shard: 0, files: `${own}\n${across}` }]);
     // main merged across into next is planned as a pull request into main is, to the byte.
     expect(run("next", "pr/merge-main-20261114")).toEqual(main);
 
     const next = run("next");
     expect(next.plan.mode).toBe("direct");
-    // Root test/ is next's floor: the root file no change reaches runs as well. The planted tree is no repository: no base to name.
-    expect(next.plan.shards[0]!.files.split("\n")).toEqual([own, names, "test/census.test.ts", "test/plain.test.ts"]);
-    expect(next.plan.deferred).toEqual([{ file: across, rule: "graph" }]);
-    expect(next.plan.sqlite).toEqual([{ shard: 0, files: own }]);
-    expect(next.plan.sqliteDeferred).toEqual([across]);
-    expect(next.plan.summary).toMatchObject({ base: "next", main: 4, deferred: 1, deferredS: 5, floor: 2, rules: { graph: 1, root: 2, named: 1 } });
+    // The planted core runs as well, though no change reaches it. The planted tree is no repository: no base to name.
+    expect(next.plan.shards[0]!.files.split("\n")).toEqual([own, across, names, page, "test/census.test.ts", "test/plain.test.ts"]);
+    expect(next.plan.left).toBeUndefined();
+    expect(next.plan.sqlite).toEqual([{ shard: 0, files: `${own}\n${across}` }]);
+    expect(next.plan.summary).toMatchObject({ base: "next", main: 6, floor: 2, rules: { core: 2, graph: 2, root: 0, named: 1, entry: 1 } });
     expect(next.stdout).toBe([
       said.trimEnd(),
-      `FAST next: pr #812 head ${sha} on ?: runs 4 file(s) (floor 2) in 1 suite job(s) + 0 alone, defers 1 file(s) (5 s measured) to the whole run on next`,
-      "::group::deferred to the whole run on next (1)", `graph\t${across}`, "::endgroup::",
-      "FAST next sqlite: runs 1 file(s) in 1 job(s), defers 1 file(s) to the whole run on next",
-      "::group::deferred to the whole run on next, sqlite (1)", across, "::endgroup::", "",
+      `FAST next: pr #812 head ${sha} on ?: runs 6 file(s) (floor 2) in 1 suite job(s) + 0 alone, everything the change reaches`,
+      "FAST next sqlite: runs 2 file(s) in 1 job(s)", "",
     ].join("\n"));
     expect(deferredLog(next.plan, event("next"))).toBe(next.stdout.slice(said.length));
     for (const quiet of [main.plan, { scope: "whole", why: "a schedule run is whole" } as Plan]) expect(deferredLog(quiet, event("next"))).toBe("");
@@ -959,9 +961,8 @@ describe("the harness: a pull request into next that only adds a package's lines
     expect(plan.scope, plan.why).toBe("selected");
     expect(plan.harness).toEqual(harness);
     expect(plan.summary!.harness).toEqual(shapes.map(([p]) => p));
-    // The far test imports the root manifest: it waits for the whole run, the root lists claim no border. Root test/ is the floor.
-    expect(handed(plan)).toEqual(["packages/n/test/n.test.ts", "test/census.test.ts", "test/plain.test.ts"]);
-    expect(plan.deferred).toEqual([{ file: "packages/t/test/pkg.test.ts", rule: "graph" }]);
+    // The far test imports the root manifest. The planted core is root test/.
+    expect(handed(plan)).toEqual(["packages/n/test/n.test.ts", "packages/t/test/pkg.test.ts", "test/census.test.ts", "test/plain.test.ts"]);
     // Both sides drop p's tests, so the diff is still alias lines alone: the collected set decides.
     const shrunk = runnable(w, ['exclude: ["packages/p/test/**"],']);
     const refused = await select({ root: plantTree(shrunk.head), ctx: intoNext, changes: w.changes, base: tree(shrunk.base, w.dirs), costs });
@@ -979,7 +980,7 @@ describe("the harness: a pull request into next that only adds a package's lines
     const run = cli("select", "next", "--out", out);
     expect(run.status, run.stderr).toBe(0);
     const plan = JSON.parse(readFileSync(out, "utf8")) as Plan;
-    expect(handed(plan)).toEqual(["packages/n/test/n.test.ts", "test/census.test.ts", "test/plain.test.ts"]);
+    expect(handed(plan)).toEqual(["packages/n/test/n.test.ts", "packages/t/test/pkg.test.ts", "test/census.test.ts", "test/plain.test.ts"]);
     expect(plan.sqlite).toEqual([{ shard: 0, files: "packages/n/test/n.test.ts" }]);
     expect(plan.harness).toEqual(harness);
     const said = [
@@ -1057,25 +1058,30 @@ describe("the last pull requests, as each base plans them", () => {
     }
   });
 
-  it("loses nothing for a base of next: what it runs, leaves and defers is the selection and the floor, file for file", async () => {
-    const { desktopFiles } = await import("./support/ci-shards.mjs");
+  it("loses nothing for a base of next: what it runs and leaves is the selection and the floor, file for file", async () => {
+    const { aloneFiles, desktopFiles } = await import("./support/ci-shards.mjs");
     const desktop = new Set(desktopFiles(ROOT, files));
-    /** What the rules select, built here from the same parts: the changed tests, the graph, root test/, the readers. */
+    const runAlone = new Set(aloneFiles(ROOT, files));
+    /** What the rules select, built here from the same parts: the changed tests, the graph, the readers. */
     const readers = new Map<string, ReturnType<typeof readersOf>>();
     const readersFor = (changes: { s: string; p: string }[]) => {
       const deleted = changes.filter((c) => c.s === "D").map((c) => c.p);
       const key = deleted.join("\n");
-      if (!readers.has(key)) readers.set(key, readersOf(ROOT, files, { code: stripComments, relativeImports, deleted }));
+      if (!readers.has(key)) readers.set(key, readersOf(ROOT, files, { code: stripComments, relativeImports, deleted, includeRoot: true }));
       return readers.get(key)!;
     };
     const selection = (changes: { s: string; p: string }[]) => {
       const present = changes.filter((c) => c.s !== "D").map((c) => c.p);
-      const all = new Set([...present, ...hit(relatedInputs(ROOT, present)), ...files.filter((f) => f.startsWith("test/")), ...readerHits(ROOT, changes, readersFor(changes)).keys()]);
+      const [root, rest] = [true, false].map((want) => new Map([...readersFor(changes)].filter(([f]) => f.startsWith("test/") === want)));
+      const hits = [rest!, root!].flatMap((r) => [...readerHits(ROOT, changes, r, [], { narrow: true }).keys()]);
+      const all = new Set([...present, ...hit(relatedInputs(ROOT, present)), ...hits]);
       return [...all].filter((f) => known.has(f)).sort();
     };
-    /** The floor, from the same parts: root test/, every git spawner, bundle reader and tree-wide census, and both databases' tests for a migration. */
+    /** The floor, from the same parts: the core, the safety examples of the code it changes, and both databases' tests for a migration. */
+    const safety = Object.values(JSON.parse(readFileSync(join(ROOT, SAFETY), "utf8")) as Record<string, { code: string; tests: string[] }>);
     const floor = (changes: { s: string; p: string }[]) => {
-      const out = new Set([...files.filter((f) => f.startsWith("test/")), ...[...readersFor(changes)].filter(([, r]) => r.git || r.bundle || r.sweep).map(([f]) => f)]);
+      const out = new Set(coreFiles(ROOT));
+      for (const { code, tests } of safety) if (changes.some((c) => !/(^|\/)test\//.test(c.p) && new RegExp(code).test(c.p))) for (const f of tests) out.add(f);
       if (changes.some((c) => /^packages\/(?:db|db-mail)\/drizzle[^/]*\//.test(c.p))) for (const f of files) if (/^packages\/(?:db|db-mail)\//.test(f)) out.add(f);
       return [...out];
     };
@@ -1101,25 +1107,16 @@ describe("the last pull requests, as each base plans them", () => {
           expect(next.why, name).toBe(`CAPPED into next: ${reasons[0]}${reasons.length > 1 ? ` (and ${reasons.length - 1} more)` : ""}`);
         } else expect(next.why, name).toBe(`CAPPED into next: ${main.why}`);
       }
-      const deferred = next.deferred!.map((d) => d.file);
       const left = (next.left ?? []).map((d) => d.file);
-      const union = [...handed(next), ...deferred, ...left].sort();
+      const union = [...handed(next), ...left].sort();
       expect(union, name).toEqual(reach(changes));
       expect(new Set(union).size, name).toBe(union.length);
-      if (selected) expect(union, name).toEqual([...new Set([...handed(main), ...floor(changes)])].filter((f) => !desktop.has(f)).sort());
-      expect(deferred.filter((f) => !known.has(f)), name).toEqual([]);
-      // Root test/ is the floor's: what waits for the whole run is the graph's reach into another workspace, and what the cap left.
-      expect(next.deferred!.filter((d) => d.rule !== "graph"), name).toEqual([]);
-      expect((next.left ?? []).filter((d) => d.rule !== "cap"), name).toEqual([]);
-      const sqliteUnion = [...sqliteHanded(next), ...next.sqliteDeferred!, ...(next.sqliteLeft ?? [])].sort();
+      expect((next.left ?? []).filter((d) => !["graph", "entry"].includes(d.rule)), name).toEqual([]);
+      // Fifty paths and more are several changes at once: of what they reach only files that run alone wait for the night.
+      expect(left.length === 0 || next.mode === "capped", name).toBe(true);
+      if (changes.length >= WIDE_PATHS) expect(left.filter((f) => !runAlone.has(f)), name).toEqual([]);
+      const sqliteUnion = [...sqliteHanded(next), ...(next.sqliteLeft ?? [])].sort();
       expect(sqliteUnion, name).toEqual(sqliteReach(changes));
-      if (selected) expect(sqliteUnion, name).toEqual([...new Set([...sqliteHanded(main), ...floor(changes).filter((f) => sqliteAll.includes(f))])].sort());
-      expect(next.summary!.deferred, name).toBe(deferred.length);
-      // Something waits for the whole run unless a changed module outside apps/ and packages/ keeps the graph's whole
-      // reach (an admitted list of the root does not): root test/ is the floor's.
-      const lists = new Set((next.harness ?? []).filter((h) => !areaOf(h.p)).map((h) => h.p));
-      const wide = changes.some((c) => c.s !== "D" && !areaOf(c.p) && !lists.has(c.p) && /\.(?:[cm]?[jt]sx?|json|css)$/.test(c.p) && !/\.test\.[cm]?[jt]sx?$/.test(c.p));
-      expect(deferred.length > 0, name).toBe(!wide);
       // A harness path is named on the plan exactly when the diff holds one the admission takes.
       expect(next.harness !== undefined, name).toBe(added.includes(name) || beside.includes(name));
       if (added.includes(name)) {
@@ -1127,7 +1124,7 @@ describe("the last pull requests, as each base plans them", () => {
         // Its harness paths are no reason: FAST, or capped by its cost alone with its leavings named.
         expect(next.capped ?? [], name).toEqual([]);
         if (next.mode === "capped") {
-          expect(next.why, name).toMatch(/^CAPPED into next: the (?:direct set|second store's set) costs \d+ s, over the cap of \d+ s$/);
+          expect(next.why, name).toMatch(/^CAPPED into next: (?:(?:what the change reaches|the second store's set) costs \d+ s, over the cap of \d+ s|\d+ file\(s\) that run alone are further from a wide change)$/);
           expect(next.left!.length + next.sqliteLeft!.length, name).toBeGreaterThan(0);
         } else {
           expect(next.why, name).toBe(`${changes.length} changed path(s); ${next.harness!.length} harness path(s) deferred to the whole run on next`);
@@ -1317,25 +1314,26 @@ describe("the plan job's outputs", () => {
     expect(composeOutputs({ ...base, scope: "", selectOutcome: "" }).scope).toBe("whole");
   });
 
+  it("runs whole when a selected plan hands on no test file at all", async () => {
+    const none = { scope: "selected", why: "1 changed path(s)", shards: [], alone: [], sqlite: [] } as unknown as Plan;
+    const out = composeOutputs({ indexes: [0], sqliteIndexes: [0], alone: [], scope: "selected", selectOutcome: "success", plan: none });
+    expect([out.scope, out.why, out.shards.length]).toEqual(["whole", "the plan hands on no test file", 1]);
+    const dir = plantTree({ "docs/guide.md": "x\n", "packages/p/test/p.test.ts": "export {};\n" });
+    expect(await select({ root: dir, ctx: pr(), changes: [M("docs/guide.md")], graph: async () => ({ related: [], all: [] }), costs: { suite: {}, sqlite: {} } }))
+      .toEqual({ scope: "whole", why: "the change selects no test file" });
+  });
+
   it("hands a direct plan's jobs on in the same shape, and its summary says where the rest runs", () => {
     const summary = { changed: 2, rules: { graph: 2 }, main: 2, alone: 0, sqlite: "whole" as const, share: 1.5, costsMeasuredAt: "planted" };
     const reach = composeOutputs({ ...base, scope: "selected", selectOutcome: "success", plan: { ...plan, summary } });
     expect(summaryText(reach)).toContain("partial run: the whole suite runs on the batch and nightly.");
-    const direct: Plan = {
-      ...plan, mode: "direct", deferred: [{ file: "packages/r/test/far.test.ts", rule: "graph" }], sqliteDeferred: [],
-      summary: { ...summary, base: "next", deferred: 1, deferredS: 40 },
-    };
+    const direct: Plan = { ...plan, mode: "direct", summary: { ...summary, base: "next" } };
     const out = composeOutputs({ ...base, scope: "selected", selectOutcome: "success", plan: direct });
     expect(Object.keys(out)).toEqual(Object.keys(reach));
     expect(out).toMatchObject({ scope: "selected", shards: plan.shards, alone: [], sqlite: reach.sqlite });
     const text = summaryText(out);
-    expect(text).toContain("fast run: 1 more file(s) (40 s measured) run in the whole suite on next after landing; the plan job's log lists them.");
+    expect(text).toContain("fast run: everything the change reaches; the whole suite runs on next at night.");
     expect(text).not.toContain("batch and nightly");
-    // A deferred file that is also handed on, or is no test file of the run, is a problem of the plan.
-    const sets = { files: ["packages/q/test/a.test.ts", "test/root.test.ts", "packages/r/test/far.test.ts"], alone: new Set<string>(), desktop: new Set<string>(), sqliteAll: [] };
-    expect(planProblems(direct, sets)).toEqual([]);
-    expect(planProblems({ ...direct, deferred: [{ file: "test/root.test.ts", rule: "root" }] }, sets)).toEqual(["test/root.test.ts is handed on and deferred"]);
-    expect(planProblems({ ...direct, sqliteDeferred: ["packages/q/test/gone.test.ts"] }, sets)).toEqual(["sqlite deferred: packages/q/test/gone.test.ts is not a test file of this run"]);
   });
 
   it("prints them as output lines through the CLI, whole when no plan file is there", () => {
@@ -1378,14 +1376,13 @@ describe("the cap: a pull request into next", () => {
   const hdr = 'import { existsSync, readFileSync, readdirSync } from "node:fs";\nimport { execFileSync } from "node:child_process";\n'
     + 'import { dirname, join } from "node:path";\nimport { fileURLToPath } from "node:url";\nconst HERE = dirname(fileURLToPath(import.meta.url));\n';
   const alone = `// ${["@postpush", "alone"].join(": ")}\nexport {};\n`;
-  /** A file of each of the floor's four kinds beside root test/: a git spawner, a bundle reader, a census of the whole tree. */
+  /** Two root tests, a census that takes its files from git, a bundle reader and a census that walks the tree. */
   const floorTree: Record<string, string> = {
     "test/root-a.test.ts": "export {};\n", "test/root-b.test.ts": "export {};\n",
     "packages/g/test/git.test.ts": `${hdr}export const files = () => execFileSync("git", ["ls-files"]);\n`,
     "packages/b/test/bundle.test.ts": `${hdr}export const built = () => existsSync(join(HERE, "../../../build/engine/engine.js"));\n`,
     "packages/w/test/census.test.ts": `${hdr}const ROOT = join(HERE, "..", "..", "..");\nexport const all = () => ["packages", "apps"].map((d) => readdirSync(join(ROOT, d)));\n`,
   };
-  const floor = ["packages/b/test/bundle.test.ts", "packages/g/test/git.test.ts", "packages/w/test/census.test.ts", "test/root-a.test.ts", "test/root-b.test.ts"];
   /** vitest's two graphs, planted: what the main config relates, and the second store's project. */
   const graphOf = (main: string[], sqlite: { related: string[]; all: string[] } = { related: [], all: [] }) =>
     async (_root: string, _related: string[], { config }: GraphOptions) => (config === "test/vitest.sqlite.config.ts" ? sqlite : { related: main, all: [] });
@@ -1395,7 +1392,7 @@ describe("the cap: a pull request into next", () => {
 
   it("keeps the whole suite for the judge: the suite workflow, the selector, the shard walker, the service reader, the vitest config and test/setup, into next as into main", () => {
     const judge: Array<[string, string?]> = [
-      [".github/workflows/ci.yml"], [".github/scripts/ci-select.mjs"], ["test/support/ci-shards.mjs"], ["test/support/service-needs.mjs"], ["vitest.config.ts"],
+      [".github/workflows/ci.yml"], [".github/scripts/ci-select.mjs"], [CORE], ["test/support/ci-shards.mjs"], ["test/support/service-needs.mjs"], ["vitest.config.ts"],
       ["test/setup/services.global.ts"], ["test/support/services.ts"], ["packages/db/src/testing.ts"], ["scripts/lib/pg-url-own.mjs"],
       // Gone, a judge path is the judge's still.
       ["test/support/service-needs.mjs", "D"], ["test/setup/services.global.ts", "D"], ["vitest.config.ts", "D"],
@@ -1411,8 +1408,8 @@ describe("the cap: a pull request into next", () => {
       const beside = [migration, { s, p }];
       expect(decideScope({ root: ROOT, ctx: intoNext, changes: beside }), p).toEqual(decideScope({ root: ROOT, ctx: pr(), changes: beside }));
     }
-    // The six plain tests, and their neighbours that are no judge.
-    for (const p of [".github/workflows/ci.yml", ".github/scripts/ci-select.mjs", "test/support/ci-shards.mjs", "test/support/service-needs.mjs", "test/setup/any.ts", ...setupClosure(ROOT)]) {
+    // The plain tests, and their neighbours that are no judge.
+    for (const p of [".github/workflows/ci.yml", ".github/scripts/ci-select.mjs", CORE, "test/support/ci-shards.mjs", "test/support/service-needs.mjs", "test/setup/any.ts", ...setupClosure(ROOT)]) {
       expect(isJudge(ROOT, p, false), p).toBe(true);
     }
     expect(isJudge(ROOT, "vitest.config.ts", false)).toBe(true);
@@ -1491,41 +1488,58 @@ describe("the cap: a pull request into next", () => {
       "packages/c/test/limits.test.ts": 'import { caps } from "../src/limits";\nexport const a = caps;\n',
       "packages/c/test/limits-js.test.ts": 'import { caps } from "../src/limits.js";\nexport const b = caps;\n',
       "packages/d/test/across.test.ts": 'import { caps } from "../../c/src/limits";\nexport const d = caps;\n',
-      "packages/c/test/caps.test.ts": 'import { caps } from "../src/caps";\nexport const c = caps;\n',
+      "packages/c/test/caps.test.ts": 'import { caps } from "../src/caps";\nexport const c = caps;\n', "packages/c/test/uses.test.ts": "export {};\n",
       "packages/c/test/other.test.ts": "export {};\n", "test/root.test.ts": "export {};\n",
     });
     const changes = [{ s: "D", p: "packages/c/src/limits.ts" }, { s: "A", p: "packages/c/src/caps.ts" }];
     const stale = ["packages/c/test/limits-js.test.ts", "packages/c/test/limits.test.ts", "packages/d/test/across.test.ts"];
     // Each importer alone costs the cap: the fill would leave any of them, and they run all the same.
-    const costs = { measuredAt: "planted", sqlite: {}, suite: Object.fromEntries(stale.map((f) => [f, CAP_S * 1000])) };
-    const plan = await select({ root: dir, ctx: intoNext, changes, graph: graphOf(["packages/c/test/caps.test.ts"]), costs }) as Plan;
-    expect(plan).toMatchObject({ mode: "capped", capped: [{ p: "packages/c/src/limits.ts", what: "deleted or renamed" }], deferred: [] });
-    expect(handed(plan)).toEqual([...stale, "test/root.test.ts"].sort());
+    const costs = { measuredAt: "planted", sqlite: {}, suite: Object.fromEntries([...stale, "packages/c/test/caps.test.ts", "packages/c/test/uses.test.ts"].map((f) => [f, CAP_S * 1000])) };
+    const plan = await select({ root: dir, ctx: intoNext, changes, graph: graphOf(["packages/c/test/caps.test.ts", "packages/c/test/uses.test.ts"]), costs }) as Plan;
+    expect(plan).toMatchObject({ mode: "capped", capped: [{ p: "packages/c/src/limits.ts", what: "deleted or renamed" }] });
+    // The rename's own test runs too; a test further away is the cap's to cut, and it is left by name.
+    expect(handed(plan)).toEqual([...stale, "packages/c/test/caps.test.ts", "test/root.test.ts"].sort());
     expect(plan.summary!.rules.named).toBe(stale.length);
-    // The rename's own test is the cap's to cut, and it is left by name.
-    expect(plan.left).toEqual([{ file: "packages/c/test/caps.test.ts", rule: "cap" }]);
+    expect(plan.left).toEqual([{ file: "packages/c/test/uses.test.ts", rule: "graph" }]);
     expect(await select({ root: dir, ctx: pr(), changes, graph: graphOf([]), costs })).toEqual({ scope: "whole", why: "packages/c/src/limits.ts: deleted or renamed" });
   });
 
-  it("runs the floor on every pull request into next: every root test, every git spawner, every bundle reader and every tree-wide census, whatever the diff", async () => {
+  it("runs the core on every change into next, and a root test, a census or a bundle reader only when the change reaches it", async () => {
+    const [core, bundle, git, census] = ["test/root-a.test.ts", "packages/b/test/bundle.test.ts", "packages/g/test/git.test.ts", "packages/w/test/census.test.ts"];
+    const [mine, names] = ["packages/p/test/own.test.ts", "test/names.test.ts"];
     const dir = plantTree({
-      ...floorTree, "docs/guide.md": "x\n", "packages/p/src/x.ts": "export const x = 1;\n",
-      "packages/p/test/own.test.ts": 'import { x } from "../src/x";\nexport const a = x;\n', "packages/p/test/other.test.ts": "export {};\n", "packages/q/test/new.test.ts": "export {};\n",
+      ...floorTree, [CORE]: JSON.stringify({ mail: [core] }), "docs/guide.md": "x\n", "packages/p/src/x.ts": "export const x = 1;\n", [mine]: "export {};\n",
+      [names]: `${hdr}export const src = () => readFileSync(join(HERE, "../packages/p/src/x.ts"), "utf8");\n`,
+      [BUNDLE_ENTRIES[0]!]: "export {};\n",
     });
-    const diffs: Array<[string, Array<{ s: string; p: string }>, string[]]> = [
-      ["a document", [M("docs/guide.md")], []], ["a module", [M("packages/p/src/x.ts")], ["packages/p/test/own.test.ts"]],
-      ["a test file", [M("packages/p/test/other.test.ts")], []], ["a new test file", [{ s: "A", p: "packages/q/test/new.test.ts" }], []],
+    const plan = (changes: Array<{ s: string; p: string }>, related: string[] = [], reached: string[] = [], ctx = intoNext) =>
+      select({ root: dir, ctx, changes, costs: unmeasured, graph: async (_r, _p, o) => (o.config === "vitest.config.ts" ? { related, all: [], reached } : { related: [], all: [] }) }) as Promise<Plan>;
+    const x = "packages/p/src/x.ts";
+    const cases: Array<[string, Plan, string[]]> = [
+      ["a document", await plan([M("docs/guide.md")]), []],
+      ["a module: its own test, the root test that reads it and both censuses", await plan([M(x)], [mine]), [mine, names, git, census]],
+      ["a module of a bundle", await plan([M(x)], [mine], [BUNDLE_ENTRIES[0]!]), [mine, names, git, census, bundle]],
+      ["a bundler", await plan([M("scripts/engine-bundle.mjs")]), [git, census, bundle]],
+      ["a module that is gone", await plan([{ s: "D", p: "packages/p/src/gone.ts" }]), [git, census, bundle]],
     ];
-    for (const [what, changes, related] of diffs) {
-      const plan = await select({ root: dir, ctx: intoNext, changes, graph: graphOf(related), costs: unmeasured }) as Plan;
-      expect(plan.mode, what).toBe("direct");
-      expect(handed(plan), what).toEqual(expect.arrayContaining(floor));
-      expect(plan.deferred!.filter((d) => floor.includes(d.file)), what).toEqual([]);
-      expect(plan.summary!.floor, what).toBe(floor.length);
-    }
-    // Into main a document's change runs what reads it, as before: the bundle reader and the census are next's floor.
-    const main = await select({ root: dir, ctx: pr(), changes: [M("docs/guide.md")], graph: graphOf([]), costs: unmeasured }) as Plan;
-    expect(handed(main)).toEqual(["packages/g/test/git.test.ts", "test/root-a.test.ts", "test/root-b.test.ts"]);
+    for (const [what, p, more] of cases) expect(handed(p), what).toEqual([core, ...more].sort());
+    // A batch into next is planned as any other pull request into it.
+    const batch = { ...pr({ number: 813, base: { ref: "next" }, head: { ref: "pr/batch-7", sha: "2".repeat(40), repo: own } }), candidateMode: "reach" };
+    expect(handed(await plan([M(x)], [mine], [], batch))).toEqual(handed(cases[1]![1]));
+    // Into main the rules hold as they did: the root tests and the git spawner always, the census for any package source.
+    expect(handed(await plan([M("docs/guide.md")], [], [], pr()))).toEqual([git, names, core, "test/root-b.test.ts"].sort());
+    // A core file the tree does not hold fails the plan, and the run is whole.
+    const stale = plantTree({ "docs/guide.md": "x\n", [CORE]: JSON.stringify({ mail: ["test/gone.test.ts"] }) });
+    await expect(select({ root: stale, ctx: intoNext, changes: [M("docs/guide.md")], graph: graphOf([]), costs: unmeasured })).rejects.toThrow("test/gone.test.ts");
+  });
+
+  it("names every core file once, each of them in this tree, and takes its jobs in 390 seconds", () => {
+    const files = coreFiles(ROOT);
+    expect(files.length).toBeLessThanOrEqual(105);
+    expect(new Set(files).size).toBe(files.length);
+    expect(files.filter((f) => !testFiles(ROOT).includes(f))).toEqual([]);
+    expect(MAIL_SMOKE.filter((f) => !files.includes(f))).toEqual([]);
+    expect([NEXT_TARGET_S, CAP_S]).toEqual([390, 6 * 390]);
   });
 
   it("puts the whole of packages/db and packages/db-mail in the floor when a journal changes, their alone files among them", async () => {
@@ -1550,7 +1564,7 @@ describe("the cap: a pull request into next", () => {
     expect(handed(source)).toEqual(["packages/db/test/a.test.ts", "test/root.test.ts"]);
   });
 
-  it("fills the cap with the direct set, the Postgres files first, then the cheapest, and leaves the rest by name; the floor, the changed files and the readers are never cut", async () => {
+  it("fills the cap with what imports the change, the nearest first, then Postgres files, then the cheapest, and leaves the rest by name; the floor, the changed files and the readers are never cut", async () => {
     const t = (g: string) => `packages/p/test/${g}.test.ts`;
     const rest = ["g1.pg", "g2.pg", "g3a", "g3b", "g4", "g5"];
     const dir = plantTree({
@@ -1560,30 +1574,220 @@ describe("the cap: a pull request into next", () => {
     });
     const graph = graphOf(rest.map(t));
     const changes = [M("packages/p/src/x.ts"), M(t("changed"))];
-    const seconds: Record<string, number> = { "test/root.test.ts": 600, [t("changed")]: 900, [t("reads")]: 700, [t("g1.pg")]: 800, [t("g2.pg")]: 300, [t("g3a")]: 200, [t("g3b")]: 200, [t("g4")]: 250, [t("g5")]: 400 };
+    const seconds: Record<string, number> = { "test/root.test.ts": 400, [t("changed")]: 500, [t("reads")]: 300, [t("g1.pg")]: 500, [t("g2.pg")]: 200, [t("g3a")]: 230, [t("g3b")]: 230, [t("g4")]: 250, [t("g5")]: 400 };
     const cost = (over: Record<string, number> = {}) => ({ measuredAt: "planted", sqlite: {}, suite: Object.fromEntries(Object.entries({ ...seconds, ...over }).map(([f, s]) => [f, s * 1000])) });
     const plan = await select({ root: dir, ctx: intoNext, changes, graph, costs: cost() }) as Plan;
-    // 2200 s never cut, then 300 and 800 s of Postgres, then 200 s: 3500 s. The next file, 200 s, would pass the cap.
+    // 1200 s never cut, then 200 and 500 s of Postgres, then 230 s: 2130 s. The next file, 230 s, would pass the cap.
     expect(plan.mode).toBe("capped");
-    expect(plan.why).toBe(`CAPPED into next: the direct set costs 4350 s, over the cap of ${CAP_S} s`);
+    expect(plan.why).toBe(`CAPPED into next: what the change reaches costs 3010 s, over the cap of ${CAP_S} s`);
     expect(plan.capped).toEqual([]);
     expect(handed(plan)).toEqual([...["changed", "g1.pg", "g2.pg", "g3a", "reads"].map(t), "test/root.test.ts"]);
-    expect(plan.left).toEqual(["g3b", "g4", "g5"].map((g) => ({ file: t(g), rule: "cap" })));
-    expect(plan.summary).toMatchObject({ floor: 1, neverCut: 2, filled: 3, left: 3, leftS: 850, measuredS: 3500 });
+    expect(plan.left).toEqual(["g3b", "g4", "g5"].map((g) => ({ file: t(g), rule: "graph" })));
+    expect(plan.summary).toMatchObject({ floor: 1, neverCut: 2, filled: 3, left: 3, leftS: 880, measuredS: 2130 });
     expect(plan.shards.length).toBeLessThanOrEqual(CAP_JOBS);
     // At the first file that does not fit the fill stops: a cheaper file after it is left as well.
     const stopped = await select({ root: dir, ctx: intoNext, changes, graph, costs: cost({ [t("g1.pg")]: 1300 }) }) as Plan;
     expect(stopped.left!.map((d) => d.file)).toEqual(["g1.pg", "g3a", "g3b", "g4", "g5"].map(t));
-    // The floor, the changed file and the reader alone pass the cap: they run, nothing else does, and the plan says by how much.
-    const over = await select({ root: dir, ctx: intoNext, changes, graph, costs: cost({ [t("changed")]: 5000 }) }) as Plan;
-    expect(handed(over)).toEqual([t("changed"), t("reads"), "test/root.test.ts"]);
-    expect(over.left).toHaveLength(rest.length);
-    expect(over.summary).toMatchObject({ filled: 0, measuredS: 6300, overCapS: 6300 - CAP_S });
-    // Under the cap nothing is cut: FAST, as today, with the floor in it.
+    // The floor, the changed file and the reader alone pass the cap: they run, the plan says by how much, and the tests
+    // nearest to the change still get two jobs' time: the graph's distance goes before the store and the cost.
+    const far = Object.fromEntries(rest.map((g, i) => [t(g), rest.length - i + 1]));
+    const nearest = async (r: string, x: string[], o: GraphOptions) => ({ ...(await graph(r, x, o)), far });
+    const over = await select({ root: dir, ctx: intoNext, changes, graph: nearest, costs: cost({ [t("changed")]: 5000 }) }) as Plan;
+    expect(NEAR_S).toBe(780);
+    expect(handed(over)).toEqual([...["changed", "g4", "g5", "reads"].map(t), "test/root.test.ts"]);
+    expect(over.left!.map((d) => d.file)).toEqual(["g1.pg", "g2.pg", "g3a", "g3b"].map(t));
+    expect(over.summary).toMatchObject({ filled: 2, measuredS: 6350, overCapS: 5700 - CAP_S });
+    // Fifty changed paths are several changes at once: no cap, everything they reach.
+    const many = [...changes, ...Array.from({ length: WIDE_PATHS - changes.length }, (_, i) => M(`docs/page${i}.md`))];
+    const far50 = plantTree({ ...Object.fromEntries(Array.from({ length: 9 }, (_, i) => [`packages/z/test/z${i}.test.ts`, "export {};\n"])), "test/root.test.ts": "export {};\n" });
+    const wide = (root: string, slow: number) => select({ root, ctx: intoNext, changes: many, graph, costs: { ...cost(), suite: { ...cost().suite, ...Object.fromEntries(testFiles(root).filter((f) => f.startsWith("packages/z/")).map((f) => [f, slow * 1000])) } } });
+    expect(await wide(dir, 0)).toMatchObject({ scope: "selected", mode: "direct" });
+    for (const [rel] of Object.entries(seconds)) { mkdirSync(dirname(join(far50, rel)), { recursive: true }); writeFileSync(join(far50, rel), "export {};\n"); }
+    const uncapped = await wide(far50, 1000) as Plan;
+    expect([uncapped.mode, uncapped.left]).toEqual(["direct", undefined]);
+    expect(handed(uncapped)).toEqual(expect.arrayContaining(rest.map(t)));
+    // Under the cap nothing is cut: FAST, with the floor in it.
     const fast = await select({ root: dir, ctx: intoNext, changes, graph, costs: unmeasured }) as Plan;
     expect(fast.mode).toBe("direct");
     expect(fast.left).toBeUndefined();
     expect(handed(fast)).toHaveLength(rest.length + 3);
+  });
+
+  it("never cuts a changed file's own test or a test that imports it, in either store and alone or not; only what is further away", async () => {
+    const t = (g: string) => `packages/p/test/${g}.test.ts`;
+    const [near, nearAlone, farther, fartherAlone, own] = ["near", "near-alone.pg", "farther", "farther-alone.pg", "x"].map(t) as [string, string, string, string, string];
+    const dir = plantTree({
+      "test/root.test.ts": "export {};\n", "packages/p/src/x.ts": "export const x = 1;\n", "packages/q/test/x.test.ts": "export {};\n",
+      [near]: "export {};\n", [nearAlone]: alone, [farther]: "export {};\n", [fartherAlone]: alone, [own]: "export {};\n",
+    });
+    const all = [near, nearAlone, farther, fartherAlone, own, "packages/q/test/x.test.ts"];
+    const far = { [near]: 1, [nearAlone]: 1, [farther]: 2, [fartherAlone]: 2, [own]: 3, "packages/q/test/x.test.ts": 3 };
+    const graph = async (_r: string, _p: string[], o: GraphOptions) => (o.config === "vitest.config.ts" ? { related: all, all, far } : { related: [near, farther, own], all: [near, farther, own], far });
+    const each = Object.fromEntries(all.map((f) => [f, 3_000_000]));
+    const plan = await select({ root: dir, ctx: intoNext, changes: [M("packages/p/src/x.ts")], graph, costs: { measuredAt: "planted", suite: each, sqlite: each } }) as Plan;
+    // A test of that name in another package is one as well when it reaches the change.
+    const abroad = "packages/q/test/x.test.ts";
+    expect(handed(plan)).toEqual([near, nearAlone, own, abroad, "test/root.test.ts"].sort());
+    expect(plan.alone).toEqual([nearAlone]);
+    expect(plan.left!.map((d) => d.file).sort()).toEqual([farther, fartherAlone].sort());
+    expect([plan.sqlite!.flatMap((s) => s.files.split("\n")).sort(), plan.sqliteLeft]).toEqual([[near, own].sort(), [farther]]);
+  });
+
+  it("never cuts a test that imports, through an index, a name the changed file exports", async () => {
+    const t = (g: string) => `packages/p/test/${g}.test.ts`;
+    const dir = plantTree({
+      "test/root.test.ts": "export {};\n",
+      "packages/p/src/pass.ts": "export const runPass = () => 1;\nexport async function due() {}\nconst inner = 1;\nexport { inner as outer };\nexport interface Row { id: string }\nexport class Pass {}\n",
+      [t("relative")]: 'import { other, runPass as run } from "../src/index.js";\nexport const a = [other, run];\n',
+      [t("package")]: 'import {\n  due,\n} from "@m/p";\nexport const b = due;\n',
+      [t("renamed")]: 'import { outer } from "@m/p/cloud";\nexport const c = outer;\n',
+      [t("whole")]: 'import * as p from "../src/index.js";\nexport const d = p.Pass;\n',
+      [t("dynamic")]: 'export const e = async () => (await import("../src/index.js")).runPass;\n',
+      [t("type")]: 'import type { Row } from "../src/index.js";\nimport { type Pass, other } from "../src/index.js";\nexport const f = other as Row | Pass;\n',
+      [t("another")]: 'import { other } from "../src/index.js";\n// runPass\nexport const g = other;\n',
+    });
+    const all = ["another", "dynamic", "package", "relative", "renamed", "type", "whole"].map(t);
+    const costs = { measuredAt: "planted", sqlite: {}, suite: Object.fromEntries(all.map((f) => [f, 3_000_000])) };
+    const far = Object.fromEntries(all.map((f) => [f, 2]));
+    const plan = await select({ root: dir, ctx: intoNext, changes: [M("packages/p/src/pass.ts")], costs, graph: async () => ({ related: all, all, far }) }) as Plan;
+    expect(plan.left!.map((d) => d.file)).toEqual(["another", "type"].map(t));
+  });
+
+  it("reads the cases a test keeps in a helper, not every helper, and a name an index renames", async () => {
+    const t = (g: string) => `packages/p/test/${g}.test.ts`;
+    const dir = plantTree({
+      "test/root.test.ts": "export {};\n",
+      "packages/p/src/index.ts": 'export { runPass as pass, default as Pass } from "./deep/pass.js";\n',
+      "packages/p/src/deep/pass.ts": "export const runPass = () => 1;\nexport default class {}\n",
+      "packages/p/test/cases.ts": 'import { it } from "vitest";\nimport { runPass } from "@m/p/deep";\nexport const cases = () => it("runs", () => { runPass(); });\n',
+      "packages/p/test/rig.ts": 'import { runPass } from "@m/p/deep";\nexport const rig = () => /x/.test(String(runPass()));\n',
+      [t("in-helper")]: 'import { cases } from "./cases.js";\ncases();\n',
+      [t("with-rig")]: 'import { rig } from "./rig.js";\nexport const a = rig;\n',
+      [t("renamed-by-index")]: 'import { pass } from "@m/p";\nexport const b = pass;\n',
+      [t("default-by-index")]: 'import { Pass } from "@m/p";\nexport const c = Pass;\n',
+    });
+    const all = ["default-by-index", "in-helper", "renamed-by-index", "with-rig"].map(t);
+    const costs = { measuredAt: "planted", sqlite: {}, suite: Object.fromEntries(all.map((f) => [f, 3_000_000])) };
+    const plan = await select({ root: dir, ctx: intoNext, changes: [M("packages/p/src/deep/pass.ts")], costs, graph: async () => ({ related: all, all, far: Object.fromEntries(all.map((f) => [f, 3])) }) }) as Plan;
+    expect(plan.left!.map((d) => d.file)).toEqual([t("with-rig")]);
+  });
+
+  it("keeps the two tests that see a letter sent twice, when only the send service changes", async () => {
+    // Their cases stand in packages/services/test/send-recovery.ts: "reclaims an unoffered reservation and submits once".
+    const see = ["packages/services/test/send-recovery.pg.test.ts", "packages/services/test/send-recovery.test.ts"];
+    const related = testFiles(ROOT).filter((f) => f.startsWith("packages/services/test/"));
+    const graph = async (_r: string, _p: string[], o: GraphOptions) => (o.config === "vitest.config.ts" ? { related, all: related, far: Object.fromEntries(related.map((f) => [f, 2])) } : { related: [], all: [] });
+    const plan = await select({ root: ROOT, ctx: intoNext, changes: [M("packages/services/src/send-service.ts")], graph }) as Plan;
+    expect(plan.mode).toBe("capped");
+    expect(handed(plan)).toEqual(expect.arrayContaining(see));
+    // They are among the jobs the landing waits for: every job of a small plan, the marked ones of a wider one.
+    const marked = plan.shards.filter((s) => s.own);
+    expect((marked.length ? marked : plan.shards).flatMap((s) => s.files.split("\n"))).toEqual(expect.arrayContaining(see));
+  }, 60_000);
+
+  it("keeps the test that sees a letter scheduled for later go out at once, when only the pass that sends it changes", async () => {
+    // It imports the pass through the package's index, two imports away like most tests of the package, and the cap cut it.
+    const sees = "packages/services/test/send-later.test.ts";
+    const related = testFiles(ROOT).filter((f) => f.startsWith("packages/services/test/"));
+    const graph = async (_r: string, _p: string[], o: GraphOptions) => (o.config === "vitest.config.ts" ? { related, all: related, far: Object.fromEntries(related.map((f) => [f, 2])) } : { related: [], all: [] });
+    const plan = await select({ root: ROOT, ctx: intoNext, changes: [M("packages/services/src/schedule-send-pass.ts")], graph }) as Plan;
+    expect(plan.mode).toBe("capped");
+    expect(handed(plan)).toContain(sees);
+  }, 60_000);
+
+  it("packs what is never cut into the first jobs of a plan too wide to wait for, and marks them; a small plan has no mark", async () => {
+    const t = (g: string) => `packages/p/test/${g}.test.ts`;
+    const near = Array.from({ length: 10 }, (_, i) => t(`near${i}`)), far = Array.from({ length: 10 }, (_, i) => t(`far${i}`));
+    const nearAlone = t("near-alone.pg");
+    // It reads the changed file by its path: it runs, and the landing does not wait for it.
+    const reader = t("reads");
+    const dir = plantTree({ "test/root.test.ts": "export {};\n", "packages/p/src/x.ts": "export const x = 1;\n", [nearAlone]: alone, [reader]: `${hdr}export const src = () => readFileSync(join(HERE, "../src/x.ts"), "utf8");\n`, ...Object.fromEntries([...near, ...far].map((f) => [f, "export {};\n"])) });
+    const all = [...near, ...far, nearAlone];
+    const at = (seconds: number, related = all) => select({
+      root: dir, ctx: intoNext, changes: [M("packages/p/src/x.ts")], costs: { measuredAt: "planted", suite: Object.fromEntries(all.map((f) => [f, seconds * 1000])), sqlite: Object.fromEntries(all.map((f) => [f, seconds * 1000])) },
+      graph: async (_r: string, _p: string[], o: GraphOptions) => ({ ...(o.config === "vitest.config.ts" ? { related, all } : { related: [near[0]!, near[1]!, far[0]!], all: [near[0]!, near[1]!, far[0]!] }), far: Object.fromEntries(all.map((f) => [f, near.includes(f) || f === nearAlone ? 1 : 2])) }),
+    }) as Promise<Plan>;
+    const wide = await at(300);
+    const files = (own: boolean) => wide.shards.filter((s) => (s.own ?? false) === own).flatMap((s) => s.files.split("\n")).sort();
+    expect(files(true)).toEqual([...near, "test/root.test.ts"].sort());
+    expect(files(false)).toContain(reader);
+    expect(files(false).every((f) => far.includes(f) || f === reader)).toBe(true);
+    // The first jobs, in the order GitHub starts them.
+    expect(wide.shards.map((s) => s.own ?? false)).toEqual([...wide.shards.map((s) => s.own ?? false)].sort().reverse());
+    expect(wide.shards.map((s) => s.shard)).toEqual(wide.shards.map((_, i) => i));
+    expect(wide.alone).toEqual([nearAlone]);
+    expect(wide.sqlite!.filter((s) => s.own).flatMap((s) => s.files.split("\n")).sort()).toEqual([near[0], near[1]]);
+    const small = await at(5, [...near, ...far]);
+    expect([...small.shards, ...small.sqlite!].some((s) => "own" in s)).toBe(false);
+  });
+
+  it("never cuts a test that names a changed catalogue key or quotes the sentence it had; one that only imports the catalogue waits its turn", async () => {
+    const t = (g: string) => `packages/v/test/${g}.test.ts`;
+    const MESSAGES = "packages/v/messages/door.en.json";
+    const before = { door: { title: "Sign in to your mail", close: "Close", other: "Something else entirely", badge: "The dot follows your rule. It never counts letters you have read. Change it here.", left: "{count, plural, one {# letter was kept} other {# letters were kept}}" } };
+    const dir = plantTree({
+      "test/root.test.ts": "export {};\n", [MESSAGES]: JSON.stringify({ door: { ...before.door, title: "Welcome back", close: "Done", badge: "The dot follows your rule. Letters you have read do not count. Change it here.", left: "{count, plural, one {# letter stays} other {# letters stay}}" } }),
+      [t("one-sentence")]: 'export const f = "It never counts letters you have read.";\n',
+      [t("pattern")]: 'export const g = /letters were kept$/i;\n',
+      [t("unchanged-part")]: 'export const h = "The dot follows your rule.";\n',
+      [t("key")]: 'import en from "../messages/door.en.json";\nexport const a = en.door.title;\n',
+      [t("sentence")]: 'export const b = "the page says Sign in to your mail, and more";\n',
+      [t("label")]: 'export const c = ["Close"];\n',
+      [t("word")]: 'export const d = "Closed doors";\n',
+      [t("other")]: 'import en from "../messages/door.en.json";\nexport const e = en.door.other;\n',
+    });
+    const all = ["key", "label", "one-sentence", "other", "pattern", "sentence", "unchanged-part", "word"].map(t);
+    const costs = { measuredAt: "planted", sqlite: {}, suite: Object.fromEntries(all.map((f) => [f, 3_000_000])) };
+    const plan = await select({ root: dir, ctx: intoNext, changes: [M(MESSAGES)], base: tree({ [MESSAGES]: JSON.stringify(before) }), costs,
+      graph: async () => ({ related: all, all, far: Object.fromEntries(all.map((f) => [f, 4])) }) }) as Plan;
+    expect(handed(plan)).toEqual([...["key", "label", "one-sentence", "pattern", "sentence"].map(t), "test/root.test.ts"]);
+    expect(plan.left!.map((d) => d.file)).toEqual(["other", "unchanged-part", "word"].map(t));
+  });
+
+  it("runs the safety examples of a hazard with every change to its code, however small, never cut; a list that names a file the tree lacks makes the run whole", async () => {
+    const example = "packages/s/test/erasure-lock.pg.test.ts";
+    const list = (tests: string[]) => JSON.stringify({ erasure: { code: "^packages/s/src/.*eras", tests } });
+    const files = { "test/root.test.ts": "export {};\n", "packages/s/src/erase.ts": "export {};\n", "packages/s/src/other.ts": "export {};\n", [example]: alone };
+    const dir = plantTree({ ...files, [SAFETY]: list([example]) });
+    const plan = (changes: Array<{ s: string; p: string }>, root = dir) => select({ root, ctx: intoNext, changes, graph: graphOf([]), costs: unmeasured }) as Promise<Plan>;
+    // Its harness reason caps the run, and the example runs alone all the same.
+    const small = await plan([M("packages/s/src/erase.ts"), M("test/support/ci-shards.json")]);
+    expect([small.mode, small.alone, small.summary!.rules.safety]).toEqual(["capped", [example], 1]);
+    expect((await plan([M("packages/s/src/other.ts")])).alone).toEqual([]);
+    await expect(plan([M("packages/s/src/other.ts")], plantTree({ ...files, [SAFETY]: list(["packages/s/test/gone.test.ts"]) }))).rejects.toThrow("gone.test.ts (erasure)");
+    expect(isJudge(ROOT, SAFETY)).toBe(true);
+  });
+
+  it("names a safety example for each hazard, in this tree, with code that this tree holds", () => {
+    const list = JSON.parse(readFileSync(join(ROOT, SAFETY), "utf8")) as Record<string, { code: string; tests: string[]; night?: string[] }>;
+    const tracked = execFileSync("git", ["ls-files", "apps", "packages"], { cwd: ROOT, encoding: "utf8", maxBuffer: 1 << 28 }).split("\n").filter((f) => !/(^|\/)test\//.test(f));
+    expect(Object.keys(list).sort()).toEqual(["erasure", "isolation", "mail loss", "migrations", "money", "sending", "sign-in and sessions"]);
+    const code = (h: string) => tracked.filter((f) => new RegExp(list[h]!.code).test(f));
+    for (const [hazard, { tests, night = [] }] of Object.entries(list)) {
+      expect([...tests, ...night].filter((f) => !testFiles(ROOT).includes(f)), hazard).toEqual([]);
+      expect(tests.length, hazard).toBeGreaterThan(0);
+    }
+    // A letter lost, doubled or marked deleted: every example runs with the change but one, which alone takes longer on the
+    // second store than all the others there.
+    const costs = JSON.parse(readFileSync(join(ROOT, "test/support/ci-costs.json"), "utf8")) as Record<"suite" | "sqlite", Record<string, number>>;
+    const { tests: mail, night } = list["mail loss"]!;
+    expect(mail).toEqual(expect.arrayContaining(["apps/worker/test/worker-multimailbox.e2e.test.ts", "apps/sidecar/test/refused-fetch-not-an-outage.imap.test.ts"]));
+    expect(night).toEqual(["apps/sidecar/test/phone-gap-after-stop.imap.test.ts"]);
+    expect(costs.sqlite[night![0]!]!).toBeGreaterThan(mail.reduce((s, f) => s + (costs.sqlite[f] ?? 0), 0));
+    const holds: Array<[string, string]> = [
+      ...["packages/core/src/adapters/imap.ts", "packages/core/src/pipeline.ts", "packages/core/src/dedup.ts", "packages/organizer/src/sync.ts", "packages/organizer/src/known-set.ts",
+        "packages/organizer/src/gap-catchup.ts", "packages/db/src/gone-everywhere.ts", "apps/worker/src/ingest-run.ts", "apps/sidecar/src/first-sync.ts",
+        "packages/core/src/adapters/organizer-lease.ts", "packages/db/src/retention.ts", "packages/db/src/change-log-retention.ts", "packages/db/src/junk-sweep.ts", "apps/worker/src/junk-sweep.ts",
+        "apps/sidecar/src/local-retention.ts", "packages/services/src/folder-ops-service.ts", "packages/client-engine/src/mutations.ts"].map((f): [string, string] => ["mail loss", f]),
+      ["sending", "packages/services/src/send-service.ts"], ["sending", "packages/core/src/send.ts"], ["sending", "packages/services/src/drafts-service.ts"], ["erasure", "packages/db/src/erased-bearers.ts"],
+      ["erasure", "packages/services/src/account-lifecycle-pass.ts"], ["isolation", "packages/db/src/row-security/policies.ts"], ["migrations", "packages/db/src/migrate.ts"],
+      ["sign-in and sessions", "packages/services/src/auth/auth-service.ts"], ["sign-in and sessions", "apps/sidecar/src/signout-fence.ts"],
+      ["money", "packages/db/src/entitlements-port.ts"], ["money", "packages/api/src/middleware.ts"],
+    ];
+    for (const [hazard, file] of holds) expect(code(hazard), `${hazard}: ${file}`).toContain(file);
+    // A name that only looks like one: a sender is no sending, a repair no pairing.
+    expect(code("sending").filter((f) => /\/sender-/.test(f))).toEqual([]);
+    expect(code("sign-in and sessions").filter((f) => /repair/.test(f))).toEqual([]);
   });
 
   it("runs an alone file of a capped run only when it is never cut", async () => {
@@ -1594,7 +1798,7 @@ describe("the cap: a pull request into next", () => {
     const capped = await select({ root: dir, ctx: intoNext, changes: [...changes, M("test/support/ci-shards.json")], graph, costs: unmeasured }) as Plan;
     expect(capped.mode).toBe("capped");
     expect(capped.alone).toEqual([edited]);
-    expect(capped.left).toEqual([{ file: reached, rule: "cap" }]);
+    expect(capped.left).toEqual([{ file: reached, rule: "graph" }]);
     expect(handed(capped)).toEqual([edited, "packages/s/test/plain.test.ts", "test/root.test.ts"]);
     // Nothing cut, the run is FAST and runs the alone file the graph reached, as today.
     const fast = await select({ root: dir, ctx: intoNext, changes, graph, costs: unmeasured }) as Plan;
@@ -1607,14 +1811,14 @@ describe("the cap: a pull request into next", () => {
     const [changed, s1, s2, s3, s4] = sq as [string, string, string, string, string];
     const dir = plantTree({ "test/root.test.ts": "export {};\n", "packages/sd/src/z.ts": "export const z = 1;\n", ...Object.fromEntries(sq.map((f) => [f, "export {};\n"])) });
     const graph = graphOf([s1, s2, s3, s4], { related: [s1, s2, s3, s4], all: sq });
-    const costs = { measuredAt: "planted", suite: {}, sqlite: { [changed]: 300_000, [s1]: 100_000, [s2]: 150_000, [s3]: 200_000, [s4]: 50_000 } };
+    const costs = { measuredAt: "planted", suite: {}, sqlite: { [changed]: 90_000, [s1]: 100_000, [s2]: 150_000, [s3]: 200_000, [s4]: 50_000 } };
     const changes = [M("packages/sd/src/z.ts"), M(changed)];
     const plan = await select({ root: dir, ctx: intoNext, changes, graph, costs }) as Plan;
-    // 300 s never cut, then 50, 100 and 150 s: 600 s, one job. The 200 s file is left to the night, by name.
+    // 90 s never cut, then 50, 100 and 150 s: 390 s, one job. The 200 s file is left to the night, by name.
     expect(plan.sqlite).toEqual([{ shard: 0, files: [changed, s1, s2, s4].join("\n") }]);
     expect(plan.sqliteLeft).toEqual([s3]);
     expect(plan.mode).toBe("capped");
-    expect(plan.why).toBe(`CAPPED into next: the second store's set costs 800 s, over the cap of ${SQLITE_CAP_S} s`);
+    expect(plan.why).toBe(`CAPPED into next: the second store's set costs 590 s, over the cap of ${SQLITE_CAP_S} s`);
     // Its own config changed, the second store runs whole, as today.
     const whole = await select({ root: dir, ctx: intoNext, changes: [...changes, M("test/vitest.sqlite.config.ts")], graph, costs }) as Plan;
     expect(whole.sqlite).toBeNull();
@@ -1640,18 +1844,16 @@ describe("the cap: a pull request into next", () => {
     const fast = run([]);
     expect(fast.lines.slice(0, 2)).toEqual([
       "SELECT selected: 1 changed path(s); 1 suite job(s), 0 alone, 1 sqlite",
-      `FAST next: pr #811 head ${fast.headSha} on ${fast.baseSha}: runs 2 file(s) (floor 1) in 1 suite job(s) + 0 alone, defers 0 file(s) (0 s measured) to the whole run on next`,
+      `FAST next: pr #811 head ${fast.headSha} on ${fast.baseSha}: runs 2 file(s) (floor 1) in 1 suite job(s) + 0 alone, everything the change reaches`,
     ]);
     const capped = run(["packages/q/src/gone.ts"]);
     expect(capped.lines).toEqual([
       "SELECT selected: CAPPED into next: packages/q/src/gone.ts: deleted or renamed; 1 suite job(s), 0 alone, 1 sqlite",
-      `CAPPED next: pr #811 head ${capped.headSha} on ${capped.baseSha}: packages/q/src/gone.ts: deleted or renamed: runs 2 file(s) (10 s measured; floor 1, never cut 0, filled 1) in 1 suite job(s) + 0 alone, leaves 0 of its direct set (0 s) and defers 0 more (0 s) to the whole run on next`,
+      `CAPPED next: pr #811 head ${capped.headSha} on ${capped.baseSha}: packages/q/src/gone.ts: deleted or renamed: runs 2 file(s) (10 s measured; floor 1, never cut 1, filled 0) in 1 suite job(s) + 0 alone, leaves 0 (0 s) to the whole run on next`,
       "::group::capped: the reasons (1)", "deleted or renamed\tpackages/q/src/gone.ts", "::endgroup::",
       "::group::left by the cap (0)", "::endgroup::",
-      "::group::deferred to the whole run on next (0)", "::endgroup::",
-      "CAPPED next sqlite: runs 1 file(s) in 1 job(s), leaves 0 file(s) by the cap and defers 0 file(s) to the whole run on next",
-      "::group::left by the cap, sqlite (0)", "::endgroup::",
-      "::group::deferred to the whole run on next, sqlite (0)", "::endgroup::", "",
+      "CAPPED next sqlite: runs 1 file(s) in 1 job(s), leaves 0 file(s) to the whole run on next",
+      "::group::left by the cap, sqlite (0)", "::endgroup::", "",
     ]);
     expect(deferredLog(capped.plan, merged(capped.headSha, "next"))).toBe(capped.lines.slice(1).join("\n"));
     // Never both: these fixed texts are what a landing reads.
@@ -1669,9 +1871,9 @@ describe("the cap: a pull request into next", () => {
     const why = `CAPPED into next: ${migration.p}: a migration`;
     const plan: Plan = {
       scope: "selected", why, shards: [{ shard: 0, files: "test/root.test.ts", dovecot: "no" }], alone: [], sqlite: null, mode: "capped",
-      capped: [{ p: migration.p, what: "a migration" }], left: [{ file: "packages/p/test/far.test.ts", rule: "cap" }], deferred: [], sqliteDeferred: [],
+      capped: [{ p: migration.p, what: "a migration" }], left: [{ file: "packages/p/test/far.test.ts", rule: "graph" }],
       summary: {
-        changed: 2, rules: { root: 1 }, main: 1, alone: 0, sqlite: "whole", share: 0.1, costsMeasuredAt: "planted", base: "next", deferred: 0, deferredS: 0,
+        changed: 2, rules: { root: 1 }, main: 1, alone: 0, sqlite: "whole", share: 0.1, costsMeasuredAt: "planted", base: "next",
         baseSha: "3".repeat(40), floor: 1, neverCut: 0, filled: 0, left: 1, leftS: 40, measuredS: 5, reason: `${migration.p}: a migration`,
       },
     };
@@ -1686,7 +1888,7 @@ describe("the cap: a pull request into next", () => {
     expect(out.stdout.split("\n").filter((l) => /^(scope|why)=/.test(l))).toEqual(["scope=selected", `why=${why}`]);
     const text = readFileSync(summary, "utf8");
     expect(text.split("\n")[0]).toBe("### suite plan: selected (CAPPED, not a whole run)");
-    expect(text).toContain("\ncapped run: runs 1 file(s) (5 s measured; floor 1, never cut 0, filled 0) in 1 suite job(s) + 0 alone, leaves 1 of its direct set (40 s) and defers 0 more (0 s) to the whole run on next");
+    expect(text).toContain("\ncapped run: runs 1 file(s) (5 s measured; floor 1, never cut 0, filled 0) in 1 suite job(s) + 0 alone, leaves 1 (40 s) to the whole run on next");
     expect(composeOutputs({ indexes: [0], sqliteIndexes: [0], alone: [], scope: "selected", selectOutcome: "success", plan }).mode).toBe("capped");
     // A FAST plan's summary reads as before.
     const fast = composeOutputs({ indexes: [0], sqliteIndexes: [0], alone: [], scope: "selected", selectOutcome: "success", plan: { ...plan, why: "2 changed path(s)", mode: "direct", capped: undefined, left: undefined } });
@@ -1698,7 +1900,7 @@ describe("the cap: a pull request into next", () => {
     const head = { ref: "pr/x", sha: "4".repeat(40), repo: own };
     const tests = (area: string) => Array.from({ length: 10 }, (_, i) => `packages/${area}/test/t${i}.test.ts`);
     const dir = plantTree({ "test/root.test.ts": "export {};\n", "packages/p/src/x.ts": "export const x = 1;\n", ...Object.fromEntries([...tests("p"), ...tests("z")].map((f) => [f, "export {};\n"])) });
-    // Twenty files of 700 s: ten related to the change, 7100 s of a 14 100 s suite, half of it and twice the cap.
+    // Twenty files of 700 s: ten related to the change, 7100 s of a 14 100 s suite, half of it and three times the cap.
     const costs = { measuredAt: "planted", sqlite: {}, suite: Object.fromEntries([["test/root.test.ts", 100_000], ...[...tests("p"), ...tests("z")].map((f) => [f, 700_000])]) };
     const graph = graphOf(tests("p"));
     const capping = [M("packages/p/src/x.ts"), migration];
@@ -1717,7 +1919,7 @@ describe("the cap: a pull request into next", () => {
     for (const ctx of [intoMain, across]) {
       expect(JSON.stringify(await select({ root: dir, ctx, changes: capping, graph, costs }))).toBe(JSON.stringify({ scope: "whole", why: `${migration.p}: a migration` }));
     }
-    // A selection twice the cap and under WHOLE_SHARE: into main it runs as it did, every file it selects, in today's keys.
+    // A selection three times the cap and under WHOLE_SHARE: into main it runs as it did, every file it selects, in today's keys.
     const changes = [M("packages/p/src/x.ts")];
     const main = await select({ root: dir, ctx: intoMain, changes, graph, costs }) as Plan;
     expect(Object.keys(main)).toEqual(["scope", "why", "shards", "alone", "sqlite", "summary"]);
@@ -1729,7 +1931,7 @@ describe("the cap: a pull request into next", () => {
     // The control: into next the same change is capped by its cost.
     const next = await select({ root: dir, ctx: pr({ base: { ref: "next" }, head }), changes, graph, costs }) as Plan;
     expect(next.mode).toBe("capped");
-    expect(next.left).toHaveLength(5);
+    expect(next.left).toHaveLength(7);
     // main keeps WHOLE_SHARE: three quarters of the suite runs whole there, and is capped into next.
     const wide = graphOf([...tests("p"), ...tests("z").slice(0, 5)]);
     expect(await select({ root: dir, ctx: intoMain, changes, graph: wide, costs })).toEqual({ scope: "whole", why: "the selection costs 75% of the whole suite" });
@@ -1764,23 +1966,22 @@ describe("the cap: a pull request into next", () => {
       costs: { measuredAt: "planted", suite: { "packages/p/test/a b.test.ts": 4_000_000 }, sqlite: {} },
     });
     expect(refused).toEqual({ scope: "whole", why: "the plan is refused: left: a path outside [A-Za-z0-9@._/+-]" });
-    // The leavings are checked as the deferred list is: a test file of this run, handed on nowhere else.
+    // The leavings are test files of this run, handed on nowhere else.
     const sets = { files: ["test/root.test.ts", "packages/p/test/ok.test.ts"], alone: new Set<string>(), desktop: new Set<string>(), sqliteAll: ["packages/p/test/ok.test.ts"] };
     const capped: Plan = {
       scope: "selected", why: "CAPPED into next: packages/p/src/gone.ts: deleted or renamed", shards: [{ shard: 0, files: "test/root.test.ts", dovecot: "no" }], alone: [],
-      sqlite: [{ shard: 0, files: "packages/p/test/ok.test.ts" }], mode: "capped", deferred: [], sqliteDeferred: [], left: [], sqliteLeft: [],
+      sqlite: [{ shard: 0, files: "packages/p/test/ok.test.ts" }], mode: "capped", left: [], sqliteLeft: [],
     };
     expect(planProblems(capped, sets)).toEqual([]);
-    expect(planProblems({ ...capped, left: [{ file: "test/root.test.ts", rule: "cap" }] }, sets)).toEqual(["test/root.test.ts is handed on and left"]);
-    expect(planProblems({ ...capped, left: [{ file: "packages/p/test/gone.test.ts", rule: "cap" }] }, sets)).toEqual(["left: packages/p/test/gone.test.ts is not a test file of this run"]);
+    expect(planProblems({ ...capped, left: [{ file: "test/root.test.ts", rule: "graph" }] }, sets)).toEqual(["test/root.test.ts is handed on and left"]);
+    expect(planProblems({ ...capped, left: [{ file: "packages/p/test/gone.test.ts", rule: "graph" }] }, sets)).toEqual(["left: packages/p/test/gone.test.ts is not a test file of this run"]);
     expect(planProblems({ ...capped, sqliteLeft: ["packages/p/test/ok.test.ts"] }, sets)).toEqual(["packages/p/test/ok.test.ts is handed to the sqlite run and left"]);
   }, 60_000);
 
-  it("prints the floor through the CLI without loading vitest, and without the bundle readers and alone files for --local", () => {
-    const dir = plantTree({
-      ...floorTree, "test/root-bundle.test.ts": `${hdr}export const built = () => existsSync(join(HERE, "../build/engine/engine.js"));\n`,
-      "packages/g/test/git-twin.pg.test.ts": `${alone}${hdr}export const files = () => execFileSync("git", ["ls-files"]);\n`, "packages/x/test/plain.test.ts": "export {};\n",
-    });
+  it("prints the core through the CLI without loading vitest, and without the bundle readers and alone files for --local", () => {
+    const twin = "packages/g/test/git-twin.pg.test.ts", plain = ["packages/g/test/git.test.ts", "test/root-a.test.ts"];
+    const floor = [...plain, "packages/b/test/bundle.test.ts", twin].sort();
+    const dir = plantTree({ ...floorTree, [CORE]: JSON.stringify({ planted: floor }), [twin]: alone, "packages/x/test/plain.test.ts": "export {};\n" });
     // A resolve hook that refuses vitest: the floor verb loads Node's own modules and the two support modules alone.
     const hook = join(scratch, "no-vitest.mjs");
     writeFileSync(hook, [
@@ -1792,14 +1993,10 @@ describe("the cap: a pull request into next", () => {
     const cli = (...args: string[]) => spawnSync(process.execPath, ["--import", pathToFileURL(hook).href, SELECT, ...args, "--root", dir], { encoding: "utf8" });
     const all = cli("floor");
     expect(all.status, all.stderr).toBe(0);
-    expect(all.stdout).toBe([...floor, "packages/g/test/git-twin.pg.test.ts", "test/root-bundle.test.ts"].sort().map((f) => `${f}\n`).join(""));
+    expect(all.stdout).toBe(floor.map((f) => `${f}\n`).join(""));
     const local = cli("floor", "--local");
     expect(local.status, local.stderr).toBe(0);
-    expect(local.stdout).toBe(["packages/g/test/git.test.ts", "packages/w/test/census.test.ts", "test/root-a.test.ts", "test/root-b.test.ts"].map((f) => `${f}\n`).join(""));
-    // This tree's floor is longer than a pipe takes at once: every line of it arrives, every root test among them.
-    const ours = spawnSync(process.execPath, [SELECT, "floor"], { encoding: "utf8" });
-    expect(ours.stdout.length).toBeGreaterThan(8192);
-    expect(ours.stdout.split("\n").filter((f) => f.startsWith("test/"))).toEqual(testFiles(ROOT).filter((f) => f.startsWith("test/")));
+    expect(local.stdout).toBe(plain.map((f) => `${f}\n`).join(""));
     // A floor longer than the child's channel takes at once (about 146 KB here): every line arrives only if the CLI waits for its write.
     const wide = plantTree(Object.fromEntries(Array.from({ length: 6000 }, (_, i) => [`test/${"a-long-root-test-name-".repeat(5)}${String(i).padStart(5, "0")}.test.ts`, "export {};\n"])));
     const long = spawnSync(process.execPath, [SELECT, "floor", "--root", wide], { encoding: "utf8", maxBuffer: 1 << 26 });
@@ -1817,8 +2014,7 @@ describe("the cap: a pull request into next", () => {
  * WHAT ONLY ADDS, into next. An alias line for a new entry of a workspace the base holds, when no file of the base
  * names that entry or builds a specifier of its workspace, is no change of the judge's: it is deferred and named, as
  * a new package's line is. A shard map that only drops the entries of the test files the diff deletes and gains
- * entries of those it adds is no reason. A changed root module beside a workspace's change widens the border only by
- * the test files the graph relates to the root files alone. Into main each plans as before.
+ * entries of those it adds is no reason. Into main each plans as before.
  */
 describe("what only adds: a line for a new entry, a root file, a shard map", () => {
   const own = { full_name: "trafficflowhq/ohmail" };
@@ -1985,16 +2181,16 @@ describe("what only adds: a line for a new entry, a root file, a shard map", () 
     expect(scopeOf(entry(`${door} // the door`))).toMatchObject(admitted("an alias for @m/p/door"));
   });
 
-  it("loses nothing by the admitted line: every file the same diff selects without it is handed, deferred or left by name with it", async () => {
-    // p's own tests and q's test (through the bare name) import p's x; four of p's cost a thousand seconds each, so the
-    // cap leaves one by name; the second store holds p's own test and q's.
+  it("loses nothing by the admitted line: every file the same diff selects without it is handed or left by name with it", async () => {
+    // p's own test imports p's x; four more of p's import a module that does, q's test (through the bare name) an index
+    // before that, and each a name of that module alone; the four cost a thousand seconds each, so the cap leaves one by name; the second store holds p's own test and q's.
     const base: Record<string, string> = {
       "package-lock.json": lock, [V]: config(held),
       "test/vitest.sqlite.config.ts": `export default { test: { include: ${JSON.stringify(["packages/p/test/own.test.ts", "packages/q/test/across.test.ts"])} } };\n`,
-      "packages/p/src/index.ts": 'export * from "./x";\n', "packages/p/src/leaf.ts": "export const leaf = 1;\n", "packages/p/src/x.ts": "export const x = 1;\n",
+      "packages/p/src/index.ts": 'export * from "./near";\n', "packages/p/src/near.ts": 'export { x } from "./x";\nexport const near = 1;\n', "packages/p/src/leaf.ts": "export const leaf = 1;\n", "packages/p/src/x.ts": "export const x = 1;\n",
       "packages/p/test/own.test.ts": 'import { x } from "../src/x";\nexport const a = x;\n',
-      "packages/q/test/across.test.ts": 'import { x } from "@m/p";\nexport const b = x;\n',
-      ...Object.fromEntries(Array.from({ length: 4 }, (_, i) => [`packages/p/test/big${i}.test.ts`, 'import { x } from "../src/x";\nexport const c = x;\n'])),
+      "packages/q/test/across.test.ts": 'import { near } from "@m/p";\nexport const b = near;\n',
+      ...Object.fromEntries(Array.from({ length: 4 }, (_, i) => [`packages/p/test/big${i}.test.ts`, 'import { near } from "../src/near";\nexport const c = near;\n'])),
       "test/root.test.ts": "export {};\n",
     };
     const withLine: Record<string, string> = {
@@ -2011,20 +2207,18 @@ describe("what only adds: a line for a new entry, a root file, a shard map", () 
     expect(now.scope, now.why).toBe("selected");
     expect(now.harness).toEqual([{ p: V, what: "the vitest config", shape: "an alias for @m/p/door" }]);
     const fate = (p: Plan) => new Map<string, string>([
-      ...handed(p).map((f): [string, string] => [f, "handed"]), ...p.deferred!.map((d): [string, string] => [d.file, `deferred ${d.rule}`]),
-      ...(p.left ?? []).map((d): [string, string] => [d.file, `left ${d.rule}`]),
+      ...handed(p).map((f): [string, string] => [f, "handed"]), ...(p.left ?? []).map((d): [string, string] => [d.file, `left ${d.rule}`]),
       ...(p.sqlite ?? []).flatMap((s) => s.files.split("\n")).map((f): [string, string] => [`sqlite ${f}`, "handed"]),
-      ...p.sqliteDeferred!.map((f): [string, string] => [`sqlite ${f}`, "deferred"]), ...(p.sqliteLeft ?? []).map((f): [string, string] => [`sqlite ${f}`, "left"]),
+      ...(p.sqliteLeft ?? []).map((f): [string, string] => [`sqlite ${f}`, "left"]),
     ]);
-    // Without the line the cap leaves p's fourth big test and q's test waits for the night: each the same with it.
-    expect(fate(was).get("packages/p/test/big3.test.ts")).toBe("left cap");
-    expect(fate(was).get("packages/q/test/across.test.ts")).toBe("deferred graph");
+    // Without the line the cap leaves p's fourth big test, and q's test, an import further away: each the same with it.
+    expect(fate(was).get("packages/p/test/big3.test.ts")).toBe("left graph");
+    expect(fate(was).get("packages/q/test/across.test.ts")).toBe("left graph");
     expect([...fate(was)].filter(([f, how]) => fate(now).get(f) !== how)).toEqual([]);
     expect(fate(now).size).toBe(fate(was).size);
   }, 120_000);
 
-  /** p changes, q's test imports p across the workspaces, r's test imports a root module and s's a root list; the
-   *  second store holds q's test. */
+  /** p changes, q's test imports p across the workspaces, r's test imports a root module; the second store holds q's test. */
   const rootWorld = () => plantTree({
     [V]: 'export default { test: { include: ["packages/*/test/**/*.test.ts", "test/**/*.test.ts"] } };\n',
     "test/vitest.sqlite.config.ts": `export default { test: { include: ${JSON.stringify(["packages/q/test/across.test.ts"])} } };\n`,
@@ -2033,54 +2227,10 @@ describe("what only adds: a line for a new entry, a root file, a shard map", () 
     "packages/q/test/across.test.ts": 'import { x } from "../../p/src/x";\nexport const b = x;\n',
     "scripts/lib/tool.mjs": "export const tool = 1;\n",
     "packages/r/test/uses-tool.test.ts": 'import { tool } from "../../../scripts/lib/tool.mjs";\nexport const t = tool;\n',
-    "test/compare/declared.json": '{ "screens": [] }\n',
-    "packages/s/test/reads-list.test.ts": 'import declared from "../../../test/compare/declared.json";\nexport const d = declared;\n',
     "test/root.test.ts": "export {};\n",
     ...Object.fromEntries(Array.from({ length: 6 }, (_, i) => [`packages/t/test/far${i}.test.ts`, "export {};\n"])),
   });
-  const [ownTest, acrossTest, toolTest, listTest] = ["packages/p/test/own.test.ts", "packages/q/test/across.test.ts", "packages/r/test/uses-tool.test.ts", "packages/s/test/reads-list.test.ts"];
-
-  it("widens the border only for what a changed root file reaches: beside a package change the other workspaces' tests are deferred as without it, and a test elsewhere that imports the root file runs", async () => {
-    const dir = rootWorld();
-    // vitest's own graph, and its relation to the root files alone read on the same instance.
-    const plan = (changes: Array<{ s: string; p: string }>) => select({ root: dir, ctx: intoNext, changes, costs: unmeasured }) as Promise<Plan>;
-    const alone = await plan([M("packages/p/src/x.ts")]);
-    expect(alone.deferred).toEqual([{ file: acrossTest, rule: "graph" }]);
-    for (const [rootFile, reader] of [["scripts/lib/tool.mjs", toolTest], ["test/compare/declared.json", listTest]] as const) {
-      const p = await plan([M("packages/p/src/x.ts"), M(rootFile)]);
-      expect(p.mode, rootFile).toBe("direct");
-      expect(p.deferred, rootFile).toEqual(alone.deferred);
-      expect(handed(p), rootFile).toEqual([ownTest, reader, "test/root.test.ts"].sort());
-      // The second store's border stays as it was: one job, whatever it holds.
-      expect(p.sqlite, rootFile).toEqual([{ shard: 0, files: acrossTest }]);
-    }
-  }, 120_000);
-
-  it("keeps the whole reach when root files are all the diff changes, and when the second listing fails", async () => {
-    const dir = rootWorld();
-    const asked: Array<string[] | undefined> = [];
-    /** vitest's graph, planted: what it relates to the diff, and to the root files alone (null: that listing failed). */
-    const graph = (related: string[], rootsRelated: string[] | null) => async (_root: string, _related: string[], o: GraphOptions) => {
-      if (o.config === "test/vitest.sqlite.config.ts") return { related: [], all: [] };
-      asked.push(o.roots);
-      return { related, all: [], ...(o.roots ? { rootsRelated } : {}) };
-    };
-    const plan = (changes: Array<{ s: string; p: string }>, g: ReturnType<typeof graph>) => select({ root: dir, ctx: intoNext, changes, graph: g, costs: unmeasured }) as Promise<Plan>;
-    const both = [M("packages/p/src/x.ts"), M("scripts/lib/tool.mjs")];
-    // The control: the second listing answers, and q's test, which only the package change reaches, waits for the night.
-    expect((await plan(both, graph([ownTest, acrossTest, toolTest], [toolTest]))).deferred).toEqual([{ file: acrossTest, rule: "graph" }]);
-    expect(asked).toEqual([["scripts/lib/tool.mjs"]]);
-    // The second listing fails: the whole reach runs, as before.
-    const failed = await plan(both, graph([ownTest, acrossTest, toolTest], null));
-    expect(failed.deferred).toEqual([]);
-    expect(handed(failed)).toEqual([ownTest, acrossTest, toolTest, "test/root.test.ts"].sort());
-    // Root files are all the diff changes: nothing to keep apart, no second listing, the whole reach runs.
-    asked.length = 0;
-    const roots = await plan([M("scripts/lib/tool.mjs"), M("test/compare/declared.json")], graph([toolTest, listTest, acrossTest], [toolTest, listTest]));
-    expect(asked).toEqual([undefined]);
-    expect(roots.deferred).toEqual([]);
-    expect(handed(roots)).toEqual([acrossTest, toolTest, listTest, "test/root.test.ts"].sort());
-  });
+  const [ownTest, acrossTest, toolTest] = ["packages/p/test/own.test.ts", "packages/q/test/across.test.ts", "packages/r/test/uses-tool.test.ts"];
 
   it("admits a shard map that only drops the entries of test files the diff deletes and gains entries of test files it adds; an entry moved, a shard added or another measuredAt is capped by name; into main whole", () => {
     const MAP = "test/support/ci-shards.json";
@@ -2184,7 +2334,7 @@ describe("what only adds: a line for a new entry, a root file, a shard map", () 
     const graph = async (_root: string, _related: string[], o: GraphOptions) => {
       if (o.config === "test/vitest.sqlite.config.ts") return { related: [], all: [] };
       asked.push(o);
-      return { related: [ownTest, acrossTest, toolTest], all: [], ...(o.roots ? { rootsRelated: [toolTest] } : {}) };
+      return { related: [ownTest, acrossTest, toolTest], all: [] };
     };
     const changes = [M("packages/p/src/x.ts"), M("scripts/lib/tool.mjs")];
     const main = await select({ root: dir, ctx: intoMain, changes, graph, costs: unmeasured }) as Plan;
@@ -2196,7 +2346,7 @@ describe("what only adds: a line for a new entry, a root file, a shard map", () 
     expect(asked.map((o) => Object.keys(o))).toEqual([["config", "entries"]]);
     expect(JSON.stringify(await select({ root: dir, ctx: across, changes, graph, costs: unmeasured }))).toBe(JSON.stringify(main));
     for (const [event, ctx, why] of events) expect(JSON.stringify(await select({ root: dir, ctx, changes, graph, costs: unmeasured })), event).toBe(JSON.stringify({ scope: "whole", why }));
-    // The control: into next q's test, which only the package change reaches, waits for the night.
-    expect((await select({ root: dir, ctx: intoNext, changes, graph, costs: unmeasured }) as Plan).deferred).toEqual([{ file: acrossTest, rule: "graph" }]);
+    // The control: into next the plan says its mode.
+    expect((await select({ root: dir, ctx: intoNext, changes, graph, costs: unmeasured }) as Plan).mode).toBe("direct");
   });
 });

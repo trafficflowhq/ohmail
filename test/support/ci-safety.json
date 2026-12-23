@@ -1,0 +1,77 @@
+{
+  "mail loss": {
+    "code": "^packages/(?:core/src/(?:pipeline|reconciler|dedup|gone|adapters/(?:imap(?!-auth)[^/]*|organizer-lease[^/]*|drizzle-repo|folder-roles))\\.ts$|organizer/src/(?:sync|entry|lease|known-set|gap-|dead-letter|folder-ops|gone-|junk-|trash-gone|reconcile-|request-drain|rule-|storage-|blank-repair|news-)|db/src/(?:folder-|gone-|mailbox-dedup|mailbox-resync|reconcile-queue|flag-intent|retention|change-log-retention|junk-sweep)|services/src/folder-ops-service\\.ts$|client-engine/src/(?:engine/optimistic-)?mutations\\.ts$)|^apps/(?:worker/src/(?:ingest-run|reconcile-cron|(?:run-)?junk-sweep|start/folder-watch)|sidecar/src/(?:first-sync|local-folder-ops|local-retention|phone/folder-ops))\\.ts$",
+    "tests": [
+      "apps/sidecar/test/folder-deleted-elsewhere.e2e.test.ts",
+      "apps/sidecar/test/local-retention.test.ts",
+      "apps/sidecar/test/move-expunge-fault.e2e.test.ts",
+      "apps/sidecar/test/refused-fetch-not-an-outage.imap.test.ts",
+      "apps/worker/test/deleted-while-closed.e2e.test.ts",
+      "apps/worker/test/gap-catchup-worker.test.ts",
+      "apps/worker/test/junk-sweep-confirmed.test.ts",
+      "apps/worker/test/junk-sweep-gone.test.ts",
+      "apps/worker/test/move-expunge-fault.e2e.test.ts",
+      "apps/worker/test/self-sent-inbox-instance.pg.test.ts",
+      "apps/worker/test/sent-expunge.pg.test.ts",
+      "apps/worker/test/uidvalidity-reset.e2e.test.ts",
+      "apps/worker/test/worker-multimailbox.e2e.test.ts",
+      "packages/client-engine/test/move-into-a-persons-folder.test.ts",
+      "packages/client-engine/test/optimistic.test.ts",
+      "packages/client-engine/test/trash.test.ts",
+      "packages/core/test/adapters/organizer-lease-split-brain.test.ts",
+      "packages/core/test/dedup.test.ts",
+      "packages/core/test/pipeline.apply-gone.test.ts",
+      "packages/core/test/pipeline.duplicate-copy.test.ts",
+      "packages/db/test/retention-prune.pg.test.ts",
+      "packages/organizer/test/folder-gone-one-transaction.test.ts",
+      "packages/organizer/test/gap-catchup.pg.test.ts",
+      "packages/organizer/test/reconcile-uidvalidity.test.ts",
+      "packages/organizer/test/sent-loss.pg.test.ts",
+      "packages/organizer/test/tombstone-expunged.pg.test.ts",
+      "packages/services/test/folder-ops-service.test.ts",
+      "packages/services/test/sync-retention-floor.pg.test.ts"
+    ],
+    "night": [
+      "apps/sidecar/test/phone-gap-after-stop.imap.test.ts"
+    ],
+    "why night": "Its run on the second store takes 470 s, longer than all the others of this list there together."
+  },
+  "sending": {
+    "code": "^(?:apps/(?:server|sidecar|worker)|packages/(?:api|core|db|db-mail|services|organizer|client-engine))/src/(?:.*/)?[^/]*(?:send(?!er)|smtp|outbox|drafts-service)[^/]*$",
+    "tests": [
+      "packages/services/test/drafts-delete-send-race.pg.test.ts",
+      "packages/services/test/send-reconcile.test.ts"
+    ]
+  },
+  "erasure": {
+    "code": "^(?:apps/(?:server|sidecar|worker)|packages/(?:api|core|db|db-mail|services|organizer|client-engine))/src/(?:.*/)?[^/]*(?:eras|deletion|delete-account|account-lifecycle)[^/]*$",
+    "tests": [
+      "packages/api/test/erasure-lock-order.pg.test.ts"
+    ]
+  },
+  "isolation": {
+    "code": "^packages/db/src/(?:row-security/|account-scope|account-rows|parent-account|client\\.ts$|schema)|^(?:apps/(?:server|sidecar|worker)|packages/(?:api|core|db|db-mail|services|organizer|client-engine))/src/(?:.*/)?[^/]*isolation[^/]*$",
+    "tests": [
+      "packages/services/test/row-security-isolation.pg.test.ts"
+    ]
+  },
+  "sign-in and sessions": {
+    "code": "^(?:apps/(?:server|sidecar|worker)|packages/(?:api|core|db|db-mail|services|organizer|client-engine))/src/(?:auth/|(?:.*/)?[^/]*(?:auth|session|sign-?in|sign-?out|login|webauthn|totp|setup-token|(?<!re)pair(?:ing)?[-.])[^/]*$)",
+    "tests": [
+      "apps/sidecar/test/cloud-session-revoke-at-host.test.ts",
+      "packages/services/test/auth-service.test.ts"
+    ]
+  },
+  "money": {
+    "code": "^(?:apps/(?:server|sidecar|worker)|packages/(?:api|core|db|db-mail|services|organizer|client-engine))/src/(?:.*/)?[^/]*(?:spend|credit(?!ential)|entitle|refund|billing|cost|trial|reverse-charge|monthly-ai|ai-gate|ai-settings|ai-usage|plane-ops)[^/]*$|^packages/api/src/(?:routes/|app\\.ts$|router\\.ts$|middleware\\.ts$)",
+    "tests": [
+      "packages/api/test/spend-gate.test.ts"
+    ]
+  },
+  "migrations": {
+    "code": "^packages/(?:db|db-mail)/(?:drizzle|src/(?:migrat|journal|admin\\.ts$))",
+    "tests": [
+      "packages/db/test/migration-replay-idempotence.pg.test.ts"
+    ]
+  }
+}

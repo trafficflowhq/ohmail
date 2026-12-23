@@ -2,6 +2,8 @@
 
 export const ROOT: string;
 export const TARGET_S: number;
+/** The same into next, where a landing waits. */
+export const NEXT_TARGET_S: number;
 export const WHOLE_SHARE: number;
 export const UNMEASURED_MS: number;
 export const MAX_SHARDS: number;
@@ -10,6 +12,19 @@ export const MAX_SQLITE: number;
 export const CAP_JOBS: number;
 export const CAP_S: number;
 export const SQLITE_CAP_S: number;
+/** What the tests nearest to the change get beside never-cut files that pass the cap alone. */
+export const NEAR_S: number;
+/** A change of this many paths has no cap. */
+export const WIDE_PATHS: number;
+/** The list of the files every change into next runs, and its files. */
+export const CORE: string;
+export function coreFiles(root: string): string[];
+/** The safety examples: per hazard the code that calls for them (a pattern of paths) and the test files. */
+export const SAFETY: string;
+/** The modules the engine and host bundles are made from. */
+export const BUNDLE_ENTRIES: string[];
+/** A landing waits for every job of a plan this small, and for the `own` jobs of a wider one. */
+export const WAIT_JOBS: number;
 export const COSTS: string;
 export const PATH_OK: RegExp;
 export const TREE_PATH_OK: RegExp;
@@ -25,32 +40,30 @@ export interface Tree { read(p: string): string | null; exists?(p: string): bool
 export interface Harness { p: string; what: string; shape: string }
 /** A reason a pull request into a direct base is capped for: the path and the trigger it met. */
 export interface Capped { p: string; what: string }
-export interface Scope { scope: "whole" | "selected" | "build-only"; why: string; changes?: Change[]; sqliteWhole?: boolean; dovecotAll?: boolean; harness?: Harness[]; capped?: Capped[] }
-export interface Reader { paths: string[]; loads: string[]; git: boolean; bundle: boolean; sweep: boolean }
-/** `rootsRelated`: the test files the graph relates to `roots` alone, asked for with them; null when that reading failed. */
-export interface Graph { related: string[]; all: string[]; reached?: string[]; rootsRelated?: string[] | null }
-export interface GraphOptions { sharedWalk?: boolean; config?: string | false; overrides?: Record<string, unknown>; defaultTriggers?: boolean; entries?: string[]; list?: boolean; roots?: string[] }
+export interface Scope { scope: "whole" | "selected" | "build-only"; why: string; changes?: Change[]; sqliteWhole?: boolean; dovecotAll?: boolean; harness?: Harness[]; capped?: Capped[]; all?: true }
+export interface Reader { paths: string[]; tops?: string[]; loads: string[]; git: boolean; bundle: boolean; sweep: boolean; census: boolean }
+/** `far`: how many imports lie between a test file or an entry and the change, where the walk read it. */
+export interface Graph { related: string[]; all: string[]; far?: Record<string, number>; reached?: string[] }
+export interface GraphOptions { sharedWalk?: boolean; config?: string | false; overrides?: Record<string, unknown>; defaultTriggers?: boolean; entries?: string[]; list?: boolean }
 export interface Costs { measuredAt?: string; suite?: Record<string, number>; sqlite?: Record<string, number> }
-export interface Deferred { file: string; rule: string }
+export interface Left { file: string; rule: string }
 export interface Plan {
   scope: "whole" | "selected"; why: string;
-  shards: { shard: number; files: string; dovecot: "yes" | "no" }[];
+  shards: { shard: number; files: string; dovecot: "yes" | "no"; own?: true }[];
   alone: string[];
-  sqlite: { shard: number; files: string }[] | null;
-  /** A plan into a direct base alone carries these three (FAST is "direct"), and its summary the base, the deferred
-   *  count and seconds, the merge's base, the floor, the never-cut and filled counts and the measured seconds. */
+  sqlite: { shard: number; files: string; own?: true }[] | null;
+  /** A plan into next alone carries this (FAST is "direct"), and its summary the merge's base, the floor, the never-cut
+   *  and filled counts and the measured seconds. */
   mode?: "direct" | "capped";
-  deferred?: Deferred[];
-  sqliteDeferred?: string[];
-  /** A capped plan's reasons (none when the cost alone capped it) and what the cap left, by name (rule "cap"). */
+  /** A capped plan's reasons (none when the cost alone capped it) and what the cap left, each with its rule. */
   capped?: Capped[];
-  left?: Deferred[];
+  left?: Left[];
   sqliteLeft?: string[];
   /** …and this, with its summary's paths, when its diff holds harness paths that only add a package's lines. */
   harness?: Harness[];
   summary?: {
     changed: number; rules: Record<string, number>; main: number; alone: number; sqlite: number | "whole"; share: number; costsMeasuredAt: string;
-    base?: string; deferred?: number; deferredS?: number; harness?: string[];
+    base?: string; harness?: string[];
     baseSha?: string; floor?: number; neverCut?: number; filled?: number; measuredS?: number; overCapS?: number; left?: number; leftS?: number; reason?: string;
   };
 }
@@ -90,19 +103,13 @@ export function namedPaths(root: string, holder: string, src: string, tops: Set<
 export function readersOf(root: string, files: string[], helpers: { code: (src: string) => string; relativeImports: (src: string, rel: string, root: string) => string[]; deleted?: string[]; includeRoot?: boolean }): Map<string, Reader>;
 export function sourceEntries(readers: Map<string, Reader>): string[];
 export function relatedInputs(root: string, paths: string[]): string[];
-export function readerHits(root: string, changes: Change[], readers: Map<string, Reader>, reached?: Iterable<string>): Map<string, string>;
+export function readerHits(root: string, changes: Change[], readers: Map<string, Reader>, reached?: Iterable<string>, reading?: { narrow?: boolean }): Map<string, string>;
 /** The test files that import a deleted path by a static relative import. */
 export function importersOfDeleted(root: string, files: string[], deleted: string[]): string[];
 export function vitestGraph(root: string, related: string[], options?: GraphOptions): Promise<Graph>;
-export function packFiles(files: string[], costOf: (f: string) => number, max: number, groupOf?: (f: string) => string | null): string[][];
+export function packFiles(files: string[], costOf: (f: string) => number, max: number, groupOf?: (f: string) => string | null, targetS?: number): string[][];
 export function readCosts(root: string): Costs;
 export function planProblems(plan: Plan, sets: { files: string[]; alone: Set<string>; desktop: Set<string>; sqliteAll?: string[] }): string[];
-/** `rootReach`: the test files the graph relates to the changed root modules alone, or null for their whole reach. */
-export function border(related: string[], rootReach?: string[] | null): (file: string) => boolean;
-export function directSet(sets: {
-  picked: string[]; rule: Map<string, string>; hits: Map<string, string>; rootHits: Map<string, string>;
-  graphRelated: string[]; related: string[]; dovecot?: Set<string>; rootReach?: string[] | null;
-}): { direct: string[]; deferred: Deferred[] };
 export function select(args?: { root?: string; ctx: Ctx; changes?: Change[] | null; graph?: (root: string, related: string[], options: GraphOptions) => Promise<Graph>; costs?: Costs | null; base?: Tree | null; head?: Tree | null }): Promise<Plan | { scope: "whole" | "build-only"; why: string }>;
 export function composeOutputs(args: { indexes: number[]; sqliteIndexes: number[]; alone: string[]; scope?: string; scopeWhy?: string; selectOutcome?: string; plan?: Plan | null }): Outputs;
 export function summaryText(out: Outputs): string;
