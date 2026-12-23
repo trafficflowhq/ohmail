@@ -331,11 +331,12 @@ export const WORKER_PASSES: readonly WorkerPass[] = [
   {
     name: "screener_impersonation",
     module: `${O}/screener-impersonation.ts`, entry: "screenerImpersonationPass",
-    triggers: ["cycle-tail", "sidecar-drain"],
+    triggers: ["visit", "cycle-tail", "sidecar-drain"],
     cadence: "when owed, per account whose impersonation filing is on (`account_settings.impersonation_filing_off_at` NULL, "
       + "the default): the first tail or drain after start, after ingest held a sender or took mail in, after the switch "
       + "turned on, after a run that left senders waiting, and after a mailbox's settings question opened or was answered; "
-      + "only over mailboxes whose settings question is answered; on a standalone install behind the organizer gate",
+      + "only over mailboxes whose settings question is answered; on a standalone install behind the organizer gate. "
+      + "Also in the organizing visit that held a letter with a company claim, over that mailbox and the senders it heard from",
     budget: "IMPERSONATION_SENDERS_PER_RUN senders per run, resuming after the last one examined (a walk kept per account), "
       + "and IMPERSONATION_LETTERS_PER_RUN letters read in turns across them; the ties read once per page, one transaction "
       + "per filed sender; a TAIL_SLICE_BUDGET_MS `until` clock in the tail",

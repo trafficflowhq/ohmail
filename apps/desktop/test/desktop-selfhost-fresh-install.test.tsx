@@ -203,7 +203,7 @@ describe("the middle door on a fresh install", () => {
 
     expect(step.problem).toContain("Nothing is answering at");
     expect(step.problem).toContain("This computer is now set up for that address");
-    expect(step.problem).toContain("Open this door again");
+    expect(step.problem).toContain("Choose it again");
     // The claim is true: the settings still name that base.
     expect(it.base).toBe(OPERATOR_BASE);
   });

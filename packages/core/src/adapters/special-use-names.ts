@@ -60,3 +60,20 @@ export const PINNED_ROLE_NAMES = {
     "下書き", "草稿", "임시 보관함",
   ],
 } as const satisfies Record<"sent" | "trash" | "junk" | "drafts", readonly string[]>;
+
+/** The trash and junk names met most, for a question asked in SQL. They only read where a letter lies and pick no folder. */
+export const COMMON_TRASH_NAMES = [
+  "papierkorb", "gelöscht", "gelöschte objekte", "gelöschte elemente", "gelöschte nachrichten", "deleted", "deleted items",
+  "deleted messages", "recycle bin", "rubbish", "corbeille", "cestino", "papelera", "lixeira", "prullenbak", "unerwünscht", "bulk",
+  "junk e-mail", "junk-e-mail", "junk email", "bulk mail",
+] as const;
+const THROWN_AWAY: ReadonlySet<string> = new Set([...PINNED_ROLE_NAMES.trash, ...PINNED_ROLE_NAMES.junk, ...COMMON_TRASH_NAMES]);
+
+/**
+ * Whether a folder's own name says trash or junk, in whatever spelling a mail program made it: a letter
+ * another program moves there was thrown away, also where ohmail does not know the folder as either.
+ */
+export function namesTrashOrJunk(path: string): boolean {
+  const leaf = (path.split(/[/.]/u).at(-1) ?? "").normalize("NFC").trim().toLowerCase();
+  return THROWN_AWAY.has(leaf) || THROWN_AWAY.has(leaf.replace("geloescht", "gelöscht").replace("unerwuenscht", "unerwünscht"));
+}

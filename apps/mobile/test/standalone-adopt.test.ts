@@ -2358,7 +2358,7 @@ describe("the consent the door already took", () => {
    * their mailbox on a look that did not land.
    *
    * The app then read the STATUS ONLY and said *"Organizing this mailbox was refused (503).
-   * Another machine may hold it — check what organizes it in Settings."* — a number a person
+   * Another device may organize it. Settings shows which."* — a number a person
    * cannot act on, and the very claim the door refuses to make. The door's own code comment says
    * the app "renders this as its own sentence"; it did not until this case.
    */

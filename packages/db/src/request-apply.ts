@@ -12,7 +12,7 @@ import {
 } from "./organizer-requests.js";
 import { accountWritesHere } from "./organizer-role.js";
 import { clampPressInstant, placementDecidedAfter, pressIsAged } from "./press-floor.js";
-import { NEWS_FOLDER, RULE_PRIORITY_MAX, canonicalNewsSpelling, ruleMatchKey } from "./screener-apply.js";
+import { NEWS_FOLDER, RULE_PRIORITY_MAX, canonicalNewsSpelling, notSpamStampSql, ruleMatchKey } from "./screener-apply.js";
 import { reviseScreenerDecision, reviseScreenerMessage } from "./screener-learning-choice.js";
 import { endGraduationOfRule } from "./learning-signal.js";
 import { ruleMatchKeySql, sharedProviderAllowRefusal, SharedProviderDomainError } from "./rule-match-sql.js";
@@ -322,7 +322,7 @@ export async function applyMessageMove(
     // `observedFolder` deliberately omitted → preserved. The worker owns it.
     set: {
       desiredFolder: to, lastSetBy: "us", reconcileStatus: "pending", conflict: false, updatedAt: now, trashedFrom,
-      decidedAt: pressed,
+      decidedAt: pressed, autoFilingUndoneAt: notSpamStampSql(tx, to, now),
     },
   });
 

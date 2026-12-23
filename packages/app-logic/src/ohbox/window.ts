@@ -113,9 +113,11 @@ export function useRevealSelection(parts: RevealParts): void {
   );
   // Search arrivals and other direct selections still reveal the committed row. A letter that is only named again
   // (the rows picked beside it were moved) was revealed when it was opened: the list stays where the person is.
+  // Once closed it is forgotten, so a link to the same letter brings its row back into view.
   const shown = useRef<string | null>(null);
   useEffect(() => {
     const scroller = listScrollerRef.current;
+    if (!selectedId) shown.current = null;
     if (!selectedId || !scroller || shown.current === selectedId) return;
     shown.current = selectedId;
     const current = atFire.current;

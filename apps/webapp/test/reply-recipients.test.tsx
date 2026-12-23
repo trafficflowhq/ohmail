@@ -624,6 +624,33 @@ describe("the reply head opens into editable recipients", () => {
     expect(seen.filter((m) => m.kind === "mail_send").map((m) => m.to)).toEqual([[visitor]]);
   });
 
+  it("a key of a word being composed neither leaves the reply nor sends it, in its text and in its subject", async () => {
+    const { FixturesAdapter } = await import("@ohmail/testing/adapter");
+    const send = { key: "Enter", ctrlKey: true };
+    const mutate = vi.spyOn(FixturesAdapter.prototype, "mutate");
+    const sent = () => mutate.mock.calls.filter(([m]) => m.kind === "mail_send").length;
+    await mountShell();
+    const editor = await replyEditor();
+    await act(async () => { typeInto(editor, "Gern."); });
+    await openTheRows();
+    await settle();
+    const press = async (field: HTMLElement, init: KeyboardEventInit, code?: number): Promise<void> => {
+      const event = new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init });
+      if (code !== undefined) Object.defineProperty(event, "keyCode", { value: code });
+      await act(async () => { field.focus(); field.dispatchEvent(event); });
+      await settle();
+    };
+    for (const field of [() => replyText()!, () => subjectInput()!])
+      for (const chord of [{ key: "Escape" }, send]) {
+        await press(field(), { ...chord, isComposing: true });
+        await press(field(), chord, 229);
+        expect({ open: replyText() !== null, sent: sent() }, JSON.stringify(chord)).toEqual({ open: true, sent: 0 });
+      }
+    // The same chord sends once no word is being composed.
+    await press(subjectInput()!, send);
+    expect(sent()).toBe(1);
+  });
+
   it("the edit dies with the editor — reopening computes the audience afresh", async () => {
     await mountShell();
     await replyEditor();

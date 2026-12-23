@@ -606,7 +606,7 @@ describe("reconfiguring a mailbox that is already connected", () => {
     // …and the part the shell cannot know: what moved, what did not, and what to do.
     expect(result.problem).toContain("password was stored");
     expect(result.problem).toContain("still set up for the previous server");
-    expect(result.problem).toContain("Open this door again");
+    expect(result.problem).toContain("Open this choice again");
 
     /* And the state the sentence describes is the state the install is really in — the assertion
        that keeps the copy honest if the ordering ever changes underneath it. */

@@ -217,7 +217,7 @@ describe("the serving LAN row and its honest copy", () => {
     // 1. THE CLAIM IS GONE. This is the assertion the defect would fail.
     expect(text()).not.toContain("For apps on your network, while this computer is awake.");
     // 2. The truth, naming the firewall and the port, in the operator's language.
-    expect(text()).toContain("this computer's firewall is not letting anything through to port 47800");
+    expect(text()).toContain("This computer's firewall blocks port 47800");
     // 3. The remedy, verbatim and runnable — the command that made it work when measured.
     expect(text()).toContain("sudo ufw allow 47800/tcp");
     expect(button(enHost.checkAgain!)).toBeTruthy();

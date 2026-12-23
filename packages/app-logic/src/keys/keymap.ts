@@ -423,6 +423,12 @@ export function useKeymapStore(): Store {
 
   const dispatch = useCallback(
     (e: KeyboardEvent, inModalOnly = false) => {
+      /* A KEY OF A WORD BEING COMPOSED is the input method's: Escape takes back a candidate and Enter picks one.
+         No binding runs and a chord in flight ends. One browser says so by the key code alone. */
+      if (e.isComposing || e.keyCode === 229) {
+        pending.current = null;
+        return;
+      }
       /*
        * A blocking dialog suspends every binding — asked as a fact about the app, not read off the
        * DOM. The session dialogs mark the mailbox `inert`, which stops focus and hit-testing inside

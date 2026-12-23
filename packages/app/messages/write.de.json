@@ -534,6 +534,7 @@
       "names": "{to}",
       "namesCc": "{to} · Cc {cc}",
       "change": "Empfänger ändern",
+      "more": "und {count} weitere",
       "ask": {
         "otp": "Sie enthält einen Bestätigungscode.",
         "verification": "ohmail hat diese Nachricht als Kontobestätigung erkannt.",

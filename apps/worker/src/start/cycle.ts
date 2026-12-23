@@ -21,6 +21,7 @@ import {
   isProviderRefusal, markOrganizedThrough, stampInboxChecked, stampMailboxSyncNow, stampInitialImportComplete, stampImportProgress,
 } from "../mailboxes.js";
 import { syncProfileMirror } from "@ohmail/organizer/profile";
+import { screenerImpersonationPass } from "@ohmail/organizer/screener-impersonation";
 import type { ProfileIo } from "@trafficflow/core/adapters/organizer-profile";
 import {
   writeDoorOf, cycleWriteAuthority, leaseStoodDown, LeaseUnavailableError, leaseBlockReason,
@@ -32,6 +33,29 @@ import type { WorkerScope } from "./scope.js";
 /** The worker rotation, with bounded mailbox visits and per-account follow-up passes. */
 export function cycleSection(scope: WorkerScope): void {
     const pendingSlot = pendingSlots();
+    /**
+     * A LETTER POSING AS A COMPANY, FILED IN THE VISIT THAT HELD IT: the cycle tail's own pass, which
+     * comes round only after every account's turn, so the letter would ask the person for minutes. Over
+     * the visited mailbox and the senders heard from in this visit (a minute's room for the clocks). The
+     * account stays owed, so the tail is the backstop for whatever this run leaves or fails at. True
+     * when it filed: the mail server owes the move, so the mailbox gets its next turn at once.
+     */
+    const fileClaimsNow = async (rt: MailboxRuntime, sinceMs: number): Promise<boolean> => {
+      let filed = 0;
+      await scope.runTailStage("cycle.screenerImpersonationPass", "database", async () => {
+        ({ filed } = await screenerImpersonationPass(scope.forAccount(rt.accountId).db as unknown as Tx, {
+          accountId: rt.accountId, mailboxIds: [rt.mailboxId], log: scope.log,
+          walk: { over: rt.mailboxId, after: { at: new Date(sinceMs - 60_000), address: "" } },
+          noteFault: scope.tailFaultNote("cycle.screenerImpersonationPass"),
+        }));
+      }, (err) => {
+        scope.log.error("screener_impersonation_failed", {
+          accountId: rt.accountId, mailboxId: rt.mailboxId, err,
+          reason: "the held letter was not filed in the visit that took it in; the cycle tail asks again",
+        });
+      });
+      return filed > 0;
+    };
     /** One sync pass over the rotation, then the per-account DB passes. Never throws. */
     async function cycle(poll: boolean, visits: ReadonlySet<string>): Promise<void> {
       if (scope.stopped) return;
@@ -599,6 +623,8 @@ export function cycleSection(scope: WorkerScope): void {
           let metaClear = false;
           let cycleError: unknown = null;
           let syncOutcome: SyncCycleOutcome | null = null;
+          /** This visit held a letter that names a company its address is not of. */
+          let claimHeld = false as boolean;
           const census = newCycleCensus();
           try {
             /* The routing hold, evaluated once per cycle (see `importHold` below); its outcome is
@@ -641,7 +667,10 @@ export function cycleSection(scope: WorkerScope): void {
             writeAuthority: cycleWriteAuthority(rt.role, rt.leasePermit),
             // Told when this pass HOLDS a first-contact sender at the gate — the suggest-owed
             // mark's writer ({@link SyncDeps.onScreenerHold}), fire-and-forget by design.
-            onScreenerHold: scope.noteScreenerHold,
+            onScreenerHold: (accountId, claim) => {
+              scope.noteScreenerHold(accountId);
+              if (claim === true) claimHeld = true;
+            },
             // The cap is refreshed per cycle like the screening posture beside it, so an
             // upgrade's headroom (or a downgrade's new ceiling) applies without a re-attach.
             ...await (eligible ? scope.storageCapFor.policy(rt.accountId).then(policy => {
@@ -733,6 +762,8 @@ export function cycleSection(scope: WorkerScope): void {
             // exactly the path that exists to stop doing work. It costs the shard a round trip per
             // mailbox to learn what the first mailbox already knew.
             && !isSharedDatabaseFault(cycleError);
+          const claimFiled = claimHeld && organize && cycleMayStillWrite
+            && rt.profile.gapClearance().kind === "clear" && await fileClaimsNow(rt, visitStartedMs);
           // A failed visit must still reach the request drain before rethrowing.
           // On success the queued full walk owns filing and the ordinary drain.
           if (inboxOnly && cycleError === null) {
@@ -752,7 +783,7 @@ export function cycleSection(scope: WorkerScope): void {
               }
             }
             await rt.adapter.rearmWatch?.();
-            if (arrival && cycleMayStillWrite && syncOutcome && !syncOutcome.hasBacklog && !syncOutcome.owesFiling) {
+            if (arrival && !claimFiled && cycleMayStillWrite && syncOutcome && !syncOutcome.hasBacklog && !syncOutcome.owesFiling) {
               return "arrived";
             }
             return;
@@ -888,7 +919,7 @@ export function cycleSection(scope: WorkerScope): void {
           succeeded++;
           // First-import reads schedule their own retry once they make progress.
           // Filing can re-kick after a successful scan.
-          if (rt.initialImportPending ? owesFiling && !hasBacklog && !importIncomplete : hasBacklog || owesFiling) {
+          if (rt.initialImportPending ? owesFiling && !hasBacklog && !importIncomplete : hasBacklog || owesFiling || claimFiled) {
             backlogged.add(rt.mailboxId);
           }
           // …and the same pair, on the RUNTIME, is what the fast-lane reservation reads next pass.

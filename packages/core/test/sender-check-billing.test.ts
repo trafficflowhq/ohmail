@@ -183,13 +183,15 @@ describe("billing pressure using a company outside the dictionary", () => {
   });
 });
 
-it("keeps a known-brand claim without billing or account urgency out of automatic Spam", () => {
-  const letter = { ...PHISH, fromName: "PayPal", subject: "News for December" };
-  const claim = claimedIdentity(letter);
-  expect(claim?.brand).toBe("PayPal");
-  expect(advice(letter).destination).toBe("ohmail/News");
-  expect(impersonationFiling({
-    letter: { ...letter, senderCheck: "impersonation", senderCheckBrand: "PayPal", sensitivityCategory: null },
-    ties: { own: false, consented: false, correspondent: false, listed: false, putBack: false },
-  }).file).toBe(false);
+it("a company outside the list is never filed for its wording, however urgent the bill", () => {
+  const letter = { ...PHISH, fromName: "Bergwiese Hosting Billing", fromAddress: "renewal@notices.velunora.example",
+    subject: "Final reminder: your payment method expired" };
+  expect(claimedIdentity(letter)).toBeUndefined();
+  for (const senderCheck of ["none", "impersonation"]) {
+    expect(impersonationFiling({
+      letter: { ...letter, senderCheck, senderCheckBrand: null, sensitivityCategory: null, replyTo: [], signatures: [], inKeptConversation: false,
+        authVerdict: "fail", passedOn: false, modelSaidSpam: true },
+      ties: { own: false, consented: false, correspondent: false, keptBefore: false, listed: false, putBack: false },
+    }).file).toBe(false);
+  }
 });

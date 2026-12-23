@@ -86,7 +86,7 @@ export class NoticeCaller {
         // A partial calendar cannot supply either side of the next comparison.
       }
     }
-    const after = noticeSampleOf(reader, seen, changes?.sample ?? null);
+    const after = noticeSampleOf(reader, seen, changes?.sample ?? null, nowMs);
     const endOf = changes?.look.invitationEndMs;
     // Mail is compared with the sample before; the first sample with itself, so nothing of it is
     // an event. The devices are compared with what this device has told, at the first sample too.
@@ -153,13 +153,17 @@ export class NoticeCaller {
       this.book.nextAtMs() ?? Infinity,
       this.summary.nextAtMs ?? Infinity,
       this.invitations.nextAtMs ?? Infinity,
+      this.before?.nextWaitingAtMs ?? Infinity,
     );
     return at === Infinity ? null : at;
   }
 
   wake(scope: string, reader: EntityReader, nowMs = Date.now()): void {
-    if (this.invitations.nextAtMs !== null && nowMs >= this.invitations.nextAtMs)
-      this.settle(scope, reader, nowMs);
+    const settleAt = Math.min(
+      this.invitations.nextAtMs ?? Infinity,
+      this.before?.nextWaitingAtMs ?? Infinity,
+    );
+    if (nowMs >= settleAt) this.settle(scope, reader, nowMs);
     else this.ring(nowMs);
   }
 

@@ -33,7 +33,11 @@ export const BILLING_ADVISORY_REASON = "billing_advisory";
  * Rows stored before it carry {@link BILLING_ADVISORY_REASON}.
  */
 export const SPAM_HOLD_REASON = "spam_hold";
-/** The stored reasons no automatic action may act on (`@trafficflow/db` holds the same list). */
+/**
+ * The stored reasons no automatic action may act on (`@trafficflow/db` holds the same list): advice
+ * without evidence of its own never files a letter. {@link impersonationFiling} is no exception. It
+ * acts on what the letter is and reads no advice, so a held suggestion does not stop it either.
+ */
 export const ADVISORY_HOLD_REASONS: readonly string[] = [BILLING_ADVISORY_REASON, SPAM_HOLD_REASON, "share_link"];
 export function isAdvisoryHoldReason(reason: string | null | undefined): boolean {
   return reason != null && ADVISORY_HOLD_REASONS.includes(reason);
@@ -239,6 +243,24 @@ export function customMailDomain(address: string): string {
   const domain = address.slice(at + 1).trim().toLowerCase().replace(/\.$/, "");
   const registered = registrableDomain(domain);
   return registered && !isSharedProviderDomain(domain) && !isSharedProviderDomain(registered) ? domain : "";
+}
+
+/** The mail hosts that read an address's dots as nothing, under the one name they answer to. */
+const DOTLESS_HOSTS: ReadonlyMap<string, string> = new Map([["gmail.com", "gmail.com"], ["googlemail.com", "gmail.com"]]);
+
+/**
+ * WHO ELSE THIS SENDER IS: every address of one company, whose own mail domain names it, or one
+ * mailbox at a shared provider in every spelling (a `+tag`, and dots where the host ignores them). Lower
+ * case; what "Not spam" and a known company are remembered under.
+ */
+export function sameSenderKey(address: string): string {
+  const a = address.trim().toLowerCase();
+  if (customMailDomain(a) !== "") return senderDomainOf(a);
+  const at = a.lastIndexOf("@");
+  const host = a.slice(at + 1);
+  const local = a.slice(0, Math.max(0, at)).replace(/\+.*$/u, "");
+  const dotless = DOTLESS_HOSTS.get(host);
+  return dotless === undefined ? `${local}@${host}` : `${local.replaceAll(".", "")}@${dotless}`;
 }
 
 /**
@@ -758,6 +780,9 @@ function wordsOutside(hay: string, spans: ReadonlyArray<readonly [number, number
   return words;
 }
 
+/** A dealer's words: a partner's shop wears the brand's name and is not the brand. */
+const DEALER_WORDS: ReadonlySet<string> = new Set(["shop", "store"]);
+
 /** Beside a brand, a word that adds no second name: a service word, a legal form, or digits. */
 const besideOnly = (w: string): boolean => SERVICE_WORDS.has(w) || LEGAL_FORMS.has(w) || letters(w) === 0;
 
@@ -893,8 +918,8 @@ function brandTokens(b: Brand): string[] {
 
 /** Why a held letter claiming a brand stays where the person decides it. */
 export type ImpersonationKeep =
-  | "own" | "consented" | "correspondent" | "listed" | "put_back"
-  | "no_claim" | "stale_claim" | "not_presented" | "brand_domain" | "code" | "no_billing_pressure";
+  | "own" | "consented" | "correspondent" | "kept_before" | "listed" | "put_back"
+  | "no_claim" | "stale_claim" | "not_presented" | "brand_domain" | "sent_for_brand" | "conversation" | "code" | "name_only";
 
 /** One held letter as the filing reads it: the stored fact and the fields it is read from again. */
 export interface ImpersonationLetter extends IdentityInput {
@@ -902,16 +927,32 @@ export interface ImpersonationLetter extends IdentityInput {
   senderCheckBrand: string | null;
   /** `messages.sensitivity_category`: a code, a reset, a verification or a security alert. */
   sensitivityCategory: string | null;
+  /** The letter's own `Reply-To` and `DKIM-Signature` lines, as written; empty where it has none. */
+  replyTo: readonly string[];
+  signatures: readonly string[];
+  /** It passed through a list or a forwarder, by its own headers: its check can fail with nothing wrong. */
+  passedOn: boolean;
+  /** Its conversation holds a letter from another address that lies where the person keeps mail. */
+  inKeptConversation: boolean;
+  /** `messages.auth_verdict`: whether the letter passed the check of the domain it is written from. */
+  authVerdict: string | null;
+  /** A model asked about this very letter answered Spam, whether or not the answer was held for a person. */
+  modelSaidSpam: boolean;
 }
 
 /** The sender's ties to the account, read by the caller; any one keeps the letter. */
 export interface ImpersonationTies {
-  /** One of the account's own addresses. */
+  /** One of the account's own addresses, or an address at its own domain. */
   own: boolean;
   /** Named by a rule of any kind and state, or a contact of any source. */
   consented: boolean;
   /** Written to by the account, or answering its mail. */
   correspondent: boolean;
+  /**
+   * The person knows the sender or their company ({@link sameSenderKey}): an earlier letter lies where
+   * they keep mail, or another address of the company is a contact, let in, written to or kept.
+   */
+  keptBefore: boolean;
   /** A mailing list's address. */
   listed: boolean;
   /** The sender of a letter the person put back. */
@@ -920,12 +961,72 @@ export interface ImpersonationTies {
 
 export type ImpersonationVerdict = { file: true; brand: string } | { file: false; keep: ImpersonationKeep };
 
+/** A host that carries one of the brand's names, its own domains' first labels included. */
+function carriesName(b: Brand, host: string): boolean {
+  const bare = bareOf(host);
+  return bare !== "" && brandTokens(b).some((t) => bare.includes(t));
+}
+
+/** The host a relay or a forwarder wrote into the local part: `info_at_mailer_shop_com_x7k2`, `news=shop.com`. */
+const EMBEDDED_HOST = /(?:^|[^a-z0-9])at[^a-z0-9](.+)$|=(.+)$/iu;
+
 /**
- * DOES OHMAIL FILE THIS HELD LETTER TO SPAM ON ITS OWN — deterministic, no model. Only a letter that
- * presents itself as a dictionary brand and nothing else, from a domain that carries none of the
- * brand's names, with no code in it and no tie between its sender and the account. The stored fact
- * must still be the one the function reads today. The claim is a fact about this letter: the caller
- * files it alone and writes nothing about the address. Pure.
+ * Whether a service, a relay or a forwarder may be writing for the brand: the letter's Reply-To, a
+ * signature on it, or the sender's address kept in the local part names the brand's own domain or one
+ * that carries its name (a regional one). Anyone can write any of the three, so it proves nothing. It
+ * only keeps the letter where the person decides.
+ */
+function namesBrandDomain(b: Brand, letter: ImpersonationLetter): boolean {
+  const local = letter.fromAddress.slice(0, Math.max(0, letter.fromAddress.lastIndexOf("@"))).toLowerCase();
+  const embedded = EMBEDDED_HOST.exec(local);
+  const hosts = [
+    ...letter.replyTo.flatMap((line) => [...line.matchAll(/@([a-z0-9.-]+)/giu)].map((m) => m[1] ?? "")),
+    ...letter.signatures.map((line) => /(?:^|;)d=([^;]+)/iu.exec(line.replace(/\s+/gu, ""))?.[1] ?? ""),
+    embedded?.[1] ?? embedded?.[2] ?? "",
+  ];
+  if (hosts.some((host) => owns(b, registrableDomain(host)) || carriesName(b, host))) return true;
+  const labels = (s: string): string => `.${s.toLowerCase().replace(/[^a-z0-9]+/gu, ".")}.`;
+  return b.domains.some((d) => !isSharedProviderDomain(d) && labels(local).includes(labels(d)));
+}
+
+/** What a mailing list or a forwarder leaves in a letter's headers. */
+const PASSED_ON_HEADERS = ["list-id", "list-post", "resent-from", "resent-sender", "resent-to", "x-forwarded-for", "x-forwarded-to"];
+
+/**
+ * Whether a letter was passed on by a list or a forwarder: one of their headers, or an ARC line saying
+ * that it passed its check at the first server it reached. Its sender can write all of them, so they only
+ * take the failed check away as a sign and never add one.
+ */
+export function wasPassedOn(headers: Readonly<Record<string, readonly string[] | undefined>>): boolean {
+  return PASSED_ON_HEADERS.some((name) => (headers[name]?.length ?? 0) > 0)
+    || (headers["arc-authentication-results"] ?? []).some((line) => /^\s*i\s*=\s*1\s*;/iu.test(line) && /\bdmarc\s*=\s*pass\b/iu.test(line));
+}
+
+/**
+ * DOES OHMAIL FILE THIS HELD LETTER TO SPAM ON ITS OWN. Nobody confirms it, so two independent signs
+ * must agree.
+ *
+ * THE NAME: the letter presents itself as a dictionary brand and nothing else, from a host that is no
+ * listed company's and carries none of the brand's names, with no sign of a service, a relay or a
+ * forwarder writing for the brand, no code in it and no tie between its sender and the account. The
+ * stored fact must still be the one the function reads today. A name that is not only the brand's
+ * ({@link Brand.alsoAWord}), or a bare local part under no name, counts only over a subject about a
+ * bill or an account. The name alone leaves the letter waiting with its warning: a real company's
+ * letter from an address the dictionary does not know looks exactly like this.
+ *
+ * AND ONE MORE: a model asked about this letter answered Spam, or the letter failed the check of the
+ * domain it is written from (not where a list or a forwarder passed it on), or its subject presses for a
+ * bill or an account ({@link hasBillingPressure}). Without a model the other two decide. Where the name
+ * already needed the bill, only the failed check says something new: the model learns of the claim from
+ * ohmail's own line alone ({@link senderFacts}), and its instructions call a claimed brand over a bill
+ * phishing, so its Spam would be the name and the bill said twice.
+ *
+ * Two earlier decisions stand. A company OUTSIDE the dictionary is never filed for its wording: it makes
+ * no claim here. And advice without evidence of its own files nothing: here the letter's own claim is
+ * the evidence, so a held Spam answer no longer stops the filing and is instead what completes it.
+ *
+ * The claim is a fact about this letter: the caller files it alone and writes nothing about the
+ * address. Pure.
  */
 export function impersonationFiling(input: { letter: ImpersonationLetter; ties: ImpersonationTies }): ImpersonationVerdict {
   const { letter, ties } = input;
@@ -933,22 +1034,37 @@ export function impersonationFiling(input: { letter: ImpersonationLetter; ties: 
   if (ties.own) return keep("own");
   if (ties.consented) return keep("consented");
   if (ties.correspondent) return keep("correspondent");
+  if (ties.keptBefore) return keep("kept_before");
   if (ties.listed) return keep("listed");
   if (ties.putBack) return keep("put_back");
   if (letter.senderCheck !== "impersonation") return keep("no_claim");
   const claim = readClaim(letter);
   if (claim === undefined || !letter.senderCheckBrand || claim.brand.name !== letter.senderCheckBrand) return keep("stale_claim");
-  // The name, or the local part under a name of service words only; a subject's lead-in never files.
-  const presented = claim.via === "name"
-    ? wordsOutside(claim.hay, claim.spans).every(besideOnly)
-    : claim.via === "local_part"
-      && wordsOutside(claim.hay, claim.spans).every(besideOnly)
-      && wordsOutside(claim.name, []).every((w) => SERVICE_WORDS.has(w));
-  if (!presented) return keep("not_presented");
-  const domain = bareOf(senderDomainOf(letter.fromAddress));
-  if (brandTokens(claim.brand).some((t) => domain.includes(t))) return keep("brand_domain");
+  // The name, or the local part under a name of service words only; a subject's lead-in never files. A
+  // shop carries the brand's name as a dealer, and a bounce names the mail system it comes from.
+  const beside = wordsOutside(claim.hay, claim.spans);
+  const presented = beside.every((w) => besideOnly(w) && !DEALER_WORDS.has(w))
+    && !/^(?:postmaster|mailer-daemon)@/iu.test(letter.fromAddress)
+    && (claim.via === "name" || (claim.via === "local_part" && wordsOutside(claim.name, []).every((w) => SERVICE_WORDS.has(w))));
+  const bill = hasBillingPressure(letter.subject);
+  // A bare local part under no name is a person's surname (`elster@`) or a shop's own box (`paypal@`).
+  const bareLocal = claim.via === "local_part" && !beside.some((w) => SERVICE_WORDS.has(w));
+  const weakName = claim.brand.alsoAWord === true || bareLocal;
+  if (!presented || (weakName && !bill)) return keep("not_presented");
+  /* The whole host: a mailing service often carries its customer's name in front of its own domain. An
+     address with no readable domain cannot be said to be somebody else's, nor one among the brand's
+     customers' servers, nor one at another listed company's: a merger, a group or a partner writes under
+     both names. A shared provider's domain owns nothing here, though a brand's row lists it. */
+  const host = letter.fromAddress.slice(letter.fromAddress.lastIndexOf("@") + 1);
+  const domain = senderDomainOf(letter.fromAddress);
+  if (domain === "" || carriesName(claim.brand, host) || claim.brand.customerHosts?.includes(domain) === true
+    || ownedBrand(letter.fromAddress) !== undefined) return keep("brand_domain");
+  if (namesBrandDomain(claim.brand, letter)) return keep("sent_for_brand");
+  if (letter.inKeptConversation) return keep("conversation");
   if (letter.sensitivityCategory !== null) return keep("code");
-  if (!domain || !hasBillingPressure(letter.subject)) return keep("no_billing_pressure");
+  const failed = authOf(letter.authVerdict) === "fail" && !letter.passedOn;
+  const second = failed || (!weakName && (letter.modelSaidSpam || bill));
+  if (!second) return keep("name_only");
   return { file: true, brand: claim.brand.name };
 }
 

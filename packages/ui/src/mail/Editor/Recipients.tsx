@@ -3,6 +3,7 @@ import { Button, Tag } from "../../base/index.js";
 import { Icon } from "../../icons/Icon.js";
 import { RecipientChip, type RecipientPerson } from "./RecipientChip.js";
 import { RecipientType, type RecipientTypeProps, type RecipientSuggest } from "./recipient-type.js";
+import { FoldedLine } from "./RecipientsFolded.js";
 import "./recipients.css";
 import { useRecipientDrag, type Landing } from "./recipient-drag.js";
 
@@ -42,6 +43,8 @@ export interface RecipientsProps {
     label: string;
     /** People the answer goes to at another address than its sender's: the address stands whole after the name. */
     asked?: readonly { name: string | null; address: string }[];
+    /** The word for those of `asked` who do not stand on the line yet: a press shows them all. */
+    askedMore?: (count: number) => string;
     names: string;
     change: { label: string; onPress?: () => void };
   };
@@ -275,35 +278,6 @@ function FromLine({ from, tools }: { from: NonNullable<RecipientsProps["from"]>;
   );
 }
 
-function FoldedLine({ folded, tools }: { folded: NonNullable<RecipientsProps["folded"]>; tools: ReactNode }) {
-  return (
-    <div className="oh-recipients-line" data-line="folded">
-      <b className="oh-recipients-label">{folded.label}</b>
-      {folded.asked?.length ? (
-        <span className="oh-recipients-names" data-asked="">
-          {folded.asked.map((person) => (
-            <span key={person.address} className="oh-recipients-asked">
-              {person.name ? <bdi className="oh-recipients-asked-name">{person.name}</bdi> : null}
-              <bdi className="oh-recipients-asked-address" dir="ltr">
-                {person.address}
-              </bdi>
-            </span>
-          ))}
-          {folded.names ? <span className="oh-recipients-asked-rest">{folded.names}</span> : null}
-        </span>
-      ) : (
-        <span className="oh-recipients-names">{folded.names}</span>
-      )}
-      <span className="oh-recipients-change">
-        <Button kind="quiet" size="s" icon="user" label={folded.change.label} onPress={folded.change.onPress}>
-          {folded.change.label}
-        </Button>
-      </span>
-      {tools}
-    </div>
-  );
-}
-
 /** After the subject comes the letter. Its format bar is one step back from the text (Shift and Tab). */
 function intoText(e: KeyboardEvent<HTMLElement>) {
   const text = e.currentTarget
@@ -311,7 +285,7 @@ function intoText(e: KeyboardEvent<HTMLElement>) {
     ?.querySelector<HTMLElement>('.oh-composer-text :is([contenteditable="true"], textarea)');
   if (!text) return;
   e.preventDefault();
-  text.focus();
+  text.focus({ preventScroll: true });
 }
 
 function SubjectLine({
@@ -336,9 +310,11 @@ function SubjectLine({
         value={subject.value}
         onChange={(e) => subject.onChange?.(e.target.value)}
         onKeyDown={(e) => {
-          const plain = !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey && !e.nativeEvent.isComposing;
+          const plain = !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey;
+          /* A key that belongs to a word being composed; one browser says so by the code alone. */
+          if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
           if (e.key === "Tab" && plain) return intoText(e);
-          if (e.key !== "Escape" || subject.onEscape === undefined || e.nativeEvent.isComposing) return;
+          if (e.key !== "Escape" || subject.onEscape === undefined) return;
           e.preventDefault();
           e.stopPropagation();
           subject.onEscape();

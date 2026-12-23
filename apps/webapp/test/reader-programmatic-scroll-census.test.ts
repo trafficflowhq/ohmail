@@ -37,6 +37,7 @@ const FILES = [
   "packages/app/src/write/text/Marks.tsx",
   "packages/app/src/write/verbs/Later.tsx",
   "packages/ui/src/mail/Editor/Recipients.tsx",
+  "packages/ui/src/mail/Editor/RecipientsFolded.tsx",
   "packages/ui/src/mail/Editor/recipient-type.tsx",
   "packages/app-logic/src/writing/sent-reveal.ts",
   "packages/letter-body/src/MessageBody.tsx",
