@@ -802,7 +802,7 @@ export function dayStamp(
   if (!iso) return "—";
   const at = new Date(iso);
   if (Number.isNaN(at.getTime())) return "—";
-  return at.toLocaleDateString(locale, {
+  return at.toLocaleDateString(locale === "en" ? "en-GB" : locale, {
     dateStyle: "medium",
     timeZone: zone,
   });

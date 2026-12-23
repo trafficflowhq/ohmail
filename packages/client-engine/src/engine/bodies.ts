@@ -21,7 +21,9 @@ import type {
 } from "../adapters/adapter.js";
 import { consentIndex, decidedDestination, namedByBodyTerm } from "../consent-cutline.js";
 import { relistedBy } from "../kept-decisions.js";
-import { isOwnSent, rulesList, senderKey, type StoredScreenerWaitingPage } from "../selectors.js";
+import {
+  answersKept, heldPastThePage, isOwnSent, rulesList, screenerWaitingOf, senderKey, type StoredScreenerWaitingPage, withAnswers,
+} from "../selectors.js";
 import {
   FOLDER_OF_VIEW, HELD_RELEASE_TYPE, isProtectedMessage,
   isWithheldMarker, MAILBOX_TYPE, MutationRejectedError,
@@ -30,7 +32,7 @@ import {
 } from "../types.js";
 import {
   BODY_CACHE_MAX, FAILED_BODY_HOLD_MS, HELD_ARRIVALS_MAX, MAX_CONCURRENT_BODIES, PAGE_IS_NOT_CONTENT, sameGone,
-  sameStoredEntities, SCREENER_PAGE_REPS_MAX, SCREENER_WAITING_PAGE, SCREENER_WALK_LISTED_MAX, waitingRow,
+  sameStoredEntities, SCREENER_PAGE_REPS_MAX, SCREENER_WAITING_PAGE, SCREENER_WALK_PAGES_MAX, SCREENER_WALK_QUIET_MS, waitingRow,
 } from "./ceilings.js";
 import { OHBOX_FOLDER, UNSCREENED_PARTS_MAX, UNSCREENED_REASK_MS, WHY_STAYED_PAGE } from "./mutation-views.js";
 import { BODIES_IDS_MAX, type FetchBodiesFn, messageTime, olderFirst } from "./server-wire.js";
@@ -1430,15 +1432,21 @@ export abstract class EngineBodies extends EngineWindowed {
    * mirror's copy under ONE version bump. The mirror is windowed and the queue is not, so the set
    * and its count are the store's. An answer that states no count and is not the whole queue (an
    * older server) clears the copy, so the surface falls back to this device's own derivation.
+   *
+   * DATED BY THE DEVICE'S COPY, NEVER BY AN EMPTY MIRROR. A surface asks as it mounts, which on the web
+   * is before the copy is read: an answer dated by nothing speaks for no letter in it, and every held letter
+   * of a person the account knows left the Ohbox until something asked again. Such an answer waits for
+   * the copy; with nobody reading one, the next settle asks again.
    */
   async refreshScreenerWaiting(): Promise<void> {
     const ask = this.adapter.screenerWaiting;
-    if (!ask) return;
+    if (!ask || this.disposed) return;
     const w = this.screenerWait;
     w.armed = true;
     w.dirty = false;
     const seq = ++w.seq;
-    const throughSeq = this.store.maxSeq();
+    const copyRead = this.storeLoaded;
+    const askedAt = this.store.maxSeq();
     let wire;
     w.asking += 1;
     try {
@@ -1452,7 +1460,10 @@ export abstract class EngineBodies extends EngineWindowed {
     } finally {
       w.asking -= 1;
     }
+    if (!copyRead) await this.hydrating?.catch(() => undefined);
     if (seq !== w.seq) return;
+    const throughSeq = copyRead ? askedAt : this.seqWhenRead ?? askedAt;
+    if (!copyRead && this.seqWhenRead === null) w.dirty = true;
     // An answer asked after a decision's confirm that lists its subject reopens the question.
     let forgot = false;
     for (const [id, d] of this.kept) {
@@ -1463,6 +1474,7 @@ export abstract class EngineBodies extends EngineWindowed {
     if (forgot) this.overlayRev++;
     const total = wire.total ?? (wire.nextCursor === null ? wire.items.length : null);
     const puts: Array<{ type: string; id: string; entity: ScreenerWaitingDTO }> = [];
+    const before = screenerWaitingOf(this.store);
     if (total !== null) {
       const seen = new Set<string>();
       for (const item of wire.items) {
@@ -1477,6 +1489,8 @@ export abstract class EngineBodies extends EngineWindowed {
         ...(this.queueStaysBehind(wire) ? { copyBehind: true as const } : {}),
         ...(wire.gone !== undefined ? { gone: wire.gone } : {}),
       };
+      const answer = { page, senders: puts.map((p) => p.entity as ScreenerWaitingSenderDTO) };
+      Object.assign(page, answersKept(this.store, answer, before));
       puts.push({ type: SCREENER_WAITING_TYPE, id: SCREENER_WAITING_PAGE_ID, entity: page });
     }
     // The complement is read off the STORE, never the overlaid view: a row an overlay hides is
@@ -1485,29 +1499,81 @@ export abstract class EngineBodies extends EngineWindowed {
     const stored = this.store.entries(SCREENER_WAITING_TYPE);
     const gone = stored.filter((e) => !keep.has(e.id))
       .map((e) => ({ type: SCREENER_WAITING_TYPE, id: e.id }));
-    // An equal first page can cover newer mail without restarting the onward walk.
+    // An equal first page can speak for newer mail.
     if (gone.length === 0 && sameStoredEntities(stored, puts, PAGE_IS_NOT_CONTENT)) {
-      const page = this.store.get<StoredScreenerWaitingPage>(SCREENER_WAITING_TYPE, SCREENER_WAITING_PAGE_ID);
-      const advanced = page !== undefined && (page.throughSeq ?? -1) < throughSeq;
+      const advanced = before !== null && (before.page.letIn === undefined || (before.page.throughSeq ?? -1) < throughSeq);
       if (advanced) {
-        await this.store.commitLocal([{
-          type: SCREENER_WAITING_TYPE, id: SCREENER_WAITING_PAGE_ID,
-          entity: {
-            ...page, throughSeq,
-            ...(page.walked && {
-              walked: { ...page.walked, throughSeq: page.walked.throughSeq ?? page.throughSeq ?? 0 },
-            }),
-          },
-        }], []);
+        const page = { ...before.page, throughSeq };
+        const entity = withAnswers(page, answersKept(this.store, { ...before, page }, before));
+        await this.store.commitLocal(
+          [{ type: SCREENER_WAITING_TYPE, id: SCREENER_WAITING_PAGE_ID, entity }], [],
+        );
       }
       if (advanced || forgot || !w.settled) {
         w.settled = true;
         this.notify();
       }
+    } else {
+      await this.store.commitLocal(puts, gone);
+      w.settled = true;
+      this.notify();
+    }
+    this.readPastThePage(seq);
+  }
+
+  /**
+   * THE PAGES PAST THE FIRST, READ AFTER EVERY ASK while held mail here is older than the first page's last row
+   * ({@link heldPastThePage}). They used to be read only when a person asked the Screener for more, and until
+   * then the older letters of people the account knows stood at the gate. Never read yet: at once. Read before: once
+   * the queue has been left alone for a moment, so sorting many senders in a row reads them once.
+   */
+  protected readPastThePage(seq: number): void {
+    const w = this.screenerWait;
+    w.cancelWalk?.();
+    w.cancelWalk = null;
+    const first = screenerWaitingOf(this.store);
+    if (this.disposed || first === null || heldPastThePage(this.store, first) === null) return;
+    const read = () => this.answerPastThePage(seq);
+    if (first.page.walked === undefined) void read();
+    else w.cancelWalk = this.scheduleSentReplyCheck(SCREENER_WALK_QUIET_MS, read);
+  }
+
+  /**
+   * One such read: page by page down to the oldest held letter of this mirror, at most
+   * {@link SCREENER_WALK_PAGES_MAX} of them, written as one answer. A refused page leaves every answer as it
+   * was and the next settle asks again; a newer ask of the first page takes over.
+   */
+  protected async answerPastThePage(seq: number): Promise<void> {
+    const w = this.screenerWait;
+    const ask = this.adapter.screenerWaiting;
+    const first = screenerWaitingOf(this.store);
+    const oldest = first === null ? null : heldPastThePage(this.store, first);
+    if (!ask || first === null || oldest === null) return;
+    const past = { listed: new Set<string>(), edge: Infinity, throughSeq: this.store.maxSeq() };
+    const asked = new Set<string>();
+    let cursor = first.page.nextCursor;
+    try {
+      while (cursor !== null && past.edge >= oldest && asked.size < SCREENER_WALK_PAGES_MAX) {
+        if (this.disposed || seq !== w.seq) return;
+        asked.add(cursor);
+        const wire = await ask.call(this.adapter, { cursor, limit: SCREENER_WAITING_PAGE });
+        if (this.disposed || seq !== w.seq) return;
+        const last = Date.parse(wire.items.at(-1)?.receivedAt ?? "");
+        // A door that comes back to a page it gave, or does not go further back, says nothing about the rest.
+        if ((wire.nextCursor !== null && asked.has(wire.nextCursor)) || last > past.edge) break;
+        if (!sameGone(first.page.gone, wire.gone)) return this.reaskScreenerWaiting();
+        for (const item of wire.items) past.listed.add(senderKey(item.address));
+        if (Number.isFinite(last)) past.edge = last;
+        cursor = wire.nextCursor;
+      }
+      if (cursor === null) past.edge = -Infinity;
+      const entity = withAnswers(first.page, answersKept(this.store, first, null, past));
+      if (JSON.stringify(entity) === JSON.stringify(first.page)) return;
+      await this.store.commitLocal([{ type: SCREENER_WAITING_TYPE, id: SCREENER_WAITING_PAGE_ID, entity }], []);
+    } catch {
+      if (seq === w.seq) w.dirty = true;
       return;
     }
-    await this.store.commitLocal(puts, gone);
-    w.settled = true;
     this.notify();
   }
 
@@ -1522,7 +1588,6 @@ export abstract class EngineBodies extends EngineWindowed {
   } | null> {
     const ask = this.adapter.screenerWaiting;
     if (!ask) return null;
-    const before = this.store.get<StoredScreenerWaitingPage>(SCREENER_WAITING_TYPE, SCREENER_WAITING_PAGE_ID);
     const wire = await ask.call(this.adapter, cursor === null ? { limit: SCREENER_WAITING_PAGE } : { cursor, limit: SCREENER_WAITING_PAGE });
     const [page] = this.store.entries<ScreenerWaitingDTO>(SCREENER_WAITING_TYPE)
       .filter((e) => e.id === SCREENER_WAITING_PAGE_ID);
@@ -1536,39 +1601,15 @@ export abstract class EngineBodies extends EngineWindowed {
       this.screenerPageReps.delete(id);
     }
     /* A PAGE LEAVING OUT OTHER MAILBOXES THAN THE STORED ONE (a removal since it was asked): the stored
-       page's silence about them reads as "let in", so it is asked again and this page records no walk. */
+       page's silence about them reads as "let in", so it is asked again. */
     const stored = page?.entity?.kind === "page" ? page.entity : undefined;
     if (stored !== undefined && !sameGone(stored.gone, wire.gone)) {
       await this.refreshScreenerWaiting().catch(() => { /* marked dirty: the next settle asks again */ });
-    } else if (cursor !== null && before !== undefined) await this.noteQueueWalk(cursor, wire, before);
+    }
     return {
       senders: wire.items.map((item, i) => waitingRow(item, i, total)), nextCursor: wire.nextCursor,
       ...(wire.pendingDecisions ? { pendingDecisions: wire.pendingDecisions } : {}),
     };
-  }
-
-  /**
-   * A PAGE THAT CONTINUES THE MIRROR'S PAGE IS THE STORE SPEAKING PAST IT: record how far the walk
-   * has read on the page row, so the partition and the segments stop holding an unlisted sender
-   * the pages have passed ({@link queueCoverage}). Only the next page of this walk counts, and a
-   * walk past {@link SCREENER_WALK_LISTED_MAX} senders stops recording rather than forget any.
-   */
-  protected async noteQueueWalk(
-    cursor: string, wire: ScreenerWaitingWire, before: StoredScreenerWaitingPage,
-  ): Promise<void> {
-    const row = this.store.get<StoredScreenerWaitingPage>(SCREENER_WAITING_TYPE, SCREENER_WAITING_PAGE_ID);
-    if (row?.ask !== before.ask) return;
-    if ((row.walked ? row.walked.nextCursor : row.nextCursor) !== cursor) return;
-    const listed = new Set(row.walked?.listed ?? []);
-    for (const item of wire.items) listed.add(senderKey(item.address));
-    if (listed.size > SCREENER_WALK_LISTED_MAX) return;
-    const last = wire.items[wire.items.length - 1];
-    const walked = {
-      edge: last?.receivedAt ?? row.walked?.edge ?? "", listed: [...listed], nextCursor: wire.nextCursor,
-      throughSeq: row.walked?.throughSeq ?? before.throughSeq ?? 0,
-    };
-    await this.store.commitLocal([{ type: SCREENER_WAITING_TYPE, id: SCREENER_WAITING_PAGE_ID, entity: { ...row, walked } }], []);
-    this.notify();
   }
 
   /** Does the stored queue page say the door's copy is behind? */

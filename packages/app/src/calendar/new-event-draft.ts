@@ -6,7 +6,7 @@ import { dayOfIso, isoOfDay, nowIn, readerZones, type CalendarPort } from "@ohma
 import { useCalendarDraftSeed, useFrame } from "../frame/commands.js";
 import { useDraftRestore, type DraftWriteFailure } from "./draft-undo.js";
 import { clockAt, startDraft } from "./event-draft.js";
-import type { NewEventDraft } from "./DraftFields.js";
+import type { NewEventDraft } from "./draft-entry.js";
 import type { Props } from "./NewEvent.js";
 
 const storage = localStorageDoor("calendar.new-event-draft");

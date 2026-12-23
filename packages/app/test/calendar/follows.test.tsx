@@ -566,67 +566,41 @@ describe("the calendar's body", () => {
     expect(screen.getAllByText(/Kiln check/).length).toBeGreaterThan(0);
   });
 
-  it("says in the Week and the Month that an event in a zone this device does not know is not shown", () => {
-    const outlook = event("ev-ol", "Supplier call", "20261118", {
-      start: { kind: "zoned", value: "20261118T090000", zone: "Customized Time Zone" },
-      end: { kind: "zoned", value: "20261118T100000", zone: "Customized Time Zone" },
-    });
-    for (const at of ["#/cal/week/2026-11-16", "#/cal/month/2026-11-16"]) {
-      const { engine, port, put } = mirror();
-      put("calendar_connection", connection.id, connection);
-      put("calendar", studio.id, studio);
-      put("calendar_event", outlook.id, outlook);
-      mount(engine, port, at);
-      expect(
-        screen.getByText(
-          at.includes("week")
-            ? "1 event is not shown: its time zone is not known on this device."
-            : "1 event in a time zone this device does not know",
-        ),
-      ).toBeTruthy();
-      expect(screen.queryByRole("button", { name: /Supplier call/ })).toBeNull();
-      cleanup();
-    }
-  });
-
-  it("says in the Year, the Agenda and under Search's results that an event in a zone this device does not know is not shown", () => {
-    // Keep the fixture inside the thirty days Search has on this device.
-    vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(Date.UTC(2026, 10, 16, 10));
-    onTestFinished(() => vi.useRealTimers());
-    const outlook = event("ev-ol", "Supplier call", "20261118", {
-      start: { kind: "zoned", value: "20261118T090000", zone: "Customized Time Zone" },
-      end: { kind: "zoned", value: "20261118T100000", zone: "Customized Time Zone" },
-    });
-    for (const at of ["#/cal/year/2026-11-16", "#/cal/agenda/2026-11-16", "#/cal/find?q=supplier"]) {
-      const { engine, port, put } = mirror();
-      put("calendar_connection", connection.id, connection);
-      put("calendar", studio.id, studio);
-      put("calendar_event", outlook.id, outlook);
-      mount(engine, port, at);
-      expect(screen.getByText("1 event in a time zone this device does not know")).toBeTruthy();
-      expect(screen.queryByRole("button", { name: /Supplier call/ })).toBeNull();
-      cleanup();
-    }
-  });
-
-  it("says under Search, where its only match cannot be placed, that it exists and not that nothing was found", () => {
-    // Keep the fixture inside the thirty days Search has on this device.
-    vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(Date.UTC(2026, 10, 16, 10));
-    onTestFinished(() => vi.useRealTimers());
-    const outlook = event("ev-ol", "Supplier call", "20261118", {
-      start: { kind: "zoned", value: "20261118T090000", zone: "Customized Time Zone" },
-      end: { kind: "zoned", value: "20261118T100000", zone: "Customized Time Zone" },
-    });
-    const { engine, port, put } = mirror();
-    put("calendar_connection", connection.id, connection);
-    put("calendar", studio.id, studio);
-    put("calendar_event", outlook.id, outlook);
-    mount(engine, port, "#/cal/find?q=supplier");
-    expect(screen.getByText("1 event in a time zone this device does not know")).toBeTruthy();
-    expect(document.body.textContent).not.toContain("Nothing found");
-  });
+  it.each([
+    { read: true, said: /1 event has an unknown time zone/ },
+    { read: undefined, said: /1 event is not shown yet/ },
+  ] as const)(
+    "says $said of an event in a zone not known here, in every view and under Search",
+    ({ read, said }) => {
+      // Keep the fixture inside the thirty days Search has on this device.
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(Date.UTC(2026, 10, 16, 10));
+      onTestFinished(() => vi.useRealTimers());
+      const outlook = event("ev-ol", "Supplier call", "20261118", {
+        start: { kind: "zoned", value: "20261118T090000", zone: "Customized Time Zone" },
+        end: { kind: "zoned", value: "20261118T100000", zone: "Customized Time Zone" },
+      });
+      for (const at of [
+        "day/2026-11-18",
+        "week/2026-11-16",
+        "month/2026-11-16",
+        "year/2026-11-16",
+        "agenda/2026-11-16",
+        "find?q=supplier",
+      ]) {
+        const { engine, port, put } = mirror();
+        put("calendar_connection", connection.id, connection);
+        put("calendar", studio.id, { ...studio, ...(read && { zonesRead: read }) });
+        put("calendar_event", outlook.id, outlook);
+        mount(engine, port, `#/cal/${at}`);
+        expect(screen.getAllByText(said).length, at).toBeGreaterThan(0);
+        if (!read) expect(screen.queryByText(/Supplier call/), at).toBeNull();
+        else if (!at.startsWith("year"))
+          expect(screen.getAllByText(/Supplier call/).length, at).toBeGreaterThan(0);
+        cleanup();
+      }
+    },
+  );
 
   it.each([
     { outlookOnly: true, title: "Microsoft 365" },
@@ -1121,7 +1095,15 @@ describe("the calendar frame", () => {
     fireEvent.click(within(dock).getByRole("button", { name: "Day" }));
     expect(screen.getByRole("heading", { level: 1 }).textContent).toContain("16 Nov");
     expect(screen.getByRole("button", { name: /17 November/ })).toBeTruthy();
+    // A week is one day in this room: it is no choice of its own, here or in the head's menu.
+    const head = screen.getByRole("heading", { level: 1 }).closest("header")!;
+    fireEvent.click(within(head).getByRole("button", { name: "More" }));
+    const menu = within(screen.getByRole("menu", { name: "More" }));
+    expect(menu.getByRole("menuitemradio", { name: "Day" }).getAttribute("aria-checked")).toBe("true");
+    expect(menu.queryByRole("menuitemradio", { name: "Week" })).toBeNull();
+    fireEvent.keyDown(menu.getByRole("menuitemradio", { name: "Day" }), { key: "Escape" });
     fireEvent.click(within(dock).getByRole("button", { name: "More" }));
+    expect(screen.queryByRole("button", { name: "Week" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Year" }));
     expect(host.device.address.read()).toBe("#/cal/year/2026-11-16");
   });
@@ -1749,8 +1731,8 @@ it("opens the exact refusal from the activity list", async () => {
 });
 
 it.each([
-  ["agenda/2026-11-16", ".cal-ag-list", "450fa874f1b47991f9e73e695b8eb5c63f4ff01291b443a0a4b8fc610e7e3eed"],
-  ["find?q=Workshop", ".cal-sr-list", "33009fe7760c53073ac7928701776acf7aabcba6a3cd8792bcc7078cc2541064"],
+  ["agenda/2026-11-16", ".cal-ag-list", "a412cd57b5eb65ee5d048c543e14056666bdd31da54c77fbc81ca594454a9a92"],
+  ["find?q=Workshop", ".cal-sr-list", "38cfed4198b3ec8e0cd2820332ccea9830d65d5bbf81e73acb0df6c9a098aa2c"],
   ["month/2026-11-16", ".cal-mo", "c746cf24a75bf22f38884dabe707ca9ad8a345725c595ead44ffdea891d870ea"],
   ["agenda/2026-11-16/e/0", ".oh-ecard", "6cf43c2b536d7f7f56d97760c2ccf88e669be98494117ba4de12d4012c8681ae"],
 ])("keeps the original calendar markup at %s", async (view, selector, expected) => {
@@ -1770,9 +1752,9 @@ it.each([
   ["day/2026-11-16", "e3b457172513f37b05651c373d49bf80d269db555bf063501fffce1a6d280c07"],
   ["week/2026-11-16", "272c04acb958097dbb048c07a93c1caa8f799d1cb13676fc192eb18ef0038f8a"],
   ["year/2026-11-16", "76cfcb61327199374b24fc2c701fc5a63a8e0a2155625becbd1d444103cebb8a"],
-  ["agenda/2026-11-16", "6d553e3f49062e1307ac3e1f90bd4f4b882bcb2499b9715b7a10e719c4c9fbc6"],
+  ["agenda/2026-11-16", "b651b9452b7cd28ad2dec38871919b6c2acfa73da6275427c4529acfdca6a1b3"],
   ["find?q=Workshop", "8875ea7891cdf7186f6f809400c663efb8903932402b86275d72a3d84af571a9"],
-  ["agenda/2026-11-16/e/0", "3df83a1bb58c95bf14d7818701de4ac968b879d098642b416ce0cf00a71775d9"],
+  ["agenda/2026-11-16/e/0", "3e89b6ee7ea503244aa024ed14e2c57c8069985151f2aa410f7d9cf2e5282720"],
   ["from-mail", "61c131a9f8a494a6288980c3c427809425824e3e72fa4f54944c95f2440a974d"],
   ["calendars", "d27de7e17461f9c3e78c76d5e8cbcb76789a16844b75d0b62f25a856e57584cd"],
 ])("keeps the phone calendar markup at %s", async (view, expected) => {

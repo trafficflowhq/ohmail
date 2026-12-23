@@ -44,13 +44,13 @@ describe("the day", () => {
 
   it("prints the free stretch of an hour or more between two events", () => {
     mountView(DayView, { anchor: DAY, events });
-    expect(screen.getByText("3 h 30 min")).toBeTruthy();
-    expect(screen.getByText("7 h")).toBeTruthy();
+    expect(screen.getByText("3 h 30 min free")).toBeTruthy();
+    expect(screen.getByText("7 h free")).toBeTruthy();
   });
 
   it("says in German how long a free stretch is", () => {
     mountView(DayView, { anchor: DAY, events }, "de");
-    expect(screen.getByText("3 Std. 30 Min.")).toBeTruthy();
+    expect(screen.getByText("3 Std. 30 Min. frei")).toBeTruthy();
   });
 
   it("what lies above the hours in view says its time and title, and a press brings it into view", () => {

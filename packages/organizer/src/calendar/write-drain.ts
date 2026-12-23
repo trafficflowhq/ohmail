@@ -1128,7 +1128,7 @@ async function reviewedExceptionOf(
         act.scope.kind !== "record" &&
         act.audience
       )) ||
-    writeRowOf(master) !== "series"
+    writeRowOf(master, act) !== "series"
   )
     return "stale";
   const occurrence = timeOfKey(exception.occurrence);

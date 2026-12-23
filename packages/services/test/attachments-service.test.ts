@@ -63,6 +63,21 @@ describe("AttachmentsService.listForMessage / getMeta", () => {
     );
   });
 
+  it("lists the files in the order the letter has them", async () => {
+    const { db, accountId, mailboxId, ctx } = await makeCtx();
+    const messageId = await seedMessage(db, accountId, mailboxId);
+    const parts = ["9", "2", "10", "3.2", "3.1"];
+    // One id lower than the one before: neither the ids nor the arrival give the order.
+    for (const [i, partId] of [...parts, null].entries()) {
+      await db.insert(attachmentsTbl).values({
+        id: `${9 - i}aaaaaaa-0000-4000-8000-000000000001`, accountId, messageId, filename: partId ?? "none",
+        contentType: "image/jpeg", sizeBytes: 5, inline: false, partId,
+      });
+    }
+    const items = await svc.listForMessage(ctx, messageId);
+    expect(items.map((i) => i.filename)).toEqual(["2", "3.1", "3.2", "9", "10", "none"]);
+  });
+
   it("leaves an older unverified part without a digest after a download", async () => {
     const { db, accountId, mailboxId, ctx } = await makeCtx();
     const messageId = await seedMessage(db, accountId, mailboxId);

@@ -53,6 +53,16 @@ export function useCalendarLetter(id: string | undefined, mailboxId: string | un
   return open && letter ? { subject: letter.subject, open } : undefined;
 }
 
+/** The way to a letter by its id, or nothing where it is not here. */
+export function useLetterWay() {
+  const mirror = usePresentedMirror();
+  const openLetter = useOpenCalendarLetter();
+  return (id: string) => {
+    const letter = mirror?.list<MessageDTO>("message").find((message) => message.id === id);
+    return letter && openLetter(letter);
+  };
+}
+
 function useOpenCalendarLetter() {
   const { commands } = useFrame();
   const mirror = usePresentedMirror();

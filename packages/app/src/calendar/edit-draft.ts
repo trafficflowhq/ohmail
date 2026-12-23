@@ -130,6 +130,8 @@ export function sentInvitees(confirmed: CalendarEventRecord | undefined) {
 
 export function draftOfRecord(record: CalendarEventRecord, viewerZone?: string) {
   const { start, end } = record;
+  // In a zone nobody knows the event is shown on the reader's clock, and a new time is written on it too.
+  const known = !start.zone || readerZones().offsetAt(start.zone, 0) !== null;
   const day = draftDayOf(start);
   const allDay = start.kind === "date";
   const from = allDay ? "09:00" : draftClockOf(start);
@@ -153,7 +155,13 @@ export function draftOfRecord(record: CalendarEventRecord, viewerZone?: string) 
     allDay,
     laterEnd: exactEnd?.laterEnd,
     zone:
-      start.kind === "instant" ? "UTC" : (start.zone ?? (start.kind === "floating" ? viewerZone : undefined)),
+      start.kind === "instant"
+        ? "UTC"
+        : known && start.zone
+          ? start.zone
+          : start.kind === "floating" || !known
+            ? viewerZone
+            : undefined,
     repeat: record.repeat?.rules[0] ?? null,
     invitees: record.invitees.filter(
       (person) => person.address.toLowerCase() !== record.organizer?.address.toLowerCase(),

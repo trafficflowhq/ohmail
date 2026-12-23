@@ -17,7 +17,7 @@ import { useMonthDraftRange } from "../month/MonthRunScope.js";
 import type { Route } from "../frame/contract.js";
 import { useFrame, useReport } from "../frame/commands.js";
 import { useLocale, useText, useTimeZone } from "../text/index.js";
-import type { NewEventDraft } from "./DraftFields.js";
+import type { NewEventDraft } from "./draft-entry.js";
 import { useRefusedDraft } from "./draft-undo.js";
 import { fieldsOfDraft } from "./event-draft.js";
 import { closeEventDraft, fadeRejectedEvent } from "./event-save-motion.js";
@@ -199,11 +199,11 @@ function useFinishCreatedEvent(
         return reportCopy(port, act, t("actions.copyCreated"), report, e, options.draftCalendar);
       if (options.hidden !== undefined && !draft.invitees?.length) return;
       const guests = (draft.invitees ?? []).map(({ name, address }) => name || address);
-      report(
-        guests.length && !options.iCloud
-          ? e("taken.invitationAudience", { guests: guestNames(guests, locale, t) })
-          : (eventWhen(act.event, zone, readerZones(), locale) ?? e("taken.create")),
-      );
+      if (guests.length && !options.iCloud)
+        return report(e("taken.invitationAudience", { guests: guestNames(guests, locale, t) }));
+      const when = eventWhen(act.event, zone, readerZones(), locale);
+      const said = when ? t("create.added", { title: act.event.title, when }) : e("taken.create");
+      reportCopy(port, act, said, report, e, options.draftCalendar);
     };
     if (!port.watchCreate) {
       const heard = await pressAndHear(port, act);

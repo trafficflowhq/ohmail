@@ -168,6 +168,17 @@
     --oh-mini-type: var(--t-ui);
     --oh-mini-wd: 24px;
   }
+  /* Its days and its two ways on are as large as a finger needs, in a menu too. */
+  .oh-mini[data-size="phone"]:not([data-compact-days]) {
+    --oh-mini-row: var(--cal-edit-touch);
+  }
+  .oh-mini[data-size="phone"] .oh-mini-head {
+    height: var(--cal-edit-touch);
+  }
+  .oh-mini[data-size="phone"] .oh-mini-head .oh-button[data-bare][data-size="s"] {
+    width: var(--cal-edit-touch);
+    height: var(--cal-edit-touch);
+  }
   .oh-mini[data-size="phone"] .oh-mini-wd {
     font-size: var(--t-meta);
   }
@@ -265,6 +276,25 @@
     --oh-mini-pad: 0 var(--s2) var(--s2);
     --oh-mini-row: var(--cal-strip-row);
     --oh-mini-disc: var(--cal-strip-disc);
+  }
+  /* Seven whole dates at every text size: a date gives up its room before the week does. */
+  .oh-mini[data-size="strip"] .oh-mini-grid {
+    grid-template-columns: repeat(var(--oh-mini-columns, 7), minmax(0, 1fr));
+  }
+  .oh-mini[data-size="strip"] .oh-mini-disc {
+    width: min(100%, var(--oh-mini-disc));
+  }
+  /* The week's number stands inside the page, with room for a finger. */
+  .oh-mini[data-size="strip"][data-week-numbers] {
+    --oh-mini-week: var(--s6);
+    --oh-mini-pad: 0 var(--s2) var(--s2) var(--oh-mini-week);
+  }
+  .oh-mini[data-size="strip"] .oh-mini-grid > .oh-wn {
+    right: 100%;
+    width: var(--oh-mini-week);
+  }
+  .oh-mini[data-size="strip"] .oh-mini-grid > .oh-wn::after {
+    inset: 0;
   }
   :root[data-device="phone"] .oh-mini[data-size="strip"] .oh-mini-day {
     font-size: var(--t-ui);

@@ -4,6 +4,8 @@
  * and opens an event through the frame's named command. On a phone's narrow width the week is the picked day's hours,
  * under the head's strip of the week's dates, so it draws no day head of its own.
  */
+import { allDayLabel, timedLabel } from "../calendar/chip-label.js";
+import { ZoneNotice } from "../calendar/ZoneNotice.js";
 import { useMemo } from "react";
 import {
   AllDayRow,
@@ -120,14 +122,17 @@ export function WeekView(props: CalendarViewProps) {
     picked: d.picked,
     above: capsule(d, "above", hours.show, t),
     below: capsule(d, "below", hours.show, t),
-    free: d.free.map((gap) => ({ minutes: gap.at, text: freeHours(dayWords, gap.minutes) })),
+    free: d.free.map((gap) => ({
+      minutes: gap.at,
+      text: dayWords("free", { length: freeHours(dayWords, gap.minutes) }),
+    })),
     children: d.blocks.map((b) => (
       <EventChip
         key={b.item.id}
         size="block"
         {...blockChip(b, b.item.id === openId)}
         dense={dense}
-        label={t("chip", { title: b.item.title, from: clockOf(b.from), to: clockOf(b.to) })}
+        label={timedLabel(b, t, calendar, locale)}
         onPress={() => open(b.item)}
         {...context.eventProps<HTMLButtonElement>(b.item)}
         {...timedResizeProps(props, b, {
@@ -142,9 +147,7 @@ export function WeekView(props: CalendarViewProps) {
 
   return (
     <section className="cw-week" aria-label={t("hours")}>
-      {model.unplaced.length > 0 ? (
-        <RefusalLine>{t("unplaced", { count: model.unplaced.length })}</RefusalLine>
-      ) : null}
+      <ZoneNotice events={props.events} />
       {props.capped ? <RefusalLine>{t("capped")}</RefusalLine> : null}
       <TimeGrid
         days={kitDays}
@@ -234,7 +237,7 @@ function weekPills(
               }
             : undefined
         }
-        label={t("chipAllDay", { title: p.item.title })}
+        label={allDayLabel(p.item, t, calendar)}
         style={{
           gridColumn: `${dayColumn(chip.first, crease)} / ${dayColumn(chip.last, crease) + 1}`,
           gridRow: chip.row + 1,

@@ -39,9 +39,10 @@ import { letterEventSeed } from "./use-new-event.js";
 import { calendarOffers } from "./editable-event.js";
 import { useCreateEvent } from "./use-create-event.js";
 import { useNewDraft } from "./new-event-draft.js";
-import { repeatRefusal } from "./repeat.js";
+import { repeatOnDay, repeatRefusal } from "./repeat.js";
 import { DraftTimeNotice } from "./DraftTimeNotice.js";
-import { DraftFields, readDraftEntry, type NewEventDraft } from "./DraftFields.js";
+import { DraftFields } from "./DraftFields.js";
+import { changedEntry, readDraftEntry, type NewEventDraft } from "./draft-entry.js";
 import {
   defaultAlarmsOf,
   draftCalendarIsReadOnly,
@@ -134,8 +135,7 @@ function EventForm(props: Props & { initial?: CalendarDraftSeed; sourceLetter?: 
   };
   const change = (edit: Partial<NewEventDraft>) => {
     if (chosen === null && target) choose(target.id);
-    const override = Object.keys(edit).some((key) => QUICK_FIELDS.has(key));
-    setDraft({ ...(override ? { ...draft, typed: undefined } : written), ...edit });
+    setDraft(changedEntry(written, draft, edit));
     setFailure(null);
   };
   const connection = target && connections.get(target.connectionId);
@@ -163,7 +163,8 @@ function EventForm(props: Props & { initial?: CalendarDraftSeed; sourceLetter?: 
     void create({ ...draft, invitees }, target, recovered?.writeId);
   };
   const refusal = failure ?? (recovered?.calendar === target?.id ? recovered?.reason : undefined) ?? refused;
-  const noInvitations = target && connection?.provider === "caldav" && !canInvite && !inviteesRefused;
+  const guestNamed = !!parsed?.guest || !!draft.invitees?.length || suggestions.length > 0;
+  const noInvitations = guestNamed && connection?.provider === "caldav" && !canInvite && !inviteesRefused;
   const draftCalendar = chosen ?? target?.id ?? null;
   useNewDraftDeparture(written, draftCalendar, recovered, discardReport, busy, request, committed);
   return (
@@ -223,8 +224,6 @@ function EventForm(props: Props & { initial?: CalendarDraftSeed; sourceLetter?: 
     </QuickAdd>
   );
 }
-
-const QUICK_FIELDS = new Set(["day", "endDay", "from", "to", "allDay", "place", "zone", "alarms"]);
 
 function useNewInvitees(
   current: EventDraft["invitees"],

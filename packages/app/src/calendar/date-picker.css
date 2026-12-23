@@ -112,6 +112,20 @@
   outline: var(--oh-focus) solid var(--focus);
   outline-offset: 1px;
 }
+/* The phone: a day and the two ways on are as large as a finger needs. */
+:root[data-device="phone"] .calendar-date-picker.dp {
+  inline-size: calc(7 * var(--cal-edit-touch) + 2 * var(--s2));
+}
+:root[data-device="phone"] .calendar-date-picker .dp-grid {
+  gap: 0;
+}
+:root[data-device="phone"] .calendar-date-picker .dp-nav,
+:root[data-device="phone"] .calendar-date-picker .dp-day {
+  block-size: var(--cal-edit-touch);
+}
+:root[data-device="phone"] .calendar-date-picker .dp-nav {
+  inline-size: var(--cal-edit-touch);
+}
 @keyframes calendar-date-picker-in {
   from {
     transform: var(--x-pop);

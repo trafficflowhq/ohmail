@@ -411,6 +411,21 @@
     border-radius: var(--r-pill);
   }
 
+  /* At a large text size the names give up their own size and room before a letter of them is cut. */
+  :root[data-device="phone"][data-product="cal"] .oh-dock[data-round] .oh-dock-places {
+    container-type: inline-size;
+  }
+
+  :root[data-device="phone"][data-product="cal"]
+    .oh-dock[data-round]
+    .oh-dock-places
+    > .oh-dock-entry[data-words] {
+    --oh-dock-word-in: clamp(2px, 4cqi - 4px, var(--s3));
+    --oh-dock-word-size: min(var(--t-ui), 6.5cqi);
+    padding-inline: var(--oh-dock-word-in);
+    font-size: var(--oh-dock-word-size);
+  }
+
   :root[data-device="phone"][data-product="cal"] .oh-dock-word {
     overflow: hidden;
     white-space: nowrap;

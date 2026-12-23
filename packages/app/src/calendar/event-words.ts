@@ -1,4 +1,11 @@
-import { clockTime, dayShort, daySpanOf, eventTimeOf, type ZoneSource } from "@ohmail/app-logic/calendar";
+import {
+  boundariesOf,
+  clockTime,
+  dayShort,
+  daySpanOf,
+  eventTimeOf,
+  type ZoneSource,
+} from "@ohmail/app-logic/calendar";
 import type { CalendarTime } from "@ohmail/wire";
 import type { Text } from "../text/index.js";
 import type { CalendarEventFace } from "./faces.js";
@@ -39,8 +46,8 @@ export function elapsedShortWords(minutes: number, locale: string, t: Text) {
 
 export function draftWhen(draft: EventDraft, locale: string): string {
   const date = dayShort(draft.day, locale);
-  if (draft.allDay) return date;
   const end = endDayOf(draft);
+  if (draft.allDay) return end === draft.day ? date : `${date}–${dayShort(end, locale)}`;
   const endDate = end === draft.day ? "" : `${dayShort(end, locale)}, `;
   return `${date}, ${draft.from}–${endDate}${draft.to}`;
 }
@@ -50,7 +57,7 @@ export function eventWhen(
   zone: string,
   zones: ZoneSource,
   locale: string,
-  length = false,
+  length: boolean | "dated" = false,
 ): string | null {
   const a = start && eventTimeOf(start);
   const b = end && eventTimeOf(end);
@@ -58,14 +65,16 @@ export function eventWhen(
   const span = daySpanOf({ start: a, end: b || a }, zone, zones);
   if (!span) return null;
   const date = dayShort(span.first, locale);
-  if (span.startMinute === null) return date;
+  if (span.startMinute === null)
+    return length === "dated" && span.last !== span.first ? `${date}–${dayShort(span.last, locale)}` : date;
   const from = clockTime(span.startMinute, locale);
   const finish = b && daySpanOf({ start: b, end: b }, zone, zones);
   if (finish && finish.first !== span.first && finish.startMinute !== null) {
     return `${date}, ${from}–${dayShort(finish.first, locale)}, ${clockTime(finish.startMinute, locale)}`;
   }
   if (!length || span.endMinute === null) return `${date}, ${from}`;
-  return `${from}–${clockTime(span.endMinute, locale)}`;
+  const range = `${from}–${clockTime(span.endMinute, locale)}`;
+  return length === "dated" ? `${date}, ${range}` : range;
 }
 
 export function calendarInterval(
@@ -87,8 +96,12 @@ export function calendarInterval(
     const last = span.allDay ? span.last : end?.first;
     if (last !== undefined && last !== span.first) {
       when = t("interval", { first: when, last: dated(last, span.endMinute) });
-    } else if (span.endMinute !== null && span.endMinute !== span.startMinute) {
-      when += `–${clockTime(span.endMinute, locale)}`;
+    } else if (span.endMinute !== null) {
+      // On the night the clocks go back an end can show its start's reading, or an earlier one: its length says which.
+      const folded = span.startMinute !== null && span.endMinute <= span.startMinute;
+      const between = folded ? boundariesOf(event, zone, zones) : null;
+      if (!folded || between) when += `–${clockTime(span.endMinute, locale)}`;
+      if (between) when += ` (${elapsedWords((between.last - between.first) / 60_000, locale)})`;
     }
   }
   return when;

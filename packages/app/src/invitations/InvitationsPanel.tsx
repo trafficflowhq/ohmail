@@ -18,6 +18,7 @@ import {
 import { useFrame, useReport, useSelectionBar } from "../frame/commands.js";
 import type { CalendarPanelProps } from "../frame/contract.js";
 import { eventRefString } from "../frame/product.js";
+import { useLetterWay } from "../calendar/use-event-letters.js";
 import { NONE } from "../host/index.js";
 import { useText } from "../text/index.js";
 import { PhoneInvitation } from "./PhoneInvitation.js";
@@ -46,8 +47,17 @@ function PanelOn({
   const all = found === null ? [] : GROUPS.flatMap((g) => found.groups[g]);
   const openIndex = all.findIndex((r) => eventRefString(r.ref) === route.open);
 
+  const wayTo = useLetterWay();
+  const openLetter = (id: string) => wayTo(id)?.();
   const show = (row: InvitationRow) =>
-    commands.go({ place: route.place, sub: row.ref.day, open: eventRefString(row.ref), words: route.words });
+    row.letter && plan.device !== "phone"
+      ? openLetter(row.letter)
+      : commands.go({
+          place: route.place,
+          sub: row.ref.day,
+          open: eventRefString(row.ref),
+          words: route.words,
+        });
   useInitialInvitation(
     plan.device,
     route,
@@ -94,6 +104,7 @@ function PanelOn({
         answer={(value) => {
           if (row) void answer(row, value);
         }}
+        openLetter={openLetter}
         retry={retry}
         letGo={letGo}
         onKeys={keysOf(step, onClose)}

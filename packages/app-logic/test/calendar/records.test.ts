@@ -296,7 +296,7 @@ describe("a series as the device holds it", () => {
     expect(daysOf(SERIES, [calendar("cal-1", { shown: false })])).toEqual([]);
   });
 
-  it("keeps an event in a zone the device does not know, on the day its own clock writes, so a view can say it", () => {
+  it("shows an event in a zone nobody knows at the hour written in it, and says so", () => {
     const outlook = (dayStamp: string) =>
       event(`outlook-${dayStamp}`, {
         uid: `outlook-${dayStamp}@studio.test`,
@@ -305,9 +305,30 @@ describe("a series as the device holds it", () => {
         start: { kind: "zoned", value: `${dayStamp}T090000`, zone: "Customized Time Zone" },
         end: { kind: "zoned", value: `${dayStamp}T100000`, zone: "Customized Time Zone" },
       });
-    expect(daysOf([outlook("20261118")])).toEqual([["2026-11-18", "Supplier call 20261118", false]]);
-    // Written on the day after the span: it is no day of this span, so no view of it counts it.
-    expect(daysOf([outlook("20261201")])).toEqual([]);
+    const read = calendar("cal-1", { zonesRead: true });
+    expect(daysOf([outlook("20261118")], [read])).toEqual([["2026-11-18", "Supplier call 20261118", false]]);
+    // Written on the day after the span: it is no day of this span.
+    expect(daysOf([outlook("20261201")], [read])).toEqual([]);
+    const first = (of: CalendarRecord) =>
+      occurrencesIn({
+        events: [held(outlook("20261118"))],
+        calendars: [of],
+        query: NOVEMBER,
+        zone: ZURICH,
+        zones,
+      }).shown[0];
+    // Until the server has read the file's own zones, the event keeps the zone it names and no view places it.
+    expect(first(calendar("cal-1"))).toMatchObject({
+      zonePending: true,
+      occurrence: { start: { kind: "zoned", tzid: "Customized Time Zone" } },
+    });
+    expect(first(read)).toMatchObject({
+      zoneUnknown: true,
+      occurrence: {
+        start: { kind: "floating", wall: { hour: 9 } },
+        end: { kind: "floating", wall: { hour: 10 } },
+      },
+    });
   });
 
   it("keeps an event at half past midnight on the span's first day for a reader far east of UTC", () => {

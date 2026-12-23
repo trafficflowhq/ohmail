@@ -1002,7 +1002,9 @@ async function recordOnEvent(
       (act.scope.kind !== "record" && act.scope.at !== selected.recurrenceId) ||
       (act.scope.kind !== "occurrence" && paired === null)) throw invalid("this occurrence needs its reviewed series and day");
     const master = await holdEventCopy(tx, accountId, cal.id, and(eq(calEvents.uid, selected.uid), eq(calEvents.recurrenceId, "")));
-    if (!master || writeRowOf(master) !== "series" || master.partial || !master.versionTag || master.status === "cancelled" ||
+    // A day that stands though its series was called off is changed by itself, in its own component.
+    const ownDay = act.kind === "calendar_event_update" && act.scope.kind === "occurrence" && cal.provider === "caldav";
+    if (!master || writeRowOf(master, act) !== "series" || master.partial || !master.versionTag || (master.status === "cancelled" && !ownDay) ||
       (exceptionAnswer && !sameAddress(selected.organizer, master.organizer)) ||
       (cal.provider === "caldav" && (master.providerId !== selected.providerId || master.versionTag !== selected.versionTag))) throw readOnly("this occurrence has no writable series");
     await refuseWhileMoving(tx, accountId, master.id);
@@ -1085,13 +1087,15 @@ async function recordOnEvent(
   const rule = writeRowOf(event) === "series" && event.repeatRule !== null ? parseRRule(event.repeatRule) : null;
   const reviewedDelete = act.kind === "calendar_event_delete" && act.audience !== undefined;
   const masterPatch = seriesEdit && act.scope.kind === "record" && act.change.start === undefined && act.change.end === undefined;
+  // A listed day has no rule to be proven: the writer finds it in the file and writes it beside the series.
+  const listedDay = seriesEdit && act.scope.kind === "occurrence" && cal.provider === "caldav" && writeRowOf(event) === "listed";
   if (series) {
-    if ((rule === null && !masterPatch && !(reviewedDelete && act.scope.kind === "record")) || first === null) throw invalid("the repeat is not one this calendar's server was proven to keep");
+    if ((rule === null && !masterPatch && !listedDay && !(reviewedDelete && act.scope.kind === "record")) || first === null) throw invalid("the repeat is not one this calendar's server was proven to keep");
     const checkingStoredSeries = (act.kind === "calendar_event_answer" && (cloud || (cal.provider === "caldav" && act.scope.kind === "occurrence"))) ||
       (act.kind === "calendar_event_move" && act.audience !== undefined && (cloud || cal.provider === "caldav"));
     // A floating occurrence keeps its own clock and leaves the stored rule untouched.
     const floatingEdit = first.kind === "floating" && act.kind === "calendar_event_update" && act.scope.kind === "occurrence";
-    if (!reviewedDelete && !masterPatch && !floatingEdit) assertProven(d, rule, first, seriesEdit || checkingStoredSeries);
+    if (!reviewedDelete && !masterPatch && !listedDay && !floatingEdit) assertProven(d, rule, first, seriesEdit || checkingStoredSeries);
   }
   if (act.kind === "calendar_event_update" && act.scope.kind === "record") {
     const c = act.change;

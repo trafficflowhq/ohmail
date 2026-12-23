@@ -41,10 +41,12 @@ const HELD_ARRIVALS_MAX = 200;
 
 /** One queue page as the route clamps it; the mirror holds the first, and a scroll asks the rest. */
 const SCREENER_WAITING_PAGE = 200;
+/** The most pages past the first one read of the queue takes; what lies further back stays not known. */
+const SCREENER_WALK_PAGES_MAX = 20;
+/** How long the queue has been left alone before the pages past the first are read again: a sorting session asks once. */
+const SCREENER_WALK_QUIET_MS = 1_500;
 /** How many pages-onward representatives a decision may still be sent for. */
 const SCREENER_PAGE_REPS_MAX = 5000;
-/** The most senders a walk of the queue's pages records as listed; past it the walk stops speaking. */
-const SCREENER_WALK_LISTED_MAX = 1000;
 /** The verbs whose success can change who is waiting at the gate. */
 const QUEUE_VERBS: ReadonlySet<EngineMutation["kind"]> = new Set<EngineMutation["kind"]>([
   "screener_decide", "rule_create", "rule_update", "rule_delete",
@@ -146,11 +148,10 @@ export const OPTIMISTIC_SENT_TTL_MS = 10 * 60 * 1000;
 export const SENT_FORWARD_MAX_PARTS = 100;
 
 /**
- * What the page row carries beside the queue: its write number, and how far a walk has read past it
- * (`noteQueueWalk`). An equal first page keeps both — dropping `walked` made the walk write it back
- * page by page after every ask, and each write re-derived the lists.
+ * What the page row carries beside the queue: its write number, and the answers kept over it (`letIn`,
+ * `walked`). They say nothing about whether this page is the one before.
  */
-const PAGE_IS_NOT_CONTENT: ReadonlySet<string> = new Set(["ask", "walked", "throughSeq"]);
+const PAGE_IS_NOT_CONTENT: ReadonlySet<string> = new Set(["ask", "walked", "throughSeq", "letIn"]);
 
 /**
  * Do these puts restate exactly the stored rows of their type — same ids, same entities? Compared
@@ -187,5 +188,5 @@ function sortedJson(v: unknown, ignore: ReadonlySet<string>): string {
 
 export {
   HELD_ARRIVALS_MAX, PAGE_IS_NOT_CONTENT, QUEUE_VERBS, sameGone, sameStoredEntities, SCREENER_PAGE_REPS_MAX,
-  SCREENER_WAITING_PAGE, SCREENER_WALK_LISTED_MAX, SEARCH_INDEX_SYNC_MAX, TRAVELLING_VERBS, waitingRow, wireKindOf,
+  SCREENER_WAITING_PAGE, SCREENER_WALK_PAGES_MAX, SCREENER_WALK_QUIET_MS, SEARCH_INDEX_SYNC_MAX, TRAVELLING_VERBS, waitingRow, wireKindOf,
 };

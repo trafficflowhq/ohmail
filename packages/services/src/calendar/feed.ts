@@ -9,7 +9,7 @@ import { calendarOriginalOf, connectedAttendee, oauthIdentityAmbiguous, organize
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { calAlarms, calAttendees, calCalendars, calConnections, calEvents, calSettings, calSuggestions } from "@trafficflow/db/mail";
 import { readOwnAddresses } from "@trafficflow/db";
-import { CALENDAR_DEFAULT_ALARM, asCalendarSyncFault, isCalendarConnectionStatus } from "@trafficflow/db/calendar";
+import { CALENDAR_DEFAULT_ALARM, asCalendarSyncFault, isCalendarConnectionStatus, zonesRead } from "@trafficflow/db/calendar";
 import type {
   CalendarAccess, CalendarAlarm, CalendarAlarmMethod, CalendarAnswer, CalendarConnectionRecord, CalendarEventRecord,
   CalendarEventStatus, CalendarInvitee, CalendarInviteeRole, CalendarProvider, CalendarRecord, CalendarRecordKind,
@@ -178,7 +178,7 @@ async function buildCalendars(db: Db, accountId: string, ids: readonly string[],
     access: calCalendars.access, nativeMove: calCalendars.nativeMove, autoSchedule: calCalendars.autoSchedule, shown: calCalendars.shown, timeZone: calCalendars.timeZone, availabilityKey: calCalendars.availabilityKey,
     organizerAddresses: calConnections.organizerAddresses, ...(capabilities && { provider: calConnections.provider }),
     windowStart: calCalendars.windowStart, windowEnd: calCalendars.windowEnd, lastSyncedAt: calCalendars.lastSyncedAt,
-    errorCode: calCalendars.errorCode, updatedAt: calCalendars.updatedAt,
+    errorCode: calCalendars.errorCode, updatedAt: calCalendars.updatedAt, source: calConnections.provider, readerRevision: calCalendars.readerRevision,
   }).from(calCalendars).innerJoin(calConnections, and(
     eq(calConnections.id, calCalendars.connectionId), eq(calConnections.accountId, calCalendars.accountId),
   )).where(and(eq(calCalendars.accountId, accountId), inArray(calCalendars.id, [...ids])));
@@ -192,6 +192,7 @@ async function buildCalendars(db: Db, accountId: string, ids: readonly string[],
     ...(r.access === "subscribed" && { subscribed: true as const }),
     ...(r.nativeMove && { nativeMove: true as const }),
     ...(r.autoSchedule && r.organizerAddresses?.length && { autoSchedule: true as const }),
+    ...(zonesRead(r.source, r.readerRevision) && { zonesRead: true as const }),
     ...(r.provider && providerEnabled(capabilities, r.provider) && { capabilities: [...capabilitiesOf(r.provider === "caldav" ? "caldav:collection" : r.provider, { access: r.access, autoSchedule: !!(r.autoSchedule && r.organizerAddresses?.length) }, capabilities)] }),
     shown: r.shown,
     timeZone: r.access === "busy" && r.timeZone !== null ? zoneForAvailability(r.timeZone, r.availabilityKey) : r.timeZone,
@@ -260,7 +261,7 @@ export async function buildEvents(db: Db, accountId: string, ids: readonly strin
     .innerJoin(calConnections, and(eq(calConnections.id, calCalendars.connectionId), eq(calConnections.accountId, accountId)))
     .where(and(eq(calEvents.accountId, accountId), inArray(calEvents.id, [...ids])));
   const detailed = rows.filter((r) => r.access !== "busy");
-  const candidates = detailed.filter((r) => (r.access === "owner" || r.access === "writer") && !r.heldBack && r.recurrenceId === "" && r.repeatRule).map((r) => r.id);
+  const candidates = detailed.filter((r) => (r.access === "owner" || r.access === "writer") && !r.heldBack && r.recurrenceId === "" && (r.repeatRule || times(r.addedDates).length > 0)).map((r) => r.id);
   const stored = candidates.length === 0 ? [] : await db.select({
     id: calEvents.id, original: calEvents.original, provider: calConnections.provider, partial: calEvents.partial,
     mirrored: sql<boolean>`${calEvents.versionTag} is null and ${calEvents.providerId} = ${calEvents.id}::text

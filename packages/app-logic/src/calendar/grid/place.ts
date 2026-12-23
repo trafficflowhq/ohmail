@@ -51,7 +51,7 @@ export function wallSpanOf(
   item: GridItem,
   zone: string,
   zones: ZoneSource,
-): { from: number; to: number } | null {
+): { from: number; to: number; fold?: { to: number; minutes: number } } | null {
   const a = readingOf(item.start, zone, zones);
   const z = readingOf(item.end, zone, zones);
   if (a === null || z === null) return null;
@@ -62,7 +62,11 @@ export function wallSpanOf(
     a.epochMs !== null && z.epochMs !== null
       ? Math.max(0, (z.epochMs - a.epochMs) / (SECONDS_PER_MINUTE * MS_PER_SECOND))
       : 0;
-  return { from: a.wallMinutes, to: a.wallMinutes + lasts };
+  return {
+    from: a.wallMinutes,
+    to: a.wallMinutes + lasts,
+    ...(lasts > 0 && { fold: { to: z.wallMinutes % MINUTES_PER_DAY, minutes: lasts } }),
+  };
 }
 
 /** One event's part in one day: from and to in minutes of that day (0 to 1440), and whether it goes on before or after. */
@@ -74,6 +78,8 @@ export interface Segment<T extends GridItem = GridItem> {
   readonly before: boolean;
   /** It goes on into a later day. */
   readonly after: boolean;
+  /** The clocks went back inside it: the end its clock shows, no later than its start, and how long it lasts. */
+  readonly fold?: { readonly to: number; readonly minutes: number };
 }
 
 export interface PlacedDays<T extends GridItem> {
@@ -121,6 +127,7 @@ export function placeDays<T extends GridItem>(
         to: Math.min(span.to, last) - first,
         before: span.from < first,
         after: span.to > last,
+        ...(span.fold && { fold: span.fold }),
       });
     });
   }

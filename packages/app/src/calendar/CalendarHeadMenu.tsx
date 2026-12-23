@@ -22,7 +22,9 @@ interface CalendarHeadMenuProps {
   settings: CalendarViewSettings;
   port: CalendarPort;
   anchors: Readonly<Record<Exclude<HeadMenu, "hours">, ButtonRef>>;
+  /** The views this window can show, and the one it shows: a week in a phone's room is its picked day. */
   views: readonly { value: ViewId; label: string }[];
+  current: CalendarPlaceId;
   dated: boolean;
   desktop: boolean;
   toDate: (day: string) => void;
@@ -45,6 +47,7 @@ export function CalendarHeadMenu({
   port,
   anchors,
   views,
+  current,
   dated,
   desktop,
   toDate,
@@ -62,7 +65,6 @@ export function CalendarHeadMenu({
   const t = useText("calendar");
   const ts = useText("calsettings");
   const shortcuts = useShortcutsMenu(onClose);
-  const { place } = where;
   const reading = useCalendarSettings(port, "none");
   const run = (act: () => void) => () => {
     onClose();
@@ -127,7 +129,7 @@ export function CalendarHeadMenu({
       ) : null}
       {(!desktop || menu !== "more") &&
         views.map(({ value, label }) => (
-          <MenuItem key={value} checked={value === place} onPress={run(() => select(value))}>
+          <MenuItem key={value} checked={value === current} onPress={run(() => select(value))}>
             {label}
           </MenuItem>
         ))}

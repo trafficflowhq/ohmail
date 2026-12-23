@@ -293,6 +293,8 @@ describe("POST /pair/redeem — anonymous, and the handler owns its envelope", (
       for (const path of ["/messages", "/mailboxes", "/sync", "/search"]) {
         expect((await handle(req("GET", path, { bearer }))).status).toBe(403);
       }
+      // A closed account that is paid again is told so here, in the calendar app too.
+      expect((await handle(req("GET", "/account/access", { bearer }))).status).toBe(200);
     };
     await checkScope(tokens.accessToken);
     const refreshed = await H(req("POST", "/auth/refresh", {

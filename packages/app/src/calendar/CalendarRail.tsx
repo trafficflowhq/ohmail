@@ -20,6 +20,8 @@ import { useRailCalendars } from "./use-rail-calendars.js";
 import { CalendarSwatches } from "./CalendarSwatches.js";
 import { useCalendarLoading } from "./CalendarFirstStep.js";
 
+/** A week in a phone's room is its picked day: it is no choice of its own there. */
+const showsOneDay = (plan: CalendarRailProps["plan"]) => plan.device === "phone" && plan.size === "compact";
 const PHONE_VIEWS = ["agenda", "day", "week", "month"] as const;
 export function CalendarRail(props: CalendarRailProps) {
   const port = useFrame().host.wires.calendar;
@@ -82,7 +84,7 @@ function Navigation(props: CalendarRailProps & { readonly waiting?: string; read
       onPress: settings,
     },
   ];
-  const oneDay = plan.device === "phone" && plan.size === "compact";
+  const oneDay = showsOneDay(plan);
   const pick = (place: CalendarPlaceId) =>
     commands.go({
       place,
@@ -188,13 +190,14 @@ function CalendarRailContents({
             {plan.rail === "words"
               ? null
               : [
-                  entry({
-                    id: "week",
-                    label: t("view.week"),
-                    icon: "week",
-                    current: route.place === "week",
-                    onPress: () => pick("week"),
-                  }),
+                  !showsOneDay(plan) &&
+                    entry({
+                      id: "week",
+                      label: t("view.week"),
+                      icon: "week",
+                      current: route.place === "week",
+                      onPress: () => pick("week"),
+                    }),
                   entry({
                     id: "year",
                     label: t("view.year"),

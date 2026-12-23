@@ -3,6 +3,8 @@
  * more apart the free stretch printed. It has no day head: the calendar's head says the day. What lies out of sight
  * above or below says its time and its title. Where each event stands is the grid's rule, read on the reader's clock.
  */
+import { allDayLabel, timedLabel } from "../calendar/chip-label.js";
+import { ZoneNotice } from "../calendar/ZoneNotice.js";
 import {
   AllDayRow,
   EventChip,
@@ -69,7 +71,7 @@ export function DayView(props: CalendarViewProps) {
   });
   const open = (e: CalendarEventView): void => props.onOpen(e.ref);
   const said = (s: Segment<CalendarEventView>): string => `${clockOf(s.from)} ${s.item.title}`;
-  const freeText = (minutes: number) => freeHours(t, minutes);
+  const freeText = (minutes: number) => t("free", { length: freeHours(t, minutes) });
 
   const calendar = useText("calendar");
   const context = useCalendarMenu();
@@ -93,7 +95,7 @@ export function DayView(props: CalendarViewProps) {
         key={b.item.id}
         size="block"
         {...blockChip(b, b.item.id === openId)}
-        label={t("chip", { title: b.item.title, from: clockOf(b.from), to: clockOf(b.to) })}
+        label={timedLabel(b, t, calendar, locale)}
         onPress={() => {
           if (plan.device === "phone" && b.item.id !== openId) hours.keepOnOpen(b.item.id);
           open(b.item);
@@ -111,9 +113,7 @@ export function DayView(props: CalendarViewProps) {
 
   return (
     <section className="cd-day" aria-label={t("hours")}>
-      {model.unplaced.length > 0 ? (
-        <RefusalLine>{t("unplaced", { count: model.unplaced.length })}</RefusalLine>
-      ) : null}
+      <ZoneNotice events={props.events} />
       {props.capped ? <RefusalLine>{t("capped")}</RefusalLine> : null}
       <TimeGrid
         days={kitDays}
@@ -171,7 +171,7 @@ function dayPills(
             }
           : undefined
       }
-      label={t("chipAllDay", { title: p.item.title })}
+      label={allDayLabel(p.item, t, calendar)}
       style={{ gridColumn: "2 / 3", gridRow: p.row + 1 }}
       onPress={() => props.onOpen(p.item.ref)}
       {...eventProps<HTMLButtonElement>(p.item)}

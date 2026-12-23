@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useRef } from "react";
-import { useFormatter } from "next-intl";
+import { dayStamp } from "@ohmail/app-logic/text/format";
+import { useLocale } from "next-intl";
 import type { Answer, InvitesDoor } from "@ohmail/app/account";
 import { ApiError, pair } from "../../api-client";
 import { useRefusalSentence } from "../refusal-sentence";
@@ -74,14 +75,14 @@ export function invitesDoor(say: (err: unknown) => string, day: (iso: string) =>
 /** The web's Invites door, its refusals and days said in the reader's language. */
 export function useInvitesDoor(expectedOwner?: string | null): InvitesDoor {
   const say = useRefusalSentence();
-  const format = useFormatter();
-  // The door stays one door whatever formatter a draw hands in: a new door would ask the list again.
-  const formatter = useRef(format);
+  const language = useLocale() === "de" ? "de" : "en";
+  // The door stays one door whatever language a draw hands in: a new door would ask the list again.
+  const spoken = useRef<"de" | "en">(language);
   useEffect(() => {
-    formatter.current = format;
+    spoken.current = language;
   });
   return useMemo(
-    () => invitesDoor(say, (iso) => formatter.current.dateTime(new Date(iso), { dateStyle: "medium" }), expectedOwner),
+    () => invitesDoor(say, (iso) => dayStamp(iso, spoken.current), expectedOwner),
     [say, expectedOwner],
   );
 }

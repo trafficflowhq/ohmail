@@ -34,4 +34,5 @@ export {
 } from "./write-act.js";
 export { calendarOriginalOf, connectedAttendee, oauthIdentityAmbiguous, organizerPrincipalAddress, ownOrganizerAddresses, publishCalendarOrganizerChanges } from "./own-organizers.js";
 export { changedSeriesAudience, type SeriesCancellation } from "./series-audience.js";
+export { FILE_ZONES_REVISION, zonesRead } from "./zones-read.js";
 export { limitCalendarRefusals } from "./refusal-history.js";

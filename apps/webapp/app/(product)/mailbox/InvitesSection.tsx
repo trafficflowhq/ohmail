@@ -23,8 +23,9 @@
  */
 
 import type { ToastFn } from "@ohmail/app-logic/press/report";
+import { dayStamp } from "@ohmail/app-logic/text/format";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useFormatter, useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { Button, SettingsRow, SettingsSection, SettingsSubhead } from "@ohmail/ui";
 import { ApiError, pair, type PairingTokenDTO } from "../../api-client";
 import { useRefusalSentence } from "../refusal-sentence";
@@ -37,7 +38,7 @@ export function InvitesSection({ report }: { report: ToastFn }) {
   const t = useTranslations("invites");
   const td = useTranslations("devices");
   const sentence = useRefusalSentence();
-  const format = useFormatter();
+  const locale = useLocale();
 
   /** Open invites — the caller's own, `grant === "invite"`, live only. `null` = not read yet. */
   const [items, setItems] = useState<PairingTokenDTO[] | null>(null);
@@ -157,7 +158,7 @@ export function InvitesSection({ report }: { report: ToastFn }) {
     })();
   };
 
-  const day = (iso: string): string => format.dateTime(new Date(iso), { dateStyle: "medium" });
+  const day = (iso: string): string => dayStamp(iso, locale === "de" ? "de" : "en");
 
   return (
     <SettingsSection className="acct">

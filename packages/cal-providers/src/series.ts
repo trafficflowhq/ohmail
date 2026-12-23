@@ -590,7 +590,7 @@ export function seriesDeleteMembers(
     masters.length !== 1 ||
     !master?.uid ||
     (repeating
-      ? master.rules.length === 0
+      ? master.rules.length === 0 && master.added.length === 0
       : events.length !== 1 ||
         master.rules.length > 0 ||
         master.added.length > 0 ||
