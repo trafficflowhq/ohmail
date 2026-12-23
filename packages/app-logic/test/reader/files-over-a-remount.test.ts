@@ -62,11 +62,68 @@ it("keeps a letter's files when the ask of an earlier mount is answered", async 
   });
   expect(asks).toBe(1);
 
-  second.unmount();
+  await act(async () => second.unmount());
   expect(engine.attachmentsOf(LETTER).state, "the last pane lets the list go").toBe("loading");
 });
 
-it("tells that a letter is no longer shown when its last pane goes, and not before", () => {
+it("asks once for a letter left open, whatever hold each drawing of its pane is given", async () => {
+  let asks = 0;
+  const read: string[] = [];
+  const adapter = {
+    listAttachments: () => {
+      asks += 1;
+      // An answer that starts the next ask would never end: the server goes silent after ten.
+      if (asks > 10) return new Promise(() => undefined);
+      return Promise.resolve([
+        { id: "plan", filename: "plan.pdf", contentType: "application/pdf", sizeBytes: 7, inline: false },
+        { id: "ics", filename: "invite.ics", contentType: "text/calendar", sizeBytes: 9, inline: false },
+      ]);
+    },
+    fetchAttachment: async (id: string) => {
+      read.push(id);
+      return new Blob(["BEGIN:VCALENDAR"], { type: "text/calendar" });
+    },
+  } as unknown as EngineAdapter;
+  const engine = new OhmailEngine({ adapter, store: new MemoryMirrorStore() });
+  const unshown = vi.fn();
+  const pane = renderHook(() => {
+    const files = useMessageAttachments(engine, null, {
+      shell: "none",
+      conversationOf: () => [],
+      onDownloadAllFailed: () => undefined,
+      onUnshown: unshown,
+    })!;
+    // The hold is given back and taken again with every drawing, as a pane does whose `hold` is a new one each time.
+    useEffect(() => files.hold(LETTER));
+    return files;
+  });
+  for (let i = 0; i < 20; i++) await act(async () => pane.rerender());
+  expect(asks).toBe(1);
+  expect(pane.result.current.itemsOf(LETTER).state).toBe("ready");
+  expect(read, "the invitation's details are read once").toEqual(["ics"]);
+  expect(unshown, "the letter was on screen all the time").not.toHaveBeenCalled();
+});
+
+it("answers an ask that comes while the answer to the one before is told", async () => {
+  const adapter = {
+    listAttachments: async () => [
+      { id: "plan", filename: "plan.pdf", contentType: "application/pdf", sizeBytes: 7, inline: false },
+    ],
+    fetchAttachment: async () => new Blob(),
+  } as unknown as EngineAdapter;
+  const engine = new OhmailEngine({ adapter, store: new MemoryMirrorStore() });
+  let again: ReturnType<OhmailEngine["loadAttachments"]> | undefined;
+  engine.subscribe(() => {
+    if (again || engine.attachmentsOf(LETTER).state !== "ready") return;
+    again = Promise.resolve({ state: "loading" });
+    engine.releaseAttachments(LETTER);
+    again = engine.loadAttachments(LETTER);
+  });
+  await engine.loadAttachments(LETTER);
+  expect(await again).toMatchObject({ state: "ready", items: [{ filename: "plan.pdf" }] });
+});
+
+it("tells that a letter is no longer shown when its last pane goes, and not before", async () => {
   const adapter = {
     listAttachments: async () => [],
     fetchAttachment: async () => new Blob(),
@@ -75,9 +132,9 @@ it("tells that a letter is no longer shown when its last pane goes, and not befo
   const unshown = vi.fn();
   const list = renderHook(() => usePane(engine, unshown));
   const reader = renderHook(() => usePane(engine, unshown));
-  list.unmount();
+  await act(async () => list.unmount());
   expect(unshown).not.toHaveBeenCalled();
-  reader.unmount();
+  await act(async () => reader.unmount());
   expect(unshown.mock.calls).toEqual([[LETTER]]);
 });
 

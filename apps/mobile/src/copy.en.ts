@@ -273,9 +273,9 @@ const TABLE = {
   sigSettingsLeaveKeep: "Keep editing",
   sigSettingsAsked: "Not saved here — the machine that organizes this mailbox applies it on its next pass.",
   sigSettingsRefusedUnreadable: (name: string) => `Not applied — ${name} could not read this change. Update ohmail there, then save it again.`,
-  sigSettingsRefusedUnreadableUnknown: "Not applied — the install that organizes this mailbox could not read this change. Update ohmail there, then save it again.",
+  sigSettingsRefusedUnreadableUnknown: "Not applied — the ohmail that organizes this mailbox could not read this change. Update ohmail there, then save it again.",
   sigSettingsRefusedOther: (name: string) => `Not applied — ${name} did not take this change. Save it again.`,
-  sigSettingsRefusedOtherUnknown: "Not applied — the install that organizes this mailbox did not take this change. Save it again.",
+  sigSettingsRefusedOtherUnknown: "Not applied — the ohmail that organizes this mailbox did not take this change. Save it again.",
   phoneStandaloneShowPassword: "Show password",
   phoneStandaloneHidePassword: "Hide password",
   phoneStandaloneAdvanced: "Server settings",
@@ -1827,7 +1827,7 @@ const TABLE = {
   faceScopeAll: "Applies on all your devices.",
   faceScopeDevice: "Applies on this device only.",
   faceApplyAll: "Apply on all devices",
-  faceFailed: "Theme unchanged. Choose it again.",
+  faceFailed: "Look unchanged. Choose it again.",
 
   about: "About this build",
   /** The build's own name, on the About block. Two shapes — see `src/build-info.ts`. */
@@ -2511,7 +2511,7 @@ const TABLE = {
     `Change queued for ${holder} at the next sync.`,
   pressQueuedForOrganizerUnknown: "Change queued for the next sync.",
   organizerStillWaiting: (holder: string) => `Still waiting for ${holder}.`,
-  organizerStillWaitingUnknown: "Still waiting for the organizer.",
+  organizerStillWaitingUnknown: "Still waiting for the ohmail that organizes this mailbox.",
   /** The reply / forward composer (`reply.*`). */
   replyRecipientLabel: "To",
   replyChangeRecipients: "Change recipients",
@@ -2610,7 +2610,7 @@ const TABLE = {
   attachPhoto: "Attach a photo",
   attachCap: (size: string) => `Up to ${size} total`,
   attachRefused: (size: string) =>
-    `Some files were not added — they would have put the total over ${size}.`,
+    `Some files were not added. They would have put the total over ${size}.`,
   attachUnreadable: "Some files couldn't be read and were not added.",
   attachDuplicate: (filenames: string) => `Already attached: ${filenames}`,
   photoNamed: (stamp: string) => `Photo ${stamp}`,
@@ -2925,7 +2925,7 @@ const TABLE = {
    */
   draftsSendAgainWhat: "Sends this message as it is.",
   draftsResolveFailed: "That didn't reach the server. The message is still held here.",
-  draftsResolveStillRunning: "This send may still be running. You can answer for it once it has stopped.",
+  draftsResolveStillRunning: "This message may still be going out. Try again once that has finished.",
   draftsBodyUnavailable: "This draft's text hasn't reached this device yet. Try again in a moment.",
   /** PHONE-ONLY: Send again's own endings — the server looks in Sent before it sends anything. */
   draftsSendAgainAlreadyWent: "It had already gone — it's in your Sent folder. Nothing was sent again.",
@@ -2955,7 +2955,7 @@ const TABLE = {
   draftsDiscardQueued:
     "Not discarded yet — this phone could not reach your account. We will keep trying.",
   draftsDiscardAwaitingOrganizer:
-    "Asked for. The install that organizes this mailbox discards it on its next pass.",
+    "Asked for. The ohmail that organizes this mailbox discards it at its next check.",
   /**
    * PHONE-ONLY (1/6): the row's own verb where this mirror holds the message the draft answers.
    * The webapp opens the draft in its editor; this app has none, so the honest verb is the
@@ -3171,7 +3171,7 @@ const TABLE = {
   unsavedRetry: "Try again",
   unsavedDiscard: "Discard",
   unsavedNoReason: "The server refused it and did not say why.",
-  unsavedSuperseded: "A newer change to the same thing has since been saved, so this one cannot be retried.",
+  unsavedSuperseded: "A newer change replaced this one, so it cannot be tried again.",
 
   /**
    * The two sentences the screening sheet can truthfully say, one per answer to the past-mail
@@ -3390,7 +3390,7 @@ const TABLE = {
   filingsLeft: (count: number) => (count === 0 ? "Nothing here was left to settle."
     : count === 1 ? "1 message stays where it is." : `${count} messages stay where they are.`),
   filingsFailed: "That did not go through. Nothing was changed.",
-  filingsElsewhere: "Another install organizes this mailbox now. Nothing was changed.",
+  filingsElsewhere: "Another ohmail organizes this mailbox now. Nothing was changed.",
 
   /* THE ROW'S BADGES, SPOKEN — `ui/row-spoken.ts`. A chip's face ("4", "2 new") read out in a
      list is a number and a word with no referent, so each fact has a sentence of its own here;

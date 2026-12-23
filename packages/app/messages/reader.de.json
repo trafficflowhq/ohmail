@@ -312,7 +312,7 @@
     "noPreviewTitle": "Keine Vorschau",
     "noPreviewDetail": "Diese Art von Datei lässt sich hier nicht anzeigen — lad sie herunter, um sie zu öffnen.",
     "tooLargeTitle": "Zu groß für eine Vorschau",
-    "tooLargeDetail": "Diese Datei liegt über der Grenze für das Holen auf Abruf.",
+    "tooLargeDetail": "Eine so große Datei kann ohmail nicht laden. Öffne sie bei deinem Mailanbieter.",
     "failedTitle": "Diese Datei ließ sich nicht holen",
     "pdfErrorTitle": "Dieses PDF lässt sich hier nicht anzeigen",
     "pdfErrorDetail": "Lad es herunter, um es in einer anderen App zu öffnen.",

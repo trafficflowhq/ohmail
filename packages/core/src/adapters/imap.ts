@@ -95,7 +95,7 @@ import {
 import {
   NEWS_FOLDER, LEGACY_NEWS_FOLDER, SENT_SHAPED_PATHS, canonicalDestination, pileFolder,
 } from "../types.js";
-import { SendNotSubmitted, SentCopyAppendFailed, submissionNeverOffered } from "../send.js";
+import { refusedAtEndOfData, SendNotSubmitted, SentCopyAppendFailed, submissionNeverOffered } from "../send.js";
 // The SSRF gate's other half. `pinned-fetch.ts` owns it because a pin and a gate are one
 // mechanism (its header says so); this file is the mail-leg consumer — see `ImapConfig.pin`.
 import { pinnedLookup } from "../net/pinned-lookup.js";
@@ -8657,6 +8657,8 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
       if (step !== null) throw new SendNotSubmitted(step, err);
       // The end-of-data mark was never released, so the server cannot have accepted the message.
       if (gate.armed && !gate.released) throw new SendNotSubmitted("data", err);
+      // It read the whole message and refused it for a reason it named: the outcome is known.
+      if (refusedAtEndOfData(err)) throw new SendNotSubmitted("data", err);
       throw err;
     } finally {
       gate.settled = true;

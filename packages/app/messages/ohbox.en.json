@@ -62,8 +62,8 @@
     "rowDoneScheduledAria": "Done — cancels the return and files under Earlier",
     "toastResurfaceDone": "{count, plural, other {Your mail is in Earlier.}}",
     "toastResurfaceDoneTop": "Done — at the top of Earlier",
-    "refusedOrganized": "Nothing changed — {name} organizes this mailbox, so piles and returns are set where it runs.",
-    "refusedOrganizedUnknown": "Nothing changed — piles and returns are set where the install that organizes this mailbox runs.",
+    "refusedOrganized": "Nothing changed. {name} organizes this mailbox. Change it there.",
+    "refusedOrganizedUnknown": "Nothing changed. Another ohmail organizes this mailbox. Change it there.",
     "refusedNobody": "Nothing changed — nothing organizes this mailbox. Settings → Mailboxes → Run setup starts organizing it here.",
     "pressQueuedOrganized": "Change queued for {name} at the next sync.",
     "pressQueuedOrganizedUnknown": "Change queued for the next sync.",
@@ -175,11 +175,11 @@
     "sentNote": "Your recent sent mail is included above. Older sent mail stays on your server — find it in Search.",
     "whyRefused": {
       "nobody": "Nothing organizes this mailbox, so a change made here is not carried out. Settings → Mailboxes → Run setup starts organizing it here.",
-      "starting": "Organizing here starts on its next pass — within a minute. Changes can be made once it has.",
+      "starting": "Organizing here starts within a minute. You can make changes once it has.",
       "outdated": "{name} organizes this mailbox, and its version of ohmail can't take this change from here. Make it there, or update ohmail on it.",
-      "outdatedUnknown": "The install that organizes this mailbox can't take this change from here. Make it there, or update ohmail on it.",
+      "outdatedUnknown": "The ohmail that organizes this mailbox can't take this change from here. Make it there, or update ohmail on it.",
       "elsewhere": "{name} organizes this mailbox, so this change is made there.",
-      "elsewhereUnknown": "Another ohmail install organizes this mailbox, so this change is made there."
+      "elsewhereUnknown": "Another ohmail organizes this mailbox, so this change is made there."
     },
     "list": {
       "menu": "Ohbox actions",

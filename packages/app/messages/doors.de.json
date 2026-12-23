@@ -16,10 +16,10 @@
     "opening": "Postfach wird geöffnet",
     "endedTitle": "Du bist abgemeldet.",
     "endedMidUse": "Diese Sitzung ist beendet. Es wird nichts Neues geladen. Du siehst den Stand vor ihrem Ende.",
-    "unconfirmedTitle": "Die Sitzungsprüfung wurde nicht abgeschlossen.",
+    "unconfirmedTitle": "Deine Anmeldung konnte nicht geprüft werden.",
     "unconfirmedBodyWarm": "Du siehst die Kopie deiner Mails auf diesem Gerät.",
     "endedLine": "Melde dich neu an, dann sind deine Mails wieder da.",
-    "endedNote": "Diese Sitzung ließ sich nicht bestätigen, deshalb wurde nichts geladen.",
+    "endedNote": "Es wurde nichts geladen, weil deine Anmeldung nicht bestätigt werden konnte.",
     "unconfirmedLine": "Dein Postfach wurde nicht geöffnet.",
     "tryAgain": "Erneut versuchen",
     "signIn": "Anmelden",
@@ -29,18 +29,21 @@
     "noUndoHere": "Du kannst diese Änderung nicht rückgängig machen.",
     "refusedOwnerAbsent": "Dieser Browser weiß nicht mehr, zu welchem Account dieses Fenster gehört. Lade die Seite neu und versuche es noch einmal.",
     "refusedOwnerSignedOut": "Auf diesem Browser steht noch eine Abmeldung aus. Melde dich neu an, um dieses Fenster zu nutzen.",
-    "refusedOwnerMismatch": "Dieses Fenster gehört zu einem anderen Account als dem, den dieser Browser jetzt hält.",
+    "refusedOwnerMismatch": "In diesem Browser ist jetzt ein anderer Account angemeldet. Lade die Seite neu.",
     "refusedSessionUnchecked": "Deine Anmeldung konnte gerade nicht geprüft werden. Versuch es gleich nochmal.",
     "refusedOffline": "Wir konnten ohmail nicht erreichen. Prüfe deine Verbindung und versuche es noch einmal.",
-    "refusedSessionEnded": "Die Sitzung in diesem Browser ist beendet.",
-    "refusedUnconfigured": "Dieser Build ist nicht mit einem ohmail-Server verbunden.",
-    "refusedNotOurs": "Diese Antwort war nicht für diesen Account und wurde verworfen. Dieses Fenster ist für den Account nicht mehr bestätigt.",
-    "sessionBusy": "ohmail: Ein anderer Tab schließt gerade eine An- oder Abmeldung ab — versuch es gleich noch einmal.",
-    "passkeyNotCreated": "Der Passkey wurde nicht erstellt.",
+    "refusedSessionEnded": "Du bist in diesem Browser abgemeldet. Melde dich neu an.",
+    "refusedUnconfigured": "Dieses ohmail ist mit keinem Server verbunden.",
+    "refusedNotOurs": "Diese Antwort ließ sich diesem Account nicht zuordnen und wurde verworfen. Lade die Seite neu.",
+    "sessionBusy": "Ein anderer Tab schließt gerade eine An- oder Abmeldung ab. Versuch es gleich noch einmal.",
+    "passkeyNotCreated": "Der Passkey wurde nicht erstellt. Versuch es noch einmal.",
     "passkeyDismissed": "Die Passkey-Abfrage wurde geschlossen.",
     "passkeyDismissedHint": "Die Passkey-Abfrage wurde geschlossen. Du kannst es noch einmal versuchen oder stattdessen eine Authenticator-App verwenden.",
     "passkeyExists": "Dieses Gerät hat schon einen Passkey für diesen Account. Melde dich stattdessen damit an.",
-    "somethingWrong": "Da ist etwas schiefgegangen. Versuch es nochmal.",
+    "somethingWrong": "Das ging nicht durch. Versuch es nochmal.",
+    "tooMany": "Zu viele Versuche. Warte einen Moment und versuch es nochmal.",
+    "serverSilent": "Der Server hat nicht geantwortet. Versuch es gleich nochmal.",
+    "serverFault": "Auf dem Server gab es einen Fehler. Versuch es gleich nochmal.",
     "storageRefusedTitle": "Dieser Browser konnte eine Änderung nicht speichern."
   },
   "login": {
@@ -196,7 +199,7 @@
     "planContinue": "Account-Seite öffnen",
     "planUnavailable": "Die Account-Seite ist gerade nicht verfügbar. Versuche es später erneut.",
     "planPending": "ohmail hat noch nicht bestätigt, dass dein Account aktiv ist. Lade die Seite gleich neu.",
-    "stepUpExpired": "Zu deiner Sicherheit braucht das Verbinden eines Postfachs einen zweiten Faktor, den du in den letzten Minuten benutzt hast, und dieses Fenster ist zu. Melde dich neu an, dann geht die Einrichtung beim Postfach-Schritt weiter.",
+    "stepUpExpired": "Um ein Postfach zu verbinden, brauchst du einen zweiten Faktor aus den letzten Minuten. Melde dich neu an, dann geht die Einrichtung beim Postfach weiter.",
     "codesStepUpExpired": "Um Wiederherstellungscodes zu erstellen, musst du vor Kurzem einen zweiten Faktor bestätigt haben. Melde dich erneut an, um mit der Einrichtung fortzufahren.",
     "leave": "Zurück zu ohmail",
     "appPasswordReady": "Ein App-Passwort anzulegen kann dauern. Braucht es länger als ein paar Minuten, fragen wir vor dem Verbinden noch einmal nach deinem Passkey oder Authenticator-Code, und alles, was du eingetippt hast, bleibt hier.",
@@ -327,6 +330,7 @@
     "working": "Wird bestätigt …",
     "refusedLink": "Dieser Link ist abgelaufen oder wurde schon benutzt. Melde dich mit E-Mail-Adresse und Passwort an, dann schicken wir dir einen neuen.",
     "refusedPassword": "Das ist nicht das Passwort dieses Accounts. Nimm das, das du bei der Registrierung gewählt hast.",
+    "refusedNoMail": "Dieser Server kann keine E-Mail-Adressen bestätigen. Frag, wer ihn betreibt.",
     "doneTitle": "Meine E-Mail-Adresse ist bestätigt",
     "alreadyConfirmedTitle": "Meine E-Mail-Adresse ist bereits bestätigt",
     "doneBody": "Melde dich an und mach dort weiter, wo du warst.",
@@ -335,7 +339,7 @@
     "signIn": "Für einen neuen Link anmelden",
     "signInDone": "Anmelden",
     "unavailableTitle": "Hier nicht verfügbar",
-    "unavailableBody": "An dieses Exemplar von ohmail ist kein Server angeschlossen, es gibt also nichts, wogegen bestätigt werden könnte.",
+    "unavailableBody": "Diese Seite ist mit keinem Server verbunden.",
     "footer": "Zwei Faktoren schützen diesen Account: dein Passwort und ein Passkey oder eine Authenticator-App."
   },
   "authorizeDesktop": {
@@ -354,7 +358,7 @@
     "doneTitle": "Die App ist angemeldet.",
     "doneBody": "Geh auf deinem Rechner zu ihr zurück.",
     "unavailableTitle": "Hier nicht verfügbar",
-    "unavailableBody": "Diese ohmail-Installation hat keinen Server, also gibt es keinen Account zum Anmelden.",
+    "unavailableBody": "Diese Seite ist mit keinem Server verbunden.",
     "footer": "Es wird nichts angemeldet, bevor du auf den Button klickst.",
     "client": {
       "tf-macos": "ohmail für Mac"
@@ -411,7 +415,7 @@
     "phoneSessionMissing": "Dieser Browser konnte deine Anmeldung nicht speichern. Schließe dieses Fenster und starte die Anmeldung in der App erneut.",
     "stepUpDiscarded": "Es wurde nichts bestätigt.",
     "unavailableTitle": "Hier nicht verfügbar",
-    "unavailableBody": "Diese ohmail-Kopie hat keinen Server, also gibt es keinen Account zum Anmelden."
+    "unavailableBody": "Diese Seite ist mit keinem Server verbunden."
   },
   "linkDesktop": {
     "title": "Die Desktop-App braucht einen Code.",
@@ -427,7 +431,7 @@
     "cancelledNothingMinted": "Es wurde kein Code erstellt. Du hast abgebrochen, bevor die Prüfung fertig war.",
     "signInFirst": "Melde dich in diesem Browser bei ohmail an und öffne diese Seite dann erneut aus der App.",
     "unavailableTitle": "Hier nicht verfügbar",
-    "unavailableBody": "An diese ohmail-Installation ist kein Server angeschlossen, es gibt also keinen Account zum Verbinden.",
+    "unavailableBody": "Diese Seite ist mit keinem Server verbunden.",
     "busyRetrying": "Der Server ist ausgelastet · neuer Versuch in {seconds} s.",
     "busyGaveUp": "Der Server ist weiterhin ausgelastet. Klick auf den Button, um es erneut zu versuchen."
   },
@@ -534,7 +538,7 @@
     "slowed": "Prüfungen für diesen Account sind nach vielen Fehlversuchen verlangsamt. Warte ein paar Minuten und versuch es nochmal.",
     "refused": "Die Prüfung hat nicht geklappt, also versuch es gleich nochmal.",
     "cancelledNothingRan": "Es wurde nichts ausgeführt, weil du abgebrochen hast, bevor die Prüfung fertig war.",
-    "expired": "Dein Bestätigungsfenster ist zu. Melde dich neu an und versuch es dann nochmal."
+    "expired": "Deine Bestätigung ist abgelaufen. Melde dich neu an und versuch es dann nochmal."
   },
   "deleteAccount": {
     "title": "Account löschen",

@@ -109,6 +109,7 @@ describe("writingOf", () => {
 /* The send line’s states by phase, refusal code and the server’s first send. */
 const FAILED_CODES = [
   "mailbox_disabled", "send_unreachable", "send_busy", "send_not_secured", "send_login_refused",
+  "send_refused_by_server", "send_upload_dropped",
   "mailbox_not_signed_in", "forward_original_unavailable", "forward_parts_unsupported", "forward_parts_changed",
   "attachment_part_mismatch", "forward_source_moved", "send_timeout", "draft_too_large", "payload_too_large",
   "staging_refused", "draft_changed", "validation_failed", "from_mailbox_unconfirmed", "draft_unsaved",
@@ -121,6 +122,9 @@ const SPOKEN: readonly SendState[] = [
   { phase: "unverified" },
   { phase: "sending", since: Date.now(), previous: true },
   ...FAILED_CODES.map((code): SendState => (code === undefined ? { phase: "failed" } : { phase: "failed", code })),
+  ...(["recipient", "sender", "size", "limit"] as const).map(
+    (refusedFor): SendState => ({ phase: "failed", code: "send_refused_by_server", refusedFor }),
+  ),
   { phase: "duplicate", firstSend: "sent" },
   { phase: "duplicate", firstSend: "unverified" },
   { phase: "duplicate", firstSend: "pending" },

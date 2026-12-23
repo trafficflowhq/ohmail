@@ -1303,6 +1303,7 @@ packages/app/test/month/range-fit-in-a-browser.test.tsx	source-text	through test
 packages/app/test/ohbox/pull.test.tsx	source-text	through test/support/browser-page.ts and the Ohbox sheets, phone search and list positions in Chromium	layer 2	ohbox	
 packages/app/test/ohbox/saved-viewport.test.tsx	behaviour	preview rows from the local mirror	none	removals	gone:packages/app/src/ohbox/saved-record.ts
 packages/app/test/place-list/list-actions-in-a-browser.test.tsx	source-text	through test/support/browser-page.ts: the list head's two actions laid out in Chromium	layer 2	places	
+packages/app/test/place-list/reserved-space-in-a-browser.test.ts	source-text	reads source as text (css): the shipped sheets, laid out in Chromium with and without less motion	layer 2	frame	
 packages/app/test/reader/away-answer.test.tsx	source-text	reads the kit stylesheet through the browser fixture to check visible and announced Away time at phone width	layer 2	reader	
 packages/app/test/settings/acting/rule-revoke-address.test.tsx	artifact	loads the UI styles and measures the full address inside the revoke confirmation at phone width	none	rules	
 packages/app/test/settings/frame/place.test.tsx	artifact	loads the product styles through test/support/browser-page.ts to measure the Action settings pane in Chromium	none	frame	

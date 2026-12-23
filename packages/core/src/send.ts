@@ -108,7 +108,8 @@ export class SentCopyAppendFailed extends Error {
  * Where a submission stopped before the server was offered anything to deliver. `token`: the OAuth
  * access token could not be fetched, so no session was opened at all. `data`: the session ended
  * before the end-of-data mark was released (a refused MAIL/RCPT, a drop mid-upload, a refused
- * release), so the server cannot have accepted the message.
+ * release), or the server answered that mark with a permanent refusal that names its reason
+ * ({@link refusedAtEndOfData}): it did not accept the message.
  */
 export type SendNotSubmittedStep = "connect" | "secure" | "login" | "token" | "data";
 
@@ -166,6 +167,21 @@ export function submissionNeverOffered(err: unknown): SendNotSubmittedStep | nul
     return "connect";
   }
   return null;
+}
+
+/** A 5xx whose enhanced code (RFC 3463) names a subject and a detail: neither part is 0, "other or undefined". */
+const NAMED_REFUSAL = /^5\d{2}[ -]5\.[1-9]\d{0,2}\.[1-9]\d{0,2}\b/;
+
+/**
+ * The server read the whole message and answered its end with a refusal that names its reason, so nothing is on
+ * its way (RFC 5321 §4.2.5). A 5xx with no enhanced code, or with a vague one (`5.0.0`, `5.3.0`), is not taken for
+ * that: a gateway answers its own faults so (Proton Bridge says `554 5.0.0` for any), also when the message had
+ * already gone on, and a person told "refused" sends it again. Those stay ambiguous and are looked up in Sent, as a
+ * 4xx, a closed connection and silence are.
+ */
+export function refusedAtEndOfData(err: unknown): boolean {
+  const e = (err ?? {}) as { code?: unknown; command?: unknown; response?: unknown };
+  return e.code === "EMESSAGE" && e.command === "DATA" && typeof e.response === "string" && NAMED_REFUSAL.test(e.response);
 }
 
 /** Injected factory: open a connected send adapter for a mailbox. */

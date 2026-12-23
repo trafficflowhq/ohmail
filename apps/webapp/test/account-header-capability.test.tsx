@@ -299,7 +299,7 @@ describe("a lock refusal keeps the sentence somebody can act on", () => {
     const { SessionBusyError } = await import("../app/session-refresh.js");
     const said = messageOf(new SessionBusyError());
     expect(said, "the one refusal that clears by itself was reported as an unknown failure")
-      .not.toBe("Something went wrong. Please try again.");
+      .not.toBe("That did not go through. Try again.");
     expect(said, "the sentence does not say what happened or that it will pass")
       .toMatch(/another tab/i);
   });
@@ -310,7 +310,7 @@ describe("a lock refusal keeps the sentence somebody can act on", () => {
        know. */
     const { messageOf } = await import("../app/api-client.js");
     expect(messageOf(new Error("boom")), "an unknown failure was described as a lock refusal")
-      .toBe("Something went wrong. Please try again.");
+      .toBe("That did not go through. Try again.");
   });
 });
 

@@ -22,7 +22,7 @@
       "notAllowed": "Der Kalender lässt diese Änderung nicht zu.",
       "gone": "Der Termin ist nicht mehr in diesem Kalender.",
       "unreachable": "Der Kalender war nicht erreichbar.",
-      "notKept": "Der Kalender würde diese Änderung nicht so behalten.",
+      "notKept": "Der Kalender hat diese Änderung nicht so übernommen.",
       "repliesUnsupported": "Dieser Kalender kann keine Antworten auf Einladungen senden.",
       "inviteesUnsupported": "Dieser Kalender kann keine Einladungen senden.",
       "stale": "Anderswo geändert",
@@ -36,21 +36,21 @@
       "earlier": "Eine frühere Änderung dieses Termins wurde nicht gespeichert, darum wurde diese nicht gesendet.",
       "chained": "Erneut drücken, sobald die Änderung davor erledigt ist.",
       "expired": "Diese Änderung hat zu lange gewartet und wurde nicht gesendet.",
-      "unknown": "Die Änderung wurde nicht gespeichert.",
+      "unknown": "Die Änderung wurde nicht gespeichert. Versuch es noch einmal.",
       "notAvailableYet": "Dieser Termin der Serie kann noch nicht gelöscht werden. Er ist wieder in deinem Kalender."
     },
     "refusal": {
       "changed": "Der Termin wurde geändert. Öffne ihn erneut, um die aktuelle Version zu sehen.",
       "off": "Der Kalender ist für diesen Account ausgeschaltet.",
-      "readOnly": "Dieser Kalender kann angesehen, aber nicht geändert werden.",
+      "readOnly": "Diesen Kalender kannst du nur ansehen.",
       "full": "Zu viele Änderungen warten. Bitte gleich noch einmal versuchen.",
       "left": "Sie wird gerade gesendet. Verwerfen geht, sobald der Kalender geantwortet hat.",
-      "connection": "Öffne die Einstellungen, um diesen Kalender zu verbinden.",
+      "connection": "Verbinde diesen Kalender in den Einstellungen neu.",
       "invalid": "Der Kalender konnte diese Änderung nicht speichern. Bitte versuche es nochmals.",
       "gone": "Dieser Termin ist nicht mehr da.",
       "tooLarge": "Diese Änderung ist zu groß zum Senden.",
-      "replay": "Diese Aktion wurde bereits mit anderem Inhalt gesendet.",
-      "unknown": "Die Änderung wurde nicht gespeichert."
+      "replay": "Das wurde schon anders gesendet. Öffne den Termin noch einmal.",
+      "unknown": "Die Änderung wurde nicht gespeichert. Versuch es noch einmal."
     },
     "taken": {
       "hide": "Termin ausgeblendet",

@@ -276,7 +276,7 @@
       "chooseBody": "Choose which event to propose. Nothing is saved until you add it.",
       "untitled": "Untitled event"
     },
-    "noZone": "The calendar cannot be drawn: this device does not know its time zone.",
+    "noZone": "The calendar cannot be shown: this device does not know its time zone.",
     "zonePending": "{count, plural, one {1 event is not shown yet: its time zone is still being worked out.} other {# events are not shown yet: their time zones are still being worked out.}}",
     "zoneUnknown": "{count, plural, one {# event has an unknown time zone. It is shown at the time written in it.} other {# events have an unknown time zone. They are shown at the times written in them.}}",
     "zoneUnknownEvent": "The time zone of this event is unknown. The time shown is the one written in it.",

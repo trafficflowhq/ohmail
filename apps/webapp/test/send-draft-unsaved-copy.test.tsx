@@ -91,7 +91,7 @@ describe("a press this client could not save first", () => {
   it("says so in German", async () => {
     const text = await render(phaseFor(refused()), de, "de");
     expect(text).toContain("Nicht gesendet");
-    expect(text).toContain("Änderungen fehlen");
+    expect(text).toContain("Änderungen nicht gespeichert");
     expect(text).not.toContain("anderen Fenster");
   });
 

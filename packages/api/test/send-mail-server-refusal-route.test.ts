@@ -80,7 +80,7 @@ const imapPlaintext = (): Promise<number> => lineServer("* OK ready\r\n", (line,
 
 /** A submission server; `on` answers STARTTLS, AUTH and the end of DATA, the rest is scripted. */
 function smtpServer(
-  on: { starttls?: string; auth?: string; rcpt?: string; afterData?: (sock: net.Socket) => void },
+  on: { starttls?: string; auth?: string; mail?: string; rcpt?: string; data?: string; afterData?: (sock: net.Socket) => void },
 ): Promise<number> {
   let inData = false;
   return lineServer("220 fake ESMTP\r\n", (raw, sock) => {
@@ -92,7 +92,9 @@ function smtpServer(
     if (line.startsWith("EHLO")) sock.write(`250-fake\r\n${on.starttls ? "250-STARTTLS\r\n" : ""}250 AUTH PLAIN LOGIN\r\n`);
     else if (line.startsWith("STARTTLS")) sock.write(on.starttls ?? "454 no\r\n");
     else if (line.startsWith("AUTH")) sock.write(on.auth ?? "235 2.7.0 ok\r\n");
+    else if (line.startsWith("MAIL FROM")) sock.write(on.mail ?? "250 ok\r\n");
     else if (line.startsWith("RCPT TO")) sock.write(on.rcpt ?? "250 ok\r\n");
+    else if (line.startsWith("DATA") && on.data) sock.write(on.data);
     else if (line.startsWith("DATA")) { inData = true; sock.write("354 go\r\n"); }
     else if (line.startsWith("QUIT")) { sock.write("221 bye\r\n"); sock.end(); }
     else sock.write("250 ok\r\n");
@@ -289,13 +291,21 @@ describe("CONTROLS on the same route", () => {
     expect(w.faults.map((f) => f.status)).toEqual([500]);
   });
 
-  it("an SMTP 550 for the recipient is the server's refusal before any data: final, not our fault", async () => {
+  it.each([
+    ["the recipient", { rcpt: "550 5.1.1 no such user\r\n" }, "recipient"],
+    ["the size, at MAIL", { mail: "552 exceeds the fixed maximum size\r\n" }, "size"],
+    ["the sender", { mail: "553 not owned by this user, sender address rejected\r\n" }, "sender"],
+    ["the daily limit, at DATA", { data: "550-5.4.5 Daily user sending limit exceeded\r\n550 5.4.5 see the help pages\r\n" }, "limit"],
+    ["the size, after the whole letter", { afterData: (sock: net.Socket) => void sock.write("552 5.3.4 message too big\r\n") }, "size"],
+    ["its policy, which can be about anybody", { rcpt: "554 5.7.1 relay access denied\r\n" }, undefined],
+  ] as const)("an SMTP 5xx for %s is the server's refusal: final, not our fault, and says what it was about", async (_about, on, refusedFor) => {
     const w = await world(production(fakeImap()));
-    await credentials(w, { port: await closedPort() }, await smtpServer({ rcpt: "550 5.1.1 no such user\r\n" }));
-    const res = await press(w, "rcpt-550");
+    await credentials(w, { port: await closedPort() }, await smtpServer(on));
+    const res = await press(w, "refused-5xx");
     expect(res.status).toBe(424);
-    expect((await res.json() as { error?: { code?: string; retryable?: boolean } }).error)
-      .toMatchObject({ code: "send_refused_by_server", retryable: false });
+    const { error } = await res.json() as { error?: { code?: string; retryable?: boolean; details?: { refusedFor?: string } } };
+    expect(error).toMatchObject({ code: "send_refused_by_server", retryable: false });
+    expect(error?.details?.refusedFor).toBe(refusedFor);
     expect(w.faults).toEqual([]);
   });
 });

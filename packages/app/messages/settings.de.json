@@ -39,7 +39,7 @@
     "faceScopeDevice": "Gilt nur auf diesem Gerät.",
     "faceScopeDefault": "Standard dieses Geräts, bis du einen Stil wählst.",
     "faceApplyAll": "Auf allen Geräten anwenden",
-    "faceFailed": "Design unverändert. Wähle es erneut.",
+    "faceFailed": "Stil unverändert. Wähle ihn erneut.",
     "textSize": "Textgröße",
     "textSizeHint": "Skaliert die ganze App auf diesem Gerät.",
     "textSizeAria": "Textgröße",
@@ -90,9 +90,9 @@
       "asked": "Hier nicht gespeichert — der Rechner, der dieses Postfach organisiert, übernimmt es beim nächsten Durchlauf.",
       "applied": "Übernommen.",
       "refusedUnreadable": "Nicht übernommen — {name} konnte diese Änderung nicht lesen. Aktualisiere ohmail dort und speichere sie dann noch einmal.",
-      "refusedUnreadableUnknown": "Nicht übernommen — die Installation, die dieses Postfach organisiert, konnte diese Änderung nicht lesen. Aktualisiere ohmail dort und speichere sie dann noch einmal.",
+      "refusedUnreadableUnknown": "Nicht übernommen — das ohmail, das dieses Postfach organisiert, konnte diese Änderung nicht lesen. Aktualisiere ohmail dort und speichere sie dann noch einmal.",
       "refusedOther": "Nicht übernommen — {name} hat diese Änderung nicht angenommen. Speichere sie noch einmal.",
-      "refusedOtherUnknown": "Nicht übernommen — die Installation, die dieses Postfach organisiert, hat diese Änderung nicht angenommen. Speichere sie noch einmal."
+      "refusedOtherUnknown": "Nicht übernommen — das ohmail, das dieses Postfach organisiert, hat diese Änderung nicht angenommen. Speichere sie noch einmal."
     },
     "reports": {
       "title": "Fehlerberichte senden",
@@ -230,8 +230,8 @@
     "webOffline": "Diese Installation ist offline, dein Account ist also nicht erreichbar. Was schon hier ist, funktioniert weiter; das hier kommt mit der Verbindung zurück.",
     "webUnavailable": "Dein Account hat nicht geantwortet, deshalb steht hier nichts über deinen Tarif statt einer Vermutung. Im Browser geöffnet siehst du es.",
     "webSaveFailed": "Das wurde nicht gespeichert. Es hat sich nichts geändert.",
-    "webNoBrowser": "Dieser Computer wollte keinen Browser öffnen. Die Seite ist unter ohmail.app.",
-    "webNoBrowserServer": "Dieser Computer konnte keinen Browser öffnen. Öffne die Einstellungen auf deinem Server.",
+    "webNoBrowser": "Der Browser hat sich nicht geöffnet. Die Seite ist unter ohmail.app.",
+    "webNoBrowserServer": "Der Browser hat sich nicht geöffnet. Öffne die Einstellungen auf deinem Server.",
     "webBillingTitle": "Tarife, Zahlung und Rechnungen",
     "webBillingWhy": "Verwalte Zahlungen und Rechnungen im Browser.",
     "webSecurityTitle": "Dein zweiter Faktor",

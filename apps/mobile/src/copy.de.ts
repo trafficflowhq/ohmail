@@ -192,9 +192,9 @@ export const DE: Deck = {
   sigSettingsLeaveKeep: "Weiter bearbeiten",
   sigSettingsAsked: "Hier nicht gespeichert — der Rechner, der dieses Postfach organisiert, übernimmt es beim nächsten Durchlauf.",
   sigSettingsRefusedUnreadable: (name: string) => `Nicht übernommen — ${name} konnte diese Änderung nicht lesen. Aktualisiere ohmail dort und speichere sie dann noch einmal.`,
-  sigSettingsRefusedUnreadableUnknown: "Nicht übernommen — die Installation, die dieses Postfach organisiert, konnte diese Änderung nicht lesen. Aktualisiere ohmail dort und speichere sie dann noch einmal.",
+  sigSettingsRefusedUnreadableUnknown: "Nicht übernommen — das ohmail, das dieses Postfach organisiert, konnte diese Änderung nicht lesen. Aktualisiere ohmail dort und speichere sie dann noch einmal.",
   sigSettingsRefusedOther: (name: string) => `Nicht übernommen — ${name} hat diese Änderung nicht angenommen. Speichere sie noch einmal.`,
-  sigSettingsRefusedOtherUnknown: "Nicht übernommen — die Installation, die dieses Postfach organisiert, hat diese Änderung nicht angenommen. Speichere sie noch einmal.",
+  sigSettingsRefusedOtherUnknown: "Nicht übernommen — das ohmail, das dieses Postfach organisiert, hat diese Änderung nicht angenommen. Speichere sie noch einmal.",
   phoneStandaloneShowPassword: "Passwort zeigen",
   phoneStandaloneHidePassword: "Passwort verbergen",
   phoneStandaloneAdvanced: "Servereinstellungen",
@@ -1348,7 +1348,7 @@ export const DE: Deck = {
   faceScopeAll: "Gilt auf allen deinen Geräten.",
   faceScopeDevice: "Gilt nur auf diesem Gerät.",
   faceApplyAll: "Auf allen Geräten anwenden",
-  faceFailed: "Design unverändert. Wähle es erneut.",
+  faceFailed: "Stil unverändert. Wähle ihn erneut.",
 
 
   about: "Über diesen Build",
@@ -1801,7 +1801,7 @@ export const DE: Deck = {
   unscreenedAll: (n: number) => `${n} in den Screener`,
   unscreenedMoved: (n: number) => `${n} in den Screener gelegt. Dein Organizer verschiebt sie beim nächsten Durchlauf.`,
   unscreenedMovedNone: "Nichts mehr zu screenen.",
-  unscreenedFailed: "Screenen nicht möglich. Versuch es noch einmal.",
+  unscreenedFailed: "Die Mails kamen nicht in den Screener. Versuch es noch einmal.",
   pileUnscreenedLead: (n: number, pile: string, atLeast?: boolean) =>
     `${atLeast ? "Mindestens " : ""}${n === 1 ? `1 Nachricht in ${pile} stammt von einem Absender, den du noch nicht gescreent hast` : `${n} Nachrichten in ${pile} stammen von Absendern, die du noch nicht gescreent hast`}`,
   pileUnscreenedLine: "Mit dieser Aktion kommen sie in den Screener, wo du einmal pro Absender entscheidest. Nichts wird gelöscht.",
@@ -1849,7 +1849,7 @@ export const DE: Deck = {
     `Änderung für ${holder} beim nächsten Abgleich vorgemerkt.`,
   pressQueuedForOrganizerUnknown: "Änderung für den nächsten Abgleich vorgemerkt.",
   organizerStillWaiting: (holder: string) => `Warte weiterhin auf ${holder}.`,
-  organizerStillWaitingUnknown: "Warte weiterhin auf den Organizer.",
+  organizerStillWaitingUnknown: "Wartet noch auf das ohmail, das dieses Postfach organisiert.",
 
   replyRecipientLabel: "An",
   replyChangeRecipients: "Empfänger ändern",
@@ -1924,7 +1924,7 @@ export const DE: Deck = {
   attachPhoto: "Ein Foto anhängen",
   attachCap: (size: string) => `Bis zu ${size} insgesamt`,
   attachRefused: (size: string) =>
-    `Einige Dateien wurden nicht hinzugefügt — sie hätten das Total über ${size} gebracht.`,
+    `Einige Dateien wurden nicht hinzugefügt. Mit ihnen wäre die Gesamtgröße über ${size} gestiegen.`,
   attachUnreadable: "Einige Dateien konnten nicht gelesen werden und wurden nicht hinzugefügt.",
   attachDuplicate: (filenames: string) => `Bereits angehängt: ${filenames}`,
   photoNamed: (stamp: string) => `Foto ${stamp}`,
@@ -2130,7 +2130,7 @@ export const DE: Deck = {
   draftsItWasSent: "Sie wurde gesendet — ausblenden",
   draftsSendAgainWhat: "Sendet diese Nachricht so, wie sie ist.",
   draftsResolveFailed: "Das hat den Server nicht erreicht. Die Nachricht wird hier weiterhin festgehalten.",
-  draftsResolveStillRunning: "Dieser Versand läuft möglicherweise noch. Du kannst ihn beantworten, sobald er beendet ist.",
+  draftsResolveStillRunning: "Diese Nachricht wird vielleicht noch gesendet. Versuch es noch einmal, sobald das fertig ist.",
   draftsBodyUnavailable: "Der Text dieses Entwurfs hat dieses Gerät noch nicht erreicht. Versuch es gleich noch einmal.",
   draftsSendAgainAlreadyWent: "Sie war schon raus — sie liegt in deinem Gesendet-Ordner. Nichts wurde nochmal gesendet.",
   draftsSendAgainChanged:
@@ -2157,7 +2157,7 @@ export const DE: Deck = {
   draftsDiscardQueued:
     "Noch nicht verworfen: Dieses Handy konnte deinen Account nicht erreichen. Wir versuchen es weiter.",
   draftsDiscardAwaitingOrganizer:
-    "Angefragt. Die Installation, die dieses Postfach organisiert, verwirft ihn bei ihrem nächsten Durchlauf.",
+    "Angefragt. Das organisierende ohmail verwirft ihn beim nächsten Abruf.",
   draftsOpenConversation: "Unterhaltung öffnen",
   draftsEditNote:
     "Dieser Entwurf lässt sich hier nicht bearbeiten. Bearbeiten und senden kannst du ihn in ohmail im Web oder auf dem Desktop.",
@@ -2276,7 +2276,7 @@ export const DE: Deck = {
   unsavedRetry: "Erneut versuchen",
   unsavedDiscard: "Verwerfen",
   unsavedNoReason: "Der Server hat die Änderung abgelehnt, ohne einen Grund zu nennen.",
-  unsavedSuperseded: "Inzwischen wurde eine neuere Änderung am selben Objekt gespeichert, daher kann diese nicht wiederholt werden.",
+  unsavedSuperseded: "Eine neuere Änderung hat diese ersetzt, daher lässt sie sich nicht noch einmal versuchen.",
 
   screeningNote: (target: string) =>
     `Diese Nachricht wird jetzt dorthin verschoben. Wird zur Regel: Künftige Mails von ${target} werden automatisch dorthin einsortiert. Die übrigen Mails hier bleiben, wo sie sind.`,
@@ -2448,7 +2448,7 @@ export const DE: Deck = {
   filingReasonsDiffer: "die Gründe sind je Postfach verschieden",
   filingReasonRefused: "der letzte Versuch ging nicht durch",
   filingReasonNoSuchFolder: "der Ordner ist nicht da",
-  filingReasonReadOnly: "der Ordner nimmt es nicht an",
+  filingReasonReadOnly: "der Ordner nimmt keine Mails an",
   filingReasonOverQuota: "das Postfach ist voll",
   filingReasonStaleLocator: "ohmail findet es auf deinem Mailserver nicht wieder",
   filingReasonUnconfirmed: "ohmail konnte das Verschieben nicht bestätigen",
@@ -2472,7 +2472,7 @@ export const DE: Deck = {
   filingsLeft: (count: number) => (count === 0 ? "Hier war nichts mehr festzulegen."
     : count === 1 ? "1 Nachricht bleibt, wo sie ist." : `${count} Nachrichten bleiben, wo sie sind.`),
   filingsFailed: "Das ging nicht durch. Es wurde nichts geändert.",
-  filingsElsewhere: "Eine andere Installation organisiert dieses Postfach jetzt. Es wurde nichts geändert.",
+  filingsElsewhere: "Ein anderes ohmail organisiert dieses Postfach jetzt. Es wurde nichts geändert.",
 
   mailRowThreadAria: (n: number) =>
     `${n} ${n === 1 ? "Nachricht" : "Nachrichten"} in diesem Gespräch`,

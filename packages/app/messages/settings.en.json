@@ -39,7 +39,7 @@
     "faceScopeDevice": "Applies on this device only.",
     "faceScopeDefault": "This device's default until you choose a look.",
     "faceApplyAll": "Apply on all devices",
-    "faceFailed": "Theme unchanged. Choose it again.",
+    "faceFailed": "Look unchanged. Choose it again.",
     "textSize": "Text size",
     "textSizeHint": "Scales the whole app on this device.",
     "textSizeAria": "Text size",
@@ -90,9 +90,9 @@
       "asked": "Not saved here — the machine that organizes this mailbox applies it on its next pass.",
       "applied": "Applied.",
       "refusedUnreadable": "Not applied — {name} could not read this change. Update ohmail there, then save it again.",
-      "refusedUnreadableUnknown": "Not applied — the install that organizes this mailbox could not read this change. Update ohmail there, then save it again.",
+      "refusedUnreadableUnknown": "Not applied — the ohmail that organizes this mailbox could not read this change. Update ohmail there, then save it again.",
       "refusedOther": "Not applied — {name} did not take this change. Save it again.",
-      "refusedOtherUnknown": "Not applied — the install that organizes this mailbox did not take this change. Save it again."
+      "refusedOtherUnknown": "Not applied — the ohmail that organizes this mailbox did not take this change. Save it again."
     },
     "reports": {
       "title": "Send fault reports",
@@ -230,8 +230,8 @@
     "webOffline": "This install is offline, so your account cannot be reached. What is already here keeps working; this comes back with the connection.",
     "webUnavailable": "Your account did not answer, so nothing about your plan is shown here rather than a guess. Opening it in your browser will say.",
     "webSaveFailed": "That did not save. Nothing has changed.",
-    "webNoBrowser": "This computer would not open a browser. The page is at ohmail.app.",
-    "webNoBrowserServer": "This computer would not open a browser. Open Settings on your server.",
+    "webNoBrowser": "The browser did not open. The page is at ohmail.app.",
+    "webNoBrowserServer": "The browser did not open. Open Settings on your server.",
     "webBillingTitle": "Plans, payment and invoices",
     "webBillingWhy": "Manage payments and invoices in your browser.",
     "webSecurityTitle": "Your second factor",
