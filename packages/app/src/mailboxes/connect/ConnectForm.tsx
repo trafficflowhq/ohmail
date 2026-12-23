@@ -10,8 +10,9 @@ import { useTextLookup } from "../../text/index.js";
 import type { ConnectFormProps, ConnectSubject } from "./contract.js";
 import type { Drawn } from "./drawn.js";
 import { DeviceSignIn } from "./DeviceSignIn.js";
-import { Credentials, Head, ManualSignIn } from "./Fields.js";
+import { Credentials, Head } from "./Fields.js";
 import { Acts, Outcome, WaysOut } from "./Lines.js";
+import { ManualSignIn } from "./ManualSignIn.js";
 import { ProviderChoice } from "./ProviderChoice.js";
 import { StandaloneCredentials } from "./StandaloneCredentials.js";
 import { FORM_WORDS } from "./words.js";
@@ -77,10 +78,9 @@ function Opened({
   });
   const step = useConnectStep(form, kind, page !== undefined);
   const { manual, hasManualStep, title, formNode } = step;
-  const { typed } = form.state;
   const { filled, revision: passwordRevision } = form.passwordInput;
-  const dirty = editIsDirty(subject, typed, filled);
-  const revision = useMemo(() => [typed, passwordRevision], [typed, passwordRevision]);
+  const dirty = editIsDirty(subject, form.state.typed, filled);
+  const revision = useMemo(() => [form.state.typed, passwordRevision], [form.state.typed, passwordRevision]);
   const holdLeave = ask.holdLeave;
   const leave = useDraftLeave(
     kind === "edit" && holdLeave !== undefined && dirty,
@@ -94,6 +94,7 @@ function Opened({
     door,
     subject,
     words,
+    toProvider: step.toProvider,
     text,
     say: (word, values) => text(word.ns)(word.key, values),
   };
@@ -213,6 +214,11 @@ function useConnectStep(
     choosing,
     returning,
     openManual: () => setManualOpen(true),
+    toProvider: (id: string) => {
+      form.choose(id);
+      setManualOpen(false);
+      setShowCredentials(true);
+    },
     pick: (isManual: boolean) => {
       setManualOpen(hasManualStep && isManual);
       setShowCredentials(true);

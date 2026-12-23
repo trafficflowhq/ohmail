@@ -42,7 +42,8 @@
     row-gap: var(--s1);
   }
   .oh-refusal[data-start] > .oh-refusal-say {
-    flex: 1 1 12rem;
+    /* Never so wide a start that the sign is left on a line of its own: large text makes a rem wide on a phone. */
+    flex: 1 1 min(12rem, 60%);
     overflow-wrap: anywhere;
   }
 }

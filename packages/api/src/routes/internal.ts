@@ -155,9 +155,9 @@ export const AWAY_RESPONDER_CRON_PATH = "/internal/away/run";
 
 /**
  * The account-lifecycle pass's clock (cloud 0040, the wall) — exported for its siblings' reason:
- * the worker's `api-cron.ts` names it as a literal and a census asserts the two agree. NIGHTLY
- * (24 h): every deadline it acts on is measured in days, and the plane's anchors — not this
- * clock — are the idempotency. The PASS runs here, on the API host, because it sends customer
+ * the worker's `api-cron.ts` names it as a literal and a census asserts the two agree. HOURLY for
+ * the mails (`?only=notices`), once a day whole: the plane's anchors — not this clock — are the
+ * idempotency, and what cannot be taken back keeps its one pass of the day. The PASS runs here, on the API host, because it sends customer
  * mail through the transactional mail provider, which only this host holds.
  */
 export const ACCOUNT_LIFECYCLE_CRON_PATH = "/internal/account-lifecycle/run";
@@ -1139,11 +1139,12 @@ export const internalRoutes: Route[] = [
   },
   {
     /**
-     * `GET /internal/account-lifecycle/run[?after=<uuid>]` — the wall's nightly sweep (cloud
+     * `GET /internal/account-lifecycle/run[?only=notices][&after=<uuid>]` — the wall's sweep (cloud
      * 0040): the trial, closure and erasure-week notices, idempotent by the notices PK on the
      * plane's own anchors, and the connect reminder under `deps.connectReminder` (cloud 0053,
      * log-only unless `send`, which reminds only trials begun at `deps.connectReminderSince` or
-     * after). It names the accounts due for erasure (`erasureDue`) and erases none;
+     * after). It names the accounts due for erasure (`erasureDue`) and erases none; with
+     * `only=notices` it sends the mails and nothing else: no unconfirmed signup expires and no account is named;
      * it stops at its 45 s budget and answers `next`, which the caller passes back as `?after=`.
      * The reaper's shape: GET, either secret, 404 unarmed; unmetered hosts answer 200 `{skipped}`.
      */
@@ -1165,8 +1166,12 @@ export const internalRoutes: Route[] = [
         log.warn("account_lifecycle_unauthorized", {});
         return json(401, { error: { code: "unauthorized" } });
       }
-      const after = new URL(req.url).searchParams.get("after");
+      const asked = new URL(req.url).searchParams;
+      const after = asked.get("after");
       if (after !== null && !isUuid(after)) return json(400, { error: { code: "bad_after" } });
+      // A word this route does not know is refused: read as absent, it would run the whole pass.
+      const only = asked.get("only");
+      if (only !== null && only !== "notices") return json(400, { error: { code: "bad_only" } });
       const port = entitlementsPort(deps);
       // No entitlements program ⇒ no lifecycle to read and nothing owed — the billing
       // reconciliation's unconfigured answer, not a 5xx.
@@ -1180,6 +1185,7 @@ export const internalRoutes: Route[] = [
           log,
           now: deps.now,
           after,
+          noticesOnly: only === "notices",
           connectReminder: deps.connectReminder === "send" ? "send" : "log",
           connectReminderSince: deps.connectReminderSince ?? null,
         });

@@ -17,7 +17,7 @@ import {
 } from "@ohmail/app/settings/browser";
 import { useDeviceLine, usePlanLine, SessionFactors, type DeviceLabel, type FactorFacts, type PlanFacts, type PaneBodyProps } from "@ohmail/app/settings";
 import { ScreenerPane, useFiledLetters } from "@ohmail/app/settings/screener";
-import { calendarNoticeFragment, fragmentOf, SearchIndexProgress, useFrame, type FrameNotice } from "@ohmail/app/frame";
+import { calendarNoticeFragment, fragmentOf, SearchIndexProgress, useFrame, useStandingNotice, type AccountStanding, type FrameNotice } from "@ohmail/app/frame";
 import { type WayOutDoor, type WayOutSection } from "@ohmail/app/account/way-out";
 import { calendar as calendarEntry, calendarNoticePlace } from "@ohmail/app/calendar";
 import { NO_PANE_PARTS } from "@ohmail/app/mail";
@@ -526,11 +526,13 @@ export function DesktopFrame(p: DesktopFrameProps) {
       />),
       storage: entry("storage", null),
       storageCard: entry("storageCard", storage ? <DesktopStorageNotice facts={storage} linksOut={mayLinkOut} reread={rereadAccess} openServer={server === null ? undefined : openStorage} /> : null),
-      /* The reuse sweeps the account's session read lists, acknowledged over the bridge: one notice. */
+      /* The account's standing (a failed payment, the day after a trial's end), as the web's tab says it; and
+         the reuse sweeps the account's session read lists, acknowledged over the bridge: one notice. */
       accountStrip: entry("accountStrip", null, function useAccountStrip() {
-        const payment = usePaymentNotice(p.lifecycleState ?? null, p.manageOffered);
+        const standing = useAccountStanding(
+          p.manageOffered ? { ...p.planFacts, state: p.lifecycleState } : null, mayLinkOut);
         const ended = useSweepsNotice(sweeps, recheckSweeps);
-        return payment ? [payment, ...ended] : ended;
+        return standing ? [standing, ...ended] : ended;
       }),
       security: entry("security", null),
       about: entry("about", <DesktopAbout status={status} />),
@@ -549,7 +551,7 @@ export function DesktopFrame(p: DesktopFrameProps) {
       help: entry("help", null),
     };
     // The entries change with the door and what they draw; the callbacks above are stable.
-  }, [status, storage, mayLinkOut, server, openStorage, p.scope, p.ai, p.aiCredits, p.firstRunOpen, p.lifecycleState, p.manageOffered, sweeps, withdrawManage, rereadAccess, recheckSweeps, awayFeed]);
+  }, [status, storage, mayLinkOut, server, openStorage, p.scope, p.ai, p.aiCredits, p.firstRunOpen, p.lifecycleState, p.planFacts, p.manageOffered, sweeps, withdrawManage, rereadAccess, recheckSweeps, awayFeed]);
 
   const draftReply = useMemo(() => draftReplyOverBridgeFor(status), [status]);
   const { noticeDocument, noticeSession } = status;
@@ -720,22 +722,14 @@ export function DesktopFrame(p: DesktopFrameProps) {
   );
 }
 
-function usePaymentNotice(state: string | null, canOpenBilling: boolean): FrameNotice | null {
+/**
+ * The account's standing in the notice slot, where a hosted account stands behind the door. The way to the
+ * subscription pane only on a copy that may link out to billing: the store build has no such pane, and states the
+ * fact alone (`useStandingNotice`).
+ */
+function useAccountStanding(standing: AccountStanding | null, linksOut: boolean): FrameNotice | null {
   const { commands } = useFrame();
-  const t = useText("frame");
-  const [hidden, setHidden] = useState(false);
-  const failed = state === "past_due" && canOpenBilling;
-  useEffect(() => { if (!failed) setHidden(false); }, [failed]);
-  if (!failed || hidden) return null;
-  return {
-    kind: "payment",
-    title: t("connection.payment.title"),
-    hot: true,
-    acts: [
-      { label: t("connection.act.billing"), onPress: () => commands.go({ place: "settings", sub: "billing" }) },
-      { label: t("notice.hide"), kind: "quiet", onPress: () => setHidden(true) },
-    ],
-  };
+  return useStandingNotice(standing, linksOut ? () => commands.go({ place: "settings", sub: "billing" }) : null);
 }
 
 /** The sign-ins ohmail ended because an older copy used them again, as one notice: the advice, OK and Details. */

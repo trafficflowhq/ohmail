@@ -1,4 +1,5 @@
 import type { EngineMutation, Folder, RuleEntity as RuleDTO, RuleKeyAddress } from "@ohmail/wire";
+import { canonicalDestination } from "@trafficflow/core/folder-name";
 import { ruleMatchKey } from "@trafficflow/core/rule-order";
 import { outranks } from "./consent-cutline.js";
 import { storedRuleDestination } from "./selectors.js";
@@ -106,4 +107,33 @@ export function pressOverTwins(
     writes,
     claimed,
   };
+}
+
+/**
+ * THE LADDER OF A PRESS, AND AT A WHOLE DOMAIN THE ADDRESS IT WAS MADE ON. An address outranks its domain, so an older
+ * rule of the pressed address went on filing the very letters the person had in front of them, and the domain's rule
+ * moved none. That address's own bare rule takes the press too, by its own ladder and before the domain's write; an
+ * address with no rule gets none. Other addresses' rules are left to the question the card asks ({@link pressForecast}).
+ */
+export function pressLadder(
+  rules: readonly RuleDTO[], o: { scope: "sender" | "domain"; match: string; address?: string }, wanted: Folder, applyRetro: boolean,
+): TwinPress {
+  const press = pressOverTwins(rules, o.scope, o.match, wanted, applyRetro);
+  const own = pressedAddressWrites(rules, o, wanted, applyRetro);
+  if (own.length === 0) return press;
+  const moved = own.some((w) => w.kind === "rule_update"
+    && rules.some((r) => r.id === w.ruleId && canonicalDestination(r.destination) !== canonicalDestination(wanted)));
+  return {
+    ...press, writes: [...own, ...press.writes],
+    ...(moved && press.state === "already" ? { state: "retargeted" as const, claimed: false } : {}),
+  };
+}
+
+/** The write a domain press makes over the pressed address's own rule: none at the address, or where it has no rule. */
+export function pressedAddressWrites(
+  rules: readonly RuleDTO[], o: { scope: "sender" | "domain"; address?: string }, wanted: Folder, applyRetro: boolean,
+): EngineMutation[] {
+  if (o.scope !== "domain" || o.address === undefined) return [];
+  const address = ruleMatchKey(o.address);
+  return ruleTwins(rules, "sender", address).length === 0 ? [] : pressOverTwins(rules, "sender", address, wanted, applyRetro).writes;
 }

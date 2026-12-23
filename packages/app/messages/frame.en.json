@@ -377,7 +377,6 @@
   },
   "frame": {
     "windows": {
-      "dismiss": "Dismiss",
       "open": "Open in new window",
       "popupsBlocked": "Your browser blocked the new window.",
       "openFailed": "The window could not open.",
@@ -490,6 +489,10 @@
       "payment": {
         "title": "Payment failed"
       },
+      "grace": {
+        "title": "Trial ended"
+      },
+      "organizingUntil": "Organizing until {date}.",
       "signedOut": {
         "title": "Signed out",
         "restart": "Start ohmail again to sign in."

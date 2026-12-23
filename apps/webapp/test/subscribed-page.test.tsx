@@ -136,8 +136,10 @@ describe("no session: one true sentence and the way to the app", () => {
   it("speaks German where the catalogue is German", async () => {
     session = () => json({ error: { code: "unauthorized", message: "no" } }, 401);
     await mount(de as typeof en, "de");
-    expect(text()).toContain("Zurück zu ohmail");
-    expect(text()).toContain("ohmail öffnen");
+    expect(text()).toContain("Danke");
+    expect(text()).toContain("Nutzt du die ohmail-App auf deinem Computer oder Telefon, geh dorthin zurück: Dein Account öffnet sich dort von selbst.");
+    expect(text()).toContain("ohmail in diesem Browser öffnen");
+    expect(text()).not.toMatch(/Homescreen/);
   });
 
   it("claims nothing about the payment and names no payment processor", () => {

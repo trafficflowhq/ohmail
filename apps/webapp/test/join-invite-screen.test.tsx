@@ -31,6 +31,7 @@ import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { NextIntlClientProvider } from "next-intl";
 import messages from "../messages/en.json";
+import german from "../messages/de.json";
 import { installInviteLinkDigest } from "./fixtures/invite-link-digest.js";
 
 (globalThis as unknown as { React: unknown }).React = React;
@@ -107,18 +108,22 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
+/** The page in one language; again over the same root, the language changed. */
+async function draw(lang: "en" | "de"): Promise<void> {
+  const { InviteRoute } = await import("../app/(product)/join/invite/InviteRoute.js");
+  const words = lang === "de" ? german : messages;
+  await act(async () => {
+    root!.render(h(NextIntlClientProvider, { locale: lang, messages: words, timeZone: "UTC", children: h(InviteRoute) }));
+    await Promise.resolve();
+  });
+}
+
 async function mountAt(url?: string): Promise<HTMLElement> {
   if (url !== undefined) window.history.replaceState(null, "", url);
-  const { InviteRoute } = await import("../app/(product)/join/invite/InviteRoute.js");
   host = document.createElement("div");
   document.body.appendChild(host);
   root = createRoot(host);
-  await act(async () => {
-    root!.render(
-      h(NextIntlClientProvider, { locale: "en", messages, timeZone: "UTC", children: h(InviteRoute) }),
-    );
-    await Promise.resolve();
-  });
+  await draw("en");
   await act(async () => { await Promise.resolve(); await Promise.resolve(); });
   return host;
 }
@@ -271,6 +276,25 @@ describe("the ceremony — one submit drives redeem, then register with the mint
     expect(calls.findIndex((r) => r.url.includes("/pair/redeem")))
       .toBeLessThan(calls.findIndex((r) => r.url.includes("/auth/register")));
     expect(replace).toHaveBeenCalledWith("/join");
+  });
+
+  it("an address the server refuses is said in the page's words, follows the language, and the account keeps it", async () => {
+    answers["/api/pair/redeem"] = coded(400, "validation_failed", "a valid email address is required");
+    const c = await mountAt(`/join/invite#${TOKEN}`);
+    await fillAndSubmit(c, "mara");
+    const said = () => c.querySelector('[role="alert"]')?.textContent;
+    expect(said()).toBe(messages.join.refusedEmail);
+    await draw("de");
+    expect(said()).toBe(german.join.refusedEmail);
+    answers["/api/pair/redeem"] = REDEEMED;
+    answers["/api/auth/register"] = REGISTERED;
+    await type(blank(c, german.joinInvite.emailLabel)!, "mara@family.example");
+    await act(async () => {
+      c.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+      await Promise.resolve();
+    });
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    expect(calls.find((r) => r.url.includes("/api/auth/register"))?.body).toMatchObject({ locale: "de" });
   });
 
   it("an invitation revoked after opening is refused at submit and rechecked when reopened", async () => {

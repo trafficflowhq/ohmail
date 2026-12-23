@@ -31,10 +31,12 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { useTranslations } from "next-intl";
-import { apiConfigured, auth, codeOf, messageOf, pair } from "../../../api-client";
+import { useLocale, useTranslations } from "next-intl";
+import { apiConfigured, auth, codeOf, pair } from "../../../api-client";
 import { checkAnswered, revokedWipeSettled } from "../../../revoked-door";
 import { readOwnerMarker } from "@ohmail/app-logic/storage/owner-cookie";
+import { useSaidNow } from "../../said-now";
+import { registerSaid } from "../signup-refusals";
 import { usePendingSignOut, type PendingSignOut } from "../../login/pending-sign-out";
 
 /** What this page knows as it reads and checks the link. */
@@ -57,11 +59,13 @@ export interface InviteCeremony {
 
 export function useInviteDoor(): InviteCeremony {
   const t = useTranslations("joinInvite");
+  const join = useTranslations("join");
+  const locale = useLocale() === "de" ? "de" : "en";
   const router = useRouter();
 
   const [phase, setPhase] = useState<Phase>("reading");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useSaidNow({ t, join });
 
   /** The pairing token, held in state and nowhere else once the address bar is scrubbed. */
   const [link, setLink] = useState<{ token: string } | null>(null);
@@ -178,7 +182,7 @@ export function useInviteDoor(): InviteCeremony {
         if (code === null && minted !== null) {
           // The token was already spent for a DIFFERENT address. Re-redeeming cannot work and
           // the register below would refuse the mismatched code — say the real remedy instead.
-          setError(t("tokenSpent", { email: minted.email }));
+          setError((w) => w.t("tokenSpent", { email: minted.email }));
           return;
         }
         if (code === null) {
@@ -192,9 +196,9 @@ export function useInviteDoor(): InviteCeremony {
             // The one wire refusal that needs this form's own sentence — see the header.
             if (codeOf(err) === "pairing_invalid") {
               linkRead.current = false;
-              setError(t("badToken"));
+              setError((w) => w.t("badToken"));
             } else {
-              setError(messageOf(err));
+              setError((w) => registerSaid(err, w.join));
             }
             return;
           }
@@ -204,6 +208,7 @@ export function useInviteDoor(): InviteCeremony {
         if (!await pending.settle()) return;
         await auth.register({
           email: address, password, displayName: displayName.trim(), inviteCode: code,
+          locale, // the account keeps the language this page was read in
         });
         setPassword("");
         // The invite path answers an enrollment session; `/join` resumes at the factor step
@@ -211,9 +216,7 @@ export function useInviteDoor(): InviteCeremony {
         // not `push`: this form must not sit in the back stack once its token is spent.
         router.replace("/join");
       } catch (err) {
-        // Register refusals carry the SERVICE's own human sentences (invite taxonomy, password
-        // policy) — shown verbatim, the api-client's standing rule.
-        setError(messageOf(err));
+        setError((w) => registerSaid(err, w.join));
       } finally {
         setBusy(false);
       }

@@ -162,7 +162,7 @@ describe("the distribution decides the button, and nothing else", () => {
       await paint("direct", CLOSED);
       expect(links()).toHaveLength(0);
       expect(host.innerHTML).not.toContain(MANAGE_URL);
-      expect(primary()?.textContent).toBe(LOCK.openAccount);
+      expect(primary()?.textContent).toBe(LOCK.subscribe);
       await act(async () => { primary()!.click(); });
       for (let i = 0; i < 10; i += 1) await act(async () => { await Promise.resolve(); });
       expect(carried).toEqual([{ method: "POST", url: "/account/manage-link", body: JSON.stringify({ lang: "en" }) }]);
@@ -283,8 +283,62 @@ describe("the window says what the browser tab says", () => {
   it("is the catalogue's screen in German too — nothing here is written in English by hand", async () => {
     await paint("direct", CLOSED, "de");
     expect(text()).toContain(LOCK_DE.mailboxUntouched);
-    expect(primary()?.textContent).toBe(LOCK_DE.openAccount);
+    expect(primary()?.textContent).toBe(LOCK_DE.subscribe);
     expect(text()).not.toContain("accessLock.");
+  });
+
+  it("the way back says what it does: Subscribe and the line that says what the press opens; a hold is not undone by paying", async () => {
+    const day = (month: number, date: number): string => new Date(Date.UTC(2026, month - 1, date, 9)).toISOString();
+    const TRIAL_ENDED = {
+      reason: "payment_required" as const, manageUrl: MANAGE_URL,
+      lifecycle: {
+        state: "closed" as const, closedReason: "trial_ended" as const,
+        closedAt: day(8, 24), erasureAt: day(9, 23),
+      },
+    };
+    await paint("direct", TRIAL_ENDED);
+    expect(primary()?.textContent).toBe("Subscribe");
+    expect(text()).toContain("Opens your account page: choose a plan, pay, come back here.");
+    await act(async () => { root.unmount(); });
+    root = createRoot(host);
+    await paint("direct", TRIAL_ENDED, "de");
+    expect(primary()?.textContent).toBe("Abo abschließen");
+    expect(text()).toContain("Öffnet deine Account-Seite: Tarif wählen, bezahlen, zurück hierher.");
+    await act(async () => { root.unmount(); });
+    root = createRoot(host);
+    await paint("direct", {
+      reason: "suspended" as const, manageUrl: MANAGE_URL,
+      lifecycle: { state: "closed" as const, closedReason: "suspended" as const, closedAt: day(8, 24), erasureAt: null },
+    }, "de");
+    expect(primary()?.textContent).toBe("Deinen ohmail-Account öffnen");
+    expect(text()).not.toContain(LOCK_DE.subscribeHint);
+    // An account that never started its trial is offered the trial, in the browser tab's words, not a purchase.
+    const NEVER_STARTED = {
+      reason: "payment_required" as const, manageUrl: MANAGE_URL,
+      lifecycle: { state: "closed" as const, closedReason: null, closedAt: null, erasureAt: null, formerlyPaid: false },
+    };
+    for (const [locale, start, hint] of [
+      ["en", "Start your trial", "Opens your account page: choose a plan, start the trial, come back here."],
+      ["de", "Testphase starten", "Öffnet deine Account-Seite: Tarif wählen, Testphase starten, zurück hierher."],
+    ] as const) {
+      await act(async () => { root.unmount(); });
+      root = createRoot(host);
+      await paint("direct", NEVER_STARTED, locale);
+      expect(primary()?.textContent).toBe(start);
+      expect(text()).toContain(hint);
+      expect(text()).not.toContain((locale === "en" ? LOCK : LOCK_DE).subscribeHint);
+    }
+    // Money once landed: a closure with no reason and no date is then no trial to start.
+    await act(async () => { root.unmount(); });
+    root = createRoot(host);
+    await paint("direct", { ...NEVER_STARTED, lifecycle: { ...NEVER_STARTED.lifecycle, formerlyPaid: true } });
+    expect(primary()?.textContent).toBe("Subscribe");
+    // The store copy keeps its one sentence, and gains neither the button nor the line about paying.
+    await act(async () => { root.unmount(); });
+    root = createRoot(host);
+    await paint("mas", TRIAL_ENDED);
+    expect(primary()).toBeUndefined();
+    expect(text()).not.toContain(LOCK.subscribeHint);
   });
 });
 

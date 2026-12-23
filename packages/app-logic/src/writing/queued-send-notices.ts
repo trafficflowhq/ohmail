@@ -1,3 +1,9 @@
+/**
+ * WHICH COMPOSER PRESSED A SEND THAT WAITS: one record per waiting compose send, written at its first queued
+ * answer. It says whose letter it was, so that the composer that pressed can end its own letter when another
+ * tab, or the next start, delivers it. It is not a notice kept for later: a delivery ends the record. Only a
+ * delivery with earlier words than the editor held is kept until that composer has shown it once.
+ */
 import { localStorageDoor } from "../storage/durable.js";
 
 const receipts = localStorageDoor("send.receipts");

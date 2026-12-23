@@ -2516,7 +2516,7 @@ export const DE: Deck = {
   wallErasureUnknown:
     "Es wurde nichts gelöscht. Deine Mails liegen in deinem Postfach, und die zu löschen steht uns nicht zu.",
   wallSubscribe: "Abo abschließen",
-  wallOpenAccount: "Dein ohmail-Account öffnen",
+  wallOpenAccount: "Deinen ohmail-Account öffnen",
   wallManage: "Abo verwalten",
   wallSubscribeHint: "Öffnet deine Account-Seite: Tarif wählen, bezahlen, zurück hierher.",
   wallMintFailed: "Die Account-Seite konnte gerade nicht geöffnet werden. Versuch es gleich noch einmal.",

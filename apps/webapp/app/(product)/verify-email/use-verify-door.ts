@@ -31,6 +31,7 @@ import { offerHandoff } from "../join/handoff";
 import { verifyRefusal } from "../join/signup-refusals";
 import { usePendingSignOut, type PendingSignOut } from "../login/pending-sign-out";
 import { checkAnswered, revokedWipeSettled } from "../../revoked-door";
+import { useSaidNow } from "../said-now";
 import { resolveOwnerOutcome } from "../session-outcome";
 
 /** What the confirmation's ceremony shows, and its acts. The link's token is typed back only where it came with none. */
@@ -58,7 +59,7 @@ export function useVerifyDoor({ initialToken }: { initialToken: string }): Verif
   const [token, setToken] = useState(initialToken);
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useSaidNow({ verify: t, login: tl });
   const [done, setDone] = useState<VerifyCeremony["done"]>(null);
   /** A tab waiting on "Check your email" took the setup over: this page opens no second wizard. */
   const [handedOff, setHandedOff] = useState(false);
@@ -150,7 +151,7 @@ export function useVerifyDoor({ initialToken }: { initialToken: string }): Verif
         // wrong password, and the token is still live so retrying in place is the right remedy.
         // Each in this screen's words; a refusal not named there keeps the server's sentence.
         const said = verifyRefusal(err);
-        setError(said === null ? messageOf(err) : said.ns === "login" ? tl(said.key) : t(said.key));
+        setError((w) => (said === null ? messageOf(err) : said.ns === "login" ? w.login(said.key) : w.verify(said.key)));
         if (codeOf(err) === "invalid_token") setToken("");
       } finally {
         setBusy(false);

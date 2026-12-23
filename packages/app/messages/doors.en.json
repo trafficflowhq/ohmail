@@ -90,6 +90,7 @@
     "account": "I’m <name>,</name> at <email>,</email> with a password of <password></password>.",
     "tokenLabel": "Setup token",
     "tokenBlank": "paste it",
+    "tokenMissing": "The setup token is missing.",
     "tokenWhere": "Where the token is",
     "tokenFine": "Run it on the machine the server runs on. The token is in a framed block near the end of the log, and a restart prints a new one.",
     "copy": "Copy",
@@ -205,6 +206,8 @@
     "refusedEmail": "This address is not complete. Check the part after the @, for example gmail.com.",
     "refusedPassword": "The password needs at least 12 characters, and at most 1024.",
     "refusedName": "Your name is missing.",
+    "missingEmail": "Your email address is missing.",
+    "shortPassword": "The password needs 12 characters or more.",
     "refusedTooMany": "Too many signups from this connection. Wait a few minutes and try again.",
     "refusedTaken": "There is already an ohmail account for this address. Sign in instead.",
     "refusedUnavailable": "Open signup is not available on this server right now. An invite code still works; otherwise try again later.",
@@ -503,10 +506,10 @@
     "erasedHome": "Back to the start page"
   },
   "subscribed": {
-    "title": "Back to ohmail.",
+    "title": "Thank you.",
     "body": "ohmail opens your account again as soon as the payment is confirmed.",
-    "note": "If ohmail is an app on your home screen, close this window and switch to it.",
-    "open": "Open ohmail",
+    "note": "If you use the ohmail app on your computer or phone, go back to it: your account opens there by itself.",
+    "open": "Open ohmail in this browser",
     "continuing": "Continuing to ohmail"
   },
   "stepUp": {

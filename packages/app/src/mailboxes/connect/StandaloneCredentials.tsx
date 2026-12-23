@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { FieldStack, Icon, Switch, Tag } from "@ohmail/ui/base";
 import { SettingNote } from "@ohmail/ui/mail";
 import { splitHostPort } from "@ohmail/app-logic/mailboxes/connect/body";
@@ -11,6 +11,7 @@ import { Outcome } from "./Lines.js";
 import { PasswordField } from "./PasswordField.js";
 import { GmailPasswordGuide, ProviderHelp } from "./ProviderNote.js";
 import { ServerFields } from "./ServerFields.js";
+import { useOpensFor, useWantedKeys } from "./wanted.js";
 
 const credentialSentences = { ordinary: "form.iAm", app: "form.iAmAppPassword" } as const;
 
@@ -19,7 +20,9 @@ export function StandaloneCredentials({ d }: { d: Drawn }): ReactNode {
   const t = text("phoneDoor");
   const picker = text("providerPicker");
   const { preset } = form;
+  const { shown } = form.state;
   const { address, displayName } = form.state.typed;
+  const addressAt = useWantedKeys<HTMLInputElement>(shown, "address");
   const appPassword = preset?.appPassword === true;
   const sentence = credentialSentences[appPassword ? "app" : "ordinary"];
   return (
@@ -35,6 +38,8 @@ export function StandaloneCredentials({ d }: { d: Drawn }): ReactNode {
             address: () => (
               <span onBlur={form.lookUp}>
                 <SentenceBlank
+                  ref={addressAt}
+                  refused={shown?.wants === "address"}
                   label={t("form.addressLabel")}
                   placeholder={t("form.addressBlank")}
                   type="email"
@@ -50,6 +55,7 @@ export function StandaloneCredentials({ d }: { d: Drawn }): ReactNode {
                 label={t("form.passwordLabel")}
                 blank={t(appPassword ? "form.appHiddenBlank" : "form.hiddenBlank")}
                 handle={form.password}
+                shown={shown}
                 onChange={form.passwordChanged}
               />
             ),
@@ -104,11 +110,12 @@ function StandaloneServerSettings({ d }: { d: Drawn }): ReactNode {
   const t = text("phoneDoor");
   const { preset } = form;
   const { imapHost, imapPort } = form.state.typed;
-  const [open, setOpen] = useState(false);
-  const refusal = form.state.shown;
-  useEffect(() => {
-    if (refusal !== null && !refusal.calm) setOpen(true);
-  }, [refusal]);
+  const { shown } = form.state;
+  const wants = shown?.wants;
+  const [open, setOpen] = useOpensFor(
+    shown,
+    shown?.calm === false && wants !== "address" && wants !== "password",
+  );
   if (preset?.manual !== true) return null;
   const port = imapPort.trim() ? Number(imapPort) : (splitHostPort(imapHost).port ?? preset.imap.port);
   return (

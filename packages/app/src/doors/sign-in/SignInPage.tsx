@@ -100,7 +100,7 @@ function PasswordStep(p: {
   const { door, busy, reason, refusal, login } = p;
   const { pending, fields } = door;
   /* The blank a press found empty takes the keys and says it is wanted: nothing leaves half filled. */
-  const { wanted, want, typed, at } = useWanted(BLANKS);
+  const { wanted, press, typed, at } = useWanted(BLANKS);
   const type = (field: Blank, value: string): void => {
     typed(field);
     door.type(field, value);
@@ -110,8 +110,7 @@ function PasswordStep(p: {
     if (busy || pending.signingOut) return;
     const missing: Blank | null =
       fields.email.trim() === "" ? "email" : fields.password === "" ? "password" : null;
-    want(missing);
-    if (missing === null) door.begin();
+    press(missing, door.begin);
   };
   const errorId = useId();
   const missing = wanted === null ? null : login(WANTED[wanted]);

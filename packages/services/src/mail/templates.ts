@@ -465,6 +465,9 @@ interface LifecycleNoticeData {
   setupUrl: string;
   /** The account has never had a mailbox: the trial and closure notices must not say ohmail organizes one. */
   noMailbox?: boolean;
+  /** A closure that is a trial's end: the day the trial ended, formatted as the anchor is. The mail then speaks
+   *  of the trial, never of a subscription nobody had. */
+  trialEndDate?: string | null;
   supportEmail: string;
 }
 
@@ -526,6 +529,23 @@ function lifecycleWords(d: LifecycleNoticeData, de: boolean, bare: "trial_two_da
       blocks: [
         `Your trial ends on ${d.anchorDate}. To keep ohmail organizing your mailbox, choose a subscription on your account page.`,
         "If you do nothing, ohmail stops organizing when the trial ends. Your mailbox stays yours. ohmail touches nothing in it, and everything it filed stays where it is.",
+      ],
+    };
+  }
+  if (d.kind === "closed" && typeof d.trialEndDate === "string" && d.trialEndDate !== "") {
+    return de ? {
+      subject: "Deine ohmail-Testphase ist beendet", title: "Deine Testphase ist beendet.", action: openAccount,
+      blocks: [
+        `Deine Testphase endete am ${d.trialEndDate}, deshalb organisiert und synchronisiert ohmail nicht mehr. Dein Postfach bleibt deins. ohmail fasst darin nichts an, und deine Mails behält dein eigener Mailserver.`,
+        "Melde dich an, um ein Abo abzuschließen, deine Einstellungen zu exportieren oder dein Konto zu löschen.",
+        erase,
+      ],
+    } : {
+      subject: "Your ohmail trial has ended", title: "Your trial has ended.", action: openAccount,
+      blocks: [
+        `Your trial ended on ${d.trialEndDate}, so ohmail has stopped organizing and syncing. Your mailbox stays yours. ohmail touches nothing in it, and your own mail server keeps the mail.`,
+        "Sign in to subscribe, export your settings or delete your account.",
+        erase,
       ],
     };
   }

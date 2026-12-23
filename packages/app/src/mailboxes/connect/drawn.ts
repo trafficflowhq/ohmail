@@ -12,6 +12,8 @@ export interface Drawn {
   /** The mailbox an edit or a reconnect is about. */
   readonly subject: ConnectSubject | null;
   readonly words: FormWords;
+  /** From the servers to the fields of a provider the address belongs to. */
+  toProvider(id: string): void;
   say(word: Word, values?: Record<string, string | number>): string;
   text(namespace: ConnectNamespace): Text;
 }

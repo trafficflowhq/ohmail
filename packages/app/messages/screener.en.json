@@ -545,6 +545,7 @@
     "cardFuture": "Rule for future mail",
     "cardExisting": "Move mail already here",
     "cardSubject": "Rule on a subject",
+    "cardOwnRules": "{senders, plural, one {1 sender’s own rule} other {# senders’ own rules}}",
     "askAgain": "Ask me again",
     "scopeShared": "{domain} is a shared provider. Decisions here are per address.",
     "action": "Screening",
