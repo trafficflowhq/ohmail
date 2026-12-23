@@ -148,7 +148,7 @@ describe("the AI credits: the month's allowance, and the screening credits as th
   });
 
   it("a trial's credits are its pot, not a month's", () => {
-    drawn(withCredits({ remaining: 400, total: 500, trial: true }, { state: "trial", ends: "Nov 18, 2026" }));
+    drawn(withCredits({ remaining: 400, total: 500, trial: true }, { state: "trial", ends: "18 Nov 2026" }));
     expect(line(ai("budget")).textContent).toContain(ai("creditsLeft", { remaining: 400, total: 500 }));
     expect(line(ai("budget")).textContent).not.toContain("this month");
   });
@@ -223,7 +223,7 @@ describe("where the account stands, from the access answer alone", () => {
     drawn(TODAY.trial.model);
     expect(screen.getByRole("heading", { name: settings("storagePlanHead") })).toBeTruthy();
     expect(seen(said("trial"))).toBe(true);
-    expect(line(said("trialEnds")).textContent).toContain("Nov 18, 2026");
+    expect(line(said("trialEnds")).textContent).toContain("18 Nov 2026");
     expect(line(settings("mailboxes")).textContent).toContain(said("mailboxesUpTo", { count: 5 }));
     expect(line(settings("storage")).textContent).toContain("235 MB of 5 GB");
     expect(screen.queryByRole("heading", { name: settings("storagePlansHead") })).toBeNull();
@@ -263,8 +263,8 @@ describe("where the account stands, from the access answer alone", () => {
   });
 
   it("says the day a trial ends and the day a grace runs out, and no day it does not know", () => {
-    drawn(withStanding({ state: "grace", until: "Nov 24, 2026" }));
-    expect(seen(said("organizingUntil", { date: "Nov 24, 2026" }))).toBe(true);
+    drawn(withStanding({ state: "grace", until: "24 Nov 2026" }));
+    expect(seen(said("organizingUntil", { date: "24 Nov 2026" }))).toBe(true);
     cleanup();
     drawn(withStanding({ state: "trial", ends: null }));
     const before = (WORDS.en.accountLifecycle as Record<string, string>).trialEnds!.split("{date}")[0]!;
@@ -275,7 +275,7 @@ describe("where the account stands, from the access answer alone", () => {
   it("wants the person where a payment failed, with the day to fix it by, or without one", () => {
     drawn(TODAY.overdue.model);
     expect(seen(said("paymentFailed"))).toBe(true);
-    expect(seen(said("organizingUntil", { date: "Nov 24, 2026" }))).toBe(true);
+    expect(seen(said("organizingUntil", { date: "24 Nov 2026" }))).toBe(true);
     cleanup();
     drawn(TODAY.incomplete.model);
     expect(seen(said("paymentFailedUndated"))).toBe(true);

@@ -1903,6 +1903,8 @@ export function writtenTo(reader: EntityReader): ReadonlySet<string> {
   for (const m of reader.list<EngineMessage>("message")) {
     if (isOwnOutbound(m)) for (const person of [...m.to, ...m.cc]) out.add(senderKey(person.address));
   }
+  // A letter without a visible recipient was written to nobody this can name.
+  out.delete("");
   return out;
 }
 

@@ -6612,7 +6612,7 @@
       "offline": {
         "title": "Offline",
         "since": "Offline since {time, date, ::HHmm}",
-        "sinceDay": "Offline since {time, date, ::MMMd}"
+        "sinceDay": "Offline since {day}"
       },
       "mailboxFailed": {
         "title": "A mailbox failed to sync",

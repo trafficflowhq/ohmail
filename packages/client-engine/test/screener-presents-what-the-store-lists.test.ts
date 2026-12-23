@@ -194,13 +194,14 @@ describe("held mail of a known person", () => {
       },
     } as unknown as EngineAdapter;
     const quiet: Array<() => Promise<void>> = [];
+    const rests: number[] = [];
     const engine = new OhmailEngine({
       adapter, store, now: () => NOW, storePolicy: { mode: "full" },
       // The quiet moment is the test's own: `rested` lets it pass.
-      scheduleSentReplyCheck: (_ms, run) => { quiet.push(run); return () => { quiet.splice(quiet.indexOf(run), 1); }; },
+      scheduleSentReplyCheck: (ms, run) => { rests.push(ms); quiet.push(run); return () => { quiet.splice(quiet.indexOf(run), 1); }; },
     });
     const rested = async () => { while (quiet.length > 0) await quiet.shift()!(); };
-    return { engine, server, push, rested };
+    return { engine, server, push, rested, rests };
   }
   const settle = () => new Promise((r) => { setTimeout(r, 5); });
   type Desk = ReturnType<typeof desk>;
@@ -280,6 +281,16 @@ describe("held mail of a known person", () => {
     expect(shown(d), "the store's own word goes over it").toEqual(["invitation"]);
   });
 
+  it("knows nobody by a letter of one's own that names nobody", async () => {
+    const d = await opened();
+    d.server.refuse = true;
+    d.push(heldLetter("nameless", "", 5), msg("blind", {
+      folder: "Sent" as EngineMessage["folder"], from: { name: null, address: OWN }, to: [{ name: null, address: "" }],
+    }));
+    await drained(d);
+    expect(shown(d)).toEqual(KNOWN);
+  });
+
   it("follows two senders who trade places past the first page, the total as it was", async () => {
     const d = await opened();
     d.server.queue = [...strangers.slice(0, 2), row("holidays", 700, FRIEND)];
@@ -323,6 +334,7 @@ describe("held mail of a known person", () => {
     expect(shown(d), "what the read did not get to is not known").toEqual(["invitation"]);
     d.server.asks.length = 0;
     await d.engine.refreshScreenerWaiting();
+    expect([d.rests[0], d.rests.at(-1)], "a read of many pages rests longer than one of one page").toEqual([1_500, 30_000]);
     d.engine.dispose();
     await d.rested();
     await d.engine.refreshScreenerWaiting();

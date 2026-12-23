@@ -173,7 +173,7 @@ export function DatePicker({
 
   const monthName = new Intl.DateTimeFormat(locale, { month: "long", year: "numeric", timeZone: "UTC" });
   const weekdayName = new Intl.DateTimeFormat(locale, { weekday: "short", timeZone: "UTC" });
-  const fullName = new Intl.DateTimeFormat(locale, { dateStyle: "full", timeZone: "UTC" });
+  const fullName = new Intl.DateTimeFormat(locale === "en" ? "en-GB" : locale, { dateStyle: "full", timeZone: "UTC" });
   const ms = (d: Day) => Date.UTC(d.y, d.m - 1, d.d);
 
   const cells = monthGrid(view, start);

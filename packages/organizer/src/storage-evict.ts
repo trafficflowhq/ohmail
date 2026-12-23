@@ -1,11 +1,12 @@
 import { and, eq, isNotNull, isNull } from "drizzle-orm";
 import {
-  accountStorage, evictOldestBodies, mailboxes, recomputeAccountStorage,
+  AccountErasedError, accountStorage, evictOldestBodies, fencedAccountWrite, mailboxes, recomputeAccountStorage,
   EVICT_BATCH_BODIES, EVICT_HIGH_WATER_RATIO, EVICT_LOW_WATER_RATIO,
   type AccountRecount, type Tx,
 } from "@trafficflow/db";
 import { UNMETERED_STORAGE_CAP, type Logger, type StorageCap } from "@trafficflow/core/mail";
 import { dialect } from "@trafficflow/db/dialect";
+import { DatabaseFaultError } from "./dead-letter.js";
 
 /**
  * THE ROLLING-WINDOW TRIM — the background half of the at-cap behaviour ratified 2026-08-21. When an
@@ -37,16 +38,30 @@ export interface StorageEvictResult {
   waitsForErasure?: boolean;
 }
 
-export async function storageEvictPass(
-  db: Tx,
-  opts: {
-    accountId: string; log?: Logger; storageCap: (accountId: string) => Promise<StorageCap>;
-    preserveStoredBodies?: boolean;
-    /** Names a database call as the database's; the cap above is a remote's and is never wrapped. */
-    dbCall?: <T>(op: string, fn: () => Promise<T>) => Promise<T>;
-  },
-  now: Date,
-): Promise<StorageEvictResult> {
+interface StorageEvictOptions {
+  accountId: string; log?: Logger; storageCap: (accountId: string) => Promise<StorageCap>;
+  preserveStoredBodies?: boolean;
+  /** Names a database call as the database's; the cap above is a remote's and is never wrapped. */
+  dbCall?: <T>(op: string, fn: () => Promise<T>) => Promise<T>;
+}
+
+/** A mailbox of the account with a stamp but no finished sweep: the bytes to erase are still counted. */
+const erasingIn = (h: Tx, accountId: string) => h.select({ id: mailboxes.id }).from(mailboxes)
+  .where(and(eq(mailboxes.accountId, accountId), isNotNull(mailboxes.erasedAt), isNull(mailboxes.erasureDoneAt)))
+  .limit(1);
+
+/** An account deleted while the pass asked its cap has nothing to trim, and gets no counter back. */
+export async function storageEvictPass(db: Tx, opts: StorageEvictOptions, now: Date): Promise<StorageEvictResult> {
+  try {
+    return await trim(db, opts, now);
+  } catch (err) {
+    // The worker's `dbCall` names every throw as the database's; the refusal is its cause.
+    if (!((err instanceof DatabaseFaultError ? err.cause : err) instanceof AccountErasedError)) throw err;
+    return { ran: false, evicted: 0, freedBytes: 0, capped: false };
+  }
+}
+
+async function trim(db: Tx, opts: StorageEvictOptions, now: Date): Promise<StorageEvictResult> {
   const { accountId } = opts;
   const dbCall = opts.dbCall ?? (<T>(_op: string, fn: () => Promise<T>): Promise<T> => fn());
   // Resolved OUTSIDE any transaction: the answer may be a network hop to whoever operates
@@ -61,8 +76,8 @@ export async function storageEvictPass(
   let used = Number(counter?.bytes ?? 0);
   /** One check against the stored letters, its own transaction; a counter that had drifted says so. */
   const recount = async (): Promise<number> => {
-    const r: AccountRecount = await dbCall("storageEvict.recount", () => db.transaction(async (tx) =>
-      recomputeAccountStorage(tx as Tx, dialect(db), accountId, now)));
+    const r: AccountRecount = await dbCall("storageEvict.recount", () => fencedAccountWrite(db, { accountId }, async (tx) =>
+      recomputeAccountStorage(tx, dialect(db), accountId, now)));
     if (r.drift !== 0) opts.log?.warn("storage_counter_drift", { accountId, drift: r.drift, bytes: r.bytes });
     return r.bytes;
   };
@@ -74,9 +89,7 @@ export async function storageEvictPass(
   if (opts.preserveStoredBodies || used < cap * EVICT_HIGH_WATER_RATIO) {
     return { ran: false, evicted: 0, freedBytes: 0, capped: false };
   }
-  const erasing = await dbCall("storageEvict.erasing", () => db.select({ id: mailboxes.id }).from(mailboxes)
-    .where(and(eq(mailboxes.accountId, accountId), isNotNull(mailboxes.erasedAt), isNull(mailboxes.erasureDoneAt)))
-    .limit(1));
+  const erasing = await dbCall("storageEvict.erasing", () => erasingIn(db, accountId));
   if (erasing.length > 0) return { ran: false, evicted: 0, freedBytes: 0, capped: false, waitsForErasure: true };
   // An erase an older worker finished left its bytes on the counter: trim only against a recount.
   if (!recountedNow) {
@@ -92,9 +105,15 @@ export async function storageEvictPass(
   let freedBytes = 0;
   let more = true;
   for (let round = 0; round < EVICT_ROUNDS_PER_CYCLE && more; round++) {
-    const result = await dbCall("storageEvict.round", () => db.transaction(async (tx) =>
-      evictOldestBodies(tx as Tx, dialect(db), accountId,
-        { targetBytes: target, maxBodies: EVICT_BATCH_BODIES })));
+    const result = await dbCall("storageEvict.round", () =>
+      fencedAccountWrite(db, { accountId }, async (tx) => {
+        // Inside the fence on purpose: it holds the account's row and a removal needs that same
+        // row, so no erasure can begin while the round runs — a late stamp evicts nothing here.
+        if ((await erasingIn(tx, accountId)).length > 0) return null;
+        return evictOldestBodies(tx, dialect(db), accountId,
+          { targetBytes: target, maxBodies: EVICT_BATCH_BODIES });
+      }));
+    if (result === null) return { ran: evicted > 0, evicted, freedBytes, capped: false, waitsForErasure: true };
     evicted += result.evicted;
     freedBytes += result.freedBytes;
     more = result.more;

@@ -9,6 +9,7 @@ import { fakeMail } from "../../../packages/app/test/reader/support/mail.js";
 import { PANE_IDS } from "../../../packages/app/src/settings/contract.js";
 import { MailFrame } from "../app/shell/browser-mail";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { dateStamp } from "@ohmail/client-engine";
 import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { NextIntlClientProvider } from "next-intl";
@@ -299,8 +300,8 @@ describe("the away responder's end date", () => {
   it("names a stored date and says the responder is on until it", async () => {
     await mountRow(async (next) => ({ ...next, updatedAt: null }),
       { enabled: true, endsAt: "2036-09-14T23:59:59.000Z" });
-    expect(dateTrigger("14 Sept 2036").textContent).toBe("14 Sept 2036");
-    expect(host.textContent).toContain("On until 14 Sept 2036.");
+    expect(dateTrigger("14 Sep 2036").textContent).toBe("14 Sep 2036");
+    expect(host.textContent).toContain("On until 14 Sep 2036.");
   });
 
   /**
@@ -375,10 +376,8 @@ describe("the away responder's end date", () => {
     });
 
     // END of that day, in the zone this block pinned — the last instant a reply may go out on it.
-    expect(dateTrigger(new Date(day).toLocaleDateString("en-GB", { dateStyle: "medium", timeZone: "UTC" })).textContent, "the trigger does not read the picked day back")
-      .toBe(new Date(`${day}${"T"}23:59:59.000Z`).toLocaleDateString("en-GB", {
-        dateStyle: "medium", timeZone: "UTC",
-      }));
+    expect(dateTrigger(dateStamp(new Date(day), "UTC")).textContent, "the trigger does not read the picked day back")
+      .toBe(dateStamp(new Date(`${day}${"T"}23:59:59.000Z`), "UTC"));
     await press("Save");
     expect(sent!.endsAt).toBe(`${day}${"T"}23:59:59.000Z`);
   });

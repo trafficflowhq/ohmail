@@ -508,7 +508,7 @@
       "offline": {
         "title": "Offline",
         "since": "Offline seit {time, date, ::HHmm}",
-        "sinceDay": "Offline seit {time, date, ::MMMd}"
+        "sinceDay": "Offline seit {day}"
       },
       "mailboxFailed": {
         "title": "Ein Postfach konnte nicht synchronisiert werden",

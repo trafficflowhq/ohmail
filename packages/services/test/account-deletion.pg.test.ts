@@ -6,7 +6,7 @@ import { drizzle } from "drizzle-orm/postgres-js";
 import { brandDialect } from "@trafficflow/db/dialect";
 import { eq, inArray, sql } from "drizzle-orm";
 import {
-  AccountErasedError, claimNeedsActionLetter, recordNeedsActionSkip, storeScreenerSuggestion,
+  AccountErasedError, MailboxErasedError, claimNeedsActionLetter, settleInvitationBackfill, recordNeedsActionSkip, storeScreenerSuggestion,
   accounts, drafts, flagState, mailboxes, messageFailures, messageInstances, messages,
   outboundSendFingerprints, outboundSends, pairingTokens, users,
 } from "@trafficflow/db";
@@ -409,6 +409,16 @@ describe.skipIf(!PG_UP)("Art. 17 erasure — real Postgres, real foreign keys", 
     expect(await claimNeedsActionLetter(db as unknown as Tx, accountId, messageId, "sender.example")).toBe(false);
     await recordNeedsActionSkip(db as unknown as Tx, accountId, messageId, "sender.example");
     expect(await countFor("needs_action_letters", accountId)).toBe(0);
+    // The walk over stored letters reads the invitation from the mail server first.
+    await db.execute(sql`delete from message_invitations where account_id = ${accountId}`);
+    await expect(db.transaction((tx) => settleInvitationBackfill(tx as unknown as Tx, {
+      accountId, mailboxId: seeded.mailboxId, cursor: null, at: NOW,
+      invitation: {
+        accountId, messageId, method: "REQUEST", uid: "late@calendar.example", recurrenceId: "", sequence: 0, startRaw: null,
+        startsAt: null, organizer: null, attendees: [], stampedAt: null, reply: null, own: false,
+      },
+    }))).rejects.toBeInstanceOf(MailboxErasedError);
+    expect(await countFor("message_invitations", accountId)).toBe(0);
   }, 60_000);
 
   /**

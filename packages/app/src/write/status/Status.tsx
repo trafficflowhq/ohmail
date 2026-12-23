@@ -5,8 +5,9 @@
  */
 import { useContext, useEffect, useState, type ReactNode } from "react";
 import { SendStateChip, SendStatus, type SendStateChipState, type SendStatusProps } from "@ohmail/ui/mail";
+import { clock } from "@ohmail/app-logic/text/format";
 import { SENDING_LONG_MS, type SendState } from "@ohmail/app-logic/writing/mail-send";
-import { useLocale, useText, type Text } from "../../text/index.js";
+import { useText, useTimeZone, type Text } from "../../text/index.js";
 import { FrameContext } from "../../frame/commands.js";
 import { useWriteBeside, useWriting } from "../above.js";
 import { HeldSendAnswers } from "../HeldSendAnswers.js";
@@ -129,7 +130,7 @@ export function Status({
   compact?: boolean;
 }) {
   const t = useText("write");
-  const locale = useLocale();
+  const zone = useTimeZone();
   const frameText = useText("frame");
   const frame = useContext(FrameContext);
   const beside = useWriteBeside();
@@ -137,7 +138,7 @@ export function Status({
   const where = sendLineAt(send, held, locked, beside);
   if (at === "one" && compact) return compactSendState(send, t, beside);
   if (at === "one" && send.phase === "sent") {
-    const time = new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit" }).format(new Date());
+    const time = clock(new Date(), zone);
     return (
       <SendStatus place="top" sign="check" announce={false}>{`${t("status.sent")} · ${time}`}</SendStatus>
     );

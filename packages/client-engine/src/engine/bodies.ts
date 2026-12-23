@@ -1535,7 +1535,10 @@ export abstract class EngineBodies extends EngineWindowed {
     if (this.disposed || first === null || heldPastThePage(this.store, first) === null) return;
     const read = () => this.answerPastThePage(seq);
     if (first.page.walked === undefined) void read();
-    else w.cancelWalk = this.scheduleSentReplyCheck(SCREENER_WALK_QUIET_MS, read);
+    else {
+      const rest = w.walkFrom - this.now().getTime();
+      w.cancelWalk = this.scheduleSentReplyCheck(Math.max(SCREENER_WALK_QUIET_MS, rest), read);
+    }
   }
 
   /**
@@ -1566,6 +1569,7 @@ export abstract class EngineBodies extends EngineWindowed {
         if (Number.isFinite(last)) past.edge = last;
         cursor = wire.nextCursor;
       }
+      w.walkFrom = this.now().getTime() + asked.size * SCREENER_WALK_QUIET_MS;
       if (cursor === null) past.edge = -Infinity;
       const entity = withAnswers(first.page, answersKept(this.store, first, null, past));
       if (JSON.stringify(entity) === JSON.stringify(first.page)) return;

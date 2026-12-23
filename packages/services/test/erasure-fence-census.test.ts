@@ -86,7 +86,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../.
  * Blanking string bodies matters for the same walk: an unbalanced paren inside a message is the
  * other way a span runs away.
  */
-function withoutComments(src: string): string {
+function withoutComments(src: string, keepText = false): string {
   const out = src.split("");
   const blank = (i: number) => { if (src[i] !== "\n") out[i] = " "; };
   // The previous significant character decides whether a `/` opens a regex or divides.
@@ -108,9 +108,10 @@ function withoutComments(src: string): string {
       const quote = c;
       i++;                                    // the opening quote stays
       while (i < src.length) {
-        if (src[i] === "\\") { blank(i); blank(i + 1); i += 2; continue; }
+        if (src[i] === "\\") { if (!keepText) { blank(i); blank(i + 1); } i += 2; continue; }
         if (src[i] === quote) { i++; break; } // the closing quote stays
-        blank(i++);
+        if (!keepText) blank(i);
+        i++;
       }
       prev = quote;
       continue;
@@ -509,12 +510,30 @@ function classify(file: string, raw: string): Door[] {
     }
     out.push({ file, line: lineOf(src, at), op, table, cls, by });
   }
-  // An insert written as SQL text: the stripper blanks it, so it is read from the raw source at a
-  // tag that is code. No scope is read for one: it is named, and ruled on in writing.
-  for (const [at, m] of hits(raw, String.raw`\bsql` + "`" + String.raw`\s*(?:insert|INSERT)\s+(?:into|INTO)\s+(?:\$\{([A-Za-z_$][\w$]*)\}|([a-z_]+))`)) {
-    const table = m[1] === undefined ? SYMBOLS.get(m[2]!) : alias.get(m[1]) ?? m[1];
-    if (!src.startsWith("sql", at) || table === undefined || !erased.has(table)) continue;
-    out.push({ file, line: lineOf(src, at), op: "insert", table, cls: "c-unfenced", by: null });
+  // THE TABLE HAS TO BE READABLE: `.insert(home.table)`, `.insert(table)` and `.insert(pick())` name
+  // no schema symbol, so nobody could say here whether the erasure empties it. Two arguments are an
+  // editor's insert at a position, not a table.
+  for (const [at, m] of hits(src, String.raw`\.insert\(`)) {
+    const text = src.slice(...span(src, at + m[0].length - 1)).trim();
+    const name = alias.get(text) ?? text;
+    if (text === "" || /,/.test(text) || TABLES.has(name)) continue;
+    out.push({ file, line: lineOf(src, at), op: "insert", table: text, cls: "c-unfenced", by: null });
+  }
+  // An insert written as SQL text, in any tag, case or quoting: read from the source with its strings
+  // kept. No scope is read for one: it is named, and ruled on in writing. A name that is no table of
+  // the schema is another store's; one that cannot be read is named as it stands.
+  if (/insert/i.test(raw) && /into/i.test(raw)) {
+    const gap = String.raw`(?:\s|\\n|/\*[\s\S]*?\*/|--[^\n]*\n)+`;
+    // The name ends at a comment too: `insert into audit_log/* repair */ (` names `audit_log`,
+    // not `audit_log/*`, which no table is — the old `[^\s(]+` read the comment as part of it.
+    const name = String.raw`(?:(?!/\*|--|\\n)[^\s(])+`;
+    for (const m of withoutComments(raw, true).matchAll(new RegExp(`\\binsert${gap}into${gap}(\\$\\{[^}]*\\}|${name})`, "gi"))) {
+      const text = m[1]!.replace(/[\\"'`]/g, "").replace(/^public\./i, "");
+      const symbol = /^\$\{\s*([A-Za-z_$][\w$]*)\s*\}$/.exec(text)?.[1];
+      const table = symbol === undefined ? SYMBOLS.get(text.toLowerCase()) : alias.get(symbol) ?? symbol;
+      if (table === undefined ? !text.includes("$") : TABLES.has(table) && !erased.has(table)) continue;
+      out.push({ file, line: lineOf(raw, m.index), op: "insert", table: table ?? text, cls: "c-unfenced", by: null });
+    }
   }
   return out;
 }
@@ -522,6 +541,8 @@ function classify(file: string, raw: string): Door[] {
 const ERASED = erasedTables();
 const FKS = foreignKeys();
 const SYMBOLS = tableSymbols();
+/** Every table of the schema, by its symbol. */
+const TABLES: ReadonlySet<string> = new Set(SYMBOLS.values());
 const MAILBOX_KEYED = mailboxKeyed();
 const DOORS = serverSources().flatMap(doorsIn);
 const key = (d: Door): string => `${d.file} ${d.op} ${d.table}`;
@@ -532,12 +553,28 @@ const LEAVES_WITH_ITS_LETTER =
 const READ_AGAIN_UNDER_ITS_USER =
   "the erasure locks the users, reads this table once more under that lock and deletes them only when it is empty, "
   + "so the key to the user refuses every later row";
-const STORED_WITH_THE_LETTER =
-  "written in the transaction that stores the letter: `insertMessageRows` or the change-log allocation reads the "
-  + "mailbox's stamp in it, and accepting an account's erasure stamps every mailbox first";
+const READ_AGAIN_EVERY_SLICE =
+  "the key to the user: every slice reads this table again before it goes on, and a row later still holds the user "
+  + "back (23503) and costs one slice; once the user is gone the key refuses it";
+/**
+ * The rulings that rest on the caller's transaction. {@link UNFENCED_CALLS} names every caller with no
+ * fence in sight, so a new one is red until somebody has read what its transaction holds.
+ */
+const ON_THE_WORKERS_WRITE =
+  "on a transaction of the worker's write door: it reads the mailbox's stamp FOR SHARE, or its lease holds the row "
+  + "FOR UPDATE, before the commit, and accepting an account's erasure disables and stamps every mailbox first";
+const HOLDS_ITS_LETTER =
+  "the transaction holds the letter's own row locked from its read to its commit: a finished erasure has none left "
+  + "to lock, and one under way waits for it and takes this table after its letters";
+const HOLDS_ITS_MAILBOX =
+  "the transaction holds the mailbox's row FOR UPDATE to its commit: a finished erasure has none left to lock, and "
+  + "one under way waits for it and takes this table after its mailboxes";
+const LEARNED_BEHIND_THE_FENCE =
+  "on the caller's tx: the request drain, the Screener's decision and a move read the account's stamp first; "
+  + "`LearningService`'s two entries have no caller but tests";
 const LOCAL_COPY =
-  "the paired install's own store, which holds one account and which no paged erasure runs on: there the sweep is "
-  + "one transaction, and the key to the letter refuses a later row";
+  "the paired install's own store, which holds one account and which no paged erasure runs on (asserted below): "
+  + "there the sweep is one transaction, and the key to the letter refuses a later row";
 
 /**
  * ── THE ALLOW-LIST ───────────────────────────────────────────────────────────────────────────
@@ -590,12 +627,12 @@ const ALLOWLIST: Record<string, string> = {
   "packages/services/src/auth/auth-service.ts insert totpSecrets": READ_AGAIN_UNDER_ITS_USER,
   "packages/services/src/auth/auth-service.ts insert recoveryCodes": READ_AGAIN_UNDER_ITS_USER,
   "packages/services/src/auth/auth-service.ts insert oauthAuthCodes": READ_AGAIN_UNDER_ITS_USER,
-  "packages/services/src/auth/auth-service.ts insert sessions": READ_AGAIN_UNDER_ITS_USER,
+  "packages/services/src/auth/auth-service.ts insert sessions": READ_AGAIN_EVERY_SLICE,
   "packages/services/src/auth/session-lifecycle.ts insert devices": READ_AGAIN_UNDER_ITS_USER,
-  "packages/services/src/auth/session-lifecycle.ts insert sessions": READ_AGAIN_UNDER_ITS_USER,
-  "packages/services/src/auth/session-lifecycle.ts insert refreshTokens": READ_AGAIN_UNDER_ITS_USER,
+  "packages/services/src/auth/session-lifecycle.ts insert sessions": READ_AGAIN_EVERY_SLICE,
+  "packages/services/src/auth/session-lifecycle.ts insert refreshTokens": READ_AGAIN_EVERY_SLICE,
   "packages/services/src/mail/mail-service.ts insert loginTokens": READ_AGAIN_UNDER_ITS_USER,
-  "apps/sidecar/src/identity.ts insert sessions": READ_AGAIN_UNDER_ITS_USER,
+  "apps/sidecar/src/identity.ts insert sessions": LOCAL_COPY,
   "apps/worker/src/gate-release.ts insert folderState": LEAVES_WITH_ITS_LETTER,
   "apps/worker/src/ingest-run.ts insert folderState": LEAVES_WITH_ITS_LETTER,
   "apps/worker/src/ingest-run.ts insert messageInstances": LEAVES_WITH_ITS_LETTER,
@@ -614,21 +651,29 @@ const ALLOWLIST: Record<string, string> = {
   "apps/sidecar/src/cloud-mirror.ts insert messageTags": LOCAL_COPY,
   "apps/sidecar/src/cloud-mirror.ts insert routingDecisions": LOCAL_COPY,
   "apps/sidecar/src/cloud-mirror.ts insert messageBodies": LOCAL_COPY,
-  "apps/worker/src/ingest-run.ts insert attachments": STORED_WITH_THE_LETTER,
-  "apps/worker/src/ingest-run.ts insert messageBodies": STORED_WITH_THE_LETTER,
-  "packages/core/src/adapters/drizzle-repo.ts insert attachments": STORED_WITH_THE_LETTER,
-  "packages/core/src/adapters/drizzle-repo.ts insert messageBodies": STORED_WITH_THE_LETTER,
-  "packages/core/src/adapters/drizzle-repo.ts insert routingDecisions": STORED_WITH_THE_LETTER,
+  "apps/worker/src/ingest-run.ts insert attachments": ON_THE_WORKERS_WRITE,
+  "apps/worker/src/ingest-run.ts insert messageBodies": ON_THE_WORKERS_WRITE,
+  "packages/core/src/adapters/drizzle-repo.ts insert attachments": ON_THE_WORKERS_WRITE,
+  "packages/core/src/adapters/drizzle-repo.ts insert messageBodies": ON_THE_WORKERS_WRITE,
+  "packages/core/src/adapters/drizzle-repo.ts insert routingDecisions": ON_THE_WORKERS_WRITE,
   "packages/db/src/needs-action.ts insert needsActionLetters":
-    `the signature kept at intake: ${STORED_WITH_THE_LETTER}. The paired install's copy of a hosted lift: ` +
+    `the signature kept at intake: ${ON_THE_WORKERS_WRITE}. The paired install's copy of a hosted lift: ` +
     `${LOCAL_COPY}. The pass's own claim and skip read the account's stamp and count as fenced`,
   "packages/db/src/message-invitations.ts insert messageInvitations":
-    `at arrival: ${STORED_WITH_THE_LETTER}. The walk over stored mail asks the mailbox's stamp in ` +
+    `at arrival: ${ON_THE_WORKERS_WRITE}. The walk over stored mail asks the mailbox's stamp in ` +
     "`settleInvitationBackfill`, and the calendar's turn opens through the account fence in `inConnection`; the " +
     "paired install's copy is on its own store",
   "packages/organizer/src/gap-catchup.ts insert routingDecisions":
     "the pass holds the mailbox's row FOR UPDATE from its first statement and passes over a disabled one; accepting " +
     "an account's erasure disables every mailbox first",
+  // ── Tables of the store's own bookkeeping, no account in them ──────────────────────────────
+  "apps/sidecar/src/db.ts insert LOG_FLUSH_TABLE": "the local store's one row that says its log was flushed",
+  "packages/db-mail/src/sqlite-journal.ts insert passProgress":
+    "two migrations of the device's store, run before it serves anybody",
+  "packages/db/src/baseline.ts insert tableId": "the migration journal: a file's hash and its instant",
+  "packages/db/src/sqlite-migrate.ts insert SQLITE_MIGRATIONS_TABLE": "the device store's migration journal",
+  "packages/db/src/transition/index.ts insert ${sql.raw(drizzle_${e.journal}": "the migration journal, by its schema's name",
+  "packages/db/src/transition/sealed.ts insert FINGERPRINTS": "the transition's own table of fingerprints",
   "packages/db/src/screener-suggest-owed.ts insert screenerSuggestOwed":
     "the statement selects from the account's settings row, the first row an erasure deletes; an account without " +
     "one is never marked, and the row is an id and an instant",
@@ -679,15 +724,21 @@ const ALLOWLIST: Record<string, string> = {
   // ── db-layer primitives: they write inside the CALLER's transaction ────────────────────────
   // Each takes a handle it did not open. The fence belongs to the door that opened it, which is
   // what `withAccountTx` now is; putting a second fence here would read the account row twice.
-  "packages/db/src/change-log.ts insert accountSyncState": "the doorbell, written on the caller's tx",
-  "packages/db/src/change-log.ts insert changeLog": "the doorbell, written on the caller's tx",
-  "packages/db/src/storage.ts insert accountStorage": "the stored-byte counter, on the caller's tx",
+  "packages/db/src/change-log.ts insert accountSyncState": 
+    "the doorbell of every writer in the server, on the caller's tx. Too many callers to name here: a row is a number, " +
+    "an entity's id and an action word, and one that comes late is taken by the last look, until the erasure is complete",
+  "packages/db/src/change-log.ts insert changeLog": 
+    "the doorbell of every writer in the server, on the caller's tx. Too many callers to name here: a row is a number, " +
+    "an entity's id and an action word, and one that comes late is taken by the last look, until the erasure is complete",
+  "packages/db/src/storage.ts insert accountStorage": 
+    `the stored-byte counter, on the caller's tx. At arrival: ${ON_THE_WORKERS_WRITE}. A repair of one letter: ` +
+    `${HOLDS_ITS_LETTER}. The trim opens each transaction through the account fence`,
   "packages/db/src/needs-action.ts insert accountSettings":
     "on the caller's tx — `needsActionSettings` fences before it (the switch)",
   "packages/db/src/needs-action.ts insert needsActionExclusions":
     "on the caller's tx — `needsActionSettings` fences before it (Excluded, and a learned row)",
-  "packages/db/src/learning-signal.ts insert graduations": "on the caller's tx; the request drain fences",
-  "packages/db/src/learning-signal.ts insert learningSignals": "on the caller's tx; the request drain fences",
+  "packages/db/src/learning-signal.ts insert graduations": LEARNED_BEHIND_THE_FENCE,
+  "packages/db/src/learning-signal.ts insert learningSignals": LEARNED_BEHIND_THE_FENCE,
   "packages/db/src/request-apply.ts insert awayResponders":
     "on the caller's tx — the organizer's request drain fences before it",
   "packages/db/src/request-apply.ts insert accountSettings":
@@ -714,18 +765,17 @@ const ALLOWLIST: Record<string, string> = {
     + "short enough when the clock is a person approving a code in a browser, and a row the sweep "
     + "deletes is the row a late insert PUTS BACK — sealed ceremony state, live, on an account "
     + "that has been erased",
-  "packages/db/src/ai-settings.ts insert auditLog": "the operational trail, on the caller's tx",
-  "packages/db/src/mailbox-resync.ts insert auditLog": "the operational trail, on the caller's tx",
-  "packages/db/src/organizer-profile-import.ts insert auditLog": "the operational trail, on the caller's tx",
-  "packages/core/src/adapters/drizzle-repo.ts insert auditLog": "the operational trail, on the caller's tx",
-  "packages/core/src/unscreened-set.ts insert auditLog":
-    "the undo row of an undecided-sender move: on `screenUnscreened`'s fenced transaction for the " +
-    "Screener's offer, and in `agreeSweepSlice` — a slice of the organizer's sweep after a promotion — a background " +
-    "pass, no session; ids, an address the row already held, and counts",
-  "packages/core/src/adapters/drizzle-repo.ts insert accountStorage": "the byte counter, on the caller's tx",
-  "packages/core/src/adapters/drizzle-repo.ts insert threads": "the ingest repository, on the caller's tx",
-  "packages/core/src/adapters/drizzle-repo.ts insert contacts": "the ingest repository, on the caller's tx",
-  "packages/core/src/adapters/drizzle-repo.ts insert listAddresses": "the ingest repository, on the caller's tx",
+  "packages/db/src/ai-settings.ts insert auditLog": "on the caller's tx, which its one caller, the AI settings route, opens through `withAccountTx`",
+  "packages/db/src/mailbox-resync.ts insert auditLog": HOLDS_ITS_MAILBOX,
+  "packages/db/src/organizer-profile-import.ts insert auditLog": "on the caller's tx, which every caller opens through the account fence",
+  "packages/core/src/adapters/drizzle-repo.ts insert auditLog": ON_THE_WORKERS_WRITE,
+  "packages/core/src/unscreened-set.ts insert auditLog": 
+    "the undo row of an undecided-sender move: on `screenUnscreened`'s fenced transaction for the Screener's offer; in " +
+    `\`agreeSweepSlice\` and the gap pass ${HOLDS_ITS_MAILBOX}, and both pass over a disabled one`,
+  "packages/core/src/adapters/drizzle-repo.ts insert accountStorage": ON_THE_WORKERS_WRITE,
+  "packages/core/src/adapters/drizzle-repo.ts insert threads": ON_THE_WORKERS_WRITE,
+  "packages/core/src/adapters/drizzle-repo.ts insert contacts": ON_THE_WORKERS_WRITE,
+  "packages/core/src/adapters/drizzle-repo.ts insert listAddresses": ON_THE_WORKERS_WRITE,
   // The profile import's one merge (moved from the services door so the organizer can run it): on
   // the CALLER'S tx, and both callers fence — the confirm route through `withAccountTx`, the
   // organizer's job through `fencedAccountWrite` with the mailbox scope. Pinned by the call-site
@@ -760,13 +810,12 @@ const ALLOWLIST: Record<string, string> = {
   // account fence at the head of its own transaction, as the gate release does.
   "packages/db/src/pass-progress.ts insert passProgress":
     "the door's own statement asks for its subject: a mailbox's row FOR SHARE and not erased, an account not erased",
-  "packages/organizer/src/gap-catchup.ts insert auditLog": "a background pass, no session",
-  "apps/worker/src/ohbox-tidy.ts insert auditLog": "a background pass, no session",
-  "apps/worker/src/redacted-restore.ts insert auditLog": "a background pass, no session",
-  "packages/organizer/src/rule-retro.ts insert auditLog": "a background pass, no session",
-  "apps/worker/src/sensitive-backfill.ts insert auditLog": "a background pass, no session",
-  "apps/worker/src/workflow-cron.ts insert workflowRuns":
-    "the workflow cron, which enqueues only for a workflow row the sweep deletes",
+  "packages/organizer/src/gap-catchup.ts insert auditLog": `${HOLDS_ITS_MAILBOX}; it passes over a disabled one`,
+  "apps/worker/src/ohbox-tidy.ts insert auditLog": HOLDS_ITS_LETTER,
+  "packages/organizer/src/rule-retro.ts insert auditLog": HOLDS_ITS_LETTER,
+  "apps/worker/src/workflow-cron.ts insert workflowRuns": 
+    "the transaction moves the workflow's own row on first: a deleted one moves nothing and enqueues nothing, and an " +
+    "erasure under way waits for the row, whose key then brings the run back into its reach",
   "packages/services/src/auth/session-reaper.ts insert authEvents":
     "the session reaper, a cron with no session: one `session_reaped` row per session its guarded update "
     + "just revoked, inserted while the chunk holds those sessions' locks in id order, the order an erasure's "
@@ -777,9 +826,9 @@ const ALLOWLIST: Record<string, string> = {
   // empties, and the pass SENDS after writing them — so the reason admitted the one door through
   // which an erased account could put a stranger's address back and mail them. Fenced now, and
   // pinned below.
-  "packages/services/src/attachment-flag-backfill.ts insert auditLog": "a backfill CLI, no session",
-  "packages/services/src/inline-cid-backfill.ts insert auditLog": "a backfill CLI, no session; ids and counts only",
-  "packages/services/src/sensitive-rescreen.ts insert auditLog": "a rescreen CLI, no session",
+  "packages/services/src/attachment-flag-backfill.ts insert auditLog": `one row per letter corrected: ${HOLDS_ITS_LETTER}. The receipt reads the account's stamp`,
+  "packages/services/src/inline-cid-backfill.ts insert auditLog": `one row per letter corrected: ${HOLDS_ITS_LETTER}. The receipt reads the account's stamp`,
+  "packages/services/src/sensitive-rescreen.ts insert auditLog": HOLDS_ITS_MAILBOX,
 
   // ── The LOCAL install's own store (apps/sidecar) ───────────────────────────────────────────
   // A different database: one account, on disk, reached over stdio with no TCP listener. The six
@@ -793,6 +842,135 @@ const ALLOWLIST: Record<string, string> = {
   "apps/sidecar/src/identity.ts insert users": "the local install's first-boot identity",
   "apps/sidecar/src/identity.ts insert mailboxes": "the local install's first-boot identity",
 };
+
+/**
+ * How many inserts a ruling was read for, where it is more than one: a ruling names a file and a
+ * table, and a second insert beside the first must not ride on it unread.
+ */
+const RULED_INSERTS: Record<string, number> = {
+  "apps/sidecar/src/cloud-mirror.ts insert routingDecisions": 2,
+  "apps/worker/src/calendar/notice-channels.ts insert calPushChannels": 2,
+  "packages/core/src/adapters/drizzle-repo.ts insert auditLog": 2,
+  "packages/core/src/adapters/drizzle-repo.ts insert contacts": 2,
+  "packages/core/src/adapters/drizzle-repo.ts insert folderState": 5,
+  "packages/core/src/adapters/drizzle-repo.ts insert messageInstances": 2,
+  "packages/core/src/adapters/drizzle-repo.ts insert threads": 3,
+  "packages/db-mail/src/sqlite-journal.ts insert passProgress": 2,
+  "packages/db/src/baseline.ts insert tableId": 2,
+  "packages/db/src/imap-admission.ts insert authThrottle": 3,
+  "packages/db/src/message-invitations.ts insert messageInvitations": 2,
+  "packages/db/src/needs-action.ts insert accountSettings": 2,
+  "packages/db/src/needs-action.ts insert needsActionLetters": 2,
+  "packages/db/src/organizer-profile-import.ts insert auditLog": 3,
+  "packages/db/src/pass-progress.ts insert passProgress": 2,
+  "packages/db/src/storage.ts insert accountStorage": 5,
+  "packages/services/src/auth/auth-service.ts insert authThrottle": 3,
+  "packages/services/src/auth/auth-service.ts insert loginTokens": 5,
+  "packages/services/src/auth/session-lifecycle.ts insert devices": 2,
+  "packages/services/src/auth/session-lifecycle.ts insert refreshTokens": 2,
+  "packages/services/src/mailbox-service.ts insert accountSettings": 3,
+  "packages/services/src/send-service.ts insert outboundSentCopies": 2,
+  "packages/services/src/sensitive-rescreen.ts insert auditLog": 2,
+};
+
+/**
+ * EVERY CALL WITHOUT A FENCE IN SIGHT of a function whose insert is ruled on by what its caller's
+ * transaction holds: the file, and how many such calls it has. A call inside a fenced door, or below a
+ * fence in its own body, is not listed. A new one is red here: read its transaction, then name it.
+ */
+const UNFENCED_CALLS: Record<string, readonly string[]> = {
+  insertNewThreads: ["apps/worker/src/ingest-run.ts x1"],
+  huskBody: [
+    "packages/core/src/adapters/drizzle-repo.ts x4",
+    "packages/organizer/src/junk-filing.ts x1",
+    "packages/organizer/src/sync.ts x1",
+  ],
+  insertMessageBody: ["packages/core/src/pipeline.ts x1"],
+  insertAttachments: ["packages/core/src/pipeline.ts x1"],
+  recordListAddresses: ["apps/worker/src/ingest-run.ts x1", "packages/core/src/pipeline.ts x2"],
+  recordAudit: [
+    "apps/worker/src/junk-sweep.ts x1",
+    "packages/core/src/pipeline.ts x9",
+    "packages/organizer/src/junk-filing.ts x1",
+    "packages/organizer/src/news-repair.ts x2",
+    "packages/organizer/src/sync.ts x18",
+  ],
+  recordAuditMany: ["packages/organizer/src/sync.ts x1"],
+  upsertThread: ["packages/core/src/threading.ts x1"],
+  resolveThread: [
+    "apps/worker/src/thread-backfill.ts x1",
+    "packages/core/src/adapters/drizzle-repo.ts x1",
+    "packages/core/src/pipeline.ts x1",
+  ],
+  recordRoutingDecision: ["packages/core/src/pipeline.ts x1"],
+  upsertContacts: ["packages/core/src/adapters/drizzle-repo.ts x2", "packages/core/src/pipeline.ts x3"],
+  learnHistoricCorrespondents: ["packages/core/src/pipeline.ts x1"],
+  writeInvitation: ["packages/core/src/pipeline.ts x1", "packages/organizer/src/calendar/exchange-invitations.ts x1"],
+  putInvitationCopy: [],
+  messageSearchUpsert: [
+    "apps/worker/src/ingest-run.ts x1",
+    "packages/core/src/adapters/drizzle-repo.ts x1",
+    "packages/core/src/message-search.ts x1",
+  ],
+  writeScreenerIntents: ["packages/core/src/unscreened-set.ts x1", "packages/organizer/src/gap-catchup.ts x1"],
+  recordLearningSignal: ["packages/db/src/learning-signal.ts x1", "packages/services/src/learning-service.ts x2"],
+  recordRouteOverride: ["packages/core/src/adapters/drizzle-repo.ts x1"],
+  resyncMailbox: ["packages/api/src/routes/admin-actions.ts x1"],
+  setAiEnabled: [],
+  setNeedsAction: ["packages/services/src/needs-action-settings.ts x1"],
+  keepNeedsActionSignature: ["packages/core/src/adapters/drizzle-repo.ts x1"],
+  putNeedsActionCopy: [],
+  recordProfileWrite: [],
+  recordProfileCopy: [],
+  recordProfileImportResolution: [],
+  applyProfileUpdate: ["packages/organizer/src/request-drain.ts x1"],
+  applyRuleRequest: ["packages/db/src/request-apply.ts x1", "packages/organizer/src/request-drain.ts x1"],
+  reconcileRuleCreate: ["packages/db/src/request-apply.ts x1"],
+  writeRuleUnderKey: [],
+  recordRuleRemovals: ["packages/db/src/request-apply.ts x1"],
+  reserveBodyBytes: ["packages/core/src/husk-restore.ts x1", "packages/db/src/storage.ts x2"],
+  reserveBodyBytesEvicting: ["packages/core/src/adapters/drizzle-repo.ts x2"],
+  lockAccountStorage: [
+    "packages/core/src/husk-restore.ts x1",
+    "packages/db/src/mailbox-erasure.ts x1",
+    "packages/db/src/storage.ts x1",
+  ],
+  recomputeAccountStorage: ["packages/core/src/adapters/drizzle-repo.ts x1", "packages/db/src/mailbox-erasure.ts x1"],
+  applyBodyBytesDelta: [
+    "apps/worker/src/redacted-restore.ts x1",
+    "apps/worker/src/sensitive-backfill.ts x1",
+    "packages/core/src/husk-restore.ts x1",
+  ],
+  evictOldestBodies: ["packages/db/src/storage.ts x1"],
+  lockStorageCounter: ["apps/worker/src/ingest-run.ts x1"],
+};
+
+/** Every {@link UNFENCED_CALLS} there is in the tree, in the same shape. */
+function unfencedCalls(): Record<string, string[]> {
+  const names = Object.keys(UNFENCED_CALLS);
+  const any = String.raw`\b(${names.join("|")})\s*\(`;
+  const found = new Map(names.map((name) => [name, new Map<string, number>()]));
+  for (const file of serverSources()) {
+    const src = withoutComments(read(file));
+    const calls = hits(src, any).filter(([at, m]) => {
+      const [, end] = span(src, at + m[0].length - 1);
+      const declared = /\bfunction\s+$/.test(src.slice(Math.max(0, at - 20), at)) || bodyBrace(src, end + 1) !== -1
+        || (src[at - 1] !== "." && /^\??\s*:/.test(src.slice(end + 1)));
+      return !declared;
+    });
+    if (calls.length === 0) continue;
+    const bs = bodies(src);
+    const seams = hits(src, String.raw`\b(?:${SEAM}|${MAILBOX_SEAM})\s*\(`).map(([i]) => i);
+    const doors = hits(src, String.raw`\b(?:withAccountTx|fencedAccountWrite)\s*\(`).map(([i, m]) => span(src, i + m[0].length - 1));
+    for (const [at, m] of calls) {
+      if (doors.some(([a, b]) => at > a && at < b)
+        || seams.some((c) => c < at && bs.some(([a, b]) => a < c && at < b))) continue;
+      const per = found.get(m[1]!)!;
+      per.set(file, (per.get(file) ?? 0) + 1);
+    }
+  }
+  return Object.fromEntries([...found].map(([name, per]) => [name, [...per].map(([f, n]) => `${f} x${n}`).sort()]));
+}
 
 /**
  * ── THE MAILBOX ALLOW-LIST ───────────────────────────────────────────────────────────────────
@@ -953,6 +1131,10 @@ describe("the erasure fence census", () => {
         "through `withAccountTx` (packages/services/src/context.ts), or add it to ALLOWLIST in " +
         "this file with the reason it legitimately runs without a session.",
     ).toEqual([]);
+    const ruled = new Map<string, number>();
+    for (const d of DOORS.filter((x) => x.cls === "c-unfenced")) ruled.set(key(d), (ruled.get(key(d)) ?? 0) + 1);
+    expect(Object.fromEntries([...ruled].filter(([, n]) => n > 1)),
+      "another insert into a table its file already has a ruling for: read it, then count it").toEqual(RULED_INSERTS);
     // The Google grant writer receives the callback's already-fenced account transaction.
     const route = "packages/api/src/routes/mail-oauth-google.ts";
     const found = serverSources().filter((file) =>
@@ -1645,11 +1827,14 @@ describe("the erasure fence census", () => {
     ].map(([, m]) => SYMBOLS.get(m[1]!)));
     expect(withLetter.size).toBe(5);
     expect(underUsers.size).toBeGreaterThanOrEqual(11);
+    // Sessions and their tokens are reopened by name at the head of every slice.
+    const everySlice = new Set(hits(raw, String.raw`\breopen\("([a-z_]+)"`).map(([, m]) => SYMBOLS.get(m[1]!)));
     const wrong = Object.entries(ALLOWLIST).filter(([k, why]) => {
       const table = k.split(" ").at(-1)!;
       const keyed = (parent: string) => (FKS.get(table) ?? []).some((fk) => fk.parent === parent);
       return (why.includes(LEAVES_WITH_ITS_LETTER) && !withLetter.has(table))
-        || (why.includes(READ_AGAIN_UNDER_ITS_USER) && !(underUsers.has(table) && keyed("users")));
+        || (why.includes(READ_AGAIN_UNDER_ITS_USER) && !(underUsers.has(table) && keyed("users")))
+        || (why.includes(READ_AGAIN_EVERY_SLICE) && !(everySlice.has(table) && keyed("users")));
     });
     expect(wrong.map(([k]) => k)).toEqual([]);
     // One file holds both kinds, and a ruling names a file and a table: two inserts under the ruling,
@@ -1657,6 +1842,45 @@ describe("the erasure fence census", () => {
     expect(DOORS.filter((d) => d.op === "insert" && d.table === "needsActionLetters"
       && d.file === "packages/db/src/needs-action.ts").map((d) => d.cls).sort())
       .toEqual(["a-fenced", "a-fenced", "c-unfenced", "c-unfenced"]);
+  });
+
+  it("a ruling that rests on the caller's transaction was made for these callers and no others", () => {
+    expect(unfencedCalls()).toEqual(UNFENCED_CALLS);
+    // The paged erasure is the hosted server's alone, so a paired install's store is swept in one transaction.
+    const paged = serverSources().filter((f) => /\b(?:resume|accept)AccountErasure\s*\(/.test(withoutComments(read(f)))
+      && f !== SWEEP);
+    expect(paged.sort(), "the server's route, its nightly pass and its worker").toEqual([
+      "apps/worker/src/account-erasure-pass.ts", "packages/api/src/routes/account.ts", "packages/services/src/account-lifecycle-pass.ts",
+    ]);
+  });
+
+  it("an insert whose table cannot be read, or that is written as text, is named", () => {
+    const head = `import { contacts, account_x as x } from "@trafficflow/db";\n`;
+    const plants: Record<string, [string, string]> = {
+      "a local name": ["const t = contacts; await tx.insert(t).values({});", "t"],
+      "a member": ["await tx.insert(home.table).values({});", "home.table"],
+      "a call": ["await tx.insert(pick()).values({});", "pick()"],
+      "after a with": ["await tx.execute(sql`with a as (select 1) insert into contacts select 1`);", "contacts"],
+      "a schema and quotes": ['await tx.execute(sql`insert into "public"."contacts" values (1)`);', "contacts"],
+      "a comment between": ["await tx.execute(sql`insert /* late */ into contacts values (1)`);", "contacts"],
+      "a comment after the name": [
+        "await tx.execute(sql`insert into audit_log/* repair */ (account_id, action) values (1)`);",
+        "auditLog",
+      ],
+      "a line comment after the name": [
+        "await tx.execute(sql`insert into audit_log-- repair\n(account_id, action) values (1)`);",
+        "auditLog",
+      ],
+      "mixed case": ["await tx.execute(sql`Insert Into Contacts values (1)`);", "contacts"],
+      "a raw text": ['await tx.execute(sql.raw("insert into contacts values (1)"));', "contacts"],
+      "a typed tag": ["await tx.execute(sql<{ id: string }>`insert into ${contacts} values (1)`);", "contacts"],
+      "a name put together": ["await tx.execute(sql`insert into ${sql.raw(name)} values (1)`);", "${sql.raw(name)}"],
+    };
+    const seen = Object.fromEntries(Object.entries(plants).map(([what, [line]]) =>
+      [what, classify(PLANTED, `${head}export async function f(tx: Tx) {\n  ${line}\n}\n`).map((d) => `${d.table} ${d.cls}`)]));
+    expect(seen).toEqual(Object.fromEntries(Object.entries(plants).map(([what, [, table]]) => [what, [`${table} c-unfenced`]])));
+    // Text that only speaks of it, an editor's insert and another store's table are not doors.
+    expect(classify(PLANTED, `// insert into contacts\ntr.insert(0, node);\nrun("INSERT INTO entities (key) VALUES (?)");\n`)).toEqual([]);
   });
 
   it("an owed Sent copy is written only on a transaction the fenced door opened", () => {

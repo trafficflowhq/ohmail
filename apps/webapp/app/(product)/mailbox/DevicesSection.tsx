@@ -32,8 +32,9 @@
 import type { ToastFn } from "@ohmail/app-logic/press/report";
 import { useReport } from "@ohmail/app/frame";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { dayStamp } from "@ohmail/app-logic/text/format";
-import { useFormatter, useLocale, useTranslations } from "next-intl";
+import { activeFormatZone } from "@ohmail/app-logic/text";
+import { clock as clockAt, dayStamp } from "@ohmail/app-logic/text/format";
+import { useLocale, useTranslations } from "next-intl";
 import { Button, CodeText, CodeTile, Field, RefusalLine } from "@ohmail/ui/base";
 import { SettingActs, SettingLine, SettingNote, SettingsSheet } from "@ohmail/ui/mail";
 import { devicesOf } from "@ohmail/client-engine";
@@ -86,7 +87,6 @@ export function PairingDevicesSection() {
 export function DevicesSection({ report }: { report: ToastFn }) {
   const t = useTranslations("devices");
   const sentence = useRefusalSentence();
-  const format = useFormatter();
   const locale = useLocale();
   /**
    * A label whose key may not be in `messages/*.json` yet — the same shim, with the same one
@@ -314,7 +314,7 @@ export function DevicesSection({ report }: { report: ToastFn }) {
 
   const day = (iso: string): string => dayStamp(iso, locale === "de" ? "de" : "en");
   /** A five-minute code's deadline is a TIME — the date would be today three ways out of three. */
-  const clock = (iso: string): string => format.dateTime(new Date(iso), { timeStyle: "short" });
+  const clock = (iso: string): string => clockAt(new Date(iso), activeFormatZone());
   // The full device vocabulary, one word each; anything newer than this build falls back to
   // the generic word rather than lying "Browser" about a device that is not one.
   const kindWord = (kind: DeviceDTO["kind"]): string => {

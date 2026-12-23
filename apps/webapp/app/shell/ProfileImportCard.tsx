@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { useFormatter, useLocale, useTranslations } from "next-intl";
+import { longDateStamp } from "@ohmail/app-logic/text/format";
+import { useLocale, useTimeZone, useTranslations } from "next-intl";
 import {
   askableMailboxes, asDeclined, SavedProfileRows, useSavedProfileActions,
   ProfileImportCard as SharedProfileImportCard,
@@ -22,8 +23,8 @@ export function ProfileImportCard(props: Omit<ProfileImportCardProps, "words">) 
   const profile = useTranslations("profileImport");
   const mailbox = useTranslations("mailboxes");
   const locale = useLocale();
-  const format = useFormatter();
-  return <SharedProfileImportCard {...props} words={{ profile, mailbox, locale, longDate: (date) => format.dateTime(date, { dateStyle: "long" }) }} />;
+  const zone = useTimeZone() ?? "UTC";
+  return <SharedProfileImportCard {...props} words={{ profile, mailbox, locale, longDate: (date) => longDateStamp(date, zone, locale) }} />;
 }
 
 export function useProfileImport(
@@ -92,10 +93,10 @@ export function SavedProfileSection({
 }) {
   const t = useTranslations("profileImport");
   const locale = useLocale();
-  const format = useFormatter();
+  const zone = useTimeZone() ?? "UTC";
   const read = useSavedProfiles(given === undefined ? listed ?? null : null, transport);
   const rows = given ?? read;
   const localActions = useSavedProfileActions(actions === undefined ? transport ?? (apiConfigured() ? HOSTED : null) : null);
   return <SavedProfileRows rows={rows} unkept={unkept} actions={actions ?? localActions}
-    t={t} locale={locale} longDate={(date) => format.dateTime(date, { dateStyle: "long" })} />;
+    t={t} locale={locale} longDate={(date) => longDateStamp(date, zone, locale)} />;
 }

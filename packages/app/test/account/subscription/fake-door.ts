@@ -44,7 +44,7 @@ export const READS = {
 
 /** A trial of Plus that ends on a day, two mailboxes allowed of five, and what is stored. */
 export const TRIAL: SubscriptionStatus = {
-  standing: { state: "trial", ends: "Nov 18, 2026" },
+  standing: { state: "trial", ends: "18 Nov 2026" },
   mailboxes: 5,
   storage: "235 MB of 5 GB",
 };

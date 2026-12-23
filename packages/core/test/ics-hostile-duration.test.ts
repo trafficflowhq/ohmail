@@ -37,7 +37,7 @@ describe("a DURATION past the range of a Date", () => {
   it("control: a sane DURATION still gives the end", () => {
     const ev = parseIcsEvent(icsWithDuration("DTSTART;TZID=Europe/Zurich:20261027T140000", "PT1H"));
     expect(ev!.end?.epochMs).toBe(ev!.start.epochMs! + 3600_000);
-    expect(formatIcsWhen(ev!.start, ev!.end, opts)).toMatch(/2:00\s?PM – 3:00\s?PM/);
+    expect(formatIcsWhen(ev!.start, ev!.end, opts)).toContain("14:00 – 15:00");
   });
 });
 

@@ -203,7 +203,7 @@ describe("the storage card atop the Ohbox", () => {
     access = open({ ...NEAR, usedBytes: 3_100_000_000, card: "drop", limitDropsAt: "2026-11-21T12:00:00.000Z" });
     await mount("card");
     expect(cardText()).toContain("Storage above 2 GB");
-    expect(cardText()).toContain("From November 21, 2026, your plan keeps 2 GB; the oldest letters' text then stays on your mail server.");
+    expect(cardText()).toContain("From 21 November 2026, your plan keeps 2 GB; the oldest letters' text then stays on your mail server.");
   });
 
   it("no card when the server names none: dismissed there, or nothing to say", async () => {
@@ -251,7 +251,7 @@ describe("Settings → Storage", () => {
       [{ limitReason: "trial" }, "of 4 GB · trial"],
       [{ limitReason: "plan", limitBytes: 2_000_000_000, usedBytes: 1_700_000_000, planLimitBytes: null }, "of 2 GB"],
       [{ limitReason: "held", limitBytes: 15_000_000_000, planLimitBytes: 5_000_000_000, limitDropsAt: "2026-11-21T12:00:00.000Z" },
-        "kept until November 21, 2026"],
+        "kept until 21 November 2026"],
     ];
     const { account } = await import("../app/api-client");
     access = open({ ...NEAR, ...cases[0]![0] });

@@ -209,16 +209,16 @@ describe("days before the floor cannot be chosen", () => {
     const { cell } = open({
       dayNote: (day) => { asked.push(day); return day === TOMORROW ? "09:00" : null; },
     });
-    expect(cell(TOMORROW)!.getAttribute("aria-label")).toBe("Wednesday, August 5, 2026, 09:00");
+    expect(cell(TOMORROW)!.getAttribute("aria-label")).toBe("Wednesday, 5 August 2026, 09:00");
     // A day the host has nothing to say about reads exactly as it did before the prop existed.
-    expect(cell("2026-08-06")!.getAttribute("aria-label")).toBe("Thursday, August 6, 2026");
+    expect(cell("2026-08-06")!.getAttribute("aria-label")).toBe("Thursday, 6 August 2026");
     expect(asked, "a disabled day was asked what it would book").not.toContain(TODAY);
     expect(asked).toContain(TOMORROW);
   });
 
   it("with no note at all, a cell reads as its date — the prop is the host's to skip", () => {
     const { cell } = open();
-    expect(cell(TOMORROW)!.getAttribute("aria-label")).toBe("Wednesday, August 5, 2026");
+    expect(cell(TOMORROW)!.getAttribute("aria-label")).toBe("Wednesday, 5 August 2026");
   });
 
   it("with no floor at all, every day is pickable and the past is reachable", () => {

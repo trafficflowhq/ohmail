@@ -168,7 +168,7 @@ describe("the week", () => {
     });
     expect(container.querySelector(".oh-tg-heads")).toBeNull();
     expect(container.querySelector(".oh-tg-in")?.getAttribute("aria-label")).toBe(
-      "Thursday, November 19, 2026",
+      "Thursday, 19 November 2026",
     );
     expect(screen.queryByRole("button", { name: /^Wed,/ })).toBeNull();
     expect(screen.queryByRole("button", { name: /^Thu,/ })).not.toBeNull();

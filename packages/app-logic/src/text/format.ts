@@ -9,6 +9,8 @@ import {
   appointmentStamp,
   clock,
   composeZonedWallClock,
+  dateStamp,
+  dateTimeStamp,
   firstDayOffset,
   folderLeaf,
   isJunkHuskLeaving,
@@ -28,7 +30,15 @@ import {
 import { displayAddress } from "./idn.js";
 import { activeFormatLocale, activeFormatZone, liveCopy } from "./format-words.js";
 
-export { longDateStamp } from "@ohmail/client-engine";
+export {
+  clock,
+  dateLocale,
+  dateStamp,
+  dateTimeStamp,
+  longDateStamp,
+  shortCivilDateStamp,
+  weekdayDateClock,
+} from "@ohmail/client-engine";
 
 /** An instant's wall clock where the reader is standing — the one call the stamps below share. */
 function readerFields(d: Date): ReturnType<typeof zonedFields> {
@@ -772,11 +782,7 @@ export function agoStamp(iso: string, now: number): { rel: string; abs: string }
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return { rel: iso, abs: iso };
   const locale = activeFormatLocale();
-  const abs = new Intl.DateTimeFormat(locale, {
-    dateStyle: "medium",
-    timeStyle: "short",
-    timeZone: activeFormatZone(),
-  }).format(d);
+  const abs = dateTimeStamp(d, activeFormatZone(), locale);
   const secs = Math.max(0, Math.round((now - d.getTime()) / 1000));
   if (secs < 45) return { rel: AGO_COPY.justNow, abs };
   const rtf = new Intl.RelativeTimeFormat(locale, { numeric: "auto" });
@@ -802,8 +808,5 @@ export function dayStamp(
   if (!iso) return "—";
   const at = new Date(iso);
   if (Number.isNaN(at.getTime())) return "—";
-  return at.toLocaleDateString(locale === "en" ? "en-GB" : locale, {
-    dateStyle: "medium",
-    timeZone: zone,
-  });
+  return dateStamp(at, zone, locale);
 }
