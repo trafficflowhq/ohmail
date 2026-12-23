@@ -2827,13 +2827,13 @@ it("reports a late Calendar refusal in the frame while mail is open", async () =
   await act(async () => refuse("calendar_read_only"));
   const reports = screen
     .getAllByRole("status")
-    .filter((status) => status.textContent?.includes("This calendar can be looked at, not changed"));
+    .filter((status) => status.textContent?.includes("You can only view this calendar"));
   expect(reports).toHaveLength(1);
   expect(reports[0]?.querySelector(".oh-nowrap > .oh-dot")).not.toBeNull();
 });
 
 const lateRefusalText = [
-  "This calendar can be looked at, not changed",
+  "You can only view this calendar",
   "Too many changes are waiting. Try again in a moment",
 ] as const;
 

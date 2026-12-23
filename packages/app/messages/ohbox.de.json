@@ -62,8 +62,8 @@
     "rowDoneScheduledAria": "Erledigt — kommt nicht zurück und liegt unter „Früher“",
     "toastResurfaceDone": "{count, plural, one {Die Mail liegt} other {Die Mails liegen}} in „Früher“.",
     "toastResurfaceDoneTop": "Erledigt — oben unter „Früher“",
-    "refusedOrganized": "Nichts geändert — {name} organisiert dieses Postfach, deshalb werden Stapel und Rückkehr dort gesetzt.",
-    "refusedOrganizedUnknown": "Nichts geändert — Stapel und Rückkehr werden dort gesetzt, wo die Installation läuft, die dieses Postfach organisiert.",
+    "refusedOrganized": "Nichts geändert. {name} organisiert das Postfach. Ändere es dort.",
+    "refusedOrganizedUnknown": "Nichts geändert. Das geht im ohmail, das dieses Postfach organisiert.",
     "refusedNobody": "Nichts geändert: Niemand organisiert dieses Postfach. Einstellungen → Postfächer → Einrichtung starten organisiert es hier.",
     "pressQueuedOrganized": "Änderung für {name} beim nächsten Abgleich vorgemerkt.",
     "pressQueuedOrganizedUnknown": "Änderung für den nächsten Abgleich vorgemerkt.",
@@ -99,7 +99,7 @@
     "toastSaved": "{count, plural, one {Gespeichert} other {# Dateien gespeichert}}",
     "toastSavedToDownloads": "{count, plural, one {In „Downloads“ gespeichert} other {# Dateien in „Downloads“ gespeichert}}",
     "toastSaveNoDownloads": "Nichts gespeichert. Lege einen Downloadordner fest und versuche es erneut.",
-    "toastSaveRefused": "{count, plural, one {1 Datei fehlt} other {# Dateien fehlen}}. Prüfe die Schreibrechte und versuche es erneut.",
+    "toastSaveRefused": "{count, plural, one {1 Datei nicht gespeichert} other {# Dateien nicht gespeichert}}. Prüfe die Schreibrechte und versuche es erneut.",
     "doorbell": "{count, plural, =0 {<b>Alles klar</b>} one {<b>1</b> wartet} other {<b>#</b> warten}}",
     "doorbellAction": "Screener ›",
     "doorbellAria": "{count, plural, =0 {Alles klar, niemand wartet — Screener öffnen} one {1 neuer Absender wartet — Screener öffnen} other {# neue Absender warten — Screener öffnen}}",
@@ -175,11 +175,11 @@
     "sentNote": "Deine zuletzt gesendeten Mails stehen oben mit drin. Ältere gesendete Mails bleiben auf deinem Server, du findest sie über die Suche.",
     "whyRefused": {
       "nobody": "Niemand organisiert dieses Postfach, also wird eine Änderung von hier nicht ausgeführt. Einstellungen → Postfächer → Einrichtung starten organisiert es hier.",
-      "starting": "Das Organisieren beginnt hier beim nächsten Durchgang — innerhalb einer Minute. Danach lassen sich Änderungen machen.",
+      "starting": "Das Organisieren beginnt hier binnen einer Minute. Dann kannst du es ändern.",
       "outdated": "{name} organisiert dieses Postfach, und seine ohmail-Version nimmt diese Änderung von hier nicht an. Mach sie dort, oder aktualisiere ohmail darauf.",
-      "outdatedUnknown": "Die Installation, die dieses Postfach organisiert, nimmt diese Änderung von hier nicht an. Mach sie dort, oder aktualisiere ohmail darauf.",
+      "outdatedUnknown": "Das ohmail, das dieses Postfach organisiert, nimmt diese Änderung von hier nicht an. Mach sie dort, oder aktualisiere ohmail dort.",
       "elsewhere": "{name} organisiert dieses Postfach, also wird diese Änderung dort gemacht.",
-      "elsewhereUnknown": "Eine andere ohmail-Installation organisiert dieses Postfach, also wird diese Änderung dort gemacht."
+      "elsewhereUnknown": "Ein anderes ohmail organisiert dieses Postfach. Ändere das dort."
     },
     "list": {
       "menu": "Aktionen der Ohbox",

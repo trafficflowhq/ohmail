@@ -276,7 +276,7 @@
       "chooseBody": "Wähle den Termin aus, den du vorschlagen möchtest. Er wird erst beim Hinzufügen gespeichert.",
       "untitled": "Termin ohne Titel"
     },
-    "noZone": "Der Kalender kann nicht gezeichnet werden: Dieses Gerät kennt seine Zeitzone nicht.",
+    "noZone": "Der Kalender kann nicht angezeigt werden: Dieses Gerät kennt seine Zeitzone nicht.",
     "zonePending": "{count, plural, one {1 Termin wird noch nicht gezeigt: Seine Zeitzone wird noch ermittelt.} other {# Termine werden noch nicht gezeigt: Ihre Zeitzonen werden noch ermittelt.}}",
     "zoneUnknown": "{count, plural, one {# Termin hat eine unbekannte Zeitzone. Er steht bei der eingetragenen Uhrzeit.} other {# Termine haben eine unbekannte Zeitzone. Sie stehen bei der eingetragenen Uhrzeit.}}",
     "zoneUnknownEvent": "Die Zeitzone dieses Termins ist unbekannt. Gezeigt wird die eingetragene Uhrzeit.",

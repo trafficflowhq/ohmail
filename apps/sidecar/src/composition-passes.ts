@@ -55,8 +55,8 @@ export const COMPOSITION_SEAL: Readonly<Record<OrganizerKind, {
  */
 export const sameLoginRefusal = (): ServiceError => new ServiceError(
   "same_login", 409,
-  "this machine already has that mailbox. The server and username you entered open a mailbox that "
-    + "is already connected here. Use \"Sign in again\" on that mailbox to change its password.",
+  "This computer already has this mailbox. The server and username you entered open a mailbox that "
+    + "is already connected here. Use “Sign in again” on that mailbox to change its password.",
 );
 
 /** A new incoming server on a mailbox this phone organizes, refused; `holder` names who holds it there. */

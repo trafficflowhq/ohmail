@@ -13,6 +13,14 @@ export function sendLineValuesOver(size: (bytes: number) => string): { size: str
   return { size: size(DRAFT_BODY_MAX_BYTES) };
 }
 
+/** What the mail server refused, when it said: each has its own way out. */
+const REFUSED_FOR_KEYS = {
+  recipient: "statusRefusedRecipient",
+  sender: "statusRefusedSender",
+  size: "statusRefusedSize",
+  limit: "statusRefusedLimit",
+} as const;
+
 export type SendTone = "pending" | "warn" | "error";
 
 /**
@@ -65,6 +73,12 @@ export function sendLine(send: SendState, longAt: boolean): { tone: SendTone; ke
                 ? { tone: "error", key: "statusNotSecured" }
               : send.code === "send_login_refused"
                 ? { tone: "error", key: "statusLoginRefused" }
+              /* It took the sign-in and refused the letter itself, for the cause it named or for none: nothing left. */
+              : send.code === "send_refused_by_server"
+                ? { tone: "error", key: send.refusedFor === undefined ? "statusRefusedByServer" : REFUSED_FOR_KEYS[send.refusedFor] }
+              /* The connection ended before the whole letter was over: nothing left, and a press sends it. */
+              : send.code === "send_upload_dropped"
+                ? { tone: "error", key: "statusUploadDropped" }
               /* No sign-in for this mailbox here: the file's own sentence, and no Try again. */
               : send.code === "mailbox_not_signed_in"
                 ? { tone: "error", key: "statusNotSignedIn" }

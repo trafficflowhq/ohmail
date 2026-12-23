@@ -332,6 +332,8 @@ export interface SendState {
   phase: SendPhase;
   /** The server's or the transport's own words, for `failed`. */
   reason?: string;
+  /** For a `failed` the mail server refused: what it refused, when its codes said. */
+  refusedFor?: "recipient" | "sender" | "size" | "limit";
   /**
    * Which `queued` this is — the difference between two sentences. `true` — the server accepted it:
    * the reservation is committed under this key and the submission is still being handed to the mail
@@ -2008,7 +2010,14 @@ export function phaseFor(res: MutationResult): SendState {
     phase: "failed",
     ...(res.error?.message ? { reason: res.error.message } : {}),
     ...(res.error?.code ? { code: res.error.code } : {}),
+    ...(refusedForOf(res.error?.details) ? { refusedFor: refusedForOf(res.error!.details)! } : {}),
   };
+}
+
+/** Read `{ refusedFor }` out of a refusal's details; a word this build does not know is dropped. */
+function refusedForOf(details: unknown): SendState["refusedFor"] {
+  const said = (details as { refusedFor?: unknown } | null | undefined)?.refusedFor;
+  return said === "recipient" || said === "sender" || said === "size" || said === "limit" ? said : undefined;
 }
 
 /**

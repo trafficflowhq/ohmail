@@ -860,7 +860,11 @@ export function useMessageAttachments(
 
   const downloadingAllOf = useCallback((id: string): boolean => downloadingAll.has(id), [downloadingAll]);
 
-  /* The release goes to the engine that was HELD, and runs once however often it is called. */
+  /*
+   * The release goes to the engine that was HELD, and runs once however often it is called. It is decided AT THE
+   * END OF THE TURN: a redraw gives a hold back and takes it again in one commit, and a list let go in between is
+   * asked for again by the redraw its own answer started, without end. Nobody holds it by then: it goes.
+   */
   const hold = useCallback(
     (id: string): (() => void) => {
       const count = holds.get(id) ?? 0;
@@ -879,8 +883,11 @@ export function useMessageAttachments(
           return;
         }
         holds.delete(id);
-        if (!loaded.current.has(id)) releaseList(engine, id);
-        onUnshown.current?.(id);
+        queueMicrotask(() => {
+          if (holds.has(id)) return;
+          if (engineRef.current !== engine || !loaded.current.has(id)) releaseList(engine, id);
+          onUnshown.current?.(id);
+        });
       };
     },
     [engine, holds, pump],

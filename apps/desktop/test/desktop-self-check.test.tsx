@@ -259,7 +259,7 @@ describe("the filings that wait — the desktop's block over the bridge", () => 
       method === "GET" ? [200, filings] : [409, { error: { code: "conflict", message: "x" } }],
     ));
     fireEvent.click(within(node).getByRole("button", { name: "Try again now" }));
-    await waitFor(() => expect(node.textContent).toContain("Another install organizes this mailbox now. Nothing was changed."));
+    await waitFor(() => expect(node.textContent).toContain("Another ohmail organizes this mailbox now. Nothing was changed."));
     expect(asked.filter(({ method }) => method === "POST")).toEqual([
       { method: "POST", url: "/mailboxes/m1/filings/retry" },
     ]);

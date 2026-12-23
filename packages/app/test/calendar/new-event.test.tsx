@@ -85,7 +85,7 @@ it("creates in the explicitly chosen writable calendar and keeps the words when 
   const title = form.getByRole("textbox", { name: "New event" });
   fireEvent.change(title, { target: { value: "Studio visit" } });
   fireEvent.click(form.getByRole("button", { name: "Add" }));
-  expect(await form.findByText("This calendar can be looked at, not changed.")).toBeTruthy();
+  expect(await form.findByText("You can only view this calendar.")).toBeTruthy();
   expect((title as HTMLInputElement).value).toBe("Studio visit");
   expect(pressed).toMatchObject([
     { kind: "calendar_event_create", calendarId: "cal-1", event: { title: "Studio visit" } },
@@ -1080,7 +1080,7 @@ it("offers a writable calendar when the preferred one is view-only", async () =>
   mountFrame("#/cal/week/2026-11-16", w, NONE);
   fireEvent.click(screen.getByRole("button", { name: "New event" }));
   const form = within(await screen.findByRole("dialog", { name: "New event" }));
-  expect(await form.findByText("This calendar can be looked at, not changed.")).toBeTruthy();
+  expect(await form.findByText("You can only view this calendar.")).toBeTruthy();
   expect(form.getByRole("button", { name: "Calendar" }).textContent).toBe("Studio");
 });
 

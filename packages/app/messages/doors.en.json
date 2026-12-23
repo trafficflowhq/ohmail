@@ -16,10 +16,10 @@
     "opening": "Opening your mailbox",
     "endedTitle": "You are signed out.",
     "endedMidUse": "This session ended, so nothing new is loading. What is on screen is from before it ended.",
-    "unconfirmedTitle": "The session check did not finish.",
+    "unconfirmedTitle": "Your sign-in could not be checked.",
     "unconfirmedBodyWarm": "What is on screen is this device’s own copy of your mail.",
     "endedLine": "Sign in again and your mail is here.",
-    "endedNote": "This session could not be confirmed, so nothing has been loaded.",
+    "endedNote": "Nothing was loaded, because your sign-in could not be confirmed.",
     "unconfirmedLine": "Your mailbox has not been opened.",
     "tryAgain": "Try again",
     "signIn": "Sign in",
@@ -29,18 +29,21 @@
     "noUndoHere": "You can’t undo this change.",
     "refusedOwnerAbsent": "This browser lost track of which account this window is for. Reload the page and try again.",
     "refusedOwnerSignedOut": "A sign-out is still pending on this browser. Sign in again to use this window.",
-    "refusedOwnerMismatch": "This window is for a different account than this browser now holds.",
+    "refusedOwnerMismatch": "This browser is signed in to a different account now. Reload the page.",
     "refusedSessionUnchecked": "Your sign-in could not be checked just now. Try again in a moment.",
     "refusedOffline": "We could not reach ohmail. Check your connection and try again.",
-    "refusedSessionEnded": "This browser's session has ended.",
-    "refusedUnconfigured": "This build is not connected to an ohmail server.",
-    "refusedNotOurs": "That answer was not for this account, so it was discarded. This window is no longer confirmed for it.",
-    "sessionBusy": "ohmail: another tab is finishing a sign-in or sign-out — try that again in a moment",
-    "passkeyNotCreated": "The passkey was not created.",
+    "refusedSessionEnded": "You are signed out in this browser. Sign in again.",
+    "refusedUnconfigured": "This ohmail is not connected to a server.",
+    "refusedNotOurs": "That answer could not be matched to this account, so it was discarded. Reload the page.",
+    "sessionBusy": "Another tab is finishing a sign-in or sign-out. Try again in a moment.",
+    "passkeyNotCreated": "The passkey was not created. Try again.",
     "passkeyDismissed": "The passkey prompt was dismissed.",
     "passkeyDismissedHint": "The passkey prompt was dismissed. You can try again, or use an authenticator app instead.",
     "passkeyExists": "This device already has a passkey for this account. Sign in with it instead.",
-    "somethingWrong": "Something went wrong. Please try again.",
+    "somethingWrong": "That did not go through. Try again.",
+    "tooMany": "Too many tries. Wait a moment and try again.",
+    "serverSilent": "The server did not answer. Try again in a moment.",
+    "serverFault": "The server had a fault. Try again in a moment.",
     "storageRefusedTitle": "This browser couldn’t save a change."
   },
   "login": {
@@ -196,7 +199,7 @@
     "planContinue": "Open your account page",
     "planUnavailable": "The account page is unavailable. Try again later.",
     "planPending": "ohmail has not confirmed that your account is active yet. Reload this page in a moment.",
-    "stepUpExpired": "For your security, connecting a mailbox needs a second factor you used in the last few minutes, and that window has closed. Sign in again and the setup carries on from the mailbox step.",
+    "stepUpExpired": "Connecting a mailbox needs a second factor from the last few minutes. Sign in again, and setup continues at the mailbox.",
     "codesStepUpExpired": "Creating recovery codes requires a recent second factor. Sign in again to continue setup.",
     "leave": "Back to ohmail",
     "appPasswordReady": "Making an app password can take a while. If it takes more than a few minutes, we ask for your passkey or authenticator code once more before connecting, and everything you typed stays here.",
@@ -327,6 +330,7 @@
     "working": "Confirming…",
     "refusedLink": "This link has expired or was already used. Sign in with your email address and password and we send you a new one.",
     "refusedPassword": "That is not this account’s password. Use the one you chose when you signed up.",
+    "refusedNoMail": "This server cannot confirm email addresses. Ask whoever runs it.",
     "doneTitle": "My email address is confirmed",
     "alreadyConfirmedTitle": "My email address is already confirmed",
     "doneBody": "Sign in to carry on where you left off.",
@@ -335,7 +339,7 @@
     "signIn": "Sign in for a new link",
     "signInDone": "Sign in",
     "unavailableTitle": "Not available here",
-    "unavailableBody": "This copy of ohmail has no server attached, so there is nothing to confirm against.",
+    "unavailableBody": "This page is not connected to a server.",
     "footer": "Two factors protect this account: your password and a passkey or authenticator app."
   },
   "authorizeDesktop": {
@@ -354,7 +358,7 @@
     "doneTitle": "The app is signed in.",
     "doneBody": "Go back to it on your computer.",
     "unavailableTitle": "Not available here",
-    "unavailableBody": "This copy of ohmail has no server attached, so there is no account to sign in.",
+    "unavailableBody": "This page is not connected to a server.",
     "footer": "Nothing is signed in until you press the button.",
     "client": {
       "tf-macos": "ohmail for Mac"
@@ -411,7 +415,7 @@
     "phoneSessionMissing": "This browser could not keep you signed in. Close this window and start again in the app.",
     "stepUpDiscarded": "Nothing was confirmed.",
     "unavailableTitle": "Not available here",
-    "unavailableBody": "This copy of ohmail has no server attached, so there is no account to sign in to."
+    "unavailableBody": "This page is not connected to a server."
   },
   "linkDesktop": {
     "title": "The desktop app needs a code.",
@@ -427,7 +431,7 @@
     "cancelledNothingMinted": "No code was created. You cancelled before the check finished.",
     "signInFirst": "Sign in to ohmail in this browser, then open this page again from the app.",
     "unavailableTitle": "Not available here",
-    "unavailableBody": "This copy of ohmail has no server attached, so there is no account to link.",
+    "unavailableBody": "This page is not connected to a server.",
     "busyRetrying": "The server is busy · retrying in {seconds} s.",
     "busyGaveUp": "The server is still busy. Press the button to try again."
   },
@@ -534,7 +538,7 @@
     "slowed": "Checks for this account are slowed after many failed attempts. Wait a few minutes and try again.",
     "refused": "The check did not go through, so try again in a moment.",
     "cancelledNothingRan": "Nothing ran, because you cancelled before the check finished.",
-    "expired": "Your confirmation window has closed. Sign in again, then retry."
+    "expired": "Your confirmation has expired. Sign in again, then retry."
   },
   "deleteAccount": {
     "title": "Delete your account",

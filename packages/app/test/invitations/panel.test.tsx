@@ -903,7 +903,7 @@ describe("an invitation opened in the calendar", () => {
     );
     fireEvent.click(await given().findByRole("button", { name: "No" }));
     await settle();
-    expect(said()).toContain("This calendar can be looked at, not changed");
+    expect(said()).toContain("You can only view this calendar");
     expect(given().getByRole("button", { name: "No" }).getAttribute("aria-pressed")).toBe("false");
   });
 });

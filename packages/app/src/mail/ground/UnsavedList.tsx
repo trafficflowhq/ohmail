@@ -225,7 +225,7 @@ export function UnsavedListOf(props: UnsavedListProps) {
           ? t("unsavedSuperseded")
           : (recovery(m.mutation.kind, m.error, m.refusedCode) ??
             (opaque(m.error)
-              ? t("unsavedNoReason")
+              ? t(m.error.code === "internal" ? "unsavedServerFault" : "unsavedNoReason")
               : m.error.code === "discard_unsupported"
                 ? drafts("discardUnsupported")
                 : m.mutation.kind === "move" && m.error.code === "forbidden"

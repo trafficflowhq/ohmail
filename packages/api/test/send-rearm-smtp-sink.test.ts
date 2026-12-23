@@ -12,10 +12,11 @@ import { makeDeps, seedSession, seedMailbox, req, FIXED_NOW } from "./helpers.js
  * THE SMTP LEG, AGAINST A LOOPBACK SINK THAT FAILS ONCE. Through the real route and the production
  * factory (its IMAP leg a double): a 454 at AUTH is the server's "not now", offered again under the
  * same key and sent once; a 535 is a refusal, final at one AUTH. A 450 at RCPT came before any data
- * and is "not now" too. Everything after the end of the message was released stays on the ambiguous
- * path whatever the server answered — data taken and the connection dropped, a 4xx or 5xx after
- * DATA — never `failed`, never re-armed: the sink sees one DATA transaction and the replay dials
- * nothing. A close before the greeting released nothing, so it is a dropped send, final.
+ * and is "not now" too. After the end of the message was released, a drop and a 4xx stay on the
+ * ambiguous path — never `failed`, never re-armed: the sink sees one DATA transaction and the replay
+ * dials nothing, and so does a 5xx that names no reason (a gateway's own fault, after which the
+ * message may have gone): it is looked up in Sent. A 5xx that names one is the server's no: a refused
+ * send, final, and the replay says so. A close before the greeting released nothing, so it is a dropped send, final.
  */
 
 const app = createApp(apiRoutes);
@@ -89,8 +90,8 @@ async function sink(script: Script) {
   return { port: (server.address() as net.AddressInfo).port, seen };
 }
 
-/** The IMAP leg as a double: a Sent folder that holds nothing, so the Sent check answers "not there". */
-function fakeImap() {
+/** The IMAP leg as a double, whose Sent folder holds nothing, or the message where `inSent` says so. */
+function fakeImap(inSent: boolean) {
   return {
     list: async () => [
       { path: "INBOX", delimiter: "/", flags: new Set<string>() },
@@ -100,14 +101,14 @@ function fakeImap() {
     logout: async () => undefined,
     close: () => undefined,
     getMailboxLock: async () => ({ release: () => undefined }),
-    search: async () => [],
+    search: async () => (inSent ? [7] : []),
   };
 }
 
-async function world(smtpPort: number) {
+async function world(smtpPort: number, inSent = false) {
   let ref: ApiDeps | null = null;
   const factory: OpenSendAdapter = (id: string) => makeSendAdapter(ref!, id, { timeouts: SHORT },
-    (cfg: ImapConfig) => new ImapAdapter(cfg, { client: fakeImap() as never }), new SendConnections({ timers }));
+    (cfg: ImapConfig) => new ImapAdapter(cfg, { client: fakeImap(inSent) as never }), new SendConnections({ timers }));
   const made = await makeDeps(FIXED_NOW, {}, { sendAdapter: factory });
   vi.restoreAllMocks();
   ref = made.deps;
@@ -168,7 +169,10 @@ describe("at or after the envelope the fate stays unknown, whatever the server s
   const cases: Array<[string, Script]> = [
     ["the data taken and the connection dropped", { afterData: () => "drop" }],
     ["a 451 after DATA", { afterData: () => "451 4.3.0 try again later" }],
-    ["a 554 after DATA", { afterData: () => "554 5.7.1 rejected" }],
+    ["a 554 after DATA that names no reason", { afterData: () => "554 5.0.0 Error: failed to send draft" }],
+    ["a 554 after DATA with a class and no detail", { afterData: () => "554 5.3.0 other mail system status" }],
+    ["a two-line 554 after DATA, vague first and named last", { afterData: () => "554-5.0.0 failed\r\n554 5.7.1 blocked" }],
+    ["a 554 after DATA with no enhanced code", { afterData: () => "554 transaction failed" }],
   ];
   for (const [what, script] of cases) {
     it(`${what}: unverified, never failed, one DATA transaction at most, and the replay dials nothing`, async () => {
@@ -186,6 +190,28 @@ describe("at or after the envelope the fate stays unknown, whatever the server s
       expect(smtp.seen.datas).toBeLessThanOrEqual(1);
     });
   }
+
+  it("a 554 that names no reason while the letter stands in Sent: it went, and a second press sends no second one", async () => {
+    const smtp = await sink({ afterData: () => "554 5.0.0 Error: failed to send draft" });
+    const w = await world(smtp.port, true);
+    expect(await answer(await press(w, "k1"))).toMatchObject({ status: 200, wire: "sent" });
+    expect((await answer(await press(w, "k2"))).wire).not.toBe("sent");
+    expect(smtp.seen.messages).toBe(1);
+  });
+
+  it.each([
+    ["on one line", "554 5.7.1 rejected"],
+    ["on two lines", "550-5.7.26 This mail has been blocked\r\n550 5.7.26 see the help pages"],
+  ])("a 5xx after DATA that names its reason %s is the server's no: refused, final, and the replay says so and dials nothing", async (_lines, reply) => {
+    const smtp = await sink({ afterData: () => reply });
+    const w = await world(smtp.port);
+    const refused = { status: 424, wire: null, code: "send_refused_by_server", retryable: false, header: null };
+    expect(await answer(await press(w, "k1"))).toEqual(refused);
+    expect((await w.row()).status).toBe("failed");
+    const connections = smtp.seen.connections;
+    expect(await answer(await press(w, "k1"))).toEqual(refused);
+    expect(smtp.seen).toMatchObject({ connections, datas: 1 });
+  });
 
   it("a close before the greeting released nothing: a dropped send, final, and the replay says so", async () => {
     const smtp = await sink({ closeBeforeGreeting: () => true });

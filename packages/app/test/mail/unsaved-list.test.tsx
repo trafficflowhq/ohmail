@@ -114,12 +114,16 @@ describe("the list of the changes that did not go through", () => {
           retryable: false,
           error: { code: null, message: "", status: 500 },
         } as never),
+        given("c", "rule_create", {
+          error: { code: "internal", message: "internal error", status: 500 },
+        } as never),
       ],
     });
-    const [first, second] = rows();
+    const [first, second, third] = rows();
     expect(first!.textContent).toContain(S.unsavedSuperseded);
     expect(answers(first!)).toEqual([S.unsavedDiscard]);
     expect(second!.textContent).toContain(S.unsavedNoReason);
+    expect(third!.textContent, "a fault of the server was called a refusal").toContain(S.unsavedServerFault);
     expect(answers(second!)).toEqual([S.unsavedDiscard]);
   });
 

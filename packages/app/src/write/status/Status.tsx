@@ -26,6 +26,7 @@ const NO_RETRY = new Set([
   "forward_source_moved",
   "send_not_secured",
   "send_login_refused",
+  "send_refused_by_server",
   "draft_changed",
   "validation_failed",
   "from_mailbox_unconfirmed",

@@ -601,7 +601,7 @@ describe("a file manager's drop on the Linux desktop attaches its files — CMP-
     await act(async () => { zone().dispatchEvent(dragEvent("drop", WITHHELD)); });
     await drain();
     const said = host!.querySelector(".compose-attach-error")?.textContent ?? "";
-    expect(said).toContain("Some files were not added — they would have put the total over");
+    expect(said).toContain("Some files were not added. They would have put the total over");
     expect(said).toContain("Some files couldn't be read and were not added.");
     expect(handed).toHaveLength(0);
     expect(calls.map((c) => c.command), "a file the cap refuses was read anyway").toEqual(["dropped_files_take"]);

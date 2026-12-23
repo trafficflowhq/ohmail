@@ -93,7 +93,7 @@ const EN = {
   noPreviewTitle: "No preview",
   noPreviewDetail: "This kind of file can't be shown here — download it to open.",
   tooLargeTitle: "Too large to preview",
-  tooLargeDetail: "This file is over the fetch limit for on-demand open.",
+  tooLargeDetail: "ohmail cannot load a file this large. Open it at your mail provider.",
   failedTitle: "Couldn't fetch this file",
   pdfErrorTitle: "Can't show this PDF here",
   /* NOT "the file may be damaged", which is what this said and which is false wherever the PDF

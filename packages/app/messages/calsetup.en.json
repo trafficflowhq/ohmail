@@ -105,7 +105,7 @@
     "fault": {
       "signInRefused": "iCloud did not accept this sign-in. Check your Apple Account email address at appleid.apple.com and use an app-specific password created there for that account.",
       "signInRefusedCaldav": "The server did not accept the username and password. Check them and the server address.",
-      "signInRefusedIcs": "The feed asked for a sign-in.",
+      "signInRefusedIcs": "This calendar asks for a sign-in. Use an address that opens without one.",
       "signInAgain": "The sign-in is no longer accepted. Sign in again.",
       "forbidden": "This account may not read the server’s calendars.",
       "notFound": "No calendar was found at that address.",
@@ -116,7 +116,7 @@
       "hostMoved": "The server moved its calendars to another address. It is tried again by itself.",
       "unreachable": "The server did not answer. It is tried again by itself.",
       "unreadable": "What the server sent could not be read.",
-      "unknown": "The calendar could not be connected."
+      "unknown": "The calendar could not be connected. Try again."
     }
   }
 }

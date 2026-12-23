@@ -104,17 +104,55 @@
   .oh-notice[data-compact] .oh-notice-acts .oh-button {
     font-size: var(--oh-notice-size);
   }
+  /* The small card: one sentence and its answers as one block, the same step clear of all four edges. The answers
+     stand on the sentence's line where both fit, and under it from edge to edge where they do not. */
+  .oh-notice[data-compact="true"] {
+    --oh-notice-pad: var(--s2);
+    --oh-notice-line-first: 999;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--s1) var(--s2);
+  }
   .oh-notice[data-compact="true"] .oh-notice-say {
+    flex: var(--oh-notice-line-first) 1 auto;
+    min-width: 0;
     line-height: 1.15;
   }
-  .oh-notice[data-compact="true"]:not([data-progress]) .oh-notice-say + .oh-notice-acts {
-    margin-top: var(--s1);
-  }
   .oh-notice[data-compact="true"] .oh-notice-title {
-    font-weight: var(--w-mid);
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
+  .oh-notice[data-compact="true"] .oh-notice-acts {
+    flex: 1 1 auto;
+    gap: var(--s1) var(--s2);
+  }
+  /* As high as an action in a line, so that the sentence leads; a word too long for the card wraps. */
   .oh-notice[data-compact="true"] .oh-notice-acts .oh-button {
-    --oh-button-pad: 0 6px;
+    --oh-button-padding: var(--s1) var(--s2);
+    max-width: 100%;
+    height: auto;
+    min-height: var(--s5);
+    font-weight: var(--w-mid);
+    text-align: center;
+    white-space: normal;
+  }
+  .oh-notice[data-compact="true"] .oh-notice-acts .oh-button[data-kind="ink"] {
+    flex: 1 1 auto;
+  }
+  /* The quiet answer is a word: the word, not the room around it, stands on the block's edge. */
+  .oh-notice[data-compact="true"] .oh-notice-acts .oh-button[data-kind="quiet"] {
+    --oh-button-padding: var(--s1);
+    --oh-notice-word: calc(-1 * var(--s1));
+    max-width: calc(100% + var(--s2));
+    margin-inline: var(--oh-notice-word);
+  }
+  /* The ring of the keys stays in the word's own box, clear of the answer beside it and of the card's edge. */
+  .oh-notice[data-compact="true"] .oh-notice-acts .oh-button[data-kind="quiet"]:focus-visible {
+    outline-offset: calc(-1 * var(--oh-focus));
+  }
+  :root[data-touch="1"] .oh-notice[data-compact="true"] .oh-notice-acts .oh-button {
+    min-height: var(--h-s);
   }
   .oh-notice[data-place="rail"][data-compact="true"] {
     container-type: inline-size;
@@ -122,14 +160,16 @@
   }
   :root[data-face="mono"] .oh-notice[data-place="rail"][data-compact="true"] {
     margin-inline: 0;
-    --oh-notice-pad: var(--s1);
-    --oh-button-padding: 0 var(--s1);
+    --oh-notice-pad: calc(var(--s3) / 2);
   }
   /* The narrowest mono rail also reserves a scrollbar gutter. */
-  @container (width < 182px) {
-    :root[data-face="mono"] .oh-notice[data-compact="true"] :is(.oh-notice-say, .oh-button) {
+  @container (width < 172px) {
+    :root[data-face="mono"] .oh-notice[data-compact="true"] :is(.oh-notice-say, .oh-notice-acts .oh-button) {
       --oh-notice-size: calc(var(--t-meta) - 1px);
       letter-spacing: -0.06em;
+    }
+    :root[data-face="mono"] .oh-notice[data-compact="true"] .oh-notice-acts .oh-button {
+      --oh-button-padding: var(--s1);
     }
   }
   .oh-notice-percent {
@@ -147,5 +187,9 @@
     display: block;
     height: 100%;
     background: var(--hot);
+  }
+  .oh-notice[data-compact="true"] > .oh-notice-meter {
+    flex: 1 0 100%;
+    margin-block: 0;
   }
 }
