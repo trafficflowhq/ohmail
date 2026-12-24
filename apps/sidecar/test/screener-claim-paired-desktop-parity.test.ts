@@ -12,6 +12,7 @@ import {
 import { createCloudSidecar, type CloudSidecar } from "../src/cloud-engine.js";
 import { firstImportsOf } from "@ohmail/app-logic/press/consent-options";
 import { hostedMailbox, mailboxList } from "./fixtures/hosted-mailbox.js";
+import { waitForCopiedLetters } from "./fixtures/wait-for-copied-letters.js";
 import { freshDataDir } from "./_datadir.js";
 import { tearDown } from "./_teardown.js";
 import {
@@ -108,16 +109,12 @@ describe("a Cloud claim on a paired desktop and on the server", () => {
     const door = (path: string) => sidecar.handle(new Request(`http://sidecar${path}`, {
       headers: { authorization: `Bearer ${sidecar.sessionToken}` },
     }));
-    const local: MessageDTO[] = [];
-    for (const id of ids) {
-      let res = await door(`/messages/${id}`);
-      for (let i = 0; i < 100 && res.status !== 200; i++) {
-        await new Promise((r) => setTimeout(r, 100));
-        res = await door(`/messages/${id}`);
-      }
-      expect(res.status, "the door never mirrored the claim").toBe(200);
-      local.push((await res.json()) as MessageDTO);
-    }
+    /* What the claims look like in this install's OWN copy, read out of the door's feed: the
+       letter route asks the account first now, so `GET /messages/:id` no longer says what the
+       copy holds — the feed does, and it carries the very rows the partition below reads. */
+    const copied = await waitForCopiedLetters(sidecar, ids);
+    expect(copied.size, "the door never mirrored the claim").toBe(ids.length);
+    const local = ids.map((id) => copied.get(id)!);
 
     type Row = { id: string; initialImportCompletedAt?: string | null; hostedImportCompletedAt?: string | null };
     const facts = ((await (await door("/mailboxes")).json()) as { items: Row[] }).items;
@@ -125,7 +122,7 @@ describe("a Cloud claim on a paired desktop and on the server", () => {
     expect(facts[0]!.initialImportCompletedAt, "the mirror's own stamp was replaced").not.toBe(importedAt.toISOString());
     const store = new MemoryMirrorStore();
     await store.load();
-    await store.applyChanges(local.map((m, i) => ({ type: "message", op: "create", id: m.id, seq: i + 1, updatedAt: m.updatedAt, entity: m })) as SyncChange[]);
+    await store.applyChanges(local);
     const activity = consentPartition(store, { now, firstImportDoneAt: firstImportsOf(facts) }).activity;
     const desktopList = [...activity].filter(([, v]) => v === "active").map(([k]) => k).sort();
     expect(desktopList).toEqual(serverList);
@@ -176,14 +173,11 @@ describe("a mailbox removed with its copy kept, on a paired desktop", () => {
       headers.set("authorization", `Bearer ${sidecar.sessionToken}`);
       return sidecar.handle(new Request(String(url), { ...(init as RequestInit), headers }));
     };
-    for (const c of changes.filter((x) => x.type === "message")) {
-      let res = await door(`http://sidecar/messages/${c.id}`, { method: "GET" });
-      for (let i = 0; i < 100 && res.status !== 200; i++) {
-        await new Promise((r) => setTimeout(r, 100));
-        res = await door(`http://sidecar/messages/${c.id}`, { method: "GET" });
-      }
-      expect(res.status, "the door never mirrored the letter").toBe(200);
-    }
+    /* The letters reached this install's OWN copy — asked through the door's feed, since the
+       letter route asks the account first now and its answer is no longer a report of the copy. */
+    const letterIds = changes.filter((x) => x.type === "message").map((x) => x.id);
+    const copied = await waitForCopiedLetters(sidecar, letterIds);
+    expect(copied.size, "the door never mirrored the letter").toBe(letterIds.length);
     const http = new HttpAdapter({ baseUrl: "http://sidecar", fetch: door });
     const page = await http.screenerWaiting({ limit: 50 });
     expect(page.gone).toEqual([w.secondMailbox]);

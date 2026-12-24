@@ -9,6 +9,7 @@ export const visitProof = {
   junk_gone: "proved folder", trash_gone: "proved folder", storage_refill: "refill clock",
   invitation_backfill: "completed scan", blank_repair: "settled repair", own_mail_release: "completed drain",
   junk_sweep: "sweep", sensitive_fp_backfill: "repaired", agree_sweep: "promotion cursor",
+  screener_impersonation: "senders heard from",
 } as const;
 
 export interface QuietMemory extends QuietSnapshot {

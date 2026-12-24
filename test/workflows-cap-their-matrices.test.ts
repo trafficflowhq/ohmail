@@ -144,7 +144,7 @@ describe("the hosted jobs each event starts", () => {
       "github.run_attempt": "1",
       "inputs.play_operation": event === "workflow_dispatch" ? "none" : null,
       "inputs.app": event === "workflow_dispatch" ? "ohmail" : null,
-      "vars.OHCAL_PLAY_UPLOAD": "", "github.event.deleted": false, "inputs.play_version_code": "", ...PLAN, ...extra,
+      "vars.OHMAIL_BATCH_MAC": "", "vars.OHCAL_PLAY_UPLOAD": "", "github.event.deleted": false, "inputs.play_version_code": "", ...PLAN, ...extra,
     };
   };
   const hosted = (event: string, ref: string, more: Partial<RunEvent> = {}, extra: IfContext = {}, wfs = WORKFLOWS) =>

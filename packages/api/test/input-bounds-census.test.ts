@@ -268,13 +268,8 @@ const PATH_PARAMS_ONLY: ReadonlyArray<string> = [
   // handler is asserted to choose none of them
   // (`internal-unsubscribe-drain.test.ts`).
   "GET /internal/unsubscribe/drain",
-  // The send's READ half — what happened under this idempotency key. No body and no query. It
-  // reads ONE thing of the caller's that is not a path parameter, the `Idempotency-Key` header,
-  // and that is stated here rather than left to be noticed: its whole sink is one equality
-  // predicate against `outbound_sends.idempotency_key`, it is written nowhere, and it carries
-  // neither a count nor a size — which is what this file is about. `POST /drafts/:id/send` reads
-  // the same header and is in the CENSUS instead, because it also reads a body.
-  "GET /drafts/:id/send-attempt",
+  // The send's READ half moved to the CENSUS below: it reads a query string since, and the
+  // classification this list held stopped being true of it — the mechanism working, not a loosening.
   // The sign-in throttle's security notices, the same bucket: a scheduler's shared secret and no
   // body, query or path parameter. One run claims at most fifty owed rows (`drainSecurityNotices`).
   "GET /internal/security-notices/run",
@@ -845,6 +840,13 @@ const CENSUS: Readonly<Record<string, Disposition>> = {
   // A fixed-length content revision or a bounded date for the one draft on the path.
   "DELETE /drafts/:id/conditional": { scalarsOnly: true },
   "POST /drafts/:id/schedule": { bounds: [SCHEDULE_MAX_AHEAD_MS] },
+  /* The send's READ half — what happened under this idempotency key — plus the one question a
+     storage refusal asks before a staged retry re-uploads anything. No body. The `Idempotency-Key`
+     header is capped at SEND_KEY_MAX and its sink is one equality predicate against the
+     reservation's row; `?scheduleAt=` is a shape-checked instant (`readInstant`'s anchored pattern
+     refuses any other shape, and a refusal answers "not scheduled" without reaching a row), hashed
+     and matched by that same one equality against the scheduling receipt. */
+  "GET /drafts/:id/send-attempt": { bounds: [SEND_KEY_MAX] },
   // A draft from the person's own words: the words, and their own subject; the two ids are equalities.
   "POST /drafts/from-text": { bounds: [DRAFT_OWN_TEXT_MAX_CHARS, DRAFT_SUBJECT_MAX_CHARS] },
   // The page mark names a file and a piece of this appointment, checked against its rows; an answer is one piece's room.
@@ -1335,6 +1337,10 @@ const QUERY_PARAMS: Readonly<Record<string, ParamBound>> = {
   "routes/events.ts#stream": "identifier",
   "routes/drafts.ts#ifContentRevision": "length-capped",
   "routes/drafts.ts#ifUpdatedAt": "length-capped",
+  // The storage refusal's scheduling question: a total instant (`readInstant`, whose anchored
+  // pattern refuses any other shape), hashed and matched by one equality against the scheduling
+  // receipt — nothing of it as written reaches a query.
+  "routes/drafts.ts#scheduleAt": "identifier",
   // The lifecycle sweep's keyset position and the erase door's account: canonical uuids or a 400.
   "routes/internal.ts#after": "identifier",
   // The lifecycle sweep asked for its mails alone: the one word `notices`, or a 400.

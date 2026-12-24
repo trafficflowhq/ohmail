@@ -106,6 +106,7 @@ const NOT_STORED: Readonly<Record<string, string>> = {
   "ohmail.host.rotate": "a lock's name on the paired page: nothing is stored",
   "ohmail.node-absent.reached": "a symbol's description in a shim",
   "ohmail.releaseGate": "a symbol's description on a send's options",
+  "ohmail.tips": "a symbol's description: the key a window's arming is held under on the window itself, in memory",
   "ohmail_{}": "a generated name for a portal request",
   "ohmail_ingest_": "a prepared statement's name prefix",
   "ohmail_page_letter": "a savepoint's name",
@@ -382,13 +383,17 @@ function protocolPositions(file: string, raw: string): ReadonlySet<number> {
          (file === IMAP && node.expression.getText(source) === "canonical.startsWith"))) {
       mark(node.arguments[0], "ohmail/");
     }
-    // The folder exclusion is a SQL pattern. A store call with the same literal must still fail.
+    // The folder exclusion is a SQL pattern with the column spliced in: lower(<the folder column>)
+    // not like 'ohmail/%'. The words around the splice are the fixed part and are what is marked.
+    // A store call with the same literal must still fail.
     if (file === MAIL_REPO && ts.isTaggedTemplateExpression(node) && node.tag.getText(source) === "sql" &&
         ts.isTemplateExpression(node.template)) {
-      const head = node.template.head;
-      const pattern = "lower(prior_folder.desired_folder) not like 'ohmail/%'";
-      const offset = head.getText(source).indexOf(pattern);
-      if (offset >= 0) positions.add(head.getStart(source) + offset + pattern.indexOf("'"));
+      const pattern = "not like 'ohmail/%'";
+      const parts: readonly ts.Node[] = [node.template.head, ...node.template.templateSpans.map((s) => s.literal)];
+      for (const part of parts) {
+        const offset = part.getText(source).indexOf(pattern);
+        if (offset >= 0) positions.add(part.getStart(source) + offset + "not like ".length);
+      }
     }
     if (file === CALENDAR_FILE_SEND && ts.isNewExpression(node) && node.expression.getText(source) === "CustomEvent") {
       mark(node.arguments?.[0], "ohmail:calendar-file");

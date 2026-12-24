@@ -6,9 +6,12 @@ import {
   recordChanges, recordRuleDelta, resetAccountScreenerLearning, routingDecisions, ruleRemovals, rules, type Tx,
   clearScreenerSuggestionRetries, SCREENER_SUGGESTION_FAILED, SCREENER_SUGGESTION_STATUS, SCREENER_LEARNED_SUGGESTION_STATUS,
 } from "@trafficflow/db";
-import { LEGACY_NEWS_FOLDER } from "@trafficflow/core/mail";
+import { LEGACY_NEWS_FOLDER, createLogger } from "@trafficflow/core/mail";
 import { bridgeTx, type ServiceContext } from "./context.js";
 import { fenceErasedAccount } from "./erasure-fence.js";
+import { runAgain } from "./run-again.js";
+
+const resetLog = createLogger({ service: "screener" });
 
 const asTx = (ctx: ServiceContext): Tx => bridgeTx(ctx.db);
 
@@ -95,7 +98,9 @@ export async function resetScreeningState(ctx: ServiceContext): Promise<ResetRes
   // transaction, which holds the account's sequence row, as short as it can be.
   const unmoved = await unmovedReport(ctx);
 
-  return asTx(ctx).transaction(async (tx) => {
+  /* RUN AGAIN when Postgres kills it: this takes the change-log counter and then the contacts, a send that is
+     done the other way round, and the send never waits. Nothing here is done outside the transaction. */
+  return runAgain(resetLog, "screening_reset_retried", { accountId: ctx.accountId }, () => asTx(ctx).transaction(async (tx) => {
     // ── ERASURE FENCE, FIRST — before the settings lock below. The chain is accounts →
     // settings → sequence row; `erasure-fence.ts` states why it must be the first lock.
     await fenceErasedAccount(tx, dialect(ctx.db), ctx.accountId);
@@ -207,5 +212,5 @@ export async function resetScreeningState(ctx: ServiceContext): Promise<ResetRes
       unmoved,
       lastSeq: lastSeq === null ? null : Number(lastSeq),
     };
-  });
+  }));
 }

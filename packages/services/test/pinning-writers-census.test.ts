@@ -205,10 +205,10 @@ const CLASSIFIED: Record<string, { how: "paired" | "paired-by-caller" | "no-new-
     { how: "no-new-pin", why: "an appointment's status; the reply target is not written" },
   "packages/services/src/schedule-send-pass.ts  (module).tidyKeptFiles":
     { how: "no-new-pin", why: "closes an overdue appointment; the reply target is not written" },
-  "packages/services/src/schedule-service.ts  ScheduleService.schedule":
-    { how: "no-new-pin", why: "an appointment's status; the reply target is not written" },
-  "packages/services/src/schedule-service.ts  ScheduleService.scheduleSealed":
-    { how: "no-new-pin", why: "an appointment's status; the reply target is not written" },
+  /* The appointment's write moved into one helper both presses share (`finishSchedule`), so the
+     census sees the helper and not the two callers that run inside their own draft transaction. */
+  "packages/services/src/schedule-service.ts  ScheduleService.finishSchedule":
+    { how: "no-new-pin", why: "the appointment's status change and its receipt; the reply target is not written" },
   "packages/services/src/schedule-service.ts  ScheduleService.cancel":
     { how: "no-new-pin", why: "an appointment's status; the reply target is not written" },
   "packages/services/src/send-service.ts  SendService.reserve":

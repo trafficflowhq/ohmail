@@ -461,7 +461,9 @@ describe.skipIf(!PG_UP)("calendar limits from card to provider", () => {
         'select "id", "connection_id", "access", ' + (enabled ? '"auto_schedule", ' : "") + '"native_move"',
         'select "cal_calendars"."id", "cal_calendars"."connection_id", "cal_calendars"."name", "cal_calendars"."color", "cal_calendars"."local_color", "cal_calendars"."access", "cal_calendars"."native_move", "cal_calendars"."auto_schedule", "cal_calendars"."shown", "cal_calendars"."time_zone", "cal_calendars"."availability_key", "cal_connections"."organizer_addresses", ' +
           (enabled ? '"cal_connections"."provider", ' : "") +
-          '"cal_calendars"."window_start", "cal_calendars"."window_end", "cal_calendars"."last_synced_at", "cal_calendars"."error_code", "cal_calendars"."updated_at"',
+          '"cal_calendars"."window_start", "cal_calendars"."window_end", "cal_calendars"."last_synced_at", "cal_calendars"."error_code", "cal_calendars"."updated_at", ' +
+          // The kind of source and the reader's number: together they say whether a file's time zones are read.
+          '"cal_connections"."provider", "cal_calendars"."reader_revision"',
       ]);
     } finally {
       spy.mockRestore();

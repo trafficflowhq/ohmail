@@ -16,6 +16,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { createCloudSidecar, type CloudSidecar } from "../../src/cloud-engine.js";
 import { hostedMailbox, mailboxList } from "../fixtures/hosted-mailbox.js";
+import { waitForCopiedLetters } from "../fixtures/wait-for-copied-letters.js";
 import { freshDataDir } from "../_datadir.js";
 
 /**
@@ -23,11 +24,15 @@ import { freshDataDir } from "../_datadir.js";
  *
  * PGlite is production-truth in the sidecar, so this stands up a REAL Cloud sidecar
  * (`createCloudSidecar`) against an in-process fake hosted API, pulls one feed into the mirror, and
- * then exercises the local read surface — `GET /messages/:id`, `/messages/:id/body`,
- * `/messages/bodies`, `/threads/:id`, `/mailboxes`, `/tags`, `/rules` — over the same
- * `handle` the stdio host calls. Two things are proven together:
+ * then exercises the local read surface — `/messages/:id/body`, `/messages/bodies`, `/threads/:id`,
+ * `/mailboxes`, `/tags`, `/rules` — over the same `handle` the stdio host calls. `GET /messages/:id`
+ * is NOT part of the walk: like `GET /search` it asks the ACCOUNT first (`cloud-account-first.ts` —
+ * a letter copied from an older server lacks its Reply-To, the account's row has it), so the copy
+ * answers it only while the account cannot be reached; the order is pinned in
+ * `cloud-paired-timeline-route.test.ts`, and what the copy holds is read here out of the copy's own
+ * feed. Two things are proven together:
  *
- *  1. every read returns the mirrored row out of the local database; and
+ *  1. every read in the walk returns the mirrored row out of the local database; and
  *  2. NOT ONE of them forwards to Cloud — the fake's call log does not grow across the reads, which
  *     is the runtime shadow of the static census: the read surface reaches read services and the
  *     mirror, never the hosted API and never the IMAP adapter behind `packages/api`'s route table.
@@ -122,8 +127,8 @@ describe("cloud mode serves the full mail READ surface from the local mirror", (
       const raw = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
       const url = new URL(raw);
       calls.push(`${url.pathname}${url.search}`);
-      const send = (v: unknown): Response =>
-        new Response(JSON.stringify(v), { status: 200, headers: { "content-type": "application/json" } });
+      const send = (v: unknown, status = 200): Response =>
+        new Response(JSON.stringify(v), { status, headers: { "content-type": "application/json" } });
       // The account's mailboxes. The mirror refreshes these ahead of every drain, so a fake that
       // 404s here has an install that cannot attribute a single message.
       if (url.pathname === "/mailboxes") return send(mailboxList([HOSTED_MAILBOX]));
@@ -145,6 +150,14 @@ describe("cloud mode serves the full mail READ surface from the local mirror", (
           items: [{ messageId: msgId, text: bodyText, html: `<p>${bodyText}</p>`, loadedRemoteContent: false }],
           nextCursor: null,
         } satisfies Page<MessageBodyBatchItem>);
+      }
+      /* THE LETTER ROUTE, as the account's server answers it: the letter this account holds is
+         its row, any other id its 404. The door relays that read here — account first — so the
+         fake answers it as the real one would rather than with a catch-all. */
+      const letter = /^\/messages\/([^/]+)$/.exec(url.pathname);
+      if (letter) {
+        if (letter[1] === msgId) return send(messageDTO(msgId, threadId, "INBOX"));
+        return send({ error: { code: "not_found", message: "message not found" } }, 404);
       }
       return new Response("not found", { status: 404 });
     }) as unknown as typeof fetch;
@@ -169,10 +182,12 @@ describe("cloud mode serves the full mail READ surface from the local mirror", (
     // page of mail beyond the local window — and forwards to the hosted account. Its own test
     // is below ("the reach-past list forwards to Cloud with its folder address intact").
 
-    // GET /messages/:id
-    const one = await sidecar.handle(new Request(`http://sidecar/messages/${msgId}`, { headers: auth }));
-    expect(one.status).toBe(200);
-    expect((await jsonOf(one)).subject).toBe("Can we talk?");
+    // The letter reached the copy — read out of the copy's own feed: the letter route asks the
+    // account first now (the order is pinned in `cloud-paired-timeline-route.test.ts`), so asking
+    // the door for it would measure the account, not this database.
+    const copied = await waitForCopiedLetters(sidecar, [msgId]);
+    expect(copied.get(msgId), "the letter never reached the mirror").toBeTruthy();
+    expect((copied.get(msgId)!.entity as MessageDTO).subject).toBe("Can we talk?");
 
     // GET /messages/:id/body — the backfilled body.
     const body = await sidecar.handle(new Request(`http://sidecar/messages/${msgId}/body`, { headers: auth }));
@@ -227,10 +242,13 @@ describe("cloud mode serves the full mail READ surface from the local mirror", (
     const anon = await sidecar.handle(new Request(`http://sidecar/messages/${msgId}`));
     expect(anon.status).toBe(401);
 
-    // A missing message is a 404 from the read service, not a forward.
+    /* A missing letter is the ACCOUNT's 404, passed through whole: this row asks the account
+       first now, so the ask travels and the answer is the account's envelope — not a fabricated
+       row, and not a silent local 404 that would claim the copy decided. That nothing ELSE
+       forwards is what the call log above pinned. */
     const missing = await sidecar.handle(new Request(`http://sidecar/messages/${randomUUID()}`, { headers: auth }));
     expect(missing.status).toBe(404);
-    expect(calls.length).toBe(readsBefore);
+    expect((await jsonOf(missing)).error.code).toBe("not_found");
 
     // /health carries the live online flag.
     const health = await sidecar.handle(new Request("http://sidecar/health"));

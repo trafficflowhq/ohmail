@@ -88,6 +88,7 @@ import type {
   ScreenRequestResult,
   SenderReasonCode,
 } from "@ohmail/wire";
+import { runAgain } from "./run-again.js";
 
 /**
  * ONE SENDER'S REFUSAL, KEPT WHOLE UNTIL THE STATUS IS DECIDED.
@@ -1243,6 +1244,19 @@ export class ScreenerReadService extends WaitingReader {
     ctx: ServiceContext, id: string, b: ScreenBody,
     opts: { idempotency?: ScreenIdempotency | null } = {},
   ): Promise<{ result: ScreenDecisionResult | ScreenRequestResult; seq: number | null }> {
+    /* RUN AGAIN when Postgres kills it: a send that is done learns its recipient as this press writes the same
+       contact, and the two wait on each other's row. The send must never wait, its letter has left; this can.
+       A second try is a press of its own, from the letter and the roles as they then stand; what follows the
+       commit is done once. */
+    const afterCommit = await runAgain(suggestLog, "screener_decision_retried", { accountId: ctx.accountId },
+      () => this.decideOnce(ctx, id, b, opts));
+    return afterCommit();
+  }
+
+  /** {@link decideAnswered} up to its commit; what it answers does the rest and gives the answer. */
+  private async decideOnce(
+    ctx: ServiceContext, id: string, b: ScreenBody, opts: { idempotency?: ScreenIdempotency | null },
+  ): Promise<() => Promise<{ result: ScreenDecisionResult | ScreenRequestResult; seq: number | null }>> {
     const v = await this.validateScreenerDecision(ctx, id, b);
 
     /* THE CAPABILITY THIS DOOR NEEDS, NAMED (mail 0094). A Screener decision is `screener.decide`,
@@ -1279,7 +1293,8 @@ export class ScreenerReadService extends WaitingReader {
     if (fanOut.organized.length > 0 || fanOut.awaiting.length > 0) {
       return this.applyAsOrganizer(ctx, id, v, fanOut, opts);
     }
-    return { result: await this.requestAsReader(ctx, id, v, eligibility, fanOut, opts), seq: null };
+    const result = await this.requestAsReader(ctx, id, v, eligibility, fanOut, opts);
+    return async () => ({ result, seq: null });
   }
 
   /**
@@ -1300,7 +1315,7 @@ export class ScreenerReadService extends WaitingReader {
     },
     fanOut: AccountFanOut,
     opts: { idempotency?: ScreenIdempotency | null },
-  ): Promise<{ result: ScreenDecisionResult; seq: number | null }> {
+  ): Promise<() => Promise<{ result: ScreenDecisionResult; seq: number | null }>> {
     const { scope, decision, address, domain, appliedFolder, target, applyRetro, confirmedIds, unsubscribeIds } = v;
     let rerouted: AppliedScreenerRow[] = [];
     let filed: string[] = [];
@@ -1447,6 +1462,7 @@ export class ScreenerReadService extends WaitingReader {
       return dto;
     });
 
+    return async () => {
     /**
      * RING THE WORKER'S DOORBELL FOR WHAT THIS VERDICT NOW OWES — OUTSIDE THE TX. A Screener
      * press waited for the ROTATION like any filing decision — the rail said "Filing 1 message…"
@@ -1517,6 +1533,7 @@ export class ScreenerReadService extends WaitingReader {
     }
 
     return { result, seq: lastSeq === null ? null : Number(lastSeq) };
+    };
   }
 
   /**
