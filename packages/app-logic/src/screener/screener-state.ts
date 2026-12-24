@@ -36,6 +36,7 @@ import {
   FOLDER_OF_VIEW,
   cardReach,
   inverseMutations,
+  inverseOfPress,
   oneRowPerKey,
   outrankCoveringDomains,
   physicalFolderOf,
@@ -69,6 +70,15 @@ import {
   unsubscribeLetterOf,
   unsubscribeMayAsk,
 } from "@ohmail/client-engine";
+import {
+  keptStatusOf,
+  keptStands,
+  type KeptHold,
+  type KeptReleaseCollector,
+  type KeptReleaseRecord,
+} from "./kept-release.js";
+import { createGroupUndo, type GroupUndoDeps, type PressObserver } from "./group-undo.js";
+import type { RoutingSendResult } from "../press/routing-undo.js";
 import { scheduleFirstDerivation } from "../session/first-paint.js";
 import type { SuggestionOverlay } from "./suggestion-overlay.js";
 /* THE ONE ROLE ANSWER, imported rather than restated. `mail-state.ts` owns the derivation the
@@ -416,13 +426,38 @@ export interface ScreenerState {
   ) => void;
   /** How many senders {@link markAllSpam} moves: the loaded undecided rows, never the store total. */
   spamAllCount: number;
-  allowScreened: (sender: ScreenerSenderDTO, dest: Exclude<DecisionDestination, "screened">) => void;
+  /**
+   * The release family, each with an OPTIONAL collector: a press over several ticked senders hands
+   * one in, and the paths below then give their real result to it — a {@link KeptReleaseRecord} —
+   * instead of publishing their own sentence. Absent, every one of them behaves exactly as before.
+   */
+  allowScreened: (
+    sender: ScreenerSenderDTO,
+    dest: Exclude<DecisionDestination, "screened">,
+    collect?: KeptReleaseCollector,
+  ) => void;
   /** Clear this sender's screening decision and put its recent letters back under Waiting. */
-  askAgain: (sender: ScreenerSenderDTO, segment: "screened" | "spam") => void;
-  notSpamToWaiting: (row: SpamRow) => void;
-  notSpamToOhbox: (row: SpamRow) => void;
+  askAgain: (sender: ScreenerSenderDTO, segment: "screened" | "spam", collect?: KeptReleaseCollector) => void;
+  notSpamToWaiting: (row: SpamRow, collect?: KeptReleaseCollector) => void;
+  notSpamToOhbox: (row: SpamRow, collect?: KeptReleaseCollector) => void;
   /** Move a Spam sender directly to another place and learn that choice. */
-  notSpamToPlace: (row: SpamRow, dest: Exclude<DecisionDestination, "spam">) => void;
+  notSpamToPlace: (
+    row: SpamRow,
+    dest: Exclude<DecisionDestination, "spam">,
+    collect?: KeptReleaseCollector,
+  ) => void;
+  /**
+   * ONE PRESS OVER THE TICKED SENDERS of a kept pile — Screened out or Spam. Every selected sender
+   * gets the correction the panel's own verbs would give it, and the whole press raises ONE report
+   * and ONE Undo that takes back everything that press did and nothing else: each sender's hold is
+   * cancelled by its own kind, its standing inverses are sent, and a part the wire refused is
+   * counted, never guessed at. With one sender after the dedupe this is today's path unchanged.
+   */
+  correctKept: (
+    segment: "screened" | "spam",
+    rows: readonly (ScreenerSenderDTO | SpamRow)[],
+    dest: Exclude<DecisionDestination, "screened" | "spam"> | "askAgain",
+  ) => void;
   deleteSpam: (row: SpamRow) => void;
   /**
    * This row's decision was refused, and it is back in the queue because of that. `commit` used to
@@ -709,6 +744,109 @@ const releaseMove = (messageId: string, folder: Folder, ruled: boolean): EngineM
   folder,
   ...(ruled ? { pressRule: true as const } : {}),
 });
+
+/**
+ * THE RULE'S WAY BACK read off the pre-press state, for the press that is about to dispatch: every
+ * rule the press rewrites restored to where it stood. Read BEFORE the press dispatches and kept
+ * whole beside it: the view is live, and an answer arrives after the overlay has already filed the
+ * mail. For a rule held at the gate the letters ride inside the restoration's release — that is
+ * the one copy of their way back. The moves' way back is {@link holdMoveInverses}; the two compose
+ * into the whole, and the record's `ruleInverses` is this half alone.
+ */
+function holdRuleInverses(
+  pre: EntityReader,
+  ruleMutations: EngineMutation[],
+  moveIds: string[],
+  dest: DecisionDestination | "screener",
+): EngineMutation[] {
+  const changedRules = new Map<string, Extract<EngineMutation, { kind: "rule_update" | "rule_delete" }>>();
+  const priorRules: RuleDTO[] = [];
+  for (const mutation of ruleMutations) {
+    if (mutation.kind !== "rule_update" && mutation.kind !== "rule_delete") continue;
+    const prior = pre.get<RuleDTO>("rule", mutation.ruleId);
+    if (!prior) continue;
+    changedRules.set(prior.id, mutation);
+    priorRules.push(prior);
+  }
+  return [
+    ...oneRowPerKey(priorRules).flatMap((prior): EngineMutation[] => {
+      const mutation = changedRules.get(prior.id)!;
+      if (mutation.kind === "rule_update" && dest === "screener") {
+        return [
+          {
+            kind: "rule_update",
+            ruleId: prior.id,
+            destination: prior.destination,
+            applyRetro: false,
+            keepProvenance: true,
+            release: { messageIds: moveIds, from: FOLDER_OF_VIEW.screener, to: prior.destination },
+          },
+        ];
+      }
+      if (mutation.kind !== "rule_delete") return inverseMutations(pre, mutation);
+      return [
+        {
+          kind: "rule_create",
+          ruleKind: prior.kind as "sender" | "domain",
+          match: prior.match,
+          destination: prior.destination,
+          priority: prior.priority,
+          applyRetro: false,
+        },
+      ];
+    }),
+    ...ruleMutations
+      .filter((mutation) => mutation.kind === "rule_create")
+      .flatMap((mutation) => inverseMutations(pre, mutation)),
+  ];
+}
+
+/**
+ * THE MOVES' WAY BACK read off the pre-press state: every move's way home — but for one held at
+ * the gate, whose rule write carries the letters itself inside its release.
+ */
+function holdMoveInverses(
+  pre: EntityReader,
+  moveIds: string[],
+  wanted: Folder,
+  ruled: boolean,
+  heldRuleWrite: boolean,
+): EngineMutation[] {
+  return heldRuleWrite
+    ? []
+    : moveIds.flatMap((messageId) => inverseMutations(pre, releaseMove(messageId, wanted, ruled)));
+}
+
+/**
+ * A refusal ends a held press: the hold comes back. The cancel runs first and on its own — nested
+ * inside an optional call it would be skipped when no group registered this press, and the hold
+ * would stand after a refusal — and the group, if one is there, hears whether the cancel took.
+ */
+function cancelOnRefusal(
+  win: ScreenerReleaseWindow,
+  address: string,
+  pressId: string,
+  observer: PressObserver | undefined,
+): void {
+  const took = win.cancel(address, pressId);
+  observer?.cancelled(took);
+}
+
+/**
+ * THE COLLECTOR OF A PINNED ROW'S PRESS: every record is stamped with the pin it dropped and its
+ * place — the thing this press's own Undo restores when the release is refused or waits — and the
+ * group's registration hook is forwarded whole, or this path would lose the group's press.
+ */
+function stampPin(
+  collect: KeptReleaseCollector,
+  sender: ScreenerSenderDTO,
+  at: number,
+): KeptReleaseCollector {
+  return Object.assign(
+    (record: KeptReleaseRecord): void => collect({ ...record, pin: { sender, at } }),
+    collect.register === undefined ? {} : { register: collect.register },
+  );
+}
 
 export function useScreenerState(
   engine: OhmailEngine,
@@ -1127,9 +1265,16 @@ export function useScreenerState(
    */
   const moveAll = (ids: string[], folder: Folder, ruled: boolean): Promise<PressVerdict[]> =>
     Promise.all(
-      ids.map((messageId) =>
-        engine.mutate(releaseMove(messageId, folder, ruled)).then(pressVerdict, () => PRESS_THREW),
-      ),
+      ids.map(async (messageId) => {
+        // EACH LETTER IN ITS OWN HAND: a move that throws on the spot — the client failing, not the
+        // wire answering — is that letter's refusal alone. Left to run free it would abort the whole
+        // map and leave the letters after it never attempted, and the one before it uncounted.
+        try {
+          return pressVerdict(await engine.mutate(releaseMove(messageId, folder, ruled)));
+        } catch {
+          return PRESS_THREW;
+        }
+      }),
     );
 
   /**
@@ -1149,10 +1294,91 @@ export function useScreenerState(
   ): Promise<PressVerdict[]> => {
     if (ruleMutations.length === 0 && moveIds.length === 0) return Promise.resolve([PRESS_THREW]);
     const rules = Promise.all(
-      ruleMutations.map((m) => engine.mutate(m).then(pressVerdict, () => PRESS_THREW)),
+      ruleMutations.map(async (m) => {
+        try {
+          return pressVerdict(await engine.mutate(m));
+        } catch {
+          return PRESS_THREW;
+        }
+      }),
     );
     return Promise.all([rules, moveAll(moveIds, folder, writesTheRule(ruleMutations))]).then(
       ([rules, moves]) => [...rules, ...moves],
+    );
+  };
+
+  /**
+   * THE RECORD OF A RELEASE THAT WAS DISPATCHED: each result beside the mutation that earned it,
+   * in dispatch order — the writes first and the moves after, the order `releaseHeld` answers in —
+   * and only the presses that STOOD owe a way back, read off the pre-press mirror, per message.
+   * The membership is the ids this press named; it is never read from the pile at Undo time.
+   */
+  const keptOf = (
+    collect: KeptReleaseCollector,
+    sender: ScreenerSenderDTO,
+    held: KeptHold | null,
+    writes: readonly EngineMutation[],
+    moves: readonly string[],
+    folder: Folder,
+    ruled: boolean,
+    /**
+     * Each move's way back, read off the pre-press state AT THE PRESS and aligned with `moves`:
+     * the view is live, and an answer arrives after the overlay has already filed the letter.
+     */
+    pressInverses: ReadonlyArray<ReadonlyArray<EngineMutation>>,
+    /** The held rule write's way back — owed only where a hold stands that a later Undo may find cannot be cancelled. */
+    ruleInverses: ReadonlyArray<EngineMutation>,
+    verdicts: readonly PressVerdict[],
+    /** The sentence this release's own path would have said; the record carries it for a part that stood. */
+    said: string,
+  ): void => {
+    const moveOf = (messageId: string): EngineMutation => releaseMove(messageId, folder, ruled);
+    const status = keptStatusOf(verdicts);
+    collect({
+      sender,
+      held,
+      sent: [
+        ...writes.map((mutation, i) => ({ mutation, verdict: verdicts[i] ?? PRESS_THREW })),
+        ...moves.map((messageId, i) => ({
+          mutation: moveOf(messageId),
+          verdict: verdicts[writes.length + i] ?? PRESS_THREW,
+        })),
+      ],
+      inverses: moves.flatMap((_messageId, i) => {
+        const verdict = verdicts[writes.length + i];
+        return verdict !== undefined && keptStands(verdict) ? (pressInverses[i] ?? []) : [];
+      }),
+      ruleInverses,
+      pin: null,
+      status,
+      sentence: status === "done" ? said : null,
+    });
+  };
+
+  /** A press no window raised: nothing was held and no rule way back is owed — the writes' and
+   *  the moves' verdicts are the whole answer. */
+  const keptNoWindow = (
+    collect: KeptReleaseCollector,
+    sender: ScreenerSenderDTO,
+    writes: readonly EngineMutation[],
+    moves: readonly string[],
+    folder: Folder,
+    pressInverses: ReadonlyArray<ReadonlyArray<EngineMutation>>,
+    verdicts: readonly PressVerdict[],
+    said: string,
+  ): void => {
+    keptOf(
+      collect,
+      sender,
+      null,
+      writes,
+      moves,
+      folder,
+      writesTheRule(writes),
+      pressInverses,
+      [],
+      verdicts,
+      said,
     );
   };
 
@@ -1186,16 +1412,20 @@ export function useScreenerState(
     verdicts: readonly PressVerdict[],
     sender: ScreenerSenderDTO,
     segment: "screened" | "spam",
+    /** A collector in hand: the marks and the wait still happen, the sentence does not — the press speaks. */
+    collect?: KeptReleaseCollector,
   ): boolean => {
     const tally = tallyVerdicts(verdicts);
     if (tally.refused > 0) {
-      refuseRelease(sender, segment);
+      refuseRelease(sender, segment, collect);
       return false;
     }
     if (tally.queued > 0) {
       for (const id of refusalKeys(sender)) s.refused.add(id);
       bump();
-      toast(releaseWaitSentence(verdicts, senderLabel(sender)), { duration: UNDO_MS });
+      if (collect === undefined) {
+        toast(releaseWaitSentence(verdicts, senderLabel(sender)), { duration: UNDO_MS });
+      }
       return false;
     }
     clearRefused(sender);
@@ -1211,6 +1441,7 @@ export function useScreenerState(
     moveIds: string[],
     sentence: string,
     after?: (ok: boolean) => void,
+    collect?: KeptReleaseCollector,
   ): void => {
     const pre = engine.verbRead();
     const from = segment === "spam" ? FOLDER_OF_VIEW.spam : FOLDER_OF_VIEW.screened;
@@ -1236,30 +1467,50 @@ export function useScreenerState(
       ...(change.kind === "rule_create" && prior ? { existingRuleId: prior.id } : {}),
     };
     const reverse = { messageIds, from: wanted, to: from };
-    void window.send({ ...change, release }).then(
+    const request: EngineMutation = { ...change, release };
+    void window.send(request).then(
       (result) => {
         const verdict = result.pendingWith
           ? pressVerdict({ status: "awaiting_organizer", queuedWith: result.pendingWith })
           : pressVerdict(result);
-        const ok = releaseSaid([verdict], sender, segment);
+        const ok = releaseSaid([verdict], sender, segment, collect);
         after?.(ok);
-        if (!ok || result.status !== "confirmed") return;
-        const undo: EngineMutation[] = prior
-          ? [
-              {
-                kind: "rule_update",
-                ruleId: result.entityId ?? prior.id,
-                destination: prior.destination,
-                applyRetro: false,
-                keepProvenance: true,
-                ...(!prior.enabled ? { enabled: false } : {}),
-                ...(prior.provenance === "manual" ? {} : { restoreProvenance: prior.provenance }),
-                release: reverse,
-              },
-            ]
-          : result.entityId
-            ? [{ kind: "rule_delete", ruleId: result.entityId, release: reverse }]
+        const undo: EngineMutation[] =
+          ok && result.status === "confirmed"
+            ? prior
+              ? [
+                  {
+                    kind: "rule_update",
+                    ruleId: result.entityId ?? prior.id,
+                    destination: prior.destination,
+                    applyRetro: false,
+                    keepProvenance: true,
+                    ...(!prior.enabled ? { enabled: false } : {}),
+                    ...(prior.provenance === "manual" ? {} : { restoreProvenance: prior.provenance }),
+                    release: reverse,
+                  },
+                ]
+              : result.entityId
+                ? [{ kind: "rule_delete", ruleId: result.entityId, release: reverse }]
+                : []
             : [];
+        if (collect !== undefined) {
+          // The receipt is the request as sent and the answer it came back as; the reversal is
+          // ready only where the rule really landed. Nothing was held, so no rule way back is owed.
+          const status = keptStatusOf([verdict]);
+          collect({
+            sender,
+            held: null,
+            sent: [{ mutation: request, verdict }],
+            inverses: undo,
+            ruleInverses: [],
+            pin: null,
+            status,
+            sentence: status === "done" ? sentence : null,
+          });
+          return;
+        }
+        if (!ok || result.status !== "confirmed") return;
         window.toastWithUndo(
           sentence,
           undo,
@@ -1267,10 +1518,89 @@ export function useScreenerState(
         );
       },
       () => {
-        refuseRelease(sender, segment);
+        refuseRelease(sender, segment, collect);
         after?.(false);
+        if (collect !== undefined) {
+          collect({
+            sender,
+            held: null,
+            sent: [{ mutation: request, verdict: PRESS_THREW }],
+            inverses: [],
+            ruleInverses: [],
+            pin: null,
+            status: "refused",
+            sentence: null,
+          });
+        }
       },
     );
+  };
+
+  /**
+   * The record of a press whose rule write is held whole: nothing was sent, so the record's own
+   * way back is empty and the restoration is owed as the rule's — the letters riding once inside
+   * its release. Refused where the window would not hold the press at all.
+   */
+  const keptHeldRule = (
+    collect: KeptReleaseCollector,
+    sender: ScreenerSenderDTO,
+    held: KeptHold | null,
+    ruleInverses: ReadonlyArray<EngineMutation>,
+    status: "refused" | "done",
+    /** The sentence this release's own path would have said, carried for the part that stood. */
+    said: string,
+  ): void => {
+    collect({
+      sender,
+      held,
+      sent: [],
+      inverses: [],
+      ruleInverses,
+      pin: null,
+      status,
+      sentence: status === "done" ? said : null,
+    });
+  };
+
+  /**
+   * THE ENDING OF A HELD RELEASE, as the group's collector hears it — lifted out of the press so
+   * the press stays within its line limit. The jar LOST the press (a rule write was owed and the
+   * hold was not kept) and sent it at once: this answer is the press's own result — the dispatch
+   * promise the window handed over, consumed here and never re-sent — so what really landed is
+   * recorded and nothing is owed an Undo, for the record the jar would have carried is gone.
+   * Otherwise a late refusal or wait is this path's to speak (the collector stays out), as it has
+   * always been. `jar.kept` is set the moment the hold answers, before this fires.
+   */
+  const holdReleaseEnded = (
+    results: readonly RoutingSendResult[],
+    heldRuleWrite: boolean,
+    collect: KeptReleaseCollector | undefined,
+    jar: { kept: boolean },
+    sender: ScreenerSenderDTO,
+    segment: "screened" | "spam",
+    sentence: string,
+    after: ((ok: boolean) => void) | undefined,
+  ): void => {
+    const verdicts = results.map(pressVerdict);
+    if (heldRuleWrite && collect !== undefined && !jar.kept) {
+      const status = keptStatusOf(verdicts);
+      collect({
+        sender,
+        held: null,
+        sent: [],
+        inverses: [],
+        ruleInverses: [],
+        pin: null,
+        status,
+        sentence: status === "done" ? sentence : null,
+      });
+      if (status !== "done") after?.(false);
+      return;
+    }
+    if (verdicts.some((verdict) => verdict.kind === "refused" || verdict.kind === "queued")) {
+      releaseSaid(verdicts, sender, segment);
+      after?.(false);
+    }
   };
 
   /**
@@ -1285,107 +1615,112 @@ export function useScreenerState(
     moveIds: string[],
     sentence: string,
     after?: (ok: boolean) => void,
+    /** A collector in hand: every path below hands its real result to it and says nothing itself. */
+    collect?: KeptReleaseCollector,
   ): boolean => {
     if (!releaseWindow || (ruleMutations.length === 0 && moveIds.length === 0)) return false;
     const wanted = FOLDER_OF_VIEW[dest];
     const pre = engine.verbRead();
     const ruled = writesTheRule(ruleMutations);
+    /* Each move's way back is read HERE, at the press: the view is live, and an answer arrives
+       after the overlay has already filed the letter — a later read would find it gone home. */
+    const pressInverses = moveIds.map((messageId) =>
+      inverseOfPress(pre, releaseMove(messageId, wanted, ruled)),
+    );
     const change = ruleMutations[0];
     if (dest !== "screener" && change && (change.kind === "rule_update" || change.kind === "rule_create")) {
-      sendRuleRelease(releaseWindow, sender, segment, wanted, change, moveIds, sentence, after);
+      sendRuleRelease(releaseWindow, sender, segment, wanted, change, moveIds, sentence, after, collect);
       return true;
     }
     const heldRuleWrite =
       dest === "screener" && ruleMutations.every((mutation) => mutation.kind === "rule_update");
-    const changedRules = new Map<string, Extract<EngineMutation, { kind: "rule_update" | "rule_delete" }>>();
-    const priorRules: RuleDTO[] = [];
-    for (const mutation of ruleMutations) {
-      if (mutation.kind !== "rule_update" && mutation.kind !== "rule_delete") continue;
-      const prior = pre.get<RuleDTO>("rule", mutation.ruleId);
-      if (!prior) continue;
-      changedRules.set(prior.id, mutation);
-      priorRules.push(prior);
-    }
-    const inverses = [
-      ...oneRowPerKey(priorRules).flatMap((prior): EngineMutation[] => {
-        const mutation = changedRules.get(prior.id)!;
-        if (mutation.kind === "rule_update" && dest === "screener") {
-          return [
-            {
-              kind: "rule_update",
-              ruleId: prior.id,
-              destination: prior.destination,
-              applyRetro: false,
-              keepProvenance: true,
-              release: { messageIds: moveIds, from: FOLDER_OF_VIEW.screener, to: prior.destination },
-            },
-          ];
-        }
-        if (mutation.kind !== "rule_delete") return inverseMutations(pre, mutation);
-        return [
-          {
-            kind: "rule_create",
-            ruleKind: prior.kind as "sender" | "domain",
-            match: prior.match,
-            destination: prior.destination,
-            priority: prior.priority,
-            applyRetro: false,
-          },
-        ];
-      }),
-      ...ruleMutations
-        .filter((mutation) => mutation.kind === "rule_create")
-        .flatMap((mutation) => inverseMutations(pre, mutation)),
-      ...(heldRuleWrite
-        ? []
-        : moveIds.flatMap((messageId) => inverseMutations(pre, releaseMove(messageId, wanted, ruled)))),
-    ];
+    /* The two halves are read apart, not computed twice: the whole is what the window's own Undo
+       dispatches, and the rule half alone is what the record owes as its `ruleInverses`. */
+    const rulePart = holdRuleInverses(pre, ruleMutations, moveIds, dest);
+    const inverses = [...rulePart, ...holdMoveInverses(pre, moveIds, wanted, ruled, heldRuleWrite)];
     const address = sender.from.address;
+    /* The press id is minted ONCE and kept: the hold records it, and every cancellation this
+       press raises names it, so an Undo that outlives its press can never cancel the newer
+       decision that replaced it in the window. */
+    const pressId = crypto.randomUUID();
+    /* Registered before the hold: the group hears this press's ending through the collector. */
+    const observer = ruleMutations.length > 0 ? collect?.register?.({ id: pressId, address }) : undefined;
+    /* Whether the jar KEPT this press. The hold answers synchronously; the dispatch's answer lands
+       at the earliest a microtask later, so the after callback reads this already set. */
+    const jar = { kept: false };
     const held =
       ruleMutations.length > 0 &&
       releaseWindow.hold({
-        id: crypto.randomUUID(),
+        id: pressId,
         seedId: sender.id,
         address,
         from: segment === "spam" ? FOLDER_OF_VIEW.spam : FOLDER_OF_VIEW.screened,
         dest,
         messageIds: moveIds,
-        after: (results) => {
-          const verdicts = results.map(pressVerdict);
-          if (verdicts.some((verdict) => verdict.kind === "refused" || verdict.kind === "queued")) {
-            releaseSaid(verdicts, sender, segment);
-            after?.(false);
-          }
-        },
+        ...(observer ? { onSend: observer.onSend, onSuperseded: observer.onSuperseded } : {}),
+        after: (results) =>
+          holdReleaseEnded(results, heldRuleWrite, collect, jar, sender, segment, sentence, after),
       }).held;
+    jar.kept = held;
+    observer?.held(held);
     if (heldRuleWrite) {
       if (!held) {
-        toast(`${sentence} ${tSession("noUndoHere")}`);
+        /* The jar would not hold this press: it went at once. A collector is told through the
+           after callback above, when the dispatch's own answer lands — not with a refusal here,
+           for the press was sent and may well have stood. */
+        if (collect === undefined) toast(`${sentence} ${tSession("noUndoHere")}`);
+        return true;
+      }
+      if (collect !== undefined) {
+        // THE RECORD IS AT THE PRESS: the hold is open under this press's id and nothing has been
+        // sent — the restoration is owed as the rule's way back, the letters riding once inside it.
+        keptHeldRule(collect, sender, { kind: "window", id: pressId }, rulePart, "done", sentence);
         return true;
       }
       releaseWindow.toastWithUndo(sentence, inverses, {
-        cancel: () => releaseWindow.cancel(address),
+        cancel: () => releaseWindow.cancel(address, pressId),
         skipInversesOnCancel: true,
         undone: ts("toastRoutingUndoneRules"),
       });
       return true;
     }
     void moveAll(moveIds, wanted, ruled).then((verdicts) => {
-      if (held && verdicts.some((verdict) => verdict.kind === "refused")) releaseWindow.cancel(address);
-      const ok = releaseSaid(verdicts, sender, segment);
+      if (held && verdicts.some((verdict) => verdict.kind === "refused"))
+        cancelOnRefusal(releaseWindow, address, pressId, observer);
+      const ok = releaseSaid(verdicts, sender, segment, collect);
       after?.(ok);
+      if (collect !== undefined) {
+        // Each result keeps its own message's id; only the moves that STOOD owe a way back. A
+        // window press the jar LOST went at once and owes NO way back — see holdReleaseEnded: a way
+        // back built here would let the Undo claim a sender the group cannot hold, cancel or reverse.
+        const lostWindowPress = ruleMutations.length > 0 && !held;
+        keptOf(
+          collect,
+          sender,
+          held ? { kind: "window", id: pressId } : null,
+          [],
+          moveIds,
+          wanted,
+          ruled,
+          lostWindowPress ? [] : pressInverses,
+          held ? rulePart : [],
+          verdicts,
+          sentence,
+        );
+      }
       if (!ok) return;
       // A jar that refused the record sent the rule at once, so no Undo is on offer.
       if (ruleMutations.length > 0 && !held) {
-        toast(`${sentence} ${tSession("noUndoHere")}`);
+        if (collect === undefined) toast(`${sentence} ${tSession("noUndoHere")}`);
         return;
       }
-      if (held) releaseWindow.restart(address);
+      if (held && collect === undefined) releaseWindow.restart(address, pressId);
+      if (collect !== undefined) return;
       releaseWindow.toastWithUndo(
         sentence,
         inverses,
         held
-          ? { cancel: () => releaseWindow.cancel(address), undone: ts("toastRoutingUndoneRules") }
+          ? { cancel: () => releaseWindow.cancel(address, pressId), undone: ts("toastRoutingUndoneRules") }
           : undefined,
       );
     });
@@ -1497,9 +1832,15 @@ export function useScreenerState(
    * No `quiet` flag: there is no bulk on these segments; every press is one
    * sender from a confirm strip.
    */
-  const refuseRelease = (sender: ScreenerSenderDTO, segment: "screened" | "spam") => {
+  const refuseRelease = (
+    sender: ScreenerSenderDTO,
+    segment: "screened" | "spam",
+    /** A collector in hand: the mark still lands, the sentence belongs to the press that raised it. */
+    collect?: KeptReleaseCollector,
+  ) => {
     for (const id of refusalKeys(sender)) s.refused.add(id);
     bump();
+    if (collect !== undefined) return;
     toast(
       t("toastReleaseFailed", {
         sender: senderLabel(sender),
@@ -2032,27 +2373,35 @@ export function useScreenerState(
     return true;
   };
 
+  /**
+   * Take back one ARMED decision: clear its timers, drop it from the pending and out sets, and
+   * disarm the durable intent so neither this boot's journal nor another tab replays it. `true`
+   * when there was a decision to take back. The group's Undo and the waiting queue's own Undo both
+   * cancel through this one door, so a decision-kind hold is taken back exactly as the queue's is.
+   */
+  const cancelPending = (id: string): boolean => {
+    const entry = s.pending.get(id);
+    if (!entry) return false;
+    clearTimeout(entry.commitTimer);
+    clearTimeout(entry.outTimer);
+    s.pending.delete(id);
+    s.out.delete(id);
+    // THE UNDO CANCELS THE SCHEDULED INTENT, and it is the half that makes the durable
+    // journal safe to have. A decision is on disk from the moment it is taken; Undo is what
+    // takes it off again, in the same synchronous act that clears the timer. Without this, a
+    // decision the reader had just reversed would be re-committed by the next boot — the
+    // journal would have turned "user always wins" upside down at the one control that exists
+    // to honour it.
+    disarmScreenerIntent(id, owner.current);
+    /* AND NO OTHER TAB MAY REPLAY IT EITHER — a reversal the reader made in this tab is a
+       reversal, whichever tab happens to boot next. */
+    windows.release([id]);
+    return true;
+  };
+
   const undo = (ids: string[]) => {
     let restored = 0;
-    for (const id of ids) {
-      const entry = s.pending.get(id);
-      if (!entry) continue;
-      clearTimeout(entry.commitTimer);
-      clearTimeout(entry.outTimer);
-      s.pending.delete(id);
-      s.out.delete(id);
-      // THE UNDO CANCELS THE SCHEDULED INTENT, and it is the half that makes the durable
-      // journal safe to have. A decision is on disk from the moment it is taken; Undo is what
-      // takes it off again, in the same synchronous act that clears the timer. Without this, a
-      // decision the reader had just reversed would be re-committed by the next boot — the
-      // journal would have turned "user always wins" upside down at the one control that exists
-      // to honour it.
-      disarmScreenerIntent(id, owner.current);
-      /* AND NO OTHER TAB MAY REPLAY IT EITHER — a reversal the reader made in this tab is a
-         reversal, whichever tab happens to boot next. */
-      windows.release([id]);
-      restored++;
-    }
+    for (const id of ids) if (cancelPending(id)) restored++;
     // NOTHING RESTORED IS NOT AN UNDO, so it does not get the undo sentence. Every id
     // had already committed (or was never pending), the mutation is dispatched, and
     // `toastUndone` at `count: 0` said "Undone — 0 waiting again." to a person who had just
@@ -2103,16 +2452,125 @@ export function useScreenerState(
           : t("toastFiled", { dest: piles[dest] });
   };
 
-  const decide = (row: ScreenerSenderDTO, dest: DecisionDestination, options: DecideOptions) => {
+  /**
+   * THE PENDING ENTRY of a decision press — the construction `decide` used to inline, kept whole
+   * beside the timers it arms so the entry reads in one place.
+   */
+  const pendingEntryOf = (
+    id: string,
+    sender: ScreenerSenderDTO,
+    confirmed: Set<string> | null,
+    dest: DecisionDestination,
+    read: boolean,
+    opts: DecideOptions,
+    relay: boolean,
+    inspectedIds: readonly string[] | undefined,
+  ): PendingEntry => ({
+    sender:
+      confirmed === null
+        ? sender
+        : { ...sender, held: sender.held.filter((letter) => confirmed.has(letter.id)) },
+    dest,
+    read,
+    scope: opts.scope,
+    quiet: opts.quiet === true,
+    ...(relay && opts.alwaysFrom ? { alwaysFrom: opts.alwaysFrom } : {}),
+    ...(opts.applyRetro !== undefined ? { applyRetro: opts.applyRetro } : {}),
+    ...(inspectedIds !== undefined
+      ? {
+          confirmedIds: confirmedAtGate(
+            inspectedIds,
+            sender.from.address,
+            opts.scope,
+            sender.derived === true,
+          ),
+          inboxIds: reachOf(sender, opts.scope).inboxIds.filter((letterId) => confirmed?.has(letterId)),
+        }
+      : {}),
+    ...(opts.seedMove ? { seedMove: opts.seedMove } : {}),
+    at: Date.now(),
+    outTimer: setTimeout(() => {
+      s.out.delete(id);
+      bump();
+    }, OUT_MS),
+    commitTimer: setTimeout(() => commit(id), COMMIT_MS),
+  });
+
+  /**
+   * A record for a press that did nothing for its sender — the sender already had a decision of
+   * its own in flight, so this press was redundant. A press over several senders still owes every
+   * one of them an answer or it waits for ever; the record is inert — nothing held, nothing sent,
+   * no way back — and carries no sentence, so a report neither counts nor speaks of it.
+   */
+  const keptRedundant = (sender: ScreenerSenderDTO): KeptReleaseRecord => ({
+    sender,
+    held: null,
+    sent: [],
+    inverses: [],
+    ruleInverses: [],
+    pin: null,
+    status: "done",
+    sentence: null,
+  });
+
+  /** The record of a decision the wire would not take: nothing held, nothing sent, nothing owed
+   *  back — dispatchDecision has already marked the refusal, and a press over several senders
+   *  still owes this one an answer, and the honest one is "refused". */
+  const keptRefused = (sender: ScreenerSenderDTO): KeptReleaseRecord => ({
+    sender,
+    held: null,
+    sent: [],
+    inverses: [],
+    ruleInverses: [],
+    pin: null,
+    status: "refused",
+    sentence: null,
+  });
+
+  /**
+   * The record of a decision that was armed — or sent at the press — and it names the entry this
+   * press's own Undo takes back, or says there is none. A refusal at the commit that follows the
+   * Undo window is still said with a collector in hand: the commit and its refuse() hold no
+   * collector — quiet is the bulk's flag, not this one — so the toast is the person's only account
+   * of a decision the wire would not take.
+   */
+  const keptDecided = (
+    sender: ScreenerSenderDTO,
+    holds: boolean,
+    id: string,
+    sentence: string | null,
+  ): KeptReleaseRecord => ({
+    sender,
+    held: holds ? { kind: "decision", id } : null,
+    sent: [],
+    inverses: [],
+    ruleInverses: [],
+    pin: null,
+    status: "done",
+    sentence,
+  });
+
+  const decide = (
+    row: ScreenerSenderDTO,
+    dest: DecisionDestination,
+    options: DecideOptions,
+    collect?: KeptReleaseCollector,
+  ) => {
     const { sender, opts, relay } = decisionTarget(row, options);
     const id = sender.id;
-    if (s.pending.has(id)) return false;
+    if (s.pending.has(id)) {
+      if (collect !== undefined) collect(keptRedundant(sender));
+      return false;
+    }
     // THE SENDER, NOT ONLY THE ROW. A newer arrival re-mints a pending sender under a new
     // representative id, and a press on that row inside the undo window would be two decisions
     // for one sender. The derivation already hides the re-mint (`pendingKeys`); this is the belt
     // for a path that holds a stale row — the bulk's timers, a queued keypress.
     for (const e of s.pending.values()) {
-      if (senderKey(e.sender.from.address) === senderKey(sender.from.address)) return false;
+      if (senderKey(e.sender.from.address) === senderKey(sender.from.address)) {
+        if (collect !== undefined) collect(keptRedundant(sender));
+        return false;
+      }
     }
     // A FRESH ATTEMPT CLEARS THE OLD REFUSAL. The note answers "your last decision about this row
     // did not land"; leaving it on a row the reader has just decided again would make it say that
@@ -2126,36 +2584,7 @@ export function useScreenerState(
       waitingInScope(sender, opts.scope).flatMap(heldMessageIds),
     );
     const confirmed = inspectedIds === undefined ? null : new Set(inspectedIds);
-    const entry: PendingEntry = {
-      sender:
-        confirmed === null
-          ? sender
-          : { ...sender, held: sender.held.filter((letter) => confirmed.has(letter.id)) },
-      dest,
-      read,
-      scope: opts.scope,
-      quiet: opts.quiet === true,
-      ...(relay && opts.alwaysFrom ? { alwaysFrom: opts.alwaysFrom } : {}),
-      ...(opts.applyRetro !== undefined ? { applyRetro: opts.applyRetro } : {}),
-      ...(inspectedIds !== undefined
-        ? {
-            confirmedIds: confirmedAtGate(
-              inspectedIds,
-              sender.from.address,
-              opts.scope,
-              sender.derived === true,
-            ),
-            inboxIds: reachOf(sender, opts.scope).inboxIds.filter((id) => confirmed?.has(id)),
-          }
-        : {}),
-      ...(opts.seedMove ? { seedMove: opts.seedMove } : {}),
-      at: Date.now(),
-      outTimer: setTimeout(() => {
-        s.out.delete(id);
-        bump();
-      }, OUT_MS),
-      commitTimer: setTimeout(() => commit(id), COMMIT_MS),
-    };
+    const entry = pendingEntryOf(id, sender, confirmed, dest, read, opts, relay, inspectedIds);
     /**
      * The decision is on disk before anything else happens to it — ahead of `s.pending.set`,
      * the toast, the render, and synchronously, which is why this journal is `localStorage` and
@@ -2180,15 +2609,16 @@ export function useScreenerState(
     // Confirmed card requests send at the press. The reader holds its request in memory until Undo expires.
     const holds = written === "stored" && (!opts.unsubscribeIds?.length || opts.quick !== undefined);
     if (holds && opts.quick && opts.unsubscribeIds?.length) entry.quickUnsubscribeIds = opts.unsubscribeIds;
-    const message = opts.quiet
-      ? null
-      : relay
-        ? t(holds && opts.reportPending ? "toastSharingPending" : "toastSharing", { dest: piles[dest] })
-        : opts.quick
-          ? entry.quickUnsubscribeIds?.length
-            ? opts.quick.withUnsubscribe
-            : opts.quick.sentence
-          : decisionMessage(sender, dest, opts, read, holds && opts.reportPending === true);
+    /* A collector in hand says nothing of its own: the sentence and the offer belong to the press
+       that raised it, once, over the whole batch — the entry or the dispatch still happens. */
+    const said = relay
+      ? t(holds && opts.reportPending ? "toastSharingPending" : "toastSharing", { dest: piles[dest] })
+      : opts.quick
+        ? entry.quickUnsubscribeIds?.length
+          ? opts.quick.withUnsubscribe
+          : opts.quick.sentence
+        : decisionMessage(sender, dest, opts, read, holds && opts.reportPending === true);
+    const message = opts.quiet || collect !== undefined ? null : said;
     if (holds) {
       s.pending.set(id, entry);
       s.out.add(id);
@@ -2207,11 +2637,18 @@ export function useScreenerState(
           ? { unsubscribeIds: [...opts.unsubscribeIds] }
           : {}),
       });
-      if (!dispatched) return false;
+      if (!dispatched) {
+        // The wire would not take the decision; dispatchDecision has already marked the refusal.
+        if (collect !== undefined) collect(keptRefused(sender));
+        return false;
+      }
     }
     bump();
     opts.quick?.advance?.();
-    if (message === null) return true;
+    if (message === null) {
+      if (collect !== undefined) collect(keptDecided(sender, holds, id, opts.quiet ? null : said));
+      return true;
+    }
     if (!holds) {
       toast(written === "stored" ? message : `${message} ${tSession("noUndoHere")}`);
       return true;
@@ -2543,7 +2980,9 @@ export function useScreenerState(
         clearTimeout(commitTimer);
         undo(ids);
       };
-      toast(summary(snaps), {
+      /* A READER is owed requests, not a filing — nothing moved here, the organizer owes the mail —
+         and this Undo is when those requests go. An organizer files now, and keeps its own sentence. */
+      toast(role.mode === "pending" ? t("toastSendersQueued", { count: snaps.length }) : summary(snaps), {
         action: t("toastUndo"),
         duration: UNDO_MS,
         undo: true,
@@ -2660,7 +3099,12 @@ export function useScreenerState(
    * address rule that outranks it for this sender alone (live, 2026-08-19: bare moves were re-presented by the rule).
    * @param segment the pile the sender is released FROM — named by a refusal, and where they remain if refused.
    */
-  const release = (sender: ScreenerSenderDTO, dest: DecisionDestination, segment: "screened" | "spam") => {
+  const release = (
+    sender: ScreenerSenderDTO,
+    dest: DecisionDestination,
+    segment: "screened" | "spam",
+    collect?: KeptReleaseCollector,
+  ) => {
     // The RAW mirror, exactly as `commit` re-reads it: rules and physical folders are locations,
     // and the projected reader answers presentations.
     const raw = engine.read();
@@ -2668,7 +3112,7 @@ export function useScreenerState(
     const segFolder = segment === "spam" ? FOLDER_OF_VIEW.spam : FOLDER_OF_VIEW.screened;
     const rules = releaseRules(raw, sender.from.address, segFolder, wanted);
     if (rules.kind === "stands") {
-      ruleStands(sender, segment, rules.domain);
+      ruleStands(sender, segment, rules.domain, collect);
       return;
     }
     const create =
@@ -2688,6 +3132,10 @@ export function useScreenerState(
         ? t("toastReleasedAddress", { ...said, domain: displayDomain(rules.domain) })
         : t(create || rules.kind === "retarget" ? "toastReleasedRuled" : "toastReleased", said);
     const moveIds = physicallyHeldIn(raw, sender, segFolder);
+    /* The way back of every move, read at the press — before anything below dispatches. */
+    const pressInverses = moveIds.map((messageId) =>
+      inverseOfPress(raw, releaseMove(messageId, wanted, writesTheRule(mutations))),
+    );
     // Keep the session's spam mark on refusal. Only retire the exact pin that was pressed.
     const after = (ok: boolean) => {
       if (ok && segment === "spam" && s.pins.includes(sender)) {
@@ -2695,12 +3143,28 @@ export function useScreenerState(
         bump();
       }
     };
-    if (releaseWithUndo(sender, segment, dest, mutations, moveIds, sentence, after)) return;
+    if (releaseWithUndo(sender, segment, dest, mutations, moveIds, sentence, after, collect)) return;
     // Both halves are WATCHED: the optimistic sentence at the press, the truth when the wire has answered.
     void releaseHeld(mutations, moveIds, wanted).then((tally) => {
-      after(releaseSaid(tally, sender, segment));
+      after(releaseSaid(tally, sender, segment, collect));
+      if (collect !== undefined) {
+        // No window raised this press, so nothing was held and no rule way back is owed.
+        keptOf(
+          collect,
+          sender,
+          null,
+          mutations,
+          moveIds,
+          wanted,
+          writesTheRule(mutations),
+          pressInverses,
+          [],
+          tally,
+          sentence,
+        );
+      }
     });
-    toast(sentence);
+    if (collect === undefined) toast(sentence);
   };
 
   /**
@@ -2708,7 +3172,26 @@ export function useScreenerState(
    * domain decides this sender, and rewriting it from one sender's row would move everyone there.
    * Nothing is written or moved; the sentence names the rule and where it can be changed.
    */
-  const ruleStands = (sender: ScreenerSenderDTO, segment: "screened" | "spam", domain: string) => {
+  const ruleStands = (
+    sender: ScreenerSenderDTO,
+    segment: "screened" | "spam",
+    domain: string,
+    collect?: KeptReleaseCollector,
+  ) => {
+    if (collect !== undefined) {
+      // Nothing was written or moved: the record says the standing rule refused the press.
+      collect({
+        sender,
+        held: null,
+        sent: [],
+        inverses: [],
+        ruleInverses: [],
+        pin: null,
+        status: "refused",
+        sentence: null,
+      });
+      return;
+    }
     toast(
       t("toastReleaseRuleStands", {
         sender: senderLabel(sender),
@@ -2719,16 +3202,28 @@ export function useScreenerState(
     );
   };
 
-  const allowScreened = (sender: ScreenerSenderDTO, dest: Exclude<DecisionDestination, "screened">) => {
+  const allowScreened = (
+    sender: ScreenerSenderDTO,
+    dest: Exclude<DecisionDestination, "screened">,
+    collect?: KeptReleaseCollector,
+  ) => {
     clearRefused(sender);
+    /* The dispatch census pins these two calls by their three-argument form; a press with a
+       collector in hand makes the same call with the collector beside them. */
     if (sender.derived) {
-      release(sender, dest, "screened");
+      if (collect === undefined) release(sender, dest, "screened");
+      else release(sender, dest, "screened", collect);
       return;
     }
-    decide(sender, dest, { read: false, scope: "sender" });
+    if (collect === undefined) decide(sender, dest, { read: false, scope: "sender" });
+    else decide(sender, dest, { read: false, scope: "sender" }, collect);
   };
 
-  const askAgain = (sender: ScreenerSenderDTO, segment: "screened" | "spam") => {
+  const askAgain = (
+    sender: ScreenerSenderDTO,
+    segment: "screened" | "spam",
+    collect?: KeptReleaseCollector,
+  ) => {
     clearRefused(sender);
     if (sender.derived) {
       const raw = engine.read();
@@ -2736,7 +3231,7 @@ export function useScreenerState(
       const holding = holdingRules(raw, sender.from.address, from);
       const wide = holding.find((r) => r.kind !== "sender");
       if (wide) {
-        ruleStands(sender, segment, ruleMatchKey(wide.match));
+        ruleStands(sender, segment, ruleMatchKey(wide.match), collect);
         return;
       }
       const updates: EngineMutation[] =
@@ -2757,6 +3252,10 @@ export function useScreenerState(
               applyRetro: false,
             }));
       const back = physicallyHeldIn(raw, sender, from);
+      /* The way back of every move, read at the press — before anything below dispatches. */
+      const pressInverses = back.map((messageId) =>
+        inverseOfPress(raw, releaseMove(messageId, FOLDER_OF_VIEW.screener, writesTheRule(updates))),
+      );
       if (
         releaseWithUndo(
           sender,
@@ -2765,26 +3264,64 @@ export function useScreenerState(
           updates,
           back,
           t("toastAskAgain", { sender: senderLabel(sender) }),
+          undefined,
+          collect,
         )
       )
         return;
-      void releaseHeld(updates, back, FOLDER_OF_VIEW.screener).then((tally) =>
-        releaseSaid(tally, sender, segment),
-      );
-      toast(t("toastAskAgain", { sender: senderLabel(sender) }));
+      void releaseHeld(updates, back, FOLDER_OF_VIEW.screener).then((tally) => {
+        releaseSaid(tally, sender, segment, collect);
+        if (collect !== undefined) {
+          // No window raised this press, so nothing was held and no rule way back is owed.
+          keptOf(
+            collect,
+            sender,
+            null,
+            updates,
+            back,
+            FOLDER_OF_VIEW.screener,
+            writesTheRule(updates),
+            pressInverses,
+            [],
+            tally,
+            t("toastAskAgain", { sender: senderLabel(sender) }),
+          );
+        }
+      });
+      if (collect === undefined) toast(t("toastAskAgain", { sender: senderLabel(sender) }));
       return;
     }
     s.overrides.add(sender.id);
     bump();
+    if (collect !== undefined) {
+      // The override IS the record: its key is what this press's own Undo takes back.
+      collect({
+        sender,
+        held: { kind: "override", id: sender.id },
+        sent: [],
+        inverses: [],
+        ruleInverses: [],
+        pin: null,
+        status: "done",
+        sentence: t("toastAskAgain", { sender: senderLabel(sender) }),
+      });
+      return;
+    }
     toast(t("toastAskAgain", { sender: senderLabel(sender) }));
   };
 
-  const notSpamToWaiting = (row: SpamRow) => {
+  const notSpamToWaiting = (row: SpamRow, collect?: KeptReleaseCollector) => {
     if (row.pinned) return;
-    askAgain(row.sender, "spam");
+    askAgain(row.sender, "spam", collect);
   };
 
-  const notSpamToOhbox = (row: SpamRow) => {
+  /** The sentence a pinned row's fallback release says — the pin branch's optimistic tail. */
+  const pinnedFallbackSentence = (sender: ScreenerSenderDTO, widened: string | null): string =>
+    widened === null
+      ? t("toastNotSpamOhbox", { sender: senderLabel(sender) })
+      : t("toastNotSpamOhboxAddress", { sender: senderLabel(sender), domain: displayDomain(widened) });
+
+  const notSpamToOhbox = (row: SpamRow, collect?: KeptReleaseCollector) => {
     clearRefused(row.sender);
     let widened: string | null = null;
     if (row.pinned) {
@@ -2795,7 +3332,7 @@ export function useScreenerState(
       // DOMAIN rule (a domain-scoped spam decision) stays, and an address rule outranks it.
       const rules = releaseRules(reader, row.sender.from.address, FOLDER_OF_VIEW.spam, "INBOX");
       if (rules.kind === "stands") {
-        ruleStands(row.sender, "spam", rules.domain);
+        ruleStands(row.sender, "spam", rules.domain, collect);
         return;
       }
       if (rules.kind === "address") widened = rules.domain;
@@ -2804,6 +3341,10 @@ export function useScreenerState(
       const quarantined = reader
         .list<EngineMessage>("message")
         .filter((m) => m.folder === FOLDER_OF_VIEW.spam && m.from.address === row.sender.from.address);
+      /* The way back of every move, read at the press — before anything below dispatches. */
+      const pressInverses = quarantined.map((m) =>
+        inverseOfPress(reader, releaseMove(m.id, "INBOX", writesTheRule(rules.mutations))),
+      );
       /**
        * The pin is optimistic state, and it is the one piece the engine cannot roll back. Every other reversal on
        * this segment is undone for us — the engine drops its overlay and the derived row reappears. The pin is this
@@ -2822,6 +3363,9 @@ export function useScreenerState(
       const pinAt = s.pins.findIndex((p) => p.id === row.sender.id);
       s.pins = s.pins.filter((p) => p.id !== row.sender.id);
       bump();
+      /* THE PIN STAMPS EVERY RECORD THIS PRESS RAISES: the pin it dropped and its place — the
+         thing this press's own Undo restores when the release is refused or waits. */
+      const kept = collect === undefined ? undefined : stampPin(collect, row.sender, pinAt);
       const repin = (ok: boolean) => {
         if (ok) return;
         /* The pin goes back for a wait as well as for a refusal: nothing has moved in either
@@ -2849,6 +3393,7 @@ export function useScreenerState(
           quarantined.map((m) => m.id),
           sentence,
           repin,
+          kept,
         )
       )
         return;
@@ -2857,37 +3402,271 @@ export function useScreenerState(
         quarantined.map((m) => m.id),
         "INBOX",
       ).then((tally) => {
-        repin(releaseSaid(tally, row.sender, "spam"));
+        /* The dispatch census pins this call by its three-argument form; the collector rides
+           beside it when a press is collecting. */
+        if (collect === undefined) {
+          repin(releaseSaid(tally, row.sender, "spam"));
+          return;
+        }
+        repin(releaseSaid(tally, row.sender, "spam", collect));
+        if (kept !== undefined) {
+          // No window raised this press, so nothing was held and no rule way back is owed.
+          keptNoWindow(
+            kept,
+            row.sender,
+            rules.mutations,
+            quarantined.map((m) => m.id),
+            "INBOX",
+            pressInverses,
+            tally,
+            sentence,
+          );
+        }
       });
     } else if (row.sender.derived) {
-      release(row.sender, "ohbox", "spam");
+      release(row.sender, "ohbox", "spam", collect);
       return;
-    } else {
+    } else if (collect === undefined) {
       decide(row.sender, "ohbox", { read: false, scope: "sender" });
       return;
+    } else {
+      decide(row.sender, "ohbox", { read: false, scope: "sender" }, collect);
+      return;
     }
-    toast(
-      widened === null
-        ? t("toastNotSpamOhbox", { sender: senderLabel(row.sender) })
-        : t("toastNotSpamOhboxAddress", { sender: senderLabel(row.sender), domain: displayDomain(widened) }),
-    );
+    if (collect === undefined) toast(pinnedFallbackSentence(row.sender, widened));
   };
 
-  const notSpamToPlace = (row: SpamRow, dest: Exclude<DecisionDestination, "spam">) => {
+  const notSpamToPlace = (
+    row: SpamRow,
+    dest: Exclude<DecisionDestination, "spam">,
+    collect?: KeptReleaseCollector,
+  ) => {
+    /* The dispatch census pins these three calls by their argument forms without a collector;
+       a press collecting makes the same calls with the collector beside them. */
     if (dest === "ohbox") {
-      notSpamToOhbox(row);
+      if (collect === undefined) notSpamToOhbox(row);
+      else notSpamToOhbox(row, collect);
       return;
     }
     clearRefused(row.sender);
     if (row.sender.derived) {
-      release(row.sender, dest, "spam");
+      if (collect === undefined) release(row.sender, dest, "spam");
+      else release(row.sender, dest, "spam", collect);
       return;
     }
     if (row.pinned) {
       s.pins = s.pins.filter((p) => p.id !== row.sender.id);
       bump();
     }
-    decide(row.sender, dest, { read: false, scope: "sender" });
+    if (collect === undefined) decide(row.sender, dest, { read: false, scope: "sender" });
+    else decide(row.sender, dest, { read: false, scope: "sender" }, collect);
+  };
+
+  /**
+   * The ticked rows frozen at the press, deduplicated by the sender identity the rest of this
+   * file uses — the first occurrence of a sender wins; the same sender ticked twice is pressed once.
+   */
+  const frozenKept = (rows: readonly (ScreenerSenderDTO | SpamRow)[]): SpamRow[] => {
+    const pressed: SpamRow[] = [];
+    const seen = new Set<string>();
+    for (const given of rows) {
+      const row: SpamRow = "sender" in given ? given : { sender: given, pinned: false };
+      const key = senderKey(row.sender.from.address);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      pressed.push(row);
+    }
+    return pressed;
+  };
+
+  /**
+   * The group's ONE Undo lives in `group-undo.ts`: it owns each press's ending (held, sent, replaced,
+   * or lost) and reverses what really landed, by the server's own proof. `groupDeps` feeds it the
+   * window, the decision and override doors, the pre-press rules and the pin, and `ctrl` is the one
+   * controller this press raises — built before its first write, so a `z` inside the wait is kept.
+   */
+
+  /**
+   * THE ONE PRESS A GROUP RAISES PER TICKED SENDER: the panel's own verb for this segment and
+   * destination — ask-again for either pile, the release verb out of Screened, the spam rescue out
+   * of Spam — with the group's collector beside it. The same call the panel makes for one row.
+   */
+  const pressOneKept = (
+    segment: "screened" | "spam",
+    row: SpamRow,
+    dest: Exclude<DecisionDestination, "screened" | "spam"> | "askAgain",
+    collect: KeptReleaseCollector | undefined,
+  ): void => {
+    if (dest === "askAgain") askAgain(row.sender, segment, collect);
+    else if (segment === "screened") allowScreened(row.sender, dest, collect);
+    else notSpamToPlace(row, dest, collect);
+  };
+
+  /**
+   * ONE PRESS OVER THE TICKED SENDERS of a kept pile. The rows are frozen at the press and
+   * deduplicated by the sender identity the rest of this file uses; one press per sender starts
+   * with the group's collector, each part settles independently, and the whole group owes ONE
+   * report — the one-sender sentences of the parts that stood, the catalogue's counts for the
+   * parts the wire refused or another computer owes — and ONE Undo: every hold cancelled by its
+   * own kind (a replacement hold of another press is never touched), the remaining inverses built
+   * per sender at the Undo, and a pin restored only where its sender really came back. With one
+   * sender after the dedupe this is today's path unchanged.
+   */
+  /** A group's report where nothing can be taken back says so, unless nothing was done. */
+  const withoutUndo = (sentence: string, records: readonly KeptReleaseRecord[]): string =>
+    records.some((record) => record.status === "done") ? `${sentence} ${tSession("noUndoHere")}` : sentence;
+
+  /**
+   * The group controller's doors into this state: the routing window (cancel and restart by press
+   * id), the decision door (cancel and rearm an armed decision, by the identity of its pending
+   * entry so a replacement is never touched), the ask-again override key, the rules as they were
+   * before the press, and the pin. Built per press over the state as it stands at the press.
+   */
+  const groupUndoFor = (win: ScreenerReleaseWindow | undefined): GroupUndoDeps => ({
+    window: {
+      cancel: (address, id) => win?.cancel(address, id) ?? false,
+      restart: (address, pressId) => win?.restart(address, pressId) ?? false,
+    },
+    cancelDecision: (id, token) => s.pending.get(id) === token && cancelPending(id),
+    rearmDecision: (id, token) => {
+      const entry = s.pending.get(id);
+      if (entry !== token) return false;
+      clearTimeout(entry.commitTimer);
+      entry.commitTimer = setTimeout(() => commit(id), COMMIT_MS);
+      return true;
+    },
+    pendingOf: (id) => s.pending.get(id),
+    deleteOverride: (id) => s.overrides.delete(id),
+    prePressRules: engine.verbRead().list<RuleDTO>("rule"),
+    ruleNow: (ruleId) => engine.verbRead().get<RuleDTO>("rule", ruleId) ?? undefined,
+    ruleDeleted: (ruleId) => engine.store.isTombstoned?.("rule", ruleId) === true,
+    pinned: (senderId) => s.pins.some((existing) => existing.id === senderId),
+    pin: (sender, at) => {
+      const index = at < 0 ? s.pins.length : at;
+      s.pins = [...s.pins.slice(0, index), sender, ...s.pins.slice(index)];
+      bump();
+    },
+    bump,
+  });
+
+  const correctKept = (
+    segment: "screened" | "spam",
+    rows: readonly (ScreenerSenderDTO | SpamRow)[],
+    dest: Exclude<DecisionDestination, "screened" | "spam"> | "askAgain",
+  ): void => {
+    const pressed = frozenKept(rows);
+    if (pressed.length === 0) return;
+    if (pressed.length === 1) {
+      pressOneKept(segment, pressed[0]!, dest, undefined);
+      return;
+    }
+    /* THE RESERVATION IS TAKEN BEFORE THE FIRST WRITE STARTS: the group's one report is said only
+       after every sender's answer has landed, and a `z` inside that wait is kept for it. */
+    const win = releaseWindow;
+    const reservation = win?.reserve?.() ?? null;
+    // Built before the first write: its idempotent cancelAll answers a `z` inside the wait.
+    const ctrl = createGroupUndo(groupUndoFor(win));
+    if (reservation !== null) reservation.claim.atOnce = () => ctrl.cancelAll();
+    const records: KeptReleaseRecord[] = [];
+    let reported = false;
+    /**
+     * WHAT THE SENDERS THAT STOOD WENT TO, in one sentence. A press back to Waiting is not a move
+     * to a place, so it says Waiting. The rule tail is said once for the whole group and only where
+     * EVERY sender that stood got one — "New mail goes there too" over a group where one sender kept its
+     * old rule would be false for the rest.
+     */
+    const movedSentence = (stood: readonly KeptReleaseRecord[]): string =>
+      dest === "askAgain"
+        ? t("toastSendersBackWaiting", { count: stood.length })
+        : t("toastSendersMoved", {
+            count: stood.length,
+            place: piles[dest],
+            ruled: stood.every((record) => writesTheRule(record.sent.map(({ mutation }) => mutation)))
+              ? "true"
+              : "false",
+          });
+    const report = (): void => {
+      if (reservation !== null && reservation.signal.aborted) {
+        // The mount went away: no one is left to hear the answer, so it is discarded whole.
+        reservation.drop();
+        return;
+      }
+      /* The parts that STOOD: a redundant press is done but did nothing, and carries no sentence —
+         it is not one of the senders that moved, and counting it would claim a move that never was. */
+      const stood = records.filter((record) => record.status === "done" && record.sentence !== null);
+      const refused = records.filter((record) => record.status === "refused");
+      const waiting = records.filter((record) => record.status === "waiting");
+      /* ONE SENTENCE PER ENDING, counted over SENDERS — not one sentence per sender, which over five
+         is five reports in a row. What stood names the place it went to and, once for the whole
+         group, that their new mail follows; what did not go and what waits are counted beside it,
+         each only when there is one. */
+      const left = [
+        ...(refused.length > 0 ? [t("toastSendersNotMoved", { count: refused.length })] : []),
+        ...(waiting.length > 0 ? [t("toastSendersWait", { count: waiting.length })] : []),
+      ];
+      const parts = [...(stood.length > 0 ? [movedSentence(stood)] : []), ...left];
+      if (reservation !== null && !reservation.ownsOffer()) {
+        /* No one hears a gone mount; behind a newer press, what did not go through is still said — it has no other voice. */
+        reservation.drop();
+        if (left.length > 0) toast(left.join(" "));
+        return;
+      }
+      const sentence = parts.join(" ");
+      if (sentence === "") {
+        // Every press was redundant — nothing was done, and nothing is owed a report.
+        reservation?.drop();
+        return;
+      }
+      /* HOW MANY THIS UNDO TAKES BACK: the senders that held something or owe a way back. A refusal
+         and a wait hold nothing and send nothing, so neither is among them — the sentence counts
+         what comes back, never what the press merely touched. */
+      const back = records.filter(
+        (record) => record.held !== null || record.inverses.length > 0 || record.ruleInverses.length > 0,
+      ).length;
+      if (reservation === null || win === undefined || back === 0) {
+        // Nothing to take back — the claim goes with the offer that never was.
+        reservation?.drop();
+        toast(withoutUndo(sentence, records));
+        return;
+      }
+      // The report's moment restarts every held press's clock; the Undo reads each ending at Undo time.
+      ctrl.rearm();
+      const { signal } = reservation;
+      win.toastWithUndo(
+        sentence,
+        () => ctrl.buildInverses(records),
+        { cancel: () => ctrl.cancelAll(), undone: t("toastSendersRestored", { count: back }) },
+        reservation.claim,
+        { engine, signal, ready: ctrl.settled, shouldReportSuccess: () => !ctrl.hasSkipped() },
+      );
+    };
+    const press: KeptReleaseCollector = (record) => {
+      records.push(record);
+      if (!reported && records.length >= pressed.length) {
+        reported = true;
+        report();
+      }
+    };
+    for (const row of pressed) {
+      let answered = false;
+      // The controller adopts each record as it arrives; the group's register hook rides along.
+      const once: KeptReleaseCollector = Object.assign(
+        (record: KeptReleaseRecord): void => {
+          if (answered) return;
+          answered = true;
+          ctrl.adopt(record);
+          press(record);
+        },
+        { register: (ref: { id: string; address: string }) => ctrl.register(ref) },
+      );
+      try {
+        pressOneKept(segment, row, dest, once);
+      } catch {
+        // A press that threw before any path could answer still owes the group its answer: the wire
+        // never saw it, so the honest record is a refusal with nothing held and nothing sent.
+        if (!answered) once(keptRefused(row.sender));
+      }
+    }
   };
 
   const deleteSpam = (row: SpamRow) => {
@@ -3350,6 +4129,7 @@ export function useScreenerState(
     notSpamToWaiting: guardMove(notSpamToWaiting),
     notSpamToOhbox: guardMove(notSpamToOhbox),
     notSpamToPlace: guardMove(notSpamToPlace),
+    correctKept: guardMove(correctKept),
     deleteSpam: guardMove(deleteSpam),
     flush,
     role,

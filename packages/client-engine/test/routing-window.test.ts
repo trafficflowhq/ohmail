@@ -67,6 +67,8 @@ function rig(opts: {
   jar?: Record<string, string>;
   plan?: (i: AnyRoutingIntent) => readonly EngineMutation[];
   windows?: TabWindows;
+  /** The replacement observer: handed the intent that a new press just replaced. */
+  onSuperseded?: (i: AnyRoutingIntent) => void;
 } = {}) {
   const jar = opts.jar ?? {};
   const sent: EngineMutation[][] = [];
@@ -85,6 +87,7 @@ function rig(opts: {
     },
     dispatch: async (muts) => { sent.push([...muts]); },
     ...(opts.windows ? { windows: opts.windows } : {}),
+    ...(opts.onSuperseded ? { onSuperseded: opts.onSuperseded } : {}),
     setTimer: (fn, ms) => {
       const id = next++;
       timers.set(id, { fn, ms });
@@ -209,6 +212,56 @@ describe("the routing window", () => {
     r.fireAll();
     expect(r.planned, "the superseded press was planned beside its replacement").toEqual(["press-2"]);
     expect(r.sent).toEqual([[{ ...RULE, destination: "ohmail/Receipts" }]]);
+  });
+
+  it("My first decision can't extend the second one.", () => {
+    /* The replacement is observed where the prior entry is disarmed and removed — the old press's
+       holder learns it was replaced AT THAT MOMENT, whatever the replacement's own record then
+       does. And a restart names the press it means: a stale offer must not re-arm the window of
+       the newer decision that replaced it. */
+    const seen: string[] = [];
+    const r = rig({ onSuperseded: (i) => { seen.push(i.id); } });
+    r.window.open(intent());
+    const out = r.window.open(intent({ id: "press-2", dest: "receipts" }));
+    expect(out.superseded).toBe(true);
+    expect(seen, "the replaced press was not observed once").toEqual(["press-1"]);
+    expect(r.timers.size, "the replaced press left its timer behind").toBe(1);
+
+    // Restart the first by its id: refused before anything is disarmed, the second's timer unmoved.
+    const [second] = [...r.timers.entries()];
+    expect(r.window.restart(routingSubject(intent()), "press-1"),
+      "the first press extended the second one's window").toBe(false);
+    expect(r.timers.get(second![0]), "the refused restart re-armed the second press's timer").toBe(second![1]);
+
+    // Restart the second by its id: one new timer, the old one gone.
+    expect(r.window.restart(routingSubject(intent()), "press-2")).toBe(true);
+    expect(r.timers.size).toBe(1);
+    expect(r.timers.get(second![0]), "the restart left the old timer behind").toBeUndefined();
+    expect([...r.timers.values()].map((x) => x.ms)).toEqual([8000]);
+    expect(r.sent, "a restart put a press on the wire").toEqual([]);
+
+    // The observer fires even when the replacement's own journal write is refused: the prior was
+    // replaced before the record was attempted, and the lost record must not un-replace it.
+    const jar: Record<string, string> = {};
+    let refuse = false;
+    const lost: string[] = [];
+    const lr = rig({
+      door: {
+        get: (k) => jar[k] ?? null,
+        set: (k, v) => {
+          if (refuse) return "lost";
+          jar[k] = v;
+          return "stored";
+        },
+        remove: (k) => { delete jar[k]; return "stored"; },
+      },
+      onSuperseded: (i) => { lost.push(i.id); },
+    });
+    lr.window.open(intent());
+    refuse = true;
+    const fell = lr.window.open(intent({ id: "press-2" }));
+    expect(fell).toEqual({ held: false, superseded: true });
+    expect(lost, "the replaced press went unobserved when its replacement's record was lost").toEqual(["press-1"]);
   });
 
   it("two subjects are two windows — a press about one sender leaves the other alone", () => {

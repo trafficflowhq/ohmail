@@ -1,8 +1,17 @@
 /** @vitest-environment jsdom */
+import * as React from "react";
+import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import messages from "../messages/en.json";
+import { TextProvider } from "@ohmail/app/text";
+import { useScreenerWords } from "../../../packages/app/src/screener/words.js";
+import type { EngineMutation, ScreenerSenderDTO } from "@ohmail/wire";
+import type { OhmailEngine, PressVerdict } from "@ohmail/client-engine";
+import type { ScreenerState } from "@ohmail/app-logic/screener/screener-state";
+import type { ScreenerReleaseWindow } from "@ohmail/app-logic/press/release-window";
+import type { ReleasePressInput, RoutingSendResult } from "@ohmail/app-logic/press/routing-undo";
 import {
-  ISO, goTo, installShellEnv, mailbox, mountShell, teardownShellEnv, tick,
+  ISO, act, goTo, installShellEnv, mailbox, mountShell, teardownShellEnv, tick,
   liveAccountResponse,
 } from "./fixtures/live-walk-shell";
 import {
@@ -79,6 +88,7 @@ const QUARANTINE = "ohmail/Quarantine";
 const SCREENED = "ohmail/Screened";
 
 interface Msg { id: string; from: string; folder: string; date: string }
+interface RuleRow { id: string; kind: "sender" | "domain"; match: string; destination: string }
 interface Change { type: string; op: string; id: string; seq: number; updatedAt: string; entity: unknown }
 
 class World {
@@ -90,8 +100,19 @@ class World {
   refuseMove = false;
   /** …or just one of them, which is the partial release. */
   refuseMoveOf: string | null = null;
+  /** …or these ids too — a refusal beside other senders' plain moves. */
+  refuseMovesOf: string[] = [];
   /** Never answer a move at all, so a press can be observed with nothing settled behind it. */
   holdMove = false;
+  /**
+   * …or RECORD these ids' moves (`202 {pending: true}`, the reader-mailbox door) — one sender's
+   * wait among plain moves. Same body as `queueMove`'s.
+   */
+  queueMovesOf: string[] = [];
+  /** Answer one id's move this many ms later — the press of a batch that answers LAST. */
+  delayMoves = new Map<string, number>();
+  /** Seeded sender rules, the ones a retarget release PATCHes. */
+  rules = new Map<string, RuleRow>();
   /**
    * …or RECORD it for the install that organizes this mailbox — `202 {pending: true}`, the
    * reader-mailbox door. Neither a success nor a refusal: nothing moved, and the release counted
@@ -115,7 +136,21 @@ class World {
     this.log.push({ type: "message", op: "create", id: m.id, seq: ++this.seq, updatedAt: ISO, entity: this.entityOf(m) });
   }
 
-  private move(id: string, folder: string): void {
+  addRule(r: RuleRow): void {
+    this.rules.set(r.id, r);
+    this.log.push({ type: "rule", op: "create", id: r.id, seq: ++this.seq, updatedAt: ISO, entity: this.ruleEntityOf(r) });
+  }
+
+  ruleEntityOf(r: RuleRow): unknown {
+    return {
+      id: r.id, kind: r.kind, match: r.match, destination: r.destination, priority: 0,
+      provenance: "manual", enabled: true,
+      subjectContains: null, bodyContains: null,
+      stats: { hits: 0, lastHitAt: null, demotions: 0 }, createdAt: ISO, updatedAt: ISO,
+    };
+  }
+
+  move(id: string, folder: string): void {
     const m = this.msgs.get(id);
     if (!m) return;
     m.folder = folder;
@@ -144,7 +179,7 @@ class World {
   }
 
   moveOne(id: string, folder: string): Response {
-    if (this.queueMove) {
+    if (this.queueMove || this.queueMovesOf.includes(id)) {
       const m = this.msgs.get(id);
       /* THE BODY AS `MessageService.requestMove` SENDS IT — `dto` included and UNCHANGED, the
          message still where it was. A double that answers a queued state differently from
@@ -155,7 +190,7 @@ class World {
         dto: m ? this.entityOf(m) : null,
       }), { status: 202, headers: { "content-type": "application/json" } });
     }
-    if (this.refuseMove || this.refuseMoveOf === id) {
+    if (this.refuseMove || this.refuseMoveOf === id || this.refuseMovesOf.includes(id)) {
       return new Response(JSON.stringify({ error: { code: "validation_failed", message: "move refused" } }),
         { status: 400, headers: { "content-type": "application/json" } });
     }
@@ -206,6 +241,9 @@ function installWorld(): void {
       // Held open, never answered — see `holdMove`. `await` on this promise never returns, which is
       // exactly the state a press has to be observable in.
       if (w.holdMove) return new Promise<Response>(() => {});
+      // Answered late on purpose — the press of a batch whose answer lands LAST of all.
+      const delay = w.delayMoves.get(mv[1]!);
+      if (delay !== undefined) await new Promise((resolve) => setTimeout(resolve, delay));
       return w.moveOne(mv[1]!, folder);
     }
     if ((method === "POST" && url.endsWith("/rules")) ||
@@ -223,6 +261,24 @@ function installWorld(): void {
         if (w.refuseMove) {
           return new Response(JSON.stringify({ error: { code: "not_found", message: "message not found" } }),
             { status: 404, headers: { "content-type": "application/json" } });
+        }
+        // An atomic release naming a message the wire refuses is refused WHOLE — the same
+        // per-message refusal the plain-move door gives, so a pin sender's release can refuse.
+        if (w.refuseMovesOf.some((id) => release.messageIds.includes(id))) {
+          return new Response(JSON.stringify({ error: { code: "validation_failed", message: "move refused" } }),
+            { status: 400, headers: { "content-type": "application/json" } });
+        }
+        // A SEEDED rule's own retarget, the way the service does it: the release's moves are
+        // applied, the rule lands at its new destination, and the row comes back.
+        const seeded = /\/rules\/([^/?]+)$/.exec(url);
+        if (seeded && method === "PATCH" && w.rules.has(seeded[1]!)) {
+          const { destination } = JSON.parse(String(init?.body ?? "{}")) as { destination: string };
+          for (const id of release.messageIds) w.move(id, release.to);
+          const rule = w.rules.get(seeded[1]!)!;
+          rule.destination = destination;
+          w.log.push({ type: "rule", op: "update", id: seeded[1]!, seq: ++w.seq, updatedAt: ISO, entity: w.ruleEntityOf(rule) });
+          return new Response(JSON.stringify(w.ruleEntityOf(rule)),
+            { status: 200, headers: { "content-type": "application/json", "X-Sync-Seq": String(w.seq) } });
         }
         throw new Error("the test world did not expect a successful atomic release");
       }
@@ -565,5 +621,513 @@ describe("a PARTIAL release — the case a mark on the pressed id would miss", (
     expect(noteOf(c, "old1"), "the row that came back carries no refusal note").toContain("Not saved");
     expect(toastText(), "a partial release said nothing about the half that failed")
       .toContain("Try moving the mail again");
+  }, 30000);
+});
+
+/* ─────────────────────────── THE COLLECTOR PRESS HARNESS ───────────────────────────
+ *
+ * The presses below drive the STATE the Screener's own UI drives, mounted directly — the
+ * shell keeps its state private, and a multi-sender press has to hand each release path a
+ * collector it cannot reach from a mounted shell. The World above is the same one the walks
+ * use; the release window is a stub that RECORDS what the real one would show — the holds,
+ * the cancellations and every Undo offer — so a press that is collecting can be shown to
+ * have withheld its own sentences, and a record's press id can be compared with the hold
+ * the stub saw.
+ */
+
+const probeRoots: Root[] = [];
+const h = React.createElement;
+
+/** One sender's collected record, as a release path hands it to the press. */
+interface Collected {
+  sender: ScreenerSenderDTO;
+  /** What the press held for this sender, and of which kind — the three doors its Undo knocks on. */
+  held: { kind: "window" | "decision" | "override"; id: string } | null;
+  sent: ReadonlyArray<{ mutation: EngineMutation; verdict: PressVerdict }>;
+  inverses: ReadonlyArray<EngineMutation>;
+  ruleInverses: ReadonlyArray<EngineMutation>;
+  pin: { sender: ScreenerSenderDTO; at: number } | null;
+  status: "refused" | "waiting" | "done";
+  sentence: string | null;
+}
+
+function stubWindow(
+  engine: OhmailEngine,
+  holds: ReleasePressInput[],
+  offers: Array<{ sentence: string; inverses: ReadonlyArray<EngineMutation> }>,
+): ScreenerReleaseWindow {
+  return {
+    send: (mutation: EngineMutation) => engine.mutate(mutation),
+    hold: (press: ReleasePressInput) => {
+      holds.push(press);
+      return { held: true, superseded: false };
+    },
+    cancel: (address: string, id: string) => holds.some((p) => p.address === address && p.id === id),
+    restart: () => true,
+    toastWithUndo: (
+      sentence: string,
+      inverses: ReadonlyArray<EngineMutation> | (() => ReadonlyArray<EngineMutation>),
+    ) => {
+      offers.push({ sentence, inverses: typeof inverses === "function" ? inverses() : inverses });
+    },
+  };
+}
+
+interface ProbeHandle {
+  get: () => ScreenerState;
+  toasts: string[];
+  settle: () => Promise<void>;
+}
+
+async function mountProbe(engine: OhmailEngine, window: ScreenerReleaseWindow): Promise<ProbeHandle> {
+  const { useScreenerState } = await import("@ohmail/app-logic/screener/screener-state");
+  const toasts: string[] = [];
+  let latest: ScreenerState | null = null;
+  let force: (() => void) | null = null;
+  function Probe(): null {
+    const [v, setV] = React.useState(0);
+    force = () => setV((x) => x + 1);
+    React.useEffect(() => engine.subscribe(() => setV((x) => x + 1)), [engine]);
+    latest = useScreenerState(
+      engine, null, v,
+      (message: string) => { toasts.push(message); },
+      useScreenerWords(),
+      undefined, undefined, true, undefined, undefined, undefined, undefined,
+      window,
+    );
+    return null;
+  }
+  const host = document.createElement("div");
+  document.body.appendChild(host);
+  const root = createRoot(host);
+  probeRoots.push(root);
+  await act(async () => {
+    root.render(h(TextProvider, { locale: "en", messages: messages as never, timeZone: "UTC", children: h(Probe) }));
+  });
+  return {
+    get: (): ScreenerState => {
+      expect(latest, "the probe never rendered").not.toBeNull();
+      return latest!;
+    },
+    toasts,
+    settle: async () => {
+      await act(async () => { await vi.advanceTimersByTimeAsync(400); });
+      await act(async () => { force?.(); });
+      await act(async () => { await Promise.resolve(); });
+    },
+  };
+}
+
+/** The live engine over this file's World, drained once so the mirror holds the seed. */
+async function pressEngine(): Promise<OhmailEngine> {
+  const { createEngine } = await import("../app/shell/engine-config");
+  const engine = createEngine(false, { NEXT_PUBLIC_API_BASE: "/api" }, null);
+  await engine.syncOnce();
+  return engine;
+}
+
+function dropProbeRoots(): Promise<void>[] {
+  return probeRoots.splice(0).map((root) => act(async () => root.unmount()));
+}
+
+const SLOW_ADDR = "slow@example.invalid";
+const PART_ADDR = "part@example.invalid";
+const PIN_ADDR = "pin@example.invalid";
+const WAIT_ADDR = "wait@example.invalid";
+const HOLD_ADDR = "hold@example.invalid";
+const RULED_ADDR = "ruled@example.invalid";
+const ASK_ADDR = "ask@example.invalid";
+
+describe("a press over several ticked senders collects what each release did", () => {
+  let engine: OhmailEngine;
+  let holds: ReleasePressInput[];
+  let offers: Array<{ sentence: string; inverses: ReadonlyArray<EngineMutation> }>;
+  let probe: ProbeHandle;
+
+  beforeEach(async () => {
+    installShellEnv();
+    window.localStorage.clear();
+    w = new World();
+    w.add({ id: "slowA", from: SLOW_ADDR, folder: QUARANTINE, date: "2026-08-04T09:00:00.000Z" });
+    w.add({ id: "partNew", from: PART_ADDR, folder: QUARANTINE, date: "2026-08-03T09:00:00.000Z" });
+    w.add({ id: "partOld", from: PART_ADDR, folder: QUARANTINE, date: "2026-08-01T09:00:00.000Z" });
+    w.add({ id: "pinOlder", from: PIN_ADDR, folder: QUARANTINE, date: "2026-08-05T09:00:00.000Z" });
+    w.add({ id: "pinGate", from: PIN_ADDR, folder: "ohmail/Screener", date: "2026-08-03T09:00:00.000Z" });
+    w.add({ id: "waitM", from: WAIT_ADDR, folder: QUARANTINE, date: "2026-08-02T09:00:00.000Z" });
+    w.addRule({ id: "rule-hold1", kind: "sender", match: HOLD_ADDR, destination: QUARANTINE });
+    w.add({ id: "holdM", from: HOLD_ADDR, folder: QUARANTINE, date: "2026-08-03T09:00:00.000Z" });
+    // One sender's half refuses, one sender's move is recorded for the organizer, and the FIRST
+    // press's move answers late — while the second press, a hold, is recorded at the press itself:
+    // the batch answers out of the order it was pressed.
+    w.refuseMovesOf = ["partOld", "pinGate", "pinOlder"];
+    w.queueMovesOf = ["waitM"];
+    w.delayMoves.set("slowA", 500);
+    installWorld();
+    engine = await pressEngine();
+    holds = [];
+    offers = [];
+    probe = await mountProbe(engine, stubWindow(engine, holds, offers));
+    await probe.settle();
+  });
+  afterEach(async () => {
+    await Promise.all(dropProbeRoots());
+    window.localStorage.clear();
+    await teardownShellEnv();
+  });
+
+  it("two releases answer in reverse order, the standing inverses and the pin are kept, and the press says nothing of its own", async () => {
+    // THE PINNED SENDER, reached the way a reader reaches one: the gate mail decided spam, the
+    // window closes, the decision commits, and the sender is pinned into Spam.
+    const gateRow = probe.get().waiting.find((x) => x.id === "pinGate");
+    expect(gateRow, "the gate mail is not waiting").toBeDefined();
+    await act(async () => { probe.get().decide(gateRow!, "spam", { read: false, scope: "sender" }); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(9000); });
+
+    const spam = probe.get().spam;
+    const rowAt = (address: string) => {
+      const row = spam.find((r) => r.sender.from.address === address);
+      expect(row, `no Spam row derived for ${address}`).toBeDefined();
+      return row!;
+    };
+    const slowRow = rowAt(SLOW_ADDR);
+    const holdRow = rowAt(HOLD_ADDR);
+    const partRow = rowAt(PART_ADDR);
+    const pinRow = rowAt(PIN_ADDR);
+    const waitRow = rowAt(WAIT_ADDR);
+    expect(pinRow.pinned, "the committed spam decision did not pin the sender").toBe(true);
+
+    const records: Collected[] = [];
+    const collect = (record: Collected): void => { records.push(record); };
+    probe.toasts.length = 0;
+    // ONE PRESS OVER THE TICKED SENDERS — the first press's move answers late, and the second
+    // press is a hold: recorded at the press, before that late answer.
+    await act(async () => {
+      const state = probe.get();
+      state.notSpamToOhbox(slowRow, collect);
+      state.notSpamToWaiting(holdRow, collect);
+      state.notSpamToOhbox(partRow, collect);
+      state.notSpamToOhbox(pinRow, collect);
+      state.notSpamToOhbox(waitRow, collect);
+    });
+    await act(async () => { await vi.advanceTimersByTimeAsync(200); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(400); });
+    await probe.settle();
+
+    // THE BATCH ANSWERS OUT OF THE ORDER IT WAS PRESSED: the hold — pressed SECOND — lands at the
+    // press, ahead of the first press's late answer; the moves follow in dispatch order.
+    expect(records.map((r) => r.sender.from.address)).toEqual([
+      HOLD_ADDR,
+      SLOW_ADDR,
+      PART_ADDR,
+      PIN_ADDR,
+      WAIT_ADDR,
+    ]);
+
+    const [hold, slow, part, pin, wait] = records;
+
+    // THE HOLD: recorded at its own press, under the id the window holds it by, nothing sent yet.
+    expect(hold.status).toBe("done");
+    expect(hold.held, "the hold record does not name the hold it raised").toEqual({
+      kind: "window",
+      id: holds[0]?.id,
+    });
+    expect(hold.sent).toEqual([]);
+    expect(hold.pin).toBeNull();
+
+    // THE PARTIAL: one move landed and one was refused — the release is refused as one act,
+    // and the record keeps the inverse of the move that STOOD, on its own message.
+    expect(part.status, "a half-refused release was recorded as done").toBe("refused");
+    expect(part.held).toBeNull();
+    expect(part.sent.map((s) => [s.mutation, s.verdict.kind])).toEqual([
+      [{ kind: "move", messageId: "partOld", folder: "INBOX" }, "refused"],
+      [{ kind: "move", messageId: "partNew", folder: "INBOX" }, "applied"],
+    ]);
+    expect(part.inverses, "the partial release lost the reversal of the move that stood").toEqual([
+      { kind: "move", messageId: "partNew", folder: QUARANTINE, from: "INBOX" },
+    ]);
+    expect(part.pin).toBeNull();
+
+    // THE PINNED SENDER: the pin the press dropped, with its place, and the refusal restored it.
+    // The pin sender's release is ONE ATOMIC rule request — the wire refuses it whole, and the
+    // receipt names the request as sent and the refusal it came back as. The promoted rule's own
+    // id is minted by the engine at the decide, so the request is asserted beside everything
+    // the press chose: the destination and the release's exact payload.
+    expect(pin.status).toBe("refused");
+    expect(pin.held).toBeNull();
+    expect(pin.sent).toEqual([
+      {
+        mutation: expect.objectContaining({
+          kind: "rule_update",
+          destination: "INBOX",
+          release: { messageIds: ["pinOlder", "pinGate"], from: QUARANTINE, to: "INBOX" },
+        }),
+        verdict: expect.objectContaining({ kind: "refused" }),
+      },
+    ]);
+    expect(pin.inverses).toEqual([]);
+    expect(pin.pin?.sender.from.address, "the pinned sender's record carries no pin").toBe(PIN_ADDR);
+    expect(pin.pin?.at).toBe(0);
+
+    // THE WAIT: recorded for the organizer — waiting, and no inverse stands over a move nobody
+    // carried out.
+    expect(wait.status, "a recorded request was recorded as done").toBe("waiting");
+    expect(wait.sent).toEqual([
+      {
+        mutation: { kind: "move", messageId: "waitM", folder: "INBOX" },
+        verdict: { kind: "queued", wait: "organizer", holder: "the laptop" },
+      },
+    ]);
+    expect(wait.inverses).toEqual([]);
+
+    // THE DELAYED ONE: done, with its way back.
+    expect(slow.status).toBe("done");
+    expect(slow.sent).toEqual([
+      { mutation: { kind: "move", messageId: "slowA", folder: "INBOX" }, verdict: { kind: "applied" } },
+    ]);
+    expect(slow.inverses).toEqual([{ kind: "move", messageId: "slowA", folder: QUARANTINE, from: "INBOX" }]);
+    expect(slow.pin).toBeNull();
+
+    // THE PARTS EVERY PATH STILL FINISHES: the marks are on, the pin is back, the rows say it.
+    const state = probe.get();
+    expect(state.refused("partOld"), "the row that comes back carries no mark").toBe(true);
+    expect(state.refused("pinGate"), "the refused pin release carries no mark").toBe(true);
+    expect(state.spam.map((r) => r.sender.id), "the restored pin does not hold its row").toContain("pinGate");
+    expect(state.spam.map((r) => r.sender.id), "the restored pin did not hold out the derived row").not.toContain("pinOlder");
+    expect(state.spam.map((r) => r.sender.id), "the released sender is still listed").not.toContain("slowA");
+    expect(w.posts).toEqual(expect.arrayContaining([
+      "move slowA → INBOX", "move partNew → INBOX", "move partOld → INBOX",
+      "move pinGate → INBOX", "move pinOlder → INBOX", "move waitM → INBOX",
+    ]));
+
+    // AND THE PRESS SAID NOTHING OF ITS OWN: the sentences and the offers are the press's to
+    // raise, once, over the whole batch.
+    expect(probe.toasts, "the press spoke for each sender while collecting").toEqual([]);
+    expect(offers, "the press offered its own Undo while collecting").toEqual([]);
+  }, 30000);
+});
+
+describe("a held rule press is collected with its press id before anything is sent", () => {
+  let engine: OhmailEngine;
+  let holds: ReleasePressInput[];
+  let offers: Array<{ sentence: string; inverses: ReadonlyArray<EngineMutation> }>;
+  let probe: ProbeHandle;
+
+  beforeEach(async () => {
+    installShellEnv();
+    window.localStorage.clear();
+    w = new World();
+    w.addRule({ id: "rule-hold", kind: "sender", match: HOLD_ADDR, destination: QUARANTINE });
+    w.add({ id: "holdM", from: HOLD_ADDR, folder: QUARANTINE, date: "2026-08-03T09:00:00.000Z" });
+    installWorld();
+    engine = await pressEngine();
+    holds = [];
+    offers = [];
+    probe = await mountProbe(engine, stubWindow(engine, holds, offers));
+    await probe.settle();
+  });
+  afterEach(async () => {
+    await Promise.all(dropProbeRoots());
+    window.localStorage.clear();
+    await teardownShellEnv();
+  });
+
+  it("the record names the hold, carries the ready restoration, and offers nothing", async () => {
+    const row = probe.get().spam.find((r) => r.sender.from.address === HOLD_ADDR);
+    expect(row, "the rule-held sender is not listed in Spam").toBeDefined();
+    const records: Collected[] = [];
+    probe.toasts.length = 0;
+    await act(async () => {
+      probe.get().notSpamToWaiting(row!, (record) => { records.push(record); });
+    });
+    // THE RECORD IS AT THE PRESS: the hold is open, the rule is not yet sent, and nothing was said.
+    expect(records, "a held rule press was not collected").toHaveLength(1);
+    expect(records[0]!.held, "the record does not name the hold it raised").toEqual({
+      kind: "window",
+      id: holds[0]?.id,
+    });
+    expect(records[0]!.status).toBe("done");
+    expect(records[0]!.sent).toEqual([]);
+    // NOTHING WAS SENT, so the record's own way back is empty — the restoration the hold's Undo
+    // would dispatch, the letters riding once inside its release, is owed as the RULE's way back.
+    expect(records[0]!.inverses).toEqual([]);
+    expect(records[0]!.ruleInverses).toEqual([
+      {
+        kind: "rule_update", ruleId: "rule-hold", destination: QUARANTINE,
+        applyRetro: false, keepProvenance: true,
+        release: { messageIds: ["holdM"], from: "ohmail/Screener", to: QUARANTINE },
+      },
+    ]);
+    expect(records[0]!.pin).toBeNull();
+    expect(offers, "the held press offered its own Undo while collecting").toEqual([]);
+    expect(probe.toasts, "the held press spoke while collecting").toEqual([]);
+  }, 30000);
+});
+
+describe("a press that holds a rule and moves letters collects both ways back, apart", () => {
+  let engine: OhmailEngine;
+  let holds: ReleasePressInput[];
+  let offers: Array<{ sentence: string; inverses: ReadonlyArray<EngineMutation> }>;
+  let probe: ProbeHandle;
+
+  beforeEach(async () => {
+    installShellEnv();
+    window.localStorage.clear();
+    w = new World();
+    // NO rule of this sender's: the press CREATES one, and the same press's move half walks the
+    // letters back to Waiting beside the rule write the window holds.
+    w.add({ id: "askM", from: ASK_ADDR, folder: QUARANTINE, date: "2026-08-03T09:00:00.000Z" });
+    installWorld();
+    engine = await pressEngine();
+    holds = [];
+    offers = [];
+    probe = await mountProbe(engine, stubWindow(engine, holds, offers));
+    await probe.settle();
+  });
+  afterEach(async () => {
+    await Promise.all(dropProbeRoots());
+    window.localStorage.clear();
+    await teardownShellEnv();
+  });
+
+  it("the letters' way back is the record's own and the held rule write owes its own, nothing twice", async () => {
+    const row = probe.get().spam.find((r) => r.sender.from.address === ASK_ADDR);
+    expect(row, "the sender is not listed in Spam").toBeDefined();
+    const records: Collected[] = [];
+    probe.toasts.length = 0;
+    await act(async () => {
+      probe.get().notSpamToWaiting(row!, (record) => { records.push(record); });
+    });
+    await act(async () => { await vi.advanceTimersByTimeAsync(50); });
+
+    expect(records, "the mixed press was not collected").toHaveLength(1);
+    const record = records[0]!;
+    expect(record.held, "the record does not name the hold it raised").toEqual({
+      kind: "window",
+      id: holds[0]?.id,
+    });
+    expect(record.status).toBe("done");
+    expect(record.sent).toEqual([
+      {
+        mutation: { kind: "move", messageId: "askM", folder: "ohmail/Screener", pressRule: true },
+        verdict: { kind: "applied" },
+      },
+    ]);
+    // THE LETTERS' WAY BACK is the record's own `inverses`: every letter home to where it stood,
+    // read at the press. Nothing rule-shaped stands among them.
+    expect(record.inverses).toEqual([
+      { kind: "move", messageId: "askM", folder: QUARANTINE, from: "ohmail/Screener", pressRule: true },
+    ]);
+    // THE RULE'S WAY BACK is owed in `ruleInverses` — and a rule this press CREATES has no way
+    // back readable at the press, the server minting its id only at the commit, so the field is
+    // empty here: the letters once in `inverses`, the rule write once in `ruleInverses`, nothing
+    // in both.
+    expect(record.ruleInverses).toEqual([]);
+    expect(record.pin).toBeNull();
+    expect(probe.toasts, "the mixed press spoke while collecting").toEqual([]);
+    expect(offers, "the mixed press offered its own Undo while collecting").toEqual([]);
+  }, 30000);
+});
+
+describe("a refusal at the hold's commit is said, with a collector in hand", () => {
+  let engine: OhmailEngine;
+  let holds: ReleasePressInput[];
+  let offers: Array<{ sentence: string; inverses: ReadonlyArray<EngineMutation> }>;
+  let probe: ProbeHandle;
+
+  beforeEach(async () => {
+    installShellEnv();
+    window.localStorage.clear();
+    w = new World();
+    w.addRule({ id: "rule-hold", kind: "sender", match: HOLD_ADDR, destination: QUARANTINE });
+    w.add({ id: "holdM", from: HOLD_ADDR, folder: QUARANTINE, date: "2026-08-03T09:00:00.000Z" });
+    installWorld();
+    engine = await pressEngine();
+    holds = [];
+    offers = [];
+    probe = await mountProbe(engine, stubWindow(engine, holds, offers));
+    await probe.settle();
+  });
+  afterEach(async () => {
+    await Promise.all(dropProbeRoots());
+    window.localStorage.clear();
+    await teardownShellEnv();
+  });
+
+  it("a rule refused after the window says its sentence once", async () => {
+    const row = probe.get().spam.find((r) => r.sender.from.address === HOLD_ADDR);
+    expect(row, "the rule-held sender is not listed in Spam").toBeDefined();
+    const records: Collected[] = [];
+    probe.toasts.length = 0;
+    await act(async () => {
+      probe.get().notSpamToWaiting(row!, (record) => { records.push(record); });
+    });
+    expect(records, "the held press was not collected").toHaveLength(1);
+    // THE COMMIT comes seconds after the press — after the group's one report has been said —
+    // and the wire refuses the held rule write.
+    const refused: RoutingSendResult[] = [{ status: "rolled_back" }];
+    await act(async () => { holds[0]!.after?.(refused); });
+    // This is the person's only account of a rule the window could not carry, so the sentence is
+    // said for its sender — once — and the mark lands beside it.
+    expect(probe.toasts, "the commit's refusal was not said").toHaveLength(1);
+    expect(probe.toasts[0]).toContain("Try moving the mail again");
+    expect(probe.get().refused(row!.sender.id), "the commit's refusal left no mark on the row").toBe(true);
+    expect(records, "the commit's refusal raised a second record").toHaveLength(1);
+  }, 30000);
+});
+
+describe("a confirmed rule release is collected with its receipt and its reversal", () => {
+  let engine: OhmailEngine;
+  let holds: ReleasePressInput[];
+  let offers: Array<{ sentence: string; inverses: ReadonlyArray<EngineMutation> }>;
+  let probe: ProbeHandle;
+
+  beforeEach(async () => {
+    installShellEnv();
+    window.localStorage.clear();
+    w = new World();
+    w.addRule({ id: "rule-ruled", kind: "sender", match: RULED_ADDR, destination: QUARANTINE });
+    w.add({ id: "ruledM", from: RULED_ADDR, folder: QUARANTINE, date: "2026-08-03T09:00:00.000Z" });
+    installWorld();
+    engine = await pressEngine();
+    holds = [];
+    offers = [];
+    probe = await mountProbe(engine, stubWindow(engine, holds, offers));
+    await probe.settle();
+  });
+  afterEach(async () => {
+    await Promise.all(dropProbeRoots());
+    window.localStorage.clear();
+    await teardownShellEnv();
+  });
+
+  it("the record carries the request it sent, the verdict it came back as, and the reversal Undo would use", async () => {
+    const row = probe.get().spam.find((r) => r.sender.from.address === RULED_ADDR);
+    expect(row, "the ruled sender is not listed in Spam").toBeDefined();
+    const records: Collected[] = [];
+    probe.toasts.length = 0;
+    await act(async () => {
+      probe.get().notSpamToOhbox(row!, (record) => { records.push(record); });
+    });
+    await act(async () => { await vi.advanceTimersByTimeAsync(50); });
+
+    expect(records, "a rule release was not collected").toHaveLength(1);
+    expect(records[0]!.status).toBe("done");
+    expect(records[0]!.held).toBeNull();
+    expect(records[0]!.sent[0]!.mutation, "the record does not carry the request it sent").toEqual({
+      kind: "rule_update", ruleId: "rule-ruled", destination: "INBOX",
+      release: { messageIds: ["ruledM"], from: QUARANTINE, to: "INBOX" },
+    });
+    expect(records[0]!.sent[0]!.verdict.kind).toBe("applied");
+    expect(records[0]!.inverses, "the record lost the reversal Undo would dispatch").toEqual([
+      {
+        kind: "rule_update", ruleId: "rule-ruled", destination: QUARANTINE,
+        applyRetro: false, keepProvenance: true,
+        release: { messageIds: ["ruledM"], from: "INBOX", to: QUARANTINE },
+      },
+    ]);
+    expect(records[0]!.pin).toBeNull();
+    expect(w.posts).toEqual(["move ruledM → INBOX"]);
+    expect(offers, "the rule release offered its own Undo while collecting").toEqual([]);
+    expect(probe.toasts, "the rule release spoke while collecting").toEqual([]);
   }, 30000);
 });

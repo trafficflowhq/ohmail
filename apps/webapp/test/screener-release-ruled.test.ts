@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import messages from "../messages/en.json";
 import {
   ISO, act, goTo, installShellEnv, mailbox, mountShell, teardownShellEnv, tick,
   liveAccountResponse,
@@ -74,6 +75,7 @@ class World {
   patches: string[] = [];
   patchRetro: Array<boolean | undefined> = [];
   deletes: string[] = [];
+  creates: string[] = [];
   /** Refuse every `PATCH /rules/:id` — the watched-rule-half case. */
   refuseRulePatch = false;
   /** Answer every move this many ms later, or refuse it — the move half's two other endings. */
@@ -164,6 +166,14 @@ class World {
       { status: 200, headers: { "content-type": "application/json", "X-Sync-Seq": String(this.seq) } });
   }
 
+  createRule(id: string, kind: "sender" | "domain", match: string, destination: string): Response {
+    const r: RuleRow = { id, kind, match, destination };
+    this.rules.set(id, r);
+    this.log.push({ type: "rule", op: "create", id, seq: ++this.seq, updatedAt: ISO, entity: this.ruleEntityOf(r) });
+    return new Response(JSON.stringify(this.ruleEntityOf(r)),
+      { status: 201, headers: { "content-type": "application/json", "X-Sync-Seq": String(this.seq) } });
+  }
+
   syncFrom(since: string): Response {
     const from = Number(String(since).replace(/^c/, "")) || 0;
     const rows = this.log.filter((c) => c.seq > from);
@@ -218,6 +228,14 @@ function installWorld(): void {
     if (rl && method === "DELETE") {
       w.deletes.push(`rule ${rl[1]}`);
       return w.deleteRule(rl[1]!);
+    }
+    if (method === "POST" && /\/rules$/.test(url)) {
+      const { kind, match, destination } = JSON.parse(String(init?.body ?? "{}")) as {
+        kind: string; match: string; destination: string;
+      };
+      const id = `rule-made-${w.rules.size + 1}`;
+      w.creates.push(`rule ${match} → ${destination}`);
+      return w.createRule(id, kind === "domain" ? "domain" : "sender", match, destination);
     }
     return new Response("{}", { status: 200 });
   };
@@ -398,5 +416,87 @@ describe("releasing a sender a RULE holds in Screened out", () => {
     expect(toastText()).not.toContain("Try moving the mail again");
     // Claims are contracts: the rule WAS rewritten, so the no-rule sentence would be false here.
     expect(toastText(), "the toast denies the rule rewrite it just made").not.toContain("future mail is unchanged");
+  }, 30000);
+});
+
+describe("when the journal refuses the hold", () => {
+  beforeEach(() => {
+    installShellEnv();
+    seedRuledSpammer();
+    installWorld();
+  });
+  afterEach(teardownShellEnv);
+
+  it("the rule change is sent at once, and the sentence says there is no Undo", async () => {
+    const c = await openSegment("spam");
+    /* The jar refuses every routing-intents record — storage refusal, which the engine calls
+       "lost": the window never opens, and the press it would have held goes at once. Installed
+       after the mount, so only the press's own record is refused. */
+    const realSet = Storage.prototype.setItem;
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, key: string, value: string) {
+      if (key.startsWith("ohmail.routing.intents.")) throw new Error("the jar refused");
+      realSet.call(this, key, value);
+    });
+    await selectRow(c, REP);
+    releaseScreenerRow(c, "waiting");
+    await tick(400);
+
+    expect(w.patches, "the refused hold was never sent").toEqual([`rule ${SPAM_RULE} → ${GATE}`]);
+    expect(w.posts, "the refused hold's moves were never sent").toEqual([`move ${QUARANTINED} → ${GATE}`]);
+    // The sentence's final period is a styled element, not text.
+    expect(toastText(), "the refusal did not say there is no Undo")
+      .toContain(messages.session.noUndoHere.replace(/\.$/u, ""));
+    expect(toastText(), "a hold the storage refused still offers Undo").not.toContain("Undo");
+    // Said once: no window was open, so nothing closes later and writes a second time.
+    await tick(9000);
+    expect(w.patches, "the refused hold was written twice").toHaveLength(1);
+  }, 30000);
+});
+
+describe("two presses on one sender inside the window", () => {
+  beforeEach(() => {
+    installShellEnv();
+    // No rule holds this sender: both presses are a rule CREATE held in the window (path C),
+    // with the moves in flight and the offer to follow them.
+    w = new World();
+    w.add({ id: "older-one", from: SENDER, folder: QUARANTINE, date: "2026-08-04T09:00:00.000Z", subject: "WG: Herbstaktion" });
+    w.add({ id: "older-two", from: SENDER, folder: QUARANTINE, date: "2026-08-01T09:00:00.000Z" });
+    installWorld();
+  });
+  afterEach(teardownShellEnv);
+
+  it("the earlier press's Undo leaves the later press's held decision standing", async () => {
+    w.moveDelayMs = 3000;
+    const c = await openSegment("spam");
+    expect(rowIds(c), "the quarantined sender did not present").toContain("older-one");
+
+    // Press A: the rule create is held, and A's moves are on the wire for 3000ms.
+    await selectRow(c, "older-one");
+    releaseScreenerRow(c, "waiting");
+    // A's moves land and A's offer reaches the screen; A's window runs on from the offer.
+    await tick(3100);
+
+    // New mail from the same sender arrives AFTER A's moves logged, so the next drain carries it.
+    w.add({ id: "new-arrival", from: SENDER, folder: QUARANTINE, date: "2026-08-04T12:00:00.000Z" });
+    // The 8s poll brings it in — well inside A's own window, which the offer restarted.
+    await tick(6500);
+    expect(rowIds(c), "the new arrival did not present").toContain("new-arrival");
+
+    // Press B is the change of mind on the same sender: it REPLACES A's held decision.
+    await selectRow(c, "new-arrival");
+    releaseScreenerRow(c, "waiting");
+
+    // A's offer is the one on the screen (B's own is 3000ms behind ITS press); its Undo names A.
+    await act(() => {
+      const report = document.querySelector('.fr-report [role="status"]:not([data-leaving])')!;
+      (report.querySelector("button") as HTMLElement).click();
+    });
+
+    // B's moves land and B's offer restarts B's window; then B's window runs out —
+    // and the rule B's press decided on must still be written.
+    await tick(3200);
+    await tick(9000);
+    expect(w.creates, "the earlier press's Undo cancelled the later press's held decision")
+      .toEqual([`rule ${SENDER} → ${GATE}`]);
   }, 30000);
 });
