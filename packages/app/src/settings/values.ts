@@ -1,5 +1,6 @@
 import { createContext, useContext } from "react";
 import { ConsentContext } from "@ohmail/app-logic/consent";
+import { dateStamp } from "@ohmail/app-logic/text/format";
 import { useLocale, useText, useTimeZone } from "../text/index.js";
 import type { PaneSummary } from "./contract.js";
 
@@ -126,13 +127,12 @@ export function usePlanLine(facts: PlanFacts): PaneSummary | null {
     days !== null
       ? t("trialLeft", { count: days })
       : end && Number.isFinite(Date.parse(end))
-        ? t("ends", {
-            date: new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone }).format(new Date(end)),
-          })
+        ? t("ends", { date: dateStamp(new Date(end), timeZone, locale) })
         : undefined;
   return {
     value,
     detail: [plan && interval, plan && state, date].filter(Boolean).join(" · ") || undefined,
     hot: overdue || ended,
+    whole: days === null && date !== undefined,
   };
 }

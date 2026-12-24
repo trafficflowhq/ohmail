@@ -1533,6 +1533,22 @@ describe.skipIf(!AVAILABLE)("SCR-AUTOSUGGEST — the worker's auto-suggest pass"
     expect(w.gate.releases.map((release) => release.refund)).toEqual([true, false]);
   });
 
+  it("an account deleted while the model answered ends the pass quietly, with nothing stored", async () => {
+    const w = await newWorld({ credits: 50 });
+    await held(w, "gone@example.test", AFTER);
+    await held(w, "never-asked@example.test", AFTER);
+    const spy = spyClassifier();
+    const screen: ClassifierPort["screen"] = async (input) => {
+      await db.update(accounts).set({ erasedAt: new Date() }).where(eq(accounts.id, w.accountId));
+      return spy.screen!(input);
+    };
+    const r = await screenerAutoSuggestPass(db, { accountId: w.accountId, classifier: { ...spy, screen }, credits: w.gate });
+    expect(r.bought).toBe(0);
+    expect(spy.screened).toHaveLength(1);
+    expect(await suggestionsOf(w)).toEqual([]);
+    expect(w.gate.releases).toHaveLength(1);
+  });
+
   it("an `inflight` candidate's claim is never handed back — it belongs to the other caller", async () => {
     // The latch, watched. `inflight` names the person pressing Suggest for that sender, and a
     // release on this path would give away THEIR claim and let the model be bought twice for one

@@ -193,7 +193,7 @@ export function storageStates(amounts: StorageStateAmounts | null = null) {
     near: at("screen=settings&sec=storage&state=near", near(amounts)),
     full: at("screen=settings&sec=storage&state=full", atLimit),
     trialRoom: at("keeps=trialroom&screen=settings&sec=storage", trialRoom),
-    heldUntil: at("keeps=drop&screen=settings&sec=storage&state=held", held(amounts, "November 26, 2026")),
+    heldUntil: at("keeps=drop&screen=settings&sec=storage&state=held", held(amounts, "26 November 2026")),
     heldUndated: at("keeps=droppaid&screen=settings&sec=storage&state=held", held(amounts, null)),
     incomplete: at("keeps=incomplete&screen=settings&sec=storage", {
       ...rest,

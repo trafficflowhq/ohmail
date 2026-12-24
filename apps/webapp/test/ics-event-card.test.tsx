@@ -112,10 +112,10 @@ describe("the four fields, framed by METHOD (English, reader in Zurich)", () => 
     expect(el.querySelector(".ics-kicker")!.textContent).toBe("Invitation");
     expect(el.querySelector(".ics-summary")!.textContent).toBe("Tech check — main hall");
     const when = el.querySelector(".ics-when")!.textContent!;
-    expect(when).toContain("Sep 11");
+    expect(when).toContain("11 Sep");
     expect(when).toContain("2026");
-    expect(when).toMatch(/4:00/); // 16:00 Zurich in the reader's own Zurich clock, en digits
-    expect(when).toMatch(/4:30/);
+    expect(when).toContain("16:00"); // the reader's own Zurich clock
+    expect(when).toContain("16:30");
     expect(el.textContent).toContain("Makersfest, Halle 2, Zürich"); // the \, unescaped
     expect(el.textContent).toContain("Petra Wyss · 2 invited");
     // The calendar-page glyph carries the event's day.
@@ -133,7 +133,7 @@ describe("the four fields, framed by METHOD (English, reader in Zurich)", () => 
     setActiveFormatZone("Europe/Zurich");
     const el = await render(card(COUNTER_ICS));
     expect(el.querySelector(".ics-kicker")!.textContent).toBe("Proposed new time");
-    expect(el.querySelector(".ics-when")!.textContent).toMatch(/3:00/); // the proposal
+    expect(el.querySelector(".ics-when")!.textContent).toContain("15:00"); // the proposal
     const prev = el.querySelector(".ics-prev s");
     expect(prev, "the replaced time renders as a struck-through element").not.toBeNull();
     expect(prev!.textContent).toMatch(/10:00/); // 08:00Z is 10:00 in Zurich
@@ -146,7 +146,7 @@ describe("the four fields, framed by METHOD (English, reader in Zurich)", () => 
     expect(kicker.getAttribute("data-tone")).toBe("cancel");
     expect(el.querySelector(".ics-card")!.hasAttribute("data-cancelled")).toBe(true);
     expect(el.querySelector(".ics-when")!.textContent).toContain("All day");
-    expect(el.querySelector(".ics-when")!.textContent).toContain("Sep 15");
+    expect(el.querySelector(".ics-when")!.textContent).toContain("15 Sep");
   });
 });
 
@@ -159,7 +159,7 @@ describe("the same card in German", () => {
     const el2 = await render(card(REQUEST_ICS));
     expect(el2.querySelector(".ics-kicker")!.textContent).toBe("Einladung");
     expect(el2.textContent).toContain("2 eingeladen");
-    // German formats the clock as 16:00, not 4:00 PM.
+    // German writes the same 24-hour clock.
     expect(el2.querySelector(".ics-when")!.textContent).toContain("16:00");
   });
 });
@@ -211,8 +211,8 @@ describe("the time forms the parser distinguishes render distinctly", () => {
       "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nDTSTART:20260713T120000Z\r\nDTEND:20260713T130000Z\r\nEND:VEVENT\r\nEND:VCALENDAR",
     )!;
     const when = formatWhen(ev.start, ev.end);
-    expect(when).toMatch(/2:00/); // 12:00Z = 14:00 CEST
-    expect(when).toMatch(/3:00/);
+    expect(when).toContain("14:00"); // 12:00Z = 14:00 CEST
+    expect(when).toContain("15:00");
   });
 
   it("an unresolvable zone shows the wall time AS LABELED, claiming nothing more", () => {
@@ -221,7 +221,7 @@ describe("the time forms the parser distinguishes render distinctly", () => {
       "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nDTSTART;TZID=Middle Earth Standard Time:20260819T140000\r\nEND:VEVENT\r\nEND:VCALENDAR",
     )!;
     const when = formatWhen(ev.start, ev.end);
-    expect(when).toMatch(/2:00/); // the wall clock verbatim (en: 2:00 PM)
+    expect(when).toContain("14:00"); // the wall clock verbatim
     expect(when).toContain("(Middle Earth Standard Time)");
   });
 
@@ -230,9 +230,9 @@ describe("the time forms the parser distinguishes render distinctly", () => {
       "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nDTSTART;VALUE=DATE:20260915\r\nDTEND;VALUE=DATE:20260918\r\nEND:VEVENT\r\nEND:VCALENDAR",
     )!;
     const when = formatWhen(ev.start, ev.end);
-    expect(when).toContain("Sep 15");
-    expect(when).toContain("Sep 17"); // DTEND 09-18 is exclusive
-    expect(when).not.toContain("Sep 18");
+    expect(when).toContain("15 Sep");
+    expect(when).toContain("17 Sep"); // DTEND 09-18 is exclusive
+    expect(when).not.toContain("18 Sep");
   });
 
   it("a trivially speakable weekly rule is said in words", async () => {

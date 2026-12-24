@@ -412,7 +412,7 @@ it("offers navigation and explains write access from a read-only Week slot", () 
   const world = eventWorld(meeting());
   world.put("calendar", "cal-1", calendarRecord({ access: "reader" }));
   mountFrame("#/cal/week/2026-11-16", world, NONE);
-  const tuesday = screen.getByRole("group", { name: /Tuesday, November 17/ });
+  const tuesday = screen.getByRole("group", { name: /Tuesday,? 17 November/ });
   vi.spyOn(tuesday, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 100, 90, 1440));
   fireEvent.contextMenu(tuesday, { clientX: 45, clientY: 687 });
   expect(screen.getByRole("menuitem", { name: "Go to this day" })).toBeTruthy();
@@ -480,7 +480,7 @@ it("duplicates the event from its Week context menu without saving the copy", ()
 it("uses the selected grid half hour for a new event", () => {
   const world = eventWorld(meeting());
   mountFrame("#/cal/week/2026-11-16", world, NONE);
-  const tuesday = screen.getByRole("group", { name: /Tuesday, November 17/ });
+  const tuesday = screen.getByRole("group", { name: /Tuesday,? 17 November/ });
   vi.spyOn(tuesday, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 100, 90, 1440));
   fireEvent.contextMenu(tuesday, { clientX: 45, clientY: 687 });
   fireEvent.click(screen.getByRole("menuitem", { name: "New event" }));
@@ -492,7 +492,7 @@ it("uses the selected grid half hour for a new event", () => {
 it("goes to the day selected from the Week grid context menu", () => {
   const world = eventWorld(meeting());
   const { address } = mountFrame("#/cal/week/2026-11-16", world, NONE);
-  const friday = screen.getByRole("group", { name: /Friday, November 20/ });
+  const friday = screen.getByRole("group", { name: /Friday,? 20 November/ });
   vi.spyOn(friday, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 100, 90, 1440));
   fireEvent.contextMenu(friday, { clientX: 45, clientY: 687 });
   fireEvent.click(screen.getByRole("menuitem", { name: "Go to this day" }));
@@ -2298,7 +2298,7 @@ it.each(["single", "repeating", "cancelled"] as const)(
     const press = vi.fn(async () => ({ key: "move" }));
     world.port.press = press;
     mountFrame("#/cal/week/2026-03-29", world, NONE, { words: calmail });
-    const column = screen.getByRole("group", { name: /Sunday, March 29/ });
+    const column = screen.getByRole("group", { name: /Sunday,? 29 March/ });
     const chip = within(column).getByRole("button", { name: /Kiln check/ });
     vi.spyOn(column, "getBoundingClientRect").mockReturnValue(DOMRect.fromRect({ width: 140, height: 1440 }));
     const originalHit = Object.getOwnPropertyDescriptor(document, "elementFromPoint");

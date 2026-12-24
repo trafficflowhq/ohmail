@@ -523,6 +523,17 @@ export function inLetterOrder<T extends { id: string; partId: string | null }>(r
     .sort((a, b) => before(a.at, b.at) || (a.row.id < b.row.id ? -1 : 1)).map(({ row }) => row);
 }
 
+/** Files of several letters: each letter's together, in its own order. */
+function letterByLetter<T extends { id: string; partId: string | null; messageId: string }>(rows: readonly T[]): T[] {
+  const letters = new Map<string, T[]>();
+  for (const row of rows) {
+    const files = letters.get(row.messageId);
+    if (files) files.push(row);
+    else letters.set(row.messageId, [row]);
+  }
+  return [...letters.values()].flatMap((files) => inLetterOrder(files));
+}
+
 export class AttachmentsService {
   /** GET /messages/:id/attachments — metadata for one message (IDOR: message.accountId). */
   async listForMessage(ctx: ServiceContext, messageId: string): Promise<AttachmentDTO[]> {
@@ -918,7 +929,7 @@ export class AttachmentsService {
     }
 
     const out: ResolvedPart[] = [];
-    for (const r of inLetterOrder(rows)) {
+    for (const r of letterByLetter(rows)) {
       const locator = r.nativeLocator as NativeLocator | null;
       if (!locator) continue;   // a message with no native locator cannot be fetched
       out.push({ id: r.id, messageId: r.messageId, filename: r.filename, contentType: r.contentType, partId: r.partId, contentSha256: r.contentSha256, mailboxId: r.mailboxId, locator, sizeBytes: r.sizeBytes });

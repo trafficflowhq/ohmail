@@ -353,6 +353,13 @@ const run = (w: World, adapter?: MailboxAdapter, extra: Record<string, unknown> 
     accountId: w.accountId, mailboxId: w.mailboxId, ...extra,
   });
 
+it("a walk that ends on a deleted account leaves no audit row", async () => {
+  const w = await newWorld();
+  await w.db.update(accounts).set({ erasedAt: new Date() }).where(eq(accounts.id, w.accountId));
+  expect((await run(w)).ran).toBe(true);
+  expect(await w.db.select().from(auditLog).where(eq(auditLog.action, "sensitive_fp_backfill"))).toEqual([]);
+});
+
 describe("the fixture is not vacuous", () => {
   it("the damaged newsletter really does clear under the FIXED classifier", async () => {
     // If this were false the whole file would pass by repairing nothing, and every "it did not

@@ -176,6 +176,22 @@ describe("AttachmentsService.downloadAll (zip assembly + on-demand fetch)", () =
     expect(await loaded.files["two.txt"]!.async("string")).toBe("TWO");
   });
 
+  it("keeps the files of each letter together, in the order the letter has them", async () => {
+    const { db, accountId, mailboxId, ctx } = await makeCtx();
+    const letters = [await seedMessage(db, accountId, mailboxId), await seedMessage(db, accountId, mailboxId)];
+    const fileIds: string[] = [];
+    for (const partId of ["10", "9", "2"])
+      for (const [i, messageId] of letters.entries())
+        fileIds.push(await seedAttachment(db, accountId, messageId, { filename: `${"ab"[i]}-${partId}.txt`, partId }));
+    const openAdapter: OpenAdapter = async () => ({
+      fetchPart: async () => ({ contentType: "text/plain", filename: null, body: new TextEncoder().encode("x") }),
+      close: async () => {},
+    });
+    const { zip } = await svc.downloadAll(ctx, { fileIds }, { openAdapter });
+    const names = Object.keys((await JSZip.loadAsync(zip)).files).join(" ");
+    expect(["a-2.txt a-9.txt a-10.txt", "b-2.txt b-9.txt b-10.txt"].map((own) => names.includes(own))).toEqual([true, true]);
+  });
+
   /**
    * ── A ZIP ENTRY NAME IS A PATH, AND THE SENDER WROTE IT ─────────────────────────────────
    *

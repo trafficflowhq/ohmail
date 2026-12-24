@@ -56,7 +56,7 @@ const words = {
   },
   en: {
     ...en.settings, ...subscriptionEn.accountSubscription, ...aiEn.settingsAi,
-    day: "Aug 18, 2026", cadence: "/month", suggestions: "274 one-time history suggestions",
+    day: "18 Aug 2026", cadence: "/month", suggestions: "274 one-time history suggestions",
     mailboxCount: "2 of 2", storageUsed: "3.2 GB of 4 GB", credits: "2,885 of 4,000 left", screening: "16,000 left",
   },
 };

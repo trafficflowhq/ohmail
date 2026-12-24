@@ -827,7 +827,7 @@ describe("what the run says of the account is what the ground holds of it", () =
     await answered();
     expect(title()).toContain(O.elsewhereSay.replace("{name}", "").replace(/\.$/, "").trim());
     expect(title()).toBe(O.elsewhereSay.replace("{name}", "ohmail Cloud").replace(/\.$/, ""));
-    expect(within(screen.getByRole("dialog")).getByText(/Since Nov 1, 2026/)).toBeTruthy();
+    expect(within(screen.getByRole("dialog")).getByText(/Since 1 Nov 2026/)).toBeTruthy();
     /* The claim question is asked: nothing is taken over by standing there. */
     expect(v.organize).not.toHaveBeenCalled();
   });

@@ -134,7 +134,7 @@ export {
 export {
   readAccountErasedAt, readMailboxErasedAt, fenceErased, fenceErasedMailbox, fencedAccountWrite,
   markFenced, fencedAccountOf, inTransactionHandle,
-  AccountErasedError, MailboxErasedError, type FenceScope,
+  AccountErasedError, MailboxErasedError, unlessErased, type FenceScope,
 } from "./erasure-fence.js";
 // The pooled handle's one-flight read transaction, asked by the search's session (`read-flight.ts`).
 export { readFlightOf, ReadDeadlineError } from "./read-flight.js";

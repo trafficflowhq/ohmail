@@ -108,7 +108,7 @@ describe("the sentences' parts", () => {
     expect(storageRoomLine(facts({ limitReason: "plan" }), "en")).toEqual({ key: "storageRoomPlan", values: { limit: "4 GB" } });
     expect(storageRoomLine(facts({
       limitReason: "held", limitBytes: 15_000_000_000, planLimitBytes: 5_000_000_000, limitDropsAt: "2026-11-21T12:00:00.000Z",
-    }), "en")).toEqual({ key: "storageRoomHeld", values: { limit: "15 GB", date: "November 21, 2026" } });
+    }), "en")).toEqual({ key: "storageRoomHeld", values: { limit: "15 GB", date: "21 November 2026" } });
     // A held drop with no date reads as the plan's.
     expect(storageRoomLine(facts({ limitReason: "held" }), "en").key).toBe("storageRoomPlan");
   });

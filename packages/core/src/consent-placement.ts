@@ -574,8 +574,9 @@ export function partitionMail({
     const placed = screen ? placement(m) : null;
     const active = activity.get(key) === "active";
     const askStore = screen && !removed && standing === null && placed === null && (rulesOnly || active);
-    /* A letter the mailbox keeps in the INBOX stays there. A held one waits for the server, whose release
-       reads what this copy cannot (the letter's list headers, the stored advice), within the hour. */
+    /* A letter the mailbox keeps in the INBOX stays there. Moving a held one is the server's, whose release reads
+       what this copy cannot (the letter's list headers, the stored advice), within the hour; until it has answered
+       for the letter, `notWaiting` says whether a surface shows it. */
     const conversation = screen && standing === null && placed === null && !!m.threadId
       && m.folder !== "ohmail/Screener" && wroteTo.get(m.threadId)?.has(key) === true && !authScreens(m.authVerdict);
     const result = decideScreener({

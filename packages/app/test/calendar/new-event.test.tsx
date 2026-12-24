@@ -1037,7 +1037,7 @@ it.each([
   ["drag", 610, 682, "10:15", "11:15"],
 ])("opens a draft for an empty Day slot by %s", async (_gesture, down, up, from, to) => {
   mountFrame("#/cal/day/2026-11-16", world(), NONE);
-  const column = screen.getByRole("group", { name: /November 16/ });
+  const column = screen.getByRole("group", { name: /16 November/ });
   vi.spyOn(column, "getBoundingClientRect").mockReturnValue(DOMRect.fromRect({ width: 120, height: 1440 }));
   const hours = column.closest("[data-today-scroll]")!;
   vi.spyOn(hours, "getBoundingClientRect").mockReturnValue(DOMRect.fromRect({ width: 120, height: 900 }));
@@ -1851,7 +1851,7 @@ it("sets up a birthday in any order: the repeat follows the day, the little mont
   fireEvent.click(form.getByRole("button", { name: "Event date" }));
   const month = within(screen.getByRole("dialog", { name: "Event date" }));
   expect(month.getAllByRole("columnheader")[0]!.textContent).toBe("Mon");
-  fireEvent.click(month.getByRole("gridcell", { name: "Friday, November 20, 2026" }));
+  fireEvent.click(month.getByRole("gridcell", { name: "Friday, 20 November 2026" }));
   expect(form.getByRole("button", { name: "Repeat" }).textContent).toBe("Every year on 20 November");
   fireEvent.click(form.getByRole("button", { name: "Alert" }));
   expect(screen.getByRole("menu", { name: "Alert" })).toBeTruthy();

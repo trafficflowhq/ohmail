@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useRef } from "react";
-import { dayStamp } from "@ohmail/app-logic/text/format";
+import { activeFormatZone } from "@ohmail/app-logic/text";
+import { clock, dayStamp } from "@ohmail/app-logic/text/format";
 import { useFormatter, useLocale } from "next-intl";
 import { devicesOf, type OhmailEngine } from "@ohmail/client-engine";
 import { useEngineOrNull } from "@ohmail/app-logic/engine";
@@ -158,18 +159,17 @@ export function devicesDoor(say: (err: unknown) => string, said: DevicesSaid, ex
 export function useDevicesDoor(expectedOwner?: string | null): DevicesDoor {
   const engine = useEngineOrNull();
   const say = useRefusalSentence();
-  const format = useFormatter();
   const locale = useLocale() === "de" ? "de" : "en";
-  // The door stays one door whatever formatter a draw hands in: a new door would ask both lists again.
-  const spoken = useRef<{ format: typeof format; locale: "de" | "en" }>({ format, locale });
+  // The door stays one door whatever language a draw hands in: a new door would ask both lists again.
+  const spoken = useRef<"de" | "en">(locale);
   useEffect(() => {
-    spoken.current = { format, locale };
+    spoken.current = locale;
   });
   return useMemo(
     () =>
       devicesDoor(say, {
-        day: (iso) => dayStamp(iso, spoken.current.locale),
-        clock: (iso) => spoken.current.format.dateTime(new Date(iso), { timeStyle: "short" }),
+        day: (iso) => dayStamp(iso, spoken.current),
+        clock: (iso) => clock(new Date(iso), activeFormatZone()),
       }, expectedOwner, engine),
     [say, expectedOwner, engine],
   );

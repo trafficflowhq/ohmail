@@ -31,12 +31,13 @@ import {
   type ListVisit,
   type ThreadReadWiring,
 } from "@ohmail/app-logic/reading";
+import { weekdayDateClock } from "@ohmail/app-logic/text/format";
 import type { MessageAction, MoveTarget } from "@ohmail/app-logic/press/actions";
 import { answeredBefore, replyAllRecipients, replyRecipients } from "@ohmail/app-logic/writing/compose-from";
 import { useFrame } from "../../frame/commands.js";
 import { useOwnAddresses, usePressWhereOn, useResurfaceTime } from "../../frame/room.js";
 import type { LinkedDraft } from "../../host/index.js";
-import { useLocale, useText } from "../../text/index.js";
+import { useLocale, useText, useTimeZone, type Locale } from "../../text/index.js";
 import { useParts } from "../parts.js";
 import type { ReaderReply } from "../ports.js";
 
@@ -72,6 +73,24 @@ export function draftFor(action: "reply" | "reply_all" | "forward", m: EngineMes
       ? [...m.to, ...m.cc].map((p) => p.address).filter((a) => a !== "" && !to.includes(a))
       : [];
   return { to, cc, bcc: [], subject: prefixed("Re:", m.subject), body: "" };
+}
+
+/** The time a letter comes back, as the line after the press says it: "Thu 3 Sep, 09:05". */
+function useWhenLabel(locale: Locale): (iso: string) => string {
+  const zone = useTimeZone();
+  return useMemo(() => {
+    if (locale === "en") return (iso: string) => weekdayDateClock(new Date(iso), zone, locale);
+    /* German sets its own points and commas: "Do., 3. Sept., 09:05". */
+    const f = new Intl.DateTimeFormat(locale, {
+      weekday: "short",
+      day: "numeric",
+      month: "short",
+      hour: "2-digit",
+      minute: "2-digit",
+      timeZone: zone,
+    });
+    return (iso: string) => f.format(new Date(iso));
+  }, [locale, zone]);
 }
 
 /**
@@ -164,16 +183,7 @@ export function useVerbs(
     }),
     [t],
   );
-  const whenLabel = useMemo(() => {
-    const f = new Intl.DateTimeFormat(locale, {
-      weekday: "short",
-      day: "numeric",
-      month: "short",
-      hour: "2-digit",
-      minute: "2-digit",
-    });
-    return (iso: string) => f.format(new Date(iso));
-  }, [locale]);
+  const whenLabel = useWhenLabel(locale);
   const releases = visit !== null && message !== null && readIsItsRelease(message);
   const readSlot = readSlotOf(message, visit, releases);
   const replyTo = latest ?? message;

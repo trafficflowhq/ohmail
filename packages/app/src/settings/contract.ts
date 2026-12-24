@@ -47,6 +47,8 @@ export interface PaneSummary {
   readonly detail?: string;
   readonly count?: string;
   readonly hot?: boolean;
+  /** The detail ends in a date: it is said whole, over more than one line where one is too short. */
+  readonly whole?: boolean;
 }
 
 export interface PaneBodyProps {

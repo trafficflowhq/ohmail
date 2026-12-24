@@ -364,11 +364,12 @@ export abstract class EngineState {
    * saying the door's copy is behind, while the page still holds for it ({@link queueStaysBehind}).
    * `settled`: the newest ask has answered or been refused at least once ({@link screenerWaitingSettled}).
    * `cancelWalk`: the read of the pages past the first that waits for a quiet moment ({@link readPastThePage}).
+   * `walkFrom`: when the next one may start, the later the more pages the last one took.
    */
   protected screenerWait: {
     armed: boolean; dirty: boolean; seq: number; asking: number; caughtUpAt: number | null; settled: boolean;
-    cancelWalk: (() => void) | null;
-  } = { armed: false, dirty: false, seq: 0, asking: 0, caughtUpAt: null, settled: false, cancelWalk: null };
+    cancelWalk: (() => void) | null; walkFrom: number;
+  } = { armed: false, dirty: false, seq: 0, asking: 0, caughtUpAt: null, settled: false, cancelWalk: null, walkFrom: 0 };
   /**
    * The undecided-sender offer's freshness ({@link refreshUnscreened}). `armed`: a surface asked.
    * `owed`: a page changed what it counts (a rule's walk ended, a mailbox or the settings changed),

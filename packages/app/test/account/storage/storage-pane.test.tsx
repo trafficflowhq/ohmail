@@ -108,7 +108,7 @@ describe("what is stored, and why the limit is what it is", () => {
 
   it("names the room by its reason: the plan's, and one kept until a day", () => {
     drawn(STATES.heldUntil.model);
-    expect(seen(said("storageFigureHeld", { date: "November 26, 2026" }))).toBe(true);
+    expect(seen(said("storageFigureHeld", { date: "26 November 2026" }))).toBe(true);
     cleanup();
     drawn(STATES.heldUndated.model);
     expect(seen(said("storageFigureOf", { limit: "5 GB" }))).toBe(true);
@@ -190,7 +190,7 @@ describe("what is stored, and why the limit is what it is", () => {
     cleanup();
     drawn(STATES.heldUntil.model);
     expect(line(said("storageYouKeep")).textContent).toContain(
-      said("storageLimitUntil", { limit: "5 GB", date: "November 26, 2026" }),
+      said("storageLimitUntil", { limit: "5 GB", date: "26 November 2026" }),
     );
     expect(line(said("storageYourPlanKeeps")).textContent).toContain(
       said("storageFromThen", { limit: "2 GB" }),

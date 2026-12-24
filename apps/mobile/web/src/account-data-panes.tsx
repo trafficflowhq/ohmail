@@ -8,11 +8,12 @@ import type { MailPaneParts } from "@ohmail/app/mail";
 import { usePlanLine } from "@ohmail/app/settings";
 import { AiPane, aiCreditsOf, useAiBudgetSummary, useAiSummary, useAiDoor, type AiDoor } from "@ohmail/app/settings/ai";
 import { PhoneAwaySettings } from "@ohmail/app/settings/away";
-import { useLocale, useText } from "@ohmail/app/text";
+import { useLocale, useText, useTimeZone } from "@ohmail/app/text";
 import { design, Empty, Tag } from "@ohmail/ui/base";
 import { formatFileSize } from "@ohmail/ui/file-size";
 import { FigureLine, FigureTable, ScaleBar, SettingLine, SettingNote, SettingsSheet } from "@ohmail/ui/mail";
 import type { ShellConfig } from "../../src/shell/bridge-kinds";
+import { dayStamp } from "../../src/ui/day-stamp";
 import { accountFetch } from "./account-fetch";
 import type { Bridge } from "./bridge";
 
@@ -152,6 +153,7 @@ function AccountUsage({ read, readRoster, manageOnWeb = false }: {
   const sub = useText("accountSubscription");
   const load = useText("viewError");
   const locale = useLocale();
+  const zone = useTimeZone();
   const shared = useContext(AccessContext);
   const own = useRead(shared === undefined ? read : undefined);
   const access = shared === undefined ? own : shared;
@@ -183,7 +185,7 @@ function AccountUsage({ read, readRoster, manageOnWeb = false }: {
   >
     {hasProgress ? <TrialProgress progress={progress} phone /> : null}
     {trialEnd && Number.isFinite(Date.parse(trialEnd))
-      ? <SettingLine label={sub("trialEnds")} value={new Intl.DateTimeFormat(locale === "en" ? "en-GB" : locale, { weekday: "short", day: "numeric", month: "short" }).format(new Date(trialEnd)).replace(",", "")} />
+      ? <SettingLine label={sub("trialEnds")} value={dayStamp(trialEnd, locale, zone, "weekday").replace(",", "")} wrapValue />
       : null}
   </SettingsSheet>;
 }

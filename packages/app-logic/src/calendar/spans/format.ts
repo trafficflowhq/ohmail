@@ -15,6 +15,9 @@ function formatter(locale: string, options: Intl.DateTimeFormatOptions, zone = "
   }
   return f;
 }
+/** The month as the lists write it: the platform's British English alone says "Sept". */
+const listed = (said: string, locale: string): string =>
+  locale === "en" ? said.replace(/\bSept\b/g, "Sep") : said;
 const atNoon = (id: DayId): Date => new Date((dayNumberOf(id) ?? 0) * 86_400_000 + 43_200_000);
 
 /** "Tuesday 10 November", "Dienstag, 10. November"; the year where it is not `thisYear`. */
@@ -28,16 +31,19 @@ export const dayLong = (id: DayId, locale: string, thisYear?: string): string =>
 
 /** "Fri 20 Nov", "Fr., 20. Nov."; the year where it is not `thisYear`. */
 export const dayShort = (id: DayId, locale: string, thisYear?: string): string =>
-  formatter(locale, {
-    weekday: "short",
-    day: "numeric",
-    month: "short",
-    ...(thisYear && id.slice(0, 4) !== thisYear ? { year: "numeric" } : {}),
-  }).format(atNoon(id));
+  listed(
+    formatter(locale, {
+      weekday: "short",
+      day: "numeric",
+      month: "short",
+      ...(thisYear && id.slice(0, 4) !== thisYear ? { year: "numeric" } : {}),
+    }).format(atNoon(id)),
+    locale,
+  );
 
 /** "1 Dec": a month's first day in a grid. */
 export const dayAndMonth = (id: DayId, locale: string): string =>
-  formatter(locale, { day: "numeric", month: "short" }).format(atNoon(id));
+  listed(formatter(locale, { day: "numeric", month: "short" }).format(atNoon(id)), locale);
 
 /** "November", or "November 2027" where the year is not `thisYear`. */
 export const monthName = (m: MonthId, locale: string, thisYear?: string | null): string =>
@@ -85,11 +91,12 @@ export function weekTitle(
   thisYear: string,
   short = false,
 ): string {
-  return formatter(locale, {
+  const said = formatter(locale, {
     day: "numeric",
     month: short || monthOfDay(first) !== monthOfDay(last) ? "short" : "long",
     ...(yearOf(first) !== thisYear || yearOf(last) !== thisYear ? { year: "numeric" } : {}),
   })
     .formatRange(atNoon(first), atNoon(last))
     .replace(/\s*–\s*/g, " – ");
+  return listed(said, locale);
 }

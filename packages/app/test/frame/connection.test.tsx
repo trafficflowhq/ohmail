@@ -178,7 +178,7 @@ describe("the connection states: one closed set", () => {
         "Offline since 00:30",
         "Offline seit 00:30",
       ],
-      ["before today", "2026-11-12T20:00:00Z", "Offline since Nov 12", "Offline seit 12. Nov"],
+      ["before today", "2026-11-12T20:00:00Z", "Offline since 12 Nov", "Offline seit 12. Nov"],
       ["never known", null, "Offline", "Offline"],
     ];
     it.each(AGES)("%s stays out of the notice slot", (_, copyAsOf) => {

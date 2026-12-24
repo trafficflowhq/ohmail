@@ -47,10 +47,14 @@
     flex: none;
     gap: var(--s1);
   }
+  /* One column as wide as the dialog: a column that may wrap is as wide as its answers, and the words run out of view. */
   :root[data-device="phone"] .oh-waitrow {
-    flex-direction: column;
+    flex-flow: column nowrap;
     align-items: stretch;
     gap: var(--s2);
+  }
+  :root[data-device="phone"] .oh-waitrow-acts {
+    flex-wrap: wrap;
   }
   :root[data-device="phone"] .oh-waitrow-acts > .oh-button {
     height: var(--h-s);

@@ -12,6 +12,7 @@ import {
   type MailState,
   type StoreRefusals,
 } from "@ohmail/app-logic/mail-state/mail-state";
+import { shortCivilDateStamp } from "@ohmail/app-logic/text/format";
 import { MIRROR_STORE_REFUSED_DETAIL, mailboxErrorKey } from "@ohmail/app-logic/mail-state/mailbox-error-key";
 import type { HostConnectionState, HostSession } from "../host/index.js";
 import type { ConnectionReason } from "./commands.js";
@@ -191,11 +192,11 @@ const dayIn = (at: Date, timeZone: string): string =>
   );
 
 /** Offline, and since when the copy last synced: the hour and minute today, the date before today, or nothing known. */
-function offlineTitle(copyAsOf: string | null | undefined, t: Text, timeZone: string): string {
-  const at = copyAsOf ? new Date(copyAsOf) : null;
+function offlineTitle(asOf: string | null | undefined, t: Text, timeZone: string, locale: Locale): string {
+  const at = asOf ? new Date(asOf) : null;
   if (at === null || Number.isNaN(at.getTime())) return t("connection.offline.title");
-  const today = dayIn(at, timeZone) === dayIn(new Date(), timeZone);
-  return t(today ? "connection.offline.since" : "connection.offline.sinceDay", { time: at });
+  if (dayIn(at, timeZone) === dayIn(new Date(), timeZone)) return t("connection.offline.since", { time: at });
+  return t("connection.offline.sinceDay", { day: shortCivilDateStamp(dayIn(at, timeZone), locale) });
 }
 
 /** The words of each state; `acts` are added by the caller. */
@@ -205,6 +206,7 @@ function noticeOf(
   t: Text,
   recovers: boolean,
   timeZone: string,
+  locale: Locale,
 ): FrameNotice {
   const mail = input.mail;
   switch (kind) {
@@ -216,7 +218,7 @@ function noticeOf(
         ...(recovers ? {} : { line: t("connection.signedOut.restart") }),
       };
     case "offline":
-      return { kind, title: offlineTitle(input.copyAsOf, t, timeZone) };
+      return { kind, title: offlineTitle(input.copyAsOf, t, timeZone, locale) };
     case "ownerLost":
       return { kind, title: t("connection.ownerLost.title"), line: t("connection.ownerLost.line") };
     case "noMailbox":
@@ -367,7 +369,7 @@ export function useConnectionNotice(
       ? null
       : details && mailboxError && input.mail
         ? mailboxDetails(kind, input.mail, t, tm, locale)
-        : noticeOf(kind, input, t, acts.recover !== "none", timeZone);
+        : noticeOf(kind, input, t, acts.recover !== "none", timeZone, locale);
   const progress = kind === "firstSync" && input.mail?.total ? input.mail.count / input.mail.total : null;
   const countLine = useGatedWords(kind === "firstSync" ? (framed?.line ?? null) : null, progress);
   if (kind === null || framed === null) return null;
