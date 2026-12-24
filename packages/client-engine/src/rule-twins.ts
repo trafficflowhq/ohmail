@@ -109,14 +109,17 @@ export function pressOverTwins(
   };
 }
 
+/** What a press names, and the address it was made on. */
+export interface PressedSubjectKey { scope: "sender" | "domain"; match: string; address?: string }
+
 /**
  * THE LADDER OF A PRESS, AND AT A WHOLE DOMAIN THE ADDRESS IT WAS MADE ON. An address outranks its domain, so an older
  * rule of the pressed address went on filing the very letters the person had in front of them, and the domain's rule
- * moved none. That address's own bare rule takes the press too, by its own ladder and before the domain's write; an
- * address with no rule gets none. Other addresses' rules are left to the question the card asks ({@link pressForecast}).
+ * moved none ({@link pressedAddressWrites}). Other addresses' rules, "ask me again" included, are left to the question
+ * the card asks ({@link pressForecast}).
  */
 export function pressLadder(
-  rules: readonly RuleDTO[], o: { scope: "sender" | "domain"; match: string; address?: string }, wanted: Folder, applyRetro: boolean,
+  rules: readonly RuleDTO[], o: PressedSubjectKey, wanted: Folder, applyRetro: boolean,
 ): TwinPress {
   const press = pressOverTwins(rules, o.scope, o.match, wanted, applyRetro);
   const own = pressedAddressWrites(rules, o, wanted, applyRetro);
@@ -129,11 +132,26 @@ export function pressLadder(
   };
 }
 
-/** The write a domain press makes over the pressed address's own rule: none at the address, or where it has no rule. */
+/**
+ * The write a whole-domain press makes over the pressed address's own rule, a rule to the gate too: none at an address,
+ * or where it has no rule. The app sends it, never the server's decide: a decision names a letter, and only the app
+ * knows whether its sender is the one whose card or row was pressed. A server or an app from before it keeps the rule.
+ */
 export function pressedAddressWrites(
-  rules: readonly RuleDTO[], o: { scope: "sender" | "domain"; address?: string }, wanted: Folder, applyRetro: boolean,
+  rules: readonly RuleDTO[], o: Pick<PressedSubjectKey, "scope" | "address">, wanted: Folder, applyRetro: boolean,
 ): EngineMutation[] {
   if (o.scope !== "domain" || o.address === undefined) return [];
   const address = ruleMatchKey(o.address);
   return ruleTwins(rules, "sender", address).length === 0 ? [] : pressOverTwins(rules, "sender", address, wanted, applyRetro).writes;
+}
+
+/**
+ * WHOEVER HAS A RULE OF THEIR OWN: the addresses an enabled rule for all their mail names, except those whose rule
+ * already files to `wanted`. A decision for a domain leaves their waiting letters with that rule, as the server's does.
+ */
+export function ownRuleAddresses(rules: readonly RuleDTO[], wanted?: Folder): ReadonlySet<string> {
+  const place = wanted === undefined ? null : canonicalDestination(wanted);
+  return new Set(rules.filter((r) => r.enabled && r.kind === "sender"
+    && (r.subjectContains ?? "").trim() === "" && (r.bodyContains ?? "").trim() === ""
+    && canonicalDestination(r.destination) !== place).map((r) => ruleMatchKey(r.match)));
 }

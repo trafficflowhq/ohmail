@@ -57,7 +57,7 @@ it.each([
       await page.addScriptTag({ content: script });
       const trigger = page.getByRole("button").first();
       const percent = Math.floor((36000 * 100) / 78000) + "%";
-      await expect.poll(() => trigger.getAttribute("title")).toContain(percent);
+      await expect.poll(() => trigger.getAttribute("data-tip")).toContain(percent);
       expect(await trigger.innerText()).toBe(pair(36000, 78000));
       await page.locator('.oh-sync-rail button[aria-haspopup="dialog"]').click();
       const card = page.getByRole("dialog");
@@ -80,7 +80,7 @@ it.each([
       expect(await entries.nth(1).textContent()).toContain(second);
       expect(await entries.locator(".oh-sync-meter").count()).toBe(2);
       expect(await entries.nth(2).locator(".oh-sync-meter").count()).toBe(0);
-      expect(await trigger.getAttribute("title")).toContain(percent);
+      expect(await trigger.getAttribute("data-tip")).toContain(percent);
       expect(await trigger.innerText()).toBe(pair(36000, 78000));
       expect(await trigger.locator(".oh-sync-fill").evaluate((el) => new DOMMatrix(el.style.transform).a)).toBeCloseTo(36000 / 78000, 6);
 
@@ -89,7 +89,7 @@ it.each([
       await page.waitForTimeout(5500);
       expect(await total.textContent()).toContain(header);
       expect(await entries.nth(0).textContent()).toContain(first);
-      expect(await trigger.getAttribute("title")).toContain(percent);
+      expect(await trigger.getAttribute("data-tip")).toContain(percent);
       expect(await trigger.innerText()).toBe(pair(36000, 78000));
       expect(await card.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
       const shots = process.env.SYNC_TOTALS_SHOTS;
@@ -101,9 +101,10 @@ it.each([
   30_000,
 );
 
+/* The mailbox a check names is its address, whole — the fixture's boxes live at the addresses "1" and "2". */
 it.each([
-  ["en", "Checking 2 mailboxes…", "Up to date", "Waiting for Box 2", "2 new", "Couldn’t check Box 2"],
-  ["de", "Prüfe 2 Postfächer…", "Auf dem neuesten Stand", "Warte auf Box 2", "2 neu", "Prüfung für Box 2 fehlgeschlagen"],
+  ["en", "Checking 2 mailboxes…", "Up to date", "Waiting for 2", "2 new", "Couldn’t check 2"],
+  ["de", "Prüfe 2 Postfächer…", "Auf dem neuesten Stand", "Warte auf 2", "2 neu", "Prüfung für 2 fehlgeschlagen"],
 ] as const)("names the check and a slow mailbox on the rail (%s)", async (lang, checking, current, waiting, arrived, failed) => {
   const page = await browser.newPage();
   try {
@@ -137,7 +138,11 @@ it.each([
     await expect.poll(() => trigger.textContent(), { timeout: 1500 }).toContain(checking);
     expect(await trigger.locator(".oh-railentry-name").innerText()).toBe(lang === "de" ? "Prüfe Mails" : "Checking");
     expect(await trigger.getAttribute("data-pull-active")).toBe("");
-    expect(await trigger.getAttribute("title")).toBe(checking);
+    expect(await trigger.getAttribute("data-tip")).toBe(checking);
+    /* The sentence reaches a screen reader too: the entry describes itself with it while it checks. */
+    const described = await trigger.getAttribute("aria-describedby");
+    expect(described, "the entry describes itself while it checks").toBeTruthy();
+    expect(await page.locator(`[id="${described}"]`).textContent()).toBe(checking);
     await expect.poll(() => trigger.textContent(), { timeout: 5000 }).toContain(current);
     deliver = true;
     await press("new");

@@ -123,7 +123,9 @@ describe("the seam: nine families, each refused, each told", () => {
     expect(wire.requests).toEqual([request(true)]);
     expect(report()).not.toContain("Tagged");
     await wire.answer("refused");
-    expect(report()).toContain("Nothing changed — the laptop organizes this mailbox");
+    // The refusal sentence as the catalogue writes it today: the plain-words pass split the
+    // dash into sentences and named the way back ("Change it there.").
+    expect(report()).toContain("Nothing changed. the laptop organizes this mailbox. Change it there");
     expect(report()).not.toContain("Tagged");
     expect(within(document.body).queryByRole("button", { name: "Undo" })).toBeNull();
     expect((await studioOption(shell)).getAttribute("aria-checked")).toBe("false");

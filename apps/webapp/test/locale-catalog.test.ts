@@ -532,15 +532,15 @@ describe("the German glossary", () => {
   });
 
   it('History is NOT "Verlauf" — the catalogue already spends that word on a mail thread', () => {
-    // `Verlauf` is the obvious German for a History view, and it is taken: `ohbox.threadMeta`,
-    // `reply.conversationAria`, `reply.conversationCount` and four more use it for a CONVERSATION.
+    // `Verlauf` is the obvious German for a History view, and people read it as a mail thread too, which here
+    // is an "Unterhaltung" (`ohbox.threadMeta`, `reply.conversationAria`): neither thing is called "Verlauf".
     // (`Archiv` is gone from Search since ARCHIVE-024: the scope is "dein ganzes Postfach".) A rail item reading "Verlauf" beside a
     // message badge reading "Verlauf (4)" would put one word on two different things, so History
-    // stays "Historie" — the stiffer word, chosen because the plainer one is not free.
+    // stays "Historie".
     const de = leaves(read("de"));
     expect(de.get("rail.history")).toBe("Historie");
-    expect(de.get("ohbox.threadMeta")).toContain("Verlauf");
-    expect(de.get("reply.conversationAria")).toBe("Verlauf");
+    expect(de.get("ohbox.threadMeta")).toContain("Unterhaltung");
+    expect(de.get("reply.conversationAria")).toBe("Unterhaltung");
     expect(de.get("search.scopeWholeSearching")).toContain("ganzes Postfach");
   });
 });

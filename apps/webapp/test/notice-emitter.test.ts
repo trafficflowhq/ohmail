@@ -78,7 +78,7 @@ describe("the page's emitter", () => {
       { title: "Design review", body: "Now Fri 20 Nov, 09:05 · was today, 14:00" },
       { title: "Event", body: "Now Fri 20 Nov, 09:05" },
       { title: "Design review", body: "Cancelled · tomorrow" },
-      { title: "Design review", body: "2 guests said maybe." },
+      { title: "Design review", body: "2 invitees said maybe." },
       { title: "Found in your mail", body: "3 possible events." },
     ]);
     expect(r.tags).toEqual([
@@ -90,7 +90,7 @@ describe("the page's emitter", () => {
     for (const notice of CALENDAR) german.post(notice);
     expect(de.shown.map((s) => s.body)).toEqual([
       "Beginnt in 10 Minuten.", "Du bist zu einem Termin eingeladen (heute, 14:00).", "Jetzt Fr., 20. Nov., 09:05 · vorher heute, 14:00",
-      "Jetzt Fr., 20. Nov., 09:05", "Abgesagt · morgen", "2 Gäste haben mit Vielleicht geantwortet.", "3 mögliche Termine.",
+      "Jetzt Fr., 20. Nov., 09:05", "Abgesagt · morgen", "2 Eingeladene haben mit Vielleicht geantwortet.", "3 mögliche Termine.",
     ]);
     expect(de.shown.slice(1, 4).map((s) => s.title)).toEqual(["Belegt", "Design review", "Termin"]);
     for (const { body } of [...r.shown, ...de.shown]) expect(body, "the event's title reached a body").not.toContain("Design");

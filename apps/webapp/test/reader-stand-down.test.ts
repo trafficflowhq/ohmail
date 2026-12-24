@@ -1,5 +1,3 @@
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { deriveMailState, readerStandDown } from "@ohmail/app-logic/mail-state/mail-state";
 /* The SHIPPED catalogues, both of them — the remedy cases at the foot of this file are a
@@ -32,10 +30,6 @@ import de from "../messages/de.json";
  *  · read the role before the tombstone          → the removed-mailbox case;
  *  · add a reader arm to `deriveMailState`       → the ruling case.
  */
-
-const PANE = readFileSync(
-  resolve(process.cwd(), "apps/webapp/app/(product)/mailbox/MailboxSection.tsx"), "utf8",
-);
 
 const reader = (over: Record<string, unknown> = {}) => ({
   status: "connected",
@@ -179,14 +173,6 @@ describe("readerStandDown — the role is the record now", () => {
   });
 });
 
-describe("the pane explains a reader, and offers the way back", () => {
-  it("the row derives its explanation from the ROLE, not from `status === disabled`", () => {
-    expect(PANE).toContain("readerStandDown(m)");
-    expect(PANE, "the old disabled-only predicate is back")
-      .not.toContain('m.status === "disabled" ? standDownToken(m.disabledReason ?? null) : null');
-  });
-});
-
 describe("THE SYNC RAIL GETS NO READER ARM — a ruling, not an omission", () => {
   const NOW = new Date("2026-09-02T12:00:00.000Z").getTime();
   const stamp = new Date(NOW - 30_000).toISOString();
@@ -299,13 +285,13 @@ describe("the organized-elsewhere sentences name the remedy, not just the fact",
     /* The two halves the report was missing, per language. Substrings and not whole sentences:
        this is a claim about what the copy must SAY, and pinning the exact wording here would make
        every future edit a test edit — which is how a guard stops being read. */
-    const reads = lang === "en" ? "readable" : "lesbar";
+    const reads = lang === "en" ? /still arrives here and you can read and search it/ : /kommen hier weiter an, und du kannst sie lesen und durchsuchen/;
     const pane = lang === "en" ? "Settings → Mailboxes" : "Einstellungen → Postfächer";
 
     for (const key of BLOCKED) {
       it(`${lang}: ${key} says the mail still arrives and where the control is`, () => {
         const said = (cat.sync as Record<string, string>)[key]!;
-        expect(said, "the person was not told their mail is still arriving").toContain(reads);
+        expect(said, "the person was not told their mail is still arriving").toMatch(reads);
         expect(said, "the person was not told where to go").toContain(pane);
         /* THE CLAIM HALF IS NOT ASSERTED AGAINST — see the header. It is the released wording
            and it is the only one true of a stale claim, which is the case the row exists for. */
@@ -321,7 +307,7 @@ describe("the organized-elsewhere sentences name the remedy, not just the fact",
     }
 
     it(`${lang}: standDownHow names the button that is actually under it`, () => {
-      /* ONE consumer — `MailboxSection.tsx`, the hosted pane — and the button directly beneath
+      /* ONE consumer — the hosted Mailboxes pane — and the button directly beneath
          is `mailboxes.organizerCheck`. Read out of the catalogue rather than restated, so a
          relabelled button makes this red instead of leaving the sentence pointing at a control
          nobody can find. */

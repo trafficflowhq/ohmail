@@ -68,7 +68,7 @@ const tabStops = (root: HTMLElement): HTMLElement[] =>
   )].filter((el) => el.getAttribute("tabindex") !== "-1");
 
 describe("SettingsBanner — the label names the region, the sentence describes it", () => {
-  const SENTENCE = "Stopping on the next pass — waiting for the server to confirm.";
+  const SENTENCE = "Stopping. The server has not confirmed it yet.";
 
   it("is a region named by its label, described by the sentence on screen", () => {
     const { getByRole } = render(

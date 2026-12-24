@@ -183,9 +183,8 @@ describe("the plain compose door, over a message left unfinished", () => {
     await settleFirstPaint();
     expect(subjectField().value, "the reload did not restore the message").toBe("Bis Montag");
     expect(notes(), "the restored message was not said as resumed").toContain(compose.resumedNote);
-    expect(notes()).toContain(
-      "You left this message open. Close it to keep the draft, then choose Write to start a new message. Discard deletes the draft.",
-    );
+    // The sentence itself as a literal: a catalogue that regressed cannot pass its own check.
+    expect(notes(), "the resumed line is not the new short sentence").toContain("You left this message open.");
   }, 30_000);
 
   it("CONTROL: an empty composer says nothing about resuming", async () => {

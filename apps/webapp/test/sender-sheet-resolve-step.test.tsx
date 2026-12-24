@@ -10,6 +10,7 @@ import {
   ACCOUNT, ISO, act, installScreeningWeb, mountScreeningWeb, syncScreeningWeb,
   teardownScreeningWeb, tick, warmScreeningWeb,
 } from "./fixtures/screening-web.js";
+import { screenerReport } from "./fixtures/live-screener.js";
 import { UNDO_MS } from "@ohmail/app-logic/press/routing-undo";
 
 /**
@@ -123,7 +124,7 @@ describe("the sheet lists the rules in play", () => {
     const { el } = await render([...m], [...r]);
     const card = within(el);
     const lines = within(card.getByRole("group", { name: "Their rules" })).getAllByRole("paragraph");
-    expect(lines.map((line) => line.textContent)).toEqual(["NewsSubject contains »[Monitor]«1 message", "OhboxAll their mail1 message"]);
+    expect(lines.map((line) => line.textContent)).toEqual(["NewsSubject contains “[Monitor]”1 message", "OhboxAll their mail1 message"]);
     expect(card.getByText("Now in 2 places").getAttribute("aria-description")).toBe("2 messages — Ohbox 1 · News 1");
   });
 
@@ -209,6 +210,55 @@ describe("the resolve step", () => {
     await press(ohbox(el));
     expect(dialog().querySelector(".sm-resolve p")?.textContent).toContain("deine Regel für alle bei kestrel.example");
   });
+
+  it("offers no answer the journal cannot hold whole", async () => {
+    const bodyRules = Array.from({ length: 201 }, (_, i) =>
+      rule({ id: `t${i}`, match: `t${i}@kestrel.example`, destination: "ohmail/Receipts", bodyContains: `z${i}` }));
+    const { el, open, ruleWrites } = await render([msg("plain")], bodyRules);
+    await press(within(el).getByRole("radio", { name: /^Everyone at kestrel\.example/ }));
+    await press(within(el).getByRole("radio", { name: /^News/ }));
+    expect(open(), "the press went through the window, not a question").toBe(false);
+    expect(within(document.body).getByRole("button", { name: "Undo" })).toBeTruthy();
+    await tick(UNDO_MS + 500);
+    expect(ruleWrites().filter(({ method }) => method === "DELETE"), "the rules stay — nothing was asked").toEqual([]);
+  });
+
+  it("shows at the place the letters it says are coming, not the ones that lie there", async () => {
+    const letters = [
+      msg("seed"),
+      ...Array.from({ length: 55 }, (_, i) => msg(`there${i}`, { folder: "ohmail/News" })),
+      ...Array.from({ length: 29 }, (_, i) => msg(`coming${i}`)),
+    ];
+    const { el } = await render(letters, []);
+    await press(within(el).getByRole("radio", { name: /^Everyone at kestrel\.example/ }));
+    await press(within(el).getByRole("radio", { name: /^News/ }));
+    await tick(400);
+    const held = Object.keys(localStorage).filter((key) => key.endsWith(".screen"))
+      .flatMap((key) => JSON.parse(localStorage.getItem(key)!) as Array<{ messageIds: string[] }>);
+    expect(held).toHaveLength(1);
+    expect([...held[0]!.messageIds].sort()).toEqual(letters.map((m) => m.id).filter((id) => id.startsWith("coming")).sort());
+  });
+
+  it("writes two hundred rules whole when the answer says change them too", async () => {
+    const bodyRules = Array.from({ length: 200 }, (_, i) =>
+      rule({ id: `t${i}`, match: `t${i}@kestrel.example`, destination: "ohmail/Receipts", bodyContains: `z${i}` }));
+    const { el, dialog, ruleWrites } = await render([msg("plain")], bodyRules);
+    await press(within(el).getByRole("radio", { name: /^Everyone at kestrel\.example/ }));
+    await press(within(el).getByRole("radio", { name: /^News/ }));
+    const tiles = tilesOf(dialog());
+    expect(tiles[1]!.textContent).toContain(`Changes those ${bodyRules.length} rules too`);
+    await press(tiles[1]!);
+    await press(within(dialog()).getByRole("button", { name: "File to News" }));
+    // The press leaves one dispatch per turn of the engine's clocks: keep turning them
+    // (every tick flushes the timers a dispatch waits on) until all 200 deletes have landed.
+    let deleted = 0;
+    for (let turn = 0; turn < 600 && deleted < 200; turn += 1) {
+      await tick(250);
+      deleted = ruleWrites().filter(({ method }) => method === "DELETE").length;
+    }
+    expect(ruleWrites().filter(({ method }) => method === "DELETE"), "all 200 went out whole")
+      .toHaveLength(200);
+  });
 });
 
 describe("no address press past the gate reaches the wire outside the window", () => {
@@ -232,6 +282,8 @@ describe("no address press past the gate reaches the wire outside the window", (
       expect(writes).toEqual([]);
       await clickMounted(question.getByRole("button", { name: "File to News" }));
       await tick(500);
+      expect(writes.filter(({ path }) => path.startsWith("/api/rules")), "a whole domain's rule waits for Undo too").toEqual([]);
+      await tick(UNDO_MS + 500);
       expect(writes.filter(({ path }) => path.startsWith("/api/rules"))).toEqual([
         { method: "POST", path: "/api/rules", body: expect.objectContaining({
           kind: "domain", match: "sender.example", destination: "ohmail/News", applyRetro: true,
@@ -239,6 +291,14 @@ describe("no address press past the gate reaches the wire outside the window", (
         { method: "DELETE", path: "/api/rules/subject-rule", body: {} },
       ]);
     }, { subjectRule: true });
+  });
+
+  it("says how many of a whole domain's letters are there now, and that older mail is being checked", async () => {
+    const { el } = await render(Array.from({ length: 70 }, (_, i) => msg(`m${i}`)), []);
+    await press(within(el).getByRole("radio", { name: /^Everyone at kestrel\.example/ }));
+    await press(within(el).getByRole("radio", { name: /^News/ }));
+    await tick(500);
+    expect(screenerReport()).toContain("51 moved to News. Checking older mail");
   });
 
   it("the held press dispatches its rules only through the window", async () => {

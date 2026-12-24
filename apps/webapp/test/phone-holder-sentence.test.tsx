@@ -30,7 +30,7 @@ import {
  * `mobile` is the third `OrganizerKind` the lease records, and four surfaces branched per KIND
  * with arms for `local` and `cloud` only. A phone fell into whichever arm was last:
  *
- *  · the rail            → "Another ohmail install files this mailbox on its own schedule" — said
+ *  · the rail            → "Another ohmail files this mailbox on its own schedule" — said
  *                          over a phone whose claim had LAPSED too, which is filing nothing;
  *  · the desktop pane    → "Since <date>. This computer reads the mailbox…", naming no holder;
  *  · both `FirstRun` rows→ the LOCAL sentence, which says "This computer" about a phone;
@@ -205,12 +205,12 @@ describe("the phone holder's sentence, as the catalogue spells it", () => {
   it("the stopped sentence is PAST TENSE and says what is true now", () => {
     for (const s of [tm.readerHolderPhoneStopped!, tm.readerHolderPhoneStoppedUnnamed!]) {
       expect(s).toContain("was organizing this mailbox");
-      expect(s).toContain("Nothing is organizing it until something claims it.");
+      expect(s).toContain("Nothing organizes it until another device takes over.");
       expect(s, "a stopped phone was said to be organizing").not.toContain("is organizing this");
     }
     for (const s of [deM.readerHolderPhoneStopped!, deM.readerHolderPhoneStoppedUnnamed!]) {
       expect(s).toContain("hat dieses Postfach organisiert");
-      expect(s).toContain("Es wird nicht mehr organisiert, bis etwas es übernimmt.");
+      expect(s).toContain("Es wird nicht mehr organisiert, bis ein anderes Gerät übernimmt.");
     }
   });
 
@@ -242,7 +242,7 @@ describe("the phone holder's sentence, as the catalogue spells it", () => {
         expect(s, key).not.toContain("computer");
         expect(s, key).not.toContain("laptop");
         expect(s, key).not.toContain("rechner");
-        expect(s, key).not.toContain("another install");
+        expect(s, key).not.toContain("another ohmail");
         expect(s, key).not.toContain("andere installation");
       }
       /* The running forms carry the clause; the stopped ones carry the state instead, and a

@@ -7,6 +7,8 @@
  * switch, held per message. What is shown is what ships:
  * {@link effectiveSignature} answers the block, {@link withSignature} seals
  * both send halves; {@link effectiveSignatureHtml}: markup, `following` only.
+ * {@link withoutSignature} is the seal's exact inverse — for the row a refusal
+ * left holding the pressed words.
  */
 
 export type SignatureState =
@@ -137,4 +139,35 @@ export function withSignature<M extends { body: string; html?: string | null }>(
     // that became "null<p>…", or an html part holding only the signature.
     ...(rich ? { html: m.html + tail } : marked ? { html: signatureHtml(m.body) + tail } : {}),
   };
+}
+
+/**
+ * THE EXACT INVERSE OF {@link withSignature}, for the row a refusal left: the press sealed the
+ * signature into the row's words, and this takes that seal off again — the letter then stands as
+ * it stood before the press. `null` where there is nothing to take off: no `sig`, a body that does
+ * not end with the very `"\n\n" + sig` the press appended, or an html half that does not end with
+ * the markup the press appended (the letter's own words changed on the way — guessing is not
+ * ours). A plain letter whose html exists only because the signature was formatted comes back
+ * plain: what its html was before the press — absent, `null` or `""` — cannot be known, so it
+ * answers `""`, the plain answer. `html` absent or `null` rides through as it was: a plain press
+ * never touched it.
+ */
+export function withoutSignature(
+  letter: { body: string; html?: string | null },
+  sig: string | null,
+  sigHtml?: string | null,
+): { body: string; html?: string | null } | null {
+  if (sig === null) return null;
+  const tail = `\n\n${sig}`;
+  if (!letter.body.endsWith(tail)) return null;
+  const body = letter.body.slice(0, letter.body.length - tail.length);
+  const markup =
+    sigHtml !== undefined && sigHtml !== null && sigHtml.trim().length > 0 ? sigHtml : signatureHtml(sig);
+  const html = letter.html;
+  if (html === undefined) return { body };
+  if (html === null) return { body, html: null };
+  // The markup the press appended, or the words escaped because the signature was formatted.
+  if (html === "" || html === `${signatureHtml(body)}${markup}`) return { body, html: "" };
+  if (html.endsWith(markup)) return { body, html: html.slice(0, -markup.length) };
+  return null;
 }

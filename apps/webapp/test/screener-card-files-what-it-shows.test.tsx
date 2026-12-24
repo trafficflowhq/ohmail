@@ -733,6 +733,28 @@ describe("a whole-domain card names and files every waiting letter at the domain
     expect(moved.sort()).toEqual(["a1>ohmail/News", "b1>ohmail/News"]);
   });
 
+  it("follows a sender to be asked about again from their own row, and leaves another one, unnamed and still waiting", async () => {
+    const asks = (id: string, match: string): SyncChange => ({
+      type: "rule", op: "create", id, seq: ++seq, updatedAt: NOW.toISOString(),
+      entity: {
+        id, kind: "sender", match, destination: "ohmail/Screener", priority: 0, provenance: "manual", enabled: true,
+        stats: { hits: 0, lastHitAt: null, demotions: 0 }, createdAt: NOW.toISOString(), updatedAt: NOW.toISOString(),
+      } as RuleDTO,
+    });
+    const store = await mirror([msg("h1", "ohmail/Screener", A), msg("h2", "ohmail/Screener", B)], [asks("r-a", A), asks("r-b", B)]);
+    const get = await mountState(engineOver(store));
+    const a = get().waiting.find((w) => w.from.address === A)!;
+    expect(get().reachOf(a, "domain").others).toEqual([]);
+    await act(async () => { get().decide(a, "reads", { read: false, scope: "domain" }); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(COMMIT_MS + 50); });
+    await act(async () => { await Promise.resolve(); });
+    expect(sent.filter((m) => m.kind === "rule_update")).toEqual([
+      { kind: "rule_update", ruleId: "r-a", destination: "ohmail/News", applyRetro: false },
+    ]);
+    expect(store.get<EngineMessage>("message", "h1")?.folder).toBe("ohmail/News");
+    expect(store.get<EngineMessage>("message", "h2")?.folder).toBe("ohmail/Screener");
+  });
+
   it("a sender decided inside the domain decision's window keeps its own decision for its letter", async () => {
     const get = await mountState(engineOver(await domainMirror()));
     const a = get().waiting.find((w) => w.from.address === A)!;

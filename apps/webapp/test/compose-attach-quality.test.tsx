@@ -195,6 +195,7 @@ function WriteFiles(o: {
     files: files.files,
     note: files.note === null ? undefined : h(FilesNote, { sentence: files.note }),
     onFiles: files.onFiles,
+    inert: files.previewOpen,
     foot: { label: "Letter tools", attach: files.attach },
     children: h("div", { "data-text": "" }),
   });
@@ -366,8 +367,8 @@ function dialValue(): string {
 const offered = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')];
 
 /**
- * Move the quality as a person does: the word opens the levels, the level's item is taken. With nothing on the
- * letter Write draws no quality (the room stands from the first file on): the move is made where the item makes
+ * Move the quality as a person does: the word opens the levels, the level's item is taken. With no picture on
+ * the letter Write draws no quality: the move is made where the item makes
  * it, the files model's `setLevel`.
  */
 async function setLevel(value: string): Promise<void> {
@@ -440,7 +441,7 @@ const letter = (): HTMLElement => host!.querySelector<HTMLElement>('section[aria
 describe("the dial is in the row, defaulting to Medium", () => {
   it("renders a labelled select whose resting value is the default level", async () => {
     await mount();
-    await pickFiles([pdf()]); // Write draws the quality from the first file on: a PDF, which no move touches
+    await pickFiles([photo()]); // Write draws the quality once a picture is on the letter
     const select = dial();
     expect(select).not.toBeNull();
     expect(dialValue()).toBe("medium");
@@ -461,7 +462,7 @@ describe("the dial is in the row, defaulting to Medium", () => {
    */
   it("offers the four quality levels ascending, Original last", async () => {
     await mount();
-    await pickFiles([pdf()]); // Write draws the quality from the first file on: a PDF, which no move touches
+    await pickFiles([photo()]); // Write draws the quality once a picture is on the letter
     await act(async () => dial()!.click());
     const options = offered();
     // A level's item is its word: the order the words stand in is the levels' (the shared table's).
@@ -474,19 +475,19 @@ describe("the dial is in the row, defaulting to Medium", () => {
   it("shows the STORED level once mounted — the Settings row's writes reach this surface", async () => {
     window.localStorage.setItem(IMAGE_QUALITY_STORAGE_KEY, "high");
     await mount();
-    await pickFiles([pdf()]); // Write draws the quality from the first file on: a PDF, which no move touches
+    await pickFiles([photo()]); // Write draws the quality once a picture is on the letter
     expect(dialValue()).toBe("high");
   });
 
   it("is disabled while the form is", async () => {
-    // A letter on its way holds its files: the quality stands over the file already on it.
-    await mount({ disabled: true, initial: [{ filename: "doc.pdf", contentType: "application/pdf", contentBase64: "AAAA" }] });
+    // A letter on its way holds its files: the quality stands over the picture already on it.
+    await mount({ disabled: true, initial: [{ filename: "photo.jpg", contentType: "image/jpeg", contentBase64: "AAAA" }] });
     expect(dial()!.disabled).toBe(true);
   });
 
   it("speaks German — same label as the Settings row, Original named", async () => {
     await mount({ locale: "de" });
-    await pickFiles([pdf()]); // Write draws the quality from the first file on: a PDF, which no move touches
+    await pickFiles([photo()]); // Write draws the quality once a picture is on the letter
     // In Write's words (`write.files.qualityLabel`): "Bildqualität" where today's said "Qualität".
     expect(dial()!.getAttribute("aria-label")).toContain("Bildqualität");
     await act(async () => dial()!.click());
@@ -514,7 +515,7 @@ describe("what the dial says is what the next pick does — and it is remembered
     document.cookie = "tf_owner=acct-one";
     window.localStorage.setItem(IMAGE_QUALITY_STORAGE_KEY, "low");
     await mount();
-    await pickFiles([pdf()]); // Write draws the quality from the first file on: a PDF, which no move touches
+    await pickFiles([photo()]); // Write draws the quality once a picture is on the letter
     await setLevel("medium");
 
     expect(
@@ -529,7 +530,7 @@ describe("what the dial says is what the next pick does — and it is remembered
 
     // The next compose on this account opens at the remembered level.
     await mount();
-    await pickFiles([pdf()]); // Write draws the quality from the first file on: a PDF, which no move touches
+    await pickFiles([photo()]); // Write draws the quality once a picture is on the letter
     expect(dialValue(), "the remembered level did not survive a remount").toBe("medium");
   });
 
@@ -538,12 +539,12 @@ describe("what the dial says is what the next pick does — and it is remembered
     document.cookie = "tf_owner=acct-one";
     window.localStorage.setItem(IMAGE_QUALITY_STORAGE_KEY, "low");
     await mount();
-    await pickFiles([pdf()]); // Write draws the quality from the first file on: a PDF, which no move touches
+    await pickFiles([photo()]); // Write draws the quality once a picture is on the letter
     await setLevel("medium");
 
     document.cookie = "tf_owner=acct-two";
     await mount();
-    await pickFiles([pdf()]); // Write draws the quality from the first file on: a PDF, which no move touches
+    await pickFiles([photo()]); // Write draws the quality once a picture is on the letter
     expect(
       dialValue(),
       "the second account inherited the first one's compose-dial choice",
@@ -719,6 +720,89 @@ describe("pasted and dropped files are picks — CMP-F8", () => {
       "the drop was left to the browser — it navigates away to the file",
     ).toHaveLength(1);
     expect(drop.defaultPrevented).toBe(true);
+  });
+
+  it("a pasted screenshot attaches and does not reach the text; words pasted are left to the editor", async () => {
+    await mount({ maxTotalBytes: 3 * MIB });
+    const shot = fileEvent("paste", [new File([new Uint8Array(120_000)], "screenshot.png", { type: "image/png" })]);
+    await act(async () => { zone().dispatchEvent(shot); });
+    await drain();
+    expect(handed.map((a) => a.filename), "a pasted screenshot vanished").toEqual(["screenshot.png"]);
+    expect(shot.defaultPrevented, "the paste also fell through to the editor").toBe(true);
+
+    const words = fileEvent("paste", []);
+    await act(async () => { zone().dispatchEvent(words); });
+    expect(words.defaultPrevented).toBe(false);
+    expect(handed).toHaveLength(1);
+  });
+
+  it("nothing attaches while the letter is locked, nor under an open preview", async () => {
+    await mount({ disabled: true });
+    await act(async () => { zone().dispatchEvent(fileEvent("paste", [pdf()])); zone().dispatchEvent(fileEvent("drop", [pdf()])); });
+    await drain();
+    expect(handed).toHaveLength(0);
+
+    await mount({ maxTotalBytes: 3 * MIB });
+    await pickFiles([pdf()]);
+    await act(async () => { host!.querySelector<HTMLButtonElement>('button[aria-label="Preview doc.pdf"]')!.click(); });
+    await act(async () => { zone().dispatchEvent(fileEvent("paste", [bigPdf()])); zone().dispatchEvent(fileEvent("drop", [bigPdf()])); });
+    await drain();
+    expect(handed.map((a) => a.filename), "a file attached to a letter covered by the preview").toEqual(["doc.pdf"]);
+  });
+});
+
+describe("a file on the letter opens in the preview", () => {
+  const look = (): HTMLElement => document.querySelector<HTMLElement>('[role="dialog"]')!;
+  const control = (label: string): HTMLButtonElement => look().querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!;
+  let made: string[] = [];
+  let letGo: string[] = [];
+  beforeEach(() => {
+    made = [];
+    letGo = [];
+    const url = URL as unknown as Mutable;
+    url.createObjectURL = (blob: Blob) => { made.push(`blob:http://localhost/${blob.size}-${made.length}`); return made.at(-1)!; };
+    url.revokeObjectURL = (value: string) => { letGo.push(value); };
+    // The browsers this runs in have `Blob.text`; the test's document does not.
+    (Blob.prototype as unknown as Mutable).text = function text(this: Blob) {
+      return new Promise((resolve) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.readAsText(this);
+      });
+    };
+  });
+  afterEach(() => {
+    delete (URL as unknown as Mutable).createObjectURL;
+    delete (URL as unknown as Mutable).revokeObjectURL;
+    delete (Blob.prototype as unknown as Mutable).text;
+  });
+
+  it("the arrows walk every file; one it cannot show and a text it cuts say so without offering a download", async () => {
+    await mount({ maxTotalBytes: 8 * MIB });
+    await pickFiles([
+      new File([new Uint8Array(2_000)], "plan.bin", { type: "application/octet-stream" }),
+      new File(["a line that is long enough to be cut\n".repeat(60_000)], "notes.txt", { type: "text/plain" }),
+    ]);
+    await act(async () => { host!.querySelector<HTMLButtonElement>('button[aria-label="Preview plan.bin"]')!.click(); });
+    expect(look().textContent).toContain("No preview");
+    expect(look().textContent).not.toMatch(/download/i);
+    await act(async () => { control("Next attachment").click(); });
+    await drain();
+    expect(look().textContent).toContain("— preview truncated.");
+    expect(look().textContent).not.toMatch(/download/i);
+    await act(async () => { control("Next attachment").click(); });
+    expect(look().textContent, "the last file does not lead back to the first").toContain("plan.bin");
+  });
+
+  it("a picture is drawn from the bytes that will be sent, and its address is let go with the file", async () => {
+    await mount({ maxTotalBytes: 8 * MIB });
+    await pickFiles([photo()]);
+    const sent = attachmentBytes(handed[0]!);
+    const shown = host!.querySelector<HTMLImageElement>("img")!.getAttribute("src")!;
+    expect(shown, "the tile shows the picked file, not the smaller one that goes").toMatch(new RegExp(`/${sent}-\\d+$`));
+    expect(letGo).not.toContain(shown);
+    await act(async () => { removes()[0]!.click(); });
+    expect(letGo).toContain(shown);
   });
 });
 

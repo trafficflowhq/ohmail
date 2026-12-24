@@ -385,7 +385,7 @@ it("names iCloud as the sender and reopens a refused draft with a way to save it
   expect(reopened.getByRole("textbox", { name: "New event" })).toHaveProperty("value", "Planning");
   expect(reopened.getByText("This calendar cannot send invitations.")).toBeTruthy();
   expect(reopened.queryByRole("button", { name: "Invitees" })).toBeNull();
-  fireEvent.click(reopened.getByRole("button", { name: "Save without guests" }));
+  fireEvent.click(reopened.getByRole("button", { name: "Save without invitees" }));
   expect(press).toHaveBeenLastCalledWith(
     expect.objectContaining({
       kind: "calendar_event_create",
@@ -1774,7 +1774,7 @@ for (const locale of ["de", "en"] as const) {
           : /Ask the person who shared this calendar/,
       ),
     ).toBeTruthy();
-    fireEvent.click(form.getByRole("link", { name: german ? /Kalenderzugänge/ : /Calendar accounts/ }));
+    fireEvent.click(form.getByRole("link", { name: german ? /Kalender-Accounts/ : /Calendar accounts/ }));
     expect(address.read()).toBe("#/cal/calendars/calaccounts");
   });
 }

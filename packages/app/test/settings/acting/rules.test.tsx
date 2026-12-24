@@ -191,7 +191,7 @@ describe("the Rules pane", () => {
 
   it("lists what waits on the install that organizes under its own head", () => {
     drawn(<RulesPane model={STATES.waiting.model} />);
-    expect(screen.getByRole("heading", { name: "Waiting on the organizer" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Changes still waiting" })).toBeTruthy();
     expect(seen("Waiting on the laptop since 14 Nov 2026.")).toBe(true);
   });
 

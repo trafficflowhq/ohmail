@@ -7,8 +7,9 @@
  */
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { fireEvent, screen, within } from "@testing-library/react";
+import type { EngineDraft } from "@ohmail/wire";
 import { setFormatWords } from "@ohmail/app-logic/text";
-import { EMPTY_COMPOSE, readComposeDraft, resetComposerForTest, writeComposeDraft, writeComposeRow } from "@ohmail/app-logic/writing/compose";
+import { EMPTY_COMPOSE, readComposeDraft, resetComposerForTest, writeComposeDraft, writeComposeRow, clearComposeDraft } from "@ohmail/app-logic/writing/compose";
 import { goCompose } from "@ohmail/app-logic/writing/compose-door";
 import { COMPOSE_ATTACH_MAX_TOTAL_BYTES, type ImageQualityLevel } from "@ohmail/client-engine";
 import { UNDO_MS } from "@ohmail/app-logic/press";
@@ -906,7 +907,7 @@ describe("draft from your text, on a new letter", () => {
     await typeLetter("lena@example.invalid", "noon ok");
     expect(document.body.textContent).not.toContain(W.draft.nothingYet);
     expect(control(W.draft.fromText).getAttribute("aria-disabled")).toBeNull();
-    expect(control(W.draft.fromText).title).toContain("15");
+    expect(control(W.draft.fromText).getAttribute("data-tip")).toContain("15");
     expect(document.body.textContent).toContain("15 credits");
     expect(d.asked).toEqual([]);
   });
@@ -1312,6 +1313,177 @@ describe("draft from your text, on a new letter", () => {
     await act(async () => { fireEvent.click(control(W.draft.yours)); });
     expect(letterText()).toBe("noon on Friday");
     expect(d.asked).toHaveLength(1);
+  });
+});
+
+/**
+ * A letter the server refused and that is opened again from Drafts carries its signature once: the
+ * press sealed the signature into the row's words and the route's own save wrote them before the
+ * refusal, so the row comes back holding them — and the note the refusal left, which knows the
+ * version it pressed, has them taken off again at the opening. The block is offered as always.
+ */
+describe("a letter the server refused", () => {
+  const SEALED = "See you there.\n\nLena\nMakers Fest";
+  const SEAL_HTML = "<p><strong>Lena</strong><br>Makers Fest</p>";
+  const rowOf = (body: string, more: Partial<EngineDraft> = {}): EngineDraft => ({
+    ...letter("d-refused", "Friday", body),
+    contentRevision: "the words as written",
+    ...more,
+  });
+  /** The route's own save: the row takes the press's words — signature included — at a new version. */
+  const pressSaved = async (w: WritingWorld, id: string, body: string, html: string | null): Promise<void> => {
+    await act(async () => {
+      await w.store.applyChanges([{
+        type: "draft", op: "update", id, seq: 1000, updatedAt: "2026-09-27T09:00:00.000Z",
+        entity: { ...letter(id, "Friday", body), html, contentRevision: "the words as pressed" },
+      }] as never);
+    });
+    await rounds(4);
+  };
+  const lastSend = (w: WritingWorld): { body?: string; html?: string | null } | undefined =>
+    [...w.sent].reverse().find((m) => m.kind === "mail_send") as { body?: string; html?: string | null } | undefined;
+
+  it("opened from Drafts, sent again: one signature in the text part and one in the html part", async () => {
+    const row = rowOf("See you there.", { html: "<p>See you there.</p>" });
+    const options = {
+      view: true,
+      signatures: { mb1: "Lena\nMakers Fest" },
+      signaturesHtml: { mb1: SEAL_HTML },
+    };
+    const first = await mountWriting({ ...options, drafts: [row] });
+    await act(async () => first.now().openDraft(row));
+    await rounds(6);
+    Object.assign(first.refuseSend, { on: true, code: "mailbox_disabled" });
+    await act(async () => { fireEvent.click(sendButton()); });
+    await rounds(10);
+    // The press sealed the signature into the words it sent.
+    expect(lastSend(first)?.body).toBe(SEALED);
+    expect(lastSend(first)?.html).toBe(`<p>See you there.</p>${SEAL_HTML}`);
+    await pressSaved(first, row.id, SEALED, `<p>See you there.</p>${SEAL_HTML}`);
+    await first.unmount();
+    /* A new window over the same account, as a restart after the sync brings the row back: the
+       standing note reviews the row's new words, and its version is theirs now. The compose's
+       memory of the message it held goes with the old window, as a restart's would. */
+    clearComposeDraft("acc-1");
+    const w = await mountWriting({ ...options, store: first.store });
+    const pressed = w.engine.read().get<EngineDraft>("draft", row.id);
+    expect(pressed?.body).toBe(SEALED);
+    await act(async () => w.now().openDraft(pressed!));
+    await rounds(6);
+    // The words stand as they stood before the press, and the block is offered under them.
+    expect(letterText()).toBe("See you there.");
+    await openSignature();
+    expect((screen.getByRole("textbox", { name: W.signature.label }) as HTMLElement).textContent)
+      .toBe("Lena\nMakers Fest");
+    await act(async () => { fireEvent.click(sendButton()); });
+    await rounds(10);
+    expect(lastSend(w)?.body).toBe(SEALED);
+    expect(lastSend(w)?.html).toBe(`<p>See you there.</p>${SEAL_HTML}`);
+  });
+
+  it("opened, all words replaced, sent: one signature", async () => {
+    const row = rowOf("See you there.", { html: "<p>See you there.</p>" });
+    const w = await mountWriting({
+      view: true,
+      signatures: { mb1: "Lena\nMakers Fest" },
+      signaturesHtml: { mb1: SEAL_HTML },
+      drafts: [row],
+    });
+    await act(async () => w.now().openDraft(row));
+    await rounds(6);
+    Object.assign(w.refuseSend, { on: true, code: "mailbox_disabled" });
+    await act(async () => { fireEvent.click(sendButton()); });
+    await rounds(10);
+    await pressSaved(w, row.id, SEALED, `<p>See you there.</p>${SEAL_HTML}`);
+    await act(async () => w.now().openDraft(w.engine.read().get<EngineDraft>("draft", row.id)!));
+    await rounds(6);
+    await act(async () => { writeText("Corrected proposal."); });
+    w.refuseSend.on = false;
+    await act(async () => { fireEvent.click(sendButton()); });
+    await rounds(10);
+    const again = lastSend(w);
+    expect(again?.body).toBe("Corrected proposal.\n\nLena\nMakers Fest");
+    expect(again?.html?.split("Makers Fest")).toHaveLength(2);
+  });
+
+  it("opened, another sender chosen: that sender's signature, once, and not the first one's", async () => {
+    const row = rowOf("See you there.", { html: "<p>See you there.</p>" });
+    const options = {
+      view: true,
+      secondMailbox: true,
+      signatures: { mb1: "Lena\nMakers Fest", mb2: "Second Company" },
+      signaturesHtml: { mb1: SEAL_HTML },
+    };
+    const first = await mountWriting({ ...options, drafts: [row] });
+    await act(async () => first.now().openDraft(row));
+    await rounds(6);
+    Object.assign(first.refuseSend, { on: true, code: "mailbox_disabled" });
+    await act(async () => { fireEvent.click(sendButton()); });
+    await rounds(10);
+    await pressSaved(first, row.id, SEALED, `<p>See you there.</p>${SEAL_HTML}`);
+    await first.unmount();
+    // A new window over the same account: the note reviews the row's pressed words as its own.
+    clearComposeDraft("acc-1");
+    const w = await mountWriting({ ...options, store: first.store });
+    await act(async () => w.now().openDraft(w.engine.read().get<EngineDraft>("draft", row.id)!));
+    await rounds(6);
+    expect(letterText()).toBe("See you there.");
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /choose another address/ }));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("menuitemradio", { name: "me2@example.invalid" }));
+    });
+    await rounds(4);
+    expect(w.now().compose.fromMailboxId).toBe("mb2");
+    await act(async () => { fireEvent.click(sendButton()); });
+    await rounds(10);
+    const again = lastSend(w);
+    expect(again?.body).toBe("See you there.\n\nSecond Company");
+    expect(again?.body).not.toContain("Makers Fest");
+  });
+
+  it.each([
+    ["a signature stored since the press", "Please assign to\n\nLena", "", undefined],
+    ["words another device wrote since", "Original.", "Lena", "New project lead\n\nLena"],
+    ["the row as it was before the press", "Please assign to\n\nLena", "Lena", null],
+  ] as const)("keeps a name the person typed, though it reads like the signature: %s", async (_, typed, stored, after) => {
+    const row = rowOf(typed);
+    const setup = { view: true, secondMailbox: true, messages: [message("m1")] };
+    const first = await mountWriting({ ...setup, drafts: [row], signatures: { mb1: stored, mb2: "Second Company" } });
+    await act(async () => { await first.engine.start(); });
+    await act(async () => { first.now().openDraft(row); });
+    await rounds(6);
+    Object.assign(first.refuseSend, { on: true, code: "mailbox_disabled" });
+    await act(async () => { fireEvent.click(sendButton()); });
+    await rounds(16);
+    // What the row holds when it is opened again: the pressed words, another device's, or still the old ones.
+    if (after !== null) await pressSaved(first, row.id, after ?? lastSend(first)!.body!, null);
+    await first.unmount();
+    clearComposeDraft("acc-1");
+
+    const again = await mountWriting({ ...setup, store: first.store, signatures: { mb1: "Lena", mb2: "Second Company" } });
+    await act(async () => { await again.engine.start(); });
+    await rounds(4);
+    await act(async () => { again.now().openDraft(again.engine.read().get<EngineDraft>("draft", row.id)!); });
+    await rounds(6);
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: /choose another address/ })); });
+    await act(async () => { fireEvent.click(screen.getByRole("menuitemradio", { name: "me2@example.invalid" })); });
+    await rounds(4);
+    await act(async () => { fireEvent.click(sendButton()); });
+    await rounds(16);
+    expect(lastSend(again)!.body).toBe(`${after ?? typed}\n\nSecond Company`);
+  });
+
+  it("an ordinary draft whose last paragraph is the signature's name: words untouched, block offered", async () => {
+    const row = rowOf("The plan.\n\nLena");
+    const w = await mountWriting({ view: true, signatures: { mb1: "Lena" }, drafts: [row] });
+    await act(async () => w.now().openDraft(row));
+    await rounds(6);
+    // Nothing was refused here: the same words in the row are the person's own, and stay.
+    expect(letterText()).toBe("The plan.\n\nLena");
+    await openSignature();
+    expect((screen.getByRole("textbox", { name: W.signature.label }) as HTMLElement).textContent).toBe("Lena");
   });
 });
 

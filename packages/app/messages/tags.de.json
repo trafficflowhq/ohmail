@@ -55,7 +55,7 @@
     },
     "rename": {
       "field": "Name",
-      "save": "Sichern",
+      "save": "Speichern",
       "cancel": "Abbrechen",
       "taken": "Du hast schon einen Tag namens {name}."
     },

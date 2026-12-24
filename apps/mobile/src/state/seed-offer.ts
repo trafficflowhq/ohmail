@@ -14,9 +14,31 @@
  * keystore keeps is kept WITH the import it was said about: "Not now", and a second review with
  * nobody new, hold until a later import finishes.
  */
-import type { SeedReview } from "../net/consent";
 import { secureOwnerSuffix, type SecureKV } from "./servers";
 import { importFloorInWindow } from "./surface";
+
+/** One person the account has written to — `GET /consent/seed`'s candidate. */
+export interface SeedCandidate {
+  address: string;
+  name: string | null;
+  messages: number;
+  lastWrittenAt: string | null;
+  alreadyDecided: boolean;
+  /** Not asked about yet: only sent mail that arrived after the review's last answer names them. Absent: not said. */
+  fresh?: boolean;
+}
+
+export type SeedExclusion = "robot-recipient" | "machine-sent" | "own-address";
+
+/** The review list: shown before anything acts. */
+export interface SeedReview {
+  candidates: SeedCandidate[];
+  excluded: Array<{ address: string; reason: SeedExclusion }>;
+  scannedMessages: number;
+  truncated: boolean;
+  /** When the door read the list; the confirm hands it back. Absent from a door that does not say. */
+  readAt?: string;
+}
 
 /** What the account's consent answer said about the seed. */
 export type WorldSeed =

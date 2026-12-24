@@ -370,7 +370,9 @@ describe("Settings → General → Look", () => {
     await goTo("settings/general");
     await tick(10);
     await click(within(container).getByRole("button", { name: /^mono\b/ }));
-    expect(document.documentElement.dataset.face).toBeUndefined();
+    // The look is put back: the frame now stamps the paper default itself ("paper" on the root,
+    // where it once left the attribute away), so the rollback is read as paper, not mono.
+    expect(document.documentElement.dataset.face).toBe("paper");
     expect(window.localStorage.getItem("ohmail.face")).toBeNull();
     expect(window.localStorage.getItem("ohmail.face.account")).toBeNull();
     expect(container.textContent).toContain("Look unchanged");
@@ -526,7 +528,9 @@ describe("two devices of one account (the web and a paired desktop)", () => {
     });
     await mountGeneralLook();
     await tick(30_000);
-    expect(document.documentElement.dataset.face, "the web kept the look the desktop replaced").toBeUndefined();
+    // The paper the desktop chose is worn on the web: the frame stamps the paper default
+    // itself, so it reads as "paper" on the root where it once left the attribute away.
+    expect(document.documentElement.dataset.face, "the web kept the look the desktop replaced").toBe("paper");
 
     // A choice made elsewhere while the web is open reaches it on the settings doorbell.
     stored = "ohmarchy";
@@ -570,8 +574,8 @@ describe("the look scope on Linux", () => {
     await tickMailPage(0);
     await click(scopeButton(container, "This device"));
     expect(container.textContent).not.toContain(OFFER);
-    // Staying on this device keeps the paper default.
-    expect(document.documentElement.dataset.face).toBeUndefined();
+    // Staying on this device keeps the paper default — stamped on the root by the frame.
+    expect(document.documentElement.dataset.face).toBe("paper");
     expect(scopeButton(container, "This device").getAttribute("aria-pressed")).toBe("true");
 
     unmount();

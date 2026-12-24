@@ -131,7 +131,7 @@ export function UpdateLine() {
               {verb}
             </button>
           ) : null}
-          <button type="button" className="ul-x" aria-label={t("lineLater")} title={t("lineLater")} onClick={putUpdateAway}>
+          <button type="button" className="ul-x" aria-label={t("lineLater")} onClick={putUpdateAway}>
             <Icon name="x" size={16} />
           </button>
         </span>

@@ -62,7 +62,7 @@ describe("the old Screener and the new screen", () => {
   it("group the queue the same way, with the same counts", () => {
     mount();
     fireEvent.click(screen.getByRole("button", { name: "All 5" }));
-    const filter = within(screen.getByRole("menu", { name: "Show only senders suggested for one pile" }));
+    const filter = within(screen.getByRole("menu", { name: "Show only senders suggested for one place" }));
     expect(filter.getAllByRole("menuitemradio")).toEqual(
       ["All 5", "Ohbox 1", "News 2", "No suggestion 2"].map((name) => filter.getByRole("menuitemradio", { name })),
     );

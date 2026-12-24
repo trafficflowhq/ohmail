@@ -65,8 +65,8 @@ it("keeps the claim without a separator or date when the stored instant is malfo
 
 it("uses the German catalogue and formats the exact instant in German", () => {
   open({ awayRepliedAt: ANSWERED }, "de");
-  const note = screen.getByRole("note", { name: /Vom Abwesenheitsassistenten beantwortet.*\bMi\b.*10:15/ });
-  expect(note.textContent).toBe("Vom Abwesenheitsassistenten beantwortet · 10:15");
+  const note = screen.getByRole("note", { name: /Mit der Abwesenheitsantwort beantwortet.*\bMi\b.*10:15/ });
+  expect(note.textContent).toBe("Mit der Abwesenheitsantwort beantwortet · 10:15");
 });
 
 it("keeps the exact announcement at phone width while hiding the separator and visible time", async () => {

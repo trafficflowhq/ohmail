@@ -39,8 +39,10 @@ import {
   oneRowPerKey,
   outrankCoveringDomains,
   physicalFolderOf,
+  pressedAddressWrites,
   pressGained,
   ruleForReleasedSender,
+  rulesList,
   unscreenedGroups,
   unscreenedTotalOf,
   unscreenedTotalIsFloor,
@@ -1794,6 +1796,15 @@ export function useScreenerState(
       // with its Idempotency-Key and the user's intent still stands, which is the one status where
       // the row staying gone is the truthful answer.
       if (onwardKey !== null) s.sentOnward.set(onwardKey, { settledAsk: null });
+      /* A WHOLE DOMAIN FROM THIS ROW TAKES THE ROW'S OWN SENDER ALONG, "ask me again" on them included, once the
+         decision stands. The decide names a letter and never says whose row it was, so the server leaves the rule. */
+      const ownRule = () =>
+        pressedAddressWrites(
+          releaseWindow?.planOver?.current?.(engine.read()) ?? rulesList(engine.read()),
+          { scope: d.scope, address: d.from.address },
+          FOLDER_OF_VIEW[d.dest],
+          retroOf ?? true,
+        );
       const settleOnward = (kept: boolean) => {
         if (onwardKey === null) return;
         const ask = screenerWaitingOf(engine.read())?.page.ask ?? -1;
@@ -1842,7 +1853,9 @@ export function useScreenerState(
             // The card's INBOX letters and the sheet's letter, by id, once the decision stands: refused
             // or replaced, none moves.
             const moves =
-              res.status === "superseded" ? [] : [...cardMoves, ...seedMoves].map((m) => engine.mutate(m));
+              res.status === "superseded"
+                ? []
+                : [...cardMoves, ...seedMoves, ...ownRule()].map((m) => engine.mutate(m));
             /* The organizer took it, and will carry it out later. `pendingWith`
              * is present only where the server queued the decision instead of
              * applying it: nothing moved, no rule written, the mail still in

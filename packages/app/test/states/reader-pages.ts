@@ -36,7 +36,8 @@ export async function openReaderPage(page: Page, query: string): Promise<void> {
     if (await chip.count()) await chip.click();
   }
   /* The quoted history open, as the person opened it. */
-  if (/(^|&)state=history(&|$)/.test(query)) await page.getByRole("button", { name: "Show history" }).click();
+  if (/(^|&)state=history(&|$)/.test(query))
+    await page.getByRole("button", { name: "Show quoted text" }).click();
 }
 
 /** Open the body's ask page for a marked link, as the browser opens it, at `query`. */
@@ -97,7 +98,7 @@ export async function openOhboxReaderPage(page: Page, query: string): Promise<vo
     if (await square.count()) await square.first().dispatchEvent("click");
   }
   const hist = Number(q.get("hist") ?? 0);
-  if (hist > 0) await press(letters.nth(hist - 1).getByRole("button", { name: "Show history" }));
+  if (hist > 0) await press(letters.nth(hist - 1).getByRole("button", { name: "Show quoted text" }));
   const show = q.get("show");
   /* The open letter is the conversation's newest: the column's last letter. */
   const opened = letters.last();

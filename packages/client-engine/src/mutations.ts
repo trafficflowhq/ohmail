@@ -19,7 +19,7 @@ import { heldMovesOnPress, isRelayShare } from "@trafficflow/core/sender-headers
 import { outrankCoveringDomains } from "./address-rank.js";
 import { heldCheckOf } from "./held-check.js";
 import { domainOfAddress } from "./consent-cutline.js";
-import { ruleKeyOf, twinWinner } from "./rule-twins.js";
+import { ownRuleAddresses, ruleKeyOf, twinWinner } from "./rule-twins.js";
 import { ruleMatchKey } from "@trafficflow/core/rule-order";
 import { isOwnSent, lineHoldsAbove, messageIdKey, rulesList, screenerWaitingOf, senderKey } from "./selectors.js";
 import type { EntityReader } from "./store.js";
@@ -389,9 +389,11 @@ function derivedScreenerEffects(
   const waiting = stored?.kind === "sender" ? stored : undefined;
   const share = !!waiting?.share || isRelayShare(rep.from.address, rep.from.name,
     mirrored?.subject ?? waiting?.subject, mirrored?.snippet ?? waiting?.snippet);
+  // A decision for a domain leaves another sender's letters with that sender's own rule, "ask me again" included.
+  const ruled = scope === "domain" ? ownRuleAddresses(rulesList(reader), destination) : new Set<string>();
   const moves = (x: EngineMessage): boolean => !isRelayShare(x.from.address, x.from.name, x.subject, x.snippet) && heldMovesOnPress({
     check: heldCheckOf(x.senderCheck), from: x.from.address, auth: x.authVerdict,
-  }, key);
+  }, key) && (senderKey(x.from.address) === key || !ruled.has(senderKey(x.from.address)));
   const moveOf = (msg: EngineMessage): MutationEffect => ({
     type: "message",
     id: msg.id,

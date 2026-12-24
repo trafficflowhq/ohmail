@@ -209,7 +209,7 @@ describe("Settings → Screener: the window and its mode", () => {
   it("says earlier senders' mail stays in History — never that unread always shows", async () => {
     for (const [locale, msgs, history, unreadShows] of [
       ["en", en, "Mail from earlier senders stays in History.", /unread always shows/i],
-      ["de", de, "Mails älterer Absender bleiben im Verlauf.", /Ungelesenes wird immer angezeigt/i],
+      ["de", de, "Mails älterer Absender bleiben in der Historie.", /Ungelesenes wird immer angezeigt/i],
     ] as const) {
       const { host, root } = await mount({ days: 60, scope: "window", messages: msgs as never, locale });
       const text = await details(host, locale);

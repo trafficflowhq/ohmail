@@ -129,6 +129,107 @@ describe.skipIf(!AVAILABLE)("held mail released by a press", () => {
       .where(and(eq(auditLog.accountId, w.accountId), eq(auditLog.action, HELD_RELEASE_AUDIT_ACTION)));
 
   /**
+   * ONE DOMAIN, TWO SENDERS, ONE OF THEM ON "ASK ME AGAIN".
+   *
+   * `other@corp.test` is a sender the domain rule decides and nobody asked to be asked about
+   * again — the offer shows its one letter. `again@corp.test` stands on a sender rule pinning it
+   * to the gate (with a subject rule sending its invoices elsewhere), so the offer leaves its two
+   * letters out: the person was shown ONE letter, and pressing "1 letter from …" consented to one.
+   */
+  async function domainOffer(destination: string) {
+    const w = await newWorld();
+    const offered = await seedHeld(w, { from: "other@corp.test" });
+    const invoice = await seedHeld(w, { from: "again@corp.test", lastSetBy: "us" });
+    await db.update(messages).set({ subject: "Your invoice" }).where(eq(messages.id, invoice));
+    await db.insert(rules).values({
+      accountId: w.accountId, kind: "sender", match: "again@corp.test", subjectContains: "invoice",
+      destination: "ohmail/News", priority: 1, enabled: true, provenance: "manual",
+    });
+    await seedRule(w, { kind: "sender", match: "again@corp.test", destination: GATE });
+    const domain = await seedRule(w, { kind: "domain", match: "corp.test", destination });
+    const ordinary = await seedHeld(w, { from: "again@corp.test", lastSetBy: "us" });
+    return { w, offered, invoice, ordinary, domain };
+  }
+
+  /**
+   * THE PRESS MAY NOT MOVE WHAT THE OFFER LEFT OUT. The offer's `askedAgainSql` subtracts
+   * `again@corp.test` — a sender pinned to the gate — from the domain group, and the count shown
+   * is 1. The walk that carries the press out selects every settled letter of the domain, and
+   * without the same predicate the sender rule's subject match files the un-agreed invoice away
+   * (into News, whatever the pressed destination) — mail the person never consented to move.
+   */
+  it.each(["ohmail/Screened", "ohmail/Quarantine", "INBOX"])(
+    "releases only the colleague offered to %s and leaves the other sender's letters waiting",
+    async (destination) => {
+      const { w, offered, invoice, ordinary, domain } = await domainOffer(destination);
+      const press = await releaseHeld(ctxOf(w), { ruleIds: [domain] });
+      expect(press.total).toBe(1);
+      const pass = await runPass(w);
+      expect(pass.moved).toBe(1);
+      expect((await desiredOf(offered)).desired).toBe(destination);
+      for (const id of [invoice, ordinary]) expect((await desiredOf(id)).desired).toBe(GATE);
+      expect((await heldReleaseSummary(db as never, w.accountId)).total).toBe(0);
+      expect((await runPass(w)).moved).toBe(0);
+    });
+
+  /**
+   * THE PREDICATE IS READ AT EVERY PAGE, not at the press: a sender put on "Ask me again" AFTER
+   * the press is excluded too. Both letters were offered and counted at the press — then one sender
+   * goes to the gate — and the walk still releases only the other one.
+   */
+  it("leaves a sender put on Ask me again after the press", async () => {
+    const w = await newWorld();
+    const domain = await seedRule(w, { kind: "domain", match: "after.test", destination: "ohmail/News" });
+    const waiting = await seedHeld(w, { from: "one@after.test" });
+    const other = await seedHeld(w, { from: "two@after.test" });
+    // The press counts and releases both — neither sender is on "Ask me again" yet.
+    expect((await releaseHeld(ctxOf(w), { ruleIds: [domain] })).total).toBe(2);
+    // The person puts one sender on "Ask me again" after the press.
+    await seedRule(w, { kind: "sender", match: "one@after.test", destination: GATE });
+    const pass = await runPass(w);
+    expect(pass.moved).toBe(1);
+    expect((await desiredOf(other)).desired).toBe("ohmail/News");
+    expect(await desiredOf(waiting)).toEqual({ desired: GATE, setBy: "external" });
+  });
+
+  /**
+   * THE OFFER COUNTS PAST A LETTER WHOSE STORED CHECK FAILED under a rule that LETS IN
+   * (`releaseMoves`: the destination admits and the stored verdict screens), and the press must
+   * not move it either. The headers say nothing — they never carried it, or no longer do — so the
+   * walk's own auth computation cannot see it; only the stored verdict says, and that is what the
+   * offer reads. One definition, asked by both.
+   */
+  it("leaves a letter that failed its sender check at the gate, as the offer said", async () => {
+    const w = await newWorld();
+    const domain = await seedRule(w, { kind: "domain", match: "checkfail.test", destination: "INBOX" });
+    const plain = await seedHeld(w, { from: "one@checkfail.test" });
+    const failed = await seedHeld(w, { from: "two@checkfail.test" });
+    // The verdict the gate screens on (`SCREENING_AUTH_VERDICTS`), stored on the message.
+    await db.update(messages).set({ authVerdict: "fail" }).where(eq(messages.id, failed));
+    expect((await heldReleaseSummary(db as never, w.accountId)).total).toBe(1);
+    expect((await releaseHeld(ctxOf(w), { ruleIds: [domain] })).total).toBe(1);
+    const pass = await runPass(w);
+    expect(pass.moved).toBe(1);
+    expect((await desiredOf(plain)).desired).toBe("INBOX");
+    expect(await desiredOf(failed)).toEqual({ desired: GATE, setBy: "external" });
+  });
+
+  /** The same letter under a rule that does NOT let in: the offer counts it, and both move. */
+  it("counts and moves the failed letter under a rule that does not let in", async () => {
+    const w = await newWorld();
+    const domain = await seedRule(w, { kind: "domain", match: "denyfail.test", destination: "ohmail/Screened" });
+    const plain = await seedHeld(w, { from: "one@denyfail.test" });
+    const failed = await seedHeld(w, { from: "two@denyfail.test" });
+    await db.update(messages).set({ authVerdict: "fail" }).where(eq(messages.id, failed));
+    expect((await heldReleaseSummary(db as never, w.accountId)).total).toBe(2);
+    expect((await releaseHeld(ctxOf(w), { ruleIds: [domain] })).total).toBe(2);
+    const pass = await runPass(w);
+    expect(pass.moved).toBe(2);
+    expect((await desiredOf(plain)).desired).toBe("ohmail/Screened");
+    expect((await desiredOf(failed)).desired).toBe("ohmail/Screened");
+  });
+
+  /**
    * THE COUNT IS THE SEEDED SHAPE AND NOTHING ELSE.
    *
    * Six negative arms beside the four real groups, each the reason a row is NOT stuck: no rule at

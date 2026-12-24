@@ -91,7 +91,7 @@ it.each([
         await Promise.allSettled(motion.map((a) => a.finished));
       });
       expect((await shield.boundingBox())!.width).toBeLessThanOrEqual(32);
-      expect(await shield.getAttribute("title")).toBe(sentence);
+      expect(await shield.getAttribute("data-tip")).toBe(sentence);
       await (device === "phone" ? shield.tap() : shield.click());
       const dialog = page.getByRole("dialog", { name: caption });
       await dialog.getByRole("note").waitFor();
@@ -118,7 +118,7 @@ it.each([
       const head = page.locator('[data-conv-id="lt-journal"] .oh-messagehead');
       const to = head.locator(".oh-messagehead-to");
       await to.waitFor();
-      const ownAddress = await to.locator("button[title]").getAttribute("title");
+      const ownAddress = await to.locator("button[data-tip]").getAttribute("data-tip");
       expect(ownAddress).toMatch(/@/);
       expect(await to.locator("[data-own]").innerText()).toBe(lang === "de" ? "dich" : "you");
       const details = to.locator("button[data-details]");

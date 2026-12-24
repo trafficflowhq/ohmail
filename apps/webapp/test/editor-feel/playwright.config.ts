@@ -2,7 +2,6 @@
  * The editor-feel rig: the composer's mark boundaries and caret, driven by a real keyboard on
  * chromium AND webkit (the desktop is WebKitGTK; the webapp is whatever the person runs).
  *
- *   node apps/webapp/test/editor-feel/build-harness.mjs
  *   npx playwright test -c apps/webapp/test/editor-feel/playwright.config.ts
  *   npx playwright test -c apps/webapp/test/editor-feel/playwright.config.ts --project=webkit
  *

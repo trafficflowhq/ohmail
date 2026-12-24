@@ -76,7 +76,7 @@ describe.each([
   it("names no count of unread mail before the Ohbox may state one, and its verb stands", () => {
     const world = ohbox({ newForYou: two(), settled: false, owed: true }, { plan });
     const all = screen.getByRole("button", { name: "Mark all read" });
-    expect(all.title).toBe("Mark all read");
+    expect(all.dataset.tip).toBe("Mark all read");
     expect(isOff(all)).toBe(false);
     fireEvent.click(all);
     expect(world.said.markedAll).toEqual([["a", "b"]]);
@@ -90,7 +90,7 @@ describe.each([
     expect(screen.queryByRole("button", { name: "Neue Mails abrufen" })).toBeNull();
     const all = screen.getByRole("button", { name: "Alles als gelesen markieren" });
     expect(isOff(all)).toBe(true);
-    expect(all.title).toBe("Alles als gelesen markieren · Keine ungelesenen Mails");
+    expect(all.dataset.tip).toBe("Alles als gelesen markieren · Keine ungelesenen Mails");
     fireEvent.click(all);
     expect(world.said.markedAll).toEqual([]);
   });
@@ -100,7 +100,7 @@ describe.each([
     const world = ohbox({ newForYou: two() }, { plan, side: { pull: { busy: true, run } } });
     const pull = screen.getByRole("button", { name: "Pull new mail" });
     expect(pull.getAttribute("aria-busy")).toBe("true");
-    expect(pull.title).toBe("Pull new mail · Checking…");
+    expect(pull.dataset.tip).toBe("Pull new mail · Checking…");
     fireEvent.click(pull);
     expect(run).not.toHaveBeenCalled();
     const refresh = pull.querySelector("svg")!.innerHTML;
@@ -118,7 +118,8 @@ describe("the menus", () => {
     const world = ohbox({ newForYou: two() });
     fireEvent.contextMenu(screen.getByRole("button", { name: "b: Two" }), { clientX: 30, clientY: 40 });
     fireEvent.click(screen.getByRole("menuitem", { name: /Done/ }));
-    expect(world.said.marked).toEqual([{ ids: ["b"], unread: false }]);
+    /* The row's read goes out with its Undo, as every act on a letter does: one bulk read of its letters. */
+    expect(world.said.bulk).toEqual([{ action: "read", ids: ["b"] }]);
     fireEvent.contextMenu(screen.getByRole("button", { name: "a: One" }), { clientX: 30, clientY: 20 });
     fireEvent.click(screen.getByRole("menuitem", { name: /Select/ }));
     expect(screen.getByRole("button", { name: "a: One" }).getAttribute("aria-pressed")).toBe("true");

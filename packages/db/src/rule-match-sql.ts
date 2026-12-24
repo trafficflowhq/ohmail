@@ -25,6 +25,11 @@ export function ruleMatchKeySql(match: SQL | AnyColumn): SQL {
   return sql`trim(lower(${match}))`;
 }
 
+/** Who wrote a rule, as the router ranks it (core `rule-order.ts` PROVENANCE_RANK): lower ranks first. */
+export function provenanceRankSql(provenance: SQL | AnyColumn): SQL {
+  return sql`case ${provenance} when 'manual' then 0 when 'migrated' then 1 when 'promoted' then 2 when 'seeded-from-sent' then 3 else 4 end`;
+}
+
 /**
  * `@trafficflow/core/rule-order#SHARED_PROVIDER_DOMAINS`, copied for {@link ruleMatchKey}'s reason:
  * domains where anyone can register an address. `rule-match-sql.test.ts` holds the two equal.

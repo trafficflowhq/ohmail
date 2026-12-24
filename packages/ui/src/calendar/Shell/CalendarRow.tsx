@@ -99,7 +99,7 @@ export function CalendarRow(p: CalendarRowProps) {
           type="button"
           ref={menuButton}
           className="oh-control oh-calrow-name"
-          title={p.name}
+          data-tip={p.name}
           aria-haspopup="menu"
           aria-expanded={p.menuOpen ?? false}
           onClick={p.onMenu}

@@ -195,7 +195,8 @@ async function walkthrough(container: HTMLElement, narrow: boolean): Promise<voi
   ).toBe(before - 5);
 
   /* ── SCREEN 2 — the Screener's decision letters ───────────────────────────────────── */
-  // 7 · g s — to the Screener; j takes the cursor; `r` files this sender to Reads.
+  // 7 · g s — to the Screener; j takes the cursor; `s` opens the sender's card and the letter
+  // on it files the sender to Reads, the letter's meaning in every other place.
   // Every post-navigation wait below keys on the RENDER, not the hash: `location.hash`
   // reads back synchronously from the assignment, before jsdom has delivered `hashchange`,
   // so a hash-only wait can pass over a screen that has not moved yet.
@@ -208,10 +209,47 @@ async function walkthrough(container: HTMLElement, narrow: boolean): Promise<voi
   await waitFor(() => listRows(container).length > 0, "step 7: the Screener shows no waiting senders");
   const waitingBefore = listRows(container).length;
   await key("j");
+  const waitingId = selRow(container)?.dataset.id;
+  expect(waitingId, "step 7: no cursor to act on").toBeTruthy();
+  let raised: string | null = null;
+  if (narrow) {
+    /* One column stands the sender behind its own press: the row's Enter raises the sheet,
+       and the card opens over it exactly as it does in the reading column. Supply Tab's
+       landing; the focused row handles the real Enter event. */
+    const selected = selRow(container)?.querySelector<HTMLElement>(".oh-row-open");
+    expect(selected?.tabIndex, "step 7: the selected row must be a tab stop").toBe(0);
+    await act(async () => selected!.focus());
+    await key("Enter");
+    await waitFor(
+      () => document.querySelector(".sc-held-letters") !== null,
+      "step 7: ↵ did not raise the sender sheet at 390px",
+    );
+    raised = document.querySelector(".sc-held-letters")?.getAttribute("aria-label") ?? null;
+    expect(raised, "step 7: the sheet raised no sender").toBeTruthy();
+  }
+  await key("s");
   await key("r");
+  if (narrow) {
+    /* The decision reaches the sender the sheet raised: the sheet carries the next one over,
+       and Escape puts the list back under the keys for the steps after. */
+    await waitFor(
+      () => {
+        const feed = document.querySelector(".sc-held-letters")?.getAttribute("aria-label");
+        return feed === null || feed !== raised;
+      },
+      "step 7: the letter on the card did not file the sender the sheet raised",
+    );
+    await key("Escape");
+    await waitFor(
+      () => document.querySelector(".sc-held-letters") === null,
+      "step 7: Escape did not put the list back",
+    );
+  }
   await waitFor(
-    () => listRows(container).length < waitingBefore,
-    "step 7: `r` did not file the waiting sender",
+    () =>
+      listRows(container).length < waitingBefore &&
+      !listRows(container).some((row) => row.dataset.id === waitingId),
+    "step 7: the letter on the card did not move the waiting sender out of the list",
   );
 
   // 8 · o — the next sender goes to the Ohbox

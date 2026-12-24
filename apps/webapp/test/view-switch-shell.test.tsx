@@ -94,14 +94,14 @@ describe("the piles among the piles", () => {
       expect.arrayContaining(["parked", expect.stringMatching(/^tag:/)]),
     );
     for (const { el, n } of counted) {
-      expect(el.title, `the ${el.textContent} count is a bare number`).toMatch(new RegExp(`\\b${n} [a-z]`));
+      expect(el.getAttribute("data-tip"), `the ${el.textContent} count is a bare number`).toMatch(new RegExp(`\\b${n} [a-z]`));
     }
-    expect(host!.querySelector<HTMLElement>('[data-rail-id="parked"] button')!.title).toBe("1 item");
+    expect(host!.querySelector<HTMLElement>('[data-rail-id="parked"] button')!.getAttribute("data-tip")).toBe("1 item");
     await go("#/screener");
     const waiting = within(host!).getByRole("button", { name: /^Waiting \d+$/ });
     const n = (waiting.getAttribute("aria-label") ?? "").split(" ").at(-1);
     expect(n, "control: the fixture has senders waiting").toMatch(/^\d+$/);
-    expect(waiting!.title).toBe(`${n} first-time senders waiting`);
+    expect(waiting!.getAttribute("data-tip")).toBe(`${n} first-time senders waiting`);
   });
 });
 

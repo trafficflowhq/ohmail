@@ -154,18 +154,27 @@ export function inspectScreen({ screen = "", language, surface, emptyPath } = {}
       if (Number(duration[1]) >= (/^h|^st/i.test(duration[2]) ? 24 : 60)) fail("units", el);
   }
   for (const el of all(
-    labels + ",button,a.oh-button,[role=button],nav a,nav [role=tab],.oh-empty," + toast,
+    labels +
+      ",button,a[href],[role=button],[role=switch],[role^=menuitem],nav a,nav [role=tab],.oh-empty," +
+      toast,
   ).filter(visible)) {
     const text = displayed(el);
     const field = el.matches("label") && el.control && words.test(el.control.placeholder || "");
     const row =
       el.matches(".oh-railentry,nav button:not(.oh-dock-entry,.oh-dock-write)") &&
       el.querySelector(".oh-railentry-name,.oh-dock-count");
+    // A control that shows a sign alone carries its name itself. A title names nothing here: the tip is the app's own.
+    const said =
+      el.ariaLabel ||
+      (el.getAttribute("aria-labelledby") ?? "")
+        .split(/\s+/)
+        .map((id) => document.getElementById(id)?.innerText ?? "")
+        .join(" ");
     const namedIcon =
       !row &&
       !el.matches(labels) &&
       !text.trim() &&
-      words.test(el.ariaLabel || el.title || "") &&
+      words.test(said) &&
       (el.matches(
         '.oh-tagline-hue,.oh-selection-circle,[role="switch"],.cal-ag-grab,.oh-ev-hd,.cal-rail-swatches',
       ) ||
@@ -181,6 +190,9 @@ export function inspectScreen({ screen = "", language, surface, emptyPath } = {}
             .join(" "),
       );
     if (!words.test(text) && !namedIcon && !field && !rowOpen) fail("blank", el);
+    // The system would draw its own tooltip beside the app's.
+    if (!row && !words.test(text) && el.matches("button,a[href],[role=button],[role=switch],[role^=menuitem]") && el.hasAttribute("title"))
+      fail("title", el);
     copy(el, text);
   }
   for (const el of all("input,textarea,select").filter(visible)) {

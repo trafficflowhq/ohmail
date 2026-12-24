@@ -459,6 +459,13 @@ export const HELD_RELEASE_TYPE = "held_release_group";
 export const RETIRED_DECIDED_TYPE = "consent_retired_decided";
 
 /**
+ * HELD LETTERS THEIR SENDER'S OWN RULE TO THE GATE KEEPS WAITING, as the consent partition names them (`askedHeld`) —
+ * never stored, answered by `presentationReader` alone. `screenerSegments` lists them whatever a release offer for
+ * their domain or an older queue page says.
+ */
+export const ASKED_HELD_TYPE = "consent_asked_held";
+
+/**
  * OWN LETTERS HISTORY HOLDS IN A FOLDER THAT KEEPS THEM, as the consent partition names them
  * (`sentInHistory`) — never stored, answered by `presentationReader` alone. `ohboxView` leaves
  * them out of its own-sent union: History holds them, the folder lists them, "Earlier" does not.

@@ -123,8 +123,8 @@ const REPORTED = [
   {
     file: "writing/scheduled-take-back.ts", declaration: "useScheduledTakeBack",
     steps: [
-      /cancelSchedule: \(id\) => run\(/,
-      /editScheduled: \(d, [^)]*\) => undefined\) => run\(/,
+      /cancelSchedule[\s\S]*run\(engine\.read\(\)\.get<EngineDraft>\("draft", id\), false, false, \(\) => undefined\)/,
+      /editScheduled[\s\S]*run\(d, true, false, opening\)/,
       /void takeBack\(around, d, work, withoutFiles, opening\)/,
     ],
   },

@@ -89,10 +89,7 @@ const PANES: Pane[] = [
   { file: "../../packages/app-logic/src/press/rule-management.ts", doors: /\b(onRevoke|onRetarget)\(/g },
   { file: "../../packages/app/src/settings/browser/TagsSettings.tsx", doors: /kind: "tag_(?:create|recolor)"/g },
   { file: "../../packages/app-logic/src/press/tag-verbs.ts", doors: /kind: "tag_(?:rename|delete)"/g },
-  {
-    file: "app/(product)/mailbox/MailboxSection.tsx",
-    doors: /\bmailboxApi\.(?:release|organize|resync|dismissInboundQuiet|create|update|erase|remove|oauthStart|deviceOAuthStart)\(/g,
-  },
+  { file: "../../packages/app-logic/src/mailboxes/pane/use-acts.ts", doors: /\b(?:wire\.resync|dismiss|stop)\(/g },
   { file: `${SCREENER_SETTINGS}OhboxSheet.tsx`, doors: /\bohbox\.(?:change|saveBar)\(/g },
   {
     file: `${SCREENER_SETTINGS}WindowSheet.tsx`, doors: /\bdial\.set\(/g,

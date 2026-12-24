@@ -232,7 +232,7 @@ describe("the filings that wait — the desktop's block over the bridge", () => 
     expect(node.textContent).toContain("Why: the folder is not there");
     expect(node.textContent).toContain("They are in Ohbox on your mail server.");
     fireEvent.click(within(node).getByRole("button", { name: "Try again now" }));
-    await waitFor(() => expect(node.textContent).toContain("2 messages will be tried again on the next pass."));
+    await waitFor(() => expect(node.textContent).toContain("2 messages will be tried again shortly."));
     fireEvent.click(within(node).getByRole("button", { name: "Leave them where they are" }));
     await waitFor(() => expect(node.textContent).toContain("2 messages stay where they are."));
     expect(posted).toEqual([

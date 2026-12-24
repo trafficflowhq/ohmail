@@ -29,7 +29,6 @@ const OWN_CONVENTION = ["shell/storage-state.ts"];
 const CALLERS = [
   "components/AttachmentPreview.tsx",
   "components/AttachmentStrip.tsx",
-  "components/ComposeAttach.tsx",
   "app/mail/ground/writing-words.ts",
 ];
 

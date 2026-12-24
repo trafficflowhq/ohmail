@@ -77,16 +77,16 @@ for (const [client, marker] of markers) {
       expect(shown()).toContain(note);
       expect(shown()).not.toContain(original);
       if (marker) expect(shown()).not.toContain(marker);
-      fireEvent.click(screen.getByRole("button", { name: "Show history" }));
+      fireEvent.click(screen.getByRole("button", { name: "Show quoted text" }));
       expect(shown()).toContain(original);
       expect(shown()).not.toContain(earlier);
-      const close = screen.getByRole("button", { name: "Hide history" });
-      fireEvent.click(screen.getByRole("button", { name: "Show history" }));
+      const close = screen.getByRole("button", { name: "Hide quoted text" });
+      fireEvent.click(screen.getByRole("button", { name: "Show quoted text" }));
       expect(shown()).toContain(earlier);
       fireEvent.click(close);
       expect(shown()).toContain(note);
       expect(shown()).not.toContain(original);
-      expect(screen.getByRole("button", { name: "Show history" }).getAttribute("aria-expanded")).toBe(
+      expect(screen.getByRole("button", { name: "Show quoted text" }).getAttribute("aria-expanded")).toBe(
         "false",
       );
     });
@@ -99,18 +99,18 @@ it.each(["text", "html"])(
     const marker = "---------- Forwarded message ----------";
     draw([note, marker, original].join("\n"), format === "html" ? htmlLines([note, marker, original]) : null);
     expect(shown()).not.toContain(original);
-    fireEvent.click(screen.getByRole("button", { name: "Show history" }));
+    fireEvent.click(screen.getByRole("button", { name: "Show quoted text" }));
     expect(shown()).toContain(original);
     cleanup();
     draw(original, format === "html" ? `<p>${original}</p>` : null);
     expect(shown()).toContain(original);
-    expect(screen.queryByRole("button", { name: "Show history" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Show quoted text" })).toBeNull();
   },
 );
 
 const banner = "---------- Forwarded message ---------";
 const example = ["From: Ada", "Date: Monday", "Subject: Example"];
-const historyButton = () => screen.getByRole("button", { name: "Show history" });
+const historyButton = () => screen.getByRole("button", { name: "Show quoted text" });
 
 for (const format of ["text", "html"]) {
   function read(lines: string[], subject?: string, markup = htmlLines(lines)) {
@@ -130,7 +130,7 @@ for (const format of ["text", "html"]) {
   it(`keeps a pasted header visible in a ${format} forward with no banner`, () => {
     read(["Here is the sample:", ...example, original]);
     expect(shown()).toContain(original);
-    expect(screen.queryByRole("button", { name: "Show history" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Show quoted text" })).toBeNull();
   });
 
   it(`opens two consecutive ${format} banners one at a time`, () => {
@@ -158,7 +158,7 @@ for (const format of ["text", "html"]) {
     fireEvent.click(historyButton());
     expect(shown()).toContain("On the box we wrote:");
     expect(shown()).toContain("Keep upright.");
-    expect(screen.queryByRole("button", { name: "Show history" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Show quoted text" })).toBeNull();
   });
 
   it(`preserves an isolated ${format} quotation without a reply introducer`, () => {
@@ -168,13 +168,13 @@ for (const format of ["text", "html"]) {
       `<p>${note}</p><blockquote>${original}</blockquote>`,
     );
     expect(shown()).toContain(original);
-    expect(screen.queryByRole("button", { name: "Show history" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Show quoted text" })).toBeNull();
   });
 
   it(`shows a newsletter's bare ${format} header block`, () => {
     read(["Weekly news", ...example, original], "The newsletter");
     expect(shown()).toContain(original);
-    expect(screen.queryByRole("button", { name: "Show history" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Show quoted text" })).toBeNull();
   });
 }
 

@@ -457,14 +457,8 @@ for (const { width, height, zoom, face, modes } of [
 }
 
 it.each([
-  [
-    "en",
-    "You left this message open. Close it to keep the draft, then choose Write to start a new message. Discard deletes the draft.",
-  ],
-  [
-    "de",
-    "Diese Nachricht war noch offen. Schließe sie, um den Entwurf zu behalten. Wähle dann Schreiben für eine neue Nachricht. Mit Verwerfen löschst du den Entwurf.",
-  ],
+  ["en", "You left this message open."],
+  ["de", "Diese Nachricht war noch offen."],
 ] as const)(
   "explains how to keep a restored draft in %s",
   async (lang, note) => {
@@ -1372,9 +1366,10 @@ it("the formatter’s tooltip and the shortcut sheet use the same binding", asyn
     const bold = page.getByRole("button", { name: "Bold", exact: true });
     expect(await bold.getAttribute("aria-keyshortcuts")).toMatch(/Control\+b/i);
     await bold.hover();
-    const tooltip = page.locator("[data-shortcut-tooltip]");
+    const tooltip = page.locator(".oh-tip[data-on]");
     await tooltip.waitFor({ timeout: 2500 });
-    expect(await tooltip.textContent()).toBe("Bold · CtrlB");
+    expect(await tooltip.locator(".oh-tip-words").textContent()).toBe("Bold");
+    expect(await tooltip.locator("kbd").textContent()).toBe("CtrlB");
     await page.getByRole("textbox", { name: "Subject", exact: true }).focus();
     await page.keyboard.press("?");
     const help = page.getByRole("dialog", { name: "Keyboard shortcuts" });
@@ -2301,6 +2296,8 @@ it("continues from Cc after opening the copy rows with Enter on a phone", async 
   await draft(390, async (page) => {
     await commit(page, "To", address);
     await input(page, "To").press("Tab");
+    expect(await focused(page.getByRole("textbox", { name: "Subject" }))).toBe(true);
+    await page.keyboard.press("Shift+Tab");
     expect(await focused(more(page))).toBe(true);
     await page.keyboard.press("Enter");
     expect(await focused(input(page, "Cc"))).toBe(true);

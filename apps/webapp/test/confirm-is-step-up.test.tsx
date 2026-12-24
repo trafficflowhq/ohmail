@@ -12,7 +12,6 @@ import { TextProvider } from "@ohmail/app/text";
 import { ToastHost } from "@ohmail/ui";
 import { withoutCommentsAndLiterals } from "../../../scripts/lib/source-scan.mjs";
 import en from "../messages/en.json";
-import type { MailboxDTO } from "../app/api-client";
 import type { MailState } from "@ohmail/app-logic/mail-state/mail-state";
 
 /**
@@ -28,8 +27,6 @@ const h = React.createElement;
 const act = (React as unknown as { act: (cb: () => Promise<void> | void) => Promise<void> }).act;
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const mb = en.mailboxes as unknown as Record<string, string>;
-const sec = en.security as unknown as Record<string, string>;
 const inv = en.invites as unknown as Record<string, string>;
 const link = en.linkDesktop as unknown as Record<string, string>;
 const dev = en.devices as unknown as Record<string, string>;
@@ -43,7 +40,6 @@ const CHALLENGE = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM";
 const rig = vi.hoisted(() => ({
   calls: [] as { name: string; args: unknown[] }[],
   script: {} as Record<string, string[]>,
-  listed: [] as unknown[],
 }));
 
 vi.mock("next/navigation", () => ({
@@ -113,7 +109,7 @@ vi.mock("../app/api-client", async () => {
       erase: door("account.erase", { erased: true, retained: "billing records only", subscription: "none" }),
     },
     mailboxes: {
-      list: async () => ({ items: rig.listed }),
+      list: async () => ({ items: [] }),
       create: door("mailboxes.create", { id: "mb1", address: "person@example.test" }),
       oauthAvailability: async () => ({ available: false }),
       discover: async () => null,
@@ -132,7 +128,6 @@ let roots: Root[] = [];
 beforeEach(() => {
   rig.calls = [];
   rig.script = {};
-  rig.listed = [];
   window.history.replaceState(null, "", "/");
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
@@ -216,19 +211,6 @@ async function verifyCode(el: HTMLElement): Promise<void> {
   await submit(codeField(el)!.closest("form"));
 }
 
-const row = (over: Partial<MailboxDTO> = {}): MailboxDTO => ({
-  id: "mb1", provider: "icloud", address: EMAIL, displayName: null,
-  status: "connected", lastSyncAt: "2026-09-26T11:00:00.000Z", createdAt: "2026-09-26T10:00:00.000Z",
-  ...over,
-} as MailboxDTO);
-
-/** A row the lease stood down, whose one remedy is the take-over. */
-const stoodDown = (): MailboxDTO => row({
-  provider: "imap", status: "disabled", disabledReason: "organized_elsewhere:local",
-  organizerRole: "reader", organizedBy: { kind: "local", name: "a laptop", since: "2026-09-25T08:00:00.000Z" },
-  organizerState: "held", organizeConsentedAt: "2026-09-20T10:05:00.000Z", organizerReleasedAt: null,
-} as Partial<MailboxDTO>);
-
 interface Pane {
   name: string;
   verb: string;
@@ -238,22 +220,11 @@ interface Pane {
   signIn: string;
 }
 
-async function mailboxes(listed: MailboxDTO[]): Promise<HTMLElement> {
-  rig.listed = listed;
-  const { MailboxSection } = await import("../app/(product)/mailbox/MailboxSection.js");
-  const el = await render(h(MailboxSection));
-  await waitFor(() => (el.textContent ?? "").length > 0, "the pane");
-  return el;
-}
-
 const PANES: Pane[] = [
   {
     name: "Add a mailbox from Settings", verb: "mailboxes.create", signIn: dev.stepUpExpired!,
     walk: async () => {
-      const settings = await mailboxes([]);
-      await waitFor(() => [...settings.querySelectorAll("button")].some((b) => b.textContent?.trim().startsWith(mb.connect!)), "Connect");
-      await click(press(settings, mb.connect!));
-      expect(location.hash).toBe("#/first-run/add");
+      window.history.replaceState(null, "", "/#/first-run/add");
       const { webConnectWire } = await import("../app/(product)/mailbox/connect-wire.js");
       const { StepUp } = await import("../app/(product)/mailbox/StepUp.js");
       const stage = await mountStage({
@@ -273,61 +244,6 @@ const PANES: Pane[] = [
       await typeInto(fields.getByLabelText(en.onboarding.password), "app-password-fixture");
       await submit(address.closest("form"));
       return stage.el;
-    },
-  },
-  {
-    name: "MailboxSection: edit", verb: "mailboxes.update", signIn: dev.stepUpExpired!,
-    walk: async () => {
-      const el = await mailboxes([row()]);
-      await waitFor(() => [...el.querySelectorAll("button")].some((b) => b.textContent?.trim() === mb.edit), "Edit");
-      await click(press(el, mb.edit!));
-      await typeInto(el.querySelector("#mb-edit-pass"), "new-app-password-fixture");
-      await submit(el.querySelector("#mb-edit-pass")!.closest("form"));
-      return el;
-    },
-  },
-  {
-    name: "MailboxSection: remove", verb: "mailboxes.remove", signIn: dev.stepUpExpired!,
-    walk: async () => {
-      const el = await mailboxes([row()]);
-      await waitFor(() => [...el.querySelectorAll("button")].some((b) => b.textContent?.trim() === mb.remove), "Remove");
-      await click(press(el, mb.remove!));
-      await click(press(el, mb.removeConfirm!));
-      return el;
-    },
-  },
-  {
-    name: "MailboxSection: remove and erase", verb: "mailboxes.erase", signIn: dev.stepUpExpired!,
-    walk: async () => {
-      const el = await mailboxes([row()]);
-      await waitFor(() => [...el.querySelectorAll("button")].some((b) => b.textContent?.trim() === mb.remove), "Remove");
-      await click(press(el, mb.remove!));
-      await click(el.querySelector("#mb-remove-erase")!);
-      await typeInto(el.querySelector("#mb-erase-confirm"), EMAIL);
-      await click(press(el, mb.removeEraseConfirm!));
-      return el;
-    },
-  },
-  {
-    name: "MailboxSection: take over", verb: "mailboxes.organize", signIn: dev.stepUpExpired!,
-    walk: async () => {
-      const el = await mailboxes([stoodDown()]);
-      await waitFor(() => [...el.querySelectorAll("button")].some((b) => b.textContent?.trim() === mb.organizerCheck), "the check");
-      await click(press(el, mb.organizerCheck!));
-      await waitFor(() => [...el.querySelectorAll("button")].some((b) => b.textContent?.trim() === mb.organizerConfirm), "the confirm");
-      await click(press(el, mb.organizerConfirm!));
-      return el;
-    },
-  },
-  {
-    name: "SecuritySection: recovery codes", verb: "auth.recoveryCodes", signIn: sec.stepUpExpired!,
-    walk: async () => {
-      const { SecuritySection } = await import("../app/(product)/mailbox/SecuritySection.js");
-      const el = await render(h(SecuritySection));
-      await waitFor(() => (el.textContent ?? "").includes(sec.codesGenerate!), "the codes row");
-      await click(press(el, sec.codesGenerate!));
-      await click(press(el, sec.codesConfirm!));
-      return el;
     },
   },
   {

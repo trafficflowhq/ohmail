@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { expect } from "vitest";
 import { apiRoutes, createApp, type ApiDeps } from "@trafficflow/api";
 import {
-  accountPass, accountSettings, drafts as draftsTbl, mailboxFolders, mailboxes, messageBodies,
+  accountPass, accountSettings, drafts as draftsTbl, folderState, mailboxFolders, mailboxes, messageBodies, messages, threads,
   outboundSends, recordChange, requestPass, rules as rulesTbl, type LedgerTx, type Tx, bindDb,
 } from "@trafficflow/db";
 import {
@@ -130,7 +130,7 @@ export interface VerbWorld {
    * named ("this product decides in memory and persists afterwards"), and this is where the census
    * can see it for every verb at once rather than one surface at a time.
    */
-  wireWitness: Array<{ key: string; kind: string; heldAtWire: boolean }>;
+  wireWitness: Array<{ key: string; kind: string; heldAtWire: boolean; verb: string }>;
   /** Leg (d)'s oracle: the wire was asked under `key`, and never before the entry was on disk. */
   durableAtWire(key: string): { asked: number; volatile: number };
 
@@ -140,8 +140,12 @@ export interface VerbWorld {
   seedMail(o?: {
     folder?: string; subject?: string; fromAddress?: string; unread?: boolean; date?: Date;
   }): Promise<string>;
+  /** A letter whose conversation holds the person's own reply to its sender. */
+  seedAnswered(o: { fromAddress: string; folder: string; subject: string }): Promise<string>;
   /** Screener-held first-contact mail, change-log-visible. */
   seedHeld(o: { fromAddress: string; subject?: string; date?: Date }): Promise<string>;
+  /** Many letters of one sender, read by the mirror in one go. */
+  seedMany(count: number, o: { fromAddress: string; folder: string }): Promise<string[]>;
   /**
    * A draft HELD by a send nobody could confirm: `drafts.status = 'unverified'` beside its own
    * `outbound_sends` row at `unverified`. Driven through the ENGINE'S OWN VERBS — `draft_save`
@@ -222,7 +226,7 @@ export async function verbWorld(): Promise<VerbWorld> {
   if (!deps.services) throw new Error("verbWorld: makeDeps provided no services bag");
   deps.services.folderOps = new FolderOpsService();
   const s = await seedSession(db, { now: FIXED_NOW });
-  const wireWitness: Array<{ key: string; kind: string; heldAtWire: boolean }> = [];
+  const wireWitness: Array<{ key: string; kind: string; heldAtWire: boolean; verb: string }> = [];
 
   const fetchImpl: FetchLike = async (url, init) => {
     const headers = new Headers(init?.headers as HeadersInit | undefined);
@@ -262,11 +266,16 @@ export async function verbWorld(): Promise<VerbWorld> {
     get(target, prop, _recv) {
       if (prop === "mutate") {
         return async (m: EngineMutation, opts: { idempotencyKey: string }) => {
+          /* A save of a letter that has its row goes out under its entry's own id, each save under a key of its
+             own; every other verb under the key it was pressed with. The entry holds both. */
+          const entry = store.entries<unknown>(OUTBOX_TYPE)
+            .map((e) => ({ id: e.id, key: (e.entity as { key?: unknown } | null)?.key }))
+            .find((e) => e.key === opts.idempotencyKey || e.id === opts.idempotencyKey);
           wireWitness.push({
             key: opts.idempotencyKey,
             kind: m.kind,
-            heldAtWire: store.entries<unknown>(OUTBOX_TYPE)
-              .some((e) => (e.entity as { key?: unknown } | null)?.key === opts.idempotencyKey),
+            heldAtWire: entry !== undefined,
+            verb: typeof entry?.key === "string" ? entry.key : opts.idempotencyKey,
           });
           return target.mutate(m, opts);
         };
@@ -299,7 +308,7 @@ export async function verbWorld(): Promise<VerbWorld> {
     db, deps, clock, accountId: s.accountId, mailboxId, ownAddress, fetchImpl, engine, store, send,
     wireWitness,
     durableAtWire(key: string) {
-      const rows = wireWitness.filter((r) => r.key === key);
+      const rows = wireWitness.filter((r) => r.key === key || r.verb === key);
       return { asked: rows.length, volatile: rows.filter((r) => !r.heldAtWire).length };
     },
     emit,
@@ -319,6 +328,43 @@ export async function verbWorld(): Promise<VerbWorld> {
       // (zero effects) without touching the wire, by design.
       await engine.syncOnce();
       return m.id;
+    },
+
+    async seedAnswered(o) {
+      const [thread] = await db.insert(threads).values({ accountId: s.accountId }).returning();
+      const threadId = thread!.id;
+      const m = await seedMessage(db, {
+        accountId: s.accountId, mailboxId, folder: o.folder, fromAddress: o.fromAddress,
+        subject: o.subject, threadId, date: FIXED_NOW,
+      });
+      await emit(m.id);
+      const [reply] = await db.insert(messages).values({
+        accountId: s.accountId, mailboxId, bodyHash: "seed-hash", dedupKey: `seed:reply:${randomUUID()}`,
+        subject: `Re: ${o.subject}`, fromAddress: ownAddress, date: FIXED_NOW, arrivedAt: FIXED_NOW,
+        unread: false, snippet: "Re:", threadId, toAddresses: [{ name: null, address: o.fromAddress }],
+        ccAddresses: [], nativeLocator: { folder: "Sent", ref: "1:1" },
+      }).returning();
+      await db.insert(folderState).values({
+        messageId: reply!.id, accountId: s.accountId, desiredFolder: "Sent", observedFolder: "Sent",
+        lastSetBy: "us", reconcileStatus: "reconciled",
+      });
+      await emit(reply!.id);
+      await engine.syncOnce();
+      return m.id;
+    },
+
+    async seedMany(count, o) {
+      const ids: string[] = [];
+      for (let i = 0; i < count; i++) {
+        const m = await seedMessage(db, {
+          accountId: s.accountId, mailboxId, folder: o.folder, fromAddress: o.fromAddress,
+          subject: `Notice ${i}`, date: FIXED_NOW,
+        });
+        await emit(m.id, true);
+        ids.push(m.id);
+      }
+      await engine.syncOnce();
+      return ids;
     },
 
     async seedHeld(o) {

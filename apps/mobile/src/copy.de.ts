@@ -39,7 +39,7 @@ export const DE: Deck = {
 
   /* ------------------------------------------------------------------ doors */
 
-  doorsLead: "Eine Frage, vier Antworten — welcher Rechner organisiert?",
+  doorsLead: "Eine Frage, vier Antworten — welcher Computer organisiert?",
   doorsHead: "Was deine Mails organisiert",
 
   doorCloud: "ohmail Cloud",
@@ -156,7 +156,7 @@ export const DE: Deck = {
   phoneCloudBrowserRefused: "Der Browser wurde nicht geöffnet. Öffne ohmail im Browser und versuche es dort.",
   phoneWallStopped: "ohmail organisiert diesen Account nicht mehr, und dein Postfach ist unberührt.",
   phoneFoldersTitle: "Wo deine Mails liegen",
-  phoneFoldersInbox: "Die Ohbox zeigt Mails von Leuten, zu denen du Ja gesagt hast. Der Verlauf zeigt ältere Mails. Beide sind Ansichten deiner Inbox.",
+  phoneFoldersInbox: "Die Ohbox zeigt Mails von Leuten, zu denen du Ja gesagt hast. Die Historie zeigt ältere Mails. Beide sind Ansichten deiner Inbox.",
   phoneFoldersScreener: "Im Screener warten Mails von Leuten, über die du noch nicht entschieden hast.",
   phoneFoldersNews: "Newsletter und Lesestoff für später.",
   phoneFoldersReceipts: "Belege, Bestellungen und Tickets.",
@@ -180,17 +180,17 @@ export const DE: Deck = {
   sigSettingsNote: "Lass das Feld leer, um ohne Signatur zu senden.",
   sigSettingsOn: "Wird unter Nachrichten von dieser Adresse gesetzt.",
   sigSettingsOff: "Keine Signatur — Nachrichten gehen wie geschrieben raus.",
-  sigSettingsRead: "Auf der Installation gesetzt, die dieses Postfach organisiert.",
+  sigSettingsRead: "In dem ohmail gesetzt, das dieses Postfach organisiert.",
   sigSettingsMarkup: "Diese Signatur ist formatiert. Ändere sie im Web oder in der Desktop-App.",
   sigSettingsPlaceholder: "Signatur schreiben…",
   sigSettingsField: (address: string) => `Signatur: ${address}`,
   sigSettingsSave: "Speichern",
-  sigSettingsSaving: "Speichert…",
+  sigSettingsSaving: "Wird gespeichert …",
   sigSettingsRevert: "Änderungen verwerfen",
   sigSettingsFailed: "Das wurde nicht gespeichert — dein Text ist noch da, versuch es nochmal.",
   sigSettingsLeaveAsk: "Verlassen, ohne die Signatur zu speichern?",
   sigSettingsLeaveKeep: "Weiter bearbeiten",
-  sigSettingsAsked: "Hier nicht gespeichert — der Rechner, der dieses Postfach organisiert, übernimmt es beim nächsten Durchlauf.",
+  sigSettingsAsked: "Hier nicht gespeichert. Das ohmail, das dieses Postfach organisiert, übernimmt es beim nächsten Abruf.",
   sigSettingsRefusedUnreadable: (name: string) => `Nicht übernommen — ${name} konnte diese Änderung nicht lesen. Aktualisiere ohmail dort und speichere sie dann noch einmal.`,
   sigSettingsRefusedUnreadableUnknown: "Nicht übernommen — das ohmail, das dieses Postfach organisiert, konnte diese Änderung nicht lesen. Aktualisiere ohmail dort und speichere sie dann noch einmal.",
   sigSettingsRefusedOther: (name: string) => `Nicht übernommen — ${name} hat diese Änderung nicht angenommen. Speichere sie noch einmal.`,
@@ -218,7 +218,7 @@ export const DE: Deck = {
   settingsAppearance: "Darstellung",
   settingsTheme: "Erscheinungsbild",
   settingsMessages: "Nachrichten",
-  settingsLookScope: "Aussehen anwenden auf",
+  settingsLookScope: "Stil anwenden auf",
   settingsLookAllDevices: "Alle Geräte",
   settingsLookThisDevice: "Dieses Gerät",
   settingsMailboxServer: "Dein Server",
@@ -265,33 +265,33 @@ export const DE: Deck = {
   phoneStateSettingsUnsynced: "Organisiert, aber die Einstellungen dieses Postfachs lassen sich auf dem Mailserver nicht speichern oder lesen. ohmail versucht es weiter.",
   phoneStateSettingsUnsyncedCode: (code: string) =>
     `Organisiert, aber die Einstellungen dieses Postfachs lassen sich auf dem Mailserver nicht speichern oder lesen (${code}). ohmail versucht es weiter.`,
-  phoneStateStopSiblingLapse: "Das Sortieren endet, sobald die andere Kopie das Postfach freigibt.",
+  phoneStateStopSiblingLapse: "Das Organisieren endet, sobald die andere Kopie das Postfach freigibt.",
   /* Ohne Desktop-Zwilling: nur auf dem Handy kann ein Start hinter einem Stopp warten. */
   phoneStateStarting: "Wird gestartet",
-  phoneStateNotOrganized: "Dieses Postfach wird von nichts organisiert",
-  phoneFreeOffer: "Dieses Postfach wird gerade von nichts organisiert. Von diesem Handy aus organisieren, solange ohmail darauf läuft?",
+  phoneStateNotOrganized: "Dieses Postfach wird nicht organisiert",
+  phoneFreeOffer: "Dieses Postfach wird gerade nicht organisiert. Von diesem Handy aus organisieren, solange ohmail darauf läuft?",
   /* Der Übergangszustand: zurückgegeben und noch nicht wieder übernommen. */
   phoneStateHandedBack: "Zurückgegeben",
   phoneStateHandedBackWhy: "Ein anderer Computer kann dieses Postfach jetzt übernehmen.",
   phoneStateParked: "Pausiert, während der Account geschlossen war. Das Organisieren läuft von selbst wieder an",
   phoneStateReader: (name: string) => `Organisiert von ${name}`,
-  phoneStateReaderLegacy: "Organisiert von einer anderen Installation",
+  phoneStateReaderLegacy: "Organisiert von einem anderen ohmail",
   /* Der normale gekoppelte Zustand. Es wird keine Maschine genannt, weil keine auf der Leitung
      steht — der antwortende Server organisiert selbst —, und der Server heißt hier nicht
      "ohmail Cloud": dieses Handy kann ebenso mit einem selbst gehosteten Server gekoppelt sein. */
   phoneStatePairedServer: "Organisiert vom gekoppelten Server",
   phoneStatePairedServerWhy:
-    "Der Server sortiert deine Mails auch bei geschlossener App.",
+    "Der Server organisiert deine Mails auch bei geschlossener App.",
   /* Der zweite Satz ist `mailboxes.readerReadsOnly` aus dem Web-Katalog, mit "dieses Handy"
      statt "dieser Computer"; die Handy-Variante folgt `blocked_organized_elsewhere_mobile`. */
   phoneStateReaderWhy: (name: string) =>
-    `${name} sortiert dieses Postfach.`,
+    `${name} organisiert dieses Postfach.`,
   phoneStateReaderWhyPhone: (name: string) =>
-    `${name} sortiert Mails nur, solange ohmail dort offen ist.`,
+    `${name} organisiert Mails nur, solange ohmail dort offen ist.`,
   phoneStateReaderWhyUnnamed:
-    "Ein anderes Gerät sortiert dieses Postfach.",
+    "Ein anderes Gerät organisiert dieses Postfach.",
   phoneStateReaderWhyUnnamedPhone:
-    "Dieses Handy liest Mails, während ein anderes Mobilgerät sie sortiert.",
+    "Dieses Handy liest Mails, während ein anderes Mobilgerät sie organisiert.",
   settingsStopHere: "Hier nicht mehr organisieren",
   settingsStopHereWhat:
     "Dieses Handy liest Mails weiter, ohne sie einzusortieren.",
@@ -312,13 +312,12 @@ export const DE: Deck = {
   settingsStartHereUnreadable:
     "Dieses Handy konnte nicht lesen, ob ein anderer Computer dieses Postfach organisiert. Nichts hat sich geändert. Versuche es noch einmal.",
   settingsStartHeldConsented: (name: string) =>
-    `Sobald ${name} das Postfach freigibt, tippe zum Sortieren auf diesem Handy.`,
+    `Sobald ${name} das Postfach freigibt, tippe, um es auf diesem Handy zu organisieren.`,
   settingsStartHeldReturns: (name: string) =>
     `Bei offener App übernimmt dieses Handy, sobald ${name} aufhört.`,
   settingsStartHeldReturnsUnknown:
     "Bei offener App übernimmt dieses Handy, sobald das andere Gerät aufhört.",
-  settingsStartHeldConsentedUnknown:
-    "Tippe zum Sortieren hier, sobald das andere Gerät das Postfach freigibt.",
+  settingsStartHeldConsentedUnknown: "Sobald das andere Gerät das Postfach freigibt, tippe, um es hier zu organisieren.",
   /* Die Sätze der Desktop-Zeile, Wort für Wort (`sync.blocked_meta_*`). */
   phoneStateMetaFolderFull:
     "Wird nicht synchronisiert — der Ordner ohmail/_meta auf diesem Server enthält mehr Nachrichten, als ohmail lesen kann. Verschiebe dort abgelegte Mails in einen anderen Ordner und lass die Nachrichten von ohmail stehen (ihr Betreff beginnt mit „ohmail“). ohmail macht dann von selbst weiter.",
@@ -708,16 +707,13 @@ export const DE: Deck = {
   pairNoAccountName:
     "gekoppelt, aber der Server konnte den Account nicht benennen, den diese Kopplung öffnet. Sobald er Mails hat, erstelle einen neuen Code und kopple erneut",
   pairOwedDeletion: (detail: string) =>
-    "Dieses Handy schuldet für die kopierten Mails dieses Postfachs noch eine Löschung und konnte "
-    + `sie nicht ausführen (${detail}). Starte ohmail neu, damit es das abschließen kann, und `
-    + "koppele dann mit einem frischen Code erneut.",
+    `Die Mails, die dieses Handy früher für dieses Postfach kopiert hat, ließen sich noch nicht löschen (${detail}). Starte ohmail neu und kopple dann mit einem neuen Code erneut.`,
   notPairedHere: "dieser Server ist auf diesem Handy nicht mehr gekoppelt",
   pairingsUnreadable: (detail: string) =>
     `die gespeicherten Kopplungen dieses Handys ließen sich nicht lesen — ${detail}`,
 
   forgetCannotStart: (detail: string) =>
-    `Dieses Handy konnte nicht beginnen, diesen Server zu vergessen (${detail}). Starte ohmail `
-    + "neu, damit es die Löschungen abschließen kann, die es schon schuldet, und versuch es dann nochmal.",
+    `Dieses Handy konnte diesen Server noch nicht vergessen (${detail}). Starte ohmail neu und versuch es dann nochmal.`,
   forgetKeystoreRefused: (detail: string) =>
     `Dieses Handy wollte die Kopplung nicht hergeben (${detail}). `
     + "Widerrufe dieses Gerät in der Geräteliste des Servers — das beendet die Sitzung, wo immer sie gehalten wird.",
@@ -743,9 +739,7 @@ export const DE: Deck = {
     + "noch nicht bestätigt. Dieses Handy versucht es erneut. Du kannst das Gerät auch in der Geräteliste "
     + "des Servers widerrufen.",
   forgetClaimStands: (minutes: number) =>
-    "Das Postfach und seine Mails sind von diesem Handy weg. Sein Anspruch auf das Postfach ließ "
-    + `sich nicht zurückgeben, deshalb kann eine andere Maschine das Postfach in etwa ${minutes} `
-    + "Minuten übernehmen.",
+    `Das Postfach und seine Mails sind von diesem Handy weg. Es konnte das Postfach nicht zurückgeben, deshalb kann ein anderes Gerät es in etwa ${minutes} Minuten übernehmen.`,
   forgetStillPending:
     "Dieser Server wird auf diesem Handy noch vergessen — ohmail konnte seine Anmeldung noch "
     + "nicht entfernen. Starte die App neu, damit sie das abschließen kann, oder widerrufe dieses "
@@ -822,7 +816,7 @@ export const DE: Deck = {
     "Alle im Screener-Ordner werden angezeigt – die Screening-Einstellungen des organisierenden Geräts wurden noch nicht gelesen.",
   screeningUnreadHere:
     "Alle im Screener-Ordner werden angezeigt, bis bei der nächsten Prüfung die eigenen Screening-Einstellungen dieses Handys gelten.",
-  screeningUnreadNobody: "Alle im Screener-Ordner werden angezeigt – dieses Postfach wird von nichts organisiert.",
+  screeningUnreadNobody: "Alle im Screener-Ordner werden angezeigt – dieses Postfach wird nicht organisiert.",
   screeningUnstated: (holder: string) =>
     `Auf ${holder} läuft eine ältere ohmail-Version, die ihr Screening-Zeitfenster nicht teilt – alle im Screener-Ordner werden angezeigt.`,
   screeningUnstatedNoName:
@@ -942,7 +936,7 @@ export const DE: Deck = {
   waitingEmptyTitle: "Es wartet niemand.",
   waitingEmptyHint: "Neue Absender klopfen hier an, bevor irgendetwas in deine Ohbox kommt.",
   waitingNotYetTitle: "ohmail organisiert dieses Postfach noch nicht.",
-  waitingNotOrganizedTitle: "Dieses Postfach wird von nichts organisiert.",
+  waitingNotOrganizedTitle: "Dieses Postfach wird nicht organisiert.",
   waitingNotYetHint: "Niemand prüft neue Absender, deshalb landen sie direkt in deiner Ohbox. In den Einstellungen steht, was jedes Postfach organisiert.",
   waitingNotYetPress: "Einstellungen öffnen",
   cutlinePending:
@@ -1030,9 +1024,9 @@ export const DE: Deck = {
   folders: "Ordner",
   folderEmpty: "Noch keine Ordner auf deinem Mailserver.",
   junkNote: (folder: string) =>
-    `Der eigene ${folder}-Ordner deines Mailservers steht nicht in dieser Liste — ohmail spiegelt ihn nicht.`,
+    `Der eigene ${folder}-Ordner deines Mailservers steht nicht in dieser Liste, weil ohmail keine Kopie davon behält.`,
   junkNoteUnnamed:
-    "Der eigene Spam-Ordner deines Mailservers steht nicht in dieser Liste — ohmail spiegelt ihn nicht.",
+    "Der eigene Spam-Ordner deines Mailservers steht nicht in dieser Liste, weil ohmail keine Kopie davon behält.",
   folderFilter: "Ordner filtern",
   folderNoMatch: "Kein Ordner passt",
   folderShowAll: (n: number) => `Alle ${n} anzeigen…`,
@@ -1107,7 +1101,7 @@ export const DE: Deck = {
   foldersUseTitle: "Ordner verwenden",
   foldersUseOn:
     "Im Menü siehst du pro Ordner die Anzahl ungelesener Mails.",
-  foldersUseOff: "Ausgeblendete Ordner bleiben in der Suche und im Verlauf sichtbar.",
+  foldersUseOff: "Ausgeblendete Ordner bleiben in der Suche und in der Historie sichtbar.",
   foldersMicrocopy:
     "Beim Ein- und Ausblenden bleiben deine Mails an ihrem Platz.",
   foldersFailed: "Das ließ sich nicht speichern — versuch es nochmal.",
@@ -1115,7 +1109,7 @@ export const DE: Deck = {
   autoActDescription:
     "Ist ein Vorschlag zu einem wartenden Absender zu mindestens 90 % sicher, dass es Spam ist oder aussortiert gehört, legt ohmail den Absender unter Spam oder Aussortiert ab und schreibt die Regel für dich. Hereingelassen wird so nie jemand: Ein Vorschlag für die Ohbox, News oder Belege wartet auf dich. Jede solche Regel ist als Regel von ohmail markiert, und du kannst sie unter Einstellungen → Regeln rückgängig machen. Absender, denen du geschrieben hast, werden so nie abgelegt. Gilt der Vorschlag einer Nachricht, deren Absender nicht bestätigt wurde — weder von deinem Mailanbieter noch durch die Signatur, die die eigene Domain des Absenders auf die Nachricht gesetzt hat —, oder stützt er sich nur auf denselben Betreff von anderen neuen Absendern, legt ohmail nur diese Nachricht ab, schreibt keine Regel und führt sie unter „Automatisch einsortiert“ auf, wo du sie zurücklegen kannst. Standardmäßig aus.",
   autoActNeedsSuggest: "Braucht automatische Vorschläge",
-  autoActReader: "Stell das auf der Installation ein, die deine Mails organisiert.",
+  autoActReader: "Stell das in dem ohmail ein, das deine Mails organisiert.",
   autoFiledTitle: "Automatisch einsortiert",
   autoFiledSummary: (n: number) => `${n === 1 ? "1 Nachricht" : `${n} Nachrichten`} für dich aus dem Screener einsortiert.`,
   autoFiledSummaryMore: (n: number) => `Die neuesten ${n} Nachrichten, die für dich aus dem Screener einsortiert wurden.`,
@@ -1126,7 +1120,7 @@ export const DE: Deck = {
   autoFiledPutBackAll: (n: number) => `Alle ${n} zurücklegen`,
   autoFiledPutBackDone: (n: number) =>
     `${n === 1 ? "1 Nachricht kommt" : `${n} Nachrichten kommen`} zurück in deinen Screener. Sie werden nicht wieder automatisch einsortiert.`,
-  autoFiledRequested: "An die Installation geschickt, die dieses Postfach organisiert. Sie legt sie zurück.",
+  autoFiledRequested: "An das ohmail geschickt, das dieses Postfach organisiert. Es legt sie zurück.",
   autoFiledNone: "Nichts mehr zurückzulegen.",
   autoFiledFailed: "Konnte nicht zurückgelegt werden — versuch es noch einmal.",
   impersonationTitle: "Vorgetäuschte Firmen in Spam einsortieren",
@@ -1181,8 +1175,8 @@ export const DE: Deck = {
   draftAiFailed: "Der Entwurf ließ sich nicht schreiben.",
   draftAiUnavailable: "Zum Entwerfen brauchst du einen verbundenen Account.",
   draftAiLetterLeft: "Der Entwurf liegt in den Entwürfen.",
-  draftAiFailedOpaque: "Der Entwurf wurde geschrieben, ließ sich aber nicht laden. Erneutes Drücken holt denselben — es wird kein zweiter gekauft.",
-  draftAiFailedOpaqueEarly: "Auf dem Server ist etwas schiefgegangen, es wurde kein Entwurf erstellt. Erneutes Drücken wiederholt diese Anfrage, und sie wird nie doppelt berechnet.",
+  draftAiFailedOpaque: "Der Entwurf ist geschrieben, ließ sich aber nicht laden. Drück noch einmal, um ihn ohne weitere Kosten zu laden.",
+  draftAiFailedOpaqueEarly: "Auf dem Server gab es einen Fehler, es wurde kein Entwurf erstellt. Drück noch einmal, um es erneut zu versuchen. Du zahlst nie doppelt.",
   draftAiCreditsUsed: "Der Entwurf wurde abgebrochen. Deine Credits wurden verbraucht.",
   draftAiCreditsReturned: "Das hat nicht geklappt. Deine Credits sind zurück.",
   draftAiCreditsOwed: "Das hat nicht geklappt. Deine Credits kommen zurück.",
@@ -1191,7 +1185,7 @@ export const DE: Deck = {
   draftAiDeclinedCreditsOwed: "Das Modell hat es abgelehnt, diese Antwort zu entwerfen. Deine Credits kommen zurück.",
   draftAiInsufficientCredits: "Auf diesem Account sind keine KI-Credits mehr übrig.",
   draftAiAiDisabled: "KI ist für diesen Account ausgeschaltet.",
-  draftAiAiUnavailable: "KI ist gerade nicht verfügbar. Bitte versuche es noch einmal.",
+  draftAiAiUnavailable: "KI ist gerade nicht verfügbar. Versuch es gleich noch einmal.",
   draftAiNoModel: "Verbinde ein KI-Modell, um aus deinen Worten einen Entwurf zu schreiben.",
   draftAiFromText: "Entwurf aus Text",
   draftAiAgain: "Erneut entwerfen",
@@ -1239,7 +1233,7 @@ export const DE: Deck = {
   screenChooseUnsubScreened: "Aussortieren und abmelden",
   screenChooseUnsubContinue: "Weiter",
   screenChooseUnsubFinal: "Einmal gesendet, lässt sich das nicht rückgängig machen.",
-  screenChooseUnsubService: "Die Anfrage geht von den Servern von ohmail aus, nie von deinem Telefon, so bleiben deine Adresse und deine Lesezeiten aus ihren Protokollen.",
+  screenChooseUnsubService: "Die Anfrage geht von den Servern von ohmail aus, nie von deinem Handy, so bleiben deine Adresse und deine Lesezeiten aus ihren Protokollen.",
   screenChooseUnsubComputer: "Die Anfrage geht von deinem Computer aus, so sieht der Absender seine Netzwerkadresse.",
   screenChooseUnsubSender: (place: string, sender: string, certain: boolean) => certain
     ? `${place}. Spätere Mails von ${sender} werden nach dieser Regel einsortiert. Beim Bestätigen schickt ohmail in deinem Namen eine Ein-Klick-Abmeldung für die wartenden Mails.`
@@ -1399,7 +1393,7 @@ export const DE: Deck = {
   /* --------------------------------------------- organizing in the background */
 
   stateOrganizing: "Organisiert",
-  notifBody: "Organisiert deine Mail auf diesem Handy.",
+  notifBody: "Organisiert deine Mails auf diesem Handy.",
   notifStop: "Nicht mehr organisieren",
   notifStopFailed: "Stopp nicht abgeschlossen — wird erneut versucht.",
   organizerRestricted:
@@ -1408,15 +1402,15 @@ export const DE: Deck = {
     + "verlässt.",
   organizerNotifyTitle: "Im Hintergrund organisieren",
   organizerNotifyWhy:
-    "ohmail zeigt eine Benachrichtigung, während es dein Postfach im Hintergrund ordnet. Ohne sie "
-    + "endet das Ordnen, wenn du die App verlässt.",
+    "ohmail zeigt eine Benachrichtigung, während es dein Postfach im Hintergrund organisiert. Ohne sie "
+    + "endet das Organisieren, wenn du die App verlässt.",
   organizerNotifyGo: "Weiter",
   organizerNotifyNotNow: "Jetzt nicht",
   organizerNotificationsOff:
     "Benachrichtigungen sind aus — organisiert wird nur, solange die App offen ist.",
   organizerHandBackLate: (minutes: number) =>
     "Als ohmail zuletzt in den Hintergrund ging, konnte es das Postfach nicht rechtzeitig "
-    + `zurückgeben, deshalb konnte eine andere Maschine es bis zu ${minutes} Minuten nicht übernehmen.`,
+    + `zurückgeben, deshalb konnte ein anderer Computer es bis zu ${minutes} Minuten nicht übernehmen.`,
   organizerNotificationsSettings: "Benachrichtigungen einstellen",
   gapLetters: (count: number, address: string) => count === 1
     ? `1 Mail ist in ${address} angekommen, und kein Gerät hat sie organisiert. Nach deinen Regeln ablegen?`
@@ -1439,8 +1433,8 @@ export const DE: Deck = {
 
   wake: "Neue Mail",
   wakeNoDistributor:
-    "Auf diesem Handy ist kein Push-Verteiler gewählt, es weckt diese App also nichts zwischen "
-    + "deinen Besuchen. UnifiedPush-Verteiler sind eigene Apps, die du selbst wählst — ein Push-"
+    "Auf diesem Handy ist kein Push-Dienst gewählt, es weckt diese App also nichts zwischen "
+    + "deinen Besuchen. UnifiedPush-Dienste sind eigene Apps, die du selbst wählst — ein Push-"
     + "Dienst von Google oder Apple ist so oder so nicht beteiligt. Mails kommen an, wenn du die App "
     + "öffnest oder zum Aktualisieren ziehst.",
   wakeNoPushIos:
@@ -1460,19 +1454,19 @@ export const DE: Deck = {
     + "stattdessen ein schlichter Hinweis „Neue Mail“ (sofern du Benachrichtigungen erlaubt hast); "
     + "ein Tippen darauf öffnet ohmail. So oder so trägt das Signal weder Betreff noch Absender "
     + "noch Anzahl.",
-  wakeDistributor: "Push-Verteiler",
+  wakeDistributor: "Push-Dienst",
   wakeDistributorHint:
     "Die App, die das Wecksignal zu diesem Handy trägt. Du wählst sie, du kannst sie wechseln, "
     + "und außer deinem eigenen Server ist sie das Einzige auf dem Weg.",
   wakeDistributorNone: "Keiner",
   wakeDistributorNoneHint:
-    "Das auszuschalten beendet die Weckrufe und entfernt die Registrierung von deinem Server.",
+    "Schaltest du das aus, kommen keine Benachrichtigungen mehr, und dieses Handy verschwindet aus der Benachrichtigungsliste deines Servers.",
   wakeRowRemains:
     "Weckrufe sind auf diesem Handy aus. Dein Server wollte die Registrierung nicht entfernen "
     + "und versucht die alte Adresse womöglich noch eine Weile — versuch es nochmal, oder widerrufe "
     + "dieses Gerät in der Geräteliste des Servers.",
   wakeOff: (reason: string): string => reason === "endpoint_refused"
-    ? "Der Server hat die Adresse deines Verteilers abgelehnt, Weckrufe sind deshalb aus. Mails "
+    ? "Der Server hat die Adresse deines Push-Dienstes abgelehnt, Weckrufe sind deshalb aus. Mails "
       + "kommen weiterhin an, wenn du die App öffnest oder zum Aktualisieren ziehst."
     : reason === "switched_off"
       ? "Benachrichtigungen für neue Mail sind auf diesem Handy ausgeschaltet, deshalb weckt nichts "
@@ -1498,17 +1492,18 @@ export const DE: Deck = {
         : how === "sent" ? `${said} Die Abmeldung ist endgültig.`
           : `${said} Abmeldung endgültig, falls angeboten.`,
   liveDecidedElsewhere: (name: string, target: string) =>
-    `Entschieden — ${name} sortiert ${target} beim nächsten Durchlauf ein.`,
+    `Entschieden. ${name} sortiert ${target} beim nächsten Abruf ein.`,
   liveDecidedElsewhereUnknown: (target: string) =>
-    `Entschieden — die Installation, die dieses Postfach organisiert, sortiert ${target} beim nächsten Durchlauf ein.`,
+    `Entschieden. Das ohmail, das dieses Postfach organisiert, sortiert ${target} beim nächsten Abruf ein.`,
   liveDecideSent: (name: string, target: string) =>
     `An ${name} geschickt — ${target} wird dort innerhalb weniger Minuten einsortiert.`,
   liveDecideSentUnknown: (target: string) =>
-    `An die Installation geschickt, die dieses Postfach organisiert — ${target} wird dort innerhalb weniger Minuten einsortiert.`,
+    `An das ohmail geschickt, das dieses Postfach organisiert. ${target} wird dort innerhalb weniger Minuten einsortiert.`,
   relayWaiting: (name: string) => `An ${name} geschickt — wartet darauf, dass es ausgeführt wird.`,
-  relayWaitingUnknown: "An den Organizer geschickt. Wartet darauf, dass es ausgeführt wird.",
+  relayWaitingUnknown:
+    "An das ohmail geschickt, das dieses Postfach organisiert. Wartet darauf, dass es ausgeführt wird.",
   relayRefused: (reason: string) => `Nicht ausgeführt — ${reason}`,
-  relayRefusedUnknown: "Nicht ausgeführt. Der Organizer hat keinen Grund genannt.",
+  relayRefusedUnknown: "Nicht ausgeführt. Es wurde kein Grund genannt.",
   relayReasonUnauthenticated: "es konnte nicht erkennen, dass die Entscheidung von dir kam",
   relayReasonConflict: "für denselben Absender kam zuerst eine andere Entscheidung an",
   relayReasonAccountErased: "den zugehörigen Account gibt es nicht mehr",
@@ -1521,17 +1516,17 @@ export const DE: Deck = {
   readingAtConnect: (name: string) =>
     `Dieses Handy liest dieses Postfach. ${name} organisiert es, und deine Screener-Entscheidungen und Verschiebungen hier werden dorthin geschickt.`,
   readingAtConnectUnknown:
-    "Dieses Handy liest dieses Postfach. Eine andere Installation organisiert es, und deine Screener-Entscheidungen und Verschiebungen hier werden dorthin geschickt.",
+    "Dieses Handy liest dieses Postfach. Ein anderes ohmail organisiert es, und deine Screener-Entscheidungen und Verschiebungen hier werden dorthin geschickt.",
   readingAtConnectKept: (name: string) =>
     `Dieses Handy liest dieses Postfach. ${name} organisiert es. Deine Zustimmung bleibt gespeichert: Sobald ${name} es freigibt, bietet dieses Handy das Postfach an, und ein Tippen übernimmt es.`,
   readingAtConnectKeptUnknown:
-    "Dieses Handy liest dieses Postfach. Eine andere Installation organisiert es. Deine Zustimmung bleibt gespeichert: Sobald sie es freigibt, bietet dieses Handy das Postfach an, und ein Tippen übernimmt es.",
+    "Dieses Handy liest dieses Postfach. Ein anderes ohmail organisiert es. Deine Zustimmung bleibt gespeichert: Sobald es das Postfach freigibt, bietet dieses Handy es an, und ein Tippen übernimmt es.",
   readingAtConnectJoinWaits: (name: string) =>
     `Dieses Handy liest dieses Postfach. ${name} organisiert es. Deine Zustimmung bleibt gespeichert: Lief ${name} beim Verbinden schon nicht mehr, übernimmt dieses Handy das Postfach innerhalb weniger Minuten, solange ohmail darauf offen bleibt. Sonst bietet dieses Handy das Postfach an, sobald ${name} es freigibt, und ein Tippen übernimmt es.`,
   readingAtConnectJoinWaitsUnknown:
-    "Dieses Handy liest dieses Postfach. Eine andere Installation organisiert es. Deine Zustimmung bleibt gespeichert: Lief sie beim Verbinden schon nicht mehr, übernimmt dieses Handy das Postfach innerhalb weniger Minuten, solange ohmail darauf offen bleibt. Sonst bietet dieses Handy das Postfach an, sobald sie es freigibt, und ein Tippen übernimmt es.",
+    "Dieses Handy liest dieses Postfach. Ein anderes ohmail organisiert es. Deine Zustimmung bleibt gespeichert: Lief es beim Verbinden schon nicht mehr, übernimmt dieses Handy das Postfach innerhalb weniger Minuten, solange ohmail darauf offen bleibt. Sonst bietet dieses Handy das Postfach an, sobald das andere es freigibt, und ein Tippen übernimmt es.",
   liveVerdictKept: (count: number, place: string, kept: number, keptPlace: string, term: string) =>
-    `${count === 1 ? "1 liegt" : `${count} liegen`} in ${place} · ${kept === 1 ? "1 bleibt" : `${kept} bleiben`} nach deiner Regel »${term}« in ${keptPlace}.`,
+    `${count === 1 ? "1 liegt" : `${count} liegen`} in ${place} · ${kept === 1 ? "1 bleibt" : `${kept} bleiben`} nach deiner Regel „${term}“ in ${keptPlace}.`,
   liveVerdictKeptDomain: (count: number, place: string, kept: number, keptPlace: string, domain: string, term: string) =>
     `${count} in ${place}, ${kept} in ${keptPlace} wegen „${term}“ im Betreff bei ${domain}.`,
   liveVerdictKeptDomainBody: (count: number, place: string, kept: number, keptPlace: string, domain: string, term: string) =>
@@ -1649,8 +1644,8 @@ export const DE: Deck = {
   mailDarkOriginalTitle: "Diese Nachricht in ihren Originalfarben anzeigen",
   mailDarkAdaptTitle: "Diese Nachricht an das dunkle Erscheinungsbild anpassen",
   bodyShowMore: (percent: number) => `Mehr anzeigen (${percent} % angezeigt)`,
-  bodyHistoryShow: "Verlauf anzeigen",
-  bodyHistoryHide: "Verlauf ausblenden",
+  bodyHistoryShow: "Zitate anzeigen",
+  bodyHistoryHide: "Zitate ausblenden",
   mailOversize:
     "Der HTML-Teil dieser Nachricht ist zu groß, um ihn sicher darzustellen. Die Textfassung wird gezeigt.",
   mailLayoutUndrawn: "Das Layout dieser Nachricht ließ sich auf diesem Bildschirm nicht darstellen. Die Textfassung wird gezeigt.",
@@ -1799,11 +1794,11 @@ export const DE: Deck = {
       ? "1 Nachricht von einem Absender, über den du nie entschieden hast, liegt noch in der Inbox auf deinem Mailserver."
       : `${n} Nachrichten von Absendern, über die du nie entschieden hast, liegen noch in der Inbox auf deinem Mailserver.`}`,
   unscreenedAll: (n: number) => `${n} in den Screener`,
-  unscreenedMoved: (n: number) => `${n} in den Screener gelegt. Dein Organizer verschiebt sie beim nächsten Durchlauf.`,
-  unscreenedMovedNone: "Nichts mehr zu screenen.",
+  unscreenedMoved: (n: number) => `${n} in den Screener gelegt. Das ohmail, das dieses Postfach organisiert, verschiebt sie bei seiner nächsten Prüfung.`,
+  unscreenedMovedNone: "Nichts mehr für den Screener.",
   unscreenedFailed: "Die Mails kamen nicht in den Screener. Versuch es noch einmal.",
   pileUnscreenedLead: (n: number, pile: string, atLeast?: boolean) =>
-    `${atLeast ? "Mindestens " : ""}${n === 1 ? `1 Nachricht in ${pile} stammt von einem Absender, den du noch nicht gescreent hast` : `${n} Nachrichten in ${pile} stammen von Absendern, die du noch nicht gescreent hast`}`,
+    `${atLeast ? "Mindestens " : ""}${n === 1 ? `1 Nachricht in ${pile} stammt von einem Absender, über den du noch nicht entschieden hast` : `${n} Nachrichten in ${pile} stammen von Absendern, über die du noch nicht entschieden hast`}`,
   pileUnscreenedLine: "Mit dieser Aktion kommen sie in den Screener, wo du einmal pro Absender entscheidest. Nichts wird gelöscht.",
   pileUnscreenedDismiss: "Nicht jetzt",
   toastRead: "Als gelesen markiert.",
@@ -1883,7 +1878,7 @@ export const DE: Deck = {
   replyUnreachable: "Nicht gesendet. Dein Mailserver war nicht erreichbar.",
   replyTooLong: (size: string) => `Nicht gesendet. Zu lang zum Senden — höchstens ${size}. Kürze die Nachricht und sende sie nochmal.`,
   replyTooLarge: "Nicht gesendet. Zu groß zum Senden. Entferne eine Datei oder kürze die Nachricht und sende sie nochmal.",
-  replyStagingRefused: "Nicht gesendet. So große Dateien können von diesem Telefon nicht hochgeladen werden. Dein Entwurf ist gesichert; entferne die größten Dateien und sende nochmal.",
+  replyStagingRefused: "Nicht gesendet. So große Dateien können von diesem Handy nicht hochgeladen werden. Dein Entwurf ist gesichert; entferne die größten Dateien und sende nochmal.",
   replyStagingUnreachable: "Nicht gesendet. Eine Datei konnte nicht hochgeladen werden. Prüfe deine Verbindung und sende nochmal.",
   replyStagingFailed: "Nicht gesendet. Eine Datei konnte nicht hochgeladen werden. Sende nochmal.",
   replyBusy: "Nicht gesendet. Dein Mailserver ist ausgelastet. Versuche es später erneut.",
@@ -1909,7 +1904,7 @@ export const DE: Deck = {
   composeSendAsNew: "Als neue Nachricht senden",
   replyChangedElsewhere: "Nicht gesendet: Dieser Entwurf wurde auf einem anderen Gerät geändert. Was du geschrieben hast, ist als neuer Entwurf gesichert.",
   replyChangedElsewhereUnsaved: "Nicht gesendet: Dieser Entwurf wurde auf einem anderen Gerät geändert. Was du geschrieben hast, ist noch hier und noch nicht gespeichert.",
-  replyChangedElsewhereLater: "Nicht gesendet: Dieser Entwurf wurde auf einem anderen Gerät geändert. Was du geschrieben hast, bleibt auf diesem Telefon und wird als neuer Entwurf gesichert, sobald das geht.",
+  replyChangedElsewhereLater: "Nicht gesendet: Dieser Entwurf wurde auf einem anderen Gerät geändert. Was du geschrieben hast, bleibt auf diesem Handy und wird als neuer Entwurf gesichert, sobald das geht.",
   composeKeptChangedElsewhere: "Dieser Entwurf wurde auf einem anderen Gerät geändert. Was du hier geschrieben hast, ist als neuer Entwurf gesichert.",
   replyDeletedElsewhere: "Nicht gesendet: Dieser Entwurf wurde auf einem anderen Gerät gelöscht.",
   composeDeletedElsewhere: "Dieser Entwurf wurde auf einem anderen Gerät gelöscht. Was du jetzt schreibst, wird als neuer Entwurf gespeichert.",
@@ -2089,11 +2084,11 @@ export const DE: Deck = {
   awaySave: "Speichern",
   awaySaving: "Wird gespeichert …",
   awaySaved: "Gespeichert.",
-  awayAsked: "Nicht hier gespeichert — die Maschine, die dieses Postfach organisiert, wendet es bei ihrem nächsten Durchlauf an.",
+  awayAsked: "Hier nicht gespeichert. Das ohmail, das dieses Postfach organisiert, übernimmt es beim nächsten Abruf.",
   awayRefused: (name: string, unreadable: boolean) =>
     `Nicht übernommen — ${name} ${unreadable ? "konnte diese Änderung nicht lesen. Aktualisiere ohmail dort und speichere sie dann noch einmal." : "hat diese Änderung nicht angenommen. Speichere sie noch einmal."}`,
   awayRefusedUnknown: (unreadable: boolean) =>
-    `Nicht übernommen — die Installation, die dieses Postfach organisiert, ${unreadable ? "konnte diese Änderung nicht lesen. Aktualisiere ohmail dort und speichere sie dann noch einmal." : "hat diese Änderung nicht angenommen. Speichere sie noch einmal."}`,
+    `Nicht übernommen — das ohmail, das dieses Postfach organisiert, ${unreadable ? "konnte diese Änderung nicht lesen. Aktualisiere ohmail dort und speichere sie dann noch einmal." : "hat diese Änderung nicht angenommen. Speichere sie noch einmal."}`,
   awayFailed: "Das wurde nicht gespeichert. Es hat sich nichts geändert.",
   awayFailedStillOn: "Konnte nicht gespeichert werden — die Antwort ist weiterhin an.",
   awayFailedStillOff: "Konnte nicht gespeichert werden — die Antwort ist weiterhin aus.",
@@ -2240,7 +2235,8 @@ export const DE: Deck = {
     `die Engine einer eigenständigen Installation ist unter „${expected}“ erreichbar, nicht unter `
     + `„${origin}“ — wer sowohl eine lokale Engine als auch eine entfernte Adresse übergibt, hat `
     + "sich nicht entschieden, mit welcher der beiden gesprochen wird",
-  bootNeedsCredential: "eine Anmeldung und eine Account-ID werden beide gebraucht",
+  bootNeedsCredential:
+    "diese Anmeldung ist unvollständig, deshalb hat ohmail nichts geöffnet. Kopple dieses Handy erneut",
   bootAccountMismatch: (serverSays: string, expected: string) =>
     `diese Anmeldung gehört zum Account „${serverSays}“, nicht zu „${expected}“. Prüfe, welchen Account sie öffnen soll`,
   bootMirrorFailed: (detail: string) => `die Kopie deiner Mails auf diesem Handy ließ sich nicht öffnen: ${detail}`,
@@ -2252,18 +2248,11 @@ export const DE: Deck = {
     `ohmail konnte nicht prüfen, was auf diesem Handy gespeichert ist. Starte die App neu. (${detail})`,
   /* Drei Absagen ohne Argument — der Wert im Schlüsselspeicher ist geheim; siehe `copy.en.ts`. */
   kekUnreadable:
-    "Der Schlüsselspeicher dieses Handys hält etwas, das kein Schlüssel ist, deshalb lässt sich "
-    + "das damit versiegelte Postfach-Passwort nicht öffnen. ohmail ersetzt ihn nicht: ein neuer "
-    + "Schlüssel würde dieses Passwort endgültig aussperren. Deine Mails auf dem Server bleiben "
-    + "unberührt — richte dieses Handy für das Postfach neu ein, um von vorn zu beginnen.",
+    "Das Postfach-Passwort auf diesem Handy lässt sich nicht mehr öffnen. Deine Mails auf dem Server sind unberührt. Richte dieses Handy für das Postfach neu ein.",
   kekNotGenerated:
-    "Dieses Handy konnte den Schlüssel für das Postfach-Passwort nicht erzeugen, deshalb wurde "
-    + "nichts gespeichert und nichts versiegelt. Auf dem Server hat sich nichts geändert. Schließe "
-    + "ohmail und öffne es erneut.",
+    "Dieses Handy konnte das Postfach-Passwort nicht sicher speichern, deshalb wurde nichts gespeichert. Auf dem Server hat sich nichts geändert. Schließe ohmail und öffne es erneut.",
   kekNotKept:
-    "Der Schlüsselspeicher dieses Handys hat den Schlüssel für das Postfach-Passwort angenommen "
-    + "und nicht zurückgegeben, deshalb wurde nichts damit versiegelt. Auf dem Server hat sich "
-    + "nichts geändert. Schließe ohmail und öffne es erneut.",
+    "Dieses Handy konnte das Postfach-Passwort nicht sicher speichern, deshalb wurde nichts gespeichert. Auf dem Server hat sich nichts geändert. Schließe ohmail und öffne es erneut.",
   connectSuperseded: "ein neuerer Verbindungsversuch hat übernommen.",
 
   /* "geht nach" + a place name has the same case problem; the web client's own heading for this
@@ -2281,7 +2270,7 @@ export const DE: Deck = {
   screeningNote: (target: string) =>
     `Diese Nachricht wird jetzt dorthin verschoben. Wird zur Regel: Künftige Mails von ${target} werden automatisch dorthin einsortiert. Die übrigen Mails hier bleiben, wo sie sind.`,
   screeningNoteNobody:
-    "Dieses Postfach wird von nichts organisiert, deshalb sortiert eine Regel von hier nichts davon ein, bis es wieder organisiert wird. In den Einstellungen steht, was jedes Postfach organisiert.",
+    "Dieses Postfach wird nicht organisiert, deshalb sortiert eine Regel von hier nichts davon ein, bis es wieder organisiert wird. In den Einstellungen steht, was jedes Postfach organisiert.",
   screeningNoteRetro: (target: string) =>
     `Diese Nachricht wird jetzt dorthin verschoben. Wird zur Regel: Künftige Mails von ${target} werden automatisch dorthin einsortiert. Außerdem wendet ohmail die Regel auf die übrigen Mails an, die es schon für dich einsortiert hat. Nachrichten, die du beantwortet, selbst hier oder in einer anderen Mail-App einsortiert oder geparkt hast, bleiben unberührt.`,
   screeningRetroToggle: "Auch die Mails verschieben, die schon im Postfach liegen",
@@ -2307,12 +2296,12 @@ export const DE: Deck = {
   pressPartlyRefused: (count: number) =>
     count === 1 ? "1 Nachricht hat sich nicht geändert." : `${count} Nachrichten haben sich nicht geändert.`,
   pressPartlyQueued: (count: number) =>
-    count === 1 ? "1 Nachricht ist für den Organizer vorgemerkt." : `${count} Nachrichten sind für den Organizer vorgemerkt.`,
+    count === 1 ? "1 Nachricht wartet auf das Gerät, das dieses Postfach organisiert." : `${count} Nachrichten warten auf das Gerät, das dieses Postfach organisiert.`,
   /* ── THE SHEET'S RESOLVE STEP — the web sheet's words, one function per key ── */
   screeningRulesHead: "Regeln für diesen Absender",
   screeningRuleAll: "Alle ihre Mails",
-  screeningRuleSubject: (term: string) => `Betreff enthält »${term}«`,
-  screeningRuleBody: (term: string) => `Text enthält »${term}«`,
+  screeningRuleSubject: (term: string) => `Betreff enthält „${term}“`,
+  screeningRuleBody: (term: string) => `Text enthält „${term}“`,
   screeningRuleEveryone: (domain: string) => `Alle bei ${domain}`,
   screeningRuleOnlyThis: "Nur diese Adresse",
   screeningRuleLine: (condition: string, place: string) => `${condition} → ${place}`,
@@ -2343,9 +2332,9 @@ export const DE: Deck = {
   screeningNoteWithCount: (note: string, n: number) => `${note} · ${n === 1 ? "1 Nachricht" : `${n} Nachrichten`}`,
   screeningPressRuled: (place: string, sender: string) => `${place} — Mails von ${sender} landen dort, künftige auch.`,
   screeningPressRemoved: (place: string, sender: string, rules: number, term: string) =>
-    `${place} — Mails von ${sender} landen dort, künftige auch. ${rules === 1 ? `Deine Regel »${term}« wird entfernt.` : `${rules} deiner Regeln werden entfernt.`}`,
+    `${place} — Mails von ${sender} landen dort, künftige auch. ${rules === 1 ? `Deine Regel „${term}“ wird entfernt.` : `${rules} deiner Regeln werden entfernt.`}`,
   screeningPressKeptOne: (place: string, sender: string, term: string, keptPlace: string) =>
-    `${place} — Mails von ${sender} landen dort, außer »${term}«, das bleibt in ${keptPlace}.`,
+    `${place} — Mails von ${sender} landen dort, außer „${term}“, das bleibt in ${keptPlace}.`,
   screeningPressKeptMany: (place: string, sender: string, rules: number) =>
     `${place} — Mails von ${sender} landen dort, außer dem, was ${rules === 1 ? "deine Regel woanders hält" : `${rules} deiner Regeln woanders halten`}.`,
   screeningPressException: (place: string, sender: string, domain: string, domainPlace: string) =>
@@ -2354,10 +2343,10 @@ export const DE: Deck = {
   screeningVerdictAll: (count: number, sender: string, place: string) =>
     count === 1 ? `Die 1 Nachricht von ${sender} liegt in ${place}.` : `Alle ${count} von ${sender} liegen in ${place}.`,
   screeningVerdictQueued: (name: string, sender: string, place: string) =>
-    `Für ${name} vorgemerkt. Beim nächsten Durchlauf: Mails von ${sender} → ${place}, und die Regel wird angelegt.`,
+    `Für ${name} vorgemerkt. Beim nächsten Abruf: Mails von ${sender} → ${place}, und die Regel wird angelegt.`,
   screeningVerdictQueuedUnnamed: (sender: string, place: string) =>
-    `Für den Organizer vorgemerkt. Beim nächsten Durchlauf: Mails von ${sender} → ${place}, und die Regel wird angelegt.`,
-  screeningVerdictChanged: (term: string) => `Deine Regel »${term}« wurde inzwischen geändert und bleibt deshalb, wie sie ist.`,
+    `Vorgemerkt. Beim nächsten Abruf: Mails von ${sender} → ${place}, und die Regel wird angelegt.`,
+  screeningVerdictChanged: (term: string) => `Deine Regel „${term}“ wurde inzwischen geändert und bleibt so.`,
 
   connectionSignInRefused: "Der Mailserver hat die Anmeldung abgelehnt.",
   connectionCertificateRefused:
@@ -2468,7 +2457,7 @@ export const DE: Deck = {
   filingsRetry: "Jetzt erneut versuchen",
   filingsLeave: "Dort lassen, wo sie sind",
   filingsRetried: (count: number) => (count === 0 ? "Hier wartete nichts auf einen neuen Versuch."
-    : count === 1 ? "1 Nachricht wird beim nächsten Durchlauf erneut versucht." : `${count} Nachrichten werden beim nächsten Durchlauf erneut versucht.`),
+    : count === 1 ? "1 Nachricht wird in Kürze erneut versucht." : `${count} Nachrichten werden in Kürze erneut versucht.`),
   filingsLeft: (count: number) => (count === 0 ? "Hier war nichts mehr festzulegen."
     : count === 1 ? "1 Nachricht bleibt, wo sie ist." : `${count} Nachrichten bleiben, wo sie sind.`),
   filingsFailed: "Das ging nicht durch. Es wurde nichts geändert.",
@@ -2639,7 +2628,7 @@ export const DE: Deck = {
 
   pfiTitle: "Wir haben deine ohmail-Einstellungen in diesem Postfach gefunden",
   pfiLede: (address: string) =>
-    `${address} trägt Einstellungen, die ein früheres ohmail dort gespeichert hat. Sie reisen mit dem Postfach — in dieses importieren?`,
+    `${address} enthält Einstellungen, die ein früheres ohmail dort gespeichert hat. Hier importieren?`,
   pfiHolds: (details: string) => `Sie enthalten ${details}.`,
   pfiScreenerPart: (n: number) => (n === 1 ? "1 Screener-Entscheidung" : `${n} Screener-Entscheidungen`),
   pfiRulesPart: (n: number) => (n === 1 ? "1 Regel" : `${n} Regeln`),
@@ -2658,7 +2647,7 @@ export const DE: Deck = {
   pfiWillDo:
     "Der Import fügt sie den Einstellungen dieses Accounts hinzu und behält jede Regel, die es nur hier gibt; eine Regel, die dort entfernt wurde, nachdem dieses ohmail das Postfach zuletzt organisiert hat, wird auch hier entfernt. Mails, die dieses ohmail im Screener zurückgehalten hat, werden für Absender, die sie aussortieren, dort abgelegt, wo sie es sagen; sonst ändert sich an deinen Mails nichts. Bis du dich entscheidest, bleiben diese Einstellungen im Postfach.",
   pfiHeldRouting:
-    "Bis du antwortest, bleibt Mail von Absendern, die diese Einstellungen durchlassen, dort, wo sie angekommen ist; andere neue Absender werden wie gewohnt gescreent.",
+    "Bis du antwortest, bleibt Mail von Absendern, die diese Einstellungen durchlassen, dort, wo sie angekommen ist; andere neue Absender werden wie gewohnt geprüft.",
   pfiImport: "Einstellungen importieren",
   pfiImporting: "Importiere …",
   pfiImportingSlow:
@@ -2679,7 +2668,7 @@ export const DE: Deck = {
   pfiErrorRetry: "Versuch es noch mal.",
   pfiNewerTitle: "Einstellungen aus einem neueren ohmail",
   pfiNewerBody: (address: string) =>
-    `${address} trägt Einstellungen aus einer neueren ohmail-Version, die dieses ohmail nicht lesen kann — aktualisiere ohmail, um sie zu importieren.`,
+    `${address} enthält Einstellungen aus einer neueren ohmail-Version, die dieses ohmail nicht lesen kann. Aktualisiere ohmail, um sie zu importieren.`,
   pfiSavedTitle: (address: string) => `In ${address} gespeicherte Einstellungen`,
   pfiSavedBody:
     "Du hast sie nicht importiert. Sie bleiben im Postfach neben den Einstellungen, die du hier festlegst, bis du dich entscheidest.",
@@ -2714,8 +2703,8 @@ export const DE: Deck = {
   seedClose: "Schließen",
   seedLoading: "Deine gesendeten Mails werden gelesen …",
   seedErrorTitle: "Das hat nicht funktioniert.",
-  seedErrorGeneric: "Bei der Prüfung deiner gesendeten Mails ist etwas schiefgegangen.",
-  seedErrorRetry: "Deine Haken sind noch da. Drück einfach nochmal auf den Button.",
+  seedErrorGeneric: "ohmail konnte deine Auswahl nicht speichern.",
+  seedErrorRetry: "Deine Haken sind noch da. Drück noch einmal auf den Button.",
   seedSettingsLabel: "Leute, denen du schreibst",
   seedReopenBody:
     "Schau nochmal auf die Leute, denen du geschrieben hast, und entscheide, wer durchkommt. Wen du schon entschieden hast, bleibt wie er ist; das hier nimmt nur Leute dazu, für die du noch nicht geantwortet hast — und genau die bringt ein neu verbundenes Postfach mit.",
@@ -2725,13 +2714,13 @@ export const DE: Deck = {
   toastMoveQueuedWithRuleUnknown: (place: string) =>
     `Verschieben und Regel für ${place} zum nächsten Abgleich vorgemerkt.`,
   toastQueuedRuleUndone: (holder: string) => `Keine Regel angelegt. Die Nachricht wartet weiter auf ${holder}.`,
-  toastQueuedRuleUndoneUnknown: "Keine Regel angelegt. Die Nachricht wartet weiter auf den Organizer.",
+  toastQueuedRuleUndoneUnknown: "Keine Regel angelegt. Die Nachricht wartet noch aufs Einsortieren.",
   waitingStrip: (count: number, holder: string) =>
     `${count === 1 ? "1 Änderung wartet" : `${count} Änderungen warten`} auf ${holder}.`,
   waitingStripUnknown: (count: number) =>
-    `${count === 1 ? "1 Änderung wartet" : `${count} Änderungen warten`} auf den Organizer.`,
+    `${count === 1 ? "1 Änderung wartet" : `${count} Änderungen warten`} noch auf die Ausführung.`,
   waitingStripOpen: "Anzeigen, was wartet",
-  waitingSheetTitle: "Wartet auf den Organizer",
+  waitingSheetTitle: "Ausstehende Änderungen",
   waitingMove: (place: string) => `Eine Nachricht nach ${place}`,
   waitingMoveSomewhere: "Eine verschobene Nachricht",
   waitingRuleRemove: (match: string) => `Die Regel für ${match} aufheben`,
@@ -2740,7 +2729,7 @@ export const DE: Deck = {
   waitingDecision: (match: string) => `Deine Screener-Entscheidung zu ${match}`,
   waitingSettings: "Eine Änderung der Einstellungen",
   waitingOther: "Eine Änderung",
-  waitingTheOrganizer: "Der Organizer",
+  waitingTheOrganizer: "Das organisierende ohmail",
   waitingRefused: (holder: string) => `${holder} hat das nicht ausgeführt.`,
   deleteNoTrash: "Ohne Papierkorb bleibt die Mail hier und wird nie endgültig gelöscht.",
   trashEmptyHintStandalone: "Mails, die du auf diesem Handy löschst, erscheinen hier.",

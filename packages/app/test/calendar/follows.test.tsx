@@ -1733,8 +1733,8 @@ it("opens the exact refusal from the activity list", async () => {
 it.each([
   ["agenda/2026-11-16", ".cal-ag-list", "a412cd57b5eb65ee5d048c543e14056666bdd31da54c77fbc81ca594454a9a92"],
   ["find?q=Workshop", ".cal-sr-list", "38cfed4198b3ec8e0cd2820332ccea9830d65d5bbf81e73acb0df6c9a098aa2c"],
-  ["month/2026-11-16", ".cal-mo", "c746cf24a75bf22f38884dabe707ca9ad8a345725c595ead44ffdea891d870ea"],
-  ["agenda/2026-11-16/e/0", ".oh-ecard", "6cf43c2b536d7f7f56d97760c2ccf88e669be98494117ba4de12d4012c8681ae"],
+  ["month/2026-11-16", ".cal-mo", "b5304bd91bb2dbe95ef0d7dda43ee1b91b6ce5582424b6fef9b449b42e2de7ad"],
+  ["agenda/2026-11-16/e/0", ".oh-ecard", "c8566af3ce2f43b190f42b0dd88915efb220db7513fad3ff5dc7044f32b0f878"],
 ])("keeps the original calendar markup at %s", async (view, selector, expected) => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(Date.UTC(2026, 10, 16, 10));
@@ -1749,14 +1749,14 @@ it.each([
 });
 
 it.each([
-  ["day/2026-11-16", "eb40f316aec37ae3fb626326e7c0933f7ba2ec38ecb370ff5fed5a7c3ce62bc8"],
-  ["week/2026-11-16", "ce39f9109cc41c368d711093451db9a86f26e289ac87438bc3aa3dd3d8acab7f"],
-  ["year/2026-11-16", "76cfcb61327199374b24fc2c701fc5a63a8e0a2155625becbd1d444103cebb8a"],
-  ["agenda/2026-11-16", "b651b9452b7cd28ad2dec38871919b6c2acfa73da6275427c4529acfdca6a1b3"],
-  ["find?q=Workshop", "8875ea7891cdf7186f6f809400c663efb8903932402b86275d72a3d84af571a9"],
-  ["agenda/2026-11-16/e/0", "3e89b6ee7ea503244aa024ed14e2c57c8069985151f2aa410f7d9cf2e5282720"],
+  ["day/2026-11-16", "1d2ee58e03ee81206e819b11b885fbe0e1f15a20f2c8af1f1763be9ded27665b"],
+  ["week/2026-11-16", "2c7c1bcbf9e3808f7019c799c9d0ec0fd42396d8038e6ec1855c45d00fdff0ab"],
+  ["year/2026-11-16", "2b450e778c6130ad0046d28bd318d49cce961b19b52d3bee9b0cd98c6b5d3128"],
+  ["agenda/2026-11-16", "5e4813f10b7cb4c4efb71f2fad26d210e9b60e25d30abbadf3a891a4cd8e258a"],
+  ["find?q=Workshop", "e3a403da50f393e0b0d91459d8bcfc1462e1cb6158b12ee626fd1e25a437a37b"],
+  ["agenda/2026-11-16/e/0", "5cf47da4a4e6d4d0c861fcd563f3b3a9dea110ebe8067792ec3b769fa975c0a2"],
   ["from-mail", "61c131a9f8a494a6288980c3c427809425824e3e72fa4f54944c95f2440a974d"],
-  ["calendars", "d27de7e17461f9c3e78c76d5e8cbcb76789a16844b75d0b62f25a856e57584cd"],
+  ["calendars", "be22b2740302f9f8cd2e6ad0aa3d2141ec035437f5ed5e713fb8d5abb5393c63"],
 ])("keeps the phone calendar markup at %s", async (view, expected) => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(Date.UTC(2026, 10, 16, 10));
@@ -1824,7 +1824,7 @@ it("dismisses the server refusal from the open event", () => {
       refusals: [{ key: "local-change", word: "calendar_read_only" as const, writeId: null, at: UPDATED }],
     }));
   world.open("#/cal/agenda/2026-11-16/e/0");
-  fireEvent.click(screen.getByRole("button", { name: "Let go" }));
+  fireEvent.click(screen.getByRole("button", { name: "Discard" }));
   expect(letGo).toHaveBeenCalledWith("local-change");
 });
 
@@ -1869,7 +1869,7 @@ function refusedMove(id: string, transfer: boolean): CalendarEventRecord["writes
   };
 }
 
-it.each(["Try again", "Let go"])("keeps %s for a refused native move in activity", async (label) => {
+it.each(["Try again", "Discard"])("keeps %s for a refused native move in activity", async (label) => {
   const world = previewWorld(0);
   const move = refusedMove("workshop", false);
   world.put("calendar_event", "workshop", event("workshop", "Workshop", "20261116", { writes: [move] }));

@@ -81,6 +81,13 @@ it("filters the reader's tags, applies with the keyboard and removes with the po
   expect(document.activeElement).toBe(button);
   fireEvent.keyDown(button, { key: "t" });
   expect(screen.getByRole("textbox", { name: "Tag this message…" })).toBe(document.activeElement);
+  fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+  // The key opens the same menu at the bar while the list has the keys.
+  act(() => (document.activeElement as HTMLElement).blur());
+  fireEvent.keyDown(document.body, { key: "t" });
+  expect(screen.getByRole("textbox", { name: "Tag this message…" })).toBe(document.activeElement);
+  fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+  expect(document.activeElement).toBe(button);
 });
 
 it("creates the first tag from the reader's More menu with the existing assignment", async () => {

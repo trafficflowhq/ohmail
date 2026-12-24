@@ -258,7 +258,7 @@ describe("the reply editor's send states", () => {
       await mount({ phase }, "   ");
       expect(sendBtn().disabled, `${phase}: an empty reply's Send is refused in words, not dead`).toBe(false);
       expect(sendBtn().getAttribute("aria-disabled"), phase).toBe("true");
-      expect(sendBtn().title, phase).toBe("Write something or attach a file.");
+      expect(sendBtn().dataset.tip, phase).toBe("Write something or attach a file.");
       await act(async () => { sendBtn().click(); });
       expect(host!.textContent, `${phase}: the refused press earned no sentence`)
         .toContain("Write something or attach a file.");

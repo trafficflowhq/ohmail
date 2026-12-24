@@ -193,7 +193,7 @@ export function RowPlaceFace({ place, room }: { place: RowPlace; room?: boolean 
           data-kind="fill"
           aria-keyshortcuts={accept.shortcut}
           aria-label={accept.label}
-          title={accept.label}
+          data-tip={accept.label}
           onClick={(event) => (quiet(event), accept.onPress?.())}
           onKeyDown={rowButtonKey}
         >
@@ -205,7 +205,7 @@ export function RowPlaceFace({ place, room }: { place: RowPlace; room?: boolean 
           className="oh-control oh-row-place-word"
           data-kind={word ? "none" : "sign"}
           aria-label={choose?.label}
-          title={choose?.label}
+          data-tip={choose?.label}
           {...menu}
           onClick={open}
           onKeyDown={rowButtonKey}
@@ -219,7 +219,7 @@ export function RowPlaceFace({ place, room }: { place: RowPlace; room?: boolean 
           type="button"
           className="oh-control oh-row-place-more"
           aria-label={choose.label}
-          title={choose.label}
+          data-tip={choose.label}
           {...menu}
           onClick={open}
           onKeyDown={rowButtonKey}

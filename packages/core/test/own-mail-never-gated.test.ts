@@ -10,7 +10,7 @@ import type { ClassifierPort, ClassifierInput, ClassifierResult } from "../src/a
 /**
  * THE ROUTER NEVER HOLDS THE ACCOUNT'S OWN MAIL AT THE GATE. Mail from one of the account's own
  * mailbox addresses arriving in INBOX stays there: no Screener, no AI question, no routing row.
- * A domain rule still decides; a sender rule naming an own address does not, and a trusted
+ * Neither a rule naming an own address nor one for everyone at its domain decides it, and a trusted
  * authentication failure still screens (a forged own `From`). A company claim does not hold it
  * either: the fact rides on the row for the reader to say. Every address here is `.invalid`.
  */
@@ -132,11 +132,13 @@ describe("own mail at ingest", () => {
     expect(plan.new!.desired).toBe("ohmail/Screened");
   });
 
-  it("CONTROL: a domain rule still decides the account's own mail", async () => {
+  it("a rule for everyone at the person's own domain never takes their own mail, and still decides a colleague's", async () => {
     const s = setup();
     s.repo.rules = [rule({ kind: "domain", match: "own.invalid" })];
     const plan = await ingest(s, inbox(eml({ from: ME, messageId: "self-6@own.invalid" })));
-    expect(plan.new!.desired).toBe("ohmail/Screened");
+    expect(plan.new!.desired).toBe("INBOX");
+    const colleague = await ingest(s, inbox(eml({ from: "colleague@own.invalid", messageId: "other-6@own.invalid" })));
+    expect(colleague.new!.desired).toBe("ohmail/Screened");
   });
 
   // REVIEW-02518 HIGH-1: its two probes, a company in the subject's lead-in and in the own name.

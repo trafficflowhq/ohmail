@@ -238,6 +238,10 @@ describe("R33-01: ↵ on every setup step does what the step's ↵ button does",
     await enter();
     expect(s.heading(), "↵ on the decision did something").toContain(t.decideGoes.split("{name}")[1]!.split("<place>")[0]!.trim());
     expect(s.counts.decided).toEqual([]);
+    /* The Screener's keys here as everywhere: one letter alone files nothing; `s` and then the letter does. */
+    await letter("r");
+    expect(s.counts.decided, "a lone letter filed the sender").toEqual([]);
+    await letter("s");
     await letter("r");
     expect(s.counts.decided).toEqual(["reads"]);
 

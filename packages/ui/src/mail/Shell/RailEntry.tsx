@@ -157,7 +157,12 @@ export function RailEntry(props: RailEntryProps) {
       aria-label={props.label}
       aria-keyshortcuts={[props.shortcut, digit].filter(Boolean).join(" ") || undefined}
       data-shortcut-hint={shortcutHint || undefined}
-      title={props.title}
+      aria-description={
+        props.title && props.title !== (props.label ?? children) && !props.status?.description
+          ? props.title
+          : undefined
+      }
+      data-tip={props.title}
       style={style}
       onClick={onPress}
       onContextMenu={menu}

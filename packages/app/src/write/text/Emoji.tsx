@@ -67,7 +67,8 @@ export function useEmoji(handle: EditorHandle | null, locked: boolean) {
               tabIndex={-1}
               key={name}
               aria-label={text(`marks.emojiNames.${name}`)}
-              title={`:${name}:`}
+              aria-description={`:${name}:`}
+              data-tip={`:${name}:`}
               onClick={() => {
                 close();
                 handle.focus({ preventScroll: true });

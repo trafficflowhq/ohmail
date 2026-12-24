@@ -546,9 +546,34 @@
     min-width: var(--oh-recipients-in-touch);
   }
 
-  /* Keep the row in place as a press moves focus from the field to Cc Bcc. */
-  :root[data-touch="1"] .oh-recipients-flow:has(.oh-recipients-person) .oh-recipients-type:focus-within {
+  /* While somebody types, the place to type has a line of its own under the people. */
+  :root[data-touch="1"]
+    .oh-recipients-flow:has(.oh-recipients-person)
+    .oh-recipients-type:has(> .oh-recipients-in:focus) {
     flex-basis: 100%;
+  }
+
+  /* At rest one person and Cc Bcc share the line; a long name gives way. */
+  :root[data-touch="1"]
+    .oh-recipients-flow:has(
+      > .oh-recipients-person:first-child + .oh-recipients-type > .oh-recipients-more
+    ):not(:has(.oh-recipients-in:focus)) {
+    flex-wrap: nowrap;
+
+    > .oh-recipients-type {
+      flex: 1 0 auto;
+      min-width: 0;
+
+      > .oh-recipients-in {
+        flex: 1 0 auto;
+        width: var(--oh-recipients-in-touch);
+        min-width: 0;
+      }
+    }
+  }
+
+  :root[data-touch="1"] .oh-recipients-more > .oh-button {
+    --oh-button-pad: 0 var(--s1);
   }
 
   /* A long state takes the line under the address there, so the address stays whole. */

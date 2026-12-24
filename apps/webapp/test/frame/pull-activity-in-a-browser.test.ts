@@ -170,7 +170,7 @@ for (const engine of [chromium, webkit]) {
         expect(await pull.getAttribute("aria-keyshortcuts")).toBe("p");
         expect(await pull.innerText()).toBe(de ? "Prüfe Mails" : "Checking");
         expect(await status.textContent()).toBe(de ? "Wird geprüft…" : "Checking…");
-        expect(await pull.getAttribute("title")).toBe(await status.textContent());
+        expect(await pull.getAttribute("data-tip")).toBe(await status.textContent());
         expect(
           await pull
             .locator(".oh-railentry-sign")
@@ -195,7 +195,7 @@ for (const engine of [chromium, webkit]) {
         expect(requests).toBe(2);
         expect(await status.textContent()).toBe(await pull.innerText());
         await open("loading");
-        await expect.poll(() => pull.getAttribute("title")).toContain("40%");
+        await expect.poll(() => pull.getAttribute("data-tip")).toContain("40%");
         expect(await pull.innerText()).toBe(de ? "12.400 von 31.000" : "12,400 of 31,000");
         expect(await status.textContent()).toBe("");
         await details.focus();
@@ -268,16 +268,18 @@ it.each(["en", "de"])(
         expect(await page.getByRole("dialog").count()).toBe(0);
       };
       await check("ready", de ? "Gerade nicht, die Prüfung läuft automatisch weiter" : "Not now, checking resumes by itself");
-      await check("slow", de ? "Warte auf Home" : "Waiting for Home");
+      /* The mailbox a check waits for is named by its address, whole — the fixture's second mailbox
+         carries the first one's address, as the roster hands it. */
+      await check("slow", de ? "Warte auf work@mail.example" : "Waiting for work@mail.example");
       const details = page.getByRole("button", { name: de ? "Synchronisierung" : "Sync activity" });
       await details.click();
       const pending = page.getByRole("dialog");
-      expect(await pending.innerText()).toContain(de ? "Warte auf Home" : "Waiting for Home");
+      expect(await pending.innerText()).toContain(de ? "Warte auf work@mail.example" : "Waiting for work@mail.example");
       expect(await pending.locator(".sync-entry").first().innerText()).toContain("Live");
       expect(await pending.locator(".sync-entry").last().innerText()).toContain(de ? "Noch nicht geprüft" : "Not checked yet");
-      await check("failed", de ? "Prüfung für Work fehlgeschlagen" : "Couldn’t check Work");
+      await check("failed", de ? "Prüfung für work@mail.example fehlgeschlagen" : "Couldn’t check work@mail.example");
       expect(requests).toBe(3);
-      await check("offline", de ? "Prüfung für Work fehlgeschlagen" : "Couldn’t check Work");
+      await check("offline", de ? "Prüfung für work@mail.example fehlgeschlagen" : "Couldn’t check work@mail.example");
       await page.getByRole("button", { name: de ? "Synchronisierung" : "Sync activity" }).click();
       const card = page.getByRole("dialog");
       await card.waitFor();
@@ -335,7 +337,7 @@ for (const engine of [chromium, webkit]) {
         expect(await card.textContent()).toContain(de ? "12.400 von 31.000" : "12,400 of 31,000");
         expect(await card.textContent()).toContain("40%");
         if (!phone) {
-          expect(await trigger.getAttribute("title")).toContain("40%");
+          expect(await trigger.getAttribute("data-tip")).toContain("40%");
           expect(await trigger.innerText()).toBe(de ? "12.400 von 31.000" : "12,400 of 31,000");
           expect(await trigger.locator(".oh-sync-fill").evaluate((el) => el.style.transform)).toBe("scaleX(0.4)");
         }
@@ -433,7 +435,7 @@ it.each(["en", "de"])("shows each manual check as it finishes in %s", async (lan
     expect(await label.innerText()).toBe(de ? "Prüfe Mails" : "Checking");
     expect(await label.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
     const progress = de ? "Prüfe ein Postfach…" : "Checking one mailbox…";
-    expect(await rail.locator(".oh-railentry").getAttribute("title")).toContain(progress);
+    expect(await rail.locator(".oh-railentry").getAttribute("data-tip")).toContain(progress);
     expect(await page.locator(".sync-feedback").innerText()).toBe(progress);
     expect(await rail.locator(".oh-railentry[data-pull-active]").count()).toBe(1);
     expect.soft(await rail.locator(".oh-activity-line").count()).toBe(1);
@@ -443,7 +445,13 @@ it.each(["en", "de"])("shows each manual check as it finishes in %s", async (lan
     await expect.poll(() => checked.count(), {timeout:3500}).toBe(2);
     expect(await checking.count()).toBe(0);
     const feedback = page.locator(".sync-feedback");
-    expect(await feedback.evaluate(el => el.scrollWidth > el.clientWidth)).toBe(true);
+    /* The feedback line stays one line: it clips what does not fit — the grammar the card's long
+       mailbox name is proven to clip under above — and its title carries the whole sentence,
+       however the mailbox it names is spelled. The name today is the address, whole. */
+    expect(await feedback.evaluate((el) => {
+      const style = getComputedStyle(el);
+      return [style.whiteSpace, style.overflow, style.textOverflow];
+    })).toEqual(["nowrap", "hidden", "ellipsis"]);
     expect(await feedback.getAttribute("title")).toBe(await feedback.textContent());
     const warning = rows.locator(".sync-warning").first();
     await warning.focus();
@@ -830,11 +838,12 @@ it("holds the result of a failed mailbox through repeated presses inside the ret
     });
     const pull = page.locator(".sync-pull");
     await pull.click();
-    await expect.poll(() => page.locator(".sync-feedback").innerText(), { timeout: 4000 }).toBe("Couldn’t check Box 6");
+    /* The failed mailbox is named by its address, whole: the roster's box 6 lives at box6@mail.example. */
+    await expect.poll(() => page.locator(".sync-feedback").innerText(), { timeout: 4000 }).toBe("Couldn’t check box6@mail.example");
     await pull.click();
     await page.waitForTimeout(100);
     expect(posts).toBe(1);
-    expect(await page.locator(".sync-feedback").innerText()).toBe("Couldn’t check Box 6");
+    expect(await page.locator(".sync-feedback").innerText()).toBe("Couldn’t check box6@mail.example");
     expect(await page.locator(".sync-checking").count()).toBe(0);
   } finally {
     await page.close();

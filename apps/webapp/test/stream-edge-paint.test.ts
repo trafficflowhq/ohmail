@@ -386,13 +386,14 @@ it("puts the delivered-to badge on a wide receipt and moves it to the opened nar
   }
 }, 60_000);
 
-it("a waiting receipt reserves room for its own body below the clip ceiling", async () => {
+it("a waiting letter reserves room for its own body below the clip ceiling", async () => {
   const page = await browser.newPage({ viewport: { width: WIDTH, height: 900 }, reducedMotion: "reduce" });
   try {
     await page.route(`${ORIGIN}/**`, (route) => route.fulfill({ contentType: "text/html", body: html }));
-    await page.goto(`${ORIGIN}/?geometry=receipts&waiting`);
-    await page.addStyleTag({ content: "[data-receipts] [data-stream-window-item] { inline-size: 358px }" });
-    const stream = page.getByRole("region", { name: "Receipts stream", exact: true });
+    // A folded receipt draws its snippet until it is opened: nothing is fetched for it,
+    // so the waiting body lives in the News stream, and the reserve stands there.
+    await page.goto(`${ORIGIN}/?geometry=reads&waiting`);
+    const stream = page.getByRole("region", { name: "News stream", exact: true });
     const card = (name: string) => stream.getByRole("article").filter({ has: page.getByRole("heading", { name }) });
     const clip = (name: string) => card(name).locator(".oh-message-clip");
     await clip("Short letter").waitFor();

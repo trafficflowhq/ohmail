@@ -68,7 +68,8 @@ export function RailFoot({ notice, pull, account, tools }: RailFootProps) {
           <button
             type="button"
             className="oh-control oh-railfoot-account"
-            title={account.title}
+            aria-description={account.title}
+            data-tip={account.title}
             aria-label={[account.name, account.note, account.address]
               .filter((part, index, all) => part !== "" && all.indexOf(part) === index)
               .join(" · ")}
@@ -93,6 +94,7 @@ export function RailFoot({ notice, pull, account, tools }: RailFootProps) {
                 size="s"
                 icon={tool.icon}
                 label={tool.label}
+                shortcutHint={tool.keyHint}
                 onPress={tool.onPress}
               />
             ))}

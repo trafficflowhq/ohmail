@@ -191,6 +191,7 @@ function useRoutesOf(here: ScreeningDest | null, routing: SenderRoute | null) {
           id: p.id,
           icon: p.icon,
           label: `${t("moveSenderTo", { place: routing.word(p.id) })} · s ${p.key}`,
+          keyHint: `s ${p.key}`,
           onPress: p.press,
         })),
       right: { ...common, label: t("moveSenderTo", { place: common.label }) },

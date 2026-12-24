@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import type { EngineMutation } from "@ohmail/wire";
+import type { EngineMessage, EngineMutation } from "@ohmail/wire";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -623,6 +623,32 @@ describe("replyRecipients — the correspondent, not yourself", () => {
     const parent = { from: addr("me@example.test"), to: [addr("lena@atelier.example")] };
     expect(replyRecipients(parent, [])).toBeNull();
   });
+  it("a trusted SPF pass for another mailbox cannot redirect an own-address reply", async () => {
+    const { normalizeMime, authVerdictFromHeaders } = await import("@trafficflow/core/mail");
+    const { headerFacts } = await import("../../../packages/services/src/dto/header-people.js");
+    const raw = [
+      "Authentication-Results: mx.example.test; spf=pass smtp.mailfrom=other@example.test",
+      "From: me@example.test", "To: me@example.test, desk@shop.example",
+      "Reply-To: visitor@outside.example", "Subject: Question", "", "Hello",
+    ].join("\r\n");
+    const { headers, from, to } = await normalizeMime(Buffer.from(raw));
+    const authVerdict = authVerdictFromHeaders(headers, from.address, new Set(["mx.example.test"]));
+    expect(authVerdict).toBe("pass");
+    const parent = { from, to, folder: "INBOX" as const, mailboxId: "mb", authVerdict,
+      ...headerFacts({ from: headers.from, replyTo: headers["reply-to"], answers: undefined }) };
+    expect(parent.replyTo?.map((p) => p.address)).toEqual(["visitor@outside.example"]);
+    expect([replyRecipients(parent, MINE), replyAllRecipients(parent, MINE)])
+      .toEqual([[addr("desk@shop.example")], null]);
+    const { draftFor } = await import("../../../packages/app/src/reader/actions/use-verbs.js");
+    const message = { ...parent, cc: [], subject: "Question" } as unknown as EngineMessage;
+    for (const action of ["reply", "reply_all"] as const) {
+      expect(draftFor(action, message, MINE)).toMatchObject({ to: ["desk@shop.example"], cc: [], bcc: [] });
+    }
+    const alone = { ...parent, to: [from] };
+    expect(replyRecipients(alone, MINE)).toEqual([addr("visitor@outside.example")]);
+    expect(replyAllRecipients(alone, MINE)).toBeNull();
+  });
+
   it("answers whom the letter asks to answer, and the From where that names nobody else", () => {
     const [shop, visitor, desk] = [addr("no-reply@shop.example"), addr("vera@home.example", "Vera"), addr("desk@shop.example")];
     const to = [addr("me@example.test")];
@@ -635,11 +661,40 @@ describe("replyRecipients — the correspondent, not yourself", () => {
     const own = addr("me@example.test");
     expect(replyRecipients({ from: own, to, replyTo: [visitor] }, MINE)).toEqual([visitor]);
     expect(replyRecipients({ from: own, to: [desk], replyTo: [visitor] }, MINE)).toEqual([desk]);
+    // The domain passed. The receiving colleague remains the audience.
+    const form = { from: own, to: [...to, desk], replyTo: [visitor], mailboxId: "mb", authVerdict: "pass" } as const;
+    expect(replyRecipients({ ...form, folder: "INBOX" }, MINE)).toEqual([desk]);
+    expect(replyAllRecipients({ ...form, folder: "INBOX" }, MINE)).toBeNull();
+    expect(replyRecipients({ ...form, folder: "Sent" as EngineMessage["folder"] }, MINE)).toEqual([desk]);
+    // Anybody can claim the address: a letter not confirmed to come from it takes the answer from nobody.
+    for (const authVerdict of [undefined, null, "fail", "unauthenticated", "unavailable"] as const) {
+      const claimed = { ...form, folder: "INBOX" as const, authVerdict };
+      expect(replyRecipients(claimed, MINE), String(authVerdict)).toEqual([desk]);
+      expect(replyAllRecipients(claimed, MINE), String(authVerdict)).toBeNull();
+    }
+    // Of two authors the confirmed one can be the other.
+    expect(replyRecipients({ ...form, folder: "INBOX", authors: [own, visitor] }, MINE)).toEqual([desk]);
   });
 
   it("answers everybody who wrote a joint letter", () => {
     const [mira, jan] = [addr("mira@hall.example", "Mira"), addr("jan@hall.example", "Jan")];
     expect(replyRecipients({ from: mira, to: [addr("me@example.test")], authors: [mira, jan] }, MINE)).toEqual([mira, jan]);
+  });
+
+  it("while the account's own addresses are not loaded, the mailbox the letter lies in says one of its own", () => {
+    const [own, colleague, visitor, list] = [
+      addr("me@example.test"), addr("desk@shop.example"), addr("visitor@outside.example"), addr("club@hall.example"),
+    ];
+    const letter = { from: own, to: [own, colleague], replyTo: [visitor] };
+    // The mailbox's address, read from the mirror, stands in for the addresses that have not answered yet.
+    expect(replyRecipients(letter, [], "me@example.test")).toEqual([colleague]);
+    // Once the account's addresses answer, the mirror row adds nothing.
+    expect(replyRecipients(letter, MINE, "me@example.test")).toEqual([colleague]);
+    // A form to itself alone still reaches the person who filled it in.
+    expect(replyRecipients({ ...letter, to: [own] }, [], "me@example.test")).toEqual([visitor]);
+    // A list's Reply-To stays where it was, and where no mailbox row is at hand the claim is a stranger's still.
+    expect(replyRecipients({ from: addr("no-reply@shop.example"), to: [own], replyTo: [list] }, [], "me@example.test")).toEqual([list]);
+    expect(replyRecipients(letter, [])).toEqual([visitor]);
   });
 
 });
@@ -721,7 +776,7 @@ describe("replyAllRecipients — everyone on the message, or null when that is n
 
   it("on an own letter to one person it takes the people of the letter that one answered", () => {
     const at = (id: string, day: number, from: string, to: string[], cc: string[] = [], answersId?: string) => ({
-      id, threadId: "party", mailboxId: "mb", date: new Date(Date.UTC(2026, 5, day)).toISOString(), messageIdHeader: `${id}@mail`,
+      id, threadId: "party", mailboxId: "mb", subject: "Party", date: new Date(Date.UTC(2026, 5, day)).toISOString(), messageIdHeader: `${id}@mail`,
       from: addr(from), to: to.map((a) => addr(a)), cc: cc.map((a) => addr(a)), ...(answersId ? { answersId: `${answersId}@mail` } : {}),
     });
     const [dana, lukas, petra, reto, dora] = ["dana", "lukas", "petra", "reto", "dora"].map((n) => `${n}@party.example`) as [string, string, string, string, string];
@@ -747,10 +802,33 @@ describe("replyAllRecipients — everyone on the message, or null when that is n
     expect(all([wide, aside, back], back)).toBeNull();
     const { answersId: _unknown, ...bare } = mine;
     expect(all([wide, bare], bare)).toBeNull();
+    // A forward to somebody who had the letter says something to them alone.
+    const passed = { ...at("passed", 6, "me@example.test", [lukas], [], "wide"), subject: "Fwd: Hill walk" };
+    expect(all([wide, passed], passed)).toBeNull();
     // What was forwarded to somebody outside is no conversation with them.
     const forward = at("forward", 8, "me@example.test", [dora], [], "wide");
     expect(all([wide, forward], forward)).toBeNull();
     expect(all([wide, at("both", 8, "me@example.test", [dora, lukas], [], "wide")], at("both", 8, "me@example.test", [dora, lukas], [], "wide"))).toBeNull();
+  });
+
+  it("the fallback draft of Reply all names the same people the verb offers — an own letter to one in a wider thread", async () => {
+    const at = (id: string, day: number, from: string, to: string[], cc: string[] = [], answersId?: string) => ({
+      id, threadId: "party", mailboxId: "mb", subject: "Party", date: new Date(Date.UTC(2026, 5, day)).toISOString(), messageIdHeader: `${id}@mail`,
+      from: addr(from), to: to.map((a) => addr(a)), cc: cc.map((a) => addr(a)), ...(answersId ? { answersId: `${answersId}@mail` } : {}),
+    });
+    const [dana, lukas, petra, reto] = ["dana", "lukas", "petra", "reto"].map((n) => `${n}@party.example`);
+    const wide = at("wide", 1, dana, ["me@example.test", lukas, petra], [reto]);
+    const mine = at("mine", 5, "me@example.test", [lukas], [], "wide");
+    const reader = {
+      get: (_: string, id: string) => [wide, mine].find((m) => m.id === id || m.messageIdHeader === id),
+      list: (type: string) => (type === "message" ? [wide, mine] : []),
+    } as unknown as Parameters<typeof answeredBefore>[0];
+    const { draftFor } = await import("../../../packages/app/src/reader/actions/use-verbs.js");
+    const offer = replyAllRecipients(mine, MINE, answeredBefore(reader, mine, MINE));
+    expect(offer).toEqual({ to: [addr(lukas), addr(dana), addr(petra)], cc: [addr(reto)] });
+    // The draft the fallback writes holds the same people — the verb's answer, walked as far as the button.
+    const draft = draftFor("reply_all", mine as unknown as EngineMessage, MINE, reader);
+    expect({ to: draft.to, cc: draft.cc }).toEqual({ to: [lukas, dana, petra], cc: [reto] });
   });
 
   it("on a SELF-authored parent it is offered only for a surviving Cc line — the plain reply already covers To", () => {

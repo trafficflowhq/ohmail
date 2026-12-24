@@ -874,3 +874,70 @@ describe("two windows over one disk: a waiting send cancelled in the window that
     expect(held(server)).toEqual([["draft", MORE]]);
   }, 60_000);
 });
+
+describe("the same words beside another people do not join the account draft", () => {
+  const SENTENCE = "The same plain sentence.";
+  const COLLEAGUE = "colleague@example.invalid";
+  const FRIEND = { name: "The friend", address: "friend@example.invalid" };
+  const friendRow = (): EngineDraft => ({ ...replyDraft("d-friend", "m1", SENTENCE), to: [FRIEND] });
+  const headLines = (s: DraftShell): string =>
+    [...(openRegion(s.el)?.querySelectorAll<HTMLElement>("[data-line='folded']") ?? [])]
+      .map((n) => n.textContent ?? "")
+      .join(" ");
+  /** A local reply to the colleague, typed and closed inside the pause: no row on the account. */
+  async function localReply(): Promise<void> {
+    const first = await mountShell("#/ohbox", [message("m1")]);
+    await openReplyOn(first, "m1");
+    await act(async () => { typeInto(replySurface(first.el)!, SENTENCE); });
+    await unmountAll();
+    expect(saves(first), "the words reached the account after all").toEqual([]);
+  }
+  async function theSend(s: DraftShell): Promise<Extract<EngineMutation, { kind: "mail_send" }>> {
+    await act(async () => { sendButton(s.el)!.click(); });
+    await waitFor(() => sends(s).length === 1, "the send on the wire");
+    return sends(s)[0]!;
+  }
+
+  it("Reply on the parent keeps the local people: the equal words do not join the row addressed elsewhere", async () => {
+    await localReply();
+    stubDom();
+    const s = await mountShell("#/ohbox", [message("m1")], [friendRow()]);
+    await openReplyOn(s, "m1");
+    await waitFor(() => (replySurface(s.el)?.textContent ?? "").includes(SENTENCE), "the sentence in the editor");
+    expect(headLines(s), "the equal words joined the row's audience").toContain("The colleague");
+    expect(headLines(s)).not.toContain("The friend");
+    const send = await theSend(s);
+    expect(send.to?.map((a) => a.address)).toEqual([COLLEAGUE]);
+    expect(send.cc).toBeUndefined();
+    expect(send.bcc).toBeUndefined();
+    expect(send.body).toContain(SENTENCE);
+    expect(send.draftId ?? null, "the send took the row written elsewhere").toBeNull();
+    expect(s.store.list<EngineDraft>("draft").find((d) => d.id === "d-friend")?.to?.map((a) => a.address))
+      .toEqual([FRIEND.address]);
+    // A press on that draft in Drafts still opens it.
+    await route("#/drafts");
+    await waitFor(() => draftRow(s, "d-friend") != null, "the row in Drafts");
+    await press(draftRow(s, "d-friend"), "the row in Drafts");
+    await waitFor(() => replySurface(s.el) != null, "the draft's editor");
+    expect(replySurface(s.el)?.textContent ?? "").toContain(SENTENCE);
+    expect(openRegion(s.el)?.textContent ?? "").toContain(FRIEND.address);
+  }, 40_000);
+
+  it("opening the letter in the reader keeps the local people too: the door takes the words, not the row's audience", async () => {
+    await localReply();
+    stubDom();
+    const s = await mountShell("#/ohbox", [message("m1")], [friendRow()]);
+    await waitFor(() => messageRow(s.el, "m1") != null, "the row");
+    await press(messageRow(s.el, "m1"), "the row");
+    await waitFor(() => replySurface(s.el) != null, "the reader's draft editor");
+    await waitFor(() => (replySurface(s.el)?.textContent ?? "").includes(SENTENCE), "the sentence in the editor");
+    expect(headLines(s), "the equal words joined the row's audience").toContain("The colleague");
+    expect(headLines(s)).not.toContain("The friend");
+    const send = await theSend(s);
+    expect(send.to?.map((a) => a.address)).toEqual([COLLEAGUE]);
+    expect(send.cc).toBeUndefined();
+    expect(send.bcc).toBeUndefined();
+    expect(send.body).toContain(SENTENCE);
+    expect(send.draftId ?? null, "the send took the row written elsewhere").toBeNull();
+  }, 40_000);
+});

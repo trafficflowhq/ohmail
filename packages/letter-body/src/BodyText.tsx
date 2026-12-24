@@ -335,8 +335,8 @@ function toTree(blocks: Block[]): BodyNode[] {
  * will take you; it was a template literal, so it spoke English wherever the reader was.
  */
 const EN = {
-  show: "Show history",
-  hide: "Hide history",
+  show: "Show quoted text",
+  hide: "Hide quoted text",
   linkTitle: (host: string) => `Goes to ${host}`,
   more: (percent: string) => `Show more (${percent}% shown)`,
 };

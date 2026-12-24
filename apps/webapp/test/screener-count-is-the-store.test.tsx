@@ -105,7 +105,7 @@ describe("the Screener's count is the store's", () => {
 
   it("names the count as this device's own while the store has not answered", async () => {
     await mount("refuses");
-    expect(count("Waiting 2").getAttribute("title")).toBe("2 first-time senders waiting, counted on this device");
+    expect(count("Waiting 2").getAttribute("data-tip")).toBe("2 first-time senders waiting, counted on this device");
   });
 
   it("never states the device's own senders while the store's first answer is on its way", async () => {

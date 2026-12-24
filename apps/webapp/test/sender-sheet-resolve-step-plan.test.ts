@@ -34,11 +34,11 @@ async function mirror(messages: EngineMessage[], rules: RuleDTO[]) {
 }
 
 describe("which door a sheet press goes through", () => {
-  it("an address press past the gate that makes a rule is held; a domain press and a move-only go at once", async () => {
+  it("a press past the gate that makes a rule is held, for an address and for a whole domain; a move-only goes at once", async () => {
     const store = await mirror([msg("m1")], []);
     const s = senderScreening(store, "m1")!;
     expect(screeningPath(s, "sender", true)).toBe("window");
-    expect(screeningPath(s, "domain", true)).toBe("immediate");
+    expect(screeningPath(s, "domain", true)).toBe("window");
     expect(screeningPath(s, "sender", false)).toBe("immediate");
     const held = await mirror([msg("h1", { folder: "ohmail/Screener" })], []);
     expect(screeningPath(senderScreening(held, "h1")!, "sender", true)).toBe("decide");

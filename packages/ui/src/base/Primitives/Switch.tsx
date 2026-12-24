@@ -36,7 +36,7 @@ export function Switch({
       aria-label={label}
       aria-description={description}
       aria-describedby={describedBy}
-      title={description}
+      data-tip={description}
       disabled={disabled}
       onClick={() => onChange?.(!on)}
     >

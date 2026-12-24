@@ -94,7 +94,8 @@ describe("the reader's read slot covers the conversation on screen", () => {
     await openAndRead("x2");
     expect(label(col()), "the slot's face").toBe("Mark read");
     expect(named(col()), "its accessible name says what it takes").toBe("Mark 1 unread message as read");
-    expect(readSlot(col())?.getAttribute("title")).toBe("Mark 1 unread message as read · ⇧ i");
+    expect(readSlot(col())?.getAttribute("data-tip")).toBe("Mark 1 unread message as read · ⇧ i");
+    expect(readSlot(col())?.getAttribute("aria-keyshortcuts"), "the key is said, not only drawn").toBeTruthy();
     expect(readSlot(col())?.querySelector("kbd"), "the slot shows its ⇧I cap").toBeTruthy();
   }, 30_000);
 

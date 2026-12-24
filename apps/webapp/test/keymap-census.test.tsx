@@ -236,11 +236,13 @@ describe("the keymap census — the one table, surface by surface", () => {
 
     expectListed([
       "]", // advance from Waiting to Screened out
-      "o", "r", "c", "n", "x", // the five destinations
+      "o", "n", // the two destinations one letter reaches
+      "s r", "s c", "s x", // the three that wait for `s` first
       "shift+o", "shift+r", "shift+c", // the read twins (demoting ones have none)
-      "a", "s", "j", "k", "Enter", "Escape",
+      "shift+a", "s", "j", "k", "Enter", "Escape",
     ]);
-    // `s` is one sender here as in the reader; no key decides every waiting sender.
+    // `s` is one sender here as in the reader; Shift+a applies every suggestion, and no key
+    // files every waiting sender to one place on its own.
     const labels = sheetRows();
     expect(labels.find((r) => r.chords.includes(cap("s")))?.label).toBe(messages.shortcuts.screen);
     expect(labels.map((r) => r.label)).not.toContain("Mark every waiting sender spam");

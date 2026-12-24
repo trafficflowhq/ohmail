@@ -80,7 +80,8 @@ export function Seg<V extends string>({
           type="button"
           className="oh-control oh-seg-item"
           aria-label={option.ariaLabel}
-          title={option.title}
+          aria-description={option.title}
+          data-tip={option.title}
           aria-pressed={option.value === value}
           disabled={disabled}
           onClick={() => onChange?.(option.value)}

@@ -190,20 +190,24 @@ describe("the cutline, ANSWERED by whichever store the matrix is pointed at", ()
    * `contacts`) plus {@link Dialect.domainOf}, `substring … position` on the server and
    * `substr … instr` on the device — and the phone runs both. So it is answered here, not read.
    * Every arm has a row: an allow rule, a DOMAIN allow rule, a contact with no rule, a contact the
-   * GATE defeats, a deny rule alone, a DISABLED allow rule, a stranger. RULED 2026-09-16: a DENY
+   * GATE defeats, an address the GATE takes out of its domain's rule, a deny rule alone, a DISABLED allow rule, a stranger. RULED 2026-09-16: a DENY
    * destination IS a decision, and two arms changed sides with it.
    */
   it("a sender the account already decided is decided, the gate alone is not", async () => {
     const db = await makeTestDb();
     const d = dialect(db);
-    const rule = async (kind: string, match: string, destination: string, enabled = true) => {
+    const rule = async (kind: string, match: string, destination: string, enabled = true, priority = 0, subjectContains?: string) => {
       await db.insert(rules).values({
-        accountId: ACCOUNT, kind, match, destination, enabled, priority: 0,
+        accountId: ACCOUNT, kind, match, destination, enabled, priority, subjectContains,
         provenance: "seeded-from-sent",
       } as never);
     };
     await rule("sender", "Known@Ex.Test ", "INBOX");       // stored untrimmed and mixed-case
     await rule("domain", "corp.test", "ohmail/News");
+    await rule("sender", "Again@Corp.Test ", "ohmail/Screener");
+    await rule("sender", "again@corp.test", "ohmail/News", true, 1, "invoice");
+    await rule("domain", "loud.test", "ohmail/News", true, 1);
+    await rule("sender", "again@loud.test", "ohmail/Screener");
     await rule("sender", "blocked@ex.test", "ohmail/Screened");
     await rule("sender", "denied@ex.test", "ohmail/Quarantine");
     await rule("sender", "asked@ex.test", "ohmail/Screener");
@@ -225,6 +229,10 @@ describe("the cutline, ANSWERED by whichever store the matrix is pointed at", ()
     expect(await decided("known@ex.test"), `on ${dialectOf(db)}`).toBe(true);
     // The DOMAIN arm, which is the one that carries `domainOf`.
     expect(await decided("someone@corp.test"), `on ${dialectOf(db)}`).toBe(true);
+    // Their own rule to the gate ranks before the domain's, as the router ranks them, unless the domain's has priority.
+    // A rule of theirs on a subject decides about those letters alone.
+    expect(await decided("again@corp.test"), `on ${dialectOf(db)}`).toBe(false);
+    expect(await decided("again@loud.test"), `on ${dialectOf(db)}`).toBe(true);
     // A contact with no rule at all — the arm `cutlineCounts` did not have.
     expect(await decided("pal@ex.test"), `on ${dialectOf(db)}`).toBe(true);
     // A contact WITH a deny rule: answered twice, and the second answer is still an answer.

@@ -67,7 +67,9 @@ describe("the mounted appearance offer", () => {
     const local = page.getByRole("button", { name: "This device", pressed: true });
     await press(local);
     expect(patches()).toEqual([]);
-    expect(document.documentElement.dataset.face).toBeUndefined();
+    // The device keeps the paper default — stamped on the root by the frame, as the first
+    // case above reads it at mount.
+    expect(document.documentElement.dataset.face).toBe("paper");
     expect(page.getByRole("button", { name: "This device", pressed: true })).toBeTruthy();
     page.unmount();
     window.location.hash = "#/ohbox";

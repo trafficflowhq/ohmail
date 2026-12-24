@@ -6,10 +6,6 @@
  * one-caret rule is about. Every read goes through `window.__rte`, which the harness sets.
  */
 import type { Page } from "@playwright/test";
-import { resolve } from "node:path";
-
-/** The built page; `EDITOR_FEEL_OUT` points a run at a bundle built elsewhere (a mutation arm's). */
-export const HARNESS = resolve(__dirname, "../../../..", process.env.EDITOR_FEEL_OUT ?? "build/editor-feel", "harness.html");
 
 export interface CaretState {
   /** The document as html, the editor's own serialisation. */
@@ -32,15 +28,6 @@ export interface CaretState {
   gapcursors: number;
   pos: number;
   parent: string;
-}
-
-export async function openHarness(page: Page, q: { frame?: string; height?: number } = {}): Promise<void> {
-  const params = new URLSearchParams();
-  if (q.frame) params.set("frame", q.frame);
-  if (q.height) params.set("height", String(q.height));
-  await page.goto(`file://${HARNESS}?${params.toString()}`);
-  await page.waitForFunction(() => window.__rte?.editor != null);
-  await page.locator(".rte-surface").click();
 }
 
 /**

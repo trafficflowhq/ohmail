@@ -33,7 +33,12 @@ import {
 } from "@ohmail/app-logic/reading";
 import { weekdayDateClock } from "@ohmail/app-logic/text/format";
 import type { MessageAction, MoveTarget } from "@ohmail/app-logic/press/actions";
-import { answeredBefore, replyAllRecipients, replyRecipients } from "@ohmail/app-logic/writing/compose-from";
+import {
+  answeredBefore,
+  mailboxAddressOf,
+  replyAllRecipients,
+  replyRecipients,
+} from "@ohmail/app-logic/writing/compose-from";
 import { useFrame } from "../../frame/commands.js";
 import { useOwnAddresses, usePressWhereOn, useResurfaceTime } from "../../frame/room.js";
 import type { LinkedDraft } from "../../host/index.js";
@@ -63,15 +68,24 @@ export function useDrafter(): Drafter | null {
   return useDraft();
 }
 
-/** The draft an answer starts from: the address it goes to and the subject it carries. */
-export function draftFor(action: "reply" | "reply_all" | "forward", m: EngineMessage): LinkedDraft {
+/**
+ * The draft an answer starts from: the address it goes to and the subject it carries. Where a mirror is at hand it
+ * reads as far as {@link hasReplyAll} does — the same `answeredBefore` value decides whom Reply all names, and the
+ * mailbox the letter lies in stands in for the account's addresses while they have not answered.
+ */
+export function draftFor(
+  action: "reply" | "reply_all" | "forward",
+  m: EngineMessage,
+  ownAddresses: readonly string[],
+  mirror: EntityReader | null = null,
+): LinkedDraft {
   if (action === "forward")
     return { to: [], cc: [], bcc: [], subject: prefixed("Fwd:", m.subject), body: "" };
-  const to = (replyRecipients(m, []) ?? [m.from]).map((p) => p.address);
-  const cc =
-    action === "reply_all"
-      ? [...m.to, ...m.cc].map((p) => p.address).filter((a) => a !== "" && !to.includes(a))
-      : [];
+  const mailboxAddress = mailboxAddressOf(mirror, m.mailboxId);
+  const answered = mirror === null ? null : answeredBefore(mirror, m, ownAddresses, mailboxAddress);
+  const all = action === "reply_all" ? replyAllRecipients(m, ownAddresses, answered, mailboxAddress) : null;
+  const to = (all?.to ?? replyRecipients(m, ownAddresses, mailboxAddress) ?? [m.from]).map((p) => p.address);
+  const cc = (all?.cc ?? []).map((p) => p.address);
   return { to, cc, bcc: [], subject: prefixed("Re:", m.subject), body: "" };
 }
 
@@ -104,8 +118,9 @@ export function hasReplyAll(
   mirror: EntityReader | null,
 ): boolean {
   if (message === null) return false;
-  const answered = mirror === null ? null : answeredBefore(mirror, message, ownAddresses);
-  return replyAllRecipients(message, ownAddresses, answered) !== null;
+  const mailboxAddress = mailboxAddressOf(mirror, message.mailboxId);
+  const answered = mirror === null ? null : answeredBefore(mirror, message, ownAddresses, mailboxAddress);
+  return replyAllRecipients(message, ownAddresses, answered, mailboxAddress) !== null;
 }
 
 export interface Verbs {
@@ -167,6 +182,7 @@ export function useVerbs(
   const afterAction = useContext(ListMeetingContext)?.afterAction;
   const { commands, host, route } = useFrame();
   const answer = useAnswer();
+  const ownAddresses = useOwnAddresses();
   const drafter = useDrafter();
   /* The account's resurface hour, as the shell handed it to the room: what the quick return books at. */
   const hour = useResurfaceTime();
@@ -199,7 +215,7 @@ export function useVerbs(
         return;
       }
       if (visit === null || target.id !== message.id) {
-        commands.write(draftFor(action, target));
+        commands.write(draftFor(action, target, ownAddresses, host.engine.read()));
         return;
       }
     }
@@ -239,7 +255,7 @@ export function useVerbs(
   const tagVerbs = useTagVerbs(message, press);
   const moves =
     (visit !== null || move !== null) && moveTarget !== null ? moveTargetsOf(moveTarget, origin) : [];
-  const replyAll = hasReplyAll(replyTo, useOwnAddresses(), host.engine.read());
+  const replyAll = hasReplyAll(replyTo, ownAddresses, host.engine.read());
   const pile = message?.triage?.state;
   const filed = pile === "reply_later" || pile === "set_aside" || pile === "bubbled_up" ? pile : null;
   return {

@@ -4,7 +4,7 @@
     "comingHeading": "Demnächst",
     "allEvents": "Alle Termine",
     "newEvent": "Neuer Termin",
-    "fromMail": "Aus E-Mails",
+    "fromMail": "Aus Mails",
     "today": "Heute",
     "now": "jetzt",
     "allDay": "ganztägig",
@@ -12,6 +12,6 @@
     "toAnswer": "Zu beantworten",
     "more": "+{count}",
     "coming": "Demnächst mit {name}",
-    "edit": { "answerReset": "Dieser Termin wurde nach deiner Antwort geändert – antworte erneut" }
+    "edit": { "answerReset": "Dieser Termin wurde nach deiner Antwort geändert. Antworte noch einmal." }
   }
 }

@@ -32,6 +32,7 @@ import {
   createRoutingWindow,
   outrankCoveringDomains,
   planScreenCommit,
+  SCREEN_SHOWN_MAX,
   routingIntentsKey,
   routingSubject,
   type EntityReader,
@@ -160,11 +161,17 @@ export function trackScreenMoves(
   };
 }
 
+/** Whose press it is: an address, or everyone at its domain. */
+export interface PressedSubject {
+  address: string;
+  scope?: ScreenIntent["scope"];
+}
+
 /** Replace only our own report, keeping the original deadline even when a reply is slow. */
 export function offerScreenMoves(
   press: Pick<ShellDispatch, "routing" | "toastWithUndo" | "reserveUndo">,
   engine: OhmailEngine,
-  address: string,
+  subject: PressedSubject,
   id: string,
   receipts: readonly Promise<RoutingSendResult>[],
   inverses: readonly EngineMutation[][],
@@ -174,7 +181,7 @@ export function offerScreenMoves(
 ) {
   const reservation = withoutUndo ? null : press.reserveUndo();
   const deadline = Date.now() + UNDO_MS;
-  const tracked = trackScreenMoves(receipts, inverses, press.routing.subjectOf(address), id, press.routing.undo,
+  const tracked = trackScreenMoves(receipts, inverses, press.routing.subjectOf(subject.address, subject.scope), id, press.routing.undo,
     (confirmed, pending, queued) => {
       if (Date.now() >= deadline || reservation?.signal.aborted || (reservation && !reservation.ownsOffer())) return;
       offer(line(confirmed, pending, queued));
@@ -219,6 +226,8 @@ export type RoutingSendResult = {
 
 /** A sender-sheet press: the v2 intent's answers, and the press's own in-memory follow-up. */
 export interface ScreenPressInput extends RoutingPressInput {
+  /** Everyone at the address's domain; absent, the address alone. */
+  scope?: ScreenIntent["scope"];
   makeRule: boolean;
   applyRetro: boolean;
   resolution: "remove" | "keep";
@@ -238,7 +247,7 @@ export interface RoutingUndo {
   /** Hold one Screener release's rule change as a v4 intent in the release jar. */
   holdRelease: (press: ReleasePressInput) => RoutingOpen;
   /** The subject a press is about — what {@link RoutingUndo.undo} takes. */
-  subjectOf: (address: string) => string;
+  subjectOf: (address: string, scope?: ScreenIntent["scope"]) => string;
   /** Take the press on this subject back: the intent is dropped, nothing was sent. */
   undo: (subject: string, pressId?: string) => boolean;
   /** Keep the projection for the letters this press still stands over. */
@@ -509,7 +518,9 @@ export function useRoutingUndo(deps: RoutingUndoDeps): RoutingUndo {
   return {
     places,
     planOver,
-    subjectOf: useCallback((address: string) => routingSubject({ scope: "sender", address }), []),
+    subjectOf: useCallback(
+      (address: string, scope: ScreenIntent["scope"] = "sender") => routingSubject({ scope, address }), [],
+    ),
     holdScreen: useCallback((press: ScreenPressInput): RoutingOpen => {
       const intent: ScreenIntent = {
         v: 2,
@@ -517,13 +528,13 @@ export function useRoutingUndo(deps: RoutingUndoDeps): RoutingUndo {
         id: press.id,
         seedId: press.seedId,
         address: press.address,
-        scope: "sender",
+        scope: press.scope ?? "sender",
         dest: press.dest,
         messageIds: [...press.messageIds],
         makeRule: press.makeRule,
         applyRetro: press.applyRetro,
         resolution: press.resolution,
-        shown: press.shown.slice(0, 20),
+        shown: press.shown.slice(0, SCREEN_SHOWN_MAX),
         at: (latest.current.now ?? Date.now)(),
       };
       const single = press.moves.length === 1 ? press.moves[0] : undefined;

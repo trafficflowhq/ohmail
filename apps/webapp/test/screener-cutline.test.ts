@@ -206,8 +206,9 @@ describe("the Screener queue is partitioned by consent, not by folder", () => {
     // at the gate since ARCH-R902) are still excluded.
     const sections = within(within(c).getByRole("group", { name: "Screener sections" }));
     const waiting = sections.getByRole("button", { name: "Waiting 5", pressed: true });
-    expect(waiting.getAttribute("title")).toContain("5 first-time senders waiting");
-    expect(waiting.getAttribute("title")).not.toContain("6 first-time senders waiting");
+    expect(waiting.getAttribute("data-tip")).toContain("5 first-time senders waiting");
+    expect(waiting.getAttribute("data-tip")).not.toContain("6 first-time senders waiting");
+    expect(waiting.getAttribute("aria-description"), "what the count counts is said, not only drawn").toContain("5 first-time senders waiting");
   });
 
   it("a dormant sender is in History and NOWHERE ELSE — no double presentation", async () => {

@@ -715,7 +715,7 @@ describe("the precedence ladder", () => {
    *
    * Round 1 folded on case and on trim. Round 2, answering a review, made it exact on both. Round
    * 3 is neither of my answers: `addressKey` already existed for exactly this question in
-   * `MailboxSection.tsx`, and it folds case and NOT whitespace — the pane and this rail are on
+   * the Mailboxes pane, and it folds case and NOT whitespace — the pane and this rail are on
    * one screen, so a rail with its own rule is how one mailbox gets two contradictory sentences.
    *
    * The asymmetry is the index's, not a preference. `mailboxes_active_address_uq` is unique on
@@ -748,16 +748,6 @@ describe("the precedence ladder", () => {
     }));
     expect(s.key, "a trimmed fold hid a mailbox the index treats as distinct").toBe("blocked");
     expect(s.address).toBe("  louis@example.invalid  ");
-  });
-
-  /* THE INVARIANT BEHIND BOTH, pinned as itself rather than left to two tables of examples: the
-   * rail folds with the SAME function the Mailboxes pane groups with. A future edit to either
-   * that reintroduces a private copy reds here, which no example-based case can promise. */
-  it("and the rail folds with the Mailboxes pane's own key, not a copy of it", async () => {
-    const shell = await import("@ohmail/app-logic/mail-state/address-key");
-    const pane = await import("../app/(product)/mailbox/MailboxSection");
-    expect(pane.addressKey, "the pane no longer re-exports the shared key").toBe(shell.addressKey);
-    expect(shell.addressKey("  A@B.test  ")).toBe("  a@b.test  ");
   });
 
   /* AND THE SOURCE CHECK, because the runtime one above CANNOT reach this half and saying so is
@@ -1341,35 +1331,6 @@ describe("the closed set this client re-declares must be THE closed set", () => 
       expect(sync[`blocked_${reason}`], `sync.blocked_${reason} is missing`).toBeTruthy();
     }
     expect(sync.blockedUnknown, "and a server-side fourth reason needs a fallback").toBeTruthy();
-  });
-
-  it("Settings → Mailboxes gates its ROW on the timestamp too (SOURCE, a weaker guard)", () => {
-    /**
-     * THE SECOND CONSUMER, AND THE ONE NOTHING IN THIS REPOSITORY RENDERS.
-     *
-     * `mail-state.ts` owns the account-wide strip and the ladder above proves it. `MailboxSection`
-     * owns the PER-ROW sentence in Settings → Mailboxes, from the same two fields, with its own
-     * gate — and mounting that pane needs `mailboxApi`, the step-up ceremony and a provider tree
-     * neither `sync-progress.test.ts` nor `sync-visible.test.ts` builds.
-     *
-     * FOUND BY MUTATION, NOT BY READING: reverting that gate to `m.syncBlockedReason` left ALL 597
-     * webapp tests green. A source assertion proves the file mentions the right field, not that a
-     * customer sees the sentence — strictly weaker than the operator console's own render test
-     * does for the console's equivalent, and said out loud here so the next reader does not mistake
-     * it for a render guard. A render harness for this pane is owed.
-     */
-    const src = readFileSync(
-      fileURLToPath(new URL("../app/(product)/mailbox/MailboxSection.tsx", import.meta.url)),
-      "utf8",
-    );
-    const branch = src.match(/\) : m\.syncBlocked[A-Za-z]+ \?/)?.[0] ?? "";
-    expect(branch, "the mailbox row no longer has a sync-block branch at all").not.toBe("");
-    expect(
-      branch,
-      "the row gates on `syncBlockedReason`, so a mailbox whose reason the server narrowed away " +
-        "renders as `Synced N minutes ago` in Settings → Mailboxes — the hidden-block defect, on the one " +
-        "surface a customer opens to check the mailbox they already think is broken.",
-    ).toBe(") : m.syncBlockedSince ?");
   });
 
   it("every mailbox error code has a sentence — the strip renders the SAME keys as the rows", () => {

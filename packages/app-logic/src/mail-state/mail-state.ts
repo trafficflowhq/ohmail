@@ -375,9 +375,6 @@ export function filerSentence(
   return { key: filerKey(sentence, self), params: {} };
 }
 
-/** A browser build files as the managed service, or as the self-hosted server it is served by. */
-export const webFiler = (selfHostBuild: boolean): WebFiler => (selfHostBuild ? "server" : "cloud");
-
 /** The web row's stand-down sentence: a server holder is named by the table, the rest by reason. */
 export function standDownKey(reason: StandDownReason, self: WebFiler): string {
   return reason === "organized_elsewhere_cloud" ? filerKey("claimedElsewhere", self) : `standDown_${reason}`;

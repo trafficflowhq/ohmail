@@ -9,8 +9,10 @@
  */
 import { monoPaletteOf } from "@ohmail/tokens/mono-palettes";
 import { faceOf, type FaceName } from "../theme/face";
-import type { ThemePref } from "./model";
 import type { SecureKV } from "./servers";
+
+/** Light, dark, or what the system says. */
+export type ThemePref = "system" | "light" | "dark";
 
 /** One keystore row, holding both axes. The name is the pair, not either half. */
 export const APPEARANCE_KEY = "ohmail.appearance";

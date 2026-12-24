@@ -40,7 +40,7 @@ const EN = {
 
   /* ── THE DOOR CHOOSER: which machine does the organizing ─────────────────────────────────── */
   chooserTitle: "Which mailbox is this?",
-  chooserGroupAria: "Which machine does the organizing",
+  chooserGroupAria: "Which computer does the organizing",
   doorLocalName: (machine: string) => `On this ${machine}`,
   /* "Nothing is sent anywhere." IS BYTE-IDENTICAL AND STAYS THAT WAY — `desktop-door-chooser`
      pins it against the fact that makes it true (a `connect-src` naming one source, the app's
@@ -89,8 +89,7 @@ const EN = {
      data that `resolve_install_key` asks FIRST and mirrors to. This sentence is about where the
      PASSWORD is; `credReadyWhy` is where the key is named, so the half-fact leaves this one. */
   localLead: (machine: string) =>
-    `This computer connects to your mail server directly. Your password is stored on this `
-    + `${machine}, encrypted under a key this install keeps here, and is never sent to us.`,
+    `This computer connects to your mail server directly. Your password is stored on this ${machine}, encrypted with a key kept here, and is never sent to us.`,
   localAddress: "Mailbox address",
   localPassword: "Mailbox password",
   localPasswordHint: "Most providers require an app password here.",
@@ -423,7 +422,7 @@ const EN = {
   mailboxLabel: "Mailbox",
   mailboxesLabel: "Mailboxes",
   doorNotChosen: "Not chosen",
-  doorNoneWhy: "No mailbox has been chosen on this install yet.",
+  doorNoneWhy: "No mailbox has been chosen on this computer yet.",
 
   /* ── THE OTHER COMPUTER IS NOT ANSWERING — a STANDING FACT, not a transient ────────────
      These six sentences travel to the shared shell as strings on a prop rather than as
@@ -447,7 +446,7 @@ const EN = {
   hostFootSettings: "Settings → Desktop",
   /* ── SETTINGS → ABOUT ────────────────────────────────────────────────────────────────────── */
   aboutAppLabel: "ohmail for desktop",
-  aboutAppWhy: "The build running in this window.",
+  aboutAppWhy: "The version running in this window.",
   /* A NIGHTLY PREVIEW SAYS SO, on the mark every screen carries and in the row under the build.
      Two mark keys, because a build made from a checkout names no commit and a sentence is never
      glued from parts. */
@@ -460,7 +459,7 @@ const EN = {
   aboutPublisherWhy: "The company that writes this app.",
   aboutLicence: "Licence",
   aboutLicenceWhy: "You can build the app from its public source code.",
-  aboutInstallHead: "This install",
+  aboutInstallHead: "On this computer",
   aboutOpenedThrough: "Opened through",
   aboutDoorLocalValue: "Your own mail server",
   aboutDoorCloudValue: "An ohmail Cloud account",
@@ -491,9 +490,8 @@ const EN = {
   diagnosticFailed: "The file could not be written. Nothing was sent.",
 
   /* ── WHAT THIS INSTALL DOES WITH THE MAILBOX IT NAMES — see `install-role.ts` ────────────── */
-  mailboxWhyOrganizes: "The mailbox this copy of ohmail organizes.",
-  mailboxWhyReadsNamed: (name: string) =>
-    `The mailbox this copy of ohmail reads. ${name} organizes it.`,
+  mailboxWhyOrganizes: "The mailbox ohmail organizes on this computer.",
+  mailboxWhyReadsNamed: (name: string) => `The mailbox ohmail reads on this computer. ${name} organizes it.`,
   mailboxWhyReads: "Another device organizes this mailbox.",
   mailboxWhyReadsNobody: "Run setup under Settings → Mailboxes to organize mail here.",
   /* THE PAIRED DOOR'S OWN ROW. `mailboxWhyOrganizes` would be the answer here today and it is
@@ -559,9 +557,7 @@ const EN = {
      `resolve_install_key` asks the FILE first and returns from it; a key read from the keystore
      is mirrored into that file on the way past, so on every launch after the first the file is
      what answers. Naming only the keychain describes a store the app does not read from. */
-  credReadyWhy: (machine: string) =>
-    `Sealed under this install's key — kept in this ${machine}'s keychain and mirrored to a file `
-    + "beside the app's data — and working.",
+  credReadyWhy: (machine: string) => `Stored encrypted on this ${machine}, and working.`,
   credAbsentValue: "Not stored",
   credAbsentWhy: (machine: string) =>
     `No mailbox password is stored on this ${machine}, so nothing is being synced yet.`,
@@ -571,20 +567,14 @@ const EN = {
   credForeignWhy:
     "The stored password belongs to another mail server than the one set now, so it was not sent. Open the mailbox settings, check the server and enter its password. No mail is affected.",
   credUnknownValue: "Unknown",
-  credUnknownWhy:
-    "The mail engine did not say, which happens when it is newer than this window. Nothing is "
-    + "wrong.",
-  engineLabel: "Mail engine",
-  engineWhyStarting:
-    "The process that opens your mailbox is coming up. Nothing is being synced until it does.",
-  engineWhyStopped:
-    "The process that opens your mailbox is not running, so nothing is being synced.",
-  engineWhyFailed: "The process that opens your mailbox stopped and did not come back.",
+  credUnknownWhy: "ohmail could not read this. Quit ohmail and open it again.",
+  engineLabel: "Mail sync",
+  engineWhyStarting: "ohmail is starting. Mail syncs once it has.",
+  engineWhyStopped: "Mail is not being synced. Quit ohmail and open it again.",
+  engineWhyFailed: "Mail sync stopped and did not start again. Quit ohmail and open it again.",
   engineWhyNoKey: (machine: string) =>
-    `This ${machine}'s keystore would not answer, so the stored password cannot be opened.`,
-  engineWhyUnknown:
-    "The mail engine did not say what it is doing, which happens when it is newer than this "
-    + "window.",
+    `This ${machine}'s keychain did not answer, so the stored password cannot be opened.`,
+  engineWhyUnknown: "ohmail could not read the state of the sync. Quit ohmail and open it again.",
   engineRunning: "Running",
   engineStarting: "Starting…",
   engineRestarting: "Restarting…",
@@ -623,9 +613,9 @@ const EN = {
   /* THE MACHINE'S WORD, WHERE IT USED TO SAY "computer" REGARDLESS. The sentence one row above
      already resolved it; this one did not, so a Windows install read "This computer's keystore"
      beside "This PC's keystore would not answer, so …". One fact, one word. */
-  engineNoKey: (machine: string) => `This ${machine}'s keystore would not answer.`,
+  engineNoKey: (machine: string) => `This ${machine}'s keychain did not answer.`,
   engineNotConfigured: "No mailbox chosen",
-  engineUnknown: "Not in this build",
+  engineUnknown: "Not available",
   installChangingHead: "Sign-in",
   installNameLinux: "ohmail on Linux",
   installNameMac: "ohmail on Mac",
@@ -634,7 +624,7 @@ const EN = {
   installAccount: "Account",
   installUnreachable: "Unreachable",
   installConnectionUnknown: "Unknown",
-  installMailboxCount: (count: number, role: "reader" | "organizer"): string => `${count} · ${role === "reader" ? "reader" : "organizes"}`,
+  installMailboxCount: (count: number, role: "reader" | "organizer"): string => `${count} · ${role === "reader" ? "reads only" : "organizes"}`,
   installSignInAgain: "Sign in again",
   installSignInAgainWhy: "Sign in again to resume syncing.",
   /* ── PAIR AGAIN, offered only when the pairing has ended ────────────────────────────────

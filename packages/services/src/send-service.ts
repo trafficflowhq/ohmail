@@ -35,7 +35,7 @@ import { headerPeople } from "./dto/header-people.js";
 import { answerEnvelopeRefusal, isInvitationAnswerDraft, threadHeadersFit, type AnswerCalendar } from "./invitation-answer-draft.js";
 import { requireUuid } from "./ids.js";
 import { draftForwardSourceTuples, hasEditedQuotedHistory, repairLegacyDraftHtml } from "@trafficflow/core/outbound-text";
-import { htmlToPlainText, prepareOutboundDelivery, sanitizeQuotedHtml } from "./outbound-html.js";
+import { drawnCids, htmlToPlainText, prepareOutboundDelivery, sanitizeQuotedHtml } from "./outbound-html.js";
 import { forwardedDate } from "./reader-clock.js";
 import { carryDialect, dialect } from "@trafficflow/db/dialect";
 
@@ -3938,6 +3938,7 @@ export class SendService {
       const fetched: NonNullable<OutboundMessage["attachments"]> = [];
       let total = 0;
       const budget: RepairBudget = { rows: REPAIRS_PER_REQUEST };
+      const drawn = drawnCids(msg.html);
       for (const part of forward.parts) {
         const bytes = await forwardedPart(() => read((loc) => repairedPart(part, readerFor(adapter, loc), ctx, { log, budget })));
         total += bytes.body.byteLength;
@@ -3946,7 +3947,9 @@ export class SendService {
           filename: bytes.filename ?? part.filename,
           contentType: bytes.contentType || part.contentType,
           content: bytes.body,
-          ...(part.inline && part.contentId ? { cid: bareCid(part.contentId) } : {}),
+          // A picture the letter does not draw goes as a file: Outlook lists no part with an id nothing points at.
+          ...(part.inline && part.contentId && drawn.has(bareCid(part.contentId))
+            ? { cid: bareCid(part.contentId) } : {}),
         });
       }
       msg.attachments = [...(msg.attachments ?? []), ...fetched];

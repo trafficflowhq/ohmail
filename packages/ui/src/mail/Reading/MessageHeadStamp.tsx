@@ -18,7 +18,8 @@ export function HeadStamp({ stamp, staticMetadata }: Pick<MessageHeadProps, "sta
       type="button"
       className="oh-control oh-messagehead-stamp"
       aria-pressed={stamp.full}
-      title={stamp.title}
+      aria-description={stamp.title}
+      data-tip={stamp.title}
       onClick={stamp.onPress}
     >
       {when}

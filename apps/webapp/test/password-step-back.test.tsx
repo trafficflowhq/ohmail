@@ -6,7 +6,6 @@ import { createRoot, type Root } from "react-dom/client";
 import { NextIntlClientProvider } from "next-intl";
 import { ToastHost } from "@ohmail/ui";
 import en from "../messages/en.json";
-import type { MailboxDTO } from "../app/api-client";
 import type { MailState } from "@ohmail/app-logic/mail-state/mail-state";
 
 /**
@@ -21,7 +20,6 @@ const h = React.createElement;
 const act = (React as unknown as { act: (cb: () => Promise<void> | void) => Promise<void> }).act;
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const mb = en.mailboxes as unknown as Record<string, string>;
 const link = en.linkDesktop as unknown as Record<string, string>;
 
 /** The doors every arm shares, plus the one promise the test holds open. */
@@ -29,7 +27,6 @@ const rig = vi.hoisted(() => ({
   calls: [] as string[],
   settle: null as null | ((v: unknown) => void),
   inFlight: null as null | Promise<unknown>,
-  listed: [] as unknown[],
   /** Each gated write is refused once, for a closed step-up window: that refusal opens the prompt. */
   mintRefusals: 0,
   pairRefusals: 0,
@@ -112,7 +109,7 @@ vi.mock("../app/api-client", async () => {
       erase: noted("account.erase", { erased: true, retained: "billing records only", subscription: "none" }),
     },
     mailboxes: {
-      list: async () => ({ items: rig.listed }),
+      list: async () => ({ items: [] }),
       create: noted("mailboxes.create", {}),
       update: noted("mailboxes.update", {}),
       remove: noted("mailboxes.remove", undefined),
@@ -144,7 +141,6 @@ beforeEach(() => {
   rig.calls = [];
   rig.settle = null;
   rig.inFlight = null;
-  rig.listed = [];
   rig.mintRefusals = 1;
   rig.pairRefusals = 1;
   rig.writeRefusals = { "mailboxes.update": 1 };
@@ -250,44 +246,7 @@ const buttonNamed = (el: HTMLElement, text: string): HTMLButtonElement => {
   return found[0]!;
 };
 
-const dto = (over: Partial<MailboxDTO> = {}): MailboxDTO => ({
-  id: "mb1", provider: "icloud", address: "person@example.test", displayName: null,
-  status: "connected", lastSyncAt: "2026-09-15T11:00:00.000Z", createdAt: "2026-09-15T10:00:00.000Z",
-  ...over,
-} as MailboxDTO);
-
-
 const account = en.deleteAccount;
-
-describe("MailboxSection: Cancel during the step-up of an edit", () => {
-  async function toTheFactorInFlight(): Promise<HTMLElement> {
-    rig.listed = [dto()];
-    const { MailboxSection } = await import("../app/(product)/mailbox/MailboxSection.js");
-    const el = await render(h(MailboxSection));
-    await click(byText(el, mb.edit!)!);
-    await typeInto(el.querySelector("#mb-edit-pass"), "new-app-password-fixture");
-    await submit(el.querySelector("#mb-edit-pass")!.closest("form"));
-    await factorInFlight(el);
-    return el;
-  }
-
-  it("Cancel, then the factor lands: the parked PATCH never runs, the edit form is back as typed", async () => {
-    const el = await toTheFactorInFlight();
-    await click(buttonNamed(el, dev.cancel!));
-    await landTheFactor();
-    expect(rig.calls, "the parked edit ran after Cancel").not.toContain("mailboxes.update");
-    expect(el.querySelector<HTMLInputElement>("#mb-edit-pass")?.value, "Cancel threw the typed password away")
-      .toBe("new-app-password-fixture");
-    expect(el.textContent).toContain(mb.cancelledNothingChanged);
-  }, 20000);
-
-  it("control: a factor nobody cancelled runs the parked PATCH", async () => {
-    const el = await toTheFactorInFlight();
-    await landTheFactor();
-    await waitFor(() => rig.calls.includes("mailboxes.update"), "the parked edit");
-    expect(el.textContent).not.toContain(mb.cancelledNothingChanged);
-  }, 20000);
-});
 
 /** The dialog's own Cancel, by its label (its key hint aside). */
 const cancelOf = (el: HTMLElement): HTMLButtonElement => {
@@ -326,7 +285,6 @@ describe("Delete your account: Cancel during the step-up of the erase", () => {
 });
 
 describe("LinkDesktopRoute: Cancel during the step-up of the mint", () => {
-
 
   async function toTheFactorInFlight(): Promise<HTMLElement> {
     const { LinkDesktopRoute } = await import("../app/(product)/link-desktop/LinkDesktopRoute.js");

@@ -8,6 +8,7 @@
     --oh-composer-line: none;
     --oh-composer-line-on: none;
     --oh-composer-line-drop: inset 0 0 0 2px var(--ink);
+    --oh-composer-drop-out: calc(var(--s1) * -1) calc(var(--s3) * -1);
     --oh-composer-lh: calc(var(--t-read) * var(--lh-read));
     --oh-composer-grow: 240ms;
     --oh-composer-pull: 0 calc(var(--s2) * -1);
@@ -644,9 +645,21 @@
     }
   }
 
-  /* A file held over the letter: the editor's line turns to ink and the clip is filled. */
+  /* A file held over the letter: the sheet and its text field wear a ring, the field's outside its words with corners
+     of its own, and the clip is filled. */
+  .oh-composer[data-dropping] {
+    --oh-composer-ring: 0 0 0 2px var(--ink);
+  }
+
   .oh-composer[data-dropping] .oh-composer-editor::after {
+    inset: var(--oh-composer-drop-out);
+    border-radius: var(--r-row);
     box-shadow: var(--oh-composer-line-drop);
+  }
+
+  /* With files the text field has no box of its own: the sheet's ring says it alone. */
+  .oh-composer[data-dropping]:is([data-docked], [data-fill]) .oh-composer-editor:has(.oh-attachroom)::after {
+    box-shadow: none;
   }
 
   .oh-composer[data-dropping] .oh-attach > .oh-button {
@@ -907,13 +920,19 @@
   margin-block: var(--s2) var(--oh-sheet-foot-own);
 }
 
-/* A short editor keeps a full row of tiles, with further files reachable sideways. */
-.oh-composer-editor[data-short] .oh-composer-files > .oh-files:not([data-set]) {
+/* A phone and a short editor keep one full row of tiles, with further files reachable sideways: the text keeps the
+   room, and the keyboard's coming moves no file. */
+:is(:root[data-device="phone"] .oh-composer-editor, .oh-composer-editor[data-short])
+  .oh-composer-files
+  > .oh-files:not([data-set]) {
   flex-wrap: nowrap;
   overflow-x: auto;
   max-block-size: none;
 }
 
-.oh-composer-editor[data-short] .oh-composer-files > .oh-files:not([data-set]) > .oh-file {
+:is(:root[data-device="phone"] .oh-composer-editor, .oh-composer-editor[data-short])
+  .oh-composer-files
+  > .oh-files:not([data-set])
+  > .oh-file {
   flex: none;
 }

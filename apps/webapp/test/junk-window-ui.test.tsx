@@ -111,7 +111,7 @@ describe("the live window", () => {
     expect(within(host).getByRole("button", { name: "Spam 2", pressed: true })).toBeTruthy();
     expect(button("Junk")).toBeNull();
     expect(rows()).toHaveLength(2);
-    expect(rows().map((r) => r.textContent).join(" ")).toContain("Your verdict");
+    expect(rows().map((r) => r.textContent).join(" ")).toContain("Your decision");
     expect(rows().map((r) => r.textContent).join(" ")).toContain("Mail server");
     expect(within(host).getByText(/on its own schedule/).textContent).not.toMatch(/\d/);
   });
@@ -355,7 +355,7 @@ describe("the one-time sweep offer", () => {
     pending.sweepPreview.mockResolvedValue(preview(2, true));
     await mount(pending);
     expect(pending.sweepPreview).toHaveBeenCalled();
-    expect(host.textContent).toContain("The move is queued and happens in the next few minutes.");
+    expect(host.textContent).toContain("They move in the next few minutes.");
     expect(button("Move to Junk")).toBeNull();
 
     await remount();

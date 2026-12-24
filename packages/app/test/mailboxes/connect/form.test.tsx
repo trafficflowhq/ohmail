@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+// @services: none — the port numbers in this file are values typed into a wire double's fields; nothing dials a server
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type {
@@ -404,6 +405,27 @@ describe("each purpose sends what its shipped form sent", () => {
     expect(screen.getByText(M.portInvalid)).toBeTruthy();
   });
 
+  it("an edit offers the port fields for both legs, blank keeping the stored port, and sends what is typed", async () => {
+    const { door, of } = fakeDoor({ edit: [{ ok: true, value: null }] });
+    const view = draw(door, { purpose: { kind: "edit", mailbox: SUBJECT } });
+    expect(screen.queryByLabelText(M.imapPortLabel), "the incoming port field is gone").toBeTruthy();
+    expect(screen.queryByLabelText(M.smtpPortLabel), "the outgoing port field is gone").toBeTruthy();
+    expect(screen.getByLabelText(M.imapPortLabel)).toHaveProperty("placeholder", M.keepCurrent);
+    expect(screen.getByLabelText(M.smtpPortLabel)).toHaveProperty("placeholder", M.keepCurrent);
+    type(M.imapPortLabel, "993");
+    type(M.smtpPortLabel, "465");
+    type(M.passwordLabel, MARKER);
+    press(M.continue);
+    await settle();
+    expect(of("edit").map((call) => call.sent)).toEqual([
+      {
+        mailboxId: "mbx-7",
+        patch: { imap: { pass: MARKER, port: 993 }, smtp: { pass: MARKER, port: 465 } },
+      },
+    ]);
+    expect(view.done).toEqual([{ kind: "saved", mailboxId: id("mbx-7") }]);
+  });
+
   it("Cancel on an edit ends with `left` and sends nothing", () => {
     const { door, calls } = fakeDoor({ ways: "none" });
     const view = draw(door, { purpose: { kind: "edit", mailbox: SUBJECT } });
@@ -472,6 +494,53 @@ describe("a refusal stands at the press", () => {
     await settle();
     expect(view.done).toEqual([]);
     expect(calls).toHaveLength(sent);
+  });
+
+  it("an edit whose outgoing server refuses keeps the reason and the typed host and port, and sending again sends them", async () => {
+    const { door, of } = fakeDoor({
+      edit: [
+        no(refusal("mailbox_probe_failed", { reason: "connect", transport: "smtp" })),
+        { ok: true, value: null },
+      ],
+    });
+    const view = draw(door, { purpose: { kind: "edit", mailbox: SUBJECT } });
+    type(M.passwordLabel, MARKER);
+    type(M.smtpLabel, B);
+    type(M.smtpPortLabel, "465");
+    press(M.continue);
+    await settle();
+    expect(screen.getByText(M.probe_connect_smtp), "the refusal's sentence is not said").toBeTruthy();
+    expect(
+      (screen.getByLabelText(M.smtpLabel) as HTMLInputElement).value,
+      "the typed host left the form",
+    ).toBe(B);
+    expect(
+      (screen.getByLabelText(M.smtpPortLabel) as HTMLInputElement).value,
+      "the typed port left the form",
+    ).toBe("465");
+    expect(view.done, "a refused save must not report a save").toEqual([]);
+    press(M.continue);
+    await settle();
+    expect(of("edit").map((call) => call.sent)).toEqual([
+      { mailboxId: "mbx-7", patch: { imap: { pass: MARKER }, smtp: { pass: MARKER, host: B, port: 465 } } },
+      { mailboxId: "mbx-7", patch: { imap: { pass: MARKER }, smtp: { pass: MARKER, host: B, port: 465 } } },
+    ]);
+    expect(view.done).toEqual([{ kind: "saved", mailboxId: id("mbx-7") }]);
+  });
+
+  it("an edit whose password is refused says so and reports nothing as saved", async () => {
+    const { door, calls } = fakeDoor({ edit: [REFUSED_PASSWORD] });
+    const view = draw(door, { purpose: { kind: "edit", mailbox: SUBJECT } });
+    type(M.passwordLabel, MARKER);
+    press(M.continue);
+    await settle();
+    expect(screen.getByText(M.probe_auth), "the refusal's sentence is not said").toBeTruthy();
+    expect(view.done, "a refused save must not report a save").toEqual([]);
+    expect(
+      calls.filter((call) => call.verb === "edit"),
+      "the edit went out more than once",
+    ).toHaveLength(1);
+    expect(screen.getByRole("button", { name: M.continue }), "the form did not stay").toBeTruthy();
   });
 });
 
