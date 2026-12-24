@@ -17,7 +17,7 @@ const SITES: Record<string, ReadonlyArray<"refusal-only" | "says-done" | "via-pr
   "../../packages/app-logic/src/press/press-verdict.ts": ["says-done"],           // moveInBatches — the moved count
   "../../packages/app-logic/src/writing/reply-autosave.ts": ["refusal-only"],       // a refused save ends the attempt
   "../../packages/app-logic/src/screener/screener-state.ts": [
-    "via-pressVerdict", "via-pressVerdict",
+    "via-pressVerdict",
     "refusal-only",     // the rule press's refusal capture
     "refusal-only",     // releaseHeld tallies refusals and records outstanding organizing installs
   ],
