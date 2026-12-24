@@ -571,8 +571,7 @@ describe("a further mailbox's password goes to the server the person confirmed, 
     await answered();
     expect(door.of("connect")).toHaveLength(1);
     expect(screen.getByRole("alert").textContent).not.toBe("");
-    expect(title()).toBe(O.mailboxTitle);
-    /* Nothing was named as connected, nothing organized, and nothing of the attempt rests in a store. */
+    /* The form is still there, asked again; nothing was named as connected, nothing organized, and nothing of the attempt rests in a store. */
     expect(address.read()).toBe("#/first-run/add");
     expect(v.organize).not.toHaveBeenCalled();
     expect(

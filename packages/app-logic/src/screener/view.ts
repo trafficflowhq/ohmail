@@ -116,7 +116,7 @@ export interface ScreenerView {
   /** Mark all spam asks first: nothing leaves, and no unsubscribe is asked, before the yes. */
   readonly askAllSpam: () => void;
   readonly askApplySuggestions: () => void;
-  readonly decidePicked?: (ids: readonly string[], dest: Exclude<DecisionDestination, "spam">) => void;
+  readonly decidePicked?: (ids: readonly string[], dest: DecisionDestination, read?: boolean) => void;
   readonly answerBulk: (yes: boolean) => void;
   readonly answerAllSpam: (yes: boolean) => void;
   /** The unsubscribe question's answer: the yes makes the decision it held, the no makes none. */

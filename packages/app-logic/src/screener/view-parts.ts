@@ -111,7 +111,7 @@ export function useBulkAsk(
   };
   const begin = (
     kind: BulkKind,
-    picked?: { ids: readonly string[]; dest: Exclude<DecisionDestination, "spam"> },
+    picked?: { ids: readonly string[]; dest: DecisionDestination; read: boolean },
   ) => {
     if (current || refused(state.role) || state.applying != null) return;
     const chosen = picked ? new Set(picked.ids) : null;
@@ -138,7 +138,7 @@ export function useBulkAsk(
             ? []
             : (state.bulkUnsubscribeIds?.(row, scope, ids) ??
               ((state.unsubClaimOf?.(row, scope) ?? "none") === "none" ? [] : ids));
-        return [[key, { scope, dest, ids, unsubscribeIds }] as const];
+        return [[key, { scope, dest, ids, unsubscribeIds, read: picked?.read }] as const];
       }),
     );
     if (!senders.size) return;
@@ -146,7 +146,7 @@ export function useBulkAsk(
     if (
       (sendsRequests && acknowledgements.has(bulkAcknowledgement[kind])) ||
       (kind === "applySuggestions" && !sendsRequests) ||
-      (picked && picked.dest !== "screened")
+      (picked && picked.dest !== "screened" && picked.dest !== "spam")
     )
       file(kind, senders);
     else setDraft({ engine, account: state.accountScope, kind, senders });
@@ -166,8 +166,8 @@ export function useBulkAsk(
         : null,
     close: () => setDraft(null),
     begin: (kind: Exclude<BulkKind, "picked">) => begin(kind),
-    beginPicked: (ids: readonly string[], dest: Exclude<DecisionDestination, "spam">) =>
-      begin("picked", { ids, dest }),
+    beginPicked: (ids: readonly string[], dest: DecisionDestination, read = false) =>
+      begin(dest === "spam" ? "allSpam" : "picked", { ids, dest, read }),
     answer: (yes: boolean) => {
       setDraft(null);
       if (yes && current && remaining.size) {
@@ -296,19 +296,18 @@ export function useDecide(input: DecideInput) {
     stay: boolean,
     applyRetro?: boolean,
   ) => {
-    if ((dest !== "screened" && dest !== "spam") || input.simulated || refused(state.role)) {
-      leave(sender, dest, read, scope, stay, applyRetro);
-      return;
-    }
-    const claim = sender.conversation ? "none" : state.unsubClaimOf(sender, scope); // a conversation sends none
-    if (claim === "none") {
+    const unsubDest = dest === "screened" || dest === "spam";
+    const noRule = !unsubDest || input.simulated || refused(state.role);
+    const claim = noRule || sender.conversation ? "none" : state.unsubClaimOf(sender, scope); // a conversation sends none
+    if (noRule || claim === "none") {
       leave(sender, dest, read, scope, stay, applyRetro);
       return;
     }
     const rows = decisionRows(state, sender, scope);
     const ids = [...new Set(rows.flatMap((row) => row.held.map((letter) => letter.id)))];
     const unsubscribeIds = state.bulkUnsubscribeIds?.(sender, scope, ids) ?? ids;
-    if (acknowledgements.has(unsubscribeKind(dest))) {
+    // Empty grant — a search may have left only a sender that offers none: file with an empty grant, no question about nobody.
+    if (unsubscribeIds.length === 0 || acknowledgements.has(unsubscribeKind(dest))) {
       leave(sender, dest, read, scope, stay, applyRetro, unsubscribeIds);
       return;
     }
@@ -325,7 +324,8 @@ export function useDecide(input: DecideInput) {
         applyRetro,
         claim,
         unsubscribeIds,
-        senders: rows.length,
+        /* The senders a request goes to, never everybody the press files. */
+        senders: rows.filter((row) => row.held.some(({ id }) => unsubscribeIds.includes(id))).length,
       },
     });
   };

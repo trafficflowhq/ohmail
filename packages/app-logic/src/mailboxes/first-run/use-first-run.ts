@@ -232,7 +232,7 @@ export function useFirstRun(input: FirstRunInput): FirstRun {
     importOver: stage.importReallyOver,
   });
   const { sender } = about;
-  const decide = useDecide({ verbs, step: cursor.step, mailboxId, sender, takeover: agree.takeover });
+  const decide = useDecide({ mailboxId, sender, takeover: agree.takeover });
   const sendRef = useRef<StageActions["send"] | null>(null);
   const gated = useGated<GatedAct>((run) => sendRef.current!(run));
   const acts = useStageActions({

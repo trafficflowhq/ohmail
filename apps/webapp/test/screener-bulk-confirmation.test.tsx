@@ -76,7 +76,7 @@ async function engineWith(mail: EngineMessage[]): Promise<OhmailEngine> {
             updatedAt: NOW.toISOString(), entity: e.entity, ...(e.move ? { move: e.move } : {}),
           }));
         await store.applyChanges(changes);
-        return { changes, seq: changes[changes.length - 1]?.seq ?? null };
+        return { changes, seq: changes[changes.length - 1]?.seq ?? null, ...(unsubscribesLeft ? { unsubscribesLeft } : {}) };
       },
       withdrawSend: async () => ({ outcome: "unsupported" as const }),
       fetchBody: async () => null,
@@ -84,8 +84,12 @@ async function engineWith(mail: EngineMessage[]): Promise<OhmailEngine> {
   });
 }
 
+let unsubscribesLeft = 0;
+let said: string[] = [];
 beforeEach(() => {
   sent = [];
+  unsubscribesLeft = 0;
+  said = [];
   arrivals = [];
   window.localStorage.clear();
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
@@ -110,7 +114,7 @@ async function mount(mail: EngineMessage[], suggestions?: SuggestionOverlay, aut
   function World(): ReactElement {
     const [version, setVersion] = useState(0);
     useEffect(() => engine.subscribe(() => setVersion((v) => v + 1)), []);
-    const state = useScreenerState(engine, "acct", version, () => {}, useScreenerWords(), suggestions, undefined, autoUnsubscribe);
+    const state = useScreenerState(engine, "acct", version, (line) => { said.push(line); }, useScreenerWords(), suggestions, undefined, autoUnsubscribe);
     live = state;
     return h(TestConsent, {
       scope: "acct", transport: "none",
@@ -143,8 +147,8 @@ async function click(el: Element): Promise<void> {
   await flush();
 }
 
-async function press(key: string): Promise<void> {
-  await act(async () => { document.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })); });
+async function press(key: string, shiftKey = false): Promise<void> {
+  await act(async () => { (document.activeElement ?? document).dispatchEvent(new KeyboardEvent("keydown", { key, shiftKey, bubbles: true, cancelable: true })); });
   await flush();
 }
 
@@ -190,7 +194,7 @@ it("warns before applying suggestions from the button or shortcut and keeps Canc
   await commit(latest);
   expect(sent).toEqual([]);
 
-  await press("a");
+  await press("A", true);
   expect(ask().textContent).toContain(warning);
   await arrive([msg("later", from, 11)]);
   await click(within(ask()).getByRole("button", { name: /Apply 1/ }));
@@ -213,9 +217,10 @@ it("sends from the single-sender confirmation for the displayed IDs only", async
   const from = "news" + "@" + "sender.example";
   const { arrive } = await mount([msg("shown", from, 9)]);
   await click(within(host!).getByRole("listitem").querySelector<HTMLElement>(".oh-row")!);
+  await press("s");
   await press("x");
   const ask = () => within(document.body).getByRole("dialog", { name: "Spam and unsubscribe if offered" });
-  expect(ask().textContent).toContain("one-click");
+  expect(ask().textContent).toContain("if offered, is final");
   await arrive([msg("after-warning", from, 10)]);
   expect(sent).toEqual([]);
   await click(within(ask()).getByRole("button", { name: "Continue" }));
@@ -241,3 +246,12 @@ it("applies a long queue in a few steps and files it on one clock after its Undo
   await flush();
   expect(sent.filter((m) => m.kind === "screener_decide")).toHaveLength(45);
 }, 20_000);
+
+it("tells the person when a request did not go through", async () => {
+  unsubscribesLeft = 2;
+  await mount([msg("shown", "news" + "@" + "sender.example", 9)]);
+  await click(within(host!).getByRole("listitem").querySelector<HTMLElement>(".oh-row")!);
+  await press("n");
+  await click(within(within(document.body).getByRole("dialog")).getByRole("button", { name: "Continue" }));
+  expect(said.at(-1)).toBe("2 unsubscribes did not go through. Try again from the letter in Screened out.");
+});

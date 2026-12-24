@@ -9,8 +9,7 @@
  */
 import type { ReactNode } from "react";
 import { Button, Dot, Page, Sentence, Tag } from "@ohmail/ui/base";
-import { SettingLine } from "@ohmail/ui/mail";
-import { DoorSheet } from "../../doors/stage/DoorSheet.js";
+import { MailboxRows } from "../../doors/stage/MailboxRows.js";
 import { SaidTrail } from "../../text/Said.js";
 import { useFrame } from "../../frame/index.js";
 import { NONE, panesOf } from "../../host/index.js";
@@ -30,27 +29,24 @@ export function MailboxStep(props: StepProps): ReactNode {
             {...stepTop(run, say, { back: true, mailboxScreen: 3 })}
             columns={2}
             material={
-              <DoorSheet kind="facts">
-                {(run.rows ?? [mailbox]).map((row) => (
-                  <SettingLine
-                    key={row.id}
-                    label={row.address}
-                    tag={
-                      /* Reader is a mailbox another computer organizes; one nobody has agreed to organize yet is
-                       only connected. Every row of the list says which it is: each is a mailbox the account holds. */
-                      row.organizerRole === "reader" && row.organizedBy != null
-                        ? say("onboarding.readerTag")
-                        : row.unreachable
-                          ? undefined
-                          : say("onboarding.connectedTag")
-                    }
-                  />
-                ))}
-              </DoorSheet>
+              <MailboxRows
+                rows={(run.rows ?? [mailbox]).map((row) => ({
+                  id: row.id,
+                  address: row.address,
+                  /* Reader is a mailbox another computer organizes; one nobody has agreed to organize yet is
+                     only connected. Every row of the list says which it is: each is a mailbox the account holds. */
+                  tag:
+                    row.organizerRole === "reader" && row.organizedBy != null
+                      ? say("onboarding.readerTag")
+                      : row.unreachable
+                        ? undefined
+                        : say("onboarding.connectedTag"),
+                }))}
+              />
             }
             acts={
               <>
-                <Button kind="two" icon="plus" onPress={run.acts.addMailbox}>
+                <Button kind="two" size="l" icon="plus" onPress={run.acts.addMailbox}>
                   {say("onboarding.addMailbox")}
                 </Button>
                 <Next label={say("onboarding.continue")} />

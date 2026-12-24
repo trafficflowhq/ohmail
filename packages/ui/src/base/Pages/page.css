@@ -395,24 +395,9 @@
   }
 
   /* A self-contained form uses the material slot and keeps its own submit action reachable. */
-  .oh-page:has([data-page-form-back]) .oh-page-back,
   .oh-page:has([data-page-filling-form]) .oh-page-say > .oh-sentence,
   .oh-page:has([data-page-filling-form]) :is(.oh-page-trail, .oh-page-acts):empty {
     display: none;
-  }
-
-  .oh-page:has([data-page-form-progress]) .oh-page-aside {
-    visibility: hidden;
-  }
-
-  .oh-page [data-page-form-progress] {
-    display: flex;
-    align-items: center;
-    gap: var(--s3);
-    position: absolute;
-    inset-block-start: 0;
-    inset-inline-end: var(--oh-page-pad);
-    height: var(--oh-page-top);
   }
 
   [data-page-form-sentence] .oh-sentence {
@@ -450,16 +435,6 @@
     flex: 1;
   }
 
-  :root[data-device="phone"] .oh-page [data-page-form-back] {
-    position: absolute;
-    inset-inline-start: var(--oh-page-pad);
-    inset-block-start: var(--s1);
-  }
-
-  :root[data-device="phone"] .oh-page [data-page-form-back] .oh-button {
-    box-shadow: var(--oh-page-back-ring);
-  }
-
   /*
    * A long list to choose from (`listBelow`): the sentence, its line and the buttons stand at the top, in the window
    * whatever the list holds; the list under them scrolls in its own box. Never folded, never stacked under the buttons.
@@ -495,14 +470,13 @@
   :root[data-device="phone"] .oh-page[data-list-below] {
     --oh-page-lead: 0px;
   }
-  :root[data-device="phone"] .oh-page[data-list-below] .oh-page-acts {
-    position: static;
-    margin: var(--s4) 0 0;
-    padding: 0;
-    background: none;
+  /* The phone's answers stay at the foot, as on every other page: the list scrolls in its box over them. */
+  :root[data-device="phone"] .oh-page[data-list-below] > .oh-page-body {
+    --oh-page-rows: auto auto auto minmax(0, 1fr) auto;
+    --oh-page-areas: "trail" "say" "line" "mat" "acts";
   }
-  :root[data-device="phone"] .oh-page[data-list-below] .oh-page-acts::before {
-    content: none;
+  :root[data-device="phone"] .oh-page[data-list-below] .oh-page-acts {
+    margin-top: 0;
   }
   :root[data-device="phone"] .oh-page[data-list-below] .oh-page-material {
     --oh-page-material-pad: var(--ringw) var(--ringw) var(--s5);

@@ -326,8 +326,9 @@ export interface ScreenDecisionResult {
   /** See {@link ScreenDecisionMailboxes}. Absent from an older server; never absent from this one. */
   mailboxes?: ScreenDecisionMailboxes;
   /**
-   * WHAT THIS REQUEST'S UNSUBSCRIBE FAN-OUT DID, and what it left: `done` of `of` is the honest
-   * half of a per-request ceiling, since the hourly drain finishes the rest.
+   * WHAT THIS REQUEST'S UNSUBSCRIBE FAN-OUT DID, and what it left: of the `of` letters it was handed,
+   * `done` need nothing more. The others met a list that failed or refused, or the end of the request's
+   * time; nothing asks for them later, so the surface that pressed says so.
    *
    * ABSENT MEANS THIS REQUEST STARTED NO FAN-OUT — a "yes", a deployment with no unsubscribe
    * port, a decision that re-routed nothing, or an IDEMPOTENT REPLAY, served from the stored row

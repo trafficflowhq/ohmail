@@ -152,7 +152,7 @@ async function keycaps(page: Page, coarse: boolean, mono: boolean) {
   const menu = page.getByRole("menu").filter({ has: page.getByRole("menuitem", { name: /Ohbox/ }) });
   await menu.waitFor({ timeout: 5000 });
   const caps = menu.locator("kbd");
-  expect(await caps.allTextContents()).toEqual(expect.arrayContaining(["o", "x"]));
+  expect(await caps.allTextContents()).toEqual(expect.arrayContaining(["o", "n"]));
   for (const cap of await caps.all()) expect(await cap.isVisible()).toBe(!coarse);
 
   await page.keyboard.press("Escape");

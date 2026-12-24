@@ -224,6 +224,15 @@ function usePullFigures({
   return { counts: figures, pulled, whole };
 }
 
+/** How many letters of a sender wait, and the newest of them: the Screener's row keeps them oldest first. */
+function lettersOf(
+  held: readonly { readonly subject: string; readonly snippet?: string }[],
+): Pick<FirstRunSender, "held" | "letter"> {
+  const newest = held.at(-1);
+  const letter = newest && { subject: newest.subject, begins: newest.snippet ?? "" };
+  return { held: held.length, ...(letter ? { letter } : {}) };
+}
+
 export function useFirstRunLive(args: PlaceLiveArgs, own: FirstRunLiveOwn): FirstRunGround {
   const engine = useEngine();
   const { mailboxes, refresh, importOver, readFirstRead } = useMailState(); // throws where no ground stands above
@@ -292,26 +301,26 @@ export function useFirstRunLive(args: PlaceLiveArgs, own: FirstRunLiveOwn): Firs
     return {
       name: notifiedSenderName(head, words.notBrand),
       address: head.from.address,
-      held: head.held.length,
+      ...lettersOf(head.held),
       /* The rail's own count: the step and the rail never say two numbers. */
       waiting: waitingCount,
-      many,
       since: words.held(head.held.length, firstContactTime(head)),
       /* The Screener's own decision, the one a press in the Screener makes a minute later. */
       decide: (to, opts) => decide(head, to, { read: opts.markRead, scope: opts.scope }),
     };
-  }, [head, waitingCount, many, decide, words]);
+  }, [head, waitingCount, decide, words]);
   const about = useMemo(
     (): FirstRunAbout => ({
       screenerRole: role,
       queuedSenders,
+      waitingSenders: waitingCount,
       pull: { ...counts, pulled, whole },
       historyCount,
       sender,
       queueSettling: settling,
       rereadQueue,
     }),
-    [role, queuedSenders, counts, pulled, whole, historyCount, sender, settling, rereadQueue],
+    [role, queuedSenders, waitingCount, counts, pulled, whole, historyCount, sender, settling, rereadQueue],
   );
   const account = useMemo(
     () => ({ onboardingCompletedAt: consent.onboardingCompletedAt }),

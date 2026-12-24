@@ -153,6 +153,11 @@ const press = async (key: string) => {
   await act(async () => { fireEvent.keyDown(document.activeElement ?? document.body, { key }); });
   await tick(0);
 };
+/** `s`, then the letter of the place. */
+const pressPlace = async (key: string) => {
+  await press("s");
+  await press(key);
+};
 const commit = () => tick(COMMIT_MS + 1);
 const askNow = () => within(document.body).queryByRole("dialog", { name: /Mark \d+ as spam/ });
 
@@ -178,7 +183,7 @@ describe("quick-adjust — the decision on the row", () => {
       await press("Escape");
       expect(menu.isConnected).toBe(false);
       expect(document.activeElement === choose).toBe(true);
-      await press("c");
+      await press("o");
       await commit();
       expect(decided()).toEqual(["second"]);
     } finally {
@@ -226,6 +231,63 @@ describe("quick-adjust — the decision on the row", () => {
   });
 });
 
+describe("with senders ticked, the keys decide those and never the open one", () => {
+  const filed = () =>
+    sent.filter((m) => m.kind === "screener_decide").map((m) => `${m.senderId} ${m.dest}`).sort();
+  const queue = [msg("a1", "anna", 12), msg("b1", "bert", 11), msg("c1", "cleo", 10), msg("d1", "dora", 9)];
+  const undo = () => within(document.body).getAllByRole("button", { name: "Undo" });
+  const settle = () => tick(1000);
+
+  it("two ticked, then n: the question is about both, and one Undo brings both back", async () => {
+    await mount(queue);
+    await selectScreenerRow(host, "a1");
+    for (const key of ["x", "j", "x", "n"]) await press(key);
+    const ask = within(document.body).getByRole("dialog", { name: /2/ });
+    await click(within(ask).getByRole("button", { name: "Screen out" }));
+    await settle();
+    expect(rowIds()).toEqual(["c1", "d1"]);
+    expect(undo()).toHaveLength(1);
+    await click(undo()[0]!);
+    expect(rowIds()).toEqual(["a1", "b1", "c1", "d1"]);
+    await commit();
+    expect(filed()).toEqual([]);
+  });
+
+  it("x, j, n decides the ticked sender, not the one the cursor moved to", async () => {
+    await mount(queue);
+    await selectScreenerRow(host, "a1");
+    for (const key of ["x", "j"]) await press(key);
+    /* While senders are ticked a row is a switch; the open one still carries its mark. */
+    expect(row("b1")?.dataset.open).toBe("");
+    expect(row("a1")?.dataset.open).toBeUndefined();
+    await press("n");
+    await click(within(within(document.body).getByRole("dialog", { name: /1/ })).getByRole("button", { name: "Screen out" }));
+    await settle();
+    await commit();
+    expect(filed()).toEqual(["a1 screened"]);
+  });
+
+  it.each([
+    [["o"], "ohbox"],
+    [["s", "r"], "reads"],
+  ] as const)("two ticked, then %j files both, neither the open one", async (keys, dest) => {
+    await mount(queue);
+    await selectScreenerRow(host, "a1");
+    for (const key of ["x", "j", "x", "j", ...keys]) await press(key);
+    await settle();
+    await commit();
+    expect(filed()).toEqual([`a1 ${dest}`, `b1 ${dest}`]);
+  });
+
+  it("nothing ticked: the open sender, as ever", async () => {
+    await mount(queue);
+    await selectScreenerRow(host, "b1");
+    for (const key of ["x", "x", "o"]) await press(key);
+    await commit();
+    expect(filed()).toEqual(["b1 ohbox"]);
+  });
+});
+
 describe("the selection is the person's, not the arrival's", () => {
   it("filing the selected row from its own menu advances the same way", async () => {
     const { arrive } = await mount([msg("a1", "anna", 10), msg("b1", "bert", 9)]);
@@ -243,7 +305,7 @@ describe("the selection is the person's, not the arrival's", () => {
     await mount([msg("q1", "quinn", 11), msg("d1", "dora", 10), msg("r1", "rita", 9)], { pending: true });
     expect(pendingIds()).toEqual(["d1"]);
     await selectScreenerRow(host, "r1");
-    await press("x");
+    await pressPlace("x");
     expect(selId()).toBe("q1");
     await press("o");
     await commit();
@@ -253,7 +315,7 @@ describe("the selection is the person's, not the arrival's", () => {
   it("pending: deciding the last queue row selects nobody, so the next key decides nobody", async () => {
     await mount([msg("d1", "dora", 10), msg("r1", "rita", 9)], { pending: true });
     expect(selId()).toBe("r1");
-    await press("x");
+    await pressPlace("x");
     expect(selId()).toBeNull();
     await press("o");
     await commit();
@@ -281,7 +343,7 @@ describe("the selection is the person's, not the arrival's", () => {
     await arrive([msg("c2", "cleo", 9)]);
     expect(rowIds()).toEqual(["b1", "c2"]);
     expect(selId()).toBe("c2");
-    await press("c");
+    await pressPlace("c");
     await commit();
     expect(sent.filter((m) => m.kind === "screener_decide")).toMatchObject([{ senderId: "c2", dest: "receipts" }]);
   });

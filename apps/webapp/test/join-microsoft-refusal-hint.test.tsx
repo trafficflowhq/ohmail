@@ -73,7 +73,7 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
-async function openedOn(tile: string) {
+async function openedOn(tile: string | null) {
   vi.resetModules();
   process.env.NEXT_PUBLIC_API_BASE = "/api";
   delete process.env.NEXT_PUBLIC_OHMAIL_FLAVOR;
@@ -107,9 +107,14 @@ async function openedOn(tile: string) {
   };
   /* The step is the one connect form: its fields by their labels, its tiles by their names, its refusal by its role. */
   const probes = mailboxProbes(host, en, act);
-  await probes.choose(tile);
+  if (tile !== null) await probes.choose(tile);
   await settle();
-  return { ...probes, host, button, press };
+  const enter = async (name: string) => {
+    const field = probes.input(name)!;
+    await act(async () => { field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); });
+    await settle();
+  };
+  return { ...probes, host, button, press, enter };
 }
 
 describe("mailbox authentication on the join wizard", () => {
@@ -125,7 +130,9 @@ describe("mailbox authentication on the join wizard", () => {
 
   it("explains the unavailable sign-in when the Microsoft preset cannot sign in", async () => {
     available = false;
-    const ui = await openedOn(en.providerPicker.microsoftShort);
+    const ui = await openedOn(null);
+    await ui.type("join-mb-address", ["fixture", "outlook.com"].join("@"));
+    await ui.enter("join-mb-address");
     expect(ui.host.textContent).toContain(en.mailboxes.microsoftUnavailable);
     expect(ui.field("join-mb-pass")).toBeNull();
     expect(ui.button(en.mailboxes.oauthContinue)).toBeNull();

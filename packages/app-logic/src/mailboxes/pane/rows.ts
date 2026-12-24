@@ -6,6 +6,7 @@
 import { useCallback, useRef } from "react";
 import { mailboxCheckedAt, type CheckedRow } from "@ohmail/client-engine";
 import { addressKey } from "../../mail-state/address-key.js";
+import type { MailboxRow } from "./types.js";
 
 export { mailboxCheckedAt };
 
@@ -18,6 +19,25 @@ export { mailboxCheckedAt };
  * in: a true statement that looks like a failure because nothing ever changes it.
  */
 export const TICK_MS = 10_000;
+
+/** While a mailbox is read for the first time, its counts are read again with every third tick. */
+export const COUNT_TICKS = 3;
+
+/** When a mailbox's first reading ended: the account's own stamp on a copy of it, else the row's. Absent on an older server. */
+export function importStamp(row: MailboxRow | undefined): string | null | undefined {
+  return row?.hostedImportCompletedAt !== undefined
+    ? row.hostedImportCompletedAt
+    : row?.initialImportCompletedAt;
+}
+
+/**
+ * A connected mailbox whose first reading goes on: some of its mail is here, and more comes. A Cloud mailbox's copy
+ * is read by the account's own stamp alone: its device stamp says how far the copy is, not the mailbox.
+ */
+export function firstReadRunning(row: MailboxRow): boolean {
+  const stamp = "hostedLastSyncAt" in row ? row.hostedImportCompletedAt : row.initialImportCompletedAt;
+  return row.status === "connected" && stamp === null && mailboxCheckedAt(row) !== null;
+}
 
 /**
  * How long an answered write waits for the read that shows it — the first-run flow's `SETTLE_MS`,

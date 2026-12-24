@@ -243,6 +243,101 @@ describe("what the server answers", () => {
   });
 });
 
+describe("a window opened from this one takes no part in its discards", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  /** The stored intents as another window's copy: the same session storage, opened anew. */
+  const seedCopy = (scope: string) => {
+    window.sessionStorage.setItem(
+      `ohmail.drafts.discard.${scope}`,
+      JSON.stringify([
+        {
+          shown: {
+            id: "copied",
+            updatedAt: new Date(Date.UTC(2026, 11, 8)).toISOString(),
+          },
+          until: Date.now() + UNDO_MS,
+          withdrew: false,
+          pending: false,
+        },
+      ]),
+    );
+  };
+
+  const stubNavigation = (type: string | undefined) => {
+    vi.spyOn(performance, "getEntriesByType").mockReturnValue(
+      (type === undefined ? [] : [{ type }]) as unknown as PerformanceEntryList,
+    );
+  };
+
+  const mountScope = (w: World, scope: string, drafts: readonly EngineDraft[] = []) =>
+    renderHook(() =>
+      useDiscardWindow(w.door, (message, options) => w.said.push({ message, options }), WORDS, drafts, scope),
+    );
+
+  it("an opened page arms nothing: the row stands, nothing is discarded after nine seconds, and the copy is gone", async () => {
+    const w = world();
+    window.sessionStorage.clear();
+    seedCopy("opened-page");
+    stubNavigation("navigate");
+    const h = mountScope(w, "opened-page");
+    await flush();
+    expect(w.said).toEqual([]);
+    await act(async () => {
+      vi.advanceTimersByTime(9_000);
+    });
+    await flush();
+    expect(w.discards).toEqual([]);
+    expect(h.result.current.hidden.has("copied")).toBe(false);
+    expect(window.sessionStorage.getItem("ohmail.drafts.discard.opened-page")).toBeNull();
+    h.unmount();
+  });
+
+  it("a discard made on the opened page itself is its own: a second mount arms it and it leaves once", async () => {
+    const w = world();
+    window.sessionStorage.clear();
+    stubNavigation("prerender");
+    const drafts = [
+      { id: "mine", updatedAt: new Date(Date.UTC(2026, 11, 8)).toISOString() },
+    ] as EngineDraft[];
+    const first = mountScope(w, "later-discard", drafts);
+    act(() => first.result.current.discard("mine"));
+    await flush();
+    expect(w.discards).toEqual([]);
+    // The browser goes on with the page: the open window stays stored, as on a reload.
+    act(() => window.dispatchEvent(new Event("pagehide")));
+    first.unmount();
+    await flush();
+    expect(w.discards).toEqual([]);
+    const second = mountScope(w, "later-discard", drafts);
+    await flush();
+    expect(second.result.current.hidden.has("mine")).toBe(true);
+    await act(async () => {
+      vi.advanceTimersByTime(UNDO_MS);
+    });
+    await flush();
+    expect(w.discards).toEqual(["mine"]);
+    second.unmount();
+  });
+
+  it("where the browser says nothing about the page, a stored discard goes on as on a reload", async () => {
+    const w = world();
+    window.sessionStorage.clear();
+    seedCopy("no-words");
+    stubNavigation(undefined);
+    const h = mountScope(w, "no-words");
+    await flush();
+    expect(h.result.current.hidden.has("copied")).toBe(true);
+    await act(async () => {
+      vi.advanceTimersByTime(UNDO_MS);
+    });
+    await flush();
+    expect(w.discards).toEqual(["copied"]);
+    expect(window.sessionStorage.getItem("ohmail.drafts.discard.no-words")).toBeNull();
+    h.unmount();
+  });
+});
+
 describe("a revision-qualified discard in the same tab", () => {
   it.each(["Undo", "expiry", "another edit"] as const)(
     "a reload preserves the remaining discard window (%s)",

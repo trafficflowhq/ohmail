@@ -186,7 +186,7 @@ describe("the undecided-sender row in the Screener header", () => {
     const said = () => host.textContent ?? "";
     expect(said()).toContain("12 messages from senders");
     await act(async () => { within(host).getByRole("listitem").querySelector<HTMLElement>(".oh-row")!.dispatchEvent(new MouseEvent("click", { bubbles: true })); });
-    await act(async () => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "r", bubbles: true, cancelable: true })); });
+    await act(async () => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "o", bubbles: true, cancelable: true })); });
     await tick(500);
     expect(said(), "a count the decision is about to change was shown").not.toContain("from senders you have not decided about");
   });

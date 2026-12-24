@@ -94,6 +94,19 @@ export interface ScreenerLive {
   readonly inFlight: ReadonlySet<string>;
 }
 
+/**
+ * Without a model on the server no press here can end in a suggestion, so none is offered. The server's own greeting
+ * says it, or the first press, whose menu says it once.
+ */
+function offeredRun(
+  run: Pick<ScreenerSuggestions, "standing">,
+  withoutModel: boolean,
+  control: SuggestBatchControl | null,
+): Pick<ScreenerLive, "standing" | "suggest"> {
+  const standing = withoutModel ? "no_model" : run.standing;
+  return { standing, suggest: standing === "no_model" && control?.phase === "closed" ? null : control };
+}
+
 export function useScreenerLive({
   press,
   scope,
@@ -151,9 +164,10 @@ export function useScreenerLive({
   const mirrorSuggestionOf = useStableCallback((address: string) =>
     mirrorSuggestionIdOf(engine.read(), address),
   );
+  const withoutModel = suggestWire !== "none" && suggestWire.noModel === true;
   const run = useScreenerSuggestions({
     active: !invented && at.screener,
-    autoSuggest: unpressed && consent.autoSuggest,
+    autoSuggest: unpressed && consent.autoSuggest && !withoutModel,
     permission: {
       known: consent.suggestionConsentKnown,
       version: consent.suggestionGrant,
@@ -197,14 +211,14 @@ export function useScreenerLive({
      the set that is bought are one list. Bound only where the host draws it: the batch nobody presses for reads the
      list this binding leaves, so without a control it has nothing to buy. */
   const offered = !demo && suggestControl && suggestWire !== "none" && suggestWire.configured();
-  const suggest = offered ? suggestForSenders(run, model) : null;
+  const { standing, suggest } = offeredRun(run, withoutModel, offered ? suggestForSenders(run, model) : null);
   const windowDegrade = useMemo(
     () => (demo ? null : screeningNoticeOf(consent.screeningByMailbox, facts)),
     [demo, consent.screeningByMailbox, facts],
   );
   return {
     windowDegrade,
-    standing: run.standing,
+    standing,
     inFlight: run.inFlight,
     model,
     junk,

@@ -12,7 +12,7 @@ import { makeOwnedDb, type OwnedDb } from "@trafficflow/db/cloud";
 import { runMigrations } from "@trafficflow/db/admin";
 import { PG_TEST_URL, realPgAvailable } from "@trafficflow/db/testing";
 import {
-  dbFor, makeUnsubscribeService, setBlockAutoUnsubscribe, UNSUB_SYNC_MAX,
+  dbFor, makeUnsubscribeService, setBlockAutoUnsubscribe,
   type ServiceContext, type HostResolver, type OneClickPost,
 } from "@trafficflow/services";
 
@@ -223,13 +223,7 @@ describe.skipIf(!PG_UP)("the auto-unsubscribe switch, against the real migrated 
     // One read per pass, so the pass is all-or-nothing: either it saw no opt-out and worked the
     // batch, or it saw one and did nothing. A per-message read would let the switch land
     // mid-batch and produce a count strictly between the two.
-    //
-    // THE BATCH IS WHAT THE REQUEST MAY POST TO, not what it was handed: six targets against a
-    // per-request ceiling of `UNSUB_SYNC_MAX` is five, with the sixth left to the hourly drain.
-    // The fixture is DELIBERATELY larger than the ceiling — the switch's property is about one
-    // read per pass, and it has to hold on the batch shape where a ceiling is also acting.
-    const batch = Math.min(w.messageIds.length, UNSUB_SYNC_MAX);
-    expect(batch).toBeLessThan(w.messageIds.length);
+    const batch = w.messageIds.length;
     expect([0, batch], `a half-applied pass sent ${post.calls.length} of ${batch}`)
       .toContain(post.calls.length);
     expect(rows).toHaveLength(post.calls.length);

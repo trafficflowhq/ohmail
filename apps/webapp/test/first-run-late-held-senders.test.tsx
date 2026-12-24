@@ -59,7 +59,7 @@ async function mount(start: Poll) {
   let p = start;
   let ai: OnboardingAi = start.facts.ai;
   const sender = (): FirstRunSender => ({
-    name: "Sender", address: "sender@example.test", held: 2, waiting: p.facts.queuedSenders, many: false, since: "today",
+    name: "Sender", address: "sender@example.test", held: 2, waiting: p.facts.queuedSenders, since: "today",
     decide: (dest) => { decisions.push(dest); },
   });
   /* The ground's fill: the hold narrows the row's `importOver`, nothing else (`live.ts`, as AppShell composed it). */

@@ -77,6 +77,25 @@ function holdTyped(blanks: readonly (HTMLInputElement | null | undefined)[]): vo
   empty?.focus();
 }
 
+/** The sentence's parts. What follows a blank without a space keeps its line: no line begins with a comma. */
+function partsOf(
+  way: SteppedWay,
+  server: string | null | undefined,
+  blank: (name: BlankName) => ReactNode,
+): Record<string, (after: ReactNode) => ReactNode> {
+  return Object.fromEntries(
+    BLANKS[way].map((name: BlankName) => [
+      name,
+      (after: ReactNode) => (
+        <span key={name} className="oh-nowrap">
+          {name === "server" && server ? server : blank(name)}
+          {after}
+        </span>
+      ),
+    ]),
+  );
+}
+
 export interface SignInStepProps {
   readonly way: SteppedWay;
   /** The connection a new sign-in is for; null: a new connection. */
@@ -185,10 +204,6 @@ export function SignInStep({ way, again, server, port, back, trail, taken, kept 
       }}
     />
   );
-  const parts = Object.fromEntries(
-    BLANKS[way].map((name) => [name, () => (name === "server" && server ? server : blank(name))]),
-  );
-
   return (
     <Page
       back={back}
@@ -204,7 +219,7 @@ export function SignInStep({ way, again, server, port, back, trail, taken, kept 
       }
     >
       <Sentence size="xl" level={1}>
-        {t.rich(`signin.${way}`, parts)}
+        {t.rich(`signin.${way}`, partsOf(way, server, blank))}
         <Dot kind="hot" product="cal" />
       </Sentence>
     </Page>

@@ -128,9 +128,9 @@ describe("the sent-mail review of three hundred people", () => {
     60_000,
   );
 
-  it("on a phone keeps its presses at the top, over the list", async () => {
+  it("on a phone keeps its presses at the foot, as every step does, and the list scrolls over them", async () => {
     const at = await placed("paper", { device: "phone", width: 390, height: 844 });
-    expect(at.before).toEqual({ press: true, later: true, last: false, above: true });
+    expect(at.before).toEqual({ press: true, later: true, last: false, above: false });
     expect(at.after).toEqual({ press: true, later: true, last: true });
   }, 60_000);
 });

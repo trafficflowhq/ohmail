@@ -38,7 +38,7 @@ const running = (queuedSenders: number): OnboardingFacts => ({
 });
 
 const decide: FirstRunSender = {
-  name: "Sender", address: "sender@example.test", held: 2, waiting: 1, many: false, since: "today", decide: () => {},
+  name: "Sender", address: "sender@example.test", held: 2, waiting: 1, since: "today", decide: () => {},
 };
 
 afterEach(() => {

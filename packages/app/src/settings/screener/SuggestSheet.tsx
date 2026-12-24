@@ -127,9 +127,10 @@ export function AutoSuggest({
               }
             },
           }}
-          off={write.pending || suggest.on === null}
+          off={write.pending || suggest.on === null || Boolean(suggest.why)}
         />
       )}
+      {suggest.why && !offer ? <SettingNote>{suggest.why}</SettingNote> : null}
       {confirming ? (
         <>
           <SettingNote>{offer ? t("suggest.offerWhat") : said.what}</SettingNote>

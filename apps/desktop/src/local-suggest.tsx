@@ -4,8 +4,8 @@
  * control shares everything that is not about money (endpoint, request shape, overlay) and
  * drops the dry run and the price. It KEEPS the ladder: dropping the COUNT with the price left
  * one fixed fifty and no way to ask for three hundred but six presses; the rungs are the
- * hosted ladder's own, over the queue, topping out at ALL of them. Three states, all honest:
- * no model set up, a model not answering (the engine's own sentence), a model that works —
+ * hosted ladder's own, over the queue, topping out at ALL of them. Without a model nothing is
+ * drawn; a model not answering is said in the engine's own sentence; a model that works asks —
  * never a pressable button with nothing behind it. The asking is `local-suggest-run.ts`.
  */
 
@@ -83,8 +83,9 @@ export function LocalSuggest({ senders, absorb, ai, onConfigure, permission }: L
 
   const unavailable = ai.unavailableReason;
   let problem: string | null = null;
-  if (ai.provider === null || unavailable === "not_configured") problem = t("suggestNoModel");
-  else if (!ai.available) {
+  /* No model set up: the Screener offers nothing and says nothing. Settings is where one is set up. */
+  if (ai.provider === null || unavailable === "not_configured") return null;
+  if (!ai.available) {
     if (unavailable === "key_absent") problem = provider("verdictNoKey");
     else if (unavailable === "key_unreadable") problem = t("suggestUnreadableKey");
     else if (unavailable === "unverified") problem = provider("verdictUntested");

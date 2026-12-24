@@ -341,6 +341,6 @@
     "insufficientCredits": "Auf diesem Account sind keine KI-Credits mehr übrig.",
     "aiDisabled": "KI ist für diesen Account ausgeschaltet.",
     "aiUnavailable": "KI ist gerade nicht verfügbar. Bitte versuche es noch einmal.",
-    "noModel": "Es ist kein KI-Modell verbunden, also gibt es keinen Vorschlag. Deine Regeln sortieren die Mails weiter."
+    "noModel": "Auf diesem Server ist kein KI-Modell eingerichtet. Wer den Server betreibt, kann eines einrichten."
   }
 }

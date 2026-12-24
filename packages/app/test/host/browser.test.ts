@@ -11,6 +11,30 @@ afterEach(() => {
   window.history.replaceState(null, "", "#");
 });
 
+const settled = () => new Promise((r) => setTimeout(r, 30));
+
+/** The open layers by name, as the kit's list hands them to an address. */
+function layerStack() {
+  let names: string[] = [];
+  const told = new Set<() => void>();
+  const set = (next: string[]) => {
+    names = next;
+    for (const changed of told) changed();
+  };
+  return {
+    open: () => names,
+    layers: {
+      open: () => names.length,
+      close: (left: number) => set(names.slice(0, left)),
+      push: (name: string) => set([...names, name]),
+      watch(changed: () => void) {
+        told.add(changed);
+        return () => void told.delete(changed);
+      },
+    },
+  };
+}
+
 describe("the fragment as the frame's address", () => {
   it("reads the fragment, and a push and a replace each reach a subscriber", async () => {
     const address = fragmentAddress(window);
@@ -123,6 +147,398 @@ describe("the fragment as the frame's address", () => {
     expect(address.read()).toBe("#/cal/week");
     window.history.back();
     await vi.waitFor(() => expect(address.read()).toBe("#/ohbox"));
+  });
+
+  it("closes what lies over the page on Back, the newest first, before it leaves the place", async () => {
+    const address = fragmentAddress(window);
+    address.write("#/ohbox", "replace");
+    address.write("#/reads", "push");
+    const { layers, open } = layerStack();
+    const stop = address.layers!(layers);
+    const back = async (left: readonly string[], at: string) => {
+      window.history.back();
+      await vi.waitFor(() => expect([open(), address.read()]).toEqual([left, at]));
+      await settled();
+    };
+    try {
+      layers.push("chosen letters");
+      layers.push("a menu");
+      await settled();
+      await back(["chosen letters"], "#/reads");
+      await back([], "#/reads");
+      await back([], "#/ohbox");
+    } finally {
+      stop();
+    }
+  });
+
+  it("moves nothing when a layer closes by hand, and passes over its entry on Back", async () => {
+    const address = fragmentAddress(window);
+    address.write("#/ohbox", "replace");
+    address.write("#/reads", "push");
+    const { layers } = layerStack();
+    const stop = address.layers!(layers);
+    try {
+      layers.push("a menu");
+      await settled();
+      const entries = window.history.length;
+      layers.close(0);
+      // Set from outside in the same moment, by a notification that opens its letter.
+      window.location.hash = "#/settings";
+      await settled();
+      expect(address.read()).toBe("#/settings");
+      window.history.back();
+      await vi.waitFor(() => expect(address.read()).toBe("#/reads"));
+      layers.push("a menu");
+      await settled();
+      layers.close(0);
+      await settled();
+      expect(window.history.length).toBe(entries + 1);
+      window.history.back();
+      await vi.waitFor(() => expect(address.read()).toBe("#/ohbox"));
+    } finally {
+      stop();
+    }
+  });
+
+  it("carries Forward over the entry a menu closed by hand left, in one press, to the page after it", async () => {
+    const address = fragmentAddress(window);
+    address.write("#/ohbox", "replace");
+    address.write("#/reads", "push");
+    const { layers } = layerStack();
+    const stop = address.layers!(layers);
+    try {
+      layers.push("a menu");
+      await settled();
+      layers.close(0);
+      await settled();
+      address.write("#/settings", "push");
+      window.history.back();
+      await vi.waitFor(() => expect(address.read()).toBe("#/reads"));
+      window.history.back();
+      await vi.waitFor(() => expect(address.read()).toBe("#/ohbox"));
+      window.history.forward();
+      await vi.waitFor(() => expect(address.read()).toBe("#/reads"));
+      // The second press goes on over the entry the closed menu left, and stands on the page after it.
+      window.history.forward();
+      await vi.waitFor(() => expect(address.read()).toBe("#/settings"));
+      expect(window.history.state?.ohmailLayer ?? 0).toBe(0);
+    } finally {
+      stop();
+    }
+  });
+
+  it("passes over the entries a menu closed by hand left when the layers were dropped", async () => {
+    const address = fragmentAddress(window);
+    address.write("#/ohbox", "replace");
+    address.write("#/reads", "push");
+    const { layers } = layerStack();
+    const stop = address.layers!(layers);
+    layers.push("a menu");
+    await settled();
+    layers.close(0);
+    await settled();
+    // The window grew from the phone's layout to the wide one: the layers are no longer kept, the entries stay.
+    stop();
+    window.history.back();
+    await vi.waitFor(() => expect(address.read()).toBe("#/ohbox"));
+    await settled();
+    expect(address.read()).toBe("#/ohbox");
+  });
+
+  it("leaves no one on the entry a menu closed by hand left when it is the last one, and loops over none", async () => {
+    const address = fragmentAddress(window);
+    address.write("#/ohbox", "replace");
+    address.write("#/reads", "push");
+    const { layers } = layerStack();
+    const stop = address.layers!(layers);
+    let moved = 0;
+    const counted = () => {
+      moved++;
+    };
+    try {
+      layers.push("a menu");
+      await settled();
+      layers.close(0);
+      await settled();
+      // Counted from here: the way through the history, and nothing a push wrote on the way in.
+      window.addEventListener("popstate", counted);
+      window.history.back();
+      await vi.waitFor(() => expect(address.read()).toBe("#/ohbox"));
+      window.history.forward();
+      await vi.waitFor(() => expect(address.read()).toBe("#/reads"));
+      window.history.back();
+      await vi.waitFor(() => expect(address.read()).toBe("#/ohbox"));
+      expect(moved).toBeLessThanOrEqual(4);
+    } finally {
+      window.removeEventListener("popstate", counted);
+      stop();
+    }
+  });
+
+  it("goes back to the page itself when Forward ends on the entry a closed menu left", async () => {
+    const address = fragmentAddress(window);
+    address.write("#/ohbox", "replace");
+    address.write("#/reads", "push");
+    const { layers } = layerStack();
+    const stop = address.layers!(layers);
+    try {
+      layers.push("a menu");
+      await settled();
+      layers.close(0);
+      await settled();
+      window.history.back();
+      await vi.waitFor(() => expect(address.read()).toBe("#/ohbox"));
+      window.history.forward();
+      await vi.waitFor(() => expect(address.read()).toBe("#/reads"));
+      window.history.forward();
+      await vi.waitFor(() => expect(window.history.state?.ohmailLayer ?? 0).toBe(1));
+      // The page's own entry stands in the end: Forward that finds nothing ahead leads nowhere else.
+      await vi.waitFor(() => expect(window.history.state?.ohmailLayer ?? 0).toBe(0));
+      await settled();
+      expect(address.read(), "a Forward that found nothing ahead led to the page before").toBe("#/reads");
+      // A page opened now takes the place of what lay ahead: the old highest place counts no more.
+      layers.push("a menu");
+      await settled();
+      layers.close(0);
+      await settled();
+      window.history.back();
+      await vi.waitFor(() => expect(address.read()).toBe("#/ohbox"));
+      address.write("#/settings", "push");
+      expect(address.read()).toBe("#/settings");
+      window.history.back();
+      await vi.waitFor(() => expect(address.read()).toBe("#/ohbox"));
+      window.history.forward();
+      await vi.waitFor(() => expect(address.read()).toBe("#/settings"));
+      await settled();
+      expect(address.read()).toBe("#/settings");
+    } finally {
+      stop();
+    }
+  });
+
+  it("goes on with Forward over a closed menu's entry after the page was read anew", async () => {
+    const before = fragmentAddress(window);
+    before.write("#/ohbox", "replace");
+    before.write("#/reads", "push");
+    const old = layerStack();
+    const stopOld = before.layers!(old.layers);
+    old.layers.push("a menu");
+    await settled();
+    old.layers.close(0);
+    await settled();
+    before.write("#/settings", "push");
+    window.history.back();
+    await vi.waitFor(() => expect(before.read()).toBe("#/reads"));
+    window.history.back();
+    await vi.waitFor(() => expect(before.read()).toBe("#/ohbox"));
+    stopOld();
+    // Read anew: a list that knows nothing of what lies ahead.
+    const address = fragmentAddress(window);
+    const { layers } = layerStack();
+    const stop = address.layers!(layers);
+    try {
+      window.history.forward();
+      await vi.waitFor(() => expect(address.read()).toBe("#/reads"));
+      window.history.forward();
+      await vi.waitFor(() => expect(address.read()).toBe("#/settings"));
+      await new Promise((r) => setTimeout(r, 400));
+      expect(address.read(), "Forward turned round").toBe("#/settings");
+    } finally {
+      stop();
+    }
+  });
+
+  it("stays where Forward led when the step only arrived late", async () => {
+    const before = fragmentAddress(window);
+    before.write("#/ohbox", "replace");
+    before.write("#/reads", "push");
+    const old = layerStack();
+    const stopOld = before.layers!(old.layers);
+    old.layers.push("a menu");
+    await settled();
+    old.layers.close(0);
+    await settled();
+    before.write("#/settings", "push");
+    window.history.back();
+    await vi.waitFor(() => expect(before.read()).toBe("#/reads"));
+    window.history.back();
+    await vi.waitFor(() => expect(before.read()).toBe("#/ohbox"));
+    stopOld();
+    const address = fragmentAddress(window);
+    const { layers } = layerStack();
+    const stop = address.layers!(layers);
+    // The page's own steps are slow, each in its order; the person's are not.
+    const go = window.history.go.bind(window.history);
+    const slow = vi
+      .spyOn(window.history, "go")
+      .mockImplementation((by) => void setTimeout(() => go(by), 320));
+    try {
+      window.history.forward();
+      await vi.waitFor(() => expect(address.read()).toBe("#/reads"));
+      window.history.forward();
+      await new Promise((r) => setTimeout(r, 1_500));
+      expect(address.read(), "a slow step was taken back").toBe("#/settings");
+      expect(window.history.state?.ohmailLayer ?? 0).toBe(0);
+    } finally {
+      slow.mockRestore();
+      stop();
+    }
+  });
+
+  it("hears one Back once after the layers were stood and dropped twice", async () => {
+    const address = fragmentAddress(window);
+    address.write("#/ohbox", "replace");
+    address.write("#/reads", "push");
+    address.write("#/settings", "push");
+    const first = layerStack();
+    const second = layerStack();
+    const dropFirst = address.layers!(first.layers);
+    const dropSecond = address.layers!(second.layers);
+    try {
+      second.layers.push("a menu");
+      await settled();
+      second.layers.close(0);
+      await settled();
+      dropFirst();
+      dropSecond();
+      window.history.back();
+      await vi.waitFor(() => expect(address.read()).toBe("#/reads"));
+      await settled();
+      expect(address.read()).toBe("#/reads");
+    } finally {
+      dropFirst();
+      dropSecond();
+    }
+  });
+
+  it("closes a layer on Back and keeps the address the page was given under it", async () => {
+    const address = fragmentAddress(window);
+    address.write("#/ohbox/m/1", "push");
+    const { layers, open } = layerStack();
+    const stop = address.layers!(layers);
+    try {
+      layers.push("a menu");
+      await settled();
+      address.write("#/ohbox/m/2", "replace");
+      window.history.back();
+      await vi.waitFor(() => expect(open()).toEqual([]));
+      expect(address.read()).toBe("#/ohbox/m/2");
+    } finally {
+      stop();
+    }
+  });
+
+  it("goes where an edit held the page back from, past the question that stood over it", async () => {
+    const address = fragmentAddress(window);
+    address.write("#/settings/general", "push");
+    const { layers } = layerStack();
+    const stop = address.layers!(layers);
+    let leave: (() => void) | null = null;
+    const release = address.holdLeave((go) => {
+      layers.push("the question");
+      leave = () => {
+        layers.close(0);
+        go();
+      };
+    }, "#/settings/general");
+    try {
+      window.location.hash = "#/ohbox/m/42";
+      await vi.waitFor(() => expect(leave).not.toBeNull());
+      await settled();
+      expect(address.read()).toBe("#/settings/general");
+      leave!();
+      await vi.waitFor(() => expect(address.read()).toBe("#/ohbox/m/42"));
+    } finally {
+      release();
+      stop();
+    }
+  });
+
+  it.each([
+    ["a menu was closed on the page before", false, "#/settings"],
+    ["the page got its address under a menu", true, "#/reads"],
+  ])(
+    "Back from an edit asks and goes one place back, without the Navigation API: %s",
+    async (_, given, before) => {
+      // A browser hands out another copy of an entry's state after each way through the history.
+      const raw = Object.getOwnPropertyDescriptor(History.prototype, "state")!.get!;
+      let copy: { of: unknown; state: unknown } | null = null;
+      const forget = () => void (copy = null);
+      window.addEventListener("popstate", forget, true);
+      Object.defineProperty(window.history, "state", {
+        configurable: true,
+        get() {
+          const of: unknown = raw.call(window.history);
+          if (copy?.of !== of) copy = { of, state: structuredClone(of) };
+          return copy!.state;
+        },
+      });
+      const address = fragmentAddress(window);
+      const { layers, open } = layerStack();
+      const stop = address.layers!(layers);
+      let release = () => {};
+      try {
+        address.write("#/reads", "push");
+        address.write("#/settings", "push");
+        layers.push("a menu");
+        await settled();
+        if (given) {
+          address.write("#/settings/signatures", "replace");
+          window.history.back();
+          await vi.waitFor(() => expect(open()).toEqual([]));
+          // Another place and back: nothing of the menu lies ahead any more.
+          address.write("#/ohbox", "push");
+          window.history.back();
+          await vi.waitFor(() => expect(address.read()).toBe("#/settings/signatures"));
+        } else {
+          layers.close(0);
+          await settled();
+          address.write("#/settings/signatures", "push");
+        }
+        await settled();
+        let leave: (() => void) | null = null;
+        release = address.holdLeave((go) => void (leave = go), "#/settings/signatures");
+        window.history.back();
+        await vi.waitFor(() => expect(leave).not.toBeNull());
+        await settled();
+        expect(window.location.hash).toBe("#/settings/signatures");
+        leave!();
+        await settled();
+        await settled();
+        expect(address.read()).toBe(before);
+      } finally {
+        release();
+        stop();
+        window.removeEventListener("popstate", forget, true);
+        Reflect.deleteProperty(window.history, "state");
+      }
+    },
+  );
+
+  it("costs no Back for a layer closed by hand, nor for one whose verb leaves the letter", async () => {
+    const address = fragmentAddress(window);
+    address.write("#/ohbox", "replace");
+    address.write("#/ohbox/m/42", "push");
+    const { layers } = layerStack();
+    const stop = address.layers!(layers);
+    try {
+      layers.push("a menu");
+      await settled();
+      layers.close(0);
+      await settled();
+      layers.push("a menu");
+      await settled();
+      // The verb writes while its menu still stands.
+      address.write("#/later", "replace");
+      layers.close(0);
+      await vi.waitFor(() => expect(address.read()).toBe("#/later"));
+      await settled();
+      window.history.back();
+      await vi.waitFor(() => expect(address.read()).toBe("#/ohbox"));
+    } finally {
+      stop();
+    }
   });
 
   it("writes nothing and says nothing for the fragment that already stands", () => {

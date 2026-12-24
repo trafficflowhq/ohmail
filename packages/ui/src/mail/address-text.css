@@ -9,6 +9,10 @@
     vertical-align: top;
   }
 
+  .oh-address-text {
+    display: contents;
+  }
+
   .oh-address-local {
     flex: 1 1 var(--oh-address-local);
     min-width: 0;

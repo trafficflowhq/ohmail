@@ -61,6 +61,8 @@ export interface ScreenerWindow {
  */
 export interface ScreenerSuggest {
   readonly on: boolean | null;
+  /** Why it cannot be turned on: the server has no AI model. */
+  readonly why?: string | null;
   /** The confirm: closed, pricing the batch, or priced and asking. */
   readonly phase: "closed" | "pricing" | "ready";
   /** The server's price for the next batch; no price, no consent. */
@@ -88,8 +90,8 @@ export interface ScreenerSuggest {
 /** Acting on confident suggestions. Its sentences are the Screener's too. */
 export interface ScreenerAct {
   readonly on: boolean;
-  /** Why it cannot be pressed: this install reads and another organizes, or suggestions are off. */
-  readonly why: "reader" | "needsSuggest" | null;
+  /** Why it cannot be pressed: this install reads and another organizes, suggestions are off, or cannot be on. */
+  readonly why: "reader" | "needsSuggest" | "noModel" | null;
   readonly said: {
     readonly title: string;
     readonly description: string;

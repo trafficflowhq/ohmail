@@ -4868,6 +4868,8 @@ export function MessageBody({
   const askHref = askInPage && linkWarningPath
     ? (url: string) => linkWarningHref(linkWarningPath, url, bodyFormatLocale())
     : undefined;
+  /** The ask every `BodyText` below draws with — whichever way the letter renders, its links ask the same. */
+  const asking = { askPage: askInPage ? proseAskPage : undefined, askHref };
   const mail = useMemo(() => {
     if (!html) return null;
     // `historyAt`: the html's own reading of its quoted history, which the text part rendered instead follows.
@@ -5690,7 +5692,7 @@ export function MessageBody({
   }, [onControls, controls]);
 
   // ── no html, or nothing left after sanitizing: the text part, unchanged ──
-  if (!mail) return <BodyText text={text} subject={subject} envelope={envelope} onOpenEnvelope={onOpenEnvelope} />;
+  if (!mail) return <BodyText text={text} subject={subject} envelope={envelope} onOpenEnvelope={onOpenEnvelope} {...asking} />;
 
   // ── a DOM the sanitizer could not use (a server render), or an html part past the size
   //    cap. Both render the text WITH THE REASON — never the raw html, never a blank frame. ──
@@ -5703,7 +5705,7 @@ export function MessageBody({
         <p className="mb-note">
           {mail.state === "oversize" ? COPY.oversize : COPY.unsupported}
         </p>
-        <BodyText text={text} htmlFold={mail.historyAt} subject={subject} envelope={envelope} onOpenEnvelope={onOpenEnvelope} />
+        <BodyText text={text} htmlFold={mail.historyAt} subject={subject} envelope={envelope} onOpenEnvelope={onOpenEnvelope} {...asking} />
       </>
     );
   }
@@ -5834,10 +5836,10 @@ export function MessageBody({
            mail had no structure worth keeping — the text part renders exactly as it always has.
            See `proseView` above. */
         mail.fold?.rich
-          ? <BodyText text={text} rich={mail.rich} richHistory={mail.fold.rich} onOpenEnvelope={onOpenEnvelope} ownImages={ownImages} foldKey={foldId} askPage={askInPage ? proseAskPage : undefined} askHref={askHref} />
+          ? <BodyText text={text} rich={mail.rich} richHistory={mail.fold.rich} onOpenEnvelope={onOpenEnvelope} ownImages={ownImages} foldKey={foldId} {...asking} />
           : mail.fold
-            ? <BodyText text={text} foldKey={foldId} htmlFold={mail.fold.at} subject={subject} envelope={envelope} onOpenEnvelope={onOpenEnvelope} />
-            : <BodyText text={text} rich={mail.rich} ownImages={ownImages} htmlFold={mail.historyAt} subject={subject} envelope={envelope} onOpenEnvelope={onOpenEnvelope} askPage={askInPage ? proseAskPage : undefined} askHref={askHref} />
+            ? <BodyText text={text} foldKey={foldId} htmlFold={mail.fold.at} subject={subject} envelope={envelope} onOpenEnvelope={onOpenEnvelope} {...asking} />
+            : <BodyText text={text} rich={mail.rich} ownImages={ownImages} htmlFold={mail.historyAt} subject={subject} envelope={envelope} onOpenEnvelope={onOpenEnvelope} {...asking} />
       ) : (
         /* `data-dark` themes the sheet the frame sits on — the chrome this file owns — to match
            the transform inside the frame, so a short mail's surround does not read as a light

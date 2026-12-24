@@ -1,12 +1,19 @@
 /**
- * THE SCREENER'S KEYS, declared: j k walk, the five decision letters (Shift on the three that let a sender in also
- * marks their letters read; the two demotions have no read verb), Enter accepts a real suggestion and nothing else,
- * a applies every suggestion, [ ] walk the sections without wrapping, s opens the sender's card, z takes back the
- * last decision, Escape closes what is open. A key that cannot act now stays listed and inert.
+ * THE SCREENER'S KEYS, declared: j k walk, o lets a sender into the Ohbox, n screens them
+ * out, s and a letter sends them to any place, Shift and o, r or c also marks their letters read, Enter accepts a real suggestion and nothing else, Shift+a
+ * applies every suggestion, [ ] walk the sections without wrapping, s opens the sender's card, z takes back the last
+ * decision, Escape closes what is open. No letter that means something else in the rest of the app decides here. A
+ * key that cannot act now stays listed and inert.
  */
 import type { KeyBinding } from "../keys/binding.js";
 import type { ZoneListStep } from "../keys/zone-nav.js";
-import { DECISION_KEY, DECISION_ORDER, DECISION_QUIET, type DecisionDestination } from "./decision.js";
+import {
+  DECISION_CHORD,
+  DECISION_KEY,
+  DECISION_ORDER,
+  DECISION_QUIET,
+  type DecisionDestination,
+} from "./decision.js";
 
 export type KeySegment = "waiting" | "screened" | "spam";
 const SEGMENT_ORDER: readonly KeySegment[] = ["waiting", "screened", "spam"];
@@ -59,29 +66,74 @@ export function screenerListSteps(
   return { up: of(step.up, words.prev), down: of(step.down, words.next) };
 }
 
-export function screenerKeys(input: ScreenerKeysInput): KeyBinding[] {
-  const { words, segment } = input;
-  const at = SEGMENT_ORDER.indexOf(segment);
-  const inert = (run: (() => void) | null) => ({ disabled: run === null, run: () => run?.() });
-  const decisions = DECISION_ORDER.flatMap((dest): KeyBinding[] => {
-    const file: KeyBinding = {
-      chord: DECISION_KEY[dest],
+/**
+ * THE KEYS THAT FILE A SENDER. `sequences`: `s` and a letter is a chord of its own; on an open waiting sender it is not,
+ * there `s` opens the card and the card takes the letter.
+ */
+function decisionKeys(input: {
+  readonly words: ScreenerKeyWords;
+  readonly sequences: boolean;
+  readonly may: (dest: DecisionDestination, read: boolean) => boolean;
+  readonly decide: (dest: DecisionDestination, read: boolean) => void;
+}): KeyBinding[] {
+  const { words, sequences, may, decide } = input;
+  return DECISION_ORDER.flatMap((dest): KeyBinding[] => {
+    const chord = DECISION_CHORD[dest];
+    const file = (chord: string, helpOnly = false): KeyBinding => ({
+      chord,
+      helpOnly,
       group: "screener",
       label: words.file[dest],
-      disabled: !input.decidable || segment === dest,
-      run: () => input.decide(dest, false),
-    };
-    if (DECISION_QUIET.has(dest)) return [file];
+      disabled: !may(dest, false),
+      run: () => decide(dest, false),
+    });
+    const placed = `s ${DECISION_KEY[dest]}`;
+    const keys =
+      chord === placed ? [file(placed, !sequences)] : [file(chord), ...(sequences ? [file(placed)] : [])];
+    if (DECISION_QUIET.has(dest)) return keys;
     return [
-      file,
+      ...keys,
       {
         chord: `shift+${DECISION_KEY[dest]}`,
         group: "screener",
         label: words.fileRead[dest],
-        disabled: !input.decidable || segment !== "waiting",
-        run: () => input.decide(dest, true),
+        disabled: !may(dest, true),
+        run: () => decide(dest, true),
       },
     ];
+  });
+}
+
+/** The keys that decide about the open sender; with senders ticked they are the ticked ones' own, or rest. */
+const ABOUT_THE_OPEN = new Set([
+  "Enter",
+  "s",
+  ...Object.values(DECISION_KEY).flatMap((letter) => [letter, `s ${letter}`, `shift+${letter}`]),
+]);
+
+/** The list's keys while senders are ticked: what files, files the ticked ones, never the open one. */
+export function pickedKeys(
+  keys: readonly KeyBinding[],
+  picked: Omit<Parameters<typeof decisionKeys>[0], "sequences">,
+): KeyBinding[] {
+  return [
+    ...keys
+      .filter(({ chord }) => !ABOUT_THE_OPEN.has(chord))
+      /* Every suggestion at once is about everybody waiting: with some ticked it rests. */
+      .map((key) => (key.chord === "shift+a" ? { ...key, disabled: true } : key)),
+    ...decisionKeys({ ...picked, sequences: true }),
+  ];
+}
+
+export function screenerKeys(input: ScreenerKeysInput): KeyBinding[] {
+  const { words, segment } = input;
+  const at = SEGMENT_ORDER.indexOf(segment);
+  const inert = (run: (() => void) | null) => ({ disabled: run === null, run: () => run?.() });
+  const decisions = decisionKeys({
+    words,
+    sequences: segment !== "waiting",
+    may: (dest, read) => input.decidable && (read ? segment === "waiting" : segment !== dest),
+    decide: input.decide,
   });
   const suggested = input.decidable ? input.suggested : null;
   return [
@@ -105,7 +157,7 @@ export function screenerKeys(input: ScreenerKeysInput): KeyBinding[] {
       },
     },
     {
-      chord: "a",
+      chord: "shift+a",
       group: "screener",
       label: words.applyAll,
       ...inert(segment === "waiting" ? input.applyAll : null),

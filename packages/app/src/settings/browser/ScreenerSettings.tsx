@@ -26,7 +26,8 @@ import { WrittenSwitch } from "../screener/written.js";
 
 export function useSuggestionSettings(available: boolean, metered: boolean, rulesMarked: boolean) {
   const t = useText("screener");
-  const { autoOptIn: control } = useScreenerBeside();
+  const { autoOptIn: control, noModel } = useScreenerBeside();
+  const refusal = useText("aiRefusal");
   const c = useConsent();
   const { mailboxes } = useMailState();
   const reader = screenerMode(mailboxes).mode !== "organizer";
@@ -35,6 +36,7 @@ export function useSuggestionSettings(available: boolean, metered: boolean, rule
   const suggest: ScreenerSuggest = {
     on: c.suggestionConsentKnown ? c.autoSuggest : null,
     phase: control.phase,
+    why: noModel && !c.autoSuggest ? refusal("noModel") : null,
     priced: quote !== null,
     open: () => {
       if (c.canChangeSuggestions()) control.open();
@@ -64,7 +66,7 @@ export function useSuggestionSettings(available: boolean, metered: boolean, rule
       failed: t("suggest.autoFailed"),
     },
   };
-  const why = reader ? "reader" : c.autoSuggest ? null : "needsSuggest";
+  const why = reader ? "reader" : c.autoSuggest ? null : noModel ? "noModel" : "needsSuggest";
   const act: ScreenerAct | null =
     c.suggestionConsentKnown && c.autoActStorable && c.setAutoAct
       ? {

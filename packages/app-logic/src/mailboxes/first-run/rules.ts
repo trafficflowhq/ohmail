@@ -58,10 +58,10 @@ export const DECIDE_LEGEND: ReadonlyArray<{
   copy: "decideOhbox" | "decideReads" | "decideReceipts" | "decideScreened" | "decideSpam";
 }> = [
   { key: "o", copy: "decideOhbox" },
-  { key: "r", copy: "decideReads" },
-  { key: "c", copy: "decideReceipts" },
+  { key: "s r", copy: "decideReads" },
+  { key: "s c", copy: "decideReceipts" },
   { key: "n", copy: "decideScreened" },
-  { key: "x", copy: "decideSpam" },
+  { key: "s x", copy: "decideSpam" },
 ];
 
 /**

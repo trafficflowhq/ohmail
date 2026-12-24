@@ -178,8 +178,8 @@ describe("the rail ends with what follows the setup", () => {
     const ui = await render("join");
     expect(ui.host.querySelector("h1")?.textContent).toBe(en.join.myMailboxes.replace(/\.$/, ""));
     expect(ui.progress()).toEqual({
-      label: "Step 3 of 5, Organize",
-      dots: ["ink", "ink", "hot", "todo", "todo"],
+      label: "Step 2 of 5, Mailbox",
+      dots: ["ink", "hot", "todo", "todo", "todo"],
     });
   });
 

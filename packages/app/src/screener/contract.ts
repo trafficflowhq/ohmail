@@ -70,6 +70,8 @@ export interface ScreenerBeside {
   /** The suggestion run; `none` draws no control and spends nothing. */
   readonly suggest: ScreenerSuggest | None;
   readonly ownSuggest?: ReactNode;
+  /** The server has no AI model: nothing is offered, and Settings says why. */
+  readonly noModel?: boolean;
   /** The same running queue prices the next automatic batch shown in Settings. */
   readonly autoOptIn?: AutoOptInControl | null;
   /**

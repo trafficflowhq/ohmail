@@ -270,10 +270,7 @@ describe("a claim through a list's address: Screen out files those letters alone
     expect(genericRuleLine()).toBeNull();
     await click(capsule(/^Screen out/));
     const confirmation = within(page().getByRole("dialog", { name: copy.place.unsub.screened }));
-    expect(confirmation.getByText("Once sent, it cannot be undone.")).toBeTruthy();
-    expect(confirmation.getByText(
-      `Screen out and unsubscribe. ${ONE_CLICK} is still waiting. Later mail from them follows this rule. Confirming also sends them a one-click unsubscribe request for the waiting mail.`,
-    )).toBeTruthy();
+    expect(confirmation.getByText(`Unsubscribing from ${ONE_CLICK} is final.`)).toBeTruthy();
     expect(writes, "nothing is sent before Yes").toEqual([]);
     await click(confirmation.getByRole("button", { name: copy.place.unsub.screened }));
     expect(report()).toContain(`Screened out ${ONE_CLICK}.`);
@@ -302,7 +299,7 @@ describe("the row's menu, its Accept and the bulk strip say it before the press 
     return within(page().getByRole("menu", { name: copy.rowMoreAria }));
   }
 
-  it("the menu that offers Screen out and Spam names the request: a fact for a one-click sender, the condition for one offering none", async () => {
+  it("the menu that offers Screen out and Spam names the request for a one-click sender, and nothing for one offering none", async () => {
     await mount({
       held: [{ id: "h1", from: ONE_CLICK, posture: "one_click", verdict: "pass" }, { id: "h2", from: NO_OFFER, posture: "no_header" }],
       width: 1280,
@@ -321,10 +318,12 @@ describe("the row's menu, its Accept and the bulk strip say it before the press 
     expect(noOffer.getByRole("menuitem", { name: "Screen out" })).toBeTruthy();
     for (const name of ["Screen out", "Spam"]) {
       const item = within(noOffer.getByRole("menuitem", { name }));
-      expect(item.getByText(copy.place.plusUnsubMaybe)).toBeTruthy();
+      expect(item.queryByText(copy.place.plusUnsubMaybe)).toBeNull();
       expect(item.queryByText(copy.place.plusUnsub)).toBeNull();
     }
-    expect(noOffer.queryByText(/Screen out and Spam also ask to unsubscribe/)).toBeNull();
+    await click(noOffer.getByRole("menuitem", { name: "Screen out" }));
+    expect(page().queryByRole("dialog"), "a question where there is nothing to decide").toBeNull();
+    expect(report()).toContain(NO_OFFER);
   });
 
   it("an Accept that screens out says it unsubscribes; an Accept that keeps says nothing", async () => {

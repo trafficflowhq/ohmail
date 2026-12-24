@@ -152,8 +152,8 @@ const h1 = async (page: Page): Promise<string> => (await page.locator("h1").firs
 const PROVIDERS = "Provider";
 const OTHER_IMAP = en.providerPicker.otherShort;
 const MAILBOX_ADDRESS = "Mailbox address";
-const IMAP_HOST = "IMAP server (incoming)";
-const SMTP_HOST = "SMTP server (outgoing)";
+const IMAP_HOST = "Incoming server (IMAP)";
+const SMTP_HOST = "Outgoing server (SMTP)";
 const APP_PASSWORD = "App password";
 const tile = (page: Page, name: string | RegExp, group = PROVIDERS) =>
   page.getByRole("group", { name: group }).getByRole("button", { name });

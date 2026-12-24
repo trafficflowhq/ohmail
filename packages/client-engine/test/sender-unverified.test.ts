@@ -123,12 +123,13 @@ describe("an unconfirmed line adds no denial to a sender's name", () => {
 describe("what a screen-out says about the unsubscribe, before the press", () => {
   const ONE_CLICK = "one_click" as const;
 
-  it("a one-click letter makes it a fact only where the provider confirmed its sender", () => {
+  it("a known no says nothing, an open question a condition, a confirmed one-click letter a fact", () => {
     expect(unsubscribeClaim({ armed: true, letters: [{ posture: ONE_CLICK, authVerdict: "pass" }] })).toBe("sends");
-    expect(unsubscribeClaim({ armed: true, letters: [{ posture: ONE_CLICK, authVerdict: "unavailable" }] })).toBe("may_send");
+    expect(unsubscribeClaim({ armed: true, letters: [{ posture: ONE_CLICK, authVerdict: "unavailable" }] })).toBe("none");
     expect(unsubscribeClaim({ armed: true, letters: [{ posture: ONE_CLICK, authVerdict: null }] })).toBe("may_send");
-    expect(unsubscribeClaim({ armed: true, letters: [{ posture: ONE_CLICK, authVerdict: "fail" }] })).toBe("may_send");
-    expect(unsubscribeClaim({ armed: true, letters: [{ posture: "no_header", authVerdict: "pass" }] })).toBe("may_send");
+    expect(unsubscribeClaim({ armed: true, letters: [{ posture: ONE_CLICK, authVerdict: "fail" }] })).toBe("none");
+    expect(unsubscribeClaim({ armed: true, letters: [{ posture: "no_header", authVerdict: "pass" }] })).toBe("none");
+    expect(unsubscribeClaim({ armed: true, letters: [{ posture: null, authVerdict: "pass" }] })).toBe("may_send");
     expect(unsubscribeClaim({ armed: false, letters: [{ posture: ONE_CLICK, authVerdict: "pass" }] })).toBe("none");
   });
 

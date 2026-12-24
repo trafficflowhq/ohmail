@@ -1,5 +1,5 @@
 import type { EngineMessage, EngineMutation } from "@ohmail/wire";
-import { MemoryMirrorStore, MutationRejectedError, OhmailEngine, OUTBOX_TYPE } from "@ohmail/client-engine";
+import { HttpAdapter, MemoryMirrorStore, MutationRejectedError, OhmailEngine, OUTBOX_TYPE } from "@ohmail/client-engine";
 import { expect, it } from "vitest";
 
 const now = new Date("2026-10-23T09:00:00.000Z");
@@ -63,4 +63,17 @@ it("drops a legacy restored grant while replaying the confirmed filing IDs", asy
   expect(sent).toHaveLength(1);
   expect(sent[0]).toMatchObject({ confirmedIds: decision.confirmedIds });
   expect(sent[0]).not.toHaveProperty("unsubscribeIds");
+});
+
+it("reads off a decision's answer how many requests did not go through", async () => {
+  const answer = (unsubscribed?: { done: number; of: number }) => new HttpAdapter({
+    baseUrl: "/api",
+    fetch: async () => Response.json(
+      { messageId: "one", appliedFolder: "ohmail/Screened", createdRuleId: null, unsubscribed },
+      { headers: { "X-Sync-Seq": "9" } },
+    ),
+  }).mutate(decision, { idempotencyKey: "press" });
+  expect(await answer({ done: 1, of: 3 })).toMatchObject({ unsubscribesLeft: 2 });
+  expect(await answer({ done: 3, of: 3 })).not.toHaveProperty("unsubscribesLeft");
+  expect(await answer()).not.toHaveProperty("unsubscribesLeft");
 });

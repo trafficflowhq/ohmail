@@ -266,7 +266,7 @@ async function guided(waiting: boolean) {
       queuedSenders: 1,
       get screenerRole() { return screen.get().role; },
       sender: {
-        name: "Sam", address: sender.from.address, held: 2, waiting: 1, many: true, since: "",
+        name: "Sam", address: sender.from.address, held: 2, waiting: 1, since: "",
         decide: (to, opts) => screen.get().decide(sender, to, { read: opts.markRead, scope: opts.scope }),
       },
     },

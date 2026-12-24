@@ -16,7 +16,7 @@ import {
 import { mailboxErrorKey } from "../../mail-state/mailbox-error-key.js";
 import { appPasswordPresetFor, providerById } from "../connect/providers.js";
 import type { PaneSaid } from "./organizer.js";
-import { mailboxCheckedAt } from "./rows.js";
+import { firstReadRunning, mailboxCheckedAt } from "./rows.js";
 import type { Stamps } from "./stamps.js";
 import type { MailboxRow } from "./types.js";
 
@@ -131,6 +131,8 @@ export function rowStateOf(m: MailboxRow, ctx: RowContext): RowState {
     const when = m.createdAt ? ctx.stamps.ago(m.createdAt, ctx.now).rel : ctx.stamps.justNow;
     return { kind: "wait", text: ctx.say({ key: "syncFirstPending", values: { when } }) };
   }
+  /* A pass that ended is not a mailbox that is read: until the first reading is over, it is still under way. */
+  if (firstReadRunning(m)) return { kind: "wait", text: ctx.say({ key: "syncRunning" }) };
   const stamp = ctx.stamps.ago(checkedAt, ctx.now);
   return {
     kind: "ok",
