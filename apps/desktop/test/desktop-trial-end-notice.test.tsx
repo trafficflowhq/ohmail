@@ -108,6 +108,21 @@ describe("the desktop's account standing, as the frame's notice", () => {
     expect(go).not.toHaveBeenCalled();
   });
 
+  it("a trial's last two days: the day it ends and the way to the subscription; the store copy says no trial end", async () => {
+    const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+    const trial = { lifecycleState: "trialing", planFacts: { state: "trialing", trialEndsAt: tomorrow } };
+    const { said: now, go } = await strip(trial);
+    expect(now).toHaveLength(1);
+    expect(now[0]).toMatchObject({ kind: "trial" });
+    expect(now[0]!.title).toMatch(/^Trial ends /);
+    expect(now[0]!.acts?.map((a) => a.label)).toEqual(["Open Billing", "Hide"]);
+    now[0]!.acts![0]!.onPress();
+    expect(go).toHaveBeenCalledWith({ place: "settings", sub: "billing" });
+    expect((await strip({ ...trial, mayLinkOut: false })).said).toEqual([]);
+    const nextWeek = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
+    expect((await strip({ lifecycleState: "trialing", planFacts: { state: "trialing", trialEndsAt: nextWeek } })).said).toEqual([]);
+  });
+
   it("an open account, and a window with no hosted account behind it, say nothing", async () => {
     expect((await strip({ lifecycleState: "active", planFacts: { state: "active" } })).said).toEqual([]);
     expect((await strip({ manageOffered: false, lifecycleState: "grace", planFacts: { state: "grace", graceUntil: UNTIL } })).said).toEqual([]);
