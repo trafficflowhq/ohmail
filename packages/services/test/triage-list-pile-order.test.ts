@@ -78,15 +78,6 @@ describe("GET /triage lists each pile in its own order", () => {
     expect(await walk((cursor) => svc.listByState(ctx, "reply_later", { cursor, limit: 1 }))).toEqual([k2, k1, k0]);
   });
 
-  it("Reply Run reads Answer Later in the same order", async () => {
-    const { ctx, ids: [i0, i1, i2], stamp } = await sixSortedIds();
-    await stamp(i0!, T + H, T + H);
-    await stamp(i1!, T + 3 * H, T + 3 * H);
-    await stamp(i2!, T + 2 * H, T + 2 * H);
-    for (const id of [i0, i2, i1]) await svc.setState(ctx, id!, { state: "reply_later" });
-    expect((await svc.focusReply(ctx)).items.map((x) => x.message.id)).toEqual([i1, i2, i0]);
-  });
-
   it("bubbled_up: soonest return first, arrival breaking a tie, no return last, across pages", async () => {
     const { db, ctx, ids: [j0, j1, j2, j3, j4, j5], stamp } = await sixSortedIds();
     const R = Date.parse("2026-10-01T08:00:00.000Z");

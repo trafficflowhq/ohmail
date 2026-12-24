@@ -43,19 +43,6 @@ describe("threads", () => {
     expect((await syncBuckets(deps, s.token)).updates).toContain(threadId);
   });
 
-  it("rename changes the subject + emits a thread update change", async () => {
-    const { db, deps } = await makeDeps();
-    const s = await seedSession(db, { now: FIXED_NOW });
-    const threadId = await seedThread(db, { accountId: s.accountId, subject: "old" });
-
-    const res = await H(req("POST", `/threads/${threadId}/rename`, { bearer: s.token, body: JSON.stringify({ subject: "new subject" }) }), deps);
-    expect(res.status).toBe(200);
-    expect((await res.json()).subject).toBe("new subject");
-    const [row] = await db.select().from(threads).where(eq(threads.id, threadId));
-    expect(row.subject).toBe("new subject");
-    expect((await syncBuckets(deps, s.token)).updates).toContain(threadId);
-  });
-
   it("merge reassigns messages to the target, deletes + tombstones the merged threads", async () => {
     const { db, deps } = await makeDeps();
     const s = await seedSession(db, { now: FIXED_NOW });
@@ -180,7 +167,7 @@ describe("threads", () => {
     expect(await db.select().from(threads).where(eq(threads.accountId, s.accountId))).toHaveLength(3);
   });
 
-  it("cross-account → 404 for get / patch / rename / merge", async () => {
+  it("cross-account → 404 for get / patch / merge", async () => {
     const { db, deps } = await makeDeps();
     const owner = await seedSession(db, { now: FIXED_NOW, token: "owner-tok" });
     const other = await seedSession(db, { now: FIXED_NOW, token: "other-tok" });
@@ -189,7 +176,6 @@ describe("threads", () => {
 
     expect((await H(req("GET", `/threads/${t1}`, { bearer: other.token }), deps)).status).toBe(404);
     expect((await H(req("PATCH", `/threads/${t1}`, { bearer: other.token, body: JSON.stringify({ muted: true }) }), deps)).status).toBe(404);
-    expect((await H(req("POST", `/threads/${t1}/rename`, { bearer: other.token, body: JSON.stringify({ subject: "x" }) }), deps)).status).toBe(404);
     // A merge naming another account's thread → 404 (whole op rejected).
     expect((await H(req("POST", "/threads/merge", { bearer: other.token, body: JSON.stringify({ threadIds: [t1, t2] }) }), deps)).status).toBe(404);
     // Owner's threads untouched.

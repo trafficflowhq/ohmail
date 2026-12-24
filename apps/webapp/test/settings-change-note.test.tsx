@@ -1,11 +1,11 @@
 /** @vitest-environment jsdom */
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { fireEvent, getByRole, getByText } from "@testing-library/react";
 import { resetSessionTruthForTests } from "@ohmail/app-logic/session/session-truth";
 import { resetStorageOwnerForTest } from "@ohmail/app-logic/storage/storage-owner";
 import {
   act, installConfirmEnv, mountCloudShell, refresh204, rememberOwner, scriptRefresh, scriptSession,
-  sessionFull, teardownConfirmEnv, tick, ISO,
+  sessionFull, teardownConfirmEnv, tick, warmCloudShell, warmSettingsPanes, ISO,
 } from "./fixtures/cloud-confirm-shell";
 import { bindApiOwner, type AwayResponderWire, type MailboxDTO } from "../app/api-client";
 import type { TravelledChangeWire } from "../app/shell/travelled-change";
@@ -65,6 +65,8 @@ const currentConsent = {
 };
 const consent = (extra: object) => Response.json({ ...currentConsent, ...extra });
 
+beforeAll(warmCloudShell);
+beforeAll(warmSettingsPanes);
 afterEach(unmount);
 
 const ROW: AwayResponderWire = {
@@ -99,7 +101,7 @@ describe("the away row on a reader", () => {
     await act(() => { fireEvent.click(getByRole(panel, "switch", { name: a.title })); });
     const unsaved = getByText(panel, a.unsavedStillOff).closest<HTMLElement>("[aria-live]");
     if (!unsaved) throw new Error("the unsaved announcement is missing");
-    await act(() => { fireEvent.click(getByRole(unsaved, "button", { name: a.save })); });
+    await act(() => { fireEvent.click(getByRole(panel, "button", { name: a.save })); });
     await tick(100);
     expect(text()).toContain(ASKED);
     answer = { ...ROW, change: REFUSED };

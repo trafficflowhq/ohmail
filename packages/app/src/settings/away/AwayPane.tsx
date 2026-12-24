@@ -1,11 +1,12 @@
 import { useId, useRef, useState } from "react";
 import { Gloss } from "@ohmail/ui/body-parts";
-import { Button, Menu, MenuItem, Slot } from "@ohmail/ui/base";
+import { Button, Dialog, Menu, MenuItem, Slot } from "@ohmail/ui/base";
 import { SettingArea, SettingLine, SettingNote, SettingsSheet } from "@ohmail/ui/mail";
 import { useText, type Text } from "../../text/index.js";
 import {
   awayPilesAfter,
   awayUnsaved,
+  refusedOf,
   type AwayAudience,
   type AwayModel,
   type AwayOutcome,
@@ -26,8 +27,9 @@ const PILE_WORD = {
 
 /**
  * Settings › Away responder. Every control edits a draft; Save writes the whole row. The switch's note and every
- * refusal say which responder is STORED, and an unsaved edit says it has not reached it, with its own Save; a held
- * leave asks there before the edit is dropped.
+ * refusal say which responder is STORED, and an unsaved edit says it has not reached it. There is one Save: at the foot,
+ * with its answer beside it, or on a phone (`discardEdit`) with Discard at the top, in reach while the form scrolls. A
+ * held leave asks before the edit is dropped.
  */
 export function AwayPane({
   model,
@@ -48,13 +50,30 @@ export function AwayPane({
       <SettingsSheet wants={{ word: own("notRead"), line: t("unreachable") }} />
     ) : null;
   }
-  const saveWord = pending ? t("saving") : t("save");
-  const wants = awayUnsaved(draft, saved, rules)
-    ? awayUnsavedMessage(model, saved.enabled, saveWord, settings("notSaved"), t, discardEdit)
+  const { outcome } = model.state;
+  const unsaved = awayUnsaved(draft, saved, rules);
+  const save = (
+    <Button kind="ink" size="s" disabled={pending} onPress={() => model.save()}>
+      {pending ? t("saving") : t("save")}
+    </Button>
+  );
+  const wants = unsaved
+    ? {
+        word: settings("notSaved"),
+        line: saved.enabled ? t("unsavedStillOn") : t("unsavedStillOff"),
+        acts: discardEdit ? (
+          <>
+            {save}
+            <Button kind="quiet" size="s" disabled={pending} onPress={discardEdit}>
+              {t("leaveDiscard")}
+            </Button>
+          </>
+        ) : undefined,
+      }
     : undefined;
 
   return (
-    <SettingsSheet wants={wants} keepActions={!!discardEdit && !model.leaving}>
+    <SettingsSheet wants={wants} keepActions={!!discardEdit}>
       <div className="away-form">
         <SettingLine
           label={t("title")}
@@ -69,22 +88,7 @@ export function AwayPane({
           lines={4}
           name="away-body"
         />
-        <SettingLine label={t("audienceLabel")} narrow="under">
-          <span className="away-audience">
-            {AUDIENCES.map((audience) => (
-              <Button
-                key={audience}
-                kind={draft.audience === audience ? "ink" : "two"}
-                size="s"
-                wrap
-                pressed={draft.audience === audience}
-                onPress={() => model.edit({ audience })}
-              >
-                {t(audience === "everyone" ? "everyone" : "screenedIn")}
-              </Button>
-            ))}
-          </span>
-        </SettingLine>
+        <AudienceLine chosen={draft.audience} set={(audience) => model.edit({ audience })} />
         <SettingNote>{draft.audience === "everyone" ? t("everyoneNote") : t("screenedInNote")}</SettingNote>
         <SettingLine
           label={t("pilesLabel")}
@@ -133,58 +137,61 @@ export function AwayPane({
         ) : null}
         <AwayRate throttle={draft.throttle} set={(throttle) => model.edit({ throttle })} />
         {whereAwayRuns(model.runsOn, t)}
-        {discardEdit ? null : (
-          <Button kind="ink" size="s" disabled={pending} onPress={() => model.save()}>
-            {saveWord}
-          </Button>
-        )}
-        {model.state.outcome ? <Outcome outcome={model.state.outcome} storedOn={saved.enabled} /> : null}
+        {discardEdit ? null : save}
+        {outcome ? (
+          <SettingNote warn={refusedOf(outcome)} afterAction={!discardEdit}>
+            {outcomeSaid(outcome, saved.enabled, t, settings)}
+          </SettingNote>
+        ) : null}
       </div>
+      <LeaveAsk model={model} />
     </SettingsSheet>
   );
 }
 
-function awayUnsavedMessage(
-  model: AwayModel,
-  storedOn: boolean,
-  saveWord: string,
-  notSaved: string,
-  t: Text,
-  discardEdit: (() => void) | undefined,
-) {
-  const { pending } = model.state;
-  const stillSaid = storedOn ? t("unsavedStillOn") : t("unsavedStillOff");
-  return model.leaving
-    ? {
-        word: notSaved,
-        line: `${stillSaid} ${t("leaveAsk")}`,
-        acts: (
-          <>
-            <Button kind="ink" size="s" onPress={() => model.discard()}>
-              {t("leaveDiscard")}
-            </Button>
-            <Button kind="quiet" size="s" onPress={() => model.keep()}>
-              {t("leaveKeep")}
-            </Button>
-          </>
-        ),
-      }
-    : {
-        word: notSaved,
-        line: stillSaid,
-        acts: (
-          <>
-            <Button kind="ink" size="s" disabled={pending} onPress={() => model.save()}>
-              {saveWord}
-            </Button>
-            {discardEdit ? (
-              <Button kind="quiet" size="s" disabled={pending} onPress={discardEdit}>
-                {t("leaveDiscard")}
-              </Button>
-            ) : null}
-          </>
-        ),
-      };
+/** Who gets a reply, one of two. */
+function AudienceLine({
+  chosen,
+  set,
+}: {
+  readonly chosen: AwayAudience;
+  readonly set: (next: AwayAudience) => void;
+}) {
+  const t = useText("away");
+  return (
+    <SettingLine label={t("audienceLabel")} narrow="under">
+      <span className="away-audience">
+        {AUDIENCES.map((audience) => (
+          <Button
+            key={audience}
+            kind={chosen === audience ? "ink" : "two"}
+            size="s"
+            wrap
+            pressed={chosen === audience}
+            onPress={() => set(audience)}
+          >
+            {t(audience === "everyone" ? "everyone" : "screenedIn")}
+          </Button>
+        ))}
+      </span>
+    </SettingLine>
+  );
+}
+
+/** Going away with an unsaved edit: save it first, drop it, or stay. */
+function LeaveAsk({ model }: { readonly model: AwayModel }) {
+  const t = useText("away");
+  return (
+    <Dialog
+      open={model.leaving}
+      onClose={() => model.keep()}
+      title={t("leaveAsk")}
+      hot
+      confirm={{ label: t("save"), onPress: () => model.saveFirst() }}
+      second={{ label: t("leaveDiscard"), onPress: () => model.discard() }}
+      cancel={{ label: t("leaveKeep") }}
+    />
+  );
 }
 
 /** How often one person gets a reply: the rate's word opens its menu. */
@@ -221,19 +228,7 @@ function AwayRate({
   );
 }
 
-/** What the last save said, beside the Save that asked. Every refusal says which responder is stored. */
-function Outcome({ outcome, storedOn }: { readonly outcome: AwayOutcome; readonly storedOn: boolean }) {
-  const t = useText("away");
-  const settings = useText("settings");
-  const said = outcomeSaid(outcome, storedOn, t, settings);
-  const warn =
-    outcome.kind === "failed" ||
-    outcome.kind === "incomplete" ||
-    outcome.kind === "expired" ||
-    outcome.kind === "refused";
-  return <SettingNote warn={warn}>{said}</SettingNote>;
-}
-
+/** What the last save said. Every refusal says which responder is stored. */
 function outcomeSaid(outcome: AwayOutcome, storedOn: boolean, t: Text, settings: Text): string {
   switch (outcome.kind) {
     case "saved":

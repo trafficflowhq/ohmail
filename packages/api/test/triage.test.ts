@@ -48,7 +48,7 @@ describe("POST /messages/:id/triage — set state", () => {
   });
 });
 
-describe("GET /triage + views", () => {
+describe("GET /triage", () => {
   it("lists the reply_later pile", async () => {
     const { db, deps } = await makeDeps();
     const s = await seedSession(db, { now: FIXED_NOW });
@@ -58,33 +58,5 @@ describe("GET /triage + views", () => {
     const res = await H(req("GET", "/triage?state=reply_later", { bearer: s.token }), deps);
     expect(res.status).toBe(200);
     expect((await res.json()).items.map((x: { id: string }) => x.id)).toEqual([m.id]);
-  });
-
-  it("GET /views/focus-reply returns the FocusReplyView shape", async () => {
-    const { db, deps } = await makeDeps();
-    const s = await seedSession(db, { now: FIXED_NOW });
-    const m = await seedMessage(db, { accountId: s.accountId, folder: "INBOX" });
-    await H(req("POST", `/messages/${m.id}/triage`, { bearer: s.token, body: JSON.stringify({ state: "reply_later" }) }), deps);
-
-    const res = await H(req("GET", "/views/focus-reply", { bearer: s.token }), deps);
-    expect(res.status).toBe(200);
-    const view = await res.json();
-    expect(view.remaining).toBe(1);
-    expect(view.items[0].message.id).toBe(m.id);
-    expect(view.items[0].draft).toBeNull();
-  });
-
-  it("GET /views/power-through returns the PowerThroughView shape (unread Imbox)", async () => {
-    const { db, deps } = await makeDeps();
-    const s = await seedSession(db, { now: FIXED_NOW });
-    const a = await seedMessage(db, { accountId: s.accountId, folder: "INBOX", unread: true });
-    const b = await seedMessage(db, { accountId: s.accountId, folder: "INBOX", unread: true });
-
-    const res = await H(req("GET", "/views/power-through", { bearer: s.token }), deps);
-    expect(res.status).toBe(200);
-    const view = await res.json();
-    expect(view.remaining).toBe(2);
-    expect([a.id, b.id]).toContain(view.current.id); // current is one of the unread Imbox messages
-    expect(view.nextCursor).not.toBeNull();
   });
 });

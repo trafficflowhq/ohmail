@@ -5,17 +5,17 @@ import { drizzle } from "drizzle-orm/postgres-js";
 import { brandDialect } from "@trafficflow/db/dialect";
 import { accounts, mailboxes, messages, folderState, messageStates } from "@trafficflow/db";
 import { prepareIsolatedDb, truncateAll, ISOLATED_DB_RESET_BUDGET_MS } from "../../../apps/worker/test/_isolateddb.js";
-import { MessageService, TriageService, type ServiceContext } from "@trafficflow/services";
+import { MessageService, type ServiceContext } from "@trafficflow/services";
 
 /**
  * THE "NEW FOR YOU" PREDICATE ON REAL POSTGRES — the twin the moved read owes.
  *
- * `newForYouFilters` is the one definition both the screen's list and Power Through call, and its
- * state arm is a CORRELATED `NOT EXISTS` over `message_states`. PGlite green says nothing about
- * that: it is a different engine behind the same client surface, and this repository has paid for
- * the assumption twice — a raw `sql` fragment PGlite binds happily that postgres-js refuses, and a
- * flattened array in a template. The subquery is built with `inArray`, not a template, so the
- * array trap does not apply; the correlation itself is what is asserted here.
+ * `newForYouFilters` is the one definition of the group, and its state arm is a CORRELATED
+ * `NOT EXISTS` over `message_states`. PGlite green says nothing about that: it is a different
+ * engine behind the same client surface, and this repository has paid for the assumption twice —
+ * a raw `sql` fragment PGlite binds happily that postgres-js refuses, and a flattened array in a
+ * template. The subquery is built with `inArray`, not a template, so the array trap does not
+ * apply; the correlation itself is what is asserted here.
  *
  * Narrow on purpose: the behaviour is measured in the PGlite twin over nine seeded states. This
  * asks the one question only a real server can answer — does the correlated subquery resolve the
@@ -33,7 +33,6 @@ let db: ReturnType<typeof drizzle>;
 let dbUrl: string;
 
 const msgs = new MessageService();
-const triage = new TriageService();
 
 const ctx = (accountId: string): ServiceContext => ({
   db: db as unknown as ServiceContext["db"],
@@ -96,19 +95,6 @@ describe("the New-for-you predicate on real Postgres", () => {
     expect(seen, "the subquery filtered no row — the parked message is still in the group")
       .toEqual([plainA, plainB].sort());
     expect(seen).not.toContain(parked);
-
-    // And the act reads the same set through the same import, on the same server.
-    const walked: string[] = [];
-    let cursor: string | undefined;
-    for (let i = 0; i < 10; i += 1) {
-      const view = await triage.powerThrough(c, cursor ? { cursor } : {});
-      if (!view.current) break;
-      walked.push(view.current.id);
-      if (!view.nextCursor) break;
-      cursor = view.nextCursor;
-    }
-    expect(walked.sort()).toEqual(seen);
-    expect((await triage.powerThrough(c, {})).remaining).toBe(2);
   });
 
   it("another account's states do not reach into this one's group", async () => {

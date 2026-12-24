@@ -30,8 +30,8 @@ function families(accountId: string, userId: string, email: string): string[] {
   return [
     `pw:${hA}:${hC}`, `pwa:${hA}`, `known:${hA}:${hC}`, `user:${userId}`, `factor-day:${userId}`,
     `notice:factor:${userId}`, `notice:ceiling:${hA}`, `email:${email}`,
-    // The mail quota's two budgets for the address (`mail-service.ts`).
-    `mail:unsolicited:${hA}`, `mail:transactional:${hA}`,
+    // The mail quota's budgets for the address (`mail-service.ts`).
+    `mail:unsolicited:${hA}`, `mail:transactional:${hA}`, `mail:signin:${hA}`,
     // The connect probes' slots, IMAP and SMTP (`imap-probe.ts`).
     `imap:mailbox:probe:${typed}:${accountId}`, `imap:mailbox:probe:smtp:${typed}:${accountId}`,
     // Load it now's admission, by the account's keyed hash (`live-body-admit.ts`).

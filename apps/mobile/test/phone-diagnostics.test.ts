@@ -1,5 +1,7 @@
 import { MIRROR_ENTITY_TYPES } from "@ohmail/client-engine";
+import { takeUiVitals } from "@ohmail/app-logic/session/ui-vitals";
 import { describe, expect, it, vi } from "vitest";
+import { phoneDiagnosticLines } from "../src/engine/diagnostic-log";
 import { nativePhoneDiagnosticDeps } from "../src/engine/diagnostics-native";
 import { PHONE_DIAGNOSTIC_FILE_NAME } from "../src/engine/diagnostics";
 import { phoneDiagnosticsOf } from "../src/shell/phone-diagnostics-native";
@@ -128,4 +130,10 @@ it("Write withholds private-looking event fields and raw crash frames from the f
   expect(sections.find((s: { k: string }) => s.k === "crash").records).toContainEqual(expect.objectContaining({
     event: "render_error_caught", errorClass: "TypeError", surface: "shell", frame: null,
   }));
+});
+
+it("every number of the views' own speed report reaches the file", () => {
+  const measured = Object.fromEntries(Object.keys(takeUiVitals()).map((name, index) => [name, index + 1]));
+  const [line] = phoneDiagnosticLines([JSON.stringify({ ...measured, service: "app", event: "ui_vitals" })]);
+  expect(JSON.parse(line!)).toMatchObject(measured);
 });

@@ -85,6 +85,7 @@ import {
   parkLocalLetter,
   closedLetters,
   type ClosedLetter,
+  takeReloadedComposeRow,
   whenComposerReady,
   writeComposeDraft,
   writeComposeRow,
@@ -1015,6 +1016,22 @@ export function useShellCompose({
    */
   const composeRef = useRef<ComposeFields>(EMPTY_COMPOSE);
   composeRef.current = compose;
+  /**
+   * THE RELOAD'S WAIT, KEPT WHERE THE FORM'S OWN CALLBACKS CAN REACH IT: the draft this tab was writing before
+   * the page opened (`returningRow`), and whether the person has already changed the new letter (`composeTouched`).
+   * Every person change in the write form passes through `onComposeFields` — a typed word, a recipient, the
+   * subject, the signature's words or their removal, the sender, a file — and there the row is set to null, so
+   * the old draft does not open over the change. What the app fills in by itself (the default sender, the
+   * mailbox's signature, a mailbox that loads late) sets the form past these refs and cannot end the wait.
+   */
+  const returningRow = useRef<string | null>(null);
+  const composeTouched = useRef(false);
+  /* The letter's file pick, accepted before its bytes are read — a person's change like any other: it ends the
+     reload's wait with the same two lines as onComposeFields, and the old draft stays in Drafts. */
+  const onComposeFilesAccepted = useStableCallback(() => {
+    composeTouched.current = true;
+    returningRow.current = null;
+  });
   const composeConflicts = useRef(new Set<string>());
   const composeBaseline = useRef<{ id: string; revision: string; sig: string } | null>(null);
   const rebaselineCompose = useRef<
@@ -1120,10 +1137,26 @@ export function useShellCompose({
       },
     );
     checkedBody.current = readSavedDraftBody;
+    /* The draft this tab was writing before a reload: another open tab may have put its saved copy away. It waits for
+       the server's first answer, since the row stored here may be older than a change, a send or a discard on another
+       device. Words typed meanwhile, or another place, end the wait. */
+    const reopen = (): void => {
+      if (returningRow.current === null) return;
+      const blank = () =>
+        live &&
+        routeViewRef.current === "compose" &&
+        !composeTouched.current &&
+        !worthSaving(composeRef.current);
+      const row = engine.read().get<EngineDraft>("draft", returningRow.current);
+      if (blank() && engine.drainsCompleted() === 0) return;
+      returningRow.current = null;
+      if (row?.status === "draft" && blank()) openDraft(row, undefined, blank);
+    };
     const reconcile = (): void => {
       if (!live || draftFrame.current !== frame) return;
       reconcileComposeRecovery(engine, scope, { readSavedDraftBody });
       refreshLetters();
+      reopen();
     };
     reconcileComposeRecovery(engine, scope, { includeCurrent: true, readSavedDraftBody });
     const stop = engine.subscribe(reconcile);
@@ -1151,6 +1184,11 @@ export function useShellCompose({
         else if (!parkLocalLetter(scope)) fillComposeFromStorage(saved);
       } else {
         fillComposeFromStorage(saved);
+      }
+      const reloaded = takeReloadedComposeRow(scope);
+      if (reloaded !== null && !worthSaving(saved) && readComposeRow(scope) === null) {
+        returningRow.current = reloaded;
+        reopen();
       }
       refreshLetters(true);
       setComposerReady(true);
@@ -5205,6 +5243,10 @@ export function useShellCompose({
   const [detachingCompose, setDetachingCompose] = useState(false);
   const onComposeFields = useStableCallback((input: ComposeFields) => {
     if (detaching.current) return;
+    /* The person's first change in the new letter ends the reload's wait (see `returningRow`): the old draft
+       stays in Drafts, it does not open over the change. */
+    composeTouched.current = true;
+    returningRow.current = null;
     // The composer's own edit of a recipient line: typed text, unlike a door's prefill.
     const prev = composeRef.current;
     let next =
@@ -6031,6 +6073,7 @@ export function useShellCompose({
     mailSend,
     showSend,
     onComposeFields,
+    onComposeFilesAccepted,
     takeOfferedDraft,
     onReplyBody,
     onReplySig,

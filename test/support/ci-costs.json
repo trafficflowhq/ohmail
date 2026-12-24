@@ -513,7 +513,6 @@
     "apps/mobile/test/toast-copy-census.test.ts": 535,
     "apps/mobile/test/toast-pill-placement.test.ts": 392,
     "apps/mobile/test/transitions.test.ts": 278,
-    "apps/mobile/test/ui-marks-logged.test.ts": 371,
     "apps/mobile/test/unified-push.test.ts": 2892,
     "apps/mobile/test/unsaved-settings-location.test.ts": 580,
     "apps/mobile/test/update-answer.test.ts": 488,

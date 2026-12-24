@@ -172,6 +172,8 @@ describe("the send hold is answered in one place, and every write site asks", ()
       // The comparison order follows the composer. The projection is scanned too, so its
       // consumer cannot introduce a second answer to the hold question.
       "../../../../packages/app-logic/src/writing/shell-compose.ts": [
+        // Which row a reloaded tab resumes: a sent one is not reopened. `openDraft` asks the hold.
+        'if (row?.status === "draft" && blank()) openDraft(row, undefined, blank);',
         // Cross-device reply recovery distinguishes an absent row from its stored revision.
         'if (row?.status !== "draft" || !row.contentRevision) return;',
         // Reads the HOLD's own answer, as the composer's sent-elsewhere read does: a `sent` by status

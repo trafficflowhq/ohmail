@@ -281,6 +281,7 @@ export function hostedSettingsPanes(
             passkey: twofaEnrolled.webauthn === true,
             authenticator: twofaEnrolled.totp === true,
             recoveryCodes: twofaEnrolled.recoveryCodes === true,
+            recoveryCount,
             recoveryGeneration: twofaEnrolled.recoveryGeneration,
           } };
         } catch {

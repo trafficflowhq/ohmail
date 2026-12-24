@@ -70,7 +70,7 @@ export function seedNoticeOwed(
 }
 
 /** Once work starts, leave setup to the Ohbox notice. A late read must never take focus. */
-function useLaunchInterrupted(place: string): boolean {
+export function useLaunchInterrupted(place: string): boolean {
   const frame = useFrameElement();
   const [initialPlace] = useState(place);
   const [started, setStarted] = useState(false);
@@ -82,10 +82,15 @@ function useLaunchInterrupted(place: string): boolean {
     }
     const doc = frame?.current?.ownerDocument;
     if (!doc) return;
-    const begin = () => setStarted(true);
+    /* Once the event is over: a draw while it still travels puts a field's old text back over what was just typed. */
+    let noted: ReturnType<typeof setTimeout> | undefined;
+    const begin = () => {
+      noted ??= setTimeout(() => setStarted(true));
+    };
     const events = ["pointerdown", "click", "keydown", "input", "wheel", "touchstart"];
     for (const event of events) doc.addEventListener(event, begin, { capture: true, passive: true });
     return () => {
+      clearTimeout(noted);
       for (const event of events) doc.removeEventListener(event, begin, true);
     };
   }, [frame, initialPlace, place, started]);

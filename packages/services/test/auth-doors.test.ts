@@ -1,11 +1,12 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { eq, like, sql } from "drizzle-orm";
 import { generateSync } from "otplib";
 import { makeTestDb } from "@trafficflow/db/testing";
-import { bindDb, sessions } from "@trafficflow/db";
-import { authThrottle } from "@trafficflow/db/cloud";
+import { accountSettings, accounts, bindDb, refreshTokens, sessions, users } from "@trafficflow/db";
+import { authThrottle, loginTokens, pruneAuthThrottle, pruneSignInRecords, SIGN_IN_RECORD_RETENTION_MS } from "@trafficflow/db/cloud";
+import { SoftwareAuthenticator } from "./webauthn-authenticator.js";
 import {
-  AuthService, MailService, SpyMailer, dbFor, resolveSession, makeTestAuthDeps, throttleKeysFor, ServiceError,
+  AuthService, MailService, SpyMailer, dbFor, hashToken, resolveSession, makeTestAuthDeps, throttleKeysFor, ServiceError,
   type AuthDeps, type MailerPort, type ServiceContext, type SessionUser,
 } from "../src/index.js";
 
@@ -300,6 +301,355 @@ describe("the second factor: a day cap, replays free, step-up untouched, the acc
     expect(await h.svc.drainSecurityNotices(h.ctx(""))).toEqual({ sent: 1, dropped: 0, failed: 0 });
     expect(spy.sent.filter((s) => s.template === "security_notice").map((s) => s.to)).toEqual(["stranded@x.example"]);
   }, 60_000);
+});
+
+describe("a mail about a sign-in from a new device or network", () => {
+  const FIREFOX = "Mozilla/5.0 (Windows NT 10.0; Win64; rv:140.0) Gecko/20100101 Firefox/140.0 <b>x</b>";
+  const signInAt = async (h: H, email: string, password: string, secret: string, ip: string) => {
+    const step = await h.svc.login(h.ctx(ip), { email, password });
+    if (step.status !== "twofa_required") throw new Error("expected a second factor");
+    await h.svc.totpVerify(h.ctx(ip), {
+      loginToken: step.loginToken, code: generateSync({ secret, epoch: h.clock.now().getTime() / 1000 }),
+    });
+  };
+  const signIn = async (h: H, email: string, secret: string, extra: Partial<ServiceContext> & { ip: string; kind?: string }) => {
+    const { ip, kind, ...rest } = extra;
+    h.clock.advance(31_000);
+    const code = generateSync({ secret, epoch: h.clock.now().getTime() / 1000 });
+    const step = await h.svc.login(h.ctx(ip), { email, password: PASSWORD });
+    if (step.status !== "twofa_required") throw new Error("expected a second factor");
+    return h.svc.totpVerify(h.ctx(ip, rest), { loginToken: step.loginToken, code, ...(kind ? { kind } : {}) });
+  };
+
+  it("goes once per new sign-in in the person's language, never for the first, a known one or with the switch off", async () => {
+    const spy = new SpyMailer();
+    const h = await harness({}, spy);
+    const told = async () => {
+      await h.svc.drainSecurityNotices(h.ctx(""));
+      return spy.sent.splice(0).filter((s) => s.template === "new_device_signin");
+    };
+    const email = "traveller@x.example";
+    h.deps.newDeviceMail = true;
+    const user = await register(h, email);
+    const enrolment = await h.svc.login(h.ctx("10.7.0.8"), { email, password: PASSWORD });
+    if (enrolment.status !== "enrollment") throw new Error("expected enrollment");
+    const half = await resolveSession(bindDb(h.db, { account: null }), enrolment.enrollmentToken, h.clock.now());
+    const own = h.ctx("10.7.0.8", { userId: user.userId, accountId: user.accountId, sessionId: half!.sessionId });
+    const { secret } = await h.svc.totpEnroll(own);
+    await h.svc.totpActivate(own, { code: generateSync({ secret, epoch: h.clock.now().getTime() / 1000 }) });
+    expect(await told(), "the account's first sign-in is no news").toEqual([]);
+
+    await h.db.insert(accountSettings).values({ accountId: user.accountId, locale: "de" })
+      .onConflictDoUpdate({ target: accountSettings.accountId, set: { locale: "de" } });
+    const first = await signIn(h, email, secret, { ip: "10.7.0.1", userAgent: FIREFOX });
+    const [mail, ...more] = await told();
+    expect(more).toEqual([]);
+    expect(mail).toMatchObject({
+      to: email, data: { device: "Firefox, Windows", ip: "10.7.0.1", locale: "de", devicesUrl: "https://ohmail.app/#/settings/devices" },
+    });
+    expect(await told(), "one sign-in, one mail").toEqual([]);
+
+    await signIn(h, email, secret, { ip: "10.7.0.1", userAgent: FIREFOX });
+    await signIn(h, email, secret, { ip: "10.7.0.2", supersedes: first.tokens!.accessToken });
+    expect(await told(), "a known network, or a browser signing in again").toEqual([]);
+
+    await signIn(h, email, secret, { ip: "10.7.0.1", kind: "desktop-linux" });
+    expect((await told()).map((m) => (m.data as { device: string }).device)).toEqual(["ohmail for Linux"]);
+
+    h.deps.newDeviceMail = false;
+    await signIn(h, email, secret, { ip: "10.7.0.9" });
+    expect(await told()).toEqual([]);
+  }, 60_000);
+
+  /** A person with a second factor, signed in with a browser at `10.6.0.1`. */
+  async function person(email: string) {
+    const spy = new SpyMailer();
+    const h = await harness({ maxFactorFailuresPerDay: 3 }, spy);
+    h.deps.newDeviceMail = true;
+    const told = async () => {
+      const drained = await h.svc.drainSecurityNotices(h.ctx(""));
+      return { drained, mails: spy.sent.splice(0) };
+    };
+    const user = await register(h, email);
+    const enrolment = await h.svc.login(h.ctx("10.6.0.1"), { email, password: PASSWORD });
+    if (enrolment.status !== "enrollment") throw new Error("expected enrollment");
+    const half = await resolveSession(bindDb(h.db, { account: null }), enrolment.enrollmentToken, h.clock.now());
+    const own = h.ctx("10.6.0.1", { userId: user.userId, accountId: user.accountId, sessionId: half!.sessionId });
+    const { secret } = await h.svc.totpEnroll(own);
+    const made = await h.svc.totpActivate(own, { code: generateSync({ secret, epoch: h.clock.now().getTime() / 1000 }) });
+    const [row] = await h.db.select({ id: sessions.id }).from(refreshTokens)
+      .innerJoin(sessions, eq(sessions.familyId, refreshTokens.familyId))
+      .where(eq(refreshTokens.tokenHash, hashToken(made.session!.tokens!.refreshToken)));
+    const here = () => h.ctx("10.6.0.1", { userId: user.userId, accountId: user.accountId, sessionId: row!.id });
+    return { h, told, secret, here, email };
+  }
+
+  it("mails about new sign-ins use up no warning, and a warning over its allowance comes later", async () => {
+    const { h, told, secret, here, email } = await person("mover@x.example");
+    await h.db.update(users).set({ emailVerifiedAt: h.clock.now() }).where(eq(users.id, here().userId!));
+    for (let i = 1; i <= 6; i++) await signIn(h, email, secret, { ip: `10.6.1.${i}`, userAgent: FIREFOX });
+    const moved = await told();
+    expect(moved.mails.map((m) => m.template), "five an hour, the sixth says nothing new").toEqual(Array(5).fill("new_device_signin"));
+    expect(moved.drained).toEqual({ sent: 5, dropped: 1, failed: 0 });
+
+    await h.svc.changePassword(here(), { currentPassword: PASSWORD, newPassword: "another-long-password" });
+    expect((await told()).mails.map((m) => m.data)).toMatchObject([{ kind: "password_changed" }]);
+
+    // Five warnings are out within the hour, then a second factor is refused until it locks.
+    const mail = h.deps.mail as MailService;
+    for (let i = 0; i < 4; i++) await mail.sendSecurityNotice(here(), { to: email, kind: "password_changed", at: h.clock.now() });
+    await told();
+    const step = await h.svc.login(h.ctx("10.6.2.1"), { email, password: "another-long-password" });
+    if (step.status !== "twofa_required") throw new Error("expected a second factor");
+    for (let i = 0; i < 4; i++) {
+      await h.svc.totpVerify(h.ctx("10.6.2.1"), { loginToken: step.loginToken, code: "000000" }).catch(() => undefined);
+    }
+    const held = await told();
+    expect(held.mails, "the allowance is spent").toEqual([]);
+    expect(held.drained, "a warning nobody got was counted as sent").toMatchObject({ sent: 0, failed: 1 });
+    h.clock.advance(61 * 60_000);
+    expect((await told()).mails.map((m) => m.data)).toMatchObject([{ kind: "factor_refused" }]);
+    expect((await told()).mails, "once").toEqual([]);
+  }, 60_000);
+
+  it.each(["other browsers", "everywhere", "new password"] as const)(
+    "a browser that was signed out from another place is told when it comes back: %s",
+    async (how) => {
+      const { h, told, secret, here, email } = await person("two@x.example");
+      let password = PASSWORD;
+      const there = async () => {
+        h.clock.advance(31_000);
+        const step = await h.svc.login(h.ctx("10.6.3.1"), { email, password });
+        if (step.status !== "twofa_required") throw new Error("expected a second factor");
+        await h.svc.totpVerify(h.ctx("10.6.3.1"), {
+          loginToken: step.loginToken, code: generateSync({ secret, epoch: h.clock.now().getTime() / 1000 }),
+        });
+        return (await told()).mails.filter((m) => m.template === "new_device_signin").length;
+      };
+      expect(await there(), "a new network").toBe(1);
+      expect(await there(), "a known one").toBe(0);
+      if (how === "other browsers") expect((await h.svc.revokeWebSessions(here())).revoked).toBeGreaterThan(0);
+      else if (how === "everywhere") await h.svc.logout(here(), { allDevices: true });
+      else {
+        password = "another-long-password";
+        await h.svc.changePassword(here(), { currentPassword: PASSWORD, newPassword: password });
+      }
+      await told();
+      expect(await there(), how).toBe(1);
+      expect(await there(), "known again").toBe(0);
+      // The place that asked may hold a second browser: its next sign-in is told too, once.
+      for (const mails of [1, 0]) {
+        h.clock.advance(31_000);
+        await signInAt(h, email, password, secret, "10.6.0.1");
+        expect((await told()).mails).toHaveLength(mails);
+      }
+    },
+    60_000,
+  );
+
+  it("a browser renewing itself behind the same network does not spend the other one's mail", async () => {
+    const { h, told, secret, here, email } = await person("shared@x.example");
+    const enter = async (extra: Partial<ServiceContext> = {}) => {
+      h.clock.advance(31_000);
+      const step = await h.svc.login(h.ctx("10.6.0.1"), { email, password: PASSWORD });
+      if (step.status !== "twofa_required") throw new Error("expected a second factor");
+      const made = await h.svc.totpVerify(h.ctx("10.6.0.1", extra), {
+        loginToken: step.loginToken, code: generateSync({ secret, epoch: h.clock.now().getTime() / 1000 }),
+      });
+      return { token: made.tokens!.accessToken, mails: (await told()).mails.filter((m) => m.template === "new_device_signin").length };
+    };
+    const kept = await enter();
+    const mine = await resolveSession(bindDb(h.db, { account: null }), kept.token, h.clock.now());
+    await enter();
+    await h.svc.revokeWebSessions(h.ctx("10.6.0.1", { userId: here().userId, accountId: here().accountId, sessionId: mine!.sessionId }));
+    expect((await enter({ supersedes: kept.token })).mails, "a browser signing in again is no news").toBe(0);
+    expect((await enter()).mails, "its return spent the mail about the other browser").toBe(1);
+    expect((await enter()).mails, "once").toBe(0);
+  }, 60_000);
+
+  it("a closed account is told nothing, and a deletion in between leaves no trace of it", async () => {
+    const { h, told, here, email } = await person("leaving@x.example");
+    const { accountId, userId } = here();
+    const mail = h.deps.mail as MailService;
+    for (let i = 0; i < 5; i++) await mail.sendSecurityNotice(here(), { to: email, kind: "factor_refused", at: h.clock.now() });
+    await told();
+    const owed = () => h.db.select({ key: authThrottle.key }).from(authThrottle).where(like(authThrottle.key, "notice:password:%"));
+    await h.svc.changePassword(here(), { currentPassword: PASSWORD, newPassword: "another-long-password" });
+    expect(await owed(), "the premise: the warning waits").toHaveLength(1);
+    // Closed, and its rows still there: a large account goes in steps.
+    await h.db.update(accounts).set({ erasedAt: h.clock.now() }).where(eq(accounts.id, accountId));
+    h.clock.advance(61 * 60_000);
+    const drained = await told();
+    expect(drained.mails, "a closed account was asked to reset its password").toEqual([]);
+    expect(drained.drained).toMatchObject({ dropped: 1, failed: 0 });
+    // It closes after the drain read the person and before the drain claims the warning.
+    await h.db.delete(authThrottle);
+    await h.db.update(accounts).set({ erasedAt: null }).where(eq(accounts.id, accountId));
+    for (let i = 0; i < 5; i++) await mail.sendSecurityNotice(here(), { to: email, kind: "factor_refused", at: h.clock.now() });
+    await told();
+    const at = h.clock.now();
+    const door = h.svc as unknown as {
+      sendPasswordChangedNotice(c: ServiceContext, w: { id: string; email: string }, at: Date): Promise<void>;
+      inTransaction(...args: unknown[]): Promise<unknown>;
+    };
+    await door.sendPasswordChangedNotice(here(), { id: userId!, email }, at);
+    expect(await owed(), "the premise: the warning waits again").toHaveLength(1);
+    h.clock.advance(61 * 60_000);
+    const open = door.inTransaction.bind(h.svc);
+    const claims = vi.spyOn(door, "inTransaction").mockImplementationOnce(async (...args) => {
+      await h.db.update(accounts).set({ erasedAt: h.clock.now() }).where(eq(accounts.id, accountId));
+      return open(...args);
+    });
+    const late = await told();
+    expect(claims).toHaveBeenCalledTimes(1);
+    claims.mockRestore();
+    expect(late.mails, "the account closed under the drain and was mailed").toEqual([]);
+    expect(late.drained).toMatchObject({ sent: 0, dropped: 1, failed: 0 });
+    // The account closes between the refusal and the record.
+    await h.db.delete(authThrottle);
+    await h.db.update(accounts).set({ erasedAt: null }).where(eq(accounts.id, accountId));
+    const send = vi.spyOn(mail, "sendSecurityNotice").mockImplementationOnce(async () => {
+      await h.db.update(accounts).set({ erasedAt: h.clock.now() }).where(eq(accounts.id, accountId));
+      return { status: "skipped", reason: "rate_limited" };
+    });
+    await door.sendPasswordChangedNotice(here(), { id: userId!, email }, h.clock.now());
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(await owed(), "the ids of a deleted account were written again").toEqual([]);
+  }, 60_000);
+
+  it("a sign-out of the other browsers locks nobody out: their networks still pass the ceiling", async () => {
+    const { h, secret, here, email } = await person("held@x.example");
+    h.clock.advance(31_000);
+    await signInAt(h, email, PASSWORD, secret, "10.6.4.1");
+    await h.svc.revokeWebSessions(here());
+    const keys = throttleKeysFor(h.deps.keyProvider);
+    const now = new Date();
+    await h.db.insert(authThrottle).values({
+      key: `pwa:${keys.address(email)}`, failures: 500, windowStartedAt: now, updatedAt: now,
+      lockedUntil: new Date(now.getTime() + 600_000),
+    }).onConflictDoUpdate({ target: authThrottle.key, set: { failures: 500, windowStartedAt: now, lockedUntil: new Date(now.getTime() + 600_000) } });
+    expect(await attempt(h, "10.6.4.9", email, PASSWORD), "the premise: the ceiling stands").toBe("sign_in_slowed");
+    expect(await attempt(h, "10.6.4.1", email, PASSWORD), "a sign-out took the place's protection").toBe("ok");
+  }, 60_000);
+
+  it("a changed password is told also when the hour's mails are spent, and once", async () => {
+    const { h, told, here, email } = await person("full@x.example");
+    const mail = h.deps.mail as MailService;
+    for (let i = 0; i < 5; i++) await mail.sendSecurityNotice(here(), { to: email, kind: "factor_refused", at: h.clock.now() });
+    await told();
+    await h.svc.changePassword(here(), { currentPassword: PASSWORD, newPassword: "another-long-password" });
+    expect((await told()).mails, "the premise: the hour is full").toEqual([]);
+    h.clock.advance(61 * 60_000);
+    expect((await told()).mails.map((m) => m.data)).toMatchObject([{ kind: "password_changed" }]);
+    h.clock.advance(61 * 60_000);
+    expect((await told()).mails, "once").toEqual([]);
+  }, 60_000);
+
+  /** A desktop app signed in, and the marker it keeps after its session ends. */
+  async function desktop() {
+    const spy = new SpyMailer();
+    const h = await harness({}, spy);
+    h.deps.newDeviceMail = true;
+    const told = async () => {
+      await h.svc.drainSecurityNotices(h.ctx(""));
+      return spy.sent.splice(0).filter((s) => s.template === "new_device_signin").length;
+    };
+    const email = "desk@x.example";
+    const user = await register(h, email);
+    const enrolment = await h.svc.login(h.ctx("10.8.0.1"), { email, password: PASSWORD });
+    if (enrolment.status !== "enrollment") throw new Error("expected enrollment");
+    const half = await resolveSession(bindDb(h.db, { account: null }), enrolment.enrollmentToken, h.clock.now());
+    const who = { userId: user.userId, accountId: user.accountId };
+    const own = h.ctx("10.8.0.1", { ...who, sessionId: half!.sessionId });
+    const { secret } = await h.svc.totpEnroll(own);
+    const browser = await h.svc.totpActivate(own, { code: generateSync({ secret, epoch: h.clock.now().getTime() / 1000 }) });
+    const sessionOf = async (refreshToken: string) => (await h.db.select({ id: sessions.id, deviceId: sessions.deviceId })
+      .from(refreshTokens).innerJoin(sessions, eq(sessions.familyId, refreshTokens.familyId))
+      .where(eq(refreshTokens.tokenHash, hashToken(refreshToken))))[0]!;
+    const as = async (refreshToken: string) => h.ctx("10.8.0.1", { ...who, sessionId: (await sessionOf(refreshToken)).id });
+    const open = async (marker?: string, password = PASSWORD, key = secret) => {
+      h.clock.advance(31_000);
+      const step = await h.svc.login(h.ctx("10.8.0.1"), { email, password });
+      if (step.status !== "twofa_required") throw new Error("expected a second factor");
+      const code = generateSync({ secret: key, epoch: h.clock.now().getTime() / 1000 });
+      const made = await h.svc.totpVerify(h.ctx("10.8.0.1", marker ? { supersedesInstall: marker } : {}), {
+        loginToken: step.loginToken, code, kind: "desktop-linux",
+      });
+      return made.tokens!.refreshToken;
+    };
+    const app = await open();
+    expect(await told(), "the app's first sign-in").toBe(1);
+    return { h, told, open, app, as, sessionOf, browser: await as(browser.session!.tokens!.refreshToken), secret };
+  }
+  const DAY = 24 * 3_600_000;
+
+  it.each([
+    ["the same day", 0, 0],
+    ["on day 40, after the clean-up of ended sessions", 40, 0],
+    ["on day 91", 91, 1],
+  ])("an app that signed itself out comes back %s", async (_, days, mails) => {
+    for (const way of ["session", "token"] as const) {
+      const { h, told, open, app, as, sessionOf } = await desktop();
+      if (way === "session") await h.svc.logout(await as(app));
+      else await h.svc.logout(h.ctx("10.8.0.1"), { refreshToken: app });
+      h.clock.advance(days * DAY);
+      await pruneAuthThrottle(h.db, h.clock.now());
+      await pruneSignInRecords(h.db, h.clock.now(), { retentionMs: SIGN_IN_RECORD_RETENTION_MS });
+      if (days > 30) expect(await sessionOf(app), "the clean-up took the session").toBeUndefined();
+      const back = await open(hashToken(app));
+      expect(await told(), way).toBe(mails);
+      // The marker is used up: whoever copied it cannot sign in unseen with it.
+      await h.svc.logout(h.ctx("10.8.0.1"), { refreshToken: back });
+      await open(hashToken(app));
+      expect(await told(), "the old marker once more").toBe(1);
+    }
+  }, 120_000);
+
+  it.each(["take-back", "sign out all", "new password", "stolen token", "factor removed", "password reset"] as const)(
+    "an app that somebody else signed out is told when it comes back: %s",
+    async (how) => {
+      const desk = await desktop();
+      const { h, told, open, sessionOf, browser } = desk;
+      let { app, secret } = desk;
+      let password = PASSWORD;
+      if (how === "take-back") {
+        await h.svc.revokeDevice(browser, (await sessionOf(app)).deviceId!, { requireStepUp: false });
+      } else if (how === "sign out all") {
+        await h.svc.logout(browser, { allDevices: true });
+      } else if (how === "new password") {
+        password = "another-long-password";
+        await h.svc.changePassword(browser, { currentPassword: PASSWORD, newPassword: password });
+      } else if (how === "stolen token") {
+        h.clock.advance(3_600_000);
+        await h.svc.refresh(h.ctx("10.8.0.1"), { refreshToken: app });
+        h.clock.advance(3_600_000);
+        await expect(h.svc.refresh(h.ctx("10.8.0.66"), { refreshToken: app })).rejects.toBeTruthy();
+      } else if (how === "factor removed") {
+        const passkey = new SoftwareAuthenticator();
+        const { options } = await h.svc.webauthnRegisterOptions(browser);
+        const { challenge } = options as { challenge: string };
+        const credential = passkey.register({ rpID: "localhost", challenge, origin: "http://localhost:3000" });
+        await h.svc.webauthnRegisterVerify(browser, { credential, label: "Laptop" });
+        app = await open(hashToken(app));
+        await told();
+        await h.svc.totpRemove(browser);
+        ({ secret } = await h.svc.totpEnroll(browser));
+        await h.svc.totpActivate(browser, { code: generateSync({ secret, epoch: h.clock.now().getTime() / 1000 }) });
+      } else {
+        password = "a-password-after-the-reset";
+        await h.db.insert(loginTokens).values({
+          ...{ userId: browser.userId!, accountId: browser.accountId, methods: [] }, purpose: "password_reset",
+          tokenHash: hashToken("reset-link"), createdAt: h.clock.now(), expiresAt: new Date(h.clock.now().getTime() + 60_000),
+        });
+        await h.svc.completePasswordReset(h.ctx("10.8.0.1"), { token: "reset-link", password });
+      }
+      // Ending a session that is over already leaves no note either.
+      await h.svc.logout(h.ctx("10.8.0.1"), { refreshToken: app }).catch(() => undefined);
+      await open(hashToken(app), password, secret);
+      expect(await told(), how).toBe(1);
+    },
+    60_000,
+  );
 });
 
 describe("the keyer", () => {

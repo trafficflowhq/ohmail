@@ -54,7 +54,16 @@ function Away() {
     (s: AwayState, event: AwayEvent) => awayStep(s, event, AWAY_STATE_RULES),
     awayModel.state,
   );
-  const guard = useAwayLeave(host.device.address, state, AWAY_STATE_RULES, () => step({ kind: "discard" }));
+  const write = () => {
+    const row = state.draft!;
+    step({ kind: "save", now: Date.now() });
+    void save().then(
+      () => step({ kind: "echoed", row, travelled: false }),
+      () => step({ kind: "refusedWrite" }),
+    );
+  };
+  const drop = () => step({ kind: "discard" });
+  const guard = useAwayLeave(host.device.address, state, AWAY_STATE_RULES, drop, write);
   return (
     <>
       <AwayPane
@@ -63,14 +72,7 @@ function Away() {
           state,
           ...guard,
           edit: (patch) => step({ kind: "edit", patch }),
-          save: () => {
-            const row = state.draft!;
-            step({ kind: "save", now: Date.now() });
-            void save().then(
-              () => step({ kind: "echoed", row, travelled: false }),
-              () => step({ kind: "refusedWrite" }),
-            );
-          },
+          save: write,
         }}
         rules={AWAY_STATE_RULES}
       />
@@ -176,6 +178,11 @@ it.each(targets.map((to) => [fragment(to)] as const))(
     expect(save).not.toHaveBeenCalled();
   },
 );
+/** Enough turns of the event loop for a step in the history and the step back that answers it, on a busy machine too. */
+async function turns() {
+  for (let turn = 0; turn < 40; turn += 1) await new Promise((resolve) => setTimeout(resolve, 0));
+}
+
 it("keeps a dirty section on its own route and asks on browser Back and a link", async () => {
   window.history.replaceState(null, "", "#/history");
   fragmentAddress(window).write(at, "push");
@@ -185,15 +192,15 @@ it("keeps a dirty section on its own route and asks on browser Back and a link",
   expect(screen.queryByRole("dialog")).toBeNull();
   await act(async () => {
     window.history.back();
-    await new Promise((r) => setTimeout(r, 50));
+    await turns();
   });
-  expect(window.location.hash).toBe(at);
+  await waitFor(() => expect(window.location.hash).toBe(at));
   answer(words.leaveKeep);
   await act(async () => {
     window.location.hash = "#/drafts";
-    await new Promise((r) => setTimeout(r, 25));
+    await turns();
   });
-  expect(window.location.hash).toBe(at);
+  await waitFor(() => expect(window.location.hash).toBe(at));
   answer(words.revert);
   await waitFor(() => expect(window.location.hash).toBe("#/drafts"));
   expect(save).not.toHaveBeenCalled();
@@ -228,6 +235,34 @@ it("keeps the unsaved responder on its section and leaves only on discard, witho
   expect(save).not.toHaveBeenCalled();
 });
 
+it("saves the responder from the question and then goes where the person was going", async () => {
+  window.history.replaceState(null, "", away);
+  mount();
+  fireEvent.click(screen.getByRole("switch", { name: settings.away.title }));
+  press("Other section");
+  const asked = screen.getByRole("dialog", { name: settings.away.leaveAsk });
+  await act(async () => fireEvent.click(within(asked).getByRole("button", { name: settings.away.save })));
+  expect(save).toHaveBeenCalledTimes(1);
+  await waitFor(() => expect(window.location.hash).toBe(at));
+});
+
+it("stays where the person is when the save asked for in the question is refused, whatever they do next", async () => {
+  save.mockImplementationOnce(async () => {
+    throw new Error("refused");
+  });
+  window.history.replaceState(null, "", away);
+  mount();
+  const toggle = () => fireEvent.click(screen.getByRole("switch", { name: settings.away.title }));
+  toggle();
+  press("Other section");
+  const asked = screen.getByRole("dialog", { name: settings.away.leaveAsk });
+  await act(async () => fireEvent.click(within(asked).getByRole("button", { name: settings.away.save })));
+  expect(window.location.hash).toBe(away);
+  await act(async () => toggle());
+  await act(turns);
+  expect(window.location.hash).toBe(away);
+});
+
 it("keeps the previous and following entries through Back, Keep editing and Discard", async () => {
   window.history.replaceState(null, "", "#/history");
   fragmentAddress(window).write(at, "push");
@@ -236,7 +271,7 @@ it("keeps the previous and following entries through Back, Keep editing and Disc
   async function traverse(direction: "back" | "forward") {
     await act(async () => {
       window.history[direction]();
-      await new Promise((resolve) => setTimeout(resolve, 60));
+      await turns();
     });
   }
   await traverse("back");
@@ -325,7 +360,7 @@ it("holds a traversal with a different page query and retains both complete URLs
   edit();
   await act(async () => {
     window.history.back();
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await turns();
   });
   expect(screen.getByRole("dialog")).toBeTruthy();
   await waitFor(() => expect(location.pathname + location.search + location.hash).toBe(here));
@@ -334,7 +369,7 @@ it("holds a traversal with a different page query and retains both complete URLs
   expect(history.state).toEqual({ mark: "before" });
   await act(async () => {
     window.history.forward();
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await turns();
   });
   expect(location.pathname + location.search + location.hash).toBe(here);
   expect(history.state).toEqual({ mark: "edit" });

@@ -430,6 +430,8 @@ export interface WorkerConfig extends Partial<ReturnType<typeof quietConfigFrom>
   folderWatch?: FolderWatchMode;
   /** See {@link folderWatchMaxFrom}. Absent is {@link DEFAULT_FOLDER_WATCH_MAX}. */
   folderWatchMax?: number;
+  /** One line of each routine kind per mailbox in this span (`repeated-lines.ts`). Zero writes every line. */
+  repeatLogMs?: number;
   meter?: boolean;
   costLogMs?: number;
   /** See {@link gateReturnFrom}. Absent is on. */
@@ -1491,6 +1493,7 @@ export function loadConfig(
   if (costLogMs && (costLogMs < 60_000 || costLogMs > 2_147_483_647)) {
     throw new WorkerConfigError("TF_WORKER_COST_LOG_MS", "TF_WORKER_COST_LOG_MS must be zero or a timer of at least 60000 ms");
   }
+  const repeatLogMs = optInt(env, "TF_WORKER_REPEAT_LOG_MS", 0);
   const pollIntervalMs = pollIntervalMsFrom(env);
   const rosterIntervalMs = optInt(env, "TF_ROSTER_INTERVAL_MS", DEFAULT_ROSTER_INTERVAL_MS);
   const syncBlockGraceMs = syncBlockGraceMsFrom(env);
@@ -1540,7 +1543,7 @@ export function loadConfig(
     pollIntervalMs,
     ...quietConfigFrom(env),
     ...folderWatchConfigFrom(env),
-    meter: meter === "1", costLogMs,
+    meter: meter === "1", costLogMs, repeatLogMs,
     imapIdle: env.TF_IMAP_IDLE?.trim() !== "0",
     gateReturn: gateReturnFrom(env),
     sentDomain: env.TF_SENT_DOMAIN ?? "trafficflow.ch",

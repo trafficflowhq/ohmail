@@ -1,5 +1,5 @@
 import {
-  forwardSource, liveBody, FORWARD_MAX_RAW_BYTES, ServiceError, type AttachmentAdapter, type AttachmentSink, type DownloadAllInput, type OpenAdapter,
+  forwardSource, liveBody, FORWARD_MAX_RAW_BYTES, ServiceError, type AttachmentAdapter, type AttachmentSink, type OpenAdapter,
 } from "@trafficflow/services/mail";
 import { serviceContext } from "../context.js";
 import { answer, answerBuilt, jsonResponse } from "../responses.js";
@@ -8,12 +8,11 @@ import { liveBodyReader } from "../live-body-door.js";
 import { mailServerRefusal } from "../mail-server-refusal.js";
 import { withErrorEnvelope, type Middleware } from "../middleware.js";
 import type { Route } from "../router.js";
-import { attachments, readBody } from "./shared.js";
-import { pagingNumber } from "../query-bounds.js";
+import { attachments } from "./shared.js";
 
 /**
  * Attachments & files. Metadata lives server-side; the blob bytes do not — `GET /attachments/:id`
- * and the two `download-all` routes fetch bytes on demand from IMAP and stream them straight
+ * and a letter's `download-all` fetch bytes on demand from IMAP and stream them straight
  * back, never persisted. The byte/zip routes are raw (reduced pipeline — still session-gated):
  * a success is `application/octet-stream` / `application/zip`, a failure the JSON envelope.
  * `download-all` is synchronous — the zip is assembled from IMAP and returned in the response —
@@ -46,7 +45,7 @@ const withStatedRetry: Middleware = (next) => async (req, deps, params) => {
 const BYTE_ROUTE_MIDDLEWARE: readonly Middleware[] = [withStatedRetry, withErrorEnvelope];
 
 /**
- * THE ZIP ROUTES' OPENER, THROUGH THE SAME ARM. `downloadAll` writes a failed open or part into
+ * THE ZIP ROUTE'S OPENER, THROUGH THE SAME ARM. `downloadAll` writes a failed open or part into
  * `_errors.txt` instead of throwing, so the one-file route's `mailServerRefusal` never saw either
  * and a refused sign-in read "mail server unavailable". The opener and every part read hand the
  * service the typed refusal instead, which it words by its own sentence.
@@ -150,22 +149,12 @@ export const attachmentRoutes: Route[] = [
   },
   {
     method: "GET",
-    pattern: "/attachments/:id/meta",
-    relay: true,
-    cost: "read",
-    handler: async (req, deps, params) => {
-      const dto = await attachments(deps).getMeta(serviceContext(deps, req), params.id!);
-      return jsonResponse(dto);
-    },
-  },
-  {
-    method: "GET",
     pattern: "/attachments/:id",
     wire: true,
     relay: true,
     // `connection`: it opens IMAP against the user's own server and streams the bytes
-    // back. All three byte routes in this file are `raw`, and `raw` used to mean OUTSIDE the
-    // verification gate entirely (RAW_PIPELINE omitted it), so the three costliest reads in
+    // back. Both byte routes in this file are `raw`, and `raw` used to mean OUTSIDE the
+    // verification gate entirely (RAW_PIPELINE omitted it), so the costliest reads in
     // the product could not have been gated even by marking them one at a time.
     cost: "connection",
     options: { raw: true, middleware: BYTE_ROUTE_MIDDLEWARE },   // streams the blob fetched live from IMAP
@@ -226,58 +215,7 @@ export const attachmentRoutes: Route[] = [
         }));
       } catch (err) {
         // A refused open or part is an `_errors.txt` line inside the archive (`namedOpener`), so
-        // what reaches here is mostly ours; the same arm keeps the three doors one reading.
-        throw mailServerRefusal(err) ?? err;
-      }
-    },
-  },
-  {
-    method: "GET",
-    pattern: "/files",
-    relay: true,
-    cost: "read",
-    handler: async (req, deps) => {
-      const url = new URL(req.url);
-      const typeParam = url.searchParams.get("type");
-      const page = await attachments(deps).listFiles(serviceContext(deps, req), {
-        type: typeParam === "big" || typeParam === "all" ? typeParam : undefined,
-        q: url.searchParams.get("q") ?? undefined,
-        cursor: url.searchParams.get("cursor") ?? undefined,
-        limit: pagingNumber(url.searchParams.get("limit")),
-      });
-      return jsonResponse({ items: page.items, nextCursor: page.nextCursor });
-    },
-  },
-  {
-    method: "POST",
-    pattern: "/files/download-all",
-    relay: true,
-    cost: "connection",
-    options: { raw: true, middleware: BYTE_ROUTE_MIDDLEWARE },   // a zip of the filtered/selected set
-    handler: async (req, deps) => {
-      try {
-        const body = await readBody<DownloadAllInput>(req);
-        const { zip, filename } = await attachments(deps).downloadAll(
-          serviceContext(deps, req),
-          { fileIds: body.fileIds, filter: body.filter },
-          { openAdapter: namedOpener(makeOpenAdapter(deps)) },
-        );
-        return new Response(toBody(zip), {
-          status: 200,
-          headers: {
-            "Content-Type": "application/zip",
-            "Content-Length": String(zip.byteLength),
-            "Content-Disposition": contentDisposition(filename),
-            // These bytes and `contentType` are SENDER-CHOSEN, so this is the one
-            // API surface where sniffing could matter. The disposition is always
-            // `attachment` (never `inline`), which is what closes the render vector;
-            // `nosniff` is the belt to that braces.
-            "X-Content-Type-Options": "nosniff",
-          },
-        });
-      } catch (err) {
-        // A refused open or part is an `_errors.txt` line inside the archive (`namedOpener`), so
-        // what reaches here is mostly ours; the same arm keeps the three doors one reading.
+        // what reaches here is mostly ours; the same arm keeps the doors one reading.
         throw mailServerRefusal(err) ?? err;
       }
     },

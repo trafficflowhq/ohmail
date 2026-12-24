@@ -138,9 +138,8 @@ const NOT_NEW_FOR_YOU: readonly TriageState[] = ["reply_later", "set_aside", "bu
 /**
  * THE "NEW FOR YOU" PREDICATE — ONE DEFINITION, and the reason it is exported: the screen and
  * every act over it must agree about WHICH mail is in the group, or a control clears a pile the
- * person is not looking at. `powerThrough` spelled its own and served tombstoned, parked and
- * resurfaced mail this screen excludes. A caller composes its cursor onto these and nothing
- * else; a second spelling is the defect (`test/new-for-you-one-predicate.test.ts` refuses one).
+ * person is not looking at. A caller composes its cursor onto these and nothing else; a second
+ * spelling is the defect (`test/new-for-you-one-predicate.test.ts` refuses one).
  */
 export function newForYouFilters(db: Db, accountId: string): SQL[] {
   return imboxSplitFilters(db, accountId, "new_for_you");
@@ -630,9 +629,8 @@ export class MessageService {
     const desiredFolder = VIEW_FOLDER[view];
     const unread = VIEW_UNREAD[view];
 
-    /* The two Imbox halves ARE {@link imboxSplitFilters} — the screen's own predicate, which
-       `TriageService.powerThrough` imports so an act over the group cannot be about different
-       mail than the group shows. Every other view keeps the three below. */
+    /* The two Imbox halves ARE {@link imboxSplitFilters} — the screen's own predicate. Every
+       other view keeps the three below. */
     const split = view === "new_for_you" || view === "previously_seen";
     const filters = split ? imboxSplitFilters(ctx.db, ctx.accountId, view) : [
       eq(messages.accountId, ctx.accountId),

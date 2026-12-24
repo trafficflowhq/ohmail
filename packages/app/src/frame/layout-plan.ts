@@ -10,6 +10,8 @@ import type { Appearance, LayoutPlan, Posture, SizeClass, WindowFacts } from "./
 const MEDIUM = 600;
 const EXPANDED = 840;
 const NARROW_DESKTOP = 1024;
+/** With enlarged text the rail keeps its words down to here: who asks for larger text needs words most. */
+const ENLARGED_WORDS = 960;
 const SHORT = 480;
 /**
  * Two columns stand side by side from 700 wide, the design's floor: the rail, a list and a letter at the reader's
@@ -84,7 +86,8 @@ export function layoutPlan(w: WindowFacts, preference?: Appearance["layout"]): L
   }
   if (width < splitFloor)
     return { ...common, device: "phone", pose: null, rail: "dock", columns: 1, handles: false };
-  if (width < EXPANDED || (w.pointer === "fine" && width <= NARROW_DESKTOP))
+  const enlarged = width < w.width && width >= ENLARGED_WORDS;
+  if (width < EXPANDED || (w.pointer === "fine" && width <= NARROW_DESKTOP && !enlarged))
     return { ...common, device: "fold", pose: null, rail: "icons", columns: 2, handles: false };
   /* The unfolded phone on its side keeps the upright rail of icons, as its reference draws it: a rail of words there
      is the sidebar-icons setting turned off, which is Settings' to ask, never the frame's. */

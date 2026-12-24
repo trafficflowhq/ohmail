@@ -106,8 +106,8 @@ describe("MailService — the four beta sends", () => {
     const h = await harness();
     await h.svc.sendWaitlistConfirmation(h.ctx, { to: "s@example.com", tier: "solo" });
     await h.svc.sendWaitlistConfirmation(h.ctx, { to: "s@example.com", tier: "pro" });
-    await h.svc.sendNewDeviceSignIn(h.ctx, { to: "s@example.com", device: "Web", ip: "1.1.1.1", at: START });
-    await h.svc.sendNewDeviceSignIn(h.ctx, { to: "s@example.com", device: "Web", ip: "9.9.9.9", at: START });
+    await h.svc.sendNewDeviceSignIn(h.ctx, { to: "s@example.com", device: "Web", ip: "1.1.1.1", at: START, proven: true });
+    await h.svc.sendNewDeviceSignIn(h.ctx, { to: "s@example.com", device: "Web", ip: "9.9.9.9", at: START, proven: true });
 
     const keys = h.spy.sent.map((s) => s.idempotencyKey!);
     expect(keys.every((k) => typeof k === "string" && k.length > 10)).toBe(true);
@@ -153,12 +153,12 @@ describe("MailService — the four beta sends", () => {
   it("the sign-in notice renders the device, the IP and a UTC timestamp", async () => {
     const h = await harness();
     await h.svc.sendNewDeviceSignIn(h.ctx, {
-      to: "gil@example.com", device: "Web", ip: "203.0.113.24", at: START,
+      to: "gil@example.com", device: "Web", ip: "203.0.113.24", at: START, proven: true,
     });
     const send = h.spy.only("new_device_signin");
     expect(send.data).toMatchObject({
       device: "Web", ip: "203.0.113.24", at: "1 August 2026, 09:05 UTC",
-      devicesUrl: "https://app.ohmail.app/settings/devices",
+      devicesUrl: "https://app.ohmail.app/#/settings/devices",
     });
     // It must never carry an action link that changes state — that is a phishing template.
     expect(send.rendered.html).not.toMatch(/revoke\?|logout\?|token=/i);
@@ -166,7 +166,7 @@ describe("MailService — the four beta sends", () => {
 
   it("the sign-in notice degrades gracefully on a missing device label or IP", async () => {
     const h = await harness();
-    await h.svc.sendNewDeviceSignIn(h.ctx, { to: "gil@example.com", device: "   ", ip: null, at: START });
+    await h.svc.sendNewDeviceSignIn(h.ctx, { to: "gil@example.com", device: "   ", ip: null, at: START, proven: true });
     expect(h.spy.only("new_device_signin").data).toMatchObject({ device: "Unknown device", ip: "unknown" });
   });
 
@@ -293,10 +293,10 @@ describe("MailService — per-recipient rate limit", () => {
     const h = await harness({ ratePerWindow: 2 });
     const to = "one-person@example.com";
     expect((await h.svc.sendInvite(h.ctx, { to, code: "C", expiresAt: START })).status).toBe("sent");
-    expect((await h.svc.sendNewDeviceSignIn(h.ctx, { to, device: "Web", ip: "1.1.1.1", at: START })).status)
+    expect((await h.svc.sendSecurityNotice(h.ctx, { to, kind: "password_changed", at: START })).status)
       .toBe("sent");
     expect((await h.svc.sendInvite(h.ctx, { to, code: "D", expiresAt: START })).status).toBe("skipped");
-    expect(h.spy.sent.map((s) => s.template)).toEqual(["invite", "new_device_signin"]);
+    expect(h.spy.sent.map((s) => s.template)).toEqual(["invite", "security_notice"]);
   });
 
   /**
@@ -320,10 +320,31 @@ describe("MailService — per-recipient rate limit", () => {
 
     // The transactional budget is untouched — this is the whole point.
     expect((await h.svc.sendInvite(h.ctx, { to, code: "C", expiresAt: START })).status).toBe("sent");
-    expect((await h.svc.sendNewDeviceSignIn(h.ctx, { to, device: "Web", ip: "1.1.1.1", at: START })).status)
+    expect((await h.svc.sendSecurityNotice(h.ctx, { to, kind: "password_changed", at: START })).status)
       .toBe("sent");
     // …and it is a BUDGET, not an exemption: the third transactional send still refuses.
     expect((await h.svc.sendInvite(h.ctx, { to, code: "D", expiresAt: START })).status).toBe("skipped");
+  });
+
+  it("mails about new sign-ins have a budget of their own, and spend no warning's", async () => {
+    const h = await harness({ ratePerWindow: 2 });
+    const to = "mover@example.com";
+    const signIn = async (n: number) =>
+      (await h.svc.sendNewDeviceSignIn(h.ctx, { to, device: `Web ${n}`, ip: "1.1.1.1", at: START, proven: true })).status;
+    expect([await signIn(1), await signIn(2), await signIn(3)]).toEqual(["sent", "sent", "skipped"]);
+    expect((await h.svc.sendSecurityNotice(h.ctx, { to, kind: "password_changed", at: START })).status).toBe("sent");
+    expect((await h.svc.sendSecurityNotice(h.ctx, { to, kind: "factor_refused", at: START })).status).toBe("sent");
+    // Nor does either spend what a stranger can cause, or the other way round.
+    expect((await h.svc.sendWaitlistConfirmation(h.ctx, { to, tier: "solo" })).status).toBe("sent");
+    // An address nobody confirmed gets nothing beside what the warnings have.
+    const unproven = "never-joined@example.com";
+    const claimed = async (n: number) =>
+      (await h.svc.sendNewDeviceSignIn(h.ctx, { to: unproven, device: `Web ${n}`, ip: "1.1.1.1", at: START, proven: false })).status;
+    expect([await claimed(1), await claimed(2)]).toEqual(["sent", "sent"]);
+    expect((await h.svc.sendSecurityNotice(h.ctx, { to: unproven, kind: "password_changed", at: START })).status).toBe("skipped");
+    const other = "named-by-a-stranger@example.com";
+    for (let i = 0; i < 3; i++) await h.svc.sendWaitlistConfirmation(h.ctx, { to: other, tier: "solo" });
+    expect((await h.svc.sendNewDeviceSignIn(h.ctx, { to: other, device: "Web", ip: "1.1.1.1", at: START, proven: true })).status).toBe("sent");
   });
 
   it("the two budgets are separate ROWS, so neither can be read off the other", async () => {
@@ -653,8 +674,8 @@ describe("MailService — email verification (built, not wired)", () => {
     expect((await h.svc.sendInvite(h.ctx, {
       to: email, code: "transactional-invite", expiresAt: new Date(START.getTime() + 86_400_000),
     })).status).toBe("sent");
-    expect((await h.svc.sendNewDeviceSignIn(h.ctx, {
-      to: email, device: "Web", ip: "1.1.1.1", at: START,
+    expect((await h.svc.sendSecurityNotice(h.ctx, {
+      to: email, kind: "password_changed", at: START,
     })).status).toBe("skipped");
   });
 

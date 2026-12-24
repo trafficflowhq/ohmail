@@ -2349,7 +2349,6 @@
       "save": "Save",
       "saving": "Saving…",
       "revert": "Discard changes",
-      "preview": "Preview",
       "failed": "That didn't save — your text is still here, try again.",
       "leaveAsk": "Leave without saving the signature?",
       "leaveKeep": "Keep editing"
@@ -4135,7 +4134,7 @@
     "aiSay": "AI for the Screener: <on></on>.",
     "aiOn": "on",
     "aiOff": "off",
-    "aiSends": "A suggestion sends a short extract.",
+    "aiSends": "A suggestion sends the sender, the subject and a short extract.",
     "aiDraftSends": "A draft sends a short extract from the message and its thread.",
     "aiCloudTag": "ohmail Cloud",
     "aiKeyTag": "Your model",
@@ -4268,7 +4267,7 @@
     "forget": "Forget",
     "removeWhy": "Removes the stored keys from this computer. Mail keeps arriving and keeps being filed.",
     "customForgetWhy": "Removes the saved endpoint and any stored keys from this computer.",
-    "note": "Only what a model needs to answer is sent. A suggestion sends a short extract. A draft sends the same for the message you reply to, plus the sender and a short extract of up to 20 other messages in its thread and up to 5 matching knowledge-base notes. A draft from your text also sends your typed text. If you choose and confirm Use full conversation for a draft, your configured provider receives the full stored text of the message you’re answering and up to 4,000 characters from those earlier messages. Where a message carries a code or a login link, the credential itself is never sent, whichever provider is chosen. Password-reset tokens are also blanked before any AI request."
+    "note": "Only what a model needs to answer is sent. A suggestion sends the sender, the subject and a short extract. A draft sends the same for the message you reply to, plus the sender and a short extract of up to 20 other messages in its thread and up to 5 matching knowledge-base notes. A draft from your text also sends your typed text. If you choose and confirm Use full conversation for a draft, your configured provider receives the full stored text of the message you’re answering and up to 4,000 characters from those earlier messages. Where a message carries a code or a login link, the credential itself is never sent, whichever provider is chosen. Password-reset tokens are also blanked before any AI request."
   },
   "shortcuts": {
     "goPile": "Go to {pile}",
@@ -5248,8 +5247,8 @@
     "failedStillOff": "Could not save — the responder is still off.",
     "incomplete": "Add a message before turning this on.",
     "unreachable": "Your away settings could not be read just now. Nothing here has changed.",
-    "unsavedStillOff": "Not saved yet — the responder stays off until you save.",
-    "unsavedStillOn": "Not saved yet — the saved responder stays on until you save.",
+    "unsavedStillOff": "The responder stays off until you save.",
+    "unsavedStillOn": "The saved responder stays on until you save.",
     "leaveAsk": "Leave without saving?",
     "leaveDiscard": "Discard changes",
     "leaveKeep": "Keep editing",
@@ -6362,6 +6361,8 @@
     "notDone": "Not done",
     "cancelled": "Cancelled",
     "codesUnused": "Some unused",
+    "codesLeft": "{count, number} unused",
+    "passkey": "Passkey",
     "codesNoneUnused": "None unused",
     "on": "On",
     "notSetUp": "Not set up",

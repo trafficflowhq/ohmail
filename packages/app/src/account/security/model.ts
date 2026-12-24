@@ -26,6 +26,8 @@ export interface Enrolled {
   readonly authenticator: boolean;
   /** Unused recovery codes exist. */
   readonly recoveryCodes: boolean;
+  /** How many of them, where the server says it: an older one says only that there are some. */
+  readonly recoveryCount?: number;
   readonly recoveryGeneration?: string;
 }
 

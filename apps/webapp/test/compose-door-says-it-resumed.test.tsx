@@ -3,6 +3,7 @@ import { userEvent } from "../../../packages/testing/src/keyboard.js";
 import { fireEvent, screen, within } from "@testing-library/react";
 import type { Editor } from "@tiptap/react";
 import type { EngineDraft } from "@ohmail/wire";
+import type { OhmailEngine } from "@ohmail/client-engine";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -334,6 +335,241 @@ describe("recovering and ending a draft", () => {
     await pressInShell(restore, "restore the draft in another fresh tab");
     expect((await form()).getByRole("textbox", { name: messages.write.text }).textContent).toContain(latest);
     expect((await form()).getByRole("textbox", { name: messages.write.text }).textContent).toContain(correction);
+  }, 30_000);
+
+  /** This tab wrote the saved letter and went; the other tab, which holds this version in Drafts, put its copy away. */
+  function reloadBesideAnotherTab(row: EngineDraft): void {
+    const saved = { ...fields, to: recipient.address, fromMailboxId: "mb1" };
+    window.sessionStorage.setItem(COMPOSER_KEY, "this-tab");
+    resetComposerForTest();
+    composeSessionId(owner);
+    writeComposeDraft(saved, owner);
+    writeComposeRow(row.id, owner);
+    markComposeRowHolds({ row: row.id, sig: holdsSig(saved), fromMailboxId: saved.fromMailboxId, rev: row.contentRevision }, owner);
+    handOffComposer();
+    for (const key of Object.keys(window.localStorage)) if (key.includes(":handoff:")) window.localStorage.removeItem(key);
+    expect(heldWords()).toBe(false);
+    resetComposerForTest();
+  }
+  const inWrite = () => {
+    const editor = within(screen.getByRole("region", { name: messages.write.letter }));
+    return {
+      subject: editor.getByRole<HTMLTextAreaElement>("textbox", { name: messages.write.subject }).value,
+      body: editor.queryByRole("textbox", { name: messages.write.text })?.textContent ?? "",
+    };
+  };
+
+  /** The server's first answer, held until the test lets it go — the reload's wait stands on it. */
+  function holdTheFirstAnswer(): { prepareEngine: (engine: OhmailEngine) => void; release: () => void } {
+    let release!: () => void;
+    const answer = new Promise<void>((resolve) => { release = resolve; });
+    return {
+      release,
+      prepareEngine(engine) {
+        const sync = engine.syncOnce.bind(engine);
+        engine.syncOnce = async () => {
+          await answer;
+          return sync();
+        };
+      },
+    };
+  }
+
+  const sigWords = "My own sign-off";
+  const sigStored = "Best regards\nAnna";
+  const letterRegion = () => screen.getByRole("region", { name: messages.write.letter });
+
+  /** The person writes over the signature block: its Edit, then the field's words. */
+  async function writeOverTheSignature(): Promise<void> {
+    const edit = () =>
+      [...letterRegion().querySelectorAll<HTMLButtonElement>("button")]
+        .find((b) => b.getAttribute("aria-label") === messages.write.signature.editName) ?? null;
+    await waitFor(() => edit() !== null, "the signature's Edit");
+    await press(edit()!);
+    const field = () => screen.queryAllByRole("textbox", { name: messages.write.signature.label })[0] ?? null;
+    await waitFor(() => field() !== null, "the signature's field");
+    await act(async () => {
+      const fieldEl = field()!;
+      fieldEl.focus();
+      fieldEl.textContent = sigWords;
+      fireEvent.input(fieldEl);
+      fireEvent.blur(fieldEl);
+    });
+    await settle(4);
+  }
+
+  it.each(["still a draft", "discarded"])("a reload finds its letter after another open tab put the saved copy away: %s", async (state) => {
+    const server = new DraftServer([letter("saved-row", subject, words, recipient)]);
+    const row = server.rows.get("saved-row")!;
+    reloadBesideAnotherTab(row);
+    if (state === "discarded") {
+      server.answer({ kind: "draft_discard", draftId: row.id, ifContentRevision: row.contentRevision } as never);
+      expect(server.rows.has(row.id)).toBe(false);
+    }
+
+    await mountWithDraftServer("#/compose", [], [], { server });
+    await form();
+    if (state === "discarded") {
+      await settle(20);
+      expect(inWrite().subject).toBe("");
+      return;
+    }
+    await waitFor(() => inWrite().body.includes(words), "the letter back in the editor");
+    expect(inWrite().subject).toBe(subject);
+    expect([...server.rows.keys()]).toEqual([row.id]);
+  }, 30_000);
+
+  it("a reload keeps the signature's words the person wrote over during the wait", async () => {
+    const server = new DraftServer([letter("saved-row", subject, words, recipient)]);
+    const row = server.rows.get("saved-row")!;
+    reloadBesideAnotherTab(row);
+    const hold = holdTheFirstAnswer();
+    const shell = await mountWithDraftServer("#/compose", [], [], {
+      server, signatures: { mb1: sigStored }, prepareEngine: hold.prepareEngine,
+    });
+    await form();
+    await writeOverTheSignature();
+    expect(shell.engine.drainsCompleted(), "the wait ended before the person's change").toBe(0);
+    hold.release();
+    await waitFor(() => shell.engine.drainsCompleted() > 0, "the server's first answer");
+    await settle(6);
+    expect(letterRegion().textContent, "the person's words did not stay").toContain(sigWords);
+    expect(inWrite().subject, "the old subject opened over the person's change").toBe("");
+    expect(server.rows.get(row.id)?.status, "the old row left Drafts").toBe("draft");
+  }, 30_000);
+
+  it("a reload keeps the sender the person picked during the wait", async () => {
+    const server = new DraftServer([letter("saved-row", subject, words, recipient)]);
+    const row = server.rows.get("saved-row")!;
+    reloadBesideAnotherTab(row);
+    const hold = holdTheFirstAnswer();
+    const shell = await mountWithDraftServer("#/compose", [], [], {
+      server, secondMailbox: true, prepareEngine: hold.prepareEngine,
+    });
+    await form();
+    const picker = () =>
+      within(letterRegion()).queryAllByRole("button", { name: /choose another address/ })[0] ?? null;
+    await waitFor(() => picker() !== null, "the From picker");
+    await pressInShell(picker()!, "the From picker");
+    const second = () =>
+      [...document.querySelectorAll<HTMLElement>('[role="menu"][aria-label="From"] [role^="menuitem"]')]
+        .find((x) => (x.textContent ?? "").trim() === "me2@example.invalid") ?? null;
+    await waitFor(() => second() !== null, "the second mailbox in the From menu");
+    await pressInShell(second()!, "the second mailbox");
+    expect(shell.engine.drainsCompleted(), "the wait ended before the person's change").toBe(0);
+    hold.release();
+    await waitFor(() => shell.engine.drainsCompleted() > 0, "the server's first answer");
+    await settle(6);
+    expect(letterRegion().textContent, "the picked sender did not stay").toContain("me2@example.invalid");
+    expect(server.rows.get(row.id)?.status, "the old row left Drafts").toBe("draft");
+  }, 30_000);
+
+  it("a change made while the letter's body is read keeps the old draft out", async () => {
+    const server = new DraftServer([letter("saved-row", subject, words, recipient)]);
+    const row = server.rows.get("saved-row")!;
+    reloadBesideAnotherTab(row);
+    // The mirror holds the row without its text, so the reopen must ask the server for the body.
+    const store = await storeWith([], [{ ...row, body: null, html: null }]);
+    let releaseBody!: () => void;
+    const bodyGate = new Promise<void>((resolve) => { releaseBody = resolve; });
+    let reading = false;
+    const shell = await mountWithDraftServer("#/compose", [], [], {
+      server,
+      store,
+      signatures: { mb1: sigStored },
+      prepareEngine(engine) {
+        const readDraftBody = engine.readDraftBody.bind(engine);
+        vi.spyOn(engine, "readDraftBody").mockImplementation(async (id) => {
+          const content = await readDraftBody(id);
+          if (id === row.id) {
+            reading = true;
+            await bodyGate;
+          }
+          return content;
+        });
+      },
+    });
+    await form();
+    await waitFor(() => shell.engine.drainsCompleted() > 0, "the server's first answer");
+    await waitFor(() => reading, "the letter's body being read");
+    await writeOverTheSignature();
+    await act(async () => { releaseBody(); });
+    await settle(6);
+    expect(letterRegion().textContent, "the person's change did not stay").toContain(sigWords);
+    expect(inWrite().subject, "the old subject opened over the person's change").toBe("");
+    expect(server.rows.get(row.id)?.status, "the old row left Drafts").toBe("draft");
+  }, 30_000);
+
+  it("a reload keeps the file the person picked while its bytes are being read", async () => {
+    const server = new DraftServer([letter("saved-row", subject, words, recipient)]);
+    const row = server.rows.get("saved-row")!;
+    reloadBesideAnotherTab(row);
+    const hold = holdTheFirstAnswer();
+    // The pick is taken in, then its bytes are held in the reader until the test lets them go.
+    const realRead = FileReader.prototype.readAsDataURL;
+    let releaseRead!: () => void;
+    const readGate = new Promise<void>((resolve) => { releaseRead = resolve; });
+    const shell = await mountWithDraftServer("#/compose", [], [], {
+      server, prepareEngine: hold.prepareEngine,
+    });
+    await form();
+    const input = () => letterRegion().querySelector<HTMLInputElement>('input[type="file"]');
+    await waitFor(() => input() !== null, "the Attach file input");
+    vi.spyOn(FileReader.prototype, "readAsDataURL").mockImplementation(function (this: FileReader, file: Blob) {
+      void readGate.then(() => realRead.call(this, file));
+    });
+    const picked = new File([new Uint8Array(1024)], "notes.txt", { type: "text/plain" });
+    await act(async () => { fireEvent.change(input()!, { target: { files: [picked] } }); });
+    expect(shell.engine.drainsCompleted(), "the wait ended before the server answered").toBe(0);
+    hold.release();
+    await waitFor(() => shell.engine.drainsCompleted() > 0, "the server's first answer");
+    await settle(6);
+    await act(async () => { releaseRead(); });
+    await waitFor(() => letterRegion().textContent?.includes("notes.txt") === true, "the file on the letter");
+    expect(inWrite().subject, "the old subject opened over the pick").toBe("");
+  }, 30_000);
+
+  it("a cancelled pick leaves the reload's wait standing and the old draft opens", async () => {
+    const server = new DraftServer([letter("saved-row", subject, words, recipient)]);
+    const row = server.rows.get("saved-row")!;
+    reloadBesideAnotherTab(row);
+    const hold = holdTheFirstAnswer();
+    const shell = await mountWithDraftServer("#/compose", [], [], {
+      server, prepareEngine: hold.prepareEngine,
+    });
+    await form();
+    const input = () => letterRegion().querySelector<HTMLInputElement>('input[type="file"]');
+    await waitFor(() => input() !== null, "the Attach file input");
+    // The dialog came back with nothing: the picker reports no files, and nothing ends the wait.
+    await act(async () => { fireEvent.change(input()!, { target: { files: [] } }); });
+    expect(shell.engine.drainsCompleted(), "the cancelled pick ended the wait").toBe(0);
+    hold.release();
+    await waitFor(() => shell.engine.drainsCompleted() > 0, "the server's first answer");
+    await waitFor(() => inWrite().body.includes(words), "the letter back in the editor");
+    expect(inWrite().subject, "the old draft did not come back").toBe(subject);
+  }, 30_000);
+
+  it.each(["written further", "sent", "discarded"])("a reload never opens this browser's older copy of a letter another device has %s", async (state) => {
+    const server = new DraftServer([letter("saved-row", subject, words, recipient)]);
+    const row = { ...server.rows.get("saved-row")! };
+    reloadBesideAnotherTab(row);
+    const store = await storeWith([], [row]);
+    const newer = `${words} Use the south gate.`;
+    const elsewhere = {
+      "written further": { kind: "draft_save", draftId: row.id, subject, body: newer, to: [recipient], cc: [], bcc: [], ifContentRevision: row.contentRevision },
+      sent: { kind: "mail_send", draftId: row.id, subject, body: words, to: [recipient], cc: [], bcc: [] },
+      discarded: { kind: "draft_discard", draftId: row.id, ifContentRevision: row.contentRevision },
+    }[state];
+    server.answer(elsewhere as never);
+
+    const shell = await mountWithDraftServer("#/compose", [], [], { server, store });
+    await waitFor(() => shell.engine.drainsCompleted() > 0, "the server's first answer");
+    await settle(60);
+    if (state === "written further") {
+      await waitFor(() => inWrite().body.includes("south gate"), "the newer words in the editor");
+    } else {
+      expect(inWrite()).toEqual({ subject: "", body: "" });
+    }
   }, 30_000);
 
   it("Send uses the first save's row when the recipient was entered while that save was answering", async () => {

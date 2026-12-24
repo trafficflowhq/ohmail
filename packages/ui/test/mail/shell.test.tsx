@@ -465,6 +465,15 @@ describe("RailFoot", () => {
     expect(onPalette).toHaveBeenCalledTimes(1);
   });
 
+  it("names the account by what is known of it, while its mailboxes are still being read", () => {
+    render(
+      <RailFoot
+        account={{ name: "Mila Brunner", address: "mila@lichtgrat.example", note: "", title: "Mailboxes" }}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "Mila Brunner · mila@lichtgrat.example" })).toBeTruthy();
+  });
+
   it("runs Pull new mail, opens the account, and names its two tools", () => {
     const [onPull, onAccount, onPalette] = [vi.fn(), vi.fn(), vi.fn()];
     render(

@@ -1544,7 +1544,6 @@ it("rejects stale writes before physical cleanup without publishing a thread upd
   const { ctx, thread: service, drafts: compose, contacts } = services;
   const { draft } = await compose.create(ctx, { mailboxId, threadId: target, subject: "Draft" });
   const missing = { code: "not_found" };
-  await expect(service.rename(ctx, retired, { subject: "Changed" })).rejects.toMatchObject(missing);
   await expect(service.patch(ctx, retired, { muted: true })).rejects.toMatchObject(missing);
   await expect(service.merge(ctx, { threadIds: [retired, target] })).rejects.toMatchObject(missing);
   await expect(compose.create(ctx, { mailboxId, threadId: retired })).rejects.toMatchObject(missing);

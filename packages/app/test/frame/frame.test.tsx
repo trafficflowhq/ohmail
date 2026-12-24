@@ -533,6 +533,19 @@ describe("the frame", () => {
     document.documentElement.removeAttribute("data-face");
   });
 
+  it("marks the look again after the mono look was tried and left, as after a reload", async () => {
+    const root = document.documentElement;
+    const { view } = mount();
+    expect(root.getAttribute("data-face")).toBe("paper");
+    // The theme provider's two writes: `mono`, and for the other look the attribute taken away.
+    await act(async () => root.setAttribute("data-face", "mono"));
+    expect(root.getAttribute("data-face")).toBe("mono");
+    await act(async () => root.removeAttribute("data-face"));
+    expect(root.getAttribute("data-face")).toBe("paper");
+    view.unmount();
+    expect(root.hasAttribute("data-face")).toBe(false);
+  });
+
   it("stamps the root of the document it is drawn in, and leaves another document's alone", () => {
     const second = document.implementation.createHTMLDocument("second");
     const container = second.body.appendChild(second.createElement("div"));

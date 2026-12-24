@@ -275,17 +275,17 @@ function newDeviceSignIn(d: NewDeviceSignInData): MailDoc {
   return {
     lang,
     subject: de ? "Neue Anmeldung bei deinem ohmail-Konto" : "New sign-in to your ohmail account",
-    title: de ? "Ein neues Gerät hat sich angemeldet." : "A new device signed in.",
-    preheader: de ? "Ein neues Gerät hat sich bei deinem ohmail-Konto angemeldet." : "A new device signed in. It had not signed in to your ohmail account before.",
+    title: de ? "Neue Anmeldung bei deinem Konto." : "New sign-in to your account.",
+    preheader: de ? "Wir schreiben dir, wenn ein Gerät oder ein Netzwerk neu ist oder 90 Tage weg war, und bei der nächsten Anmeldung aus einem Netzwerk, nachdem Geräte von woanders aus abgemeldet wurden." : "We write when a device or a network is new or was away for 90 days, and at the next sign-in from a network after devices were signed out from elsewhere.",
     blocks: de ? [
-      p("Es hatte sich zuvor noch nicht bei deinem ohmail-Konto angemeldet."),
+      p("Wir schreiben dir, wenn ein Gerät oder ein Netzwerk neu ist oder 90 Tage weg war, und bei der nächsten Anmeldung aus einem Netzwerk, nachdem Geräte von woanders aus abgemeldet wurden."),
       { facts: [["Gerät", d.device], ["IP-Adresse", d.ip], ["Zeit", d.at]] },
       p("Warst du das, ist nichts zu tun."),
       p("Warst du es nicht, öffne ohmail selbst und gehe zu Einstellungen › Geräte (", { link: url, href: url },
         "). Melde das Gerät dort ab und ersetze deinen zweiten Faktor."),
       strong(NEVER.de),
     ] : [
-      p("It had not signed in to your ohmail account before."),
+      p("We write when a device or a network is new or was away for 90 days, and at the next sign-in from a network after devices were signed out from elsewhere."),
       { facts: [["Device", d.device], ["IP address", d.ip], ["Time", d.at]] },
       p("If that was you, there is nothing to do."),
       p("If it was not, open ohmail yourself and go to Settings › Devices (", { link: url, href: url },

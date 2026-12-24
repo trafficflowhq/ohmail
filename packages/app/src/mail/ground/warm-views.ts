@@ -31,6 +31,7 @@ export function warmViews(win: Window, host: HostContract, frame: EventTarget = 
   let timer: number | undefined;
   let idle: number | undefined;
   let retry = false;
+  let away = false;
   let backoff = 1000;
 
   let offered: Set<() => Promise<void>> | undefined;
@@ -44,14 +45,14 @@ export function warmViews(win: Window, host: HostContract, frame: EventTarget = 
     if (state.prepared && !served) return;
     const due = state.prepared ? Math.max(state.start + 30000, state.quietAt) : state.start + 2000;
     const delay = due - Date.now();
-    if (delay > 0 || retry) {
+    if (delay > 0 || retry || away) {
       timer = win.setTimeout(
         () => {
           timer = undefined;
-          retry = false;
+          retry = away = false;
           schedule();
         },
-        Math.max(delay, retry ? backoff : 0),
+        Math.max(delay, away ? 60000 : retry ? backoff : 0),
       );
     } else {
       if (typeof win.requestIdleCallback === "function")
@@ -66,6 +67,12 @@ export function warmViews(win: Window, host: HostContract, frame: EventTarget = 
     if (stopped || state.running) return;
     // A press may have arrived after we reserved this idle callback.
     if (state.prepared && Date.now() < state.quietAt) return schedule();
+    // Nothing served can arrive now. The connection's return starts this again, and a page the
+    // browser had put aside is not told of it: look once a minute too.
+    if (served && win.navigator.onLine === false) {
+      away = true;
+      return schedule();
+    }
     if (state.prepared && surface === "pairedPage")
       offered ??= new Set([
         SettingsList.preload,
@@ -90,10 +97,10 @@ export function warmViews(win: Window, host: HostContract, frame: EventTarget = 
   }
 
   function online() {
-    if (!retry) return;
+    if (!retry && !away) return;
     win.clearTimeout(timer);
     timer = undefined;
-    retry = false;
+    retry = away = false;
     schedule();
   }
   win.addEventListener("online", online);

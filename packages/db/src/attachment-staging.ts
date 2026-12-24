@@ -595,7 +595,7 @@ export function makeSupabaseStagingStorage(
     async list(cursor, limit) {
       const [f, o] = (cursor ?? "0|0").split("|");
       let folderAt = Number.parseInt(f ?? "0", 10) || 0;
-      const objectAt = Number.parseInt(o ?? "0", 10) || 0;
+      let objectAt = Number.parseInt(o ?? "0", 10) || 0;
 
       const page = async (prefix: string, lim: number, offset: number): Promise<Array<{
         name?: unknown; id?: unknown; updated_at?: unknown; created_at?: unknown;
@@ -633,6 +633,8 @@ export function makeSupabaseStagingStorage(
           return { objects, cursor: `${folderAt}|${objectAt + rows.length}` };
         }
         folderAt += 1;
+        // The offset is the folder's own: carried into the next one it steps over what lies there.
+        objectAt = 0;
         if (objects.length > 0) return { objects, cursor: `${folderAt}|0` };
         // An empty (or all-folder) page: keep walking rather than handing back a dead page.
         if (folderAt > MAX_STAGING_LIST_FOLDERS) return { objects: [], cursor: null };
@@ -1053,6 +1055,13 @@ export function stagingTicketIdOf(objectPath: string): string | null {
  * is not "it is old". A path that is not `<accountId>/<ticketId>` is somebody else's object in a
  * bucket that is supposed to hold only ours, and this pass reports it rather than deleting it.
  *
+ * THE WALK ENDS BEFORE ANYTHING IS DELETED. Supabase pages by offset, over files and over folders, and a folder is gone
+ * with its last file: deleting between two pages moved the rest forward, and the walk stepped over the next account.
+ * The deletes have the same time again as the walk, so a walk that used all of its own still removes what it found.
+ * A listing that fails ends the walk the same way — the pages that completed still delete what they found — and the
+ * same error is thrown after those deletes, so one folder that cannot be read no longer keeps every other account's
+ * old files for ever.
+ *
  * `dryRun` is what an operator's read-only count uses: everything is walked and judged and
  * nothing is removed. Counts only — an object path names an account and a ticket, and neither
  * belongs in a log line.
@@ -1090,13 +1099,24 @@ export async function reconcileStagingOrphans(deps: {
   let pages = 0;
   let failedPages = 0;
   let stoppedBy: StagingReconcileResult["stoppedBy"] = "dry";
+  const found: Array<{ path: string; id: string }> = [];
+  // A failed listing is REMEMBERED, not thrown from here: the walk ends at the folder that cannot
+  // be read, but the pages that completed keep their deletes, and the same error is thrown after
+  // them — a wrapper because anything can be thrown, and the caller must hear THIS error.
+  let listingFailure: { error: unknown } | null = null;
 
   for (;;) {
     if (scanned >= maxObjects) { stoppedBy = "objects"; break; }
     if (clock() - startedAt >= deadlineMs) { stoppedBy = "deadline"; break; }
 
-    const page: StagedObjectPage = await list.call(
-      deps.storage, cursor, Math.min(pageSize, maxObjects - scanned));
+    let page: StagedObjectPage;
+    try {
+      page = await list.call(
+        deps.storage, cursor, Math.min(pageSize, maxObjects - scanned));
+    } catch (err) {
+      listingFailure = { error: err };
+      break;
+    }
     scanned += page.objects.length;
     if (page.objects.length > 0) pages += 1;
 
@@ -1115,10 +1135,7 @@ export async function reconcileStagingOrphans(deps: {
         const present = await deps.ticketsPresent(candidates.map((c) => c.id));
         const gone = candidates.filter((c) => !present.has(c.id));
         orphans += gone.length;
-        if (gone.length > 0 && deps.dryRun !== true) {
-          await deps.storage.remove(gone.map((c) => c.path));
-          deleted += gone.length;
-        }
+        found.push(...gone);
       } catch (err) {
         // Counted and handed on — one failed page must not stop the sweep.
         failedPages += 1;
@@ -1129,6 +1146,29 @@ export async function reconcileStagingOrphans(deps: {
     cursor = page.cursor;
     if (cursor === null) { stoppedBy = "dry"; break; }
   }
+
+  const deletingSince = clock();
+  for (let i = 0; deps.dryRun !== true && i < found.length; i += pageSize) {
+    if (i > 0 && clock() - deletingSince >= deadlineMs) break;
+    const batch = found.slice(i, i + pageSize);
+    try {
+      // Asked again right before: the walk took its time, and an upload may have put new bytes at an old path since.
+      const back = await deps.ticketsPresent(batch.map((c) => c.id));
+      const paths = batch.filter((c) => !back.has(c.id)).map((c) => c.path);
+      orphans -= batch.length - paths.length;
+      if (paths.length === 0) continue;
+      await deps.storage.remove(paths);
+      deleted += paths.length;
+    } catch (err) {
+      failedPages += 1;
+      deps.onPageError?.(err);
+    }
+  }
+
+  // THE FAILED LISTING IS REPORTED AS IT WAS BEFORE — the same error, thrown — but only after the
+  // deletes above, so a folder that cannot be read costs its own account's clean-up and nothing
+  // else. A dry run gets here with `found` untouched, and throws the same way.
+  if (listingFailure) throw listingFailure.error;
 
   return {
     scanned, orphans, deleted, unrecognised, pages, stoppedBy,

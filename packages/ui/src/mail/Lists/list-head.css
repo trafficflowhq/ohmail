@@ -195,6 +195,21 @@
     padding-bottom: var(--s2);
   }
 
+  /* With enlarged text the names and their numbers, four digits each, give up size before a letter is cut. */
+  :root[data-touch="1"]:not([data-device="fold"]) .oh-listhead-sections {
+    container-type: inline-size;
+  }
+
+  :root[data-touch="1"]:not([data-device="fold"])
+    .oh-listhead-sections
+    .oh-seg[data-fit="tighter"]
+    .oh-seg-item {
+    --oh-seg-item-pad: 0 var(--s1);
+    --oh-listhead-seg-size: min(var(--t-meta), 3.8cqi);
+
+    font-size: var(--oh-listhead-seg-size);
+  }
+
   :root[data-touch="1"] .oh-listhead[data-sections] > .oh-listhead-below {
     order: 2;
   }

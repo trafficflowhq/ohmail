@@ -92,9 +92,9 @@ const drawsNothing = (): ReactNode => null;
 const NO_SWEEPS: readonly ReuseSweepLine[] = [];
 
 /**
- * THE ACCOUNT'S STRIP, as notices: a trial running out, a grace, a payment that failed, the catch-up after a closure
- * lifts, and the sign-ins ohmail ended because an older copy used them again. Called by the frame in a part of its
- * own, so it may use hooks.
+ * THE ACCOUNT'S STRIP, as the notices that need the person: a grace, a payment that failed, and the sign-ins ohmail
+ * ended because an older copy used them again. A trial that still runs and the catch-up after a closure ask for no
+ * press and raise none. Called by the frame in a part of its own, so it may use hooks.
  */
 export function useAccountNotices(): readonly FrameNotice[] {
   const t = useTranslations("accountLifecycle");

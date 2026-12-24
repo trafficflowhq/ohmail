@@ -17,7 +17,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Copy } from "../copy";
 import { backupExclusion, recordBackupExclusion } from "../engine/backup-exclusion";
 import { nativeBackupExclusion } from "../engine/backup-exclusion-native";
-import { logBackupExclusion } from "../engine/engine-log";
+import { logBackupExclusion, logUiVitals } from "../engine/engine-log";
 import { ENGINE_DB_FILE } from "../engine/local-engine";
 import { nativeNotificationPermission } from "../engine/notification-permission-native";
 import { STORE_COPY_FILE } from "../engine/store-copy";
@@ -350,6 +350,7 @@ export function ShellScreen({ session, top = 0 }: { session: ShellSession; top?:
       },
       place: (fragment) => { lastPlace.current = fragment; },
       note: () => {},
+      vitals: logUiVitals,
       /* The live scope's old copy only, and its removal only under the verdict that stamped this install. */
       oldCopy: {
         page: async (r) => {

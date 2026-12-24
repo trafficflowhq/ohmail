@@ -50,7 +50,6 @@ export async function expungeLeavesThePile(
   const repo = new DrizzleRepo(db);
   expect(await repo.transaction((r) => r.tombstoneInstanceless!(ctx.accountId, mailboxId, 50))).toBe(1);
   expect(await pile(), "the expunged letter leaves Answer Later at the pass that sees it gone").toEqual([third, kept]);
-  expect((await svc.focusReply(ctx)).items.map((i) => i.message.id), "and Reply Run").toEqual([third, kept]);
 
   // The state row is KEPT, so a letter that comes back is filed again.
   const [row] = await db.select({ state: messageStates.state }).from(messageStates)

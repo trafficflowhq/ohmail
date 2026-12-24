@@ -1,27 +1,20 @@
-import { and, asc, desc, eq, gt, isNotNull, isNull, lt, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 import { dialect } from "@trafficflow/db/dialect";
 import {
-  assertOrganizerRole, messages, messageStates, folderState, claimIdempotencyKey, recordChange,
+  assertOrganizerRole, messages, messageStates, claimIdempotencyKey, recordChange,
   decisionInstant, triageDecidedAfter, type Tx,
 } from "@trafficflow/db";
 import { bridgeTx, bridgeDb, withAccountTx, type Db, type ServiceContext } from "./context.js";
 import { ServiceError, IdempotencyRaceLost } from "./errors.js";
-import {
-  materializeMessage, materializeMessageState, materializeMessagesInOrder,
-} from "./dto/materialize.js";
+import { materializeMessageState, materializeMessagesInOrder } from "./dto/materialize.js";
 import { arrivalKeyOf } from "./arrival-key.js";
-import { newForYouFilters } from "./message-service.js";
-import { heldOutByResurfacedFolds } from "./resurfaced-fold.js";
 import {
-  clampLimit, decodeKeysetCursor, decodeListCursor, decodeReturnKeysetCursor, encodeListCursor,
+  clampLimit, decodeKeysetCursor, decodeReturnKeysetCursor, encodeListCursor,
   encodeReturnKeysetCursor,
 } from "./pagination.js";
 import type { MessageDTO, MessageStateDTO, Page, TriageSetBody, TriageState } from "@ohmail/wire";
 
 const asTx = (ctx: ServiceContext): Tx => bridgeTx(ctx.db);
-
-/** How many folded rows one Power Through call steps past before it hands the cursor back. */
-export const POWER_THROUGH_FOLD_HOPS = 20;
 
 /** Materialize inside the ambient tx (reads its uncommitted writes) — same query surface as Db. */
 const asDb = (tx: Tx): Db => bridgeDb(tx);
@@ -39,25 +32,12 @@ export interface ListOptions {
   limit?: number;
 }
 
-export interface FocusReplyView {
-  items: Array<{ message: MessageDTO; draft: null }>;   // draft populated once drafting is wired
-  remaining: number;
-}
-
-export interface PowerThroughView {
-  current: MessageDTO | null;
-  remaining: number;
-  nextCursor: string | null;
-}
-
 /**
  * TriageService. The bottom-pile states (`reply_later`, `set_aside`, `bubbled_up`, `muted`) live
  * in `message_states`; every transition is user-wins (no If-Match) and emits a `message_state`
  * `update` change — plus the `message` update its DTO's embedded `triage` needs — through the
- * same `change_log` seam SyncService reads. The Reply Run and Power Through are pure read views
- * over these states + the Imbox — no separate write logic. `resurfaced` is settable here too, and
- * it is NOT a bottom pile: it pins the row at the top of the Ohbox (`resurfaceNow`,
- * `dto/types.ts#TriageState`).
+ * same `change_log` seam SyncService reads. `resurfaced` is settable here too, and it is NOT a
+ * bottom pile: it pins the row at the top of the Ohbox (`resurfaceNow`, `dto/types.ts#TriageState`).
  */
 export class TriageService {
   /**
@@ -329,61 +309,6 @@ export class TriageService {
     return { items, nextCursor };
   }
 
-  /** Reply Run — the distraction-free batch over the Answer-Later pile. */
-  async focusReply(ctx: ServiceContext): Promise<FocusReplyView> {
-    const page = await this.listByState(ctx, "reply_later", { limit: 200 });
-    return {
-      items: page.items.map((message) => ({ message, draft: null as null })),
-      remaining: page.items.length,
-    };
-  }
-
-  /**
-   * Power Through — one-by-one over the "New for you" group.
-   *
-   * TWO BOUNDED QUERIES, because the pile is the point: this was one unbounded query whose whole
-   * result served `rows[0]` and `rows.length`, so the user with the most unread mail paid most
-   * for every screen. AND THE PREDICATE IS THE SCREEN'S, imported: it spelled three of its own,
-   * so it served and counted tombstoned mail and everything the reader had parked or resurfaced,
-   * none of which is in the group in front of them. The cursor is all a caller composes on.
-   */
-  async powerThrough(ctx: ServiceContext, opts: ListOptions = {}): Promise<PowerThroughView> {
-    const base = newForYouFilters(ctx.db, ctx.accountId);
-    /* THE ROW ON SCREEN IS NEVER A MEMBER OF A RESURFACED CONVERSATION — the group's own fold
-       (`heldOutByResurfacedFolds`). Each hop advances past one held-out row, at most
-       POWER_THROUGH_FOLD_HOPS per call; the next call goes on from the cursor it was handed. */
-    let after = opts.cursor ? decodeListCursor(opts.cursor) : null;
-    let rows: Array<{ id: string }> = [];
-    let current: MessageDTO | null = null;
-    let found = false;
-    for (let hop = 0; hop < POWER_THROUGH_FOLD_HOPS && !found; hop++) {
-      const page = [...base, ...(after ? [gt(messages.id, after)] : [])];
-      // `limit(2)`: the row on screen, plus the sentinel that decides whether a cursor is owed.
-      // scoped-by: `page` above leads with eq(messages.accountId, ctx.accountId)
-      rows = await ctx.db.select({ id: messages.id }).from(messages)
-        .innerJoin(folderState, eq(folderState.messageId, messages.id))
-        .where(and(...page)).orderBy(asc(messages.id)).limit(2);
-      if (rows.length === 0) return { current: null, remaining: 0, nextCursor: null };
-      current = await materializeMessage(ctx.db, ctx.accountId, rows[0]!.id);
-      found = current === null || !(await heldOutByResurfacedFolds(ctx.db, ctx.accountId, [current])).has(current.id);
-      if (!found) after = rows[0]!.id;
-    }
-    // Every hop met a folded row: nothing is on screen, and the cursor goes on from the last one.
-    if (!found) return { current: null, remaining: 0, nextCursor: encodeListCursor(after!) };
-    // The tally stays the SQL group's from the caller's cursor: a folded row is still counted in it.
-    const filters = [...base, ...(opts.cursor ? [gt(messages.id, decodeListCursor(opts.cursor))] : [])];
-
-    // The count the caller is owed, as a scalar — never as the length of a materialized pile.
-    // scoped-by: `filters` above leads with eq(messages.accountId, ctx.accountId)
-    const [tally] = await ctx.db
-      .select({ n: dialect(ctx.db).castInt(sql`count(*)`).mapWith(Number) as unknown as SQL<number> })
-      .from(messages)
-      .innerJoin(folderState, eq(folderState.messageId, messages.id))
-      .where(and(...filters));
-
-    const nextCursor = rows.length > 1 ? encodeListCursor(rows[0]!.id) : null;
-    return { current, remaining: Number(tally?.n ?? rows.length), nextCursor };
-  }
 }
 
 export const triageService = new TriageService();

@@ -134,9 +134,7 @@ const one = (w: World): Promise<Response> =>
   app.handle(req("GET", `/attachments/${w.attId}`, { bearer: w.s.token }), w.deps);
 const zipOfMessage = (w: World): Promise<Response> =>
   app.handle(req("POST", `/messages/${w.messageId}/attachments/download-all`, { bearer: w.s.token }), w.deps);
-const zipOfFiles = (w: World): Promise<Response> =>
-  app.handle(req("POST", "/files/download-all", { bearer: w.s.token, body: JSON.stringify({ fileIds: [w.attId] }) }), w.deps);
-const ROUTES = [["GET /attachments/:id", one], ["POST …/attachments/download-all", zipOfMessage], ["POST /files/download-all", zipOfFiles]] as const;
+const ROUTES = [["GET /attachments/:id", one], ["POST …/attachments/download-all", zipOfMessage]] as const;
 
 const events = (w: World): string[] => w.lines.map((l) => (JSON.parse(l) as { event?: string }).event ?? "");
 
@@ -285,14 +283,13 @@ describe("a mailbox with no sign-in here says so, and asking again cannot help",
     expect(events(w)).not.toContain("request_unhandled");
   });
 
-  it.each([["POST …/attachments/download-all", zipOfMessage], ["POST /files/download-all", zipOfFiles]] as const)(
-    "%s: the archive's _errors.txt says the mailbox is not signed in here", async (_name, call) => {
-      const w = await world({ noCredential: true });
-      const res = await call(w);
-      expect(res.status).toBe(200);
-      expect(await errorsTxt(res)).toMatch(/: skipped — this mailbox is not signed in here/);
-      expect(w.faults).toEqual([]);
-    });
+  it("POST …/attachments/download-all: the archive's _errors.txt says the mailbox is not signed in here", async () => {
+    const w = await world({ noCredential: true });
+    const res = await zipOfMessage(w);
+    expect(res.status).toBe(200);
+    expect(await errorsTxt(res)).toMatch(/: skipped — this mailbox is not signed in here/);
+    expect(w.faults).toEqual([]);
+  });
 });
 
 describe("a mail server that took the connection and would not serve it is busy, not silent", () => {
