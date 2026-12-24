@@ -224,6 +224,8 @@ export interface EffectContext {
   uuid: () => string;
   /** The verb's Idempotency-Key: a `draft_save` create writes it on the row it paints. */
   key?: string;
+  /** The row the account already made for that create: not shown beside the letter that still waits. */
+  row?: string;
 }
 
 const SEG_FOLDER: Record<string, Folder> = {
@@ -1034,8 +1036,11 @@ function effectsOf(reader: EntityReader, m: EngineMutation, ctx: EffectContext):
     case "draft_save": {
       if (m.draftId === null) {
         if (!m.mailboxId) return [];
+        // Saved again before it left, under the same key: the same letter, on the row already shown.
+        const shown = ctx.key === undefined ? undefined
+          : reader.list<EngineDraft>("draft").find((d) => d.pendingCreate === ctx.key);
         const draft: EngineDraft = {
-          id: ctx.uuid(),
+          id: shown?.id ?? ctx.uuid(),
           mailboxId: m.mailboxId,
           threadId: m.threadId ?? null,
           inReplyToMessageId: m.inReplyToMessageId ?? null,
@@ -1052,10 +1057,13 @@ function effectsOf(reader: EntityReader, m: EngineMutation, ctx: EffectContext):
           rationale: null,
           status: "draft",
           ...(ctx.key !== undefined ? { pendingCreate: ctx.key } : {}),
-          createdAt: iso,
+          createdAt: shown?.createdAt ?? iso,
           updatedAt: iso,
         };
-        return [{ type: "draft", id: draft.id, entity: draft }];
+        return [
+          { type: "draft", id: draft.id, entity: draft },
+          ...(ctx.row !== undefined ? [{ type: "draft" as const, id: ctx.row, entity: null }] : []),
+        ];
       }
       const existing = reader.get<EngineDraft>("draft", m.draftId);
       if (!existing) return [];

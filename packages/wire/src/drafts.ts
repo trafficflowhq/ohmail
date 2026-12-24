@@ -107,7 +107,10 @@ export interface DraftDTO {
    * client-side (`draftContentRevision` is the one implementation).
    */
   contentRevision: string;
-  /** Present on a draft-specific lookup of legacy Undo creates. */
+  /**
+   * Present when the read asked by keys (`?undoCreate=`): the first of them that wrote this draft, and the version it
+   * left. A create is asked for by its Idempotency-Key, a save made on a stated version by `save:` and its key.
+   */
   undoCreate?: { key: string; revision: string } | null;
 }
 

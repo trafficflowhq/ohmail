@@ -5,6 +5,7 @@ import { BODY_PRELOAD_IDS_MAX, BODY_PRELOAD_LIMIT_HEADER } from "@trafficflow/co
 import { requireDraftQuoteEcho } from "./draft-quote-echo.js";
 import { requireDraftSourceEcho } from "./draft-source-echo.js";
 import type { DraftBodyRead } from "./adapter.js";
+import { saveReceipt } from "../engine/letter-save.js";
 import { BODIES_IDS_MAX } from "../engine/server-wire.js";
 import {
   CursorExpiredError,
@@ -1308,8 +1309,12 @@ export class HttpAdapter implements EngineAdapter {
         const dto = await this.readUntrusted<"GET /drafts/:id">(res);
         if (dto.undoCreate === undefined) return null;
         const receipt = dto.undoCreate;
-        if (typeof receipt?.key === "string" && typeof receipt.revision === "string" && batch.includes(receipt.key))
+        if (typeof receipt?.key === "string" && typeof receipt.revision === "string" && batch.includes(receipt.key)) {
+          // A save of this client's that was never answered left the row there: the walk along its own steps ends at it.
+          const own = receipt.key.startsWith(saveReceipt("")) ? this.ownSteps.get(draftId) : undefined;
+          if (own !== undefined) own.last = receipt.revision;
           return { key: receipt.key, revision: receipt.revision };
+        }
       }
       return null;
     });
@@ -2143,7 +2148,9 @@ export class HttpAdapter implements EngineAdapter {
     m: EngineMutation,
     opts: {
       idempotencyKey: string; createAttempted?: boolean;
+      schedulePress?: { id: string; replay: boolean; asked: boolean };
       createdRow?: CreatedDraftRow; onDraftRow?: (row: CreatedDraftRow) => Promise<void>;
+      onScheduleAsk?: () => Promise<void>;
       pressAgeMs?: number; signal?: AbortSignal;
     },
   ): Promise<MutationAnswer & { copyEcho?: number }> {
@@ -2366,7 +2373,7 @@ export class HttpAdapter implements EngineAdapter {
       }
 
       case "mail_send":
-        return this.mailSend(m, opts.idempotencyKey, opts.createAttempted === true, opts.createdRow, opts.onDraftRow);
+        return this.mailSend(m, opts.idempotencyKey, opts.createAttempted === true, opts.createdRow, opts.onDraftRow, opts.onScheduleAsk, opts.schedulePress);
 
       /**
        * THIS CASE IS WHERE TAGS REACH THE WIRE. It threw `UnsupportedMutationError` until it existed, which made a
@@ -2949,7 +2956,51 @@ export class HttpAdapter implements EngineAdapter {
     createAttemptedBefore = false,
     createdRow?: CreatedDraftRow,
     onDraftRow?: (row: CreatedDraftRow) => Promise<void>,
+    onScheduleAsk?: () => Promise<void>,
+    schedulePress?: { id: string; replay: boolean; asked: boolean },
   ): Promise<MutationOutcome> {
+    // Ask before another save, a changed file policy or a second upload.
+    const scheduledRow = createdRow?.id ?? this.draftForKey.get(idempotencyKey) ?? m.draftId;
+    let legacySchedule = schedulePress === undefined;
+    if (m.sendAt && schedulePress?.replay && scheduledRow) {
+      const at = m.sendAt;
+      const recorded = await this.withDeadline(BODY_FETCH_TIMEOUT_MS, async (signal) => {
+        const res = await this.call("GET /drafts/:id/send-attempt", {
+          params: { id: scheduledRow }, idempotencyKey: schedulePress.id, query: new URLSearchParams({ scheduleAt: at }), signal,
+        });
+        if (res.status === 404) return undefined;
+        if (!res.ok) throw await this.rejectionOf(res, "read");
+        const answer = await this.readUntrusted<"GET /drafts/:id/send-attempt">(res).catch(() => null);
+        if (answer && typeof answer === "object") {
+          if (!("scheduled" in answer) && typeof answer.found === "boolean") return undefined;
+          if ("scheduled" in answer && answer.found === false && typeof answer.scheduled === "boolean") return answer.scheduled;
+        }
+        throw new MutationRejectedError("Could not check the appointment.", { code: "network", retryable: true });
+      });
+      if (recorded) {
+        this.forgetSendKey(idempotencyKey);
+        return { changes: [], seq: null, entityId: scheduledRow };
+      }
+      legacySchedule = recorded === undefined;
+      /* A REQUEST THAT MAY HAVE LEFT is not answered by a server that cannot tell: the row is read
+         once — the appointment stands as this press asked, or it does not (another time, or no
+         appointment), or it could not be read — and only what stands settles this press. */
+      if (legacySchedule && schedulePress.asked) {
+        const standing = await this.appointmentAsPressed(scheduledRow, m);
+        if (standing === "stands") {
+          this.forgetSendKey(idempotencyKey);
+          return { changes: [], seq: null, entityId: scheduledRow };
+        }
+        if (standing === "unreadable") {
+          throw new MutationRejectedError("Could not check the appointment.", { code: "network", retryable: true });
+        }
+        this.forgetSendKey(idempotencyKey);
+        throw new MutationRejectedError(
+          "We couldn't confirm that this was scheduled. Look under Scheduled, and set the time again if it isn't there.",
+          { code: "schedule_unconfirmed", retryable: false, entityId: scheduledRow },
+        );
+      }
+    }
     /**
      * THE MESSAGE MAY ALREADY BE A ROW: A compose autosaves through `draft_save`, so by the time Send is pressed the
      * account usually already holds this message. `m.draftId` names it, and then this method PUTs the final text and
@@ -3031,7 +3082,7 @@ export class HttpAdapter implements EngineAdapter {
     /* A REPLAY OF SEND LATER WITH FILES READS THE ROW FIRST: the earlier attempt may have scheduled
        it, a scheduled row refuses the save, and staged uploads cannot be put to the same place again.
        Only the press the key's row was written with is confirmed so; other or unknown words are not. */
-    if (filesLater && replayed && this.scheduleFilesCheck) {
+    if (filesLater && legacySchedule && replayed && this.scheduleFilesCheck) {
       const row = this.draftForKey.get(idempotencyKey) ?? m.draftId;
       if (row && this.fingerprintForKey.get(idempotencyKey) === sendFingerprint(m) && await this.scheduledAsPressed(row, m)) {
         this.forgetSendKey(idempotencyKey);
@@ -3208,6 +3259,19 @@ export class HttpAdapter implements EngineAdapter {
        * one repeat of the same request. A PUT is idempotent, so the repeat is free of consequence.
        */
       if (echoed === null && ended !== "frozen" && !this.revisionForDraft.has(row)) echoed = await writeTheRow();
+      /**
+       * NO ANSWER AT ALL IS NOT A SERVER THAT DID NOT CONFIRM. The line went, or the server failed, under
+       * the save: nothing was said of the From or the Bcc, and the row may still hold earlier words. The
+       * guards below would end the press as a refusal of the address. It waits under its key like every
+       * send that meets no connection, and saves first again, which is the resumed road above.
+       */
+      const unheard = refusal as MutationRejectedError | null;
+      if (echoed === null && ended === "unanswered" && (m.mailboxId || wantsBcc) && (unheard === null || unheard.retryable)) {
+        throw new MutationRejectedError(
+          "The message could not be saved before sending. ohmail will try again under the same send.",
+          { code: unheard?.code ?? "network", status: unheard?.status ?? null, retryable: true, retryAfterMs: unheard?.retryAfterMs ?? null },
+        );
+      }
       /* A SEND ALREADY HOLDS THE ROW: its words are the ones that went or are going, so the press
          goes on under the same key for the reservation to answer, and says the earlier words went.
          The guards below are about THIS press's Bcc and identity, which are not the ones in play. */
@@ -3452,7 +3516,14 @@ export class HttpAdapter implements EngineAdapter {
         files = { attachments: m.attachments };
       }
 
-      const body = { sendAt: m.sendAt, ...(vouched ? { ifContentRevision: vouched } : {}) };
+      const body = {
+        sendAt: m.sendAt, ...(vouched ? { ifContentRevision: vouched } : {}),
+        ...(schedulePress ? { schedulePress: schedulePress.id } : {}),
+      };
+      /* THE ASK IS ON DISK BEFORE THE REQUEST: a lost answer replays knowing the request may have
+         left, and a server that cannot tell is read instead of asked again. A row the disk refuses
+         sends nothing this round. */
+      if (onScheduleAsk) await onScheduleAsk();
       const res = withFiles
         ? await this.call("POST /drafts/:id/schedule-with-files", {
           params: { id: draftId },
@@ -3875,13 +3946,27 @@ export class HttpAdapter implements EngineAdapter {
    * first attempt would.
    */
   private async scheduledAsPressed(draftId: string, m: Extract<EngineMutation, { kind: "mail_send" }>): Promise<boolean> {
+    return (await this.appointmentAsPressed(draftId, m)) === "stands";
+  }
+
+  /**
+   * THE SAME READ IN THREE ANSWERS: the appointment STANDS as this press asked, it does NOT stand
+   * (another time, or no appointment), or the row COULD NOT BE READ — which says nothing either way.
+   */
+  private async appointmentAsPressed(
+    draftId: string, m: Extract<EngineMutation, { kind: "mail_send" }>,
+  ): Promise<"stands" | "not" | "unreadable"> {
     try {
       const res = await this.call("GET /drafts/:id", { params: { id: draftId } });
-      if (!res.ok) return false;
+      // The draft is gone, so no appointment stands: another device discarded it.
+      if (res.status === 404) return "not";
+      if (!res.ok) return "unreadable";
       const row = await this.readUntrusted<"GET /drafts/:id">(res);
+      // The DTO names sendFiles only when it is above zero, so an absent count IS the zero of a
+      // plain appointment: read it as such.
       return row.status === "scheduled" && typeof row.sendAt === "string" && Date.parse(row.sendAt) === Date.parse(m.sendAt!)
-        && row.sendFiles === (m.attachments?.length ?? 0);
-    } catch { return false; }
+        && (row.sendFiles ?? 0) === (m.attachments?.length ?? 0) ? "stands" : "not";
+    } catch { return "unreadable"; }
   }
 
   private async keyWasPresented(draftId: string, sendKey: string): Promise<boolean> {

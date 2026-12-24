@@ -16,7 +16,7 @@ import { draftOverCeiling } from "@trafficflow/core/outbound-text";
 import type { OhmailEngine } from "@ohmail/client-engine";
 import { AUTOSAVE_DELAY_MS, sigOf } from "./compose-autosave.js";
 import {
-  STORED_CREATES, copyGoes, createLive, dropCopy, landedOf, landingOf, twins, type CreateClaim,
+  STORED_CREATES, copyGoes, createLive, dropCopy, landedOf, landingOf, twins, waitingCreate, type CreateClaim,
 } from "./draft-creates.js";
 import type { DraftVersions } from "./draft-reply-control.js";
 import { AUTHORED_PARAGRAPH_STYLE, hasEditedQuotedHistory, richToHtml, type RichValue } from "./rich-text.js";
@@ -264,9 +264,15 @@ export function useReplyAutosave(
   const owed = useRef(new Set<string>());
   /** Lanes whose save was refused over a row changed elsewhere: their words go to a new draft next. */
   const forkOwed = useRef(new Set<string>());
+  /** Lanes whose save waited for the answer to their first save: written once that answer is known. */
+  const saveOwed = useRef(new Set<string>());
   /** See {@link ReplyAutosave.waitedOf}: by lane, with the binding they were written under. */
   const waited = useRef(new Map<string, { on: number; keys: Set<string> }>());
   const bindingOf = (l: string): number => bound.current.get(l) ?? 0;
+  const firstSaveOf = useCallback(
+    (l: string) => waitingCreate(engine, claims.current.get(l) ?? [], bound.current.get(l) ?? 0, era.current.get(l) ?? 0),
+    [engine],
+  );
   /**
    * THE COMPOSER IS GONE: its mount ended. Set by the cleanup declared above the close's save, so it is set before
    * that save. A save of a composer that is gone still goes to the account; the lane's row is written into its meta
@@ -341,10 +347,22 @@ export function useReplyAutosave(
     const at = era.current.get(lane) ?? 0;
     const on = bound.current.get(lane) ?? 0;
     const sig = signatureOf(f);
+    // The reply's first save has not reached the account: these words take its place, never a second draft's.
+    const first = row === null ? firstSaveOf(lane) : null;
+    if (first?.wire) {
+      saveOwed.current.add(lane);
+      return false;
+    }
+    const replaced = first === null ? undefined : claims.current.get(lane)?.get(first.key);
     const seq = (seqs.current.get(lane) ?? 0) + 1;
     seqs.current.set(lane, seq);
     // A create's key is the lane's before it leaves: a door asks `owns` while it is in the air.
-    const key = row === null ? crypto.randomUUID() : undefined;
+    const key = row === null ? first?.key ?? crypto.randomUUID() : undefined;
+    // Not taken: a first save it would have replaced still waits, with the words it holds.
+    const refusedKey = (k: string): void => {
+      if (replaced !== undefined && createLive(engine, k)) claim(lane, k, replaced);
+      else unclaim(lane, k);
+    };
     const holds = replyContentMarker({ text: f.body, html: f.html }, f.replyAlternate);
     try {
       if (key !== undefined) {
@@ -362,7 +380,8 @@ export function useReplyAutosave(
       const unit = laneStands(lane);
       inAir.current.delete(lane);
       // Answered here: only a create the outbox holds stays claimed.
-      if (key !== undefined && result.status !== "queued") unclaim(lane, key);
+      if (key !== undefined && result.status === "confirmed") unclaim(lane, key);
+      else if (key !== undefined && result.status !== "queued") refusedKey(key);
       if (row !== null && result.status === "queued" && on === bindingOf(lane)) {
         const w = waited.current.get(lane);
         waited.current.set(lane, { on, keys: new Set([...(w?.on === on ? w.keys : []), result.key]) });
@@ -426,13 +445,13 @@ export function useReplyAutosave(
       return true;
     } catch {
       /* The text is still in the editor and the scratch; the next change tries again. */
-      if (key !== undefined) unclaim(lane, key);
+      if (key !== undefined) refusedKey(key);
       return false;
     } finally {
       if (key !== undefined && inAir.current.get(lane)?.key === key) inAir.current.delete(lane);
       resolveRef.current();
     }
-  }, [engine, claim, unclaim, takeBack]);
+  }, [engine, claim, unclaim, takeBack, firstSaveOf]);
   /** Writes `f`; true once the lane's row holds its words (written, queued, or already so). */
   const writeNow = useCallback((f: ReplyDraftForm, allowCreate: boolean): Promise<boolean> => {
     const lane = f.lane;
@@ -507,14 +526,16 @@ export function useReplyAutosave(
         await wireClear(lane);
         const f = formRef.current?.lane === lane ? formRef.current : lastOf.current.get(lane);
         if (f === undefined || f === null) return;
-        // A create of this message still on its way is its row once it lands: the close makes no second.
-        const live = [...(claims.current.get(lane) ?? [])].some(([k, c]) => c.binding === bindingOf(lane) && createLive(engine, k));
+        // A create of this message still on its way is its row once it lands: the close makes no second, and
+        // one that still waits takes these words.
+        const live = firstSaveOf(lane)?.wire !== false
+          && [...(claims.current.get(lane) ?? [])].some(([k, c]) => c.binding === bindingOf(lane) && createLive(engine, k));
         // A message gone elsewhere is the promotion's to write (`promoteLanesOf`).
         const gone = engine.messageIsGone(f.forwardOf ?? f.lane);
         await writeNow(f, (closed || owes) && !live && !gone);
       })();
     };
-  }, [lane, writeNow, wireClear, engine]);
+  }, [lane, writeNow, wireClear, engine, firstSaveOf]);
 
   const seal = useCallback((l: string) => {
     const before = sealed.current.get(l);
@@ -693,6 +714,14 @@ export function useReplyAutosave(
         }
         void carry(lane, c, made.id);
       }
+    }
+    for (const lane of [...saveOwed.current]) {
+      if (writes.current.has(lane)) continue;
+      const first = firstSaveOf(lane);
+      if (first?.wire) continue;
+      saveOwed.current.delete(lane);
+      const f = formRef.current?.lane === lane ? formRef.current : lastOf.current.get(lane);
+      if (first !== null && f !== undefined && f !== null) void writeNow(f, true);
     }
   };
   /** The row the lane last stored, still a draft in the mirror: a reload's empty `rowOf` is not "no row". */

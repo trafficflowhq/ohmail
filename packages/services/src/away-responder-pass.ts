@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, exists, gt, gte, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, exists, gt, gte, inArray, isNotNull, isNull, ne, notInArray, or, sql } from "drizzle-orm";
 import {
   checkBackgroundWrite,
   awayReplies, awayResponders, awaySenderState, folderState, mailboxes, messageBodies, messages,
@@ -6,8 +6,8 @@ import {
   type Tx,
 } from "@trafficflow/db";
 import {
-  awayEligibility, awayNormalizeAddress, awayTextHash, createLogger, isDeliveryReport,
-  mintMessageId, replySubject,
+  awayEligibility, awayNormalizeAddress, awayTextHash, createLogger, endedAtGreeting, isDeliveryReport,
+  mintMessageId, replySubject, SendNotSubmitted,
   type AwayAudience, type AwaySuppression, type Logger, type SendAdapter,
 } from "@trafficflow/core/mail";
 import { dialect } from "@trafficflow/db/dialect";
@@ -168,7 +168,8 @@ export interface AwayResponderPassResult {
    */
   deferredAccounts: number;
   /**
-   * CANDIDATES left for the next run without a ledger row, because their mailbox had no send path.
+   * CANDIDATES left for the next run without a ledger row, because their mailbox had no send path
+   * or its mail server took no connection.
    * Nothing is decided and no reservation is spent.
    */
   deferredCandidates: number;
@@ -511,7 +512,7 @@ async function liveResponders(
 async function answerForAccount(
   db: BoundDb, deps: AwayResponderPassDeps, responder: LiveResponder,
   result: AwayResponderPassResult, budget: number, batch: number,
-  now: () => Date, log: Logger,
+  now: () => Date, log: Logger, passedOver: ReadonlySet<string> = new Set(),
 ): Promise<void> {
   // THE SUSPENSION GATE, before anything is read or decided. A parked account's mail is not
   // examined at all, so nothing is recorded as suppressed and the replies go out promptly once the
@@ -539,7 +540,7 @@ async function answerForAccount(
     .where(eq(mailboxes.accountId, responder.accountId));
   const ownAddresses = new Set(ownRows.map((m) => awayNormalizeAddress(m.address)));
 
-  const candidates = await readCandidates(db, responder, deps.mailboxIds, batch);
+  const candidates = await readCandidates(db, responder, deps.mailboxIds, batch, passedOver);
   if (candidates.length === 0) return;
 
   const textHash = awayTextHash(responder.body);
@@ -560,6 +561,7 @@ async function answerForAccount(
     if (held) held.push(c); else byMailbox.set(c.mailboxId, [c]);
   }
 
+  const stopped = new Set(passedOver);
   for (const [mailboxId, group] of byMailbox) {
     if (result.sent >= budget) { result.capped = true; return; }
     /* ── THE CALLER'S STOP, PER MAILBOX ─────────────────────────────────────────────────────
@@ -608,8 +610,9 @@ async function answerForAccount(
         // `break`, never `return`: the refusal is about THIS mailbox. The `finally` below closes
         // the transport and the next group is walked, which is what an account holding one
         // mailbox somebody else took and one it still holds needs.
-        if (verdict === "stop") { result.capped = true; break; }
+        if (verdict === "stop") { result.capped = true; stopped.add(mailboxId); break; }
       }
+      if (openFailed) stopped.add(mailboxId);
     } finally {
       // ALWAYS, including the send-budget return above: a leaked authenticated socket on the send
       // path is worse than elsewhere, because what follows it is a retry of a send. `adapter` is
@@ -619,6 +622,11 @@ async function answerForAccount(
         await held.adapter.close().catch(() => { /* already broken; nothing to act on */ });
       }
     }
+  }
+  /* A MAILBOX THAT CANNOT SEND NOW HOLDS UP NO OTHER: its letters stay owed and are the oldest of every run, so a full
+     page of them hid whatever stood behind. Read on without it; each turn passes over one mailbox more. */
+  if (candidates.length === batch && stopped.size > passedOver.size) {
+    await answerForAccount(db, deps, responder, result, budget, batch, now, log, stopped);
   }
 }
 
@@ -732,6 +740,7 @@ async function markUndeliverableFromBounces(
  */
 async function readCandidates(
   db: Db, responder: LiveResponder, mailboxIds: readonly string[] | undefined, batch: number,
+  passedOver: ReadonlySet<string>,
 ): Promise<Candidate[]> {
   const rows = await bridgeTx(db).select({
     id: messages.id,
@@ -815,6 +824,7 @@ async function readCandidates(
       eq(mailboxes.organizerRole, "organizer"),
       eq(mailboxes.status, "connected"),
       ...(mailboxIds === undefined ? [] : [inArray(messages.mailboxId, [...mailboxIds])]),
+      ...(passedOver.size === 0 ? [] : [notInArray(messages.mailboxId, [...passedOver])]),
       // A guard against a NULL date slipping through the comparison on a driver that folds it.
       isNotNull(messages.date),
     ))
@@ -1075,6 +1085,21 @@ async function answerOne(
       headers: { "Auto-Submitted": "auto-replied" },
     }), deps.dialMs ?? AWAY_DIAL_MS);
   } catch (err) {
+    /* THE MAIL SERVER WAS NEVER OFFERED THE REPLY: nobody has it, so nothing is spent. The reservation
+       is released and the reply stays owed, and the mailbox's page ends here, because the answer is the
+       server's and not this letter's. `data` keeps its claim: a reader the server refuses stays refused.
+       A session that ended at the greeting never named a reader. */
+    if (err instanceof SendNotSubmitted && (err.step !== "data" || endedAtGreeting(err))) {
+      await release(db, claim);
+      result.examined -= 1;
+      result.deferredCandidates += 1;
+      log.warn("away_responder_no_send_path", {
+        accountId: responder.accountId, mailboxId: candidate.mailboxId, messageId: candidate.id, err,
+        reason: "the mail server took no connection, so nothing was sent and the reservation was " +
+          "released; the reply is still owed and the next run sends it",
+      });
+      return "stop";
+    }
     // THE CLAIM STAYS. SMTP is not transactional, so a throw means the delivery is AMBIGUOUS — it
     // may have reached the server before the failure. Releasing the claim would let the next run
     // send a second copy of a reply that was delivered. The interactive send path answers the same

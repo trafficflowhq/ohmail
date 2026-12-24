@@ -69,6 +69,8 @@ export function statusWords(t: Text, key: string, beside: Pick<WriteBeside, "sen
       return t("status.notSavedFirst");
     case "statusDraftUnsaved":
       return t("status.draftUnsaved");
+    case "statusScheduleUnconfirmed":
+      return t("status.scheduleUnconfirmed");
     case "statusDuplicate":
       return t("status.duplicate");
     case "statusDuplicateSent":

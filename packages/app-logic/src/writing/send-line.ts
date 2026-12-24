@@ -134,6 +134,10 @@ export function sendLine(send: SendState, longAt: boolean): { tone: SendTone; ke
                  */
                 : send.code === "draft_unsaved"
                   ? { tone: "warn", key: "statusDraftUnsaved" }
+                /* A Send Later whose answer was lost: it may stand under another time, be cancelled, or have gone.
+                   Never "not sent, try again": that is how a letter goes twice. */
+                : send.code === "schedule_unconfirmed"
+                  ? { tone: "warn", key: "statusScheduleUnconfirmed" }
                   : { tone: "error", key: "statusFailed" }
             : send.phase === "duplicate"
               /**

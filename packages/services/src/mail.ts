@@ -278,7 +278,7 @@ export {
   type FolderCreateBody, type FolderRenameBody, type FolderScopeSummary,
 } from "./folder-ops-service.js";
 export {
-  DraftsService, draftsService, DRAFT_MAX_RECIPIENTS,
+  DraftsService, draftsService, draftSaveReceipt, DRAFT_MAX_RECIPIENTS,
   DRAFT_SUBJECT_MAX_CHARS, RECIPIENT_ADDRESS_MAX_CHARS, RECIPIENT_NAME_MAX_CHARS,
   type DraftMutation,
 } from "./drafts-service.js";

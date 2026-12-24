@@ -169,6 +169,16 @@ export function submissionNeverOffered(err: unknown): SendNotSubmittedStep | nul
   return null;
 }
 
+/**
+ * Did the session end at the server's greeting? It hung up before one (nodemailer's own message,
+ * without a code: a later hang-up is `ECONNECTION`), or greeted with a refusal. No sender and no
+ * reader was named, so the answer is about the server and not about this letter.
+ */
+export function endedAtGreeting(err: SendNotSubmitted): boolean {
+  return (err.code === undefined && err.message === "Unexpected socket close") ||
+    (err.code === "EPROTOCOL" && err.command === "CONN");
+}
+
 /** A 5xx whose enhanced code (RFC 3463) names a subject and a detail: neither part is 0, "other or undefined". */
 const NAMED_REFUSAL = /^5\d{2}[ -]5\.[1-9]\d{0,2}\.[1-9]\d{0,2}\b/;
 

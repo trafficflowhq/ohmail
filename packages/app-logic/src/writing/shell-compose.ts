@@ -3918,8 +3918,9 @@ export function useShellCompose({
       if (!composeVisible() && composeHandedOff.current)
         toast(t(kept ? "compose.changedElsewhere" : "compose.changedElsewhereUnsaved"));
     },
-    onKeptAsNew: () => {
-      if (routeViewRef.current === "drafts") toast(t("compose.keptAsNewElsewhere"));
+    onKeptAsNew: (why) => {
+      if (routeViewRef.current === "drafts")
+        toast(t(why === "sent" ? "compose.sentElsewhereMovedToDrafts" : "compose.keptAsNewElsewhere"));
     },
     onCleared: (toList) => {
       setCompose(EMPTY_COMPOSE);

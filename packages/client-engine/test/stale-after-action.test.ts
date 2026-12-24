@@ -275,6 +275,11 @@ class DraftsDoor {
   }
   private answer(m: EngineMutation): { changes: SyncChange[]; seq: number | null; entityId?: string; revision?: string } {
     const refuse = (status: number, code: string): never => { throw new MutationRejectedError(code, { status, code, retryable: false }); };
+    if (m.kind === "draft_save" && m.draftId === null) {
+      const d = { id: `made-${++this.n}`, mailboxId: m.mailboxId, subject: m.subject, body: m.body, to: m.to, cc: m.cc, bcc: m.bcc, status: "draft", contentRevision: this.rev() };
+      const c = this.commit(d as unknown as EngineDraft, "create");
+      return { changes: [c], seq: c.seq, entityId: d.id, revision: d.contentRevision };
+    }
     if (m.kind === "draft_save" && m.draftId !== null) {
       const row = this.rows.get(m.draftId) ?? refuse(404, "not_found");
       const same = row.subject === m.subject && row.body === m.body;
@@ -289,7 +294,7 @@ class DraftsDoor {
     if (m.kind === "mail_send" && m.draftId) {
       const row = this.rows.get(m.draftId);
       if (row?.status !== "draft") refuse(409, "conflict");
-      const c = this.commit({ ...row!, status: "sent" }, "update");
+      const c = this.commit({ ...row!, body: m.body, status: "sent" }, "update");
       return { changes: [c], seq: c.seq };
     }
     return { changes: [], seq: null };
@@ -346,7 +351,8 @@ describe("a save of a draft another device already sent", () => {
     expect(shown, "the sent row stayed in Drafts behind the save's shadow").toEqual(shown.map(() => false));
   });
 
-  it("stating its version, replayed after a restart, it is refused: no record, no new row, nothing listed", async () => {
+  /** Typed here without a connection, the app ended; meanwhile another device sends the letter with `sent` in it. */
+  const replayedAfterTheSend = async (sent: string) => {
     const factory = new IDBFactory();
     const door = new DraftsDoor([LETTER]);
     const offline = { on: false };
@@ -361,16 +367,27 @@ describe("a save of a draft another device already sent", () => {
 
     const b = engineOver(door.adapter());
     await b.start();
-    expect((await b.mutate(sendOf(LETTER))).status).toBe("confirmed");
+    expect((await b.mutate(sendOf({ ...LETTER, body: sent }))).status).toBe("confirmed");
     offline.on = false;
     const store2 = new IndexedDbMirrorStore({ owner: "acct-sent-save", factory });
     const a2 = engineOver(door.adapter(offline), store2);
     await a2.start();
     await a2.syncOnce();
-    expect({
-      records: a2.abandoned().length, kept: a2.keptAsNewDrafts().length, rows: [...door.rows.keys()],
-      waiting: a2.pendingMutations().length, listed: listed(a2),
-    }).toEqual({ records: 0, kept: 0, rows: [D], waiting: 0, listed: false });
+    const out = {
+      records: a2.abandoned().length, kept: a2.keptAsNewDrafts().map((k) => k.why), waiting: a2.pendingMutations().length, listed: listed(a2),
+      rows: [...door.rows.values()].map((d) => `${d.status}: ${d.body}`),
+    };
     store2.close();
+    return out;
+  };
+
+  it("stating its version, replayed after a restart, it is refused: no record, no new row, nothing listed", async () => {
+    expect(await replayedAfterTheSend("Shall we meet at noon?"))
+      .toEqual({ records: 0, kept: [], waiting: 0, listed: false, rows: ["sent: Shall we meet at noon?"] });
+  });
+
+  it("words that were not in the letter that went become one new draft, and it is said", async () => {
+    expect(await replayedAfterTheSend("The words of the letter."))
+      .toEqual({ records: 0, kept: ["sent"], waiting: 0, listed: false, rows: ["sent: The words of the letter.", "draft: Shall we meet at noon?"] });
   });
 });
