@@ -65,6 +65,7 @@ async function boot(dataDir: string, told: string[], over: { boxes?: "two" | "no
     address: over.address ?? null,
     keks,
     fetchImpl: pairingHost(over.boxes, over.address),
+    tailnetDoor: true,
     pollIntervalMs: 3_600_000,
     ...(over.waitMs !== undefined ? { pairServedWaitMs: over.waitMs } : {}),
     onServedMailbox: async (id) => { told.push(`named ${id}`); },
@@ -78,7 +79,7 @@ const pair = (s: CloudSidecar): Promise<Response> =>
   s.handle(new Request("http://sidecar/cloud/pair-redeem", {
     method: "POST",
     headers: { "content-type": "application/json", authorization: `Bearer ${s.sessionToken}` },
-    body: JSON.stringify({ token: "tok-abc" }),
+    body: JSON.stringify({ token: "tok-abc", base: "https://desk.test", hostPin: null }),
   }));
 
 const signIn = (s: CloudSidecar, email: string): Promise<Response> =>

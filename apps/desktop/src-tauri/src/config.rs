@@ -147,6 +147,10 @@ pub struct CloudDoor {
     /// with no pin cannot authenticate what answers at its address at all, so the two are one
     /// fact. `None` on every other door, where the platform's trust store is the authority.
     pub host_pin: Option<String>,
+    /// THE OTHER WAY A PAIRED COMPUTER IS KNOWN: by the public certificate of its tailnet name,
+    /// because its link carried no fingerprint. Written at the pairing and never inferred, so a
+    /// door that lost its fingerprint is refused rather than opened on less.
+    pub certificate_only: bool,
     /// THE HOSTED DOOR BEFORE ITS ACCOUNT IS KNOWN — the browser approval's first boot.
     ///
     /// A positive fact, never an absent address: the engine is told "identity pending" and adopts
@@ -187,6 +191,22 @@ impl Config {
         matches!(self, Config::Cloud(c) if c.flavor.as_deref() == Some(DESKTOP_HOST_FLAVOR))
     }
 
+    /// A paired computer reached by its tailnet name, whose certificate every computer can check
+    /// and whose link therefore carries no fingerprint. `parse` admits no other door without one.
+    pub fn is_tailnet_door(&self) -> bool {
+        self.is_desktop_host() && matches!(self, Config::Cloud(c) if c.certificate_only && is_tailnet_url(&c.cloud_url))
+    }
+
+    /// Would `next` open the computer this door knows by its key, under the same name, on that name's
+    /// certificate alone? The key is what the person carried across, so it is never given up by a link
+    /// that has none: the pairing is forgotten first. The certificate vouches for the NAME, so another
+    /// port or the root's dot makes no other computer of it.
+    pub fn gives_up_its_key_for(&self, next: &Config) -> bool {
+        let (Config::Cloud(held), Config::Cloud(next)) = (self, next) else { return false };
+        let name = |url: &str| door_host(url).map(|host| host.trim_end_matches('.').to_ascii_lowercase());
+        held.host_pin.is_some() && next.certificate_only && name(&held.cloud_url) == name(&next.cloud_url)
+    }
+
     /// Is this the hosted door waiting for its account? See `CloudDoor::identity_pending`.
     pub fn is_identity_pending(&self) -> bool {
         matches!(self, Config::Cloud(c) if c.identity_pending)
@@ -211,6 +231,10 @@ pub const DOOR_SAVE_VAR: &str = "OHMAIL_DOOR_SAVE";
 
 /// Where the pending door's claim writes this install's door — this directory's `config.json`.
 pub const DOOR_FILE_VAR: &str = "OHMAIL_DOOR_FILE";
+
+/// Set to `1` for a paired computer reached by its tailnet name: the one paired door without a
+/// fingerprint, so the engine is told it is one instead of finding a pin.
+pub const TAILNET_DOOR_VAR: &str = "OHMAIL_TAILNET_DOOR";
 
 /// What the file is called inside the app's data directory.
 pub const CONFIG_FILE_NAME: &str = "config.json";
@@ -314,6 +338,16 @@ fn checked_cloud_url(value: &str) -> Result<String, String> {
     Ok(trimmed.to_string())
 }
 
+/// Is this an `https` address on a tailnet, a `.ts.net` name?
+fn is_tailnet_url(url: &str) -> bool {
+    url.trim().to_ascii_lowercase().starts_with("https://")
+        && door_host(url).is_some_and(|host| is_tailnet_name(&host))
+}
+
+fn is_tailnet_name(host: &str) -> bool {
+    host.trim_end_matches('.').ends_with(".ts.net")
+}
+
 /// Why a PREVIEW build may not open this door, or `None` when it may.
 ///
 /// A preview is a nightly build of the next version, made to be tried against a preview server:
@@ -326,7 +360,7 @@ pub fn preview_door_refusal(config: &Config) -> Option<String> {
         return None;
     };
     let private = door_host(&door.cloud_url).is_some_and(|host| {
-        is_loopback(&host) || host.trim_end_matches('.').ends_with(".ts.net")
+        is_loopback(&host) || is_tailnet_name(&host)
     });
     (!private).then(|| {
         "a preview build opens only a server on this computer or on your tailnet (a .ts.net \
@@ -815,14 +849,22 @@ pub fn parse(value: &serde_json::Value) -> Result<Config, String> {
             // A desktop-host door with no pin cannot authenticate what answers at its address; a
             // pin on any other door is a value nothing reads, which is worse than useless because
             // a later reader takes it for protection that is in force.
-            if is_host && host_pin.is_none() {
+            // THE ONE EXCEPTION is a tailnet name over https, chosen at the pairing: a public
+            // authority certifies it, to that tailnet's own computer only. The choice is its own
+            // exact `true`, never a missing fingerprint, and nothing may stand in the fingerprint's
+            // place beside it.
+            let certificate_only = matches!(map.get("certificateOnly"), Some(serde_json::Value::Bool(true)));
+            let admits_no_pin = certificate_only
+                && matches!(map.get("hostPin"), None | Some(serde_json::Value::Null))
+                && string_at(map, "cloudUrl").is_some_and(|url| is_tailnet_url(&url));
+            if (is_host && host_pin.is_none() || certificate_only) && !admits_no_pin {
                 return Err(
                     "a door that opens another computer needs that computer's identity from the \
                      pairing link"
                         .to_string(),
                 );
             }
-            if !is_host && host_pin.is_some() {
+            if !is_host && (host_pin.is_some() || certificate_only) {
                 return Err(
                     "only a door that opens another computer carries an identity fingerprint"
                         .to_string(),
@@ -859,7 +901,7 @@ pub fn parse(value: &serde_json::Value) -> Result<Config, String> {
                         .to_string(),
                 );
             }
-            Ok(Config::Cloud(CloudDoor { cloud_url, address, flavor, host_pin, identity_pending }))
+            Ok(Config::Cloud(CloudDoor { cloud_url, address, flavor, host_pin, certificate_only, identity_pending }))
         }
         other if other.is_empty() => Err("the configuration needs a mode".to_string()),
         other => Err(format!(
@@ -908,6 +950,9 @@ pub fn to_json(config: &Config) -> serde_json::Value {
             }
             if let Some(pin) = &c.host_pin {
                 out["hostPin"] = serde_json::Value::String(pin.clone());
+            }
+            if c.certificate_only {
+                out["certificateOnly"] = serde_json::Value::Bool(true);
             }
             if c.identity_pending {
                 out["identityPending"] = serde_json::Value::Bool(true);
@@ -1072,8 +1117,11 @@ fn env_for_door(config: &Config, root: &Path, adopt: bool) -> Vec<(OsString, OsS
     // server B keeps a file installed for A, and A's authority can then issue a certificate for
     // B's name and receive B's bearer traffic. So the file is bound to the origin it was installed
     // for by a record beside it, and `operator_ca_for` composes it for that origin and no other.
+    //
+    // NEVER FOR A PAIRED COMPUTER, which is known by its fingerprint or by a public certificate:
+    // with this authority trusted, whoever holds its key could answer as that computer.
     let authority = match config {
-        Config::Cloud(c) if is_self_hosted_cloud(&c.cloud_url) => {
+        Config::Cloud(c) if !config.is_desktop_host() && is_self_hosted_cloud(&c.cloud_url) => {
             operator_ca_for(root, &c.cloud_url, adopt)
         }
         _ => OperatorCa::Absent,
@@ -1151,6 +1199,8 @@ fn env_for_door(config: &Config, root: &Path, adopt: bool) -> Vec<(OsString, OsS
             // goes down the bridge and never through here.
             if let Some(pin) = &c.host_pin {
                 env.push(pair("OHMAIL_HOST_PIN", pin.clone()));
+            } else if config.is_tailnet_door() {
+                env.push(pair(TAILNET_DOOR_VAR, "1".to_string()));
             }
             // ── THE PENDING DOOR: a flag and the file its claim writes, never an empty address ──
             // The engine adopts the account at the first approval claim and creates `config.json`
@@ -1194,6 +1244,7 @@ pub fn unset_for(config: &Config) -> Vec<OsString> {
             "OHMAIL_SMTP_SECURE",
             "OHMAIL_MAILBOX_ADDRESS",
             "OHMAIL_HOST_PIN",
+            TAILNET_DOOR_VAR,
             IDENTITY_PENDING_VAR,
             DOOR_FILE_VAR,
             DOOR_PENDING_VAR,
@@ -1396,6 +1447,28 @@ pub fn remove(path: &Path) -> Result<(), String> {
 /// What the host-mode file is called inside the app's data directory.
 pub const HOST_FILE_NAME: &str = "host.json";
 
+/// How the file spells [`TailnetEntry::Unconfirmed`], beside the two booleans.
+const UNCONFIRMED: &str = "unconfirmed";
+
+/// What this install knows about an entry of its own on the tailnet.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TailnetEntry {
+    /// There is none: never made, or confirmed gone.
+    Gone,
+    /// A file from before entries were recorded says host mode was on at some time, and it said the
+    /// same after an entry was removed. One that matches is used as it is, and never removed.
+    Unconfirmed,
+    /// Written down before it was made. The only entry that is ever ohmail's to remove.
+    Recorded,
+}
+
+impl TailnetEntry {
+    /// While one may be there, the loopback port it leads to stays held.
+    pub fn may_exist(self) -> bool {
+        self != TailnetEntry::Gone
+    }
+}
+
 /// The persisted host-mode setting: whether it is armed, the loopback port the engine's
 /// host door binds (which is also the target `tailscale serve` proxies to), and — when the
 /// operator chose one — the LAN interface address the engine ALSO binds for same-network
@@ -1418,6 +1491,21 @@ pub struct HostSettings {
     /// carries the fact across a quit. `None` on every install that never armed, and cleared
     /// again the moment host mode is armed — the armed door binds the port itself.
     pub published: Option<u16>,
+    /// The TAILNET port this install publishes on, or last did, kept across a disarm: the address
+    /// paired devices know. `None` before the first choice.
+    pub tailnet_port: Option<u16>,
+    /// The entry of this install on [`tailnet_port`](Self::tailnet_port), leading to
+    /// [`port`](Self::port): written before it is made, cleared once it is confirmed gone.
+    pub tailnet_entry: TailnetEntry,
+    /// The machine name that entry was made under. Each account of Tailscale has a state of its own, so another
+    /// one can neither show the entry nor remove it. `None` in a file from before it was kept.
+    pub tailnet_name: Option<String>,
+    /// The entries left on other accounts, each as the origin it served, when a person went on with this one.
+    /// They lead to [`port`](Self::port) as well, and while one is on record the port is not let go.
+    pub tailnet_left: Vec<String>,
+    /// Access over Tailscale, beside [`lan`](Self::lan): each is on or off by itself. `true` in a
+    /// file written before it could be off.
+    pub tailnet: bool,
 }
 
 /// Read the host-mode setting. Absent, unreadable, malformed, or carrying port 0 all read as
@@ -1426,6 +1514,9 @@ pub struct HostSettings {
 /// Port 0 is refused by name rather than passed along: it would mean "any free port", and the
 /// port here is the fixed target a `tailscale serve` registration points at — a port the kernel
 /// picks is a registration pointing at nothing.
+///
+/// A file without `tailnetEntry` is from a version that always published on 443. One that was armed
+/// at some time says such an entry may exist, and no more than that.
 pub fn read_host(path: &Path) -> Option<HostSettings> {
     let raw = fs::read_to_string(path).ok()?;
     let value = serde_json::from_str::<serde_json::Value>(&raw).ok()?;
@@ -1434,6 +1525,12 @@ pub fn read_host(path: &Path) -> Option<HostSettings> {
     // and reading it as off-with-a-port would look like a setting quietly ignored. The whole
     // file is refused instead, which reads as "never configured" — same recovery, honest state.
     let enabled = match map.get("enabled") {
+        Some(serde_json::Value::Bool(b)) => *b,
+        _ => return None,
+    };
+    // What `write_host` says beside an `enabled` meant for an older version. The same exact boolean.
+    let armed = match map.get("armed") {
+        None => enabled,
         Some(serde_json::Value::Bool(b)) => *b,
         _ => return None,
     };
@@ -1456,30 +1553,120 @@ pub fn read_host(path: &Path) -> Option<HostSettings> {
     // this field existed, and every install that never armed. A number outside 1..=65535 refuses
     // the WHOLE file, the same rule `enabled` and `lan` follow: a port this cannot read must not
     // be half-honoured, and the recovery is identical to "never configured".
-    let published = match map.get("published") {
-        None | Some(serde_json::Value::Null) => None,
-        Some(v) => {
-            let n = v.as_u64()?;
-            if n == 0 || n > u16::MAX as u64 {
-                return None;
-            }
-            Some(n as u16)
-        }
+    let port_or_none = |key: &str| match map.get(key) {
+        None | Some(serde_json::Value::Null) => Some(None),
+        Some(v) => v.as_u64().filter(|n| (1..=u16::MAX as u64).contains(n)).map(|n| Some(n as u16)),
     };
-    Some(HostSettings { enabled, port: port as u16, lan, published })
+    let published = port_or_none("published")?;
+    let tailnet_port = port_or_none("tailnetPort")?;
+    let (tailnet_port, tailnet_entry) = match map.get("tailnetEntry") {
+        Some(serde_json::Value::Bool(true)) => (tailnet_port, TailnetEntry::Recorded),
+        Some(serde_json::Value::Bool(false)) => (tailnet_port, TailnetEntry::Gone),
+        Some(serde_json::Value::String(known)) if known == UNCONFIRMED => (tailnet_port, TailnetEntry::Unconfirmed),
+        None if enabled || published.is_some() => (tailnet_port.or(Some(443)), TailnetEntry::Unconfirmed),
+        None => (tailnet_port, TailnetEntry::Gone),
+        _ => return None,
+    };
+    let tailnet_name = match map.get("tailnetName") {
+        None | Some(serde_json::Value::Null) => None,
+        Some(serde_json::Value::String(name)) => Some(name.clone()).filter(|name| !name.is_empty()),
+        _ => return None,
+    };
+    let tailnet_left = match map.get("tailnetLeft") {
+        None | Some(serde_json::Value::Null) => Vec::new(),
+        Some(serde_json::Value::Array(left)) => {
+            left.iter().map(|at| at.as_str().map(str::to_string)).collect::<Option<Vec<_>>>()?
+        }
+        _ => return None,
+    };
+    // Armed, the port is served rather than held: `write_host` names it for an older version.
+    let published = published.filter(|_| !armed);
+    // Only the exact `false` is off, and a file that leaves no way in at all says nothing usable.
+    let tailnet = match map.get("tailnet") {
+        None | Some(serde_json::Value::Null) => true,
+        Some(serde_json::Value::Bool(on)) => *on,
+        _ => return None,
+    };
+    if !tailnet && lan.is_none() {
+        return None;
+    }
+    Some(HostSettings {
+        enabled: armed, port: port as u16, lan, published, tailnet_port, tailnet_entry, tailnet_name, tailnet_left, tailnet,
+    })
+}
+
+/// What stands behind an entry left on another account that was never certain to be this install's.
+const LEFT_UNCONFIRMED: &str = "#unconfirmed";
+
+impl HostSettings {
+    /// Whether an entry on any account of Tailscale may still lead to [`port`](Self::port).
+    pub fn may_lead_here(&self) -> bool {
+        self.tailnet_entry.may_exist() || !self.tailnet_left.is_empty()
+    }
+
+    /// The same record as the account sees it where this computer is called `name`: the entry of another one goes
+    /// to those left behind, and one left behind here before is this install's again.
+    pub fn on_account(self, name: &str) -> HostSettings {
+        let HostSettings { tailnet_port, tailnet_entry, tailnet_name, mut tailnet_left, .. } = self.clone();
+        // Made here, or in a file that does not say where: this account's, as before.
+        if tailnet_entry.may_exist() && tailnet_name.as_deref().is_none_or(|made| made.eq_ignore_ascii_case(name)) {
+            return self;
+        }
+        let here = tailnet_left.iter().position(|at| crate::host::name_of(at).eq_ignore_ascii_case(name));
+        let here = here.map(|at| tailnet_left.remove(at));
+        if let (true, Some(made), Some(port)) = (tailnet_entry.may_exist(), tailnet_name, tailnet_port) {
+            let unsure = if tailnet_entry == TailnetEntry::Unconfirmed { LEFT_UNCONFIRMED } else { "" };
+            tailnet_left.push(format!("https://{made}:{port}{unsure}"));
+        }
+        let known = here.as_deref().map(|at| at.strip_suffix(LEFT_UNCONFIRMED).unwrap_or(at));
+        HostSettings {
+            tailnet_port: known.map(crate::host::tailnet_port_of).or(tailnet_port),
+            // Coming back to an entry nobody was sure of makes it no surer.
+            tailnet_entry: match (&here, known) {
+                (Some(at), Some(known)) if at.len() > known.len() => TailnetEntry::Unconfirmed,
+                (Some(_), _) => TailnetEntry::Recorded,
+                _ => TailnetEntry::Gone,
+            },
+            tailnet_name: here.map(|_| name.to_string()),
+            tailnet_left,
+            ..self
+        }
+    }
 }
 
 /// Write the host-mode setting. Same discipline as {@link write}: the directory is created if it
 /// is not there, and the file is `0600` on Unix — it is nobody's business on a shared machine
 /// whether this install publishes to a tailnet, or on which port.
+///
+/// AN OLDER VERSION READS THIS FILE after a rollback. It knows neither the ports nor the switch:
+/// `enabled` makes it publish on 443 at every start, over whatever is there. So `enabled` is true
+/// only where 443 is this install's entry already; any other armed state reads as off there, with
+/// the port held, and `armed` says it here.
 pub fn write_host(path: &Path, settings: &HostSettings) -> Result<(), String> {
-    let body = serde_json::to_vec_pretty(&serde_json::json!({
-        "enabled": settings.enabled,
+    let same_there = settings.tailnet
+        && settings.tailnet_entry == TailnetEntry::Recorded
+        && settings.tailnet_port == Some(443);
+    let hidden = settings.enabled && !same_there;
+    let mut body = serde_json::json!({
+        "enabled": settings.enabled && !hidden,
         "port": settings.port,
         "lan": settings.lan,
-        "published": settings.published,
-    }))
-    .map_err(|err| format!("the host-mode setting could not be encoded ({err})"))?;
+        "published": if hidden { Some(settings.port) } else { settings.published },
+        "tailnetPort": settings.tailnet_port,
+        "tailnetEntry": match settings.tailnet_entry {
+            TailnetEntry::Gone => serde_json::json!(false),
+            TailnetEntry::Unconfirmed => serde_json::json!(UNCONFIRMED),
+            TailnetEntry::Recorded => serde_json::json!(true),
+        },
+        "tailnetName": settings.tailnet_name,
+        "tailnetLeft": settings.tailnet_left,
+        "tailnet": settings.tailnet,
+    });
+    if hidden {
+        body["armed"] = serde_json::Value::Bool(true);
+    }
+    let body = serde_json::to_vec_pretty(&body)
+        .map_err(|err| format!("the host-mode setting could not be encoded ({err})"))?;
     // Replaced rather than truncated, for the identical reason: `read_host` reads a file that does
     // not parse as "host mode off", so a torn write here silently un-publishes a running install.
     write_private(path, &body)

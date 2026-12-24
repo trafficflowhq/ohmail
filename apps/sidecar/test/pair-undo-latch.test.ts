@@ -67,12 +67,12 @@ async function engine(host: ReturnType<typeof pairingHost>, seed?: (dir: string)
   seed?.(dataDir);
   const s = await createCloudSidecar({
     dataDir, cloudUrl: "https://desk.test", address: null, keks: { 1: Buffer.alloc(32, 9) },
-    fetchImpl: host.fetchImpl, pollIntervalMs: 3_600_000,
+    fetchImpl: host.fetchImpl, tailnetDoor: true, pollIntervalMs: 3_600_000,
   });
   sidecars.push(s);
   const auth = { authorization: `Bearer ${s.sessionToken}` };
   const pair = (): Promise<Response> => s.handle(new Request("http://sidecar/cloud/pair-redeem", {
-    method: "POST", headers: { "content-type": "application/json", ...auth }, body: JSON.stringify({ token: "tok-abc" }),
+    method: "POST", headers: { "content-type": "application/json", ...auth }, body: JSON.stringify({ token: "tok-abc", base: "https://desk.test", hostPin: null }),
   }));
   const undo = async (query = "?revoke=host"): Promise<{ body: Record<string, unknown>; ms: number }> => {
     const started = Date.now();

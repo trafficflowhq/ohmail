@@ -138,7 +138,7 @@ const PAIRED_DOOR_KEYS = [
   "hostCheck", "hostChecking", "hostReached", "hostReachedLanBefore", "hostReachedLanAfter",
   "hostReachedTs", "hostPairLead", "hostPair", "hostPairing",
   // every refusal, window-side and engine-side
-  "hostLinkMissing", "hostLinkShape", "hostRefuseCleartext", "hostRefuseNoPin",
+  "hostLinkMissing", "hostLinkShape", "hostRefuseCleartext", "hostRefuseNoPin", "hostRefuseKeyMissing", "hostGivesUpKey",
   "hostRefusePinChanged", "hostRefuseNotOhmail", "hostRefuseNotServing", "hostRefuseManaged",
   "hostRefuseServer", "hostRefuseSpent", "hostRefuseUnreachable", "hostRefuseRefused",
   "hostChooseAnother",

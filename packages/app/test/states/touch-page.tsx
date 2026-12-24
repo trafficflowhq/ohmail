@@ -21,7 +21,7 @@ import { OhboxAbove, OhboxList, type OhboxBeside } from "../../src/ohbox/index.j
 import { paneOf } from "../../src/settings/facts.js";
 import { SettingsMenu } from "../../src/settings/SettingsMenu.js";
 import { TextProvider, type Messages } from "../../src/text/index.js";
-import { fakeHost, NO_ENGINE } from "../support/fake-host.js";
+import { fakeHost, NO_ENGINE, SEAM_AT_REST } from "../support/fake-host.js";
 import { fakeAddress, fakeAppearance, fakeWindow, movable, ROOMS } from "../support/fake-window.js";
 import { FRAME_WORDS } from "../support/frame-words.js";
 import calendarEn from "../../messages/calendar.en.json" with { type: "json" };
@@ -110,7 +110,10 @@ const input: OhboxListInput = {
   onAddTag: () => {},
   onMarkAllRead: () => {},
   bulk: {
-    run: () => true,
+    run: (verb, ids) => {
+      if (verb === "read") said.marked.push({ ids: [...ids], unread: false });
+      return true;
+    },
     tag: () => {},
     screenPreview: () => ({ senders: 1, messages: 1, rules: 0 }),
     screen: () => true,
@@ -282,7 +285,7 @@ const look = {
   scheme: q.get("scheme") === "dark" ? "dark" : "light",
 } as const;
 const made = fakeHost({
-  engine: { ...NO_ENGINE, trashAvailable: () => true },
+  engine: { ...NO_ENGINE, ...SEAM_AT_REST, trashAvailable: () => true },
   service: "self",
   scope: "a",
   ...(place === "calendar" && { calendar, products: "both" }),

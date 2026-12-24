@@ -1,4 +1,4 @@
-// @services: none
+// @services: none — a vite server inside the test process transforms the fixture modules; nothing is dialed
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

@@ -62,6 +62,7 @@ import {
   MANAGED_CLOUD_BASE,
 } from "./cloud-origin.js";
 import { createHostFetch } from "./host-pin-probe.js";
+import { doorFetch } from "./tailnet-fetch.js";
 import { createAdoptedDoor, DoorFileError, serialTail } from "./adopted-door.js";
 import { operatorCaFiles } from "./operator-ca-fetch.js";
 import { answerCloudProbe, CLOUD_PROBE_ROUTE } from "./cloud-probe.js";
@@ -151,6 +152,8 @@ export interface CloudSidecarConfig {
    * with no fingerprint. An explicit {@link fetchImpl} wins — the test seam, unreachable from config.
    */
   hostPin?: string;
+  /** The paired desktop is reached by its tailnet name, with no pin: `tailnet-fetch.ts` dials it. */
+  tailnetDoor?: boolean;
   /**
    * Where the operator's certificate authority is read from — the shell's one path
    * (`OHMAIL_OPERATOR_CA_FILE`), named by every refusal about it. Absent on an engine started by
@@ -859,15 +862,16 @@ export async function createCloudSidecar(config: CloudSidecarConfig): Promise<Cl
   /* THE ONE SEAM. Everything this engine says to its server goes through the `fetchImpl` the
      bearer client, the mirror, the proxy and the wake channel are all handed — so pinning is done
      once, here, rather than at four call sites where the fifth would be the one that forgot. */
-  const pinnedFetch = config.fetchImpl === undefined && (config.hostPin ?? "").trim() !== ""
-    ? createHostFetch({
+  const hostFetch = config.fetchImpl !== undefined ? undefined
+    : (config.hostPin ?? "").trim() !== "" ? createHostFetch({
         origin: config.cloudUrl,
         pin: config.hostPin!.trim(),
         dataDir: config.dataDir,
         ...(config.log ? { log: config.log } : {}),
       })
+    : config.tailnetDoor ? doorFetch(config.cloudUrl)
     : undefined;
-  if (pinnedFetch) config = { ...config, fetchImpl: pinnedFetch };
+  if (hostFetch) config = { ...config, fetchImpl: hostFetch };
   const log = config.log;
   const now = config.now ?? ((): Date => new Date());
 
@@ -1653,7 +1657,7 @@ export async function createCloudSidecar(config: CloudSidecarConfig): Promise<Cl
           configured: {
             base: cloudBase,
             fetchImpl: config.fetchImpl ?? fetch,
-            ...(config.hostPin ? {} : { caFile: operatorCaFiles(config).file }),
+            ...(config.hostPin || config.tailnetDoor ? {} : { caFile: operatorCaFiles(config).file }),
           },
         });
       }
@@ -2026,8 +2030,9 @@ export async function createCloudSidecar(config: CloudSidecarConfig): Promise<Cl
        * `POST /cloud/pair-redeem` — the third way in. A pairing code printed by ANOTHER machine's
        * desktop, spent here for a bearer pair; it takes its shape from `/cloud/signin` because this
        * is the one process allowed to hold a credential for the configured server. The body carries
-       * the TOKEN and nothing else — the origin is not the caller's to name (this engine dials what
-       * it was configured for) and neither is the KIND (the platform is this process's own fact). It
+       * the TOKEN and the computer the link was checked against (`base`, `hostPin`). This engine
+       * still dials what it was configured for, and REFUSES a code that belongs to another one. The
+       * KIND is not the caller's to name either (the platform is this process's own fact). It
        * is the THIRD enforcement point of one-mirror-one-account, for a host REINSTALLED at the same
        * address (same base, new world): the account it names is compared with the one recorded and a
        * disagreement is REFUSED, never merged — the remedy is the shell re-pointing the door.
@@ -2056,10 +2061,18 @@ export async function createCloudSidecar(config: CloudSidecarConfig): Promise<Cl
           );
         }
         let token: unknown;
+        let sameComputer = false;
         let startOver = false;
         try {
-          const parsed = (await req.json()) as { token?: unknown; startOver?: unknown };
+          const parsed = (await req.json()) as {
+            token?: unknown; base?: unknown; hostPin?: unknown; startOver?: unknown;
+          };
           token = parsed.token;
+          /* The same address, and the same way of knowing it. No pin on either side is not that
+             by itself: a self-hosted door has none either, and trusts other authorities. */
+          const pin = (config.hostPin ?? "").trim() || null;
+          sameComputer = typeof parsed.base === "string" && normalizeBase(parsed.base) === cloudBase
+            && (pin === null ? parsed.hostPin == null && config.tailnetDoor === true : parsed.hostPin === pin);
           /* THE EXACT BOOLEAN AND NOTHING ELSE. This flag DELETES somebody's mail, so a truthy
              value that nobody deliberately wrote — a string, a number, the word "false" — must not
              select it. Absent is the ordinary pairing, which is the safe branch. */
@@ -2070,6 +2083,19 @@ export async function createCloudSidecar(config: CloudSidecarConfig): Promise<Cl
         if (typeof token !== "string") {
           return json(
             { error: { code: "invalid_request", message: "the pairing code must be text" } },
+            400,
+          );
+        }
+        /* Before anything is sent: a fresh code buys a session at the computer that printed it, and
+           the one configured here may be one paired earlier. */
+        if (!sameComputer) {
+          return json(
+            {
+              error: {
+                code: "invalid_request",
+                message: "that pairing link belongs to another computer than the one this install opens",
+              },
+            },
             400,
           );
         }

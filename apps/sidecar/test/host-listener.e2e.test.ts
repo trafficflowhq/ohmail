@@ -776,7 +776,7 @@ describe("a stand-down HOLDS the port and says the door has stopped", () => {
     // Armed AND holding is a contradiction, refused by name — the armed door binds it itself.
     const armed: Line[] = [];
     expect(await maybeHoldStoodDownPort(
-      { hostMode: true, standDownPort: port }, (e, d) => armed.push([e, d]),
+      { loopbackDoor: true, standDownPort: port }, (e, d) => armed.push([e, d]),
     )).toBeNull();
     expect(armed[0]![0]).toBe("host_stand_down_skipped");
     expect(String(armed[0]![1].reason)).toContain("OHMAIL_HOST_STAND_DOWN");

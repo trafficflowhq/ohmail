@@ -100,13 +100,14 @@ function desktopHost(): Host {
   return { fetchImpl, redeem, seen };
 }
 
-async function boot(dataDir: string, host: Host): Promise<CloudSidecar> {
+async function boot(dataDir: string, host: Host, tailnetDoor = true): Promise<CloudSidecar> {
   const sidecar = await createCloudSidecar({
     dataDir,
     cloudUrl: "https://desk.test",
     address: ADDRESS,
     keks: aKek(dataDir),
     fetchImpl: host.fetchImpl,
+    tailnetDoor,
     pollIntervalMs: 3_600_000,
   });
   sidecars.push(sidecar);
@@ -133,7 +134,7 @@ const pair = (s: CloudSidecar, token: string, startOver?: unknown): Promise<Resp
   s.handle(new Request("http://sidecar/cloud/pair-redeem", {
     method: "POST",
     headers: { "content-type": "application/json", authorization: `Bearer ${s.sessionToken}` },
-    body: JSON.stringify(startOver === undefined ? { token } : { token, startOver }),
+    body: JSON.stringify({ token, base: "https://desk.test", hostPin: null, ...(startOver === undefined ? {} : { startOver }) }),
   }));
 
 describe("POST /cloud/pair-redeem", () => {
@@ -295,6 +296,16 @@ describe("POST /cloud/pair-redeem", () => {
     const conflict = await pair(s, "tok-other");
     expect(conflict.status).toBe(409);
     expect((await conflict.json()).error.code).toBe("pair_refused");
+  });
+
+  it("a link without a key is not redeemed on a self-hosted door at the same address", async () => {
+    // Neither names a fingerprint, and that is no agreement: this door trusts other authorities.
+    const host = desktopHost();
+    const s = await boot(await freshDir(), host, false);
+    const refused = await pair(s, "tok-other");
+    expect(refused.status).toBe(400);
+    expect((await refused.json()).error.code).toBe("invalid_request");
+    expect(host.seen, "the code was sent").toHaveLength(0);
   });
 
   it("a body with no code is a 400, not a redeem of the empty string", async () => {

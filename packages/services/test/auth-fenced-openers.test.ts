@@ -148,8 +148,12 @@ describe("the auth family's transactions open on the erasure fence", () => {
     // and the audit, fenced on the link's own account; an erased account's link is refused.
     // 37 -> 38 with the credential-checked verification resend, fenced on the account proven by the credential.
     expect(tree.openers.some((opener) => opener.key === "auth-service.ts:resendVerificationPublic" && opener.fenced)).toBe(true);
+    // 38 -> 40 with `sendPasswordChangedNotice`, the notice still owed over the hourly allowance, and the claim of an
+    // owed notice in `drainSecurityNotices`: each fenced, so a finished deletion never finds its ids written again.
+    for (const key of ["auth-service.ts:sendPasswordChangedNotice", "auth-service.ts:drainSecurityNotices"])
+      expect(tree.openers.some((opener) => opener.key === key && opener.fenced), key).toBe(true);
     expect({ fenced, byCreation, named: Object.keys(UNFENCED).length, raw: tree.raw.length })
-      .toEqual({ fenced: 38, byCreation: 1, named: 3, raw: 1 });
+      .toEqual({ fenced: 40, byCreation: 1, named: 3, raw: 1 });
   });
 
   it("RED: a planted unfenced opener is named", () => {

@@ -247,7 +247,10 @@ jobs:
   macos:
     name: macOS · smoke · engine · universal app · dmg
     needs: changes
-    if: ${{ !inputs.desktop_test_sha && !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/') || github.event_name == 'push' && github.ref == 'refs/heads/next' || github.event_name == 'pull_request' && needs.changes.result != 'skipped' && (needs.changes.result != 'success' || needs.changes.outputs.desktop == 'true')) }}
+    # A MAINTAINER'S BATCH MAY PROVE ITS MAC BUILD ON A MAINTAINER'S OWN MAC: with the repository variable
+    # OHMAIL_BATCH_MAC at `own` this job is skipped on that branch into `next` alone, and the door that merges the batch waits for
+    # the commit status that Mac's build leaves. A fork never reaches it, and `next`, a tag and the nightly build here.
+    if: ${{ !inputs.desktop_test_sha && !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/') || github.event_name == 'push' && github.ref == 'refs/heads/next' || github.event_name == 'pull_request' && needs.changes.result != 'skipped' && (needs.changes.result != 'success' || needs.changes.outputs.desktop == 'true') && !(vars.OHMAIL_BATCH_MAC == 'own' && github.base_ref == 'next' && github.event.pull_request.user.type == 'User' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'pr/batch-'))) }}
     # APPLE SILICON FIRST, HOSTED INTEL ON EVERY SECOND ATTEMPT, up to the sixteenth. GitHub runs short of Apple Silicon
     # machines, and a job it cannot place ends after fifteen minutes without starting. Running the job
     # again then asks its Intel Macs (offered until August 2027), a pool of their own. The app is the

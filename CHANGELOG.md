@@ -21,6 +21,49 @@ release gathers those files into its own section below.
 Signed installers — a real Apple Developer ID and an Authenticode certificate. See
 [Roadmap](README.md#roadmap).
 
+## [2.2.20] — 2026-12-24
+
+### Small faults in reading and writing
+
+A letter that lists one person in To and in Cc shows first names in its head again, instead of every family name. On Android the text field above the keyboard always takes its full height. Letting a sender in no longer fails when a letter you wrote to the same person is just being sent.
+
+### Pairing two computers over Tailscale works
+
+Pasting another computer's Tailscale link under "Another computer" ended in "Could not reach", because the
+app asked for a key that a Tailscale link does not carry and stopped before it tried. It now connects, and
+checks the computer's certificate as a browser does. A link for your own network still needs the other
+computer's key, and a computer you paired with its key is not paired again at that address without one until
+you sign out of that pairing. If you pair the same computer at its Tailscale address instead, ohmail tells
+you first that it will then know it by that address's certificate and no longer by its key. If your computer
+looks up the Tailscale name and also gets its public address, as happens once a name has been used with
+Tailscale Funnel, ohmail uses the Tailscale address. Reported in
+[issue #1713](https://github.com/trafficflowhq/ohmail/issues/1713). On the desktop app.
+
+### Pair a device over your own network, with or without Tailscale
+
+Settings → Devices now makes a pairing link for your own network too, next to the one for Tailscale: press
+"Add on this network", then copy the link or scan the code. It carries this computer's key, so the other
+device can tell it apart from anything else on the network. Access over Tailscale and access on the same
+network each have their own switch, so you can use either one alone. On the desktop app. Reported in
+[issue #1713](https://github.com/trafficflowhq/ohmail/issues/1713).
+
+### Sharing mail over Tailscale leaves your other services alone
+
+Turning on access for your other devices, and every start after that, published ohmail on Tailscale port 443
+and replaced whatever this computer already served there. ohmail now looks first. If something else uses 443,
+it publishes on 8443 or the next free port and shows the full address under Settings → Devices, where Advanced
+also lets you choose the Tailscale port. Turning access off removes only an entry ohmail wrote down as its own.
+If ohmail is on 443 today, it stays there, so your paired devices keep working; that entry is from an earlier
+version, so when you turn access off, ohmail leaves it and tells you. If it had replaced another service,
+publish that service again once: ohmail notices within about a minute, and when you switch access over
+Tailscale off and on again it takes another port. If a Tailscale Funnel leads to ohmail, now or later, ohmail
+closes that way in and tells you, because a Funnel is open to the whole internet. It also closes it when
+Tailscale runs and ohmail cannot read for a few minutes what it publishes. If you change to another Tailscale
+account while ohmail runs, it publishes nothing there until you switch access over Tailscale off and on again
+or start ohmail again. A device paired at an address that has changed needs a new link. On the desktop app.
+Reported in
+[issue #1713](https://github.com/trafficflowhq/ohmail/issues/1713).
+
 ## [2.2.19] — 2026-12-24
 
 ### Pictures and tables in the letter you write
@@ -25649,7 +25692,8 @@ no network in any of them.
   Gatekeeper, SmartScreen and the AppImage's executable bit all need a manual
   step, and that is a real cost of a preview rather than something to gloss over.
 
-[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.19...HEAD
+[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.20...HEAD
+[2.2.20]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.20
 [2.2.19]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.19
 [2.2.18]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.18
 [2.2.17]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.17

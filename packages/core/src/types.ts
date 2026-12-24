@@ -384,6 +384,12 @@ export interface NormalizedMessage {
   textBody: string;
   /** The parse's own text, present only when `textBody` holds the html's words. In memory only. */
   ownText?: string;
+  /**
+   * The letter as its first parse read it, present only where a second parse recovered a body the
+   * first could not (`mime-parse.ts`). In memory only, and read by the identity alone: rows stored
+   * before carry this reading's key.
+   */
+  firstReading?: NormalizedMessage;
   htmlBody: string | null;
   hasAttachments: boolean;
   attachments: AttachmentMeta[];        // metadata only — bytes are fetched on-demand from IMAP (§13.2/§14)

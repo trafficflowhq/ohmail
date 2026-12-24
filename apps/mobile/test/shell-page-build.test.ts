@@ -1350,8 +1350,9 @@ describe("the built page in a browser", () => {
         while (container && getComputedStyle(container).overflowY !== "auto") container = container.parentElement;
         return container?.clientHeight ?? Infinity;
       });
-      await dock.getByRole("button", { name: "More", exact: true }).click();
-      await page.getByRole("dialog", { name: "More", exact: true }).getByRole("button", { name: "Week", exact: true }).click();
+      // A phone offers no Week press — its week is the day it picked, no choice of its own —
+      // so the week view is reached by its address, as the agenda date above was.
+      await page.evaluate(() => { location.hash = "#/cal/week"; });
       await browserExpect(page).toHaveURL(/#\/cal\/week/);
       const weekPitch = await hourPitch();
       expect({ weight, dot, emptyDot, dayPitch, weekPitch }).toEqual({

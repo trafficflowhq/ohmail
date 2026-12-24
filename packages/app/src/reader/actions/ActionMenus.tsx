@@ -39,6 +39,8 @@ export function useActionMenu(
   const [menu, setMenu] = useState<OpenPanel>(null);
   const [armed, setArmed] = useState(false);
   const anchor = useRef<HTMLElement | null>(null);
+  /* Where the keys stood when t pressed from a list row; the tag picker gives them back there. */
+  const keysFrom = useRef<HTMLElement | null>(null);
   const acknowledgements = useScreenerAcknowledgements();
   const trashAcknowledged = acknowledgements.has("moveToTrash");
   const close = () => setMenu(null);
@@ -51,6 +53,7 @@ export function useActionMenu(
     trash();
   };
   const toggle = (which: Exclude<OpenPanel, null>) => (at: HTMLElement) => {
+    keysFrom.current = null;
     setArmed(false);
     anchor.current = at;
     setMenu((open) => (open === which ? null : which));
@@ -61,11 +64,29 @@ export function useActionMenu(
     if (which === "screening" && stop.current?.querySelector('[data-id="place"]:not([hidden])'))
       which = "place";
     else if (which === "screening") return openScreening(stop.current, onScreenKey);
+    /* t may press from a row beside the letter: the picker gives the keys back where they stood. */
+    if (which === "tag") {
+      const at = stop.current?.ownerDocument?.activeElement;
+      keysFrom.current = at instanceof HTMLElement && at.closest("[data-listing]") ? at : null;
+    }
     setArmed(which === "place");
     anchor.current = menuAnchor(stop.current, which);
     setMenu((open) => (open === which ? null : which));
   };
-  return { stop, armed, anchor, menu, setMenu, close, toggle, byKey, trash, confirmTrash, trashAcknowledged };
+  return {
+    stop,
+    armed,
+    anchor,
+    keysFrom,
+    menu,
+    setMenu,
+    close,
+    toggle,
+    byKey,
+    trash,
+    confirmTrash,
+    trashAcknowledged,
+  };
 }
 
 const MORE_REPEAT_MS = 300;
@@ -109,6 +130,7 @@ interface ActionMenusProps {
   phone: boolean;
   words: ActionWords;
   anchor: RefObject<HTMLElement | null>;
+  keysFrom: RefObject<HTMLElement | null>;
   menu: OpenPanel;
   setMenu: (menu: OpenPanel) => void;
   close: () => void;
@@ -129,6 +151,7 @@ export function ActionMenus({
   armed,
   phone,
   anchor,
+  keysFrom,
   words,
   menu,
   setMenu,
@@ -178,7 +201,7 @@ export function ActionMenus({
         stored={hour.stored}
         store={hour.store}
       />
-      {menu === "tag" && verbs.tag !== null && <PanelTags {...{ anchor, verbs, tags, close }} />}
+      {menu === "tag" && verbs.tag !== null && <PanelTags {...{ anchor, keysFrom, verbs, tags, close }} />}
       <MovePicker
         avoidReport
         open={menu === "move"}
@@ -346,13 +369,15 @@ function BehindMore({
 
 function PanelTags({
   anchor,
+  keysFrom,
   verbs,
   tags,
   close,
-}: Pick<ActionMenusProps, "anchor" | "verbs" | "tags" | "close">) {
+}: Pick<ActionMenusProps, "anchor" | "keysFrom" | "verbs" | "tags" | "close">) {
   return (
     <TagPicker
       anchor={anchor}
+      resolveReturnFocus={() => (keysFrom.current?.isConnected ? keysFrom.current : null)}
       tags={tags}
       assigned={verbs.tagged}
       onToggle={(id, assigned) => {

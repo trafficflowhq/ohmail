@@ -226,6 +226,11 @@ pub const REQUIRED_CLOUD_VARS: [&str; 3] =
 pub const REQUIRED_PAIRED_CLOUD_VARS: [&str; 3] =
     ["OHMAIL_CLOUD_URL", "OHMAIL_HOST_PIN", "OHMAIL_KEK"];
 
+/// The same list for a paired computer reached by its TAILNET NAME, whose link carries no pin: the
+/// flag takes the pin's place as the positive fact, and `config::parse` admits no other such door.
+pub const REQUIRED_TAILNET_CLOUD_VARS: [&str; 3] =
+    ["OHMAIL_CLOUD_URL", config::TAILNET_DOOR_VAR, "OHMAIL_KEK"];
+
 /// What the "missing" report calls the paired door, in the vocabulary `config::parse` already
 /// refuses in, so one ceremony is described by one phrase on both sides of the bridge.
 pub const PAIRED_DOOR_LABEL: &str = "the door that opens another computer";
@@ -250,6 +255,7 @@ pub fn required_vars_for(config: &Config) -> &'static [&'static str] {
     match config.mode() {
         Mode::Local => &REQUIRED_ENGINE_VARS,
         Mode::Cloud if config.is_identity_pending() => &REQUIRED_PENDING_CLOUD_VARS,
+        Mode::Cloud if config.is_tailnet_door() => &REQUIRED_TAILNET_CLOUD_VARS,
         Mode::Cloud if config.is_desktop_host() => &REQUIRED_PAIRED_CLOUD_VARS,
         Mode::Cloud => &REQUIRED_CLOUD_VARS,
     }
@@ -1849,6 +1855,10 @@ impl Shell {
     /// Set the host-mode variables the NEXT spawn composes — armed, holding a stood-down port,
     /// or neither. Takes effect on [`Shell::replan`] or on any later reconfigure — never
     /// retroactively, because an engine's environment is fixed at its spawn.
+    pub fn host_plan(&self) -> Option<crate::host::HostPlan> {
+        self.host_plan.lock().expect("host plan").clone()
+    }
+
     pub fn set_host_plan(&self, next: Option<crate::host::HostPlan>) {
         *self.host_plan.lock().expect("host plan") = next;
     }
@@ -2267,16 +2277,7 @@ impl Shell {
         })?;
         let dir = config::candidate_data_dir(root);
 
-        // THE CANDIDATE DOOR, composed here and never written: the origin and the pin from the
-        // link, and no address, because which mailbox this install would read is the host's answer
-        // at the redeem. `config::parse` admits exactly this shape for this flavor.
-        let candidate = Config::Cloud(config::CloudDoor {
-            cloud_url: origin.to_string(),
-            address: None,
-            flavor: Some(config::DESKTOP_HOST_FLAVOR.to_string()),
-            host_pin: Some(pin.to_string()),
-            identity_pending: false,
-        });
+        let candidate = candidate_door(origin, pin);
 
         let outcome = self.walk_candidate(&candidate, &dir, token_hash, left);
 
@@ -2440,11 +2441,32 @@ impl Shell {
         stand_down: impl FnOnce(),
     ) -> Result<serde_json::Value, String> {
         let _door = self.door.lock().expect("shell door");
+        self.keeps_a_paired_key(&config::parse(value)?)?;
         switch_in_order(
             || if provisional { self.stage_locked(value, host.clone()) } else { Ok(None) },
             stand_down,
             |staged| self.switch_staged_locked(value, provisional, staged, host.clone()),
         )
+    }
+
+    /// The refusal of [`Config::gives_up_its_key_for`], for the door on disk and for the one a
+    /// pairing not yet settled replaced. Before the record and the stand-down: nothing is moved.
+    fn keeps_a_paired_key(&self, next: &Config) -> Result<(), String> {
+        let replaced = match self.paths.app_data.as_deref() {
+            Some(root) => config::read_switch(root)?.and_then(|switch| {
+                serde_json::from_str(&switch.replaced_file).ok().and_then(|door| config::parse(&door).ok())
+            }),
+            None => None,
+        };
+        if [self.paths.config(), replaced].iter().flatten().any(|held| held.gives_up_its_key_for(next)) {
+            return Err(
+                // The first word is the window's, which has the sentence in the person's language.
+                "key_missing: this install knows that computer by its key, and the link carries none; \
+                 sign out of that pairing first"
+                    .to_string(),
+            );
+        }
+        Ok(())
     }
 
     /// The switch itself, after [`Shell::stage_switch`]: `staged` is THIS attempt's record, which
@@ -2970,6 +2992,10 @@ fn door_fields(object: &mut serde_json::Map<String, serde_json::Value>, config: 
             object.insert("flavor".into(), flavor.clone().into());
         }
         object.insert("cloudUrl".into(), cloud.cloud_url.clone().into());
+        // Not a secret: the hash of a public key, which the other computer shows on its screen.
+        if let Some(pin) = &cloud.host_pin {
+            object.insert("hostPin".into(), pin.clone().into());
+        }
     }
 }
 
@@ -5306,6 +5332,22 @@ fn engine_switch_restore<R: tauri::Runtime>(
         }
         None => Ok(status),
     }
+}
+
+/// THE CANDIDATE DOOR, composed and never written: the origin and the pin from the link, and no
+/// address, because which mailbox this install would read is the host's answer at the redeem. The
+/// window says "this link has no pin" with an empty string, which asks for the certificate alone;
+/// `required_vars_for` decides whether the address may do with that.
+pub(crate) fn candidate_door(origin: &str, pin: &str) -> Config {
+    let host_pin = Some(pin.trim()).filter(|p| !p.is_empty()).map(str::to_string);
+    Config::Cloud(config::CloudDoor {
+        cloud_url: origin.to_string(),
+        address: None,
+        flavor: Some(config::DESKTOP_HOST_FLAVOR.to_string()),
+        certificate_only: host_pin.is_none(),
+        host_pin,
+        identity_pending: false,
+    })
 }
 
 /// The candidate's `/cloud/probe` body. The PIN is not a secret — a hash of a public key, printed on

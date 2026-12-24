@@ -9,7 +9,9 @@ import { isEnginePart, readAsUnit } from "../../../test/support/engine-unit.js";
  * account row; the thread-structure lock; the Action lock; account_settings; the rule-key lock; the profile import's
  * lock; a mailbox row; the draft row; a send row; contacts; held folder_state rows; the
  * change-log counter; the graduation row. One exception: a writer holding the rule-key lock takes the counter at its delta
- * write, and never once it holds a graduation row. Mailbox, draft and send row locks still come
+ * write, and never once it holds a graduation row. A second: under the same lock a decision may take a letter's
+ * held row before the contact it writes, for whoever takes both holds that lock (a case below asks every writer).
+ * Mailbox, draft and send row locks still come
  * before the counter. A class may be taken again once held; every `rules` write follows the rule-key lock. The writers are DERIVED by parse (an opener whose
  * closure reaches a rules or graduations write, the counter or a learning door), read from the
  * outermost transaction, every path, helpers followed; a shape the walk cannot read is refused.
@@ -367,7 +369,10 @@ function step(states: States, e: Ev, cx: Ctx): States {
       if (e.cls === MAILBOX_X && s.shared) cx.out.add(`a mailbox row taken shared and then exclusively (${e.label})`);
       if (e.cls === RULE_KEY && s.shared) cx.out.add(`the rule-key lock (${e.label}) taken after a shared mailbox lock`);
       // The counter's early take under the rule-key lock ends at the graduation row.
-      const excepted = e.cls === COUNTER && s.held.includes(RULE_KEY) && s.top < GRADUATION;
+      const counterEarly = e.cls === COUNTER && s.held.includes(RULE_KEY) && s.top < GRADUATION;
+      // A letter filed by the press is put back at the gate before the bag is read; the contact follows the rule.
+      const contactLate = e.cls === CONTACTS && s.held.includes(RULE_KEY) && s.top === FOLDER_STATE;
+      const excepted = counterEarly || contactLate;
       // Account erasure already excludes all fenced draft and send writers for this account.
       const sweepingAccount = s.exclusiveAccount && e.label === ".delete(drafts)" && s.top === SEND;
       if (!excepted && !sweepingAccount && e.cls < s.top) cx.out.add(`${CHAIN[e.cls]} (${e.label}) taken after ${CHAIN[s.top]}`);
@@ -819,6 +824,13 @@ const KNOWN_READINGS: ReadonlySet<string> = new Set<string>([
   "packages/db/src/account-deletion-service.ts#erasureSlice: the change-log counter (.delete(accountSyncState)) taken after the graduation row",
 ]);
 
+/** Writers of both without the rule-key lock, each with what keeps it apart from a decision. */
+const WITHOUT_THE_RULE_KEY: readonly string[] = [
+  // Erasure holds the account row exclusively from its start, and a decision asks that row before anything else.
+  "packages/db/src/account-deletion-service.ts#deleteAccount",
+  "packages/db/src/account-deletion-service.ts#erasureSlice",
+];
+
 describe("every writer under a sender's key takes one lock order", () => {
   it("the writers are derived, and every named one is among them", () => {
     const actionBody = declsOf(ACTION_WRITERS).get("withActionLock")?.body;
@@ -839,6 +851,13 @@ describe("every writer under a sender's key takes one lock order", () => {
     expect([...KNOWN_READINGS].filter((r) => !red.includes(r)), "a named reading that is gone: remove it").toEqual([]);
     // Every derived writer read in one synchronous walk: up to 9.2 s on the CI VMs and 190 s under 10%
     // of a CPU, past the 5 s default only because it never yields. No wait of its own.
+  }, 300_000);
+
+  it("whoever takes a contact and a held letter's row holds the rule-key lock, so two of them never cross", () => {
+    const both = derivedWriters().map((w) => ({ key: `${w.file}#${w.name}`, seen: readingOf(w.file, w.node, w.name).seen }))
+      .filter(({ seen }) => seen.has(CONTACTS) && seen.has(FOLDER_STATE));
+    expect(both.length, "the walk sees such writers").toBeGreaterThan(3);
+    expect(both.filter(({ seen }) => !seen.has(RULE_KEY)).map(({ key }) => key)).toEqual(WITHOUT_THE_RULE_KEY);
   }, 300_000);
 
   for (const w of EXPECTED) {

@@ -1,5 +1,6 @@
 import { X509Certificate } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import type { IncomingMessage } from "node:http";
 import { Agent, request as httpsRequest } from "node:https";
 import { connect as netConnect, type Socket } from "node:net";
 import { join } from "node:path";
@@ -360,34 +361,9 @@ export function createPinnedFetch(opts: PinnedFetchOptions): typeof fetch {
   let agent = agentFor(opts.leafPem);
 
   return async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
-    const url = urlOf(input);
-    if (url.protocol !== "https:") {
-      throw new TypeError(`a pinned connection is https only; refused ${url.protocol}//`);
-    }
-    const body = bodyBytes(init?.body);
-    const headers = new Headers(init?.headers);
-    if (body) headers.set("content-length", String(body.byteLength));
-
-    const send = (): Promise<import("node:http").IncomingMessage> =>
-      new Promise<import("node:http").IncomingMessage>((resolve, reject) => {
-        const req = httpsRequest(
-          url,
-          {
-            method: init?.method ?? "GET",
-            agent,
-            headers: Object.fromEntries(headers.entries()),
-            ...(init?.signal ? { signal: init.signal } : {}),
-          },
-          resolve,
-        );
-        req.on("error", reject);
-        if (body) req.end(body);
-        else req.end();
-      });
-
-    let incoming: import("node:http").IncomingMessage;
+    const send = httpsRequestOf(input, init);
     try {
-      incoming = await send();
+      return responseOf(await send(agent));
     } catch (err) {
       /* A VERIFICATION FAILURE IS THE ONLY THING RETRIED, and only when a recovery exists. A
          refused connection, a timeout or an abort are answers about the network and repeating the
@@ -404,25 +380,58 @@ export function createPinnedFetch(opts: PinnedFetchOptions): typeof fetch {
          the connection that was actually attempted. */
       if (fresh === null) throw err;
       agent = agentFor(fresh);
-      incoming = await send();
+      return responseOf(await send(agent));
     }
-
-    const out = new Headers();
-    for (const [name, value] of Object.entries(incoming.headers)) {
-      if (Array.isArray(value)) for (const one of value) out.append(name, one);
-      else if (typeof value === "string") out.append(name, value);
-    }
-    const status = incoming.statusCode ?? 502;
-    /* 204/205/304 MAY NOT CARRY A BODY — the `Response` constructor throws on one, which would
-       turn a perfectly ordinary "nothing changed" into an exception inside the caller's retry. */
-    const bodyless = status === 204 || status === 205 || status === 304;
-    if (bodyless) incoming.resume();
-    return new Response(bodyless ? null : (Readable.toWeb(incoming) as ReadableStream<Uint8Array>), {
-      status,
-      ...(isPrintable(incoming.statusMessage) ? { statusText: incoming.statusMessage } : {}),
-      headers: out,
-    });
   };
+}
+
+/** One request, ready to be sent over an agent, which decides who is trusted. https only. */
+export function httpsRequestOf(
+  input: RequestInfo | URL, init?: RequestInit,
+): (agent: Agent) => Promise<IncomingMessage> {
+  const url = urlOf(input);
+  if (url.protocol !== "https:") {
+    throw new TypeError(`a pinned connection is https only; refused ${url.protocol}//`);
+  }
+  const body = bodyBytes(init?.body);
+  const headers = new Headers(init?.headers);
+  if (body) headers.set("content-length", String(body.byteLength));
+
+  return (agent) =>
+    new Promise<IncomingMessage>((resolve, reject) => {
+      const req = httpsRequest(
+        url,
+        {
+          method: init?.method ?? "GET",
+          agent,
+          headers: Object.fromEntries(headers.entries()),
+          ...(init?.signal ? { signal: init.signal } : {}),
+        },
+        resolve,
+      );
+      req.on("error", reject);
+      if (body) req.end(body);
+      else req.end();
+    });
+}
+
+/** Node's answer as the platform's `Response`, its body still streaming. */
+export function responseOf(incoming: IncomingMessage): Response {
+  const out = new Headers();
+  for (const [name, value] of Object.entries(incoming.headers)) {
+    if (Array.isArray(value)) for (const one of value) out.append(name, one);
+    else if (typeof value === "string") out.append(name, value);
+  }
+  const status = incoming.statusCode ?? 502;
+  /* 204/205/304 MAY NOT CARRY A BODY — the `Response` constructor throws on one, which would
+     turn a perfectly ordinary "nothing changed" into an exception inside the caller's retry. */
+  const bodyless = status === 204 || status === 205 || status === 304;
+  if (bodyless) incoming.resume();
+  return new Response(bodyless ? null : (Readable.toWeb(incoming) as ReadableStream<Uint8Array>), {
+    status,
+    ...(isPrintable(incoming.statusMessage) ? { statusText: incoming.statusMessage } : {}),
+    headers: out,
+  });
 }
 
 /** `Request` is refused by name rather than mis-sent — see the body rule in the header. */

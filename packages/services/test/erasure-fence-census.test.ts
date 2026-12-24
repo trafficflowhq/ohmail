@@ -596,7 +596,8 @@ const ALLOWLIST: Record<string, string> = {
   "packages/services/src/auth/auth-service.ts insert authThrottle":
     "the sign-in throttle, keyed by address or ip. It must keep counting attempts for an address " +
     "that has no account at all — fencing it on the account would turn the throttle off for " +
-    "exactly the caller it exists to slow down",
+    "exactly the caller it exists to slow down. The fourth write marks a sign-out of one's own for the " +
+    "new-device notice, by a digest without an account's id, inside the sign-out's own fenced transaction",
   "packages/services/src/ip-throttle.ts insert authThrottle": "the throttle, keyed by ip",
   "packages/services/src/invites.ts insert invites":
     "an operator issuing an invite CODE, keyed by the email it is issued to. There is no account "
@@ -864,7 +865,7 @@ const RULED_INSERTS: Record<string, number> = {
   "packages/db/src/organizer-profile-import.ts insert auditLog": 3,
   "packages/db/src/pass-progress.ts insert passProgress": 2,
   "packages/db/src/storage.ts insert accountStorage": 5,
-  "packages/services/src/auth/auth-service.ts insert authThrottle": 3,
+  "packages/services/src/auth/auth-service.ts insert authThrottle": 4,
   "packages/services/src/auth/auth-service.ts insert loginTokens": 5,
   "packages/services/src/auth/session-lifecycle.ts insert devices": 2,
   "packages/services/src/auth/session-lifecycle.ts insert refreshTokens": 2,

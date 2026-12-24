@@ -34,6 +34,18 @@ export const HOST_PROBLEMS = [
   // Installed, running, and `tailscale serve` still said no — its own guided state, because the
   // fix ("serve may be disabled on this tailnet") differs from every state above.
   "serve-refused",
+  // The Tailscale port already serves something of the person's, which the shell never replaces.
+  "serve-port-taken",
+  // A Tailscale Funnel leads to ohmail's port: the public internet would reach it.
+  "serve-public",
+  // Nobody could say whether a program here listens on the Tailscale port by itself.
+  "serve-port-unknown",
+  // What Tailscale publishes could not be read for a while, so the shell closed the way in.
+  "serve-unreadable",
+  // Tailscale is on another account, or this computer has another name there; nothing is published.
+  "serve-moved",
+  // An entry may still lead to ohmail's port, and the shell could not remove it safely.
+  "serve-entry-left",
   // This install's side.
   "local-door-required",
   "engine-not-serving",
@@ -63,6 +75,8 @@ export interface HostState {
   port: number | null;
   /** The served origin, `https://<machine>.<tailnet>.ts.net`, when one was derived. */
   origin: string | null;
+  /** Access over Tailscale is chosen, beside `lan`: each is on or off by itself. */
+  tailnet: boolean;
   /** The chosen same-network address, or null when the LAN option is off. */
   lan: string | null;
   /** The LAN door's live state; null when no LAN address is chosen or host mode is off. */
@@ -133,6 +147,8 @@ export function hostStateOfPayload(payload: unknown): HostState | null {
     enabled: raw.enabled,
     port: portOf(raw.port),
     origin: typeof raw.origin === "string" && raw.origin.length > 0 ? raw.origin : null,
+    // Only the exact `false` is off: a shell that predates the choice always had Tailscale on.
+    tailnet: raw.tailnet !== false,
     lan: typeof raw.lan === "string" && raw.lan.length > 0 ? raw.lan : null,
     // The same asymmetry as `problem`: an unknown LAN state name degrades to null (the row
     // renders its generic line) rather than voiding the whole answer.
@@ -187,19 +203,26 @@ export async function tailscaleStatus(): Promise<TailscaleStatus | null> {
  * `lanState`. The safe order stands either way: setting persisted, engine respawned, the
  * tailnet route published LAST, once the engine's listener holds the loopback port. The port
  * is checked HERE as in the shell: 1–65535 is the contract; 0 is a bug worth an exception.
+ * `tailnetPort` is the Tailscale port the person typed; without one the shell picks a free one.
+ * `tailnet: false` is same-network access alone, which needs `lan`. Armed already, the same call
+ * changes the two ways in; `autostart: null` then leaves start-at-login as it is.
  */
 export async function armHostMode(
   port: number,
-  autostart: boolean,
+  autostart: boolean | null,
   lan?: string | null,
+  tailnetPort?: number,
+  tailnet = true,
 ): Promise<HostState | null> {
-  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+  if (portOf(port) === null || (tailnetPort !== undefined && portOf(tailnetPort) === null)) {
     throw new RangeError("host mode needs a fixed port between 1 and 65535");
   }
   const shell = internals();
   if (!shell) return null;
   return hostStateOfPayload(
-    await withDeadline(THE_APP, () => shell.invoke(ARM_COMMAND, { port, autostart, lan: lan ?? null })),
+    await withDeadline(THE_APP, () => shell.invoke(ARM_COMMAND, {
+      port, autostart, lan: lan ?? null, ...(tailnetPort === undefined ? {} : { tailnetPort }), ...(tailnet ? {} : { tailnet }),
+    })),
   );
 }
 

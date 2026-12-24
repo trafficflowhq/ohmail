@@ -5,6 +5,8 @@ import {
   type OhboxPolicy, type Rule,
 } from "../src/rules.js";
 import type { NormalizedMessage } from "../src/types.js";
+import { verifiesLegacyIdentity } from "../src/identity.js";
+import { normalizeMime } from "../src/mime.js";
 import { claimedIdentity, ownedBrand } from "../src/sender-check.js";
 import { personalAt } from "../../../test/support/fixture-credentials.js";
 
@@ -1130,5 +1132,93 @@ describe("a company's own address nothing confirmed is held where only inference
     expect(gate(BRAND, { inferred: [BRAND], auth: "fail" }))
       .toEqual({ destination: "ohmail/Screener", matchedRuleId: null, source: "screener" });
     expect(gate(BRAND, { own: [BRAND] })).toEqual({ destination: null, matchedRuleId: null, source: "own" });
+  });
+});
+
+/**
+ * A `From` whose quoted display name never closes where a naive reader expects: the escaped
+ * quote keeps the parser inside the string past `<oak@bank.test>` and its comma, so the only
+ * address that survives is `elm@evil.test` — the swallowed name is text, not a mailbox. The live
+ * gate reads `msg.from.address` and the RAW header lines (rules.ts#authorAddress), and job 1
+ * changes NEITHER: every body shape below — including the ones a charset hint would re-read in
+ * job 2 — must leave the envelope exactly the control's.
+ */
+describe("a quoted name borrows another sender's rule", () => {
+  const BROKEN_FROM = '"a\x81\\" <oak@bank.test>, " <elm@evil.test>';
+  const HEAD = [
+    `From: ${BROKEN_FROM}`,
+    "To: Oak <leaf@example.test>, Pine <cone@example.test>",
+    "Cc: Fir <twig@example.test>, Ash <seed@example.test>",
+    "Subject: hello",
+    "Message-ID: <elm-letter@example.test>",
+  ];
+  const TO = [
+    { name: "Oak", address: "leaf@example.test" },
+    { name: "Pine", address: "cone@example.test" },
+  ];
+  const CC = [
+    { name: "Fir", address: "twig@example.test" },
+    { name: "Ash", address: "seed@example.test" },
+  ];
+  const letter = (head: string[], contentType: string, body: string): Buffer =>
+    Buffer.from([...head, `Content-Type: ${contentType}`, "", body].join("\r\n"), "latin1");
+  const BODIES: [string, string, string][] = [
+    ["plain hello under gbk", "text/plain; charset=gbk", "hello"],
+    ["byte a4 under big5", "text/plain; charset=big5", "\xa4"],
+    ["byte 81 under utf-8 with only =?gbk?x in the body", "text/plain; charset=utf-8", "=?gbk?x\x81"],
+  ];
+
+  it("every body shape leaves the envelope the control's", async () => {
+    const control = await normalizeMime(letter(HEAD, "text/plain", "hello"));
+    for (const [label, contentType, body] of BODIES) {
+      const m = await normalizeMime(letter(HEAD, contentType, body));
+      expect(m.from, label).toEqual(control.from);
+      expect(m.from.address, label).toBe("elm@evil.test");
+      expect(m.to, label).toEqual(TO);
+      expect(m.cc, label).toEqual(CC);
+      expect(m.subject, label).toBe("hello");
+      // The raw lines, exactly as they arrived: the broken From is never rewritten.
+      expect(m.headers["from"], label).toEqual([BROKEN_FROM]);
+      expect(m.headers["to"], label).toEqual(control.headers["to"]);
+      expect(m.headers["cc"], label).toEqual(control.headers["cc"]);
+      expect(m.headers["subject"], label).toEqual(control.headers["subject"]);
+    }
+  });
+
+  it("the rule follows the author that is really there, never the swallowed name", async () => {
+    const m = await normalizeMime(letter(HEAD, "text/plain; charset=gbk", "hello"));
+    const elm = rule({ match: "elm@evil.test", subjectContains: null, bodyContains: null });
+    const oak = rule({ match: "oak@bank.test", subjectContains: null, bodyContains: null });
+    expect(decide(m, [elm])).toEqual({ destination: "INBOX", matchedRuleId: "r", source: "rule" });
+    expect(decide(m, [oak])).toEqual({ destination: "ohmail/Screener", matchedRuleId: null, source: "screener" });
+  });
+
+  it("a legacy row is accepted for the real author and refused for the swallowed one", async () => {
+    const m = await normalizeMime(letter(HEAD, "text/plain; charset=gbk", "hello"));
+    const stored = {
+      messageIdHeader: m.canonical.messageIdHeader,
+      bodyHash: m.canonical.bodyHash,
+      subject: m.subject,
+      fromAddress: "elm@evil.test",
+    };
+    expect(verifiesLegacyIdentity(stored, m)).toBe(true);
+    expect(verifiesLegacyIdentity({ ...stored, fromAddress: "oak@bank.test" }, m)).toBe(false);
+  });
+
+  it("an absent From stays anonymous", async () => {
+    const m = await normalizeMime(letter(HEAD.slice(1), "text/plain", "hello"));
+    expect(m.from).toEqual({ name: null, address: "" });
+    const elm = rule({ match: "elm@evil.test", subjectContains: null, bodyContains: null });
+    expect(decide(m, [elm])).toEqual({ destination: "ohmail/Screener", matchedRuleId: null, source: "screener" });
+  });
+
+  it("two ordinary authors gain no sender rule", async () => {
+    const m = await normalizeMime(letter(
+      [`From: one@example.test, two@example.test`, ...HEAD.slice(1)],
+      "text/plain", "hello",
+    ));
+    expect(m.from.address).toBe("one@example.test");
+    const one = rule({ match: "one@example.test", subjectContains: null, bodyContains: null });
+    expect(decide(m, [one])).toEqual({ destination: "ohmail/Screener", matchedRuleId: null, source: "screener" });
   });
 });

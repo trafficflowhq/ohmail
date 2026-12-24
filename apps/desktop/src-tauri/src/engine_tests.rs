@@ -3548,11 +3548,16 @@ fn composed_for(door: &Config) -> HashMap<String, String> {
 const FIXTURE_PIN: &str = "A2Z_abcdefghijklmnopqrstuvwxyz0123456789-xyz";
 
 fn paired_door(pin: Option<&str>) -> Config {
+    paired_door_at(if pin.is_some() { "https://desk.tail1234.ts.net" } else { "https://192.168.1.24:6245" }, pin)
+}
+
+fn paired_door_at(url: &str, pin: Option<&str>) -> Config {
     Config::Cloud(crate::config::CloudDoor {
-        cloud_url: "https://desk.tail1234.ts.net".to_string(),
+        cloud_url: url.to_string(),
         address: None,
         flavor: Some(crate::config::DESKTOP_HOST_FLAVOR.to_string()),
         host_pin: pin.map(str::to_string),
+        certificate_only: pin.is_none(),
         identity_pending: false,
     })
 }
@@ -3849,6 +3854,7 @@ fn a_candidate_is_refused_outright_on_an_install_that_has_a_door() {
         address: Some("someone@ohmail.app".to_string()),
         flavor: None,
         host_pin: None,
+        certificate_only: false,
         identity_pending: false,
     });
     crate::config::write(&root.join(crate::config::CONFIG_FILE_NAME), &door).expect("write door");
@@ -4018,6 +4024,33 @@ fn the_paired_door_is_still_refused_without_its_pin() {
 }
 
 #[test]
+fn a_tailnet_link_starts_the_check_although_it_carries_no_pin() {
+    // THE REPORTED FAILURE. A tailnet link has no pin, the launch counted that as something
+    // missing, nothing was ever dialled, and the window said the computer could not be reached.
+    let door = paired_door_at("https://desk.tail1234.ts.net", None);
+    let env = composed_for(&door);
+    let plan = plan_with(
+        &|k| env.get(k).cloned(),
+        Some(res()),
+        Some(Path::new("/data")),
+        required_vars_for(&door),
+        door_label_for(&door),
+        &fs_with(&packaged()),
+    );
+    assert!(matches!(plan, Plan::Spawn(_)), "{plan:?}");
+}
+
+#[test]
+fn a_candidate_from_a_link_without_a_pin_holds_no_pin_rather_than_an_empty_one() {
+    let of = |pin: &str| match candidate_door("https://desk.tail1234.ts.net", pin) {
+        Config::Cloud(door) => door.host_pin,
+        Config::Local(_) => panic!("a candidate is a cloud door"),
+    };
+    assert_eq!(of(""), None);
+    assert_eq!(of(FIXTURE_PIN).as_deref(), Some(FIXTURE_PIN));
+}
+
+#[test]
 fn the_missing_report_names_the_paired_door_and_never_the_address() {
     // A list naming a PIN is a fact about exactly one door, and a person reading the log or the
     // window should not have to know that to read it. The address is the negative half: reporting
@@ -4054,6 +4087,7 @@ fn one_function_picks_the_list_and_the_label_for_every_door() {
         address: Some("someone@ohmail.app".to_string()),
         flavor: None,
         host_pin: None,
+        certificate_only: false,
         identity_pending: false,
     });
     let local = Config::Local(crate::config::LocalDoor {
@@ -4098,6 +4132,11 @@ fn the_status_names_the_paired_computer_from_the_door_and_never_the_bridge() {
     assert_eq!(paired.get("flavor").and_then(|v| v.as_str()), Some(crate::config::DESKTOP_HOST_FLAVOR));
     assert_eq!(paired.get("mode").and_then(|v| v.as_str()), Some("cloud"));
     assert_eq!(paired.get("baseUrl").and_then(|v| v.as_str()), Some("http://sidecar"), "the bridge base is not the door's to rewrite");
+    // And the key it is known by, so a new link is compared with it before its code is spent.
+    assert_eq!(paired.get("hostPin").and_then(|v| v.as_str()), Some(FIXTURE_PIN));
+    let mut by_certificate = serde_json::Map::new();
+    door_fields(&mut by_certificate, &paired_door_at("https://desk.tail1234.ts.net", None));
+    assert!(!by_certificate.contains_key("hostPin"));
     // A local door points at no other computer, so it names none.
     let mut local = serde_json::Map::new();
     door_fields(&mut local, &Config::Local(crate::config::LocalDoor {
@@ -4134,6 +4173,7 @@ fn an_inherited_mail_server_setting_does_not_reach_a_cloud_child() {
         address: Some("someone@ohmail.app".to_string()),
         flavor: None,
         host_pin: None,
+        certificate_only: false,
         identity_pending: false,
     }));
 
@@ -4235,6 +4275,7 @@ fn password_recovery_opens_on_the_server_that_owns_the_sign_in() {
         address: None,
         flavor: None,
         host_pin: None,
+        certificate_only: false,
         identity_pending: false,
     });
     assert_eq!(open_target("forgot-password", None, None).unwrap(), "https://ohmail.app/forgot-password");
@@ -4252,6 +4293,7 @@ fn the_server_mailboxes_key_opens_the_configured_server_and_nothing_else() {
         address: None,
         flavor: None,
         host_pin: None,
+        certificate_only: false,
         identity_pending: false,
     });
     let server = "https://server.example.invalid/api";
@@ -6372,6 +6414,7 @@ fn signed_in_root(name: &str, cloud_url: &str) -> PathBuf {
         address: Some("someone@example.com".to_string()),
         flavor: None,
         host_pin: None,
+        certificate_only: false,
         identity_pending: false,
     });
     crate::config::write(&root.join(crate::config::CONFIG_FILE_NAME), &door).expect("write door");
@@ -6438,6 +6481,7 @@ fn a_sign_out_whose_door_moved_refuses_and_clears_nothing() {
         address: Some("someone@other.example".to_string()),
         flavor: None,
         host_pin: None,
+        certificate_only: false,
         identity_pending: false,
     });
     let refused = shell.logout_of(Some(pressed)).expect_err("a moved door must refuse");
@@ -6576,7 +6620,7 @@ fn under(root: &Path, dir: &str) -> Vec<(PathBuf, Vec<u8>)> {
 fn hosting_root(name: &str) -> (PathBuf, crate::config::HostSnapshot) {
     let root = local_root(name, true);
     let path = root.join(crate::config::HOST_FILE_NAME);
-    let armed = crate::config::HostSettings { enabled: true, port: 3311, lan: None, published: None };
+    let armed = crate::config::HostSettings { enabled: true, port: 3311, lan: None, published: None, tailnet_port: None, tailnet_entry: crate::config::TailnetEntry::Gone, tailnet: true, tailnet_name: None, tailnet_left: Vec::new() };
     crate::config::write_host(&path, &armed).expect("host.json");
     let snapshot = crate::config::HostSnapshot {
         file: fs::read_to_string(&path).expect("host.json"),
@@ -6586,7 +6630,7 @@ fn hosting_root(name: &str) -> (PathBuf, crate::config::HostSnapshot) {
 }
 
 fn stand_down_on_disk(root: &Path) {
-    let off = crate::config::HostSettings { enabled: false, port: 3311, lan: None, published: Some(3311) };
+    let off = crate::config::HostSettings { enabled: false, port: 3311, lan: None, published: Some(3311), tailnet_port: None, tailnet_entry: crate::config::TailnetEntry::Gone, tailnet: true, tailnet_name: None, tailnet_left: Vec::new() };
     crate::config::write_host(&root.join(crate::config::HOST_FILE_NAME), &off).expect("stood down");
 }
 
@@ -6924,6 +6968,7 @@ fn hosted_root_with(name: &str, record: &str) -> PathBuf {
         address: Some("me@ohmail.test".to_string()),
         flavor: None,
         host_pin: None,
+        certificate_only: false,
         identity_pending: false,
     });
     crate::config::write(&root.join(crate::config::CONFIG_FILE_NAME), &door).expect("write door");

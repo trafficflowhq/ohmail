@@ -150,7 +150,11 @@ let root: Root | null = null;
 let el: HTMLElement | null = null;
 
 async function advance(ms: number): Promise<void> {
-  await act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(ms);
+    // The mail screen arrives by a real import, which no fake clock brings.
+    await vi.dynamicImportSettled();
+  });
 }
 const text = (): string => el?.textContent ?? "";
 /** The mail's own code is loaded when it is first shown, which takes real time beside the faked clock's. */
