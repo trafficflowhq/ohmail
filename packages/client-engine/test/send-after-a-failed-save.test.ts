@@ -13,7 +13,8 @@ import {
  * SHOWN; never a fresh read, which would vouch for text nobody here has looked at. With nothing
  * observed at all the PUT is repeated once and the press is refused.
  * Mutations: the failed-save arm deleted → 1, 2, 5; the fallback re-reading the row → 1; the
- * repeat removed → 2, 3; the repeat armed on every failure → 6; the bound made dead → 5.
+ * repeat removed → 2, 3; the repeat armed on every failure → 6; the bound made dead → 5; an unanswered save
+ * told as a refused address or Bcc → 8.
  */
 interface Call { method: string; path: string; body: Record<string, unknown> }
 
@@ -198,5 +199,47 @@ describe("a send whose own save failed carries the version this client last saw"
       },
       "the older row was sent, the PUT repeated, or the refusal lost its code",
     ).toEqual({ code: "draft_too_large", retryable: false, entityId: "draft-7", puts: 1, sends: 0 });
+  });
+
+  /** A letter's press, as the composer makes it: it names the mailbox it is sent from. */
+  const letter = (draftId: string, text: string, over: object = {}): EngineMutation => ({
+    kind: "mail_send", inReplyTo: null, draftId, mailboxId: "mbx-1", subject: "The invoice", body: text, ...over,
+  } as unknown as EngineMutation);
+
+  it.each([
+    ["the connection went", {}, { putFails: true }, "network"],
+    ["the server failed", {}, { status: 500 }, "internal"],
+    ["the connection went, with a Bcc", { bcc: [{ name: null, address: "mia@people.example" }] }, { putFails: true }, "network"],
+  ] as const)("8 — %s under the save of a letter that names its mailbox: it waits under its key, then goes with its last words", async (_what, over, fault, code) => {
+    let bad = false;
+    const { calls, fetchImpl } = harness({
+      putFails: () => bad && "putFails" in fault,
+      putRefusal: () => (bad && "status" in fault
+        ? new Response(JSON.stringify({ error: { code: "internal", message: "internal error" } }), { status: fault.status, headers: { "content-type": "application/json" } })
+        : null),
+    });
+    const a = new HttpAdapter({ baseUrl: "http://localhost", fetch: fetchImpl });
+    await a.mutate(save("draft-8", "the first words"), { idempotencyKey: "save-8" });
+
+    bad = true;
+    const err = await a.mutate(letter("draft-8", "the last words", over), { idempotencyKey: "send-8" })
+      .then(() => null).catch((e: unknown) => e as MutationRejectedError);
+    expect({ code: err?.code, retryable: err?.retryable, sends: sends(calls).length }, "a lost save was told as a refused sending address")
+      .toEqual({ code, retryable: true, sends: 0 });
+
+    bad = false;
+    await a.mutate(letter("draft-8", "the last words", over), { idempotencyKey: "send-8" });
+    expect({ words: puts(calls).at(-1)!.body.body, sends: sends(calls).length }).toEqual({ words: "the last words", sends: 1 });
+  });
+
+  it("9 — CONTROL: a server that answers for another mailbox still refuses the press, and one that has no such draft too", async () => {
+    const elsewhere = harness();
+    const a = new HttpAdapter({ baseUrl: "http://localhost", fetch: elsewhere.fetchImpl });
+    const moved = await a.mutate(letter("draft-9", "x", { mailboxId: "mbx-2" }), { idempotencyKey: "send-9" }).catch((e: unknown) => e as MutationRejectedError);
+    const gone = harness({ putRefusal: () => new Response(JSON.stringify({ error: { code: "not_found", message: "no such draft" } }), { status: 404, headers: { "content-type": "application/json" } }) });
+    const b = new HttpAdapter({ baseUrl: "http://localhost", fetch: gone.fetchImpl });
+    const missing = await b.mutate(letter("draft-9", "x"), { idempotencyKey: "send-9" }).catch((e: unknown) => e as MutationRejectedError);
+    expect([moved, missing].map((e) => (e as MutationRejectedError).retryable)).toEqual([false, false]);
+    expect(sends(elsewhere.calls).length + sends(gone.calls).length).toBe(0);
   });
 });

@@ -170,14 +170,20 @@ export interface EngineAdapter {
    * `createdRow` is the same hand-back for a send whose create WAS answered: the row this key made,
    * and the revision it was made at, so a replay sends that row instead of making another.
    * `onDraftRow` is how the adapter reports that row, awaited before the send request goes.
+   * `schedulePress` names this send's scheduling press: `asked` is the entry's field BEFORE this
+   * attempt — whether a scheduling request may already have left under this key — and `onScheduleAsk`
+   * is awaited immediately before the scheduling requests, so the engine can put that fact on disk
+   * before the request does.
    */
   mutate(
     m: EngineMutation,
     opts: {
       idempotencyKey: string;
       createAttempted?: boolean;
+      schedulePress?: { id: string; replay: boolean; asked: boolean };
       createdRow?: CreatedDraftRow;
       onDraftRow?: (row: CreatedDraftRow) => Promise<void>;
+      onScheduleAsk?: () => Promise<void>;
       /**
        * How long ago the press was made, in ms, measured by the ENGINE from the entry's persisted
        * press instant — a state verb's `x-ohmail-press-age`. Absent for every other kind.

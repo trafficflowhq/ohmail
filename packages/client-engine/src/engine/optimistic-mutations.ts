@@ -3,6 +3,7 @@ import type {
   EngineDraft,
   EngineMessage,
   EngineMutation,
+  MutationAnswer,
   MutationOutcome,
   MutationQueued,
   RuleEntity as RuleDTO,
@@ -37,6 +38,10 @@ import { type AttachmentItem, base64ToBytes } from "./attachment-items.js";
 import { EngineAttachments } from "./attachments.js";
 import { OPTIMISTIC_SENT_TTL_MS, QUEUE_VERBS, SENT_FORWARD_MAX_PARTS, TRAVELLING_VERBS } from "./ceilings.js";
 import {
+  type DraftSave, firstSaveOf, inPlaceOf, letterKeyOf, type LetterLedger, letterRecord, onItsRow, opened, restoredLedger,
+  rowMayStand, saveReceipt, settled, wireKeyOf,
+} from "./letter-save.js";
+import {
   type AbandonedMark, type KeptAsNewDraft, type MutationResult, type PendingMutation, type QueuedRuleWrite,
   STALE_PRESS_CODE, type SupersedeEffect, type WithdrawOutcome,
 } from "./mutation-views.js";
@@ -51,6 +56,11 @@ import {
   type PersistedOutboxEntry, persistedWired, pressAgeOf, type QueuedChange, readLeftBy, retiresAbandoned,
   OUTBOX_ATTENTION_DELAY_MS, quietOutboxChange, supersedeKey, targetOf, type WaitingSend, WITHDRAW_UNCONFIRMED_SENTENCE, withdrawnResult, worseWithdraw,
 } from "./outbox-record.js";
+
+/** The longest Undo window there is: more left than this means the device clock was set back, and the window is over. */
+export const MAX_UNDO_MS = 5_000;
+/** Small corrections of a device clock are no jump. */
+const CLOCK_STEP_MS = 1_000;
 
 interface MutateOptions {
   key?: string;
@@ -295,16 +305,19 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
   }
 
   /** A verb's paint: a `draft_save` create's row carries its key ({@link EngineDraft.pendingCreate}). */
-  protected paintOf(m: EngineMutation, key: string, now: () => Date): MutationEffect[] {
-    return mutationEffects(this.verbView, m, { now, uuid: this.uuid, key });
+  protected paintOf(m: EngineMutation, key: string, now: () => Date, row?: string): MutationEffect[] {
+    return mutationEffects(this.verbView, m, { now, uuid: this.uuid, key, ...(row !== undefined ? { row } : {}) });
   }
 
   protected async mutateOnce(
     m: EngineMutation, opts: MutateOptions,
   ): Promise<MutationResult> {
-    const enriched = this.enrich(m);
     const id = this.uuid();
     const key = opts.key ?? this.uuid();
+    // A first save under the key of one that landed is an edit of the row it made.
+    const landed = firstSaveOf(m) && opts.key !== undefined ? this.createdDraftOf(key) : null;
+    const enriched = this.enrich(landed === null || !firstSaveOf(m) ? m
+      : onItsRow(m, landed));
     // A key the caller owns can be re-expressed after a withdrawal (the send path reuses one
     // intent's key). The mark belongs to the row that was cancelled, never to the key for ever.
     this.withdrawnKeys.delete(key);
@@ -345,6 +358,7 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
     }
     const settleMarks = this.openReplacement(id);
     const superseded = this.supersedeQueued(enriched, id, key);
+    superseded.narrowed.push(...this.carriedBy(enriched, true));
     this.retireShadowsUnder(effects);
     this.overlays.set(id, effects);
     this.overlayRev++;
@@ -372,8 +386,11 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
       this.composeKey = key;
       this.composeReceipt = { press: this.composeReceipt.press + 1, header: null };
     }
+    const letter: LetterLedger | undefined = enriched.kind === "draft_save" ? superseded.letter ?? this.listedLetter(enriched, key) ?? {} : undefined;
     const pending: PendingMutation = {
-      id, key, mutation: filingMutation(enriched), at: this.now().getTime(), n: this.outboxSeq++,
+      id, key, at: this.now().getTime(), n: this.outboxSeq++,
+      mutation: enriched.kind === "draft_save" && superseded.older !== undefined ? inPlaceOf(superseded.older, enriched) : filingMutation(enriched),
+      ...(letter !== undefined ? { letter } : {}),
       ...(opts.onSettled ? { onSettled: opts.onSettled } : {}),
       ...(opts.keepCreateReceipt === true ? { keepCreateReceipt: true } : {}),
       ...(opts.restored ? { restored: true } : {}),
@@ -382,6 +399,7 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
       ...(superseded.createAttempted ? { createAttempted: true } : {}),
       ...(superseded.createdRow !== undefined ? { createdRow: superseded.createdRow }
         : confirmedRow !== undefined ? { createdRow: confirmedRow } : {}),
+      ...(superseded.scheduleAsked === true ? { scheduleAsked: true } : {}),
       ...(this.ownerName !== null ? { owner: this.ownerName } : {}),
       // With the send's durable row, never in a surface's memory: the arm outlives the surface.
       ...andDoneOf({ mutation: enriched, andDone: opts.andDone }),
@@ -844,6 +862,20 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
     await this.putOutbox(p);
   }
 
+  /**
+   * THE SCHEDULING REQUEST MAY HAVE LEFT — written through the same door as every entry write, under
+   * the generation fence, BEFORE the request leaves: a reload replays this press knowing it, and a
+   * server that cannot tell whether the press was carried out is read instead of asked again. A
+   * storage refusal sends nothing this round — the request waits for the row that vouches for it.
+   */
+  protected async recordScheduleAsk(p: PendingMutation): Promise<void> {
+    p.scheduleAsked = true;
+    if (this.withdrawnKeys.has(p.key)) return;
+    if (!(await this.putOutbox(p))) {
+      throw new MutationRejectedError("the outbox row could not be written before sending", { code: "network", retryable: true });
+    }
+  }
+
   /** Files from a refused send, kept with the draft on this device. */
   recoveredDraftFiles(draftId: string): ComposeAttachment[] | undefined {
     return this.store.get<{ attachments: ComposeAttachment[] }>(COMPOSE_FILE_TYPE, `refused:${draftId}`)?.attachments;
@@ -1034,7 +1066,7 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
       : err;
 
     const record: PersistedOutboxEntry = {
-      v: 3, id: p.id, key: p.key, n: p.n, at: p.at, mutation: p.mutation,
+      v: 3, id: p.id, ...letterRecord(p), n: p.n, at: p.at,
       attempts,
       ...(p.background ? { background: true } : {}),
       lastError: { message: reported.message, code: reported.code, status: reported.status },
@@ -1042,6 +1074,7 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
       // session or the next, must not repeat a create the route cannot deduplicate.
       ...(p.createAttempted === true ? { createAttempted: true } : {}),
       ...(p.createdRow !== undefined ? { createdRow: p.createdRow } : {}),
+      ...(p.scheduleAsked === true ? { scheduleAsked: true } : {}),
       ...(p.keepCreateReceipt === true ? { keepCreateReceipt: true } : {}),
       // Its Send + Done release, for the Try again that confirms it (`retryAbandonedOnce`).
       ...andDoneOf(p),
@@ -1078,7 +1111,9 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
      */
     try {
       await this.store.commitLocal(
-        [{ type: OUTBOX_ABANDONED_TYPE, id: p.id, entity: record }],
+        // The letter a Send carried waits on its own again.
+        [{ type: OUTBOX_ABANDONED_TYPE, id: p.id, entity: record }, ...this.carriedBy(p.mutation, false)
+          .map((q) => ({ type: OUTBOX_TYPE, id: q.id, entity: outboxEntryOf(q) }))],
         [{ type: OUTBOX_TYPE, id: p.id }],
       );
     } catch {
@@ -1236,11 +1271,14 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
       ...(e.createAttempted === true ? { createAttempted: true } : {}),
       ...(e.keepCreateReceipt === true ? { keepCreateReceipt: true } : {}),
       ...(e.mutation.kind === "mail_send" && isCreatedRow(e.createdRow) ? { createdRow: e.createdRow } : {}),
+      ...(e.mutation.kind === "draft_save" ? { letter: restoredLedger(e) } : {}),
       // A Send + Done given up on and tried again still files its source once it is confirmed.
       ...andDoneOf(e),
       // An owed Cancel tried again asks the withdraw, never the send.
       ...(e.mutation.kind === "mail_send" && e.withdrawOwed === true ? { withdrawOwed: true as const } : {}),
       ...(persistedWired(e) ? { wired: true as const } : {}),
+      // A scheduling request this record's press may have left is remembered on Try again too.
+      ...(e.mutation.kind === "mail_send" && e.scheduleAsked === true ? { scheduleAsked: true as const } : {}),
     };
 
     /**
@@ -1424,7 +1462,7 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
    * from queued `mark_seen` AND `feed_mark_seen`, a newer `feed_mark_seen` only from `feed_mark_seen` (a glance must
    * never cancel a queued deliberate unread) — rewriting a narrowed body under the SAME key is safe on exactly these
    * routes (`PATCH /messages` stores no idempotency row); and NOTHING ELSE — cross-kind conflicts converge through
-   * the server's write ownership, `mail_send` is never touched, creates supersede nothing.
+   * the server's write ownership, `mail_send` is never touched, a create is replaced only under its own key.
    */
   /**
    * A NEWER VERB ALSO RETIRES AN ABANDONED RECORD FOR THE SAME TARGET — marked, never deleted. `supersedeQueued`
@@ -1439,17 +1477,19 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
 
   /**
    * Same key rule as the queue's (`supersedeKey`), so the two cannot come to disagree about what "the same target"
-   * means. `null` keys — creates, sends, the read-flag list verbs — never participate, exactly as they do not in the
-   * queue.
+   * means. `null` keys — sends, other creates, the read-flag list verbs — never participate, exactly as they do not in
+   * the queue. A letter's first save goes by its create's key, as it does there.
    */
-  protected planAbandonedSupersession(m: EngineMutation): AbandonedMark[] {
+  protected planAbandonedSupersession(m: EngineMutation, sendKey: string): AbandonedMark[] {
     const key = targetOf(m);
     const readIds = m.kind === "mark_seen" || m.kind === "feed_mark_seen"
       ? new Set(m.messageIds ?? [])
       : null;
     /** The rows this verb would mark — WRITTEN BY THE CALLER, in the replacement's own transaction. */
     const marks: AbandonedMark[] = [];
-    if (key === null && readIds === null) return marks;
+    // A letter without a row is the same target by its create's key: its newer words retire the listed older ones.
+    const first = firstSaveOf(m);
+    if (key === null && readIds === null && !first) return marks;
 
     for (const row of this.abandonedRows()) {
       const e = row.entry;
@@ -1494,7 +1534,7 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
         next = remaining.length === 0
           ? { ...e, superseded: true }
           : { ...e, mutation: (om.kind === "mark_seen" ? narrowRead(om, remaining) : { ...om, messageIds: remaining }) as EngineMutation };
-      } else if (retiresAbandoned(m, e.mutation)) {
+      } else if (first ? firstSaveOf(e.mutation) && e.key === sendKey : retiresAbandoned(m, e.mutation)) {
         next = { ...e, superseded: true };
       }
       if (next === null) continue;
@@ -1525,7 +1565,7 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
     localView?: readonly MutationEffect[],
   ): Promise<{ persisted: boolean; marks: number }> {
     return this.onOutboxWriteLane(async () => {
-      const marks = this.planAbandonedSupersession(p.mutation);
+      const marks = this.planAbandonedSupersession(p.mutation, p.key);
       try {
         await this.store.commitLocal(
           [
@@ -1621,14 +1661,23 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
     const markedInFlight: PendingMutation[] = [];
     let createAttempted = false;
     let createdRow: CreatedDraftRow | undefined;
-    for (const q of this.inFlight.values()) {
+    let scheduleAsked = false;
+    let letter: LetterLedger | undefined;
+    let older: DraftSave | undefined;
+    // A first save still waiting for its turn is in no collection yet, and is as good as on the wire.
+    const turn = firstSaveOf(m) && sendKey !== undefined ? this.awaitingTurn.get(sendKey) : undefined;
+    for (const q of new Set([...this.inFlight.values(), ...(turn !== undefined ? [turn] : [])])) {
       if (q.supersededBy !== undefined) continue;
       /* ONE KEY, ONE SEND, ON THE WIRE: a send re-pressed under the key of the send in the air is
          that send. Marked, never retired — the wire entry owns its row until it settles; a
          retryable answer then drops it and the newer words go under the same key, and a confirmed
          one is answered for the newer press from the server's reservation. */
       const sameSend = m.kind === "mail_send" && q.mutation.kind === "mail_send" && q.key === sendKey;
-      if (sameSend || (q.mutation.kind === m.kind && key !== null && supersedeKey(q.mutation) === key)) {
+      // A letter saved again goes on with its ledger, whatever the save on the wire is answered.
+      const sameLetterNow = m.kind === "draft_save" && q.mutation.kind === "draft_save"
+        && ((firstSaveOf(m) && firstSaveOf(q.mutation) && q.key === sendKey) || (key !== null && supersedeKey(q.mutation) === key));
+      if (sameLetterNow) letter ??= (q.letter ??= {});
+      if (sameSend || sameLetterNow || (q.mutation.kind === m.kind && key !== null && supersedeKey(q.mutation) === key)) {
         q.supersededBy = by;
         // Only what THIS call marked. An entry an EARLIER supersession marked is superseded by a
         // verb that is still standing (it is in the queue, and a refused replacement puts it
@@ -1636,6 +1685,7 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
         markedInFlight.push(q);
         if (sameSend && q.createAttempted === true) createAttempted = true;
         if (sameSend && q.createdRow !== undefined) createdRow = q.createdRow;
+        if (sameSend && q.scheduleAsked === true) scheduleAsked = true;
       }
     }
     /* A READ ON ITS WAY TO THE WIRE OR ON IT carries no key, so the scan above misses it: a person's
@@ -1649,11 +1699,14 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
         takenOnWire.push({ entry: q, by });
       }
     }
-    const carried = {
+    const carried = () => ({
       ...(createAttempted ? { createAttempted: true as const } : {}),
       ...(createdRow !== undefined ? { createdRow } : {}),
-    };
-    if (this.queue.length === 0) return { retired, narrowed, undo, markedInFlight, takenOnWire, ...carried };
+      ...(scheduleAsked ? { scheduleAsked: true as const } : {}),
+      ...(letter !== undefined ? { letter } : {}),
+      ...(older !== undefined ? { older } : {}),
+    });
+    if (this.queue.length === 0) return { retired, narrowed, undo, markedInFlight, takenOnWire, ...carried() };
     let changed = false;
     for (let i = this.queue.length - 1; i >= 0; i--) {
       const q = this.queue[i]!;
@@ -1669,6 +1722,22 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
         retired.push(q.id);
         if (q.createAttempted === true) createAttempted = true;
         if (q.createdRow !== undefined) createdRow = q.createdRow;
+        if (q.scheduleAsked === true) scheduleAsked = true;
+        changed = true;
+        continue;
+      }
+      /* ONE LETTER, ONE SAVE THAT WAITS. A draft saved again, by its row or, while it has none, by its
+         create's key, is that letter: the newer words take the place of the older ones in one
+         transaction, and go on with what the account was asked and answered (`letter-save.ts`). */
+      if (m.kind === "draft_save" && qm.kind === "draft_save"
+        && ((firstSaveOf(m) && firstSaveOf(qm) && q.key === sendKey) || (key !== null && supersedeKey(qm) === key))) {
+        undo.push({ entry: q, index: i, mutation: qm });
+        this.queue.splice(i, 1);
+        this.overlays.delete(q.id);
+        retired.push(q.id);
+        letter = q.letter ?? letter;
+        older ??= qm;
+        if (q.createAttempted === true) createAttempted = true;
         changed = true;
         continue;
       }
@@ -1710,9 +1779,7 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
       this.notify();
     }
     return {
-      retired, narrowed, undo, markedInFlight, takenOnWire,
-      ...(createAttempted ? { createAttempted: true as const } : {}),
-      ...(createdRow !== undefined ? { createdRow } : {}),
+      retired, narrowed, undo, markedInFlight, takenOnWire, ...carried(),
     };
   }
 
@@ -1735,6 +1802,7 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
      * wire" in `outbox-lifecycle.test.ts`, red with this line removed.
      */
     for (const q of effect.markedInFlight) delete q.supersededBy;
+    for (const q of effect.narrowed) delete q.letter?.sends;
     for (const { entry, by } of effect.takenOnWire) entry.readsTaken?.delete(by);
     if (effect.undo.length === 0) return;
     for (const { entry, mutation } of effect.undo) {
@@ -1765,6 +1833,11 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
     return p.mutation.kind === "mail_send" ? await this.oneSpeaker(p, r) : r;
   }
 
+  /** The letters taken back while a save of them was open — {@link askTakenBack}. */
+  protected readonly takenBack = new Map<string, PendingMutation>();
+  private takingBack: Promise<void> | null = null;
+  /** The rows this engine's own sends took. */
+  private readonly sentHere = new Set<string>();
   private readonly composeObservers = new Set<(key: string) => void>();
 
   /** Retire compose recovery copies before a confirmed outbox row becomes visible to other tabs. */
@@ -1867,13 +1940,20 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
       swapped = false; // the edit stays on disk: a later boot replays it, and is refused into this again
     }
     this.keptCreates.set(q.key, p.key);
-    this.keptAsNew = [...this.keptAsNew.slice(-31), { key: p.key, from, row: null }];
+    this.noteKeptAsNew(p, from, rejection);
     this.overlayRev++;
     this.notify();
     const r = await this.dispatchOnce(q, opts);
     this.noteKeptRow(q.key, r);
     if (!swapped && r.status === "confirmed") await this.dropOutbox(p.id);
     return { id: p.id, key: p.key, status: "rolled_back", seq: null, error: rejection };
+  }
+
+  private noteKeptAsNew(p: PendingMutation, from: string, refused: MutationRejectedError): void {
+    this.keptAsNew = [...this.keptAsNew.slice(-31), {
+      key: p.key, from, row: null,
+      ...(refused.code === "draft_sent" ? { why: "sent" as const } : {}), ...(p.restored === true ? { restored: true as const } : {}),
+    }];
   }
 
   /** A kept create the server made: its row joins the entry. */
@@ -1965,6 +2045,10 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
     const m = p.mutation;
     if (m.kind !== "mail_send" || m.draftId !== undefined || m.draftCreateKey === undefined) return;
     const key = m.draftCreateKey;
+    // A save of the letter that was not answered decides the version this send is written on: it is settled first.
+    if (this.queue.some((entry) => entry.key === key && rowMayStand(entry))) {
+      throw new MutationRejectedError("The first draft save is still waiting.", { code: "network", retryable: true });
+    }
     let saved = this.createdDraftOf(key) ?? await this.adapter.draftFromCreate?.(key);
     if (!saved && (this.awaitingTurn.has(key) || this.queue.some((entry) => entry.key === key))) {
       throw new MutationRejectedError("The first draft save is still waiting.", { code: "network", retryable: true });
@@ -2004,6 +2088,308 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
     }
   }
 
+  /**
+   * A SEND OF THIS DEVICE CARRIED THE LETTER: its saves that still wait, or were given up on, are older words of the
+   * same letter and end with it, and one already on the wire ends silent when the server says the row was sent.
+   */
+  private letterSent(p: PendingMutation, row: string | null | undefined): void {
+    const later = p.mutation.kind === "mail_send" && p.mutation.sendAt !== undefined;
+    // An appointment can be cancelled, and the row is a draft again: only a send that went is an end.
+    if (row && !later) {
+      void this.forgetOwnVersions([row]);
+      this.sentHere.add(row);
+      while (this.sentHere.size > 64) this.sentHere.delete(this.sentHere.values().next().value!);
+    }
+    const key = p.mutation.kind === "mail_send" ? p.mutation.draftCreateKey : undefined;
+    const spent = this.queue.filter((q) => q.mutation.kind === "draft_save" && byAtN(q, p) < 0
+      && ((row && (q.mutation.draftId === row || q.letter?.made?.id === row)) || (key !== undefined && q.key === key)));
+    for (const q of spent) {
+      this.queue.splice(this.queue.indexOf(q), 1);
+      this.overlays.delete(q.id);
+      void this.dropOutbox(q.id);
+    }
+    // One that was given up on and listed stays to be read, and Try again no longer makes a draft of a letter that went.
+    const listed = this.abandonedRows().filter(({ entry: e }) => e.superseded !== true && e.mutation.kind === "draft_save" && (e.at - p.at || e.n - p.n) < 0
+      && ((row && e.mutation.draftId === row) || (key !== undefined && e.key === key)));
+    for (const { id, entry, durable } of listed) {
+      const over = { ...entry, superseded: true };
+      if (durable) void this.store.commitLocal([{ type: OUTBOX_ABANDONED_TYPE, id, entity: over }], []).catch(() => undefined);
+      else this.abandonedLocally.set(id, over);
+    }
+    if (listed.length > 0) this.localRefusalRev++;
+  }
+
+  /** The answer to a draft save is still open: it may or may not be on the account. */
+  private static unanswered(e: unknown): boolean {
+    return e instanceof MutationRejectedError && (e.retryable || keepsWrite(e.code));
+  }
+
+  /** The server named the version the save under `key` left: the letter is held there. */
+  private async heldNow(p: PendingMutation, l: LetterLedger, key: string, id: string | null | undefined, revision: string | null): Promise<void> {
+    settled(l, key);
+    if (!id) return;
+    // The versions this letter is still named on: its editor's, and the one the account was last asked on.
+    const from = [(p.mutation as DraftSave).ifContentRevision, l.made?.revision].filter((v): v is string => typeof v === "string" && v !== revision);
+    this.sentHere.delete(id);
+    l.made = { id, revision };
+    /* An edit answered after its editor was told it waits: the version it left is kept past this session,
+       and every later one while it is. A version is a digest of the words: words typed back are it again. */
+    const own = this.ownVersions(id);
+    if (from.length > 0 && revision !== null && (p.told === true || p.restored === true || own.revision !== null)) {
+      const was = [...new Set([...own.was, ...(own.revision !== null ? [own.revision] : []), ...from])].filter((v) => v !== revision).slice(-8);
+      await this.store.commitLocal([{ type: DRAFT_CREATE_RECEIPT_TYPE, id, entity: { id, revision, was } }], []).catch(() => undefined);
+      await this.sweepReceipts();
+    }
+  }
+
+  /** The ledger of a save of this letter that was given up on and listed: its keys still tell whether it arrived. */
+  private listedLetter(m: DraftSave, key: string): LetterLedger | undefined {
+    const listed = this.abandonedRows().map(({ entry }) => entry).find((e) => e.superseded !== true && e.mutation.kind === "draft_save"
+      && e.mutation.draftId === m.draftId && (m.draftId !== null || e.key === key));
+    return listed === undefined ? undefined : restoredLedger(listed);
+  }
+
+  /** The waiting first saves a Send takes up by their key, marked so while it waits too ({@link letterRecord}); those that wait on disk. */
+  protected carriedBy(m: EngineMutation, on: boolean): PendingMutation[] {
+    if (m.kind !== "mail_send" || m.draftId !== undefined || m.draftCreateKey === undefined) return [];
+    const saves = [...this.queue, ...this.inFlight.values(), ...this.awaitingTurn.values()].filter((q) => q.key === m.draftCreateKey && firstSaveOf(q.mutation));
+    for (const q of saves) {
+      q.letter ??= {};
+      if (on) q.letter.sends = true;
+      else delete q.letter.sends;
+    }
+    return saves.filter((q) => this.queue.includes(q));
+  }
+
+  /** The letter's row is known while its newest words still wait: it is not shown beside them. */
+  private notBeside(p: PendingMutation, row: string): void {
+    if (!firstSaveOf(p.mutation) || !this.overlays.has(p.id)) return;
+    this.overlays.set(p.id, this.paintOf(p.mutation, p.key, () => new Date(p.at), row));
+    this.overlayRev++;
+    this.notify();
+  }
+
+  /** The version this device's own late-answered saves left a row at, and the versions they took it from. */
+  private ownVersions(row: string): { revision: string | null; was: string[] } {
+    const kept = this.store.get<{ revision?: unknown; was?: unknown }>(DRAFT_CREATE_RECEIPT_TYPE, row);
+    return typeof kept?.revision === "string" && Array.isArray(kept.was)
+      ? { revision: kept.revision, was: kept.was.filter((v): v is string => typeof v === "string") } : { revision: null, was: [] };
+  }
+
+  /** The receipts of drafts this mirror neither holds nor knows as ended name nothing any more; swept past 64 of them. */
+  private async sweepReceipts(): Promise<void> {
+    const kept = this.store.entries<{ id?: unknown }>(DRAFT_CREATE_RECEIPT_TYPE);
+    if (kept.length <= 64) return;
+    const over = kept.filter(({ entity: { id } }) => typeof id !== "string"
+      || (this.store.get("draft", id) === undefined && this.store.isTombstoned?.("draft", id) !== true));
+    if (over.length > 0) {
+      await this.store.pruneSerialized(over.map(({ id }) => ({ type: DRAFT_CREATE_RECEIPT_TYPE, id }))).catch(() => undefined);
+    }
+  }
+
+  private async forgetOwnVersions(rows: readonly string[]): Promise<void> {
+    const held = rows.filter((id) => this.ownVersions(id).revision !== null);
+    if (held.length > 0) await this.store.pruneSerialized(held.map((id) => ({ type: DRAFT_CREATE_RECEIPT_TYPE, id }))).catch(() => undefined);
+  }
+
+  /** An edit whose editor still names a version this device's own saves have moved the row off, on the one they left. */
+  private onOwnVersion(m: DraftSave): DraftSave {
+    if (m.draftId === null || m.ifContentRevision === undefined) return m;
+    const own = this.ownVersions(m.draftId);
+    return own.revision !== null && own.was.includes(m.ifContentRevision) ? { ...m, ifContentRevision: own.revision } : m;
+  }
+
+  /** The version the last of this letter's unanswered edits left on this row, by the server's own receipt of it. */
+  private async editLeft(l: LetterLedger, row: string): Promise<{ key: string; revision: string } | null> {
+    const keys = [...(l.edits ?? [])].reverse();
+    if (keys.length === 0) return null;
+    try {
+      const got = await this.adapter.draftUndoCreateFor?.(row, keys.map(saveReceipt));
+      return got ? { key: keys.find((k) => saveReceipt(k) === got.key) ?? keys[0]!, revision: got.revision } : null;
+    } catch (error) {
+      if (OhmailEngine.unanswered(error)) throw error;
+      return null;
+    }
+  }
+
+  private openSaveOf(row: string): PendingMutation | undefined {
+    return this.queue.find((q) => q.mutation.kind === "draft_save" && (q.letter?.edits?.length ?? 0) > 0
+      && (q.mutation.draftId === row || q.letter?.made?.id === row));
+  }
+  private openSaveUnder(m: Extract<EngineMutation, { kind: "mail_send" }>): boolean {
+    return m.draftId !== undefined && m.draftId !== null && m.again !== true && m.ifContentRevision !== undefined
+      && (this.openSaveOf(m.draftId) !== undefined || this.ownVersions(m.draftId).revision !== null);
+  }
+  /**
+   * A SEND OF A DRAFT WHOSE SAVE IS STILL OPEN asks first whether that save arrived: then the send is written on
+   * the version it left, and not refused as over another device's.
+   */
+  private async onSettledRow(p: PendingMutation): Promise<void> {
+    const m = p.mutation as Extract<EngineMutation, { kind: "mail_send" }>;
+    const q = this.openSaveOf(m.draftId!);
+    const left = q?.letter === undefined ? null : await this.editLeft(q.letter, m.draftId!);
+    if (left !== null) await this.heldNow(q!, q!.letter!, left.key, m.draftId!, left.revision);
+    const own = this.ownVersions(m.draftId!);
+    if (left !== null || (own.revision !== null && own.was.includes(m.ifContentRevision!))) {
+      p.mutation = { ...m, ifContentRevision: left?.revision ?? own.revision! };
+    }
+  }
+
+  /**
+   * A LETTER TAKEN BACK (its Send carries the words, or it was thrown away) WHILE A SAVE OF IT WAS STILL OPEN:
+   * the account may hold a row nobody will name again. It is owed on the disk row, asked for by its create's
+   * key, and discarded on the version this device left it at; one another device changed since stays.
+   */
+  protected askTakenBack(): void {
+    if (this.takenBack.size === 0) return;
+    // Never awaited: a request that hangs may hold neither a flush nor a drain.
+    this.takingBack ??= (async () => {
+      for (const p of [...this.takenBack.values()]) {
+        try { await this.discardTakenRow(p.letter ?? {}, p); } catch (error) { if (OhmailEngine.unanswered(error)) continue; }
+        this.takenBack.delete(p.id);
+        await this.dropOutbox(p.id);
+      }
+    })().catch(() => undefined).finally(() => { this.takingBack = null; });
+  }
+  private async discardTakenRow(l: LetterLedger, p: PendingMutation): Promise<void> {
+    const row = l.made ?? await this.adapter.draftFromCreate?.(l.wireKey ?? p.key);
+    // Without a receipt nobody can say which draft it made, if any: whatever is there stays.
+    if (!row || this.sentHere.has(row.id)) return;
+    const revision = (await this.editLeft(l, row.id))?.revision ?? row.revision;
+    if (revision === null) return;
+    const gone = await this.adapter.mutate({ kind: "draft_discard", draftId: row.id, ifContentRevision: revision }, { idempotencyKey: this.uuid() });
+    if (gone.settlement === "queued" || gone.changes.length === 0) return;
+    this.noteApplied(gone.changes);
+    await this.store.applyChanges(gone.changes);
+    this.notify();
+  }
+
+  /**
+   * ONE DRAFT SAVE ON THE WIRE, by the rule in `letter-save.ts`: the newest words go, to the row and version the
+   * account named, or as a create under the letter's key. Refused, the server is asked for the receipt of the saves
+   * it never answered; one of them explains the refusal, or it is another device's.
+   */
+  private async saveLetter(p: PendingMutation, signal?: AbortSignal): Promise<MutationAnswer & { copyEcho?: number }> {
+    const l: LetterLedger = (p.letter ??= {});
+    const send = async (save: DraftSave, key: string) => {
+      const got = await this.adapter.mutate(save, {
+        idempotencyKey: key,
+        ...(p.createAttempted === true ? { createAttempted: true } : {}),
+        ...(signal !== undefined ? { signal } : {}),
+      });
+      // Given up on meanwhile: the queue owns this letter again, and nothing more of it leaves from here.
+      if (signal?.aborted === true) throw noAnswerWithin(this.holdCeilingMs);
+      return got;
+    };
+    /* The create goes again under its own key: the server answers from the record that recognises a
+       repeated create, so a row proves the key is still known and THIS device's clock jumped. Same
+       words repeat its first answer; other words are the idempotency_replay the loop below handles.
+       Only a certain nothing — null — sends the letter under a new key. */
+    if (l.made === undefined && l.create !== undefined && this.now().getTime() - l.create.at > OUTBOX_UNKEYED_CREATE_TTL_MS) {
+      if ((await this.madeUnder(wireKeyOf(p, p.mutation as DraftSave))) === null) await this.underNewKey(p, l);
+    }
+    for (let renewed = false; ;) {
+      const newest = p.mutation as DraftSave;
+      const save = l.made === undefined ? this.onOwnVersion(newest) : onItsRow(newest, l.made);
+      const key = wireKeyOf(p, save);
+      opened(l, save, key, this.now().getTime(), this.uuid);
+      let refused: MutationRejectedError;
+      try {
+        const got = await send(save, key);
+        const id = got.settlement === "queued" ? null : got.entityId ?? save.draftId;
+        if (got.settlement !== "queued") await this.heldNow(p, l, key, id, id ? this.draftCreateReceipt(id, got.revision, got.changes).revision : null);
+        return got;
+      } catch (error) {
+        if (OhmailEngine.unanswered(error) || !(error instanceof MutationRejectedError)) throw error;
+        refused = error;
+      }
+      if (save.draftId === null) {
+        if (refused.code !== "idempotency_replay" || renewed) throw refused;
+        /* The key was used with other words: an earlier save of this letter arrived after all, and the newest are
+           an edit of the draft it made. Its receipt gone, or that draft: they become a draft of their own. */
+        const row = await this.adapter.draftFromCreate?.(key);
+        if (row) {
+          l.made = { id: row.id, revision: row.revision };
+          this.notBeside(p, row.id);
+        } else {
+          renewed = true;
+          await this.underNewKey(p, l);
+        }
+        continue;
+      }
+      // The row moved off the version named: by one of this letter's own saves, or by another device's.
+      const left = refused.code === "draft_changed" || refused.code === "draft_sent" ? await this.editLeft(l, save.draftId) : null;
+      if (left?.key === key) {
+        // These very words arrived, and another device went on from them or sent them: nothing of them is owed.
+        await this.heldNow(p, l, key, save.draftId, left.revision);
+        return { changes: [], seq: null, entityId: save.draftId, revision: left.revision };
+      }
+      if (left !== null && refused.code === "draft_changed" && left.revision !== save.ifContentRevision) {
+        delete l.edits;
+        await this.heldNow(p, l, left.key, save.draftId, left.revision);
+        continue;
+      }
+      /* A Send of this draft was pressed after this save and carries the letter: it goes first, also when it went and its
+         answer was lost. Gone, it ends the save (`letterSent`); refused, the words become a draft of their own at the next
+         turn. */
+      if ((refused.code === "draft_changed" || refused.code === "draft_sent") && newest.draftId !== null
+        && [...this.queue, ...this.inFlight.values()].some((q) => q.mutation.kind === "mail_send" && q.mutation.draftId === newest.draftId && byAtN(p, q) < 0)) {
+        throw new MutationRejectedError("the Send of this draft goes first", { code: "send_first", retryable: true });
+      }
+      // Sent meanwhile: a letter that holds exactly these words carried them, and nothing is left to keep.
+      if (refused.code === "draft_sent" && !this.sendCarried(save.draftId, p) && (firstSaveOf(newest) || p.told === true || p.restored === true)) {
+        const { ifContentRevision: _version, ...words } = save;
+        const went = await send(words, key).catch((error: unknown) => { if (OhmailEngine.unanswered(error)) throw error; return null; });
+        if (went !== null) return went;
+      }
+      if (newest.draftId !== null || l.made === undefined) throw refused;
+      await this.goesOn(p, l, refused);
+    }
+  }
+
+  /** A Send of this device, pressed on the draft after this save, carried the letter: it went, or stands listed with its words. */
+  private sendCarried(row: string, save: PendingMutation): boolean {
+    return this.sentHere.has(row) || this.abandonedRows().some(({ entry: e }) =>
+      e.mutation.kind === "mail_send" && e.mutation.draftId === row && ((e.at - save.at) || (e.n - save.n)) > 0);
+  }
+
+  /** The letter's create starts over under a key of its own, on disk before it leaves: a restart must not mint another. */
+  private async underNewKey(p: PendingMutation, l: LetterLedger): Promise<void> {
+    l.wireKey = this.uuid();
+    delete l.made; delete l.create; delete l.edits; delete l.spare; delete p.createAttempted;
+    if (!(await this.putOutbox(p))) {
+      throw new MutationRejectedError("the draft could not be recorded before it was saved", { code: "network", retryable: true });
+    }
+  }
+
+  /** What the account made under this key: the row, the certain none, or `undefined` when it cannot say — no such route, or a refusal of the ask, which is no verdict on the letter. */
+  private async madeUnder(key: string): Promise<CreatedDraftRow | null | undefined> {
+    try {
+      return await this.adapter.draftFromCreate?.(key);
+    } catch (error) {
+      if (OhmailEngine.unanswered(error)) throw error;
+      return undefined;
+    }
+  }
+
+  /**
+   * A LETTER WHOSE ROW IS SOMEBODY ELSE'S NOW (changed, sent or discarded on another device) before its last
+   * words reached it GOES ON AS A DRAFT OF ITS OWN: under the key its editor knows, so later words follow it,
+   * and said once ({@link keptAsNewDrafts}). Not when a send of this device carried them: that refusal stands.
+   */
+  private async goesOn(p: PendingMutation, l: LetterLedger, refused: MutationRejectedError): Promise<void> {
+    const from = l.made!.id;
+    const elsewhere = refused.code === "draft_changed" || refused.status === 404
+      || (refused.code === "draft_sent" && !this.sentHere.has(from));
+    if (!elsewhere) throw refused;
+    this.keptCreates.set(p.key, p.key);
+    this.noteKeptAsNew(p, from, refused);
+    this.overlays.set(p.id, this.paintOf(p.mutation, p.key, () => new Date(p.at)));
+    this.overlayRev++;
+    this.notify();
+    await this.underNewKey(p, l);
+  }
+
   protected async dispatchOnce(
     p: PendingMutation,
     opts: DispatchOptions = {},
@@ -2026,6 +2412,8 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
     /* A CANCEL THE SERVER HAS NOT ANSWERED is asked again here; its send never goes. */
     if (p.mutation.kind === "mail_send" && p.withdrawOwed === true) return this.askOwed(p);
     /* AND ANOTHER WINDOW'S CANCEL, decided on the disk row: see {@link claimForSend}. */
+    // A claim itself marks the row wired. Only an earlier attempt may need its receipt.
+    const scheduleReplay = p.wired === true;
     const claim = this.withdrawnKeys.has(p.key) ? "claimed" : await this.claimForSend(p);
     if (claim === "owed") {
       p.withdrawOwed = true;
@@ -2075,6 +2463,10 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
           ...pressAgeOf(p.mutation, p.at, this.now().getTime()),
           ...(p.createAttempted === true ? { createAttempted: true } : {}),
           ...(p.mutation.kind === "mail_send" ? {
+            ...(p.mutation.sendAt ? {
+              schedulePress: { id: p.id, replay: scheduleReplay, asked: p.scheduleAsked === true },
+              onScheduleAsk: () => this.recordScheduleAsk(p),
+            } : {}),
             ...(p.createdRow !== undefined ? { createdRow: p.createdRow } : {}),
             onDraftRow: (row: CreatedDraftRow) => this.recordCreatedRow(p, row),
           } : {}),
@@ -2082,7 +2474,9 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
         });
       };
       const call = p.mutation.kind === "mail_send" && p.mutation.draftCreateKey !== undefined && p.mutation.draftId === undefined
-        ? this.bindFirstDraft(p).then(dispatch) : dispatch();
+        ? this.bindFirstDraft(p).then(dispatch)
+        : p.mutation.kind === "draft_save" ? this.saveLetter(p, stop?.signal)
+          : p.mutation.kind === "mail_send" && this.openSaveUnder(p.mutation) ? this.onSettledRow(p).then(dispatch) : dispatch();
       call.catch(() => { /* the loser of the ceiling's race has no reader */ });
       let ended = false;
       let end: () => void = () => {};
@@ -2147,6 +2541,7 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
       const finishedDraft = sentMutation.kind === "mail_send"
         ? outcome.sentDraftId ?? p.createdRow?.id ?? sentMutation.draftId
         : sentMutation.kind === "draft_discard" ? sentMutation.draftId : null;
+      if (sentMutation.kind === "mail_send") this.letterSent(p, finishedDraft);
       if (finishedDraft && this.recoveredDraftFiles(finishedDraft) !== undefined) {
         await this.updateRecoveredDraftFiles(finishedDraft, []).catch(() => { /* this draft is already settled */ });
       }
@@ -2163,7 +2558,8 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
       }
       const createId = p.mutation.kind === "draft_save" && p.mutation.draftId === null ? outcome.entityId : undefined;
       const createReceipt = createId && this.draftCreateReceipt(createId, outcome.revision, outcome.changes);
-      if (createReceipt && p.keepCreateReceipt) {
+      // A create that landed late is kept as well: its editor may close before it hears which draft is its own.
+      if (createReceipt && (p.keepCreateReceipt || p.told === true || p.restored === true)) {
         // Write the receipt before publishing the draft. A restart before this write still has the outbox.
         await this.store.commitLocal([{ type: DRAFT_CREATE_RECEIPT_TYPE, id: p.key, entity: createReceipt }], [])
           .catch(() => undefined);
@@ -2458,8 +2854,13 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
         }
         return { id: p.id, key: p.key, status: "superseded", seq: null };
       }
-      /* A SAVE OF A ROW ALREADY SENT: the send carried the message, so the save ends silent — no
-         refusal record, and never kept as a new draft (only `draft_changed` keeps one). */
+      /* A SAVE OF A ROW ALREADY SENT: the send carried the message, so the save ends silent — no refusal
+         record, no new draft. Not one sent from another device while these words waited here: they were in
+         no letter, nobody reads this answer, and they become a new draft like any edit of a moved row. */
+      if (rejection.code === "draft_sent" && p.mutation.kind === "draft_save" && p.mutation.draftId !== null
+        && (p.told === true || p.restored === true) && !this.sendCarried(p.mutation.draftId, p)) {
+        return await this.keepAsNewDraft(p, p.mutation.draftId, rejection, opts);
+      }
       if (rejection.code === "draft_sent" && p.mutation.kind === "draft_save") {
         await this.dropOutbox(p.id);
         this.overlayRev++;
@@ -2506,12 +2907,13 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
         this.sayEnded(p, "refused");
         const code = rejection.code;
         const record: PersistedOutboxEntry = {
-          v: OUTBOX_ENTRY_VERSION, id: p.id, key: p.key, n: p.n, at: p.at, mutation: p.mutation,
+          v: OUTBOX_ENTRY_VERSION, id: p.id, ...letterRecord(p), n: p.n, at: p.at,
           attempts: p.attempts ?? 0,
           ...(p.background ? { background: true } : {}),
           lastError: { message: rejection.message, code, status: rejection.status },
           ...(p.createAttempted === true ? { createAttempted: true } : {}),
           ...(p.createdRow !== undefined ? { createdRow: p.createdRow } : {}),
+          ...(p.scheduleAsked === true ? { scheduleAsked: true } : {}),
           ...(p.keepCreateReceipt === true ? { keepCreateReceipt: true } : {}),
           ...andDoneOf(p),
           ...(code === "send_unverified" && !missingSend ? {} : { retryRefused: code ?? "refused" }),
@@ -2912,7 +3314,7 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
       || this.queue.some((entry) => entry.key === key)
       || [...this.inFlight.values()].some((entry) => entry.key === key)
       || this.store.list(OUTBOX_TYPE).some((entry) => isPersistedOutboxEntry(entry)
-        && entry.key === key && entry.withdrawn !== true);
+        && letterKeyOf(entry) === key && entry.withdrawn !== true);
     const row = this.createdDraftOf(key) ?? await this.adapter.draftFromCreate?.(key);
     return row === null && waiting ? undefined : row;
   }
@@ -3074,8 +3476,10 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
         continue;
       }
       if (p === waiting) this.awaitingTurn.delete(key);
+      if (rowMayStand(p)) this.takenBack.set(p.id, p);
       marked.push(p);
     }
+    this.askTakenBack();
     if (rows.length === 0) return "gone";
     if (unrecorded) this.withdrawnKeys.delete(key);
     let said: WithdrawOutcome = unrecorded ? "unknown" : "withdrawn";
@@ -3169,7 +3573,7 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
   protected async withdrawForeign(key: string): Promise<WithdrawOutcome | null> {
     if (!this.ownershipOn() || typeof this.store.decideOutboxRow !== "function") return null;
     const rows = this.store.entries<unknown>(OUTBOX_TYPE).map((e) => e.entity).filter(isPersistedOutboxEntry)
-      .filter((e) => e.key === key && typeof e.owner === "string" && e.owner !== this.ownerName);
+      .filter((e) => letterKeyOf(e) === key && typeof e.owner === "string" && e.owner !== this.ownerName);
     // Already gone from this window's copy: a send another window said it delivered is not "gone".
     if (rows.length === 0) return this.foreignEndings.get(key) === "confirmed" ? "on_the_wire" : null;
     const seen = new Set<OutboxRowVerdict | "failed">();
@@ -3280,10 +3684,12 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
    * row, and the in-memory key already keeps this session from sending it.
    */
   protected async markWithdrawn(p: PendingMutation, owe: boolean): Promise<boolean> {
+    // The letter it carried waits on its own again, and says so with the same write.
+    const saves = this.carriedBy(p.mutation, false).map((q) => ({ type: OUTBOX_TYPE, id: q.id, entity: outboxEntryOf(q) }));
     try {
-      await this.store.commitLocal(
-        [{ type: OUTBOX_TYPE, id: p.id, entity: { ...outboxEntryOf(p), withdrawn: true, ...(owe ? { withdrawOwed: true } : {}) } }], [],
-      );
+      await this.store.commitLocal([
+        { type: OUTBOX_TYPE, id: p.id, entity: { ...outboxEntryOf(p), withdrawn: true, ...(owe ? { withdrawOwed: true } : {}), ...(rowMayStand(p) ? { rowOwed: true } : {}) } }, ...saves,
+      ], []);
       return true;
     } catch {
       // No ending is said here: a send's is said once the server has answered, never ahead of it.
@@ -3608,6 +4014,7 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
       const results = await this.outboxGate(() => this.flushPendingInner());
       // AND EVERY OWED CANCEL: the flush is the phone's only road, and a waiting surface's on the web.
       results.push(...await this.askOwedWithdraws());
+      this.askTakenBack();
       // OFF THE LANE. One drain covers the whole batch: they all finished before this line, so a
       // single drive that starts now began after every one of their POSTs returned and carries
       // every echo — the same happens-before the boot replay relies on.
@@ -3733,10 +4140,14 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
 
   /**
    * IS THIS SEND STILL INSIDE ITS UNDO WINDOW? Read by every road that lifts a verb off the queue
-   * (the flush, the drive's replay, Try again): such a send stays where Undo reaches it.
+   * (the flush, the drive's replay, Try again): such a send stays where Undo reaches it. More left
+   * than the longest window means the clock was set back, and the letter goes.
    */
   protected inUndoWindow(p: PendingMutation, now = this.now().getTime()): boolean {
-    return p.undoUntil !== undefined && (p.undoBeforePaintMs !== undefined || p.undoUntil > now);
+    if (p.undoUntil === undefined) return false;
+    if (p.undoBeforePaintMs !== undefined) return true;
+    const left = p.undoUntil - now;
+    return left > 0 && left <= MAX_UNDO_MS + CLOCK_STEP_MS;
   }
 
   /** What a queued result says of a send inside its window: its end, and how long that is from now. */

@@ -68,9 +68,9 @@ export async function lookupIdempotent(
   return readIdempotencyKey(db as unknown as Tx, accountId, key, now);
 }
 
-/** A draft lookup by its create key needs the original identity and revision. */
+/** The draft and version a create (201) or a save (200, `draftSaveReceipt`) left under its key. */
 export function draftCreateOf(found: StoredIdempotent | null): { id: string; contentRevision: string } | null {
-  if (!found || found.erasedAt || found.responseStatus !== 201) return null;
+  if (!found || found.erasedAt || (found.responseStatus !== 201 && found.responseStatus !== 200)) return null;
   const created = found.responseJson as { id?: unknown; status?: unknown; contentRevision?: unknown } | null;
   if (created?.status !== "draft" || typeof created.id !== "string" || typeof created.contentRevision !== "string") {
     return null;

@@ -104,6 +104,28 @@ describe("drafts CRUD + X-Sync-Seq", () => {
     expect(await deleted.json()).toMatchObject({ error: { code: "not_found" } });
   });
 
+  it("names the version a save left by that save's key, and nothing for a save that wrote nothing", async () => {
+    const { db, deps } = await makeDeps();
+    const s = await seedSession(db, { now: FIXED_NOW });
+    const mailboxId = await seedMailbox(db, { accountId: s.accountId });
+    const key = crypto.randomUUID();
+    const send = async (method: string, path: string, body: unknown, under: string) => H(req(method, path, {
+      bearer: s.token, headers: { "idempotency-key": under }, body: JSON.stringify(body),
+    }), deps);
+    // A released client saves on under the key of its create: both answers stand, each by its own name.
+    const first = await (await send("POST", "/drafts", { mailboxId, subject: "Plans", body: "One." }, key)).json();
+    const path = `/drafts/${first.id}`;
+    const saved = await (await send("PUT", path, { body: "One. Two.", ifContentRevision: first.contentRevision }, key)).json();
+    const refused = crypto.randomUUID();
+    expect((await send("PUT", path, { body: "Three.", ifContentRevision: first.contentRevision }, refused)).status).toBe(409);
+    const same = crypto.randomUUID();
+    expect((await send("PUT", path, { body: "One. Two.", ifContentRevision: first.contentRevision }, same)).status).toBe(200);
+    const asked = async (keys: string[]) => (await (await H(req("GET", `${path}?undoCreate=${keys.join(",")}`, { bearer: s.token }), deps)).json()).undoCreate;
+    expect(await asked([`save:${refused}`, `save:${same}`, `save:${key}`])).toEqual({ key: `save:${key}`, revision: saved.contentRevision });
+    expect(await asked([`save:${refused}`, `save:${same}`])).toBeNull();
+    expect(await asked([key])).toEqual({ key, revision: first.contentRevision });
+  });
+
   it("keeps a newer save when Discard names the reader's earlier revision", async () => {
     const { db, deps } = await makeDeps();
     const s = await seedSession(db, { now: FIXED_NOW });

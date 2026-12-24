@@ -78,7 +78,7 @@ import {
   accountDoorFor, firstRunDoorFor, flavorOf, gateFor, hostDoorFor, isDesktopHost, isManagedDoor, listedOnLabel, mailMount, pairedHostOf, pairedViaOf, readShell,
   restorePairingSwitch, suggestDoorFor, type HostedSession, type Shell,
 } from "./doors.js";
-import { DesktopPairingDevices } from "./DesktopDevices.js";
+import { DesktopPairingDevices } from "./desktop-devices-door.js";
 import { useLocalAiStatus } from "./local-ai-status.js";
 import { AiProviderForm } from "./DesktopAiSettings.js";
 import { useLocalFirstRun } from "./local-first-run.js";

@@ -3,7 +3,7 @@ import type { EngineDraft } from "@ohmail/wire";
 import { describe, expect, it, vi } from "vitest";
 import type { OhmailEngine } from "@ohmail/client-engine";
 import {
-  copyGoes, createLive, dropCopy, handleOf, landingOf, twins, type CreateClaim, type EditorNow,
+  copyGoes, createLive, dropCopy, handleOf, landingOf, twins, waitingCreate, type CreateClaim, type EditorNow,
 } from "@ohmail/app-logic/writing/draft-creates";
 import { accountSigOf } from "@ohmail/app-logic/writing/reply-autosave";
 
@@ -12,7 +12,8 @@ import { accountSigOf } from "@ohmail/app-logic/writing/reply-autosave";
  * handle for a listed row. Mutations: the held arm dropped → "wait" cases red; the ended arm after the
  * held or the binding arm → "drop, ended" red; the Send arm dropped → "drop, a Send since" red; the seq guard
  * reading `>=` → "a write no later than the create" red; the handle binding a painted local id →
- * "create" red; a landed create's handle naming the local id → "landed" red.
+ * "create" red; a landed create's handle naming the local id → "landed" red. `waitingCreate` answering a
+ * create of another message, of an earlier Send or one a Send took back → its table red.
  */
 
 const claim = (over: Partial<CreateClaim> = {}): CreateClaim => ({ sig: "s", binding: 1, sends: 0, held: false, seq: 3, ...over });
@@ -69,6 +70,23 @@ describe("handleOf — what a door binds", () => {
   it("landed: a create the server answered binds the row it made", () => {
     const e = engineWith({ landed: { k1: { id: "r9", revision: "v9" } } });
     expect(handleOf(e, draft("local-1", { pendingCreate: "k1" }))).toEqual({ kind: "row", id: "r9", revision: "v9" });
+  });
+});
+
+describe("waitingCreate — the first save the next one replaces", () => {
+  const painted = [draft("l1", { pendingCreate: "k1" }), draft("l2", { pendingCreate: "k2" })];
+  const of = (claims: Record<string, CreateClaim>, pending: string[]) =>
+    waitingCreate(engineWith({ painted, pending }), Object.entries(claims), 1, 0);
+  it.each([
+    ["it waits: replaced under its key", { k1: claim() }, ["k1"], { key: "k1", wire: false }],
+    ["its answer is due: the later save waits for it", { k1: claim() }, [], { key: "k1", wire: true }],
+    ["two from an older version: the later one", { k1: claim(), k2: claim() }, ["k1", "k2"], { key: "k2", wire: false }],
+    ["none waits", {}, [], null],
+    ["another message's", { k1: claim({ binding: 2 }) }, ["k1"], null],
+    ["one a Send took back", { k1: claim({ held: true }) }, ["k1"], null],
+    ["one from before a Send", { k1: claim({ sends: 1 }) }, ["k1"], null],
+  ] as const)("%s", (_what, claims, pending, want) => {
+    expect(of(claims as Record<string, CreateClaim>, [...pending])).toEqual(want);
   });
 });
 
