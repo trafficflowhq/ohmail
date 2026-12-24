@@ -2,7 +2,7 @@
   "event": {
     "movePending": "Moving event",
     "deleteRefused": "The event was not deleted. It is back on your calendar.",
-    "deletePending": "The deletion is pending.",
+    "deletePending": "Event deleted",
     "undoDelete": "Undo",
     "deleteUndone": "Event restored",
     "undoLate": "Too late to undo",

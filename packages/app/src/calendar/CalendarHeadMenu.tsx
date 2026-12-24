@@ -27,6 +27,8 @@ interface CalendarHeadMenuProps {
   current: CalendarPlaceId;
   dated: boolean;
   desktop: boolean;
+  /** The bar at the foot holds the views, the Year behind its own dots: they stand there alone. */
+  bar: boolean;
   toDate: (day: string) => void;
   goToView: (view: ViewId, day: string) => void;
   select: Select;
@@ -50,6 +52,7 @@ export function CalendarHeadMenu({
   current,
   dated,
   desktop,
+  bar,
   toDate,
   goToView,
   select,
@@ -122,12 +125,12 @@ export function CalendarHeadMenu({
             search,
             step,
             invitations,
-            agenda,
+            agenda: bar ? undefined : agenda,
             openSettings,
           }}
         />
       ) : null}
-      {(!desktop || menu !== "more") &&
+      {((!desktop && !bar) || menu !== "more") &&
         views.map(({ value, label }) => (
           <MenuItem key={value} checked={value === current} onPress={run(() => select(value))}>
             {label}
@@ -164,9 +167,8 @@ function MoreItems({
   | "search"
   | "step"
   | "invitations"
-  | "agenda"
   | "openSettings"
-> & { run: (act: () => void) => () => void }) {
+> & { run: (act: () => void) => () => void; agenda?: () => void }) {
   const t = useText("calendar");
   const ts = useText("calsettings");
   const locale = useLocale();
@@ -205,9 +207,11 @@ function MoreItems({
           <MenuItem icon="invite" onPress={run(invitations)}>
             {t("invitations")}
           </MenuItem>
-          <MenuItem icon="agenda" onPress={run(agenda)}>
-            {t("agenda")}
-          </MenuItem>
+          {agenda && (
+            <MenuItem icon="agenda" onPress={run(agenda)}>
+              {t("agenda")}
+            </MenuItem>
+          )}
         </>
       )}
       {(timed || check) && <MenuRule />}

@@ -129,7 +129,7 @@ export function AgendaView({
         today={input.today}
         className="cal-ag-note"
       />
-      <ZoneNotice events={onClose ? [] : items.map((row) => row.item)} pending={unplaced} />
+      {onClose ? null : <ZoneNotice events={items.map((row) => row.item)} pending={unplaced} />}
       {listing && pending && !items.length ? (
         <CalendarList />
       ) : (
@@ -174,6 +174,7 @@ export function AgendaView({
           aria-expanded={!folded}
           aria-label={t("month")}
           onClick={() => setFolded(!folded)}
+          {...swipe}
         >
           <span className="cal-ag-grab-line" />
         </button>
@@ -293,7 +294,7 @@ function Row({
             : t("span", { from: clockTime(time.from, locale), to: clockTime(time.to, locale) });
   const e = row.item;
   const context = useCalendarMenu();
-  const description = useRowDescription(e.waits, e.status);
+  const description = useRowDescription(e.waits && !("letter" in e), e.status);
   const open = row.first && e.id === input.open;
   return (
     <AgendaRow

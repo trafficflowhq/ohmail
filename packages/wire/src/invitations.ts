@@ -67,6 +67,11 @@ export interface MessageInvitationDTO {
   answer: InvitationAnswer | null;
   /** When that answer was given, where one is on record. */
   answeredAt: ISODateTime | null;
+  /**
+   * The letter's DTSTAMP, which orders the letters of one revision where SEQUENCE is equal; absent
+   * from a server older than the field, and from a row that kept none.
+   */
+  stampedAt?: ISODateTime;
 }
 
 /** `POST /messages/:id/invitation/answer` — the person's press. */

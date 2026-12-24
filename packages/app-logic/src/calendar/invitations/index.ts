@@ -17,4 +17,5 @@ export {
   sameOccurrence,
   type InvitationStanding,
 } from "./letters.js";
+export { laterWordsIn, laterWordsOf, type LaterWord, type LaterWords } from "./later.js";
 export { answerOf, pressAnswer, type AnswerOutcome, type InvitationAnswer } from "./press.js";

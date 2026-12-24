@@ -348,6 +348,9 @@ async function turnOf(
     ? { changed: 0, more: false }
     : await readStoredZones(deps, account, key, w, gate, { signal, yieldAsked: opts.yieldAsked });
   if (typeof zoned === "string") return { kind: zoned };
+  // The connection stays due, and its next turn goes on here: a refused sign-in would end its turns before the last file.
+  if (zoned.more)
+    return { kind: "synced", calendars: 0, pages: 0, changed: zoned.changed, dropped: 0, more: true };
 
   const opened = await openPassSignIn(deps, { db: account, key }, gate.sealed, gate.held, w, p);
   if (!opened.ok) {
@@ -652,7 +655,6 @@ async function turnOf(
     signal,
     budget,
     rereads: { left: REREADS_PER_PASS },
-    zonesOwed: zoned.more,
     ...(noticeCoverage === undefined ? {} : { noticeCoverage }),
     map: {
       zones: deps.zones,
@@ -664,7 +666,7 @@ async function turnOf(
   let pages = 0;
   let dropped = 0;
   let read = 0;
-  let more = opts.save === true || zoned.more;
+  let more = opts.save === true;
   const completed: string[] = [];
   /** A calendar's reading found no place to be kept: it stays due, and the connection looks again shortly. */
   let crowded = false;

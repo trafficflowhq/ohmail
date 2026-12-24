@@ -17,7 +17,8 @@ export function EditorActionBar({
   change,
 }: {
   items: readonly PanelVerb[];
-  close: () => void;
+  /** Left out where the form already has its two ways out, Cancel and the cross. */
+  close?: () => void;
   duplicate: () => void;
   blocked: boolean;
   ordinaryOnly?: boolean;
@@ -30,7 +31,18 @@ export function EditorActionBar({
   const more = popup?.kind === "more" ? popup.anchor : null;
   const [folded, fold] = useState<readonly string[]>([]);
   const verbs: PanelVerb[] = [
-    { id: "close", label: t("closeEvent"), name: t("edit.closeEditor"), icon: "x", rank: 0, onPress: close },
+    ...(close
+      ? [
+          {
+            id: "close",
+            label: t("closeEvent"),
+            name: t("edit.closeEditor"),
+            icon: "x" as const,
+            rank: 0,
+            onPress: close,
+          },
+        ]
+      : []),
     { id: "duplicate", label: t("edit.duplicate"), icon: "copy", rank: 3, onPress: duplicate },
     ...items.map((item) => ({ ...item, rank: 2 })),
   ];

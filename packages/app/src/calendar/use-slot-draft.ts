@@ -8,8 +8,10 @@ const DAY_MINUTES = 24 * 60;
 const STEP = 15;
 const DRAG_DISTANCE = 4;
 const HOLD_MS = 420;
+/** A finger that rests still rolls a little: only past this does it draw a length. */
+const FINGER_ROLL = 12;
 
-type SlotMenuTarget = Exclude<CalendarMenuTarget, { kind: "event" }>;
+type SlotMenuTarget = Extract<CalendarMenuTarget, { kind: "date" }>;
 type Create = NonNullable<ReturnType<typeof useNewEvent>>;
 type SlotPreview =
   { kind: "time"; day: string; from: number; to: number } | { kind: "month"; first: string; last: string };
@@ -134,6 +136,7 @@ function trackSlot(
   const move = (point: PointerEvent) => {
     if (point.pointerId !== pointerId || cancelled || (!held && distance(point) < DRAG_DISTANCE)) return;
     if (!held && touch) return done();
+    if (touch && !moved && distance(point) < FINGER_ROLL) return point.preventDefault();
     if (!held) activate();
     moved = true;
     point.preventDefault();
@@ -144,10 +147,9 @@ function trackSlot(
     const range = !cancelled && !point.altKey && held && (moved ? rangeAt(point) : slot);
     done();
     if (kind === "month" && held) suppressMonthClick(view);
-    if (range && touch && !moved && openMenu) {
-      const anchor = { at: { x, y }, opener: cell, day };
-      return openMenu(range.kind === "month" ? { ...anchor, kind: "date" } : { ...anchor, ...range });
-    }
+    // A day of the month has two ways on; an empty hour makes an event there.
+    if (range && range.kind === "month" && touch && !moved && openMenu)
+      return openMenu({ at: { x, y }, opener: cell, day, kind: "date" });
     if (range) return createRange(range, create);
     if (
       !held &&

@@ -196,6 +196,8 @@ export interface CalendarSyncMemory {
   readonly noticesOwed: Map<string, true>;
   /** The last file a calendar's step for its files' own zones read, by calendar row id, while that step has more to read. */
   readonly zonesAt: Map<string, string>;
+  /** Calendars whose stored files this worker found, or left, with their own zones read. */
+  readonly zonesSeen: Map<string, true>;
   /** When this worker began its recent whole re-reads under a newer reader revision, epoch ms, oldest first. */
   readonly rereadStarts: number[];
 }

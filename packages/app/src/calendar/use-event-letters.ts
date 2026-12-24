@@ -28,7 +28,8 @@ export function useEventLetters(event: CalendarEventFace | undefined) {
       (letter) =>
         !isProtected(letter) &&
         !tied.some((known) => known.id === letter.id) &&
-        matched.some((row) => row.messageId === letter.id && row.mailboxId === letter.mailboxId),
+        (letter.invitation?.calendarEventId === event?.recordId ||
+          matched.some((row) => row.messageId === letter.id && row.mailboxId === letter.mailboxId)),
     );
     const time = (message: MessageDTO) => Date.parse(message.sortAt ?? message.date ?? "") || 0;
     return [...tied, ...found].sort((a, b) => time(b) - time(a) || a.id.localeCompare(b.id));
