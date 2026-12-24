@@ -49,7 +49,7 @@ describe("every verb gate on the browser and the phone reads the verb reader", (
     const model = codeOf(sliceOfDeclaration(read(`${reader}/actions/ActionBar.tsx`), "useActionBar"));
     expect(model).toContain("const menus = useActionMenu(stop, verbs, onScreenKey)");
     expect(model).toMatch(/menus: \{\s*\.\.\.menus,[^}]*confirm: !menus\.trashAcknowledged,/);
-    expect(action).toContain("byKey, trash, confirmTrash, trashAcknowledged");
+    expect(action).toMatch(/return \{[^}]*\bbyKey,\s*trash,\s*confirmTrash,\s*trashAcknowledged,?\s*\};/);
     expect(panel).toContain("const bar = useActionBar(props)");
     expect(panel).toContain("<ActionMenus {...bar.menus} />");
     expect(action).toContain('const trashAcknowledged = acknowledgements.has("moveToTrash")');

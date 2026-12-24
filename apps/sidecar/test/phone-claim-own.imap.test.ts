@@ -74,6 +74,7 @@ import {
   nextIdlePollMs,
 } from "../src/engine.js";
 import { serviceUp } from "@trafficflow/db/testing";
+import { nextLook, restedNow } from "./_next-look.js";
 
 const sqlite = createRequire(import.meta.url)("node:sqlite") as {
   DatabaseSync: new (path: string) => {
@@ -113,13 +114,14 @@ const SERVER_UP = ON_DEVICE_STORE ? serviceUp("greenmail", `${HOST}:${PORT}`).up
 /** `node:sqlite` behind the phone's statement-runner contract, with a real yield in every call. */
 function nodeExecutor(file: string): PhoneSqlExecutor {
   const raw = new sqlite.DatabaseSync(file);
+  raw.exec("PRAGMA synchronous = OFF"); // a test's store survives no power loss, so no write waits for the disk
   let tail: Promise<unknown> = Promise.resolve();
   const serial = <T>(job: () => Promise<T> | T): Promise<T> => {
     const next = tail.then(job, job);
     tail = next.catch(() => undefined);
     return next;
   };
-  const yielded = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
+  const yielded = (): Promise<void> => new Promise((r) => { setImmediate(r); });
   return {
     async all(sql: string, params: readonly unknown[]): Promise<PhoneSqlRows> {
       return serial(async () => {
@@ -378,6 +380,11 @@ function windowForRenewals(n: number): number {
 }
 const THREE_CYCLES_MS = windowForRenewals(TARGET_RENEWALS) + 10_000;
 
+/** A claim is renewed once a quarter of its window has passed on the wall clock, which stays real
+ *  here (the mail server's stamps are read against it); the rests between the looks are not waited out. */
+const SHORT_STALE_MS = 16_000;
+const RENEW_AFTER_MS = SHORT_STALE_MS / 4 + 200;
+
 /**
  * THE CELL'S CLOCK, DERIVED FROM THE SAME BOUND AS ITS WINDOW.
  *
@@ -390,11 +397,11 @@ const CELL_TIMEOUT_MS = THREE_CYCLES_MS + 120_000 + 60_000;
 
 async function afterFirstGate(
   p: Phone, user: string, mailboxId: string, installId: string,
-  o: { deadlineMs?: number; observeMs?: number } = {},
+  o: { deadlineMs?: number; observeMs?: number; renewAfterMs?: number } = {},
 ): Promise<GateSeen> {
   const deadlineMs = o.deadlineMs ?? 90_000;
   const observeMs = o.observeMs ?? TWO_CYCLES_MS;
-  const until = Date.now() + deadlineMs;
+  const until = restedNow() + deadlineMs;
   /**
    * EVERY CLAIM THE FOLDER EVER HELD during the wait, keyed by nonce — the union, not the last
    * snapshot. A gate that appends, refuses and then RELEASES leaves an empty folder behind, so a
@@ -410,7 +417,7 @@ async function afterFirstGate(
   const read = async (): Promise<GateSeen> => {
     const claims = await claimsOnServer(user);
     for (const c of claims) {
-      if (!everSeen.has(c.nonce)) firstSeenAt.set(c.nonce, Date.now());
+      if (!everSeen.has(c.nonce)) firstSeenAt.set(c.nonce, restedNow());
       everSeen.set(c.nonce, c);
     }
     const state = p.engine.runtimes().organizer[mailboxId]!;
@@ -446,16 +453,28 @@ async function afterFirstGate(
   for (;;) {
     const seen = await read();
     if (seen.ours.length > 0 || seen.stood.length > 0) break;
-    if (Date.now() >= until) return seen;
+    if (restedNow() >= until) return seen;
     await new Promise((r) => setTimeout(r, 300));
   }
-  // PHASE 2 — two renew cycles of watching it keep the mailbox.
-  const observeUntil = Date.now() + observeMs;
+  // PHASE 2 — two renew cycles of watching it keep the mailbox, the looks asked for.
+  const observeUntil = restedNow() + observeMs;
+  let looks = 0;
   for (;;) {
     const seen = await read();
     if (seen.stood.length > 0) return seen;
-    if (Date.now() >= observeUntil) return seen;
-    await new Promise((r) => setTimeout(r, 1000));
+    if (restedNow() >= observeUntil) {
+      /* A renew appends before it expunges: a reading between the two is taken again, and two of
+         ours that STAND are still two when the time for that is over. */
+      let last = seen;
+      for (const late = Date.now() + 10_000; last.ours.length > 1 && Date.now() < late;) {
+        await new Promise((r) => setTimeout(r, 200));
+        last = await read();
+      }
+      return last;
+    }
+    // The first look meets a claim too young to renew and holds it; the later ones renew.
+    if (o.renewAfterMs && looks++ > 0) await new Promise((r) => setTimeout(r, o.renewAfterMs));
+    if (await nextLook() === 0) return read(); // it looks no more: what stands is the answer
   }
 }
 
@@ -683,15 +702,14 @@ describe.runIf(ON_DEVICE_STORE && SERVER_UP)("a phone's own claim, on a real ser
     const user = `pre2-residue-${randomUUID()}@trafficflow.test`;
     const installId = `install-marker-${randomUUID()}`;
     const phone = await bootPhone({
-      // A quarter-window renewal falls within the real poll ladder observed here.
-      leaseStaleAfterMs: 2 * 60_000,
+      leaseStaleAfterMs: SHORT_STALE_MS,
       user, installId, file: join(storeDir(), "engine.db"), machineName: "the measured phone",
     });
     const mailboxId = seedMailboxId(phone);
     expect(await consent(phone, mailboxId)).toBe(200);
 
     const seen = await afterFirstGate(phone, user, mailboxId, installId,
-      { observeMs: THREE_CYCLES_MS, deadlineMs: 120_000 });
+      { observeMs: THREE_CYCLES_MS, deadlineMs: 120_000, renewAfterMs: RENEW_AFTER_MS });
 
     // IT RENEWED, rather than sitting on one claim, so "no stand-down" is a statement about a gate
     // that ran repeatedly and not about an idle one. The COUNT is derived from the shipped ladder
@@ -896,8 +914,7 @@ describe.runIf(ON_DEVICE_STORE && SERVER_UP)("a phone's own claim, consented thr
     const user = `p018-door-${randomUUID()}@trafficflow.test`;
     const installId = `install-marker-${randomUUID()}`;
     const phone = await bootPhone({
-      // A quarter-window renewal falls within the real poll ladder observed here.
-      leaseStaleAfterMs: 2 * 60_000,
+      leaseStaleAfterMs: SHORT_STALE_MS,
       user, installId, file: join(storeDir(), "engine.db"), machineName: "the measured phone",
     });
     const mailboxId = seedMailboxId(phone);
@@ -907,7 +924,7 @@ describe.runIf(ON_DEVICE_STORE && SERVER_UP)("a phone's own claim, consented thr
     expect(await pressDoor(phone), "the door refused this install its own free mailbox").toBe("claimed");
 
     const seen = await afterFirstGate(phone, user, mailboxId, installId,
-      { observeMs: THREE_CYCLES_MS, deadlineMs: 120_000 });
+      { observeMs: THREE_CYCLES_MS, deadlineMs: 120_000, renewAfterMs: RENEW_AFTER_MS });
 
     expect(seen.everOurs.length, `it renewed fewer than three times — ${seen.why}`)
       .toBeGreaterThanOrEqual(3);

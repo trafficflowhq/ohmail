@@ -112,6 +112,7 @@ export type OlderBodyOutcome =
       unsubscribeUrl: string | null;
       /** The server's own marker when policy emptied the stored body; null for an ordinary row. */
       withheld: WithheldMarker | null;
+      damaged?: true;
     }
   | { kind: "gone" };
 
@@ -141,6 +142,7 @@ export function narrowOlderBody(wire: {
   unsubscribe?: unknown;
   unsubscribeUrl?: unknown;
   withheld?: unknown;
+  damaged?: unknown;
 }): OlderBodyOutcome {
   return {
     kind: "ok",
@@ -155,6 +157,7 @@ export function narrowOlderBody(wire: {
         : "no_header",
     unsubscribeUrl: typeof wire.unsubscribeUrl === "string" ? wire.unsubscribeUrl : null,
     withheld: isWithheldMarker(wire.withheld) ? wire.withheld : null,
+    ...(wire.damaged === true ? { damaged: true as const } : {}),
   };
 }
 

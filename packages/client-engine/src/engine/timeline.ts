@@ -10,7 +10,7 @@ import {
 } from "./server-wire.js";
 
 type OffMirrorBody =
-  | { state: "ready"; text: string; html: string | null; withheld?: WithheldMarker }
+  | { state: "ready"; text: string; html: string | null; withheld?: WithheldMarker; damaged?: true }
   | { state: "unavailable" }
   | { state: "failed"; errorClass: string };
 
@@ -127,6 +127,7 @@ export abstract class EngineTimeline extends EngineArchive {
         text: typeof wire.text === "string" ? wire.text : "",
         html: typeof wire.html === "string" ? wire.html : null,
         ...(wire.withheld ? { withheld: wire.withheld } : {}),
+        ...(wire.damaged ? { damaged: true as const } : {}),
       };
     } catch (err) {
       return { state: "failed", errorClass: errorClassOf(err) };

@@ -1,4 +1,6 @@
 /** @vitest-environment jsdom */
+import "../../../test/support/skipped-waits.js";
+import "./_mail-shell.js"; // loaded before the first case, so no case's limit pays for a cold load
 /**
  * A DRAFT SENT FROM ANOTHER DEVICE WHILE IT IS OPEN HERE SAYS SO. The shipped shell over
  * an engine whose next `/sync` carries the server's own delta for that send: the row comes back

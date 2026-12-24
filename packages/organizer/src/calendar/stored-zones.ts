@@ -119,14 +119,14 @@ async function readCalendarZones(
   apply: ApplyContext,
   map: MapContext,
   dav: boolean,
-  everRead: boolean,
+  standing: { readonly marked: boolean; readonly everRead: boolean },
   memory: CalendarSyncMemory,
   full: () => boolean,
 ): Promise<Step | "gone" | "halted"> {
   const all = await unplacedFiles(apply);
   if (all === "gone") return all;
   // Its first reading ends with the mark by itself.
-  if (all.length === 0 && !everRead) return { changed: 0, more: false };
+  if (all.length === 0 && (standing.marked || !standing.everRead)) return { changed: 0, more: false };
   // A file that says nothing of its zone stays among them: an earlier turn came as far as this name.
   const done = memory.zonesAt.get(apply.calendar.id);
   const files = done === undefined ? all : all.filter(({ id }) => id > done);
@@ -155,6 +155,10 @@ async function readCalendarZones(
     at += batch.length;
     remember(memory.zonesAt, apply.calendar.id, batch.at(-1)!.id);
     if (at < files.length && full()) return { changed, more: true };
+  }
+  if (standing.marked) {
+    memory.zonesAt.delete(apply.calendar.id);
+    return { changed, more: false };
   }
   const said = await applyChunk(apply, [], async (tx, changes) => {
     await tx
@@ -191,7 +195,10 @@ export async function readStoredZones(
   const full = () => signal.aborted || yieldAsked?.() === true || deps.clock.now() >= until;
   let changed = 0;
   for (const cal of calendars) {
-    if (zonesRead(word, cal.readerRevision)) continue;
+    // The mark says what this program wrote. Another version may have written beside it (a move back, two at once), so
+    // a marked calendar is looked at once by every worker that starts.
+    if (word !== "caldav" && word !== "ics") continue;
+    if (deps.memory.zonesSeen.has(cal.id)) continue;
     const apply: ApplyContext = {
       db,
       key,
@@ -210,10 +217,19 @@ export async function readStoredZones(
       sharedWritableCalendar: cal.access === "writer",
     };
     const dav = word === "caldav";
-    const step = await readCalendarZones(apply, map, dav, cal.lastSyncedAt !== null, deps.memory, full);
+    const marked = zonesRead(word, cal.readerRevision);
+    const step = await readCalendarZones(
+      apply,
+      map,
+      dav,
+      { marked, everRead: cal.lastSyncedAt !== null },
+      deps.memory,
+      full,
+    );
     if (typeof step === "string") return step;
     changed += step.changed;
     if (step.more) return { changed, more: true };
+    if (marked || step.changed > 0) remember(deps.memory.zonesSeen, cal.id, true);
   }
   return { changed, more: false };
 }

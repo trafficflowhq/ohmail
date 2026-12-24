@@ -645,13 +645,14 @@ const ORGANIZE = /organiz|organisier/i;
 const NEGATION = /\b(not|never|no|cannot|can't|nicht|kein|keine|keinen)\b/i;
 /**
  * THE CONDITION the ruled sentences carry. Each one names a state the organizing depends on —
- * `while`/`solange` the app is open, `only`/`nur` then, `when`/`wenn` you leave it hands back.
+ * `while`/`solange`/`während` the app is open, `only`/`nur` then, `when`/`wenn` you leave it hands
+ * back, `sobald` as soon as the other device lets go.
  *
  * Deliberately NOT a catch-all for subordinate clauses: "because", "so that" and "although" would
- * admit an unconditional promise wearing a reason. These six words are the ones that make the
+ * admit an unconditional promise wearing a reason. These words are the ones that make the
  * organizing depend on something, which is the ruling's own shape.
  */
-const CONDITION = /\b(while|only|when|solange|nur|wenn)\b/i;
+const CONDITION = /\b(while|only|when|solange|nur|wenn|während|sobald)\b/i;
 
 /**
  * The clauses of `text` that promise organizing on this phone with neither a negation nor a
@@ -1100,11 +1101,11 @@ describe("§6 every refusal rule fires — the controls", () => {
    *
    * A catch-all for subordinate clauses would admit an unconditional promise wearing a reason
    * ("This phone organizes your mail, because it runs an engine"), which is the weakening the
-   * re-derivation had to avoid. So: the six condition words fire, and three plausible
+   * re-derivation had to avoid. So: the eight condition words fire, and three plausible
    * near-misses do not.
    */
   it("§4 the condition test admits a real condition and refuses a reason", () => {
-    for (const conditional of ["while", "only", "when", "solange", "nur", "wenn"]) {
+    for (const conditional of ["while", "only", "when", "solange", "nur", "wenn", "während", "sobald"]) {
       expect(CONDITION.test(`it organizes ${conditional} something`), conditional).toBe(true);
     }
     for (const reason of ["because", "so that", "although", "weil", "damit"]) {

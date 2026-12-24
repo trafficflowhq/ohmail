@@ -24,6 +24,7 @@ import { NONE } from "../host/index.js";
 import { useText } from "../text/index.js";
 import { CopyCode } from "./CopyCode.js";
 import { BodyLoadStatus } from "./BodyLoadStatus.js";
+import { DamageNote } from "./DamageNote.js";
 import { LetterFiles } from "./files/Files.js";
 import { inlineArtBody } from "./InlineArtBody.js";
 import { useLetterHeadPresentation, type LetterHeadProps } from "./LetterHead.js";
@@ -325,7 +326,7 @@ export function LetterHead(props: LetterHeadProps) {
   );
 }
 
-/** What the column says of a letter's text that is not all here: on its way, not fetched, or not kept. */
+/** What the column says of a letter's text that is not all here: on its way, not fetched, not kept, or damaged. */
 export function TextState({
   message,
   body,
@@ -361,7 +362,7 @@ export function TextState({
       ? { label: tb("kept.storage"), onPress: () => commands.go({ place: "settings", sub: "storage" }) }
       : undefined;
   if (loaded) return <TextNotKept kind="loaded" line={tb("keptLoaded")} more={storage} />;
-  if (body.state !== "withheld") return null;
+  if (body.state !== "withheld") return body.state === "full" && body.damaged ? <DamageNote /> : null;
   const key = withheldKeyOf(body, message.folder);
   /* A Junk letter on its way back from the Junk folder is text on its way: one fine line. */
   if (key === "withheldJunkLoading")

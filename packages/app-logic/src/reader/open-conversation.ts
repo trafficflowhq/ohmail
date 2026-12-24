@@ -237,6 +237,7 @@ export function useStoreLetterBody(message: EngineMessage | null) {
   const body: MessageBody = {
     state: full ? "full" : ready?.withheld ? "withheld" : out === null ? "loading" : "failed",
     withheld: ready?.withheld,
+    ...(full && ready.damaged === true ? { damaged: true as const } : {}),
     text: full ? ready.text : message.snippet,
     html: full ? ready.html : null,
     loadedRemoteContent: false,

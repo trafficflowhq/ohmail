@@ -147,7 +147,14 @@ export function Junk({
   const absent = junk.mailboxes.filter((m) => m.window !== "ok");
   const partial = absent.some((m) => m.window === "pending" || m.window === "unreachable");
   const section = (items: ScreenerJunkItem[], label: string) => (
-    <WindowRows label={label} scroller={scroller} items={items} idOf={junkKey} cursor={view.openKey}>
+    <WindowRows
+      label={label}
+      scroller={scroller}
+      items={items}
+      idOf={junkKey}
+      cursor={view.openKey}
+      listKey={query}
+    >
       {(item, index) => (
         <JunkRow
           key={junkKey(item)}

@@ -420,6 +420,7 @@ function narrowBody(wire: Partial<MessageBodyWire>): MessageBodyWire {
     // Carried only when the server said a member of the closed set, so an older server — or an
     // ordinary stored body — narrows to a record without the key, exactly as the wire.
     ...(isWithheldMarker(wire.withheld) ? { withheld: wire.withheld } : {}),
+    ...(wire.damaged === true ? { damaged: true as const } : {}),
   };
 }
 
@@ -2710,6 +2711,10 @@ export class HttpAdapter implements EngineAdapter {
           ...(waiting ? { pendingWith: { name: waiting.holder.name } } : {}),
           // The server's row id: a surface waiting on this rule's backlog pass names it by this.
           ...(typeof dto?.id === "string" ? { entityId: dto.id } : {}),
+          // 201 mints a row the server had never seen; 200 is an existing one (changed or not).
+          // Only the 201 is proof a NEW rule was made — the one evidence that separates the two,
+          // and the only thing that licenses deleting one. Carried as `false` on the 200, never dropped.
+          ruleCreated: res.status === 201,
         };
       }
 

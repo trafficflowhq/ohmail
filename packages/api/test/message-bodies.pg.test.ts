@@ -392,6 +392,35 @@ describe.skipIf(!AVAILABLE)("GET /messages/bodies serves the stored body verbati
     expect(body.items.map((i: { messageId: string }) => i.messageId)).toEqual([myId]);
   });
 
+  it("a letter that arrived damaged shows what is left of it and says so on all three reads", async () => {
+    const { token, accountId, mailboxId } = await world();
+    // Its header names no delimiter, so nothing says where the one part begins.
+    const messageId = await ingest(accountId, mailboxId, Buffer.from([
+      "Message-ID: <loose@x.example>", "From: a@x.example", "To: b@x.example", "Subject: Loose leaves", "MIME-Version: 1.0",
+      "Content-Type: multipart/mixed", "", "--leaf", "Content-Type: text/plain", "", "Pears and plums", "--leaf--", "",
+    ].join("\r\n")), "1:35");
+    const ask = async (path: string) => (await app.handle(get(path, token), depsOn(db))).json();
+    const reads = [
+      await ask(`/messages/${messageId}/body`), (await ask(`/messages/bodies?ids=${messageId}`)).items[0],
+      (await ask("/messages/bodies")).items.find((i: { messageId: string }) => i.messageId === messageId),
+    ];
+    for (const read of reads) expect([read.text.trim(), read.damaged]).toEqual(["Pears and plums", true]);
+    // The fact rides both batch modes; the headers do not — the batch answers carry no header map.
+    for (const batch of reads.slice(1)) expect("headers" in batch).toBe(false);
+
+    // A forged marker line is a stranger's guess at the note, not the note: an ordinary letter
+    // carrying lines shaped like it stays unmarked on all three reads.
+    const forgedId = await ingest(accountId, mailboxId, Buffer.from([
+      "Message-ID: <forged@x.example>", "From: c@x.example", "To: d@x.example", "Subject: Plums", "MIME-Version: 1.0",
+      "X-Note:: damaged", ":damaged: 1", "Content-Type: text/plain", "", "Plums alone", "",
+    ].join("\r\n")), "1:36");
+    const forgedReads = [
+      await ask(`/messages/${forgedId}/body`), (await ask(`/messages/bodies?ids=${forgedId}`)).items[0],
+      (await ask("/messages/bodies")).items.find((i: { messageId: string }) => i.messageId === forgedId),
+    ];
+    for (const read of forgedReads) expect("damaged" in read).toBe(false);
+  });
+
   it("a sensitive message through ids-mode is served in FULL too — verbatim body, code still stripped for the model", async () => {
     // The invariant does not belong to one mode. This mode joins the HEADERS, which the keyset
     // mode deliberately does not, so it is a different query and owes its own proof that the

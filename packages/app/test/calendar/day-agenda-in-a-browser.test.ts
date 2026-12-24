@@ -191,8 +191,8 @@ it("keeps the wide Agenda time beside a long title while it wraps", async () => 
 
 it.each([
   { width: 1440, height: 900, phone: false, scheme: "light", lang: "en", label: "Invitees" },
-  { width: 1440, height: 900, phone: false, scheme: "dark", lang: "de", label: "Gäste" },
-  { width: 390, height: 780, phone: true, scheme: "light", lang: "de", label: "Gäste" },
+  { width: 1440, height: 900, phone: false, scheme: "dark", lang: "de", label: "Eingeladene" },
+  { width: 390, height: 780, phone: true, scheme: "light", lang: "de", label: "Eingeladene" },
   { width: 390, height: 780, phone: true, scheme: "dark", lang: "en", label: "Invitees" },
 ])(
   "shows the inline guest list at $width px in $scheme ($lang)",

@@ -21,6 +21,80 @@ release gathers those files into its own section below.
 Signed installers — a real Apple Developer ID and an Authenticode certificate. See
 [Roadmap](README.md#roadmap).
 
+## [2.2.21] — 2026-12-24
+
+### A mailbox that needs its password again is seen at once
+
+The card at the foot of the side menu stays in the window at every size, and so do the account and the check for
+new mail under it. On the Mailboxes page the notice now offers “Sign in again” and opens the form for it; a
+device that only keeps a copy says where to do it. The cards about the away reply and about opening email links
+are shorter.
+
+### Long notices are shown whole
+
+A notice with a longer sentence is no longer cut, and a notice that says something is being fetched stays until
+that is done.
+
+### A cancelled day can be removed
+
+A cancelled day of a repeating meeting can be removed from the calendar whatever its file calls the time zone.
+
+### A meeting that was moved or cancelled says so in the calendar
+
+When an organizer changes or cancels a meeting you accepted, the event in the calendar now says it at once, with the
+new time where there is one. A cancelled meeting is struck through. Before, it stood there unchanged until you opened
+the letter and answered. A reminder still comes until you answer the letter or
+remove the event.
+
+### The phone calendar answers your thumb
+
+A long press on an empty hour makes an event of one hour there, also when the finger rolls a little. Drag the bar under
+the little month and it folds to one week. On a folded phone the whole date can be read. The menu of the calendar no
+longer repeats the views from the bar, changing an event has the same two ways out as making one, and a deleted event is
+called deleted.
+
+### A damaged letter shows what is left of it
+
+A letter whose copy arrived damaged no longer looks like an empty one: ohmail shows the words that could still be read, and a note says that parts of the letter may be missing and that you can ask the sender to send it again.
+
+### The Screener opens faster while a large mailbox is imported
+
+The count of letters that wait behind a rule you already made took several seconds on a mailbox with tens of thousands of waiting letters. It takes a fraction of a second.
+
+### Letters you move in another mail app stay visible
+
+A letter moved into Sent, Junk or a new folder with another mail app could
+disappear from ohmail if ohmail was checking your mailbox at that moment.
+It was still on your mail server. ohmail now looks for a missing letter in
+all your folders before it calls it deleted, and letters that disappeared
+this way come back by themselves.
+
+### A list stays put however many messages arrive
+
+When many messages arrive at once while you read further down a list, the row you are reading stays where it is.
+A conversation that moves to the top because of a new reply no longer moves the rows below it.
+
+### A letter that could not be sent is said once
+
+When a letter did not go out, "Not sent" stood on the screen twice, and one of the two stayed after you had pressed Open.
+Now it is said once. If you leave the letter without sending it, the note in the corner reminds you as before.
+
+### ohcal starts with less
+
+The calendar app for the phone no longer loads the parts that only the mail app needs. It starts with about a sixth less
+code.
+
+### Several senders in the Screener, one Undo
+
+Choose several senders under Screened out or Spam and move them together: ohmail says it once, with their number, and one
+Undo takes back all of them. Before, only the last sender came back. A sender you decide about again in the meantime
+keeps your newer decision.
+
+### Write opens right after you send
+
+Pressing Write just as your last letter was delivered could take you to the
+Ohbox without an editor. The new letter now opens and stays open.
+
 ## [2.2.20] — 2026-12-24
 
 ### Small faults in reading and writing
@@ -25692,7 +25766,8 @@ no network in any of them.
   Gatekeeper, SmartScreen and the AppImage's executable bit all need a manual
   step, and that is a real cost of a preview rather than something to gloss over.
 
-[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.20...HEAD
+[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.21...HEAD
+[2.2.21]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.21
 [2.2.20]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.20
 [2.2.19]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.19
 [2.2.18]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.18

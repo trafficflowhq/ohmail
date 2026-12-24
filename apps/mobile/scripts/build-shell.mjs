@@ -35,6 +35,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const MOBILE = join(HERE, "..");
 const WEB = join(MOBILE, "web");
 const MESSAGES = join(MOBILE, "..", "..", "packages", "app", "messages");
+const CALENDAR = join(MOBILE, "..", "..", "packages", "app", "src", "calendar");
 export const SHELL_OUT = join(MOBILE, "generated", "shell");
 
 /** The marker only the bench's door carries; a release bundle that holds it is refused. */
@@ -110,6 +111,10 @@ function mountedOf(app) {
     setup(b) {
       b.onResolve({ filter: /^\.\/mounted$/ }, (args) =>
         args.resolveDir === join(WEB, "src") ? { path: join(WEB, "src", `mounted.${app}.ts`) } : undefined);
+      // ohcal keeps no letters, so the reader of what organizers write about a meeting has nothing to read there.
+      if (app === "ohcal")
+        b.onResolve({ filter: /^\.\/use-later-letters\.js$/ }, (args) =>
+          args.resolveDir === CALENDAR ? { path: join(WEB, "src", "no-letters.ts") } : undefined);
     },
   };
 }

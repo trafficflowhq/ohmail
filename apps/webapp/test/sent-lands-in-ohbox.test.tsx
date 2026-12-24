@@ -263,3 +263,51 @@ describe("sending a message returns to the Ohbox, with the message in it", () =>
     expect(window.location.hash).toBe(pending);
   });
 });
+
+describe("a new letter opened just as the last one is delivered", () => {
+  const doors: Record<string, (el: HTMLElement) => Promise<void>> = {
+    "the Write button": async (el) => {
+      await act(async () => { fireEvent.click(within(el).getByRole("button", { name: /^Write$/ })); });
+    },
+    "the key": async () => {
+      await act(async () => {
+        document.dispatchEvent(new KeyboardEvent("keydown", { key: "c", bubbles: true, cancelable: true }));
+      });
+    },
+    "the address": async () => { await goto("#/compose"); },
+  };
+  const moments = ["before its answer", "while it says Sent"] as const;
+  for (const [door, open] of Object.entries(doors)) for (const moment of moments) {
+    it(`${door}, ${moment}: an empty letter opens, and the end of the last one leaves it alone`, async () => {
+      let release!: () => void;
+      const gate = new Promise<void>((r) => { release = r; });
+      const real = OhmailEngine.prototype.mutate;
+      vi.spyOn(OhmailEngine.prototype, "mutate").mockImplementation(async function patched(
+        this: OhmailEngine, m: EngineMutation,
+      ): Promise<MutationResult> {
+        if (m.kind === "mail_send") await gate;
+        return real.call(this, m);
+      });
+      const el = await shell();
+      await goto("#/compose");
+      await writeMessage(el, "nora@example.net", "Donnerstag passt.");
+      await clickSend(el);
+      await drain();
+      if (moment === "while it says Sent") { release(); await drain(); }
+      await open(el);
+      const words = (): string | null => compose(el).getByRole("textbox", { name: messages.write.text }).textContent;
+      // Typed at once wherever the new letter is open already. Else the letter on its way stands there, locked, until it
+      // is delivered: at its address always, and by every door before its answer, as no draft holds its words here.
+      const typesAtOnce = door !== "the address" && moment === "while it says Sent";
+      if (typesAtOnce) await writeMessage(el, "ben@example.net", "Und noch etwas.");
+      else expect(compose(el).queryByRole("combobox", { name: messages.write.to }), "a letter on its way can be typed into").toBeNull();
+      release();
+      await drain();
+      await settled();
+      expect(window.location.hash, "the person was taken away from the letter they opened").toBe("#/compose");
+      expect(words(), "the sent letter still stands in the editor").not.toContain("Donnerstag passt.");
+      if (!typesAtOnce) await writeMessage(el, "ben@example.net", "Und noch etwas.");
+      expect(words(), "the words typed at once are gone").toContain("Und noch etwas.");
+    });
+  }
+});

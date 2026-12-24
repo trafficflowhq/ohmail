@@ -2704,6 +2704,10 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
         ...(outcome.sentDraftId ? { sentDraftId: outcome.sentDraftId } : {}),
         ...(outcome.sentDraftThrough === undefined ? {} : { sentDraftThrough: outcome.sentDraftThrough }),
         ...(outcome.entityId ? { entityId: outcome.entityId } : {}),
+        // The proof a rule CREATE minted a new row rides the confirmed result beside the id, so a
+        // caller that must not delete an unproven rule can tell the 201 from the 200. `false` is
+        // carried as `false`, not dropped: the absence of proof is itself the answer.
+        ...(outcome.ruleCreated === undefined ? {} : { ruleCreated: outcome.ruleCreated }),
         ...(outcome.revision ? { revision: outcome.revision } : {}),
         ...(outcome.pendingWith ? { pendingWith: outcome.pendingWith } : {}),
         ...(outcome.unsubscribesLeft ? { unsubscribesLeft: outcome.unsubscribesLeft } : {}),

@@ -1,7 +1,7 @@
 import { design } from "@ohmail/tokens/design";
 import { discardRetiredListSwitch, markStartup, startEnabled, rememberStartVeto } from "@ohmail/app-logic/session";
 import { setUiVitalsSink } from "@ohmail/app-logic/session/ui-vitals";
-import { mirrorStart } from "@ohmail/app/mail";
+import { mirrorStart } from "@ohmail/app/mail/start";
 import { KeptIdbStore } from "./kept-store";
 import { postureWindow } from "@ohmail/app/host/browser";
 import type { MailWidgetRecord } from "../../src/calendar/mail-widget-record";

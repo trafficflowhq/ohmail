@@ -1804,7 +1804,7 @@ it("keeps a restored title and replaces a saved view-only destination", async ()
   expect(form.getByRole<HTMLButtonElement>("button", { name: "Add" }).disabled).toBe(false);
 });
 
-it.each(["month", "week"])("opens the phone %s menu after a stationary hold", (place) => {
+function holdOn(place: "month" | "week") {
   vi.useRealTimers();
   vi.useFakeTimers({ now: new Date(2026, 10, 16, 9) });
   mountFrame(`#/cal/${place}/2026-11-16`, world(), NONE, { window: fakeWindow("phone") });
@@ -1812,10 +1812,10 @@ it.each(["month", "week"])("opens the phone %s menu after a stationary hold", (p
   const weeks = cell.closest<HTMLElement>(".oh-mo-weeks");
   if (weeks) weeks.scrollTo = vi.fn();
   vi.spyOn(cell, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 100, 1440));
-  const touch = (type: string) =>
+  const touch = (type: string, clientY = 600) =>
     fireEvent(
       cell,
-      Object.assign(new MouseEvent(type, { bubbles: true, button: 0, clientX: 20, clientY: 600 }), {
+      Object.assign(new MouseEvent(type, { bubbles: true, button: 0, clientX: 20, clientY }), {
         pointerType: "touch",
         pointerId: 1,
         isPrimary: true,
@@ -1824,13 +1824,26 @@ it.each(["month", "week"])("opens the phone %s menu after a stationary hold", (p
   touch("pointerdown");
   act(() => vi.advanceTimersByTime(500));
   expect(cell.closest(".cal-body-view")?.hasAttribute("data-cal-range-held")).toBe(true);
-  touch("pointerup");
+  return touch;
+}
+
+it("opens the phone's day menu after a stationary hold in the Month", () => {
+  holdOn("month")("pointerup");
   expect(screen.getByRole("menuitem", { name: "Go to this day" })).toBeTruthy();
   fireEvent.click(screen.getByRole("menuitem", { name: "New event" }));
   const form = within(screen.getByRole("dialog", { name: "New event" }));
   expect(form.getByRole("button", { name: "Event date" }).textContent).toBe("Mon 16 Nov");
-  if (place === "week") expect(form.getByDisplayValue("10:00")).toBeTruthy();
-  else expect(form.getByRole("switch", { name: "All day" }).getAttribute("aria-checked")).toBe("true");
+  expect(form.getByRole("switch", { name: "All day" }).getAttribute("aria-checked")).toBe("true");
+});
+
+it.each([0, 1, 8])("makes an hour where the finger rests, though it rolls %s px", (roll) => {
+  const touch = holdOn("week");
+  if (roll) touch("pointermove", 600 + roll);
+  touch("pointerup", 600 + roll);
+  const form = within(screen.getByRole("dialog", { name: "New event" }));
+  expect(form.getByRole("button", { name: "Event date" }).textContent).toBe("Mon 16 Nov");
+  expect(form.getByDisplayValue("10:00")).toBeTruthy();
+  expect(form.getByDisplayValue("11:00")).toBeTruthy();
 });
 
 it("sets up a birthday in any order: the repeat follows the day, the little month begins as the calendar does", async () => {

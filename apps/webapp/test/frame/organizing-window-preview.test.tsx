@@ -1,12 +1,16 @@
 /** @vitest-environment jsdom */
 import { within } from "@testing-library/react";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import en from "../../messages/en.json";
 import { json, type Server } from "../account/account-harness";
 import { storeMessage, timelineOf } from "../_store-fixture";
 import {
   ACCOUNT, act, closeMailPage, ISO, MAILBOX, mountMailPage, prepareMailPage, scopedSyncResponse, tick,
 } from "../fixtures/mounted-mail-page";
+
+// Loaded here, after the fixture set the build's address and before the first case, so no case's limit pays for a cold load.
+await import("../../app/(product)/mailbox/CloudShell");
+await import("../../app/(product)/providers");
 
 const READER = {
   ...MAILBOX, organizerRole: "reader", organizeConsentedAt: null, organizerChecked: true,
@@ -61,6 +65,8 @@ it.each([
     window.location.hash = `#/first-run/again?mailbox=${READER.id}`;
     window.dispatchEvent(new HashChangeEvent("hashchange"));
   });
+  // The setup is loaded when it is asked for: a module still on its way draws an empty stage.
+  await act(async () => { await vi.dynamicImportSettled(); });
   await tick(0);
   const stage = within(page.getByRole("dialog", { name: en.frame.landmark.stage }));
   const historyCount = () => stage.getByText(en.onboarding.countHistory).parentElement?.textContent;

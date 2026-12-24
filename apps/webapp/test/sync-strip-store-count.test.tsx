@@ -35,7 +35,7 @@ const CAPPED: StoreRefusals = { count: 612, retrying: 500, exact: true };
 const FLOOR: StoreRefusals = { count: 10_500, retrying: 500, exact: false };
 const ONE: StoreRefusals = { count: 1, retrying: 1, exact: true };
 const failing = (r?: StoreRefusals): MailState => ({
-  ...QUIET, key: "mailboxError", errorCode: "storage", address: "me@example.test", ...(r ? { storeRefusals: r } : {}),
+  ...QUIET, key: "mailboxError", errorCode: "storage", mailboxId: "mb1", address: "me@example.test", ...(r ? { storeRefusals: r } : {}),
 });
 
 let root: Root | null = null;
@@ -89,6 +89,7 @@ describe("the one chooser", () => {
     });
     expect(state.key).toBe("mailboxError");
     expect(state.storeRefusals).toEqual(CAPPED);
+    expect(state.mailboxId, "the mailbox it is about").toBe("mb1");
   });
 });
 
@@ -131,8 +132,8 @@ describe("a copy this computer cannot store into says so, and what to do", () =>
     expect(act0()?.textContent).toBe(de.help.write);
   });
 
-  it("CONTROL: a counted storage failure keeps the Mailboxes link", async () => {
+  it("CONTROL: a counted storage failure leads to its mailbox", async () => {
     await stripText(failing(EXACT), "en");
-    expect(await leadsTo()).toBe("#/settings/mailboxes");
+    expect(await leadsTo()).toMatch(/^#\/settings\/mailboxes\?.*mb1/);
   });
 });

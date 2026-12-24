@@ -953,6 +953,7 @@ export default defineConfig({
       { find: "@ohmail/app/host", replacement: r("../../packages/app/src/host/index.ts") },
       { find: "@ohmail/app/keys/sheet", replacement: r("../../packages/app/src/keys/sheet/index.ts") },
       { find: "@ohmail/app/mail-state", replacement: r("../../packages/app/src/mail-state/index.ts") },
+      { find: "@ohmail/app/mail/start", replacement: r("../../packages/app/src/mail/start.ts") },
       { find: "@ohmail/app/mail", replacement: r("../../packages/app/src/mail/index.ts") },
       { find: "@ohmail/app/mailboxes/connect", replacement: r("../../packages/app/src/mailboxes/connect/index.ts") },
       { find: /^@ohmail\/app\/mailboxes$/, replacement: r("../../packages/app/src/mailboxes/index.ts") },

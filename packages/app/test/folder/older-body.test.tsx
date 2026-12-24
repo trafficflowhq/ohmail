@@ -1,7 +1,10 @@
 /** @vitest-environment jsdom */
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
+import { EngineContext } from "@ohmail/app-logic/engine";
+import { useOlderBodyDoor, useStoreLetterBody } from "@ohmail/app-logic/reader";
+import { SYNC_SETTLED } from "@ohmail/app-logic/session/sync-scheduler";
+import type { ReactNode } from "react";
 import { afterEach, expect, it, vi } from "vitest";
-import { useOlderBodyDoor } from "@ohmail/app-logic/reader";
 import type { HostWires } from "../../src/host/wires.js";
 import { Frame } from "../../src/frame/Frame.js";
 import { TextProvider } from "../../src/text/index.js";
@@ -52,6 +55,27 @@ it("loads the off-mirror body only on open and retries one failed read", async (
   expect(body.mock.calls).toEqual([["old-letter"], ["old-letter"]]);
 });
 
+it("a damaged letter opened in an older folder stands under its note", async () => {
+  const body = vi.fn().mockResolvedValue({
+    kind: "ok",
+    text: "The full older letter",
+    html: null,
+    withheld: null,
+    damaged: true,
+    loadedRemoteContent: false,
+    unsubscribe: "no_header",
+    unsubscribeUrl: null,
+  });
+  await openOlder({ body });
+  const note = await screen.findByRole("alert");
+  expect(note.textContent).toContain("This message arrived damaged");
+  expect(note.compareDocumentPosition(screen.getByText("The full older letter"))).toBe(
+    Node.DOCUMENT_POSITION_FOLLOWING,
+  );
+  expect(screen.getByText("The full older letter")).toBeTruthy();
+  expect(body.mock.calls).toEqual([["old-letter"]]);
+});
+
 it("renders a gone body as terminal and offers no retry", async () => {
   const body = vi.fn(async () => ({ kind: "gone" as const }));
   await openOlder({ body });
@@ -82,4 +106,36 @@ it("keeps a failing open single-flight and refuses a retry after ownership chang
   await act(async () => result.current.open(row.id, { retry: true }));
   expect(body.mock.calls).toEqual([[row.id]]);
   expect(result.current.bodyFor(row).state).toBe("failed");
+});
+
+it("a letter read from outside the copy keeps the note, a withheld one has none", async () => {
+  const older = letter("older");
+  delete older.body;
+  let answer: Record<string, unknown> = { state: "ready", text: "Pears", html: null, damaged: true };
+  const { host } = listFrame({
+    letters: [],
+    first: "#/ohbox",
+    consent: FOLDERS_ON,
+    engine: () => ({
+      messageIsGone: () => false,
+      readBodyOffMirror: async () => answer,
+    }),
+  });
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <EngineContext.Provider
+      value={{ engine: host.engine, demo: false, serverDemo: false, sync: SYNC_SETTLED }}
+    >
+      {children}
+    </EngineContext.Provider>
+  );
+  const { result } = renderHook(() => useStoreLetterBody(older), { wrapper });
+  await waitFor(() => expect(result.current?.body.state).toBe("full"));
+  expect(result.current?.body.text).toBe("Pears");
+  expect(result.current?.body.damaged).toBe(true);
+  answer = { state: "ready", withheld: "storage_cap", text: "", html: null, damaged: true };
+  act(() => {
+    result.current?.retry();
+  });
+  await waitFor(() => expect(result.current?.body.state).toBe("withheld"));
+  expect(result.current?.body.damaged).toBeUndefined();
 });

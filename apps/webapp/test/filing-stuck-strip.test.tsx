@@ -82,7 +82,7 @@ async function stripOf(mbs: MailboxFacts[], locale: "en" | "de" = "en"): Promise
   const more = within(container).queryByRole("button", { name: /more notices?/i });
   if (more) await act(async () => { more.click(); });
   const text = container.textContent ?? "";
-  const goes = [...container.querySelectorAll("button")].filter((b) => b.textContent === en.frame.connection.act.mailboxes);
+  const goes = [...container.querySelectorAll("button")].filter((b) => b.textContent === en.mailboxes.details);
   const hrefs: string[] = [];
   for (const press of goes) {
     window.location.hash = "";
@@ -188,7 +188,7 @@ describe("the stuck and waiting sentences name the mailbox and the reason on rec
     expect(r.text).toContain("6 messages have not been filed for 5 hours");
     expect(r.text).toContain("mbx1@example.invalid · the last try did not go through");
     expect(r.text).not.toContain("refused it");
-    expect(r.text.split(en.frame.connection.act.mailboxes).length - 1, "the pane was named twice").toBe(1);
+    expect(r.text.split(en.mailboxes.details).length - 1, "the pane was named twice").toBe(1);
     expect(r.hrefs).toEqual(["#/settings/mailboxes?mailbox=mbx1"]);
   });
 

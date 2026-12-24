@@ -1,13 +1,14 @@
 import { and, eq, isNull, sql } from "drizzle-orm";
 import {
   applyBodyBytesDelta, bodyBytesOf, lockAccountStorage, messageBodies, messages, recordChange,
-  recordRefilledForSpace, reserveBodyBytes, EVICT_LOW_WATER_RATIO,
+  recordRefilledForSpace, reserveBodyBytes, setBlockMark, EVICT_LOW_WATER_RATIO,
   type Tx,
 } from "@trafficflow/db";
 import { dialect } from "@trafficflow/db/dialect";
 import { fingerprintDedupKey, messageFingerprint, normalizeMessageId, runtimeDedupKey } from "./identity.js";
 import { prepareHtmlForStorage } from "./html-storage.js";
 import { snippetOfText } from "./message-preview.js";
+import { arrivedDamaged, DAMAGED } from "./mime.js";
 import { reindexMessageSearch } from "./message-search.js";
 import type { NormalizedMessage } from "./types.js";
 
@@ -77,6 +78,8 @@ export async function unhuskJunkFiledBody(db: Tx, args: {
       html: storedHtml,
       withheldReason: null,
     }).where(eq(messageBodies.messageId, husk.id));
+    // Whether the letter arrived damaged is a fact of the bytes its text was read from.
+    await setBlockMark(tx as unknown as Tx, accountId, husk.id, DAMAGED, arrivedDamaged(fresh.headers));
     // The refilled body's words, in the same transaction (mail 0125).
     await reindexMessageSearch(tx as unknown as Tx, accountId, husk.id);
     await tx.update(messages).set({
@@ -147,6 +150,7 @@ export async function refillStorageCapBody(db: Tx, args: {
       html: storedHtml,
       withheldReason: null,
     }).where(eq(messageBodies.messageId, husk.id));
+    await setBlockMark(tx as unknown as Tx, accountId, husk.id, DAMAGED, arrivedDamaged(fresh.headers));
     await recordRefilledForSpace(tx, d, accountId, grew, letter.at);
     await reindexMessageSearch(tx as unknown as Tx, accountId, husk.id);
     await tx.update(messages).set({ updatedAt: args.now ?? new Date() })

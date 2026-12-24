@@ -1,4 +1,6 @@
 /** @vitest-environment jsdom */
+import "../../../test/support/skipped-waits.js";
+import "./_mail-shell.js"; // loaded before the first case, so no case's limit pays for a cold load
 import type { EngineMutation, MutationAnswer, MutationOutcome } from "@ohmail/wire";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { within } from "@testing-library/react";

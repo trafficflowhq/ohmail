@@ -59,7 +59,7 @@ const defaultMailCard = (): string => renderToStaticMarkup(
   h("div", { role: "dialog", "aria-label": "Default mail app", "data-key-beside": "", className: "stage-card" },
     h("p", { style: { margin: 0, fontWeight: 600 } }, "Open email links with ohmail?"),
     h("p", { style: { margin: "6px 0 12px" } },
-      "Clicking an email address anywhere on this computer would start a new message here. You can change this later in Settings."),
+      "Clicking an email address then starts a new message here."),
     h("span", { className: "set-tag-acts" }, h(Button, { variant: "primary" }, "Make default"), h(Button, { variant: "ghost" }, "Not now"))),
 );
 

@@ -734,9 +734,7 @@ const EN = {
   mailtoMakeDefault: "Make default",
   mailtoAskingSystem: "Asking the system…",
   mailtoAskTitle: "Open email links with ohmail?",
-  mailtoAskBody:
-    "Clicking an email address anywhere on this computer would start a new message here. You can "
-    + "change this later in Settings.",
+  mailtoAskBody: "Clicking an email address then starts a new message here.",
   mailtoNotNow: "Not now",
   mailtoDone: "Done",
   mailtoAfterDialog: "macOS is applying the change — confirm its dialog if one appears.",

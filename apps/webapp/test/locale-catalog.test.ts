@@ -304,9 +304,9 @@ describe("the message catalogues", () => {
      * and carries its verb at the head of the rate arm, which it always has.
      */
     const SUBJECT: Record<string, Record<string, string>> = {
-      en: { everyone: "everyone who writes", screened_in: "people you've let in" },
+      en: { everyone: "Everyone who writes", screened_in: "People you've let in" },
       de: {
-        everyone: "alle, die schreiben",
+        everyone: "Alle, die schreiben",
         screened_in: "Leute, die du reingelassen hast",
       },
     };

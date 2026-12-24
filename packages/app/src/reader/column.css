@@ -51,6 +51,11 @@
   --oh-sheet-run-start: var(--s3);
 }
 
+/* What is said of a damaged letter stands over its text, as far from it as the line that says where a text came from. */
+.rd-damaged {
+  margin-bottom: var(--s3);
+}
+
 /* The way to Trash under the gone letter's sentence stands a step below it. */
 .rd-gone-way {
   margin-top: var(--s4);

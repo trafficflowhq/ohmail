@@ -54,6 +54,8 @@ export interface MessageBodyDTO {
    * {@link WithheldMarker} for the two new members.
    */
   withheld?: WithheldMarker;
+  /** Present when the letter arrived damaged or could not be read whole; derived from the stored row (`arrivedDamaged`). */
+  damaged?: true;
 }
 
 /**
@@ -91,6 +93,8 @@ export interface MessageBodyBatchItem {
    * served exactly as stored, and nothing here gains a fetch.
    */
   withheld?: WithheldMarker;
+  /** {@link MessageBodyDTO.damaged}, both modes: one fact about the row, never its headers. */
+  damaged?: true;
 }
 
 /**
@@ -184,6 +188,8 @@ export interface MessageBodyWire {
    * the terminal surface state it becomes.
    */
   withheld?: WithheldMarker;
+  /** The letter arrived damaged or could not be read whole. Absent otherwise and on an older server. */
+  damaged?: true;
 }
 
 /**
@@ -250,6 +256,8 @@ export interface MessageBodyRecord {
   unsubscribe?: UnsubscribeHeaderState;
   /** The sender's https unsubscribe page, for `unsubscribe === "not_one_click"` only; else null. */
   unsubscribeUrl?: string | null;
+  /** {@link MessageBodyWire.damaged} on a `ready` record. */
+  damaged?: true;
   /** Why the fetch failed, for the console — never rendered to the user. */
   error?: string;
   /**
@@ -306,4 +314,6 @@ export interface MessageBody {
   unsubscribe: UnsubscribeHeaderState;
   /** The sender's https unsubscribe page, for `not_one_click` only; `null` otherwise. */
   unsubscribeUrl: string | null;
+  /** The text shown is all that could be read of a letter that arrived damaged. */
+  damaged?: true;
 }

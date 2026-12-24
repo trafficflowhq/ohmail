@@ -9,6 +9,7 @@ import { useState, type ReactNode } from "react";
 import type { EngineMessage } from "@ohmail/wire";
 import { useFolderModel, type FolderMove } from "@ohmail/app-logic/folder";
 import { folderLeafOf } from "@ohmail/app-logic/lists/folders";
+import { useQuickState } from "@ohmail/app-logic/lists/quick-find";
 import { Button, Empty, RefusalLine } from "@ohmail/ui/base";
 import { ListHead, ListLine, MovePicker, type Way } from "@ohmail/ui/mail";
 import { useFrame } from "../frame/commands.js";
@@ -50,7 +51,9 @@ function FolderColumn({
   if (asked && (letter === undefined || move === null)) setAsked(null);
   const { rows, cursor } = model.list;
   const selected = rows.findIndex((m) => m.id === cursor);
-  const { scroller, window } = useCursorWindow(rows.length, selected, cursor);
+  /* The folder's own words: a changed filter makes the list another list, and nothing of the last
+     one is held into it. The column remounts per folder, so a folder change needs no key here. */
+  const { scroller, window } = useCursorWindow(rows, selected, cursor, useQuickState("folder").words);
   const visible = rows.slice(window.start, window.end);
   const find = useListFind("folder", rows.length, plan.device === "phone", {
     name: model.path.at(-1) ?? t("way.all"),

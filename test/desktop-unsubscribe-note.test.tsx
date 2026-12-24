@@ -25,13 +25,13 @@ import { ISO, act, installShellEnv, mailbox, teardownShellEnv, tick } from "../a
 import { ROOT } from "./support/public-root.mjs";
 
 /**
- * WHERE A SCREEN-OUT'S UNSUBSCRIBE LEAVES FROM, SAID WHERE THE PERSON AGREES TO IT. The two notes
- * a person reads before the request goes out are the Settings switch's note and the fine print of
- * the sender sheet's confirm. On Cloud the hosted worker sends the request, and both say it goes
- * from our servers, so the sender's log never holds the person's address. On the desktop the
- * engine on the person's own computer sends it (the local engine, or the paired host's), so the
- * list's endpoint sees that computer's network address: there the notes name the computer and that
- * address, in both languages, the way the picture rows already do. `test/desktop-egress-disclosed`
+ * WHERE A SCREEN-OUT'S UNSUBSCRIBE LEAVES FROM, SAID WHERE THE PERSON AGREES TO IT. The Settings
+ * switch's note is read before the request goes out on both faces: on Cloud the hosted worker sends
+ * it and the note says it goes from our servers, so the sender's log never holds the person's
+ * address; on the desktop the engine on the person's own computer sends it (the local engine, or the
+ * paired host's), so the note names that computer and the network address the list's endpoint sees.
+ * The sender sheet's confirm adds that computer and address only where the request does leave from
+ * one, in both languages, the way the picture rows already do. `test/desktop-egress-disclosed`
  * holds the published accounts of the same egress; this holds the app's own.
  */
 
@@ -185,8 +185,8 @@ async function engineWith(changes: SyncChange[]): Promise<OhmailEngine> {
   });
 }
 
-/** The confirm's fine print after a screen-out press on a held one-click letter. */
-async function confirmNote(locale: Locale, fromComputer: boolean): Promise<string> {
+/** The confirm dialog after a screen-out press on a held one-click letter. */
+async function confirmDialog(locale: Locale, fromComputer: boolean): Promise<HTMLElement> {
   const engine = await engineWith([
     { type: "message", op: "create", id: HELD.id, seq: 1, updatedAt: HELD.updatedAt, entity: HELD },
     {
@@ -206,8 +206,7 @@ async function confirmNote(locale: Locale, fromComputer: boolean): Promise<strin
   const screenOut = within(actions).getByRole("button", { name: copy.place.screenOutPlusUnsub });
   await act(async () => { screenOut.click(); });
   await tick(0);
-  const confirm = within(document.body).getByRole("dialog", { name: copy.place.unsub.screened });
-  return departureNote(confirm, locale);
+  return within(document.body).getByRole("dialog", { name: copy.place.unsub.screened });
 }
 
 function departureNote(area: HTMLElement, locale: Locale): string {
@@ -226,7 +225,7 @@ describe("a computer of the person's own says the unsubscribe leaves from it", (
     });
 
     it(`the sender sheet's confirm, in ${locale}`, async () => {
-      const note = await confirmNote(locale, true);
+      const note = departureNote(await confirmDialog(locale, true), locale);
       expect(note, `${locale}: the desktop's confirm says the request goes from our servers`).not.toMatch(SERVERS);
       expect(note, `${locale}: the desktop's confirm does not name the computer`).toMatch(COMPUTER[locale]);
       expect(note, `${locale}: the desktop's confirm does not say what the sender sees`).toMatch(ADDRESS[locale]);
@@ -243,9 +242,9 @@ describe("CONTROL: the Cloud face keeps the server sentence, which is true there
     });
 
     it(`the sender sheet's confirm, in ${locale}`, async () => {
-      const note = await confirmNote(locale, false);
-      expect(note).toBe(CATALOGUES[locale].screener.place.unsub.service);
-      expect(note).toMatch(SERVERS);
+      const text = (await confirmDialog(locale, false)).textContent ?? "";
+      expect(text, `${locale}: the Cloud confirm claims the request leaves from a computer`).not.toMatch(COMPUTER[locale]);
+      expect(text, `${locale}: the Cloud confirm names a network address`).not.toMatch(ADDRESS[locale]);
     });
   }
 });
@@ -257,7 +256,7 @@ describe("the shell hands both notes the door's own fact", () => {
     expect(desktop).toContain('const fromComputer = imagesFromComputer(status)');
     expect(desktop).toContain('imagesFrom: fromComputer ? "computer" : "service"');
     expect(desktop).toContain('unsubscribeFrom: fromComputer ? "computer" : "service"');
-    expect(source("packages/app/src/screener/asks/Unsubscribe.tsx")).toContain("const from = host.capabilities.unsubscribeFrom");
+    expect(source("packages/app/src/screener/asks/Unsubscribe.tsx")).toContain('host.capabilities.unsubscribeFrom === "computer"');
     expect(source("packages/app/src/settings/screener/model.ts")).toContain("capabilities.unsubscribeFrom");
     expect(source("apps/webapp/app/(product)/mailbox/WebScreenerPane.tsx")).toContain("<HostedScreenerPane ohbox={ohbox} />");
     const hosted = source("apps/webapp/app/screening/hosted-screener.tsx");

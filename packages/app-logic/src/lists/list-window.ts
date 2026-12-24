@@ -64,6 +64,8 @@ export const FALLBACK_VIEWPORT_PX = 1200;
 const OVERSCAN_ROWS = 8;
 /** Keep the rows near the viewport at their real height, with room to scroll before recentering. */
 const MEASURED_RADIUS = 128;
+/** How often a held row outside the slice is looked for: each time its slot is nearer, by rows measured meanwhile. */
+const SEEK_TRIES = 4;
 
 interface RowPosition {
   index: number;
@@ -165,29 +167,99 @@ function drawnRows(el: HTMLElement, topOf: (index: number) => number, heightOf: 
  * WHAT IS BEING READ STANDS STILL when rows come or go above it: how far the scroller has to follow. The first row
  * in view that kept its place among the others is held; a row in view that left was put away, and those under it
  * rise into its place. 0 at the list's top, where arrivals show themselves, and where the list became another one
- * (a filter): then too few of its rows are left to hold on to.
+ * (a filter): then too few of its rows are left to hold on to. `seek`: the held row stands at that slot now, further
+ * than the slice drawn reaches; `slotOf` is what the list knows of a letter that is not drawn.
  */
-export function followRows(was: readonly DrawnRow[], now: readonly DrawnRow[], edge: number): number {
+export function followRows(
+  was: readonly DrawnRow[],
+  now: readonly DrawnRow[],
+  edge: number,
+  slotOf: (id: string) => number = () => -1,
+): number | { seek: number } {
   if (!was.some((row) => row.top < edge)) return 0;
-  const place = new Map(now.flatMap((row) => row.ids.map((id) => [id, row] as const)));
-  const find = (row: DrawnRow) => row.ids.map((id) => place.get(id)).find((at) => at !== undefined);
-  const kept = was.map((row) => ({ row, at: find(row) }));
-  if (kept.filter(({ at }) => at).length * 2 < kept.length) return 0;
-  const inView = kept.filter(({ row }) => row.top + row.height > edge);
-  const moved = ({ row, at }: (typeof kept)[number]) => (at ? at.index - row.index : NaN);
+  const drawn = new Map(now.flatMap((row) => row.ids.map((id) => [id, row] as const)));
+  /* ONE PASS REMEMBERS EACH ANSWER: a letter's slot is asked of the list once, however many rows
+     name it and however often the pass looks; a letter the list does not hold is remembered as
+     gone and not asked again. */
+  const asked = new Map<string, number>();
+  const find = (row: DrawnRow) => {
+    const at = row.ids.map((id) => drawn.get(id)).find((it) => it !== undefined);
+    if (at !== undefined) return { row, slot: at.index, top: at.top };
+    let slot: number | undefined;
+    for (const id of row.ids) {
+      if (!asked.has(id)) asked.set(id, slotOf(id));
+      const answer = asked.get(id)!;
+      if (answer >= 0) {
+        slot = answer;
+        break;
+      }
+    }
+    return { row, slot, top: undefined };
+  };
+  const inView = was.filter((row) => row.top + row.height > edge).map(find);
+  const moved = ({ row, slot }: (typeof inView)[number]) => (slot === undefined ? NaN : slot - row.index);
   /* A row that moved alone is no hold: its neighbour under it moved another way. */
-  const first = inView.findIndex((row, i) => {
-    const next = inView.slice(i + 1).find(({ at }) => at);
-    return row.at !== undefined && (next === undefined || moved(next) === moved(row));
+  const first = inView.findIndex((it, i) => {
+    const next = inView.slice(i + 1).find(({ slot }) => slot !== undefined);
+    return it.slot !== undefined && (next === undefined || moved(next) === moved(it));
   });
   const held = inView[first];
-  if (!held?.at) return 0;
+  if (held?.slot === undefined) return 0;
   const left = inView
     .slice(0, first)
-    .filter(({ at }) => at === undefined || at.index > held.at!.index)
+    .filter(({ slot }) => slot === undefined || slot > held.slot!)
     .reduce((sum, { row }) => sum + row.height, 0);
   if (moved(held) === 0 && left === 0) return 0;
-  return held.at.top - held.row.top + left;
+  /* IS THIS STILL THIS LIST? At least half of its rows stand among the letters it holds. The
+     counting starts from what the rows under the edge already found, and the looking stops as soon
+     as half of the rows are found, or as soon as half can no longer be reached. */
+  let reach = inView.filter((it) => it.slot !== undefined).length;
+  const above = was.filter((row) => row.top + row.height <= edge);
+  for (let k = 0; k < above.length; k += 1) {
+    if (reach * 2 >= was.length || (reach + above.length - k) * 2 < was.length) break;
+    if (find(above[k]!).slot !== undefined) reach += 1;
+  }
+  if (reach * 2 < was.length) return 0;
+  return held.top === undefined ? { seek: held.slot } : held.top - held.row.top + left;
+}
+
+interface DrawnView {
+  rows: readonly DrawnRow[];
+  /** The height a row nobody has measured is reserved at. */
+  mean: number;
+  slotOf?: (id: string) => number;
+  /** Where the top edge stood when the held row went out of the slice's reach, and how often it was looked for. */
+  owed: { edge: number; asked: number } | null;
+}
+
+/**
+ * Scrolls `el` so that the held row stands where it stood, and keeps `now` as the rows drawn. `seeking`: it is
+ * further than the slice reaches, so the scroller went to about its place (`away`: how many slots on), and the next
+ * pass, before paint, draws it and holds it exactly. `jump`: the list goes somewhere itself, and nothing is held.
+ */
+function holdRow(
+  el: HTMLElement,
+  view: DrawnView,
+  now: readonly DrawnRow[],
+  jump: boolean,
+  away: (slot: number) => number,
+): "still" | "moved" | "seeking" {
+  const top = el.scrollTop;
+  const { edge, asked } = view.owed ?? { edge: top, asked: 0 };
+  const follow = jump ? 0 : followRows(view.rows, now, edge, view.slotOf);
+  view.owed = null;
+  if (typeof follow === "object" && asked < SEEK_TRIES) {
+    el.scrollTop = top + away(follow.seek) * view.mean;
+    if (el.scrollTop !== top) {
+      view.owed = { edge, asked: asked + 1 };
+      return "seeking";
+    }
+  }
+  view.rows = now;
+  const to = edge + (typeof follow === "object" ? 0 : follow);
+  if (jump || Math.abs(to - top) < 0.5) return "still";
+  el.scrollTop = to;
+  return "moved";
 }
 
 /**
@@ -303,6 +375,18 @@ export interface UseListWindowOptions {
    * the top edge is inside the rows; above them, the chrome is read and the new rows show on top.
    */
   inserted?: number;
+  /**
+   * The slot a letter stands at, -1 for one the list does not hold. With it the row being read is held through more
+   * arrivals than the slice drawn covers.
+   */
+  slotOf?: (id: string) => number;
+  /**
+   * WHICH LIST THIS IS — the place, the filter, the sort, the words searched: whatever makes the rows another list.
+   * When it changes, the held view and any seek still owed for the row being read are dropped, and nothing of the
+   * last list is held into this one. Letters that come or go by themselves — an arrival, a letter put away — keep
+   * holding as they always have.
+   */
+  listKey?: string;
 }
 
 /**
@@ -321,6 +405,8 @@ export function useListWindow({
   maxScrollHeight,
   cursor,
   inserted = 0,
+  slotOf,
+  listKey,
 }: UseListWindowOptions): ListWindow {
   const [scrollTop, setScrollTop] = useState(0);
   const [viewport, setViewport] = useState(0);
@@ -361,7 +447,9 @@ export function useListWindow({
   /** Did the first layout pass find `data-index` items? `null` until a pass has drawn some. */
   const [stamped, setStamped] = useState<boolean | null>(null);
   /** The rows as the last layout pass drew them, by the letters they stand for ({@link followRows}). */
-  const drawn = useRef<readonly DrawnRow[]>([]);
+  const view = useRef<DrawnView>({ rows: [], mean: estimate, owed: null });
+  /** The list key as the last layout pass saw it: a change tells the window it is another list now. */
+  const listKeyAt = useRef(listKey);
   /** `inserted` as the last layout pass applied it. */
   const insertedAt = useRef(inserted);
 
@@ -542,6 +630,19 @@ export function useListWindow({
     };
   });
 
+  useLayoutEffect(() => {
+    /* ANOTHER LIST: a changed filter, sort or search. What the last pass drew is not this list's
+       rows, so nothing of it is held: the held view goes, and any seek still owed for the letter
+       being read. Letters that came or went by themselves keep holding, as they always have. */
+    if (listKeyAt.current !== listKey) {
+      listKeyAt.current = listKey;
+      view.current.rows = [];
+      view.current.owed = null;
+    }
+    view.current.slotOf = slotOf;
+    view.current.mean = mean;
+  });
+
   /**
    * MEASURE WHAT IS ON SCREEN, BY INDEX. `useLayoutEffect` so corrected spacers are in place
    * before paint. Keying on the item's own `data-index` is what breaks the cycle the single
@@ -644,13 +745,13 @@ export function useListWindow({
     /* While the top edge was inside the rows, the item under it is held through a move of the
        origin too; above them, the chrome is what is being read and the rows follow it. */
     const rows = bounded ? [] : drawnRows(section, (i) => o + drawnOffset(i), priced);
-    const follow = target ? 0 : followRows(drawn.current, rows, el.scrollTop);
-    drawn.current = rows;
-    const a = follow === 0 ? anchor.current : null;
-    if (Math.abs(follow) >= 0.5) {
-      el.scrollTop += follow;
+    const held = holdRow(el, view.current, rows, !!target, (slot) => slot - indexAt(edgeAt(el.scrollTop)));
+    if (held !== "still") {
+      anchor.current = null;
       setScrollTop(el.scrollTop);
     }
+    if (held === "seeking") return;
+    const a = anchor.current;
     if (a && a.count === count && a.index >= start && a.index < end) {
       const delta = drawnOffset(a.index) - a.offset + (a.inRows ? o - a.origin : 0);
       if (Math.abs(delta) >= 0.5) {

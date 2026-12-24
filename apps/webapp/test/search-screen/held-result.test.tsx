@@ -58,7 +58,8 @@ it("labels an older search result with the Place filter that finds it", async ()
     folder: "ohmail/Screener",
     subject: "Ceramic invoice",
     from: { name: "Potter", address: "potter@example.invalid" },
-    date: "2026-09-25T08:00:00Z",
+    // A month old whenever this runs: a letter that waits longer than the Screener's ninety days is in History.
+    date: new Date(Date.now() - 30 * 86_400_000).toISOString(),
   });
   const inbox = message("inbox-invoice", { subject: "Ceramic delivery" });
   const store = await storeWith([held, inbox], []);

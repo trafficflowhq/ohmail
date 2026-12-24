@@ -170,7 +170,13 @@ export function useStoreWindow(
   scrollerRef: RefObject<HTMLElement | null>,
   offset: number,
 ): { win: ListWindow; want: (start: number, end: number) => void } {
-  const win = useListWindow({ scrollerRef, count: storeLength + offset });
+  /* The question the walker answers — its words, sort and pressed facet: a new question is another
+     list, and nothing of the last one is held into it. Pages of the same question keep holding. */
+  const win = useListWindow({
+    scrollerRef,
+    count: storeLength + offset,
+    listKey: String(walker.question()),
+  });
   const want = useCallback(
     (start: number, end: number) => {
       if (storeReady && end > offset) walker.want(Math.max(0, start - offset), end - offset);

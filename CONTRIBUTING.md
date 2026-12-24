@@ -200,7 +200,10 @@ npx playwright install chromium        # the layout tests render in it
   `TF_REQUIRE_GREENMAIL=1`, `TF_REQUIRE_DOVECOT=1` and `TF_REQUIRE_RUSTFS=1`
   turn a missing service into a failure, as CI sets them. A test that checks
   for a service itself takes `serviceUp("greenmail")` (or `"pg"`, `"dovecot"`,
-  `"rustfs"`) from `@trafficflow/db/testing` and skips only its own cases. The
+  `"rustfs"`) from `@trafficflow/db/testing` and skips only its own cases. On Linux with
+  Docker and Python 3 the run reaches GreenMail through a small relay that takes
+  out the kernel's 40 ms wait per command (`test/support/prompt-mail.ts`;
+  `OHMAIL_PROMPT_MAIL=0` dials the server as it is). The
   run without services is the run on macOS and Windows:
 
   <!-- run by .github/workflows/contributor.yml: suite -->

@@ -850,6 +850,12 @@ export interface ChangeBudget {
   diagnostics?: ImapTurnDiagnostics;
   /** Open a new historical sweep when no previous sweep is still in progress. */
   startHistorySweep?: boolean;
+  /**
+   * Letters were missing when the last pass read, and this one looks for them: it opens every folder,
+   * whatever the LIST says of it, and reports those named here (folder → UIDs) that are still missing,
+   * whichever page of the folder it reads.
+   */
+  lookAgain?: ReadonlyMap<string, readonly number[]>;
   /** Start a cold history sweep at the newest UID window. */
   newestHistoryFirst?: boolean;
 }
@@ -1084,6 +1090,15 @@ export interface ChangeBatch {
    * owed (the worker's reaper); `IMAP_QUIET_FULL_READ_MS` bounds how long. Absent reads as `false`.
    */
   unchanged?: boolean;
+  /**
+   * How many of the folders ohmail reads this pass did not look into to the end: it left them closed on
+   * the LIST's word, stopped before them, left new letters for the next pass, or something arrived in
+   * them behind its back. A letter may be called gone only by a
+   * pass that says 0 here and that BEGAN after the letter was first missed ({@link ChangeBudget.lookAgain}):
+   * until then it may lie in one of those folders. Absent on a pass that settles nothing of the kind
+   * (a first import, a ranked one, an INBOX check), and from an adapter that cannot say.
+   */
+  notSeen?: number;
 }
 
 /**

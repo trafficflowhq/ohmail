@@ -19,7 +19,7 @@ it.each([
     locale: "de",
     name: "ohmail auf diesem Handy",
     label: "Organisiert von ohmail auf diesem Handy",
-    note: "ohmail auf diesem Handy sortiert Mails nur, solange ohmail dort offen ist.",
+    note: "ohmail auf diesem Handy organisiert Mails nur, solange ohmail dort offen ist.",
   },
 ] as const)(
   "preserves the iPhone holder's stored name on an iPad in $locale",
@@ -34,7 +34,7 @@ it.each([
 
 it.each([
   ["en", "another mobile device organizes it", "This iPad reads mail"],
-  ["de", "ein anderes Mobilgerät sie sortiert", "Dieses iPad liest Mails"],
+  ["de", "ein anderes Mobilgerät sie organisiert", "Dieses iPad liest Mails"],
 ] as const)("describes an unnamed mobile holder on an iPad in %s", (locale, holder, reader) => {
   setActiveLocale(locale);
   setPadDevice(true);
@@ -63,7 +63,7 @@ it.each([
     locale: "de",
     said: "startHeldConsented",
     name: germanHolder,
-    warning: `Sobald ${germanHolder} das Postfach freigibt, tippe zum Sortieren auf diesem iPad.`,
+    warning: `Sobald ${germanHolder} das Postfach freigibt, tippe, um es auf diesem iPad zu organisieren.`,
   },
   {
     locale: "de",

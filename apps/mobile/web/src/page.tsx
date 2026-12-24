@@ -17,7 +17,7 @@ import { localStorageDoor } from "@ohmail/app-logic/storage/durable";
 import { applyTextSize, readTextSize } from "@ohmail/app-logic/text/text-size";
 import { Frame } from "@ohmail/app/frame";
 import { SessionFactors } from "@ohmail/app/settings";
-import { useThemeLook } from "@ohmail/app/mail";
+import { useThemeLook } from "@ohmail/app/mail/start";
 import { NONE, type HostContract } from "@ohmail/app/host";
 import type { PageCatalogue } from "./page-catalogue";
 import { Button, Empty } from "@ohmail/ui/base";
