@@ -267,6 +267,33 @@ describe("the review and sent mail that arrives while it stands", () => {
     ]);
   });
 
+  it("a read made again that fails keeps the list and its ticks; only a first one says it could not be read", async () => {
+    const answers = [REVIEW, new Error("busy"), "nonsense", REVIEW];
+    const wire = {
+      read: vi.fn(async () => {
+        const answer = answers.shift();
+        if (answer instanceof Error) throw answer;
+        return answer;
+      }),
+      confirm: vi.fn(async () => ({})),
+    };
+    const o = offer();
+    const at = (asOf: string) => (
+      <TextProvider locale="en" messages={screener as never} timeZone="UTC">
+        <Review wire={wire} offer={o} asOf={asOf} />
+      </TextProvider>
+    );
+    const view = render(at("one"));
+    await settle();
+    fireEvent.click(screen.getAllByRole("checkbox")[2]!);
+    for (const next of ["two", "three", "four"]) {
+      view.rerender(at(next));
+      await settle();
+      expect(ticks(), next).toEqual([true, false, false]);
+    }
+    expect(wire.read).toHaveBeenCalledTimes(4);
+  });
+
   it("a mailbox whose sent mail arrives is read in, and a tick taken off stays off", async () => {
     const dee = {
       address: "dee@second.example",
