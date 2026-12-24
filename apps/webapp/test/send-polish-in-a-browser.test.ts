@@ -295,6 +295,8 @@ async function freshFrame(page: Page, name: string) {
   });
 }
 
+/** The composer's autosave pause (`compose-autosave.ts`). */
+const AUTOSAVE_PAUSE_MS = 2_000;
 async function sendFresh(page: Page, frames = false, body = NEW_BODY, lang: "en" | "de" = "en") {
   const w = WORDS[lang].write;
   const frame = lang === "de" ? frameDe : frameEn;
@@ -666,6 +668,12 @@ for (const engine of [chromium, webkit]) {
     try {
       const page = await open(1440, 900, "en", "light", false, "", target);
       try {
+        // The pause's own save stays out of this case, however long the typing takes on a busy machine.
+        await page.evaluate((pause) => {
+          const later = window.setTimeout.bind(window);
+          window.setTimeout = ((run: TimerHandler, ms?: number, ...rest: unknown[]) =>
+            later(run, ms === pause ? 60_000 : ms, ...rest)) as typeof window.setTimeout;
+        }, AUTOSAVE_PAUSE_MS);
         await sendFresh(page);
         const undo = page.getByRole("button", { name: WORDS.en.write.undo.word, exact: true });
         await undo.waitFor();

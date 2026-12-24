@@ -266,7 +266,7 @@ export function chordMatches(chord: string, e: KeyboardEvent): boolean {
    */
   if (!wantShift && e.shiftKey && (key.length > 1 || /^[a-z]$/.test(key))) return false;
   if (key === "." && wantShift && e.code === "Period") return true;
-  return key.length === 1 ? e.key.toLowerCase() === key.toLowerCase() : e.key === key;
+  return key.length === 1 ? e.key?.toLowerCase() === key.toLowerCase() : e.key === key;
 }
 
 /**

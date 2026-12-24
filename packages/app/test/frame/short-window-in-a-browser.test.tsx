@@ -130,6 +130,47 @@ describe("a short window keeps the list most of the height", () => {
   }
 });
 
+describe("a rail with more in it than the window is high", () => {
+  it.each([
+    ["1280 by 800", { width: 1280, height: 800, pointer: "fine" }],
+    ["1280 by 460", { width: 1280, height: 460, pointer: "fine" }],
+  ] as const)(
+    "at %s it has the window's height, and the wheel scrolls it wherever the pointer stands on it",
+    async (_name, room) => {
+      const page = await browser!.newPage({ viewport: { width: room.width, height: room.height } });
+      try {
+        await page.setContent(pageOf(drawn(room, "#/ohbox")));
+        await page.evaluate(() => {
+          const places = document.querySelector(".oh-rail-scroll")!;
+          for (let i = 0; i < 60; i += 1) {
+            const folder = document.createElement("div");
+            folder.textContent = `Folder ${i}`;
+            folder.style.cssText = "flex: none; height: 32px";
+            places.append(folder);
+          }
+        });
+        const at = () =>
+          page.evaluate(() => Math.round(document.querySelector(".oh-rail-scroll")!.scrollTop));
+        const rail = (await page.locator(".oh-rail").boundingBox())!;
+        const places = (await page.locator(".oh-rail-scroll").boundingBox())!;
+        expect(rail.height, "the rail stands as high as the window").toBeGreaterThan(0.9 * room.height);
+        const seen: number[] = [await at()];
+        for (const part of [0.15, 0.5, 0.9]) {
+          await page.mouse.move(places.x + 60, places.y + places.height * part);
+          await page.mouse.wheel(0, 120);
+          await page.waitForTimeout(150);
+          seen.push(await at());
+        }
+        for (let i = 1; i < seen.length; i += 1)
+          expect(seen[i], `turn ${i} of the wheel`).toBeGreaterThan(seen[i - 1]!);
+      } finally {
+        await page.close();
+      }
+    },
+    60_000,
+  );
+});
+
 const none = () => undefined;
 const FOOT = {
   pull: { label: "Neue Mail holen", busy: false, onPress: none },
