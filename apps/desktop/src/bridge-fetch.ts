@@ -633,6 +633,8 @@ export interface EngineStatus {
    * runs, or on a paired door the other computer — the one fact a paired sentence names.
    */
   cloudUrl?: string;
+  /** On a paired door, the key the other computer is known by. Absent where its certificate is. */
+  hostPin?: string;
   /**
    * Whether the engine holds the credential it needs: the mailbox password on the LOCAL door,
    * the hosted session on the CLOUD door (`absent` there means "signed out"; sign-in is
@@ -709,21 +711,25 @@ export interface CloudDoorConfig {
  * nobody's. The pairing TOKEN is never here — a credential is never a shell-command argument;
  * it goes to the engine at `POST /cloud/pair-redeem`, and the shell keeps only origin, pin, account.
  */
-export interface HostDoorConfig {
+export type HostDoorConfig = HostDoorIdentity & {
   mode: "cloud";
   /** `desktop-host`, and the field that keeps this door's sentences off the hosted door. */
   flavor: "desktop-host";
   /** The host's own origin, verbatim from the pairing link. Never widened with a path. */
   cloudUrl: string;
-  /**
-   * base64url `SHA-256(SubjectPublicKeyInfo)` of the host's key, from the pairing link's `k1`
-   * fragment — or `null` for an origin whose certificate the platform can check on its own (a
-   * Tailscale MagicDNS name). Never a fingerprint this window computed: the pin is a fact the
-   * person carried across from the other computer, and inventing one here would authenticate
-   * whatever answered.
-   */
-  hostPin: string | null;
-}
+};
+
+/**
+ * How that computer is known, one way or the other and never neither.
+ *
+ * `hostPin` is base64url `SHA-256(SubjectPublicKeyInfo)` of the host's key, from the pairing link's
+ * `k1` fragment. Never a fingerprint this window computed: the pin is a fact the person carried
+ * across from the other computer, and inventing one here would authenticate whatever answered.
+ *
+ * `certificateOnly` is an origin whose certificate a public authority vouches for (a Tailscale
+ * MagicDNS name), and whose link carries no pin.
+ */
+export type HostDoorIdentity = { hostPin: string } | { certificateOnly: true };
 
 /**
  * What `engineConfigure` takes — SETTINGS ONLY.

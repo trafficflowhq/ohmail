@@ -254,6 +254,12 @@ describe("the guided ladder is a closed vocabulary", () => {
     "not-logged-in": "guideNotLoggedIn",
     "no-dns-name": "guideNoDnsName",
     "serve-refused": "guideServeRefused",
+    "serve-port-taken": "guideServePortTaken",
+    "serve-public": "guideServePublic",
+    "serve-port-unknown": "guideServePortUnknown",
+    "serve-unreadable": "guideServeUnreadable",
+    "serve-moved": "guideServeMoved",
+    "serve-entry-left": "guideServeEntryLeft",
     "local-door-required": "guideLocalDoorRequired",
     "engine-not-serving": "guideEngineNotServing",
     "listener-pending": "guideListenerPending",
@@ -890,6 +896,53 @@ describe("the port field refuses a numeric prefix — the whole string or nothin
     await click(button(enHost.enable!));
     expect(asked.some((a) => a.command === "tailscale_serve_arm")).toBe(false);
     expect(text()).toContain(enHost.portInvalid!);
+  });
+});
+
+describe("the Tailscale port", () => {
+  const advancedArm = async (typed: string): Promise<void> => {
+    installShell({ hostState: OFF, tailscale: RUNNING, armAnswer: SERVING, routes: EMPTY_LISTS });
+    await mount();
+    await click(button(enHost.advanced!));
+    await type(hostEl.querySelector(`input[aria-label="${enHost.tailnetPort}"]`) as HTMLInputElement, typed);
+    await click(button(enHost.enable!));
+  };
+  const armed = (): Record<string, unknown> | undefined =>
+    asked.find((a) => a.command === "tailscale_serve_arm")?.payload;
+
+  it("is the shell's to pick until somebody types one, and then it is that one", async () => {
+    await advancedArm("");
+    expect(armed()).not.toHaveProperty("tailnetPort");
+    await act(async () => root.unmount());
+    hostEl.remove();
+    await advancedArm("8443");
+    expect(armed()).toMatchObject({ tailnetPort: 8443 });
+  });
+
+  it("refuses a number that is not a port beside the field", async () => {
+    await advancedArm("8443x");
+    expect(text()).toContain(enHost.portInvalid!);
+    expect(armed()).toBeUndefined();
+  });
+
+  it("the serving address names a port other than 443, and what that means for paired devices", async () => {
+    installShell({ hostState: { ...SERVING, origin: `${ORIGIN}:8443` }, tailscale: RUNNING, routes: EMPTY_LISTS });
+    await mount();
+    expect(text()).toContain(`${ORIGIN}:8443`);
+    expect(text()).toContain(enHost.servingOtherPort!.replace("{port}", "8443"));
+  });
+
+  it("a port somebody else holds is said in words", async () => {
+    installShell({ hostState: { ...OFF, problem: "serve-port-taken" }, tailscale: RUNNING, routes: EMPTY_LISTS });
+    await mount();
+    /* It is off here, so it does not say to turn it off, and it stands apart as a warning. */
+    const warning = () => hostEl.querySelector(".oh-settingnote[data-warn]")?.textContent;
+    expect(warning()).toBe(enHost.guideServePortTakenOff!);
+    await act(async () => root.unmount());
+    hostEl.remove();
+    installShell({ hostState: { ...OFF, problem: "serve-public" }, tailscale: RUNNING, routes: EMPTY_LISTS });
+    await mount();
+    expect(warning()).toBe(enHost.guideServePublicOff!);
   });
 });
 

@@ -85,6 +85,14 @@ export type GuideKey =
   | "guideNotLoggedIn"
   | "guideNoDnsName"
   | "guideServeRefused"
+  | "guideServePortTaken"
+  | "guideServePortTakenOff"
+  | "guideServePublic"
+  | "guideServePublicOff"
+  | "guideServePortUnknown"
+  | "guideServeUnreadable"
+  | "guideServeMoved"
+  | "guideServeEntryLeft"
   | "guideLocalDoorRequired"
   | "guideEngineNotServing"
   | "guideListenerPending"
@@ -105,6 +113,18 @@ export function guideKey(problem: HostProblem | null): GuideKey {
       return "guideNoDnsName";
     case "serve-refused":
       return "guideServeRefused";
+    case "serve-port-taken":
+      return "guideServePortTaken";
+    case "serve-public":
+      return "guideServePublic";
+    case "serve-port-unknown":
+      return "guideServePortUnknown";
+    case "serve-unreadable":
+      return "guideServeUnreadable";
+    case "serve-moved":
+      return "guideServeMoved";
+    case "serve-entry-left":
+      return "guideServeEntryLeft";
     case "local-door-required":
       return "guideLocalDoorRequired";
     case "engine-not-serving":
@@ -120,6 +140,18 @@ export function guideKey(problem: HostProblem | null): GuideKey {
     default:
       // `null` — a problem this bundle cannot name. The generic guidance, never the raw word.
       return "guideGeneric";
+  }
+}
+
+/** The same ladder while access is off: its way out is never to turn it off. */
+export function offGuideKey(problem: HostProblem): GuideKey {
+  switch (problem) {
+    case "serve-port-taken":
+      return "guideServePortTakenOff";
+    case "serve-public":
+      return "guideServePublicOff";
+    default:
+      return guideKey(problem);
   }
 }
 
@@ -189,6 +221,15 @@ async function refusalText(res: Response, fallback: string, mintLimit?: string):
   }
 }
 
+/** What a port field holds: the number, null for an empty field, or "bad". The WHOLE string must be
+ *  the number: `parseInt` takes a numeric prefix, so "6245x" would arm 6245 and "12.5" port 12. */
+function typedPort(draft: string): number | null | "bad" {
+  const trimmed = draft.trim();
+  if (trimmed === "") return null;
+  const port = /^\d{1,5}$/.test(trimmed) ? Number(trimmed) : 0;
+  return port >= 1 && port <= 65535 ? port : "bad";
+}
+
 type Busy =
   | null
   | "arm"
@@ -244,8 +285,13 @@ export function DesktopDevices({ report }: { report: ToastFn }) {
    */
   const [installKind, setInstallKind] = useState<InstallKind | null>(null);
   const [portDraft, setPortDraft] = useState<string | null>(null);
+  /** Empty means the shell picks: 443, or another port where something else is on it. */
+  const [tailnetPortDraft, setTailnetPortDraft] = useState("");
   const [advanced, setAdvanced] = useState(false);
   const [lanDraft, setLanDraft] = useState(false);
+  /** Access over Tailscale, in the ceremony: offered as a choice only beside same-network access,
+   *  because one of the two has to be on. */
+  const [tailnetDraft, setTailnetDraft] = useState(true);
   /** The engine's enumeration: `undefined` = loading, `null` = the read failed, `[]` = none. */
   const [lanCandidates, setLanCandidates] =
     useState<Array<{ address: string; name: string }> | null | undefined>(undefined);
@@ -263,7 +309,7 @@ export function DesktopDevices({ report }: { report: ToastFn }) {
   const [lanKey, setLanKey] = useState<string | null>(null);
 
   /** The one appearance of a raw token, dressed as the link it is scanned as. */
-  const [minted, setMinted] = useState<{ link: string; label: string } | null>(null);
+  const [minted, setMinted] = useState<{ link: string; label: string; lan: boolean } | null>(null);
   const [labelDraft, setLabelDraft] = useState("");
   const [mints, setMints] = useState<MintRow[]>([]);
   const [devices, setDevices] = useState<DeviceRow[]>([]);
@@ -507,21 +553,14 @@ export function DesktopDevices({ report }: { report: ToastFn }) {
 
   const flipLanDraft = (next: boolean): void => {
     setLanDraft(next);
+    if (!next) setTailnetDraft(true);
     if (next && lanCandidates === undefined) void loadLanCandidates(host?.lan ?? null);
   };
 
-  const arm = async (withLan: boolean): Promise<void> => {
-    const fallback = host?.port ?? DEFAULT_HOST_PORT;
-    // The WHOLE string must be the number: `parseInt` alone accepts a numeric prefix, so
-    // "6245x" would arm 6245 and "12.5" would arm port 12 — a validation that edits the value
-    // it validates. Refused beside the field instead.
-    const trimmed = portDraft?.trim();
-    if (trimmed !== undefined && !/^\d{1,5}$/.test(trimmed)) {
-      setProblem(t("portInvalid"));
-      return;
-    }
-    const typed = trimmed === undefined ? fallback : Number.parseInt(trimmed, 10);
-    if (!Number.isInteger(typed) || typed < 1 || typed > 65535) {
+  const arm = async (withLan: boolean, withTailnet: boolean): Promise<void> => {
+    const typed = portDraft === null ? host?.port ?? DEFAULT_HOST_PORT : typedPort(portDraft);
+    const tailnetPort = typedPort(tailnetPortDraft);
+    if (typed === null || typed === "bad" || tailnetPort === "bad") {
       setProblem(t("portInvalid"));
       return;
     }
@@ -535,12 +574,37 @@ export function DesktopDevices({ report }: { report: ToastFn }) {
     setBusy("arm");
     setProblem(null);
     try {
-      const state = await armHostMode(typed, autostartDraft, lanAddress);
+      const state = await armHostMode(typed, autostartDraft, lanAddress, tailnetPort ?? undefined, withTailnet);
       if (!alive.current) return;
       setHost(state);
       if (state?.enabled) await refreshLists();
     } catch (error) {
       if (alive.current) setProblem(pressProblem(error, t("armFailed")));
+    } finally {
+      if (alive.current) setBusy(null);
+    }
+  };
+
+  /** Host mode is on: change which ways in are open. Taking the last one away is turning it off,
+   *  so that asks the question "Turn off" asks. */
+  const changeAccess = async (tailnet: boolean, lan: string | null): Promise<void> => {
+    if (!host || busy !== null) return;
+    if (!tailnet && lan === null) {
+      setConfirmOff(true);
+      return;
+    }
+    setBusy("arm");
+    setProblem(null);
+    setMinted(null);
+    try {
+      const state = await armHostMode(host.port ?? DEFAULT_HOST_PORT, host.autostart, lan, undefined, tailnet);
+      if (!alive.current) return;
+      setHost(state);
+      setLanDraft(false);
+      /* Refused: the switch stays where it was, and over a pane that still serves only this says why. */
+      if (state && state.tailnet !== tailnet && state.problem !== null) setProblem(t(guideKey(state.problem)));
+    } catch (error) {
+      if (alive.current) setProblem(pressProblem(error, t("accessFailed")));
     } finally {
       if (alive.current) setBusy(null);
     }
@@ -589,16 +653,17 @@ export function DesktopDevices({ report }: { report: ToastFn }) {
     }
   };
 
-  const mint = async (): Promise<void> => {
-    // The link's base: the served tailnet origin where there is one (the browser flow), else
-    // the LAN address (the app/API flow — this door's only public bootstrap is /pair/redeem).
+  const mint = async (overLan: boolean): Promise<void> => {
+    // The link's base: the served tailnet origin (the browser flow), or the LAN address (the app/API
+    // flow — this door's only public bootstrap is /pair/redeem) when it is asked for or is the only
+    // way in that works. An origin alone does not say that it does: it is known before it is served.
     // The same-network address is `https` and carries this computer's key: it used to be
     // `http://…`, the whole reason LAN pairing never worked on a shipped phone build (a
     // release app permits no cleartext). No certificate authority vouches for a DHCP
     // address, so the CEREMONY carries the trust — the fingerprint goes in the link, the
     // phone pins it, and a key that is not that key is refused.
     const lanBase = host?.lan && host?.port ? `https://${host.lan}:${host.port}` : null;
-    const origin = host?.origin ?? lanBase;
+    const origin = overLan ? lanBase : host?.origin;
     if (!origin) return;
     setBusy("mint");
     setProblem(null);
@@ -647,6 +712,7 @@ export function DesktopDevices({ report }: { report: ToastFn }) {
       setMinted({
         link: pairLink(origin, out.token, pin),
         label: typeof out.label === "string" ? out.label : "",
+        lan: pin !== null,
       });
       setLabelDraft("");
       await refreshLists();
@@ -830,7 +896,7 @@ export function DesktopDevices({ report }: { report: ToastFn }) {
        own guidance would say the same sentence twice. */
     const offProblem =
       host.problem !== null && (!guiding || guideKey(probe.state) !== guideKey(host.problem))
-        ? guideKey(host.problem)
+        ? offGuideKey(host.problem)
         : null;
     const ready = probe !== undefined && probe !== null && probe.state === "running";
     return (
@@ -844,7 +910,7 @@ export function DesktopDevices({ report }: { report: ToastFn }) {
         ) : null}
 
         {offProblem ? (
-          <RefusalLine alert>{t(offProblem)}</RefusalLine>
+          <SettingNote warn>{t(offProblem)}</SettingNote>
         ) : null}
 
         {/* THE STAND-DOWN THAT COULD NOT BE RECORDED. Hosting IS off — the shell takes the
@@ -921,28 +987,44 @@ export function DesktopDevices({ report }: { report: ToastFn }) {
               t("autostartWhy"),
             )}
             {lanChooser}
-            {advanced ? (
-              <SettingLine
-                label={t("port")}
-                description={t("portWhy")}
-              >
-                <Field bare label={t("port")} inputMode="numeric"
-                  value={portDraft ?? String(host.port ?? DEFAULT_HOST_PORT)} onChange={setPortDraft} />
+            {lanDraft ? (
+              <SettingLine label={t("tailnetOption")} description={t("tailnetOptionWhy")}>
+                <Switch on={tailnetDraft} label={t("tailnetOption")} onChange={setTailnetDraft} />
               </SettingLine>
+            ) : null}
+            {advanced ? (
+              <>
+                <SettingLine
+                  label={t("port")}
+                  description={t("portWhy")}
+                >
+                  <Field bare label={t("port")} inputMode="numeric"
+                    value={portDraft ?? String(host.port ?? DEFAULT_HOST_PORT)} onChange={setPortDraft} />
+                </SettingLine>
+                <SettingLine
+                  label={t("tailnetPort")}
+                  description={t("tailnetPortWhy")}
+                >
+                  <Field bare label={t("tailnetPort")} inputMode="numeric" placeholder="443"
+                    value={tailnetPortDraft} onChange={setTailnetPortDraft} />
+                </SettingLine>
+              </>
             ) : <SettingLine label={t("port")} value={String(host.port ?? DEFAULT_HOST_PORT)} />}
           </>
         ) : null}
       </SettingsSheet>
+      {/* Its line says "Without Tailscale", so that is what is stored: a Tailscale
+          installed later waits for its own switch. */}
       {guiding && lanDraft ? (
         <SettingActs>
-          <Button kind="ink" onPress={() => void arm(true)} disabled={busy !== null}>
+          <Button kind="ink" onPress={() => void arm(true, false)} disabled={busy !== null}>
             {busy === "arm" ? t("enabling") : t("lanEnable")}
           </Button>
         </SettingActs>
       ) : null}
       {ready ? (
         <SettingActs>
-          <Button kind="ink" onPress={() => void arm(lanDraft)} disabled={busy !== null}>
+          <Button kind="ink" onPress={() => void arm(lanDraft, tailnetDraft)} disabled={busy !== null}>
             {busy === "arm" ? t("enabling") : t("enable")}
           </Button>
           {!advanced ? <Button kind="quiet" onPress={() => setAdvanced(true)}>{t("advanced")}</Button> : null}
@@ -954,6 +1036,8 @@ export function DesktopDevices({ report }: { report: ToastFn }) {
 
   /* ON — serving, or armed with something in the way. */
   const serving = host.state === "serving" && host.origin !== null;
+  /* Named only where the address carries one: 443, the ordinary case, needs no word. */
+  const tailnetPort = host.origin === null ? "" : new URL(host.origin).port;
   /* The LAN-only install (no tailnet identity) whose LAN door holds its socket: degraded above,
      serving here — and it must still be able to MINT, because the bearer-only door's one public
      bootstrap is the pairing redeem. Without this, the pane would hand out an address nothing
@@ -964,19 +1048,26 @@ export function DesktopDevices({ report }: { report: ToastFn }) {
      somebody how to get out of it — they would open the port and find nothing to pair with. */
   const lanUp = host.lanState === "serving" || host.lanState === "blocked";
   const lanOnlyServing = !serving && host.lan !== null && lanUp && host.port !== null;
+  /* Same-network access alone, by choice: nothing about Tailscale is in the way of anything. An
+     entry that stayed behind there is said, and does not stand in the way either. */
+  const entryLeft = !host.tailnet && host.problem === "serve-entry-left";
+  const lanAlone = !host.tailnet && (host.problem === null || entryLeft);
 
   return (
     <>
-      <SettingsSheet title={t("thisComputer")} sign="desktop" aside={<Tag>{t(serving ? "hostServing" : "hostNotServing")}</Tag>}>
+      <SettingsSheet title={t("thisComputer")} sign="desktop" aside={<Tag>{t(serving || (lanAlone && lanUp) ? "hostServing" : "hostNotServing")}</Tag>}>
 
         {problem ? (
           <RefusalLine alert>{problem}</RefusalLine>
         ) : null}
 
         {serving ? (
-          <SettingLine label={t("reachAt")} value={host.origin ?? ""} description={t("servingDetail")}>
+          <SettingLine label={t("reachAt")} value={host.origin ?? ""}
+            description={tailnetPort === "" ? t("servingDetail") : t("servingOtherPort", { port: tailnetPort })}>
             <Button kind="quiet" size="s" icon="copy" onPress={() => copyLan(host.origin ?? "")}>{t("copyOrigin")}</Button>
           </SettingLine>
+        ) : lanAlone ? (
+          entryLeft ? <SettingNote warn>{t("guideServeEntryLeft")}</SettingNote> : null
         ) : (
           /* DEGRADED — armed, not serving, one guided sentence for the one thing in the way.
              `guideKey(null)` is the unknown-problem arm: a shell ahead of this bundle degrades to
@@ -995,6 +1086,15 @@ export function DesktopDevices({ report }: { report: ToastFn }) {
             </SettingActs>
           </>
         )}
+
+        <SettingLine label={t("tailnetOption")} description={t("tailnetOptionWhy")}>
+          <Switch
+            on={host.tailnet}
+            label={t("tailnetOption")}
+            disabled={busy !== null}
+            onChange={(on) => void changeAccess(on, host.lan)}
+          />
+        </SettingLine>
 
         {/* `autostart: null` is the platform declining to say — a fact, not "off". The row says so
             instead of drawing an off-position switch over an unknown; the switch stays, because
@@ -1016,11 +1116,11 @@ export function DesktopDevices({ report }: { report: ToastFn }) {
           minted ? (
             <SettingsSheet>
               <SettingNote>
-                {serving
-                  ? minted.label
+                {minted.lan
+                  ? t("lanMintedLead")
+                  : minted.label
                     ? t("mintedLeadFor", { name: minted.label })
-                    : t("mintedLead")
-                  : t("lanMintedLead")}
+                    : t("mintedLead")}
               </SettingNote>
               {/* ── THE QR IS DRAWN IN BOTH MODES NOW, AND LAN-ONLY IS THE CASE THAT NEEDS IT.
                   The old tailnet-only argument ("a camera scan opens a phone browser, and this
@@ -1060,7 +1160,7 @@ export function DesktopDevices({ report }: { report: ToastFn }) {
               <Field
                 bare label={t("addFor")} placeholder={t("addFor")} value={labelDraft}
                 hint={serving ? t("addHint") : t("lanAddHint")} maxLength={100} onChange={setLabelDraft}
-                onEnter={() => { if (busy === null) void mint(); }}
+                onEnter={() => { if (busy === null) void mint(lanOnlyServing); }}
               />
             </SettingsSheet>
           )
@@ -1077,7 +1177,9 @@ export function DesktopDevices({ report }: { report: ToastFn }) {
           aside={<Tag>{t(host.lanState === "serving" ? "hostServing"
             : host.lanState === "pending" ? "hostStarting" : "hostNotServing")}</Tag>}
         >
-          <SettingLine label={t("lanOption")} toggle={{ on: true }} off />
+          <SettingLine label={t("lanOption")}>
+            <Switch on label={t("lanOption")} disabled={busy !== null} onChange={() => void changeAccess(host.tailnet, null)} />
+          </SettingLine>
           <SettingNote>
             {host.lanState === "serving" && host.port !== null
               ? t("lanServingDetail", { port: host.port })
@@ -1130,8 +1232,28 @@ export function DesktopDevices({ report }: { report: ToastFn }) {
               description={lanUp && host.port !== null ? t("keyWhy") + " " + t("lanBrowserNote") : t("keyWhy")}
             />
           ) : null}
+          {/* The link for this address, beside the one below for the Tailscale address. Where this
+              door is the only one, the button below already makes it. */}
+          {serving && lanUp && !minted ? (
+            <SettingActs>
+              <Button kind="quiet" size="s" icon="plus" onPress={() => void mint(true)} disabled={busy !== null}>
+                {busy === "mint" ? t("working") : t("lanAddAction")}
+              </Button>
+            </SettingActs>
+          ) : null}
         </SettingsSheet>
-      ) : null}
+      ) : (
+        <SettingsSheet title={t("lanTitle")}>
+          {lanChooser}
+          {lanDraft && lanChoice !== null ? (
+            <SettingActs>
+              <Button kind="ink" onPress={() => void changeAccess(host.tailnet, lanChoice)} disabled={busy !== null}>
+                {busy === "arm" ? t("enabling") : t("lanEnable")}
+              </Button>
+            </SettingActs>
+          ) : null}
+        </SettingsSheet>
+      )}
 
       {/* In EVERY armed state, not only serving: disarming does not revoke pairing tokens and
           the stdio routes stay mounted while armed, so a code minted before a degradation must
@@ -1201,7 +1323,7 @@ export function DesktopDevices({ report }: { report: ToastFn }) {
       ) : <p className="oh-text">{t("offHint")}</p>}
       <SettingActs>
         {(serving || lanOnlyServing) && !minted ? (
-          <Button kind={confirmOff ? "two" : "ink"} onPress={() => void mint()} disabled={busy === "mint"}>
+          <Button kind={confirmOff || (host.lan === null && lanDraft) ? "two" : "ink"} onPress={() => void mint(lanOnlyServing)} disabled={busy === "mint"}>
             {busy === "mint" ? t("working") : t("addAction")}
           </Button>
         ) : null}

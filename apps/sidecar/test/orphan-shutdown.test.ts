@@ -50,6 +50,7 @@ async function silentServer(): Promise<{ url: string; accepted: () => number }> 
 /** The cloud engine before sign-in, on a data directory of its own, spawned as the shell spawns it. */
 async function launch(
   cloudUrl: string,
+  extra: NodeJS.ProcessEnv = {},
 ): Promise<{ child: ChildProcessWithoutNullStreams; client: StdioClient; dataDir: string; bearer: string }> {
   const dataDir = await freshDataDir("ohmail-orphan-");
   dirs.push(dataDir);
@@ -61,6 +62,7 @@ async function launch(
     OHMAIL_MAILBOX_ADDRESS: "me@ohmail.test",
     OHMAIL_KEK: "ab".repeat(32),
     OHMAIL_POLL_MS: "3600000",
+    ...extra,
   };
   for (const k of Object.keys(env)) if (k.startsWith("OHMAIL_IMAP_") || k.startsWith("OHMAIL_CLOUD_ACCESS") || k.startsWith("OHMAIL_CLOUD_REFRESH")) delete env[k];
   const child = spawn(process.execPath, ["--conditions=ohmail-source", "--import", "tsx", "src/main.ts"], {
@@ -102,6 +104,26 @@ function exited(child: ChildProcessWithoutNullStreams, withinMs: number): Promis
 
 const storeRecord = (dataDir: string): { open?: boolean } =>
   JSON.parse(readFileSync(join(dataDir, "store-generation.json"), "utf8")) as { open?: boolean };
+
+describe("the port an earlier account on this computer published", () => {
+  it("is held by the next account's engine when the shell says so, and let go with it", async () => {
+    const quiet = await silentServer();
+    const free = createServer();
+    await new Promise<void>((r) => free.listen(0, "127.0.0.1", r));
+    const { port } = free.address() as { port: number };
+    await new Promise((r) => free.close(r));
+
+    const { child, client } = await launch(quiet.url, { OHMAIL_HOST_STAND_DOWN: String(port) });
+    const asked = async (): Promise<number | null> => fetch(`http://127.0.0.1:${port}/`).then((r) => r.status, () => null);
+    const deadline = Date.now() + 10_000;
+    while ((await asked()) === null && Date.now() < deadline) await new Promise((r) => setTimeout(r, 50));
+    expect(await asked(), "another program could take the published port").toBe(503);
+
+    await theShellGoes(child, client);
+    expect(await exited(child, 20_000)).toBe(0);
+    expect(await asked()).toBeNull();
+  }, 90_000);
+});
 
 describe("an engine whose shell has gone", () => {
   it("finishes closing its store and exits 0", async () => {

@@ -637,6 +637,8 @@ export const HOST_REFUSAL_KINDS = [
   "invalid_request",
   /* This window undid the pairing while the other computer was still answering the redeem. */
   "pairing_undone",
+  /* This install knows that computer by its key, and the new link carries none. */
+  "key_missing",
 ] as const;
 export type HostRefusalKind = (typeof HOST_REFUSAL_KINDS)[number];
 
@@ -972,9 +974,13 @@ export async function enterHostDoor(
       flavor: "desktop-host",
       /* THE MEASURED BASE, not the typed origin — see {@link proveHostLink}. */
       cloudUrl: base,
-      hostPin: link.pin,
+      /* A link without a pin is a choice made here, and stored as one: the computer is known by its
+         public certificate alone. A pin that goes missing later never reads as that choice. */
+      ...(link.pin === null ? { certificateOnly: true as const } : { hostPin: link.pin }),
     }, { provisional });
   } catch (err) {
+    /* The door kept from a pairing still pending is the shell's to know, and so is this refusal. */
+    if (sentence(err).startsWith("key_missing")) return { status: null, refusal: KEY_MISSING, problem: null };
     return { status: null, refusal: null, problem: sentence(err) };
   }
 
@@ -988,7 +994,7 @@ export async function enterHostDoor(
      fresh code from the other computer for a failure that was ours. */
   const beforeRedeem = walkExpired(budget, "finishing the pairing");
   if (beforeRedeem !== null) return { status: settled, refusal: beforeRedeem, problem: null };
-  return redeemPairing(link, settled);
+  return redeemPairing(link, base, settled);
 }
 
 /**
@@ -1003,12 +1009,19 @@ export async function pairThroughDoor(
   base: string,
   before: EngineStatus | null,
 ): Promise<HostDoorResult> {
+  if (before !== null && link.pin === null && (before.hostPin ?? null) !== null
+    && isDesktopHost(before) && nameOf(before.cloudUrl) === nameOf(base)) {
+    /* Never by a link: the shell refuses it too, and the way out is to sign out of that pairing. */
+    return { status: before, refusal: KEY_MISSING, problem: null };
+  }
   const fromDoor = before?.mode != null;
   const result = await enterHostDoor(link, base, startWalk(), fromDoor);
   const paired = result.restartRequired === true || (result.refusal === null && result.problem === null);
   if (fromDoor) return settleSwitch(result, paired);
-  /* The one refusal with a way out keeps its door: Start over is a redeem on this engine. */
-  if (paired || result.refusal?.kind === "pair_account_mismatch") return result;
+  /* The one refusal with a way out keeps its door: Start over is a redeem on this engine. And the
+     shell's "known by its key" says that a pairing stands here which this window could not read: it
+     is not this attempt's to forget. */
+  if (paired || result.refusal?.kind === "pair_account_mismatch" || result.refusal === KEY_MISSING) return result;
   try {
     return { ...result, status: (await engineLogout()).status };
   } catch {
@@ -1074,9 +1087,15 @@ export async function restorePairingSwitch(): Promise<EngineStatus> {
  * session is held is refused `409 already_signed_in` — and signing out FREEZES the mirror,
  * cursor and recorded owner ("the copy of your mail here is kept" stays true). A REINSTALLED
  * host is a different account, refused (`409 pair_account_mismatch`), nothing discarded.
+ *
+ * ONLY FOR THE COMPUTER THIS INSTALL OPENS. The redeem reaches the configured one, so a link that
+ * proved another address or another key goes through the door like any new pairing, and its code is
+ * never shown to the computer paired before.
  */
 export async function pairAgainWithHost(
   link: PairLink,
+  /** The base {@link proveHostLink} reported for this link. */
+  base: string,
   /**
    * START OVER — the person's explicit press, never an inference from the refusal.
    * `409 pair_account_mismatch` means this machine holds mail from a DIFFERENT account on
@@ -1090,6 +1109,8 @@ export async function pairAgainWithHost(
   startOver = false,
 ): Promise<HostDoorResult> {
   try {
+    const standing = await engineStatus();
+    if (!opensComputerOf(standing, link, base)) return await pairThroughDoor(link, base, standing);
     await bridgeFetch("/cloud/session", { method: "DELETE" });
   } catch (err) {
     return {
@@ -1098,7 +1119,21 @@ export async function pairAgainWithHost(
       problem: null,
     };
   }
-  return redeemPairing(link, null, startOver);
+  return redeemPairing(link, base, null, startOver);
+}
+
+/** This install knows that computer by its key, and the link would open its name without one. */
+const KEY_MISSING: HostRefusal = { kind: "key_missing", message: null, status: null };
+
+/** The name a certificate vouches for: neither a port nor the root's dot makes another computer of it. */
+function nameOf(url: string | undefined): string | null {
+  return url === undefined ? null : new URL(url).hostname.replace(/\.+$/, "");
+}
+
+/** Does this install open the computer that link was checked against, known in the same way? */
+function opensComputerOf(status: EngineStatus, link: PairLink, base: string): boolean {
+  return isDesktopHost(status) && status.cloudUrl !== undefined
+    && new URL(status.cloudUrl).href === new URL(base).href && (status.hostPin ?? null) === link.pin;
 }
 
 /** What either pairing path ended as. */
@@ -1132,6 +1167,8 @@ export interface HostDoorResult {
  */
 async function redeemPairing(
   link: PairLink,
+  /** The base the link was checked at. The engine refuses the code when it opens another one. */
+  base: string,
   settled: EngineStatus | null,
   /** The person's explicit Start over. Never inferred from a refusal — see {@link HostDoorResult}. */
   startOver = false,
@@ -1150,7 +1187,7 @@ async function redeemPairing(
          and ignores anything on the wire: what platform this install runs on is that process's
          own fact, not something a caller over the bridge may assert. Sending it was harmless and
          misleading — a reader would think this window decided it. */
-      body: JSON.stringify({ token: link.token, ...(startOver ? { startOver: true } : {}) }),
+      body: JSON.stringify({ token: link.token, base, hostPin: link.pin, ...(startOver ? { startOver: true } : {}) }),
     });
   } catch (err) {
     return {

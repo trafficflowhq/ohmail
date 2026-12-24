@@ -1,6 +1,7 @@
+import { createServer, Socket, type AddressInfo } from "node:net";
 import { describe, expect, it } from "vitest";
 import { desktopHostRoutes } from "@trafficflow/api/desktop-host";
-import { lanCandidates, localLanRoutes } from "../src/lan-routes.js";
+import { accepts, lanCandidates, listensOnTailnet, localLanRoutes } from "../src/lan-routes.js";
 
 /**
  * The LAN ceremony's enumeration — what is offered, and WHERE the route lives. The filter rules
@@ -48,12 +49,74 @@ describe("lanCandidates", () => {
   });
 });
 
+describe("a program that holds a Tailscale port by itself", () => {
+  it("is asked for at this computer's own Tailscale address and nowhere else", async () => {
+    const asked: string[] = [];
+    const here = fake({
+      lo0: [{ address: "127.0.0.1", family: "IPv4", internal: true }],
+      en0: [{ address: "192.168.1.23", family: "IPv4", internal: false }],
+      utun3: [{ address: "100.101.102.103", family: "IPv4", internal: false }],
+    });
+    const says = (open: boolean | null) => async (address: string, port: number) => { asked.push(`${address}:${port}`); return open; };
+    expect(await listensOnTailnet(8443, here, says(true))).toBe(true);
+    expect(await listensOnTailnet(9443, here, says(false))).toBe(false);
+    expect(asked).toEqual(["100.101.102.103:8443", "100.101.102.103:9443"]);
+    // Nobody can tell without an address to ask, or without a clear answer, and that is not free.
+    expect(await listensOnTailnet(8443, fake({}), says(false)), "no Tailscale address").toBe(null);
+    expect(await listensOnTailnet(8443, here, says(null)), "no clear answer").toBe(null);
+  });
+
+  it("asks both addresses Tailscale gives a computer", async () => {
+    const both = fake({
+      utun4: [
+        { internal: false, family: "IPv4", address: "100.101.102.103" },
+        { internal: false, family: "IPv6", address: "fe80::1" },
+        { internal: false, family: "IPv6", address: "fd7a:115c:a1e0::5" },
+      ],
+    });
+    const only = (listening: string | null, silent: string | null = null) => async (address: string) =>
+      address === silent ? null : address === listening;
+    expect(await listensOnTailnet(443, both, only("fd7a:115c:a1e0::5"))).toBe(true);
+    expect(await listensOnTailnet(443, both, only("fe80::1"))).toBe(false);
+    // As measured on a Mac: a closed port refuses at the IPv4 address and stays silent at the IPv6 one.
+    expect(await listensOnTailnet(443, both, only(null, "fd7a:115c:a1e0::5"))).toBe(false);
+    expect(await listensOnTailnet(443, both, only(null, "100.101.102.103"))).toBe(null);
+    expect(await listensOnTailnet(443, both, only("100.101.102.103", "fd7a:115c:a1e0::5"))).toBe(true);
+    expect(await listensOnTailnet(443, both, only("fd7a:115c:a1e0::5", "100.101.102.103"))).toBe(true);
+    // A tailnet without IPv4 has only the other one to ask.
+    const six = fake({ utun4: [{ internal: false, family: "IPv6", address: "fd7a:115c:a1e0::5" }] });
+    expect(await listensOnTailnet(443, six, only(null))).toBe(false);
+    expect(await listensOnTailnet(443, six, only(null, "fd7a:115c:a1e0::5"))).toBe(null);
+  });
+
+  it("is a connection that is accepted, and a closed port is none", async () => {
+    const server = createServer((socket) => socket.end());
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const { port } = server.address() as AddressInfo;
+    expect(await accepts("127.0.0.1", port)).toBe(true);
+    await new Promise((resolve) => server.close(resolve));
+    expect(await accepts("127.0.0.1", port)).toBe(false);
+    // Every failure but a refusal says nothing about the port.
+    for (const [code, said] of [["ECONNREFUSED", false], ["EHOSTUNREACH", null], ["EADDRNOTAVAIL", null]] as const) {
+      const dial = () => new Socket().destroy(Object.assign(new Error(code), { code }));
+      expect(await accepts("100.101.102.103", 443, undefined, dial as never), code).toBe(said);
+    }
+  });
+
+  it("answers the shell, and refuses what is no port", async () => {
+    const route = localLanRoutes(() => null).find((r) => r.pattern === "/local/lan/listens")!;
+    const ask = (port: string) => (route.handler as (req: Request) => Promise<Response>)(new Request(`http://sidecar/local/lan/listens?port=${port}`));
+    for (const bad of ["", "0", "70000", "12.5", "https"]) expect((await ask(bad)).status, bad).toBe(400);
+  });
+});
+
 describe("where the route lives", () => {
   it("is a stdio-door route and is structurally absent from the doors a paired device reaches", () => {
     const routes = localLanRoutes(() => "a-fingerprint");
     expect(routes.map((r) => `${r.method} ${r.pattern}`)).toEqual([
       "GET /local/lan/candidates",
       "GET /local/lan/pin",
+      "GET /local/lan/listens",
     ]);
     // The LAN and Tailscale doors serve `desktopHostRoutes`; interface enumeration and the
     // door's key fingerprint must not be in that table — a paired (or merely same-network)

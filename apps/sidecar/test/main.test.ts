@@ -339,11 +339,15 @@ describe("standDownFromEnv", () => {
     // rules on the value, and its refusal names the variable rather than killing the boot.
     expect(standDownFromEnv({ OHMAIL_HOST_STAND_DOWN: "nonsense" } as NodeJS.ProcessEnv).standDownPort)
       .toBeNaN();
-    // Armed is carried through too, because "armed AND holding" is a contradiction the resolver
-    // must be able to SEE in order to refuse it by name.
+    // A served origin is carried through too, because its door binds that port itself: the resolver
+    // must be able to SEE the contradiction in order to refuse it by name.
     expect(standDownFromEnv({
-      OHMAIL_HOST_MODE: "1", OHMAIL_HOST_STAND_DOWN: "8799",
-    } as NodeJS.ProcessEnv)).toEqual({ hostMode: true, standDownPort: 8799 });
+      OHMAIL_HOST_MODE: "1", OHMAIL_HOST_ORIGIN: "https://mac.tail1234.ts.net", OHMAIL_HOST_STAND_DOWN: "8799",
+    } as NodeJS.ProcessEnv)).toEqual({ loopbackDoor: true, standDownPort: 8799 });
+    // Same-network access alone opens no door on that port, so there it is held.
+    expect(standDownFromEnv({
+      OHMAIL_HOST_MODE: "1", OHMAIL_LAN_BIND: "192.168.1.23", OHMAIL_HOST_STAND_DOWN: "8799",
+    } as NodeJS.ProcessEnv)).toEqual({ standDownPort: 8799 });
     expect(standDownFromEnv({ OHMAIL_HOST_MODE: "true" } as NodeJS.ProcessEnv)).toEqual({});
   });
 });

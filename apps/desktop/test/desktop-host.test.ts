@@ -60,6 +60,7 @@ afterEach(() => {
 });
 
 const A_STATE = {
+  tailnet: true,
   enabled: true,
   port: 3311,
   origin: "https://mac.tail1234.ts.net",
@@ -135,6 +136,9 @@ describe("the host-state union", () => {
     expect(hostStateOfPayload({ ...A_STATE, port: 0 })?.port).toBeNull();
     expect(hostStateOfPayload({ ...A_STATE, port: "3311" })?.port).toBeNull();
     expect(hostStateOfPayload({ ...A_STATE, port: 70000 })?.port).toBeNull();
+    // A shell from before Tailscale could be off says nothing about it, and it is on.
+    expect(hostStateOfPayload({ ...A_STATE, tailnet: undefined })?.tailnet).toBe(true);
+    expect(hostStateOfPayload({ ...A_STATE, tailnet: false })?.tailnet).toBe(false);
   });
 
   it("carries the shell's finished sentence, and an empty one is nothing to say", () => {
@@ -173,6 +177,12 @@ describe("the host-state union", () => {
       "not-logged-in",
       "no-dns-name",
       "serve-refused",
+      "serve-port-taken",
+      "serve-public",
+      "serve-port-unknown",
+      "serve-unreadable",
+      "serve-moved",
+      "serve-entry-left",
       "local-door-required",
       "engine-not-serving",
       "listener-pending",

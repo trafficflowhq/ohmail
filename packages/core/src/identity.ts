@@ -142,7 +142,7 @@ function field(out: Buffer[], label: string, value: string | null): void {
 /** Everything the fingerprint reads. A subset of {@link NormalizedMessage}, named so it is auditable. */
 export type FingerprintInput = Pick<
   NormalizedMessage,
-  "canonical" | "subject" | "from" | "to" | "cc" | "date" | "textBody" | "ownText" | "htmlBody" | "attachments"
+  "canonical" | "subject" | "from" | "to" | "cc" | "date" | "textBody" | "ownText" | "htmlBody" | "attachments" | "firstReading"
 >;
 
 /**
@@ -156,6 +156,7 @@ export type FingerprintInput = Pick<
  * OUT of {@link verifiesLegacyIdentity}, where it would meet a Postgres `timestamptz`.
  */
 export function messageFingerprint(m: FingerprintInput): string {
+  if (m.firstReading) return messageFingerprint({ ...m.firstReading, date: m.date });
   // The version tag is INSIDE the hashed bytes as well as on the key. A future `fp2` that reads
   // one more field must not be able to produce an `fp1` digest for any input.
   const parts: Buffer[] = [

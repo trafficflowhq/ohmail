@@ -24,11 +24,18 @@
 //! **`tailscale serve`, never `tailscale funnel`.** Serve publishes to the user's own tailnet;
 //! funnel publishes to the public internet, which would falsify "reachable only by your own
 //! devices" in one word. The invocations are composed by [`serve_arm_args`] and
-//! [`serve_disarm_args`] from constants, nothing else in this crate runs `tailscale`, and the
+//! [`serve_disarm_args`] from port numbers, nothing else in this crate runs `tailscale`, and the
 //! test suite holds the composed strings to "serve and never funnel" — a test written by watching
 //! it fail against the funnel spelling, not by assuming it would. The published target is pinned
 //! the same way: `http://127.0.0.1:<port>`, a loopback literal, so the only path onto the tailnet
 //! is through Tailscale's own authentication.
+//!
+//! ── OTHER SERVICES ON THIS COMPUTER KEEP THEIR PORTS ─────────────────────────────────────────
+//!
+//! The person may publish other things through the same Tailscale, on the same ports. So what is
+//! published is READ before anything is changed ([`serve_state_with`]), a port that holds anything
+//! else is never written to, and a stand-down removes the one entry that points at this install's
+//! own loopback port ([`port_use`], [`disarm_serve_with`]).
 //!
 //! ── WHAT THE SHELL DECIDES AND WHAT IT DELIBERATELY DOES NOT ────────────────────────────────
 //!
@@ -49,10 +56,10 @@
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
-use crate::config;
+use crate::config::{self, TailnetEntry};
 use crate::engine::{self, EngineState, Found, Leaving, Plan, Shell};
 
 #[cfg(test)]
@@ -102,8 +109,8 @@ pub const HOST_LAN_VAR: &str = "OHMAIL_LAN_BIND";
 /// computer has stopped serving mail here" (`host-listener.ts`'s `maybeHoldStoodDownPort`)
 /// instead of releasing it to whatever binds it next — a `tailscale serve` registration that
 /// outlived its withdrawal proxies a free port to somebody's tailnet. The engine REFUSES it
-/// beside `OHMAIL_HOST_MODE=1`, so armed-and-holding cannot be composed here either: the two
-/// live in different arms of [`HostPlan`].
+/// beside `OHMAIL_HOST_ORIGIN`, whose loopback door binds that port itself; the one armed launch
+/// that carries it is same-network access alone ([`HostSpawn::hold`]).
 pub const HOST_STAND_DOWN_VAR: &str = "OHMAIL_HOST_STAND_DOWN";
 
 /// The values one armed spawn composes. Derived fresh each launch, never stored whole —
@@ -120,6 +127,9 @@ pub struct HostSpawn {
     pub origin: Option<String>,
     pub lan: Option<String>,
     pub assets: Option<PathBuf>,
+    /// Without an origin the engine opens no loopback door. While an entry of this install may still
+    /// lead to that port, the engine holds it as it does after a stand-down.
+    pub hold: bool,
 }
 
 /// WHAT THIS LAUNCH ASKS OF THE ENGINE ABOUT HOST MODE — armed, or holding a port it stopped
@@ -133,6 +143,9 @@ pub enum HostPlan {
     /// Host mode is off and this port was published: the engine binds it and answers that this
     /// computer no longer serves mail there.
     Held(u16),
+    /// The same, while an entry of this install may still lead to that port. Then it is held on every
+    /// door: another account's engine keeps it too.
+    Guarded(u16),
 }
 
 /// The environment pairs, exactly — the whole of what a host-mode launch adds, and the one door
@@ -142,7 +155,7 @@ pub enum HostPlan {
 pub fn env_for(plan: &HostPlan) -> Vec<(OsString, OsString)> {
     let spawn = match plan {
         HostPlan::Armed(spawn) => spawn,
-        HostPlan::Held(port) => {
+        HostPlan::Held(port) | HostPlan::Guarded(port) => {
             return vec![(
                 OsString::from(HOST_STAND_DOWN_VAR),
                 OsString::from(port.to_string()),
@@ -161,6 +174,9 @@ pub fn env_for(plan: &HostPlan) -> Vec<(OsString, OsString)> {
     }
     if let Some(assets) = &spawn.assets {
         pairs.push((OsString::from(HOST_ASSETS_VAR), OsString::from(assets.as_os_str())));
+    }
+    if spawn.hold && spawn.origin.is_none() {
+        pairs.push((OsString::from(HOST_STAND_DOWN_VAR), OsString::from(spawn.port.to_string())));
     }
     pairs
 }
@@ -214,8 +230,8 @@ pub const HOST_ENV_VARS: [&str; 6] = [
 /// The CLOUD door clears them and adds nothing: it mirrors a hosted account, has no host door,
 /// and an armed setting left over from the local door must not follow the user through a door
 /// switch — which it did, through the environment, for the same reason the disarm did. That
-/// covers the HELD port too: a cloud-door engine is not this install's host door and must not
-/// bind a port on its behalf.
+/// covers the HELD port too, except where an entry of this install may still lead to it
+/// ([`HostPlan::Guarded`]): given up, the port would lead the tailnet to whatever binds it next.
 ///
 /// A HELD port is composed on the local door with no spawn — which is what a disarm leaves
 /// behind, and what every launch after it composes until the person arms again. Before this,
@@ -225,7 +241,7 @@ pub fn extend_plan(mut plan: Plan, mode: Option<config::Mode>, host: Option<&Hos
     let Some(mode) = mode else { return plan };
     if let Plan::Spawn(launch) = &mut plan {
         launch.unset.extend(HOST_ENV_VARS.iter().map(OsString::from));
-        if let (config::Mode::Local, Some(host)) = (mode, host) {
+        if let (config::Mode::Local, Some(host)) | (_, Some(host @ HostPlan::Guarded(_))) = (mode, host) {
             launch.env.extend(env_for(host));
         }
     }
@@ -234,39 +250,57 @@ pub fn extend_plan(mut plan: Plan, mode: Option<config::Mode>, host: Option<&Hos
 
 // ── The tailscale invocations, composed from constants and from nothing else ────────────────
 
-/// The tailnet-facing port Tailscale serves on. 443, so the phone's browser needs no port in the
-/// address and gets an ordinary secure origin.
-pub const TAILSCALE_PUBLIC_PORT: u16 = 443;
+/// The tailnet-facing ports ohmail publishes on, in the order they are tried. 443 first, so the
+/// address needs no port in it; the others are for a computer that already serves something there.
+pub const TAILNET_PORTS: [u16; 4] = [443, 8443, 9443, 10443];
 
-/// Publish the engine's loopback door to the tailnet: `serve --bg --https=443 http://127.0.0.1:<port>`.
+/// Where Tailscale proxies to: the engine's loopback door, which is also how this install's own
+/// entry is recognised among whatever else the person publishes.
+fn serve_target(port: u16) -> String {
+    format!("http://127.0.0.1:{port}")
+}
+
+/// Publish the engine's loopback door to the tailnet: `serve --bg --https=<tailnet port> http://127.0.0.1:<port>`.
 ///
 /// `--bg` makes the registration persistent in the Tailscale daemon rather than tied to a
 /// foreground process, which is the shape an always-on role needs. The target is a LOOPBACK
 /// LITERAL — the engine binds nothing else, and this invocation must agree with it.
-pub fn serve_arm_args(port: u16) -> [String; 4] {
+///
+/// It REPLACES whatever the tailnet port serves at `/` and switches a Funnel on that port off, so
+/// [`arm_serve_with`] runs it only on a port that is free.
+pub fn serve_arm_args(tailnet_port: u16, port: u16) -> [String; 4] {
     [
         "serve".to_string(),
         "--bg".to_string(),
-        format!("--https={TAILSCALE_PUBLIC_PORT}"),
-        format!("http://127.0.0.1:{port}"),
+        format!("--https={tailnet_port}"),
+        serve_target(port),
     ]
 }
 
 /// Why a PREVIEW build does not publish itself to the tailnet, or `None` on the released app.
 ///
-/// The registration is one per computer, on the port above: a preview that armed it would take
-/// the route an installed ohmail on the same computer serves its other devices through, and
-/// withdraw it when it stood down.
+/// An installed ohmail on the same computer serves its other devices from the same loopback port: a
+/// preview that armed would answer them, and withdraw their route when it stood down.
 pub fn preview_arm_refusal(preview: bool) -> Option<&'static str> {
     preview.then_some(
         "A preview build does not serve other devices: this computer's installed ohmail keeps that route.",
     )
 }
 
-/// Withdraw the registration: `serve --https=443 off` — the CLI's own documented off-switch
-/// ("To disable the proxy, run: tailscale serve --https=443 off").
-pub fn serve_disarm_args() -> [String; 3] {
-    ["serve".to_string(), format!("--https={TAILSCALE_PUBLIC_PORT}"), "off".to_string()]
+/// Withdraw the registration: `serve --https=<tailnet port> --set-path=/ off`. The path is spelled
+/// out because without one the CLI removes EVERY handler on the port, other services' included.
+pub fn serve_disarm_args(tailnet_port: u16) -> [String; 4] {
+    [
+        "serve".to_string(),
+        format!("--https={tailnet_port}"),
+        "--set-path=/".to_string(),
+        "off".to_string(),
+    ]
+}
+
+/// What this computer publishes through Tailscale today, serve and Funnel together. A read.
+pub fn serve_status_args() -> [&'static str; 3] {
+    ["serve", "status", "--json"]
 }
 
 /// The probe: `status --json`, whose answer carries the backend state and this machine's
@@ -516,6 +550,24 @@ pub enum Problem {
     /// of its own, because "installed and refusing" needs different words from "not installed".
     /// The refusal's own text goes to the log; the window gets this name.
     ServeRefused,
+    /// The tailnet port already serves something that is not this install's, and it is left alone.
+    /// Guide: another Tailscale port.
+    ServePortTaken,
+    /// A Tailscale Funnel leads to the engine's port: serving would put this mail on the public
+    /// internet. Guide: turn that Funnel off, which is the person's to do.
+    ServePublic,
+    /// It could not be told whether a program here listens on the tailnet port by itself, so nothing
+    /// was published. Guide: check Tailscale, then turn it on again.
+    ServePortUnknown,
+    /// What Tailscale publishes could not be read several times in a row while the loopback door was
+    /// open, so nobody could say that no Funnel leads there, and the door closed.
+    ServeUnreadable,
+    /// Tailscale goes by another name than the one ohmail is served under: another account, or this
+    /// computer renamed. Nothing is published there without a press.
+    ServeMoved,
+    /// An entry may still lead to the engine's port, and it was not this install's to remove, or it
+    /// could not be. Guide: the person removes it.
+    ServeEntryLeft,
     /// Host mode is enabled in settings while this install is not on the local door. The cloud
     /// door mirrors a hosted account and has no host door to publish.
     LocalDoorRequired,
@@ -541,6 +593,12 @@ impl Problem {
             Problem::NotLoggedIn => "not-logged-in",
             Problem::NoDnsName => "no-dns-name",
             Problem::ServeRefused => "serve-refused",
+            Problem::ServePortTaken => "serve-port-taken",
+            Problem::ServePublic => "serve-public",
+            Problem::ServePortUnknown => "serve-port-unknown",
+            Problem::ServeUnreadable => "serve-unreadable",
+            Problem::ServeMoved => "serve-moved",
+            Problem::ServeEntryLeft => "serve-entry-left",
             Problem::LocalDoorRequired => "local-door-required",
             Problem::EngineNotServing => "engine-not-serving",
             Problem::ListenerPending => "listener-pending",
@@ -580,17 +638,55 @@ pub fn probe_with(run: &dyn Fn(&[String]) -> CliResult) -> Result<TailnetIdentit
     }
 }
 
-/// Publish the loopback door through an injected runner. Port 0 is refused HERE as well as at
-/// the command that takes it from the window — the frozen contract says 1–65535 and a second
-/// gate on a constant-composed invocation is cheap.
-pub fn arm_serve_with(
-    run: &dyn Fn(&[String]) -> CliResult,
-    port: u16,
-) -> Result<(), Problem> {
-    if port == 0 {
-        return Err(Problem::ServeRefused);
+// ── What is published already, and which port is ohmail's ───────────────────────────────────
+
+/// Read what Tailscale publishes here. An answer this cannot read, or one of a shape it does not
+/// know, is a refusal and never "nothing": nothing is published or withdrawn on a guess.
+pub fn serve_state_with(run: &dyn Fn(&[String]) -> CliResult) -> Result<serde_json::Value, Problem> {
+    Some(serve_answer_with(run)?).filter(is_known).ok_or(Problem::ServeRefused)
+}
+
+/// The same answer before its shape is judged: good for finding a Funnel in it, and for nothing else.
+fn serve_answer_with(run: &dyn Fn(&[String]) -> CliResult) -> Result<serde_json::Value, Problem> {
+    let args: Vec<String> = serve_status_args().iter().map(|s| s.to_string()).collect();
+    match run(&args) {
+        CliResult::Ran { code: Some(0), stdout } => serde_json::from_str(&stdout).map_err(|_| Problem::ServeRefused),
+        refused => outcome_of(refused).and(Err(Problem::ServeRefused)),
     }
-    match run(&serve_arm_args(port)) {
+}
+
+fn is_known(state: &serde_json::Value) -> bool {
+    state.is_null() || is_serve_config(state)
+}
+
+/// Is this the shape Tailscale gives its published state, in every part that is read here?
+fn is_serve_config(config: &serde_json::Value) -> bool {
+    use serde_json::Value;
+    let every = |map: &Value, good: &dyn Fn(&str, &Value) -> bool| match map {
+        Value::Null => true,
+        Value::Object(entries) => entries.iter().all(|(key, value)| good(key, value)),
+        _ => false,
+    };
+    let is_port = |text: &str| text.parse::<u16>().is_ok_and(|port| port != 0 && port.to_string() == text);
+    let is_at = |key: &str| key.rsplit_once(':').is_some_and(|(name, port)| !name.is_empty() && is_port(port));
+    let text = |value: &Value| value.is_null() || value.is_string();
+    config.is_object()
+        && every(&config["TCP"], &|port, to| {
+            is_port(port)
+                && to.is_object()
+                && text(&to["TCPForward"])
+                && (to["HTTPS"].is_null() || to["HTTPS"].is_boolean())
+        })
+        && every(&config["Web"], &|at, entry| {
+            is_at(at) && entry.is_object() && every(&entry["Handlers"], &|_, to| to.is_object() && text(&to["Proxy"]))
+        })
+        && every(&config["AllowFunnel"], &|at, on| is_at(at) && on.is_boolean())
+        && every(&config["Foreground"], &|_, session| is_serve_config(session))
+}
+
+/// A run of the CLI as done or refused.
+fn outcome_of(result: CliResult) -> Result<(), Problem> {
+    match result {
         CliResult::Missing => Err(Problem::NoCli),
         CliResult::TimedOut => Err(Problem::NotRunning),
         CliResult::Ran { code: Some(0), .. } => Ok(()),
@@ -598,14 +694,252 @@ pub fn arm_serve_with(
     }
 }
 
-/// Withdraw the registration through an injected runner.
-pub fn disarm_serve_with(run: &dyn Fn(&[String]) -> CliResult) -> Result<(), Problem> {
-    match run(&serve_disarm_args()) {
-        CliResult::Missing => Err(Problem::NoCli),
-        CliResult::TimedOut => Err(Problem::NotRunning),
-        CliResult::Ran { code: Some(0), .. } => Ok(()),
-        CliResult::Ran { .. } => Err(Problem::ServeRefused),
+/// Who holds one tailnet port.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PortUse {
+    Free,
+    /// This install's entry, which already serves what a publication would make it serve.
+    Ours,
+    /// Anything else, in whole or in part: never written to.
+    Taken,
+}
+
+/// The entries of a `"<name>:<port>"` map that are on `port`.
+fn on_port(map: &serde_json::Value, port: u16) -> Vec<(&String, &serde_json::Value)> {
+    let end = format!(":{port}");
+    map.as_object().into_iter().flatten().filter(|(key, _)| key.ends_with(&end)).collect()
+}
+
+/// Does this entry's `/` go to the engine's loopback `port`?
+fn leads_to(entry: &serde_json::Value, port: u16) -> bool {
+    entry["Handlers"]["/"]["Proxy"].as_str() == Some(serve_target(port).as_str())
+}
+
+/// The entry a publication as `name` makes: that exact name, that tailnet port, and `/` to the
+/// engine's loopback `port`, all three. Nothing a person set up looks like it by accident, and it is
+/// still ohmail's only where one is recorded ([`config::HostSettings::tailnet_entry`]).
+fn has_entry(state: &serde_json::Value, name: &str, tailnet_port: u16, port: u16) -> bool {
+    let at = format!("{name}:{tailnet_port}");
+    state["TCP"][tailnet_port.to_string()]["HTTPS"] == true
+        && on_port(&state["Web"], tailnet_port)
+            .iter()
+            .any(|(key, entry)| key.eq_ignore_ascii_case(&at) && leads_to(entry, port))
+}
+
+/// The state as it is without the entry [`has_entry`] found.
+fn without_entry(mut state: serde_json::Value, name: &str, tailnet_port: u16) -> serde_json::Value {
+    let own = format!("{name}:{tailnet_port}");
+    let mut last = false;
+    if let Some(web) = state["Web"].as_object_mut() {
+        web.retain(|at, entry| {
+            if !at.eq_ignore_ascii_case(&own) {
+                return true;
+            }
+            let paths = entry["Handlers"].as_object_mut();
+            last = paths.is_none_or(|paths| {
+                paths.remove("/");
+                paths.is_empty()
+            });
+            !last
+        });
     }
+    if let (true, Some(tcp)) = (last, state["TCP"].as_object_mut()) {
+        tcp.remove(&tailnet_port.to_string());
+    }
+    state
+}
+
+/// Read one tailnet port off [`serve_state_with`]'s answer, for a machine called `name` whose engine
+/// binds `port`. `recorded` is the tailnet port where an entry of this install is on record.
+pub fn port_use(
+    state: &serde_json::Value,
+    name: &str,
+    tailnet_port: u16,
+    port: u16,
+    recorded: Option<u16>,
+) -> PortUse {
+    if recorded == Some(tailnet_port) && has_entry(state, name, tailnet_port, port) {
+        return PortUse::Ours;
+    }
+    let mentions = |config: &serde_json::Value| {
+        !config["TCP"][tailnet_port.to_string()].is_null()
+            || !on_port(&config["Web"], tailnet_port).is_empty()
+            || !on_port(&config["AllowFunnel"], tailnet_port).is_empty()
+    };
+    // A `tailscale serve` running in somebody's terminal has its own config, for as long as it runs.
+    let in_a_terminal = state["Foreground"].as_object().into_iter().flatten().any(|(_, config)| mentions(config));
+    if in_a_terminal || mentions(state) { PortUse::Taken } else { PortUse::Free }
+}
+
+/// Does a Funnel on this computer lead to the engine's loopback `port`, whoever set it up and on
+/// whatever port, path or name? Then a listener there answers the public internet.
+pub fn on_the_internet(state: &serde_json::Value, port: u16) -> bool {
+    let leads_here = |target: &serde_json::Value| {
+        let target = target.as_str().unwrap_or("");
+        let at = target.split_once("://").map_or(target, |(_, rest)| rest);
+        at.split('/').next().and_then(|at| at.rsplit_once(':')).is_some_and(|(host, at)| {
+            at == port.to_string()
+                && (host.starts_with("127.") || host.eq_ignore_ascii_case("localhost") || host == "[::1]" || host == "0.0.0.0")
+        })
+    };
+    // A `serve` in a terminal keeps a part of its own, and Tailscale looks across all of them.
+    let parts: Vec<_> =
+        std::iter::once(state).chain(state["Foreground"].as_object().into_iter().flatten().map(|(_, part)| part)).collect();
+    let public = parts.iter().filter_map(|part| part["AllowFunnel"].as_object()).flatten().filter(|(_, on)| **on == true);
+    public.map(|(at, _)| at).any(|at| {
+        let forward = at.rsplit_once(':').map_or("", |(_, port)| port);
+        parts.iter().any(|part| {
+            leads_here(&part["TCP"][forward]["TCPForward"])
+                || part["Web"].as_object().into_iter().flatten().filter(|(name, _)| name.eq_ignore_ascii_case(at)).any(
+                    |(_, entry)| entry["Handlers"].as_object().into_iter().flatten().any(|(_, to)| leads_here(&to["Proxy"])),
+                )
+        })
+    })
+}
+
+/// The tailnet port of a served origin.
+pub(crate) fn tailnet_port_of(origin: &str) -> u16 {
+    origin.rsplit_once(':').and_then(|(_, port)| port.parse().ok()).unwrap_or(TAILNET_PORTS[0])
+}
+
+/// The machine name of a served origin.
+pub(crate) fn name_of(origin: &str) -> &str {
+    origin.trim_start_matches("https://").split(':').next().unwrap_or("")
+}
+
+/// The identity to serve as, port included: [`probe_with`], then the port. `asked` is the one the
+/// person typed, and nothing is tried in its place. Otherwise the port this install used last,
+/// which its paired devices know, then the first of [`TAILNET_PORTS`] that is free. `entry` says an
+/// entry may be at `last`. `listens` says whether a program here holds a tailnet port by itself,
+/// which Tailscale's state does not know; without an answer the publication asks again.
+pub fn publishable_identity_with(
+    run: &dyn Fn(&[String]) -> CliResult,
+    listens: &dyn Fn(u16) -> Result<bool, Problem>,
+    port: u16,
+    asked: Option<u16>,
+    last: Option<u16>,
+    entry: bool,
+) -> Result<TailnetIdentity, Problem> {
+    let mut identity = probe_with(run)?;
+    let state = serve_state_with(run)?;
+    if on_the_internet(&state, port) {
+        return Err(Problem::ServePublic);
+    }
+    let recorded = last.filter(|_| entry);
+    let usable = |candidate: &u16| match port_use(&state, &identity.dns_name, *candidate, port, recorded) {
+        PortUse::Ours => true,
+        PortUse::Free => listens(*candidate) != Ok(true),
+        PortUse::Taken => false,
+    };
+    let chosen = match asked {
+        Some(asked) => Some(asked).filter(usable),
+        None => last.into_iter().chain(TAILNET_PORTS).find(usable),
+    }
+    .ok_or(Problem::ServePortTaken)?;
+    if chosen != TAILNET_PORTS[0] {
+        identity.origin = format!("{}:{chosen}", identity.origin);
+    }
+    Ok(identity)
+}
+
+/// Publish the loopback door as `origin` through an injected runner, unless it is published already.
+/// `before_write` asks the last question about the port and records the entry; `not_written` takes
+/// that record back. Between them the state is read again, DIRECTLY before the one command that could
+/// replace an entry, with nothing slower in the way.
+///
+/// The CLI has no write that is refused when the state changed meanwhile. So the state is read once
+/// more afterwards, and where anything besides this entry is on the port the entry is taken back.
+/// What that cannot see is a `/` somebody put there between those two commands.
+///
+/// Port 0 is refused HERE as well as at the command that takes it from the window — the frozen
+/// contract says 1–65535 and a second gate is cheap.
+pub fn arm_serve_with(
+    run: &dyn Fn(&[String]) -> CliResult,
+    origin: &str,
+    port: u16,
+    recorded: Option<u16>,
+    before_write: &dyn Fn(u16) -> Result<(), Problem>,
+    not_written: &dyn Fn(),
+) -> Result<(), Problem> {
+    if port == 0 {
+        return Err(Problem::ServeRefused);
+    }
+    let (name, tailnet_port) = (name_of(origin), tailnet_port_of(origin));
+    let look = |recorded: Option<u16>| {
+        let state = serve_state_with(run)?;
+        if on_the_internet(&state, port) {
+            return Err(Problem::ServePublic);
+        }
+        match port_use(&state, name, tailnet_port, port, recorded) {
+            PortUse::Taken => Err(Problem::ServePortTaken),
+            found => Ok(found),
+        }
+    };
+    if look(recorded)? == PortUse::Ours {
+        return Ok(());
+    }
+    // The command writes to whichever account Tailscale is on now, whatever `origin` says.
+    if !probe_with(run)?.dns_name.eq_ignore_ascii_case(name) {
+        return Err(Problem::ServeMoved);
+    }
+    before_write(tailnet_port)?;
+    if let Err(problem) = look(None) {
+        not_written();
+        return Err(problem);
+    }
+    outcome_of(run(&serve_arm_args(tailnet_port, port)))?;
+
+    let after = serve_state_with(run)?;
+    if !has_entry(&after, name, tailnet_port, port) {
+        return Err(Problem::ServeRefused);
+    }
+    let public = on_the_internet(&after, port);
+    let others = without_entry(after, name, tailnet_port);
+    if !public && port_use(&others, name, tailnet_port, port, None) == PortUse::Free {
+        return Ok(());
+    }
+    disarm_serve_with(run, tailnet_port, port, true, Some(name))?;
+    Err(if public { Problem::ServePublic } else { Problem::ServePortTaken })
+}
+
+/// The machine name under which `state` holds the entry of this install, or `None` where it holds none:
+/// never made, removed, or replaced by somebody's service. The name is asked for only where it matters.
+fn entry_in(
+    state: &serde_json::Value,
+    run: &dyn Fn(&[String]) -> CliResult,
+    tailnet_port: u16,
+    port: u16,
+) -> Result<Option<String>, Problem> {
+    if !on_port(&state["Web"], tailnet_port).iter().any(|(_, entry)| leads_to(entry, port)) {
+        return Ok(None);
+    }
+    let name = probe_with(run)?.dns_name;
+    Ok(has_entry(state, &name, tailnet_port, port).then_some(name))
+}
+
+/// Withdraw the entry this install has on record, and only that one. `Ok` says it is not there: it
+/// never was, somebody replaced it, or a look after the removal found it gone. A removal that cannot
+/// be confirmed is a refusal, whatever the command said; so is a matching entry that is not `ours`
+/// for certain, and that one is not touched.
+///
+/// An entry under a name this computer no longer has is left: the CLI can only name the current one,
+/// and Tailscale answers no connection for the old. Neither is one on another account than `account`.
+pub fn disarm_serve_with(
+    run: &dyn Fn(&[String]) -> CliResult,
+    tailnet_port: u16,
+    port: u16,
+    ours: bool,
+    account: Option<&str>,
+) -> Result<(), Problem> {
+    let Some(name) = entry_in(&serve_state_with(run)?, run, tailnet_port, port)? else { return Ok(()) };
+    if !ours || account.is_some_and(|made| !made.eq_ignore_ascii_case(&name)) {
+        return Err(Problem::ServeEntryLeft);
+    }
+    let outcome = outcome_of(run(&serve_disarm_args(tailnet_port)));
+    if has_entry(&serve_state_with(run)?, &name, tailnet_port, port) {
+        return Err(outcome.err().unwrap_or(Problem::ServeRefused));
+    }
+    Ok(())
 }
 
 // ── The publication order: the engine holds the port FIRST, the tailnet route comes LAST ─────
@@ -670,11 +1004,13 @@ impl<R: tauri::Runtime> HostRuntime<R> {
     /// and was watched go red against the reversed order.
     fn publish_when_listening_with(
         &self,
+        origin: &str,
         port: u16,
         generation: u64,
         tries: u32,
         wait: std::time::Duration,
         poll: &dyn Fn() -> ListenerPoll,
+        listens: &dyn Fn(u16) -> Result<bool, Problem>,
         run: &dyn Fn(&[String]) -> CliResult,
     ) -> Result<bool, Problem> {
         let bound = await_listening_with(tries, wait, poll)?;
@@ -687,13 +1023,197 @@ impl<R: tauri::Runtime> HostRuntime<R> {
         if self.generation.load(Ordering::SeqCst) != generation {
             return Ok(false);
         }
-        arm_serve_with(run, port)?;
+        // On record BEFORE it exists, so an entry left behind by a crash is still this install's.
+        let before_write = |tailnet_port| match listens(tailnet_port)? {
+            false => self.record_entry(tailnet_port, name_of(origin)),
+            true => Err(Problem::ServePortTaken),
+        };
+        let recorded = self.recorded().filter(|_| !self.entry_is_elsewhere(name_of(origin)));
+        arm_serve_with(run, origin, port, recorded, &before_write, &|| self.clear_entry())?;
+        self.seen_on(name_of(origin));
         self.published.store(true, Ordering::SeqCst);
         Ok(true)
     }
 
+    /// A publication that did not happen, with its reason. Where a Funnel leads here, the listener it
+    /// was for goes as well. `generation` is the arming's: one that moved on speaks for itself.
+    fn not_published(&self, problem: Problem, generation: u64) {
+        if problem == Problem::ServePublic {
+            self.close_public_door_with(problem, generation, &|plan| respawn_rearmed(self, Some(plan)));
+        } else {
+            self.set_problem(Some(problem));
+        }
+    }
+
+    /// THE PUBLIC INTERNET LEADS TO THE LOOPBACK DOOR, or nobody can say any more that it does not. So
+    /// that door closes: the engine comes back with
+    /// its same-network door alone, or with none, and holds the port. Host mode stays on with this as
+    /// its reason, and nothing here opens the door again: only an arming or a start does, and both
+    /// read Tailscale's state first and need it to be readable and free of the Funnel.
+    ///
+    /// Under the lock every arming and withdrawal takes, and only while `seen` is still the
+    /// generation, so it never brings back a way in that a person has just turned off.
+    fn close_public_door_with(&self, why: Problem, seen: u64, world: &dyn Fn(HostPlan)) {
+        let _serialized = self.serve_ops.lock().expect("serve ops");
+        let Some(port) = *self.port.lock().expect("host port") else { return };
+        if !self.armed() || self.generation.compare_exchange(seen, seen + 1, Ordering::SeqCst, Ordering::SeqCst).is_err() {
+            return;
+        }
+        engine::log_line(format_args!("host mode: the door Tailscale leads to closes ({})", why.as_str()));
+        self.published.store(false, Ordering::SeqCst);
+        self.unread.store(0, Ordering::SeqCst);
+        *self.origin.lock().expect("host origin") = None;
+        self.set_problem(Some(why));
+        world(match self.shell.host_plan() {
+            Some(HostPlan::Armed(spawn)) if spawn.lan.is_some() => {
+                HostPlan::Armed(HostSpawn { origin: None, hold: true, ..spawn })
+            }
+            _ => HostPlan::Guarded(port),
+        });
+    }
+
+    fn entry(&self) -> TailnetEntry {
+        *self.entry.lock().expect("host entry")
+    }
+
+    /// The entry on record was made under another machine name than `name`, so on another account.
+    fn entry_is_elsewhere(&self, name: &str) -> bool {
+        self.entry().may_exist()
+            && self.entry_name.lock().expect("host entry name").as_deref().is_some_and(|made| !made.eq_ignore_ascii_case(name))
+    }
+
+    /// THE ACCOUNT ACCESS OVER TAILSCALE IS CHOSEN ON, by this computer's name there: the door that is open, or the
+    /// last one a press or a start opened. An entry with no name on it, one somebody removed and a door that closed
+    /// for now leave the choice as it is. Only the switch itself, off, ends it.
+    fn chosen(&self) -> Option<String> {
+        let open = self.origin.lock().expect("host origin").as_deref().map(|origin| name_of(origin).to_string());
+        open.or_else(|| self.account.lock().expect("host account").clone())
+            .or_else(|| self.entry_name.lock().expect("host entry name").clone())
+    }
+
+    /// The account the entry on record was made on: its own name, or the choice it was made under.
+    fn entry_account(&self) -> Option<String> {
+        let made = self.entry_name.lock().expect("host entry name").clone();
+        made.or_else(|| self.chosen())
+    }
+
+    /// WHERE AN ENTRY WITH NO NAME WAS SEEN: an older version wrote none beside it. The name says where to look for it
+    /// from now on, across a start and another account. It makes the entry no surer to be this install's.
+    fn seen_on(&self, name: &str) {
+        if self.entry() != TailnetEntry::Unconfirmed || self.entry_name.lock().expect("host entry name").is_some() {
+            return;
+        }
+        *self.entry_name.lock().expect("host entry name") = Some(name.to_string());
+        let Some(path) = self.settings_path.as_deref() else { return };
+        let Some(settings) = config::read_host(path) else { return };
+        if settings.tailnet_entry != TailnetEntry::Unconfirmed || settings.tailnet_name.is_some() {
+            return;
+        }
+        if let Err(reason) = config::write_host(path, &config::HostSettings { tailnet_name: Some(name.to_string()), ..settings }) {
+            engine::log_line(format_args!("host mode: the account of the entry could not be saved ({reason})"));
+        }
+    }
+
+    /// Keep what a press or a start chose: another account, none, or, with nothing to serve as for now, the same.
+    fn choose(&self, tailnet: bool, origin: Option<&str>) {
+        let mut account = self.account.lock().expect("host account");
+        if !tailnet {
+            *account = None;
+        } else if let Some(origin) = origin {
+            *account = Some(name_of(origin).to_string());
+        }
+    }
+
+    /// Whether an entry on any account may still lead to the loopback port.
+    fn may_lead_here(&self) -> bool {
+        self.entry().may_exist() || !self.left.lock().expect("host entries left").is_empty()
+    }
+
+    /// A PERSON CHOSE THE ACCOUNT THIS COMPUTER IS ON NOW, where it is called `name`: see
+    /// [`config::HostSettings::on_account`]. In the file first, as every entry is.
+    fn go_on_as(&self, name: &str) -> Result<(), Problem> {
+        let known = config::HostSettings {
+            enabled: true, port: 1, lan: None, published: None, tailnet: true,
+            tailnet_port: *self.tailnet_port.lock().expect("host tailnet port"),
+            tailnet_entry: self.entry(),
+            tailnet_name: self.entry_name.lock().expect("host entry name").clone(),
+            tailnet_left: self.left.lock().expect("host entries left").clone(),
+        };
+        let now = known.clone().on_account(name);
+        if now == known {
+            return Ok(());
+        }
+        if let Some(path) = self.settings_path.as_deref() {
+            if let Some(settings) = config::read_host(path) {
+                config::write_host(path, &settings.on_account(name)).map_err(|reason| {
+                    engine::log_line(format_args!("host mode: the change of the Tailscale account could not be saved ({reason})"));
+                    Problem::ServeRefused
+                })?;
+            }
+        }
+        *self.tailnet_port.lock().expect("host tailnet port") = now.tailnet_port;
+        *self.entry.lock().expect("host entry") = now.tailnet_entry;
+        *self.entry_name.lock().expect("host entry name") = now.tailnet_name;
+        *self.left.lock().expect("host entries left") = now.tailnet_left;
+        Ok(())
+    }
+
+    /// The tailnet port where an entry of this install may be.
+    fn recorded(&self) -> Option<u16> {
+        self.tailnet_port.lock().expect("host tailnet port").filter(|_| self.entry().may_exist())
+    }
+
+    /// Put the entry about to be made on record, in the file first. Without the record it is not made.
+    fn record_entry(&self, tailnet_port: u16, name: &str) -> Result<(), Problem> {
+        if let Some(path) = self.settings_path.as_deref() {
+            let written = config::read_host(path).ok_or_else(|| "it could not be read".to_string()).and_then(|settings| {
+                config::write_host(path, &config::HostSettings {
+                    tailnet_port: Some(tailnet_port), tailnet_entry: TailnetEntry::Recorded, tailnet_name: Some(name.to_string()), ..settings
+                })
+            });
+            if let Err(reason) = written {
+                engine::log_line(format_args!("host mode: not published, the setting could not be saved ({reason})"));
+                return Err(Problem::ServeRefused);
+            }
+        }
+        *self.tailnet_port.lock().expect("host tailnet port") = Some(tailnet_port);
+        *self.entry.lock().expect("host entry") = TailnetEntry::Recorded;
+        *self.entry_name.lock().expect("host entry name") = Some(name.to_string());
+        Ok(())
+    }
+
+    /// The entry is confirmed gone. A record that cannot be cleared only says it may still be there.
+    fn clear_entry(&self) {
+        *self.entry.lock().expect("host entry") = TailnetEntry::Gone;
+        *self.entry_name.lock().expect("host entry name") = None;
+        let Some(path) = self.settings_path.as_deref() else { return };
+        if let Some(settings) = config::read_host(path).filter(|settings| settings.tailnet_entry.may_exist()) {
+            let cleared = config::HostSettings { tailnet_entry: TailnetEntry::Gone, tailnet_name: None, ..settings };
+            if let Err(reason) = config::write_host(path, &cleared) {
+                engine::log_line(format_args!("host mode: the withdrawn entry stays on record ({reason})"));
+            }
+        }
+    }
+
+    /// Whether a program on this computer holds `tailnet_port` by itself, at this computer's own
+    /// Tailscale address. The engine looks, since this process opens no socket, and says when it could
+    /// not tell.
+    fn listens(&self, tailnet_port: u16) -> Result<bool, Problem> {
+        let asked = engine::EngineRequest {
+            method: "GET".to_string(),
+            url: format!("/local/lan/listens?port={tailnet_port}"),
+            headers: Vec::new(),
+            body: Vec::new(),
+        };
+        let answer = self.shell.engine().request(asked).map_err(|_| Problem::EngineNotServing)?;
+        serde_json::from_slice::<serde_json::Value>(&answer.body)
+            .ok()
+            .and_then(|said| said["listens"].as_bool())
+            .ok_or(Problem::ServePortUnknown)
+    }
+
     /// The shipped publication: the real engine as the poll, the real CLI as the runner.
-    fn publish_when_listening(&self, port: u16, generation: u64) -> Result<bool, Problem> {
+    fn publish_when_listening(&self, origin: &str, port: u16, generation: u64) -> Result<bool, Problem> {
         let poll = || {
             let engine = self.shell.engine();
             match engine.state() {
@@ -708,11 +1228,13 @@ impl<R: tauri::Runtime> HostRuntime<R> {
             }
         };
         self.publish_when_listening_with(
+            origin,
             port,
             generation,
             LISTENER_WAIT_TRIES,
             LISTENER_WAIT_STEP,
             &poll,
+            &|tailnet_port| self.listens(tailnet_port),
             &|args| run_tailscale(args),
         )
     }
@@ -890,13 +1412,26 @@ pub struct HostBoot {
     /// `HostSettings::published`, carried only where host mode is off. Never `Some` beside a
     /// spawn: [`HostBoot::plan`] would have to choose, and the engine refuses the pair anyway.
     pub held: Option<u16>,
+    /// The tailnet port this install publishes on, or last did — see [`HostRuntime::tailnet_port`].
+    pub tailnet_port: Option<u16>,
+    /// The entry of this install on that port — see [`config::HostSettings::tailnet_entry`].
+    pub tailnet_entry: TailnetEntry,
+    /// See [`config::HostSettings::tailnet_name`] and [`config::HostSettings::tailnet_left`].
+    pub tailnet_name: Option<String>,
+    pub tailnet_left: Vec<String>,
+    /// Access over Tailscale is chosen. Off, nothing is probed or published and nothing is wrong.
+    pub tailnet: bool,
 }
 
 impl HostBoot {
     /// Host mode off — the launch every install without the setting gets, byte-identical to the
     /// builds that predate host mode.
     pub fn disarmed() -> HostBoot {
-        HostBoot { armed: false, port: None, lan: None, spawn: None, problem: None, held: None }
+        HostBoot {
+            armed: false, port: None, lan: None, spawn: None, problem: None, held: None,
+            tailnet_port: None, tailnet_entry: TailnetEntry::Gone, tailnet: true,
+            tailnet_name: None, tailnet_left: Vec::new(),
+        }
     }
 
     /// What the engine's launch is asked for: the armed spawn, or the port to hold, or nothing.
@@ -905,6 +1440,7 @@ impl HostBoot {
     pub fn plan(&self) -> Option<HostPlan> {
         match (&self.spawn, self.held) {
             (Some(spawn), _) => Some(HostPlan::Armed(spawn.clone())),
+            (None, Some(port)) if self.tailnet_entry.may_exist() || !self.tailnet_left.is_empty() => Some(HostPlan::Guarded(port)),
             (None, Some(port)) => Some(HostPlan::Held(port)),
             (None, None) => None,
         }
@@ -925,8 +1461,22 @@ impl HostBoot {
         // never armed: nothing was ever published, so there is nothing to hold.
         let Some(settings) = settings else { return HostBoot::disarmed() };
         if !settings.enabled {
-            return HostBoot { held: settings.published, ..HostBoot::disarmed() };
+            return HostBoot {
+                // Which entry on the tailnet would be this install's, and what the pane offers back.
+                port: Some(settings.port),
+                held: settings.published,
+                // Said for as long as it may be there, across every start.
+                problem: settings.tailnet_entry.may_exist().then_some(Problem::ServeEntryLeft),
+                tailnet_port: settings.tailnet_port,
+                tailnet_entry: settings.tailnet_entry,
+                tailnet_name: settings.tailnet_name,
+                tailnet_left: settings.tailnet_left,
+                tailnet: settings.tailnet,
+                ..HostBoot::disarmed()
+            };
         }
+        // An entry that may be there leads to the loopback port, whether or not a door opens on it.
+        let hold = settings.may_lead_here();
         if mode != Some(config::Mode::Local) {
             // Enabled in settings, inapplicable at this door. NOT armed: the lifecycle and the
             // tray follow the door that is actually open, and the setting waits in its file.
@@ -936,14 +1486,46 @@ impl HostBoot {
                 lan: settings.lan,
                 spawn: None,
                 problem: Some(Problem::LocalDoorRequired),
-                // Enabled, on the wrong door: nothing of this install's is serving and nothing
-                // of its is held. The cloud door composes no host pair of any kind.
+                // Enabled, on the wrong door: nothing of this install's is serving, and its port is
+                // held only while an entry may lead there.
+                held: hold.then_some(settings.port),
+                tailnet_port: settings.tailnet_port,
+                tailnet_entry: settings.tailnet_entry,
+                tailnet_name: settings.tailnet_name,
+                tailnet_left: settings.tailnet_left,
+                tailnet: settings.tailnet,
+            };
+        }
+        // Same-network access alone, by choice: the engine opens its LAN door and Tailscale is
+        // never asked.
+        if !settings.tailnet {
+            return HostBoot {
+                armed: true,
+                port: Some(settings.port),
+                lan: settings.lan.clone(),
+                spawn: Some(HostSpawn { port: settings.port, origin: None, lan: settings.lan, assets, hold }),
+                problem: None,
                 held: None,
+                tailnet_port: settings.tailnet_port,
+                tailnet_entry: settings.tailnet_entry,
+                tailnet_name: settings.tailnet_name,
+                tailnet_left: settings.tailnet_left,
+                tailnet: false,
             };
         }
         match probe() {
             Ok(identity) => HostBoot {
                 armed: true,
+                tailnet_port: Some(tailnet_port_of(&identity.origin)),
+                // Another port was chosen because the entry on the last one is not there any more.
+                tailnet_entry: if settings.tailnet_port == Some(tailnet_port_of(&identity.origin)) {
+                    settings.tailnet_entry
+                } else {
+                    TailnetEntry::Gone
+                },
+                tailnet_name: settings.tailnet_name.filter(|_| settings.tailnet_port == Some(tailnet_port_of(&identity.origin))),
+                tailnet_left: settings.tailnet_left,
+                tailnet: true,
                 port: Some(settings.port),
                 lan: settings.lan.clone(),
                 spawn: Some(HostSpawn {
@@ -951,6 +1533,7 @@ impl HostBoot {
                     origin: Some(identity.origin),
                     lan: settings.lan,
                     assets,
+                    hold: false,
                 }),
                 problem: None,
                 held: None,
@@ -959,40 +1542,79 @@ impl HostBoot {
             // doors — origin absent, LAN present — because same-network access is exactly the
             // path that owes nothing to the tailnet (the no-Tailscale flow); the problem is
             // still reported, because the tailnet half the user also asked for is not serving.
-            // WITHOUT one, the engine spawns with no host variables at all (the safe branch):
-            // an armed engine with neither a served origin nor a LAN address has no door
-            // anybody could reach.
-            Err(problem) => HostBoot {
-                armed: true,
-                port: Some(settings.port),
-                lan: settings.lan.clone(),
-                spawn: settings.lan.map(|lan| HostSpawn {
-                    port: settings.port,
-                    origin: None,
-                    lan: Some(lan),
-                    assets,
-                }),
-                problem: Some(problem),
-                held: None,
-            },
+            // WITHOUT one, the engine arms nothing (the safe branch): an armed engine with neither
+            // a served origin nor a LAN address has no door anybody could reach. Either way it
+            // holds the loopback port while an entry may still lead there.
+            Err(problem) => {
+                // A Funnel leads to the port whether or not an entry is on record.
+                let hold = hold || problem == Problem::ServePublic;
+                HostBoot {
+                    armed: true,
+                    held: (hold && settings.lan.is_none()).then_some(settings.port),
+                    tailnet_port: settings.tailnet_port,
+                    tailnet_entry: settings.tailnet_entry,
+                    tailnet_name: settings.tailnet_name,
+                    tailnet_left: settings.tailnet_left,
+                    tailnet: true,
+                    port: Some(settings.port),
+                    lan: settings.lan.clone(),
+                    spawn: settings.lan.map(|lan| HostSpawn {
+                        port: settings.port,
+                        origin: None,
+                        lan: Some(lan),
+                        assets,
+                        hold,
+                    }),
+                    problem: Some(problem),
+                }
+            }
         }
+    }
+
+    /// The decision from the stored setting and the real CLI. The tailnet port it settled on is
+    /// written back, so the next launch and the stand-down know which entry is this install's.
+    fn from_file(path: Option<&Path>, mode: Option<config::Mode>, assets: Option<PathBuf>) -> HostBoot {
+        HostBoot::from_file_with(&|args| run_tailscale(args), path, mode, assets)
+    }
+
+    fn from_file_with(
+        run: &dyn Fn(&[String]) -> CliResult,
+        path: Option<&Path>,
+        mode: Option<config::Mode>,
+        assets: Option<PathBuf>,
+    ) -> HostBoot {
+        let stored = path.and_then(config::read_host).map(|settings| forget_a_removed_entry(run, path, settings));
+        // A start goes on with the account Tailscale is on now, as its settings say it does.
+        let account = stored.as_ref().filter(|s| s.enabled && s.tailnet && s.tailnet_name.is_some()).and_then(|_| probe_with(run).ok());
+        let settings = match account {
+            Some(now) => stored.clone().map(|settings| settings.on_account(&now.dns_name)),
+            None => stored.clone(),
+        };
+        let (port, last, entry) =
+            settings.as_ref().map_or((0, None, false), |s| (s.port, s.tailnet_port, s.tailnet_entry.may_exist()));
+        // No engine runs yet to ask for a program on the port itself: the publication asks.
+        let probe = || publishable_identity_with(run, &|_| Err(Problem::EngineNotServing), port, None, last, entry);
+        let boot = HostBoot::detect_with(settings.clone(), mode, &probe, assets);
+        if let (Some(path), Some(settings)) = (path, settings) {
+            let moved = stored.as_ref() != Some(&settings);
+            if moved || (boot.tailnet_port.is_some() && boot.tailnet_port != last) {
+                let settled = config::HostSettings {
+                    tailnet_port: boot.tailnet_port, tailnet_entry: boot.tailnet_entry, ..settings
+                };
+                if let Err(reason) = config::write_host(path, &settled) {
+                    engine::log_line(format_args!("host mode: the Tailscale port could not be saved ({reason})"));
+                }
+            }
+        }
+        boot
     }
 
     /// The shipped detection: the real settings file, the real door, the real CLI, the real
     /// bundle resources.
     pub fn detect(paths: &engine::ShellPaths) -> HostBoot {
-        let settings = paths
-            .app_data
-            .as_deref()
-            .map(|dir| dir.join(config::HOST_FILE_NAME))
-            .and_then(|path| config::read_host(&path));
+        let path = paths.app_data.as_deref().map(|dir| dir.join(config::HOST_FILE_NAME));
         let mode = paths.config().map(|c| c.mode());
-        let boot = HostBoot::detect_with(
-            settings,
-            mode,
-            &|| probe_with(&|args| run_tailscale(args)),
-            packaged_host_client(paths.resources.as_deref()),
-        );
+        let boot = HostBoot::from_file(path.as_deref(), mode, packaged_host_client(paths.resources.as_deref()));
         match (&boot.spawn, &boot.problem) {
             (Some(spawn), problem) => {
                 match &spawn.origin {
@@ -1004,7 +1626,7 @@ impl HostBoot {
                     None => engine::log_line(format_args!(
                         "host mode armed without a tailnet identity ({}); the engine serves \
                          same-network access only on port {}",
-                        problem.map(Problem::as_str).unwrap_or("unknown"),
+                        problem.map(Problem::as_str).unwrap_or("turned off"),
                         spawn.port
                     )),
                 }
@@ -1016,6 +1638,9 @@ impl HostBoot {
                     ));
                 }
             }
+            (None, Some(Problem::ServeEntryLeft)) => engine::log_line(format_args!(
+                "host mode is off and an entry on the tailnet may still lead to its port, which stays held"
+            )),
             (None, Some(problem)) => engine::log_line(format_args!(
                 "host mode is enabled and cannot publish this launch ({}); the engine starts \
                  without its host door",
@@ -1056,6 +1681,44 @@ struct TrayHandles<R: tauri::Runtime> {
     state_line: tauri::menu::MenuItem<R>,
 }
 
+/// Whether Tailscale is on another account than the one this computer was called `made` on, or does not say.
+/// What such a state shows, or does not, says nothing about an entry of the first.
+fn is_another_account(run: &dyn Fn(&[String]) -> CliResult, made: &str) -> bool {
+    probe_with(run).map_or(true, |now| !now.dns_name.eq_ignore_ascii_case(made))
+}
+
+/// THE ENTRY IS GONE FOR CERTAIN: nothing leads to `port`, seen on the account it was made on. The CLI answers who it
+/// is and what it serves in two commands, so the account is asked before and after: a look that another account came
+/// into says nothing. An entry of an unknown account is looked for on the one there is, as before.
+fn gone_for_certain(run: &dyn Fn(&[String]) -> CliResult, made: Option<&str>, tailnet_port: u16, port: u16) -> bool {
+    let there = || made.is_none_or(|made| !is_another_account(run, made));
+    there() && serve_state_with(run).and_then(|state| entry_in(&state, run, tailnet_port, port)) == Ok(None) && there()
+}
+
+/// A start with Tailscale access off and an entry that may still be there looks once whether it is: the
+/// person may have removed it, as the settings ask. With that access on, the arming looks anyway.
+fn forget_a_removed_entry(
+    run: &dyn Fn(&[String]) -> CliResult,
+    path: Option<&Path>,
+    settings: config::HostSettings,
+) -> config::HostSettings {
+    let (Some(at), true, false) = (settings.tailnet_port, settings.tailnet_entry.may_exist(), settings.enabled && settings.tailnet)
+    else {
+        return settings;
+    };
+    if !gone_for_certain(run, settings.tailnet_name.as_deref(), at, settings.port) {
+        return settings;
+    }
+    let settings = config::HostSettings { tailnet_entry: TailnetEntry::Gone, tailnet_name: None, ..settings };
+    if let Some(Err(reason)) = path.map(|path| config::write_host(path, &settings)) {
+        engine::log_line(format_args!("host mode: the withdrawn entry stays on record ({reason})"));
+    }
+    settings
+}
+
+/// How many looks in a row may find Tailscale's state unreadable before the door they watch closes.
+const UNREADABLE_LOOKS: u32 = 3;
+
 /// Everything the shell knows about host mode while the app runs. Managed state; the commands
 /// below and the tray read it, the arm/disarm commands write it.
 pub struct HostRuntime<R: tauri::Runtime> {
@@ -1078,6 +1741,21 @@ pub struct HostRuntime<R: tauri::Runtime> {
     serve_ops: Mutex<()>,
     port: Mutex<Option<u16>>,
     origin: Mutex<Option<String>>,
+    /// The tailnet port this install publishes on, or last did, kept across a stand-down.
+    tailnet_port: Mutex<Option<u16>>,
+    /// The entry of this install on that port, leading to [`port`](Self::port): the runtime's copy of
+    /// [`config::HostSettings::tailnet_entry`]. While it may exist, `port` is not let go.
+    entry: Mutex<TailnetEntry>,
+    /// The machine name it was made under, and the entries left on other accounts, as in the settings.
+    entry_name: Mutex<Option<String>>,
+    left: Mutex<Vec<String>>,
+    /// The machine name of the account Tailscale access was last chosen on, by a press or a start. It outlives
+    /// the entry and the door: see [`chosen`](Self::chosen).
+    account: Mutex<Option<String>>,
+    /// The looks in a row that could not read Tailscale's state while the loopback door was open.
+    unread: AtomicU32,
+    /// Whether access over Tailscale is chosen, beside `lan`. Off, "serving" is the LAN door's.
+    tailnet: AtomicBool,
     /// The operator's LAN choice as it stands — `None` when same-network access is off. What
     /// `host_state` reports as `lan`; the live half (`lanState`) comes from the engine's own
     /// LAN signal, never from this field.
@@ -1100,6 +1778,10 @@ impl<R: tauri::Runtime> HostRuntime<R> {
         self.armed.load(Ordering::SeqCst)
     }
 
+    fn tailnet(&self) -> bool {
+        self.tailnet.load(Ordering::SeqCst)
+    }
+
     /// The tri-state the tray line and the window's screens render, with its reason.
     fn tri_state(&self) -> (&'static str, Option<Problem>) {
         if !self.armed() {
@@ -1111,6 +1793,12 @@ impl<R: tauri::Runtime> HostRuntime<R> {
         let engine = self.shell.engine();
         if !matches!(engine.state(), EngineState::Serving { .. }) {
             return ("degraded", Some(Problem::EngineNotServing));
+        }
+        if !self.tailnet() {
+            // `lanState` carries the LAN door's own reason when it is not up. An entry that stayed
+            // behind when Tailscale was turned off is said for as long as it may be there.
+            let left = self.recorded().map(|_| Problem::ServeEntryLeft);
+            return (if self.lan_listening() { "serving" } else { "degraded" }, left);
         }
         match engine.host_signal() {
             // "Serving" needs BOTH halves true: the engine holds the loopback port AND the
@@ -1161,6 +1849,7 @@ impl<R: tauri::Runtime> HostRuntime<R> {
             "enabled": self.armed(),
             "port": *self.port.lock().expect("host port"),
             "origin": *self.origin.lock().expect("host origin"),
+            "tailnet": self.tailnet(),
             "lan": *self.lan.lock().expect("host lan"),
             "lanState": self.lan_state_json(),
             "state": state,
@@ -1197,6 +1886,8 @@ impl<R: tauri::Runtime> HostRuntime<R> {
         let (state, _) = self.tri_state();
         // "Degraded" with a live LAN door is the no-Tailscale install doing exactly what was
         // asked of it — say what serves, not only what does not.
+        // Same-network access alone, by choice, says the same line.
+        let state = if state == "serving" && !self.tailnet() { "degraded" } else { state };
         let lan_only = state == "degraded"
             && self.lan.lock().expect("host lan").is_some()
             && self.lan_listening();
@@ -1228,7 +1919,14 @@ pub fn manage<R: tauri::Runtime>(
         published: AtomicBool::new(false),
         serve_ops: Mutex::new(()),
         port: Mutex::new(boot.port),
+        account: Mutex::new(boot.spawn.as_ref().and_then(|s| s.origin.as_deref()).map(|origin| name_of(origin).to_string())),
         origin: Mutex::new(boot.spawn.as_ref().and_then(|s| s.origin.clone())),
+        tailnet_port: Mutex::new(boot.tailnet_port),
+        entry: Mutex::new(boot.tailnet_entry),
+        entry_name: Mutex::new(boot.tailnet_name),
+        left: Mutex::new(boot.tailnet_left),
+        unread: AtomicU32::new(0),
+        tailnet: AtomicBool::new(boot.tailnet),
         lan: Mutex::new(boot.lan.clone()),
         problem: Mutex::new(boot.problem),
         notice: Mutex::new(None),
@@ -1248,11 +1946,11 @@ pub fn manage<R: tauri::Runtime>(
         // nothing. A LAN-only spawn (origin None — the no-Tailscale path) publishes NOTHING:
         // there is no loopback listener to wait for and no tailnet to route, and the wait would
         // only end in `listener-skipped` overwriting the truthful tailnet problem.
-        if let Some(spawn) = boot.spawn.filter(|s| s.origin.is_some()) {
+        if let Some((origin, port)) = boot.spawn.and_then(|s| Some((s.origin?, s.port))) {
             let runtime = Arc::clone(&runtime);
             let generation = runtime.generation.load(Ordering::SeqCst);
             std::thread::spawn(move || {
-                match runtime.publish_when_listening(spawn.port, generation) {
+                match runtime.publish_when_listening(&origin, port, generation) {
                     Ok(true) => {}
                     Ok(false) => return, // stood down while waiting; the stand-down spoke
                     Err(problem) => {
@@ -1260,7 +1958,7 @@ pub fn manage<R: tauri::Runtime>(
                             "host mode: the launch publication did not happen ({})",
                             problem.as_str()
                         ));
-                        runtime.set_problem(Some(problem));
+                        runtime.not_published(problem, generation);
                     }
                 }
                 runtime.refresh_tray_line();
@@ -1337,15 +2035,6 @@ fn stand_up_tray<R: tauri::Runtime>(app: &tauri::AppHandle<R>, runtime: &Arc<Hos
             let runtime = Arc::clone(runtime);
             std::thread::spawn(move || {
                 const RECHECK_EVERY: u32 = 15; // × 4s ≈ every minute
-                let recoverable = |p: Problem| {
-                    matches!(
-                        p,
-                        Problem::NoCli
-                            | Problem::NotRunning
-                            | Problem::NotLoggedIn
-                            | Problem::NoDnsName
-                    )
-                };
                 let mut tick: u32 = 0;
                 loop {
                     std::thread::sleep(std::time::Duration::from_secs(4));
@@ -1356,22 +2045,23 @@ fn stand_up_tray<R: tauri::Runtime>(app: &tauri::AppHandle<R>, runtime: &Arc<Hos
                     if runtime.armed() {
                         if !runtime.published.load(Ordering::SeqCst) {
                             let port = *runtime.port.lock().expect("host port");
+                            // A LAN-only arming (no tailnet identity — the no-Tailscale path) has
+                            // no publication to complete: this run's engine holds no loopback
+                            // listener, and the route would proxy nothing.
+                            let origin = runtime.origin.lock().expect("host origin").clone();
                             let blocked = runtime
                                 .problem
                                 .lock()
                                 .expect("host problem")
                                 .map(|p| p != Problem::ListenerPending)
-                                .unwrap_or(false)
-                                // A LAN-only arming (no tailnet identity — the no-Tailscale
-                                // path) has no publication to complete: this run's engine holds
-                                // no loopback listener, and the route would proxy nothing.
-                                || runtime.origin.lock().expect("host origin").is_none();
-                            if let (Some(port), false) = (port, blocked) {
+                                .unwrap_or(false);
+                            if let (Some(origin), Some(port), false) = (origin, port, blocked) {
                                 let generation = runtime.generation.load(Ordering::SeqCst);
                                 // One try, no wait: this tick only publishes when the signal
                                 // is already there; failures become the typed problem, which
                                 // also stops this from hammering a refusing CLI every 4s.
                                 match runtime.publish_when_listening_with(
+                                    &origin,
                                     port,
                                     generation,
                                     1,
@@ -1381,29 +2071,21 @@ fn stand_up_tray<R: tauri::Runtime>(app: &tauri::AppHandle<R>, runtime: &Arc<Hos
                                             runtime.shell.engine().host_signal(),
                                         )
                                     },
+                                    &|tailnet_port| runtime.listens(tailnet_port),
                                     &|args| run_tailscale(args),
                                 ) {
                                     Ok(true) => runtime.set_problem(None),
                                     Ok(false) => {}
                                     Err(Problem::ListenerPending) => {}
-                                    Err(problem) => runtime.set_problem(Some(problem)),
+                                    Err(problem) => runtime.not_published(problem, generation),
                                 }
                             }
                         }
-                        if tick % RECHECK_EVERY == 0 {
-                            let current = *runtime.problem.lock().expect("host problem");
-                            match probe_with(&|args| run_tailscale(args)) {
-                                Ok(_) => {
-                                    if current.map(recoverable).unwrap_or(false) {
-                                        runtime.set_problem(None);
-                                    }
-                                }
-                                Err(problem) => {
-                                    if current.map(recoverable).unwrap_or(true) {
-                                        runtime.set_problem(Some(problem));
-                                    }
-                                }
-                            }
+                        if tick % RECHECK_EVERY == 0 && (runtime.tailnet() || runtime.recorded().is_some()) {
+                            runtime.look_again_with(
+                                &|args| run_tailscale(args),
+                                &|plan| respawn_rearmed(&runtime, Some(plan)),
+                            );
                         }
                     }
                     runtime.refresh_tray_line();
@@ -1420,6 +2102,85 @@ fn stand_up_tray<R: tauri::Runtime>(app: &tauri::AppHandle<R>, runtime: &Arc<Hos
 }
 
 impl<R: tauri::Runtime> HostRuntime<R> {
+    /// The refresher's look at Tailscale: close the door when somebody put a Funnel in front of it, or
+    /// when the state could not be read [`UNREADABLE_LOOKS`] times; notice when the entry of this install
+    /// is gone or replaced; and set and clear the states of Tailscale itself. The reason a door closed
+    /// for is never cleared here ([`HostRuntime::close_public_door_with`]).
+    fn look_again_with(&self, run: &dyn Fn(&[String]) -> CliResult, world: &dyn Fn(HostPlan)) {
+        let seen = self.generation.load(Ordering::SeqCst);
+        if let Some(why) = self.look_at_what_is_published(run) {
+            return self.close_public_door_with(why, seen, world);
+        }
+        if !self.armed() || !self.tailnet() {
+            return;
+        }
+        let current = *self.problem.lock().expect("host problem");
+        let judged = |problem: Problem| {
+            matches!(problem, Problem::NoCli | Problem::NotRunning | Problem::NotLoggedIn | Problem::NoDnsName)
+        };
+        if !current.is_none_or(judged) {
+            return;
+        }
+        let now = probe_with(run).err();
+        if now != current {
+            self.set_problem(now);
+        }
+    }
+
+    /// The part of a look that reads Tailscale's state, and why the loopback door has to close, if it
+    /// has to. Under the lock of every publication, so an entry just being made is never taken for gone.
+    fn look_at_what_is_published(&self, run: &dyn Fn(&[String]) -> CliResult) -> Option<Problem> {
+        let _serialized = self.serve_ops.lock().expect("serve ops");
+        let port = (*self.port.lock().expect("host port"))?;
+        // An origin is what the loopback door opens with.
+        let open = self.armed() && self.origin.lock().expect("host origin").is_some();
+        let recorded = self.recorded();
+        if !open && recorded.is_none() {
+            return None;
+        }
+        let answer = serve_answer_with(run);
+        // Looked for in anything that parses: a part this version does not know hides no Funnel.
+        if open && answer.as_ref().is_ok_and(|state| on_the_internet(state, port)) {
+            return Some(Problem::ServePublic);
+        }
+        let Some(state) = answer.ok().filter(is_known) else {
+            // A Tailscale that says it is stopped or signed out publishes nothing, and the window says so.
+            let quiet = matches!(probe_with(run), Err(Problem::NotRunning | Problem::NotLoggedIn));
+            let unread = if open && !quiet { self.unread.fetch_add(1, Ordering::SeqCst) + 1 } else { 0 };
+            self.unread.store(unread, Ordering::SeqCst);
+            return (unread >= UNREADABLE_LOOKS).then_some(Problem::ServeUnreadable);
+        };
+        self.unread.store(0, Ordering::SeqCst);
+        // Each account of Tailscale has a state of its own. Another one says nothing about this entry,
+        // so nothing is forgotten and nothing published until Tailscale is back or the person presses.
+        let served = self.origin.lock().expect("host origin").clone().filter(|_| open);
+        if let Some(origin) = served {
+            let Ok(now) = probe_with(run) else { return None };
+            if !now.dns_name.eq_ignore_ascii_case(name_of(&origin)) {
+                self.published.store(false, Ordering::SeqCst);
+                self.set_problem(Some(Problem::ServeMoved));
+                return None;
+            }
+            let mut problem = self.problem.lock().expect("host problem");
+            *problem = problem.filter(|problem| *problem != Problem::ServeMoved);
+        }
+        let at = recorded?;
+        if entry_in(&state, run, at, port) == Ok(None) && gone_for_certain(run, self.entry_account().as_deref(), at, port) {
+            engine::log_line(format_args!("host mode: the entry on the tailnet is not there any more"));
+            self.clear_entry();
+            if !self.armed() {
+                // Off, and what was left behind is gone. The other account's door is another matter.
+                let mut problem = self.problem.lock().expect("host problem");
+                *problem = problem.filter(|problem| *problem == Problem::LocalDoorRequired);
+            } else if open && self.published.swap(false, Ordering::SeqCst) {
+                // A free port is published on again at the next tick; one somebody took is not.
+                let taken = port_use(&state, "", at, port, None) == PortUse::Taken;
+                self.set_problem(taken.then_some(Problem::ServePortTaken));
+            }
+        }
+        None
+    }
+
     /// Take the tray down. The refresher thread notices the empty slot and ends.
     fn take_down_tray(&self) {
         if let Some(handles) = self.tray.lock().expect("host tray").take() {
@@ -1470,6 +2231,11 @@ pub fn host_state<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     host: tauri::State<'_, Arc<HostRuntime<R>>>,
 ) -> serde_json::Value {
+    // While it runs, the refresher looks. Off, the window asks only when somebody opens the pane or
+    // presses, and an entry removed by hand since is not to be named again.
+    if !host.armed() && host.recorded().is_some() {
+        host.look_again_with(&|args| run_tailscale(args), &|_| {});
+    }
     host.state_json(autostart_enabled(&app))
 }
 
@@ -1507,18 +2273,24 @@ pub fn tailscale_status() -> serde_json::Value {
 /// probe no longer refuses the arming — the engine spawns with the LAN door alone, nothing is
 /// published (there is no tailnet identity to publish), and the probe's problem is reported
 /// beside a serving same-network half. Without one, a failed probe refuses exactly as before.
+/// `tailnet_port` is the port the person typed under Advanced, or `None` to let the shell pick.
+/// `tailnet: false` is same-network access alone, by choice; it needs a LAN address, and this
+/// install's own Tailscale entry is gone before the engine lets go of the port behind it.
+/// `autostart: None` leaves start-at-login as it is.
 #[tauri::command(async)]
 pub fn tailscale_serve_arm<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     host: tauri::State<'_, Arc<HostRuntime<R>>>,
     port: u16,
-    autostart: bool,
+    autostart: Option<bool>,
     lan: Option<String>,
+    tailnet_port: Option<u16>,
+    tailnet: Option<bool>,
 ) -> Result<serde_json::Value, String> {
     if let Some(why) = preview_arm_refusal(crate::variant::PREVIEW) {
         return Err(why.to_string());
     }
-    if port == 0 {
+    if port == 0 || tailnet_port == Some(0) {
         // The frozen contract: 1–65535. Port 0 means "any free port", and the registration
         // this command creates points at ONE.
         return Err("host mode needs a fixed port between 1 and 65535".to_string());
@@ -1529,12 +2301,23 @@ pub fn tailscale_serve_arm<R: tauri::Runtime>(
     // The LAN choice, shaped only (non-empty after trim); the ENGINE rules on the value and a
     // garbage address degrades the LAN half over there with a logged reason.
     let lan = lan.map(|l| l.trim().to_string()).filter(|l| !l.is_empty());
-    let run = |args: &[String]| run_tailscale(args);
+    let tailnet = tailnet.unwrap_or(true);
+    if !tailnet {
+        if lan.is_none() {
+            return Err("host mode needs Tailscale, a network address, or both".to_string());
+        }
+    }
+    let settled =
+        settle_tailnet_with(&host, &|args| run_tailscale(args), &|at| host.listens(at), port, tailnet_port, tailnet);
+    let settled = match settled {
+        Ok(settled) => settled,
+        Err(problem) => return Ok(host.refusal_json(problem, autostart_enabled(&app))),
+    };
     // The probed identity, or — WITH a LAN choice — the problem to report beside a LAN-only
     // arming. Without one, a probe refusal changes nothing, exactly as it always has.
     let (identity, tailnet_problem): (Option<TailnetIdentity>, Option<Problem>) =
-        match probe_with(&run) {
-            Ok(identity) => (Some(identity), None),
+        match settled {
+            Ok(identity) => (identity, None),
             Err(problem) if lan.is_some() => (None, Some(problem)),
             Err(problem) => return Ok(host.refusal_json(problem, autostart_enabled(&app))),
         };
@@ -1547,17 +2330,23 @@ pub fn tailscale_serve_arm<R: tauri::Runtime>(
         .clone()
         .ok_or_else(|| "this computer named no place for the app to keep its settings".to_string())?;
     // `published: None` — the armed door binds this port itself, so there is nothing for a later
-    // launch to HOLD. It is also what ends a previous stand-down's hold: arming replaces the
-    // `tailscale serve` registration with one pointing at this port.
+    // launch to HOLD.
+    let last = *host.tailnet_port.lock().expect("host tailnet port");
+    let tailnet_port = identity.as_ref().map(|i| tailnet_port_of(&i.origin)).or(last);
+    let tailnet_entry = host.entry();
     config::write_host(
         &path,
-        &config::HostSettings { enabled: true, port, lan: lan.clone(), published: None },
+        &config::HostSettings {
+            enabled: true, port, lan: lan.clone(), published: None, tailnet_port, tailnet_entry, tailnet,
+            tailnet_name: host.entry_name.lock().expect("host entry name").clone(),
+            tailnet_left: host.left.lock().expect("host entries left").clone(),
+        },
     )?;
     /* The setting is on disk, so a previous stand-down's "hosting may come back at the next
        start" is no longer about anything — it described a file this write has just replaced. */
     host.set_notice(None);
 
-    {
+    if let Some(autostart) = autostart {
         use tauri_plugin_autostart::ManagerExt;
         let manager = app.autolaunch();
         let outcome = if autostart { manager.enable() } else { manager.disable() };
@@ -1569,10 +2358,16 @@ pub fn tailscale_serve_arm<R: tauri::Runtime>(
         }
     }
 
+    // Until the engine has these doors nothing closes or opens another set of them: see
+    // [`HostRuntime::close_public_door_with`].
+    let serialized = host.serve_ops.lock().expect("serve ops");
     let generation = host.generation.fetch_add(1, Ordering::SeqCst) + 1;
     host.published.store(false, Ordering::SeqCst);
     host.armed.store(true, Ordering::SeqCst);
+    host.tailnet.store(tailnet, Ordering::SeqCst);
     *host.port.lock().expect("host port") = Some(port);
+    *host.tailnet_port.lock().expect("host tailnet port") = tailnet_port;
+    host.choose(tailnet, identity.as_ref().map(|i| i.origin.as_str()));
     *host.origin.lock().expect("host origin") =
         identity.as_ref().map(|i| i.origin.clone());
     *host.lan.lock().expect("host lan") = lan.clone();
@@ -1591,7 +2386,9 @@ pub fn tailscale_serve_arm<R: tauri::Runtime>(
         origin: identity.as_ref().map(|i| i.origin.clone()),
         lan,
         assets,
+        hold: host.may_lead_here(),
     });
+    drop(serialized);
     stand_up_tray(&app, host.inner());
 
     // The publication, last, and ONLY with a tailnet identity in hand. This waits for the fresh
@@ -1599,7 +2396,7 @@ pub fn tailscale_serve_arm<R: tauri::Runtime>(
     // ceremony's answer states the finished truth. A LAN-only arming publishes nothing: no
     // loopback listener exists this run and no tailnet could route to it.
     if let Some(identity) = identity {
-        match host.publish_when_listening(port, generation) {
+        match host.publish_when_listening(&identity.origin, port, generation) {
             Ok(true) => {
                 host.set_problem(None);
                 engine::log_line(format_args!(
@@ -1615,18 +2412,118 @@ pub fn tailscale_serve_arm<R: tauri::Runtime>(
                      holds the port",
                     problem.as_str()
                 ));
-                host.set_problem(Some(problem));
+                host.not_published(problem, generation);
             }
         }
     } else {
         engine::log_line(format_args!(
             "host mode armed without a tailnet identity ({}); same-network access only, on the \
              configured interface, port {port}",
-            tailnet_problem.map(Problem::as_str).unwrap_or("unknown"),
+            tailnet_problem.map(Problem::as_str).unwrap_or("turned off"),
         ));
     }
     host.refresh_tray_line();
     Ok(host.state_json(autostart_enabled(&app)))
+}
+
+/// Take this install's entry off the tailnet, or say why that is not settled. With none on record
+/// nothing is asked. The record goes only with an entry confirmed gone: until then the loopback port
+/// it leads to stays this install's to hold.
+fn withdraw_entry<R: tauri::Runtime>(
+    host: &HostRuntime<R>,
+    run: &dyn Fn(&[String]) -> CliResult,
+) -> Result<(), Problem> {
+    // A publication still waiting for the engine must not put the entry back.
+    host.generation.fetch_add(1, Ordering::SeqCst);
+    let _serialized = host.serve_ops.lock().expect("serve ops");
+    let port = *host.port.lock().expect("host port");
+    if let (Some(tailnet_port), Some(port)) = (host.recorded(), port) {
+        // On another account now: nothing seen or done there is about this entry. A stopped or signed-out
+        // Tailscale keeps the entry and serves it again later, whatever it shows meanwhile: say which.
+        let made = host.entry_account();
+        if let Some(made) = &made {
+            host.seen_on(made);
+        }
+        let now = probe_with(run)?;
+        if made.as_deref().is_some_and(|made| !now.dns_name.eq_ignore_ascii_case(made)) {
+            return Err(Problem::ServeEntryLeft);
+        }
+        let ours = host.entry() == TailnetEntry::Recorded;
+        disarm_serve_with(run, tailnet_port, port, ours, made.as_deref())
+            .map_err(|problem| probe_with(run).err().unwrap_or(problem))?;
+        if !gone_for_certain(run, made.as_deref(), tailnet_port, port) {
+            return Err(Problem::ServeEntryLeft);
+        }
+    }
+    host.published.store(false, Ordering::SeqCst);
+    host.clear_entry();
+    Ok(())
+}
+
+/// Access over Tailscale goes off while same-network access stays: this install's entry goes first,
+/// and one that cannot be removed keeps the switch on. The exceptions are a computer without a
+/// Tailscale CLI and an entry that is not certain to be ohmail's, where the switch could otherwise
+/// never be turned off: the entry stays on record and the engine holds the port it would lead to, so
+/// the port has to stay the same, and the window says that it is still there.
+fn leave_tailnet_with<R: tauri::Runtime>(
+    host: &HostRuntime<R>,
+    run: &dyn Fn(&[String]) -> CliResult,
+    port: u16,
+) -> Result<(), Problem> {
+    match withdraw_entry(host, run) {
+        Err(Problem::NoCli | Problem::ServeEntryLeft) if *host.port.lock().expect("host port") == Some(port) => {
+            host.published.store(false, Ordering::SeqCst);
+            Ok(())
+        }
+        outcome => outcome,
+    }
+}
+
+/// THE TAILNET HALF OF AN ARMING, settled before anything is saved or restarted. An entry that would
+/// lead to a loopback port this install lets go of, or stay beside a second one, is taken away here.
+///
+/// `Err` refuses the whole change, because that removal is not confirmed. Inside `Ok`, a tailnet
+/// with nothing to serve as is a problem an arming with same-network access may carry.
+fn settle_tailnet_with<R: tauri::Runtime>(
+    host: &HostRuntime<R>,
+    run: &dyn Fn(&[String]) -> CliResult,
+    listens: &dyn Fn(u16) -> Result<bool, Problem>,
+    port: u16,
+    asked: Option<u16>,
+    tailnet: bool,
+) -> Result<Result<Option<TailnetIdentity>, Problem>, Problem> {
+    // The port this install lets go of stays its own while an entry on any account may lead there.
+    if *host.port.lock().expect("host port") != Some(port) {
+        withdraw_entry(host, run)?;
+        if host.may_lead_here() {
+            return Err(Problem::ServeEntryLeft);
+        }
+    }
+    if !tailnet {
+        return leave_tailnet_with(host, run, port).map(|()| Ok(None));
+    }
+    // Who Tailscale is now, once: a later answer that names somebody else publishes nothing either.
+    let now = match probe_with(run) {
+        Ok(now) => now,
+        Err(problem) => return Ok(Err(problem)),
+    };
+    // The account changed under a way in that is on. Only the switch itself, off and on again, or a start
+    // goes on with the new one: a change of the other way in is no word about this one.
+    let moved = host.chosen().is_some_and(|made| !made.eq_ignore_ascii_case(&now.dns_name));
+    if moved && host.armed() && host.tailnet() {
+        return Ok(Err(Problem::ServeMoved));
+    }
+    host.go_on_as(&now.dns_name)?;
+    let last = *host.tailnet_port.lock().expect("host tailnet port");
+    let identity = match publishable_identity_with(run, listens, port, asked, last, host.recorded().is_some()) {
+        Ok(identity) if identity.dns_name.eq_ignore_ascii_case(&now.dns_name) => identity,
+        Ok(_) => return Ok(Err(Problem::ServeMoved)),
+        Err(problem) => return Ok(Err(problem)),
+    };
+    if host.recorded().is_some_and(|at| at != tailnet_port_of(&identity.origin)) {
+        withdraw_entry(host, run)?;
+    }
+    Ok(Ok(Some(identity)))
 }
 
 /// THE SENTENCE A FAILED RECORD LEAVES ON SCREEN.
@@ -1682,11 +2579,13 @@ fn stand_down_with<R: tauri::Runtime>(
     app_side: &dyn Fn(),
     world_off: &dyn Fn(Option<u16>),
 ) -> Option<Problem> {
-    host.generation.fetch_add(1, Ordering::SeqCst);
-    let withdraw = {
-        let _serialized = host.serve_ops.lock().expect("serve ops");
-        disarm_serve_with(run)
-    };
+    // WHICH PORT THIS INSTALL WAS PUBLISHING. `None` on a stand-down of something that never
+    // armed (nothing was published, so nothing is held); otherwise the runtime's own port, which
+    // a stand-down deliberately does not clear — the pane offers it back at the next arming.
+    let published = *host.port.lock().expect("host port");
+    let tailnet_port = *host.tailnet_port.lock().expect("host tailnet port");
+    // Nothing on record is nothing to ask. An entry that is not confirmed gone stays on record.
+    let withdraw = withdraw_entry(host, run);
     if let Err(problem) = &withdraw {
         engine::log_line(format_args!(
             "host mode: withdrawing the tailnet registration failed ({}); host mode turns off \
@@ -1702,17 +2601,18 @@ fn stand_down_with<R: tauri::Runtime>(
 
     // ── THE RECORD, FIRST — so that anything which kills the app from here on leaves a file
     //    that does not host. A failure is carried, never returned. ────────────────────────────
-    // WHICH PORT THIS INSTALL WAS PUBLISHING. `None` on a stand-down of something that never
-    // armed (nothing was published, so nothing is held); otherwise the runtime's own port, which
-    // a stand-down deliberately does not clear — the pane offers it back at the next arming.
-    let published = *host.port.lock().expect("host port");
     if let Some(path) = host.settings_path.as_deref() {
         let port = published.unwrap_or(1);
-        // The port and the LAN choice survive a disarm so re-arming offers the same ones back.
+        // The ports and the LAN choice survive a disarm so re-arming offers the same ones back.
         let lan = host.lan.lock().expect("host lan").clone();
         if let Err(reason) = config::write_host(
             path,
-            &config::HostSettings { enabled: false, port, lan, published },
+            &config::HostSettings {
+                enabled: false, port, lan, published, tailnet_port,
+                tailnet_entry: host.entry(), tailnet: host.tailnet(),
+                tailnet_name: host.entry_name.lock().expect("host entry name").clone(),
+                tailnet_left: host.left.lock().expect("host entries left").clone(),
+            },
         ) {
             engine::log_line(format_args!(
                 "host mode is being turned off and the setting could not be written ({reason}); \
@@ -1765,8 +2665,13 @@ pub(crate) fn respawn_armed<R: tauri::Runtime>(host: &HostRuntime<R>, spawn: Hos
     host.shell.replan(Leaving::Restart);
 }
 
+/// The stood-down port, held on every door while an entry may still lead to it.
+fn holding<R: tauri::Runtime>(host: &HostRuntime<R>, port: u16) -> HostPlan {
+    if host.may_lead_here() { HostPlan::Guarded(port) } else { HostPlan::Held(port) }
+}
+
 pub(crate) fn respawn_disarmed<R: tauri::Runtime>(host: &HostRuntime<R>, held: Option<u16>) {
-    host.shell.set_host_plan(held.map(HostPlan::Held));
+    host.shell.set_host_plan(held.map(|port| holding(host, port)));
     host.shell.replan(Leaving::Restart);
 }
 
@@ -1776,7 +2681,7 @@ pub(crate) fn respawn_rearmed<R: tauri::Runtime>(host: &HostRuntime<R>, plan: Op
 }
 
 pub(crate) fn respawn_for_shell_transition<R: tauri::Runtime>(host: &HostRuntime<R>, held: Option<u16>) {
-    host.shell.set_host_plan(held.map(HostPlan::Held));
+    host.shell.set_host_plan(held.map(|port| holding(host, port)));
     host.shell.replan(Leaving::Quit);
 }
 
@@ -1862,6 +2767,43 @@ pub fn snapshot_for_switch<R: tauri::Runtime>(
     file.map(|file| config::HostSnapshot { file, autostart: autostart_enabled(app) })
 }
 
+/// The launch's decision for a setting that is put back while the app runs. A start goes on with the account Tailscale
+/// is on by then; an undo brings back what was: on `chosen`, or on the account the setting names where the runtime no
+/// longer knows. On another one, with none to be read, or with no account known at all, host mode comes back on the same
+/// network alone, holds its port and says so. Tailscale may change between two answers, so the whole decision hears
+/// nobody but that account.
+fn boot_after_restore_with(
+    run: &dyn Fn(&[String]) -> CliResult,
+    chosen: Option<&str>,
+    path: Option<&Path>,
+    mode: Option<config::Mode>,
+    assets: Option<PathBuf>,
+) -> HostBoot {
+    let stored = path.and_then(config::read_host);
+    if !stored.as_ref().is_some_and(|stored| stored.enabled && stored.tailnet) {
+        return HostBoot::from_file_with(run, path, mode, assets);
+    }
+    let made = chosen.map(str::to_string).or_else(|| stored.as_ref().and_then(|stored| stored.tailnet_name.clone()));
+    let refused = match (&made, probe_with(run)) {
+        (Some(made), Ok(now)) if now.dns_name.eq_ignore_ascii_case(made) => None,
+        (_, Ok(_)) => Some(Problem::ServeMoved),
+        (_, Err(problem)) => Some(problem),
+    };
+    if let Some(problem) = refused {
+        return HostBoot::detect_with(stored, mode, &|| Err(problem), assets);
+    }
+    let made = made.unwrap_or_default();
+    let only = |args: &[String]| match run(args) {
+        CliResult::Ran { code: Some(0), stdout }
+            if matches!(parse_status(&stdout), Probe::Running { dns_name, .. } if !dns_name.eq_ignore_ascii_case(&made)) =>
+        {
+            CliResult::TimedOut
+        }
+        answer => answer,
+    };
+    HostBoot::from_file_with(&only, path, mode, assets)
+}
+
 /// The runtime half of a refused pairing's restore: `host.json` is back on disk (the record's
 /// disk half), so host mode is armed from it through the launch's own decision, and
 /// start-at-login is registered again when the snapshot said it was. See [`rearm_with`].
@@ -1870,11 +2812,11 @@ pub fn rearm_after_restore<R: tauri::Runtime>(
     host: &Arc<HostRuntime<R>>,
     snapshot: &config::HostSnapshot,
 ) {
-    let settings = host.settings_path.as_deref().and_then(config::read_host);
-    let boot = HostBoot::detect_with(
-        settings,
+    let boot = boot_after_restore_with(
+        &|args| run_tailscale(args),
+        host.chosen().as_deref(),
+        host.settings_path.as_deref(),
         host.shell.config_mode(),
-        &|| probe_with(&|args| run_tailscale(args)),
         packaged_host_client(engine::resource_dir_of(app).as_deref()),
     );
     rearm_with(
@@ -1884,7 +2826,7 @@ pub fn rearm_after_restore<R: tauri::Runtime>(
             after_restore_with(snapshot, &|| enable_autostart(app), &|| stand_up_tray(app, host), "after a refused pairing");
         },
         &|plan| respawn_rearmed(host, plan),
-        &|port, generation| host.publish_when_listening(port, generation),
+        &|origin, port, generation| host.publish_when_listening(origin, port, generation),
     );
 }
 
@@ -1949,30 +2891,38 @@ fn rearm_with<R: tauri::Runtime>(
     boot: HostBoot,
     app_side: &dyn Fn(),
     world_on: &dyn Fn(Option<HostPlan>),
-    publish: &dyn Fn(u16, u64) -> Result<bool, Problem>,
+    publish: &dyn Fn(&str, u16, u64) -> Result<bool, Problem>,
 ) -> bool {
     if !boot.armed {
         engine::log_line(format_args!("host mode stays off after the restore: the restored setting does not arm it"));
         return false;
     }
+    let serialized = host.serve_ops.lock().expect("serve ops");
     let generation = host.generation.fetch_add(1, Ordering::SeqCst) + 1;
     host.published.store(false, Ordering::SeqCst);
     host.set_notice(None);
     *host.port.lock().expect("host port") = boot.port;
+    *host.tailnet_port.lock().expect("host tailnet port") = boot.tailnet_port;
+    *host.entry.lock().expect("host entry") = boot.tailnet_entry;
+    *host.entry_name.lock().expect("host entry name") = boot.tailnet_name.clone();
+    *host.left.lock().expect("host entries left") = boot.tailnet_left.clone();
+    host.tailnet.store(boot.tailnet, Ordering::SeqCst);
+    host.choose(boot.tailnet, boot.spawn.as_ref().and_then(|s| s.origin.as_deref()));
     *host.origin.lock().expect("host origin") = boot.spawn.as_ref().and_then(|s| s.origin.clone());
     *host.lan.lock().expect("host lan") = boot.lan.clone();
     host.set_problem(boot.problem);
     host.armed.store(true, Ordering::SeqCst);
     world_on(boot.plan());
+    drop(serialized);
     app_side();
-    if let Some(spawn) = boot.spawn.filter(|s| s.origin.is_some()) {
-        match publish(spawn.port, generation) {
+    if let Some((origin, port)) = boot.spawn.and_then(|s| Some((s.origin?, s.port))) {
+        match publish(&origin, port, generation) {
             Ok(true) => {
                 host.set_problem(None);
                 engine::log_line(format_args!("host mode is back after a refused pairing, published"));
             }
             Ok(false) => { /* a stand-down won the race and already said so */ }
-            Err(problem) => host.set_problem(Some(problem)),
+            Err(problem) => host.not_published(problem, generation),
         }
     }
     host.refresh_tray_line();
@@ -1989,6 +2939,8 @@ pub fn tailscale_serve_disarm<R: tauri::Runtime>(
     // `stand_down` already records the withdraw refusal, if any, as the runtime problem, and it
     // has already replaced the engine — the answer below describes a shell with no listener up.
     let _withdraw = stand_down(&app, host.inner());
+    // A person turned it off: the next press chooses the account it is made on.
+    host.choose(false, None);
     engine::log_line(format_args!("host mode disarmed; the engine restarts without its host door"));
     Ok(host.state_json(autostart_enabled(&app)))
 }
