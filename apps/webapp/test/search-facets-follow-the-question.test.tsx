@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { fireEvent, within } from "@testing-library/react";
+import { ARCHIVE_DEBOUNCE_MS } from "@ohmail/app-logic/search";
 import { enterSearchRoute, RegisteredSearch, typeSearch } from "./search-registered-fixture";
 import {
   MemoryMirrorStore,
@@ -132,7 +133,7 @@ describe("the store's facet chips belong to the question on screen", () => {
     const count = asked.find((a) => a.sender !== null && a.parts === "estimate");
     expect(page, "the pressed facet asked no page").toBeTruthy();
     expect(count, "the pressed facet's count was never asked").toBeTruthy();
-    expect(page!.at - t0, "the press waited the typing debounce").toBeLessThan(60);
+    expect(page!.at - t0, "the press waited the typing debounce").toBeLessThan(ARCHIVE_DEBOUNCE_MS);
     expect(count!.at - t0, "the press's count waited the typing hold").toBeLessThan(300);
   });
 });

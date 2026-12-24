@@ -194,7 +194,7 @@ const SITES: Site[] = [
     calls: [
       { file: CONTACT_SCREENING, call: /const nobody = organizer\?\.nobody === true/ },
       { file: CONTACT_SCREENING, call: /nobody=\{nobody\}/ },
-      { file: CONTACT_SCREENING, call: /nobody \? <p>\{t\(subjectOrganizerMissing\)\}/ },
+      { file: "packages/app/src/reader/contact/SubjectContact.tsx", call: /nobody \? <p>\{t\(subjectOrganizerMissing\)\}/ },
       { file: WEB_SUBJECT_RULE, call: /otherOrganizerOf\(mailboxes, new Set\(\[mailboxId\]\)\)/ },
       { file: WEB_SUBJECT_RULE, call: /nobody: nobody\(seed\.message\.mailboxId\)/ },
       { file: WEB_SUBJECT_RULE, call: /pressed\.nobody !== nobody\(seed\.message\.mailboxId\)/ },
