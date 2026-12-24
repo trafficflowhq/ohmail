@@ -87,6 +87,7 @@ export function KeptPanel({ view }: { view: ScreenerView }) {
   );
 }
 
+/** One sender is the model's own release; several are one press, with one report and one Undo. */
 export function keptVerbs(
   model: ReturnType<typeof useScreener>,
   segment: "screened" | "spam",
@@ -94,66 +95,35 @@ export function keptVerbs(
   t: ReturnType<typeof useText>,
 ): (PanelVerb & { onPress: () => void })[] {
   if (model.role.mode !== "organizer") return [];
+  const press = (dest: "askAgain" | "ohbox" | "reads" | "receipts") => () => {
+    if (rows.length > 1)
+      return model.correctKept(
+        segment,
+        segment === "spam" ? (rows as readonly SpamRow[]) : rows.map(viewSender),
+        dest,
+      );
+    const [row] = rows;
+    if (row === undefined) return;
+    if (dest === "askAgain") model.askAgain(viewSender(row), segment);
+    else if (segment === "screened") model.allowScreened(viewSender(row), dest);
+    else if (model.notSpamToPlace) model.notSpamToPlace(row as SpamRow, dest);
+    else model.notSpamToOhbox(row as SpamRow);
+  };
   if (segment === "screened")
     return [
-      {
-        id: "askAgain",
-        label: t("place.askAgain"),
-        kind: "soft",
-        rank: 2,
-        onPress: () => {
-          for (const row of rows) model.askAgain(viewSender(row), "screened");
-        },
-      },
+      { id: "askAgain", label: t("place.askAgain"), kind: "soft", rank: 2, onPress: press("askAgain") },
       ...(["ohbox", "reads", "receipts"] as const).map((dest) => ({
         id: dest,
         label: t(dest === "ohbox" ? "pileOhbox" : dest === "reads" ? "pileReads" : "pileReceipts"),
         kind: "soft" as const,
         rank: dest === "ohbox" ? 0 : 1,
-        onPress: () => {
-          for (const row of rows) model.allowScreened(viewSender(row), dest);
-        },
+        onPress: press(dest),
       })),
     ];
   return [
-    {
-      id: "askAgain",
-      label: t("place.toWaiting"),
-      kind: "soft" as const,
-      rank: 0,
-      onPress: () => {
-        for (const row of rows) model.askAgain(viewSender(row), "spam");
-      },
-    },
-    {
-      id: "ohbox",
-      label: t("pileOhbox"),
-      kind: "soft",
-      rank: 0,
-      onPress: () => {
-        for (const row of rows) {
-          if (model.notSpamToPlace) model.notSpamToPlace(row as SpamRow, "ohbox");
-          else model.notSpamToOhbox(row as SpamRow);
-        }
-      },
-    },
-    {
-      id: "reads",
-      label: t("pileReads"),
-      kind: "soft",
-      rank: 1,
-      onPress: () => {
-        for (const row of rows) model.notSpamToPlace(row as SpamRow, "reads");
-      },
-    },
-    {
-      id: "receipts",
-      label: t("pileReceipts"),
-      kind: "soft",
-      rank: 1,
-      onPress: () => {
-        for (const row of rows) model.notSpamToPlace(row as SpamRow, "receipts");
-      },
-    },
+    { id: "askAgain", label: t("place.toWaiting"), kind: "soft", rank: 0, onPress: press("askAgain") },
+    { id: "ohbox", label: t("pileOhbox"), kind: "soft", rank: 0, onPress: press("ohbox") },
+    { id: "reads", label: t("pileReads"), kind: "soft", rank: 1, onPress: press("reads") },
+    { id: "receipts", label: t("pileReceipts"), kind: "soft", rank: 1, onPress: press("receipts") },
   ];
 }

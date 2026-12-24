@@ -80,6 +80,12 @@ export interface RoutingWindowDeps<I extends JarIntent = AnyRoutingIntent> {
   windows?: TabWindows | undefined;
   /** Called whenever the open set changes, with the intents still held. */
   onPending?: (open: readonly I[]) => void;
+  /**
+   * THE PRESS THIS ONE REPLACED, at the moment the prior entry is disarmed and removed — before the
+   * replacement's own record is attempted. The holder of the prior press learns here that it was
+   * replaced, whatever the replacement's record then does (a lost record must not un-replace it).
+   */
+  onSuperseded?: (prior: I) => void;
   /** Epoch ms. Injected so the TTL and the resume are testable without a fake clock. */
   now?: () => number;
   setTimer?: (fn: () => void, ms: number) => ReturnType<typeof setTimeout>;
@@ -96,9 +102,11 @@ export interface RoutingWindow<I extends JarIntent = AnyRoutingIntent> {
   /**
    * THE OFFER'S CLOCK. Re-arm this subject's close at the full window from now — the moment its
    * Undo reaches the screen — so the offer a person can press and the window end together. `false`
-   * where nothing is open: the press has already been sent.
+   * where nothing is open: the press has already been sent. A `pressId` names the press the offer
+   * means: a mismatch is refused BEFORE anything is disarmed, so a stale offer never re-arms the
+   * window of the newer decision that replaced it.
    */
-  restart: (subject: string) => boolean;
+  restart: (subject: string, pressId?: string) => boolean;
   /** Commit every open window now, without waiting. Unmount, `pagehide`, sign-out. */
   flush: () => void;
   /** The intents a window is open over. */
@@ -207,6 +215,9 @@ export function createRoutingWindow<I extends JarIntent = AnyRoutingIntent>(deps
         disarm(prior.timer);
         open.delete(subject);
         deps.windows?.release([prior.intent.id]);
+        /* The prior is observed HERE — disarmed and removed, before the replacement's own record is
+           attempted — so the holder learns it was replaced even if that record is then lost. */
+        deps.onSuperseded?.(prior.intent);
       }
       const journal = intent.v === 2 && moveConfirmed ? { ...intent, movePending: true as const, moveKey: intent.id } : intent;
       const written = armRoutingIntent(deps.door, deps.key, journal);
@@ -249,9 +260,12 @@ export function createRoutingWindow<I extends JarIntent = AnyRoutingIntent>(deps
       publish();
     },
 
-    restart(subject) {
+    restart(subject, pressId) {
       const entry = open.get(subject);
       if (!entry) return false;
+      /* A stale offer names a press the window no longer holds: refuse BEFORE disarming, so the
+         newer decision that replaced it keeps its own clock untouched. */
+      if (pressId !== undefined && entry.intent.id !== pressId) return false;
       disarm(entry.timer);
       entry.timer = arm(() => close(subject), deps.windowMs);
       return true;

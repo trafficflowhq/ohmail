@@ -103,6 +103,13 @@ type UndoOwner = {
   progress?: boolean;
   /** A detail under the sentence, wrapped beside Undo. */
   line?: string;
+  /**
+   * Whether the success line may be said at all. A group whose reversals were skipped for some
+   * sender — superseded, or a creation the wire would not prove — cannot be summed as "all back",
+   * and the wording has no other shape for the subset: `false` silences the success line, never the
+   * wait or refusal feedback beside it.
+   */
+  shouldReportSuccess?: () => boolean;
 };
 
 /** The longest report an Undo repeats, in characters: about four words. */
@@ -548,7 +555,10 @@ export function useShellDispatch({
             : typeof offer === "function"
               ? undoInOrder(offer())
               : offer;
+        /* Read after the builder: a group whose reversals were skipped is not "all back". */
+        const speak = owner?.shouldReportSuccess?.() ?? true;
         if (inverses.length === 0) {
+          if (!speak) return;
           if (cancelled && held) restored();
           else toast(t("ohbox.toastUndoExpired"));
           return;
@@ -576,8 +586,9 @@ export function useShellDispatch({
               toast(t("ohbox.pressPartlyRefused", { count: notBack }));
               return;
             }
-            if (held && (cancelled || !held.cancel)) restored();
-            else toast(undoneOf(sentence));
+            // The mail came back; a group that skipped a sender is not summed as "all back".
+            if (speak && held && (cancelled || !held.cancel)) restored();
+            else if (speak) toast(undoneOf(sentence));
             return;
           }
           // Every inverse replaced by a newer press for the same thing: that press says the sentence.
@@ -879,9 +890,15 @@ export function useShellDispatch({
     },
   );
 
-  /* The Screener's release presses hold their rule change in the routing window, with Move's Undo. */
-  const cancelRelease = useStableCallback((address: string) => routing.undo(routing.subjectOf(address)));
-  const restartRelease = useStableCallback((address: string) => routing.restart(routing.subjectOf(address)));
+  /* The Screener's release presses hold their rule change in the routing window, with Move's Undo.
+     The cancel names the press by its own id: an offer that outlived its press must find the
+     window holding a NEWER decision and leave it be. */
+  const cancelRelease = useStableCallback((address: string, id: string) =>
+    routing.undo(routing.subjectOf(address), id),
+  );
+  const restartRelease = useStableCallback((address: string, pressId?: string) =>
+    routing.restart(routing.subjectOf(address), pressId),
+  );
   const screenerRelease = useMemo<ScreenerReleaseWindow | undefined>(
     () =>
       demo
@@ -891,10 +908,20 @@ export function useShellDispatch({
             hold: routing.holdRelease,
             cancel: cancelRelease,
             restart: restartRelease,
+            reserve: reserveUndo,
             toastWithUndo,
             planOver: routing.planOver,
           },
-    [demo, sendRouting, routing.holdRelease, cancelRelease, restartRelease, toastWithUndo, routing.planOver],
+    [
+      demo,
+      sendRouting,
+      routing.holdRelease,
+      cancelRelease,
+      restartRelease,
+      reserveUndo,
+      toastWithUndo,
+      routing.planOver,
+    ],
   );
 
   return {
