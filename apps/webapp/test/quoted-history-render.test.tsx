@@ -120,7 +120,7 @@ async function checkFramed(el: HTMLDivElement, fx: QhFixture, x: Expect): Promis
   }
   expect(toggle, "no toggle").not.toBeNull();
   expect(srcdocText(el), "the history is in the frame while folded").not.toContain(qhNorm(x.history!));
-  expect(srcdocText(el)).not.toContain("Show history");
+  expect(srcdocText(el)).not.toContain("Show quoted text");
   await press(toggle!);
   expect(srcdocText(el), "opening rebuilds the frame with the history").toContain(qhNorm(x.history!));
   expect(toggleIn(el)!.getAttribute("aria-expanded")).toBe("true");

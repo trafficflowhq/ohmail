@@ -85,7 +85,7 @@ const click = async (control: HTMLElement | null) => {
 };
 const query = async (value: string) => {
   await act(async () => {
-    fireEvent.input(within(host).getByRole("searchbox", { name: "Search your Junk folder" }), { target: { value } });
+    fireEvent.input(within(host).getByRole("textbox", { name: "Search your Junk folder" }), { target: { value } });
   });
   await tick(0);
 };
@@ -111,7 +111,7 @@ describe("the live window", () => {
     expect(within(host).getByRole("button", { name: "Spam 2", pressed: true })).toBeTruthy();
     expect(button("Junk")).toBeNull();
     expect(rows()).toHaveLength(2);
-    expect(rows().map((r) => r.textContent).join(" ")).toContain("Your verdict");
+    expect(rows().map((r) => r.textContent).join(" ")).toContain("Your decision");
     expect(rows().map((r) => r.textContent).join(" ")).toContain("Mail server");
     expect(within(host).getByText(/on its own schedule/).textContent).not.toMatch(/\d/);
   });
@@ -140,7 +140,7 @@ describe("the live window", () => {
     await mount(wire(), "de");
     expect(tabs()).toContain(de.screener.segSpam);
     expect(host.textContent).toContain(de.screener.place.empty.junk);
-    expect(within(host).getByRole("searchbox").getAttribute("placeholder")).toBe(de.screener.junkSearchPlaceholder);
+    expect(within(host).getByRole("textbox").getAttribute("placeholder")).toBe(de.screener.junkSearchPlaceholder);
     const said = [host.textContent ?? "", ...[...host.querySelectorAll("[aria-label], [placeholder]")]
       .flatMap((el) => [el.getAttribute("aria-label") ?? "", el.getAttribute("placeholder") ?? ""])];
     expect(said.filter((s) => /\bJunk\b/.test(s))).toEqual([]);
@@ -258,7 +258,7 @@ describe("the search-append's rendering", () => {
     await mount(junk);
     for (const part of ["a", "ac", "acm", "acme"]) {
       await query(part);
-      expect(within(host).getByRole("searchbox")).toHaveProperty("value", part);
+      expect(within(host).getByRole("textbox")).toHaveProperty("value", part);
     }
     expect(rows()).toHaveLength(1);
     expect(rows()[0]!.textContent).toContain("acme invoice");
@@ -355,7 +355,7 @@ describe("the one-time sweep offer", () => {
     pending.sweepPreview.mockResolvedValue(preview(2, true));
     await mount(pending);
     expect(pending.sweepPreview).toHaveBeenCalled();
-    expect(host.textContent).toContain("The move is queued and happens in the next few minutes.");
+    expect(host.textContent).toContain("They move in the next few minutes.");
     expect(button("Move to Junk")).toBeNull();
 
     await remount();

@@ -419,6 +419,20 @@ describe("a consent follows the server it was given for", () => {
     expect(taken.state.suggestion).toBeNull();
     expect(taken.state.shown).toBeNull();
     expect(taken.state.consents).toEqual({ offers: [], ticks: [] });
+    // Both servers stood under one parent name, so both moved; a server somewhere else stays.
+    expect(taken.state.typed.smtpHost).toBe("mail.hostwerk.example");
+    const apart = walk(ADD, [
+      { kind: "provider", id: "imap", byHand: true },
+      type("imapHost", A),
+      type("smtpHost", "smtp.elsewhere.example"),
+      press(act("connect", { imap: A, smtp: "smtp.elsewhere.example" })),
+      answered(mismatch),
+      { kind: "suggestionTaken" },
+    ]);
+    expect(apart.state.typed).toMatchObject({
+      imapHost: "mail.hostwerk.example",
+      smtpHost: "smtp.elsewhere.example",
+    });
   });
 });
 

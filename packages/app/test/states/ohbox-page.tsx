@@ -399,11 +399,12 @@ const RAIL: RailModel = {
     the Ohbox's seat binds them (`live.ts`). */
 function List(props: PaneProps) {
   useRailModel(RAIL);
-  const { pickedRowCount, keys } = useOhboxModel();
+  const { pickedRowCount, clearPicked, keys } = useOhboxModel();
   useKeyBindings(q.has("keys") ? keys : []);
   useSelectionBar(
     ((showRefusal || q.has("pick-selection")) && pickedRowCount > 0) ||
       (!open && show === "pick" && (q.has("undo") || q.has("recovery"))),
+    clearPicked,
   );
   return <OhboxList {...props} />;
 }

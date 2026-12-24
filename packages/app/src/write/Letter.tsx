@@ -229,6 +229,7 @@ function useLetterFiles(locked: boolean) {
   const files = useFiles({
     list: compose.attachments ?? [],
     onList: (attachments) => w.onComposeFields({ ...compose, attachments }),
+    onStart: w.onComposeFilesAccepted,
     cap: letterCap(w.composeFrom.maxMessageBytes, beside.surface),
     locked,
     forward: Boolean(compose.forwardOf),

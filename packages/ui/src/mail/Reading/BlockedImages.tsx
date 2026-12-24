@@ -46,7 +46,8 @@ export function BlockedImages({
         type="button"
         className="oh-control oh-blocked"
         aria-label={caption}
-        title={open ? undefined : sentence}
+        aria-description={open || (describe && chip) ? undefined : sentence}
+        data-tip={sentence}
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-describedby={describe && chip ? description : undefined}

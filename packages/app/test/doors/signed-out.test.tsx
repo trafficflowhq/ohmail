@@ -108,7 +108,7 @@ describe("the signed-out page, state by state", () => {
     /* The design's line, and why as its note. */
     expect(view.container.textContent).toContain("Sign in again and your mail is here.");
     expect(view.container.textContent).toContain(
-      "This session could not be confirmed, so nothing has been loaded.",
+      "Nothing was loaded, because your sign-in could not be confirmed.",
     );
     expect(buttons()).toEqual([en.session.signIn, en.session.openDemo]);
     fireEvent.click(screen.getByRole("button", { name: en.session.openDemo }));

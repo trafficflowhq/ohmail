@@ -15,6 +15,7 @@ export {
   KEY_WRITING,
   KeymapContext,
   modGlyph,
+  SEQUENCE_MS,
   useBinding,
   useCursorPlacer,
   useEnabledBinding,

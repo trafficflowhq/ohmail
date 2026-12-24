@@ -471,7 +471,7 @@ describe("the trailing quoted history folds behind a toggle", () => {
     const btn = el.querySelector<HTMLButtonElement>(".oh-history-handle");
     expect(btn, "no toggle — the history would be unreachable").not.toBeNull();
     expect(btn!.getAttribute("aria-expanded")).toBe("false");
-    expect(btn!.textContent).toBe("Show history");
+    expect(btn!.textContent).toBe("Show quoted text");
   });
 
   it("expanding restores the EXACT quoted text; collapsing removes it again", async () => {
@@ -483,7 +483,7 @@ describe("the trailing quoted history folds behind a toggle", () => {
     const btn = el.querySelector<HTMLButtonElement>(".oh-history-handle")!;
     await act(async () => { btn.click(); });
     expect(btn.getAttribute("aria-expanded")).toBe("true");
-    expect(btn.textContent).toBe("Hide history");
+    expect(btn.textContent).toBe("Hide quoted text");
     const attr = el.querySelector(".msg-attribution");
     expect(attr, "the attribution must come back with the history").not.toBeNull();
     expect(attr!.textContent).toBe(
@@ -498,7 +498,7 @@ describe("the trailing quoted history folds behind a toggle", () => {
     // And it is a TOGGLE: collapsing puts the pane back exactly as it mounted.
     await act(async () => { btn.click(); });
     expect(btn.getAttribute("aria-expanded")).toBe("false");
-    expect(btn.textContent).toBe("Show history");
+    expect(btn.textContent).toBe("Show quoted text");
     expect(el.querySelector(".msg-quote")).toBeNull();
   });
 
@@ -635,5 +635,47 @@ describe("the links it draws are the links it reports", () => {
     const el = await render("https://example.test/x");
     expect(drawn(el)).toEqual(["https://example.test/x"]);
     expect(reports).toEqual([]);
+  });
+});
+
+describe("telephone numbers and addresses on a phone", () => {
+  afterEach(() => {
+    delete document.documentElement.dataset.touch;
+    delete document.documentElement.dataset.device;
+  });
+  const phone = () => {
+    document.documentElement.dataset.touch = "1";
+    document.documentElement.dataset.device = "phone";
+  };
+
+  it("draws the number as a link under a finger, and as text on a desk", async () => {
+    const text = "Phone 044 555 01 00, or see https://example.test/way.";
+    await render(text);
+    expect(anchors().map((a) => a.getAttribute("href"))).toEqual(["https://example.test/way"]);
+    phone();
+    await render(text);
+    expect(anchors().map((a) => a.getAttribute("href"))).toEqual(["tel:0445550100", "https://example.test/way"]);
+    expect(host!.textContent).toBe("Phone 044 555 01 00, or see example.test/way.");
+  });
+
+  it("draws a hostile line on a phone about as fast as on a desk", async () => {
+    /** What drawing costs the processor, the best of three: a busy machine's waiting is not in it. */
+    const work = async (line: string) => {
+      const costs: number[] = [];
+      for (let run = 0; run < 3; run++) {
+        await render("");
+        const from = process.cpuUsage();
+        await render(line);
+        costs.push(process.cpuUsage(from).user);
+      }
+      return Math.min(...costs);
+    };
+    for (const shape of ["A'", "(1", "1    ", "A-"]) {
+      const line = `Weg 12, ${shape.repeat(60_000 / shape.length)}x`;
+      delete document.documentElement.dataset.touch;
+      const desk = Math.max(await work(line), 1000);
+      phone();
+      expect((await work(line)) / desk, JSON.stringify(shape)).toBeLessThan(50);
+    }
   });
 });

@@ -66,6 +66,7 @@ import {
 } from "./reader-request.js";
 import type { AccountRelations } from "@trafficflow/db";
 import { bridgeDb, bridgeTx, type Db, type ServiceContext } from "./context.js";
+import { asServiceRefusal } from "./erasure-fence.js";
 import { materializeRules } from "./dto/materialize.js";
 import { ServiceError, IdempotencyRaceLost } from "./errors.js";
 import { refuseAiSpend, type AiRefusalClass } from "./ai-refusal.js";
@@ -173,12 +174,11 @@ export interface ScreenerDeps {
    */
   unsubscribe?: {
     /**
-     * Returns what it LOOKED AT, structurally rather than by importing the service's own type:
-     * this port exists so the Screener does not depend on that module, and `considered` is the
-     * one number a decision has to report — the difference between it and the target count is
-     * what the hourly drain still owes.
+     * Returns what it LOOKED AT and what a list did not take, structurally rather than by importing
+     * the service's own type: this port exists so the Screener does not depend on that module. The
+     * difference to the target count is what nobody sends later, so the person has to hear it.
      */
-    onScreenOut(ctx: ServiceContext, messageIds: string[]): Promise<{ considered: number }>;
+    onScreenOut(ctx: ServiceContext, messageIds: string[]): Promise<{ considered: number; failed?: number }>;
   };
 }
 
@@ -1512,7 +1512,7 @@ export class ScreenerReadService extends WaitingReader {
       const targets = rerouted.map((m) => m.messageId).filter((id) => granted.has(id));
       if (targets.length > 0) {
         const sweep = await this.deps.unsubscribe.onScreenOut(ctx, targets);
-        result.unsubscribed = { done: sweep.considered, of: targets.length };
+        result.unsubscribed = { done: sweep.considered - (sweep.failed ?? 0), of: targets.length };
       }
     }
 
@@ -2767,6 +2767,7 @@ export class ScreenerService extends ScreenerReadService {
   private async store(
     ctx: ServiceContext, messageId: string, result: ClassifierResultLike, snapshot: ScreenerAdviceSnapshot, personalized: boolean, topic?: ScreenerTopic, filing?: ClassifierResultLike,
   ): Promise<string> {
+    // The store asks the account's erasure fence, and its refusal is this door's 410.
     return storeScreenerSuggestion(asTx(ctx), {
       accountId: ctx.accountId,
       messageId,
@@ -2778,7 +2779,7 @@ export class ScreenerService extends ScreenerReadService {
       senderReason: storedSuggestionReason(result), snapshot, personalized,
       ...(topic ? { topic } : {}),
       ...(filing ? { filing: { ...filing, senderReason: storedSuggestionReason(filing) } } : {}),
-    });
+    }).catch((err: unknown) => { throw asServiceRefusal(err); });
   }
 }
 

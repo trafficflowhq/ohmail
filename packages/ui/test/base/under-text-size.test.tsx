@@ -1019,7 +1019,7 @@ describe("words a part measures for itself, in German at the largest Text size",
             verb: bar.querySelector("button")!.getClientRects().length > 0,
           };
         });
-        expect(at.words).toBe("Dieses Postfach wird von nichts organisiert");
+        expect(at.words).toBe("Dieses Postfach wird nicht organisiert");
         expect(at.barPast, "the panel past its column").toBeLessThanOrEqual(0.5);
         expect(at.notePast, "the note past the panel").toBeLessThanOrEqual(0.5);
         expect(at.noteCut, "the note's words past its own box").toBeLessThanOrEqual(0);

@@ -449,7 +449,7 @@ describe("the review's own findings, each with the sequence that reaches it", ()
     const outcome = await forgetProfile(env, row.id);
     expect(outcome.kind).toBe("partial");
     if (outcome.kind !== "partial") return;
-    expect(sayRefusal(outcome.reason)).toMatch(/could not start forgetting/);
+    expect(sayRefusal(outcome.reason)).toMatch(/could not forget that server yet/);
     expect(sayRefusal(outcome.reason)).toMatch(/Restart ohmail/);
 
     // Every earlier debt is intact — none was evicted to make room…
@@ -564,7 +564,7 @@ describe("the review's own findings, each with the sequence that reaches it", ()
       const again = await pairThroughConfirm(env, { origin, token: "tok-2" });
       expect(again.kind).toBe("refused");
       if (again.kind !== "refused") return;
-      expect(sayRefusal(again.reason)).toMatch(/still owes a deletion/);
+      expect(sayRefusal(again.reason)).toMatch(/could not be deleted yet/);
       // Nothing was stored, so nothing boots the mail this app cannot delete…
       expect(await profiles.list()).toEqual([]);
       // …and the session the redeem minted is ended there, after the redeem and with its bearer.
@@ -853,7 +853,7 @@ describe("the review's own findings, each with the sequence that reaches it", ()
     const outcome = await forgetProfile(env, row.id, { revoke: async () => true });
     expect(outcome.kind).toBe("partial");
     if (outcome.kind !== "partial") return;
-    expect(sayRefusal(outcome.reason)).toMatch(/could not start forgetting/);
+    expect(sayRefusal(outcome.reason)).toMatch(/could not forget that server yet/);
     // NOTHING was destroyed: the credential is still there, which is the recoverable state.
     expect((await profiles.list())[0]?.refreshToken).toBe("ref-1");
   });
@@ -1146,7 +1146,7 @@ describe("the claims, held to the code", () => {
     expect(Copy.wakeRowRemains).toMatch(/would not remove the registration/i);
     expect(Copy.wakeRowRemains).toMatch(/Devices list/);
     // And it does not claim a removal, which is what the hint beside it does.
-    expect(Copy.wakeDistributorNoneHint).toMatch(/removes the registration/i);
+    expect(Copy.wakeDistributorNoneHint).toMatch(/removes this phone from your server/i);
     expect(Copy.wakeRowRemains).not.toMatch(/\bremoved\b/i);
   });
 

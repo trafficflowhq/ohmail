@@ -92,9 +92,9 @@ const drawsNothing = (): ReactNode => null;
 const NO_SWEEPS: readonly ReuseSweepLine[] = [];
 
 /**
- * THE ACCOUNT'S STRIP, as notices: a trial running out, a grace, a payment that failed, the catch-up after a closure
- * lifts, and the sign-ins ohmail ended because an older copy used them again. Called by the frame in a part of its
- * own, so it may use hooks.
+ * THE ACCOUNT'S STRIP, as the notices that need the person: a grace, a payment that failed, and the sign-ins ohmail
+ * ended because an older copy used them again. A trial that still runs and the catch-up after a closure ask for no
+ * press and raise none. Called by the frame in a part of its own, so it may use hooks.
  */
 export function useAccountNotices(): readonly FrameNotice[] {
   const t = useTranslations("accountLifecycle");
@@ -113,6 +113,16 @@ export function useAccountNotices(): readonly FrameNotice[] {
       hot: true,
       title: t(payment ? "paymentFailedTitle" : "trialEnded").replace(/[.]$/u, ""),
       line: t("organizingUntil", { date: dayStamp(notice.deadline) }),
+      acts: [
+        { label: tf("connection.act.billing"), onPress: () => commands.go({ place: "settings", sub: "billing" }) },
+        { label: tf("notice.hide"), kind: "quiet", onPress: putAway },
+      ],
+    });
+  }
+  if (notice?.kind === "trialEnding") {
+    out.push({
+      kind: "trial",
+      title: t("trialEnds", { date: dayStamp(notice.deadline) }),
       acts: [
         { label: tf("connection.act.billing"), onPress: () => commands.go({ place: "settings", sub: "billing" }) },
         { label: tf("notice.hide"), kind: "quiet", onPress: putAway },
@@ -172,13 +182,14 @@ export function useWebHost(
       },
     [controls?.busy, drawnLocale, setLocale, adoptLocale, settingsText],
   );
+  const withoutModel = SELF_HOST_BUILD && server.ai === false;
   const screeningWires = useMemo((): Pick<WebSupplies["wires"], "screening" | "autoFiled" | "consent" | "suggest" | "seedReview"> => {
     if (!apiConfigured() || scope === null || scope !== confirmed) {
       return { screening: NONE, autoFiled: NONE, consent: NONE, suggest: NONE, seedReview: NONE };
     }
     return {
       consent: cloudConsent(scope),
-      suggest: suggestWireFor(scope),
+      suggest: withoutModel ? { ...suggestWireFor(scope), noModel: true } : suggestWireFor(scope),
       seedReview: cloudSeedReview(scope),
       screening: {
         read: () => screeningSettings.get(scope),
@@ -193,7 +204,7 @@ export function useWebHost(
         putBack: (ids) => screenerAutoFiled.undo(ids, scope),
       },
     };
-  }, [scope, confirmed]);
+  }, [scope, confirmed, withoutModel]);
   const awayFeed = useMemo(
     () => apiConfigured() && scope !== null && scope === confirmed
       ? awayFeedOver({

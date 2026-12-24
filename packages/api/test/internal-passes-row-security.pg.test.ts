@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { eq, inArray, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { apiRoutes, createApp, type ApiDeps } from "@trafficflow/api";
@@ -10,7 +10,7 @@ import {
 import { readMigrationFiles, type MigrationConfig, type MigrationMeta } from "drizzle-orm/migrator";
 import { createPolicyStatement, JOURNALS, MAIL_JOURNAL, readJournalOf, setupProdDatabase } from "@trafficflow/db/admin";
 import {
-  ACCOUNT_SETTING, API_ROLE, KEY_SETTING, LOCK_READERS, PASS_ROSTERS, READER_SCHEMA, WORKER_ROLE, accountLifecycleNotices, authThrottle, lockedTables, makeOwnedDb,
+  ACCOUNT_SETTING, API_ROLE, KEY_SETTING, LOCK_READERS, PASS_ROSTERS, READER_SCHEMA, WORKER_ROLE, accountLifecycleNotices, authEvents, authThrottle, lockedTables, makeOwnedDb,
   policiesFor, policyList, readerStatement, storageMailSent, type OwnedDb, type PassRosterTable,
 } from "@trafficflow/db/cloud";
 import {
@@ -717,12 +717,23 @@ describe.skipIf(!pgUp)("internal passes under forced row security", () => {
     await db.insert(authThrottle).values([
       { key: `notice:factor:${a.userId}`, failures: 1, windowStartedAt: now },
       { key: `notice:ceiling:${randomUUID()}`, failures: 1, windowStartedAt: now },
+      {
+        key: `notice:signin:${createHash("sha256").update(b.sessionId).digest("hex").slice(0, 32)}`,
+        failures: 1, windowStartedAt: now, noticeAccountId: b.accountId, noticeUserId: b.userId,
+      },
     ]);
+    await db.insert(authEvents).values({
+      accountId: b.accountId, userId: b.userId, event: "login", ip: "203.0.113.24", device: "Firefox/140.0 Linux",
+      at: sql`(select created_at from sessions where id = ${b.sessionId})`,
+    });
     await checkRoster("users", a.userId, b.userId, b.accountId);
     const before = mailer.sent.length;
-    expect(await pass("/internal/security-notices/run")).toMatchObject({ sent: 1, dropped: 1, failed: 0 });
+    expect(await pass("/internal/security-notices/run")).toMatchObject({ sent: 2, dropped: 1, failed: 0 });
     expect(await pass("/internal/security-notices/run")).toMatchObject({ sent: 0, dropped: 0, failed: 0 });
-    expect(mailer.sent.slice(before).map((mail) => mail.template)).toEqual(["security_notice"]);
+    expect(mailer.sent.slice(before).map((mail) => mail.template).sort())
+      .toEqual(["new_device_signin", "security_notice"]);
+    expect(mailer.sent.find((mail) => mail.template === "new_device_signin")?.data)
+      .toMatchObject({ device: "Firefox, Linux", ip: "203.0.113.24" });
   });
 
   it("backs off a failed notice and delivers a newer notice while the first waits", async () => {

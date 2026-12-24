@@ -45,6 +45,7 @@ import type { PDFDocumentProxy, RenderTask } from "pdfjs-dist";
 import { fileFaultSentence, fileRetryIsOffered, type AttachmentItem } from "./AttachmentStrip";
 import { openOverPort, STANDARD_FONTS, type Pdfjs, type PdfSource, type PdfTask } from "./pdf-port";
 import { useKeyBindings } from "@ohmail/app-logic/keys/keymap";
+import { useOpenLayer } from "@ohmail/ui/open-layer";
 import "./attachment-preview.css";
 import { formatFileSize, Spinner } from "@ohmail/ui";
 import { activeFormatLocale, liveCopy } from "../shell/locale";
@@ -93,7 +94,7 @@ const EN = {
   noPreviewTitle: "No preview",
   noPreviewDetail: "This kind of file can't be shown here — download it to open.",
   tooLargeTitle: "Too large to preview",
-  tooLargeDetail: "This file is over the fetch limit for on-demand open.",
+  tooLargeDetail: "ohmail cannot load a file this large. Open it at your mail provider.",
   failedTitle: "Couldn't fetch this file",
   pdfErrorTitle: "Can't show this PDF here",
   /* NOT "the file may be damaged", which is what this said and which is false wherever the PDF
@@ -392,6 +393,8 @@ export function AttachmentPreview({
     ],
     "overlay",
   );
+  /* Back closes the file and leaves the letter or the draft under it where it was. */
+  useOpenLayer(true, onClose);
 
   /* ── focus trap: hold focus in the panel, restore it on close ── */
   const panelRef = useRef<HTMLDivElement | null>(null);

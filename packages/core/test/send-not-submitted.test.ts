@@ -3,7 +3,7 @@ import { Duplex } from "node:stream";
 import { afterEach, beforeEach, describe, it, expect } from "vitest";
 import type { Transporter } from "nodemailer";
 import { ImapAdapter } from "../src/adapters/imap.js";
-import { SendNotSubmitted, SentCopyAppendFailed, submissionNeverOffered } from "../src/send.js";
+import { endedAtGreeting, SendNotSubmitted, SentCopyAppendFailed, submissionNeverOffered } from "../src/send.js";
 import { watchTransporters } from "./adapters/_smtp-door.js";
 
 /**
@@ -313,6 +313,21 @@ describe("a submission whose socket never connected is `connect`", () => {
     } finally {
       for (const s of held) s.destroy();
       await new Promise<void>((r) => silent.close(() => r()));
+    }
+  });
+
+  it("a server that hangs up before its greeting, or greets with a refusal, ended the session there", async () => {
+    const net = await import("node:net");
+    for (const [greeting, ended] of [["", true], ["421 too many connections\r\n", true], ["220 here\r\n", false]] as const) {
+      const server = net.createServer((s) => { s.on("error", () => undefined); s.on("data", () => s.destroy()); if (ended) s.end(greeting); else s.write(greeting); });
+      await new Promise<void>((r) => server.listen(0, "127.0.0.1", () => r()));
+      try {
+        const answer = await realSend((server.address() as { port: number }).port);
+        expect(answer, greeting).toBeInstanceOf(SendNotSubmitted);
+        expect(endedAtGreeting(answer as SendNotSubmitted), greeting || "no greeting").toBe(ended);
+      } finally {
+        await new Promise<void>((r) => server.close(() => r()));
+      }
     }
   });
 });

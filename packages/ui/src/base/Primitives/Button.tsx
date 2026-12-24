@@ -1,5 +1,6 @@
 import type { MouseEventHandler, Ref } from "react";
 import { Icon, type IconName } from "../../icons/Icon.js";
+import "../Overlays/tip.js";
 import "./button.css";
 import { KeyHint } from "./KeyHint.js";
 
@@ -19,9 +20,18 @@ interface ButtonLook {
   mark?: IconName;
   /** The key that runs it, as it is printed. */
   keyHint?: string;
-  /** Key printed in the hover and hold hints where a sequence has no ARIA spelling. */
+  /** Key printed in the tip and the hold hints where a sequence has no ARIA spelling. */
   shortcutHint?: string;
+  /**
+   * What there is to know beside its name (what it acts on, why it rests): its tip, and said to a screen reader as
+   * its description unless `describedBy` names one. Never drawn as a `title`: the tip is ours.
+   */
   title?: string;
+  /**
+   * The tip's own words where they only say the name in fewer words: drawn, and said to nobody. A button that
+   * shows an icon alone has its name for a tip without being handed one.
+   */
+  tip?: string;
   describedBy?: string;
   /** Show the key whatever the face says. */
   keyShown?: boolean;
@@ -112,7 +122,9 @@ export function Button(props: ButtonProps) {
     "data-mark": mark ? "" : undefined,
     "aria-label": label,
     "aria-describedby": props.describedBy,
-    title: props.title ?? label,
+    "aria-description":
+      props.title && !props.describedBy && props.title !== (label ?? children) ? props.title : undefined,
+    "data-tip": props.tip ?? props.title ?? label,
     "aria-keyshortcuts": shortcut,
     "data-shortcut-hint": props.shortcutHint ?? (shortcut ? keyHint : undefined),
   };

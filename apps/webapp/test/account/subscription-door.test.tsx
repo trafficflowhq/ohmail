@@ -185,7 +185,7 @@ describe("the door's answers to the press (each read in the shipped section's or
 
 describe("the press over the real filling", () => {
   it.each([
-    ["en", "Trial ended", "Aug 18, 2026"],
+    ["en", "Trial ended", "18 Aug 2026"],
     ["de", "Testphase abgelaufen", "18.08.2026"],
   ] as const)("shows the local calendar day of a past trial in %s", async (lang, ended, day) => {
     const { setActiveFormatZone } = await import("../../app/shell/locale");
@@ -238,7 +238,7 @@ describe("the press over the real filling", () => {
   });
 
   it.each([
-    ["en", "Aug 18, 2026"],
+    ["en", "18 Aug 2026"],
     ["de", "18.08.2026"],
   ] as const)("carries the trial date's display zone to Manage and Add storage in %s", async (lang, day) => {
     const { setActiveFormatZone } = await import("../../app/shell/locale");

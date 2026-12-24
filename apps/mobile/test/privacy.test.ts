@@ -285,49 +285,6 @@ const ENGINE_SEAM = new Set([
    */
   "src/net/push.ts",
   /**
-   * The folders wave's consent read/write — `GET /consent` and `PATCH /consent/settings` on
-   * the ACTIVE profile's server, `push.ts`'s exact terms: it holds NO origin of its own, every
-   * request is `session.bearer.fetch(`${session.profile.origin}/…`)`, so the only server it
-   * can ask is the one the user paired with. It reads three fields (`foldersEnabledAt`; the
-   * `signatures` map the composer's block renders from — mail 0075; and `themeFace`, the
-   * account's appearance face — MONO-PLAN.md §3a) and writes two, one axis per call:
-   * `foldersEnabled` (the "Use folders" switch, FOLDERS-SPEC.md §6) and `themeFace`
-   * ("apply on all devices" for the face).
-   */
-  "src/net/consent.ts",
-  /**
-   * The away responder's read/write — `GET /away-responder` and `PUT /away-responder` on the
-   * ACTIVE profile's server, `consent.ts`'s exact terms: it holds NO origin of its own, every
-   * request is composed off `requestBase(session)` and issued through `session.fetch`, so the
-   * only server it can ask is the one the user paired with. It reads one row and writes it back
-   * WHOLE — the route is a full replace (`away-form.ts`'s header) — and a read it could not make
-   * answers `null` rather than a default row, which is what keeps a save from writing the
-   * route's defaults over an audience and a pile scope set somewhere else.
-   */
-  "src/net/away.ts",
-  /**
-   * What the Screener filed on its own, and Put back — `GET /screener/auto-filed` and
-   * `POST /screener/auto-filed/undo`, `away.ts`'s exact terms: no origin of its own, every request
-   * composed off `requestBase(session)` through `session.fetch`, and a read it could not make
-   * answers `null`, never an empty list.
-   */
-  "src/net/auto-filed.ts",
-  /**
-   * THE FOUND-SETTINGS QUESTION — `GET /mailboxes/:id/profile-import` and its three answers
-   * (`POST` apply, `/decline`, `/replace`) on the ACTIVE session's door, `away.ts`'s exact terms:
-   * no origin of its own, every request composed off `requestBase(session)` and issued through
-   * `session.fetch`, which on the standalone door is the engine in this app. It writes only the
-   * person's answer; a read it could not make answers `null`, never `none`.
-   */
-  "src/net/profile-import.ts",
-  /**
-   * The folder verbs' one read beside the engine — `GET /folders/:id/summary`, the delete
-   * confirm's server-truth counts (FOLDERS-SPEC.md §18). `consent.ts`'s exact terms: no
-   * origin of its own, every request is `session.bearer.fetch(`${session.profile.origin}/…`)`,
-   * and a failed count answers `null` (the uncounted sentence), never a guess.
-   */
-  "src/net/folder-ops.ts",
-  /**
    * WHERE A SERVER'S MAIL API IS — two credential-free probes, `push.ts`'s exact terms plus one.
    *
    * It holds NO origin of its own and opens no socket of its own: the transport arrives as a
@@ -354,8 +311,8 @@ const ENGINE_SEAM = new Set([
    */
   "src/net/server-base.ts",
   /**
-   * THE MAILBOX READ — `GET /mailboxes` on the ACTIVE profile's server, `consent.ts`'s exact
-   * terms and nothing wider: it holds NO origin of its own, its single request is
+   * THE MAILBOX READ — `GET /mailboxes` on the ACTIVE profile's server
+   * and nothing wider: it holds NO origin of its own, its single request is
    * `session.bearer.fetch(`${session.profile.origin}/mailboxes`)`, and it writes nothing at all.
    * A READ-ONLY member of this seam, which is the narrowest a file that touches the network can be.
    *
@@ -368,19 +325,6 @@ const ENGINE_SEAM = new Set([
    * self-check (`GET /mailboxes/:id/self-check`) is a second read of the same server on the same terms.
    */
   "src/net/mailboxes.ts",
-  /**
-   * THE WAITING QUEUE READ — `GET /screener` on the ACTIVE profile's server, on `mailboxes.ts`'s
-   * exact terms: no origin of its own, one request shape built from `session.profile.origin`,
-   * `session.fetch` as the only transport, and it writes nothing. A READ-ONLY member.
-   *
-   * WHY THE PHONE NEEDED IT. The queue is the server's own derivation over mail held in
-   * `ohmail/Screener` and it consults no rules; the client partition re-homes a RULED sender's
-   * held mail for display, so that sender left the phone's queue while the server was still
-   * asking about them — nine waiting on the server, four on the phone, measured on a device. The
-   * answer it brings back is a list of senders and the one message representing each: the same
-   * mail this mirror already holds, named by the end that is holding it.
-   */
-  "src/net/screener.ts",
   /**
    * THE ACCOUNT DOOR'S TWO READS — `GET /account/access` and the `GET` whose path the SERVER
    * named (`exportPath`), on `mailboxes.ts`'s exact terms: no origin of its own, every request
@@ -611,7 +555,7 @@ describe("no demo data ships (owner ruling 2026-08-20)", () => {
   it("no shipped source imports @ohmail/testing — the demo corpus stays out of the app", () => {
     // The ruling's structural half: demo data is the website's alone. Type-only imports are
     // banned with the rest — a type pulled from the corpus package is one refactor away from
-    // a value, and the app's own row types live in src/state/model.ts. (package.json is
+    // a value. (package.json is
     // covered by the dependency test below; this one scans for the import/require forms.)
     const hits: string[] = [];
     for (const { path, body } of shipped) {

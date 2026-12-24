@@ -165,8 +165,8 @@ it("rests on No end date without a clear action or an end-date sentence", async 
 
 it("names a stored end date and says when the responder stops", async () => {
   const s = await mount({ row: { enabled: true, endsAt: FUTURE } });
-  expect(s.date("14 Sept 2036").textContent).toBe("14 Sept 2036");
-  expect(s.text()).toContain("On until 14 Sept 2036.");
+  expect(s.date("14 Sep 2036").textContent).toBe("14 Sep 2036");
+  expect(s.text()).toContain("On until 14 Sep 2036.");
 });
 
 it.each([true, false])("handles an expired date with the responder enabled=%s", async (enabled) => {
@@ -195,15 +195,15 @@ it("chooses a day from the calendar, writes its last second, and reads back the 
   const s = await mount({ row: { enabled: true } });
   await press(s.date(A.untilNone));
   const picker = within(screen.getByRole("dialog", { name: A.untilPick }));
-  const today = picker.getByRole("gridcell", { name: /September 4, 2026/ });
+  const today = picker.getByRole("gridcell", { name: /\b4 September 2026/ });
   expect(today.getAttribute("aria-disabled")).toBe("true");
-  const tomorrow = picker.getByRole("gridcell", { name: /September 5, 2026/ });
+  const tomorrow = picker.getByRole("gridcell", { name: /\b5 September 2026/ });
   expect(tomorrow.getAttribute("aria-disabled")).toBeNull();
   await press(tomorrow);
-  expect(s.date("5 Sept 2026").textContent).toBe("5 Sept 2026");
+  expect(s.date("5 Sep 2026").textContent).toBe("5 Sep 2026");
   await s.save();
   expect(s.writes.map((w) => w.endsAt)).toEqual(["2026-09-05T23:59:59.000Z"]);
-  expect(s.date("5 Sept 2026").textContent).toBe("5 Sept 2026");
+  expect(s.date("5 Sep 2026").textContent).toBe("5 Sep 2026");
 });
 
 it("uses the German nav, date field and saved end-date sentence", async () => {
@@ -316,13 +316,13 @@ it("uses the frame's non-UTC day for the picker, stored instant and saved date",
   const s = await mount({
     zone: "America/Los_Angeles", row: { enabled: true, endsAt: "2036-09-15T04:00:00.000Z" },
   });
-  expect(s.date("14 Sept 2036").textContent).toBe("14 Sept 2036");
-  expect(s.text()).toContain("On until 14 Sept 2036.");
-  await press(s.date("14 Sept 2036"));
+  expect(s.date("14 Sep 2036").textContent).toBe("14 Sep 2036");
+  expect(s.text()).toContain("On until 14 Sep 2036.");
+  await press(s.date("14 Sep 2036"));
   const picker = within(screen.getByRole("dialog", { name: A.untilPick }));
-  await press(picker.getByRole("gridcell", { name: /September 15, 2036/ }));
+  await press(picker.getByRole("gridcell", { name: /15 September 2036/ }));
   await s.save();
   expect(s.writes.map((w) => w.endsAt)).toEqual(["2036-09-16T06:59:59.000Z"]);
-  expect(s.date("15 Sept 2036").textContent).toBe("15 Sept 2036");
-  expect(s.text()).toContain("On until 15 Sept 2036.");
+  expect(s.date("15 Sep 2036").textContent).toBe("15 Sep 2036");
+  expect(s.text()).toContain("On until 15 Sep 2036.");
 });

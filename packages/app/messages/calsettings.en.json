@@ -120,7 +120,7 @@
       "noMailbox": "No mailbox",
       "phoneOfferNote": "Choose which mailboxes show calendar offers on this phone.",
       "offered": "Offered",
-      "evidence": { "calendar": "Calendar invitations", "data": "Dates in structured mail" },
+      "evidence": { "calendar": "Calendar invitations", "data": "Dates the sender marked in the mail" },
       "onCalendar": "On the calendar",
 
       "title": "Mail and calendar",

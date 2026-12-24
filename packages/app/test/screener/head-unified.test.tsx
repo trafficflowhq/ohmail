@@ -88,12 +88,12 @@ describe("the Screener's head", () => {
     const header = head("Screener");
     expect(lines(header)).toEqual([]);
     const waiting = within(header).getByRole("button", { name: "Waiting 2" });
-    expect(waiting.getAttribute("title")).toBe("2 first-time senders waiting, counted on this device");
+    expect(waiting.getAttribute("data-tip")).toBe("2 first-time senders waiting, counted on this device");
   });
 
   it("CONTROL: a count from the store says only how many wait", () => {
     mountPlace(modelOf(asked, { waiting: [sender("lena", "Lena Hart")], waitingCount: 1 }));
     const waiting = within(head("Screener")).getByRole("button", { name: "Waiting 1" });
-    expect(waiting.getAttribute("title")).toBe("1 first-time sender waiting");
+    expect(waiting.getAttribute("data-tip")).toBe("1 first-time sender waiting");
   });
 });

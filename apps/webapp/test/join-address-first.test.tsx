@@ -59,7 +59,7 @@ beforeEach(() => {
       new Response(JSON.stringify(a.body), { status: a.status, headers: { "content-type": "application/json" } });
     if (init?.body !== undefined) sent.push({ path, body: JSON.parse(String(init.body)) });
     if (path === "/auth/session") return json(session);
-    if (path === "/oauth/microsoft/availability") return json({ status: 200, body: { available: false, device: false } });
+    if (path === "/mailboxes/oauth/microsoft/availability") return json({ status: 200, body: { available: true, device: false } }); // so Microsoft's tile stands
     if (path === "/mailboxes/discover") {
       const domain = (JSON.parse(String(init?.body)) as { domain: string }).domain;
       return json(await (discover[domain] ?? { status: 503, body: { error: { code: "discover_unconfigured", message: "no" } } }));

@@ -343,9 +343,11 @@ describe("opening the pane", () => {
 
   it("says days and times as the product's one formatter says them", async () => {
     await opened();
+    /* The product's stamps say the day and a 24-hour clock, both in the reader's own zone. */
+    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
     const day = (iso: string) =>
-      new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: "UTC" }).format(new Date(iso));
-    const clock = new Intl.DateTimeFormat("en", { timeStyle: "short", timeZone: "UTC" }).format(
+      new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: zone }).format(new Date(iso));
+    const clock = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: zone }).format(
       new Date(CODE.expiresAt),
     );
     expect(said(day(at.createdAt))).toBe(false);

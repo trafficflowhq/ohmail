@@ -93,10 +93,12 @@ const sendOnB = (server: DraftServer, row: EngineDraft): EngineMutation => {
 /** Send over a letter that went: said as off with the reason, pressed it sends nothing and says why. */
 async function sendRestsAndSays(s: DraftShell, row: EngineDraft, sentence: string): Promise<void> {
   const button = sendVerb()!;
+  const tip = button.getAttribute("data-tip");
+  const desc = button.getAttribute("aria-description");
   expect(
-    { disabled: button.disabled, off: button.getAttribute("aria-disabled"), hint: button.getAttribute("title") },
+    { disabled: button.disabled, off: button.getAttribute("aria-disabled"), tip, desc },
     "Send over a letter that went elsewhere",
-  ).toEqual({ disabled: false, off: "true", hint: sentence });
+  ).toEqual({ disabled: false, off: "true", tip: sentence, desc: sentence });
   const before = sends(s).length;
   await act(async () => { button.click(); });
   await pause(200);

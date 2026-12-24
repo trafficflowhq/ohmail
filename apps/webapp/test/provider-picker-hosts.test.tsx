@@ -150,7 +150,7 @@ describe("a preset imposes the hosts it has, and only those", () => {
    * A preset's value must never survive into a different provider's attempt.
    */
   function pickAndReadManual(label: string): typeof EMPTY {
-    const { door } = fakeDoor({ ways: "none", discover: "none" });
+    const { door } = fakeDoor({ ways: { microsoft: { redirect: true, device: false } }, discover: "none" });
     const view = draw(door, { purpose: { kind: "firstRun" } });
     try {
       const group = within(getByRole(view.container, "group", { name: P.label }));

@@ -227,7 +227,7 @@ describe("the standalone door: the act's switch under automatic suggestions", ()
   it("on a reader install it is disabled and sends the person to the organizer", async () => {
     await mountPane([READER]);
     expect(switchNamed(ACT)!.disabled).toBe(true);
-    expect(hostEl.textContent).toContain("Set this on the install that organizes your mail.");
+    expect(hostEl.textContent).toContain("Set this in the ohmail that organizes your mail.");
   });
 
   it("CONTROL: an install that organizes gets no reader sentence", async () => {

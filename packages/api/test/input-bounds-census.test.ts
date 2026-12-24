@@ -20,7 +20,7 @@ import { CALENDAR_NAME_MAX_CHARS } from "../../services/src/calendar/connect-act
 import { CALENDAR_ZONE_NAME_MAX } from "../../services/src/calendar/settings-service.js";
 import {
   ATTACHMENT_MAX_FETCH_BYTES, BODIES_IDS_MAX, CONTACTS_QUERY_MAX_CHARS, DEFAULT_PAGE_LIMIT,
-  DOWNLOAD_ALL_MAX_BYTES, DOWNLOAD_ALL_MAX_PARTS, DRAFT_MAX_RECIPIENTS, FORWARD_MAX_PARTS,
+  DRAFT_MAX_RECIPIENTS, FORWARD_MAX_PARTS,
   DRAFT_OWN_TEXT_MAX_CHARS, DRAFT_SUBJECT_MAX_CHARS, KB_MAX_TAGS,
   MAILBOX_SIGNATURE_MAX_CHARS, MARK_SEEN_MAX_IDS, MAX_PAGE_LIMIT, OHBOX_BAR_MAX_BYTES,
   PROFILE_IMPORT_MAX, SCHEDULE_MAX_AHEAD_MS, SEARCH_QUERY_MAX_CHARS,
@@ -348,7 +348,6 @@ const PATH_PARAMS_ONLY: ReadonlyArray<string> = [
   "GET /threads/:id",
   "GET /screener/junk/sweep",
   "POST /screener/junk/sweep",
-  "GET /views/focus-reply",
   "POST /messages/:id/load-remote",
   "POST /messages/:id/unsubscribe",
   "GET /contacts/:id",
@@ -358,7 +357,6 @@ const PATH_PARAMS_ONLY: ReadonlyArray<string> = [
   "DELETE /notify-rules/:id",
   "GET /away-responder",
   "GET /messages/:id/attachments",
-  "GET /attachments/:id/meta",
   "GET /attachments/:id",
   "POST /messages/:id/attachments/download-all",
   "GET /kb/:id",
@@ -722,12 +720,10 @@ const CENSUS: Readonly<Record<string, Disposition>> = {
   "POST /messages/:id/triage": { bounds: [SCHEDULE_MAX_AHEAD_MS] },
   "GET /messages/:id/tracker-events": { bounds: [DEFAULT_PAGE_LIMIT, MAX_PAGE_LIMIT] },
   "GET /tracker-events": { bounds: [DEFAULT_PAGE_LIMIT, MAX_PAGE_LIMIT] },
-  "GET /views/power-through": { scalarsOnly: true },
 
   // ── threads ─────────────────────────────────────────────────────────────────────────────
   "POST /threads/merge": { bounds: [THREAD_MERGE_MAX_IDS] },
   "PATCH /threads/:id": { scalarsOnly: true },
-  "POST /threads/:id/rename": { door: "`subject` is stored on one column" },
 
   // ── screener + junk ─────────────────────────────────────────────────────────────────────
   "GET /screener": { bounds: [DEFAULT_PAGE_LIMIT, MAX_PAGE_LIMIT] },
@@ -814,13 +810,6 @@ const CENSUS: Readonly<Record<string, Disposition>> = {
   "PUT /away-responder": { bounds: [DRAFT_BODY_MAX_BYTES], door: "`subject` is accepted from a client one release behind and stored nowhere" },
 
   // ── attachments ─────────────────────────────────────────────────────────────────────────
-  "GET /files": { bounds: [DEFAULT_PAGE_LIMIT, MAX_PAGE_LIMIT] },
-  // `DOWNLOAD_ALL_MAX_BYTES` is the archive's total AND the per-part ceiling (each part is fetched
-  // under the REMAINING budget); `ATTACHMENT_MAX_FETCH_BYTES` belongs to the single-attachment
-  // path and is deliberately not named here. `filter.minSizeBytes` is a caller-chosen number on
-  // the BODY — not a query parameter — declared `number` in `FilesFilter` and arriving from
-  // `JSON.parse`, so the type said nothing at runtime.
-  "POST /files/download-all": { bounds: [DOWNLOAD_ALL_MAX_PARTS, DOWNLOAD_ALL_MAX_BYTES] },
   // THE `door:` DISPOSITION THIS ROW USED TO CARRY WAS THE PLACE THE DEFECT WAS WRITTEN DOWN.
   // It said the request door bounds `filename` and `contentType`, which is true PER REQUEST and
   // false for the value's actual life: each is persisted on a ticket, a caller may hold
@@ -1292,7 +1281,6 @@ const QUERY_PARAM_READS: Readonly<Record<string, number>> = {
   // and the paging seam removed that second read: `pagingNumber` takes the raw read and decides
   // absent, blank and out-of-shape in one place (`src/query-bounds.ts`), so each handler now
   // names its parameter once. The counts moved with it, which is this table working.
-  "routes/attachments.ts#limit": 1,
   "routes/contacts.ts#limit": 1,
   "routes/kb.ts#limit": 1,
   "routes/messages.ts#limit": 2,
@@ -1319,7 +1307,6 @@ const QUERY_PARAM_READS: Readonly<Record<string, number>> = {
   "routes/sync.ts#types": 2,
   // The four doors a calendar record leaves by, each comparing with exactly `1`.
   "routes/sync.ts#calendarFacts": 4,
-  "routes/triage.ts#cursor": 2,
   // Read twice in a ternary: once to test for presence, once to use.
   "routes/devices.ts#cursor": 2,
   "routes/oauth.ts#scope": 2,
@@ -1341,13 +1328,6 @@ const QUERY_PARAMS: Readonly<Record<string, ParamBound>> = {
   // A scheduled letter's file page: checked against the appointment's own rows.
   "routes/schedule-files.ts#after": "identifier",
 
-  "routes/attachments.ts#cursor": "identifier",
-  "routes/attachments.ts#limit": "clamped",
-  // `listFiles` does not use `q` at all today; it is read here and dropped, so it reaches no
-  // predicate. Recorded rather than removed, because deleting it silently would change the
-  // route's accepted shape in a slice about bounds.
-  "routes/attachments.ts#q": "request-line",
-  "routes/attachments.ts#type": "closed-set",
   // Microsoft's validation call, read only where the door echoes one: echoed at 1 to
   // `VALIDATION_TOKEN_MAX_CHARS` (1024) printable characters, else the one answer every call gets.
   "routes/calendar-notices.ts#validationToken": "length-capped",
@@ -1693,9 +1673,7 @@ describe("SECTION 2 — every query parameter this API reads has a stated bound"
 /**
  * Every `inArray(column, values)` in the API and service layers, keyed `<file> :: <values>`.
  *
- * This is the sink the finding named: *"puts the raw `fileIds` array into a SQL `IN` predicate
- * BEFORE the 200-part ceiling, so one request can exceed the driver's parameter limit"*. Postgres
- * refuses a statement past its bind-parameter ceiling, so an array whose length the
+ * Postgres refuses a statement past its bind-parameter ceiling, so an array whose length the
  * caller chooses is either bounded before it reaches here or it is a 500 the caller can trigger.
  *
  * `server-derived` means the array was built by a query THIS process ran, so its length is a
@@ -1939,10 +1917,6 @@ const IN_SINKS: Readonly<Record<string, { origin: ArrayOrigin; count: number }>>
   // `credit_ledger_events_idx`'s partial predicate exactly. A CONSTANT in the strongest sense
   // this census has: not a caller's list, not a page of ids, but a literal tuple the type system
   // pins to `AdminLedgerReason`.
-  "attachments-service.ts :: input.fileIds": {
-    origin: { caller: "DOWNLOAD_ALL_MAX_PARTS and a uuid shape test, in resolveTargets before the predicate is built" },
-    count: 1,
-  },
   // Arrived from a neighbouring lane's logout-prune commit while this census was being written,
   // and the census made it be classified — which is the mechanism working across lanes rather
   // than only across time. It is the best shape there is: a SELECT inside the predicate, so no
@@ -2030,7 +2004,7 @@ const IN_SINKS: Readonly<Record<string, { origin: ArrayOrigin; count: number }>>
   "held-release-service.ts :: [...senders]": { origin: { caller: "HELD_RELEASE_GROUPS_MAX addresses of at most 320 characters each, validated in releaseHeld before the read; a sender matches only rows of this account's own bag" }, count: 1 },
   "auto-filed-service.ts :: [...o.only]": { origin: { caller: "AUTO_FILED_PAGE_MAX and a 64-character id bound in undoAutoFiled before the read; an id matches only through the join to this account's own audit rows" }, count: 1 },
   "held-release-service.ts :: [\"create\", \"update\"]": { origin: "constant", count: 1 },
-  "resurfaced-fold.ts :: threads": { origin: { bounded: "the distinct thread ids of ONE `new_for_you` page (a `clampLimit`ed page) or of Power Through's one current row" }, count: 1 },
+  "resurfaced-fold.ts :: threads": { origin: { bounded: "the distinct thread ids of ONE `new_for_you` page (a `clampLimit`ed page)" }, count: 1 },
   "folders.ts :: ids as string[]": { origin: { bounded: "one `/sync` change page's folder ids — the sole caller filters them out of a `slice(0, limit)`ed change-log page, the same provenance the materialize prefetches carry" }, count: 1 },
   "junk-window.ts :: wanted": { origin: { bounded: "the message-ids of one junk page, so bounded by that page" }, count: 1 },
   // The standing-command attribution's three keys, all of them derived from ONE junk page: the

@@ -68,10 +68,11 @@ function bind(owner: string) {
 }
 
 function saveAway(): HTMLElement {
+  /* One Save stands on the sheet's foot now; the unsaved prompt says the word but carries no second Save. */
   const save = screen.getAllByRole("button", { name: words.away.save });
-  const inPrompt = save.find((button) => button.closest('[aria-live="polite"]'));
-  if (!inPrompt) throw new Error("The unsaved change did not offer Save");
-  return inPrompt;
+  const atFoot = save.find((button) => !button.closest('[aria-live="polite"]'));
+  if (!atFoot) throw new Error("The unsaved change did not offer Save");
+  return atFoot;
 }
 
 afterEach(() => {

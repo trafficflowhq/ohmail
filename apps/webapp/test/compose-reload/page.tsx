@@ -16,6 +16,7 @@ import { letterBody } from "@ohmail/app/reader/body";
 import { fakeHost } from "../../../../packages/app/test/support/fake-host.js";
 import { fakeWindow } from "../../../../packages/app/test/support/fake-window.js";
 import words from "../../messages/en.json";
+import german from "../../messages/de.json";
 
 declare const submit: (
   mutation: Parameters<EngineAdapter["mutate"]>[0],
@@ -121,7 +122,11 @@ const boot = engine.start().finally(grant);
 if (sessionStorage.getItem("bootBeforeFrame")) await boot;
 Object.assign(window, { engine });
 createRoot(document.getElementById("root")!).render(
-  <TextProvider locale="en" messages={words as unknown as Messages} timeZone="UTC">
+  <TextProvider
+    locale={location.search === "?german" ? "de" : "en"}
+    messages={(location.search === "?german" ? german : words) as unknown as Messages}
+    timeZone="UTC"
+  >
     <Frame
       host={{
         ...host,

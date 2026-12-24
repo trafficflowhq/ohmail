@@ -111,6 +111,8 @@ export interface Person {
   text(id: ControlId, found?: Found): Promise<string>;
   /** The names of the controls of `role` inside `id`, as a screen reader lists them. */
   listed(id: ControlId, role: AriaRole): Promise<string[]>;
+  /** The same names as they stand now, none where the list is not on screen. No waiting: a list goes with its last row. */
+  listedNow(id: ControlId, role: AriaRole): Promise<string[]>;
   /** The controls of `role` inside `id`, each with its name and what it says of itself. */
   rows(id: ControlId, role: AriaRole): Promise<Array<{ name: string; description: string }>>;
   /** Wait until the page says the catalogue's sentence for `key`. */

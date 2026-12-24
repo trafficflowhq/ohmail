@@ -3,7 +3,7 @@
     "unread": "Der Kalender kann auf diesem Gerät nicht gelesen werden.",
     "about": "Über ohcal",
     "noSettings": "Die Einstellungen sind auf diesem Gerät nicht da",
-    "notSaved": "Nicht gesichert.",
+    "notSaved": "Nicht gespeichert.",
     "notChecked": "Nicht geprüft.",
     "notRemoved": "Nicht entfernt.",
     "way": {
@@ -79,8 +79,8 @@
       "removeAsk": "{name} entfernen?",
       "rename": "Hier umbenennen",
       "nameHere": "Name hier",
-      "save": "Sichern",
-      "title": "Kalenderzugänge"
+      "save": "Speichern",
+      "title": "Kalender-Accounts"
     },
     "view": {
       "opensIn": "Startansicht",
@@ -118,13 +118,16 @@
     "mail": {
       "readForEvents": "Nach Terminen lesen",
       "noMailbox": "Kein Postfach",
-      "phoneOfferNote": "Wähle, aus welchen Postfächern Terminvorschläge auf diesem Telefon erscheinen.",
+      "phoneOfferNote": "Wähle, aus welchen Postfächern Terminvorschläge auf diesem Handy erscheinen.",
       "offered": "Vorgeschlagen",
-      "evidence": { "calendar": "Kalendereinladungen", "data": "Termine in strukturierten E-Mails" },
+      "evidence": {
+        "calendar": "Kalendereinladungen",
+        "data": "Vom Absender markierte Termine"
+      },
       "onCalendar": "Im Kalender",
 
       "title": "Mail und Kalender",
-      "fromMail": "Aus Mail",
+      "fromMail": "Aus Mails",
       "open": "Öffnen"
     }
   }

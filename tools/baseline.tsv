@@ -225,8 +225,6 @@ apps/mobile/src/net/connection.tsx	eslint:unused-directive	1	phone-screens
 apps/mobile/src/net/server-base.ts	ohmail/package-borders:apps/sidecar	1	phone-shell
 apps/mobile/src/net/unified-push.ts	eslint:unused-directive	1	phone-screens
 apps/mobile/src/ui/Skeleton.tsx	eslint:unused-directive	1	phone-screens
-apps/mobile/test/away-refused.test.ts	ohmail/package-borders:apps/webapp	2	phone-shell
-apps/mobile/test/away-says-what-is-saved.test.ts	ohmail/package-borders:apps/webapp	1	phone-shell
 apps/mobile/test/copy-parity.test.ts	ohmail/declared-dependency	1	phone-shell
 apps/mobile/test/engine-bundle-first-sync.imap.test.ts	ohmail/declared-dependency	1	phone-shell
 apps/mobile/test/engine-log-sink.test.ts	ohmail/declared-dependency	1	phone-shell
@@ -234,7 +232,6 @@ apps/mobile/test/invitation-event-card-on-the-phone.test.tsx	ohmail/declared-dep
 apps/mobile/test/invitation-note-on-the-phone.test.ts	ohmail/declared-dependency	1	phone-shell
 apps/mobile/test/lan-pairing-tls.test.ts	ohmail/package-borders:apps/sidecar	1	phone-shell
 apps/mobile/test/native-socket-error-is-an-error.test.ts	ohmail/declared-dependency	1	phone-shell
-apps/mobile/test/paired-folders-door.test.ts	ohmail/declared-dependency	2	phone-shell
 apps/mobile/test/phone-engine-entities-escape-only.test.ts	ohmail/package-borders:apps/sidecar	1	phone-shell
 apps/mobile/test/phone-engine-leaves-out-postgres.test.ts	ohmail/declared-dependency	1	phone-shell
 apps/mobile/test/phone-engine-leaves-out-zip-and-css.test.ts	ohmail/declared-dependency	1	phone-shell
@@ -343,12 +340,10 @@ apps/sidecar/test/wire-corpus.gen.test.ts	ohmail/declared-dependency	1	desktop-e
 apps/webapp/app/(product)/approve/use-approve-door.ts	eslint:unused-directive	2	removals
 apps/webapp/app/(product)/join/invite/use-invite-door.ts	eslint:unused-directive	1	removals
 apps/webapp/app/(product)/join/use-join-door.ts	eslint:unused-directive	4	removals
-apps/webapp/app/(product)/mailbox/MailboxSection.tsx	eslint:unused-directive	2	removals
 apps/webapp/app/(product)/mailbox/StepUpPrompt.tsx	eslint:unused-directive	1	removals
 apps/webapp/app/(product)/mailbox/useFirstPaintGate.ts	eslint:unused-directive	1	removals
 apps/webapp/app/(product)/verify-email/use-verify-door.ts	eslint:unused-directive	1	removals
 apps/webapp/app/components/AttachmentPreview.tsx	eslint:unused-directive	1	removals
-apps/webapp/app/components/ComposeAttach.tsx	eslint:unused-directive	1	removals
 apps/webapp/app/error-report.ts	eslint:unused-directive	1	removals
 apps/webapp/app/shell/engine-config.ts	ohmail/package-borders:testing	1	removals
 apps/webapp/app/shell/face-mirror.ts	ohmail/owner-lookup	1	ruling:scope-switch-settings
@@ -501,7 +496,6 @@ packages/app-logic/src/press/delete-undo.ts	max-lines-per-function	1	lift-a
 packages/app-logic/src/press/delete-undo.ts	no-restricted-globals	3	lift-a
 packages/app-logic/src/press/delete-undo.ts	ohmail/no-inline-config	1	lift-a
 packages/app-logic/src/press/delete-undo.ts	prettier	1	lift-a
-packages/app-logic/src/press/index.ts	prettier	1	lift-a
 packages/app-logic/src/press/intent-windows.ts	prettier	1	lift-a
 packages/app-logic/src/press/press-verdict.ts	prettier	1	lift-a
 packages/app-logic/src/press/press-watch.ts	prettier	1	lift-a
@@ -520,7 +514,6 @@ packages/app-logic/src/press/shell-dispatch.ts	max-lines	1	lift-a
 packages/app-logic/src/press/shell-dispatch.ts	max-lines-per-function	1	lift-a
 packages/app-logic/src/press/subject-rule.ts	max-lines	1	lift-a
 packages/app-logic/src/press/subject-rule.ts	prettier	1	lift-a
-packages/app-logic/src/press/undo-door.ts	prettier	1	lift-a
 packages/app-logic/src/reader/attachments.ts	max-lines	1	ruling:composition-lift
 packages/app-logic/src/reader/attachments.ts	max-lines-per-function	1	ruling:composition-lift
 packages/app-logic/src/reader/attachments.ts	no-restricted-globals	4	ruling:composition-lift
@@ -632,7 +625,7 @@ packages/app-logic/src/writing/shell-compose.ts	max-lines	1	ruling:composition-l
 packages/app-logic/src/writing/shell-compose.ts	max-lines-per-function	3	ruling:composition-lift
 packages/app-logic/src/writing/shell-compose.ts	no-restricted-globals	3	ruling:composition-lift
 packages/app-logic/src/writing/shell-compose.ts	ohmail/no-inline-config	2	ruling:composition-lift
-packages/app-logic/src/writing/shell-compose.ts	react-hooks/exhaustive-deps	12	ruling:composition-lift
+packages/app-logic/src/writing/shell-compose.ts	react-hooks/exhaustive-deps	10	ruling:composition-lift
 packages/app-logic/test/borders.test.ts	prettier	1	lift-a
 packages/app-logic/tsconfig.json	prettier	1	lift-a
 packages/app/src/frame/seam.generated.css	prettier	1	ruling:frame-seam

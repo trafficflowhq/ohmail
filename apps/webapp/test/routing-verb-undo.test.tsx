@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 import type { EngineMutation } from "@ohmail/wire";
+import { MutationRejectedError } from "@ohmail/client-engine";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -51,6 +52,9 @@ const act = (React as unknown as { act: (cb: () => Promise<void> | void) => Prom
 let root: Root | null = null;
 let host: HTMLDivElement | null = null;
 let sent: EngineMutation[] = [];
+
+/** The adapter's own `mutate`, read at import — before any test's spy is installed over it. */
+const realMutate = FixturesAdapter.prototype.mutate;
 
 function setViewport(): void {
   (window as unknown as { matchMedia: (q: string) => MediaQueryList }).matchMedia = (query: string) =>
@@ -118,6 +122,54 @@ const click = async (b: HTMLButtonElement | undefined): Promise<void> => {
 const kinds = (kind: string) => sent.filter((m) => m.kind === kind);
 /** Anything that writes where a sender's mail goes from now on. */
 const routing = () => sent.filter((m) => m.kind.startsWith("rule_") || m.kind === "screener_decide");
+
+/** More microtask turns than `flush`: these tests drive a longer chain (hold → answer → report → Undo → report). */
+const drain = async (): Promise<void> => {
+  for (let i = 0; i < 60; i++) await act(async () => { await Promise.resolve(); });
+};
+
+/** One answer held for the test: settled or refused by hand, whenever the test says. */
+function heldAnswer() {
+  let settle!: () => void;
+  let refuse!: (reason: unknown) => void;
+  const promise = new Promise<void>((res, rej) => { settle = res; refuse = rej; });
+  return { promise, settle, refuse };
+}
+
+/**
+ * HOLD the first `move` and the first `mark_seen` — each on its own answer — and let every other call
+ * through, counted at the adapter as the beforeEach spy counts it. Installed BEFORE the press, so the
+ * press's own move is the held one and the Read is the second held call.
+ */
+function holdFirstMoveAndRead() {
+  const move = heldAnswer();
+  const read = heldAnswer();
+  let moveHeld = false;
+  let readHeld = false;
+  vi.mocked(FixturesAdapter.prototype.mutate).mockImplementation(async function (
+    this: FixturesAdapter,
+    ...args: Parameters<FixturesAdapter["mutate"]>
+  ) {
+    const m = args[0] as EngineMutation;
+    if (m.kind === "move" && !moveHeld) { moveHeld = true; await move.promise; }
+    else if (m.kind === "mark_seen" && !readHeld) { readHeld = true; await read.promise; }
+    sent.push(m);
+    return realMutate.apply(this, args);
+  } as never);
+  return { move, read };
+}
+
+/** The press that both answers below wait for: the move to News, then the Read of the row beside it. */
+async function pressMoveThenRead(): Promise<ReturnType<typeof holdFirstMoveAndRead>> {
+  const hold = holdFirstMoveAndRead();
+  await moveFocusedTo("News");
+  expect(kinds("move"), "the press's move was not the held call").toEqual([]);
+  await act(async () => {
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "I", shiftKey: true, bubbles: true, cancelable: true }));
+  });
+  expect(kinds("mark_seen"), "the Read was not the held call").toEqual([]);
+  return hold;
+}
 
 /** Enter the focused row, open its Move menu, and pick a destination. */
 async function moveFocusedTo(place: string): Promise<void> {
@@ -187,7 +239,7 @@ describe("a routing press is two halves and one sentence", () => {
       "taking the press back would count against the route as a correction").toBe(true);
     expect(new Set(back.map((m) => m.folder)), "the mail went back to the place it was filed in")
       .not.toContain("ohmail/News");
-    expect(toastText()).toBe("The mail is back where it was, and no rule was made");
+    expect(toastText(), "the Undo does not say that no rule was made").toBe("Undone · News, no rule");
 
     /* AND THE WINDOW IS GONE WITH IT: letting the clock run past it sends nothing. */
     sent = [];
@@ -249,6 +301,113 @@ describe("a routing press is two halves and one sentence", () => {
     expect(kinds("move").length, "the late Undo dispatched no move, so nothing below reads")
       .toBeGreaterThan(0);
     expect(toastText(), "a late Undo claimed no rule was made over a rule that was")
-      .toBe("Undone");
+      .toBe("Undone · 1 · News");
+  });
+
+  it("two z cancel the held rule while a newer Read is still being saved", async () => {
+    await mountShell();
+    await moveFocusedTo("News");
+    let answer: () => void = () => {};
+    const spy = FixturesAdapter.prototype.mutate;
+    vi.mocked(FixturesAdapter.prototype.mutate).mockImplementationOnce(async function (
+      this: FixturesAdapter, ...args: Parameters<FixturesAdapter["mutate"]>
+    ) {
+      await new Promise<void>((r) => { answer = r; });
+      return spy.apply(this, args);
+    } as never);
+
+    sent = [];
+    await act(async () => {
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "I", shiftKey: true, bubbles: true, cancelable: true }));
+    });
+    await key("z");
+    await key("z");
+    await act(async () => { vi.advanceTimersByTime(8500); });
+    await act(async () => { answer(); });
+    await flush();
+    expect(kinds("mark_seen").length, "the premise: the Read was the held call").toBeGreaterThan(0);
+    /* THE RULE WAITS ON ITS OWN CLOCK. Cancelling a rule that has not been sent must not wait for
+       the newer act's answer, or the window closes while the reader still holds the door. */
+    expect(routing(), "the held rule went out behind an unanswered Read").toEqual([]);
+  });
+
+  it("a move answered after the Undo window still goes back", async () => {
+    await mountShell();
+    const hold = await pressMoveThenRead();
+    await key("z");
+    await key("z");
+    // Past the window before either answer comes: the Undo is asked, the rule cut, both answers still held.
+    await act(async () => { vi.advanceTimersByTime(8500); });
+    await act(async () => { hold.move.settle(); });
+    await drain();
+    await act(async () => { hold.read.settle(); });
+    await drain();
+
+    /* THE LETTER CAME BACK, however late the answer: one move to News at the press, exactly one move
+       back to where it stood, the Read flipped once and back, and no rule sent — the Undo cancelled it
+       and the report says so. */
+    const moves = kinds("move") as Array<{ messageId: string; folder: string }>;
+    expect(moves.map((m) => m.folder), "the letter did not go once to News and once back to the inbox")
+      .toEqual(["ohmail/News", "INBOX"]);
+    const reads = kinds("mark_seen") as Array<{ unread: boolean }>;
+    expect(reads.map((m) => m.unread), "the Read was not flipped once and back").toEqual([false, true]);
+    expect(routing(), "a rule went out although the Undo had cancelled it").toEqual([]);
+    expect(toastText(), "the report does not say the Undo took the move and the rule back")
+      .toBe("Undone · News, no rule");
+  });
+
+  it("a move answered in time is cancelled once", async () => {
+    await mountShell();
+    const hold = await pressMoveThenRead();
+    await key("z");
+    await key("z");
+    // Inside the window: the answer must not replace the asked offer — the cancellation stays cut once.
+    await act(async () => { vi.advanceTimersByTime(1000); });
+    await act(async () => { hold.move.settle(); });
+    await drain();
+    await act(async () => { hold.read.settle(); });
+    await drain();
+
+    const moves = kinds("move") as Array<{ messageId: string; folder: string }>;
+    expect(moves.map((m) => m.folder), "the letter did not go once to News and once back to the inbox")
+      .toEqual(["ohmail/News", "INBOX"]);
+    const reads = kinds("mark_seen") as Array<{ unread: boolean }>;
+    expect(reads.map((m) => m.unread), "the Read was not flipped once and back").toEqual([false, true]);
+    expect(routing(), "a rule went out although the Undo had cancelled it").toEqual([]);
+    expect(toastText(), "the report lost the words that no rule was made").toBe("Undone · News, no rule");
+  });
+
+  it("a Read refused instead of answered still lets the move go back", async () => {
+    await mountShell();
+    const hold = await pressMoveThenRead();
+    await key("z");
+    await key("z");
+    await act(async () => { vi.advanceTimersByTime(8500); });
+    await act(async () => { hold.move.settle(); });
+    await drain();
+    await act(async () => { hold.read.refuse(new MutationRejectedError("Read refused", { status: 403, retryable: false })); });
+    await drain();
+
+    const moves = kinds("move") as Array<{ messageId: string; folder: string }>;
+    expect(moves.map((m) => m.folder), "the refused Read kept the letter in News")
+      .toEqual(["ohmail/News", "INBOX"]);
+    expect(routing(), "a rule went out although the Undo had cancelled it").toEqual([]);
+  });
+
+  it.each([403, 404])("a move refused with %i after z is not said to leave a rule behind", async (status) => {
+    await mountShell();
+    const hold = await pressMoveThenRead();
+    await key("z");
+    await key("z");
+    await act(async () => { vi.advanceTimersByTime(8500); });
+    await act(async () => { hold.move.refuse(new MutationRejectedError("Move refused", { status, retryable: false })); });
+    await drain();
+    const shown = document.body.textContent ?? "";
+    expect(shown, "the refusal was not said").toMatch(/refused|no longer|gone|can.t|couldn.t/iu);
+    expect(shown, "a rule already cancelled is said to stand").not.toContain("may still go to");
+    await act(async () => { hold.read.settle(); });
+    await drain();
+    expect(kinds("move"), "a letter that never moved was moved back").toEqual([]);
+    expect(routing()).toEqual([]);
   });
 });

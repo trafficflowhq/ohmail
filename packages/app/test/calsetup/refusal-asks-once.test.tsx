@@ -74,7 +74,7 @@ describe("a refused sign-in", () => {
       ],
       /The server did not accept the username and password\. Check them and the server address\./,
     ],
-    ["ics", [["The calendar’s address", "feed"]], /The feed asked for a sign-in\./],
+    ["ics", [["The calendar’s address", "feed"]], /This calendar asks for a sign-in\./],
   ] as const)("shows the refused sign-in for %s", async (way, fields, sentence) => {
     const port = setupPort(async () => [way], {
       connect: vi.fn(async () => ({ kind: "refused", fault: "sign_in_refused" }) as const),
@@ -184,7 +184,7 @@ describe("a refused sign-in", () => {
 
   it.each([
     ["caldav", /The server did not accept the username and password/],
-    ["ics", /The feed asked for a sign-in/],
+    ["ics", /This calendar asks for a sign-in/],
   ] as const)("shows the %s refusal during the first read", async (way, sentence) => {
     const world = mirror();
     world.put(

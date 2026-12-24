@@ -75,13 +75,14 @@ async function mountNews(locale: Locale, withReceipt = false, sent?: EngineMutat
   return { el, store, mutate };
 }
 
-it("the rail's two stream badges read the tooltip that says the same thing", async () => {
+it("the rail's two stream badges read the tip that says the same thing", async () => {
   const { el } = await mountNews("en", true);
   for (const [name, count] of [["News", 12], ["Receipts", 1]] as const) {
     const badge = within(el).getByRole("button", { name: new RegExp(`^${name} ${count}$`) });
     const sentence = `${count} new since you were here`;
-    const titles = [...badge.querySelectorAll("[title]"), badge].map((node) => node.getAttribute("title"));
-    expect.soft(titles, name).toContain(sentence);
+    const tips = [...badge.querySelectorAll("[data-tip]"), badge].map((node) => node.getAttribute("data-tip"));
+    expect.soft(tips, name).toContain(sentence);
+    expect.soft(badge.getAttribute("aria-description"), name).toContain(sentence);
   }
 });
 

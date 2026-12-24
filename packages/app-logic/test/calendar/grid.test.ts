@@ -379,7 +379,7 @@ describe("the grid's writing", () => {
     expect(dayHead(day(2026, 11, 16), "en")).toEqual({
       weekday: "Mon",
       date: "16",
-      label: "Monday, November 16, 2026",
+      label: "Monday, 16 November 2026",
     });
     const de = dayHead(day(2026, 11, 16), "de");
     // The short weekday's dot differs between ICU releases; the day and its number do not.

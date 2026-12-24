@@ -36,7 +36,7 @@ const RECOVERY: Guard[] = [
   { title: "Reload after losing the first save answer keeps one draft through Send", rows: [], surfaces: WEB, needs: [] },
   { title: "Send survives closing before the first save answers", rows: [], surfaces: WEB, needs: [] },
   { title: "Pressing Send seals the letter while the first save is answering", rows: [], surfaces: WEB, needs: [] },
-  { title: "A fresh tab at Compose waits for the Restore action", rows: [], surfaces: WEB, needs: [] },
+  { title: "A fresh tab at Compose starts empty and Drafts holds the closed tab's letter", rows: [], surfaces: WEB, needs: [] },
   { title: "A waiting Send finishes when Drafts opens immediately in another tab", rows: [], surfaces: WEB, needs: [] },
 ];
 
@@ -66,11 +66,11 @@ const SYNCED_SEND: Guard = {
   ],
 };
 const SYNCED_DISCARD: Guard[] = [
-  { title: "Sync removes the Restore choice after a saved draft is discarded elsewhere", rows: [], surfaces: WEB, needs: [] },
-  { title: "A draft opened from Drafts loses its Restore choice after a synced discard", rows: [], surfaces: WEB, needs: [] },
+  { title: "A closed tab's saved draft leaves Drafts after it is discarded elsewhere", rows: [], surfaces: WEB, needs: [] },
+  { title: "A draft opened from Drafts and closed leaves Drafts after it is discarded elsewhere", rows: [], surfaces: WEB, needs: [] },
 ];
-const OHBOX_RESTORE: Guard = {
-  title: "A synced discard removes the Restore offer from the open Ohbox", rows: [], surfaces: WEB, needs: [],
+const OPEN_DRAFTS: Guard = {
+  title: "A synced discard takes the letter out of the open Drafts", rows: [], surfaces: WEB, needs: [],
 };
 const SEND_BEFORE_FIRST_WRITE: Guard = {
   title: "Send survives closure before the first autosave reaches browser storage", rows: [], surfaces: WEB, needs: [],
@@ -100,6 +100,11 @@ const SUBJECT = "Garden delivery";
 const WORDS = "The seedlings are ready.";
 const MARK = /The seedlings are ready/;
 const scratchWords = async (p: Person) => Object.values(await p.kept(MARK)).flat();
+const CORRECTION = "Please use the side entrance.";
+const draftNamed = (p: Person): string => `${say("drafts.noRecipient", {}, p.lang)}: ${SUBJECT}`;
+/** The letters Drafts lists under the subject; none when it draws no list. */
+const inDrafts = async (p: Person): Promise<string[]> =>
+  (await p.listedNow("list-drafts", "button")).filter((name) => name.includes(SUBJECT));
 
 async function startLetter(b: Bench): Promise<{ account: Account; person: Person }> {
   const account = await b.account();
@@ -125,11 +130,23 @@ async function openSavedLetter(b: Bench): Promise<{ account: Account; person: Pe
   return { account, person };
 }
 
+/** The closed tab's newer words are one letter in Drafts, and open whole. Beside a sent letter they stay on this
+ *  device, and the row reads them out. */
+async function keepsCorrection(person: Person, onDevice: boolean): Promise<void> {
+  const named = draftNamed(person) + (onDevice ? `, ${WORDS} ${CORRECTION}` : "");
+  await person.arrive("drafts");
+  // The kept letter is listed from this device first and from the account once it is saved there.
+  await expect.poll(() => inDrafts(person), { timeout: 20_000 }).toEqual([named]);
+  await person.act("press", "conversation", { named });
+  await person.here("compose");
+  await expect.poll(() => person.text("compose-body")).toBe(`${WORDS} ${CORRECTION}`);
+}
+
 async function sentWithoutDraft(b: Bench, account: Account, person: Person, subject?: string): Promise<void> {
   await expect.poll(() => draftStates(b, account, subject), { timeout: 20_000 }).toEqual(["sent"]);
   await person.arrive("drafts");
   await expect.poll(() => scratchWords(person), { timeout: 20_000 }).toEqual([]);
-  await expect.poll(() => person.shows(SUBJECT)).toBe(false);
+  await expect.poll(() => inDrafts(person)).toEqual([]);
 }
 
 /** A pressed send spends five seconds in the reader before it goes to the server. */
@@ -168,7 +185,7 @@ rows: [], surfaces: ["W-d"], needs: [],
   ...SEND_FROM_ANOTHER_TAB,
   SYNCED_SEND,
   ...SYNCED_DISCARD,
-  OHBOX_RESTORE,
+  OPEN_DRAFTS,
   SEND_BEFORE_FIRST_WRITE,
 ];
 
@@ -182,18 +199,18 @@ journeysOf("compose", () => {
     expect(draft).toBeDefined();
     const next = await person.tab();
     await person.closeTab();
-    await next.arrive("compose");
-    await expect.poll(() => next.offered("compose-restore")).toBe(true);
+    await next.arrive("drafts");
+    await next.see("conversation", { named: draftNamed(next) });
     const discarded = await b.ask(account, "DELETE", `/drafts/${draft!.id}`, { session: "fresh" });
     expect(discarded.status).toBe(204);
     await next.reload();
-    await next.here("compose");
+    await next.here("drafts");
     await expect.poll(() => next.storedWriting(WORDS), { timeout: 20_000 }).toEqual([]);
     await expect.poll(() => scratchWords(next), { timeout: 15_000 }).toEqual([]);
-    expect(await next.offered("compose-restore")).toBe(false);
+    await expect.poll(() => inDrafts(next)).toEqual([]);
   }));
 
-  journey(OHBOX_RESTORE, async (b) => {
+  journey(OPEN_DRAFTS, async (b) => {
     const { account, person } = await startLetter(b);
     await person.later(3_000);
     await expect.poll(() => draftStates(b, account, SUBJECT)).toEqual(["draft"]);
@@ -202,19 +219,15 @@ journeysOf("compose", () => {
     await expect.poll(() => person.storedWriting(WORDS, SUBJECT)).toContain("draft");
     const next = await person.tab();
     await person.closeTab();
-    await next.arrive("ohbox");
-    await expect.poll(() => next.offered("compose-restore")).toBe(true);
-    // Keep the clock inside the notice's lifetime so a timeout cannot pass this check.
-    await next.pauseClock();
-    expect(await next.offered("compose-restore")).toBe(true);
+    await next.arrive("drafts");
+    await next.see("conversation", { named: draftNamed(next) });
     const discarded = await b.ask(account, "DELETE", `/drafts/${draft.id}`, { session: "fresh" });
     expect(discarded.status).toBe(204);
     await next.signalReconnect();
     await next.later(500);
     await expect.poll(() => next.storedWriting(WORDS, SUBJECT)).toEqual([]);
     await expect.poll(() => scratchWords(next)).toEqual([]);
-    await next.later(150);
-    expect(await next.offered("compose-restore")).toBe(false);
+    await expect.poll(() => inDrafts(next)).toEqual([]);
   });
 
   journey(SYNCED_SEND, async (b) => {
@@ -224,8 +237,8 @@ journeysOf("compose", () => {
     const sender = await person.tab();
     await sender.arrive("drafts");
     await person.closeTab();
-    expect(await scratchWords(sender)).toHaveLength(1);
-    await sender.act("press", "conversation", { named: `${say("drafts.noRecipient", {}, sender.lang)}: ${SUBJECT}` });
+    await expect.poll(() => scratchWords(sender), { timeout: 15_000 }).toEqual([]);
+    await sender.act("press", "conversation", { named: draftNamed(sender) });
     await sender.here("compose");
     await addressLetter(sender);
     let held = false;
@@ -246,9 +259,9 @@ journeysOf("compose", () => {
     await expect.poll(() => answers().map(({ status }) => status), { timeout: 20_000 }).toContain(503);
     await expect.poll(() => next.storedWriting(WORDS, SUBJECT), { timeout: 20_000 }).toContain("sent-draft");
     await expect.poll(() => scratchWords(next), { timeout: 15_000 }).toEqual([]);
-    await expect.poll(() => next.offered("compose-restore")).toBe(false);
+    expect(await next.holds("compose-subject")).toBe("");
     await next.arrive("drafts");
-    expect(await next.shows(SUBJECT)).toBe(false);
+    await expect.poll(() => inDrafts(next)).toEqual([]);
     expect(answers().filter(({ status }) => status === 200)).toHaveLength(1);
     expect(b.heard.slice(from).filter((r) => r.status === 503).every((r) => r.pattern === "/drafts/:id/send")).toBe(true);
   });
@@ -289,26 +302,27 @@ journeysOf("compose", () => {
     await expect.poll(() => draftStates(b, account, SUBJECT)).toEqual(["draft"]);
     const other = await person.tab();
     await other.arrive("drafts");
-    const correction = "Please use the side entrance.";
-    if (index === 1) await person.act("write", "compose-body", { value: `${WORDS} ${correction}` });
+    if (index === 1) await person.act("write", "compose-body", { value: ` ${CORRECTION}` });
     await person.closeTab();
-    expect(await scratchWords(other)).toContain("The seedlings are ready");
-    await other.act("press", "conversation", { named: `${say("drafts.noRecipient", {}, other.lang)}: ${SUBJECT}` });
+    // Drafts already holds a saved letter's words; only newer ones stay behind in the browser.
+    if (index === 0) await expect.poll(() => scratchWords(other), { timeout: 15_000 }).toEqual([]);
+    else expect(await scratchWords(other)).toContain("The seedlings are ready");
+    await other.act("press", "conversation", { named: draftNamed(other) });
     await other.here("compose");
+    // The row opens with what the account holds, not with another tab's unsaved words.
+    await expect.poll(() => other.text("compose-body")).toBe(WORDS);
     await addressLetter(other);
     await other.act("press", "compose-send");
     await finishUndoWindow(other);
     await expect.poll(() => draftStates(b, account, SUBJECT)).toEqual(["sent"]);
-    if (index === 0) await expect.poll(() => scratchWords(other), { timeout: 20_000 }).toEqual([]);
     const next = await other.tab();
+    if (index === 1) return keepsCorrection(next, true);
+    await expect.poll(() => scratchWords(other), { timeout: 20_000 }).toEqual([]);
     await next.arrive("compose");
-    if (index === 1) {
-      await next.act("press", "compose-restore");
-      await expect.poll(() => next.text("compose-body")).toContain(correction);
-    } else {
-      expect(await next.offered("compose-restore")).toBe(false);
-      expect(await scratchWords(next)).toEqual([]);
-    }
+    expect(await next.holds("compose-subject")).toBe("");
+    await next.arrive("drafts");
+    await expect.poll(() => inDrafts(next)).toEqual([]);
+    expect(await scratchWords(next)).toEqual([]);
   }));
 
   ORDINARY_SEND.forEach((guard, index) => journey(guard, async (b) => {
@@ -340,25 +354,21 @@ journeysOf("compose", () => {
     await expect.poll(() => draftStates(b, account, SUBJECT)).toEqual(["draft"]);
     const other = await person.tab();
     await other.arrive("drafts");
-    const correction = WORDS + " Please use the side entrance.";
-    if (index === 1) await person.act("write", "compose-body", { value: correction });
+    if (index === 1) await person.act("write", "compose-body", { value: ` ${CORRECTION}` });
     await person.closeTab();
-    expect(await scratchWords(other)).toContain("The seedlings are ready");
-    await other.act("press", "conversation", { named: `${say("drafts.noRecipient", {}, other.lang)}: ${SUBJECT}` });
+    if (index === 0) await expect.poll(() => scratchWords(other), { timeout: 15_000 }).toEqual([]);
+    else expect(await scratchWords(other)).toContain("The seedlings are ready");
+    await other.act("press", "conversation", { named: draftNamed(other) });
     await other.here("compose");
+    // The row opens with what the account holds, not with another tab's unsaved words.
+    await expect.poll(() => other.text("compose-body")).toBe(WORDS);
     await other.act("press", "compose-cancel");
     await expect.poll(() => draftStates(b, account, SUBJECT)).toEqual([]);
-    if (index === 1) {
-      const next = await other.tab();
-      await next.arrive("compose");
-      await next.act("press", "compose-restore");
-      await expect.poll(() => next.text("compose-body")).toContain("Please use the side entrance.");
-      return;
-    }
-    await expect.poll(() => scratchWords(other)).toEqual([]);
     const next = await other.tab();
-    await next.arrive("ohbox");
-    expect(await next.offered("compose-restore")).toBe(false);
+    if (index === 1) return keepsCorrection(next, false);
+    await expect.poll(() => scratchWords(other)).toEqual([]);
+    await next.arrive("drafts");
+    await expect.poll(() => inDrafts(next)).toEqual([]);
     expect(await scratchWords(next)).toEqual([]);
   }));
 
@@ -384,7 +394,7 @@ journeysOf("compose", () => {
       expect(await second.holds("compose-subject")).toBe("");
       await person.reload();
       await person.here("compose");
-      expect(await person.holds("compose-subject")).toBe(subject);
+      await expect.poll(() => person.holds("compose-subject")).toBe(subject);
     } else {
       await person.until(async () => b.held().includes("POST /drafts"), "the first save on the wire");
     }
@@ -408,11 +418,11 @@ journeysOf("compose", () => {
     const { account, person } = await startLetter(b);
     const tab = await person.tab();
     await person.closeTab();
-    await tab.arrive("ohbox");
-    await tab.act("press", "compose-restore");
+    await tab.arrive("drafts");
+    await expect.poll(() => inDrafts(tab), { timeout: 20_000 }).toEqual([draftNamed(tab)]);
+    await tab.act("press", "conversation", { named: draftNamed(tab) });
     await tab.here("compose");
-    expect(await tab.text("compose-body")).toBe(WORDS);
-    await tab.gone("compose-restore");
+    await expect.poll(() => tab.text("compose-body")).toBe(WORDS);
     await addressLetter(tab);
     await tab.act("press", "compose-send");
     await sentWithoutDraft(b, account, tab, SUBJECT);
@@ -578,12 +588,13 @@ journeysOf("compose", () => {
     const other = await person.tab();
     await person.closeTab();
     await other.arrive("compose");
-    await other.until(async () => (await other.holds("compose-subject")) === SUBJECT
-      || await other.offered("compose-restore"), "the closed draft or its Restore action");
     expect(await other.holds("compose-subject")).toBe("");
-    await other.act("press", "compose-restore");
+    await other.arrive("drafts");
+    await expect.poll(() => inDrafts(other), { timeout: 20_000 }).toEqual([draftNamed(other)]);
+    await other.act("press", "conversation", { named: draftNamed(other) });
+    await other.here("compose");
     await expect.poll(() => other.holds("compose-subject")).toBe(SUBJECT);
-    await other.gone("compose-restore");
+    await expect.poll(() => other.text("compose-body")).toBe(WORDS);
   });
 
   journey(GUARDS[0]!, async (b) => {
@@ -642,6 +653,8 @@ journeysOf("compose", () => {
       await person.act("press", "conversation", { named });
       await person.see("reply");
     }
+    // The list arrives first; two seconds later the app fetches what a letter is written with.
+    await person.later(2_000);
     if (whileLoading) {
       await person.goOfflineWhileOpeningSettings();
       await person.here("ohbox", 5_000);

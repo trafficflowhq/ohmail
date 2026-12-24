@@ -1,9 +1,9 @@
-import type { EngineMessage, EngineMutation, FeedView, MutationKind, WaterlineMeta } from "@ohmail/wire";
+import type { EngineMessage, EngineMutation, FeedView, Folder, FolderPath, MutationKind, WaterlineMeta } from "@ohmail/wire";
 import { isOrganizedFolder } from "@trafficflow/core/destinations";
 import { movableInto, moveLanding } from "./mutations.js";
 import { filedOutOfOhbox, pinsSpentBy } from "./ohbox-rows.js";
 import type { EntityReader } from "./store.js";
-import { waterlineIdOf } from "./types.js";
+import { FOLDER_OF_VIEW, waterlineIdOf } from "./types.js";
 
 /**
  * How a user verb is taken back — the one classification every surface reads. "inverse":
@@ -102,7 +102,8 @@ export function inverseMutations(reader: EntityReader, m: EngineMutation): Engin
       if (!movableInto(reader, msg.mailboxId, msg.folder) || (m.pressRule === true && !isOrganizedFolder(msg.folder))) return [];
       // Taking a rule press back is no correction of the route it rewrote: marked as that press's.
       const out: EngineMutation[] = [{
-        kind: "move", messageId: msg.id, folder: msg.folder, ...(m.pressRule === true ? { pressRule: true as const } : {}),
+        kind: "move", messageId: msg.id, folder: msg.folder,
+        ...(m.pressRule === true ? { pressRule: true as const } : {}),
       }];
       /* The move spends a resurfaced pin in the same transaction; the reversal re-pins AFTER
          the move back, so the row returns to the exact group it left. */
@@ -154,6 +155,34 @@ export function inverseMutations(reader: EntityReader, m: EngineMutation): Engin
     default:
       return [];
   }
+}
+
+/** The six folders the wire names — the values of {@link FOLDER_OF_VIEW}, and all `from` may carry. */
+const CANONICAL_FOLDERS: ReadonlySet<string> = new Set(Object.values(FOLDER_OF_VIEW));
+
+/** Whether a folder is one of the six the wire's `Folder` names, narrowing a path to one. */
+function canonicalFolder(folder: Folder | FolderPath): folder is Folder {
+  return CANONICAL_FOLDERS.has(folder);
+}
+
+/**
+ * THE WAY BACK OF A SCREEN PRESS'S MOVE, CONDITIONAL on the letter still lying where the press
+ * filed it: {@link inverseMutations}' answer with `from` set to the press's folder on its move, so
+ * an Undo taken after another device filed the letter elsewhere is refused stale by the server
+ * (`stale_press`, read as superseded) instead of dragging the letter back. `from` rides only where
+ * the wire takes it — neither it nor `pressRule` goes with a person's own folder. A pin the move
+ * spent goes back behind its move under the same condition (`whileIn`): only on a letter that lies
+ * where it was before the press, so a letter filed on by another device is not pinned again.
+ */
+export function inverseOfPress(reader: EntityReader, m: EngineMutation): EngineMutation[] {
+  const inverses = inverseMutations(reader, m);
+  if (m.kind !== "move" || !canonicalFolder(m.folder)) return inverses;
+  const pressFolder: Folder = m.folder;
+  return inverses.map((inv) => {
+    if (inv.kind === "move") return isOrganizedFolder(inv.folder) ? { ...inv, from: pressFolder } : inv;
+    const home = inv.kind === "triage_set" ? reader.get<EngineMessage>("message", inv.messageId)?.folder : undefined;
+    return inv.kind === "triage_set" && home !== undefined && canonicalFolder(home) ? { ...inv, whileIn: home } : inv;
+  });
 }
 
 /**

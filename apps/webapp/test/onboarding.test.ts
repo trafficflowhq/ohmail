@@ -201,7 +201,7 @@ describe("refusals are the server's sentence, never a client copy of it", () => 
 
   it("the client passes `error.message` through verbatim", async () => {
     // The server's own sentence first; the fallback is this client's, in the reader's language.
-    expect(client).toMatch(/env\?\.message \?\? said\("somethingWrong", "Something went wrong/);
+    expect(client).toMatch(/env\?\.message && env\.code !== "internal" \? env\.message : saidByStatus\(res\.status\)/);
     /* A code the catalogue words (`server-refusal.ts`) is said from it in the reader's language, its
        English the server's own (`refusal-sentences-localized.test.tsx`); with no catalogue, and for
        any other code, the sentence is the server's as it came. */

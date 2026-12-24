@@ -271,7 +271,7 @@ export class SessionBusyError extends Error {
   readonly code = "session_busy";
   readonly retryable = true;
   constructor() {
-    super("ohmail: another tab is finishing a sign-in or sign-out — try that again in a moment");
+    super("Another tab is finishing a sign-in or sign-out. Try again in a moment.");
     this.name = "SessionBusyError";
   }
 }

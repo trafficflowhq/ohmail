@@ -44,6 +44,10 @@ export type AwayOutcome =
   /** The write was refused: the edit stays, and the sentence says which responder is stored. */
   | { readonly kind: "failed" };
 
+/** Whether the last save was refused. */
+export const refusedOf = (outcome: AwayOutcome | null): boolean =>
+  outcome !== null && ["failed", "incomplete", "expired", "refused"].includes(outcome.kind);
+
 /** The engine's word on piles: the answerable set, the default, and the effective set for an audience. */
 export interface AwayRules {
   readonly defaults: readonly string[];
@@ -249,4 +253,6 @@ export interface AwayModel {
   /** The held leave's two answers. */
   discard(): void;
   keep(): void;
+  /** Saves the edit, then leaves. */
+  saveFirst(): void;
 }

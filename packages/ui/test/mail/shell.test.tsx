@@ -428,7 +428,7 @@ describe("Rail", () => {
     expect(
       within(rail)
         .getByRole("button", { name: /Mila Brunner/ })
-        .getAttribute("title"),
+        .getAttribute("data-tip"),
     ).toBe("Mailboxes");
   });
   it("names the way to write's key on its button, from the first draw, and drops it with the model", () => {
@@ -463,6 +463,15 @@ describe("RailFoot", () => {
     ]);
     fireEvent.click(screen.getByRole("button", { name: "Command palette · Ctrl K" }));
     expect(onPalette).toHaveBeenCalledTimes(1);
+  });
+
+  it("names the account by what is known of it, while its mailboxes are still being read", () => {
+    render(
+      <RailFoot
+        account={{ name: "Mila Brunner", address: "mila@lichtgrat.example", note: "", title: "Mailboxes" }}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "Mila Brunner · mila@lichtgrat.example" })).toBeTruthy();
   });
 
   it("runs Pull new mail, opens the account, and names its two tools", () => {
@@ -607,7 +616,7 @@ describe("Sheet, the reading column", () => {
     rerender(<Sheet kind="reading" label="Conversation" back={{ word: "Ohbox", label: "Back to Ohbox" }} />);
     expect(screen.getByRole("button", { name: "Back to Ohbox" }).textContent).toBe("Ohbox");
     rerender(<Sheet kind="reading" label="Conversation" back={{ label: "Back" }} />);
-    expect(screen.getByRole("button", { name: "Back" }).getAttribute("title")).toBe("Back");
+    expect(screen.getByRole("button", { name: "Back" }).getAttribute("data-tip")).toBe("Back");
     rerender(<Sheet kind="reading" label="Conversation" />);
     expect(screen.queryByRole("button")).toBeNull();
   });

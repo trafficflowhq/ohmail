@@ -2004,6 +2004,7 @@ async function applyUpsert(
         // Whom an answer goes to and who wrote, where Cloud said so: this store holds no headers to read them from.
         nativeLocator: {
           folder: m.folder, ...(m.replyTo ? { replyTo: m.replyTo } : {}), ...(m.authors ? { authors: m.authors } : {}),
+          ...(m.replyToUnclear ? { replyToUnclear: true } : {}),
           ...(m.answersId ? { answersId: m.answersId } : {}),
         },
         noAi: !!m.sensitivity?.no_ai,

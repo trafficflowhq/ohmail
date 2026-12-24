@@ -30,14 +30,14 @@ describe("ActionPanel: a verb whose name says more than its word", () => {
     );
     const bar = screen.getByRole("toolbar", { name: "Actions" });
     const read = within(bar).getByRole("button", { name: "Mark 2 unread messages as read" });
-    expect(read.getAttribute("title")).toBe("Mark 2 unread messages as read · u");
+    expect(read.getAttribute("data-tip")).toBe("Mark 2 unread messages as read · u");
     expect(read.textContent, "the word drawn").toContain("Mark read");
     expect(read.textContent, "the sentence is said, not drawn").not.toContain("2 unread");
   });
 
   it("without a name, its word is its name, as before", () => {
     render(<ActionPanel label="Actions" items={[{ id: "read", label: "Mark read", apart: true }]} />);
-    expect(screen.getByRole("button", { name: "Mark read" }).getAttribute("title")).toBe("Mark read");
+    expect(screen.getByRole("button", { name: "Mark read" }).getAttribute("data-tip")).toBe("Mark read");
   });
 });
 

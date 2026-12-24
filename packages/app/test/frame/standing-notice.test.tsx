@@ -2,7 +2,12 @@
 import { act, cleanup, renderHook } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { standingSaid, useStandingNotice, type AccountStanding } from "../../src/frame/standing-notice.js";
+import {
+  standingSaid,
+  TRIAL_NOTICE_MS,
+  useStandingNotice,
+  type AccountStanding,
+} from "../../src/frame/standing-notice.js";
 import { TextProvider } from "../../src/text/index.js";
 import { FRAME_WORDS } from "../support/frame-words.js";
 
@@ -26,7 +31,10 @@ const draw = (standing: AccountStanding | null, toBilling: (() => void) | null, 
     initialProps: { s: standing },
   });
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 describe("the account's standing, as a notice", () => {
   it("says nothing for an open account, a running trial, a closed one, or a grace with no day to name", () => {
@@ -84,6 +92,34 @@ describe("the account's standing, as a notice", () => {
     const { result } = draw({ state: "grace", graceUntil: UNTIL }, null);
     expect(result.current?.title).toBe("Trial ended");
     expect(result.current?.acts?.map((a) => a.label)).toEqual(["Hide"]);
+  });
+
+  it("a running trial says its end in its last two days, and not before, at or after it", () => {
+    const ends = Date.parse(UNTIL);
+    const trial = { state: "trialing", trialEndsAt: UNTIL };
+    expect(standingSaid(trial, ends - TRIAL_NOTICE_MS - 1)).toBeNull();
+    expect(standingSaid(trial, ends - TRIAL_NOTICE_MS)).toEqual({ kind: "trial", until: UNTIL });
+    expect(standingSaid(trial, ends - 1)).toEqual({ kind: "trial", until: UNTIL });
+    expect(standingSaid(trial, ends)).toBeNull();
+    expect(standingSaid({ state: "trialing" }, ends - 1)).toBeNull();
+    expect(standingSaid({ state: "active", trialEndsAt: UNTIL }, ends - 1)).toBeNull();
+  });
+
+  it("the trial's last two days: the day it ends and the way to the subscription, quiet, in both languages", () => {
+    vi.spyOn(Date, "now").mockReturnValue(Date.parse(UNTIL) - 60 * 60 * 1000);
+    const en = draw({ state: "trialing", trialEndsAt: UNTIL }, () => {}).result.current;
+    expect(en).toMatchObject({ kind: "trial", title: "Trial ends 24 Nov 2026" });
+    expect(en?.hot).toBeUndefined();
+    expect(en?.line).toBeUndefined();
+    expect(en?.acts?.map((a) => a.label)).toEqual(["Open Billing", "Hide"]);
+    expect(draw({ state: "trialing", trialEndsAt: UNTIL }, () => {}, "de").result.current?.title).toBe(
+      "Testphase endet am 24.11.2026",
+    );
+  });
+
+  it("a store build says no trial end: with nothing stopping yet it would only point at subscribing", () => {
+    vi.spyOn(Date, "now").mockReturnValue(Date.parse(UNTIL) - 60 * 60 * 1000);
+    expect(draw({ state: "trialing", trialEndsAt: UNTIL }, null).result.current).toBeNull();
   });
 
   it("put away, it stays away for that day, and a new day is said again", () => {

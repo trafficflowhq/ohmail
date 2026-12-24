@@ -34,7 +34,7 @@ import { isAcknowledgementSubject } from "@trafficflow/core/ics";
 import { authScreens, mayGroupByMessageId } from "@trafficflow/core/sender-headers";
 import { ruleMatchKey, sharedProviderAllowRefusal } from "@trafficflow/core/rule-order";
 import { conversationKey, resurfacedFolds, searchConversationKey } from "@trafficflow/core/conversation-fold";
-import { isHeldFolder } from "@trafficflow/core/destinations";
+import { isHeldFolder, isOrganizedFolder } from "@trafficflow/core/destinations";
 import type { EntityReader } from "./store.js";
 import { derivedStamp, keptPerHeld, type KeptPerHeld } from "./derived-stamp.js";
 /* The address fold and the own-address predicate, from the leaf that owns both — never
@@ -51,6 +51,7 @@ import {
   waterlineIdOf,
   FEED_SINCE_ID,
   HELD_RELEASE_TYPE,
+  ASKED_HELD_TYPE,
   RETIRED_DECIDED_TYPE,
   SENT_IN_HISTORY_TYPE,
   UNSCREENED_TYPE,
@@ -386,6 +387,24 @@ export function threadOf(reader: EntityReader, messageId: string): EngineMessage
   // The >1 contract is judged AFTER the collapse: a thread reduced to one logical message has
   // no conversation, so the pane renders the single open message — one panel, never a twin.
   return members.length > 1 ? members : [];
+}
+
+/**
+ * WE ANSWERED THIS LETTER: our own reply — not an auto-reply — sits in its conversation and names
+ * the sender among its addressees. A rule's pass leaves an answered letter where it stands: "an own
+ * reply in the thread" is one of the clauses the server's walk counts and the wire's half does not
+ * carry, so the model's pass over-counts it — the card's count leaves it out, and the forecast asks
+ * HERE, once, to leave it out the same way. It walks a thread: a caller asks it last, after the
+ * cheap conditions.
+ */
+export function weAnswered(reader: EntityReader, m: EngineMessage): boolean {
+  return m.threadId !== null &&
+    threadOf(reader, m.id).some(
+      (sent) =>
+        isOwnOutbound(sent) &&
+        sent.autoReplyByUs !== true &&
+        [...sent.to, ...sent.cc].some((to) => senderKey(to.address) === senderKey(m.from.address)),
+    );
 }
 
 /**
@@ -751,6 +770,21 @@ export function ohboxView(reader: EntityReader, openHeld: string | null = null):
   return keptPerHeld(ohboxCache, reader, derivedStamp(reader), openHeld, () => deriveOhboxView(reader, openHeld));
 }
 
+/**
+ * THE CONVERSATIONS A PERSON MOVED OUT OF THE OHBOX: a letter of somebody else's was placed by hand
+ * (`placeDecided`) and stands in one of the person's OWN folders — never in one of the six — and none
+ * of theirs is left in the inbox. The conversation is the unit of place, so our own replies go with it
+ * instead of standing behind as a row of their own; they stay in Sent and beside the letters.
+ */
+function conversationsMovedAway(
+  all: readonly EngineMessage[], inbox: readonly EngineMessage[],
+): ReadonlySet<string> {
+  const away = new Set<string>();
+  for (const m of all) if (m.placeDecided === true && !isOrganizedFolder(m.folder) && isFromSomeone(m)) away.add(conversationKeyOf(m));
+  for (const m of inbox) if (isFromSomeone(m)) away.delete(conversationKeyOf(m));
+  return away;
+}
+
 function deriveOhboxView(reader: EntityReader, openHeld: string | null): OhboxView {
   // The shared date-desc order (`messagesByDateDesc`): a filter of it is newest-first by
   // construction, so the groups below carry no sorts of their own any more.
@@ -769,8 +803,10 @@ function deriveOhboxView(reader: EntityReader, openHeld: string | null): OhboxVi
    * Use folders): the Sent cutline, as an old letter in 'Sent' is History and not "Earlier".
    */
   const inHistory = new Set(reader.list<{ id: string }>(SENT_IN_HISTORY_TYPE).map((r) => r.id));
+  const movedAway = conversationsMovedAway(all, inbox);
   const sent = all.filter(
-    (m) => isOwnSent(m) && m.autoReplyByUs !== true && !isItipAcknowledgement(m) && !inHistory.has(m.id),
+    (m) => isOwnSent(m) && m.autoReplyByUs !== true && !isItipAcknowledgement(m) && !inHistory.has(m.id)
+      && !movedAway.has(conversationKeyOf(m)),
   );
 
   /**
@@ -1897,12 +1933,27 @@ export function queueCoverage(
   };
 }
 
+/** Whose decision the page says is on its way to an organizer, by address or by domain: it lists none of them. */
+export function decidingOnPage(store: ScreenerQueue): (key: string) => boolean {
+  const deciding = new Set(store.page.inFlight.map((d) => `${d.scope}:${d.match}`));
+  return (key) => {
+    const at = key.lastIndexOf("@");
+    return deciding.has(`sender:${key}`) || (at >= 0 && deciding.has(`domain:${key.slice(at + 1)}`));
+  };
+}
+
+/** {@link ASKED_HELD_TYPE}'s ids: empty over a raw mirror. */
+const askedHeldOf = (reader: EntityReader): ReadonlySet<string> =>
+  new Set(reader.list<{ id: string }>(ASKED_HELD_TYPE).map(({ id }) => id));
+
 /** The people this account has written to, by its own letters in this mirror. */
 export function writtenTo(reader: EntityReader): ReadonlySet<string> {
   const out = new Set<string>();
   for (const m of reader.list<EngineMessage>("message")) {
     if (isOwnOutbound(m)) for (const person of [...m.to, ...m.cc]) out.add(senderKey(person.address));
   }
+  // A letter without a visible recipient was written to nobody this can name.
+  out.delete("");
   return out;
 }
 
@@ -2041,7 +2092,8 @@ function storeRow(
  * THE STORE'S SENDERS, IN THE STORE'S ORDER — a join, never a union. A sender whose held mail the
  * mirror presents gets the mirror's row; one whose named message the mirror holds elsewhere is
  * one the mirror has seen decided since the page was read, and is left out; the rest are minted.
- * `leftTheGate` counts the senders left out because their named letter is no longer at the gate here.
+ * `leftTheGate` counts the senders left out because their named letter is no longer at the gate here, or is listed
+ * where a rule files it.
  */
 function joinStore(
   reader: EntityReader, senders: readonly ScreenerWaitingSenderDTO[],
@@ -2080,7 +2132,7 @@ function joinStore(
     // The store's word on what a screen-out of this sender files (`checked.claimsOnly`); the mirror has none.
     if (dto) { out.push(s.claimsOnly && dto.checked?.reason === "impersonation" ? { ...dto, checked: { ...dto.checked, claimsOnly: true } } : dto); continue; }
     if (named !== undefined) {
-      if ((named.physicalFolder ?? named.folder) !== FOLDER_OF_VIEW.screener) leftTheGate += 1;
+      if ([named.folder, named.physicalFolder ?? named.folder].some((at) => at !== FOLDER_OF_VIEW.screener)) leftTheGate += 1;
       continue;
     }
     out.push(storeRow(s, now, locale, zone, suggestionAi(advice.get(key), s.messageId)));
@@ -2091,7 +2143,8 @@ function joinStore(
 /**
  * THE MIRROR'S HELD SENDERS PAST THE FIRST PAGE — the ones a later page listed, and the ones no
  * answer covers yet ({@link queueCoverage}), who stay on screen after the page's own rows rather
- * than vanish while the later pages are read. A sender an answer let in is not waiting.
+ * than vanish while the later pages are read. A sender an answer let in is not waiting. One held here by a rule of
+ * their own waits whatever the page is silent about, but for a decision about them on its way.
  */
 function pastThePage(
   reader: EntityReader, store: { page: StoredScreenerWaitingPage; senders: ScreenerWaitingSenderDTO[] },
@@ -2099,10 +2152,13 @@ function pastThePage(
 ): ScreenerSenderDTO[] {
   const { listed, coversHeldSender } = queueCoverage(reader, store);
   const onPage = new Set(store.senders.map((s) => senderKey(s.address)));
+  const asked = askedHeldOf(reader);
+  const deciding = decidingOnPage(store);
   const out: ScreenerSenderDTO[] = [];
   for (const [key, dto] of derived) {
     if (onPage.has(key) || dto.gatePhysical === false) continue;
-    if (listed.has(key) || !coversHeldSender(key)) out.push(dto);
+    const kept = !deciding(key) && dto.held.some((letter) => asked.has(letter.id));
+    if (listed.has(key) || kept || !coversHeldSender(key)) out.push(dto);
   }
   return out;
 }
@@ -2205,6 +2261,7 @@ export function screenerSegments(
   };
 
   const alreadyDecided = heldReleaseClaim(reader);
+  const asked = askedHeldOf(reader);
 
   // The newest bought advice per sender — see {@link newestAdviceBySender}. This is what fills
   // a WAITING row's `ai` on every surface that renders these rows — the phone's badge included —
@@ -2234,9 +2291,9 @@ export function screenerSegments(
     const key = senderKey(m.from.address);
     if (failedAtTheGate(m)) failedHeld.push(m);
     // A projected letter already passed the activity check. A release answers for
-    // the sender unless this letter requires its own review.
+    // the sender unless this letter requires its own review or a rule of theirs keeps it here.
     if (segment === "waiting" && !senderWaits({
-      other: !own.has(key), undecided: !alreadyDecided(key), review: isUnconfirmedHold(m) || routingReviews.has(m.id),
+      other: !own.has(key), undecided: asked.has(m.id) || !alreadyDecided(key), review: isUnconfirmedHold(m) || routingReviews.has(m.id),
     }, (...terms) => terms.some(Boolean), (...terms) => terms.every(Boolean))) continue;
     const bucket = grouped[segment].get(key);
     if (bucket) bucket.push(m);

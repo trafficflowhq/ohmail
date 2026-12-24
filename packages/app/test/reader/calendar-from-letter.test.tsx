@@ -170,15 +170,18 @@ it("v opens the letter's draft without writing and stays out of text fields", as
   expect(press.mock.calls[0]?.[0]).toHaveProperty("event.invitees", []);
 });
 
-it("puts Add to calendar last after a divider, and sends only accepted guests from the event panel", async () => {
+it("keeps Add to calendar the letter's last verb before the divider and Delete, and sends only accepted guests from the event panel", async () => {
   const { press, message } = mailbox();
   fireEvent.click(screen.getByRole("button", { name: "More" }));
   const menu = screen.getByRole("menu", { name: "More" });
   const items = within(menu).getAllByRole("menuitem");
   const add = within(menu).getByRole("menuitem", { name: "Add to calendar" });
-  expect(items.at(-2)).toBe(add);
+  const del = within(menu).getByRole("menuitem", { name: "Delete" });
+  /* The letter's own verbs end with Add to calendar; the divider sets Delete apart, the key stands on it. */
+  expect(items.at(-3)).toBe(add);
+  expect(items.at(-2)).toBe(del);
   expect(items.at(-1)).toBe(within(menu).getByRole("menuitem", { name: "Keyboard shortcuts" }));
-  expect(add.previousElementSibling?.tagName).toBe("HR");
+  expect(del.previousElementSibling?.tagName).toBe("HR");
   expect(add.querySelector("kbd")).toBeNull();
   fireEvent.click(add);
   const form = within(await screen.findByRole("dialog", { name: "New event" }));

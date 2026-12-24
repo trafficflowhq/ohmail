@@ -2,8 +2,7 @@
  * THE CONVERSATION FOLD OVER A RESURFACE PIN — which conversations a pin brings back as one row.
  * Import-free and read by two graphs that share nothing else: the client engine builds the Ohbox's
  * resurfaced rows with it (`resurfacedThreads`) and the server's "New for you" holds their members
- * out with it (`MessageService.list`, `TriageService.powerThrough`). One membership rule, so an
- * unread reply in a brought-back thread is absent from the group on every door or on none.
+ * out with it (`MessageService.list`). One membership rule, so an unread reply in a brought-back thread is absent from the group on every door or on none.
  */
 
 /** One message as the fold reads it; each door derives the fields from its own row. */

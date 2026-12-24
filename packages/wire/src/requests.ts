@@ -79,6 +79,8 @@ export interface TriageSetBody {
    * never later than now, and the un-park reset is skipped. Absent or null is an ordinary `none`.
    */
   restoreOpenReadAt?: string | null;
+  /** Written only while the letter lies in this place, one of the six; otherwise refused `stale_press` (an Undo's pin). */
+  whileIn?: string;
 }
 
 /**

@@ -334,14 +334,6 @@ export async function admittedFilingAdapter(
   };
 }
 
-/** class + code, never message text — the same scrubbing rule as `billing_events.error`. */
-function scrubError(err: unknown): string {
-  const e = err as { name?: unknown; code?: unknown; constructor?: { name?: string } } | null;
-  const cls = typeof e?.name === "string" ? e.name : e?.constructor?.name ?? "unknown";
-  const code = typeof e?.code === "string" ? e.code : null;
-  return code ? `${cls}:${code}` : cls;
-}
-
 /**
  * The two arming facts, in ONE place, because the three routes must never disagree about them.
  *

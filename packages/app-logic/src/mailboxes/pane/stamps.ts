@@ -3,7 +3,7 @@
  * time for a tooltip), the day something became true, and the stamp of when a check last ran. An unparseable instant
  * is said as it came, or as a dash: a sentence with a wrong time would be a claim.
  */
-import { appointmentStamp } from "@ohmail/client-engine";
+import { appointmentStamp, dateStamp, dateTimeStamp } from "@ohmail/client-engine";
 
 export interface Stamps {
   /** The catalogue's words for an age too young for a unit. */
@@ -23,11 +23,7 @@ export function stampsOf(locale: string, timeZone: string, justNow: string): Sta
     ago: (iso, now) => {
       const d = new Date(iso);
       if (Number.isNaN(d.getTime())) return { rel: iso, abs: iso };
-      const abs = new Intl.DateTimeFormat(locale, {
-        dateStyle: "medium",
-        timeStyle: "short",
-        timeZone,
-      }).format(d);
+      const abs = dateTimeStamp(d, timeZone, locale);
       const secs = Math.max(0, Math.round((now - d.getTime()) / 1000));
       if (secs < 45) return { rel: justNow, abs };
       const rtf = new Intl.RelativeTimeFormat(locale, { numeric: "auto" });
@@ -39,7 +35,7 @@ export function stampsOf(locale: string, timeZone: string, justNow: string): Sta
       if (!iso) return "—";
       const at = new Date(iso);
       if (Number.isNaN(at.getTime())) return "—";
-      return at.toLocaleDateString(locale, { dateStyle: "medium", timeZone });
+      return dateStamp(at, timeZone, locale);
     },
     when: (iso, now) => {
       const at = new Date(iso);

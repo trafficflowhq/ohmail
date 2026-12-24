@@ -20,6 +20,7 @@ export const proposalsRoutes: Route[] = [
     // ones. Static `/workflows/proposals` out-specifies `/workflows/:id`.
     method: "GET",
     pattern: "/workflows/proposals",
+    retires: true,
     relay: true,
     cost: "read",
     handler: async (req, deps) => {
@@ -31,6 +32,7 @@ export const proposalsRoutes: Route[] = [
     // 4b — dismiss an AI proposal (mark 'dismissed'; cross-account/unknown → 404).
     method: "POST",
     pattern: "/workflows/proposals/:id/dismiss",
+    retires: true,
     relay: true,
     cost: "work",
     replay: "state",

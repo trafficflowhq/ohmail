@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { instant, intlZones, plainDate, wall, zoned, type EventTime } from "@ohmail/cal-core";
 import {
+  dayAndMonth,
+  dayShort,
   daySpanOf,
   monthWeeks,
   monthOfDay,
   shiftMonth,
   type MonthQuery,
+  weekTitle,
 } from "../../../src/calendar/spans/index.js";
 
 const zones = intlZones();
@@ -188,4 +191,11 @@ it("places a timed trip in one bar per week with the hour only at its start", ()
     { key: "trip", run: true, from: 4, to: 6, startMinute: 1080, goesOnBefore: false, goesOnAfter: true },
     { key: "trip", run: true, from: 0, to: 0, startMinute: null, goesOnBefore: true, goesOnAfter: false },
   ]);
+});
+
+it("says September as the lists do in English, and leaves the German abbreviation", () => {
+  expect(dayShort("2026-09-03", "en")).toBe("Thu 3 Sep");
+  expect(dayAndMonth("2026-09-03", "en")).toBe("3 Sep");
+  expect(weekTitle("2026-09-28", "2026-10-04", "en", "2026")).toBe("28 Sep – 4 Oct");
+  expect(dayAndMonth("2026-09-03", "de")).toBe("3. Sept.");
 });

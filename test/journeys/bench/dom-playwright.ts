@@ -1,4 +1,4 @@
-import type { Browser, BrowserContext, Locator, Page } from "@playwright/test";
+import type { Browser, BrowserContext, Locator, Page, Request } from "@playwright/test";
 import { ACTS, announcedKey, type ActId } from "../vocabulary/acts.js";
 import { say, wordsWithDot, type Language } from "../vocabulary/catalogue.js";
 import type { ControlId } from "../vocabulary/controls.js";
@@ -31,12 +31,16 @@ export function shown(url: string): string {
   return `${u.pathname}${u.hash.startsWith("#/") ? u.hash : u.hash === "" ? "" : "#…"}`;
 }
 
+/** The one script `holdSettingsScript` holds. */
+const SETTINGS_SCRIPT = /^\/_next\/static\/chunks\/mail-settings-menu\.[a-f0-9]+\.js$/;
+
 export class PlaywrightPerson implements Person {
   private readonly errors: { message: string; path?: string }[] = [];
   private readonly outside: string[] = [];
   private readonly asked: string[] = [];
   private readonly tabs: PlaywrightPerson[] = [];
   private settingsLoad: { requested: boolean; disconnect: () => void } | undefined;
+  private readonly unanswered = new Set<Request>();
   /** The language the app speaks to this person; English until they choose another (`speak`). */
   lang: Language;
   constructor(readonly page: Page, readonly context: BrowserContext, private readonly origin: string, private readonly base: string, lang: Language) {
@@ -50,7 +54,12 @@ export class PlaywrightPerson implements Person {
         path: url?.protocol === "http:" || url?.protocol === "https:" ? url.pathname : undefined,
       });
     });
+    page.on("request", (request) => { this.unanswered.add(request); });
+    page.on("requestfinished", (request) => { this.unanswered.delete(request); });
+    page.on("requestfailed", (request) => { this.unanswered.delete(request); });
     page.on("response", (response) => {
+      // The browser never says a kept-alive write finished; its answer's head is the server's word.
+      if (response.request().resourceType() === "fetch") this.unanswered.delete(response.request());
       const status = response.status();
       if (status < 400) return;
       this.errors.push({
@@ -69,8 +78,17 @@ export class PlaywrightPerson implements Person {
     await this.here("settings-general");
   }
 
+  /** Every request made so far is answered, and those the answers led to; the held Settings script aside. */
+  private async settled(): Promise<void> {
+    let quietSince = Date.now();
+    await this.until(async () => {
+      if ([...this.unanswered].some((request) => !SETTINGS_SCRIPT.test(new URL(request.url()).pathname))) quietSince = Date.now();
+      return Date.now() - quietSince > 500;
+    }, "this window's requests to settle", 20_000);
+  }
+
   async goOffline(): Promise<void> {
-    await this.page.waitForLoadState("networkidle");
+    await this.settled();
     await this.context.setOffline(true);
     // The bench's request fence normally continues local requests.
     await this.page.route("**/*", (route) => route.abort("internetdisconnected"));
@@ -108,7 +126,7 @@ export class PlaywrightPerson implements Person {
     this.settingsLoad = load;
     // Install the hold before opening the Ohbox, which warms the Settings menu after its first paint.
     await this.page.route((url) => url.origin === this.origin &&
-      /^\/_next\/static\/chunks\/mail-settings-menu\.[a-f0-9]+\.js$/.test(url.pathname), async (route) => {
+      SETTINGS_SCRIPT.test(url.pathname), async (route) => {
       load.requested = true;
       await cut.promise;
       await route.abort("internetdisconnected");
@@ -124,6 +142,7 @@ export class PlaywrightPerson implements Person {
       await this.until(async () => load.requested, "a Settings script request to be held", 5_000);
       await this.page.getByRole("status").filter({ hasText: say("viewError.loading", {}, this.lang) })
         .first().waitFor({ state: "visible", timeout: 5_000 });
+      await this.settled();
       await this.context.setOffline(true);
       await this.page.route("**/*", (route) => route.abort("internetdisconnected"));
       await this.page.goto(previous, { waitUntil: "commit" });
@@ -320,17 +339,22 @@ export class PlaywrightPerson implements Person {
     return (await this.rows(id, role)).map((r) => r.name);
   }
 
-  /** The controls of `role` inside `id`, each with its name and what it says of itself. */
+  async listedNow(id: ControlId, role: AriaRole): Promise<string[]> {
+    return (await this.rowsIn(this.find(id), role)).map((r) => r.name);
+  }
+
   async rows(id: ControlId, role: AriaRole): Promise<Array<{ name: string; description: string }>> {
-    const all = await (await this.located(id)).getByRole(role).all();
-    const rows: Array<{ name: string; description: string }> = [];
-    for (const one of all) {
-      rows.push({
-        name: ((await one.getAttribute("aria-label")) ?? (await one.innerText())).trim(),
-        description: (await one.getAttribute("aria-description")) ?? "",
-      });
-    }
-    return rows;
+    return this.rowsIn(await this.located(id), role);
+  }
+
+  /** The controls of `role` inside a list, each with its name and what it says of itself: one look at the list, not one
+   *  per row, because a row can change between two. */
+  private rowsIn(list: Locator, role: AriaRole): Promise<Array<{ name: string; description: string }>> {
+    return list.getByRole(role).evaluateAll((all) =>
+      all.map((one) => ({
+        name: (one.getAttribute("aria-label") ?? (one as HTMLElement).innerText).trim(),
+        description: one.getAttribute("aria-description") ?? "",
+      })));
   }
 
   /** Go to a place and wait for the thing that says you are there. */

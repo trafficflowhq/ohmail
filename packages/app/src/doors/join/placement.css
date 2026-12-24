@@ -53,21 +53,20 @@
   color: var(--ink2);
   font-weight: var(--w-mid);
   letter-spacing: 0.06em;
-  white-space: nowrap;
 }
 
 .way-join-key > .way-join-key-value {
   font: inherit;
 }
 
-/* Keep two columns where both fit. A long code must not set the width of the whole page. */
+/* Two columns where two whole codes fit, one on a phone: a code is never broken. A long code must not set the width of the whole page. */
 .way-door-fields:has(> .way-join-codes) {
   grid-template-columns: minmax(0, 1fr);
 }
 
 .way-join-codes {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 7em), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.2em), 1fr));
   gap: var(--s2) var(--s6);
   max-width: 420px;
   margin: 0;
@@ -78,5 +77,6 @@
   font-weight: var(--w-mid);
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.04em;
+  white-space: nowrap;
   list-style: none;
 }

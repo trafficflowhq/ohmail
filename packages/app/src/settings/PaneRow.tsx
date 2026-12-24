@@ -64,6 +64,7 @@ function Entry({
       sign={pane.icon}
       subject={details.value ?? ""}
       preview={details.detail}
+      previewWrap={details.whole}
       amount={pane.group === "calendar" ? undefined : details.count}
       when={pane.group === "calendar" ? details.count : undefined}
       unread={summary?.hot}

@@ -134,7 +134,7 @@ function MadeInvite({ model, qr }: { readonly model: InvitesModel; readonly qr: 
   const openInvite = model.invites?.find((invite) => invite.id === made.id);
   return (
     <FirstSheet model={model} title={made.name || t("rowFallback")} aside={t("onceSevenDays")}>
-      {qr(made.link, t("qrAria"))}
+      <div className="account-invite-qr">{qr(made.link, t("qrAria"))}</div>
       {made.id ? <SettingNote>{t("reference", { id: made.id })}</SettingNote> : null}
       {made.expires ? <SettingLine label={t("expires")} value={made.expires} /> : null}
       <Button kind="two" size="s" onPress={model.copy}>

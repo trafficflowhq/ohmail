@@ -75,7 +75,7 @@ export {
 } from "./ohbox-unscreened-service.js";
 export {
   TriageService, triageService,
-  type TriageIdempotency, type ListOptions, type FocusReplyView, type PowerThroughView,
+  type TriageIdempotency, type ListOptions,
 } from "./triage-service.js";
 export {
   ApprovalService, makeApprovalService,
@@ -204,7 +204,7 @@ export {
 } from "./mailbox-filings.js";
 export {
   ThreadService, threadService, THREAD_MERGE_MAX_IDS,
-  type ThreadPatchBody, type ThreadRenameBody, type ThreadMergeBody,
+  type ThreadPatchBody, type ThreadMergeBody,
 } from "./thread-service.js";
 export {
   SearchService, searchService, SEARCH_SORTS, isSearchSort, SEARCH_PARTS, isSearchParts,
@@ -254,10 +254,10 @@ export {
   type ProfileReader,
 } from "./profile-import-service.js";
 export {
-  AttachmentsService, attachmentsService, BIG_FILE_DEFAULT_BYTES,
+  AttachmentsService, attachmentsService,
   DOWNLOAD_ALL_MAX_PARTS, DOWNLOAD_ALL_MAX_BYTES, ATTACHMENT_MAX_FETCH_BYTES,
-  type AttachmentDTO, type FileDTO, type FetchedBytes, type AttachmentAdapter,
-  type OpenAdapter, type FetchDeps, type FilesFilter, type ListFilesOptions,
+  type AttachmentDTO, type FetchedBytes, type AttachmentAdapter,
+  type OpenAdapter, type FetchDeps,
   type DownloadAllInput, type DownloadAllResult, type AttachmentSink, type SavedPart,
 } from "./attachments-service.js";
 // Load it now: a letter emptied for space, read from the mail server for one view (on every door).
@@ -278,7 +278,7 @@ export {
   type FolderCreateBody, type FolderRenameBody, type FolderScopeSummary,
 } from "./folder-ops-service.js";
 export {
-  DraftsService, draftsService, DRAFT_MAX_RECIPIENTS,
+  DraftsService, draftsService, draftSaveReceipt, DRAFT_MAX_RECIPIENTS,
   DRAFT_SUBJECT_MAX_CHARS, RECIPIENT_ADDRESS_MAX_CHARS, RECIPIENT_NAME_MAX_CHARS,
   type DraftMutation,
 } from "./drafts-service.js";

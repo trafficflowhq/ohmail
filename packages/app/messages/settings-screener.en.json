@@ -4,7 +4,7 @@
       "mailbox": "Mailbox",
       "switch": "Learn from my choices",
       "description": "The Screener learns from your choices.",
-      "noModel": "Ask your server administrator to connect an AI model so the Screener can learn from your choices.",
+      "noModel": "No AI model is set up on this server. Whoever runs the server can add one.",
       "aiDisabled": "Turn on AI to let the Screener learn from your choices.",
       "openAiSettings": "Open AI settings.",
       "price": "Suggestions use 1.5 credits once the Screener has learned something for this mailbox.",
@@ -25,7 +25,7 @@
       "chosen": "{topic} → {to}",
       "specificMoved": "From {sender}: {topic}: {from} → {to}",
       "specificChosen": "From {sender}: {topic} → {to}",
-      "retired": "Older broad lesson retired",
+      "retired": "Old broad lesson, unused",
       "topics": {
         "webinar": "Webinar invitation",
         "receipt": "Shop receipt",
@@ -47,7 +47,7 @@
         "subscription": "Subscription",
         "community": "Community or club",
         "personal": "Personal message",
-        "work": "Work thread",
+        "work": "Work conversation",
         "other": "Other mail"
       },
       "places": {
@@ -67,7 +67,7 @@
       "description": "Checks new mail in News and Receipts.",
       "screened": "Also check Screened out",
       "screenedNote": "Uses many more checks and rarely finds anything.",
-      "noModel": "Ask your server administrator to connect an AI model to check for mail that needs action.",
+      "noModel": "No AI model is set up on this server. Whoever runs the server can add one.",
       "noModelHere": "No AI model is set up on this computer. Choose one in Settings → Desktop.",
       "aiDisabled": "Turn on AI to check for mail that needs action.",
       "openAiSettings": "Open AI settings",

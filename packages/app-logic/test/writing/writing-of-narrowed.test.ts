@@ -85,6 +85,7 @@ function composeOver(onScreen: never, lane: SendState, replyBody = "a reply to s
     replyEnvelope: null,
     replyBody: { text: replyBody, html: "" },
     replyFromId: null,
+    ownAddresses: [],
     replySubjectEdit: null,
     replyAttachments: [],
     replyForwardFiles: null,
@@ -129,4 +130,17 @@ describe("the held send's sentence over the letter on screen", () => {
       reply: "unverified",
     });
   });
+});
+
+it("a reply under a letter of one's own names the person before the mailboxes have answered", () => {
+  const mine = {
+    ...PARENT,
+    id: "m2",
+    from: PARENT.to[0]!,
+    to: [PARENT.from],
+    folder: "Sent",
+  } as EngineMessage;
+  const over = { ...composeOver(letter("x"), { phase: "idle" } as SendState), inlineOriginal: () => mine };
+  const reply = writingOf(over as ShellCompose, ctx("m2")).reply;
+  expect(reply?.audience).toEqual({ to: [{ name: "Lena", address: "lena@atelier.example" }], cc: [] });
 });

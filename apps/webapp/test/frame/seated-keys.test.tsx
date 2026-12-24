@@ -23,7 +23,8 @@ import {
   scriptSync, sessionFull, syncPage, teardownConfirmEnv, tick,
 } from "../fixtures/cloud-confirm-shell.js";
 
-// The editor documents its own commands. They must never win in the frame registry.
+// The editor documents its own commands. They must never win in the frame registry. The editor also takes the
+// Cyrillic-keyboard twins of undo and redo; the list names the chords every keyboard has.
 const writerHelp = [
   "Escape|Keep as draft",
   "mod+k|Link",
@@ -45,8 +46,6 @@ const writerHelp = [
   "mod+z|Undo typing",
   "mod+shift+z|Redo typing",
   "mod+y|Redo typing",
-  "mod+я|Undo typing",
-  "mod+shift+я|Redo typing",
 ].map((row) => `${row}|help`);
 
 const table = vi.hoisted(() => ({ rows: [] as string[] }));
@@ -131,19 +130,20 @@ async function mountSeatedOhbox(...ids: string[]) {
 }
 
 async function verifyTagOwner(zone: "list" | "reader") {
-  const target = zone === "list"
-    ? rows()[0]!
-    : within(screen.getByRole("toolbar", { name: "Actions" })).getByRole("button", { name: "More" });
-  const binding = zone === "list" ? "Tag the message" : "Tag";
+  const bar = within(screen.getByRole("toolbar", { name: "Actions" })).getByRole("button", { name: "More" });
+  const target = zone === "list" ? rows()[0]! : bar;
+  /* With the letter open its own bar owns the key t, wherever the keys are: the one row that registers is the
+     bar's, the press opens its picker from either zone, and Escape brings focus back to the bar control the
+     picker opened from. */
   await act(async () => { target.focus(); });
   expect(document.activeElement).toBe(target);
   expect(document.documentElement.dataset.zone).toBe(zone);
-  expect(table.rows.filter((row) => row.startsWith("t|"))).toEqual([`t|${binding}|on`]);
-  expect(runs(table.rows).t).toBe(binding);
+  expect(table.rows.filter((row) => row.startsWith("t|"))).toEqual(["t|Tag|on"]);
+  expect(runs(table.rows).t).toBe("Tag");
   await key("t");
   expect(screen.getByRole("menu", { name: en.tag.pickerAria })).toBeTruthy();
   await key("Escape");
-  expect(document.activeElement).toBe(target);
+  expect(document.activeElement).toBe(bar);
 }
 
 describe("the keys at the seated Ohbox", () => {
@@ -319,10 +319,9 @@ function seatedTable(original: readonly string[], narrowOpen: boolean, picked: b
     if (chord === "w" && label === "Switch layout (Zero / classic)") return [];
     if (chord === "?" && window.innerWidth === 390) return [];
     if (chord === "t") {
-      if (narrowOpen && label === "Tag the message") return [`t|Tag|on`];
-      // When the reader has focus, its Tag wins even if rows are picked in the list.
-      if (narrowOpen && label === "Tag the selection") return [];
-      if (picked && label === "Tag the message") return [];
+      // The open letter's tags are chosen at its own bar, wherever the keys are: with a letter open one t
+      // row registers there, and the list's own row for the message rests. The picked rows keep theirs.
+      if (availability === "on" && label === "Tag the message") return [`t|Tag|on`];
     }
     return [`${chord}|${studioNames[label] ?? label}|${availability}`];
   });

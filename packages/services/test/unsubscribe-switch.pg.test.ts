@@ -4,18 +4,15 @@
  * alone on a fresh one. The post-push driver reads this marker and runs the file by itself. */
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { randomUUID } from "node:crypto";
-import postgres from "postgres";
-import { drizzle } from "drizzle-orm/postgres-js";
-import { brandDialect } from "@trafficflow/db/dialect";
 import { eq } from "drizzle-orm";
 import { learningSignals,
   accountSettings, accounts, mailboxes, messages, messageBodies, folderState, rules, unsubscribeRecords,
 } from "@trafficflow/db";
-import { schema } from "@trafficflow/db/cloud";
+import { makeOwnedDb, type OwnedDb } from "@trafficflow/db/cloud";
 import { runMigrations } from "@trafficflow/db/admin";
 import { PG_TEST_URL, realPgAvailable } from "@trafficflow/db/testing";
 import {
-  makeUnsubscribeService, setBlockAutoUnsubscribe, UNSUB_SYNC_MAX,
+  dbFor, makeUnsubscribeService, setBlockAutoUnsubscribe,
   type ServiceContext, type HostResolver, type OneClickPost,
 } from "@trafficflow/services";
 
@@ -49,16 +46,16 @@ import {
  * **NO REAL SENDER IS CONTACTED.** Every request goes to an injected recording port that opens
  * no socket, and the OFF cases use a port that fails the test at the call site if it is reached.
  *
- * `max: 8`, deliberately: `max: 1` would queue the concurrent statements in the client and
+ * The worker's own pool of several connections, deliberately: one would queue the concurrent statements in the client and
  * reintroduce the exact blind spot this file exists to remove.
  */
 const PG_UP = await realPgAvailable();
 
-let client: ReturnType<typeof postgres>;
-let db: ReturnType<typeof drizzle<typeof schema>>;
+let owned: OwnedDb;
+let db: OwnedDb["db"];
 
 const ctx = (accountId: string): ServiceContext => ({
-  db: db as unknown as ServiceContext["db"],
+  db: dbFor(db, accountId),
   accountId,
   userId: null,
   now: () => new Date(),
@@ -139,10 +136,10 @@ const recordsOf = async (accountId: string) =>
 describe.skipIf(!PG_UP)("the auto-unsubscribe switch, against the real migrated catalog", () => {
   beforeAll(async () => {
     await runMigrations(PG_TEST_URL);
-    client = postgres(PG_TEST_URL, { max: 8, onnotice: () => {} });
-    db = brandDialect(drizzle(client, { schema }), "pg");
+    owned = makeOwnedDb(PG_TEST_URL);
+    db = owned.db;
   }, 120_000);
-  afterAll(async () => { await client?.end({ timeout: 5 }); });
+  afterAll(async () => { await owned?.close(); });
 
   /**
    * THE MIGRATION RAN, PROVED BY THE DEFAULT STILL WORKING.
@@ -226,13 +223,7 @@ describe.skipIf(!PG_UP)("the auto-unsubscribe switch, against the real migrated 
     // One read per pass, so the pass is all-or-nothing: either it saw no opt-out and worked the
     // batch, or it saw one and did nothing. A per-message read would let the switch land
     // mid-batch and produce a count strictly between the two.
-    //
-    // THE BATCH IS WHAT THE REQUEST MAY POST TO, not what it was handed: six targets against a
-    // per-request ceiling of `UNSUB_SYNC_MAX` is five, with the sixth left to the hourly drain.
-    // The fixture is DELIBERATELY larger than the ceiling — the switch's property is about one
-    // read per pass, and it has to hold on the batch shape where a ceiling is also acting.
-    const batch = Math.min(w.messageIds.length, UNSUB_SYNC_MAX);
-    expect(batch).toBeLessThan(w.messageIds.length);
+    const batch = w.messageIds.length;
     expect([0, batch], `a half-applied pass sent ${post.calls.length} of ${batch}`)
       .toContain(post.calls.length);
     expect(rows).toHaveLength(post.calls.length);

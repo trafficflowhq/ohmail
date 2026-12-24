@@ -162,7 +162,15 @@ describe("a release from Screened out", () => {
     expect(s.moves()).toEqual([]);
     expect(s.rules()).toEqual([write]);
     expect(s.undoButton()).toBeTruthy();
-    expect(s.reportText()).toBe("1 from out@one.test moved to Ohbox. Future mail goes there too");
+    /* Today's sentence in the Screener's words, whole: the mail is on its way to Ohbox and every new letter
+       from this sender goes there too. */
+    expect(s.reportText()).toBe(
+      copy.toastReleasedRuled
+        .replace("{count}", "1")
+        .replace("{dest}", copy.pileOhbox)
+        .replace("{sender}", OWN)
+        .replace(/\.$/, ""),
+    );
     expect(s.row(), "the released sender is still on the shelf").toBeNull();
     await windowCloses();
     expect(s.rules()).toEqual([write]);

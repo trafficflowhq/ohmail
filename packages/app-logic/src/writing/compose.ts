@@ -20,6 +20,7 @@ import { sha256Hex } from "@trafficflow/core/diagnostics";
 import { draftForwardSourceTuples, draftRevisionInput } from "@trafficflow/core/outbound-text";
 import {
   durableRemove,
+  durableSessionGet,
   durableSessionRemove,
   durableSessionSet,
   durableSet,
@@ -791,10 +792,13 @@ export function handOffComposer(): void {
       const prefix = unitPrefixes().find((part) => key.startsWith(part));
       if (prefix !== undefined && key.endsWith(suffix)) owners.add(key.slice(prefix.length, -suffix.length));
     }
+    durableSessionRemove(COMPOSER_ROW_KEY, "compose.composer");
     for (const owner of owners) {
       const keys = unitKeys(owner + suffix);
       const unit = readUnit(keys);
       if (!holdsMessage(unit)) continue;
+      if (unit[1])
+        durableSessionSet(COMPOSER_ROW_KEY, JSON.stringify([id, owner, unit[1]]), "compose.composer");
       const raw = JSON.stringify(unit);
       const slot = handoffPrefix(owner) + id;
       const previous = window.localStorage.getItem(slot);
@@ -863,6 +867,24 @@ export async function recoverComposePress(source: string, take: () => Promise<vo
 }
 /** The id a page of this tab let go of at `pagehide`; a duplicate's copied storage never has it. */
 const COMPOSER_LEFT_KEY = `${COMPOSER_KEY}:left`;
+/**
+ * The saved draft a page of this tab was writing when it went. Another open tab puts away a handoff that says no
+ * more than the saved row, and between a reload's two pages it cannot tell this tab from a closed one.
+ */
+const COMPOSER_ROW_KEY = `${COMPOSER_KEY}:row`;
+
+/** The draft this tab was writing before its reload, once: `null` for a new tab or another account. */
+export function takeReloadedComposeRow(owner: StorageScope): string | null {
+  try {
+    const raw = durableSessionGet(COMPOSER_ROW_KEY);
+    if (raw === null) return null;
+    durableSessionRemove(COMPOSER_ROW_KEY, "compose.composer");
+    const [id, scope, row] = JSON.parse(raw) as unknown[];
+    return id === composerId() && scope === scopeSuffix(owner) && typeof row === "string" ? row : null;
+  } catch {
+    return null;
+  }
+}
 /** How long a reload waits for its previous page's lock before it takes an id of its own. */
 const LEFT_LOCK_WAIT_MS = 2_000;
 /** A lock manager that has not answered by then is read as none: the composer is never held up. */

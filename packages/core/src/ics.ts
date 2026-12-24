@@ -1238,20 +1238,24 @@ function formattable(date: Date): boolean {
 
 function icsFmt(date: Date, locale: string, zone: string, opts: Intl.DateTimeFormatOptions): string {
   if (!formattable(date)) return "";
-  return new Intl.DateTimeFormat(locale, { ...opts, timeZone: zone }).format(date);
+  const fmt = new Intl.DateTimeFormat(locale, { ...opts, timeZone: zone });
+  if (!opts.year || !opts.weekday || !/^en\b/i.test(locale)) return fmt.format(date);
+  /* The product's English writes the day before the month: "Fri 11 Sep 2026". */
+  const said = fmt.formatToParts(date);
+  return (["weekday", "day", "month", "year"] as const).map((unit) => said.find((p) => p.type === unit)?.value).join(" ");
 }
 
 const ICS_DATE_OPTS: Intl.DateTimeFormatOptions = { weekday: "short", day: "numeric", month: "short", year: "numeric" };
-const ICS_TIME_OPTS: Intl.DateTimeFormatOptions = { hour: "numeric", minute: "2-digit" };
+const ICS_TIME_OPTS: Intl.DateTimeFormatOptions = { hour: "2-digit", minute: "2-digit", hourCycle: "h23" };
 const DAY_MS = 24 * 3600 * 1000;
 
 /**
  * The when-line, in the reader's locale and zone (`allDay` is the reader's word for it):
- *   timed, same day    "Fri, Sep 11, 2026 · 4:00 – 4:30 PM"
- *   timed, multi-day   "Fri, Sep 11, 2026, 4:00 PM – Sat, Sep 12, 2026, 10:00 AM"
- *   all-day, one day   "Tue, Sep 15, 2026 · All day"
- *   all-day, multi-day "Tue, Sep 15, 2026 – Wed, Sep 16, 2026" (DTEND is exclusive)
- *   unresolvable zone  "Wed, Aug 19, 2026 · 2:00 PM (Middle Earth Standard Time)"
+ *   timed, same day    "Fri 11 Sep 2026 · 16:00 – 16:30"
+ *   timed, multi-day   "Fri 11 Sep 2026, 16:00 – Sat 12 Sep 2026, 10:00"
+ *   all-day, one day   "Tue 15 Sep 2026 · All day"
+ *   all-day, multi-day "Tue 15 Sep 2026 – Wed 16 Sep 2026" (DTEND is exclusive)
+ *   unresolvable zone  "Wed 19 Aug 2026 · 14:00 (Middle Earth Standard Time)"
  */
 export function formatIcsWhen(start: IcsTime, end: IcsTime | null, opts: IcsFormatOptions & { allDay: string }): string {
   const { locale } = opts;

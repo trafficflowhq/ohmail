@@ -80,6 +80,7 @@ import {
   dropCopy,
   landedOf,
   landingOf,
+  waitingCreate,
   type CreateClaim,
 } from "./draft-creates.js";
 
@@ -642,7 +643,7 @@ export function useComposeAutosave(opts: {
   /** A fork was tried: the row had moved elsewhere; `kept` = the words reached a new draft. */
   onForked?: (kept: boolean) => void;
   /** An edit that waited on the outbox was kept as a new draft, and no composer on screen says so. */
-  onKeptAsNew?: () => void;
+  onKeptAsNew?: (why: "sent" | "changed") => void;
   /** Words written after a letter sent elsewhere were put away in Drafts, and the composer emptied. */
   onKeptSent?: () => void;
   /** Whose compose keys these are: the mount's storage scope, kept for the life of the mount. */
@@ -811,6 +812,8 @@ export function useComposeAutosave(opts: {
   const reached = useRef<number | null>(null);
   /** The create whose own save is still awaiting its answer: that save decides it. */
   const inAirKey = useRef<string | null>(null);
+  /** The binding whose save waited for its first save's answer: written once that answer is known. */
+  const saveOwed = useRef<number | null>(null);
   /** Keys a reload found stored, until this engine shows them live or a drain says they are not. */
   const storedKeys = useRef(new Set<string>());
   const resolveRef = useRef<() => void>(() => {});
@@ -1604,7 +1607,10 @@ export function useComposeAutosave(opts: {
       // A RECIPIENT IS NOT A MESSAGE — see {@link worthCreating}. Only the create arm; an existing
       // row keeps saving whatever the form holds, empty subject and body included.
       if (row === null && !worthCreating(f)) return { kind: "nothing" };
-      if (inFlight.current && !leave) return { kind: "nothing" };
+      if (inFlight.current && !leave) {
+        if (row === null) saveOwed.current = epoch.current;
+        return { kind: "nothing" };
+      }
       const forwardSources = forwardSourcesForSave(f.forwardSources);
       const alternate = alternateOf(f.draftVersions);
       if (alternate && draftOverCeiling(alternate.text, alternate.html)) return { kind: "tooLong" };
@@ -1642,12 +1648,21 @@ export function useComposeAutosave(opts: {
        Another draft opened while an earlier letter's send waits is not that message: its row saves. */
       // A replay can finish the first save and wake autosave before React sees the waiting send.
       if (!fork && carried(row)) return { kind: "nothing" };
+      // The first save has not reached the account: these words take its place, never a second draft's.
+      const first =
+        row === null ? waitingCreate(engine, claims.current, epoch.current, sendsPressed.current) : null;
+      const waited = first === null ? undefined : claims.current.get(first.key);
+      if (first?.wire) {
+        saveOwed.current = epoch.current;
+        return { kind: "nothing" };
+      }
+      if (waited?.sig === signature && waited.mailbox === mailbox) return { kind: "nothing" };
       inFlight.current = true;
       const era = epoch.current;
       const sendsAt = sendsPressed.current;
       const seq = ++writeSeq.current;
       // A create's key is minted here and claimed before the await: a door asks for it while it waits.
-      const key = row === null ? crypto.randomUUID() : undefined;
+      const key = row === null ? (first?.key ?? crypto.randomUUID()) : undefined;
       if (key !== undefined) {
         claims.current.set(key, {
           sig: signature,
@@ -1658,7 +1673,7 @@ export function useComposeAutosave(opts: {
           held: false,
           seq,
           at: Date.now(),
-          createdHere: true,
+          ...(waited === undefined || waited.createdHere ? { createdHere: true as const } : {}),
         });
         inAirKey.current = key;
         storeClaims();
@@ -1669,6 +1684,7 @@ export function useComposeAutosave(opts: {
       const mirrored = row === null ? undefined : engine.read().get<EngineDraft>("draft", row);
       let gone = false;
       let changed = false;
+      let refusal: string | null = null;
       let sentAlready = false;
       let outcome: ComposeFlush = { kind: "failed", reason: null };
       const update = row === null ? undefined : updates.begin(row, f, base.current, mirrored, leave);
@@ -1744,8 +1760,11 @@ export function useComposeAutosave(opts: {
             );
           }
           if (key !== undefined) inAirKey.current = null;
-          // Answered here: only a create the outbox holds stays claimed.
-          if (key !== undefined && result.status !== "queued" && result.status !== "confirmed") unclaim(key);
+          // Answered here: only a create the outbox holds stays claimed, with the words it holds.
+          if (key !== undefined && result.status !== "queued" && result.status !== "confirmed") {
+            if (waited !== undefined && createLive(engine, key)) claims.current.set(key, waited);
+            else unclaim(key);
+          }
           /* A ROLLED-BACK WRITE IS THE ONE THE CLOSE MAY NOT LEAVE ON: the account does not hold
            this message and nothing here will try again. `queued` is not that — the verb is
            durable in the outbox before it reaches the wire, so it is on its way and the composer
@@ -1756,6 +1775,7 @@ export function useComposeAutosave(opts: {
               era === epoch.current &&
               (result.error?.status === 404 || result.error?.code === "not_found");
             changed = row !== null && era === epoch.current && result.error?.code === "draft_changed";
+            refusal = result.id;
             // The row was already sent: the send carried the message, so there is nothing to refuse.
             sentAlready = row !== null && era === epoch.current && result.error?.code === "draft_sent";
             if (sentAlready) {
@@ -1934,6 +1954,9 @@ export function useComposeAutosave(opts: {
       if (changed && row !== null && draftIdRef.current === row) {
         letGo("changed", row);
         const next = await writeNow(true, true);
+        // The words are safe in the new draft: the refused save is nothing to review.
+        if (next.kind === "saved" && refusal !== null)
+          void engine.discardAbandoned?.(refusal).catch(() => undefined);
         onForkedRef.current?.(next.kind === "saved");
         return next.kind === "saved" ? { kind: "forked" } : next;
       }
@@ -1977,6 +2000,12 @@ export function useComposeAutosave(opts: {
     const sig = signatureOf(f);
     const pending = inFlightP.current;
     if (pending) await pending;
+    const first = waitingCreate(engine, claims.current, epoch.current, sendsPressed.current);
+    if (first?.wire) {
+      // Its first save is on the wire: how that ends decides where these words go.
+      await engine.settledDraftCreate?.(first.key).catch(() => null);
+      while (inFlightP.current !== null) await inFlightP.current;
+    }
     if (fieldsRef.current !== f) return false;
     if (keptNow(sig) || holdsOnScreen()) return true;
     const wrote = await writeNowRef.current(true, false, f);
@@ -2108,12 +2137,13 @@ export function useComposeAutosave(opts: {
             return { kind: "nothing" };
           }
         }
-        // Reconnect adopts a queued create unless this editor emptied it before closing.
+        // Reconnect adopts a queued create unless this editor emptied it before closing. Until then it
+        // takes the latest words, so Drafts shows and keeps what was on screen.
         if (id === null && !draftOverCeiling(snapshot.body, snapshot.html)) {
           const waiting = [...claims.current].find(
             ([key, claim]) => claim.binding === epoch.current && createLive(engine, key),
           )?.[1];
-          if (waiting) {
+          if (waiting && (emptied || waiting.held)) {
             if (emptied && waiting.createdHere && !waiting.held && readComposeRow(owner.current) === null)
               await discard();
             return { kind: "nothing" };
@@ -2264,18 +2294,24 @@ export function useComposeAutosave(opts: {
   /**
    * AN EDIT THAT WAITED ON THE OUTBOX, KEPT AS A NEW DRAFT BY THE ENGINE because the row moved
    * elsewhere meanwhile. This composer's own edit: it takes the new draft, so later words go there
-   * and not to a third. Each is said once — by the composer's alert on screen, otherwise a toast.
+   * and not to a third. An edit a reload brought back is known by its row, once, while the composer still holds
+   * that row; what is on screen is then saved to the new draft again. Each is said once — by the composer's alert
+   * on screen, otherwise a toast.
    */
   const keptAsNew = useCallback(
     (entries: readonly KeptAsNewDraft[]): void => {
       const say = (key: string, onScreen: boolean): void => {
         if (keptSaid.has(key)) return;
         keptSaid.add(key);
-        if (!onScreen) onKeptAsNewRef.current?.();
+        if (!onScreen) onKeptAsNewRef.current?.(entries.find((k) => k.key === key)?.why ?? "changed");
       };
       for (const k of entries) {
         const waited = waitingUpdates.current.get(k.key);
-        const mine = waited !== undefined && draftIdRef.current === k.from;
+        const back =
+          k.restored === true &&
+          !keptSaid.has(k.key) &&
+          (draftIdRef.current ?? readComposeRow(owner.current)) === k.from;
+        const mine = back || (waited !== undefined && draftIdRef.current === k.from);
         const pending =
           keptPending.current?.key === k.key && draftIdRef.current === null ? keptPending.current : null;
         if (!mine && pending === null) {
@@ -2283,13 +2319,30 @@ export function useComposeAutosave(opts: {
           continue;
         }
         if (k.row === null) {
-          if (!mine) continue;
-          letGo("changed", k.from, { at: waited!.sig });
-          keptPending.current = { key: k.key, ...waited! };
+          if (waited === undefined) continue;
+          letGo("changed", k.from, { at: waited.sig });
+          keptPending.current = { key: k.key, ...waited };
           say(k.key, activeRef.current);
           continue;
         }
-        const w = mine ? waited! : pending!;
+        const w = (mine ? waited : pending) ?? null;
+        /* SENT ELSEWHERE, OFF SCREEN, AND THE NEW DRAFT HOLDS ALL OF IT: the composer ends holding nothing,
+           as for any letter sent elsewhere ({@link putAwayRef}); the words are in Drafts. */
+        const shown = fieldsRef.current;
+        if (
+          k.why === "sent" &&
+          !activeRef.current &&
+          w?.sig === signatureOf(shown) &&
+          !hasComposeRecoveryDetails(shown)
+        ) {
+          release();
+          keptPending.current = null;
+          clearComposeDraft(owner.current);
+          setElsewhereAt(null);
+          onEmptiedRef.current?.();
+          say(k.key, false);
+          continue;
+        }
         adoptOff.current?.();
         adoptOff.current = null;
         adopted.current = true;
@@ -2302,20 +2355,20 @@ export function useComposeAutosave(opts: {
         draftIdRef.current = k.row;
         setDraftId(k.row);
         writeComposeRow(k.row, owner.current);
-        saved.current = w.sig;
-        savedHash.current = w.hash;
-        savedMailbox.current = w.mailbox;
+        saved.current = w?.sig ?? null;
+        savedHash.current = w?.hash ?? null;
+        savedMailbox.current = w?.mailbox ?? null;
         base.current = k.revision ?? engine.read().get<EngineDraft>("draft", k.row)?.contentRevision ?? null;
         markComposeRowHolds(
-          { row: k.row, sig: w.hash, ...(base.current ? { rev: base.current } : {}) },
+          { row: k.row, sig: w?.hash ?? "", ...(base.current ? { rev: base.current } : {}) },
           owner.current,
         );
         abandonedAt.current = null;
-        setElsewhereAt({ why: "changed", rowId: k.from, at: null, earlier: true, kept: true });
+        setElsewhereAt({ why: k.why ?? "changed", rowId: k.from, at: null, earlier: true, kept: true });
         say(k.key, activeRef.current);
       }
     },
-    [engine, letGo, moveBinding, storeClaims],
+    [engine, letGo, moveBinding, release, storeClaims],
   );
 
   const elsewhere =
@@ -2437,6 +2490,12 @@ export function useComposeAutosave(opts: {
       void carry(c, made.id);
     }
     watchCreates();
+    if (saveOwed.current === null || inFlight.current) return;
+    const first = waitingCreate(engine, claims.current, epoch.current, sendsPressed.current);
+    if (first?.wire) return;
+    const owes = saveOwed.current === epoch.current;
+    saveOwed.current = null;
+    if (owes && first !== null) void writeNow();
   };
   /** The row the composer holds takes the newest words; the copy goes once a later write reached it. */
   const carry = async (c: CreateClaim, copy: string): Promise<void> => {

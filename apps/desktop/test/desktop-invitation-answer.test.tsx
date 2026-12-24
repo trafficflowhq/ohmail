@@ -166,6 +166,9 @@ function framed(status: number, body: unknown): Uint8Array {
 
 const presses = () => asked.filter((a) => a.command === "engine_request" && a.method === "POST" && a.url.endsWith(`/messages/${ID}/invitation/answer`));
 const UNCONFIRMED = "We couldn't confirm whether your reply was sent. Check Sent before answering again.";
+/* A refusal the server names by code gets the server's own word — the 409
+   `invitation_answered_elsewhere` says what happened, not merely that nothing could be confirmed. */
+const ANSWERED_ELSEWHERE = "This invitation was already answered somewhere else. Nothing was sent.";
 
 function answerButton(host: HTMLElement, label: string): HTMLButtonElement | undefined {
   return [...host.querySelectorAll("button")].find((b) => b.textContent?.trim() === label) as HTMLButtonElement | undefined;
@@ -229,12 +232,13 @@ describe("answering a letter's invitation on the desktop", () => {
     expect(host.textContent).not.toContain(UNCONFIRMED);
   });
 
-  it("says it could not confirm the reply when the account refuses it", async () => {
+  it("says the invitation was answered elsewhere when the account refuses the reply with that", async () => {
     answering = async () => framed(409, { error: { code: "invitation_answered_elsewhere", message: "This invitation was answered elsewhere meanwhile." } });
     const host = await openInDesktop();
     await press(host, "Yes");
-    await until(() => host.textContent?.includes(UNCONFIRMED) === true);
-    expect(host.textContent).toContain(UNCONFIRMED);
+    await until(() => host.textContent?.includes(ANSWERED_ELSEWHERE) === true);
+    expect(host.textContent).toContain(ANSWERED_ELSEWHERE);
+    expect(host.textContent, "the server's own word stands in place of the generic one").not.toContain(UNCONFIRMED);
     expect(answerButton(host, "Yes")!.getAttribute("aria-pressed")).toBe("false");
   });
 

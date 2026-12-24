@@ -120,7 +120,7 @@ describe("the changes-that-did-not-land strip", () => {
     // An unhandled fault is NOT. Putting the words "internal error" in front of a person is the
     // app quoting itself; this says what is actually known instead.
     expect(el.textContent).not.toContain("internal error");
-    expect(el.textContent).toContain("The server refused it and did not say why.");
+    expect(el.textContent).toContain("The server had a fault, so this did not go through.");
   });
 
   it("falls back to a generic label for a verb it has no words for, rather than crashing", () => {

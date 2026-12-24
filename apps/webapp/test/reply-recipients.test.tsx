@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import type { EmailAddress, EngineMessage } from "@ohmail/wire";
+import type { EmailAddress, EngineDraft, EngineMessage } from "@ohmail/wire";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -188,7 +188,7 @@ async function unmount(): Promise<void> {
  * (the comboboxes "To", "Cc", "Bcc"; a person in a line is its press "Remove <address>"), its subject the line
  * "Subject", its verbs the toolbar "Actions". Today's Escape that closed the reply is its leave key in its text.
  */
-async function mountShell(): Promise<void> {
+async function mountShell(rowId?: string): Promise<void> {
   await unmount();
   const { MailShell } = await import("./_mail-shell.js");
   host = document.createElement("div");
@@ -205,12 +205,17 @@ async function mountShell(): Promise<void> {
       }),
     );
   });
-  // Open the Ohbox's first letter by its row, then its reply with the product's own key.
+  // Open the Ohbox's first letter — or the letter `rowId` names — by its row, then its reply
+  // with the product's own key.
+  const rowOf = (): HTMLElement | null =>
+    rowId === undefined
+      ? firstRow()
+      : host!.querySelector<HTMLElement>(`section[aria-label="Messages"] .oh-row[data-id="${rowId}"]`);
   const deadline = Date.now() + 10_000;
-  let row = firstRow();
+  let row = rowOf();
   while (!row && Date.now() <= deadline) {
     await act(async () => { await new Promise((r) => setTimeout(r, 10)); });
-    row = firstRow();
+    row = rowOf();
   }
   expect(row, "the Ohbox listed no letter").not.toBeNull();
   await act(async () => {
@@ -608,20 +613,97 @@ describe("the reply head opens into editable recipients", () => {
     } as never);
     // Named in the letter's own Cc as well, and under a name that turns what follows it round.
     const visitor = { name: "Vera Frei \u202e", address: "vera@home.example" };
+    let eng: InstanceType<typeof OhmailEngine> | null = null;
     const asked = vi.spyOn(OhmailEngine.prototype, "fetchMessage").mockImplementation(async function (this: InstanceType<typeof OhmailEngine>, id: string) {
+      eng = this;
       return { state: "ready", message: { ...this.read().get<EngineMessage>("message", id)!, cc: [visitor], replyTo: [visitor] } };
     });
 
-    await mountShell();
+    // The demo holds a saved account draft for giulia's letter. This letter has none: the reply
+    // below is a FRESH one, and it follows the late Reply-To like any untouched proposal.
+    await mountShell("petra");
+    expect(eng!.read().list<EngineDraft>("draft").filter((d) => d.inReplyToMessageId === "petra"), "no account draft answers this letter").toEqual([]);
     const editor = await replyEditor();
     expect(asked).toHaveBeenCalledTimes(1);
-    const told = [...reply().querySelectorAll("bdi")].map((part) => part.textContent);
+    const told = [...reply().querySelectorAll("[data-line='folded'] bdi")].map((part) => part.textContent);
     expect(told).toEqual(["Vera Frei", "vera@home.example"]);
     await act(async () => { typeInto(editor, "Gern."); });
     await settle();
     await act(async () => { sendButton().click(); });
     await settle();
     expect(seen.filter((m) => m.kind === "mail_send").map((m) => m.to)).toEqual([[visitor]]);
+  });
+
+  it("the account's saved draft keeps its people when the letter names its Reply-To late: the head and the press say the people the words were written to", async () => {
+    const { FixturesAdapter } = await import("@ohmail/testing/adapter");
+    const { OhmailEngine } = await import("@ohmail/client-engine");
+    const seen: Array<Record<string, unknown>> = [];
+    const real = FixturesAdapter.prototype.mutate;
+    vi.spyOn(FixturesAdapter.prototype, "mutate").mockImplementation(function (this: unknown, m: unknown, opts: unknown) {
+      seen.push(m as Record<string, unknown>);
+      return (real as (this: unknown, m: unknown, o: unknown) => Promise<unknown>).call(this, m, opts);
+    } as never);
+    // The same late answer the fresh reply above follows — but this letter's saved draft was
+    // written to its people, and the words it holds are the person's own.
+    const visitor = { name: "Vera Frei", address: "vera@home.example" };
+    vi.spyOn(OhmailEngine.prototype, "fetchMessage").mockImplementation(async function (this: InstanceType<typeof OhmailEngine>, id: string) {
+      return { state: "ready", message: { ...this.read().get<EngineMessage>("message", id)!, cc: [visitor], replyTo: [visitor] } };
+    });
+
+    // giulia's letter, whose account row holds saved words addressed to Giulia.
+    await mountShell();
+    await replyEditor();
+    // Nothing typed: the head still says the people the saved words were written to.
+    const head = reply().textContent ?? "";
+    expect(head).toContain("Giulia Ferrari");
+    expect(head).not.toContain("Vera");
+    await act(async () => { sendButton().click(); });
+    await settle();
+    const sends = seen.filter((m) => m.kind === "mail_send");
+    expect(sends, "the send never reached the adapter").toHaveLength(1);
+    const send = sends[0]! as { to?: EmailAddress[]; cc?: EmailAddress[]; bcc?: EmailAddress[]; body?: string };
+    expect(send.to).toEqual([{ name: "Giulia Ferrari", address: "giulia@terracotta-milano.example" }]);
+    expect(send.cc).toBeUndefined();
+    expect(send.bcc).toBeUndefined();
+    expect(send.body).toContain("Buongiorno Giulia");
+  });
+
+  it("words the person wrote before the server named its Reply-To keep the audience with them: the head and the press say the people the editor showed", async () => {
+    const { FixturesAdapter } = await import("@ohmail/testing/adapter");
+    const { OhmailEngine } = await import("@ohmail/client-engine");
+    const seen: Array<Record<string, unknown>> = [];
+    const real = FixturesAdapter.prototype.mutate;
+    vi.spyOn(FixturesAdapter.prototype, "mutate").mockImplementation(function (this: unknown, m: unknown, opts: unknown) {
+      seen.push(m as Record<string, unknown>);
+      return (real as (this: unknown, m: unknown, o: unknown) => Promise<unknown>).call(this, m, opts);
+    } as never);
+    // The answer waits: it names a Reply-To only once the person has written their words.
+    const visitor = { name: "Vera Frei", address: "vera@home.example" };
+    let answer: (() => void) | null = null;
+    const asked = vi.spyOn(OhmailEngine.prototype, "fetchMessage").mockImplementation(async function (this: InstanceType<typeof OhmailEngine>, id: string) {
+      await new Promise<void>((done) => {
+        answer = () => done();
+      });
+      return { state: "ready", message: { ...this.read().get<EngineMessage>("message", id)!, replyTo: [visitor] } };
+    });
+
+    await mountShell();
+    const editor = await replyEditor();
+    expect(asked).toHaveBeenCalledTimes(1);
+    // The person writes while the answer is still out: the save carries the audience with the words.
+    await act(async () => { typeInto(editor, "Gern."); });
+    await settle();
+    // Now the server names the Reply-To — after the words were written and saved.
+    await act(async () => { answer!(); });
+    await settle();
+    const head = reply().textContent ?? "";
+    expect(head).toContain("Giulia Ferrari");
+    expect(head).not.toContain("Vera");
+    await act(async () => { sendButton().click(); });
+    await settle();
+    expect(seen.filter((m) => m.kind === "mail_send").map((m) => m.to)).toEqual([
+      [{ name: "Giulia Ferrari", address: "giulia@terracotta-milano.example" }],
+    ]);
   });
 
   it("a key of a word being composed neither leaves the reply nor sends it, in its text and in its subject", async () => {
@@ -651,6 +733,55 @@ describe("the reply head opens into editable recipients", () => {
     expect(sent()).toBe(1);
   });
 
+  it.each([
+    ["Send", { key: "Enter", ctrlKey: true }],
+    ["Send and Done", { key: "Enter", ctrlKey: true, shiftKey: true }],
+  ])("while a word is composed no key leaves the reply or sends it, and %s works again when the word is finished", async (_name, send) => {
+    const { FixturesAdapter } = await import("@ohmail/testing/adapter");
+    const mutate = vi.spyOn(FixturesAdapter.prototype, "mutate");
+    const sent = () => mutate.mock.calls.filter(([m]) => m.kind === "mail_send").length;
+    await mountShell();
+    const editor = await replyEditor();
+    await act(async () => { typeInto(editor, "Gern."); });
+    await openTheRows();
+    await settle();
+    const press = async (field: HTMLElement, init: KeyboardEventInit, code?: number): Promise<void> => {
+      const event = new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init });
+      if (code !== undefined) Object.defineProperty(event, "keyCode", { value: code });
+      await act(async () => { field.focus(); field.dispatchEvent(event); });
+      await settle();
+    };
+    const compose = async (field: HTMLElement, type: string): Promise<void> => {
+      await act(async () => { field.dispatchEvent(new CompositionEvent(type, { bubbles: true, data: "" })); });
+    };
+    for (const field of [() => subjectInput()!, () => replyText()!]) {
+      await act(async () => { field().focus(); });
+      await compose(field(), "compositionstart");
+      for (const chord of [{ key: "Escape" }, send]) {
+        await press(field(), { ...chord, isComposing: true });
+        await press(field(), chord, 229);
+        expect({ open: replyText() !== null, sent: sent() }, JSON.stringify(chord)).toEqual({ open: true, sent: 0 });
+      }
+      await compose(field(), "compositionend");
+    }
+    await press(replyText()!, send);
+    expect(sent()).toBe(1);
+  });
+
+  it("a letter whose Reply-To can be read two ways says that the author is answered, until the people are changed", async () => {
+    const { OhmailEngine } = await import("@ohmail/client-engine");
+    vi.spyOn(OhmailEngine.prototype, "fetchMessage").mockImplementation(async function (this: InstanceType<typeof OhmailEngine>, id: string) {
+      return { state: "ready", message: { ...this.read().get<EngineMessage>("message", id)!, replyTo: [], replyToUnclear: true } };
+    });
+    await mountShell();
+    await replyEditor();
+    const said = () => reply().textContent!.includes("The reply address in this message can't be read clearly.");
+    expect(said()).toBe(true);
+    await act(async () => { changePeople()!.click(); });
+    await settle();
+    expect(said()).toBe(false);
+  });
+
   it("the edit dies with the editor — reopening computes the audience afresh", async () => {
     await mountShell();
     await replyEditor();
@@ -666,5 +797,82 @@ describe("the reply head opens into editable recipients", () => {
     // address the next one.
     expect(changePeople(), "the editor reopened without its head").not.toBeNull();
     expect(rowInput("To")).toBeNull();
+  });
+});
+
+/* ══ the folded head of a SAVED audience — every entry the parent does not propose wears its address ══ */
+
+describe("the folded head of a saved audience", () => {
+  /** The head's folded line: the names, and the address wherever a name alone cannot tell. */
+  const foldedLine = (): string =>
+    reply().querySelector<HTMLElement>("[data-line='folded']")?.textContent ?? "";
+
+  it("an outside Reply-To wearing the author's own name shows its address once the letter stops naming it", async () => {
+    const { OhmailEngine } = await import("@ohmail/client-engine");
+    // The name the answer was written to and the name the parent proposes are one and the same:
+    // only the address tells the two apart. The report's collision, letter by letter.
+    const visitor = { name: "Petra Wyss", address: "outside@example.org" };
+    let named = true;
+    const asked = vi.spyOn(OhmailEngine.prototype, "fetchMessage").mockImplementation(
+      async function (this: InstanceType<typeof OhmailEngine>, id: string) {
+        return {
+          state: "ready",
+          message: { ...this.read().get<EngineMessage>("message", id)!, ...(named ? { replyTo: [visitor] } : {}) },
+        };
+      },
+    );
+    // A letter no saved draft answers: a saved draft with words keeps its own people.
+    await mountShell("petra");
+    const editor = await replyEditor();
+    // While the letter names the Reply-To, the head already tells the address beside the name.
+    expect(foldedLine()).toContain("outside@example.org");
+    await act(async () => { typeInto(editor, "Gern."); });
+    await settle();
+    // The words stand saved under the audience they were shown. Now the server reports no Reply-To.
+    named = false;
+    await mountShell("petra");
+    await replyEditor();
+    expect(asked, "the second opening never asked the server").toHaveBeenCalledTimes(2);
+    const after = foldedLine();
+    expect(after).toContain("Petra Wyss");
+    expect(after, "a saved entry the parent no longer proposes wears its address").toContain("outside@example.org");
+  });
+
+  it("unchanged, the folded head still names the person and keeps her address folded away", async () => {
+    await mountShell();
+    await replyEditor();
+    const line = foldedLine();
+    expect(line).toContain("Giulia Ferrari");
+    expect(line, "nobody saved or edited: everybody is in the proposal, nothing on screen changes").not.toContain(
+      "giulia@terracotta-milano.example",
+    );
+  });
+
+  it("an added Cc keeps its address when the letter proposes no Cc at all", async () => {
+    const { DEMO_STORAGE_OWNER } = await import("@ohmail/app-logic/storage/storage-owner");
+    const { writeReplyDraft, writeReplyMeta } = await import("@ohmail/app-logic/writing/mail-send");
+    // A reply saved under the demo account's partition with a Cc added; the letter itself proposes nobody to copy.
+    expect(writeReplyDraft("giulia", { text: "Gern.", html: "" }, DEMO_STORAGE_OWNER)).toBe(true);
+    expect(
+      writeReplyMeta(
+        "giulia",
+        {
+          envelope: {
+            mailboxId: "lichtgrat",
+            subject: "Re: Glaze order #2214 🎉",
+            to: [addr("giulia@terracotta-milano.example", "Giulia Ferrari")],
+            cc: [addr("reto@post.example", "Ret Oto")],
+            bcc: [],
+          },
+        },
+        DEMO_STORAGE_OWNER,
+      ),
+    ).toBe(true);
+    await mountShell();
+    await replyEditor();
+    const line = foldedLine();
+    expect(line, "the saved Cc never reached the head").toContain("Cc");
+    expect(line).toContain("Ret Oto");
+    expect(line, "a saved Cc the parent does not propose wears its address").toContain("reto@post.example");
   });
 });

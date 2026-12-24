@@ -110,14 +110,7 @@ describe("the consent sentence names every place mail can be put", () => {
   });
 
   it("never lists an Ohbox folder as created — the Ohbox is the Inbox (R23-05)", () => {
-    // Somebody who opens another mail client looks for what the Done screen said was created.
-    // `DESTINATIONS` has no Ohbox folder: that pile IS `INBOX`, so it may be named only as such.
-    const created = DESTINATIONS.filter((d) => d !== "INBOX").map((d) => d.split("/")[1]!);
-    for (const lang of ["en", "de"] as const) {
-      const list = ob(lang).doneWhere.split(" — ")[0]!;
-      expect(list, `${lang}: the created-folders row names the Ohbox`).not.toContain(NAME_OF.INBOX![lang]);
-      expect(created.filter((leaf) => !list.includes(leaf)), `${lang}: a created folder is missing`).toEqual([]);
-    }
+    // The Ohbox IS `INBOX`: the map puts it under the Inbox, once, and names no folder of that name.
     for (const lang of ["en", "de"] as const) {
       const map = folderMap(lang);
       expect(map).toMatch(/>Inbox<[\s\S]*?data-sub=""[\s\S]*?>Ohbox</);
@@ -131,7 +124,6 @@ describe("the consent sentence names every place mail can be put", () => {
       expect(map).toContain(`>${ob(lang).mapQuarantine}<`);
       expect(map).not.toContain(`>${ob(lang).mapQuarantine} (Quarantine)<`);
       expect(ob(lang).mapSpam).toMatch(/Quarantine/);
-      expect(ob(lang).doneWhere).toMatch(/Quarantine/);
     }
   });
 
@@ -244,17 +236,17 @@ describe("the claim screen states what it costs the other install", () => {
     // The demotion keeps the loser's mirror, its credentials and its consent; it loses the role
     // and any unspent stamp. Copy that said the other install stops working, or loses its mail,
     // would describe the design this one deliberately replaced.
-    expect(ob("en").elsewhereChoiceHereWhy).toMatch(/reader/i);
+    expect(ob("en").elsewhereChoiceHereWhy).toMatch(/only reads/i);
     expect(ob("en").elsewhereChoiceHereWhy).toMatch(/keeps its copy/i);
-    expect(ob("de").elsewhereChoiceHereWhy).toMatch(/Leser/);
+    expect(ob("de").elsewhereChoiceHereWhy).toMatch(/liest dann nur noch/);
     expect(ob("de").elsewhereChoiceHereWhy).toMatch(/behält/i);
   });
 
   it("and says WHEN — on the next pass, never immediately", () => {
     // The role flips at the worker's gate on its next tick. A sentence promising an immediate
     // handover would be wrong by up to a cycle, on the one screen where somebody is watching.
-    expect(ob("en").elsewhereChoiceHereWhy).toMatch(/next pass/i);
-    expect(ob("de").elsewhereChoiceHereWhy).toMatch(/nächsten Durchgang/i);
+    expect(ob("en").elsewhereChoiceHereWhy).toMatch(/when it next checks/i);
+    expect(ob("de").elsewhereChoiceHereWhy).toMatch(/beim nächsten Abruf/i);
   });
 
   it("never tells anybody to quit and reopen the app", () => {

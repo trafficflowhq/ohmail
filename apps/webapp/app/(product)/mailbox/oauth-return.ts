@@ -105,11 +105,6 @@ export function oauthOutcome(): OAuthOutcome | null {
   return outcome;
 }
 
-/** The server render has no URL and no store. */
-export function noOAuthOutcome(): null {
-  return null;
-}
-
 /**
  * WHERE A RETURN LANDS, a closed set: `settings` (Settings → Mailboxes, the default), `join` (the sign-up
  * wizard's mailbox step) or `first-run` (the setup stage). Microsoft's bounce always comes back to `/`, and

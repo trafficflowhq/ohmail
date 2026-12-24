@@ -117,6 +117,19 @@ export interface DraftMutation {
   seq: number;
 }
 
+/**
+ * THE DRAFT AS A WRITE LEFT IT, read while its row is still held. A read after the commit can meet another
+ * device's later words, and the caller would take their version for its own and write over them.
+ */
+export async function draftAsWritten(ctx: ServiceContext, tx: Tx, id: string): Promise<DraftDTO> {
+  const draft = await materializeDraft(carryBinding(ctx.db, tx), ctx.accountId, id);
+  if (!draft) throw new ServiceError("not_found", 404, "draft not found");
+  return draft;
+}
+
+/** Where the receipt of a save under this Idempotency-Key is kept: apart from the creates', whose keys saves may share. */
+export const draftSaveReceipt = (key: string): string => `save:${key}`;
+
 /** An edit's result. `seq` is null for a restatement of a sent row, which writes nothing. */
 export interface DraftUpdate {
   draft: DraftDTO;
@@ -288,7 +301,7 @@ export class DraftsService {
        second tab can erase that mailbox in between, and `drafts.mailbox_id` keys to a row the
        mailbox sweep LEAVES standing, so the key accepts the insert and the draft's body and
        recipients come back under a mailbox the person removed. */
-    const { id, seq, stored } = await withAccountTx(ctx, async (tx) => {
+    return withAccountTx(ctx, async (tx) => {
       await this.requireOwnedTargets(tx, ctx, v);
       const { rich, alternate } = await this.removeUnavailableHistory(tx, ctx.accountId,
         { text: v.body, html: v.html }, v.replyAlternate);
@@ -303,16 +316,13 @@ export class DraftsService {
       );
       // The stored response commits atomically with the draft, closing the
       // commit-then-crash window in which a retry would store a SECOND draft.
-      let inTx: DraftDTO | null = null;
+      const draft = await draftAsWritten(ctx, tx, row!.id);
       if (opts.idempotency) {
         // In-tx on purpose, TWICE over: the row only exists inside this transaction, and the
         // stored response must be the answer the FIRST request gives â so the first 201 also
         // RETURNS this snapshot rather than re-reading after commit, where a concurrent
         // mutation (a thread merge repointing the row) could make the live answer differ
         // from every later replay of the same key.
-        inTx = await materializeDraft(carryBinding(ctx.db, tx), ctx.accountId, row!.id);
-        if (!inTx) throw new ServiceError("internal", 500, "draft vanished inside its own transaction");
-        const draft = inTx;
         const saveReceipt = opts.idempotency.pending ? settleIdempotencyKey : claimIdempotencyKey;
         const claimed = await saveReceipt(tx, {
           accountId: ctx.accountId,
@@ -327,12 +337,8 @@ export class DraftsService {
         // transaction back (the draft included) and `withIdempotency` replays the winner.
         if (!claimed) throw new IdempotencyRaceLost(ctx.accountId, opts.idempotency.key);
       }
-      return { id: row!.id, seq: s, stored: inTx };
+      return { draft, seq: Number(s) };
     }, { mailboxId: v.mailboxId });
-
-    // The idempotent path answers with the SNAPSHOT IT STORED â first response ≡ every replay.
-    if (stored) return { draft: stored, seq: Number(seq) };
-    return this.finish(ctx, id, seq);
   }
 
   /**
@@ -370,7 +376,7 @@ export class DraftsService {
 
   /** PUT/PATCH /drafts/:id â full/partial edit of the composable fields. */
   async update(
-    ctx: ServiceContext, id: string, patch: PatchDraftBody, opts: { ifContentRevision?: string } = {},
+    ctx: ServiceContext, id: string, patch: PatchDraftBody, opts: { ifContentRevision?: string; receiptKey?: string } = {},
   ): Promise<DraftUpdate> {
     // An edit answers a scheduled-send failure â the sentence must not outlive the words it was
     // about, so any edit clears it. A `scheduled` row itself refuses edits below.
@@ -428,7 +434,7 @@ export class DraftsService {
       set.sendFiles = 0;
     }
 
-    const seq = await withAccountTx(ctx, async (tx) => {
+    return withAccountTx(ctx, async (tx) => {
       // A reply target moves FIRST, before the draft row is written: the FK check on the new
       // `thread_id` takes a key-share on the thread row, and every writer of a thread takes
       // thread rows before draft rows (the merge paths hold a thread FOR UPDATE while
@@ -490,7 +496,7 @@ export class DraftsService {
       if (opts.ifContentRevision !== undefined && locked && locked.status === "draft" && locked.sendKey === null) {
         const now = draftContentRevision(locked);
         if (now !== opts.ifContentRevision) {
-          if (draftContentRevision({ ...locked, ...set } as typeof locked) === now) return null;
+          if (draftContentRevision({ ...locked, ...set } as typeof locked) === now) return { draft: await draftAsWritten(ctx, tx, id), seq: null };
           throw new ServiceError(
             "draft_changed", 409,
             "this draft was changed in another window or on another device; nothing was saved",
@@ -569,7 +575,7 @@ export class DraftsService {
            A save that states its version is a current editor's, never that replay: refused too. */
         if (row && row.status === "sent") {
           if (opts.ifContentRevision === undefined
-            && draftContentRevision({ ...row, ...set } as typeof row) === draftContentRevision(row)) return null;
+            && draftContentRevision({ ...row, ...set } as typeof row) === draftContentRevision(row)) return { draft: await draftAsWritten(ctx, tx, id), seq: null };
           throw new ServiceError(
             "draft_sent", 409,
             "this message has already been sent; its words cannot be changed",
@@ -592,17 +598,20 @@ export class DraftsService {
       // The patch is what establishes the reference; a patch that does not mention the reply
       // target leaves whatever the row already named, which every client holding this draft
       // already knows about.
-      return this.recordDraftChange(
+      const seq = await this.recordDraftChange(
         tx, ctx.accountId, id, "update", patch.inReplyToMessageId ?? patch.forwardOfMessageId ?? null,
       );
+      const draft = await draftAsWritten(ctx, tx, id);
+      /* THE RECEIPT OF A SAVE, as a create leaves one: the draft it wrote, and the version it left. A client
+         whose answer was lost asks by the key ({@link draftSaveReceipt}); matching words would prove nothing. */
+      if (opts.receiptKey !== undefined && opts.ifContentRevision !== undefined) {
+        await claimIdempotencyKey(tx, {
+          accountId: ctx.accountId, key: draftSaveReceipt(opts.receiptKey), requestHash: draft.contentRevision!, responseStatus: 200,
+          responseJson: { id, status: "draft", contentRevision: draft.contentRevision }, seq: Number(seq), now: ctx.now(),
+        });
+      }
+      return { draft, seq: Number(seq) };
     });
-
-    if (seq === null) {
-      const draft = await materializeDraft(ctx.db, ctx.accountId, id);
-      if (!draft) throw new ServiceError("not_found", 404, "draft not found");
-      return { draft, seq: null };
-    }
-    return this.finish(ctx, id, seq);
   }
 
   /**
@@ -634,16 +643,19 @@ export class DraftsService {
     }
     const now = ctx.now();
     let line: { sendId: string | null; status: string | null } = { sendId: null, status: null };
-    const seq = await withAccountTx(ctx, async (tx) => {
+    const resolved = await withAccountTx(ctx, async (tx) => {
       // The draft first — see the header: this is the row a concurrent reservation takes
       // `FOR KEY SHARE` on, and `FOR UPDATE` is the mode that conflicts with it.
       const [row] = await dialect(ctx.db).forUpdate(tx.select({ status: drafts.status, updatedAt: drafts.updatedAt }).from(drafts)
         .where(and(eq(drafts.id, id), eq(drafts.accountId, ctx.accountId)))
         .limit(1));
       if (!row) throw new ServiceError("not_found", 404, "draft not found");
-      const publish = () => recordChange(tx, {
-        accountId: ctx.accountId, entityType: "draft", entityId: id, op: "update", meta: null,
-      });
+      const publish = async (): Promise<DraftMutation> => {
+        const seq = await recordChange(tx, {
+          accountId: ctx.accountId, entityType: "draft", entityId: id, op: "update", meta: null,
+        });
+        return { draft: await draftAsWritten(ctx, tx, id), seq: Number(seq) };
+      };
 
       // A delayed answer must not settle a newer attempt. If already resolved, return the current row.
       if (ifUpdatedAt !== undefined && row.updatedAt.getTime() !== Date.parse(ifUpdatedAt)) {
@@ -744,7 +756,7 @@ export class DraftsService {
       state: line.status === null ? "already" : "moved",
     });
 
-    return this.finish(ctx, id, seq);
+    return resolved;
   }
 
   async remove(
@@ -834,13 +846,6 @@ export class DraftsService {
       });
     });
     return { seq: Number(seq) };
-  }
-
-  /** Re-materialize the DTO (post-commit) and pair it with the emitted seq. */
-  private async finish(ctx: ServiceContext, id: string, seq: bigint): Promise<DraftMutation> {
-    const draft = await materializeDraft(ctx.db, ctx.accountId, id);
-    if (!draft) throw new ServiceError("internal", 500, "draft vanished after write");
-    return { draft, seq: Number(seq) };
   }
 
   /**

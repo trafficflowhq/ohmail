@@ -571,8 +571,7 @@ describe("a further mailbox's password goes to the server the person confirmed, 
     await answered();
     expect(door.of("connect")).toHaveLength(1);
     expect(screen.getByRole("alert").textContent).not.toBe("");
-    expect(title()).toBe(O.mailboxTitle);
-    /* Nothing was named as connected, nothing organized, and nothing of the attempt rests in a store. */
+    /* The form is still there, asked again; nothing was named as connected, nothing organized, and nothing of the attempt rests in a store. */
     expect(address.read()).toBe("#/first-run/add");
     expect(v.organize).not.toHaveBeenCalled();
     expect(
@@ -827,7 +826,7 @@ describe("what the run says of the account is what the ground holds of it", () =
     await answered();
     expect(title()).toContain(O.elsewhereSay.replace("{name}", "").replace(/\.$/, "").trim());
     expect(title()).toBe(O.elsewhereSay.replace("{name}", "ohmail Cloud").replace(/\.$/, ""));
-    expect(within(screen.getByRole("dialog")).getByText(/Since Nov 1, 2026/)).toBeTruthy();
+    expect(within(screen.getByRole("dialog")).getByText(/Since 1 Nov 2026/)).toBeTruthy();
     /* The claim question is asked: nothing is taken over by standing there. */
     expect(v.organize).not.toHaveBeenCalled();
   });

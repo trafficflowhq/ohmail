@@ -1,10 +1,11 @@
 import { useBinding } from "@ohmail/app-logic/keys";
+import { dateTimeStamp } from "@ohmail/app-logic/text/format";
 import { SHEET_CHORD } from "../../frame/keyboard/availability.js";
 import { useContext } from "react";
 import { Button, Sentence } from "@ohmail/ui/base";
 import { SettingLine, SettingNote, SettingsSheet } from "@ohmail/ui/mail";
 import { FrameContext } from "../../frame/commands.js";
-import { useLocale, useText, type Text } from "../../text/index.js";
+import { useLocale, useText, useTimeZone, type Text } from "../../text/index.js";
 import type { AboutMailboxes, AboutModel } from "./model.js";
 import { ABOUT_NAMESPACE } from "./namespace.js";
 
@@ -15,6 +16,7 @@ import { ABOUT_NAMESPACE } from "./namespace.js";
  */
 export function AboutPane(props: { readonly model: AboutModel } | { readonly demo: true }) {
   const locale = useLocale();
+  const zone = useTimeZone();
   const t = useText("about");
   const own = useText(ABOUT_NAMESPACE);
   const frame = useContext(FrameContext);
@@ -48,7 +50,8 @@ export function AboutPane(props: { readonly model: AboutModel } | { readonly dem
         />
         <SettingLine
           label={t("mailboxesLabel")}
-          value={mailboxes.kind === "failed" ? undefined : mailboxLine(mailboxes, t, locale)}
+          wrapValue
+          value={mailboxes.kind === "failed" ? undefined : mailboxLine(mailboxes, t, zone, locale)}
         />
         {frame && help ? (
           <SettingLine label={t("keyboardLabel")}>
@@ -103,20 +106,21 @@ export function AboutPane(props: { readonly model: AboutModel } | { readonly dem
 function mailboxLine(
   mailboxes: Exclude<AboutMailboxes, { kind: "failed" }>,
   t: Text,
+  zone: string,
   locale: string,
 ): string {
   if (mailboxes.kind === "reading") return t("loading");
   if (mailboxes.kind === "none") return t("noMailbox");
-  const when = mailboxes.lastSyncAt ? absolute(mailboxes.lastSyncAt, locale) : null;
+  const when = mailboxes.lastSyncAt ? absolute(mailboxes.lastSyncAt, zone, locale) : null;
   const synced = when === null ? t("neverSynced") : t("syncedAt", { when });
   return mailboxes.others === 0
     ? t("oneMailbox", { address: mailboxes.first, synced })
     : t("manyMailboxes", { address: mailboxes.first, others: mailboxes.others, synced });
 }
 
-/** The viewer's own locale and zone, as the shipped pane writes it; not a relative stamp, which would go stale unpainted. */
-function absolute(iso: string, locale: string): string {
+/** The viewer's own locale and zone; not a relative stamp, which would go stale unpainted. */
+function absolute(iso: string, zone: string, locale: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" });
+  return dateTimeStamp(d, zone, locale);
 }

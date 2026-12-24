@@ -8,6 +8,7 @@
 import type { EngineMutation } from "@ohmail/wire";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { dateTimeStamp } from "@ohmail/app-logic/text/format";
 import type { WaitingSend } from "@ohmail/client-engine";
 import { AskingSendsOf, askingNotice, type AskingSendsProps } from "../../src/mail/ground/AskingSends.js";
 import { TextProvider, useText, type Messages } from "../../src/text/index.js";
@@ -41,12 +42,7 @@ function list(over: Partial<AskingSendsProps>, locale: "en" | "de" = "en") {
     open: true,
     onClose: () => pressed.push("close"),
     sends: [letter("a")],
-    when: (at) =>
-      new Intl.DateTimeFormat(locale, {
-        dateStyle: "medium",
-        timeStyle: "short",
-        timeZone: "Europe/Zurich",
-      }).format(new Date(at)),
+    when: (at) => dateTimeStamp(new Date(at), "Europe/Zurich", locale),
     onSend: (send) => pressed.push(`send:${send.key}`),
     onEdit: (send) => pressed.push(`edit:${send.key}`),
     onDiscard: (send) => pressed.push(`discard:${send.key}`),
@@ -128,7 +124,7 @@ describe("the list of the letters that ask", () => {
     expect(first!.textContent).toContain("Your message");
     expect(first!.textContent).toContain("To Giulia Conti: Re: Glaze delivery");
     expect(first!.textContent).toContain(
-      "You pressed Send on Dec 1, 2026, 2:02 PM. It never left this device, so nothing was sent.",
+      "You pressed Send on 1 Dec 2026, 14:02. It never left this device, so nothing was sent.",
     );
     expect(second!.textContent).toContain("To pia@fake.test");
     for (const row of rows()) expect(answers(row)).toEqual(["Send", "Edit", "Discard"]);

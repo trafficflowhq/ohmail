@@ -79,11 +79,12 @@ describe("the stamp shows relative, exact on hover, and flips ALL stamps on clic
     const stamp = stampOf(false).querySelector("time");
     expect(stamp, "no stamp in the open message header").not.toBeNull();
     expect(stamp!.textContent, "the resting stamp is not the relative form").toBe(rel);
-    expect(stampOf(false).getAttribute("title"), "hover no longer shows the exact date").toBe(abs);
+    expect(stampOf(false).getAttribute("data-tip"), "the resting stamp's tip is the exact date").toBe(abs);
+    expect(stampOf(false).getAttribute("aria-description"), "the exact date is said, not only drawn").toBe(abs);
     expect(stamp!.getAttribute("datetime")).toBe(m.date);
   });
 
-  it("clicking the stamp flips it to the absolute form (and the hover title to the relative one)", async () => {
+  it("clicking the stamp flips it to the absolute form (and the tip to the relative one)", async () => {
     const m = msg();
     const { when: rel, full: abs } = forms(m.date!);
 
@@ -96,7 +97,8 @@ describe("the stamp shows relative, exact on hover, and flips ALL stamps on clic
     // THE GUARD. Revert (a bare `<time>` with no toggle) and this stays on the relative form.
     const pressed = stampOf(true);
     expect(pressed.querySelector("time")!.textContent, "the click did not flip the stamp to the exact date").toBe(abs);
-    expect(pressed.getAttribute("title"), "the exact-mode hover no longer offers the relative form").toBe(rel);
+    expect(pressed.getAttribute("data-tip"), "the exact-mode tip offers the relative form").toBe(rel);
+    expect(pressed.getAttribute("aria-description"), "the relative form is said too").toBe(rel);
     expect(pressed.getAttribute("aria-pressed")).toBe("true");
   });
 
@@ -104,7 +106,8 @@ describe("the stamp shows relative, exact on hover, and flips ALL stamps on clic
     mountLetters({ letters: [msg({ date: "2026-08-04T09:00:00.000Z", arrivedAt: "2026-08-02T09:07:00.000Z" })], open: "m1" });
     const stamp = (): HTMLElement => within(letterOf("m1")!).getByRole("button", { name: /\d\d:\d\d/ });
     expect(stamp().querySelector("time")!.getAttribute("datetime")).toBe("2026-08-02T09:07:00.000Z");
-    expect(stamp().getAttribute("title")).toBe("Sun 2 Aug 2026, 09:07");
+    expect(stamp().getAttribute("data-tip")).toBe("Sun 2 Aug 2026, 09:07");
+    expect(stamp().getAttribute("aria-description")).toBe("Sun 2 Aug 2026, 09:07");
     await act(async () => {
       fireEvent.click(stamp());
     });

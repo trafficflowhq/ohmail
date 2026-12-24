@@ -7,6 +7,8 @@
     "notDone": "Nicht ausgeführt",
     "cancelled": "Abgebrochen",
     "codesUnused": "Einige unbenutzt",
+    "codesLeft": "{count, number} unbenutzt",
+    "passkey": "Passkey",
     "codesNoneUnused": "Keine unbenutzt",
     "on": "An",
     "notSetUp": "Nicht eingerichtet",

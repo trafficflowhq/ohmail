@@ -71,7 +71,7 @@ it.each([
 });
 
 it.each([
-  ["Mon", "Monday, December 7, 2026", "December 2026"],
+  ["Mon", "Monday, 7 December 2026", "December 2026"],
   ["Mo", "Montag, 7. Dezember 2026", "Dezember 2026"],
 ])("includes the visible weekday %s and date", (weekday, label, monthAndYear) => {
   render(

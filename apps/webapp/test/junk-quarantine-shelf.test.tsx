@@ -146,14 +146,8 @@ describe("the Quarantine shelf under the Junk window", () => {
     const emptyProvider = await mount(true, []);
     expect(emptyProvider.screen.getByRole("button", { name: "Spam 2", pressed: true })).toBeTruthy();
     expect(emptyProvider.screen.getByRole("list", { name: "Spam" })).toBeTruthy();
-    expect(emptyProvider.screen.queryByRole("searchbox", { name: copy.junkSearchLabel })).toBeNull();
+    expect(emptyProvider.screen.getByRole("textbox", { name: copy.junkSearchLabel })).toBeTruthy();
     expect(emptyProvider.host.textContent).not.toContain("Junk is empty");
-    await emptyProvider.click(emptyProvider.screen.getByRole("button", { name: copy.place.listMenu }));
-    await emptyProvider.click(within(document.body).getByRole("menuitem", { name: copy.junkSearchLabel }));
-    expect(emptyProvider.screen.getByRole("searchbox", { name: copy.junkSearchLabel })).toBeTruthy();
-    await emptyProvider.click(emptyProvider.screen.getByRole("button", { name: copy.place.listMenu }));
-    await emptyProvider.click(within(document.body).getByRole("menuitem", { name: copy.hideSpamSearch }));
-    expect(emptyProvider.screen.queryByRole("searchbox", { name: copy.junkSearchLabel })).toBeNull();
     expect(emptyProvider.writes).toEqual([]);
   });
 

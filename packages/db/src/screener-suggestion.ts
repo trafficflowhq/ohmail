@@ -4,6 +4,7 @@ import { accountSettings, folderState, mailboxes, messages, routingDecisions, ru
 import { recordChanges, type Tx } from "./change-log.js";
 import { ruleMatchKeySql } from "./rule-match-sql.js";
 import { dialect, type Dialect } from "./dialect/index.js";
+import { fenceErased, readAccountErasedAt } from "./erasure-fence.js";
 
 /**
  * Where a bought Screener suggestion is stored — the row shape, in ONE place, for the two callers
@@ -158,6 +159,8 @@ export async function recordScreenerSuggestionRetry(
   db: Tx, accountId: string, messageId: string, opts: { grant: Date; advance?: true },
 ): Promise<"pending" | "exhausted" | "withdrawn"> {
   return db.transaction(async (tx) => {
+    // The erasure deletes the settings row below, and the decisions after it: ask the account first.
+    if (await readAccountErasedAt(tx, dialect(tx), accountId) != null) return "withdrawn";
     // Serialize with opt-out and with another caller recording the same retry.
     const [settings] = await dialect(tx).forUpdate(
       tx.select({ grant: accountSettings.autoSuggestAt }).from(accountSettings)
@@ -228,10 +231,12 @@ export interface ScreenerSuggestionRow {
  * NARROW verdict entity (`materializeScreenerSuggestion`), never the stored `rationale`, so every
  * device shows a purchase the second it commits (the NOTIFY at commit is the wake). The replaced
  * rows' deletes and the new row's create share one seq allocation, so a mirror never holds two
- * live rows for one purchase.
+ * live rows for one purchase. The account's erasure fence comes first: a model answers seconds
+ * after it was asked, and an account deleted meanwhile keeps nothing (`AccountErasedError`).
  */
 export async function storeScreenerSuggestion(db: Tx, row: ScreenerSuggestionRow): Promise<string> {
   return db.transaction(async (tx) => {
+    await fenceErased(tx, dialect(tx), { accountId: row.accountId });
     await tx.delete(routingDecisions).where(retryOf(row.accountId, row.messageId));
     if (!row.failed) await tx.delete(routingDecisions).where(and(
       eq(routingDecisions.accountId, row.accountId), eq(routingDecisions.messageId, row.messageId),

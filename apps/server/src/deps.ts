@@ -581,6 +581,7 @@ export function buildServices(cfg: Wiring, door: DoorInput, parts: BagParts): Ap
   put(bag, "auth", () => makeAuthService({
     config: authConfig, keyProvider, passwordHasher: scryptHasher,
     mail: parts.customerMail(),
+    newDeviceMail: cfg.newDeviceMail,
     afterAnswer: door.afterAnswer ?? (() => {}),
   }));
   // Envelope-encrypts mailbox credentials with the SAME provider the organizer decrypts them

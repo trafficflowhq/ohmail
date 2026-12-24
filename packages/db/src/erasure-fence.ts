@@ -33,6 +33,11 @@ export class MailboxErasedError extends Error {
   }
 }
 
+/** For a background pass's last write: an account deleted meanwhile is owed none. Any other fault is thrown on. */
+export function unlessErased(err: unknown): void {
+  if (!(err instanceof AccountErasedError)) throw err;
+}
+
 /**
  * `accounts.erased_at`, read `FOR SHARE` — the interlock's own half. `undefined` when no row
  * exists at all (not erased; `accounts` survives erasure by design, so an absent row means the id

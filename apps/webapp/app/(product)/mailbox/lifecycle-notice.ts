@@ -39,8 +39,9 @@ function remember(key: string): void {
 /** What the feed earns for this viewer: a notice, or `null`. Put-away keys are the dismissal's. */
 function noticeFromFeed(entry: AccessFeed | null, hidden: ReadonlySet<string>, now: number, criticalOnly: boolean): Notice | null {
   if (entry === null || !entry.answer.metered) return null;
+  // `criticalOnly` leaves the catch-up out: a deadline is said, a catch-up asks nothing of anybody.
   const next = noticeOf(entry.answer.lifecycle, criticalOnly ? undefined : (entry.caughtUp ?? undefined), now);
-  if (next === null || (criticalOnly && next.kind !== "pastDue" && next.kind !== "grace")) return null;
+  if (next === null) return null;
   const key = dismissKey(next, storageOwner());
   return hidden.has(key) || dismissed(key) ? null : next;
 }
@@ -78,17 +79,20 @@ export function useLifecycleNotice(criticalOnly = false): LifecycleNotice {
   const [busy, setBusy] = useState(false);
   const [mintRefusal, setMintRefusal] = useState<"failed" | "unverified" | null>(null);
   const alive = useRef(true);
+  /** A notice stands on screen: it may name a day that has passed since. */
   const drawn = useRef(false);
   useEffect(() => () => { alive.current = false; }, []);
 
   const notice = noticeFromFeed(entry, hidden, Date.now(), criticalOnly);
-  useEffect(() => { drawn.current = notice !== null; });
 
+  useEffect(() => { drawn.current = notice !== null; });
   const { armPoll } = useAccessSchedule({
     read: active ? readForStrip : undefined,
     minute: null,
     owner: readOwner(),
-    returnFloor: () => (drawn.current ? RETURN_DEBOUNCE_MS : QUIET_RETURN_MS),
+    // Asked of the clock too, not of the last render alone: a day may have come near, or gone by, while the tab was away.
+    returnFloor: () => (drawn.current || noticeFromFeed(accessFeedFor(readOwner()), hidden, Date.now(), criticalOnly) !== null
+      ? RETURN_DEBOUNCE_MS : QUIET_RETURN_MS),
     lastAsked: () => accessFeedFor(readOwner())?.at ?? 0,
   });
 

@@ -32,9 +32,10 @@
  * `GET /local/lan/candidates`, and the no-Tailscale path — no tailnet needed. The short PIN comparison comes from `@ohmail/client-engine`. */
 
 import type { ToastFn } from "@ohmail/app-logic/press/report";
+import { dateStamp, dateTimeStamp } from "@ohmail/app-logic/text/format";
 import { useReport } from "@ohmail/app/frame";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { useFormatter, useTranslations } from "next-intl";
+import { useLocale, useTimeZone, useTranslations } from "next-intl";
 import { Button, CodeText, CodeTile, Field, NativeSelect, RefusalLine, Switch, Tag } from "@ohmail/ui/base";
 import { SettingActs, SettingLine, SettingNote, SettingsSheet } from "@ohmail/ui/mail";
 
@@ -210,7 +211,8 @@ export function DesktopPairingDevices() {
 
 export function DesktopDevices({ report }: { report: ToastFn }) {
   const t = useTranslations("host");
-  const format = useFormatter();
+  const locale = useLocale();
+  const zone = useTimeZone() ?? "UTC";
   const pressProblem = (error: unknown, fallback: string) =>
     error instanceof Error && error.name === "BridgeDeadlineError" ? t("pressTimedOut") : fallback;
 
@@ -776,9 +778,9 @@ export function DesktopDevices({ report }: { report: ToastFn }) {
   );
 
   const day = (iso: string): string =>
-    iso ? format.dateTime(new Date(iso), { dateStyle: "medium" }) : "";
+    iso ? dateStamp(new Date(iso), zone, locale) : "";
   const moment = (iso: string): string =>
-    iso ? format.dateTime(new Date(iso), { dateStyle: "medium", timeStyle: "short" }) : "";
+    iso ? dateTimeStamp(new Date(iso), zone, locale) : "";
 
   // The full device vocabulary — phones now declare mobile-android / mobile-ios at the redeem,
   // so the pane says what actually paired; an unknown kind keeps the generic word.

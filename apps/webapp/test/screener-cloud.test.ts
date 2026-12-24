@@ -381,7 +381,7 @@ describe("the Screener may not offer a suggestion it does not have", () => {
     const row = s.rows()[0]!;
     await act(async () => {
       row.focus();
-      row.dispatchEvent(new KeyboardEvent("keydown", { key: "a", bubbles: true }));
+      row.dispatchEvent(new KeyboardEvent("keydown", { key: "A", shiftKey: true, bubbles: true }));
     });
     await tick(COMMIT_MS + 800);
     const tools = within(s.frame.getByRole("group", { name: copy.bulkAria }));
@@ -418,12 +418,11 @@ describe("the Screener may not offer a suggestion it does not have", () => {
     expect(tools.queryByRole("button", { name: /^Apply/ })).toBeNull();
     await click(tools.getByRole("button", { name: copy.place.listMenu }));
     expect(page().getByRole("menuitem", { name: copy.markAllSpam })).toBeTruthy();
-    expect(s.frame.getByText(copy.place.nowhere, { exact: true })).toBeTruthy();
-    const statuses = s.frame.getAllByText(/No suggestion/);
-    expect(statuses.every(status => status.closest(".oh-row-slot"))).toBe(true);
+    expect(s.frame.getByText(copy.place.choose, { exact: true })).toBeTruthy();
+    expect(s.frame.queryByText(/No suggestion/)).toBeNull();
     for (const row of s.rows()) {
       const choice = within(row.parentElement!).getByRole("button", { name: copy.place.choose });
-      expect(choice.textContent).toBe("No suggestion");
+      expect(choice.textContent).toBe("");
       expect(choice.getAttribute("aria-haspopup")).toBe("menu");
     }
     expect(s.shell.textContent).not.toContain("accept suggestion");
@@ -599,14 +598,13 @@ describe("the Screener sheet says what it does", () => {
 
   it("decision buttons show their keys and More offers only the three read variants", async () => {
     // the rule, reaching the surface it had missed: the key is on the verb it fires.
-    // Before this, `o`/`r`/`c`/`n`/`x` existed only inside `title` attributes. The demoting
-    // destinations (Screen out `n`, Spam `x`) file but carry NO ✓ — you don't read what you
-    // triage out — so their capsule has the letter and no shifted twin. SCR-READBOX.
+    // A letter that answers, writes or selects elsewhere decides only after `s`. The demoting
+    // destinations carry no read variant: you don't read what you triage out.
     const s = await mountWeb(HELD);
     await s.open();
     const caps = (element: HTMLElement) => [...element.querySelectorAll("kbd")].map((key) => key.textContent);
     const buttons = s.panel().getAllByRole("button");
-    expect(buttons.flatMap(caps)).toEqual(["o", "r", "c", "n", "x"]);
+    expect(buttons.flatMap(caps)).toEqual(["o", "s r", "s c", "n", "s x"]);
     await click(s.panel().getByRole("button", { name: copy.place.more }));
     const menu = page().getByRole("menu", { name: copy.place.more });
     const read = within(menu).getAllByRole("menuitem").filter((item) => /mark read/i.test(item.textContent ?? ""));
@@ -642,12 +640,11 @@ describe("the Screener sheet says what it does", () => {
     // Screen out, Spam. The marketing page keeps the metaphor, where its hero establishes it.
     const s = await mountWeb(HELD);
     await s.open();
-    expect(s.frame.getByText(copy.place.nowhere, { exact: true })).toBeTruthy();
-    const statuses = s.frame.getAllByText(/No suggestion/);
-    expect(statuses.every(status => status.closest(".oh-row-slot"))).toBe(true);
+    expect(s.frame.getByText(copy.place.choose, { exact: true })).toBeTruthy();
+    expect(s.frame.queryByText(/No suggestion/)).toBeNull();
     for (const row of s.rows()) {
       const choice = within(row.parentElement!).getByRole("button", { name: copy.place.choose });
-      expect(choice.textContent).toBe("No suggestion");
+      expect(choice.textContent).toBe("");
       expect(choice.getAttribute("aria-haspopup")).toBe("menu");
     }
     expect(s.shell.textContent).not.toMatch(/\bdoor\b/i);
@@ -657,7 +654,7 @@ describe("the Screener sheet says what it does", () => {
     const s = await mountWeb(HELD);
     const sender = HELD[0]!.from;
     await s.open(sender.address);
-    expect(s.frame.getByRole("heading", { name: `${sender.name ?? sender.address} goes to a place` })).toBeTruthy();
+    expect(s.frame.getByRole("heading", { name: `Where should ${sender.name ?? sender.address} go? Choose a place` })).toBeTruthy();
     const panel = s.panel();
     expect(panel.getByRole("button", { name: "Ohbox" })).toBeTruthy();
     await click(panel.getByRole("button", { name: "More" }));

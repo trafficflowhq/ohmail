@@ -143,6 +143,8 @@ function shared(p: EventChipProps, style: CSSProperties | undefined) {
     "aria-hidden": p.drag === "copy" || undefined,
     tabIndex: p.drag === "copy" ? -1 : undefined,
     "aria-label": p.label,
+    /* An event shows its own words, and its edges name themselves: it asks for no tip. */
+    "data-tip": "",
     "aria-haspopup": "dialog" as const,
     "aria-expanded": p.open ?? false,
     style: { ...toneStyle(p.tone), ...style },

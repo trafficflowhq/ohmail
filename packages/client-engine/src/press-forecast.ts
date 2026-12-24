@@ -1,18 +1,18 @@
 import type { EngineMessage, EngineMutation, Folder, RuleEntity as RuleDTO } from "@ohmail/wire";
-import { canonicalDestination, isOrganizedFolder, retroPassWouldMove, retroWalkWouldMove } from "@trafficflow/core/destinations";
+import { canonicalDestination, GATE_FOLDER, isOrganizedFolder, retroPassWouldMove, retroWalkWouldMove } from "@trafficflow/core/destinations";
 import { heldMovesOnPress } from "@trafficflow/core/sender-headers";
 import { outrankCoveringDomains } from "./address-rank.js";
 import { heldCheckOf } from "./held-check.js";
 import {
   consentIndex, consentPartition, domainOfAddress, mailboxProfiles, messagePlacement, outranks, ruleMatchKey,
-  ruleTerms,
-  type ConsentOptions,
+  ruleTerms, scoped,
+  type ConsentIndex, type ConsentOptions,
 } from "./consent-cutline.js";
 import { mutationEffects, type MutationEffect } from "./mutations.js";
 import type { ScreenIntent } from "./routing-intents.js";
-import { oneRowPerKey, pressedAddressWrites, pressLadder, pressOverTwins, ruleTwins, twinWinner } from "./rule-twins.js";
+import { oneRowPerKey, ownRuleAddresses, pressedAddressWrites, pressLadder, ruleTwins, twinWinner } from "./rule-twins.js";
 import { pressRuleId } from "./rules-shown.js";
-import { rulesList, senderKey } from "./selectors.js";
+import { rulesList, senderKey, weAnswered } from "./selectors.js";
 import type { EntityReader } from "./store.js";
 import { FOLDER_OF_VIEW } from "./types.js";
 
@@ -37,9 +37,12 @@ export function cardReach(
   const key = senderKey(pressed);
   const domain = domainOfAddress(key);
   const out: CardReach = { others: [], inboxIds: [] };
+  const ruled = scope === "domain" ? ownRuleAddresses(rulesList(reader)) : new Set<string>();
   for (const row of rows) {
     const at = senderKey(row.address);
     if (scope === "domain" ? domainOfAddress(at) !== domain : at !== key) continue;
+    // Another sender with a rule of their own, "ask me again" included, stays with it.
+    if (at !== key && ruled.has(at)) continue;
     let count = 0;
     for (const id of row.heldIds) {
       const m = reader.get<EngineMessage>("message", id);
@@ -144,7 +147,7 @@ export interface PressInput {
   scope: "sender" | "domain";
   /** The normalized address or domain the rule names. */
   match: string;
-  /** The address the press was made on: at a whole domain its own rule goes with the press ({@link pressLadder}). */
+  /** The address the press was made on: at a whole domain its own rule gives way ({@link pressedAddressWrites}). */
   address?: string;
   wanted: Folder;
   makeRule: boolean;
@@ -264,12 +267,18 @@ function simulate(input: PressInput, writes: readonly EngineMutation[]): Simulat
   for (const m of input.subject) {
     if (seed && m.id === seed.move.messageId) continue;
     const now = ruled.get<EngineMessage>("message", m.id) ?? m;
-    if (!reach || !wouldMove(now, input.wanted)) continue;
+    if (!reach || !wouldMove(now, input.wanted) || (ruling && askedRule(input, index, m))) continue;
     const placed = ruling ? messagePlacement(index, now, ruled) : null;
     // The router's place is not knowable without the text: the row stays at its folder, unmoved.
     if (placed?.undecided) continue;
     const to = (placed?.rule?.destination ?? input.wanted) as Folder;
     if (canonicalDestination(to) === canonicalDestination(now.physicalFolder ?? now.folder)) continue;
+    /* AN ANSWERED LETTER STAYS WHERE IT STANDS when a rule is made: "an own reply in the thread" is
+       one of the clauses the server's pass counts and this model does not carry, so it over-counts
+       one — the card's count leaves it out, and the forecast asks weAnswered to do the same. A
+       letter at the gate goes with the decision, the seed letter is skipped above, and the check
+       walks a thread: ask it last, after the cheap conditions. */
+    if (input.makeRule && (now.physicalFolder ?? now.folder) !== GATE_FOLDER && weAnswered(ruled, now)) continue;
     moves.push({ kind: "move", messageId: m.id, folder: to });
     moved.push({ type: "message", id: m.id, entity: { ...now, folder: to } });
   }
@@ -347,6 +356,14 @@ export function landingOfMoves(
     .map((m) => m.id);
 }
 
+/**
+ * "ASK ME AGAIN" ON ANOTHER SENDER AT A PRESSED DOMAIN ({@link ConsentIndex.asked}): the walk leaves their letters, and
+ * the question names the rule. None at an address.
+ */
+function askedRule(input: PressInput, index: ConsentIndex, m: EngineMessage): RuleDTO | undefined {
+  return input.scope === "domain" ? scoped(index, m.mailboxId).asked.get(senderKey(m.from.address)) : undefined;
+}
+
 /** The rules that would keep the subject's rows elsewhere after the press, one group per rule. */
 function conflictsOf(
   input: PressInput, after: EntityReader, placeOf: ReadonlyMap<string, Folder | null>,
@@ -357,6 +374,13 @@ function conflictsOf(
   const unjudged = new Set<string>();
   for (const m of input.subject) {
     if (!isOrganizedFolder(m.physicalFolder ?? m.folder)) continue;
+    const asks = askedRule(input, index, m);
+    if (asks) {
+      const held = groups.get(asks.id);
+      if (held) held.rows!.push(m.id);
+      else groups.set(asks.id, { cause: "own-rule-inside", rule: asks, place: FOLDER_OF_VIEW.screener, rows: [m.id] });
+      continue;
+    }
     const shown = placeOf.get(m.id);
     if (shown != null && canonicalDestination(shown) === place) continue;
     const row = after.get<EngineMessage>("message", m.id) ?? m;
@@ -401,17 +425,21 @@ function causeOf(input: PressInput, by: RuleDTO): ConflictCause | null {
  * rule that outranks an address press is never written here — its other answer is a domain press.
  */
 function resolutionWrites(groups: readonly ConflictGroup[], input: PressInput): EngineMutation[] {
-  const writable = groups.filter((g) => g.cause !== "domain-outranks");
-  const causeOfRule = new Map(writable.map((g) => [g.rule.id, g.cause] as const));
+  return removalWrites(groups.filter((g) => g.cause !== "domain-outranks").map((g) => g.rule), input);
+}
+
+function removalWrites(
+  removable: readonly RuleDTO[], o: Pick<PressInput, "scope" | "wanted" | "applyRetro" | "rules">,
+): EngineMutation[] {
   // One write per key: a PATCH converges the key onto its row and a DELETE takes every row under
   // it, so a write per twin would name a row the first one removed (404).
   const out: EngineMutation[] = [];
-  for (const rule of oneRowPerKey(writable.map((g) => g.rule))) {
+  for (const rule of oneRowPerKey(removable)) {
     const t = ruleTerms(rule);
     // A copy's rule is named as the press list names it: a local row, or its key.
-    const ruleId = input.rules ? pressRuleId(rule, input.rules) : rule.id;
-    if (causeOfRule.get(rule.id) === "own-rule-inside" && t.subject === null && t.body === null) {
-      out.push({ kind: "rule_update", ruleId, destination: input.wanted, applyRetro: input.applyRetro });
+    const ruleId = o.rules ? pressRuleId(rule, o.rules) : rule.id;
+    if (o.scope === "domain" && t.subject === null && t.body === null) {
+      out.push({ kind: "rule_update", ruleId, destination: o.wanted, applyRetro: o.applyRetro });
     } else {
       out.push({ kind: "rule_delete", ruleId });
     }
@@ -542,9 +570,10 @@ export function rulesInPlay(input: {
 
 /**
  * THE ONE COMMIT PLANNER for a v2 sender-sheet press, re-read from the mirror when its window
- * closes: the twin ladder for the subject, and for "remove" a delete of each rule the step SHOWED
- * whose fingerprint is still the one shown. A shown rule that changed or went is left alone and
- * named in `changed`; a rule nobody was shown is never touched (the ladder's twins aside).
+ * closes: the ladder for the subject (at a whole domain with the pressed address's own rule), and for
+ * "remove" what the step's answer writes over each rule it SHOWED whose fingerprint is still the one
+ * shown. A shown rule that changed or went is left alone and named in `changed`; a rule nobody was
+ * shown is never touched (the ladder's twins aside).
  */
 export function planScreenCommit(
   reader: EntityReader, intent: ScreenIntent,
@@ -553,9 +582,13 @@ export function planScreenCommit(
 ): { writes: EngineMutation[]; changed: string[] } {
   const rules = over ?? rulesList(reader);
   const wanted = FOLDER_OF_VIEW[intent.dest];
-  const match = senderKey(intent.address);
+  const address = senderKey(intent.address);
+  const { scope, applyRetro } = intent;
+  const domain = domainOfAddress(address);
+  const match = scope === "domain" ? domain : address;
+  if (match === null || match === "") return { writes: [], changed: [] };
   const writes: EngineMutation[] = intent.makeRule
-    ? [...pressOverTwins(rules, "sender", match, wanted, intent.applyRetro).writes]
+    ? [...pressLadder(rules, { scope, match, address }, wanted, applyRetro).writes]
     : [];
   const changed: string[] = [];
   if (intent.resolution === "remove") {
@@ -563,13 +596,14 @@ export function planScreenCommit(
     for (const s of intent.shown) {
       const r = rules.find((x) => x.id === s.id) ?? (over ? rules.find((x) => ruleFingerprint(x) === s.fp) : undefined);
       if (!r || ruleFingerprint(r) !== s.fp) { changed.push(s.id); continue; }
-      // Only a term rule about this address is the press's to remove; anything else shown stays.
       const t = ruleTerms(r);
-      if (r.kind !== "sender" || ruleMatchKey(r.match) !== match || (t.subject === null && t.body === null)) continue;
+      if (r.kind !== "sender") continue;
+      const named = ruleMatchKey(r.match);
+      // Only a term rule about this address, or at a whole domain a rule of somebody there, is the press's.
+      if (scope === "domain" ? domainOfAddress(named) !== domain : named !== match || (t.subject === null && t.body === null)) continue;
       removable.push(r);
     }
-    // A DELETE takes every row under its key: one per key.
-    for (const r of oneRowPerKey(removable)) writes.push({ kind: "rule_delete", ruleId: over ? pressRuleId(r, rules) : r.id });
+    writes.push(...removalWrites(removable, { scope, wanted, applyRetro, ...(over ? { rules } : {}) }));
   }
   return { writes, changed };
 }

@@ -12,10 +12,11 @@ import { useFiltering } from "@ohmail/app-logic/lists/quick-find";
 import { useStableCallback } from "@ohmail/app-logic/press/stable-callback";
 import { useDayClock } from "@ohmail/app-logic/session/day-clock";
 import { lineStampOf, useStreamModel, type StreamModel } from "@ohmail/app-logic/streams";
+import { useOpenLayer } from "@ohmail/ui/base";
 import { BlankColumn, GroupHeading, Sheet } from "@ohmail/ui/mail";
 import { estimateCardHeight } from "@ohmail/ui/stream-estimate";
 import { QuickNone } from "../place-list/QuickFind.js";
-import { useFrame, useRailOpen, useSelectionBar } from "../frame/commands.js";
+import { useFrame, useSelectionBar } from "../frame/commands.js";
 import { NONE } from "../host/index.js";
 import { useLocale, useText, useTimeZone } from "../text/index.js";
 import { useWritingIfMounted } from "../write/above.js";
@@ -217,19 +218,11 @@ function streamPanel(state: ReturnType<typeof useStreamColumnModel>, phone: bool
   ) : undefined;
 }
 
-/** A reply opened in the feed has no reader route for native Back to close. */
+/** A reply opened in the feed has no reader route for Back to close: it is a layer over the feed. */
 function useStreamReplyBack(active: boolean): void {
-  const { host, route } = useFrame();
-  const [railOpen] = useRailOpen();
-  const back = host.signals.back;
+  const { route } = useFrame();
   const close = useWritingIfMounted()?.closeReply;
-  useLayoutEffect(() => {
-    if (!active || route.open !== null || railOpen || back === NONE || close === undefined) return;
-    return back.subscribe(() => {
-      close();
-      return true;
-    });
-  }, [active, route.open, railOpen, back, close]);
+  useOpenLayer(active && route.open === null && close !== undefined, () => close?.());
 }
 
 function useStreamColumnModel({

@@ -29,7 +29,8 @@ function formattersOf(locale: string): { short: Intl.DateTimeFormat; full: Intl.
   if (held === undefined) {
     held = {
       short: new Intl.DateTimeFormat(locale, { timeZone: "UTC", weekday: "short" }),
-      full: new Intl.DateTimeFormat(locale, {
+      /* The product's English writes the day before the month: "Friday, 20 November 2026". */
+      full: new Intl.DateTimeFormat(locale === "en" ? "en-GB" : locale, {
         timeZone: "UTC",
         weekday: "long",
         day: "numeric",

@@ -1009,7 +1009,7 @@ check("#root is not empty", (root?.children.length ?? 0) > 0);
    for the connected mailbox, and its head offers Write. */
 const rail = doc.querySelector('nav[aria-label="Places"]');
 check("the rail rendered", rail != null);
-check("the rail's foot rendered", rail?.querySelector(':is(.oh-railfoot, .fr-railfoot) button[title="Sync activity"]') != null);
+check("the rail's foot rendered", rail?.querySelector(':is(.oh-railfoot, .fr-railfoot) button[aria-label="Sync activity"]') != null);
 check("the rail's Write rendered", rail?.querySelector(".oh-rail-write button") != null);
 check("a list pane rendered", lists.length > 0, `${lists.length} named lists`);
 /* The floor follows the dataset — whatever the stub served — and is still far

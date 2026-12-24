@@ -48,7 +48,7 @@ describe("POST /messages/:id/triage — set state", () => {
   });
 });
 
-describe("GET /triage + views", () => {
+describe("GET /triage", () => {
   it("lists the reply_later pile", async () => {
     const { db, deps } = await makeDeps();
     const s = await seedSession(db, { now: FIXED_NOW });
@@ -59,32 +59,25 @@ describe("GET /triage + views", () => {
     expect(res.status).toBe(200);
     expect((await res.json()).items.map((x: { id: string }) => x.id)).toEqual([m.id]);
   });
+});
 
-  it("GET /views/focus-reply returns the FocusReplyView shape", async () => {
+describe("a pin that goes back under its condition", () => {
+  it.each([
+    ["the letter lies where it was", "INBOX", 200, "resurfaced"],
+    ["another device filed it on", "ohmail/Receipts", 409, undefined],
+  ] as const)("%s", async (_, folder, status, state) => {
     const { db, deps } = await makeDeps();
     const s = await seedSession(db, { now: FIXED_NOW });
-    const m = await seedMessage(db, { accountId: s.accountId, folder: "INBOX" });
-    await H(req("POST", `/messages/${m.id}/triage`, { bearer: s.token, body: JSON.stringify({ state: "reply_later" }) }), deps);
+    const m = await seedMessage(db, { accountId: s.accountId, folder });
+    const ask = (body: unknown) =>
+      H(req("POST", `/messages/${m.id}/triage`, { bearer: s.token, body: JSON.stringify(body) }), deps);
 
-    const res = await H(req("GET", "/views/focus-reply", { bearer: s.token }), deps);
-    expect(res.status).toBe(200);
-    const view = await res.json();
-    expect(view.remaining).toBe(1);
-    expect(view.items[0].message.id).toBe(m.id);
-    expect(view.items[0].draft).toBeNull();
-  });
-
-  it("GET /views/power-through returns the PowerThroughView shape (unread Imbox)", async () => {
-    const { db, deps } = await makeDeps();
-    const s = await seedSession(db, { now: FIXED_NOW });
-    const a = await seedMessage(db, { accountId: s.accountId, folder: "INBOX", unread: true });
-    const b = await seedMessage(db, { accountId: s.accountId, folder: "INBOX", unread: true });
-
-    const res = await H(req("GET", "/views/power-through", { bearer: s.token }), deps);
-    expect(res.status).toBe(200);
-    const view = await res.json();
-    expect(view.remaining).toBe(2);
-    expect([a.id, b.id]).toContain(view.current.id); // current is one of the unread Imbox messages
-    expect(view.nextCursor).not.toBeNull();
+    const res = await ask({ state: "resurfaced", whileIn: "INBOX" });
+    expect(res.status).toBe(status);
+    if (status === 409) expect((await res.json()).error.code).toBe("stale_press");
+    const listed = await (await H(req("GET", `/messages/${m.id}`, { bearer: s.token }), deps)).json();
+    expect(listed.triage?.state).toBe(state);
+    // A place that is none of the six is refused, never read as "anywhere".
+    expect((await ask({ state: "resurfaced", whileIn: "Projects" })).status).toBe(400);
   });
 });

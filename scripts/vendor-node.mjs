@@ -290,6 +290,12 @@ if (target === hostPlatform()) {
   }
   if (reported !== VERSION) die(`the vendored runtime reports ${reported}, not ${VERSION}`);
   say(`  runs: ${reported}`);
+  /* Its time zone data decides where stored appointments stand: the check names the zones, and refuses. */
+  try {
+    execFileSync(OUT, [path.join(ROOT, "tools", "zone-data-check.mjs")], { stdio: "inherit" });
+  } catch {
+    die(`${reported} does not keep the released clocks, so the app must not carry it (named above)`);
+  }
 } else {
   say(`  (not run: vendored for ${target} on ${hostPlatform() ?? "an unknown platform"})`);
 }

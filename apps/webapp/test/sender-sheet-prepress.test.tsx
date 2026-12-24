@@ -5,7 +5,7 @@ import { within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import messages from "../messages/en.json";
 import { act, installShellEnv, teardownShellEnv, tick } from "./fixtures/live-walk-shell";
-import { screenerReport, screenerRow } from "./fixtures/live-screener";
+import { screenerRow } from "./fixtures/live-screener";
 import { openScreenerSender } from "./fixtures/live-screener-unsubscribe";
 
 async function pressControl(control: HTMLElement): Promise<void> {
@@ -56,7 +56,7 @@ describe("the unsubscribe coupling is disclosed BEFORE it runs", () => {
   it("screening a waiting sender out opens the disclosure instead of committing", async () => {
     const shell = await openSheet({ bodies: ["one_click"], verdict: "pass" });
     await press(shell, copy.place.screenOutPlusUnsub);
-    expect(dialog().textContent).toContain("Confirming also sends them a one-click unsubscribe request for the waiting mail");
+    expect(dialog().textContent).toContain(`Unsubscribing from ${address} is final.`);
     await tick(COMMIT_MS + 1);
     expect(decisions).toEqual([]);
 
@@ -67,7 +67,7 @@ describe("the unsubscribe coupling is disclosed BEFORE it runs", () => {
   });
 
   it("cancelling dispatches nothing and puts the destinations back", async () => {
-    const shell = await openSheet();
+    const shell = await openSheet({ bodies: ["one_click"] });
     await press(shell);
     await pressControl(within(dialog(conditionalLabel)).getByRole("button", { name: copy.cancel }));
     await tick(COMMIT_MS + 1);
@@ -99,55 +99,44 @@ describe("the unsubscribe coupling is disclosed BEFORE it runs", () => {
     expect(screenerRow(shell, rowId)?.textContent).toContain("Not saved");
   });
 
-  it("held mail read and offering no one-click: the confirm still says the sender-level condition", async () => {
+  it("held mail read and offering no one-click: filed at once, with nothing asked", async () => {
     const shell = await openSheet({ bodies: ["no_header"], verdict: "pass" });
     await press(shell);
+    expect(within(document.body).queryByRole("dialog")).toBeNull();
     await tick(COMMIT_MS + 1);
-    expect(decisions).toEqual([]);
-    expect(dialog(conditionalLabel).textContent).toContain("if their waiting mail offers one-click unsubscribe");
-    expect(dialog(conditionalLabel).textContent).not.toContain("will also send");
+    expect(decisions).toEqual(sentTo("ohmail/Screened"));
   });
 
-  it("a one-click letter its provider did not confirm: the condition, not the fact", async () => {
-    const shell = await openSheet({ bodies: ["one_click"], verdict: "unavailable" });
+  it("a one-click letter its provider did not confirm yet: the condition, not the fact", async () => {
+    const shell = await openSheet({ bodies: ["one_click"] });
     await press(shell);
     await tick(COMMIT_MS + 1);
     expect(decisions).toEqual([]);
-    expect(dialog(conditionalLabel).textContent).toContain("if their waiting mail offers one-click unsubscribe");
+    expect(dialog(conditionalLabel).textContent).toContain(`Unsubscribing from ${address}, if offered, is final.`);
     expect(within(dialog(conditionalLabel)).queryByRole("button", { name: confirmedLabel })).toBeNull();
   });
 
-  it("a held letter still unread: the same condition, and its commit is Continue rather than a promise", async () => {
-    const shell = await openSheet({ bodies: ["no_header", null] });
+  it("one letter of two offering it: the same condition, and its commit is Continue rather than a promise", async () => {
+    const shell = await openSheet({ bodies: ["no_header", "one_click"] });
     await press(shell);
-    expect(dialog(conditionalLabel).textContent)
-      .toContain("Confirming also asks to unsubscribe you if their waiting mail offers one-click unsubscribe");
     expect(within(dialog(conditionalLabel)).queryByRole("button", { name: confirmedLabel })).toBeNull();
     await pressControl(within(dialog(conditionalLabel)).getByRole("button", { name: continueLabel }));
     await tick(COMMIT_MS + 1);
-    expect(decisions).toEqual(sentTo("ohmail/Screened"));
+    expect(decisions).toEqual(sentTo("ohmail/Screened", ["older-1"]));
   });
 
   it("the shell hands the sheet each held letter's posture, read from the body the server sent", async () => {
     const shell = await openSheet({ bodies: [null, "one_click"], verdict: "pass" });
     await press(shell, copy.place.screenOutPlusUnsub);
-    expect(dialog().textContent).toContain("Confirming also sends them a one-click unsubscribe request for the waiting mail");
+    expect(dialog().textContent).toContain(`Unsubscribing from ${address} is final.`);
     expect(within(dialog()).getByRole("button", { name: confirmedLabel })).toBeTruthy();
     expect(decisions).toEqual([]);
   });
 
   it("the prop defaults to ON: a caller that passes nothing still discloses", async () => {
-    const shell = await openSheet();
+    const shell = await openSheet({ bodies: ["one_click"] });
     await press(shell);
     expect(dialog(conditionalLabel)).toBeTruthy();
     expect(decisions).toEqual([]);
-
-    await pressControl(within(dialog(conditionalLabel)).getByRole("button", { name: continueLabel }));
-    expect(screenerReport()).toContain("Screened out");
-    expect(screenerReport()).not.toContain("unsubscribe");
-    await pressControl(within(document.body).getByRole("button", { name: "Undo" }));
-    await tick(COMMIT_MS + 1);
-    expect(decisions).toEqual([]);
-    expect(screenerRow(shell, rowId)).toBeTruthy();
   });
 });

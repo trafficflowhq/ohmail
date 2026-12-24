@@ -28,6 +28,7 @@ const gate = (ids: string[]) =>
     history: [],
     activity: new Map(),
     retiredDecided: new Set(),
+    askedHeld: new Set(),
     sentInHistory: new Set(),
     counts: {
       consentedSenders: 1,

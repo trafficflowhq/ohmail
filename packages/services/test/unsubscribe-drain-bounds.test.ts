@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import {
   dbFor, makeUnsubscribeService, startDrainBudget, unsubscribeListKey,
   UNSUB_DRAIN_SCAN_PAGE, UNSUB_DRAIN_WINDOW_MS, UNSUB_ITEM_MIN_MS,
-  UNSUB_SYNC_BUDGET_MS, UNSUB_SYNC_MAX,
+  UNSUB_SYNC_AT_ONCE, UNSUB_SYNC_BUDGET_MS,
   type HostResolver, type OneClickPost,
 } from "../src/index.js";
 import { makeCtx, personScreenedOut, seedMessage } from "./helpers.js";
@@ -144,27 +144,6 @@ describe("the drain's candidate set shrinks", () => {
       .where(eq(unsubscribeRecords.accountId, accountId));
     expect(sent).toEqual([{ messageId: oneClick }]);
   });
-
-  it("takes the first five in the confirmed order, independent of database order", async () => {
-    const { db, ctx, accountId, mailboxId } = await makeCtx(NOW);
-    const urls = Array.from({ length: UNSUB_SYNC_MAX + 1 }, (_, i) => `https://sender.example/unsubscribe/selection-${i}`);
-    const ids: string[] = [];
-    // Insert newest first so the database order contradicts the confirmation order.
-    for (let i = urls.length - 1; i >= 0; i -= 1) {
-      ids[i] = await seedCandidate(db, accountId, mailboxId, {
-        ...ONE_CLICK, "list-unsubscribe": [`<${urls[i]}>`],
-      }, { screenedAt: ago((urls.length - i) * 60 * 60 * 1000) });
-    }
-
-    const post = spyPost();
-    const sweep = await svcWith(post).onScreenOut(ctx, ids);
-    expect(sweep).toEqual({ considered: UNSUB_SYNC_MAX, posted: UNSUB_SYNC_MAX, skipped: 0, failed: 0, remaining: 1 });
-    expect(post.calls).toEqual(urls.slice(0, UNSUB_SYNC_MAX));
-
-    const touched = (await db.select().from(unsubscribeRecords)
-      .where(eq(unsubscribeRecords.accountId, accountId))).map((r) => r.messageId);
-    expect(touched.sort()).toEqual(ids.slice(0, UNSUB_SYNC_MAX).sort());
-  });
 });
 
 describe("one drain run is bounded three ways", () => {
@@ -207,13 +186,13 @@ describe("one drain run is bounded three ways", () => {
   it("the CLOCK stops it mid-list, and what it did not reach is `remaining`", async () => {
     const { db, ctx, accountId, mailboxId } = await makeCtx(NOW);
     const ids: string[] = [];
-    for (const who of ["a@one.example", "b@two.example", "c@three.example"]) {
-      ids.push(await seedCandidate(db, accountId, mailboxId, ONE_CLICK, { from: who }));
+    for (let i = 0; i < UNSUB_SYNC_AT_ONCE + 2; i += 1) {
+      ids.push(await seedCandidate(db, accountId, mailboxId, ONE_CLICK, { from: `news@list-${i}.example` }));
     }
 
-    // A budget with room for exactly one item: the first is started, and once the post has spent
-    // its share the two behind it no longer clear `UNSUB_ITEM_MIN_MS` and are left for the next
-    // run rather than dropped — or, worse, begun on a clock that cannot pay for them. An item
+    // A budget with room for exactly one round: five are started, and once a post has spent the
+    // time the two behind them no longer clear `UNSUB_ITEM_MIN_MS` and are counted as left
+    // rather than dropped — or, worse, begun on a clock that cannot pay for them. An item
     // STARTED with nothing left is aborted on the wire and settles `failed`, which spends the
     // at-most-once claim on an outcome nobody chose; that is why the refusal is before the item
     // and not only before the post.
@@ -227,8 +206,8 @@ describe("one drain run is bounded three ways", () => {
     try {
       const post = spyPost(0, () => { vi.setSystemTime(Date.now() + UNSUB_SYNC_BUDGET_MS - UNSUB_ITEM_MIN_MS + 10); });
       const sweep = await svcWith(post).onScreenOut(ctx, ids);
-      expect(sweep).toMatchObject({ considered: 1, posted: 1, remaining: 2 });
-      expect(post.calls).toHaveLength(1);
+      expect(sweep).toMatchObject({ considered: UNSUB_SYNC_AT_ONCE, remaining: 2 });
+      expect(post.calls.length).toBeLessThanOrEqual(UNSUB_SYNC_AT_ONCE);
     } finally {
       vi.useRealTimers();
     }
@@ -251,8 +230,8 @@ describe("one drain run is bounded three ways", () => {
   });
 });
 
-describe("the in-request fan-out stops, and says what it left", () => {
-  it("fifty targets under a five-target ceiling: the remainder requires fresh confirmations", async () => {
+describe("one press asks every list it was granted", () => {
+  it("fifty lists: all are asked, never more than five at the same time", async () => {
     const { db, ctx, accountId, mailboxId } = await makeCtx(NOW);
     const ids: string[] = [];
     for (let i = 0; i < 50; i += 1) {
@@ -261,25 +240,36 @@ describe("the in-request fan-out stops, and says what it left", () => {
       }));
     }
 
-    const post = spyPost();
+    let open = 0;
+    let most = 0;
+    let posted = 0;
+    const post: OneClickPost = {
+      async post() {
+        open += 1;
+        most = Math.max(most, open);
+        await new Promise((r) => { setTimeout(r, 5); });
+        open -= 1;
+        posted += 1;
+        return { status: 200 };
+      },
+    };
     const sweep = await svcWith(post).onScreenOut(ctx, ids);
 
-    expect(sweep.considered).toBe(UNSUB_SYNC_MAX);
-    expect(sweep.remaining).toBe(50 - UNSUB_SYNC_MAX);
-    expect(post.calls).toHaveLength(UNSUB_SYNC_MAX);
+    expect(sweep).toEqual({ considered: 50, posted: 50, skipped: 0, failed: 0, remaining: 0 });
+    expect(posted).toBe(50);
+    expect(most).toBeLessThanOrEqual(UNSUB_SYNC_AT_ONCE);
+  });
 
-    // A scheduler tick cannot send the rest. Each subsequent confirmation still obeys the ceiling.
-    const service = svcWith(post);
-    const drained = await service.drainScreenedOut(bindDb(db, { account: null }), {
-      now: () => NOW, requestId: "drain", perAccount: 100,
-    });
-    expect(drained.sweep.posted).toBe(0);
-    expect(post.calls).toHaveLength(UNSUB_SYNC_MAX);
-    for (let start = UNSUB_SYNC_MAX; start < ids.length; start += UNSUB_SYNC_MAX) {
-      const next = ids.slice(start, start + UNSUB_SYNC_MAX);
-      expect(await service.onScreenOut(ctx, next)).toMatchObject({ considered: next.length, posted: next.length, remaining: 0 });
-    }
-    expect(post.calls).toHaveLength(50);
+  it("two letters of one list side by side ask it once", async () => {
+    const { db, ctx, accountId, mailboxId } = await makeCtx(NOW);
+    const from = "news@one-list.example";
+    const ids = [
+      await seedCandidate(db, accountId, mailboxId, ONE_CLICK, { from }),
+      await seedCandidate(db, accountId, mailboxId, ONE_CLICK, { from }),
+    ];
+    const post = spyPost(5);
+    expect(await svcWith(post).onScreenOut(ctx, ids)).toMatchObject({ considered: 2, posted: 1, skipped: 1 });
+    expect(post.calls).toHaveLength(1);
   });
 });
 
@@ -456,7 +446,6 @@ describe("headers are read only for the bounded set of confirmed messages", () =
     expect(load).toContain(".from(messages)");
     expect(load).toContain("eq(messages.id, messageId), eq(messages.accountId, ctx.accountId)");
     expect(load).toContain(".limit(1)");
-    expect(bodyOf("async onScreenOut(")).toContain("count: UNSUB_SYNC_MAX");
   });
 
   it("the lookup judges each named letter, even if its body is missing", () => {

@@ -97,6 +97,7 @@
       "@ohmail/ui/squares-window": ["../../packages/ui/src/squares-window.ts"],
       "@ohmail/ui/stream-estimate": ["../../packages/ui/src/composites/stream-estimate.ts"],
       "@ohmail/ui/portal-renderer": ["../../packages/ui/src/base/Overlays/portal-renderer.ts"],
+      "@ohmail/ui/open-layer": ["../../packages/ui/src/base/Overlays/overlay-escape.ts"],
       "@ohmail/ui/calendar": ["../../packages/ui/src/calendar/index.ts"],
       "@ohmail/ui/theme": ["../../packages/ui/src/theme/ThemeProvider.tsx"],
       "@ohmail/ui": ["../../packages/ui/src/index.ts"],

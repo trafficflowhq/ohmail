@@ -2,7 +2,7 @@ import { and, asc, desc, eq, inArray, isNotNull, isNull, sql, type SQL } from "d
 import { ACCOUNT_RULE_KEY_LOCK_CLASS, rules as rulesTbl } from "./schema-mail.js";
 import { recordRuleDelta, ruleDelta, type ChangeInput, type LedgerTx, type Tx } from "./change-log.js";
 import { dialect } from "./dialect/index.js";
-import { ruleMatchKeySql, sharedProviderAllowRefusal } from "./rule-match-sql.js";
+import { provenanceRankSql, ruleMatchKeySql, sharedProviderAllowRefusal } from "./rule-match-sql.js";
 import { clearRuleRemovals } from "./rule-removals.js";
 
 /**
@@ -75,7 +75,7 @@ export async function findRulesByKey(
       desc(rulesTbl.enabled),
       desc(rulesTbl.priority),
       sql`case when ${rulesTbl.destination} in ('ohmail/Screener', 'ohmail/Screened', 'ohmail/Quarantine') then 0 else 1 end`,
-      sql`case ${rulesTbl.provenance} when 'manual' then 0 when 'migrated' then 1 when 'promoted' then 2 when 'seeded-from-sent' then 3 else 4 end`,
+      provenanceRankSql(rulesTbl.provenance),
       asc(rulesTbl.id),
     );
   // The belt reads to decide a write: the rows are held, so a local write in flight is read once committed.

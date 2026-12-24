@@ -9,6 +9,8 @@
  * phone's clock rather than about the account.
  */
 
+import { dateStamp } from "@ohmail/client-engine";
+
 /** What a date-shaped hole says. The same glyph the web wall's `dayStamp` answers. */
 export const NO_DATE = "—";
 
@@ -30,26 +32,10 @@ export function dayStamp(
       const parts = stamp.formatToParts(at);
       return ["weekday", "day", "month"].map((unit) => parts.find((part) => part.type === unit)?.value).join(" ");
     }
-    return at.toLocaleDateString(locale, {
-      dateStyle: "medium",
-      ...(zone ? { timeZone: zone } : {}),
-    });
+    return dateStamp(at, zone ?? Intl.DateTimeFormat().resolvedOptions().timeZone, locale);
   } catch {
     /* A locale or zone this runtime will not take (Hermes ships a reduced ICU on some builds) is
        not a reason to show nothing: the instant is still a date, in the runtime's own default. */
-    return at.toLocaleDateString();
-  }
-}
-
-/**
- * A day with its month spelled out, "November 8, 2026": the day the plan's own storage limit applies
- * again, in the storage notice. A runtime that refuses the locale gets its own default.
- */
-export function longDayStamp(iso: string, locale: string): string {
-  const at = new Date(iso);
-  try {
-    return at.toLocaleDateString(locale, { day: "numeric", month: "long", year: "numeric" });
-  } catch {
     return at.toLocaleDateString();
   }
 }

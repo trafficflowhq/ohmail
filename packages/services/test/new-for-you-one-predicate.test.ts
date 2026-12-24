@@ -12,20 +12,9 @@ import { makeCtx, seedMessage } from "./helpers.js";
    a reader there moves; the shape `reads-list.mjs` exists for. */
 
 /**
- * ONE "NEW FOR YOU" PREDICATE — THE SCREEN'S, IMPORTED BY THE ACT OVER IT.
- *
- * `GET /views/power-through` walks the group the Ohbox shows under "New for you", one message at
- * a time. It spelled three predicates of its own — this account, unread, desired folder INBOX —
- * which is NEITHER the screen it claims to read NOR bounded by it: it served and counted
- * tombstoned mail, and every message the reader had already parked or resurfaced, none of which
- * is on the screen the button exists to clear..
- *
- * The parity below is asserted BY IMPORT: both readers call `newForYouFilters`, so this file
- * measures that the two answers agree over a world built to make the OLD spellings disagree —
- * one parked, one resurfaced, one tombstoned, one read, one in another folder. A test that
- * seeded only plain unread INBOX mail would pass against either implementation, which is how the
- * defect survived: `triage-service.test.ts` had a parked message among Power Through's answers
- * written down as expected behaviour.
+ * ONE "NEW FOR YOU" PREDICATE. The list holds out tombstoned mail and every message the reader parked,
+ * set aside, scheduled or resurfaced, over a world with one of each; and no other file of the package
+ * spells the predicate a second time.
  */
 const msgs = new MessageService();
 const triage = new TriageService();
@@ -42,23 +31,8 @@ async function newForYouIds(ctx: Parameters<typeof msgs.list>[0]): Promise<strin
   return out;
 }
 
-/** Every id Power Through walks, by advancing its cursor exactly as a surface does. */
-async function powerThroughIds(ctx: Parameters<typeof triage.powerThrough>[0]): Promise<string[]> {
-  const out: string[] = [];
-  let cursor: string | undefined;
-  // Bounded by the seeded world; a runaway cursor is a failure, never a hang.
-  for (let i = 0; i < 50; i++) {
-    const view = await triage.powerThrough(ctx, cursor ? { cursor } : {});
-    if (!view.current) break;
-    out.push(view.current.id);
-    if (!view.nextCursor) break;
-    cursor = view.nextCursor;
-  }
-  return out;
-}
-
-describe("Power Through reads the screen's own predicate", () => {
-  it("answers exactly the New-for-you group over a world the old spelling got wrong", async () => {
+describe("the New-for-you group", () => {
+  it("holds plain and muted unread mail, and nothing parked, set aside, scheduled, resurfaced, deleted, read or filed", async () => {
     const { db, accountId, mailboxId, ctx } = await makeCtx();
     const seed = (o: Record<string, unknown>) =>
       seedMessage(db, accountId, mailboxId, { folder: "INBOX", desired: "INBOX", unread: true, ...o });
@@ -67,7 +41,7 @@ describe("Power Through reads the screen's own predicate", () => {
     const plain = await seed({ from: "plain@example.com" });
     const plain2 = await seed({ from: "plain2@example.com" });
 
-    // OUT, and each one the old predicate answered WITH.
+    // OUT: what the reader put somewhere else, and what is gone.
     const parked = await seed({ from: "parked@example.com" });
     await triage.setState(ctx, parked, { state: "reply_later" });
     const setAside = await seed({ from: "aside@example.com" });
@@ -79,31 +53,21 @@ describe("Power Through reads the screen's own predicate", () => {
     const gone = await seed({ from: "gone@example.com" });
     await db.update(messages).set({ deletedAt: new Date("2026-07-28T10:00:00Z") }).where(eq(messages.id, gone));
 
-    // OUT, and the old predicate agreed: read mail, and mail filed elsewhere.
+    // OUT: read mail, and mail filed elsewhere.
     await seed({ from: "read@example.com", unread: false });
     await seed({ from: "filed@example.com", desired: "ohmail/News" });
 
-    // `muted` is deliberately NOT an exclusion — no Ohbox group holds it out, and a census that
-    // admitted one more state than the screen does would be the same defect with a longer list.
+    // `muted` is deliberately NOT an exclusion: no Ohbox group holds it out.
     const muted = await seed({ from: "muted@example.com" });
     await triage.mute(ctx, muted);
 
     const screen = await newForYouIds(ctx);
-    const act = await powerThroughIds(ctx);
 
     expect([...screen].sort()).toEqual([plain, plain2, muted].sort());
-    // THE PARITY. Not "both are non-empty": the same SET, both walked to the end.
-    expect([...act].sort()).toEqual([...screen].sort());
-    for (const out of [parked, setAside, scheduled, back, gone]) {
-      expect(act).not.toContain(out);
-    }
-
-    // And the count the surface states is the size of that set, never of the unread pile.
-    const first = await triage.powerThrough(ctx, {});
-    expect(first.remaining).toBe(screen.length);
+    for (const out of [parked, setAside, scheduled, back, gone]) expect(screen).not.toContain(out);
   });
 
-  it("an empty group answers nothing, and the screen agrees", async () => {
+  it("an empty group answers nothing", async () => {
     const { db, accountId, mailboxId, ctx } = await makeCtx();
     const only = await seedMessage(db, accountId, mailboxId, {
       folder: "INBOX", desired: "INBOX", unread: true, from: "one@example.com",
@@ -111,10 +75,6 @@ describe("Power Through reads the screen's own predicate", () => {
     await triage.setState(ctx, only, { state: "set_aside" });
 
     expect(await newForYouIds(ctx)).toEqual([]);
-    const view = await triage.powerThrough(ctx, {});
-    expect(view.current).toBeNull();
-    expect(view.remaining).toBe(0);
-    expect(view.nextCursor).toBeNull();
   });
 });
 
@@ -183,7 +143,7 @@ describe("New for you folds with the mailbox's recorded Sent folder", () => {
 /**
  * AND NOTHING SPELLS IT TWICE.
  *
- * The parity above is only as durable as "there is one definition": a reader that rebuilt the
+ * The group above is only as durable as "there is one definition": a reader that rebuilt the
  * conjunction inline would pass every behavioural case on the day it was written and drift the
  * first time an exclusion moved. So this counts the spellings in the scanned root.
  *
@@ -225,18 +185,5 @@ describe("the New-for-you predicate has one home", () => {
     const hits = files.filter((f) =>
       /desiredFolder\s*,\s*["']INBOX["']/.test(readFileSync(f, "utf8")));
     expect(hits.map((f) => f.slice(SRC.length + 1))).toEqual([]);
-  });
-
-  it("the act imports the predicate rather than restating it", () => {
-    const act = readFileSync(join(SRC, "triage-service.ts"), "utf8");
-    expect(act).toContain("newForYouFilters");
-    expect(act).toMatch(/import \{ newForYouFilters \} from "\.\/message-service\.js";/);
-    /* The three it used to spell are gone — it composes nothing of its own onto the imported
-       set except the cursor. `unread = true` and not `messages.unread` at large: this file
-       legitimately guards an UPDATE on `unread = false` (un-parking re-homes a READ row), and a
-       needle that refused that would refuse a correct line — measured, it is the only other
-       mention in the file. */
-    expect(act).not.toMatch(/eq\(\s*messages\.unread\s*,\s*true/);
-    expect(act).not.toMatch(/desiredFolder\s*,\s*["']INBOX["']/);
   });
 });

@@ -81,6 +81,19 @@ describe("the press age: a move replayed past a day", () => {
     expect((await w.placement())!.desiredFolder).toBe("ohmail/News");
   });
 
+  /* `undecided: true` stays in the body on purpose: it is what an already installed test build would send. */
+  it("a Delete older than a move and its Undo is refused, and the letter stays in the Inbox", async () => {
+    const w = await world();
+    w.to(6);
+    const path = `/messages/${w.m.id}/move`;
+    expect((await w.send("POST", path, { folder: "ohmail/News" }, "k-move", w.at(6))).status).toBe(200);
+    w.clock.advance(1_000);
+    expect((await w.send("POST", path, { folder: "INBOX", undecided: true }, "k-undo", null)).status).toBe(200);
+    w.to(25);
+    const late = await w.send("DELETE", `/messages/${w.m.id}`, undefined, "k-delete", w.at(0));
+    expect([late.status, (await w.placement())!.desiredFolder]).toEqual([409, "INBOX"]);
+  });
+
   it("H: a malformed age is 400; an absent one applies as today", async () => {
     const w = await world();
     // A year and a day, and 15-digit ages whose floor falls before year 1: 400, never a 500.

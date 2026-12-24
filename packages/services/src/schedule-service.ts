@@ -1,15 +1,17 @@
 import type { EmailAddress, ScheduledFilesPage } from "@ohmail/wire";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { dialect, type Dialect } from "@trafficflow/db/dialect";
 import { and, eq, ne, sql } from "drizzle-orm";
-import { assertOrganizerRole, drafts, mailboxes, recordChange, scheduledSendFiles, type Tx } from "@trafficflow/db";
+import {
+  assertOrganizerRole, claimIdempotencyKey, drafts, IDEMPOTENCY_TTL_MS, mailboxes, readIdempotencyKey,
+  recordChange, scheduledSendFiles, type LedgerTx, type Tx,
+} from "@trafficflow/db";
 import { bridgeTx, withAccountTx, type ServiceContext } from "./context.js";
 import { ServiceError } from "./errors.js";
 import { draftForwardSourceTuples } from "@trafficflow/core/outbound-text";
 import { requireDraftContentRevision } from "./draft-revision.js";
 import { instantRefusal, readInstant } from "./instant.js";
-import { materializeDraft } from "./dto/materialize.js";
-import type { DraftMutation } from "./drafts-service.js";
+import { draftAsWritten, type DraftMutation } from "./drafts-service.js";
 import {
   dropScheduledFiles, scheduledFileRows, scheduledFilesPage, sealedFileRows, SCHEDULED_FILES_PLAIN,
   SCHEDULED_FILES_QUOTA_LOCK_CLASS,
@@ -132,6 +134,46 @@ async function refuseOverQuota(
  * first ⇒ 409 "already being sent" (`send-later-claim-race.pg.test.ts` pins both).
  */
 export class ScheduleService {
+  private receiptKey(id: string, raw: unknown, press?: string): string | undefined {
+    if (!press || typeof raw !== "string") return undefined;
+    const time = readInstant(raw);
+    if (!time.ok) return undefined;
+    const tuple = JSON.stringify([id.toLowerCase(), time.at.getTime(), press]);
+    return `schedule:${createHash("sha256").update(tuple).digest("hex")}`;
+  }
+
+  private async recorded(ctx: ServiceContext, tx: Tx, id: string, key?: string): Promise<number | null> {
+    if (!key) return null;
+    const row = await readIdempotencyKey(tx, ctx.accountId, key, ctx.now());
+    if (!row) return null;
+    if (row.erasedAt || row.seq === null || (row.responseJson as { scheduledDraft?: unknown } | null)?.scheduledDraft !== id.toLowerCase()) {
+      throw new ServiceError("conflict", 409, "this scheduling receipt is unavailable");
+    }
+    return row.seq;
+  }
+
+  async wasScheduled(ctx: ServiceContext, id: string, raw: string, press: string): Promise<boolean> {
+    return await this.recorded(ctx, asTx(ctx), id, this.receiptKey(id, raw, press)) !== null;
+  }
+
+  private async finishSchedule(
+    ctx: ServiceContext, tx: LedgerTx, id: string, mailboxId: string, sendAt: Date, key: string | undefined,
+  ): Promise<DraftMutation> {
+    const seq = await recordChange(tx, {
+      accountId: ctx.accountId, entityType: "draft", entityId: id, op: "update", meta: null,
+    });
+    if (key) {
+      const now = ctx.now();
+      const claimed = await claimIdempotencyKey(tx, {
+        accountId: ctx.accountId, key, requestHash: key.slice("schedule:".length), responseStatus: 200,
+        responseJson: { scheduledDraft: id.toLowerCase(), mailboxId }, seq: Number(seq), now,
+        ttlMs: sendAt.getTime() + IDEMPOTENCY_TTL_MS - now.getTime(),
+      });
+      if (!claimed) throw new ServiceError("conflict", 409, "this scheduling press was already recorded");
+    }
+    return this.finish(ctx, tx, id, seq);
+  }
+
   /**
    * `POST /drafts/:id/schedule` — put an appointment on a draft (or move an existing one). With
    * `withFiles` (`POST /drafts/:id/schedule-with-files`) the appointment keeps its files until it
@@ -148,11 +190,16 @@ export class ScheduleService {
       keeping?: ScheduledFilesKeeping;
     },
     ifContentRevision?: string,
+    press?: string,
   ): Promise<DraftMutation> {
+    // Check before time and file rules, then again under the draft lock for concurrent copies.
+    const key = this.receiptKey(draftId, sendAtRaw, press);
+    const seq = await this.recorded(ctx, asTx(ctx), draftId, key);
+    if (seq !== null) return { draft: await draftAsWritten(ctx, asTx(ctx), draftId), seq };
     const sendAt = this.validSendAt(sendAtRaw, ctx.now());
     const keeping = withFiles?.keeping ?? SCHEDULED_FILES_PLAIN;
     if (withFiles !== undefined && keeping.atRest === "sealed") {
-      return this.scheduleSealed(ctx, draftId, sendAt, withFiles, keeping, ifContentRevision);
+      return this.scheduleSealed(ctx, draftId, sendAt, withFiles, keeping, ifContentRevision, key);
     }
     if ((withFiles?.staged?.ids.length ?? 0) > 0) {
       // A store that keeps plain rows has no staging: refused, never scheduled without the files.
@@ -161,7 +208,7 @@ export class ScheduleService {
     const files = withFiles?.files ?? [];
 
     const d0 = dialect(ctx.db);
-    const seq = await withAccountTx(ctx, async (tx) => {
+    return withAccountTx(ctx, async (tx) => {
       const [target] = await tx.select({ mailboxId: drafts.mailboxId }).from(drafts)
         .where(and(eq(drafts.id, draftId), eq(drafts.accountId, ctx.accountId))).limit(1);
       if (!target) throw new ServiceError("not_found", 404, "draft not found");
@@ -181,6 +228,8 @@ export class ScheduleService {
         throw new ServiceError("conflict", 409, "the sender changed while scheduling; schedule it again");
       }
 
+      const recorded = await this.recorded(ctx, tx, draftId, key);
+      if (recorded !== null) return { draft: await draftAsWritten(ctx, tx, draftId), seq: recorded };
       refuseUnschedulable(d, ifContentRevision);
       refuseDisabled(mb);
       await assertOrganizerRole(tx, d0, ctx.accountId, d.mailboxId);
@@ -225,12 +274,8 @@ export class ScheduleService {
         updatedAt: ctx.now(),
       }).where(eq(drafts.id, draftId));
 
-      return recordChange(tx, {
-        accountId: ctx.accountId, entityType: "draft", entityId: draftId, op: "update", meta: null,
-      });
+      return this.finishSchedule(ctx, tx, draftId, d.mailboxId, sendAt, key);
     });
-
-    return this.finish(ctx, draftId, seq);
   }
 
   /**
@@ -250,6 +295,7 @@ export class ScheduleService {
     },
     keeping: Extract<ScheduledFilesKeeping, { atRest: "sealed" }>,
     ifContentRevision: string | undefined,
+    key: string | undefined,
   ): Promise<DraftMutation> {
     const d0 = dialect(ctx.db);
     const inline = withFiles.files ?? [];
@@ -333,7 +379,7 @@ export class ScheduleService {
 
     // 3 · THE TRANSACTION, in the plain path's order: fence, draft lock, every refusal again, the
     // quota under its lock, then the write.
-    const seq = await asTx(ctx).transaction(async (tx) => {
+    return asTx(ctx).transaction(async (tx) => {
       await fenceErasedScope(tx, d0, { accountId: ctx.accountId, mailboxId: target.mailboxId });
       const mb = await lockScheduleMailbox(tx, d0, ctx.accountId, target.mailboxId);
       const [d] = await d0.forUpdate(tx.select().from(drafts)
@@ -343,6 +389,8 @@ export class ScheduleService {
       if (d.mailboxId !== target.mailboxId) {
         throw new ServiceError("conflict", 409, "the sender changed while scheduling; schedule it again");
       }
+      const recorded = await this.recorded(ctx, tx, draftId, key);
+      if (recorded !== null) return { draft: await draftAsWritten(ctx, tx, draftId), seq: recorded };
       refuseUnschedulable(d, ifContentRevision);
       // A removed original must not become an ordinary attachment while these files are prepared.
       const sources = d.forwardSources ?? [];
@@ -365,12 +413,8 @@ export class ScheduleService {
         status: "scheduled", sendAt, sendKey, sendFiles: count, sendError: null, updatedAt: ctx.now(),
         attachmentNames: pickedNames(sources, rows.filter(({ seq }) => seq === 0)),
       }).where(eq(drafts.id, draftId));
-      return recordChange(tx, {
-        accountId: ctx.accountId, entityType: "draft", entityId: draftId, op: "update", meta: null,
-      });
+      return this.finishSchedule(ctx, tx, draftId, d.mailboxId, sendAt, key);
     });
-
-    return this.finish(ctx, draftId, seq);
   }
 
   /**
@@ -397,7 +441,7 @@ export class ScheduleService {
 
   /** `DELETE /drafts/:id/schedule` — take the appointment off; the row is an ordinary draft again. */
   async cancel(ctx: ServiceContext, draftId: string): Promise<DraftMutation> {
-    const seq = await withAccountTx(ctx, async (tx) => {
+    return withAccountTx(ctx, async (tx) => {
       // The predicate IS the race guard — see the class header. No prior read: a read-then-write
       // would decide on a snapshot the worker's claim can overtake.
       const cancelled = await tx.update(drafts).set({
@@ -423,9 +467,9 @@ export class ScheduleService {
         // success (a double-tap, a retry after a blip) rather than an error about a schedule
         // that is already gone — `createFolder`'s "already exists is the asked-for state".
         if (row.status === "draft" && row.sendAt === null) {
-          return recordChange(tx, {
+          return this.finish(ctx, tx, draftId, await recordChange(tx, {
             accountId: ctx.accountId, entityType: "draft", entityId: draftId, op: "update", meta: null,
-          });
+          }));
         }
         // 'draft' WITH send_at standing is the worker's claim window; 'sending'/'sent'/
         // 'unverified' are past it. Either way the send is no longer cancellable, and saying
@@ -433,12 +477,10 @@ export class ScheduleService {
         throw new ServiceError("conflict", 409, "this message is already being sent");
       }
 
-      return recordChange(tx, {
+      return this.finish(ctx, tx, draftId, await recordChange(tx, {
         accountId: ctx.accountId, entityType: "draft", entityId: draftId, op: "update", meta: null,
-      });
+      }));
     });
-
-    return this.finish(ctx, draftId, seq);
   }
 
   /**
@@ -466,11 +508,9 @@ export class ScheduleService {
     return read.at;
   }
 
-  /** Re-materialize the DTO (post-commit) and pair it with the emitted seq — `DraftsService.finish`. */
-  private async finish(ctx: ServiceContext, id: string, seq: bigint): Promise<DraftMutation> {
-    const draft = await materializeDraft(ctx.db, ctx.accountId, id);
-    if (!draft) throw new ServiceError("internal", 500, "draft vanished after write");
-    return { draft, seq: Number(seq) };
+  /** The DTO as this write left it, read inside its transaction (`draftAsWritten`), paired with the emitted seq. */
+  private async finish(ctx: ServiceContext, tx: LedgerTx, id: string, seq: bigint): Promise<DraftMutation> {
+    return { draft: await draftAsWritten(ctx, tx, id), seq: Number(seq) };
   }
 }
 

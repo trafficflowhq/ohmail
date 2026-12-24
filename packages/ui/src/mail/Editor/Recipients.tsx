@@ -45,6 +45,8 @@ export interface RecipientsProps {
     asked?: readonly { name: string | null; address: string }[];
     /** The word for those of `asked` who do not stand on the line yet: a press shows them all. */
     askedMore?: (count: number) => string;
+    /** Said to a screen reader after that press: how many people it added. */
+    askedShown?: (count: number) => string;
     names: string;
     change: { label: string; onPress?: () => void };
   };
@@ -174,7 +176,10 @@ export function Recipients(props: RecipientsProps) {
                 onType={onType}
                 onCommit={onCommit}
                 onTypeFocus={props.onTypeFocus}
-                onKeys={(e) => typeKey(e, line)}
+                onKeys={(e) => {
+                  if (more && l === 0 && toSubject(e)) return;
+                  typeKey(e, line);
+                }}
                 onPaste={props.onPaste}
               />
             </span>
@@ -276,6 +281,19 @@ function FromLine({ from, tools }: { from: NonNullable<RecipientsProps["from"]>;
       {tools}
     </div>
   );
+}
+
+/** After the people comes the subject. The way to more lines is one step back from it (Shift and Tab). */
+function toSubject(e: KeyboardEvent<HTMLInputElement>): boolean {
+  if (e.key !== "Tab" || e.shiftKey || e.ctrlKey || e.altKey || e.metaKey || e.currentTarget.value.trim())
+    return false;
+  const subject = e.currentTarget
+    .closest(".oh-recipients")
+    ?.querySelector<HTMLElement>(".oh-recipients-subject:not([readonly])");
+  if (!subject) return false;
+  e.preventDefault();
+  subject.focus({ preventScroll: true });
+  return true;
 }
 
 /** After the subject comes the letter. Its format bar is one step back from the text (Shift and Tab). */

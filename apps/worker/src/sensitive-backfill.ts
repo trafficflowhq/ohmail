@@ -2,7 +2,7 @@ import { and, asc, eq, gt, isNull, sql } from "drizzle-orm";
 import {
   checkBackgroundWrite,
   applyBodyBytesDelta, auditLog, bodyBytesOf, mailboxes, messageBodies, messages, recordChange,
-  type Tx, auditAction, mailboxPass, markPassDone, passMark,
+  fencedAccountWrite, type Tx, auditAction, mailboxPass, markPassDone, passMark, unlessErased,
 } from "@trafficflow/db";
 import { dialect } from "@trafficflow/db/dialect";
 import {
@@ -513,7 +513,8 @@ export async function sensitiveBackfillPass(
   // is the `change_log` delta each repair writes; this is the operator's account of a one-shot
   // correction, and its `inverse` is NULL deliberately — re-redacting a message the classifier
   // has now read in full and cleared is not an operation anybody would want performed.
-  await db.insert(auditLog).values({
+  // Behind the account's fence: the stamp above waits for an erasure under way, and is let go by its end.
+  await fencedAccountWrite(db as unknown as Tx, { accountId }, (tx) => tx.insert(auditLog).values({
     accountId, action: auditAction("sensitive_fp_backfill"),
     payload: {
       mailboxId, examined: result.examined, candidates: result.candidates,
@@ -530,7 +531,7 @@ export async function sensitiveBackfillPass(
       ...(result.undecided > 0 ? { undecidedMessageIds: undecidedIds } : {}),
     },
     inverse: null,
-  });
+  })).catch(unlessErased);
 
   // `skipped` is in the audit payload above and deliberately NOT on this line. The log census
   // (`packages/core/src/log.ts`) records `skipped` as deliberately absent, for a good reason about

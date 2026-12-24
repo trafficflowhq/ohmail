@@ -30,7 +30,8 @@ export function JumpBack({ label, to, shown, title, lifted, onPress, ref }: Jump
       data-on={shown ? "" : undefined}
       data-lifted={lifted ? "" : undefined}
       aria-label={label}
-      title={title ?? label}
+      aria-description={title && title !== label ? title : undefined}
+      data-tip={title ?? label}
       aria-hidden={shown ? undefined : true}
       tabIndex={shown ? undefined : -1}
       onClick={onPress}

@@ -51,6 +51,8 @@ export interface Agree {
   readonly count: FirstRunDecisionCount | null;
   /** The count read for each mailbox named by the shared agreement. */
   readonly mailboxCounts: ReadonlyMap<MailboxId, FirstRunDecisionCount | null>;
+  /** The count of this window is asked for and not read yet. */
+  readonly counting: boolean;
   /** Whether every target has a count answer, where the door offers counts. */
   readonly countsReady: boolean;
   /** The takeover this run asked for, read off the row. */
@@ -188,6 +190,7 @@ export function useAgree(input: AgreeInput): Agree {
     claimed,
     count,
     mailboxCounts: counts.values,
+    counting: !counts.ready && !takingOver,
     countsReady: !multi || counts.ready,
     takeover,
     agreeAct: () => {

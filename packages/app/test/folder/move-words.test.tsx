@@ -63,26 +63,26 @@ describe("a move into a folder, in the folder's words", () => {
     );
     expect(en.waitingLetterGone()).toBe("Nothing moved — the message is no longer in the mailbox.");
     expect(en.waitingUnreadable()).toBe(
-      "Nothing moved — the install that organizes this mailbox couldn't read the request.",
+      "Nothing moved. The other ohmail could not read this. Update it there.",
     );
     expect(de.waitingGone("Werkstatt")).toBe(
       "Nichts verschoben — dieses Postfach hat keinen Ordner „Werkstatt“ mehr.",
     );
     expect(de.waitingLetterGone()).toBe("Nichts verschoben — die Nachricht liegt nicht mehr im Postfach.");
     expect(de.waitingUnreadable()).toBe(
-      "Nichts verschoben — die Installation, die dieses Postfach organisiert, konnte die Anfrage nicht lesen.",
+      "Nichts verschoben. Das andere ohmail versteht das nicht. Aktualisiere es.",
     );
   });
 
   it("says first that nothing moved where an organizer elsewhere refused the move: a 409 queued nothing", () => {
     const { en, de } = both();
     expect(en.elsewhere("Studio Mac")).toBe(
-      "Nothing moved — Studio Mac organizes this mailbox, so moves into folders are made where it runs.",
+      "Nothing moved. Studio Mac organizes this mailbox. Move it there.",
     );
     expect(en.elsewhereUnknown!()).toBe(
-      "Nothing moved — moves into folders are made where the install that organizes this mailbox runs.",
+      "Nothing moved. Another ohmail organizes this mailbox. Move it there.",
     );
-    expect(de.elsewhere("Studio Mac")).toMatch(/^Nichts verschoben — Studio Mac organisiert dieses Postfach/);
-    expect(de.elsewhereUnknown!()).toMatch(/^Nichts verschoben — /);
+    expect(de.elsewhere("Studio Mac")).toMatch(/^Nichts verschoben\. .*Studio Mac/);
+    expect(de.elsewhereUnknown!()).toMatch(/^Nichts verschoben\. /);
   });
 });

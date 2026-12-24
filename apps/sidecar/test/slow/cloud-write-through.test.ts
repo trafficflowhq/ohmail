@@ -312,7 +312,6 @@ describe("the write-through proxy forwards, echoes, and refuses offline", () => 
       [`/messages/${msgId}/tags`, { method: "POST", body: JSON.stringify({ tagId: randomUUID(), assigned: true, name: "later" }) }],
       [`/rules`, { method: "POST", body: JSON.stringify({ kind: "sender", match: "x@y.test", destination: "ohmail/Screened" }) }],
       [`/rules/${randomUUID()}`, { method: "DELETE" }],
-      [`/threads/${threadId}/rename`, { method: "POST", body: JSON.stringify({ title: "Renamed" }) }],
       [`/threads/${threadId}`, { method: "PATCH", body: JSON.stringify({ muted: true }) }],
       [`/tags`, { method: "POST", body: JSON.stringify({ name: "urgent", hue: "moss" }) }],
       [`/attachments/${randomUUID()}`, { method: "GET" }], // a byte read the mirror does not hold

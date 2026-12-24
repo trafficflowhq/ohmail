@@ -808,15 +808,15 @@ const KNOWN_READINGS: ReadonlySet<string> = new Set<string>([
   "apps/worker/src/gate-release.ts#gateReleasePass: held folder_state rows (.for(folderState)) taken after the change-log counter",
   // A one-time repair of an inferred press's provenance, no rule-key lock (BACKLOG-WALKS-SKIP-THE-RULE-KEY-LOCK).
   "packages/db/src/inferred-press-repair.ts#applyInferredPressRepair: a rules write (.update(rules)) before the rule-key lock",
-  // Direct and resumed erasure take the account row exclusively before the same sweep.
+  // Direct erasure and a slice of a resumed one take the account row exclusively before the same sweep.
   // Both remove rules without individual decisions, take the learned senders with the contacts,
   // before the letters and their places, and remove the counter last.
   "packages/db/src/account-deletion-service.ts#deleteAccount: a rules write (.delete(rules)) before the rule-key lock",
   "packages/db/src/account-deletion-service.ts#deleteAccount: held folder_state rows (.delete(folderState)) taken after the graduation row",
   "packages/db/src/account-deletion-service.ts#deleteAccount: the change-log counter (.delete(accountSyncState)) taken after the graduation row",
-  "packages/db/src/account-deletion-service.ts#resumeAccountErasure: a rules write (.delete(rules)) before the rule-key lock",
-  "packages/db/src/account-deletion-service.ts#resumeAccountErasure: held folder_state rows (.delete(folderState)) taken after the graduation row",
-  "packages/db/src/account-deletion-service.ts#resumeAccountErasure: the change-log counter (.delete(accountSyncState)) taken after the graduation row",
+  "packages/db/src/account-deletion-service.ts#erasureSlice: a rules write (.delete(rules)) before the rule-key lock",
+  "packages/db/src/account-deletion-service.ts#erasureSlice: held folder_state rows (.delete(folderState)) taken after the graduation row",
+  "packages/db/src/account-deletion-service.ts#erasureSlice: the change-log counter (.delete(accountSyncState)) taken after the graduation row",
 ]);
 
 describe("every writer under a sender's key takes one lock order", () => {

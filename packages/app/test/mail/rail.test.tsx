@@ -439,7 +439,7 @@ describe("sync activity", () => {
       .replace(/«r[0-9a-z]+»/g, "id")
       .replace(/_r_[a-z0-9]+_/g, "id");
     expect(createHash("sha256").update(stable).digest("hex")).toMatchInlineSnapshot(
-      `"fa2e0068d1993c89dbf349c8813cd6af00d39d097c4ec4976524ee09de7c6b81"`,
+      `"dbc55821a0ed2d32026a2ba8b02ac0258f58d707ef4d2ffcf7425d05c679f342"`,
     );
   });
 
@@ -521,7 +521,7 @@ describe("sync activity", () => {
       await answered();
       const button = screen.getByRole("button", { name });
       const healthy = () => {
-        expect(button.title).toBe(name);
+        expect(button.dataset.tip).toBe(name);
         expect(screen.getByRole("button", { name: title }).getAttribute("aria-haspopup")).toBe("dialog");
         expect(button.hasAttribute("aria-describedby")).toBe(false);
       };
@@ -531,7 +531,7 @@ describe("sync activity", () => {
       await answered();
       expect(button.querySelector(".oh-sync-problem")).toBeTruthy();
       expect(screen.queryByRole("button", { name, description })).toBeTruthy();
-      expect(button.title).toContain(description);
+      expect(button.dataset.tip).toContain(description);
       row = active("Work");
       act(() => wake());
       await answered();
@@ -546,7 +546,7 @@ describe("sync activity", () => {
     button.focus();
     fireEvent.keyDown(button, { key: "p" });
     expect(button.querySelector(".oh-railentry-name")?.textContent).toBe("Checking");
-    expect(button.title).toBe(frameEn.sync.pulling);
+    expect(button.dataset.tip).toBe(frameEn.sync.pulling);
     fireEvent.click(button);
     expect(ring.requestPull).toHaveBeenCalledOnce();
     expect(screen.queryByRole("dialog")).toBeNull();
@@ -669,8 +669,8 @@ describe("sync activity", () => {
     show([active("First", first), active("Second", second), active("Filed", filed)]);
     await answered();
     expect(trigger().querySelector(".oh-railentry-name")?.textContent).toBe("150 of 250");
-    expect(trigger().title).toContain("Loading mail");
-    expect(trigger().title).toContain("60%");
+    expect(trigger().dataset.tip).toContain("Loading mail");
+    expect(trigger().dataset.tip).toContain("60%");
     expect(trigger().querySelector<HTMLElement>(".oh-sync-fill")!.style.transform).toBe("scaleX(0.6)");
     const description = trigger().getAttribute("aria-describedby");
     expect(description && document.getElementById(description)?.textContent).toBe(
@@ -707,8 +707,8 @@ describe("sync activity", () => {
       expect(trigger().querySelector(".oh-railentry-name")?.textContent).toBe(
         `${formatCount(done)} of ${formatCount(total)}`,
       );
-      expect(trigger().title).toContain("Loading mail");
-      expect(trigger().title).toContain(`${percent}%`);
+      expect(trigger().dataset.tip).toContain("Loading mail");
+      expect(trigger().dataset.tip).toContain(`${percent}%`);
       expect(
         parseFloat(
           trigger().querySelector<HTMLElement>(".oh-sync-fill")!.style.transform.slice("scaleX(".length),

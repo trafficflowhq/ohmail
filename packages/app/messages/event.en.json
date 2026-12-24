@@ -22,7 +22,7 @@
       "notAllowed": "The calendar does not let this change be written.",
       "gone": "The event is no longer in that calendar.",
       "unreachable": "The calendar could not be reached.",
-      "notKept": "The calendar would not keep this change as written.",
+      "notKept": "The calendar did not keep this change as written.",
       "repliesUnsupported": "This calendar cannot send replies to invitations.",
       "inviteesUnsupported": "This calendar cannot send invitations.",
       "stale": "Changed elsewhere",
@@ -36,21 +36,21 @@
       "earlier": "An earlier change to this event was not saved, so this one was not sent.",
       "chained": "Press again once the change before it is done.",
       "expired": "This change waited too long and was not sent.",
-      "unknown": "The change was not saved.",
+      "unknown": "The change was not saved. Try again.",
       "notAvailableYet": "Deleting this occurrence is not available yet. It is back on your calendar."
     },
     "refusal": {
       "changed": "The event has changed. Open it again to see the latest version.",
       "off": "The calendar is off for this account.",
-      "readOnly": "This calendar can be looked at, not changed.",
+      "readOnly": "You can only view this calendar.",
       "full": "Too many changes are waiting. Try again in a moment.",
-      "left": "It is being sent now. It can be let go once the calendar has answered.",
-      "connection": "This calendar's connection is waiting for you in Settings.",
+      "left": "It is being sent now. You can discard it once the calendar has answered.",
+      "connection": "Reconnect this calendar in Settings.",
       "invalid": "The calendar could not save this change. Try again.",
       "gone": "This event is no longer here.",
       "tooLarge": "This change is too large to send.",
-      "replay": "This press was already sent with other contents.",
-      "unknown": "The change was not saved."
+      "replay": "This was already sent with other details. Open the event again.",
+      "unknown": "The change was not saved. Try again."
     },
     "taken": {
       "hide": "Event hidden",
@@ -64,7 +64,7 @@
       "move": "Event moved",
       "answer": "Answer saved",
       "retry": "Sending again",
-      "dismiss": "Change let go",
+      "dismiss": "Change discarded",
       "updateAudience": "Update sent to {guests}",
       "invitationAudience": "Invitation sent to {guests}"
     },
@@ -74,7 +74,7 @@
     "serverWaiting": "At ohmail · waiting for {provider}",
     "serverRetry": "At ohmail · {provider} again at {time}",
     "providerSaved": "Saved in {provider}",
-    "letGo": "Let go",
+    "letGo": "Discard",
     "googleCalendar": "Google Calendar",
     "outlook": "Outlook"
   }

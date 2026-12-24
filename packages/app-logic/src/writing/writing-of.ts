@@ -153,6 +153,7 @@ export function writingOf(compose: ShellCompose, ctx: WritingContext) {
     compose: compose.compose,
     composeEpochNow: compose.composeEpochNow,
     onComposeFields: compose.onComposeFields,
+    onComposeFilesAccepted: compose.onComposeFilesAccepted,
     offeredDraft: offeredDraft?.inReplyToMessageId == null ? offeredDraft : undefined,
     takeOfferedDraft: compose.takeOfferedDraft,
     plan: compose.plan,

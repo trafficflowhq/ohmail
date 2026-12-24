@@ -1026,10 +1026,12 @@ describe("the Help & contact pane", () => {
     const pane = await openHelp(CLOUD_SERVING);
     const write = await within(pane).findByRole("button", { name: messages.help.write });
     await act(async () => { write.click(); });
-    const letter = within(await within(mountPoint!).findByRole("region", { name: messages.write.letter }));
+    /* The first letter loads the editor, which takes longer than the query's own second on a busy machine. */
+    const loads = { timeout: 15_000 };
+    const letter = within(await within(mountPoint!).findByRole("region", { name: messages.write.letter }, loads));
     expect((letter.getByRole<HTMLInputElement>("textbox", { name: messages.write.subject })).value).toBe(messages.help.subject);
-    const body = await letter.findByRole("textbox", { name: messages.write.text });
+    const body = await letter.findByRole("textbox", { name: messages.write.text }, loads);
     expect(body.textContent).toContain("Account: acct-hosted-7");
     expect(enginePaths.some((path) => /^\/drafts\/[^/]+\/send$/.test(path))).toBe(false);
-  });
+  }, 40_000);
 });

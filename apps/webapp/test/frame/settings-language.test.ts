@@ -54,7 +54,7 @@ it.each(["de", "en"])("uses the chosen %s language for sync and rule dates", asy
   try {
     expect
       .soft(await page.locator("#sync").innerText())
-      .toContain(locale === "de" ? "16.12.2026" : "Dec 16, 2026");
+      .toContain(locale === "de" ? "16.12.2026" : "16 Dec 2026");
     expect(await page.locator("output").innerText()).toBe(locale === "de" ? "16. Dez. 2026" : "16 Dec 2026");
   } finally {
     await page.close();

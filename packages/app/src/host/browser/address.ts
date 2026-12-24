@@ -2,6 +2,7 @@
 import type { AddressMark, HostAddress, ListEntryPosition, ReaderEntryPosition } from "../device.js";
 import { historyPosition, type EntryPosition } from "./history-position.js";
 import { historyListPosition } from "./list-history.js";
+import { layerHistory } from "./layer-history.js";
 import { markEntry, pageMarks } from "./page-marks.js";
 import { leaveHold } from "../leave-hold.js";
 
@@ -77,27 +78,63 @@ function subscribeToFragment(
   };
 }
 
+/** The browser's own question before the page goes. A listener of each address's own: another may still hold. */
+function unloadQuestion(window: Window) {
+  const ask = (event: BeforeUnloadEvent) => {
+    event.preventDefault();
+    event.returnValue = "";
+  };
+  return {
+    stand: () => window.addEventListener("beforeunload", ask),
+    leave: () => window.removeEventListener("beforeunload", ask),
+  };
+}
+
+/** A way through the history that was held back for an edit: where it led, by its entry, and from which. */
+interface Visit {
+  readonly next: string;
+  readonly from: number;
+  readonly to: number;
+  approved: boolean;
+}
+
+/** The way that was held back is taken after all, from the entry that stands now. */
+function replayVisit(
+  window: Window,
+  position: ReturnType<typeof historyPosition>,
+  { from, to }: Visit,
+  push: () => void,
+) {
+  const { index } = position.current();
+  // A layer over the edit, as the question itself, has taken the place of the entries ahead of it.
+  if (to > from && index > from) push();
+  else window.history.go(to - index);
+}
+
 export function fragmentAddress(window: Window): HostAddress {
   const position = historyPosition(window);
   let standing = window.location.hash;
   let origin: EntryPosition | null = null;
   let parked: string | null = null;
   const href = () => window.location.href ?? window.location.hash;
-  let returning: { delta: number; approved: boolean } | null = null;
+  let returning: Visit | null = null;
   let holding = false;
   const listPosition = historyListPosition(window, position);
-  const dismissDialog = dialogBack(window);
-  const preview = previewBack(window, position);
+  const unload = unloadQuestion(window);
+  const layers = layerHistory(window, position, () => returning !== null || preview.from() !== undefined);
+  const leavePage = () => window.history.go(-1 - layers.depth());
+  const dismissDialog = dialogBack(window, leavePage);
+  const preview = previewBack(window, position, leavePage);
   const hold = leaveHold((held) => {
     holding = held;
     if (held) {
       standing = window.location.hash;
       origin = position.current();
-      window.addEventListener("beforeunload", beforeUnload);
+      unload.stand();
       window.addEventListener("hashchange", external, true);
       window.addEventListener("popstate", external, true);
     } else {
-      window.removeEventListener("beforeunload", beforeUnload);
+      unload.leave();
       if (!returning) stopWatching();
       if (parked !== null) {
         parked = null;
@@ -107,16 +144,12 @@ export function fragmentAddress(window: Window): HostAddress {
   });
   const { heldBefore } = hold;
 
-  function beforeUnload(event: BeforeUnloadEvent) {
-    event.preventDefault();
-    event.returnValue = "";
-  }
-
   function stopWatching() {
     window.removeEventListener("popstate", external, true);
     window.removeEventListener("hashchange", external, true);
   }
 
+  const replay = (visit: Visit) => replayVisit(window, position, visit, () => write(visit.next, "push"));
   function external() {
     const next = window.location.hash;
     if (returning && next === standing) {
@@ -124,7 +157,7 @@ export function fragmentAddress(window: Window): HostAddress {
       returning = null;
       if (origin) position.returned(origin);
       if (!holding) stopWatching();
-      if (visit.approved) window.history.go(visit.delta);
+      if (visit.approved) replay(visit);
       return;
     }
     if (returning || !holding || parked === href()) return;
@@ -145,14 +178,14 @@ export function fragmentAddress(window: Window): HostAddress {
       heldBefore(next, () => {});
       return;
     }
-    const visit = { delta: index.index - origin.index, approved: false };
+    const visit = { next, from: origin.index, to: index.index, approved: false };
     // Go back to the edit without rewriting the entry the person visited. A confirmed leave replays the traversal.
-    if (visit.delta !== 0) {
+    if (visit.to !== visit.from) {
       returning = visit;
-      window.history.go(-visit.delta);
+      window.history.go(visit.from - visit.to);
       heldBefore(next, () => {
         if (returning === visit) visit.approved = true;
-        else window.history.go(visit.delta);
+        else replay(visit);
       });
     } else {
       // A host replaced this same history entry; there is no traversal to replay.
@@ -173,6 +206,7 @@ export function fragmentAddress(window: Window): HostAddress {
     if (holding) standing = next;
     const current = writeFragment(window, position, next, how, mark);
     if (view !== undefined) listPosition.save(view);
+    layers.note(how === "push");
     if (holding && how === "push") origin = current;
     // A frame press has already written the selected fragment. Draw it in the same turn.
     window.dispatchEvent(new Event("hashchange"));
@@ -189,7 +223,7 @@ export function fragmentAddress(window: Window): HostAddress {
     read,
     write,
     listPosition,
-    openOverlay: (dismiss) => overlayBack(window, position, dismiss),
+    layers: layers.stand,
     readerClosed: () => window.history.state?.ohmailReaderClosed === true,
     ...readerEntryPosition(window, read),
     holdLeave: hold.holdLeave,
@@ -237,7 +271,7 @@ function readerEntryPosition(
 }
 
 /** A fragment pushed to open a dialog should be unwound once, even across repeated presses. */
-function dialogBack(window: Window): () => boolean {
+function dialogBack(window: Window, leavePage: () => void): () => boolean {
   let pending = false;
   return () => {
     if (window.history.state?.ohmailOpenedDialog !== true || window.history.length <= 1) return false;
@@ -250,14 +284,14 @@ function dialogBack(window: Window): () => boolean {
         },
         { once: true },
       );
-      window.history.back();
+      leavePage();
     }
     return true;
   };
 }
 
 /** Finish the traversal before showing the list's new address to the frame. */
-function previewBack(window: Window, position: ReturnType<typeof historyPosition>) {
+function previewBack(window: Window, position: ReturnType<typeof historyPosition>, leavePage: () => void) {
   let pending: { from: string; opener: string; next: string } | null = null;
 
   function finish() {
@@ -282,27 +316,9 @@ function previewBack(window: Window, position: ReturnType<typeof historyPosition
     if (typeof opener !== "string" || window.history.length <= 1) return false;
     pending = { from: window.location.hash, opener, next };
     window.addEventListener("popstate", finish, { capture: true, once: true });
-    window.history.back();
+    leavePage();
     return true;
   }
 
   return { dismiss, from: () => pending?.from };
-}
-
-function overlayBack(window: Window, position: ReturnType<typeof historyPosition>, dismiss: () => void) {
-  const { history } = window;
-  const previous = position.current();
-  const marker = Math.random().toString(36);
-  history.pushState({ ...pageMarks(window), ...history.state, ohmailOverlay: marker }, "");
-  position.pushed(previous);
-  const leave = () => {
-    position.arrived();
-    dismiss();
-  };
-  window.addEventListener("popstate", leave, { once: true });
-  return () => {
-    window.removeEventListener("popstate", leave);
-    // A route change or Back may already have left this entry.
-    if (history.state?.ohmailOverlay === marker) history.back();
-  };
 }

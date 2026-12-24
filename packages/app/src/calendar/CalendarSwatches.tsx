@@ -26,7 +26,7 @@ export function CalendarSwatches({
         aria-label={label}
         aria-haspopup="menu"
         aria-expanded={open}
-        title={label}
+        data-tip={label}
         onClick={() => setOpen(!open)}
       >
         {rows.flatMap(({ calendars }) =>

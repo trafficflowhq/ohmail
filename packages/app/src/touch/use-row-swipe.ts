@@ -5,6 +5,7 @@ import { SWIPE_TRAY_DX } from "@ohmail/app-logic/touch";
  * answer is undefined and the row is the kit's row as it stands, with no slot of its own.
  */
 import { createContext, useContext, useLayoutEffect, useSyncExternalStore } from "react";
+import { useOpenLayer } from "@ohmail/ui/base";
 import type { RowSwipe } from "@ohmail/ui/mail";
 import type { RowSides, UseRowSwipe } from "./contract.js";
 import type { ListTouchStore } from "./list-touch.js";
@@ -29,6 +30,7 @@ export const useRowSwipe: UseRowSwipe = (id: string, sides: RowSides): RowSwipe 
     () => store?.trayOf(id) ?? false,
     () => false,
   );
+  useOpenLayer(trayOpen, () => store?.showTray(null));
   if (!store) return undefined;
   const { right, left } = sides;
   /* `pulled` is always a number: the row is drawn where the layer says, and never by a gesture of its own. */

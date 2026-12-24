@@ -102,10 +102,10 @@ function buildGhost(doc: Document, source: DragSource): HTMLElement {
   const g = doc.createElement("div");
   g.className = "drag-ghost";
   g.setAttribute("aria-hidden", "true");
-  if (source.ids.length > 1) {
+  if (source.rows > 1) {
     const count = doc.createElement("span");
     count.className = "dg-count num";
-    count.textContent = String(source.ids.length);
+    count.textContent = String(source.rows);
     g.appendChild(count);
   }
   const from = doc.createElement("span");

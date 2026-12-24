@@ -157,6 +157,8 @@ export interface SuggestWire {
   ) => Promise<ScreenerSuggested>;
   messageFor: (err: unknown, fallback: string) => string;
   aiAvailable?: () => Promise<boolean | null>;
+  /** The server's own greeting says that it has no AI model. */
+  noModel?: boolean;
 }
 
 export type { DraftFromTextBody } from "@ohmail/wire";

@@ -18,7 +18,6 @@ import { ThemeProvider, ToastHost } from "@ohmail/ui";
 import en from "../messages/en.json";
 import de from "../messages/de.json";
 /* @reads: apps/webapp/app/(product)/mailbox/DevicesSection.tsx
-   apps/webapp/app/(product)/mailbox/SecuritySection.tsx
    apps/webapp/app/(product)/mailbox/InvitesSection.tsx
    apps/webapp/app/(product)/mailbox/AiSection.tsx
    apps/webapp/app/(product)/mailbox/account-door.ts
@@ -140,7 +139,7 @@ describe("the mirror-owner refusals render through one renderer", () => {
   });
 
   it("census: the account panes render a caught error through the renderer, never messageOf", () => {
-    const panes = ["DevicesSection", "SecuritySection", "InvitesSection", "AiSection", "StepUpPrompt"]
+    const panes = ["DevicesSection", "InvitesSection", "AiSection", "StepUpPrompt"]
       .map((name) => `mailbox/${name}.tsx`);
     panes.push("mailbox/account-door.ts", "account/delete/use-delete-account-door.ts");
     for (const pane of panes) {

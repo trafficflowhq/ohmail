@@ -382,6 +382,20 @@ describe("a connect refusal the server words, in the reader's language", () => {
     expect(messageOf(new ApiError(409, "conflict", "the server's own sentence"))).toBe("the server's own sentence");
     // A worded code in a shape the table does not read keeps the server's sentence.
     expect(messageOf(new ApiError(409, "mailbox_disabled", "This mailbox is disconnected and cannot send."))).toBe("This mailbox is disconnected and cannot send.");
+    // An answer without words of its own says what its status says, never the server's internal ones.
+    await signedIn();
+    const { mailboxes } = await import("../app/api-client.js");
+    const wordless: Array<[Answer, string]> = [
+      [{ status: 500, body: { error: { code: "internal", message: "internal error" } } }, de.session.serverFault],
+      [{ status: 503 }, de.session.serverSilent],
+      [{ status: 429, body: {} }, de.session.tooMany],
+      [{ status: 418, body: {} }, de.session.somethingWrong],
+    ];
+    for (const [answer, sentence] of wordless) {
+      answers["DELETE /mailboxes/m1"] = answer;
+      const thrown = await mailboxes.remove("m1").then(() => null, (e: unknown) => e);
+      expect(messageOf(thrown), String(answer.status)).toBe(sentence);
+    }
   });
 
 });

@@ -1,6 +1,6 @@
 /** Reports at the foot, each drawn as its own announcement. */
 import { useLayoutEffect } from "react";
-import { Report } from "@ohmail/ui/base";
+import { openLayers, Report, watchLayers } from "@ohmail/ui/base";
 import type { ReportSlotApi, SlotReport } from "./report-slot.js";
 
 interface ColumnBox {
@@ -116,6 +116,28 @@ function selectionFootWatch(node: HTMLDivElement, measure: () => void) {
   };
 }
 
+const UNDER = "data-under-layer";
+
+/**
+ * A menu that opens over a standing report lies over it, so its Undo never covers the menu's verbs. A report that
+ * comes while the menu stands is news, and lies over the menu.
+ */
+function watchUnder(node: HTMLElement): () => void {
+  let layers = openLayers();
+  const news = new MutationObserver(() => node.removeAttribute(UNDER));
+  news.observe(node, { childList: true });
+  const stop = watchLayers(() => {
+    const open = openLayers();
+    if (open > layers) node.setAttribute(UNDER, "");
+    else if (open === 0) node.removeAttribute(UNDER);
+    layers = open;
+  });
+  return () => {
+    stop();
+    news.disconnect();
+  };
+}
+
 const REPORT_ROW =
   '.oh-row[data-cursor], .oh-row-open[aria-pressed="true"], .oh-row-open[aria-current="true"]';
 
@@ -146,7 +168,7 @@ function listGround(frame: HTMLElement): string | null {
  * value is written only when it changes: a report drawn anew at the same height restyles nothing below the frame.
  * On a frame with a rail at its side the report is anchored to its column instead (anchorReport).
  */
-export function measureReport(node: HTMLDivElement | null) {
+function measureRoom(node: HTMLDivElement | null) {
   const frame = node?.parentElement;
   if (!node || !frame) return;
   let room: string | null = null;
@@ -264,6 +286,16 @@ export function measureReport(node: HTMLDivElement | null) {
     frame.style.removeProperty("--fr-report-band");
     frame.style.removeProperty("--fr-report-band-ground");
     delete frame.dataset.reportBand;
+  };
+}
+
+/** The report's box as the frame holds it: the room it hands the frame, and what lies over what. */
+export function measureReport(node: HTMLDivElement | null) {
+  const stopRoom = measureRoom(node);
+  const stopUnder = node && watchUnder(node);
+  return () => {
+    stopRoom?.();
+    stopUnder?.();
   };
 }
 

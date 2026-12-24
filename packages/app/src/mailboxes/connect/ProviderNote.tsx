@@ -13,12 +13,12 @@ export function ProviderHelp({ preset, picker }: { preset: ProviderPreset; picke
   return (
     <SettingActs>
       {preset.prereqUrl ? (
-        <Button kind="quiet" size="s" href={preset.prereqUrl} outside icon="go">
+        <Button kind="quiet" size="s" href={preset.prereqUrl} outside>
           {picker(`prereq_${preset.id}`)}
         </Button>
       ) : null}
       {preset.helpUrl ? (
-        <Button kind="quiet" size="s" href={preset.helpUrl} outside icon="go">
+        <Button kind="quiet" size="s" href={preset.helpUrl} outside>
           {picker(`help_${preset.id}`)}
         </Button>
       ) : null}

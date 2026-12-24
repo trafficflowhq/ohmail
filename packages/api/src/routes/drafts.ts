@@ -1,6 +1,6 @@
 import { recordDraftSave } from "../draft-counters.js";
 import {
-  ServiceError, SEND_ATTACHMENT_FIELD_MAX_CHARS, SEND_MAX_ATTACHMENT_PARTS, dedupeStagedIds, readForwardParts,
+  ServiceError, SEND_ATTACHMENT_FIELD_MAX_CHARS, SEND_MAX_ATTACHMENT_PARTS, dedupeStagedIds, draftSaveReceipt, readForwardParts,
   requireUuid, parseReaderLocale, parseReaderZone,
 } from "@trafficflow/services/mail";
 import { serviceContext } from "../context.js";
@@ -141,6 +141,15 @@ export function decodeSendAttachments(
 /** The send's key and its bound, read where every route that sends reads them (`send-deps.ts`). */
 export { SEND_KEY_MAX };
 
+/** Older clients send only the header. New presses have their own durable outbox id. */
+export function schedulePress(req: Request, press: unknown): string | undefined {
+  if (press === undefined) return req.headers.get("idempotency-key") || undefined;
+  if (typeof press !== "string" || !press || press.length > SEND_KEY_MAX) {
+    throw new ServiceError("validation_failed", 400, "invalid scheduling press");
+  }
+  return press;
+}
+
 /**
  * §5 /drafts — manual compose drafts. create/update/delete emit a
  * `draft` change (X-Sync-Seq echoed from the emitted seq, §3.4) so drafts flow
@@ -232,10 +241,13 @@ export const draftsRoutes: Route[] = [
       const { ifContentRevision: stated, ...patch } = await readBody<RequestOf<"PUT /drafts/:id">>(req);
       // The version the edit was made on: a draft moved off it refuses the edit (409 draft_changed).
       const ifContentRevision = readContentRevision(stated);
+      // Its receipt is asked for as a create's is, with `undoCreate`, under `draftSaveReceipt`.
+      const receiptKey = req.headers.get("idempotency-key") ?? "";
       try {
-        const { draft, seq } = await drafts(deps).update(
-          serviceContext(deps, req), params.id!, patch, ifContentRevision ? { ifContentRevision } : {},
-        );
+        const { draft, seq } = await drafts(deps).update(serviceContext(deps, req), params.id!, patch, {
+          ...(ifContentRevision ? { ifContentRevision } : {}),
+          ...(receiptKey !== "" && draftSaveReceipt(receiptKey).length <= SEND_KEY_MAX ? { receiptKey } : {}),
+        });
         recordDraftSave(false);
         return answer<"PUT /drafts/:id">()(draft, { status: 200, seq });
       } catch (error) {
@@ -319,10 +331,8 @@ export const draftsRoutes: Route[] = [
   {
     // SEND LATER (mail 0077): put an appointment on a draft. A DRAFT-STATE TRANSITION and
     // nothing else — no reservation is minted, no network is opened, and the worker's
-    // scheduled-send pass is what runs the gated send when the time comes. Deliberately NOT
-    // idempotent-marked and carrying no Idempotency-Key requirement: setting `send_at` twice to
-    // one value is one appointment, so the natural retry converges by itself. `cost: "work"`
-    // like the other draft mutations, because that is what it is.
+    // scheduled-send pass runs the gated send. The service records the press with the
+    // appointment so a retry cannot undo a later cancellation or change of time.
     method: "POST",
     pattern: "/drafts/:id/schedule",
     wire: true,
@@ -333,6 +343,7 @@ export const draftsRoutes: Route[] = [
       const body = await readBody<UntrustedBody<RequestOf<"POST /drafts/:id/schedule">>>(req);
       const { draft, seq } = await schedules(deps).schedule(
         serviceContext(deps, req), params.id!, body.sendAt, undefined, readContentRevision(body.ifContentRevision),
+        schedulePress(req, body.schedulePress),
       );
       return answer<"POST /drafts/:id/schedule">()(draft, { status: 200, seq });
     },
@@ -367,6 +378,11 @@ export const draftsRoutes: Route[] = [
     cost: "read",
     handler: async (req, deps, params) => {
       const key = sendKeyOf(req);
+      const at = new URL(req.url).searchParams.get("scheduleAt");
+      if (at !== null) {
+        const scheduled = await schedules(deps).wasScheduled(serviceContext(deps, req), params.id!, at, key);
+        return answer<"GET /drafts/:id/send-attempt">()({ found: false, scheduled }, { headers: { "Cache-Control": "no-store" } });
+      }
       const firstSend = await sends(deps).attemptUnderKey(serviceContext(deps, req), params.id!, key);
       /* `found` is the answer and `firstSend` rides only with it: absent means "nothing has been
          sent under this key", which is the one reading that licenses staging and sending. */

@@ -8,6 +8,7 @@
  * come only from that offer. Shared by the browser and the desktop window (same block, over its bridge).
  */
 import type { StorageFigures, StoragePlan } from "@ohmail/app/account";
+import { dateLocale } from "@ohmail/app-logic/text/format";
 import { firstImportsOf } from "@ohmail/app-logic/press/consent-options";
 
 /** The card atop the Ohbox: near the cap, at it, or above the plan's own lower limit. */
@@ -312,9 +313,9 @@ export function storageMonthName(keptFrom: string, locale: string): string {
   return new Date(Date.UTC(y!, m! - 1, 15, 12)).toLocaleDateString(locale, { month: "long", year: "numeric", timeZone: "UTC" });
 }
 
-/** The day the plan's limit applies, in the reader's language and zone: "November 8, 2026". */
+/** The day the plan's limit applies, in the reader's language and zone: "8 November 2026". */
 export function storageDayName(iso: string, locale: string): string {
-  return new Date(iso).toLocaleDateString(locale, { day: "numeric", month: "long", year: "numeric" });
+  return new Date(iso).toLocaleDateString(dateLocale(locale), { day: "numeric", month: "long", year: "numeric" });
 }
 
 /**

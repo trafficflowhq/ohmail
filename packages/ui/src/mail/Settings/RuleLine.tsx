@@ -33,7 +33,7 @@ export function RuleLine({ who, person, goes, origin, act }: RuleLineProps) {
           type="button"
           className="oh-control oh-ruleline-who"
           aria-label={person.label}
-          title={person.label}
+          data-tip={person.label}
           onClick={contact}
         >
           <Avatar name={person.name} address={person.address} size="s" />

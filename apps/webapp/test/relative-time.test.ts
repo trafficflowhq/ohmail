@@ -87,8 +87,7 @@ describe("the stamp follows the APP's locale, not the platform's", () => {
   it("the absolute half follows the same locale, in the injected zone", () => {
     setActiveFormatZone("UTC");
     const en = agoStamp(before(3600), NOW).abs;
-    expect(en).toContain("Aug 10, 2026"); // medium date; the clock's AM-space varies by ICU
-    expect(en).toContain("11:00");
+    expect(en).toBe("10 Aug 2026, 11:00"); // the day first, 24-hour clock
     setActiveCatalog("de", GERMAN as never);
     const de = agoStamp(before(3600), NOW).abs;
     expect(de).toBe("10.08.2026, 11:00"); // German medium date, 24-hour clock

@@ -46,9 +46,29 @@ function datedMonth(instant: Date, zone: string, locale: string): string {
   return formatter.formatToParts(instant).find((part) => part.type === "month")!.value;
 }
 
-/** A calendar date in the reader's locale and zone, with the month written in full. */
+const isEnglish = (locale: string): boolean => /^en\b/i.test(locale);
+
+/**
+ * The locale a whole date is formatted in: the product's English puts the day before the month and counts
+ * 24 hours, and bare `en` is American. Every formatter that writes a day beside its month asks for this one.
+ */
+export const dateLocale = (locale: string): string => (isEnglish(locale) ? "en-GB" : locale);
+
+/** A calendar date in the reader's locale and zone, with the month written in full: "30 July 2026". */
 export function longDateStamp(instant: Date, zone: string, locale = "en"): string {
-  return named(locale, { dateStyle: "long" }, instant, zone);
+  return named(dateLocale(locale), { dateStyle: "long" }, instant, zone);
+}
+
+/** A date: "30 Jul 2026", "30.07.2026". English takes its month from {@link datedMonth}, as every list does. */
+export function dateStamp(instant: Date, zone: string, locale = "en"): string {
+  if (!isEnglish(locale)) return named(locale, { dateStyle: "medium" }, instant, zone);
+  const f = zonedFields(instant, zone);
+  return `${f.day} ${datedMonth(instant, zone, locale)} ${f.year}`;
+}
+
+/** A date with a time: "30 Jul 2026, 09:00", "30.07.2026, 09:00". */
+export function dateTimeStamp(instant: Date, zone: string, locale = "en"): string {
+  return `${dateStamp(instant, zone, locale)}, ${clock(instant, zone)}`;
 }
 
 /** A date-only value, written without shifting it into the reader's time zone. */

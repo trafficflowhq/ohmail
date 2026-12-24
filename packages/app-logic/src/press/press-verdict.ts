@@ -48,7 +48,9 @@ export function screeningReadBack(
   o: { consent: ShellConsentFacts; now: Date; ownAddresses: readonly string[]; firstImportDoneAt?: FirstImports; retro: boolean },
   options?: ScreeningMailboxScope,
 ): { verdict: StayVerdict; at: number; shown: string[] } | null {
-  const s = senderScreening(reader, messageId, address, undefined, undefined, options);
+  const s = senderScreening(reader, messageId, address, undefined, undefined, {
+    ...options, ownAddresses: o.ownAddresses,
+  });
   if (!s) return null;
   const presented = presentationReader(
     reader, consentPartition(reader, shellConsentOptions(o.consent, o.now, o.ownAddresses, o.firstImportDoneAt)),

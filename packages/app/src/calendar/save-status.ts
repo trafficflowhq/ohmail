@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { CalendarStage, EventWithWrites } from "@ohmail/client-engine/calendar-acts";
 import { wayOfConnection } from "@ohmail/app-logic/calendar/setup";
-import type { CalendarConnectionRecord } from "@ohmail/app-logic/calendar";
+import { clockTimeAt, type CalendarConnectionRecord } from "@ohmail/app-logic/calendar";
 import type { Text } from "../text/index.js";
 
 type Timing = { since: number; key?: string; until?: number };
@@ -66,7 +66,6 @@ export function saveStatus(
   name: string,
   t: Text,
   accounts: Text,
-  locale: string,
   zone: string,
 ): Status | null {
   if (!visible) return null;
@@ -96,11 +95,7 @@ export function saveStatus(
       : Number.isFinite(again)
         ? t("serverRetry", {
             provider,
-            time: new Intl.DateTimeFormat(locale, {
-              hour: "2-digit",
-              minute: "2-digit",
-              timeZone: zone,
-            }).format(again),
+            time: clockTimeAt(again, zone),
           })
         : t("serverWaiting", { provider });
   return { mark: "server", failed: false, text };

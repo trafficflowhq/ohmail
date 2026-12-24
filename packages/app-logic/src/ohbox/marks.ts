@@ -41,9 +41,11 @@ export function useMarks(
       // moves it at once, as a read from anywhere else does.
       const shown = !columnHidden() || readerId === m.id;
       if (shown && m.unread && !isResurfaced(m) && heldRead.current !== m.id) hold(m.id);
-      onMarkSeen([m.id], false);
+      // The person's own read is reported with its Undo, as every other act on a letter is.
+      if (isResurfaced(m)) onMarkSeen([m.id], false);
+      else bulk.run("read", [m.id], { rows: 1 });
     },
-    [onMarkSeen, hold, heldRead, visit, columnHidden, readerId],
+    [onMarkSeen, bulk, hold, heldRead, visit, columnHidden, readerId],
   );
 
   /**
@@ -74,7 +76,7 @@ export function useMarks(
       // Hold the shown message first, so the whole set is an open read and the row files at the top
       // of Earlier when left.
       if (heldRead.current !== m.id) hold(m.id);
-      bulk.run("read", set);
+      bulk.run("read", set, { rows: 1 });
     },
     [markRead, bulk, hold, resurfacedRows, heldRead, readSetForRef, visit],
   );

@@ -162,7 +162,7 @@ describe("the shell's Rules page lists what waits on the organizer", () => {
     expect(textOf(el)).not.toContain("goes to Studio laptop");
     expect(textOf(el), "the refusal line left the page").toContain(refusal);
     expect(textOf(el)).toContain("Studio laptop");
-    expect(textOf(el)).toContain("These are the rules it last published.");
+    expect(textOf(el)).toContain("These are the rules it shared last.");
     const row = onlyRule(el);
     expect(fileDestination(row)).toContain("Files into Receipts");
     expect([

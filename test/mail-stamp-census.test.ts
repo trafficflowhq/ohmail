@@ -149,7 +149,8 @@ describe("every door renders the shared mail stamp", () => {
 
 /** The trees a mail stamp could hide in — every surface that renders a message. `packages/app/src` is the new
  * shell's own (its frame, its ground, its places), which every host mounts since the switch. */
-const TREES = ["apps/webapp/app", "packages/app/src", "packages/app-logic/src", "packages/letter-body/src", "packages/ui/src", "apps/mobile/src", "apps/mobile/app"];
+const TREES = ["apps/webapp/app", "packages/app/src", "packages/app-logic/src", "packages/letter-body/src", "packages/ui/src", "apps/mobile/src", "apps/mobile/app",
+  "apps/desktop/src", "apps/mobile/web/src", "packages/core/src"];
 
 /**
  * EVERY date-formatting call in those trees, by file, with the kind it is.
@@ -166,29 +167,9 @@ const PINNED: Record<string, { calls: number; why: string }> = {
       + "keys on the method name, and this is the one caller that formats a size with it.",
   },
   "apps/mobile/src/ui/day-stamp.ts": {
-    calls: 6,
-    why: "The phone's `dayStamp` labels account dates in weekday and medium formats, with a "
-      + "fallback on runtimes that refuse the locale. `longDayStamp` and its fallback label "
-      + "the day a trial's storage floor ends. `monthStamp` labels the month text is kept from.",
-  },
-  "packages/app-logic/src/text/format.ts": {
-    calls: 2,
-    why: "`agoStamp`'s absolute tooltip (when a MAILBOX last synced) and `dayStamp` (the day a "
-      + "standing fact became true, deliberately with no clock on it). Neither is a message's date.",
-  },
-  "packages/app-logic/src/mailboxes/pane/stamps.ts": {
-    calls: 2,
-    why: "The Mailboxes pane's `agoStamp` tooltip and `dayStamp`, over the locale and zone "
-      + "the shell hands in: when a MAILBOX last synced, and the day a standing fact became true. Neither is a "
-      + "message's date.",
-  },
-  "packages/app/src/mail/ground/AskingSends.tsx": {
-    calls: 1,
-    why: "The date and time a pending outgoing send was queued.",
-  },
-  "packages/app/src/write/status/Status.tsx": {
-    calls: 1,
-    why: "The time the composer confirmed that the message went out.",
+    calls: 3,
+    why: "The phone's `dayStamp` labels account dates with their weekday, with a fallback on runtimes that "
+      + "refuse the locale. `monthStamp` labels the month text is kept from.",
   },
   "packages/ui/src/primitives/DatePicker.tsx": {
     calls: 3,
@@ -208,12 +189,8 @@ const PINNED: Record<string, { calls: number; why: string }> = {
 
   /* THE NEW SHELL's OWN TREE (`packages/app/src`), read since the switch mounts it on every host. */
   "packages/app/src/calendar/EventActionQuestion.tsx": {
-    calls: 3,
+    calls: 2,
     why: "The Calendar confirmation sheet formats recurrence weekdays and the date of the change. These are event dates.",
-  },
-  "packages/app/src/calendar/save-status.ts": {
-    calls: 1,
-    why: "Calendar shows the next retry time for a pending save.",
   },
   "packages/app/src/calendar/RepeatMenu.tsx": {
     calls: 1,
@@ -233,11 +210,6 @@ const PINNED: Record<string, { calls: number; why: string }> = {
     why: "History's month rail: a month's short and long NAMES (\"Nov\", \"November 2026\") over a month key at noon "
       + "UTC. A month being walked to, never a letter's date.",
   },
-  "packages/app/src/mailboxes/first-run/Seat.ts": {
-    calls: 1,
-    why: "`dateOf`: the day a standing fact of a mailbox became true (from when mail is brought in), with no clock "
-      + "on it, in the reader's zone: the first run's twin of `format.ts`'s `dayStamp`. An account date, not mail.",
-  },
   "packages/app/src/reader/actions/use-verbs.ts": {
     calls: 1,
     why: "`whenLabel`: the time a letter is set to come back (\"resurfaces Tuesday 4 Nov, 09:00\"), said in the "
@@ -247,10 +219,6 @@ const PINNED: Record<string, { calls: number; why: string }> = {
     calls: 1,
     why: "The compact invitation strip labels the calendar event's month and day in UTC.",
   },
-  "packages/app/src/action/due.ts": {
-    calls: 1,
-    why: "The day a task is due, independent of when its letter arrived.",
-  },
   "packages/app/src/action/ActionCircle.tsx": {
     calls: 1,
     why: "The unread count in the reader's digit grouping.",
@@ -259,9 +227,20 @@ const PINNED: Record<string, { calls: number; why: string }> = {
     calls: 1,
     why: "The number of exclusions in the reader's digit grouping.",
   },
-  "packages/app/src/settings/about/AboutPane.tsx": {
+
+  /* THE DESKTOP'S OWN TREE, THE PHONE'S PAGE AND THE PARSER beside the shells. */
+  "apps/desktop/src/notice-emitter.ts": {
     calls: 1,
-    why: "The build date shown in About uses the viewer's local date and time. It is an app version date.",
+    why: "The clock of an appointment in a system notice, over the calendar's zone: hour and minute, no date.",
+  },
+  "packages/core/src/ui-preferences.ts": {
+    calls: 1,
+    why: "Asks the platform whether it knows a zone's name before storing it. It formats nothing.",
+  },
+  "packages/core/src/ics.ts": {
+    calls: 3,
+    why: "A zone's fields for arithmetic, the when-line of an invitation file (an event's date, day first in English) "
+      + "and a weekday's name in a repeat. Never the date of the letter that carries it.",
   },
 
   /* `toLocaleString` ON A NUMBER. It cannot be told from the date form without types, and it is
@@ -280,10 +259,6 @@ const PINNED: Record<string, { calls: number; why: string }> = {
   "packages/app/src/search/verdict-words.ts": {
     calls: 1,
     why: "The search limit is a count shown in the reader's digit grouping.",
-  },
-  "packages/app/src/settings/values.ts": {
-    calls: 1,
-    why: "Settings shows the end of the account’s trial or grace period in the selected time zone.",
   },
 };
 
@@ -310,6 +285,26 @@ describe("nothing outside the rule formats a mail date", () => {
       .map(([f, hits]) => `${f}: pinned ${PINNED[f]!.calls}, found ${hits.length} (${hits.join(", ")})`)
       .sort();
     expect(miscounted, "a formatter was added or removed in a file already pinned").toEqual([]);
+  });
+
+  /**
+   * A catalogue can format a date itself (`{time, date, ::MMMd}`), and English then puts the month first: the order is
+   * the platform's, not the product's. A sentence takes the day as words from `stamp.ts` instead.
+   */
+  const DAY_AND_MONTH = /\{\s*\w+\s*,\s*date\s*(?:,\s*(?:(?:short|medium|long|full)\s*|::(?=[^}]*M)(?=[^}]*d)[^}]*))?\}/;
+  it("no English catalogue formats a day beside its month itself", () => {
+    const messages = "packages/app/messages";
+    const files = [
+      ...readdirSync(join(ROOT, messages)).filter((f) => f.endsWith(".en.json")).map((f) => join(messages, f)),
+      "apps/webapp/messages/en.json", "apps/mobile/src/copy.en.ts",
+    ];
+    expect(files.length).toBeGreaterThan(40);
+    expect(files.filter((f) => DAY_AND_MONTH.test(read(f)))).toEqual([]);
+    // Seen to find the forms it is for, and to leave a clock, a month's name and a weekday alone.
+    for (const bad of ["{time, date, ::MMMd}", "{at, date, ::yMMMMd}", "{at, date, medium}", "{at, date}"])
+      expect(DAY_AND_MONTH.test(bad), bad).toBe(true);
+    for (const fine of ["{time, date, ::HHmm}", "{month, date, ::MMMMyyyy}", "{day, date, ::EEEEE}", "{date}"])
+      expect(DAY_AND_MONTH.test(fine), fine).toBe(false);
   });
 
   it("every pinned entry says WHY, in a sentence", () => {
@@ -341,6 +336,7 @@ describe("nothing outside the rule formats a mail date", () => {
     expect(formattersIn("new Intl.DateTimeFormat(l)")).toEqual(["Intl.DateTimeFormat"]);
     expect(formattersIn("d.toDateString()")).toEqual(["toDateString"]);
     expect(formattersIn("d.toLocaleString(l, o)")).toEqual(["toLocaleString"]);
+    expect(formattersIn("format.dateTime(d, o)")).toEqual(["dateTime"]);
   });
 
   /**
@@ -436,6 +432,7 @@ const FORMATTERS: ReadonlyArray<readonly [string, RegExp]> = [
   ["toLocaleString", /\.\s*toLocaleString\s*\(/g],
   ["toDateString", /\.\s*toDateString\s*\(/g],
   ["toTimeString", /\.\s*toTimeString\s*\(/g],
+  ["dateTime", /\.\s*dateTime(?:Range)?\s*\(/g],
 ];
 
 /**

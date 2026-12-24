@@ -21,6 +21,7 @@ import {
 import { type EntityReader, MemoryMirrorStore, type MirrorStore, type OutboxNotices } from "../store.js";
 import { CALENDAR_ONLY_TYPES, NAMED_FEED_KINDS, OUTBOX_ABANDONED_TYPE } from "../types.js";
 import type { AttachmentItem, AttachmentsOutcome } from "./attachment-items.js";
+import { letterOf } from "./letter-save.js";
 import type { KeptAsNewDraft, MutationResult, PendingMutation } from "./mutation-views.js";
 import {
   defaultEngineLocks, DRAIN_REQUEST_CEILING_MS, type EngineLocks, type EngineOptions, type EngineWakeScheduler, OUTBOX_HOLD_CEILING_MS,
@@ -272,12 +273,12 @@ export abstract class EngineState {
     for (const row of this.store.entries<unknown>(OUTBOX_ABANDONED_TYPE)) {
       if (!isPersistedOutboxEntry(row.entity)) continue;
       onDisk.add(row.id);
-      out.push({ id: row.id, entry: row.entity, durable: true });
+      out.push({ id: row.id, entry: letterOf(row.entity), durable: true });
     }
     // A row that later reached disk wins over the memory copy.
     for (const [id, entry] of this.abandonedLocally) {
       if (onDisk.has(id)) continue;
-      out.push({ id, entry, durable: false });
+      out.push({ id, entry: letterOf(entry), durable: false });
     }
     return out;
   }
@@ -364,11 +365,12 @@ export abstract class EngineState {
    * saying the door's copy is behind, while the page still holds for it ({@link queueStaysBehind}).
    * `settled`: the newest ask has answered or been refused at least once ({@link screenerWaitingSettled}).
    * `cancelWalk`: the read of the pages past the first that waits for a quiet moment ({@link readPastThePage}).
+   * `walkFrom`: when the next one may start, the later the more pages the last one took.
    */
   protected screenerWait: {
     armed: boolean; dirty: boolean; seq: number; asking: number; caughtUpAt: number | null; settled: boolean;
-    cancelWalk: (() => void) | null;
-  } = { armed: false, dirty: false, seq: 0, asking: 0, caughtUpAt: null, settled: false, cancelWalk: null };
+    cancelWalk: (() => void) | null; walkFrom: number;
+  } = { armed: false, dirty: false, seq: 0, asking: 0, caughtUpAt: null, settled: false, cancelWalk: null, walkFrom: 0 };
   /**
    * The undecided-sender offer's freshness ({@link refreshUnscreened}). `armed`: a surface asked.
    * `owed`: a page changed what it counts (a rule's walk ended, a mailbox or the settings changed),

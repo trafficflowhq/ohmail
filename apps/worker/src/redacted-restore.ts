@@ -1,5 +1,8 @@
 import { and, asc, eq, gt, sql } from "drizzle-orm";
-import { checkBackgroundWrite, applyBodyBytesDelta, auditLog, bodyBytesOf, messageBodies, messages, recordChange, type Tx, auditAction} from "@trafficflow/db";
+import {
+  checkBackgroundWrite, applyBodyBytesDelta, auditLog, bodyBytesOf, fencedAccountWrite, messageBodies, messages, recordChange, unlessErased,
+  type Tx, auditAction,
+} from "@trafficflow/db";
 import { dialect } from "@trafficflow/db/dialect";
 import {
   fingerprintDedupKey, messageFingerprint, normalizeMessageId, normalizeMime, runtimeDedupKey,
@@ -191,14 +194,14 @@ export async function redactedRestorePass(
   }
 
   if (result.restored > 0 || result.fetched > 0) {
-    await db.insert(auditLog).values({
+    await fencedAccountWrite(db, { accountId }, (tx) => tx.insert(auditLog).values({
       accountId, action: auditAction("redacted_body_restore"),
       payload: {
         mailboxId, examined: result.examined, fetched: result.fetched, skipped: result.skipped,
         restored: result.restored, unreadable: result.unreadable, mismatched: result.mismatched,
       },
       inverse: null,
-    });
+    })).catch(unlessErased);
     log.info("redacted_restore_complete", {
       mailboxId, accountId, examined: result.examined, fetched: result.fetched,
       restored: result.restored, unreadable: result.unreadable, mismatched: result.mismatched,

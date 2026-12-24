@@ -160,11 +160,11 @@ describe("the rich editor", () => {
   it("edits the quote once it is shown and resets without changing untouched output", async () => {
     const history = {
       load: async () => [{ id: "earlier-message", text: "Earlier message" }],
-      show: "Show quoted history",
-      hide: "Hide quoted history",
+      show: "Show quoted text",
+      hide: "Hide quoted text",
       edit: "Edit",
       restore: "Reset",
-      unavailable: "Quoted history unavailable",
+      unavailable: "Quoted text unavailable",
     };
     const draft = { text: "My reply", html: "" };
     const m = mount(rich, draft, history);
@@ -198,11 +198,11 @@ describe("the rich editor", () => {
   it("opens quoted history without changing the draft, keeps edits when reopened, and restores with undo", async () => {
     const history = {
       load: async () => ["Earlier message"],
-      show: "Show quoted history",
-      hide: "Hide quoted history",
+      show: "Show quoted text",
+      hide: "Hide quoted text",
       edit: "Edit",
       restore: "Restore original",
-      unavailable: "Quoted history unavailable",
+      unavailable: "Quoted text unavailable",
     };
     const draft = { text: "My reply", html: "" };
     const m = mount(rich, draft, history);

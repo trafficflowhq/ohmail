@@ -652,17 +652,39 @@
     display: none;
   }
 
-  /* A sender that is not who the name says: the sign and its word stand where the address would, whole. */
-  .oh-row-flag {
-    display: inline-flex;
-    flex: none;
-    align-items: center;
-    gap: var(--s1);
-  }
-
   .oh-row-flag-sign {
     display: inline-flex;
     flex: none;
+  }
+
+  /* A sender that is not who the name says: the sign and its word, written out under the name. On two lines the
+     subject after it gives way first. */
+  .oh-row-warning {
+    display: inline-flex;
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 100%;
+    align-items: center;
+    gap: var(--s1);
+    overflow: hidden;
+    font-size: var(--t-meta);
+    font-weight: var(--w-mid);
+  }
+
+  .oh-row-warning-words {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* The whole sentence has a line of its own under a finger, while it fits; on a computer's two lines, and where it
+     does not fit, its short form stands (row-warning-room.ts). */
+  .oh-row-warning-words[data-short],
+  :is(:root[data-touch="0"], [data-warning-short]) .oh-row-warning-words:has(~ [data-short]) {
+    display: none;
+  }
+
+  :is(:root[data-touch="0"], [data-warning-short]) .oh-row-warning-words[data-short] {
+    display: block;
   }
 
   /* A sender taken for junk recedes; the row that is open never does. */
@@ -952,6 +974,10 @@
     visibility: hidden;
   }
 
+  .oh-row-second > .oh-row-verb[data-room] {
+    display: none;
+  }
+
   .oh-row-verb[data-room] > [data-label]::before {
     content: attr(data-label);
   }
@@ -1132,10 +1158,39 @@
     inset: var(--oh-row-own-reach);
   }
 
-  :root[data-touch="1"] .oh-row[data-own] .oh-row-preview {
-    --oh-row-own-room: 104px;
+  /* Where the button has a line of its own, the row grows by it. */
+  :root[data-touch="1"] .oh-row[data-own]:not([data-preview-wrap]) {
+    height: auto;
+    min-height: var(--row);
+    padding-block: var(--s2);
+  }
 
-    padding-right: var(--oh-row-own-room);
+  /* The button stands at the last line's end, the preview's or the subject's. Its box stands in that line, unseen, so
+     the words end before it whatever its label and the text size; short of a few letters' room it has its own line. */
+  :root[data-touch="1"] .oh-row[data-own] > .oh-row-second {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--oh-row-between) 0;
+
+    > :is(.oh-row-subject, .oh-row-preview) {
+      flex: 1 1 3em;
+      min-width: 0;
+    }
+
+    > .oh-row-subject:has(~ .oh-row-preview) {
+      flex-basis: 100%;
+    }
+
+    > .oh-row-verb[data-room] {
+      --oh-row-own-least: 96px;
+
+      display: inline-flex;
+      position: static;
+      flex: none;
+      min-width: var(--oh-row-own-least);
+      height: calc(var(--oh-row-verb-h) - var(--s1));
+      margin-left: var(--s2);
+    }
   }
 
   /* Under a finger the row travels, and the verb it lands on stands on the ground behind it. */
@@ -1457,29 +1512,48 @@
     max-width: calc(100% - var(--oh-row-actions, 0px) - var(--s2));
   }
 
-  /* The name keeps its whole length; the address beside it gives way first. */
+  /* The name comes first, yet it never takes the whole line: a sender chooses it, and the address beside it always
+     stands, cut to a few letters of its end where there is no more room. */
   .oh-row-identity:has(.oh-row-address) .oh-row-who {
     min-width: 0;
-    max-width: 100%;
+    max-width: calc(100% - min(4 * var(--t-meta), 45%) - var(--s2));
     flex-shrink: 0;
   }
 
   .oh-row-identity .oh-row-address {
+    display: block;
     flex: 0 1 auto;
+    height: auto;
+    min-width: min(4em, 45%);
     max-width: 100%;
+    margin-inline-start: 0;
   }
 
-  .oh-row-identity .oh-row-address-words {
+  .oh-row-identity .oh-row-address::before {
+    content: none;
+  }
+
+  .oh-row-identity .oh-row-address > .oh-row-address-words {
     display: block;
     min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    max-width: 100%;
+    margin-inline-start: 0;
   }
 
-  .oh-row-identity .oh-address-domain {
+  /* A person decides by this address whom to trust, so a cut one never passes for another: it is cut in one place, at
+     its start and behind dots, and the end that says whose it is always stands. */
+  .oh-row-identity .oh-address {
+    display: block;
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
+    direction: rtl;
+    text-align: left;
+  }
+
+  .oh-row-identity :is(.oh-address-text, .oh-address-local, .oh-address-domain) {
+    display: inline;
+    white-space: nowrap;
   }
 
   /* In News and Receipts give each visible filing button its own width and a gap, leaving the subject at full

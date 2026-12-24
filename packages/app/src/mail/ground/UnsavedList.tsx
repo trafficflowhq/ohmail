@@ -4,7 +4,7 @@
 import { Fragment, createContext, useContext, useMemo, useRef, useState, type ReactNode } from "react";
 import type { AbandonedMutation, MutationResult, QueuedChange } from "@ohmail/client-engine";
 import { Dialog, WaitRow } from "@ohmail/ui/base";
-import { isMissingOutboxTarget, useChangesNeedingAttention, useEngine } from "@ohmail/app-logic/engine";
+import { isMissingOutboxTarget, useEngine } from "@ohmail/app-logic/engine";
 import { copyRefused } from "@ohmail/app-logic/mail-state/mail-state";
 import { useMailState } from "@ohmail/app-logic/mail-state";
 import { pressVerdict } from "@ohmail/app-logic/press";
@@ -12,6 +12,7 @@ import { useStableCallback } from "@ohmail/app-logic/press/stable-callback";
 import { discardUnsavedChange } from "@ohmail/app-logic/writing/mail-send";
 import { useSendRelease } from "@ohmail/app-logic/writing/send-release";
 import { useLocale, useText } from "../../text/index.js";
+import { useUntoldChanges } from "./said-by-draft.js";
 
 type Translate = (key: string, values?: Record<string, string | number>) => string;
 /** What a press came to, by the row it was about. */
@@ -210,6 +211,7 @@ function useReviewActions(props: UnsavedListProps, t: Translate) {
 export function UnsavedListOf(props: UnsavedListProps) {
   const t = useText("sync") as Translate;
   const drafts = useText("drafts");
+  const write = useText("write");
   const { busy, said, setSaid, run, retry, discard } = useReviewActions(props, t);
   const recovery = useRecoveryReason();
   const sentence = (message: string) => message || t("unsavedNoReason");
@@ -225,12 +227,14 @@ export function UnsavedListOf(props: UnsavedListProps) {
           ? t("unsavedSuperseded")
           : (recovery(m.mutation.kind, m.error, m.refusedCode) ??
             (opaque(m.error)
-              ? t("unsavedNoReason")
+              ? t(m.error.code === "internal" ? "unsavedServerFault" : "unsavedNoReason")
               : m.error.code === "discard_unsupported"
                 ? drafts("discardUnsupported")
-                : m.mutation.kind === "move" && m.error.code === "forbidden"
-                  ? t("unsavedMoveForbidden")
-                  : m.error.message)),
+                : m.error.code === "schedule_unconfirmed"
+                  ? write("status.scheduleUnconfirmed")
+                  : m.mutation.kind === "move" && m.error.code === "forbidden"
+                    ? t("unsavedMoveForbidden")
+                    : m.error.message)),
         retryable: m.retryable,
       })),
     ...props.queued
@@ -342,7 +346,7 @@ export function UnsavedList({ children }: { readonly children: ReactNode }) {
   const show = useStableCallback(() => setListed(true));
   const engine = useEngine();
   // The full recovery list stays intact. Only the ground notice omits refusals already explained.
-  const { abandoned, queued, unreported } = useChangesNeedingAttention();
+  const { abandoned, queued, unreported, said } = useUntoldChanges();
   const { mailboxes } = useMailState();
   const tm = useText("mailboxes");
   const sync = useText("sync") as Translate;
@@ -351,7 +355,7 @@ export function UnsavedList({ children }: { readonly children: ReactNode }) {
   const change = unreported[0] ?? queued[0];
   const recovery = useRecoveryReason();
   const uncertain = abandoned.find(
-    (m) => m.mutation.kind === "mail_send" && recovery(m.mutation.kind, m.error, m.refusedCode),
+    (m) => m.mutation.kind === "mail_send" && !said(m) && recovery(m.mutation.kind, m.error, m.refusedCode),
   );
   const refusal =
     uncertain ?? (unreported[0]?.mutation.kind === "message_delete" ? unreported[0] : undefined);

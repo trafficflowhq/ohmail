@@ -162,15 +162,15 @@ describe.each(PLACES)("the head of $place", ({ place, first, de, ids }) => {
     seat({ first, lang: "de" });
     await settled();
     const head = headOf(de);
-    expect(head.getByRole("button", { name: "Neue Mails abrufen" }).title).toBe("Neue Mails abrufen");
+    expect(head.getByRole("button", { name: "Neue Mails abrufen" }).dataset.tip).toBe("Neue Mails abrufen");
     const all = head.getByRole("button", { name: "Alle 2 ungelesenen Nachrichten als gelesen markieren" });
-    expect(all.title).toBe("Alle 2 ungelesenen Nachrichten als gelesen markieren");
+    expect(all.dataset.tip).toBe("Alle 2 als gelesen markieren");
     cleanup();
     seat({ first, lang: "de", letters: READ });
     await settled();
     const off = headOf(de).getByRole("button", { name: "Alles als gelesen markieren" });
     expect(isOff(off)).toBe(true);
-    expect(off.title).toBe("Alles als gelesen markieren · Keine ungelesenen Mails");
+    expect(off.dataset.tip).toBe("Alles als gelesen markieren · Keine ungelesenen Mails");
   });
 
   it("marks everything read, and Undo turns it back", async () => {
@@ -193,7 +193,7 @@ describe.each(PLACES)("the head of $place", ({ place, first, de, ids }) => {
     await settled();
     const button = headOf(place).getByRole<HTMLButtonElement>("button", { name: "Mark all read" });
     expect(isOff(button)).toBe(true);
-    expect(button.title).toBe("Mark all read · No unread mail");
+    expect(button.dataset.tip).toBe("Mark all read · No unread mail");
     expect(describedBy(button)).toBe("No unread mail");
     button.focus();
     expect(document.activeElement).toBe(button);
@@ -217,7 +217,7 @@ describe.each(PLACES)("the head of $place", ({ place, first, de, ids }) => {
     expect(pulls).toHaveLength(1);
     expect(button.getAttribute("aria-busy")).toBe("true");
     expect(isOff(button)).toBe(true);
-    expect(button.title).toBe("Pull new mail · Checking…");
+    expect(button.dataset.tip).toBe("Pull new mail · Checking…");
     expect(describedBy(button)).toBe("Checking…");
     fireEvent.click(button);
     expect(pulls).toHaveLength(1);
@@ -239,10 +239,10 @@ describe("Pull new mail in a list's head", () => {
     await act(async () => void (await vi.advanceTimersByTimeAsync(10)));
     const button = headOf("Receipts").getByRole("button", { name: "Pull new mail" });
     const first = `Checked ${clock(facts[0]!.lastSyncAt!)}`;
-    expect(button.title).toBe(`Pull new mail · ${first}`);
+    expect(button.dataset.tip).toBe(`Pull new mail · ${first}`);
     expect(describedBy(button)).toBe(first);
     fireEvent.click(button);
-    expect(button.title).toBe(`Pull new mail · ${first} · Checking…`);
+    expect(button.dataset.tip).toBe(`Pull new mail · ${first} · Checking…`);
     const requestedAt = new Date().toISOString();
     await act(async () => {
       pulls[0]!({ requested: 1, mailboxes: [{ id: "work", requestedAt }] });
@@ -270,7 +270,7 @@ describe("Pull new mail in a list's head", () => {
     reachable = false;
     await act(async () => void (await vi.advanceTimersByTimeAsync(3 * 60_000)));
     expect(describedBy(button)).toBe("");
-    expect(button.title).toBe("Pull new mail");
+    expect(button.dataset.tip).toBe("Pull new mail");
   });
 
   it("shows another sign and leads to the mailbox that could not be checked", async () => {
@@ -288,7 +288,7 @@ describe("Pull new mail in a list's head", () => {
     });
     const failed = headOf("Action").getByRole("button", { name: "Couldn’t check · Open Mailboxes" });
     expect(failed).toBe(button);
-    expect(failed.title).toContain("Couldn’t check · Open Mailboxes");
+    expect(failed.dataset.tip).toContain("Couldn’t check · Open Mailboxes");
     expect(isOff(failed)).toBe(false);
     expect(failed.querySelector("svg")!.innerHTML).not.toBe(refresh);
     fireEvent.click(failed, { detail: 1 });

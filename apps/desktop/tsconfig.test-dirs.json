@@ -80,6 +80,7 @@
       "@ohmail/ui/squares-window": ["../../packages/ui/src/squares-window.ts"],
       "@ohmail/ui/stream-estimate": ["../../packages/ui/src/composites/stream-estimate.ts"],
       "@ohmail/ui/portal-renderer": ["../../packages/ui/src/base/Overlays/portal-renderer.ts"],
+      "@ohmail/ui/open-layer": ["../../packages/ui/src/base/Overlays/overlay-escape.ts"],
       "@ohmail/ui": ["../../packages/ui/src/index.ts"],
       "@ohmail/organizer/sync": ["../../packages/organizer/src/sync.ts"],
       "@ohmail/organizer/lease": ["../../packages/organizer/src/lease.ts"],

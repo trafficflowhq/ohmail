@@ -95,6 +95,8 @@ describe("what is erased and what is kept", () => {
 
   it("on a server you host: its own row, and no policy of ours", () => {
     const { door } = draw(form(), "self");
+    expect(page()).toContain(W.goneWhenSelfHost);
+    expect(page()).not.toContain(W.goneWhen);
     expect(page()).toContain(W.keptSelfHost);
     expect(page()).not.toContain(W.kept1);
     expect(screen.queryByRole("button", { name: W.backupsLink })).toBeNull();

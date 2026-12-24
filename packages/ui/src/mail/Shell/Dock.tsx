@@ -75,7 +75,7 @@ function DockEntry({ place, hidden }: { place: DockPlace; hidden: boolean }) {
       disabled={place.disabled}
       aria-current={place.current ? "page" : undefined}
       aria-label={count ? `${place.label}, ${count}` : place.label}
-      title={place.label}
+      data-tip={place.label}
       onClick={place.onPress}
       {...mailContextTrigger(place.onMenu)}
     >
@@ -249,7 +249,7 @@ export function Dock({
             aria-haspopup={more.drawer ? "dialog" : "menu"}
             aria-expanded={more.drawer ? undefined : more.expanded}
             aria-label={more.count ? `${more.label}, ${more.count}` : more.label}
-            title={more.label}
+            data-tip={more.label}
             {...morePress}
           >
             <Icon name="more" size={20} />
@@ -271,7 +271,7 @@ export function Dock({
               data-search=""
               aria-current={search.current ? "page" : undefined}
               aria-label={search.label}
-              title={search.label}
+              data-tip={search.label}
               onClick={search.onPress}
             >
               <Icon name="search" size={20} />
@@ -288,7 +288,7 @@ export function Dock({
               type="button"
               className="oh-control oh-dock-write"
               aria-label={write.label}
-              title={write.label}
+              data-tip={write.label}
               {...writePress}
             >
               <Icon name={write.icon ?? "write"} size={22} />

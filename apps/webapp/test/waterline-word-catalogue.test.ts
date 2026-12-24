@@ -44,6 +44,7 @@ const WATERLINE_KEYS = [
   "stream.newSince",   // the Reads and Receipts pile header, list side and stream side
   "rail.readsTitle",   // the rail badge's tooltip, for both streams
   "markAll.ariaFresh", // Mark-all-read's label when the line stands over nothing unread
+  "markAll.tipFresh", // the same in short, on its tip
 ] as const;
 
 /**

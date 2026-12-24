@@ -823,17 +823,17 @@ it("marks a refused discard in Drafts through reload and accepts a genuine new r
     await expect.poll(() => attempts, { timeout: 12000 }).toBe(2);
     await page
       .getByRole("status")
-      .filter({ hasText: /account refused to discard this draft/ })
+      .filter({ hasText: /Not discarded\. The server did not accept it/ })
       .first()
       .waitFor();
     const refused = row(page, "first");
     await refused.getByRole("alert").waitFor();
-    expect(await refused.textContent()).toMatch(/account refused to discard this draft/);
+    expect(await refused.textContent()).toMatch(/Not discarded\. The server did not accept it/);
     expect(await refused.getByRole("button", { name: "Discard", exact: true }).count()).toBe(1);
     await page.reload();
     await row(page, "second").waitFor();
     await refused.getByRole("alert").waitFor();
-    expect(await refused.textContent()).toMatch(/account refused to discard this draft/);
+    expect(await refused.textContent()).toMatch(/Not discarded\. The server did not accept it/);
     await page.evaluate(
       async (change) => {
         const { engine } = window as unknown as { engine: OhmailEngine };
@@ -848,7 +848,7 @@ it("marks a refused discard in Drafts through reload and accepts a genuine new r
     );
     await row(page, "first").waitFor();
     expect(await row(page, "first").textContent()).toContain("other device");
-    expect(await refused.textContent()).not.toMatch(/account refused to discard this draft/);
+    expect(await refused.textContent()).not.toMatch(/Not discarded\. The server did not accept it/);
     expect(attempts).toBe(2);
   });
 }, 26000);

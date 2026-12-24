@@ -7,7 +7,7 @@ import { useFrame } from "../frame/commands.js";
 import { needsWriteReview } from "./faces.js";
 import { useWriteRecovery } from "./read-card-actions.js";
 import { eventRefString } from "../frame/product.js";
-import { useText, useLocale, useTimeZone } from "../text/index.js";
+import { useText, useTimeZone } from "../text/index.js";
 import { useCalendarCheck } from "./check.js";
 import { connectionName, calendarCheckDeadline } from "./connection-notice.js";
 import { useMailPatterns, useChooseChange } from "./patterns.js";
@@ -40,7 +40,6 @@ function ConnectedActivity({ header }: { header: boolean }) {
   const t = useText("sync");
   const accounts = useText("calsettings");
   const e = useText("event");
-  const locale = useLocale();
   const zone = useTimeZone();
   const [, tick] = useState(0);
   useEffect(() => {
@@ -87,7 +86,6 @@ function ConnectedActivity({ header }: { header: boolean }) {
         calendar.name,
         e,
         accounts,
-        locale,
         zone,
       );
       if (status) add(stage.at === "server" ? stage.key : id, status.text, undefined, dayKey);

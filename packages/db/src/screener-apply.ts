@@ -900,6 +900,18 @@ export function addressPriorityOver(
   return need > RULE_PRIORITY_MAX ? null : need;
 }
 
+/** The addresses at a domain that an enabled rule for all their mail files anywhere but `appliedFolder`. */
+async function sendersWithOwnRule(
+  tx: Tx, accountId: string, domain: string, appliedFolder: string,
+): Promise<ReadonlySet<string>> {
+  const match = sql<string>`${ruleMatchKeySql(rulesTbl.match)}`;
+  const rows = await tx.select({ match, destination: rulesTbl.destination }).from(rulesTbl).where(and(
+    eq(rulesTbl.accountId, accountId), eq(rulesTbl.enabled, true), eq(rulesTbl.kind, "sender"),
+    isNull(rulesTbl.subjectContains), isNull(rulesTbl.bodyContains), sql`${dialect(tx).domainOf(match)} = ${domain}`,
+  ));
+  return new Set(rows.filter((r) => canonicalNewsSpelling(r.destination) !== canonicalNewsSpelling(appliedFolder)).map((r) => r.match));
+}
+
 /** A mailbox whose held bag this decision could NOT touch — the caller decides what to do about it. */
 export interface HeldElsewhereMailbox {
   mailboxId: string;
@@ -1219,7 +1231,12 @@ export async function applyScreenerDecision(
   const movable = (r: AppliedScreenerRow): boolean =>
     passAdmits ? r.senderCheck === "none" && !r.unconfirmedHold && !storedAuthScreens(r.authVerdict)
       : heldRowMovesOnPress(r, address, marked);
-  const moved = await rerouteHeldBag(tx, accountId, heldMail.filter(movable), appliedFolder, now);
+  /* A SENDER AT THE DOMAIN WITH A RULE OF THEIR OWN STAYS WITH IT, waiting letters included ("ask me again" is such a
+     rule): an address ranks before its domain, and the decision was not about them. The letter's own sender goes along. */
+  const ruled = scope === "domain" ? await sendersWithOwnRule(tx, accountId, domain, appliedFolder) : new Set<string>();
+  const follows = (r: AppliedScreenerRow): boolean =>
+    ruleMatchKey(r.fromAddress) === ruleMatchKey(pressed) || !ruled.has(ruleMatchKey(r.fromAddress));
+  const moved = await rerouteHeldBag(tx, accountId, heldMail.filter((r) => movable(r) && follows(r)), appliedFolder, now);
   if (moved.lastSeq !== null) lastSeq = moved.lastSeq;
   const { rerouted, heldElsewhere } = moved;
 

@@ -7,8 +7,9 @@ export {
   CUTLINE_ACTIVITY_FOLDERS, CUTLINE_ALLOW_DESTINATIONS, CUTLINE_DECIDED_DESTINATIONS, CUTLINE_GATE_FOLDER,
   CUTLINE_PRESENTED_FOLDERS, CUTLINE_SPAM_FOLDER,
 } from "./screener-apply.js";
-import { ruleMatchKeySql, ruleNamesSenderSql, ruleSetNamesSenderSql } from "./rule-match-sql.js";
+import { provenanceRankSql, ruleMatchKeySql, ruleNamesSenderSql, ruleSetNamesSenderSql } from "./rule-match-sql.js";
 import { SCREENER_ACT_TRIGGER_PREFIX } from "./rule-decided-by.js";
+import { authScreensSql } from "./screening-verdicts.js";
 
 /**
  * The cutline, as SQL — one implementation of "is this sender still worth a decision", for every
@@ -313,7 +314,8 @@ export function destinationIsDecisionSql(destination: SQL): SQL {
  * the gate ({@link CUTLINE_DECIDED_DESTINATIONS} — Spam and Screened included since 0.19.2), or a
  * `contacts` row; a rule pinning the sender TO the gate says "keep asking me" and alone defeats
  * the contact arm. {@link ruleNamesSenderSql} is `matchPredicate`'s normalisation in SQL, so
- * the set this excludes is the set a rule moves.
+ * the set this excludes is the set a rule moves. An address with its own rule TO the gate is not decided by a
+ * rule on a subject or for its domain ({@link askedAgainSql}): the gate holds their mail, which nothing would show.
  */
 export function senderIsDecidedSql(d: Dialect, accountId: string, senderExpr: SQL): SQL {
   const kind = sql`rd.kind`;
@@ -332,9 +334,46 @@ export function senderIsDecidedSql(d: Dialect, accountId: string, senderExpr: SQ
     ? sql`(${senderExpr} in (select lower(cd.address) ${contacts})) is true`
     : sql`exists (select 1 ${contacts} and lower(cd.address) = ${senderExpr})`;
   return sql`(
-    ${ruleFor(destinationIsDecisionSql(destination))}
+    (${ruleFor(destinationIsDecisionSql(destination))} and not ${askedAgainSql(d, accountId, senderExpr)})
     or (${known} and not ${ruleFor(sql`${destination} = ${CUTLINE_GATE_FOLDER}`)})
   )`;
+}
+
+/**
+ * ASKED TO BE ASKED ABOUT AGAIN: an enabled rule for all of this address's mail to the gate, where no other rule for all
+ * of it ranks before, as the router ranks them: a higher priority, or at the same one the address's own rule that holds
+ * mail back too, by who wrote it and then by id. The client's twin is `ConsentIndex.asked`. Not correlated with the sender, so it is read once per query.
+ */
+export function askedAgainSql(d: Dialect, accountId: string, senderExpr: SQL): SQL {
+  const key = ruleMatchKeySql(sql`ra.match`);
+  const other = ruleMatchKeySql(sql`rw.match`);
+  const allow = sql`(${sql.join(CUTLINE_ALLOW_DESTINATIONS.map((f) => sql`${f}`), sql`, `)})`;
+  const written = provenanceRankSql(sql`rw.provenance`);
+  const asked = provenanceRankSql(sql`ra.provenance`);
+  return sql`((${senderExpr} in (
+    select ${key} from rules ra
+     where ra.account_id = ${d.castUuid(accountId)}
+       and ra.enabled and ra.kind = 'sender' and ra.destination = ${CUTLINE_GATE_FOLDER}
+       and ra.subject_contains is null and ra.body_contains is null
+       and not exists (
+         select 1 from rules rw
+          where rw.account_id = ra.account_id and rw.enabled and ${destinationIsDecisionSql(sql`rw.destination`)}
+            and rw.subject_contains is null and rw.body_contains is null
+            and ((rw.kind = 'sender' and ${other} = ${key}
+                and (rw.priority > ra.priority or (rw.priority = ra.priority and rw.destination not in ${allow}
+                  and (${written} < ${asked} or (${written} = ${asked} and rw.id < ra.id)))))
+              or (rw.kind = 'domain' and rw.priority > ra.priority and ${other} = ${d.domainOf(key)})))
+  )) is true)`;
+}
+
+/**
+ * The pass keeps a letter with a screening verdict under an admitting rule. A denying rule
+ * still moves it. The count uses that same condition.
+ */
+export function releaseMoves(auth: SQL | AnyColumn, destination: SQL | AnyColumn): SQL {
+  return sql`not (${destination} in (${sql.join(
+    CUTLINE_ALLOW_DESTINATIONS.map((f) => sql`${f}`), sql`, `,
+  )}) and ${authScreensSql(sql`${auth}`)})`;
 }
 
 /**

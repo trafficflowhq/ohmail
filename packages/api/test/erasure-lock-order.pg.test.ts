@@ -4,8 +4,8 @@ import { randomUUID } from "node:crypto";
 import { appendFileSync } from "node:fs";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import {
-  accounts, accountSettings, accountSyncState, changeLog, folderOps, mailboxFolders, mailboxes, messages,
-  refreshTokens, sessions, threads, users, ACCOUNT_THREAD_STRUCTURE_LOCK_CLASS, UNMETERED_ACCESS,
+  accounts, accountSettings, accountSyncState, changeLog, folderOps, folderState, mailboxFolders, mailboxes, messages,
+  refreshTokens, rules, sessions, threads, users, ACCOUNT_THREAD_STRUCTURE_LOCK_CLASS, UNMETERED_ACCESS,
   bindDb, type EntitlementsPort, type Tx,
 } from "@trafficflow/db";
 import {
@@ -774,6 +774,54 @@ describe.skipIf(!PG_UP)("DELETE /account against a keyed writer that takes the c
       });
     }, 60_000);
   }
+});
+
+/**
+ * A BACKLOG WALK TAKES NO ACCOUNT ROW (`KNOWN_READINGS` of `rule-lock-order-census.test.ts`): it holds a rule and
+ * then asks for a letter's folder row, while the erasure of a small account, in the request, holds the folder rows and
+ * asks for the rule. Postgres ends the side that has waited its second first, here the erasure: it is undone whole,
+ * the person is told to try again and stays signed in, and the next press takes everything, late rows included.
+ */
+describe.skipIf(!PG_UP)("DELETE /account crosswise with a backlog walk", () => {
+  it("undoes the erasure whole, answers a retry, and the next press leaves nothing", async () => {
+    const p = await person();
+    const d = await held(p);
+    const [letter] = await db().select({ id: messages.id }).from(messages).where(eq(messages.mailboxId, d.mailboxId)).limit(1);
+    await db().insert(folderState).values({
+      accountId: p.accountId, messageId: letter!.id, desiredFolder: "INBOX", observedFolder: "INBOX", lastSetBy: "us",
+    });
+    const ruleOf = { accountId: p.accountId, kind: "sender", match: "mila@erase.test", destination: "INBOX", provenance: "manual" } as const;
+    await db().insert(rules).values(ruleOf);
+    const tag = randomUUID().slice(0, 8);
+    const [E, W] = [`fix026-erase-${tag}`, `fix026-write-${tag}`];
+    const erEnded: string[] = []; const wrEnded: string[] = [];
+    const er = watched(named(E), erEnded); const wr = watched(named(W), wrEnded);
+    try {
+      let route!: Promise<Settled<Response>>;
+      const walk = settle(wr.db.transaction(async (tx) => {
+        await tx.update(rules).set({ updatedAt: new Date() }).where(eq(rules.accountId, p.accountId));
+        route = settle(erase(p.eraser, routeDeps(er.db, [])));
+        expect(await blockedOn(E, W, 10_000)).toMatch(/delete from "rules"/);
+        await tx.select({ id: folderState.messageId }).from(folderState).where(eq(folderState.accountId, p.accountId)).for("update");
+      }));
+      const w = await walk;
+      const r = await route;
+      expect({ walk: w.ok ? "ok" : codeOf(w.e), route: r.ok ? await said(r.v) : codeOf(r.e), erEnded, wrEnded })
+        .toEqual({ walk: "ok", route: "503 erasure_contended", erEnded: ["40P01"], wrEnded: [] });
+      // Nothing half done: no stamp, the person and their session, every letter.
+      const after = await state(p);
+      expect([after.erased, after.users, after.liveSessions]).toEqual([false, 1, 1]);
+      expect(await db().select({ id: messages.id }).from(messages).where(eq(messages.accountId, p.accountId))).toHaveLength(2);
+      // The account lives, so a write in between lands. The same session presses again.
+      await db().insert(rules).values({ ...ruleOf, match: "noor@erase.test" });
+      expect(await said(await erase(p.eraser, routeDeps(owned!.db, [])))).toBe("200 erased cancelled");
+      const gone = await state(p);
+      expect([gone.erased, gone.users, gone.liveSessions, gone.changeRows, gone.counterRows]).toEqual([true, 0, 0, 0, 0]);
+      expect(await db().select({ id: rules.id }).from(rules).where(eq(rules.accountId, p.accountId))).toEqual([]);
+    } finally {
+      await Promise.all([er.close(), wr.close()]);
+    }
+  }, 60_000);
 });
 
 /**

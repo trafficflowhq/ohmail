@@ -323,8 +323,8 @@ async function markAllSpamConfirmed(): Promise<void> {
 
 const HELD: readonly HeldPress[] = [
   {
-    name: "the Screener decide (r → News)",
-    press: async () => { await mountShell("#/screener"); await tick(2000); await key("r"); },
+    name: "the Screener decide (s r → News)",
+    press: async () => { await mountShell("#/screener"); await tick(2000); await key("s"); await key("r"); },
     sends: () => kinds("screener_decide").length,
     undone: /^Undone — 1 waiting again$/,
   },
@@ -345,7 +345,7 @@ const HELD: readonly HeldPress[] = [
       await click(menuItem("News"));
     },
     sends: () => sent.filter((m) => m.kind.startsWith("rule_")).length,
-    undone: /^The mail is back where it was, and no rule was made/,
+    undone: /^Undone · News, no rule$/,
   },
   {
     name: "the delete window (Backspace)",
@@ -416,7 +416,7 @@ describe("z takes back what the toast's Undo takes back, inside the window", () 
     expect(kinds("triage_set").map((m) => (m as { state: string }).state)).toEqual(["set_aside"]);
     await key("g"); await key("s");
     await tick(2000);
-    await key("r");
+    await key("s"); await key("r");
     expect(undoCapsule(), `no Undo capsule after the decide: ${said()}`).toBeTruthy();
     await tick(1200);
     await key("z");

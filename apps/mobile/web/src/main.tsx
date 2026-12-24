@@ -1,5 +1,6 @@
 import { design } from "@ohmail/tokens/design";
 import { discardRetiredListSwitch, markStartup, startEnabled, rememberStartVeto } from "@ohmail/app-logic/session";
+import { setUiVitalsSink } from "@ohmail/app-logic/session/ui-vitals";
 import { mirrorStart } from "@ohmail/app/mail";
 import { KeptIdbStore } from "./kept-store";
 import { postureWindow } from "@ohmail/app/host/browser";
@@ -92,6 +93,7 @@ async function start(bridge: Bridge, kept: KeptStorage, root: Root): Promise<voi
       store.close();
     }
   }
+  if (!calendarOnly) setUiVitalsSink((report) => void bridge.request("vitals", { report }).catch(() => {}));
   const { engine, store } = createPhoneEngine(config, bridge);
   if (!calendarOnly) store.onBodiesHydrated = () => markStartup("bodiesHydrated");
   // The emulator bench's door, in a page built for the bench alone (the build drops this branch otherwise).

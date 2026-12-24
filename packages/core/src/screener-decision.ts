@@ -116,6 +116,8 @@ interface ScreenerFacts {
   /** A covering store page can answer for contacts absent from the mirror. */
   notWaiting?: boolean;
   heldAhead?: boolean;
+  /** The sender's own rule keeps this held letter at the gate: a page's silence about them does not let it in. */
+  asked?: boolean;
   /**
    * A letter the mailbox keeps in the INBOX belongs to a conversation the person took part in: a letter
    * they wrote on it (Sent) names its sender and no rule decides the sender. It is never pulled to the
@@ -184,7 +186,7 @@ function decideOne(f: ScreenerFacts): ScreenerDecision {
     place: denial ?? m.folder, reason: "rule", retired: held && !active, count: f.heldClaim ? count : undefined,
   };
   if (active && f.notWaiting) {
-    const keep = f.heldAhead || (held && authScreens(m.authVerdict));
+    const keep = f.heldAhead || (held && (f.asked === true || authScreens(m.authVerdict)));
     return { place: keep ? gate : "INBOX", reason: "store", count };
   }
   if (rulesOnly) return { place: m.folder, reason: "pending" };

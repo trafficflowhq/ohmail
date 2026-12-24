@@ -1,10 +1,10 @@
 /** @vitest-environment jsdom */
 import { createHash } from "node:crypto";
 import { act, cleanup, renderHook } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Answer } from "../../../src/account/contract.js";
 import type { InvitesDoor, MadeInvite, OpenInvite } from "../../../src/account/invites/model.js";
-import { useInvites } from "../../../src/account/invites/use-invites.js";
+import { LIST_REREAD_MS, useInvites } from "../../../src/account/invites/use-invites.js";
 import { FACTOR, fakeInvitesDoor, FOR_NOBODY, FOR_RAHEL, held, ok, said, THROWS } from "./fake-door.js";
 
 afterEach(cleanup);
@@ -195,7 +195,35 @@ describe("an open invite", () => {
     expect(result.current.made).toBeNull();
   });
 
-  it("copies in the press, then says when another tab revoked the invite", async () => {
+  it("used by whom it was for: the open list follows by itself, the link goes, and a read that fails says nothing", async () => {
+    vi.useFakeTimers();
+    try {
+      const door = fakeInvitesDoor({
+        reads: [ok([]), ok([FOR_RAHEL]), said("The server could not be reached."), ok([])],
+        makes: [ok({ ...made(), id: FOR_RAHEL.id })],
+      });
+      const { result } = mounted(door);
+      const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+      await wait(0);
+      act(() => result.current.make());
+      await wait(0);
+      expect(result.current.invites).toEqual([FOR_RAHEL]);
+      await wait(LIST_REREAD_MS);
+      expect(result.current.problem).toBeNull();
+      expect(result.current.made?.link).toBe(LINK);
+      await wait(LIST_REREAD_MS);
+      expect(result.current.invites).toEqual([]);
+      expect(result.current.made).toBeNull();
+      expect(result.current.told).toEqual({ kind: "gone" });
+      const asked = count(door, "read");
+      await wait(3 * LIST_REREAD_MS);
+      expect(count(door, "read")).toBe(asked);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("copies in the press, then says that the link is gone when another tab revoked the invite", async () => {
     const door = fakeInvitesDoor({
       reads: [ok([FOR_RAHEL]), ok([FOR_RAHEL]), ok([])],
       makes: [ok({ ...made(), id: FOR_RAHEL.id })],
@@ -206,7 +234,7 @@ describe("an open invite", () => {
     await settled(() => result.current.copy());
     expect(door.copied()).toEqual([LINK]);
     expect(result.current.made).toBeNull();
-    expect(result.current.told).toEqual({ kind: "revoked" });
+    expect(result.current.told).toEqual({ kind: "gone" });
   });
 });
 

@@ -103,7 +103,7 @@ describe("the reader in the frame", () => {
     const pane = () => within(screen.getByRole("region", { name: "Open message" }));
     const button = () => pane().getByRole<HTMLButtonElement>("button", { name: verb });
     expect(button().disabled).toBe(true);
-    expect(button().title).toBe("Waiting for the mailbox copy.");
+    expect(button().dataset.tip).toBe("Waiting for the mailbox copy.");
     expect(pane().getByText("Sending…")).toBeTruthy();
     fireEvent.click(button());
     fireEvent.keyDown(document.body, { key: verb === "Later" ? "a" : "e" });

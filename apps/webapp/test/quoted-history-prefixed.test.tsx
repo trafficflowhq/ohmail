@@ -26,7 +26,7 @@ it.each(prefixedHistory)("folds a %s plain-text quote with empty and nested line
     html: null,
   });
   expect(el.textContent).toContain("The workshop");
-  const toggle = screen.getByRole("button", { name: "Show history" });
+  const toggle = screen.getByRole("button", { name: "Show quoted text" });
   expect(toggle.getAttribute("aria-expanded")).toBe("false");
   expect(el.textContent).not.toContain("Earlier wording.");
   fireEvent.click(toggle);
@@ -40,7 +40,7 @@ it.each(prefixedHistory)("folds a %s HTML quote after an inline picture", (_lang
     text: "",
     html: `<div>Here is the update.<br><img src="cid:diagram" alt="Diagram" width="200"><br><br>&gt; ${escaped}<br>&gt; Earlier wording.<br>&gt;&nbsp;<br>&gt;&gt;Older wording.</div>`,
   });
-  const toggle = screen.getByRole("button", { name: "Show history" });
+  const toggle = screen.getByRole("button", { name: "Show quoted text" });
   expect(toggle.getAttribute("aria-expanded")).toBe("false");
   const visible = () => visibleBody(el).textContent;
   expect(visibleBody(el).querySelector("img")?.getAttribute("alt")).toBe("Diagram");
@@ -56,7 +56,7 @@ it("keeps the questions and inline answers together", () => {
     text: "Here is the update.\n\nOn December 10 a colleague wrote:\n> Can we meet?\n\nYes, at noon.\n\n> Can we use the workshop?",
     html: null,
   });
-  expect(screen.queryByRole("button", { name: "Show history" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Show quoted text" })).toBeNull();
   expect(el.textContent).toContain("Can we use the workshop?");
 });
 
@@ -68,7 +68,7 @@ it("folds the trailing quote block after an inline response", () => {
   expect(el.textContent).toContain("First part");
   expect(el.textContent).toContain("Here is my response.");
   expect(el.textContent).not.toContain("Second part");
-  fireEvent.click(screen.getByRole("button", { name: "Show history" }));
+  fireEvent.click(screen.getByRole("button", { name: "Show quoted text" }));
   expect(el.textContent).toContain("Second part");
 });
 
@@ -77,7 +77,7 @@ it("keeps a separately attributed question after an inline answer", () => {
     text: "",
     html: "<div>Here is the update.<br>&gt; Can we meet?<br>Yes, at noon.<br><br>&gt; On December 10 a colleague wrote:<br>&gt; Can we use the workshop?</div>",
   });
-  expect(screen.queryByRole("button", { name: "Show history" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Show quoted text" })).toBeNull();
   expect(visibleBody(el).textContent).toContain("Can we use the workshop?");
 });
 
@@ -89,8 +89,8 @@ it("folds history within a single preformatted text node", () => {
   expect(visibleBody(el).querySelector("pre")?.textContent).toContain("Here is the update.");
   expect(visibleBody(el).textContent).toContain("The workshop");
   expect(visibleBody(el).textContent).not.toContain("Earlier wording.");
-  fireEvent.click(screen.getByRole("button", { name: "Show history" }));
+  fireEvent.click(screen.getByRole("button", { name: "Show quoted text" }));
   expect(visibleBody(el).querySelector("pre")?.textContent).toContain("\n> Earlier wording.\n> \n>>Older wording.");
-  fireEvent.click(screen.getByRole("button", { name: "Hide history" }));
+  fireEvent.click(screen.getByRole("button", { name: "Hide quoted text" }));
   expect(visibleBody(el).textContent).not.toContain("Earlier wording.");
 });

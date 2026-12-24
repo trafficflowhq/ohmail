@@ -26,8 +26,8 @@ const refusalSaid = (refusal: GatedRefusal, t: Text): string =>
   refusal.word === "said" ? refusal.said : t(ACCOUNT_REFUSALS.security.sign_in.key);
 
 /**
- * Settings › Security: whether unused recovery codes exist and whether an authenticator is set up, each with its
- * verb. Everything it says is a claim about what the account has enrolled, so while that is not read it draws
+ * Settings › Security: whether unused recovery codes exist and which factors are set up, each with its verb where
+ * it has one. Everything it says is a claim about what the account has enrolled, so while that is not read it draws
  * nothing, and over a read that failed it draws the reason and nothing below it. A failed read can appear beside
  * a fresh recovery set or authenticator key. The pane draws the model and hands each action back to it.
  */
@@ -127,13 +127,19 @@ function Enrolment({
       ? wants(own("cancelled"), nothingRanSaid)
       : undefined;
   const off = working !== null;
+  const { recoveryCount } = enrolled;
+  const codesLeft = !enrolled.recoveryCodes
+    ? own("codesNoneUnused")
+    : recoveryCount
+      ? own("codesLeft", { count: recoveryCount })
+      : own("codesUnused");
   return (
     <SettingsSheet wants={sheetWants}>
       {here && nothingRan ? <SettingNote>{nothingRanSaid}</SettingNote> : null}
       <SettingLine
         label={t("codesTitle")}
         icon={phone ? "shield" : undefined}
-        value={own(enrolled.recoveryCodes ? "codesUnused" : "codesNoneUnused")}
+        value={codesLeft}
         narrow="detail"
       >
         {!canManage || model.codes.at === "shown" ? null : (
@@ -148,6 +154,15 @@ function Enrolment({
         )}
       </SettingLine>
       {enrolled.recoveryCodes ? null : <SettingNote warn>{t("codesNone")}</SettingNote>}
+      {/* A factor the account holds is said; there is no way yet to name, remove or add one here. */}
+      {enrolled.passkey ? (
+        <SettingLine
+          label={own("passkey")}
+          icon={phone ? "key" : undefined}
+          value={own("on")}
+          narrow="detail"
+        />
+      ) : null}
       <SettingLine
         label={t("totpTitle")}
         icon={phone ? "phone" : undefined}

@@ -104,7 +104,6 @@ export const WRITE_ROWS: Readonly<Record<string, WriteRoute>> = {
   "POST /drafts/from-text": direct,
   // The mailbox rows too: a send can record the mailbox's Sent folder (one made after connecting).
   "POST /drafts/:id/send": { rows: "sync+mailboxes", verbs: ["mail_send"] },
-  "POST /files/download-all": none,
   "POST /folders": verbs("folder_create"),
   "POST /kb": none,
   "POST /mailboxes": mbx,
@@ -154,7 +153,6 @@ export const WRITE_ROWS: Readonly<Record<string, WriteRoute>> = {
   "POST /sync/pull": none,
   "POST /tags": verbs("tag_create"),
   "POST /threads/:id/notes": none,
-  "POST /threads/:id/rename": direct,
   "POST /threads/merge": direct,
   "POST /workflow-runs/:id/undo": direct,
   "POST /workflows": none,

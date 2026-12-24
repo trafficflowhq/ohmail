@@ -1,6 +1,6 @@
 /**
  * A LIST'S OWN FIELD: the words typed in the field at the head of a mail list (the Ohbox, News, Receipts, the piles,
- * the Screener, Trash, a folder), kept per list while the app runs, and the one match the lists filter their rows by.
+ * the Screener, Trash, a folder), kept while the list stands, and the one match the lists filter their rows by.
  * Trash and a folder also ask their words of the whole list on the server (`whole-find.ts`). The match is
  * on the device and instant: the sender, every person on the letter, their addresses, the subject and the preview
  * (and what a list adds, a receipt's amount). After Enter the list is widened: the same words from the rest of the
@@ -116,6 +116,11 @@ export function createQuickStore() {
     tell();
     tellFields();
   }
+  /** The words of every list but this one go: a person who left a list finds it whole when they come back. */
+  function leaveQuick(place: string): void {
+    for (const list of new Set([...states.keys(), ...typedWords.keys()]))
+      if (list !== place) setQuickWords(list, "");
+  }
   /** The letters a list holds under its words, which the rest of the mail is said without. */
   function quickHeld(place: string): ReadonlySet<string> {
     return shown.get(place) ?? new Set();
@@ -137,6 +142,7 @@ export function createQuickStore() {
     typeQuickWords,
     widenQuick,
     forgetQuick,
+    leaveQuick,
     quickHeld,
     quickList,
     shown,

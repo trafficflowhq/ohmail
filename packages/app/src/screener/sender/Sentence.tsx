@@ -43,9 +43,9 @@ export function lookalikeBrand(sender: ScreenerSenderDTO): string | undefined {
   return sender.ai?.reasonCode === "impersonation" ? sender.ai.reasonBrand : undefined;
 }
 
-function placeKey(segment: ScreenerView["segment"], dest: keyof typeof PILE_KEY | null) {
+function placeKey(segment: ScreenerView["segment"], dest: keyof typeof PILE_KEY | null, choosing: boolean) {
   if (segment !== "waiting") return segment === "screened" ? "pileScreened" : "pileSpam";
-  return dest === null ? "place.nowhere" : PILE_KEY[dest];
+  return dest === null ? (choosing ? "place.choose" : "place.nowhere") : PILE_KEY[dest];
 }
 
 function identityOf(sender: ScreenerSenderDTO, t: Text) {
@@ -87,7 +87,7 @@ export function Sentence({
   const { mailboxWord } = useScreenerBeside();
   const mailbox = sender.mailboxId ? mailboxWord(sender.mailboxId) : null;
   const waiting = view.segment === "waiting";
-  const place = t(placeKey(view.segment, words.dest));
+  const place = t(placeKey(view.segment, words.dest, choosing));
   const identity = identityOf(sender, t);
   const detection =
     view.segment === "spam" && view.open && "pinned" in view.open && !view.open.pinned
@@ -108,7 +108,7 @@ export function Sentence({
     );
   const lead = pending
     ? t("pendingSender", { who })
-    : t.rich("place.goes", {
+    : t.rich(waiting && words.dest === null && choosing ? "place.where" : "place.goes", {
         count: sender.conversation?.members.length ?? 1,
         who,
         place,
@@ -294,6 +294,7 @@ function ScopeMenu({
       open={view.shown === "scope"}
       onClose={() => view.show(null)}
       anchor={anchor}
+      portal
       label={t("barScopeAria")}
       title={t("place.ruleFor")}
     >

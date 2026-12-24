@@ -38,7 +38,7 @@
     },
     "signin": {
       "icloud": "Ich bin <user></user> mit dem App-Passwort <password></password>",
-      "caldav": "Mein Server ist <server></server>, ich bin <user></user> mit dem Passwort <password></password>",
+      "caldav": "Mein Server ist <server>,</server> ich bin <user></user> mit dem Passwort <password></password>",
       "ics": "Ich abonniere <address></address>",
       "sameAppleId": "Dieselbe Apple-ID verwenden",
       "factorBody": "Damit bestätigst du, dass du die Anmeldung des Postfachs für den Kalender verwenden möchtest.",
@@ -77,7 +77,7 @@
       "sentence": "Meine Kalender",
       "group": "Kalender",
       "show": "{name} zeigen",
-      "notSaved": "Nicht gesichert.",
+      "notSaved": "Nicht gespeichert.",
       "checking": "Deine Kalender werden gelesen",
       "connected": "Verbunden",
       "finding": "Kalender werden gesucht",
@@ -96,7 +96,7 @@
       "sentence": "Neue Termine kommen in <calendar></calendar>",
       "label": "Neue Termine kommen in",
       "none": "einen Kalender",
-      "notSaved": "Nicht gesichert."
+      "notSaved": "Nicht gespeichert."
     },
     "wait": {
       "counts": "{events, plural, one {# Termin} other {# Termine}} in {calendars, plural, one {# Kalender} other {# Kalendern}}",
@@ -105,7 +105,7 @@
     "fault": {
       "signInRefused": "iCloud hat diese Anmeldung nicht angenommen. Prüfe die E-Mail-Adresse deines Apple Accounts auf appleid.apple.com und verwende ein app-spezifisches Passwort, das du dort für diesen Account erstellt hast.",
       "signInRefusedCaldav": "Der Server hat den Benutzernamen und das Passwort nicht angenommen. Prüfe beides und die Serveradresse.",
-      "signInRefusedIcs": "Der Feed verlangt eine Anmeldung.",
+      "signInRefusedIcs": "Dieser Kalender verlangt eine Anmeldung. Nimm eine Adresse, die sich ohne öffnen lässt.",
       "signInAgain": "Die Anmeldung gilt nicht mehr. Melde dich neu an.",
       "forbidden": "Dieser Account darf die Kalender des Servers nicht lesen.",
       "notFound": "Unter dieser Adresse wurde kein Kalender gefunden.",
@@ -116,7 +116,7 @@
       "hostMoved": "Der Server hat seine Kalender an eine andere Adresse verlegt. Es wird von selbst erneut versucht.",
       "unreachable": "Der Server hat nicht geantwortet. Es wird von selbst erneut versucht.",
       "unreadable": "Was der Server geschickt hat, konnte nicht gelesen werden.",
-      "unknown": "Der Kalender konnte nicht verbunden werden."
+      "unknown": "Der Kalender konnte nicht verbunden werden. Versuch es noch einmal."
     }
   }
 }

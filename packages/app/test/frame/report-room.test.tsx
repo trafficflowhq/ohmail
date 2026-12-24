@@ -5,6 +5,8 @@
  * row reads it, so each write restyles them all.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, render } from "@testing-library/react";
+import { Menu } from "@ohmail/ui/base";
 import { measureReport } from "../../src/frame/ReportHost.js";
 
 const settle = () => new Promise<void>((done) => setTimeout(done, 0));
@@ -33,6 +35,7 @@ const said = (text: string, acts: boolean): HTMLElement => {
 };
 
 afterEach(() => {
+  cleanup();
   document.body.replaceChildren();
   vi.restoreAllMocks();
 });
@@ -84,4 +87,21 @@ it("moves the report above the selected letter only while they overlap", async (
   const stopReader = measureReport(report);
   expect(report.hasAttribute("data-reader")).toBe(true);
   stopReader?.();
+});
+
+it("lies under a menu that opens after it, and over one it comes later than", async () => {
+  const { report } = foot();
+  const stop = measureReport(report);
+  report.append(said("Queued in Later", true));
+  await settle();
+  const menu = (open: boolean) => (
+    <Menu open={open} label="Letter" onClose={() => undefined} children={null} />
+  );
+  const view = render(menu(true));
+  expect(report.hasAttribute("data-under-layer")).toBe(true);
+  report.replaceChildren(said("Copied", false));
+  await settle();
+  expect(report.hasAttribute("data-under-layer")).toBe(false);
+  view.rerender(menu(false));
+  stop?.();
 });

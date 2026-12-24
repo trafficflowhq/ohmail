@@ -68,7 +68,7 @@ export function cursorPlacementText(
 export type PlacerScope = "view" | "global";
 
 /** How long the first key of a sequence stays armed. */
-const SEQUENCE_MS = 1200;
+export const SEQUENCE_MS = 1200;
 
 /**
  * Registration scope, in precedence order: `overlay` beats `view` beats `global`. Two scopes said "the

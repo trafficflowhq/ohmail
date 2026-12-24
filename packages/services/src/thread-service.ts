@@ -36,9 +36,6 @@ export const THREAD_MERGE_MAX_IDS = 50;
 export interface ThreadPatchBody {
   muted?: boolean;
 }
-export interface ThreadRenameBody {
-  subject: string;
-}
 export interface ThreadMergeBody {
   threadIds: string[];
   subject?: string;
@@ -67,21 +64,6 @@ export class ThreadService {
       const set: Record<string, unknown> = { updatedAt: ctx.now() };
       if (body.muted !== undefined) set.muted = body.muted;
       const updated = await tx.update(threads).set(set)
-        .where(and(eq(threads.id, id), eq(threads.accountId, ctx.accountId)))
-        .returning({ id: threads.id });
-      if (updated.length === 0) throw new ServiceError("not_found", 404, "thread not found");
-      await requireActiveThread(tx, ctx.accountId, id);
-      await recordChange(tx, { accountId: ctx.accountId, entityType: "thread", entityId: id, op: "update", meta: null });
-    });
-    return this.reload(ctx, id);
-  }
-
-  async rename(ctx: ServiceContext, id: string, body: ThreadRenameBody): Promise<ThreadDTO> {
-    if (typeof body.subject !== "string") {
-      throw new ServiceError("validation_failed", 400, "subject is required");
-    }
-    await asTx(ctx).transaction(async (tx) => {
-      const updated = await tx.update(threads).set({ subject: body.subject, updatedAt: ctx.now() })
         .where(and(eq(threads.id, id), eq(threads.accountId, ctx.accountId)))
         .returning({ id: threads.id });
       if (updated.length === 0) throw new ServiceError("not_found", 404, "thread not found");

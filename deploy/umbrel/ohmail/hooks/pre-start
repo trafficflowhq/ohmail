@@ -164,6 +164,7 @@ EOF
 cat > "${ENV_DIR}/organizer.env" <<EOF
 DATABASE_URL_SESSION=postgres://ohmail:${POSTGRES_PASSWORD}@${DB_HOST}:5432/ohmail
 TF_ORGANIZER_INSTALL_ID=${TF_ORGANIZER_INSTALL_ID}
+TF_WORKER_REPEAT_LOG_MS=600000
 $(ring_lines)
 $(storage_lines)
 EOF
@@ -196,7 +197,7 @@ if [[ ! -f "${SETTINGS}" ]]; then
 # identity; changing it later signs everybody out.
 OHMAIL_ORIGIN=
 
-# Outbound product mail (address verification, new-device notices). Unset, it lands
+# Outbound product mail (address verification, password resets). Unset, it lands
 # in a local sink on the device instead of being delivered. Both lines or neither:
 #SMTP_URL=smtps://user:password@smtp.example.com:465
 #MAIL_FROM=ohmail@yourdomain.example

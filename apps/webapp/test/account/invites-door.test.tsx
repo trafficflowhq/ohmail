@@ -2,6 +2,7 @@
 import { createHash } from "node:crypto";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { dateStamp } from "@ohmail/client-engine";
 import type { FactorSlot, GatedAsk } from "@ohmail/app/account";
 import { catchConsole, en, foundIn, json, refusal, serve, settle, type Server } from "./account-harness";
 import { hello, qr, scanned, watchClipboard, Words } from "./devices-support";
@@ -225,8 +226,7 @@ describe("opening the pane", () => {
     );
     await settle();
     expect(server.asked()).toEqual([`${LIST} {}`]);
-    const day = (iso: string) =>
-      new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: "UTC" }).format(new Date(iso));
+    const day = (iso: string) => dateStamp(new Date(iso), "UTC");
     expect(said(day(INVITE.createdAt))).toBe(true);
     expect(said(day(INVITE.expiresAt))).toBe(true);
   });

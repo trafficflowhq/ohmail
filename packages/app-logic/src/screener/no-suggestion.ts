@@ -23,7 +23,7 @@ export type NoSuggestionReason =
  * stated. The quote's own stop (`over_quote`) is not here: it is the number a person pressed.
  */
 export type SuggestStanding =
-  | "no_budget" | "spend_unavailable" | "ai_disabled" | "ai_unavailable" | "refused";
+  | "no_budget" | "spend_unavailable" | "ai_disabled" | "ai_unavailable" | "no_model" | "refused";
 
 /** The catalogue key each reason renders, under the `screener` namespace. */
 export const NO_SUGGESTION_KEY: Record<NoSuggestionReason, string | null> = {
@@ -32,12 +32,16 @@ export const NO_SUGGESTION_KEY: Record<NoSuggestionReason, string | null> = {
   unavailable: "noSuggestionUnavailable",
 };
 
-/** The `unavailable` sentence per standing — each names the reason, never only the fact. */
-export const UNAVAILABLE_KEY: Record<SuggestStanding, string> = {
+/**
+ * The `unavailable` sentence per standing. A server without a model says nothing at a letter: no press there
+ * changes it, and Settings, where somebody would look for it, says it once.
+ */
+export const UNAVAILABLE_KEY: Record<SuggestStanding, string | null> = {
   no_budget: "noSuggestionNoBudget",
   spend_unavailable: "noSuggestionUnavailable",
   ai_disabled: "noSuggestionAiOff",
   ai_unavailable: "noSuggestionAiDown",
+  no_model: null,
   refused: "noSuggestionRefused",
 };
 
@@ -46,7 +50,7 @@ export const UNAVAILABLE_KEY: Record<SuggestStanding, string> = {
  * Settings → Subscription, so that clause is said only where Settings lists that pane
  * (`subscriptionPane`).
  */
-export function standingKey(standing: SuggestStanding, subscriptionPane = false): string {
+export function standingKey(standing: SuggestStanding, subscriptionPane = false): string | null {
   return standing === "no_budget" && subscriptionPane ? "noSuggestionNoBudgetWhere" : UNAVAILABLE_KEY[standing];
 }
 

@@ -125,7 +125,7 @@ const BASE_NOTHING_OPEN = [
 ].sort();
 const BASE_FIRST_ROW_OPEN = [
   "j|Next message|on", "k|Previous message|off", "Enter|Open the message|on", ...EXTEND,
-  "t|Tag the message|on", "x|Select the message|on", "u|Mark unread|on", "shift+i|Mark read|on",
+  "x|Select the message|on", "u|Mark unread|on", "shift+i|Mark read|on",
   "shift+u|Mark the selection read|off", "Escape|Cancel the open row|off", "Escape|Clear the selection|off", ...ZONE_REST,
   "ArrowRight|Focus the open message|on", "l|Focus the open message|on",
   "ArrowUp|Previous message|off", "ArrowDown|Next message|on",
@@ -153,6 +153,9 @@ describe("the seated Ohbox's own key registrations", () => {
     expect(cursor()).toBe("a");
     expect(window.location.hash, "the open letter is the address's").toBe("#/ohbox/m/a");
     expect(ours(), "the first row open").toEqual(BASE_FIRST_ROW_OPEN);
+    /* The open letter's tags are chosen at its own bar, wherever the keys are: with the letter open the one
+       t row is the bar's, no longer the Ohbox's. */
+    expect(table.rows.filter((r) => r.startsWith("t|")), "the first row open").toEqual(["t|Tag|on"]);
 
     await key("j", document);
     await key("x", document);

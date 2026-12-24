@@ -74,26 +74,23 @@ export function RowFirst(props: RowProps & { twin?: boolean }) {
       }
     : undefined;
   const reserve = Boolean(props.place?.choices);
-  const groupSender = !reserve && keepAddressDomain && address && !props.flag && !props.senderCheck;
+  const groupSender = !reserve && keepAddressDomain && address && !props.senderCheck;
   const sender = (
     <b className="oh-row-who" data-domain={keepAddressDomain && !address ? "" : undefined}>
       {groupSender ? <span className="oh-row-who-words">{name}</span> : name}
     </b>
   );
-  const addressLine =
-    address && !props.flag ? (
-      <span
-        className="oh-row-address"
-        data-whole={
-          (props.labels?.length || props.mailbox) && keepAddressDomain === undefined ? "" : undefined
-        }
-        data-domain={keepAddressDomain ? "" : undefined}
-      >
-        <span className="oh-row-address-words">
-          {keepAddressDomain ? <AddressText address={address} /> : address}
-        </span>
+  const addressLine = address ? (
+    <span
+      className="oh-row-address"
+      data-whole={(props.labels?.length || props.mailbox) && keepAddressDomain === undefined ? "" : undefined}
+      data-domain={keepAddressDomain ? "" : undefined}
+    >
+      <span className="oh-row-address-words">
+        {keepAddressDomain ? <AddressText address={address} /> : address}
       </span>
-    ) : null;
+    </span>
+  ) : null;
   /* Where a row has no address, its place can stand there: quiet, by the name, the time keeping line one's end. */
   const placeByName =
     props.whereByName && props.where && !address ? (
@@ -116,16 +113,7 @@ export function RowFirst(props: RowProps & { twin?: boolean }) {
     <>
       {sender}
       {props.senderCheck ? <Tag title={props.senderCheck.title}>{props.senderCheck.label}</Tag> : null}
-      {props.flag ? (
-        <span className="oh-row-flag">
-          <span className="oh-row-flag-sign" role="img" aria-label={props.flag.label}>
-            <Icon name="warn" size={18} />
-          </span>
-          <Tag>{props.flag.word}</Tag>
-        </span>
-      ) : (
-        (addressLine ?? placeByName)
-      )}
+      {addressLine ?? placeByName}
     </>
   );
   const contents = (

@@ -114,8 +114,7 @@ describe("the stop verb's gloss states the dual-mode transitions", () => {
  * be lost independently — a shortened verb keeps the promise and drops the comfort, and a rewrite
  * of the comfort can quietly drop the act.
  */
-describe("the stop verb is one sentence, read by both panes", () => {
-  const BROWSER_PANE = "apps/webapp/app/(product)/mailbox/MailboxSection.tsx";
+describe("the stop verb is one sentence", () => {
   const DESKTOP_PANE = "apps/desktop/src/DesktopMailboxes.tsx";
 
   it("the retired browser-only key is gone from both catalogues", () => {
@@ -125,15 +124,11 @@ describe("the stop verb is one sentence, read by both panes", () => {
     }
   });
 
-  it("both panes render the SAME key", () => {
-    for (const pane of [BROWSER_PANE, DESKTOP_PANE]) {
-      const src = read(pane);
-      expect(src, `${pane} does not read the shared stop verb`)
-        .toMatch(/t\("stopOrganizingHandBack"\)/);
-      // …and neither reaches for the retired one, under any spelling of the call.
-      expect(src, `${pane} still reads the retired key`)
-        .not.toMatch(/["']stopOrganizing["']/);
-    }
+  it("the desktop's pane renders that key", () => {
+    const src = read(DESKTOP_PANE);
+    expect(src, "the pane does not read the shared stop verb").toMatch(/t\("stopOrganizingHandBack"\)/);
+    // …and does not reach for the retired one, under any spelling of the call.
+    expect(src, "the pane still reads the retired key").not.toMatch(/["']stopOrganizing["']/);
   });
 
   /**
@@ -142,8 +137,8 @@ describe("the stop verb is one sentence, read by both panes", () => {
    * The verb became "Hand the mailbox back" and its confirmation still read "Stop organizing", so
    * the press and the button that carries it out had different names — the same defect this
    * describe block exists for, one control further along. The shape comes from the sibling pair
-   * already in the catalogue: `releaseClaim` "Give up the claim, keep the mail" is confirmed by
-   * `releaseClaimConfirm` "Give up the claim" — the verb phrase without the reassurance clause.
+   * already in the catalogue: `releaseClaim` "Release the mailbox, keep the mail" is confirmed by
+   * `releaseClaimConfirm` "Release the mailbox" — the verb phrase without the reassurance clause.
    *
    * Asserted as a RELATIONSHIP (the confirm is the verb's act, minus the reassurance) rather than
    * as a blessed sentence, so a reworded verb has to bring its confirmation with it.

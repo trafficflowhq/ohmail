@@ -72,7 +72,7 @@ type RichBox = { editor?: { chain(): { selectAll(): { insertContent(w: string): 
  * selection; a line of the head (a plain field) takes them as before.
  */
 /**
- * The quoted history is one named control while it is collapsed (Show quoted history); its own Edit stands once it
+ * The quoted history is one named control while it is collapsed (Show quoted text); its own Edit stands once it
  * is shown. This is the two presses a person makes to write in it.
  */
 async function editHistory(): Promise<void> {
@@ -116,7 +116,8 @@ describe("the reply's sheet", () => {
     expect(screen.getByText("The colleague")).toBeTruthy();
     expect(screen.queryByRole("combobox", { name: W.to })).toBeNull();
     expect(sendButton().getAttribute("aria-disabled")).toBe("true");
-    expect(sendButton().title).toBe(en.compose.needContent);
+    expect(sendButton().getAttribute("data-tip")).toBe(en.compose.needContent);
+    expect(sendButton().getAttribute("aria-description"), "the reason reaches a screen reader").toBe(en.compose.needContent);
     await act(async () => { fireEvent.click(sendButton()); });
     expect(sends(w)).toEqual([]);
     await write(W.reply.text, "Noon works for me.");
@@ -445,7 +446,7 @@ describe("draft reply in one press", () => {
   it("says its price before the press, buys once however often pressed while it runs, and lands in the reply", async () => {
     const d = drafter();
     const w = await open("reply", [message("m1")], ["m1"], { draftWire: d.wire });
-    expect(draftButton(W.draft.verb).title).toContain("15");
+    expect(draftButton(W.draft.verb).getAttribute("data-tip")).toContain("15");
     expect(document.body.textContent).toContain("15 credits");
     expect(d.bought).toEqual([]);
     let release = (): void => undefined;
@@ -509,7 +510,7 @@ describe("draft reply in one press", () => {
   it("where drafting is not charged, no price is said", async () => {
     const d = drafter();
     await open("reply", [message("m1")], ["m1"], { draftWire: d.wire, metered: false });
-    expect(draftButton(W.draft.verb).title).toBe(W.draft.verb);
+    expect(draftButton(W.draft.verb).getAttribute("data-tip")).toBe(W.draft.verb);
     expect(document.body.textContent).not.toContain("credits");
   });
 
@@ -526,7 +527,7 @@ describe("draft from your text", () => {
     await open("reply", [message("m1")], ["m1"], { draftWire: d.wire });
     expect(screen.queryByRole("button", { name: W.draft.fromText })).toBeNull();
     await write(W.reply.text, "noon ok, bring the glaze");
-    expect(draftButton(W.draft.fromText).title).toContain("15");
+    expect(draftButton(W.draft.fromText).getAttribute("data-tip")).toContain("15");
     expect(document.body.textContent).toContain("15 credits");
     expect(d.fromWords).toEqual([]);
     expect(d.bought).toEqual([]);
@@ -587,7 +588,7 @@ describe("draft from your text", () => {
     await write(W.reply.text, "noon ok");
     expect(document.body.textContent).toContain(W.draft.noCredits);
     expect(document.body.textContent).not.toContain("15 credits");
-    expect(draftButton(W.draft.fromText).title).toBe(W.draft.fromText);
+    expect(draftButton(W.draft.fromText).getAttribute("data-tip")).toBe(W.draft.fromText);
     expect(d.fromWords).toEqual([]);
   });
 
@@ -1542,3 +1543,54 @@ async function keepQuoteEditAfterRemoteDiscard(): Promise<void> {
   await rounds(8);
   expect(world.now().replyBody.html).toContain(edited);
 }
+
+/**
+ * A reply the server refused and that is opened again carries its signature once: the press sealed
+ * it into the row's words and the route's save wrote them, and the note the refusal left — which
+ * knows the version it pressed — has them taken off again at the opening.
+ */
+describe("a refused reply", () => {
+  it("opened again carries its signature once", async () => {
+    const row: EngineDraft = {
+      ...replyDraft("r-refused", "m1", "The answer."),
+      contentRevision: "the words as written",
+    };
+    const options = {
+      messages: [message("m1")],
+      hash: "#/ohbox",
+      sheet: ["m1"],
+      signatures: { mb1: "Lena\nMakers Fest" },
+    };
+    const first = await mountWriting({ ...options, drafts: [row] });
+    await act(async () => first.now().openDraft(row));
+    await rounds(6);
+    expect(first.now().replyBody.text).toBe("The answer.");
+    Object.assign(first.refuseSend, { on: true, code: "mailbox_disabled" });
+    await act(async () => { fireEvent.click(sendButton()); });
+    await rounds(10);
+    expect(sends(first).at(-1)?.body).toBe("The answer.\n\nLena\nMakers Fest");
+    // The route's save wrote the press's words before the refusal.
+    await act(async () => {
+      await first.store.applyChanges([{
+        type: "draft", op: "update", id: row.id, seq: 1000, updatedAt: "2026-09-27T09:00:00.000Z",
+        entity: {
+          ...replyDraft(row.id, "m1", "The answer.\n\nLena\nMakers Fest"),
+          contentRevision: "the words as pressed",
+        },
+      }] as never);
+    });
+    await rounds(4);
+    await first.unmount();
+    /* A new window over the same account, as a restart after the sync brings the row back: the
+       standing note reviews the row's new words, and its version is theirs now. */
+    const w = await mountWriting({ ...options, store: first.store });
+    const pressed = w.engine.read().get<EngineDraft>("draft", row.id);
+    expect(pressed?.body).toBe("The answer.\n\nLena\nMakers Fest");
+    await act(async () => w.now().openDraft(pressed!));
+    await rounds(6);
+    expect(w.now().replyBody.text).toBe("The answer.");
+    await act(async () => { fireEvent.click(sendButton()); });
+    await rounds(10);
+    expect(sends(w).at(-1)?.body).toBe("The answer.\n\nLena\nMakers Fest");
+  });
+});

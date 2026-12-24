@@ -1,6 +1,6 @@
 protected | geschützt
 held | «0» Nachrichten / «1» Nachrichten / «2» Nachrichten / «1234» Nachrichten
-thread | «0» Nachrichten in diesem Gespräch / «1» Nachricht in diesem Gespräch / «2» Nachrichten in diesem Gespräch / «1.234» Nachrichten in diesem Gespräch
+thread | «0» Nachrichten in dieser Unterhaltung / «1» Nachricht in dieser Unterhaltung / «2» Nachrichten in dieser Unterhaltung / «1.234» Nachrichten in dieser Unterhaltung
 marks | «1» Nachrichten, älteste zuerst: alle gelesen / «2» Nachrichten, älteste zuerst: «1» ungelesen / «5» Nachrichten, älteste zuerst: «5» ungelesen / «1234» Nachrichten, älteste zuerst: «1» ungelesen
 spoken | Ungelesen / Gelesen / Mit Anhang
 giulia | -

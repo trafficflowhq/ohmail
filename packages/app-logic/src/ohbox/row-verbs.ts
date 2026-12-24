@@ -57,19 +57,18 @@ export function ohboxRowVerbs(
     stepDown,
   }: RowVerbParts,
 ): RowVerbs {
-  const { bulk, onMarkSeen, onAction, onAddTag, threadSubject, threadMarksOf, onMarkAllRead } = input;
+  const { bulk, onAction, onAddTag, threadSubject, threadMarksOf, onMarkAllRead } = input;
   const unreadIds = (row: OhboxRowGroup) =>
     row.members.filter((m) => m.unread && !isOwnSent(m)).map((m) => m.id);
   const markRowRead = (row: OhboxRowGroup): void => {
     const ids = unreadIds(row);
-    if (ids.length > 1 || (ids.length === 1 && row.resurfaced)) bulk.run("read", ids, { via: "glance" });
-    else if (ids.length === 1) onMarkSeen(ids, false, "glance");
+    if (ids.length > 0) bulk.run("read", ids, { via: "glance", rows: 1 });
   };
   /**
    * DONE ON EVERY ROW THAT WAITS. A row carrying pins releases them in one press (the Resurfaced row's own Done).
    * The open row's Done is the reader's Mark as read, over the set its read slot draws. Any other row's reads its
-   * waiting letters: one goes as the single read it is, more as one bulk read with one report and one Undo. Our own
-   * Sent copy never waits, and a read letter is never in the set.
+   * waiting letters as one press with one report and one Undo. Our own Sent copy never waits, and a read letter is
+   * never in the set.
    */
   const doneRow = (g: OhboxRowGroup): void => {
     // The one answer every device gives (`rowDoneIds`): the pins, never a letter waiting beside them.
@@ -83,8 +82,7 @@ export function ohboxRowVerbs(
       return;
     }
     const ids = unreadIds(g);
-    if (ids.length === 1) onMarkSeen(ids, false);
-    else if (ids.length > 1) bulk.run("read", ids);
+    if (ids.length > 0) bulk.run("read", ids, { rows: 1 });
   };
   /**
    * WHAT THE LIST HANDS THE READING COLUMN for the open letter: what the view handed its pane, as one object. The

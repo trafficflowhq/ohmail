@@ -202,9 +202,11 @@ function StandingSheet({
       {runOn ? null : said?.note}
       {progress ? <TrialProgress progress={progress} /> : null}
       {standing?.state === "trial" && standing.ends ? (
-        <SettingLine label={own("trialEnds")} value={standing.ends} />
+        <SettingLine label={own("trialEnds")} value={standing.ends} wrapValue />
       ) : null}
-      {status?.trialEndedOn ? <SettingLine label={own("trialEnded")} value={status.trialEndedOn} /> : null}
+      {status?.trialEndedOn ? (
+        <SettingLine label={own("trialEnded")} value={status.trialEndedOn} wrapValue />
+      ) : null}
       {price ? (
         <SettingLine
           label={own(standing?.state === "trial" ? "then" : "price")}

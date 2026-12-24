@@ -28,7 +28,7 @@ import {
 /* THE PHONE'S OWN HALF — the seam its card presses through. */
 import {
   answerProfileImport, readProfileImport, type ProfileImportQuestion, type ProfileImportSession,
-} from "../../mobile/src/net/profile-import.js";
+} from "../../mobile/test/helpers/old-phone-requests.js";
 import { serviceUp } from "@trafficflow/db/testing";
 
 /* THE CARD'S CHOICE OF QUESTION, kept here as the test's own reading of the answer: the phone now

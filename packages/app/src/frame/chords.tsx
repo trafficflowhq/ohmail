@@ -98,7 +98,7 @@ function Bound({
   const words = useTextLookup();
   const { host } = useFrame();
   const goTo = (place: PlaceEntry) => () => {
-    go({ place: place.id });
+    go({ place: place.id }, { whole: true });
     /* A go-to by key hands the keys from the rail back to the list, as a press on the entry does not. */
     leaveRailAfterGoTo();
   };

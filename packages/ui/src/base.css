@@ -75,4 +75,7 @@ html.scheme-shift,html.scheme-shift *,html.scheme-shift *::before,html.scheme-sh
 @media (prefers-reduced-motion: reduce){
   *,*::before,*::after{animation-duration:.01ms !important;animation-iteration-count:1 !important;
     transition-duration:.01ms !important}
+  /* The rule above makes every height set by script a transition of one frame. A list's reserved space above and
+     below its rows must stand at once: a row brought into view meanwhile is measured at the wrong place. */
+  [data-window-top],[data-window-top]~[aria-hidden]{transition:none !important}
 }

@@ -36,6 +36,7 @@ import {
   type RouteTarget,
 } from "./contract.js";
 import { useSignal } from "./feeds.js";
+import { useListWords } from "./list-words.js";
 import { FrameParts } from "./FrameParts.js";
 import { FrameRoot } from "./FrameRoot.js";
 import { ConnectionHost } from "./ConnectionHost.js";
@@ -94,9 +95,10 @@ function useCommands(
   const memory = useRouteMemory(route, HOME);
   const carryList = useListReturn(host);
   const arrival = useArrivalPress();
+  const target = useListWords(route, searches.keep);
   const go = useCallback(
     function go(to: RouteTarget, how?: GoHow) {
-      const next = searches.keep(now.current, { sub: null, open: null, stage: null, words: {}, ...to });
+      const next = target(now.current, to, how?.whole);
       /* A way back that names no letter opens the one the place kept, where a column stands for it. */
       const restore = to.open === undefined && next.stage === null && layout.current.columns === 2;
       const again = restore ? keptReader(next) : undefined;
@@ -121,7 +123,7 @@ function useCommands(
       setRailOpen(false);
       setOver(null);
     },
-    [host, keptReader, entered, readerWindow, arrival, carryList, searchFocus, searches],
+    [host, keptReader, entered, readerWindow, arrival, carryList, searchFocus, target],
   );
   const commands: FrameCommands = useMemo(
     () => ({

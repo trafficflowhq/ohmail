@@ -122,13 +122,9 @@ describe("with a German catalogue set, the standalone window answers German", ()
     expect(DOOR_COPY.doorLocalName("Mac")).toBe("Auf diesem Mac");
     expect(DOOR_COPY.serverReached("ohmail.example.com", "anna@example.com"))
       .toBe("ohmail.example.com erreicht. Anmeldung als anna@example.com.");
-    /* THE APOSTROPHE CASE. `this install's key` and `the app's data` put ASCII apostrophes in a
-       run of literal text, which is where ICU's quoting rule bites if it bites at all — the run
-       must come back literal. Rendered, not reasoned about. */
     expect(DOOR_COPY.credReadyWhy("Mac"))
-      .toBe("Mit dem Schlüssel dieser Installation versiegelt — er liegt im Schlüsselbund dieses "
-        + "Mac und in einer Datei neben den Daten der App — und es funktioniert.");
-    expect(DOOR_COPY.engineNoKey("PC")).toBe("Der Schlüsselspeicher dieses PC hat nicht geantwortet.");
+      .toBe("Verschlüsselt auf diesem Mac gespeichert, und es funktioniert.");
+    expect(DOOR_COPY.engineNoKey("PC")).toBe("Der Schlüsselbund dieses PC hat nicht geantwortet.");
     expect(DOOR_COPY.changesWaiting(1, "anna@example.com", "Mac")).toBe(
       "Eine Änderung für anna@example.com wartet auf diesem Mac. Sie wird gesendet, sobald sich anna@example.com hier wieder anmeldet.",
     );
@@ -163,10 +159,8 @@ describe("with a German catalogue set, the standalone window answers German", ()
       .toBe("One change for anna@example.com waiting on this Mac. Sent when anna@example.com signs in again here.");
     expect(DOOR_COPY.changesWaiting(3, "kestrel", "PC"))
       .toBe("3 changes for kestrel waiting on this PC. Sent when kestrel signs in again here.");
-    expect(DOOR_COPY.credReadyWhy("Mac")).toBe(
-      "Sealed under this install's key — kept in this Mac's keychain and mirrored to a file "
-      + "beside the app's data — and working.",
-    );
+    expect(DOOR_COPY.credReadyWhy("Mac"))
+      .toBe("Stored encrypted on this Mac, and working.");
   });
 
   /**
@@ -185,23 +179,25 @@ describe("with a German catalogue set, the standalone window answers German", ()
    *  · "a key held in this computer's keychain" omitted the file. `resolve_install_key` asks the
    *    FILE FIRST and returns from it, and a key read from the keystore is mirrored into that
    *    file on the way past — so after the first launch the file is what answers. A sentence
-   *    naming only the keychain describes a store the app does not read from.
+   *    naming only the keychain describes a store the app does not read from. The copy into the file
+   *    may fail, and the launch goes on with the keychain alone: so the detail names neither.
    *
    * WHAT IS DELIBERATELY NOT CLAIMED: the file's permission. It is created `0600` under `unix`
    * and the Windows build sets no mode, so "only your account can read it" is not true of every
    * build this copy ships in.
    */
-  it("the password note promises local encryption and the credential detail names the file", () => {
+  it("the password note promises local encryption and the credential detail claims no place it cannot know", () => {
     expect(DOOR_COPY.installPasswordNote).toBe("This computer stores your mailbox password encrypted.");
     expect(DE.desktopDoor!.installPasswordNote).toBe("Dieser Computer speichert dein Postfachpasswort verschlüsselt.");
     /* THE HALF THAT WAS FALSE, named as a needle so the sentence cannot drift back to it. */
     expect(DOOR_COPY.installPasswordNote).not.toContain("never passes through the app's window");
-    expect(DOOR_COPY.credReadyWhy("PC")).toContain("file beside the app's data");
+    /* A password works with its key in the keychain, in the file, or in both: the row cannot know which. */
+    expect(DOOR_COPY.credReadyWhy("PC")).not.toMatch(/file|keychain/);
     /* AND THE TWIN ON THE FIRST-RUN DOOR — one sentence trimmed and its pair left standing is
        how the first false claim survives its own fix. */
     expect(DOOR_COPY.localLead("PC")).toBe(
       "This computer connects to your mail server directly. Your password is stored on this PC, "
-      + "encrypted under a key this install keeps here, and is never sent to us.",
+      + "encrypted with a key kept here, and is never sent to us.",
     );
     expect(DOOR_COPY.localLead("PC")).not.toContain("keychain");
   });
@@ -223,9 +219,9 @@ describe("with a German catalogue set, the standalone window answers German", ()
     expect(stateValue("not-default")).toBe("Eine andere App");
     // The brand is not a key and stays the brand.
     expect(stateValue("default")).toBe("ohmail");
-    expect(mailboxRowWhy(null)).toBe("Das Postfach, das diese ohmail-Installation organisiert.");
+    expect(mailboxRowWhy(null)).toBe("Das Postfach, das ohmail auf diesem Computer organisiert.");
     expect(mailboxRowWhy({ name: "ohmail Cloud", nobody: false }))
-      .toBe("Das Postfach, das diese ohmail-Installation liest. Organisiert wird es von ohmail Cloud.");
+      .toBe("Das Postfach, das ohmail auf diesem Computer liest. Organisiert wird es von ohmail Cloud.");
     expect(desktopPaneLabel()).toBe("Desktop");
   });
 

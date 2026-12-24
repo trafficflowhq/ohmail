@@ -45,7 +45,7 @@ function letterParts(answer: (edit: ActionEdit) => Promise<ActionSettings>) {
     words: {
       done: "Done",
       undo: "Undo",
-      failed: "Nothing changed. Try it again.",
+      failed: "Nothing changed. Try again.",
       refused: "Nothing changed.",
       returned: (sender, place) => `${sender} · ${place}`,
     },
@@ -75,7 +75,7 @@ describe("Done on a letter in Action", () => {
     const { presses, reports } = letterParts(async () => Promise.reject(new Error("refused")));
     presses.done(letter());
     await flush();
-    expect(reports.map((r) => r.said)).toEqual(["Nothing changed. Try it again."]);
+    expect(reports.map((r) => r.said)).toEqual(["Nothing changed. Try again."]);
   });
 });
 

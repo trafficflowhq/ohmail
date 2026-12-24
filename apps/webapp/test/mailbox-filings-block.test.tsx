@@ -174,7 +174,7 @@ describe("the waiting filings block", () => {
     expect(api.retry).toHaveBeenCalledWith("mbx1", "ohmail/Receipts");
     expect(rosterReads).toBeGreaterThan(before);
     expect(api.read).toHaveBeenCalledTimes(2);
-    expect(status()).toContain("6 messages will be tried again on the next pass.");
+    expect(status()).toContain("6 messages will be tried again shortly.");
   });
 
   it("Leave them where they are names the read's bound and refreshes", async () => {
@@ -209,7 +209,7 @@ describe("the waiting filings block", () => {
     expect(status()).toContain("That did not go through. Nothing was changed.");
     api.leave.mockRejectedValueOnce(new Error("organized_elsewhere"));
     await press("Leave them where they are");
-    expect(status()).toContain("Another install organizes this mailbox now. Nothing was changed.");
+    expect(status()).toContain("Another ohmail organizes this mailbox now. Nothing was changed.");
   });
 
   it("an unreadable list keeps the count from the facts and offers no press", async () => {

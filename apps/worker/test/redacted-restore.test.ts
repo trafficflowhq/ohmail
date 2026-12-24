@@ -110,6 +110,18 @@ const msgOf = async (w: World, id: string) =>
   (await w.db.select().from(messages).where(eq(messages.id, id)))[0]!;
 
 describe("redactedRestorePass", () => {
+  it("leaves no audit row for an account deleted while a letter was read again", async () => {
+    const w = await newWorld();
+    await seedRedacted(w);
+    const plain = fakeAdapter(w);
+    const adapter = { ...plain, fetchRaw: async (...args: Parameters<NonNullable<MailboxAdapter["fetchRaw"]>>) => {
+      await w.db.update(accounts).set({ erasedAt: new Date() }).where(eq(accounts.id, w.accountId));
+      return plain.fetchRaw!(...args);
+    } } as MailboxAdapter;
+    expect((await run(w, adapter)).fetched).toBe(1);
+    expect(await w.db.select().from(auditLog).where(eq(auditLog.action, "redacted_body_restore"))).toEqual([]);
+  });
+
   it("restores the full body and KEEPS every sensitivity flag", async () => {
     const w = await newWorld();
     const id = await seedRedacted(w);

@@ -73,7 +73,7 @@ export function TagLine(props: TagLineProps) {
             type="button"
             className="oh-control oh-tagline-hue"
             aria-label={colour.label}
-            title={colour.label}
+            data-tip={colour.label}
             aria-haspopup="menu"
             aria-expanded={colour.expanded ?? false}
             onClick={press}

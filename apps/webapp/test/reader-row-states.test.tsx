@@ -53,7 +53,7 @@ import { mountStage } from "./_first-run-stage.js";
  *
  *  (a) NOBODY holds it        → "Nothing organizes this mailbox" + what this computer does and
  *                               which press changes it. NO date line: there is no date.
- *  (b) a holder, UNNAMED      → "Organized by another install" + "Since <date>", as before.
+ *  (b) a holder, UNNAMED      → "Organized by another ohmail" + "Since <date>", as before.
  *  (c) a holder, NAMED        → "Organized by <name>" + the kind's own sentence, as before.
  *
  * ── HOW TO WATCH THESE FAIL ─────────────────────────────────────────────────────────────────
@@ -363,7 +363,7 @@ describe("SURFACE 1 — the summary's reader row", () => {
     expect(s.row()).toEqual(sentences.nobody);
   });
 
-  it("(b) CONTROL: a recorded holder with no name still reads 'another install' + since", async () => {
+  it("(b) CONTROL: a recorded holder with no name still reads 'another ohmail' + since", async () => {
     const s = await onSummary();
     await s.move(UNNAMED);
     expect(s.row()).toEqual(sentences.unnamedDated);

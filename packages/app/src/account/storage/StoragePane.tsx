@@ -195,6 +195,7 @@ export function StorageExplanation({ plan, t }: { plan: StorageFigures["plan"]; 
         <SettingLine
           label={t("storageYouKeep")}
           value={t("storageLimitUntil", { limit: plan.limit, date: plan.date })}
+          wrapValue
         />
       ) : null}
       <SettingLine

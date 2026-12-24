@@ -78,6 +78,10 @@ function witness(user: string): Witness {
   return new ImapFlow({ ...imapAuth(user), logger: false });
 }
 
+/** A file that says its name and never its type: the splitter reads the type from the name, inside a timer. */
+const NAMELESS_TYPE = ["MIME-Version: 1.0", "Content-Type: multipart/mixed; boundary=b", "", "--b", "Content-Type: text/plain", "",
+  "Body 2.", "--b", 'Content-Disposition: attachment; filename="scan.pdf"', "Content-Transfer-Encoding: base64", "", "JVBERi0=", "--b--", ""];
+
 /** A fresh fixture mailbox of `LETTERS` letters. */
 async function seed(user: string): Promise<void> {
   const c = witness(user);
@@ -85,7 +89,8 @@ async function seed(user: string): Promise<void> {
   for (let i = 0; i < LETTERS; i += 1) {
     await c.append("INBOX", [`From: Sender ${i % 5} <s${i % 5}@sender.test>`, `To: ${user}`, `Subject: Letter ${i}`,
       ...(i === 1 ? [`In-Reply-To: <first-sync-0-${user}>`] : []),
-      "Date: Wed, 30 Sep 2026 12:00:00 +0000", `Message-ID: <first-sync-${i}-${user}>`, "", `Body ${i}.`, ""].join("\r\n"));
+      "Date: Wed, 30 Sep 2026 12:00:00 +0000", `Message-ID: <first-sync-${i}-${user}>`,
+      ...(i === 2 ? NAMELESS_TYPE : ["", `Body ${i}.`, ""])].join("\r\n"));
   }
   await c.logout();
 }
@@ -139,6 +144,7 @@ async function firstSync(): Promise<{ messages?: number } | null> {
       where job in ('thread_anchors', 'thread_citations', 'thread_cleanup', 'message_preview_backfill')
     `, []);
     expect(repairs.rows).toEqual([[0]]);
+    expect((await store.all("select filename, content_type from attachments", [])).rows).toEqual([["scan.pdf", "application/pdf"]]);
   }
   return line === undefined ? null : JSON.parse(line) as { messages?: number };
 }

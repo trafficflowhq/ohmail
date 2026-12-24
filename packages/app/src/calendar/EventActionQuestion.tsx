@@ -1,11 +1,9 @@
 import { parseRRule, type CalendarEventRecord } from "@ohmail/app-logic/calendar";
+import { dateLocale, dateStamp } from "@ohmail/app-logic/text/format";
 import { QuestionBeforeAct } from "@ohmail/ui/calendar";
 import { useLocale, useText, type Text } from "../text/index.js";
 import { guestNames } from "./event-words.js";
 import type { EventActions } from "./use-event-actions.js";
-
-/** The product's English writes the day before the month. */
-const dateLocale = (locale: string) => (locale === "en" ? "en-GB" : locale);
 
 type Rule = NonNullable<ReturnType<typeof parseRRule>>;
 type CivilDate = { year: number; month: number; day: number };
@@ -106,10 +104,7 @@ export function repeatLine(
   if (!until) return description;
   const stamp =
     until.kind === "instant" ? new Date(until.epochMs) : dateOf(until.kind === "date" ? until : until.wall);
-  const date = new Intl.DateTimeFormat(dateLocale(locale), {
-    dateStyle: "medium",
-    timeZone: until.kind === "instant" ? zone : "UTC",
-  }).format(stamp);
+  const date = dateStamp(stamp, until.kind === "instant" ? zone : "UTC", locale);
   return t("actions.repeat.until", { frequency: description, date });
 }
 

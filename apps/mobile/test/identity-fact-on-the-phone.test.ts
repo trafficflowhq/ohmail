@@ -10,14 +10,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { MemoryMirrorStore, OhmailEngine, type SyncChange } from "@ohmail/client-engine";
 import { withoutComments } from "../../../scripts/lib/source-scan.mjs";
-import type { Mail } from "../src/state/model";
 import { EN as en } from "../src/copy.en";
 import { DE as de } from "../src/copy.de";
-
-const ROW: Mail = {
-  id: "m1", place: "ohbox", from: { name: "PostFinance", address: "kartenservice@freemail.example" },
-  subject: "Bitte bestätigen", time: "09:12", body: "", unread: true, earlier: [],
-} as unknown as Mail;
 
 describe("the identity fact on the phone", () => {
 

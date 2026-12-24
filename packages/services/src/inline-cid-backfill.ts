@@ -1,6 +1,6 @@
 import { and, asc, eq, gt, inArray, sql } from "drizzle-orm";
 import {
-  messages, attachments, messageBodies, auditLog, recordChange, type Tx, auditAction,
+  messages, attachments, messageBodies, auditLog, readAccountErasedAt, recordChange, type Tx, auditAction,
 } from "@trafficflow/db";
 import { dialect } from "@trafficflow/db/dialect";
 import { silentLogger, type Logger } from "@trafficflow/core";
@@ -216,6 +216,8 @@ export async function runInlineCidBackfill(deps: InlineCidBackfillDeps): Promise
   if (touchedAccounts.size > 0) {
     await tx.transaction(async (t) => {
       for (const accountId of touchedAccounts) {
+        // An account deleted since its letters were corrected gets no receipt.
+        if (await readAccountErasedAt(t as unknown as Tx, dialect(deps.db), accountId) != null) continue;
         await t.insert(auditLog).values({
           accountId,
           action: auditAction("inline_cid_backfill"),
