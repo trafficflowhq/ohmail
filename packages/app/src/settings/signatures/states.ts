@@ -5,13 +5,12 @@ import type { SignatureEditorProps, SignaturesModel } from "./model.js";
 
 /** The states page's editor: the kit's field of several lines, where the shell's rich editor stands in the app. */
 function plainEditor(props: SignatureEditorProps) {
-  const writable = props.editable && !props.preview;
   return createElement(Field, {
     label: props.label,
     placeholder: props.placeholder,
-    lines: props.preview ? 2 : 3,
+    lines: 3,
     value: props.value.text,
-    onChange: writable ? (text: string) => props.onChange({ text, html: "" }) : undefined,
+    onChange: props.editable ? (text: string) => props.onChange({ text, html: "" }) : undefined,
   });
 }
 

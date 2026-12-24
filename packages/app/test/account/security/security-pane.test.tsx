@@ -92,6 +92,18 @@ describe("what the pane says about what is enrolled", () => {
     expect(seen(sec("codesNone"))).toBe(false);
   });
 
+  it("lists the passkey the account holds, and as many codes as the menu's line", () => {
+    drawn({
+      ...STATES.rest.model,
+      enrolled: { at: "read", passkey: true, authenticator: false, recoveryCodes: true, recoveryCount: 9 },
+    });
+    expect(line(own("passkey")).textContent).toContain(own("on"));
+    expect(line(sec("codesTitle")).textContent).toContain("9");
+    cleanup();
+    drawn({ ...STATES.rest.model, enrolled: { at: "read", ...ENROLLED.authenticator } });
+    expect(seen(own("passkey"))).toBe(false);
+  });
+
   it("with no unused codes: says what that costs, and offers Generate by the name the journeys find", () => {
     drawn(STATES.noCodes.model);
     expect(line(sec("codesTitle")).textContent).toContain(own("codesNoneUnused"));

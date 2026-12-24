@@ -153,10 +153,13 @@ async function advance(ms: number): Promise<void> {
   await act(async () => { await vi.advanceTimersByTimeAsync(ms); });
 }
 const text = (): string => el?.textContent ?? "";
-async function until(what: string, test: () => boolean, ms: number): Promise<void> {
+/** The mail's own code is loaded when it is first shown, which takes real time beside the faked clock's. */
+const realTimeout = globalThis.setTimeout;
+async function until(what: string, test: () => boolean, ms: number, loads = false): Promise<void> {
   for (let waited = 0; waited <= ms; waited += 50) {
     if (test()) return;
     await advance(50);
+    if (loads) await new Promise((done) => realTimeout(done, 25));
   }
   throw new Error(`timed out waiting for ${what}; the window said: ${text().slice(0, 300)}`);
 }
@@ -246,7 +249,7 @@ describe("the first-run chooser holds its pairing card until the pairing answers
     const shell = fakeShell({ startMs: 7_000, redeemMs: 500, answer: "paired" });
     const shown = await pairFromFirstRun(shell);
     try {
-      await until("the mail", () => shape() === "mail", 30_000);
+      await until("the mail", () => shape() === "mail", 30_000, true);
       await advance(6_000);
     } finally {
       console.info(`HELD shown ${shown.join(", ")} || shell ${shell.log.join(", ")}`);
@@ -261,7 +264,7 @@ describe("the first-run chooser holds its pairing card until the pairing answers
     expect(beforeAnswer.every((s) => s.endsWith(" card-pairing")), `the card left the screen before the pairing answered: ${shown.join(", ")}`).toBe(true);
     expect(shown.filter((s) => /^\d+ms (boot|cloud-sign-in-form|doors|other:)/.test(s)), "a frame other than the card or the mail").toEqual([]);
     expect(shown[shown.length - 1]).toMatch(/ mail$/);
-  });
+  }, 60_000);
 });
 
 describe("a refused pairing says why on the same card, and never shows a sign-in form", () => {

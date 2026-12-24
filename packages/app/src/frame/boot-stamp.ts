@@ -14,11 +14,12 @@ export function stampFrameAttributes(doc: Document, win: Window): void {
   const viewportWidth = win.innerWidth;
   const width = viewportWidth / (Number.isFinite(zoom) && zoom > 0 ? zoom : 1);
   const splitFloor = width < viewportWidth ? 840 : 700;
+  const wordsFloor = width < viewportWidth ? 960 : 1025;
   root.setAttribute("data-scheme", dark ? "dark" : "light");
   /* The same breakpoints as layoutPlan. This function also runs as a standalone script. */
   root.setAttribute(
     "data-device",
-    width < splitFloor ? "phone" : width <= 1024 || coarse ? "fold" : "desktop",
+    width < splitFloor ? "phone" : width < wordsFloor || coarse ? "fold" : "desktop",
   );
   root.setAttribute("data-touch", coarse ? "1" : "0");
 }

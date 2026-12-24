@@ -71,9 +71,9 @@
     padding-top: 0;
   }
 
-  /* A phone's Settings column has no leading gutter beside its bottom action. */
+  /* A phone's Settings column has no gutter beside its bottom action, which stands in its middle. */
   :root[data-device="phone"] .oh-sheet:has(.oh-settingshead) > .oh-sheet-foot {
-    left: 0;
+    inset-inline: 0;
   }
 
   /* mono: a hairline under it; beside the list its line is the list head's whole height. */

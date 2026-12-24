@@ -49,6 +49,7 @@ export function securityDoor(say: (err: unknown) => string, expectedOwner?: stri
             passkey: Boolean(enrolled?.webauthn),
             authenticator: Boolean(enrolled?.totp),
             recoveryCodes: Boolean(enrolled?.recoveryCodes),
+            ...(enrolled?.recoveryCount === undefined ? {} : { recoveryCount: enrolled.recoveryCount }),
             ...(enrolled?.recoveryGeneration === undefined ? {} : { recoveryGeneration: enrolled.recoveryGeneration }),
           },
         };

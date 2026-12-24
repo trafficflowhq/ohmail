@@ -727,7 +727,7 @@
     "aiSay": "KI für den Screener: <on></on>.",
     "aiOn": "an",
     "aiOff": "aus",
-    "aiSends": "Für einen Vorschlag wird ein kurzer Auszug gesendet.",
+    "aiSends": "Für einen Vorschlag werden Absender, Betreff und ein kurzer Auszug gesendet.",
     "aiDraftSends": "Ein Entwurf sendet einen kurzen Auszug aus der Nachricht und ihrem Thread.",
     "aiCloudTag": "ohmail Cloud",
     "aiKeyTag": "Dein Modell",

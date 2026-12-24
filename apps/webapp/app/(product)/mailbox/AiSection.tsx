@@ -3,10 +3,10 @@
 import { useMemo } from "react";
 import { useTranslations } from "next-intl";
 import { AiPane, useAiDoor, type AiDoor, type AiCredits } from "@ohmail/app/settings/ai";
-import { aiSettings } from "../../api-client";
-import { SELF_HOST_BUILD, serverHello } from "../../hello";
+import { SELF_HOST_BUILD } from "../../hello";
 import { TextFromIntl } from "../../shell/LocaleContext";
 import { useRefusalSentence } from "../refusal-sentence";
+import { aiChoiceOf } from "./ai-choice";
 
 /** The account's AI switches, with any budget already supplied by the access read. */
 export function AiSection({ owner, draftReplies, usage, credits, toPlans }: {
@@ -19,10 +19,7 @@ export function AiSection({ owner, draftReplies, usage, credits, toPlans }: {
   const tr = useTranslations("aiRefusal");
   const sentence = useRefusalSentence();
   const door = useMemo<AiDoor | null>(() => owner === null ? null : ({
-    read: async () => (await aiSettings.get(owner)).aiEnabled,
-    set: async (next) => (await aiSettings.set(next, owner)).aiEnabled,
-    model: async () => SELF_HOST_BUILD ? (await serverHello())?.features.ai ?? null : null,
-    messageFor: sentence,
+    ...aiChoiceOf(owner).door, messageFor: sentence,
   }), [owner, sentence]);
   return <TextFromIntl><AccountAi door={door} {...{ owner, draftReplies, usage, credits, toPlans }} noModelSaid={tr("noModel")} /></TextFromIntl>;
 }

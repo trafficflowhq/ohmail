@@ -3,11 +3,10 @@ import { useWritingViewport } from "../../write/keyboard-viewport.js";
 import { useDraftLeave } from "../../host/use-draft-leave.js";
 import { useContext, useEffect, useRef, useState } from "react";
 import { Button, Dialog, Tag } from "@ohmail/ui/base";
-import { SettingLine, SettingsSheet } from "@ohmail/ui/mail";
+import { SettingActs, SettingsSheet } from "@ohmail/ui/mail";
 import { useText } from "../../text/index.js";
 import {
   isDirty,
-  isRichEmpty,
   signatureWrite,
   signatureConfirmed,
   type RichValue,
@@ -23,7 +22,7 @@ export interface SignaturesPaneProps {
 }
 
 /**
- * Signatures: one editor per live mailbox over the signature the server confirmed, its preview, Save and Discard.
+ * Signatures: one editor per live mailbox over the signature the server confirmed, drawn as a message carries it, Save and Discard.
  * One save at a time; a draft that is not saved holds the way out of the pane until it is kept or discarded.
  */
 export function SignaturesPane({ model, typed }: SignaturesPaneProps) {
@@ -115,7 +114,7 @@ export function SignaturesPane({ model, typed }: SignaturesPaneProps) {
   );
 }
 
-/** One mailbox's sheet: its editor over the stored signature, the preview, and Save and Discard. */
+/** One mailbox's sheet: its editor over the stored signature, which shows it as it is sent, and Save and Discard. */
 function MailboxSignature(props: {
   mb: SignaturesMailbox;
   model: SignaturesModel;
@@ -155,36 +154,23 @@ function MailboxSignature(props: {
           value: shown,
           placeholder: t("signatures.placeholder"),
           editable: !mb.reading && pending === null,
-          preview: false,
           tools: editing,
           onChange: onDraft,
         })}
       </div>
-      {!editing || isRichEmpty(shown)
-        ? null
-        : model.editor({
-            label: t("signatures.preview"),
-            value: shown,
-            placeholder: "",
-            editable: false,
-            preview: true,
-            onChange: () => undefined,
-          })}
       {model.changeNote(mb.id)}
       <p className="oh-vh">{status}</p>
       {mb.reading || (!editing && !dirty && pending !== mb.id) ? null : (
-        <SettingLine label={t("signatures.title")}>
-          <>
-            {dirty && pending === null ? (
-              <Button kind="quiet" size="s" onPress={drop}>
-                {t("signatures.revert")}
-              </Button>
-            ) : null}
-            <Button kind="two" size="s" disabled={!dirty || pending !== null} onPress={() => save(shown)}>
-              {pending === mb.id ? t("signatures.saving") : t("signatures.save")}
+        <SettingActs>
+          <Button kind="two" size="s" disabled={!dirty || pending !== null} onPress={() => save(shown)}>
+            {pending === mb.id ? t("signatures.saving") : t("signatures.save")}
+          </Button>
+          {dirty && pending === null ? (
+            <Button kind="quiet" size="s" onPress={drop}>
+              {t("signatures.revert")}
             </Button>
-          </>
-        </SettingLine>
+          ) : null}
+        </SettingActs>
       )}
     </SettingsSheet>
   );

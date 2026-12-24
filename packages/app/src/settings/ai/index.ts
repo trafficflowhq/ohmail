@@ -7,5 +7,6 @@ export { CreditLines, useAiBudgetSummary, useCreditWords, type CreditWords } fro
 export { AI_START, aiStep, type AiDoor, type AiEvent, type AiModel, type AiState } from "./model.js";
 export { aiStates, type AiPaneState, type AiStateWords } from "./states.js";
 export { useAiSummary } from "./summary.js";
+export { aiChoiceOver, useAiChoiceSummary } from "./choice.js";
 export { AI_NAMESPACE } from "./namespace.js";
 export { useAiDoor } from "./use-ai-door.js";
