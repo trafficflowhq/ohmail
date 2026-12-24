@@ -3,9 +3,20 @@ import { useListWindow } from "@ohmail/app-logic/lists";
 import { useStableCallback } from "@ohmail/app-logic/press/stable-callback";
 
 /** Follow a new selection when its row is outside the mounted slice. */
-export function useCursorWindow(count: number, cursorIndex: number, cursor: string | null) {
+export function useCursorWindow(
+  rows: readonly { readonly id: string }[],
+  cursorIndex: number,
+  cursor: string | null,
+  /** Which list this is — the place's words: a changed filter holds nothing of the last list. */
+  listKey?: string,
+) {
   const scroller = useRef<HTMLDivElement>(null);
-  const window = useListWindow({ scrollerRef: scroller, count });
+  const window = useListWindow({
+    scrollerRef: scroller,
+    count: rows.length,
+    slotOf: (id) => rows.findIndex((row) => row.id === id),
+    listKey,
+  });
   const reveal = useStableCallback((index: number) => {
     const node = scroller.current;
     if (!node || index < 0 || (index >= window.start && index < window.end)) return;

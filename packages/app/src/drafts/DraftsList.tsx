@@ -94,7 +94,7 @@ export function DraftsList({ route, plan }: PaneProps) {
   // Each heading that is drawn takes one window slot.
   const hasDraftsHeading = appointments > 0 && draftCount > 0;
   const draftsStart = appointments ? 1 + appointments + Number(hasDraftsHeading) : 0;
-  const win = useListWindow({ scrollerRef: scroller, count: draftsStart + draftCount });
+  const win = useListWindow({ scrollerRef: scroller, count: draftsStart + draftCount, listKey: words });
   const headingVisible = (index: number) => win.start <= index && index < win.end;
   const scheduledStart = Math.max(0, win.start - 1);
   const savedStart = draftsStart + unsavedCount;
