@@ -520,7 +520,6 @@ packages/app-logic/src/press/shell-dispatch.ts	max-lines	1	lift-a
 packages/app-logic/src/press/shell-dispatch.ts	max-lines-per-function	1	lift-a
 packages/app-logic/src/press/subject-rule.ts	max-lines	1	lift-a
 packages/app-logic/src/press/subject-rule.ts	prettier	1	lift-a
-packages/app-logic/src/press/undo-door.ts	prettier	1	lift-a
 packages/app-logic/src/reader/attachments.ts	max-lines	1	ruling:composition-lift
 packages/app-logic/src/reader/attachments.ts	max-lines-per-function	1	ruling:composition-lift
 packages/app-logic/src/reader/attachments.ts	no-restricted-globals	4	ruling:composition-lift

@@ -108,6 +108,14 @@
   .oh-report-verdict {
     font-weight: var(--w-bold);
   }
+  /* The sentence beside what was done is there to be read: it takes the second line too, and is never cut in one. */
+  [data-report-wrap] .oh-report:not([data-multiline]) .oh-report-why {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
   :root[data-device="phone"] .oh-report:is([data-kind="why"], [data-kind="detail"], [data-multiline]) {
     --oh-report-pad: var(--s4) var(--s3) var(--s4) var(--s5);
   }

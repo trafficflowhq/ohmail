@@ -142,7 +142,7 @@ describe("the verb toast carries Undo, and Undo drives the engine's inverse", ()
     await flush();
     // The REAL inverse on the wire — the row had no pile state, so back to none.
     expect(kinds("triage_set")).toEqual([{ kind: "triage_set", messageId: id, state: "none" }]);
-    expect(toastText()).toBe("Undone");
+    expect(toastText(), "the Undo does not say what it took back").toBe("Undone · Queued in Later");
   });
 
   it("Park undone from the keyboard: z presses the live offer, at most once", async () => {
@@ -208,7 +208,64 @@ describe("the verb toast carries Undo, and Undo drives the engine's inverse", ()
       { kind: "triage_set", messageId: id, state: "set_aside" },
       { kind: "triage_set", messageId: id, state: "none" },
     ]);
-    expect(toastText()).toBe("Undone");
+    expect(toastText()).toBe("Undone · Parked");
+  });
+
+  it("z right after Read takes back the Read, never the Park before it, while the Read is still being saved", async () => {
+    await mountShell();
+    await key("e");
+    await flush();
+    const read = selectedId();
+    let answer: () => void = () => {};
+    const spy = FixturesAdapter.prototype.mutate;
+    vi.mocked(FixturesAdapter.prototype.mutate).mockImplementationOnce(async function (
+      this: FixturesAdapter, ...args: Parameters<FixturesAdapter["mutate"]>
+    ) {
+      await new Promise<void>((r) => { answer = r; });
+      return spy.apply(this, args);
+    } as never);
+
+    sent = [];
+    await act(async () => {
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "I", shiftKey: true, bubbles: true, cancelable: true }));
+    });
+    await key("z");
+    await act(async () => { answer(); });
+    await flush();
+    expect(kinds("triage_set"), "z took back the Park").toEqual([]);
+    expect(kinds("mark_seen")).toMatchObject([
+      { messageIds: [read], unread: false },
+      { messageIds: [read], unread: true },
+    ]);
+  });
+
+  it("two z cancel a held Delete while a newer Read is still being saved", async () => {
+    await mountShell();
+    await key("Backspace");
+    await flush();
+    expect(undoButton(), "the Delete toast carries no Undo").toBeTruthy();
+    let answer: () => void = () => {};
+    const spy = FixturesAdapter.prototype.mutate;
+    vi.mocked(FixturesAdapter.prototype.mutate).mockImplementationOnce(async function (
+      this: FixturesAdapter, ...args: Parameters<FixturesAdapter["mutate"]>
+    ) {
+      await new Promise<void>((r) => { answer = r; });
+      return spy.apply(this, args);
+    } as never);
+
+    sent = [];
+    await act(async () => {
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "I", shiftKey: true, bubbles: true, cancelable: true }));
+    });
+    await key("z");
+    await key("z");
+    await act(async () => { vi.advanceTimersByTime(8500); });
+    await act(async () => { answer(); });
+    await flush();
+    /* THE WINDOW IS ITS OWN, NOT THE NEWER ACT'S. The Delete waits on no answer but its own clock,
+       so the second `z` cancels it where it stands — a Read still being saved must not let the
+       delete out while the reader has already taken it back. */
+    expect(kinds("message_delete"), "the held Delete went out behind an unanswered Read").toEqual([]);
   });
 
   it("the offer dies with its window: a late z takes nothing back and dispatches nothing", async () => {

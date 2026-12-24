@@ -267,7 +267,7 @@ export function usePickVerbs(
             ),
           )
         : undefined;
-      if (bulk.run(action, pickedIds, { ...options, conversationIds })) clearPicked();
+      if (bulk.run(action, pickedIds, { ...options, conversationIds, rows: pickedRowCount })) clearPicked();
       else setPickPanel(null);
     },
     [
@@ -275,6 +275,7 @@ export function usePickVerbs(
       picked,
       pickedIds,
       pickedReplyCopyPending,
+      pickedRowCount,
       navRows,
       clearPicked,
       returnToNew,

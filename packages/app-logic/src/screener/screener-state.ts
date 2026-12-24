@@ -577,13 +577,21 @@ function offerDecisionUndo(
   toast: UndoToastFn,
   onAction: () => void,
 ) {
-  entry.offer = new AbortController();
+  const offer = new AbortController();
+  entry.offer = offer;
   toast(message, {
     action,
     duration: UNDO_MS,
     undo: true,
     onAction,
-    signal: entry.offer.signal,
+    /* THE DECISION IS CUT WHERE IT STANDS, and the offer ends with it — the bulk ones below do the
+       same — so the door cannot run this undo a second time and call an undone decision expired. */
+    atOnce: () => {
+      if (offer.signal.aborted) return;
+      offer.abort();
+      onAction();
+    },
+    signal: offer.signal,
   });
 }
 
@@ -2495,32 +2503,36 @@ export function useScreenerState(
       const offer = new AbortController();
       const commitTimer = setTimeout(() => commitAll(), COMMIT_MS);
       for (const id of ids) s.pending.get(id)!.offer = offer;
+      const cut = () => {
+        if (offer.signal.aborted) return;
+        offer.abort();
+        clearTimeout(commitTimer);
+        undo(ids);
+      };
       toast(summary(snaps), {
         action: t("toastUndo"),
         duration: UNDO_MS,
         undo: true,
-        onAction: () => {
-          if (offer.signal.aborted) return;
-          offer.abort();
-          clearTimeout(commitTimer);
-          undo(ids);
-        },
+        onAction: cut,
+        atOnce: cut,
         signal: offer.signal,
       });
     }, finishAfter);
     if (!sendsNow) {
+      const cut = () => {
+        if (applying.signal.aborted) return;
+        clearTimeout(finish);
+        for (const timer of timers) clearTimeout(timer);
+        endRun();
+        const ids = snaps.filter(({ id }) => s.pending.has(id)).map(({ id }) => id);
+        if (ids.length) undo(ids);
+      };
       toast(t("toastBulkApplying"), {
         action: t("toastUndo"),
         undo: true,
         signal: applying.signal,
-        onAction: () => {
-          if (applying.signal.aborted) return;
-          clearTimeout(finish);
-          for (const timer of timers) clearTimeout(timer);
-          endRun();
-          const ids = snaps.filter(({ id }) => s.pending.has(id)).map(({ id }) => id);
-          if (ids.length) undo(ids);
-        },
+        onAction: cut,
+        atOnce: cut,
       });
     }
   };

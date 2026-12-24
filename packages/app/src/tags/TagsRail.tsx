@@ -87,7 +87,7 @@ function EnabledTagsRail() {
               tags={allTags}
               count={count}
               current={at === tag.id}
-              go={() => commands.go({ place: "tags", sub: tag.id })}
+              go={() => commands.go({ place: "tags", sub: tag.id }, { whole: true })}
             />
           ))
         : null}

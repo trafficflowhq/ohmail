@@ -102,7 +102,8 @@ export function inverseMutations(reader: EntityReader, m: EngineMutation): Engin
       if (!movableInto(reader, msg.mailboxId, msg.folder) || (m.pressRule === true && !isOrganizedFolder(msg.folder))) return [];
       // Taking a rule press back is no correction of the route it rewrote: marked as that press's.
       const out: EngineMutation[] = [{
-        kind: "move", messageId: msg.id, folder: msg.folder, ...(m.pressRule === true ? { pressRule: true as const } : {}),
+        kind: "move", messageId: msg.id, folder: msg.folder,
+        ...(m.pressRule === true ? { pressRule: true as const } : {}),
       }];
       /* The move spends a resurfaced pin in the same transaction; the reversal re-pins AFTER
          the move back, so the row returns to the exact group it left. */

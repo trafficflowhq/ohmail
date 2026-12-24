@@ -44,7 +44,13 @@ export type MessageAct =
    * count it against the route that press rewrites. Older servers ignore it. Neither goes with a
    * person's own folder: the server refuses both there (400).
    */
-  | { kind: "move"; messageId: string; folder: Folder | FolderPath; from?: Folder; pressRule?: true }
+  | {
+      kind: "move";
+      messageId: string;
+      folder: Folder | FolderPath;
+      from?: Folder;
+      pressRule?: true;
+    }
   /**
    * DELETE — the message rides to the provider's native `\Trash` on the server (never an
    * expunge) and leaves the mirror's living views everywhere (`DELETE /messages/:id`, mail
