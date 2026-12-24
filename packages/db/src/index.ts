@@ -148,7 +148,7 @@ export {
 export { reclaimSpace, type ReclaimedTable } from "./reclaim-space.js";
 export {
   DRAFT_FILE_KEEP_MS, DRAFT_FILE_PIECE_BYTES, DRAFT_FILE_UNFINISHED_MS, draftFileEnded, draftFilePiecePath, draftFilePieces,
-  draftFileToEnd, endDraftFiles, keepDraftFiles, type DraftFilePieces,
+  draftFileToEnd, DRAFT_FILE_UNDO_MS, endDraftFiles, keepDraftFiles, livingDraftFileIds, parkDraftFiles, takeParkedDraftFiles, type DraftFilePieces,
 } from "./draft-files.js";
 export { sweepDraftFiles } from "./draft-files-sweep.js";
 // The relations an account's index-driven reads name, as a shape, and the tables' answer: all a store

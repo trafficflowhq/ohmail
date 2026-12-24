@@ -1,9 +1,10 @@
+import { createHash } from "node:crypto";
 import { requireActiveThread } from "./active-thread.js";
 import { hasEditedQuotedHistory } from "@trafficflow/core/outbound-text";
 import { SEND_MAX_ATTACHMENT_PARTS } from "@trafficflow/core/attachment-limits";
 import { and, eq, inArray, isNull, ne } from "drizzle-orm";
 import {
-  carryBinding, claimIdempotencyKey, drafts, endDraftFiles, keepDraftFiles, mailboxes, messages, outboundSends, recordChange, recordChanges, settleIdempotencyKey,
+  carryBinding, claimIdempotencyKey, drafts, endDraftFiles, keepDraftFiles, livingDraftFileIds, mailboxes, messages, outboundSends, parkDraftFiles, takeParkedDraftFiles, recordChange, recordChanges, settleIdempotencyKey,
   threads, unavailableDraftQuoteSources, withoutErasedDraftHistory, type LedgerTx, type Tx,
 } from "@trafficflow/db";
 import { dialect } from "@trafficflow/db/dialect";
@@ -156,6 +157,9 @@ const SEND_ON_RECORD_STATUSES = ["pending", "unverified"] as const;
  */
 const HELD_DRAFT_STATUSES = ["unverified", "sending"] as const;
 
+/** The files of a draft as one value: a client that saw the same ids says the same. */
+const digestOf = (ids: readonly string[]): string => createHash("sha256").update(JSON.stringify(ids)).digest("hex");
+
 export class DraftsService {
   /**
    * Is an attempt still on record for this draft? One predicate, three callers. Takes `tx` rather
@@ -292,7 +296,8 @@ export class DraftsService {
   async create(
     ctx: ServiceContext,
     body: CreateDraftBody,
-    opts: { idempotency?: DraftCreateIdempotency } = {},
+    /** `filesOf`: the discarded draft whose waiting files are this letter's again. */
+    opts: { idempotency?: DraftCreateIdempotency; filesOf?: string } = {},
   ): Promise<DraftMutation> {
     const v = await this.draftValues(ctx, body);
     const now = ctx.now();
@@ -311,6 +316,9 @@ export class DraftsService {
         status: "draft",
         createdAt: now, updatedAt: now,
       }).returning({ id: drafts.id });
+      if (opts.filesOf !== undefined) {
+        await takeParkedDraftFiles(tx, dialect(ctx.db), ctx.accountId, opts.filesOf, row!.id, () => ctx.now());
+      }
       const s = await this.recordDraftChange(
         tx, ctx.accountId, row!.id, "create", v.inReplyToMessageId ?? v.forwardOfMessageId,
       );
@@ -764,7 +772,8 @@ export class DraftsService {
   async remove(
     ctx: ServiceContext,
     id: string,
-    { ifContentRevision, ifUpdatedAt }: { ifContentRevision?: string; ifUpdatedAt?: number } = {},
+    /** `undoFiles`: the digest of the files the person saw; the whole ones then wait for an Undo instead of ending. */
+    { ifContentRevision, ifUpdatedAt, undoFiles }: { ifContentRevision?: string; ifUpdatedAt?: number; undoFiles?: string } = {},
   ): Promise<{ seq: number }> {
     const seq = await withAccountTx(ctx, async (tx) => {
       /**
@@ -784,6 +793,10 @@ export class DraftsService {
         (ifContentRevision !== undefined && draftContentRevision(held) !== ifContentRevision) ||
         (ifUpdatedAt !== undefined && held.updatedAt.getTime() !== ifUpdatedAt)
       )) {
+        throw new ServiceError("draft_changed", 409, "this draft changed and was kept");
+      }
+      // The revision covers the words alone. A file that joined or left since is a change of the letter too.
+      if (held && undoFiles !== undefined && digestOf(await livingDraftFileIds(tx, ctx.accountId, held.id, ctx.now())) !== undoFiles) {
         throw new ServiceError("draft_changed", 409, "this draft changed and was kept");
       }
       if (held && held.status !== "scheduled" && held.sendKey === null) {
@@ -843,7 +856,8 @@ export class DraftsService {
         }
         throw new ServiceError("not_found", 404, "draft not found");
       }
-      await endDraftFiles(tx, ctx.accountId, [id], ctx.now());
+      if (undoFiles !== undefined && held?.status === "draft") await parkDraftFiles(tx, ctx.accountId, held.id, held.mailboxId, ctx.now());
+      else await endDraftFiles(tx, ctx.accountId, [id], ctx.now());
       return recordChange(tx, {
         accountId: ctx.accountId, entityType: "draft", entityId: id, op: "delete", meta: null,
       });

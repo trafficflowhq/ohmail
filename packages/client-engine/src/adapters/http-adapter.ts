@@ -2822,6 +2822,8 @@ export class HttpAdapter implements EngineAdapter {
               ...(m.forwardOfMessageId ? { forwardOfMessageId: m.forwardOfMessageId } : {}),
               ...(m.forwardOfMessageId && m.forwardParts !== undefined ? { forwardParts: m.forwardParts } : {}),
               ...(m.forwardSources !== undefined ? { forwardSources: m.forwardSources } : {}),
+              // Only the create names the discarded draft whose files it takes; a patch may not.
+              ...(m.filesOf !== undefined ? { filesOf: m.filesOf } : {}),
               ...fields,
             },
             idempotencyKey: opts.idempotencyKey, ...sig,
@@ -2910,6 +2912,23 @@ export class HttpAdapter implements EngineAdapter {
         const query = new URLSearchParams();
         if (m.ifContentRevision !== undefined) query.set("ifContentRevision", m.ifContentRevision);
         if (m.ifUpdatedAt !== undefined) query.set("ifUpdatedAt", m.ifUpdatedAt);
+        if (m.undoFileIds !== undefined) {
+          /**
+           * Undo's files are guarded by a digest of what the press saw. The server stands the
+           * digest beside the revision and refuses it without one, and a discard that cannot
+           * state the guard would end the files at once — so a missing revision or a runtime
+           * without a digest is a refusal, never a quieter delete.
+           */
+          const digest = m.ifContentRevision === undefined ? null
+            : await sha256Hex(new TextEncoder().encode(JSON.stringify([...new Set(m.undoFileIds)].sort())));
+          if (digest === null) {
+            throw new MutationRejectedError(
+              "ohmail cannot state which files this discard would end, and will not discard the letter without them.",
+              { code: "undo_guard_unstated", status: null, retryable: false },
+            );
+          }
+          query.set("undoFiles", digest);
+        }
         const conditional = query.size > 0;
         const request = { params: { id: m.draftId }, idempotencyKey: opts.idempotencyKey, ...sig };
         const res = conditional

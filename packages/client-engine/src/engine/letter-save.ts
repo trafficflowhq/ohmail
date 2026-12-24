@@ -52,6 +52,9 @@ export function sameLetter(a: DraftSave, b: DraftSave): boolean {
   const said = (m: DraftSave): string => JSON.stringify([
     m.mailboxId ?? null, m.subject, m.body, m.html ?? null, m.to, m.cc, m.bcc,
     ...LEFT.map((f) => (unset(f, m[f]) ? null : m[f])),
+    // The source is part of a create's identity: a letter born of a discard is not the same
+    // letter as one born without it, however alike their words.
+    m.filesOf ?? null,
   ]);
   return a === b || said(a) === said(b);
 }
@@ -60,8 +63,10 @@ export function sameLetter(a: DraftSave, b: DraftSave): boolean {
 export function onItsRow(m: DraftSave, made: MadeRow | undefined): DraftSave {
   if (made === undefined) return m;
   const cleared = m.draftId === null ? LEFT.filter((f) => m[f] === undefined) : [];
+  // The create named the discarded draft's files; the row's own save never may.
+  const { filesOf: _source, ...words } = m;
   return {
-    ...m, draftId: made.id, ...(made.revision !== null ? { ifContentRevision: made.revision } : {}),
+    ...words, draftId: made.id, ...(made.revision !== null ? { ifContentRevision: made.revision } : {}),
     ...Object.fromEntries(cleared.map((f) => [f, CLEARED[f]])),
   };
 }

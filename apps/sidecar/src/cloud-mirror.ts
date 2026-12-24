@@ -32,7 +32,7 @@ import { recordChange, recordChanges, recordRuleDelta, accountSettings, CAPABILI
   // The one door to `message_invitations` (mail 0204): the copy writes what the record carries.
   putInvitationCopy,
   // …and the Needs action lift (mail 0249), by the same rule.
-  putNeedsActionCopy,
+  putNeedsActionCopy, endDraftFiles,
 } from "@trafficflow/db";
 import {
   calCalendars, calConnections, calEvents, calSettings, calSuggestions,
@@ -1912,27 +1912,39 @@ async function applyProfileUpsert(
   return true;
 }
 
+/** A row that only names a file of the server: no key, and a name, which one that ended here has lost. */
+const COPIED_FILE = and(isNull(draftFiles.dekEnc), ne(draftFiles.filename, ""));
+
 /**
  * WHICH FILES THE SERVER HOLDS FOR A DRAFT, as the draft's record names them. The list alone,
  * without a key: the bytes stay on the server and are read there, and nothing here ever cleans the
- * store behind them. The record states the whole list, so what it does not name goes. A file never
- * moves to another draft: an id that already belongs to another one here is refused.
+ * store behind them. The record states the whole list, so what it does not name goes. An id that
+ * belongs to another draft here is refused, unless that draft is leaving: an Undo after Discard gives
+ * a new draft the files of the discarded one. `leaves` answers for a draft whether it goes: by this
+ * page, or, while the whole account is read again, whether nothing has named it so far (one that is
+ * gone is found only at the end). A file whose bytes lie on this computer is never touched.
  */
-async function copyDraftFiles(tx: Tx, accountId: string, d: DraftDTO): Promise<void> {
+async function copyDraftFiles(tx: Tx, accountId: string, d: DraftDTO, leaves: (draftId: string) => boolean): Promise<void> {
   await tx.delete(draftFiles).where(and(
-    eq(draftFiles.accountId, accountId), eq(draftFiles.draftId, d.id),
+    eq(draftFiles.accountId, accountId), eq(draftFiles.draftId, d.id), COPIED_FILE,
   ));
   for (const [i, f] of (d.files ?? []).entries()) {
-    await tx.insert(draftFiles).values({
-      accountId, id: f.id, draftId: d.id, filename: f.filename, contentType: f.contentType,
+    const stated = {
+      draftId: d.id, filename: f.filename, contentType: f.contentType,
       sizeBytes: f.sizeBytes, contentSha256: f.contentSha256, pieces: f.pieces, received: f.received,
       readyAt: f.ready ? new Date(d.updatedAt) : null,
       expiresAt: new Date(f.keptUntil),
       // Their order on the letter: the list is read back by this column.
       createdAt: new Date(Date.parse(d.createdAt) + i),
-    }).onConflictDoNothing();
+    };
+    const it = and(eq(draftFiles.accountId, accountId), eq(draftFiles.id, f.id));
+    const [held] = await tx.select({ draftId: draftFiles.draftId, key: draftFiles.dekEnc, name: draftFiles.filename }).from(draftFiles).where(it).limit(1);
+    if (held === undefined) await tx.insert(draftFiles).values({ accountId, id: f.id, ...stated }).onConflictDoNothing();
+    else if (held.key === null && held.name !== "" && leaves(held.draftId)) await tx.update(draftFiles).set(stated).where(it);
   }
 }
+
+const NO_DRAFTS: ReadonlySet<string> = new Set();
 
 async function applyUpsert(
   tx: Tx,
@@ -1947,6 +1959,8 @@ async function applyUpsert(
   now: Date,
   gen: BootstrapGen | null,
   known: ReadonlySet<string>,
+  /** The drafts this page deletes: their files may be another draft's in the same page. */
+  leaving: ReadonlySet<string> = NO_DRAFTS,
 ): Promise<boolean | "partial"> {
   switch (ch.type) {
     /* ── THE ROWS THE ACCOUNT OWNS — one door, one fence ───────────────────────────────────
@@ -2248,7 +2262,9 @@ async function applyUpsert(
         await tx.update(drafts).set(body).where(eq(drafts.id, d.id));
       }
       // The list of the server's files follows the record, once the row stands (both ways).
-      if (await draftPresent(tx, d.id)) await copyDraftFiles(tx, world.accountId, d);
+      if (await draftPresent(tx, d.id)) {
+        await copyDraftFiles(tx, world.accountId, d, (id) => (gen === null ? leaving.has(id) : !gen.draft.has(id)));
+      }
       gen?.draft.add(d.id);
       if (d.threadId) gen?.thread.add(d.threadId);   // the thread stub this draft pinned
       return !bodyCarried || !htmlCarried || (wantsReplyParent && inReplyTo === null)
@@ -2463,10 +2479,10 @@ async function applyDelete(
       // Send records reference the draft (standalone era; the Cloud door proxies sends to the
       // hosted account and writes none locally).
       await tx.delete(outboundSends).where(eq(outboundSends.draftId, ch.id));
-      // The copy's list of the server's files goes with the draft; the bytes stay on the server.
-      await tx.delete(draftFiles).where(and(
-        eq(draftFiles.accountId, world.accountId), eq(draftFiles.draftId, ch.id),
-      ));
+      // The copy's list of the server's files goes with the draft; the bytes stay on the server. A file whose
+      // bytes lie here is ended instead: its row alone knows where they are, and the clean-up takes both.
+      await tx.delete(draftFiles).where(and(eq(draftFiles.accountId, world.accountId), eq(draftFiles.draftId, ch.id), COPIED_FILE));
+      await endDraftFiles(tx, world.accountId, [ch.id], new Date());
       await tx.delete(drafts).where(eq(drafts.id, ch.id));
       return true;
     case "approval":
@@ -2614,6 +2630,8 @@ export async function applyPage(
   const supersededInPage = (ch: SyncChange): boolean =>
     (latestSeq.get(`${ch.type}:${ch.id}`) ?? ch.seq) > ch.seq;
 
+  const leaving = new Set(deletes.filter((ch) => ch.type === "draft" && !supersededInPage(ch)).map((ch) => ch.id));
+
   /* Every create in APPLY_ORDER, then every delete in reverse. */
   const steps: PageStep[] = [];
   for (const type of APPLY_ORDER) {
@@ -2652,7 +2670,7 @@ export async function applyPage(
 
     const upsertOne = async (t: Tx, ch: SyncChange): Promise<void> => {
       if (options?.newLettersOnly && await messagePresent(t, ch.id)) return;
-      const outcome = await applyUpsert(t, dialect(db), world, ch, now, gen, known);
+      const outcome = await applyUpsert(t, dialect(db), world, ch, now, gen, known, leaving);
       if (outcome) {
         // Every entity keeps its hosted id verbatim — EXCEPT the settings row, whose id IS an
         // account id, and the one identity the two worlds do not share is the account's own:

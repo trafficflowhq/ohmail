@@ -1,4 +1,3 @@
-import { sweepDraftFiles } from "@trafficflow/db";
 import { DRAFT_FILES_NEVER_MAX } from "../../services/src/draft-files-service.js";
 import { randomBytes, randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
@@ -191,5 +190,123 @@ describe("the end of the files of a draft", () => {
     const off = await world({ takes: "" });
     const other = await off.person();
     expect((await other.call("DELETE", `/drafts/${await other.draft()}/files/${randomUUID()}`)).status).toBe(404);
+  });
+});
+
+describe("the files of a discarded draft wait for its Undo", () => {
+  const MINUTE = 60_000;
+  /** The digest a device sends: of the ids it saw on the letter, whole or not. */
+  const saw = (ids: readonly string[]): string => sha(Buffer.from(JSON.stringify([...ids].sort())));
+  type Person = Awaited<ReturnType<Awaited<ReturnType<typeof world>>["person"]>>;
+  const revision = async (p: Person, draftId: string): Promise<string> => (await p.call("GET", `/drafts/${draftId}`)).body.contentRevision;
+  const discard = async (p: Person, draftId: string, ids: readonly string[]) =>
+    p.call("DELETE", `/drafts/${draftId}/conditional?ifContentRevision=${await revision(p, draftId)}&undoFiles=${saw(ids)}`);
+  const again = (p: Person, filesOf: string, more: object = {}) =>
+    p.call("POST", "/drafts", { mailboxId: p.mailboxId, subject: "s", body: "b", to: [], filesOf, ...more });
+
+  it("Undo gives the new letter the whole files with their ids and bytes; one that was not whole ends with the discard", async () => {
+    const w = await world();
+    const p = await w.person();
+    const draftId = await p.draft();
+    const [bytes, half] = [randomBytes(10), randomUUID()];
+    const [one, two] = [await p.whole(draftId, bytes), await p.whole(draftId)];
+    await p.announce(draftId, half, 10);
+    const paths = [...w.held.keys()].sort();
+    expect((await discard(p, draftId, [one, two, half])).status).toBe(204);
+    for (const id of [one, two]) {
+      expect(await w.row(id)).toMatchObject({ filename: "plan.pdf", dekEnc: expect.any(String), expiresAt: new Date(w.clock.now().getTime() + 15 * MINUTE) });
+    }
+    expect(await w.row(half)).toMatchObject({ filename: "", dekEnc: null, expiresAt: w.clock.now() });
+    expect((await p.call("GET", `/drafts/${draftId}/files/${one}?piece=0`)).status, "nobody reads it meanwhile").toBe(404);
+
+    w.clock.advance(14 * MINUTE);
+    const back = await again(p, draftId);
+    expect(back.status).toBe(201);
+    expect(back.body.id).not.toBe(draftId);
+    expect(back.body.files.map((f: { id: string }) => f.id).sort()).toEqual([one, two].sort());
+    expect(await p.named(back.body.id)).toHaveLength(2);
+    expect((await w.row(one)).expiresAt.getTime()).toBe(w.clock.now().getTime() + DRAFT_FILE_KEEP_MS);
+    expect([...w.held.keys()].sort()).toEqual(paths);
+    const read = await p.call("GET", `/drafts/${back.body.id}/files/${one}?piece=0`);
+    expect(Buffer.from(read.body.contentBase64, "base64").equals(bytes)).toBe(true);
+    await sweepDraftFiles(w.db as never, w.storage, new Date(w.clock.now().getTime() + 30 * MINUTE));
+    expect(await p.named(back.body.id), "the clean-up knows them as living").toHaveLength(2);
+  });
+
+  it("gives nothing of a draft that stands, of another account, of one given back already, or after fifteen minutes", async () => {
+    const w = await world();
+    const [p, stranger] = [await w.person(), await w.person()];
+    const [stands, gone, late] = [await p.draft(), await p.draft(), await p.draft()];
+    const [living, waiting, tooLate] = [await p.whole(stands), await p.whole(gone), await p.whole(late)];
+    await discard(p, gone, [waiting]);
+    const none = async (who: Person, from: string) => {
+      const made = await again(who, from);
+      expect([made.status, made.body.files ?? []]).toEqual([201, []]);
+    };
+    await none(p, stands);
+    await none(stranger, gone);
+    expect(await p.named(stands)).toEqual([living]);
+    expect((await again(p, gone)).body.files).toHaveLength(1);
+    await none(p, gone);
+    await discard(p, late, [tooLate]);
+    w.clock.advance(15 * MINUTE);
+    await none(p, late);
+    await sweepDraftFiles(w.db as never, w.storage, w.clock.now());
+    expect([...w.held.keys()].filter((path) => path.includes(tooLate))).toEqual([]);
+  });
+
+  it("a file that joined or was exchanged since the press keeps the letter; one that became whole does not", async () => {
+    const w = await world();
+    const p = await w.person();
+    const draftId = await p.draft();
+    const [one, bytes, coming] = [await p.whole(draftId), randomBytes(10), randomUUID()];
+    await p.announce(draftId, coming, bytes);
+    const seen = [one, coming];
+    const other = await p.whole(draftId);
+    expect(await discard(p, draftId, seen)).toMatchObject({ status: 409, body: { error: { code: "draft_changed" } } });
+    await p.call("DELETE", `/drafts/${draftId}/files/${other}`);
+    await p.call("DELETE", `/drafts/${draftId}/files/${one}`);
+    const twin = await p.whole(draftId);
+    expect((await discard(p, draftId, seen)).status, "the same name is not the same file").toBe(409);
+    expect((await p.named(draftId)).sort()).toEqual([coming, twin].sort());
+    expect((await p.piece(draftId, coming, bytes, 0)).body.ready).toBe(true);
+    expect((await discard(p, draftId, [twin, coming])).status).toBe(204);
+    expect((await discardAgain(p, draftId)).status, "asked again it is gone already").toBe(204);
+    expect((await again(p, draftId)).body.files).toHaveLength(2);
+  });
+  const discardAgain = (p: Person, draftId: string) =>
+    p.call("DELETE", `/drafts/${draftId}/conditional?ifContentRevision=${"a".repeat(64)}&undoFiles=${saw([])}`);
+
+  it("a lost answer to Undo is given again: the same letter with the same files", async () => {
+    const w = await world();
+    const p = await w.person();
+    const draftId = await p.draft();
+    const id = await p.whole(draftId);
+    await discard(p, draftId, [id]);
+    const key = { "Idempotency-Key": randomUUID() };
+    const body = { mailboxId: p.mailboxId, subject: "s", body: "b", to: [], filesOf: draftId };
+    const first = await p.call("POST", "/drafts", body, w.deps, key);
+    const second = await p.call("POST", "/drafts", body, w.deps, key);
+    expect([first.status, second.status]).toEqual([201, 201]);
+    expect(second.body).toEqual(first.body);
+    expect(second.body.files).toEqual([expect.objectContaining({ id })]);
+    expect((await p.call("POST", "/drafts", { ...body, filesOf: randomUUID() }, w.deps, key)).status).toBe(409);
+  });
+
+  it("a discard that does not ask, and an account whose files are switched off, end them at once as before", async () => {
+    const w = await world();
+    const p = await w.person();
+    const plain = await p.draft();
+    const id = await p.whole(plain);
+    await p.call("DELETE", `/drafts/${plain}/conditional?ifContentRevision=${await revision(p, plain)}`);
+    expect(await w.row(id)).toMatchObject({ dekEnc: null, filename: "", expiresAt: w.clock.now() });
+    expect((await again(p, plain)).body.files ?? []).toEqual([]);
+
+    const draftId = await p.draft();
+    const kept = await p.whole(draftId);
+    const off = { ...w.deps, services: { ...w.deps.services!, draftFiles: Object.assign(Object.create(w.deps.services!.draftFiles!), { takesFiles: () => false }) } } as ApiDeps;
+    expect((await p.call("DELETE", `/drafts/${draftId}/conditional?ifContentRevision=${await revision(p, draftId)}&undoFiles=${saw([])}`, undefined, off)).status).toBe(204);
+    expect(await w.row(kept)).toMatchObject({ dekEnc: null, filename: "", expiresAt: w.clock.now() });
+    expect((await p.call("DELETE", `/drafts/${plain}/conditional?ifUpdatedAt=${w.clock.now().toISOString()}&undoFiles=${saw([])}`)).status, "it stands beside the revision").toBe(400);
   });
 });
