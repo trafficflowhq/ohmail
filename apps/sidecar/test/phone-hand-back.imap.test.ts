@@ -50,7 +50,7 @@ import { randomUUID } from "node:crypto";
 import { afterEach, describe, expect, it } from "vitest";
 import { ImapFlow } from "imapflow";
 import { META_FOLDER, formatClaim } from "@trafficflow/core/adapters/organizer-lease";
-import { DEFAULT_POLL_INTERVAL_MS } from "../src/engine.js";
+import { nextLook } from "./_next-look.js";
 import {
   startPhoneEngine,
   type PhoneEngine,
@@ -84,13 +84,14 @@ const SERVER_UP = ON_DEVICE_STORE ? serviceUp("greenmail", `${HOST}:${PORT}`).up
 /** `node:sqlite` behind the phone's statement-runner contract, with a real yield in every call. */
 function nodeExecutor(file: string): PhoneSqlExecutor {
   const raw = new sqlite.DatabaseSync(file);
+  raw.exec("PRAGMA synchronous = OFF"); // a test's store survives no power loss, so no write waits for the disk
   let tail: Promise<unknown> = Promise.resolve();
   const serial = <T>(job: () => Promise<T> | T): Promise<T> => {
     const next = tail.then(job, job);
     tail = next.catch(() => undefined);
     return next;
   };
-  const yielded = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
+  const yielded = (): Promise<void> => new Promise((r) => { setImmediate(r); });
   return {
     async all(sql: string, params: readonly unknown[]): Promise<PhoneSqlRows> {
       return serial(async () => {
@@ -315,7 +316,8 @@ async function untilOurClaim(p: Phone, user: string, installId: string, deadline
   for (;;) {
     const all = await claimsOnServer(user);
     const ours = all.filter((c) => c.installId === installId);
-    if (ours.length > 0 || Date.now() >= until) {
+    // A renew appends before it expunges: a reading between the two is taken again, and two that stand are still two at the end.
+    if (ours.length === 1 || Date.now() >= until) {
       const decisions = p.lines.filter(
         (l) => l.event === "organizer_stand_down" || l.event.endsWith("_failed"),
       );
@@ -327,7 +329,7 @@ async function untilOurClaim(p: Phone, user: string, installId: string, deadline
             : decisions.map((l) => `${l.event} ${JSON.stringify(l.detail).slice(0, 300)}`).join(" | ")),
       };
     }
-    await new Promise((r) => setTimeout(r, 300));
+    await new Promise((r) => setTimeout(r, 100));
   }
 }
 
@@ -403,7 +405,7 @@ describe.runIf(ON_DEVICE_STORE && SERVER_UP)("handing the mailbox back, and taki
      * and claimed it again — for an install that was about to be suspended, which is a live claim
      * belonging to a phone doing no work and the one state the hand-back exists to prevent.
      *
-     * Watched across a whole poll interval, and against the FOLDER: an assertion on
+     * Watched over the next poll, and against the FOLDER: an assertion on
      * `organizer.organizing` would be settled by the field the hand-back itself writes.
      */
     const user = `handback-holds-${randomUUID()}@trafficflow.test`;
@@ -417,15 +419,14 @@ describe.runIf(ON_DEVICE_STORE && SERVER_UP)("handing the mailbox back, and taki
     await phone.engine.handBack();
     expect((await claimsOnServer(user)).filter((c) => c.installId === installId)).toEqual([]);
 
-    /* A POLL INTERVAL AND A MARGIN. The desktop's own interval is 15 s, and `mayOrganize()` runs
-       on EVERY drain pass (not only on a re-dial), so one tick is all the defect needed. */
+    /* THE NEXT TICK, asked for: `mayOrganize()` runs on EVERY drain pass (not only on a re-dial),
+       so one is all the defect needed, and a timer left armed runs here at once. */
     const drainsBefore = phone.lines.filter((l) => l.event === "sync_drain").length;
-    const until = Date.now() + 25_000;
-    while (Date.now() < until) {
+    for (let i = 0; i < 2; i++) {
+      expect(await nextLook(1_000), "the hand-back left the poll armed").toBe(0);
       const all = await claimsOnServer(user);
       expect(all.filter((c) => c.installId === installId),
         "a poll re-claimed the mailbox this install had handed back").toEqual([]);
-      await new Promise((r) => setTimeout(r, 1000));
     }
     /**
      * AND NO CYCLE RAN AT ALL, which is the timer's own half of the pair.
@@ -454,7 +455,7 @@ describe.runIf(ON_DEVICE_STORE && SERVER_UP)("handing the mailbox back, and taki
      * other caller of it calls `schedule()`. The mutation that reddens this: remove the
      * `schedule()` from `resume()` in `apps/sidecar/src/engine.ts`.
      *
-     * Watched as a SECOND drain after a whole poll interval, not as a field: `organizing` is set by
+     * Watched as a SECOND drain at the next poll, not as a field: `organizing` is set by
      * the resume itself and would be settled by the thing under test.
      */
     const user = `handback-rearm-${randomUUID()}@trafficflow.test`;
@@ -470,14 +471,10 @@ describe.runIf(ON_DEVICE_STORE && SERVER_UP)("handing the mailbox back, and taki
     /* The resume's OWN forced cycle has run by here; everything after this is the timer. */
     const afterResume = phone.lines.filter((l) => l.event === "sync_drain").length;
 
-    const until = Date.now() + 25_000;
-    let later = afterResume;
-    while (Date.now() < until && later === afterResume) {
-      await new Promise((r) => setTimeout(r, 1000));
-      later = phone.lines.filter((l) => l.event === "sync_drain").length;
-    }
+    expect(await nextLook(), "no poll is armed after the resume").toBe(1);
+    const later = phone.lines.filter((l) => l.event === "sync_drain").length;
     expect(later,
-      "no cycle ran in a whole poll interval after the resume — the timer handBack cleared was never re-armed",
+      "no cycle ran at the next poll after the resume — the timer handBack cleared was never re-armed",
     ).toBeGreaterThan(afterResume);
   }, 180_000);
 
@@ -490,9 +487,8 @@ describe.runIf(ON_DEVICE_STORE && SERVER_UP)("handing the mailbox back, and taki
      * and two gated cycles then race on the lease.
      *
      * Counted as DRAINS OVER A WINDOW, because the defect is a rate, not a state: one loop can
-     * only drain about once per interval, two drain about twice. The window is derived from the
-     * engine's own `DEFAULT_POLL_INTERVAL_MS` — the rig sets no interval — so the arithmetic
-     * moves with the product rather than with a literal typed here.
+     * only drain about once per interval, two drain about twice. {@link nextLook} ends every rest
+     * that is armed, so a second loop drains beside the first at each interval asked for.
      *
      * The mutation that reddens it: remove `if (timer) clearTimeout(timer);` from `schedule()`.
      */
@@ -510,12 +506,11 @@ describe.runIf(ON_DEVICE_STORE && SERVER_UP)("handing the mailbox back, and taki
     const base = phone.lines.filter((l) => l.event === "sync_drain").length;
 
     const intervals = 2;
-    await new Promise((r) => setTimeout(r, DEFAULT_POLL_INTERVAL_MS * intervals + 2_000));
+    for (let i = 0; i < intervals; i++) expect(await nextLook(), "more than one poll loop is armed").toBe(1);
     const drained = phone.lines.filter((l) => l.event === "sync_drain").length - base;
 
     /* ONE loop over two intervals is at most three drains (the boundary tick can fall either
-       side); TWO loops would be at least four. The bound is stated from the interval so a change
-       to the product's cadence changes this arithmetic with it. */
+       side); TWO loops would be at least four. */
     expect(drained,
       `${drained} drains in ${intervals} poll intervals after two presses — a second poll loop is running`,
     ).toBeLessThanOrEqual(intervals + 1);
@@ -535,19 +530,23 @@ describe.runIf(ON_DEVICE_STORE && SERVER_UP)("handing the mailbox back, and taki
     const installId = `install-marker-${randomUUID()}`;
     const phone = await bootPhone({ user, installId, file: join(storeDir(), "engine.db") });
     const mailboxId = seedMailboxId(phone);
+    const pressedAt = Date.now();
     expect(await post(phone, `/local/mailboxes/${mailboxId}/organize`)).toBe(200);
     const claimed = await untilOurClaim(phone, user, installId);
+    const claimedInMs = Date.now() - pressedAt;
     expect(claimed.ours, `no claim was written — ${claimed.why}`).toHaveLength(1);
 
     await phone.engine.handBack();
     /* A FORCED CYCLE, through the route — `resume()` would clear the hand-back, which is the one
        thing this cell must not do. */
     expect(await post(phone, `/mailboxes/${mailboxId}/resync`)).toBe(202);
-    const deadline = Date.now() + 20_000;
+    /* WATCHED FOR SEVERAL TIMES WHAT THE SAME CYCLE TOOK TO CLAIM ABOVE, on this server under this
+       load. A refused cycle leaves no line to wait for. */
+    const deadline = Date.now() + Math.max(3_000, 4 * claimedInMs);
     while (Date.now() < deadline) {
       expect((await claimsOnServer(user)).filter((c) => c.installId === installId),
         "a forced cycle claimed a mailbox this install had handed back").toEqual([]);
-      await new Promise((r) => setTimeout(r, 1000));
+      await new Promise((r) => setTimeout(r, 250));
     }
 
     /* AND THE SAME CALL CLAIMS once the resume has cleared it — the positive control, without
@@ -610,7 +609,7 @@ describe.runIf(ON_DEVICE_STORE && SERVER_UP)("handing the mailbox back, and taki
         "the phone claimed a mailbox a desktop was holding").toEqual([]);
       stood = phone.lines.some((l) => l.event === "organizer_stand_down");
       if (stood || Date.now() >= deadline) break;
-      await new Promise((r) => setTimeout(r, 500));
+      await nextLook(500);
     }
     const end = await claimsOnServer(user);
     expect(end.filter((c) => c.installId === installId),

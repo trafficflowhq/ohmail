@@ -314,6 +314,15 @@ function connectionOf(sidecar: Sidecar): {
   };
 }
 
+/** Until the engine has said nothing for two seconds: the last arrival rings for a pass of its own, and a clock
+ *  moved ahead inside one is past that pass's time limit, which gives the connection up. */
+async function untilStill(lines: readonly Line[]): Promise<void> {
+  for (let said = -1; said !== lines.length;) {
+    said = lines.length;
+    await new Promise((r) => { setTimeout(r, 2_000); });
+  }
+}
+
 const eventsNamed = (lines: readonly Line[], event: string): Line[] =>
   lines.filter((l) => l.event === event);
 
@@ -677,7 +686,8 @@ describe.runIf(SERVER_UP)("file, read and trash when organizer folders are unava
         startOpen: mode === "open",
       });
       relays.push(relay);
-      const sidecar = await boot(user, relay.port, []);
+      const lines: Line[] = [];
+      const sidecar = await boot(user, relay.port, lines);
       expect(await startRecording(sidecar)).toBeNull();
       const mirrored = () => sidecar.db.select().from(messages);
       const first = await mirrored();
@@ -772,9 +782,11 @@ describe.runIf(SERVER_UP)("file, read and trash when organizer folders are unava
         expect(await trash.json()).toMatchObject({ error: { code: "organizer_folders_unavailable" } });
 
         relay.relent();
+        await untilStill(lines);
         advance = 6 * 60_000;
         await sidecar.syncUntilQuiet();
         expect((await press("POST", "/move", { folder: "Filed" })).status).toBe(200);
+        expect(relay.logins, "the same connection asked again").toBe(1);
         await sidecar.syncUntilQuiet();
         expect(await serverContents("Filed")).toEqual({ total: 1, seen: 1 });
       }

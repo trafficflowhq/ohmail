@@ -58,6 +58,7 @@ import {
   type PhoneSqlExecutor,
   type PhoneSqlRows,
 } from "../src/mobile.js";
+import { nextLook } from "./_next-look.js";
 import { serviceUp } from "@trafficflow/db/testing";
 
 const sqlite = createRequire(import.meta.url)("node:sqlite") as {
@@ -85,13 +86,14 @@ const SERVER_UP = ON_DEVICE_STORE ? serviceUp("greenmail", `${HOST}:${PORT}`).up
 /** `node:sqlite` behind the phone's statement-runner contract, with a real yield in every call. */
 function nodeExecutor(file: string): PhoneSqlExecutor {
   const raw = new sqlite.DatabaseSync(file);
+  raw.exec("PRAGMA synchronous = OFF"); // a test's store survives no power loss, so no write waits for the disk
   let tail: Promise<unknown> = Promise.resolve();
   const serial = <T>(job: () => Promise<T> | T): Promise<T> => {
     const next = tail.then(job, job);
     tail = next.catch(() => undefined);
     return next;
   };
-  const yielded = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
+  const yielded = (): Promise<void> => new Promise((r) => { setImmediate(r); });
   return {
     async all(sql: string, params: readonly unknown[]): Promise<PhoneSqlRows> {
       return serial(async () => {
@@ -364,7 +366,9 @@ async function untilRenewed(user: string, installId: string, from: string, deadl
     const mine = await ours(user, installId);
     last = mine[0]?.heartbeat ?? last;
     if ((last !== null && Date.parse(last) > Date.parse(from)) || Date.now() >= until) return last;
+    // A claim is renewed at the first look after a quarter of its window, on the wall clock.
     await new Promise((r) => setTimeout(r, 500));
+    await nextLook();
   }
 }
 
@@ -430,7 +434,7 @@ describe.runIf(ON_DEVICE_STORE && SERVER_UP)("the claim follows the organizer's 
     const user = `bgclaim-up-${randomUUID()}@trafficflow.test`;
     const installId = `install-marker-${randomUUID()}`;
     // A quarter-window renewal must be visible during the background observation.
-    const phone = await bootPhone({ user, installId, file: join(storeDir(), "engine.db"), leaseStaleAfterMs: 2 * 60_000 });
+    const phone = await bootPhone({ user, installId, file: join(storeDir(), "engine.db"), leaseStaleAfterMs: 16_000 });
     const mailboxId = seedMailboxId(phone);
     expect(await post(phone, `/local/mailboxes/${mailboxId}/organize`)).toBe(200);
 

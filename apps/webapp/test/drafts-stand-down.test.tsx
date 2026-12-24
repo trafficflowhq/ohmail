@@ -1,4 +1,6 @@
 /** @vitest-environment jsdom */
+import "../../../test/support/skipped-waits.js";
+import "./_mail-shell.js"; // loaded before the first case, so no case's limit pays for a cold load
 import type { EngineDraft } from "@ohmail/wire";
 import { screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -62,14 +64,10 @@ const draft = (over: Partial<EngineDraft> = {}): EngineDraft => ({
 });
 
 beforeEach(() => {
-  vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(NOW);
   stubDom();
 });
-afterEach(async () => {
-  await unmountAll();
-  vi.useRealTimers();
-});
+afterEach(unmountAll);
 
 describe("a scheduled send a handover ended", () => {
   it("BEFORE the fix the screen promises a time that has gone", async () => {

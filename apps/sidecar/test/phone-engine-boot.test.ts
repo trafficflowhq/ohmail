@@ -119,13 +119,14 @@ interface Recorded {
  */
 function nodeExecutor(rec: Recorded, path = ":memory:"): PhoneSqlExecutor {
   const raw = new sqlite.DatabaseSync(path);
+  raw.exec("PRAGMA synchronous = OFF"); // a test's store survives no power loss, so no write waits for the disk
   let tail: Promise<unknown> = Promise.resolve();
   const serial = <T>(job: () => Promise<T> | T): Promise<T> => {
     const next = tail.then(job, job);
     tail = next.catch(() => undefined);
     return next;
   };
-  const yielded = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
+  const yielded = (): Promise<void> => new Promise((r) => { setImmediate(r); });
 
   return {
     async all(sql: string, params: readonly unknown[]): Promise<PhoneSqlRows> {

@@ -206,11 +206,14 @@ describe("worker multi-mailbox (DB creds)", () => {
     }
   }, 30_000);
 
+  /* 4,400 letters take the import more than twenty passes, after which the adapter reads the folder list again.
+     An import without a restart never reads the known letters in pages, however many there are: that is held by
+     known-set-cache.pg.test.ts and refused-letter-window.e2e.test.ts, which start over 4,096 of them. */
   it(
     "imports both GreenMail histories while the worker still serves new mail during an open rotation",
     async () => {
-      const inboxTotal = 5_000;
-      const sentTotal = 2_000;
+      const inboxTotal = 2_200;
+      const sentTotal = 2_200;
       const db = makeDb(DB_URL);
       function fixtureMail(label: string) {
         return emlOf({ from: "sender@fixture.test", subject: label, messageId: `${label}@fixture.test` });
@@ -345,7 +348,7 @@ describe("worker multi-mailbox (DB creds)", () => {
           second.syncProgressAt!.getTime(),
         );
         await worker.stop();
-        expect(visits.length).toBeLessThanOrEqual(55);
+        expect(visits.length, "the import takes smaller turns than it did").toBeLessThanOrEqual(27); // a hundred letters of each folder a turn
         const gaps = visits.slice(1).map(({ end }, index) => end - visits[index]!.end);
         const maxGap = Math.max(...gaps);
         expect(maxGap).toBeLessThanOrEqual(30_000);

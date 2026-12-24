@@ -47,10 +47,15 @@ afterAll(async () => {
   await owned.close();
 });
 
+/** How long a party waits on a lock before its server looks for a cycle; a pause that must outlast it. */
+const DEADLOCK_TIMEOUT_MS = 200;
+const PAST_THE_DEADLOCK_TIMEOUT_MS = 500;
+
 /** A handle whose backends carry `app` as their application name, so each party can be watched. */
 function named(app: string): OwnedDb {
   const u = new URL(PG_TEST_URL);
   u.searchParams.set("application_name", app);
+  u.searchParams.set("deadlock_timeout", String(DEADLOCK_TIMEOUT_MS));
   return makeOwnedDb(u.toString());
 }
 
@@ -69,10 +74,13 @@ function watched(o: OwnedDb, ended: string[]): OwnedDb {
   return o;
 }
 
-/** The statement a backend named `waiter` is blocked on, when a backend named `holder` blocks it. */
-async function blockedOn(waiter: string, holder: string, ms: number): Promise<string | null> {
+/** The statement a backend named `waiter` is blocked on, when a backend named `holder` blocks it; `null`
+ *  after `ms`, or once `over` has settled and nobody is left to wait. */
+async function blockedOn(waiter: string, holder: string, ms: number, over?: Promise<unknown>): Promise<string | null> {
   const end = Date.now() + ms;
-  while (Date.now() < end) {
+  let settled = false;
+  void over?.then(() => { settled = true; });
+  while (Date.now() < end && !settled) {
     const rows = await db().execute(sql`select w.query as q from pg_stat_activity w
       where w.datname = current_database() and w.application_name = ${waiter} and w.wait_event_type = 'Lock'
         and exists (select 1 from pg_stat_activity h
@@ -103,6 +111,13 @@ function lockOf(q: string | null): string {
 async function deadlocks(): Promise<number> {
   const rows = await db().execute(sql`select deadlocks::int as n from pg_stat_database where datname = current_database()`);
   return (rows as unknown as Array<{ n: number }>)[0]?.n ?? -1;
+}
+
+/** Until the backends named so have left the server: what each counted is in its statistics by then. */
+async function gone(...names: string[]): Promise<void> {
+  const end = Date.now() + 5_000;
+  while (Date.now() < end && await count(sql`select count(*)::int as n from pg_stat_activity
+    where application_name in (${sql.join(names.map((n) => sql`${n}`), sql`, `)})`) > 0) await sleep(20);
 }
 
 const codeOf = (e: unknown): string => {
@@ -257,11 +272,12 @@ async function race(writer: string, arm: Arm, order: Order, audits = true): Prom
     const write = settle(run(wr.db));
     const writerQ = audits ? await blockedOn(W, E, 10_000) : null;
     if (!audits) await write;
-    if (order === "erasure waits last") await sleep(1_500);
+    if (order === "erasure waits last") await sleep(PAST_THE_DEADLOCK_TIMEOUT_MS);
     release();
     await holding;
-    const erasureQ = await blockedOn(E, W, 3_000);
-    const [r, w] = await Promise.all([route, write]);
+    const both = Promise.all([route, write]);
+    const erasureQ = await blockedOn(E, W, 3_000, both);
+    const [r, w] = await both;
     const reading: Reading = {
       writer, order, route: r.ok ? await said(r.v) : `threw ${codeOf(r.e)}`, releases: releases.length,
       writerAnswer: w.ok ? "ok" : codeOf(w.e), writerMessage: w.ok ? null : String((w.e as Error)?.message ?? w.e),
@@ -279,10 +295,8 @@ async function race(writer: string, arm: Arm, order: Order, audits = true): Prom
     return reading;
   } finally {
     await Promise.all([hold.close(), er.close(), wr.close()]);
-    const end = Date.now() + 2_000;
-    let after = await deadlocks();
-    while (after === before && Date.now() < end) { await sleep(100); after = await deadlocks(); }
-    lastDeadlocks = after - before;
+    await gone(H, E, W);
+    lastDeadlocks = await deadlocks() - before;
   }
 }
 
@@ -509,9 +523,8 @@ async function parked(label: string, prior: ParkPrior, writer: ParkWriter, at: "
     expect(lockOf(await blockedOn(E, H, 15_000)), "the erasure is parked where the held row stops it")
       .toBe(invite !== null ? "UPDATE invites" : "DELETE auth_events");
     const write = settle(writer(wr.db, p, before));
-    const early = await Promise.race([write.then(() => true), sleep(3_000).then(() => false)]);
-    const writerWaitedOn = early ? "never" : lockOf(await blockedOn(W, E, 5_000));
-    if (!early) await sleep(1_500);
+    const writerWaitedOn = lockOf(await blockedOn(W, E, 8_000, write));
+    if (writerWaitedOn !== "never") await sleep(PAST_THE_DEADLOCK_TIMEOUT_MS);
     release();
     await holding;
     const [r, w] = await Promise.all([route, write]);

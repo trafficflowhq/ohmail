@@ -18,6 +18,9 @@ services:
     # Every image here is named by its digest, and .github/workflows/ci.yml runs the same ones
     # (test/ci-shards.test.ts ties the two). Postgres is our mirrored copy (deploy/selfhost/images.lock).
     image: ghcr.io/trafficflowhq/mirror-postgres:16.15@sha256:f1c3376c26f2609ab9f29f71f824103fe2fcd8ee0346485cb6122a4f93df6f94
+    # Nothing in it survives the container, so no commit waits for the disk (a reset between two tests
+    # took seconds on an encrypted one). `testing-own-server.ts` starts its servers the same way.
+    command: ["postgres", "-c", "fsync=off", "-c", "full_page_writes=off"]
     shm_size: "1g"
     environment:
       POSTGRES_USER: tf
@@ -38,6 +41,7 @@ services:
   db-17:
     profiles: ["prod-major"]
     image: postgres:17.6@sha256:00bc86618629af00d2937fdc5a5d63db3ff8450acf52f0636ec813c7f4902929
+    command: ["postgres", "-c", "fsync=off", "-c", "full_page_writes=off"]
     shm_size: "1g"
     environment:
       POSTGRES_USER: tf
