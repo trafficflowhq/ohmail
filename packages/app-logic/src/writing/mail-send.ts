@@ -33,7 +33,7 @@
  * lane's durable claim and clearing on the row's `sent` transition — ledgered, not smuggled in here.
  */
 import type { DraftReplyAlternate, EmailAddress, EngineDraft, EngineMessage } from "@ohmail/wire";
-import { documentHidden } from "../session/document-hidden.js";
+import { windowLookedAt } from "../session/document-hidden.js";
 import { afterUndoPaint, UNDO_PAINT_LIMIT_MS, UNDO_SEND_MS } from "./undo-window.js";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -1557,10 +1557,10 @@ export function writeReplyMeta(lane: string, meta: ReplyEditorMeta, owner: Stora
 /** The lane a draft row's own notes are kept under. */
 const draftNotesLane = (rowId: string): string => `draft:${rowId}`;
 
-/** Write a draft row's refusal beside its other notes, or take it off (`null`); the other notes stay. */
-function writeRefusedNote(rowId: string, note: RefusedNote | null, owner: StorageScope): void {
+/** Write a draft row's refusal beside its other notes, or take it off (`null`); the other notes stay. Answers whether the write landed. */
+function writeRefusedNote(rowId: string, note: RefusedNote | null, owner: StorageScope): boolean {
   const { notSent: _was, ...rest } = readReplyMeta(draftNotesLane(rowId), owner);
-  writeReplyMeta(draftNotesLane(rowId), note === null ? rest : { ...rest, notSent: note }, owner);
+  return writeReplyMeta(draftNotesLane(rowId), note === null ? rest : { ...rest, notSent: note }, owner);
 }
 
 /** Every draft row of `owner` whose last press of Send was refused, as this device keeps it. */
@@ -1573,6 +1573,25 @@ function readRefusedNotes(owner: StorageScope): Map<string, RefusedNote> {
     if (note) out.set(lane.slice(drafts.length), note);
   }
   return out;
+}
+
+/*
+ * WHEN ANOTHER WINDOW WRITES THE NOTES. The browser raises `storage` in every window of the origin whose
+ * storage a write changed — never in the window that wrote — and `null` for a cleared storage. One window
+ * listener for every mounted hook, added with the first subscriber and removed with the last, as the
+ * notices' choices do (notices/browser-channels.ts); each listener answers for its own account's keys.
+ */
+const notesHeard = new Set<(key: string | null) => void>();
+function notesStored(event: StorageEvent): void {
+  for (const heard of [...notesHeard]) heard(event.key);
+}
+function hearNotes(heard: (key: string | null) => void): () => void {
+  if (notesHeard.size === 0) globalThis.addEventListener?.("storage", notesStored);
+  notesHeard.add(heard);
+  return () => {
+    notesHeard.delete(heard);
+    if (notesHeard.size === 0) globalThis.removeEventListener?.("storage", notesStored);
+  };
 }
 
 /**
@@ -2384,7 +2403,8 @@ export function useMailSend(
   }, []);
   /**
    * THE DRAFTS A REFUSAL LEFT NOT SENT, by row, as this device keeps them with each draft ({@link RefusedNote}):
-   * read once, then kept true to the account's copy of the rows ({@link MailSendApi.refused}, the review below).
+   * read once, then kept true to the account's copy of the rows ({@link MailSendApi.refused}, the review below)
+   * and to the storage's — another window's write is read again here at once ({@link hearNotes}, the effect below).
    * `heardRefusals`: rows whose refusal this window heard itself. Its own line, editor or report said that one, so
    * what the draft keeps of it is not said on the line a second time here.
    */
@@ -2393,6 +2413,18 @@ export function useMailSend(
     (): Map<string, RefusedNote> => (refusals.current ??= readRefusedNotes(owner.current)),
     [],
   );
+  /**
+   * Rows whose LAST word on a note is this window's and the storage did not take it: a write that was refused
+   * (a storage that refuses) leaves the memory holding what storage never got, and a drop that was refused leaves
+   * it holding what storage still got. A re-read after another window's write does not override those rows; every
+   * other one follows the storage.
+   */
+  const unstoredRefusals = useRef(new Set<string>());
+  /** A note write's answer, kept against the re-read: landed, the memory's claim ends; refused, it stands. */
+  const rememberNoteWrite = useCallback((rowId: string, stored: boolean): void => {
+    if (stored) unstoredRefusals.current.delete(rowId);
+    else unstoredRefusals.current.add(rowId);
+  }, []);
   const heardRefusals = useRef(new Set<string>());
   /** The engine's syncs begun when this window heard a refusal, by row; a sync in the air then holds an answer taken before the refusal, so only a drain SETTLED after the number is proof. A note read from the disk counts from 0. */
   const syncsAtRefusal = useRef(new Map<string, number>());
@@ -2460,10 +2492,10 @@ export function useMailSend(
       // A report alone passes: only an ending that stands somewhere here is not said again by its draft.
       if (stands) heardRefusals.current.add(left.rowId);
       syncsAtRefusal.current.set(left.rowId, engine.drainsBegun?.() ?? 0);
-      writeRefusedNote(left.rowId, note, owner.current);
+      rememberNoteWrite(left.rowId, writeRefusedNote(left.rowId, note, owner.current));
       bumpLine();
     },
-    [engine, refusedRows, bumpLine],
+    [engine, refusedRows, bumpLine, rememberNoteWrite],
   );
   /** The rows a report on the screen is saying, each with that report ({@link MailSendApi.reportSays}). */
   const reportedRefusals = useRef(new Map<string, object>());
@@ -2480,6 +2512,21 @@ export function useMailSend(
     },
     [bumpLine],
   );
+  /**
+   * A row's kept refusal ends in this window's memory, without a write: what the line, the editor and the
+   * report hold of it end with it. The drop writes the ending to the storage; this is for an ending the
+   * storage made first (another window, or the clearing) and this window only reads now.
+   */
+  const endRefusalHere = useCallback((rowId: string): void => {
+    refusals.current?.delete(rowId);
+    heardRefusals.current.delete(rowId);
+    syncsAtRefusal.current.delete(rowId);
+    reportedRefusals.current.delete(rowId);
+    // The memory of a press this row ended ends with the note; the letter went, or is another now.
+    droppedRefusals.current.delete(rowId);
+    // What this window's own line still says of that refusal ends with it: the letter went, or is another now.
+    for (const [id, e] of [...endedLine.current]) if (e.left?.rowId === rowId) endedLine.current.delete(id);
+  }, []);
   /** The letter of this row went, goes again, or is no longer the letter that was refused: its note ends. */
   const dropRefusal = useCallback(
     (rowId: string | null | undefined): void => {
@@ -2487,17 +2534,11 @@ export function useMailSend(
       // Another window's refusal of this row stands on the disk alone: it ends with the same press or delivery.
       const kept = readReplyMeta(draftNotesLane(rowId), owner.current).notSent !== undefined;
       if (!refusedRows().delete(rowId) && !kept) return;
-      heardRefusals.current.delete(rowId);
-      syncsAtRefusal.current.delete(rowId);
-      reportedRefusals.current.delete(rowId);
-      // The memory of a press this row ended ends with the note; the letter went, or is another now.
-      droppedRefusals.current.delete(rowId);
-      // What this window's own line still says of that refusal ends with it: the letter went, or is another now.
-      for (const [id, e] of [...endedLine.current]) if (e.left?.rowId === rowId) endedLine.current.delete(id);
-      writeRefusedNote(rowId, null, owner.current);
+      endRefusalHere(rowId);
+      rememberNoteWrite(rowId, writeRefusedNote(rowId, null, owner.current));
       bumpLine();
     },
-    [refusedRows, bumpLine],
+    [refusedRows, endRefusalHere, rememberNoteWrite, bumpLine],
   );
   /** See {@link MailSendApi.toldRefused}. */
   const toldRefused = useCallback(
@@ -2506,6 +2547,7 @@ export function useMailSend(
       if (note === undefined || note.told === true) return;
       const told = { ...note, told: true as const };
       refusedRows().set(rowId, told);
+      // Where the storage refuses that it was told, the note itself is still another window's to end.
       writeRefusedNote(rowId, told, owner.current);
       bumpLine();
     },
@@ -3262,7 +3304,7 @@ export function useMailSend(
             key,
             next,
             left,
-            shown && !documentHidden(),
+            shown && windowLookedAt(),
             shown || (handedOff.current.has(key) && lineSeenNow()),
             res.key,
           );
@@ -3748,7 +3790,7 @@ export function useMailSend(
         record.lane,
         ended,
         refusedRowOf(res, true),
-        speaksForScreen && shownHolding(record.lane, recordHeld) && !documentHidden(),
+        speaksForScreen && shownHolding(record.lane, recordHeld) && windowLookedAt(),
         shownHolding(record.lane, recordHeld) || lineSeenNow(),
         res.key,
       );
@@ -4801,7 +4843,7 @@ export function useMailSend(
             ...(synced ? { synced: true as const } : {}),
           };
           refusedRows().set(rowId, bound);
-          writeRefusedNote(rowId, bound, owner.current);
+          rememberNoteWrite(rowId, writeRefusedNote(rowId, bound, owner.current));
         } else dropRefusal(rowId);
       }
       // A row that arrived in this device's copy, or left Drafts, changes what the line and the rows say.
@@ -4812,7 +4854,36 @@ export function useMailSend(
     };
     review();
     return engine.subscribe(review);
-  }, [engine, refusedRows, confirmedRow, refusedDraft, dropRefusal, bumpLine]);
+  }, [engine, refusedRows, confirmedRow, refusedDraft, dropRefusal, rememberNoteWrite, bumpLine]);
+  /**
+   * ANOTHER WINDOW'S WRITING OF THE NOTES REACHES THIS ONE AT ONCE. The storage event says a key changed in
+   * another window (never this one's own writes), or the storage was cleared (`key` null): the notes are read
+   * again — the live storage, never the event's own value, so an ending made here is not undone by an older
+   * state — and the line is told, as after a reload. A note this window wrote and the storage refused stays;
+   * a row the storage no longer holds ended here at once. Another account's keys, and every key that is not
+   * a note's: nothing.
+   */
+  useEffect(
+    () =>
+      hearNotes((key) => {
+        // A draft's own notes alone: what a reply's editor keeps beside its lane changes while the person types.
+        if (key !== null && !key.startsWith(replyMetaKey(draftNotesLane(""), owner.current))) return;
+        const fresh = readRefusedNotes(owner.current);
+        const kept = refusals.current;
+        if (kept === null) {
+          refusals.current = fresh;
+        } else {
+          for (const rowId of [...kept.keys()])
+            if (!fresh.has(rowId) && !unstoredRefusals.current.has(rowId)) endRefusalHere(rowId);
+          for (const [rowId, note] of fresh) {
+            if (unstoredRefusals.current.has(rowId)) continue;
+            kept.set(rowId, note);
+          }
+        }
+        bumpLine();
+      }),
+    [owner, endRefusalHere, bumpLine],
+  );
   /** See {@link MailSendApi.waits}. */
   const waits = useCallback(
     (): boolean => pressing.current.size > 0 || durableSends(engine).keys.size > 0,
