@@ -182,6 +182,7 @@ so it belongs beside the source and not beside your stack.
 [Upgrading to 2.2.0](UPGRADE-2.2.0.md) covers the order for turning these settings on and off.
 
 - Leave `TF_CLIENT_REPORTS` unset unless the release notes say otherwise.
+- Leave `OHMAIL_DRAFT_FILES` unset unless the release notes say otherwise.
 - Leave `OHCAL_PROVIDER_FIXES` unset unless the release notes say otherwise.
 - Leave `OHCAL_CAPABILITIES` unset unless the release notes say otherwise.
 - Leave `OHCAL_SAVE_LANE` unset unless the release notes say otherwise.

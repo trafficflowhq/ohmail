@@ -2420,6 +2420,30 @@ export const scheduledSendFiles = pgTable("scheduled_send_files", {
   dekKeyVersion: integer("dek_key_version"),
 }, (t) => ({ pk: primaryKey({ columns: [t.accountId, t.draftId, t.fileNo, t.seq] }) }));
 
+// Migration 0257 — the files of a draft on a server, one row a file; the bytes lie sealed in the file store
+// (`draft-files.ts`). No mailbox and no foreign key: a draft can move to another mailbox. `expires_at` is
+// every ending; an ended row has no key and no name and waits for the clean-up that removes its bytes.
+export const draftFiles = pgTable("draft_files", {
+  accountId: uuid("account_id").notNull(),
+  id: uuid("id").notNull(),
+  draftId: uuid("draft_id").notNull(),
+  filename: text("filename").notNull(),
+  contentType: text("content_type").notNull(),
+  sizeBytes: integer("size_bytes").notNull(),
+  contentSha256: text("content_sha256").notNull(),
+  pieces: integer("pieces").notNull(),
+  received: integer("received").notNull().default(0),
+  dekEnc: text("dek_enc"),
+  dekKeyVersion: integer("dek_key_version"),
+  readyAt: timestamp("ready_at", { withTimezone: true }),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => ({
+  pk: primaryKey({ columns: [t.accountId, t.id] }),
+  ixDraft: index("draft_files_account_draft_idx").on(t.accountId, t.draftId),
+  ixExpires: index("draft_files_expires_idx").on(t.expiresAt),
+}));
+
 // Migration 0014 — workflow automation storage. Two additive, account-scoped, REST-only tables:
 // neither writes `change_log` nor grows `EntityType` — clients refetch; the workflow EFFECTS (a
 // `file_message` move, a `draft_reply` draft) still sync as their own changes. `workflows` is a

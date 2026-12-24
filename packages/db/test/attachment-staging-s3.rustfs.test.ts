@@ -6,6 +6,7 @@ import {
   makeS3StagingStorage, reconcileStagingOrphans, sweepExpiredStaging, stagingObjectPath,
   type S3StagingStorageConfig, type StagedObjectListing,
 } from "../src/attachment-staging.js";
+import { draftFilePiecePath, DRAFT_FILE_PIECE_BYTES } from "../src/draft-files.js";
 import { serviceAddressOf, serviceUp } from "../src/testing.js";
 import { RUSTFS_URL } from "../../../test/support/services.js";
 
@@ -86,6 +87,17 @@ describe.skipIf(!RUSTFS_UP)("the presigned round trip, against real RustFS", () 
     //    server's answer for a key that is already gone.
     await storage.remove([path]);
     await expect(storage.remove([path])).resolves.toBeUndefined();
+    await expect(storage.download(path)).rejects.toMatchObject({ status: 404 });
+  });
+
+  it("the server's own put stores a piece, over the one that was there, and takes it back out unchanged", async () => {
+    // A piece of a draft's file with its seal around it (`draft-files.ts`): no address is ever handed out for these.
+    const path = draftFilePiecePath(randomUUID(), randomUUID(), 0);
+    const piece = (n: number): Uint8Array => new Uint8Array(DRAFT_FILE_PIECE_BYTES + 28).map((_, i) => (i * n) % 251);
+    await storage.put!(path, piece(3));
+    await storage.put!(path, piece(7));
+    expect(Buffer.from(await storage.download(path, { maxBytes: DRAFT_FILE_PIECE_BYTES + 28 })).equals(Buffer.from(piece(7)))).toBe(true);
+    await storage.remove([path]);
     await expect(storage.download(path)).rejects.toMatchObject({ status: 404 });
   });
 

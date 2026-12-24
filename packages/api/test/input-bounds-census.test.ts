@@ -32,6 +32,8 @@ import {
 } from "@trafficflow/services/mail";
 import { FOLDER_PATH_MAX, MAX_WORKFLOW_STEPS } from "@trafficflow/core/mail";
 import { drillKinds } from "@trafficflow/db/cloud";
+import { DRAFT_FILE_PIECE_BYTES } from "@trafficflow/db";
+import { DRAFT_FILE_LIMITS } from "@trafficflow/services";
 import { IMAP_UINT32_MAX } from "@trafficflow/services/mail";
 /*
  * The remaining ceilings are imported from the modules that OWN them rather than through a
@@ -365,6 +367,7 @@ const PATH_PARAMS_ONLY: ReadonlyArray<string> = [
   "GET /folders/:id/summary",
   "DELETE /drafts/:id",
   "DELETE /drafts/:id/schedule",
+  "DELETE /drafts/:id/files/:fileId",
   "GET /workflows",
   "GET /workflows/:id",
   "DELETE /workflows/:id",
@@ -851,6 +854,13 @@ const CENSUS: Readonly<Record<string, Disposition>> = {
   "POST /drafts/from-text": { bounds: [DRAFT_OWN_TEXT_MAX_CHARS, DRAFT_SUBJECT_MAX_CHARS] },
   // The page mark names a file and a piece of this appointment, checked against its rows; an answer is one piece's room.
   "GET /drafts/:id/schedule/files": { scalarsOnly: true },
+  // The files of a draft (mail 0257): names and size at the announce, with the letter's count; a piece is the length its place
+  // in the file asks for.
+  "POST /drafts/:id/files": {
+    bounds: [SEND_ATTACHMENT_FIELD_MAX_CHARS, SEND_MAX_ATTACHMENT_PARTS, DRAFT_FILE_LIMITS.accountBytes, DRAFT_FILE_LIMITS.accountFiles],
+  },
+  "POST /drafts/:id/files/:fileId/pieces": { bounds: [DRAFT_FILE_PIECE_BYTES] },
+  "GET /drafts/:id/files/:fileId": { scalarsOnly: true },
   // Send later with files (mail 0180): the send's two transports with their own bounds, the year,
   // a server's seven days and its per-account quota, each refused before any download.
   "POST /drafts/:id/schedule-with-files": {
@@ -1329,6 +1339,7 @@ const QUERY_PARAMS: Readonly<Record<string, ParamBound>> = {
   "routes/drafts.ts#undoCreate": "length-capped",
   // A scheduled letter's file page: checked against the appointment's own rows.
   "routes/schedule-files.ts#after": "identifier",
+  "routes/draft-files.ts#piece": "identifier",
 
   // Microsoft's validation call, read only where the door echoes one: echoed at 1 to
   // `VALIDATION_TOKEN_MAX_CHARS` (1024) printable characters, else the one answer every call gets.
@@ -1968,6 +1979,7 @@ const IN_SINKS: Readonly<Record<string, { origin: ArrayOrigin; count: number }>>
   // and no second reply will be offered. A literal pair; nothing chooses its length.
   "dto/materialize.ts :: [\"sent\", \"unverified\"]": { origin: "constant", count: 1 },
   "dto/materialize.ts :: [...new Set(ids)]": { origin: { bounded: "one page's ids — every caller passes a `clampLimit`ed page" }, count: 6 },
+  "dto/draft-files.ts :: ids": { origin: { bounded: "the drafts of one page — every caller passes a page or one draft" }, count: 1 },
   "dto/materialize.ts :: firstIds": { origin: { bounded: "one page's ids — every caller passes a `clampLimit`ed page" }, count: 1 },
   // `materializeMessageChildren`, three predicates: the snapshot's own keyset page, so the array
   // is `clampPageLimit`ed (MAX_LIMIT) and never a request-body length.

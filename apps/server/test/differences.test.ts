@@ -411,6 +411,18 @@ it.each([undefined, "", "   ", "0", "1"])("reads TF_CLIENT_REPORTS set to %s on 
   }
 });
 
+it("names the files of drafts while the switch says a word, also the closing one, and never without a store", () => {
+  const store = {
+    TF_STORAGE_KIND: "s3", S3_ENDPOINT: "http://store.example:9000", S3_REGION: "us-east-1", S3_ACCESS_KEY_ID: "id", S3_SECRET_ACCESS_KEY: "x".repeat(20),
+    S3_BUCKET: "files",
+  };
+  const named = (extra: Record<string, string>) => plainDeps(plain(extra)).hello!.features.draftFiles;
+  expect([undefined, "", "all", "closed"].map((word) => named({ ...store, ...(word === undefined ? {} : { OHMAIL_DRAFT_FILES: word }) })))
+    .toEqual([undefined, undefined, true, true]);
+  expect(named({ OHMAIL_DRAFT_FILES: "all" })).toBeUndefined();
+  expect(() => plain({ ...store, OHMAIL_DRAFT_FILES: "everybody" })).toThrow("OHMAIL_DRAFT_FILES");
+});
+
 it("offers reports on both hosts only for an explicit one, and discards disabled bodies before sizing", async () => {
   for (const [make, deps] of [[plain, plainDeps], [managed, managedDeps]] as const) {
     const disabled = make();

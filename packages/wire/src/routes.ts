@@ -31,7 +31,10 @@ import type {
 } from "./screener-answers.js";
 import type { AddressSearchResult, SearchPlacesResult, SearchResult } from "./search.js";
 import type { AwayResponderBody, AwayResponderRead, AwayResponderSaveAnswer } from "./rest-only.js";
-import type { AttachmentWire, DraftDTO, DraftProposalAnswer, DraftWrittenAnswer, ScheduledFilesPage } from "./drafts.js";
+import type {
+  AttachmentWire, DraftDTO, DraftFileAnnounceBody, DraftFileAnswer, DraftFileDTO, DraftFilePieceBody, DraftFilePieceDTO, DraftProposalAnswer,
+  DraftWrittenAnswer, ScheduledFilesPage,
+} from "./drafts.js";
 import type { InvitationAnswerBody, InvitationAnswerResult } from "./invitations.js";
 import type { QueuedAnswer, RuleQueuedAnswer, RuleTravel, WithdrawSendOutcome } from "./act-answers.js";
 import type { UnboundCall } from "./unbound-calls.js";
@@ -45,6 +48,7 @@ import type {
 type None = {};
 /** The one path parameter nearly every route has. */
 type Id = { id: string };
+type DraftFileAt = { id: string; fileId: string };
 
 /**
  * A 2xx answered with bytes and not JSON: a file, a zip. The server builds that response itself;
@@ -69,6 +73,12 @@ export interface SendRequestBody {
   attachments?: SendAttachmentWire[];
   /** Upload-ticket ids. Account-scoped in the service; a foreign id is a 404. */
   stagedAttachmentIds?: string[];
+  /**
+   * The draft's files on the server (`DraftDTO.files`), all of them as this press saw them, in the letter's order. The server
+   * compares both ways and sends nothing when they differ (`draft_files_changed`, 409). Absent: not stated,
+   * and refused (`draft_files_unseen`, 409) while the draft has a file that does not ride with the request.
+   */
+  draftFileIds?: string[];
   /** Forward this original — the server reads it, refuses an unconfirmed no_forward one, and quotes it. */
   forwardOf?: string;
   /** Which of the original's parts go (attachment ids), only beside `forwardOf`; absent: all of them. */
@@ -385,15 +395,22 @@ export interface Routes {
   /** A draft written from the person's own words, stored and never sent; 202 with the stored row's id. */
   "POST /drafts/from-text": { params: None; body: DraftFromTextBody; answer: DraftWrittenAnswer | DraftProposalAnswer };
   "POST /drafts/:id/resolve": { params: Id; body: { outcome: SendResolution; ifUpdatedAt?: string }; answer: DraftDTO };
-  "POST /drafts/:id/schedule": { params: Id; body: { sendAt: ISODateTime; schedulePress?: string; ifContentRevision?: string }; answer: DraftDTO };
+  "POST /drafts/:id/schedule": { params: Id; body: { sendAt: ISODateTime; schedulePress?: string; ifContentRevision?: string; draftFileIds?: string[] }; answer: DraftDTO };
   "DELETE /drafts/:id/schedule": { params: Id; body: never; answer: DraftDTO };
   /** The files the appointment keeps, a page at a time (`?after=<next>`), for the person taking it back to edit. */
   "GET /drafts/:id/schedule/files": { params: Id; body: never; answer: ScheduledFilesPage };
   "POST /drafts/:id/schedule-with-files": {
     params: Id;
-    body: { sendAt: ISODateTime; schedulePress?: string; ifContentRevision?: string; attachments?: SendAttachmentWire[]; stagedAttachmentIds?: string[] };
+    body: { sendAt: ISODateTime; schedulePress?: string; ifContentRevision?: string; attachments?: SendAttachmentWire[]; stagedAttachmentIds?: string[]; draftFileIds?: string[] };
     answer: DraftDTO;
   };
+  // The files of a draft, where the server keeps them (`/hello` says `draftFiles`): announced, then piece by piece in order.
+  /** 201 for a new file, 200 for one this server knows already, with how much of it is there. */
+  "POST /drafts/:id/files": { params: Id; body: DraftFileAnnounceBody; answer: DraftFileAnswer };
+  "POST /drafts/:id/files/:fileId/pieces": { params: DraftFileAt; body: DraftFilePieceBody; answer: DraftFileDTO };
+  /** One piece of a whole file, `?piece=<n>` from 0. */
+  "GET /drafts/:id/files/:fileId": { params: DraftFileAt; body: never; answer: DraftFilePieceDTO };
+  "DELETE /drafts/:id/files/:fileId": { params: DraftFileAt; body: never; answer: null };
   "POST /drafts/:id/send": { params: Id; body: SendRequestBody; answer: SendAnswer };
   /** What happened under this key, asked before a staged retry re-uploads anything. */
   "GET /drafts/:id/send-attempt": {

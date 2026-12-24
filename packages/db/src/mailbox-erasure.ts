@@ -11,6 +11,7 @@ import {
   threadNotes, threads, trackerEvents, unsubscribeExamined, unsubscribeRecords,
 } from "./schema-mail.js";
 import { recordChanges, recordMailboxRemoved, type ChangeInput, type LedgerTx, type Tx } from "./change-log.js";
+import { endDraftFiles } from "./draft-files.js";
 import { eraseIdempotentResponses } from "./idempotency.js";
 import { SETTINGS_HASH_KEYS, settingsHashRows } from "./profile-import-ask.js";
 import { readAccountErasedAt } from "./erasure-fence.js";
@@ -234,6 +235,8 @@ async function applyMailboxSweepStep(
       .where(and(eq(outboundSends.accountId, accountId), inArray(outboundSends.draftId, ids))));
     // scoped-by: ids — a page of this mailbox's drafts read just above
     await drop("drafts", tx.delete(drafts).where(inArray(drafts.id, ids)));
+    // Their files are ended, not deleted: the row alone knows where the bytes lie (`draft-files.ts`).
+    await endDraftFiles(tx, accountId, ids, now);
     for (const entityId of ids) {
       removedIds?.add(entityId);
       changes.push({ accountId, entityType: "draft", entityId, op: "delete", meta: null });

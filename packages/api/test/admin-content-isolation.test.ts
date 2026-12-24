@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { meteredPort } from "./_staff-metered.js";
 import { UNWRITTEN_TABLES } from "../../db/test/_unwritten-tables.js";
 import { accountOfUser } from "@trafficflow/db";
@@ -44,6 +45,7 @@ import {
   outboundSentCopies,
   ruleRemovals,
   scheduledSendFiles,
+  draftFiles,
   pairingTokens,
   refreshTokens,
   routingDecisions,
@@ -707,6 +709,8 @@ const REFUSED_BY_CONSTRAINT: readonly string[] = [
   // file, held to hex by the database. Its siblings `filename` and `raw_b64` carry the mail and are
   // tainted by the sweep.
   "scheduled_send_files.content_sha256",
+  // mail 0257 — the same CHECK on a draft's file; `filename` and `content_type` beside it are tainted.
+  "draft_files.content_sha256",
 ];
 
 /**
@@ -1850,6 +1854,12 @@ async function seedWorld(db: Db, tag: string): Promise<World> {
     accountId, mailboxId, draftId: draft!.id, sendKey: `sk-${tag}`, fileNo: 0, filename: `kept ${tag}.pdf`,
     contentType: "application/pdf", sizeBytes: 4, contentSha256: "cd".repeat(32), rawB64: Buffer.from(`kept ${tag}`).toString("base64"),
     dekEnc: `piece key ${tag}`, dekKeyVersion: 1,
+  });
+  // A file of a draft (mail 0257): its name is the person's own words.
+  await db.insert(draftFiles).values({
+    accountId, id: randomUUID(), draftId: draft!.id, filename: `draft ${tag}.pdf`, contentType: "application/pdf",
+    sizeBytes: 4, contentSha256: "ef".repeat(32), pieces: 1, received: 1, dekEnc: `file key ${tag}`, dekKeyVersion: 1,
+    readyAt: new Date(), expiresAt: new Date(Date.now() + 86_400_000),
   });
 
   // A rule the person removed (mail 0178): its key is their words, seeded and swept as mail.

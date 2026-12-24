@@ -29,6 +29,7 @@ import { mailboxDeviceOAuthRoutes } from "./mailbox-oauth-device.js";
 // position — a browser on one machine, the SMTP dial on the server, a request body between
 // them — and it owns its object storage, so it mints upload grants against its own bucket.
 import { attachmentStagingRoutes } from "./attachment-staging.js";
+import { draftFilesRoutes } from "./draft-files.js";
 // `DELETE /account` — erasure as a route, because on a multi-user server "delete the data
 // directory" is not an answer any one user can be given.
 import { withSettingsHandoff } from "./settings-handoff.js";
@@ -74,6 +75,7 @@ export const selfHostRoutes: Route[] = [
    */
   ...mailboxDeviceOAuthRoutes,
   ...attachmentStagingRoutes,
+  ...draftFilesRoutes,
   ...accountRoutes,
   /**
    * `consentRoutes` used to be spread here, and since mail 0083 that was a double mount:

@@ -57,7 +57,7 @@ export function readContentRevision(raw: unknown): string | undefined {
  * because `MARK_SEEN_MAX_IDS` already decided both for the same shape — two id lists disagreeing
  * about a length refusal is a distinction a client learns per route.
  */
-function refuseOverLongList(kind: "attachments" | "staged attachments", n: number): void {
+function refuseOverLongList(kind: "attachments" | "staged attachments" | "draft files", n: number): void {
   if (n > SEND_MAX_ATTACHMENT_PARTS) {
     throw new ServiceError(
       "payload_too_large", 413,
@@ -89,6 +89,17 @@ export function readStagedIds(raw: unknown): string[] | undefined {
   // input census means "the shape test is the bound"; here there was no shape test.
   for (const id of ids) requireUuid(id, "stagedAttachmentIds");
   return ids.length > 0 ? ids : undefined;
+}
+
+/**
+ * The draft's files on the server as the press saw them, by id. ABSENT is a statement of its own (a client that knows nothing
+ * of them) and so is the empty list (there were none), so anything else that is no list of ids is refused, never read as absent.
+ */
+export function readDraftFileIds(raw: unknown): string[] | undefined {
+  if (raw === undefined) return undefined;
+  if (!Array.isArray(raw)) throw new ServiceError("validation_failed", 400, "draftFileIds must be a list of ids");
+  refuseOverLongList("draft files", raw.length);
+  return [...new Set(raw.map((id) => requireUuid(id, "draftFileIds").toLowerCase()))];
 }
 
 /**
@@ -344,6 +355,7 @@ export const draftsRoutes: Route[] = [
       const { draft, seq } = await schedules(deps).schedule(
         serviceContext(deps, req), params.id!, body.sendAt, undefined, readContentRevision(body.ifContentRevision),
         schedulePress(req, body.schedulePress),
+        readDraftFileIds(body.draftFileIds),
       );
       return answer<"POST /drafts/:id/schedule">()(draft, { status: 200, seq });
     },
@@ -438,6 +450,7 @@ export const draftsRoutes: Route[] = [
       const body = await readBody<RequestOf<"POST /drafts/:id/send">>(req);
       const attachments = decodeSendAttachments(body.attachments);
       const stagedAttachmentIds = readStagedIds(body.stagedAttachmentIds);
+      const draftFileIds = readDraftFileIds(body.draftFileIds);
       const forwardOf = typeof body.forwardOf === "string" && body.forwardOf.length > 0 ? body.forwardOf : undefined;
       const again = body.again === true;
       if (again && (stagedAttachmentIds !== undefined || forwardOf !== undefined || body.forwardParts !== undefined)) {
@@ -457,6 +470,7 @@ export const draftsRoutes: Route[] = [
       const result = await sends(deps).send(
         serviceContext(deps, req), params.id!, key, sendDepsOf(deps),
         { attachments, stagedAttachmentIds, forwardOf,
+          ...(draftFileIds ? { draftFileIds } : {}),
           ...(forwardConfirmed ? { forwardConfirmed } : {}),
           ...(forwardParts ? { forwardParts } : {}),
           ...(forwardZone ? { forwardZone } : {}),

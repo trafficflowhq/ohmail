@@ -2,7 +2,7 @@ import type { Page, WorkflowDTO, WorkflowRunDTO, WorkflowStep, WorkflowTrigger }
 import { and, asc, desc, eq, isNull, lt, or, sql } from "drizzle-orm";
 import { dialect } from "@trafficflow/db/dialect";
 import {
-  workflows, workflowRuns, workflowProposals, claimIdempotencyKey,
+  workflows, workflowRuns, workflowProposals, claimIdempotencyKey, endDraftFiles,
   folderState, drafts, kbEntries, auditLog, messages, recordChange, type LedgerTx, type Tx,
 } from "@trafficflow/db";
 import {
@@ -431,6 +431,7 @@ export class WorkflowsService {
         .where(and(eq(drafts.id, inv.draftId), eq(drafts.accountId, ctx.accountId), eq(drafts.status, "draft")))
         .returning({ id: drafts.id });
       if (deleted.length > 0) {
+        await endDraftFiles(tx, ctx.accountId, [inv.draftId], ctx.now());
         await recordChange(tx, {
           accountId: ctx.accountId, entityType: "draft", entityId: inv.draftId, op: "delete", meta: null,
         });

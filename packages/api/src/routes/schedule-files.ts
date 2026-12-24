@@ -3,7 +3,7 @@ import { serviceContext } from "../context.js";
 import type { ApiDeps } from "../deps.js";
 import { answer } from "../responses.js";
 import type { Route } from "../router.js";
-import { decodeSendAttachments, readContentRevision, readStagedIds, schedulePress } from "./drafts.js";
+import { decodeSendAttachments, readContentRevision, readDraftFileIds, readStagedIds, schedulePress } from "./drafts.js";
 import { readBody, schedules } from "./shared.js";
 import type { RequestOf } from "@ohmail/wire";
 
@@ -15,8 +15,8 @@ const keepingOf = (deps: ApiDeps) => {
 
 /**
  * SEND LATER WITH FILES (mail 0179, 0180) — `POST /drafts/:id/schedule-with-files`, `{ sendAt,
- * attachments?: [{ filename, contentType, contentBase64 }], stagedAttachmentIds?: [...] }`, the same
- * two transports the send takes (inline first). The appointment keeps its files until it is sent,
+ * attachments?: [{ filename, contentType, contentBase64 }], stagedAttachmentIds?: [...], draftFileIds?: [...] }`,
+ * the transports the send takes, in its order. The appointment keeps its files until it is sent,
  * cancelled or closed, as the host declares (`ApiServices.scheduledFiles`): plain in the desktop's
  * own store, sealed on a server, which copies staged files at the press. A host that declares
  * nothing answers 404, so nothing is ever scheduled without its files. Relayed, so a desktop paired
@@ -36,7 +36,8 @@ export const scheduleFilesRoutes: Route[] = [
       const body = await readBody<RequestOf<"POST /drafts/:id/schedule-with-files">>(req);
       const files = decodeSendAttachments(body.attachments);
       const stagedIds = readStagedIds(body.stagedAttachmentIds);
-      if (!files && !stagedIds) {
+      const draftFileIds = readDraftFileIds(body.draftFileIds);
+      if (!files && !stagedIds && !draftFileIds?.length) {
         throw new ServiceError("validation_failed", 400, "attachments are required here; a letter without files is scheduled at /drafts/:id/schedule");
       }
       const staging = deps.services?.attachmentStaging;
@@ -49,10 +50,12 @@ export const scheduleFilesRoutes: Route[] = [
         {
           ...(files ? { files } : {}),
           ...(stagedIds && staging ? { staged: { ids: stagedIds, source: staging(deps.db).source } } : {}),
+          ...(deps.services?.draftFiles ? { draftFiles: deps.services.draftFiles } : {}),
           surfaceMaxTotalBytes: deps.services?.sendSurfaceMaxTotalBytes,
           keeping,
         },
         readContentRevision(body.ifContentRevision), schedulePress(req, body.schedulePress),
+        draftFileIds,
       );
       return answer<"POST /drafts/:id/schedule-with-files">()(draft, { status: 200, seq });
     },

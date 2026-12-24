@@ -95,6 +95,7 @@ import {
   ruleRowToDTO, tagRowToDTO, type MessageChildChange,
   mailboxProfileRowToDTO, mailboxProfileRows,
 } from "./dto/materialize.js";
+import { withDraftFiles } from "./dto/draft-files.js";
 import { materializeScreenerSuggestion } from "./dto/screener-suggestion.js";
 import { foldersEnabled, listUserFolders, userFoldersByIds, type UserFolderRow } from "./folders.js";
 import { DRAFT_ROW_MAX_BYTES, PageByteBudget, weighChange } from "./sync-page-byte-budget.js";
@@ -1279,8 +1280,9 @@ export class SyncService {
       // with its reason and the client asks for it by id. The page bounds the COUNT; this bounds
       // what one row weighs, and the two ceilings are independent.
       let lastDraft: (typeof draftRows)[number] | undefined;
-      for (const d of draftRows) {
-        let change = changeOf("draft", d.id, draftRowToSnapshotDTO(d), d.updatedAt.toISOString());
+      const draftDtos = await withDraftFiles(db, accountId, draftRows.map(draftRowToSnapshotDTO));
+      for (const [i, d] of draftRows.entries()) {
+        let change = changeOf("draft", d.id, draftDtos[i]!, d.updatedAt.toISOString());
         let bytes = weighChange(change);
         // A ROW NO PAGE COULD EVER CARRY IS WITHHELD, NOT DROPPED AND NOT LEFT TO WEDGE THE WALK.
         // `body` has a ceiling and `html` a database CHECK; `rationale` and the recipient lists

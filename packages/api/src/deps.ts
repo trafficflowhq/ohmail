@@ -12,7 +12,7 @@ import type {
   UnsubscribeService,
   ContactsService, SnippetsService, NotifyRulesService, AwayResponderService,
   AttachmentsService, KbService, TagsService, FolderOpsService, DraftsService, DraftingService, SendService,
-  ScheduleService, ScheduledFilesKeeping,
+  ScheduleService, ScheduledFilesKeeping, DraftFilesService,
   WorkflowsService, ProfileImportService, HostResolver, SendDeps, CalendarConnectPort, CalendarFeedPort,
 } from "@trafficflow/services/mail";
 /* `OAuthTokenProvider` from the MAIL entry, never the root barrel: this file is compiled by every
@@ -115,6 +115,9 @@ export interface AttachmentStagingPort {
     ): Promise<Array<{ filename: string; contentType: string; content: Buffer }>>;
   };
 }
+
+/** What the draft-files routes call. The switch that names accounts is inside it. */
+export type DraftFilesPort = Pick<DraftFilesService, "announce" | "putPiece" | "readPiece" | "remove" | "read">;
 
 /**
  * Builds the staging port over THIS REQUEST's database handle, exactly as
@@ -335,6 +338,8 @@ export interface ApiServices {
    * nothing is kept: a composition that never said where files go keeps none.
    */
   scheduledFiles?: ScheduledFilesKeeping;
+  /** The files of drafts (mail 0257): a server with a file store. ABSENT, their routes answer one 404 and devices keep their own. */
+  draftFiles?: DraftFilesPort;
   // AI draft-from-history. `drafting` assembles the account-scoped context + stores
   // the draft; `drafter` is the INJECTED DraftPort (a mock in tests, a model-backed
   // adapter in a deployment that has one). A model needs an API key, which is
@@ -870,6 +875,8 @@ export interface HelloConfig {
      * as `features.scheduleFilesDays` instead, which `/hello` derives from `ApiServices.scheduledFiles`.
      */
     scheduleFiles: boolean;
+    /** The files of drafts are kept here for at least one account. Absent is off. */
+    draftFiles?: boolean;
     /**
      * This composition keeps a calendar: it hands `ApiServices.calendar` in and mounts the calendar's
      * routes. Optional, and absent is off: `/hello` then says nothing of a calendar, as it never did.
