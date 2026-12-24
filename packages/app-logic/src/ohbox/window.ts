@@ -4,6 +4,7 @@
  */
 import { useEffect, useRef, type RefObject } from "react";
 import type { OhboxRow as OhboxRowGroup } from "@ohmail/client-engine";
+import { useQuickState } from "../lists/quick-find.js";
 import { revealInScroller, useListWindow, type ListWindow } from "../lists/list-window.js";
 import { useStagedRowReveal, type StagedCursor } from "./staged-cursor.js";
 import type { OhboxListInput, OhboxListModel } from "./types.js";
@@ -55,7 +56,23 @@ export function useOhboxWindow(groupedNew: OhboxRowGroup[], groupedPrev: OhboxRo
   const newBase = newCount > 0 ? 1 : 0;
   const prevLabelAt = newBase + newCount;
   const prevBase = prevLabelAt + (prevCount > 0 ? 1 : 0);
-  const win = useListWindow({ scrollerRef: listScrollerRef, count: prevBase + prevCount, scrollStep: 4 });
+  const slotOf = (id: string): number => {
+    const holds = (row: OhboxRowGroup) => row.openTarget.id === id || row.members.some((m) => m.id === id);
+    const fresh = groupedNew.findIndex(holds);
+    if (fresh >= 0) return newBase + fresh;
+    const earlier = groupedPrev.findIndex(holds);
+    return earlier < 0 ? -1 : prevBase + earlier;
+  };
+  /* The Ohbox's own words: a changed filter makes the list another list, and nothing of the last
+     one is held into it. Letters arriving or put away keep holding, as they always have. */
+  const { words } = useQuickState("ohbox");
+  const win = useListWindow({
+    scrollerRef: listScrollerRef,
+    count: prevBase + prevCount,
+    scrollStep: 4,
+    slotOf,
+    listKey: words,
+  });
   const clamp = (i: number, hi: number): number => Math.min(Math.max(i, 0), hi);
   const newFrom = clamp(win.start - newBase, newCount);
   const newTo = clamp(win.end - newBase, newCount);

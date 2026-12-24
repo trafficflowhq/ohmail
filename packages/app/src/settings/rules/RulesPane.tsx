@@ -43,6 +43,7 @@ export function RulesPane({
   const win = useListWindow({
     scrollerRef: scroller ?? noScroller,
     count: shown.length + (ohmail.length > 0 ? 1 : 0),
+    listKey: `${at} ${query}`,
   });
   const list = (rules: readonly RuleItem[], start: number, label: string) => {
     const from = Math.max(0, win.start - start);

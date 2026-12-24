@@ -537,6 +537,36 @@ describe("a letter whose text is not kept here", () => {
   });
 });
 
+it("a letter that arrived damaged shows what is left of its text under one note, a whole one no note", () => {
+  const words = "This message arrived damaged or could not be read whole";
+  const open = (record: object) =>
+    mountReader({
+      letters: [letter("m1", { body: undefined } as never)],
+      open: "m1",
+      bodies: { m1: { state: "ready", withheld: null, text: "Pears and pl", ...record } },
+    });
+  open({ damaged: true });
+  const note = screen.getByRole("alert");
+  expect(note.textContent).toContain(words);
+  expect(note.compareDocumentPosition(screen.getByText("Pears and pl"))).toBe(
+    Node.DOCUMENT_POSITION_FOLLOWING,
+  );
+  cleanup();
+  open({});
+  expect(screen.getByText("Pears and pl")).toBeTruthy();
+  expect(screen.queryByText(words, { exact: false })).toBeNull();
+  cleanup();
+  mountReader({
+    letters: [letter("m1", { body: undefined, snippet: "The preview of m1" } as never)],
+    open: "m1",
+    bodies: { m1: { state: "ready", withheld: "storage_cap", text: "", damaged: true } },
+    host: { wires: { liveBody: () => new Promise<never>(() => undefined) } as never },
+  });
+  const box = screen.getAllByRole("status").find((s) => s.querySelector("p"))!;
+  expect(box.textContent).toContain("Your storage is full");
+  expect(screen.queryByText(words, { exact: false })).toBeNull();
+});
+
 describe("the head", () => {
   const ME = [{ id: "mb-1", address: "me@studio.example", addressIsOwn: true, status: "active" }];
 

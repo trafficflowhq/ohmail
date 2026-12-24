@@ -768,6 +768,42 @@ describe("the senders kept out", () => {
     expect(back).toEqual(["waiting spam1", "ohbox spam1", "reads spam1", "receipts spam1"]);
   });
 
+  it.each([
+    ["screened", "Ohbox", "ohbox"],
+    ["screened", "Ask me again", "askAgain"],
+    ["spam", "News", "reads"],
+    ["spam", "Screener", "askAgain"],
+  ] as const)(
+    "several ticked in %s and %s pressed is one press with exactly those senders",
+    (segment, word, dest) => {
+      const pressed: unknown[][] = [];
+      const alone = vi.fn();
+      const rows = ["ann", "bob", "cid"].map((id) => ({ ...(sender(id, id) as object), segment }));
+      const spam = rows.map((row, i) => ({ sender: row, pinned: i === 1 }));
+      mountPlace(
+        modelOf(asked, {
+          ...(segment === "screened" ? { screenedOut: rows as never } : { spam: spam as never }),
+          correctKept: ((...given: unknown[]) => pressed.push(given)) as never,
+          askAgain: alone as never,
+          allowScreened: alone as never,
+          notSpamToPlace: alone as never,
+        }),
+        { at: `#/screener/${segment}` },
+      );
+      const list = screen.getByRole("list", { name: "Screener" });
+      const ticks = within(list).getAllByLabelText("Select the message");
+      for (const at of [0, 2]) fireEvent.click(ticks[at]!);
+      const bar = screen
+        .getAllByRole("button", { name: "Receipts" })
+        .find((one) => !panel().contains(one))!
+        .closest<HTMLElement>('[role="toolbar"], [role="group"]')!;
+      fireEvent.click(within(bar).getByRole("button", { name: word }));
+      const given = segment === "screened" ? [rows[0], rows[2]] : [spam[0], spam[2]];
+      expect(pressed).toEqual([[segment, given, dest]]);
+      expect(alone).not.toHaveBeenCalled();
+    },
+  );
+
   it("in German a screened sender marked today reads Aussortiert um that hour", () => {
     const today = {
       ...(sender("zed", "Zed Oak") as object),

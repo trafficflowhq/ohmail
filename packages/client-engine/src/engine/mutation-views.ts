@@ -88,6 +88,12 @@ export interface MutationResult {
    * {@link MutationRejectedError.entityId} (an `unverified` send's row, a withdrawn one's).
    */
   entityId?: string;
+  /**
+   * THE SERVER MINTED A NEW ROW FOR THIS CREATE — see {@link MutationOutcome.ruleCreated}. Carried
+   * onto the confirmed result beside `entityId`, so a caller that must not delete a rule it did not
+   * prove new can tell the 201 from the 200 and the 202.
+   */
+  ruleCreated?: boolean;
   /** The exact draft this send delivered, if the adapter identified it. */
   sentDraftId?: string;
   /** On a settled replay, the draft was still sent at this account sequence. The replay emitted no change. */

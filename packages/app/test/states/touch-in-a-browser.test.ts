@@ -406,32 +406,81 @@ describe("the touch layer under a real finger", () => {
     await page.context().close();
   }, 10_000);
 
-  it("keeps every row where it is when a letter arrives above the ones being read", async () => {
+  it.each([1, 13, 60])(
+    "keeps every row where it is when %i letters arrive above the ones being read",
+    async (count) => {
+      const { page, errors } = await open("motion=full");
+      try {
+        await page.locator(".ob-scroll").evaluate((list) => (list.scrollTop = 1100));
+        await page.waitForTimeout(300);
+        const moved = await page.evaluate(async (count) => {
+          const list = document.querySelector<HTMLElement>(".ob-scroll")!;
+          const port = list.getBoundingClientRect();
+          const rows = [...list.querySelectorAll<HTMLElement>(".oh-row[data-id]")].filter((row) => {
+            const box = row.getBoundingClientRect();
+            return box.bottom > port.top && box.top < port.bottom;
+          });
+          const ids = rows.map((row) => row.dataset.id!);
+          const before = rows.map((row) => row.getBoundingClientRect().top);
+          let most = 0;
+          document.dispatchEvent(new CustomEvent("test-arrival", { detail: count }));
+          for (let frame = 0; frame < 30; frame++) {
+            await new Promise(requestAnimationFrame);
+            ids.forEach((id, k) => {
+              const row = list.querySelector(`.oh-row[data-id="${id}"]`);
+              most = Math.max(most, row ? Math.abs(row.getBoundingClientRect().top - before[k]!) : Infinity);
+            });
+          }
+          return { rows: rows.length, most, top: list.scrollTop };
+        }, count);
+        expect(moved.rows).toBeGreaterThan(4);
+        expect(moved.most, "a row moved under the reader").toBeLessThanOrEqual(1);
+        expect(moved.top, "the letter arrived above").toBeGreaterThan(1100);
+        expect(errors).toEqual([]);
+      } finally {
+        await page.context().close();
+      }
+    },
+    30_000,
+  );
+
+  it("does not drag the letter being read into the filtered list", async () => {
     const { page, errors } = await open("motion=full");
     try {
       await page.locator(".ob-scroll").evaluate((list) => (list.scrollTop = 1100));
       await page.waitForTimeout(300);
-      const moved = await page.evaluate(async () => {
+      const after = await page.evaluate(async () => {
         const list = document.querySelector<HTMLElement>(".ob-scroll")!;
-        const port = list.getBoundingClientRect();
-        const rows = [...list.querySelectorAll<HTMLElement>(".oh-row[data-id]")].filter((row) => {
-          const box = row.getBoundingClientRect();
-          return box.bottom > port.top && box.top < port.bottom;
-        });
-        const before = rows.map((row) => row.getBoundingClientRect().top);
-        let most = 0;
-        document.dispatchEvent(new Event("test-arrival"));
-        for (let frame = 0; frame < 30; frame++) {
-          await new Promise(requestAnimationFrame);
-          rows.forEach((row, k) => {
-            most = Math.max(most, Math.abs(row.getBoundingClientRect().top - before[k]!));
+        const field = document.querySelector<HTMLInputElement>(".pl-quick input");
+        const atTop = (): string | null => {
+          const port = list.getBoundingClientRect();
+          const row = [...list.querySelectorAll<HTMLElement>(".oh-row[data-id]")].find((it) => {
+            const box = it.getBoundingClientRect();
+            return box.bottom > port.top && box.top < port.bottom;
           });
+          return row?.dataset.id ?? null;
+        };
+        const before = list.scrollTop;
+        const reader = atTop();
+        /* The word takes the first ten letters away; the reader's own letter stands among those
+           that stay. The field shows the words the moment the store has them, and the list follows
+           in the same commit — whether the held row is chased or dropped decides before paint. */
+        document.dispatchEvent(new CustomEvent("test-filter", { detail: "kept" }));
+        for (let frame = 0; frame < 60 && field !== null && field.value !== "kept"; frame += 1) {
+          await new Promise(requestAnimationFrame);
         }
-        return { rows: rows.length, most, top: list.scrollTop };
+        for (let frame = 0; frame < 10; frame += 1) await new Promise(requestAnimationFrame);
+        return { landed: field?.value ?? "", before, top: list.scrollTop, reader, atTop: atTop() };
       });
-      expect(moved.rows).toBeGreaterThan(4);
-      expect(moved.most, "a row moved under the reader").toBeLessThanOrEqual(1);
-      expect(moved.top, "the letter arrived above").toBeGreaterThan(1100);
+      expect(after.landed, "the filter never reached the list").toBe("kept");
+      expect(
+        Number(after.reader?.slice(1)),
+        "the letter being read must survive the filter",
+      ).toBeGreaterThanOrEqual(10);
+      expect(after.atTop, "the list dragged the letter being read into the filtered list").not.toBe(
+        after.reader,
+      );
+      expect(after.top, "the list moved under the reader").toBeGreaterThan(after.before - 50);
       expect(errors).toEqual([]);
     } finally {
       await page.context().close();

@@ -343,7 +343,7 @@ function openerOrder(sf: ts.SourceFile, fn: ts.Node): string[] {
 
 describe("the rule-key lock precedes every mailbox lock, read from the outermost transaction", () => {
   const OPENERS: ReadonlyArray<{ file: string; fn: string }> = [
-    { file: "packages/api/src/junk-window.ts", fn: "rescueJunk" },
+    { file: "packages/api/src/junk-window.ts", fn: "rescueOnce" },
     { file: "packages/services/src/rules-service.ts", fn: "update" },
     { file: "packages/services/src/rules-service.ts", fn: "remove" },
     { file: "packages/services/src/held-release-service.ts", fn: "releaseHeld" },

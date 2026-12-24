@@ -461,4 +461,12 @@
   :root[data-device="phone"] .oh-calhead[data-floating-today] .oh-calhead-title {
     --oh-calhead-phone: var(--t-head);
   }
+
+  /* A phone shut to under 360: the date is read whole. A swipe, the week above the hours and the menu go on. */
+  @media (max-width: 359.98px) {
+    :root[data-device="phone"] .oh-calhead[data-phone-navigation] .oh-calhead-part[data-part="before"],
+    :root[data-device="phone"] .oh-calhead[data-phone-navigation] .oh-calhead-part[data-part="after"] {
+      display: none;
+    }
+  }
 }

@@ -339,13 +339,15 @@ export interface InvitationCopyOf {
 export async function putInvitationCopy(tx: Tx, of: InvitationCopyOf, field: MessageInvitationDTO | null | undefined): Promise<void> {
   const mine = and(eq(messageInvitations.accountId, of.accountId), eq(messageInvitations.messageId, of.messageId));
   const instant = (iso: string | null | undefined): Date | null => (typeof iso === "string" ? new Date(iso) : null);
-  // The record carries no stamp: a copy's row is drawn, never answered from (the answer is the
-  // Cloud's, through the relayed route).
+  // A stamp that does not read is no stamp: the invitation stays, only unordered.
+  const readable = (d: Date | null): Date | null => (d !== null && Number.isFinite(d.getTime()) ? d : null);
+  // The copy keeps the record's stamp, where it has one, so the letters of one revision stay ordered;
+  // the row is drawn, never answered from (the answer is the Cloud's, through the relayed route).
   const row: RowValues | null = field == null ? null : {
     method: field.method, uid: field.uid, recurrenceId: field.recurrenceId ?? "", sequence: field.sequence,
     startRaw: field.start ?? null, startsAt: instant(field.startsAt), organizer: field.organizer ?? null,
     invitedAddress: field.invitedAddress ?? null, answer: field.answer ?? null, answeredAt: instant(field.answeredAt),
-    stampedAt: null, proposal: field.proposal ?? null,
+    stampedAt: readable(instant(field.stampedAt)), proposal: field.proposal ?? null,
   };
   if (row === null || typeof row.uid !== "string" || typeof row.recurrenceId !== "string" || !inDomain(row)) {
     await tx.delete(messageInvitations).where(mine);
@@ -391,5 +393,6 @@ export function invitationFieldOf(row: typeof messageInvitations.$inferSelect): 
     invitedAddress: row.invitedAddress,
     answer: row.answer !== null && ANSWERS.has(row.answer) ? (row.answer as InvitationAnswer) : null,
     answeredAt: row.answeredAt === null ? null : row.answeredAt.toISOString(),
+    ...(row.stampedAt === null ? {} : { stampedAt: row.stampedAt.toISOString() }),
   };
 }

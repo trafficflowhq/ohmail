@@ -44,6 +44,11 @@ export interface ToastOptions {
   dismiss?: string;
   /** A notice of work under way: it stands until `signal` ends (or a newer notice replaces it), for any `duration`. */
   untilSignal?: boolean;
+  /**
+   * Called when this report comes onto the screen; what it answers is called when the report has left it: replaced,
+   * faded out, or its action pressed. For what is held back exactly as long as the report stands.
+   */
+  whileStanding?: () => () => void;
 }
 
 export type ToastFn = (message: string, options?: ToastOptions) => void;

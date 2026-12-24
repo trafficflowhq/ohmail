@@ -37,6 +37,7 @@ import { createCloudMirror as makeCloudMirror, CURSOR_VERSION, WINDOW_REFUSALS_M
 // the policy moves this suite and the engine's together, which is the point of retiring the
 // second copy.
 import { STALE_RESUME_MS } from "@trafficflow/core/drain-policy";
+import { DAMAGED } from "@trafficflow/core/mail";
 import type { CloudAuth } from "../src/cloud-auth.js";
 import { hostedMailbox, mailboxList } from "./fixtures/hosted-mailbox.js";
 import { freshDataDir } from "./_datadir.js";
@@ -2660,6 +2661,30 @@ describe("the Cloud mirror repairs cap markers an older sidecar could not write"
       auth: fakeAuth([], [withheldItem(id)], NO_TAGS, { asked }),
     }).pullOnce();
     expect(bodyCalls(asked)).toEqual([]);
+  });
+
+  it("the mirror keeps the note: a marked body's map keeps exactly the private entry, an ordinary body's stays empty", async () => {
+    const { opened, world, cursorPath } = await standUp();
+    const db = opened.db;
+    const threadId = randomUUID();
+    const markedId = randomUUID();
+    const ordinaryId = randomUUID();
+
+    // One hosted answer says the letter arrived damaged, one says nothing; both carry the same words.
+    await createCloudMirror({
+      db, world, cursorPath, now: () => new Date(),
+      auth: fakeAuth([seedPage(threadId, [markedId, ordinaryId], "c1")], [
+        { ...bodyItem(markedId, "Pears"), damaged: true },
+        bodyItem(ordinaryId, "Pears"),
+      ]),
+    }).pullOnce();
+
+    // The note is a fact about the row, so it lands in the row's own map — the one entry no sender
+    // can write, since a header name ends at its first colon — and the ordinary row's map stays empty.
+    const marked = await db.select().from(messageBodies).where(eq(messageBodies.messageId, markedId));
+    expect(marked[0]!.headers, "the mirror dropped the note the hosted answer carried").toEqual({ [DAMAGED]: ["1"] });
+    const ordinary = await db.select().from(messageBodies).where(eq(messageBodies.messageId, ordinaryId));
+    expect(ordinary[0]!.headers).toEqual({});
   });
 });
 

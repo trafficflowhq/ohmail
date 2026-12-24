@@ -1,4 +1,6 @@
 /** @vitest-environment jsdom */
+import "../../../test/support/skipped-waits.js";
+import "./_mail-shell.js"; // loaded before the first case, so no case's limit pays for a cold load
 import { within } from "@testing-library/react";
 import type { EngineMessage, EngineMutation } from "@ohmail/wire";
 import { beforeAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -416,6 +418,8 @@ describe("a held Delete, undone", () => {
       const c = await pressAndUndo(ms, "Backspace");
       expect(where(c, "w8"), "Undo filed the row under Earlier").toBe(`${NEW}#0`);
       expect(selectedRow(c), "Undo left the cursor where the delete moved it").toBe("w8");
+      // The read goes out with the next batch, which may be after the Undo of a quick press.
+      await waitFor(() => seen() > 0, "the open's read on the wire");
       expect(seen(), "the open's read").toBe(1);
       expect(toastText()).toContain(reportCopy(messages.ohbox.deleteUndone));
       expect(deletes()).toEqual([]);

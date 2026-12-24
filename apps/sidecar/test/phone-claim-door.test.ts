@@ -84,7 +84,7 @@ function nodeExecutor(): PhoneSqlExecutor & { direct: (sql: string, params?: unk
     tail = next.catch(() => undefined);
     return next;
   };
-  const yielded = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
+  const yielded = (): Promise<void> => new Promise((r) => { setImmediate(r); });
   return {
     async all(sql: string, params: readonly unknown[]): Promise<PhoneSqlRows> {
       return serial(async () => {
@@ -1963,6 +1963,9 @@ describe.runIf(ON_DEVICE_STORE)("the look the press pays for runs under a clock"
     await vi.advanceTimersByTimeAsync(IMAP_META_DEADLINE_MS - 1_000);
     await vi.advanceTimersByTimeAsync(2_000);
     vi.useRealTimers();
+    /* The bound went with the fake clock, so only the look can answer from here on: its writes get the
+       time a busy machine takes. */
+    await Promise.race([press, new Promise((r) => { setTimeout(r, 10_000); })]);
     expect(settled, "a look that landed inside the ceiling did not answer the press").toBe(true);
     const res = await press;
     expect(res.status, "a look that landed was refused").toBe(200);

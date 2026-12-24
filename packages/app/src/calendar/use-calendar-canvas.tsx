@@ -24,6 +24,7 @@ import { useLocale } from "../text/index.js";
 import type { CalendarEventFace } from "./faces.js";
 import { useEventActions } from "./use-event-actions.js";
 import { PROPOSAL_DRAFT } from "./use-event-proposals.js";
+import { useDrawnEvents } from "./later-letters.js";
 import { useEventLetters } from "./use-event-letters.js";
 import { useEventClipboard } from "./use-event-clipboard.js";
 import { useEventDrag } from "./use-event-drag.js";
@@ -65,16 +66,13 @@ export function useCalendarCanvas(
     actions.proposal.preview(opened, useEventLetters(opened).letters) ??
     (route.words.panel === "new" ? preview?.face : null);
   const previewInvitation = opened?.invitation && opened.id === route.words.invitation ? opened : null;
-  const events =
-    extra || previewInvitation
-      ? [...found.events, ...(extra ? [extra] : []), ...(previewInvitation ? [previewInvitation] : [])]
-      : found.events;
+  const drawn = useDrawnEvents(found.events, extra, previewInvitation);
   const open: FrameCommands["event"] = (ref) => {
     if (ref && [DRAFT_EVENT, PROPOSAL_DRAFT].includes(ref.event)) return;
     commands.event(ref);
   };
   const input: RangeInput = {
-    events,
+    events: drawn,
     anchor,
     today,
     nowMinute: now.minutes,
@@ -105,7 +103,7 @@ export function useCalendarCanvas(
   const dragPreview = slot?.kind === "time" ? draftSlotChip(slot, draftTone, locale) : dragged;
   const timeProps: CalendarViewProps = {
     anchor: anchorDay,
-    events,
+    events: drawn,
     hiddenBusy: found.hiddenBusy,
     capped: found.capped,
     edge,

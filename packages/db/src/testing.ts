@@ -156,7 +156,27 @@ async function makeSqliteTestDb(): Promise<PgliteDatabase<typeof schema>> {
   });
   // Wrapped as the device composition wraps it, so an announcement made in a transaction here
   // is delivered at commit and not at the call — see `deliverLocalNotifyAtCommit`.
-  return brandDialect(deliverLocalNotifyAtCommit(db), "sqlite") as unknown as PgliteDatabase<typeof schema>;
+  return brandDialect(oneTransactionAtATime(deliverLocalNotifyAtCommit(db)), "sqlite") as unknown as PgliteDatabase<typeof schema>;
+}
+
+/**
+ * One transaction after the other on the handle, as the device's own store takes them
+ * (`apps/sidecar/src/mobile.ts`, the function of this name): one connection has one transaction, and work done
+ * side by side would open the second inside the first. A `transaction` on the transaction's own handle is a
+ * savepoint and takes no turn.
+ */
+function oneTransactionAtATime<T extends { transaction: (...args: never[]) => Promise<unknown> }>(db: T): T {
+  const open = db.transaction.bind(db) as (...args: unknown[]) => Promise<unknown>;
+  let turn: Promise<unknown> = Promise.resolve();
+  Object.defineProperty(db, "transaction", {
+    configurable: true, writable: true,
+    value: (...args: unknown[]): Promise<unknown> => {
+      const mine = turn.then(() => open(...args));
+      turn = mine.catch(() => undefined);
+      return mine;
+    },
+  });
+  return db;
 }
 
 /** The database name in a URL — what a diagnostic may print, where the URL itself may not. */

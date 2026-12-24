@@ -727,7 +727,7 @@ function closureReading(file: string, within: string): { opened: number; out: st
  * the drain's closures, handed their transaction by `runApply`, are read where they are written.
  */
 const EXPECTED: ReadonlyArray<{ file: string; fn?: string; closure?: string; takes: readonly number[] }> = [
-  { file: "packages/api/src/junk-window.ts", fn: "rescueJunk", takes: [ACCOUNT, RULE_KEY, MAILBOX_X, CONTACTS, COUNTER] },
+  { file: "packages/api/src/junk-window.ts", fn: "rescueOnce", takes: [ACCOUNT, RULE_KEY, MAILBOX_X, CONTACTS, COUNTER] },
   { file: "packages/organizer/src/screener-auto-act.ts", fn: "screenerAutoActPass", takes: [ACCOUNT, SETTINGS, RULE_KEY, CONTACTS, FOLDER_STATE, COUNTER] },
   { file: "packages/organizer/src/screener-correspondent-retro.ts", fn: "screenerCorrespondentRetroPass", takes: [ACCOUNT, CONTACTS] },
   { file: "packages/organizer/src/screener-correspondent-retro.ts", fn: "release", takes: [ACCOUNT, RULE_KEY, CONTACTS, FOLDER_STATE, COUNTER] },

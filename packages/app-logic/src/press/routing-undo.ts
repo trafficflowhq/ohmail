@@ -107,6 +107,15 @@ export interface ReleasePressInput {
   messageIds: readonly string[];
   /** The rule change's answers, handed back to the press. */
   after: (results: readonly RoutingSendResult[]) => void;
+  /**
+   * THE ACTUAL MUTATIONS and a promise for their ordered answers, handed over SYNCHRONOUSLY at
+   * dispatch start — before anything is awaited — so the holder of this press can pair each write
+   * with its answer and wait on the answers without re-sending anything. An empty plan settles
+   * empty: the promise resolves with no answers, and no write is ever claimed.
+   */
+  onSend?: (mutations: readonly EngineMutation[], answers: Promise<readonly RoutingSendResult[]>) => void;
+  /** This press was replaced by a newer decision for the same sender: it will never be sent. */
+  onSuperseded?: () => void;
 }
 
 /** One routing press, as the shell hands it over. */
@@ -218,10 +227,44 @@ export interface ScreenCommitOutcome {
 
 export type RoutingSendResult = {
   status: MutationStatus; entityId?: string; queuedWith?: { name: string | null };
+  /**
+   * THE PROOF a rule CREATE minted a new row — true on the 201 alone, false on the 200, absent on
+   * anything else. See `MutationResult.ruleCreated`: the one evidence that separates a new rule
+   * from an existing one, and the only thing that licenses deleting one.
+   */
+  ruleCreated?: boolean;
+  /** The decision was accepted for another install to carry out — reached the wire, but the act has
+   * not happened, so this is NOT a confirmation the rule took effect. */
+  pendingWith?: { name: string | null } | null;
   /** The refusal, where the server named one (`own_address` has its own sentence). */
   error?: MutationRejectedError;
   /** A queued try the server answered with a failure — see `queued-sentence.ts`. */
   serverFailed?: true;
+};
+
+/**
+ * ONE RELEASE PRESS'S COMMIT, dispatched: the entry is taken and deleted BEFORE anything is awaited,
+ * so a replacement or an Undo landing while the sends are in flight never finds a half-dispatched
+ * entry to notify twice. The observer is handed the ACTUAL mutations with a promise for their
+ * ordered answers SYNCHRONOUSLY, before anything is awaited; `after` is called once on settlement.
+ * Each send catches its own rejection as a rolled-back answer, so the answers promise settles even
+ * when the wire refuses — `ready` can never hang or reject on it. A replayed press has nobody to
+ * hand its answer to, as a replayed Move has none, and settles the same way.
+ */
+const dispatchRelease = async (
+  releases: Map<string, ReleasePressInput>,
+  send: (m: EngineMutation) => Promise<RoutingSendResult>,
+  mutations: readonly EngineMutation[],
+  id: string,
+): Promise<void> => {
+  const entry = releases.get(id);
+  releases.delete(id);
+  const answers = Promise.all(
+    mutations.map((m) => send(m).catch((): RoutingSendResult => ({ status: "rolled_back" }))),
+  );
+  entry?.onSend?.(mutations, answers);
+  const results = await answers;
+  entry?.after?.(results);
 };
 
 /** A sender-sheet press: the v2 intent's answers, and the press's own in-memory follow-up. */
@@ -252,8 +295,9 @@ export interface RoutingUndo {
   undo: (subject: string, pressId?: string) => boolean;
   /** Keep the projection for the letters this press still stands over. */
   retainMessages: (subject: string, pressId: string, ids: ReadonlySet<string>) => void;
-  /** Start this subject's window again from now, when its offer reaches the screen. */
-  restart: (subject: string) => boolean;
+  /** Start this subject's window again from now, when its offer reaches the screen. A `pressId`
+   *  names the press the offer means; a mismatch is refused before anything is disarmed. */
+  restart: (subject: string, pressId?: string) => boolean;
   /** Where held presses are showing their mail — composed into the presentation reader. */
   places: ReadonlyMap<string, Folder>;
   /** The rules a commit plans over (`pressRules`), set by the shell's verbs; unset, the local rows. */
@@ -317,8 +361,9 @@ export function useRoutingUndo(deps: RoutingUndoDeps): RoutingUndo {
   const built = useRef(new Map<string, ScreeningPlan | null>());
   /** A sender-sheet press's commit plan and its in-memory half, by press id. */
   const screens = useRef(new Map<string, { changed: string[]; press?: ScreenPressInput }>());
-  /** A release's in-memory half, by press id: whom its answer is handed back to. */
-  const releases = useRef(new Map<string, ReleasePressInput["after"]>());
+  /** A release's in-memory half, by press id: whom its answer is handed back to, and the observers
+   *  the dispatch start and a replacement must notify. */
+  const releases = useRef(new Map<string, ReleasePressInput>());
   /**
    * A SHEET PRESS'S LANDING, HELD PAST THE WINDOW: the rows its rule's walk will file stay at the
    * place until they are filed, the walk reads done, the write is refused or undone, or the hold's
@@ -373,6 +418,16 @@ export function useRoutingUndo(deps: RoutingUndoDeps): RoutingUndo {
     ...(coordinator ? { windows: coordinator } : {}),
     ...(latest.current.now ? { now: () => latest.current.now!() } : {}),
 
+    /* The press this one replaced: take its release entry and delete it, then notify — the holder
+       marks that press superseded, and it is never sent. A non-release press has no entry here. */
+    onSuperseded: (prior) => {
+      if (prior.v !== 4) return;
+      const entry = releases.current.get(prior.id);
+      if (!entry) return;
+      releases.current.delete(prior.id);
+      entry.onSuperseded?.();
+    },
+
     recoverMove: (intent) => followMove(intent).then(accepted, () => false),
     moveRefused: (intent) => {
       const press = screens.current.get(intent.id)?.press;
@@ -410,11 +465,7 @@ export function useRoutingUndo(deps: RoutingUndoDeps): RoutingUndo {
 
     dispatch: async (mutations, i) => {
       if (i.v === 4) {
-        const after = releases.current.get(i.id);
-        releases.current.delete(i.id);
-        const results = await Promise.all(mutations.map((m) => latest.current.send(m)));
-        /* A replayed press has nobody to hand its answer to, as a replayed Move has none. */
-        after?.(results);
+        await dispatchRelease(releases.current, latest.current.send, mutations, i.id);
         return;
       }
       if (i.v === 2) {
@@ -575,7 +626,7 @@ export function useRoutingUndo(deps: RoutingUndoDeps): RoutingUndo {
         messageIds: [...press.messageIds],
         at: (latest.current.now ?? Date.now)(),
       };
-      releases.current.set(press.id, press.after);
+      releases.current.set(press.id, press);
       const out = window_.open(intent);
       if (!out.held) releases.current.delete(press.id);
       return out;
@@ -600,7 +651,12 @@ export function useRoutingUndo(deps: RoutingUndoDeps): RoutingUndo {
       return out;
     }, [window_]),
     undo: useCallback((subject: string, pressId?: string) => {
+      /* The press this undo takes back: the one it names, or — for a caller that names none —
+         the single press the window holds over this subject. A cancelled press's entry in the
+         releases map goes with it; a map that only grows is a leak with a reader in it. */
+      const taken = pressId ?? window_.pending().find((intent) => routingSubject(intent) === subject)?.id;
       const out = window_.undo(subject, pressId);
+      if (out && taken !== undefined) releases.current.delete(taken);
       if (out || pressId === undefined) {
         landingHold.drop(subject);
         recompute();
@@ -610,6 +666,6 @@ export function useRoutingUndo(deps: RoutingUndoDeps): RoutingUndo {
     retainMessages: useCallback((subject: string, pressId: string, ids: ReadonlySet<string>) => {
       window_.retainMessages(subject, pressId, ids);
     }, [window_]),
-    restart: useCallback((subject: string) => window_.restart(subject), [window_]),
+    restart: useCallback((subject: string, pressId?: string) => window_.restart(subject, pressId), [window_]),
   };
 }

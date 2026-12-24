@@ -45,7 +45,15 @@ afterEach(async () => {
 });
 
 /** A mounted account with the decisions the organizer already holds and a wire that records new ones. */
-async function mount(mail: EngineMessage[], opts: { advice?: ScreenerSuggestionEntity[]; pending?: boolean; providerConfirms?: boolean } = {}) {
+async function mount(
+  mail: EngineMessage[],
+  opts: {
+    advice?: ScreenerSuggestionEntity[];
+    pending?: boolean;
+    providerConfirms?: boolean;
+    locale?: "en" | "de";
+  } = {},
+) {
   const store = new MemoryMirrorStore();
   let seq = 0;
   await store.load();
@@ -113,6 +121,7 @@ async function mount(mail: EngineMessage[], opts: { advice?: ScreenerSuggestionE
     } : { organizerRole: "organizer", organizeConsentedAt: ISO }),
   })], {
     engine, suggestWire: opts.pending ? pendingWire : "none", junkWire: "none",
+    ...(opts.locale !== undefined ? { locale: opts.locale } : {}),
   });
   await tick(50);
   return {
@@ -228,6 +237,50 @@ describe("quick-adjust — the decision on the row", () => {
     expect(decides).toHaveLength(1);
     expect(decides[0]).toMatchObject({ senderId: "m1", decision: "yes", dest: "reads", scope: "sender", read: false });
     expect(sent.filter((m) => m.kind === "mark_seen")).toEqual([]);
+  });
+});
+
+describe("a reader: the report counts the senders whose requests are owed", () => {
+  const queue = [msg("a1", "anna", 12), msg("b1", "bert", 11), msg("c1", "cleo", 10)];
+  const undo = () => within(document.body).getAllByRole("button", { name: "Undo" });
+  /**
+   * The sentence the screen shows. Its own period is drawn (`i.oh-dot`), not typed, so the text
+   * ends at the last word.
+   */
+  const report = () =>
+    [...document.body.querySelectorAll<HTMLElement>('[role="status"] > span')]
+      .map((node) => node.textContent ?? "")
+      .join(" ");
+  /** Two of the waiting senders ticked, then the Ohbox key. */
+  const pressTwo = async () => {
+    await selectScreenerRow(host, "a1");
+    for (const key of ["x", "j", "x", "o"]) await press(key);
+    await act(async () => { await tick(1000); });
+  };
+
+  it("says how many senders are owed, offers one Undo, and sends nothing once it is pressed", async () => {
+    await mount(queue, { pending: true });
+    await pressTwo();
+    expect(report()).toBe("Requests for 2 senders will be sent when Undo ends");
+    expect(undo()).toHaveLength(1);
+    await click(undo()[0]!);
+    expect(sent.filter((m) => m.kind === "screener_decide")).toEqual([]);
+  });
+
+  it("control: left alone, those two senders' decisions go when the window closes", async () => {
+    await mount(queue, { pending: true });
+    await pressTwo();
+    expect(decided()).toEqual([]);
+    await commit();
+    expect(decided().sort()).toEqual(["a1", "b1"]);
+  });
+
+  it("the same sentence in German", async () => {
+    await mount(queue, { pending: true, locale: "de" });
+    await pressTwo();
+    expect(report()).toBe(
+      "Die Anfragen für 2 Absender werden gesendet, sobald Rückgängig nicht mehr möglich ist",
+    );
   });
 });
 

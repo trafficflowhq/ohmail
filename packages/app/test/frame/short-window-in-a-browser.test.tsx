@@ -7,8 +7,13 @@
  */
 import { act, cleanup, render } from "@testing-library/react";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { Fragment } from "react";
+import { CalendarRail as KitCalendarRail } from "@ohmail/ui/calendar";
+import { RailFoot } from "@ohmail/ui/mail";
 import { Frame } from "../../src/frame/Frame.js";
-import type { PaneProps, PlaceEntry } from "../../src/frame/contract.js";
+import { useNotice, useRailFoot } from "../../src/frame/commands.js";
+import type { CalendarEntry, CalendarRailProps, PaneProps, PlaceEntry } from "../../src/frame/contract.js";
+import { NONE } from "../../src/host/index.js";
 import { TextProvider } from "../../src/text/index.js";
 import { chromium, pageOf } from "../support/browser-page.js";
 import { fakeHost, NO_ENGINE } from "../support/fake-host.js";
@@ -30,12 +35,14 @@ const ohbox: PlaceEntry = {
 
 type Room = { width: number; height: number; pointer: "coarse" | "fine" };
 
-function drawn(room: Room, at: string) {
+type Given = Parameters<typeof fakeHost>[0];
+function drawn(room: Room, at: string, places: Given["places"] = { ohbox }, more: Partial<Given> = {}) {
   const { host } = fakeHost({
     engine: NO_ENGINE,
     service: "self",
     scope: "acct-1",
-    places: { ohbox },
+    places,
+    ...more,
     stages: {},
     window: fakeWindow({ ...room, posture: "flat", reducedMotion: false }),
     address: fakeAddress(at),
@@ -43,7 +50,11 @@ function drawn(room: Room, at: string) {
   render(
     <TextProvider
       locale="en"
-      messages={{ ...FRAME_WORDS.en, ohbox: { title: "Ohbox" } }}
+      messages={{
+        ...FRAME_WORDS.en,
+        ...Object.fromEntries(Object.keys(places).map((id) => [id, { title: id }])),
+        ohbox: { title: "Ohbox" },
+      }}
       timeZone="Europe/Zurich"
     >
       <Frame host={host} />
@@ -117,4 +128,130 @@ describe("a short window keeps the list most of the height", () => {
       expect(m.page, "the page scrolls").toBeLessThanOrEqual(m.window);
     });
   }
+});
+
+const none = () => undefined;
+const FOOT = {
+  pull: { label: "Neue Mail holen", busy: false, onPress: none },
+  account: {
+    name: "Anna Berger",
+    address: "anna@mail.example",
+    note: "1 Postfach",
+    title: "Einstellungen",
+    onPress: none,
+  },
+};
+/** The list of a mailbox that needs its password again, in a rail with every place, the check for mail and the account. */
+function Refused(_: PaneProps) {
+  useNotice({
+    kind: "mailboxPassword",
+    title: "Melde dich erneut an, damit anna@mail.example wieder synchronisiert wird",
+    line: "Der Mailserver hat das Passwort abgelehnt. Neue Mail kommt erst wieder an, wenn du dich angemeldet hast.",
+    hot: true,
+    acts: [
+      { label: "Postfächer öffnen", onPress: none },
+      { label: "Ausblenden", onPress: none },
+    ],
+  });
+  useRailFoot(FOOT);
+  return <div style={{ height: 3000 }}>the list</div>;
+}
+
+describe("a notice in the rail's foot", () => {
+  it.each([
+    [1440, 900],
+    [1280, 720],
+    [1280, 480],
+  ])(
+    "stands in the window with the check for mail and the account under it, %i by %i",
+    async (width, height) => {
+      const places = Object.fromEntries(
+        (["ohbox", "news", "receipts", "screener", "later", "parked", "resurface"] as const).map((id) => [
+          id,
+          { ...ohbox, id, body: id, panes: { kind: "columns", List: Refused, Reading } },
+        ]),
+      ) as unknown as Parameters<typeof fakeHost>[0]["places"];
+      const { html, root } = drawn({ width, height, pointer: "fine" }, "#/ohbox", places);
+      const page = await browser!.newPage({ viewport: { width, height } });
+      try {
+        await page.setContent(pageOf({ html, root }));
+        const inWindow = await page.evaluate(() => {
+          const seen = (el: Element | null | undefined) => {
+            const box = el!.getBoundingClientRect();
+            const top = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+            return box.bottom <= innerHeight && top !== null && (el!.contains(top) || top.contains(el!));
+          };
+          const button = (name: string) =>
+            [...document.querySelectorAll("nav button")].find((el) => el.textContent?.includes(name));
+          const title = document.querySelector(".oh-notice-title")!.getBoundingClientRect();
+          return {
+            notice: title.top < innerHeight - 40,
+            pull: seen(button("Neue Mail holen")),
+            account: seen(button("Anna Berger")),
+            places: document.querySelector(".oh-rail-scroll")!.clientHeight >= 100,
+          };
+        });
+        expect(inWindow).toEqual({ notice: true, pull: true, account: true, places: true });
+      } finally {
+        await page.close();
+      }
+    },
+  );
+
+  it.each([540, 480])(
+    "leaves the switch between mail and calendar whole in the calendar, 1280 by %i",
+    async (height) => {
+      const Rail = ({ switcher, notice }: CalendarRailProps) => (
+        <KitCalendarRail
+          label="Kalender"
+          switcher={switcher}
+          newEvent={{ label: "Neuer Termin", onPress: none }}
+          mini={<div style={{ height: 220 }} />}
+          places={<div style={{ height: 80 }} />}
+          calendars={{ label: "Kalender", open: false, onToggle: none, accounts: [] }}
+          foot={<RailFoot notice={notice} {...FOOT} />}
+        />
+      );
+      const week = {
+        id: "week",
+        body: "calendar",
+        rail: null,
+        panes: { kind: "wide", Wide: Refused },
+      } as unknown as PlaceEntry;
+      const calendar = {
+        Above: Fragment,
+        Rail,
+        places: {
+          week,
+          month: NONE,
+          day: NONE,
+          year: NONE,
+          agenda: NONE,
+          calsearch: NONE,
+          frommail: NONE,
+          calsettings: NONE,
+        },
+        stage: NONE,
+        panels: { agenda: NONE, invitations: NONE },
+        useWants: () => false,
+      } as unknown as CalendarEntry;
+      const room = { width: 1280, height, pointer: "fine" } as const;
+      const { html, root } = drawn(room, "#/cal/week", { ohbox }, { calendar, products: "both" });
+      const page = await browser!.newPage({ viewport: { width: 1280, height } });
+      try {
+        await page.setContent(pageOf({ html, root }));
+        const cut = await page.evaluate(() => {
+          const box = document.querySelector(".fr-calendar-switch")!;
+          return {
+            notice: document.querySelector(".fr-railnotice .oh-notice") !== null,
+            by: box.scrollHeight - box.clientHeight,
+            high: box.clientHeight >= 36,
+          };
+        });
+        expect(cut).toEqual({ notice: true, by: 0, high: true });
+      } finally {
+        await page.close();
+      }
+    },
+  );
 });

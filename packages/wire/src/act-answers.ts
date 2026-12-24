@@ -41,6 +41,13 @@ export interface MutationOutcome {
    * mirror for a lookalike row, the matching that sends the wrong message.
    */
   entityId?: string;
+  /**
+   * THE SERVER MINTED A NEW ROW FOR THIS CREATE — present only on `rule_create`, and only true on
+   * the 201 that names a row the server had never seen. A 200 (an existing row, changed or not) and
+   * a 202 (the organizer's wait) both carry `false` or nothing: neither is proof a NEW rule was
+   * made, so neither licenses deleting one. This is the only evidence that separates the two.
+   */
+  ruleCreated?: boolean;
   /** The draft delivered by this send. Together with its change sequence this identifies
    * the reservation a still-sending row can lag behind. A scheduled or uncertain send names none. */
   sentDraftId?: string;

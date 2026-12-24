@@ -54,6 +54,7 @@ const THIRD_PARTY_KONTO: Record<string, string> = {
   "aiProvider.goPrivacyBilling": "settings in the person's OpenCode account",
   "aiProvider.verdictRequestRejected": "the person's OpenCode account",
   "desktopScreener.autoSuggestGoAllowance": "usage in the person's OpenCode account",
+  "host.guideServeMoved": "the account Tailscale is signed into on this computer",
   "mailboxes.probe_auth": "the mail provider's account password",
   "onboarding.passwordHint": "the mail provider's account password",
   "reply.forwardAsk.verification": "a mail verifying an account at some other service",

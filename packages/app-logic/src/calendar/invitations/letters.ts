@@ -3,14 +3,7 @@
  * invitation that came by mail to an account whose calendar takes none of its own is on no calendar until it is
  * answered, so a list read from the calendars alone would say that nothing waits.
  */
-import {
-  eventTimeOf,
-  keyTimeOf,
-  recurrenceKeyString,
-  storedTimeOf,
-  wallIn,
-  type ZoneSource,
-} from "@ohmail/cal-core";
+import { eventTimeOf, namesOccurrence, storedTimeOf, type ZoneSource } from "@ohmail/cal-core";
 import type { CalendarEventRecord, CalendarTime, EngineMessage, MessageInvitationDTO } from "@ohmail/wire";
 import { placeOfFolder } from "../../reader/head-model.js";
 import { daySpanOf } from "../spans/days.js";
@@ -67,26 +60,15 @@ export function invitationStart(
   return start && /^\d{8}T\d{6}$/.test(start) ? { kind: "floating", value: start } : null;
 }
 
-/**
- * Is this record the occurrence a letter names? A letter names a day in a zone of its file's own by the clock time and
- * the zone's bare name; the calendar has read the file, and keeps the moment and a zone with the same clock.
- */
-export function sameOccurrence(
+/** Is this record the occurrence a letter names? */
+export const sameOccurrence = (
   record: Pick<CalendarEventRecord, "recurrenceId" | "start">,
   key: string,
   zones: ZoneSource,
-): boolean {
-  if (record.recurrenceId === key) return true;
-  const named = keyTimeOf(key, null);
-  const kept = keyTimeOf(record.recurrenceId, null);
-  if (named?.kind !== "zoned" || kept?.kind !== "instant" || !record.start.zone) return false;
-  if (zones.offsetAt(named.tzid, 0) !== null) return false;
-  const wall = wallIn(kept.epochMs, record.start.zone, zones);
-  return wall !== null && recurrenceKeyString({ kind: "wall", wall, tzid: named.tzid }) === key;
-}
+): boolean => namesOccurrence(key, record.recurrenceId, record.start.zone, zones);
 
 /** Letters nobody is asked to answer yet: junk, screened out, or still at the door. */
-const ELSEWHERE = new Set(["spam", "screened", "screener"]);
+export const ELSEWHERE: ReadonlySet<string> = new Set(["spam", "screened", "screener"]);
 
 export interface LetterInvitationsInput {
   readonly letters: readonly Letter[];

@@ -13,6 +13,12 @@ import type { ToastFn, ToastOptions } from "./report.js";
 /** A press whose Undo offer is still on its way (`expect`); `z` before the offer marks it asked. */
 export interface UndoClaim {
   asked: boolean;
+  /**
+   * What this Undo cancels before anything is sent, for a press whose offer has not reached the
+   * screen yet: `z` asks, and the cancellation runs at once — the cut waits for no answer and no
+   * later offer, and the press it cut still completes onto this claim when its report arrives.
+   */
+  atOnce?: () => void;
 }
 
 /** `undo: true` on an action is what arms `z`; any other action (a verdict's own press) does not.
@@ -102,12 +108,13 @@ const offerOf = (
 });
 
 /** `z` asked for this act. What it cancels before anything is sent is cut at once, whatever newer act
- *  still waits for its answer: a cancellation of something not yet sent never waits. Cut once, and
- *  only once an offer stands to carry it. */
+ *  still waits for its answer: a cancellation of something not yet sent never waits. The offer's own
+ *  callback when an offer stands, else the claim's (a press whose report has not reached the screen
+ *  yet). Cut once, and only once an offer stands to carry it. */
 const askFor = (act: Act): void => {
   act.asked = true;
   if (act.claim) act.claim.asked = true;
-  const once = act.offer?.atOnce;
+  const once = act.offer?.atOnce ?? act.claim?.atOnce;
   if (once === undefined || act.cut) return;
   act.cut = true;
   once();

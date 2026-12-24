@@ -194,7 +194,12 @@ function useRowsWindow(model: StreamModel, rowsRef: RefObject<HTMLDivElement | n
   const win = useListWindow({
     scrollerRef: rowsRef,
     count: model.items.length + line,
+    slotOf: (id) => {
+      const at = model.items.findIndex((item) => item.id === id);
+      return at >= model.freshCount ? at + line : at;
+    },
     cursor: model.openId === null ? undefined : { id: model.openId, index: slot },
+    listKey: useQuickState(model.place).words,
   });
   useStagedRowReveal(useStreamStaged(), rowsRef, cursorRowOf, (id) => {
     const index = model.items.findIndex((item) => item.id === id);

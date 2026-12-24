@@ -19,6 +19,8 @@ async function calendarDom() {
       "window", "document", "navigator", "localStorage", "HTMLElement", "HTMLInputElement", "Element",
       "Node", "Range", "MutationObserver", "DOMRect", "getComputedStyle", "requestAnimationFrame", "cancelAnimationFrame",
       "addEventListener", "removeEventListener", "dispatchEvent",
+      // A signal is taken only by the window whose own it is.
+      "AbortController", "AbortSignal",
     ] as const) {
       globals.set(name, Object.getOwnPropertyDescriptor(globalThis, name));
       const value = dom.window[name];

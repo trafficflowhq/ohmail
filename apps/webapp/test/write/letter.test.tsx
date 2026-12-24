@@ -5,7 +5,7 @@
  * rests; the words typed in the new view are the composition's, kept across a remount; offline, the letter waits
  * and says so.
  */
-import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { fireEvent, screen, within } from "@testing-library/react";
 import type { EngineDraft } from "@ohmail/wire";
 import { setFormatWords } from "@ohmail/app-logic/text";
@@ -31,6 +31,10 @@ async function mountWriting(options: Parameters<typeof mountWritingSurface>[0]) 
    which every browser answers and jsdom does not. Nothing is under it here. */
 if (typeof document.elementFromPoint !== "function") document.elementFromPoint = () => null;
 
+/* The view and its editor are modules of their own: here before the first case, whose wait is for the drawn page. */
+beforeAll(async () => {
+  await Promise.all([import("../../../../packages/app/src/write/Letter.js"), import("@ohmail/app/write/editor")]);
+}, 60_000);
 beforeEach(() => {
   try {
     window.localStorage.clear();

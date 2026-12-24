@@ -10,6 +10,7 @@ import { Fragment, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { readerZones } from "@ohmail/app-logic/calendar";
 import { useOhboxList, type OhboxListInput } from "@ohmail/app-logic/ohbox";
+import { useQuickStore } from "@ohmail/app-logic/lists/quick-find";
 import { setComposeDoor } from "@ohmail/app-logic/writing/compose-door";
 import { DEFAULT_AFTER_VERB } from "@ohmail/app-logic/press/after-verb";
 import { CalendarRail } from "../../src/calendar/CalendarRail.js";
@@ -62,7 +63,9 @@ const letter = (k: number): EngineMessage =>
     cc: [],
     date: new Date(Date.UTC(2026, 7, 2, 11, 59 - (k % 60))).toISOString(),
     folder: "INBOX",
-    snippet: "the first words of a letter",
+    /* The word `kept` — a browser test's filter — matches the letters from the tenth on: filtering
+       by it takes the first ten of the list away and leaves a reader's own letter standing. */
+    snippet: k >= 10 ? "kept, the first words of a letter" : "the first words of a letter",
     unread: k < 30,
     hasAttachments: false,
     attachmentCount: 0,
@@ -151,13 +154,29 @@ const side: OhboxBeside = {
 };
 
 function OhboxPane({ route, plan }: PaneProps) {
-  /* `test-arrival` on the document: one more unread letter, the newest. */
+  /* `test-arrival` on the document: as many more unread letters as it says, the newest first. */
   const [arrived, setArrived] = useState<readonly EngineMessage[]>([]);
   useEffect(() => {
-    const arrive = () => setArrived((was) => [letter(-1 - was.length), ...was]);
+    const arrive = (event: Event) => {
+      const count = (event as CustomEvent<number>).detail;
+      setArrived((was) => [
+        ...Array.from({ length: count }, (_, k) => letter(k - count - was.length)),
+        ...was,
+      ]);
+    };
     document.addEventListener("test-arrival", arrive);
     return () => document.removeEventListener("test-arrival", arrive);
   }, []);
+  /* `test-filter` on the document: the list's own words, as if typed into its field — the real
+     filter the Ohbox narrows its rows with. */
+  const store = useQuickStore();
+  useEffect(() => {
+    const filter = (event: Event) => {
+      store.setQuickWords("ohbox", String((event as CustomEvent<string>).detail ?? ""));
+    };
+    document.addEventListener("test-filter", filter);
+    return () => document.removeEventListener("test-filter", filter);
+  }, [store]);
   const model = useOhboxList({ ...input, newForYou: [...arrived, ...input.newForYou] });
   said.picked = model.picked.size;
   return (

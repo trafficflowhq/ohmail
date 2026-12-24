@@ -167,7 +167,8 @@ describe("the scope: the paths that make a pull request whole", () => {
     expect(setupClosure(ROOT)).toEqual([
       "packages/app-logic/src/writing/undo-window.ts",
       "packages/db/src/test-services.ts", "packages/db/src/testing.ts", "scripts/lib/lane-greenmail-env.mjs",
-      "scripts/lib/pg-url-own.mjs", "test/support/ci-shards.mjs", "test/support/service-needs.mjs", "test/support/services.ts",
+      "scripts/lib/pg-url-own.mjs", "test/support/ci-shards.mjs", "test/support/prompt-mail.ts",
+      "test/support/service-needs.mjs", "test/support/services.ts",
     ]);
   });
 

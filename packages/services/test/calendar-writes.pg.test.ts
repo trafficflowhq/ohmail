@@ -1562,6 +1562,22 @@ describe.skipIf(!PG_UP)("the calendar's write door", () => {
     expect(await refusal(recordCalendarWrite(ctx(w.accountId), "old-cancel", act))).toBe("409 calendar_read_only");
   });
 
+  it.each([
+    { zone: "Asia/Kathmandu", clock: "20261120T1445", ends: "applied" },
+    { zone: "Asia/Kathmandu", clock: "20261120T0900", ends: "409 calendar_read_only" },
+    { zone: "Europe/Zurich", clock: "20261120T1000", ends: "applied" },
+  ])("removes one cancelled day by a letter that names it $clock in its file's own zone, kept in $zone: $ends", async ({ zone, clock, ends }) => {
+    const w = await world({ organizer: ORGANIZER, myAnswer: "accepted" });
+    const mailbox = await mailboxAt(db, w.accountId);
+    const { at, day } = await changedInvitation(w);
+    await db.update(calEvents).set({ startKind: "zoned", startLocal: "20261120T110000", startZone: zone }).where(eq(calEvents.id, day.id));
+    const [event] = await db.select({ updatedAt: calEvents.updatedAt }).from(calEvents).where(eq(calEvents.id, day.id));
+    const cancelled = await invitationLetter(db, w.accountId, mailbox, { method: "CANCEL", uid: "uid-1", sequence: 1, recurrenceId: `Hill/Harbor|${clock}|false` });
+    const act = { kind: "calendar_event_delete", eventId: day.id, base: event!.updatedAt.toISOString(), scope: { kind: "occurrence", at }, localOnly: true, cancelledBy: cancelled };
+    const remove = () => recordCalendarWrite(ctx(w.accountId), "remove-day", act);
+    expect(ends === "applied" ? (await remove()).answer.write?.state : await refusal(remove())).toBe(ends);
+  });
+
   it.each(["absent", "foreign", "verified"] as const)("requires a verified organizer for a Google native move (%s)", async (authority) => {
     const principal = "connected@example.test";
     const organizer = authority === "verified" ? principal : authority === "foreign" ? "sharer@example.test" : null;

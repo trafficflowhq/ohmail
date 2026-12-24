@@ -39,6 +39,8 @@ export interface CalendarEventFace extends CalendarEventView {
 }
 
 export interface FaceWords {
+  /** What a later letter of the organizer says of the event, in the reader's words. */
+  readonly later?: (item: ShownOccurrence) => CalendarEventFace["letter"] | undefined;
   readonly statusOf?: (item: ShownOccurrence, id: string) => Status | null;
   readonly selected?: string;
 
@@ -182,6 +184,7 @@ export function faceOf(
     connection?.provider === "caldav" && (!o.record.uid || o.record.uid.startsWith("pending:"));
   const pendingCreate = pendingShape && refusal === null;
   const failedCreate = pendingShape && refusal !== null ? refusal : null;
+  const letter = words.later?.(o);
   const status = statusOf(o, words, id, !!refusal, replyUnconfirmed || checkingReply || replyUnverified);
   const people = [
     ...(o.record.organizer ? [o.record.organizer.name ?? o.record.organizer.address] : []),
@@ -197,6 +200,7 @@ export function faceOf(
     timeEditable: !viewOnly && !failedCreate && timeEditableOf(o, connection, own, proposals),
     waits,
     ...(answered ? saidOf(o, answer) : {}),
+    ...(letter && { letter }),
     status,
     ...(unsupported && { repliesUnsupported: true }),
     ...(invited && refusal !== null && { answerRefusal: refusal }),

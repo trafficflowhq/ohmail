@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { Button, EndDot } from "@ohmail/ui/base";
 import { Gloss } from "@ohmail/ui/body-parts";
 import { SettingActs, SettingLine, SettingNote } from "@ohmail/ui/mail";
@@ -17,8 +17,15 @@ import { ConnectForm } from "../connect/index.js";
 import type { ConnectResult, ConnectSubject } from "../connect/contract.js";
 import { Checks, RowActs, WaitingFilings } from "./Checks.js";
 import { Organizing, StandDown } from "./Organizer.js";
-import { formOf, type RowProps } from "./Row.js";
+import { formOf, signInRefused, type RowProps } from "./Row.js";
 import { useFigure, useSay, useStamps } from "./say.js";
+
+/** Where a refused sign-in is answered, for a host that keeps a copy and changes no mailbox itself. */
+const SIGN_IN_AT = {
+  managed: "signInAtWeb",
+  self: "signInAtServer",
+  ownComputer: "signInAtComputer",
+} as const;
 
 type Opened = RowProps & {
   readonly standing: Standing;
@@ -80,29 +87,35 @@ function Status(props: Opened): ReactNode {
         ? `${said} · ${say({ key: ours })}`
         : said;
   const fix = fixLabel !== null && (!full || canSync);
-  const act = fix ? (
-    <Button
-      kind={state.kind === "bad" ? "ink" : "two"}
-      size="s"
-      disabled={full && model.acts.queued.has(m.id)}
-      onPress={() => {
-        if (full) return model.acts.resync(m.id);
-        model.removal.close();
-        setEditing(m.id);
-      }}
-    >
-      {fixLabel}
-    </Button>
-  ) : canSync ? (
-    <Button
-      kind="quiet"
-      size="s"
-      disabled={model.acts.queued.has(m.id)}
-      onPress={() => model.acts.resync(m.id)}
-    >
-      {say({ key: "syncNow" })}
-    </Button>
-  ) : null;
+  const elsewhere = signInRefused(m) && !props.actions?.signIn && formOf(m, verbs, props.connect) === null;
+  const act =
+    elsewhere && props.out ? (
+      <Button kind="ink" size="s" icon="go" onPress={props.out.open}>
+        {props.out.label}
+      </Button>
+    ) : fix ? (
+      <Button
+        kind={state.kind === "bad" ? "ink" : "two"}
+        size="s"
+        disabled={full && model.acts.queued.has(m.id)}
+        onPress={() => {
+          if (full) return model.acts.resync(m.id);
+          model.removal.close();
+          setEditing(m.id);
+        }}
+      >
+        {fixLabel}
+      </Button>
+    ) : canSync ? (
+      <Button
+        kind="quiet"
+        size="s"
+        disabled={model.acts.queued.has(m.id)}
+        onPress={() => model.acts.resync(m.id)}
+      >
+        {say({ key: "syncNow" })}
+      </Button>
+    ) : null;
   if (!reach && word === null && when === "" && act === null) return null;
   return (
     <div className="mbx-status" data-fix={fix ? "" : undefined}>
@@ -129,6 +142,7 @@ function Status(props: Opened): ReactNode {
       </p>
       {act !== null ? <span className="mbx-status-act">{act}</span> : null}
       {troubled && !reach ? <p className="mbx-status-line">{state.text}</p> : null}
+      {elsewhere ? <p className="mbx-status-line">{say({ key: SIGN_IN_AT[props.service] })}</p> : null}
     </div>
   );
 }
@@ -272,22 +286,35 @@ export function RowLines(props: Opened): ReactNode {
       ) : null}
       <Presses {...props} />
       {form !== null && props.connect !== NONE && (form === "reconnect" || editing === m.id) ? (
-        <ConnectForm
-          ask={{
-            purpose: { kind: form, mailbox: subjectOf(m) },
-            deviceReady: props.deviceReady,
-            holdLeave: props.holdEdit,
-            onDone: (result) => done(result, props, () => setEditing((e) => (e === m.id ? null : e))),
-          }}
-          door={props.connect}
-          factor={props.factor}
-        />
+        <InSight when={props.pressed}>
+          <ConnectForm
+            ask={{
+              purpose: { kind: form, mailbox: subjectOf(m) },
+              deviceReady: props.deviceReady,
+              holdLeave: props.holdEdit,
+              onDone: (result) => done(result, props, () => setEditing((e) => (e === m.id ? null : e))),
+            }}
+            door={props.connect}
+            factor={props.factor}
+          />
+        </InSight>
       ) : null}
       {props.actions?.confirmation}
       {verbs.filings ? <WaitingFilings {...props} /> : null}
       {props.calendar !== NONE ? props.calendar({ mailboxId: m.id, provider: m.provider }) : null}
     </div>
   );
+}
+
+/** The form a notice's press opened comes into sight: on a phone the row's own lines fill the window above it. */
+function InSight({ when, children }: { readonly when: boolean; readonly children: ReactNode }): ReactNode {
+  const at = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (!when) return;
+    const field = at.current?.querySelector('input[type="password"]') ?? at.current;
+    field?.scrollIntoView?.({ block: "center" });
+  }, [when]);
+  return <div ref={at}>{children}</div>;
 }
 
 /** The mailbox an edit or a reconnect is about: its own row's id, never a word of the route. */

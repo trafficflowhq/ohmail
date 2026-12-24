@@ -155,6 +155,9 @@ describe("the shell's page", () => {
       expect(ohcal.app).toBe("ohcal");
       expect(ohcal.inputs).toContain("apps/mobile/web/src/mounted.ohcal.ts");
       expect(ohcal.inputs).not.toContain("apps/mobile/web/src/mounted.ohmail.ts");
+      // The calendar's app starts without the mail's places, its reader and what reads an organizer's letters.
+      for (const mail of ["mail/index.ts", "mail/MailGround.tsx", "mail/places.ts", "mail/reader-parts.ts", "calendar/use-later-letters.ts"])
+        expect(ohcal.inputs, mail).not.toContain(`packages/app/src/${mail}`);
       expect(shellPageOf(root, {}, "ohcal")).toBe(page);
       expect(() => shellPageOf(root, {}, "ohmail")).toThrow(/built for "ohcal".*--app ohmail/);
       const ohmail = await buildShell({ out: page });

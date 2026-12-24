@@ -53,7 +53,7 @@ export { weAnsweredThisSenderWhere } from "./we-answered.js";
 // What a letter gone from the server keeps of its header block, and the store's proof it is gone.
 export {
   GONE_LETTER_HEADER_KEYS, WHOLE_BLOCK_HEADER_KEYS, goneLetterHeaders, reduceGoneHeaders, restoreLetterHeaders,
-  sameHeaderBlock,
+  sameHeaderBlock, setBlockMark,
 } from "./gone-letter-headers.js";
 export { goneEverywhereWhere } from "./gone-everywhere.js";
 // A rule's `match` as SQL keys it, and whether it names a sender: ONE spelling for every reader.

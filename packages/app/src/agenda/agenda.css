@@ -60,11 +60,22 @@
   touch-action: none;
 }
 .cal-ag-grab {
+  --cal-ag-grab-reach: calc((var(--s3) - 44px) / 2) 0;
+  --cal-ag-grab-over: 1;
+  position: relative;
+  z-index: var(--cal-ag-grab-over);
+  touch-action: none;
   display: grid;
   flex: none;
   place-items: center;
   min-height: var(--s3);
   padding: var(--s1);
+}
+/* As high as a finger needs, over the edge of the month and of the list. */
+.cal-ag-grab::before {
+  content: "";
+  position: absolute;
+  inset: var(--cal-ag-grab-reach);
 }
 .cal-ag-grab-line {
   width: var(--cal-strip-disc);

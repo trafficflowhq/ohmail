@@ -58,6 +58,12 @@
       "node": "./dist/mail/index.js",
       "default": "./src/mail/index.ts"
     },
+    "./mail/start": {
+      "types": "./src/mail/start.ts",
+      "ohmail-source": "./src/mail/start.ts",
+      "node": "./dist/mail/start.js",
+      "default": "./src/mail/start.ts"
+    },
     "./mail-state": {
       "types": "./src/mail-state/index.ts",
       "ohmail-source": "./src/mail-state/index.ts",

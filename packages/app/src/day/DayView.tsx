@@ -21,6 +21,7 @@ import {
   otherHourLabels,
   isoOfDay,
   pillChip,
+  sightOf,
   useHoursScroller,
   useTimeGrid,
   weekdayOfDay,
@@ -55,6 +56,7 @@ export function DayView(props: CalendarViewProps) {
     temporarySpan: props.temporaryHours,
     openId,
     revealOpen: props.revealOpen,
+    sight: (view) => sightOf(model.days, view, model.limits.shortest),
     openTop: () => model.days[0]!.blocks.find((b) => b.item.id === openId)?.top ?? null,
   });
   const model = useTimeGrid({

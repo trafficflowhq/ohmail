@@ -19,6 +19,7 @@ import {
   Cable, DELIVER_AT_MS, EXPECTED_DIALECT, HOST, ON_DEVICE_STORE, OUTAGE_MS, PASS, PORT, bootPhone, cables, deliver, dirs, eventsSince, folderOnServer, open, post, relaunch, rowOf, seedMailboxId,
   untilIngested, untilScreened, withServer, type Phone,
 } from "./_phone-offline-rig.js";
+import { nextLook } from "./_next-look.js";
 import { serviceUp } from "@trafficflow/db/testing";
 
 /** The run's one probe (test/setup/services.global.ts), at the address this file dials. */
@@ -46,7 +47,7 @@ async function organizingPhone(mode: "reset" | "stall"): Promise<{ phone: Phone;
   const mailboxId = seedMailboxId(phone);
   expect(await post(phone, `/local/mailboxes/${mailboxId}/organize`)).toBe(200);
   const live = `live arrival ${randomUUID()}`;
-  await new Promise((r) => setTimeout(r, 3000));
+  await nextLook(3000);
   await deliver(user, "first.contact.live@stranger.example", live);
   const control = await untilScreened(user, live, 120_000);
   expect(control.at, `the control: a live stranger's letter was not filed — events ${eventsSince(phone, 0)}`)
@@ -57,6 +58,7 @@ async function organizingPhone(mode: "reset" | "stall"): Promise<{ phone: Phone;
 /** The outage itself: the cable goes, a first-time sender's letter lands, the cable comes back. */
 async function arrivesWhileOffline(user: string, cable: Cable, from: string): Promise<string> {
   await new Promise((r) => setTimeout(r, DELIVER_AT_MS));
+  await nextLook(1000); // one look with no network; each more climbs the re-dial ladder, which is waited out
   const subject = `offline arrival ${randomUUID()}`;
   await deliver(user, from, subject);
   await new Promise((r) => setTimeout(r, Math.max(0, OUTAGE_MS - DELIVER_AT_MS)));
@@ -131,7 +133,7 @@ describe.runIf(ON_DEVICE_STORE && SERVER_UP)("a filing into ohmail's folder anot
     }));
     expect(res.status, await res.clone().text()).toBe(200);
     let at: string | null = null;
-    for (const t0 = Date.now(); Date.now() - t0 < 120_000 && at !== "ohmail/Screened"; await new Promise((r) => setTimeout(r, 1000))) {
+    for (const t0 = Date.now(); Date.now() - t0 < 120_000 && at !== "ohmail/Screened"; await nextLook(1000)) {
       at = await folderOnServer(user, subject);
     }
     expect(at, `the phone's row ${JSON.stringify(await rowOf(phone, subject))}; events ${eventsSince(phone, 0)}`).toBe("ohmail/Screened");

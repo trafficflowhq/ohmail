@@ -36,7 +36,6 @@
 
   :is(
     .oh-rail-scroll,
-    .oh-rail:not([data-drawer]):has(.oh-notice),
     .oh-sheet[data-scroll],
     .oh-sheet-scroll,
     .oh-composer-scroll,
@@ -47,10 +46,7 @@
     scrollbar-width: var(--oh-scrollbar-width);
 
     @supports not (scrollbar-gutter: stable) {
-      /* When the notice scrolls with the rail, its inner list still has no scrollport. */
-      &:not(.oh-rail:not([data-drawer]):has(.oh-notice) > .oh-rail-scroll) {
-        overflow-y: scroll;
-      }
+      overflow-y: scroll;
     }
 
     @media (forced-colors: none) {

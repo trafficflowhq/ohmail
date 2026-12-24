@@ -239,6 +239,7 @@ export default defineConfig({
       { find: "@ohmail/app/calendar", replacement: r("./packages/app/src/calendar/index.ts") },
       { find: "@ohmail/app/mail-state", replacement: r("./packages/app/src/mail-state/index.ts") },
       // The mail product's entry, BELOW `mail-state`: its name begins that one's.
+      { find: "@ohmail/app/mail/start", replacement: r("./packages/app/src/mail/start.ts") },
       { find: "@ohmail/app/mail", replacement: r("./packages/app/src/mail/index.ts") },
       { find: "@ohmail/app/ohbox", replacement: r("./packages/app/src/ohbox/index.ts") },
       { find: "@ohmail/app/screener", replacement: r("./packages/app/src/screener/index.ts") },

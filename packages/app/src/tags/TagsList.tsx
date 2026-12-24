@@ -6,7 +6,8 @@ import { RowPlaceMenu } from "../reader/actions/RowPlaceMenu.js";
 import { useListFind } from "../place-list/QuickFind.js";
 import { useEffect, useRef, useState } from "react";
 import { useListWindow } from "@ohmail/app-logic/lists";
-import { useTagsModel, type TagsModel } from "@ohmail/app-logic/tags";
+import { useQuickState } from "@ohmail/app-logic/lists/quick-find";
+import { useTagsModel, type TagGroup, type TagsModel } from "@ohmail/app-logic/tags";
 import { Empty } from "@ohmail/ui/base";
 import { GroupHeading, ListHead } from "@ohmail/ui/mail";
 import type { PaneProps } from "../frame/contract.js";
@@ -26,6 +27,24 @@ export function TagsList({ plan }: PaneProps) {
   return <TagsColumn key={model.tag?.id ?? ""} plan={plan} model={model} />;
 }
 
+/** The cursor's slot in the window's index space: the letters, with each tag's heading above them. */
+function tagIndexOf(
+  rows: readonly { readonly id: string }[],
+  groups: readonly TagGroup[],
+  cursor: string | null,
+): number {
+  let index = cursor === null ? -1 : rows.findIndex((row) => row.id === cursor);
+  if (index >= 0) {
+    let next = 0;
+    for (const group of groups) {
+      index++;
+      next += 1 + (group.shut ? 0 : group.rows.length);
+      if (index < next) break;
+    }
+  }
+  return index;
+}
+
 function TagsColumn({ plan, model }: { plan: PaneProps["plan"]; model: TagsModel }) {
   const scroller = useRef<HTMLDivElement>(null);
   const { rows, cursor } = model.list;
@@ -39,19 +58,12 @@ function TagsColumn({ plan, model }: { plan: PaneProps["plan"]; model: TagsModel
   const contact = useRowContact();
   // Each heading takes one measured slot, even when the group is closed.
   const count = rows.length + model.groups.length;
-  let index = cursor === null ? -1 : rows.findIndex((row) => row.id === cursor);
-  if (index >= 0) {
-    let next = 0;
-    for (const group of model.groups) {
-      index++;
-      next += 1 + (group.shut ? 0 : group.rows.length);
-      if (index < next) break;
-    }
-  }
+  const index = tagIndexOf(rows, model.groups, cursor);
   const win = useListWindow({
     scrollerRef: scroller,
     count,
     cursor: cursor === null ? undefined : { id: cursor, index },
+    listKey: useQuickState("tags").words,
   });
   const { commands } = useFrame();
   const t = useText("tags");

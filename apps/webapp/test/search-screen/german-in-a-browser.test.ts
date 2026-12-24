@@ -9,6 +9,8 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { SEARCH_KEYS } from "./search-states-of.js";
+import { pageAtRest } from "../../../../test/support/page-at-rest.js";
+import { statesDoor, type StatesDoor } from "../../../../test/support/states-door.js";
 
 const require_ = createRequire(resolve(process.cwd(), "package.json"));
 const { chromium } = require_("@playwright/test") as typeof import("@playwright/test");
@@ -22,29 +24,32 @@ const rows = SEARCH_KEYS.map((key) => manifest.find((r) => r.key === key)).filte
 
 let browser: Awaited<ReturnType<typeof chromium.launch>> | null = null;
 let html = "";
+let door: StatesDoor | null = null;
+/** The one page that walks the states. */
+let walked: import("@playwright/test").Page;
 
 beforeAll(async () => {
   const states = (await import("./search-states.mjs")) as { searchStatesPage: () => Promise<string> };
   html = await states.searchStatesPage();
+  door = await statesDoor(html);
   browser = await chromium.launch();
+  walked = await door.walk(browser);
 }, 120_000);
 afterAll(async () => {
   await browser?.close();
+  await door?.close();
 });
 
 /** What is wrong with Search's list at `key` in `lang`: one line a fault. */
 async function faultsOf(row: Row, lang: "de" | "en"): Promise<string[]> {
-  const page = await browser!.newPage({
-    viewport: { width: Math.round(row.png.w / row.png.scale), height: Math.round(row.png.h / row.png.scale) },
-  });
+  const page = walked;
+  await page.setViewportSize({ width: Math.round(row.png.w / row.png.scale), height: Math.round(row.png.h / row.png.scale) });
   const errors: string[] = [];
-  page.on("pageerror", (e) => errors.push(`page error: ${e.message}`));
+  const note = (e: Error) => { errors.push(`page error: ${e.message}`); };
+  page.on("pageerror", note);
   try {
-    await page.route(`${ORIGIN}/**`, (route) =>
-      route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: html }),
-    );
-    await page.goto(`${ORIGIN}/?${row.key.replace("face=ohmarchy&", "face=mono&")}&lang=${lang}&zoom=1.5`);
-    await page.waitForTimeout(1200);
+    await page.goto(`${door!.origin}/?${row.key.replace("face=ohmarchy&", "face=mono&")}&lang=${lang}&zoom=1.5`);
+    await pageAtRest(page, ".sr-list");
     const faults = await page.evaluate(() => {
       const found: string[] = [];
       const list = document.querySelector(".sr-list");
@@ -71,7 +76,7 @@ async function faultsOf(row: Row, lang: "de" | "en"): Promise<string[]> {
     });
     return [...errors, ...faults];
   } finally {
-    await page.close();
+    page.off("pageerror", note);
   }
 }
 
