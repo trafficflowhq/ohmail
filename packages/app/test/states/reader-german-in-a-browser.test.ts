@@ -8,6 +8,7 @@ import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { statesDoor, type StatesDoor } from "../../../../test/support/states-door.js";
 
 const require_ = createRequire(resolve(process.cwd(), "package.json"));
 const { chromium } = require_("@playwright/test") as typeof import("@playwright/test");
@@ -20,14 +21,20 @@ const rows: Row[] = (
 
 let browser: Awaited<ReturnType<typeof chromium.launch>> | null = null;
 let html = "";
+let door: StatesDoor | null = null;
+/** The one page that walks the states. */
+let walked: import("@playwright/test").Page;
 
 beforeAll(async () => {
   const states = (await import("./reader-states.mjs")) as { readerStatesPage: () => Promise<string> };
   html = await states.readerStatesPage();
+  door = await statesDoor(html);
   browser = await chromium.launch();
+  walked = await door.walk(browser);
 }, 120_000);
 afterAll(async () => {
   await browser?.close();
+  await door?.close();
 });
 
 type Fault = { message: string; clippedBy?: number };
@@ -49,60 +56,53 @@ async function settleReader(page: import("@playwright/test").Page) {
 }
 
 async function faultsOf(row: Row, lang: "de" | "en"): Promise<Fault[]> {
-  const page = await browser!.newPage({
-    viewport: { width: Math.round(row.png.w / row.png.scale), height: Math.round(row.png.h / row.png.scale) },
+  const page = walked;
+  await page.setViewportSize({
+    width: Math.round(row.png.w / row.png.scale),
+    height: Math.round(row.png.h / row.png.scale),
   });
-  try {
-    await page.route(`${ORIGIN}/**`, (route) =>
-      route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: html }),
-    );
-    await page.goto(`${ORIGIN}/?${row.key}&lang=${lang}`);
-    await settleReader(page);
-    return await page.evaluate(() => {
-      const faults: Fault[] = [];
-      const column = document.querySelector("[data-read-column]");
-      if (!column) return faults;
-      for (const el of column.querySelectorAll<HTMLElement>("*")) {
-        if (el.closest("iframe") || el.tagName === "IFRAME" || el.tagName === "svg" || el.closest("svg"))
-          continue;
-        const own = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent!.trim() !== "");
-        if (!own || !el.checkVisibility()) continue;
-        const cs = getComputedStyle(el);
-        const clips = cs.textOverflow === "ellipsis" || cs.overflowX === "hidden" || cs.overflowX === "clip";
-        // The touch target can extend past the button as a pseudo-element. Measure the rendered words.
-        const content = document.createRange();
-        content.selectNodeContents(el);
-        const box = el.getBoundingClientRect();
-        const left = box.left + el.clientLeft;
-        const right = left + el.clientWidth;
-        const overflow = Math.max(
-          0,
-          ...[...content.getClientRects()].map((rect) => Math.max(left - rect.left, rect.right - right)),
-        );
-        if (cs.display !== "inline" && overflow > 1)
-          faults.push({
-            message: `${clips ? "cut" : "overflows"}: "${el.textContent!.trim().slice(0, 60)}"`,
-            clippedBy:
-              clips && el.matches(".oh-messagehead-to .oh-messagehead-person[data-own]")
-                ? overflow
-                : undefined,
-          });
-        if (/\b(reader|message|body|place|shared)\.[a-zA-Z]+\b/.test(el.textContent!))
-          faults.push({ message: `key shown: "${el.textContent!.trim().slice(0, 60)}"` });
-      }
-      for (const el of column.querySelectorAll<HTMLElement>(
-        'button, [role="menuitem"], [role="menuitemradio"]',
-      )) {
-        if (!el.checkVisibility()) continue;
-        const name = (el.getAttribute("aria-label") ?? el.textContent ?? "").trim();
-        if (name === "" && !el.getAttribute("aria-labelledby"))
-          faults.push({ message: `unnamed ${el.tagName.toLowerCase()}` });
-      }
-      return faults;
-    });
-  } finally {
-    await page.close();
-  }
+  await page.goto(`${door!.origin}/?${row.key}&lang=${lang}`);
+  await settleReader(page);
+  return page.evaluate(() => {
+    const faults: Fault[] = [];
+    const column = document.querySelector("[data-read-column]");
+    if (!column) return faults;
+    for (const el of column.querySelectorAll<HTMLElement>("*")) {
+      if (el.closest("iframe") || el.tagName === "IFRAME" || el.tagName === "svg" || el.closest("svg"))
+        continue;
+      const own = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent!.trim() !== "");
+      if (!own || !el.checkVisibility()) continue;
+      const cs = getComputedStyle(el);
+      const clips = cs.textOverflow === "ellipsis" || cs.overflowX === "hidden" || cs.overflowX === "clip";
+      // The touch target can extend past the button as a pseudo-element. Measure the rendered words.
+      const content = document.createRange();
+      content.selectNodeContents(el);
+      const box = el.getBoundingClientRect();
+      const left = box.left + el.clientLeft;
+      const right = left + el.clientWidth;
+      const overflow = Math.max(
+        0,
+        ...[...content.getClientRects()].map((rect) => Math.max(left - rect.left, rect.right - right)),
+      );
+      if (cs.display !== "inline" && overflow > 1)
+        faults.push({
+          message: `${clips ? "cut" : "overflows"}: "${el.textContent!.trim().slice(0, 60)}"`,
+          clippedBy:
+            clips && el.matches(".oh-messagehead-to .oh-messagehead-person[data-own]") ? overflow : undefined,
+        });
+      if (/\b(reader|message|body|place|shared)\.[a-zA-Z]+\b/.test(el.textContent!))
+        faults.push({ message: `key shown: "${el.textContent!.trim().slice(0, 60)}"` });
+    }
+    for (const el of column.querySelectorAll<HTMLElement>(
+      'button, [role="menuitem"], [role="menuitemradio"]',
+    )) {
+      if (!el.checkVisibility()) continue;
+      const name = (el.getAttribute("aria-label") ?? el.textContent ?? "").trim();
+      if (name === "" && !el.getAttribute("aria-labelledby"))
+        faults.push({ message: `unnamed ${el.tagName.toLowerCase()}` });
+    }
+    return faults;
+  });
 }
 
 /**

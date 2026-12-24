@@ -383,6 +383,9 @@ async function organizingPhone(o: { planted: "doc" | "newer" | "none"; flushMs: 
     const promoted = await untilLine(phone, "organizer_row_promoted", () => true, 120_000);
     expect(promoted, `the phone never took the mailbox — events ${events(phone)}`).not.toBeNull();
   }
+  /* Mail from before the consent stays where it is, and the server dates a letter in whole seconds: one delivered
+     in the consent's own second is older than it. A case's letters are to come after, so that second passes first. */
+  await new Promise((r) => { setTimeout(r, 1_000 - (Date.now() % 1_000)); });
   return { phone, user, mailboxId, session: phoneSession(phone) };
 }
 

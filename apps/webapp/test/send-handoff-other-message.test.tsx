@@ -1,4 +1,6 @@
 /** @vitest-environment jsdom */
+import "../../../test/support/skipped-waits.js";
+import "./_mail-shell.js"; // loaded before the first case, so no case's limit pays for a cold load
 import { fullRailWindow } from "./fixtures/full-rail-window.js";
 import { setSendsInThreadForTest } from "@ohmail/app-logic/writing/mail-send";
 import type { EngineDraft } from "@ohmail/wire";

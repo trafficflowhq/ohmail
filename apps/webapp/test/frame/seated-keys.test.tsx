@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import "../../../../test/support/skipped-waits.js";
 /**
  * Read the whole shortcut registry of the mounted Ohbox against the shipped bindings, with the current Studio
  * names and focus ownership in `seatedTable`. Test both the documented table and the binding that wins a press.
@@ -64,6 +65,8 @@ vi.mock("@ohmail/app-logic/keys", async (load) => {
     },
   };
 });
+// Loaded here, after the fixtures set the build's address and before the first case, so no case's limit pays for a cold load.
+await import("../_mail-shell.js");
 const keySheet = () => screen.queryByRole("dialog", { name: en.shortcuts.title });
 const nothingToUndo = en.shortcuts.nothingToUndo.replace(/\.$/, "");
 

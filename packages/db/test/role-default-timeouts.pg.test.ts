@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, afterAll, afterEach } from "vitest";
 import { randomUUID } from "node:crypto";
 import postgres from "postgres";
 import { setupProdDatabase } from "../src/setup-prod.js";
-import { runMigrations, MIGRATION_LOCK_KEY } from "../src/migrate.js";
+import { runMigrations, MIGRATION_LOCK_KEY, MIGRATION_LOCK_TIMEOUT_MS } from "../src/migrate.js";
 import { ROLE_DEFAULT_TIMEOUTS, API_MAX_DURATION_MS } from "../src/client.js";
 import { MIGRATED_DB_SETUP_BUDGET_MS, MIGRATED_DB_TEARDOWN_BUDGET_MS, PG_TEST_URL, realPgAvailable } from "../src/testing.js";
 import { STALE_ROLE_MS, openAdmin, roleAgeVerdict, roleStamp, sharedRoleGuard, sweepStaleRoles } from "./_setup-role.js";
@@ -111,6 +111,25 @@ describe.skipIf(!PG_UP)("ROLE_DEFAULT_TIMEOUTS — applied by setupProdDatabase,
 
   afterEach(async () => { if (admin) await guard.check(admin); });
 
+  /**
+   * THE SAME DEFAULT, SHORT: set up as production sets it, then the one value lowered in the same
+   * role-only row, so a case can live through the ceiling. That the shipped value itself reaches a
+   * bare connection is the acceptance case's; these ask what a ceiling that is there does.
+   */
+  const SHORT_MS = 2_000;
+  const setUpWithShortCeiling = async (): Promise<void> => {
+    await setupProdDatabase(roleUrl());
+    await admin.unsafe(`alter role ${ROLE} set statement_timeout = ${SHORT_MS}`);
+    await admin.unsafe(`alter role ${ROLE} set lock_timeout = ${SHORT_MS / 2}`); // a wait for a lock must outlive this one too
+    const bare = postgres(roleUrl(), { max: 1, onnotice: () => {} });
+    try {
+      const [row] = await bare`select current_setting('statement_timeout') as stmt, current_setting('lock_timeout') as lock`;
+      expect([row!.stmt, row!.lock].map(parseGucMs), "premise: the short ceilings are the role's defaults").toEqual([SHORT_MS, SHORT_MS / 2]);
+    } finally {
+      await bare.end({ timeout: 5 });
+    }
+  };
+
   it("setupProdDatabase's report names the role and verifies every GUC", async () => {
     const report = await setupProdDatabase(roleUrl());
     expect(report.roleDefaults, "roleDefaults must not be null against a reachable database").not.toBeNull();
@@ -143,20 +162,20 @@ describe.skipIf(!PG_UP)("ROLE_DEFAULT_TIMEOUTS — applied by setupProdDatabase,
   }, 60_000);
 
   it("THE REGRESSION: a runaway statement on a bare connection is CANCELLED at the role default", async () => {
-    await setupProdDatabase(roleUrl());
+    await setUpWithShortCeiling();
 
     const virgin = postgres(roleUrl(), { max: 1, onnotice: () => {} });
     const started = Date.now();
     try {
-      const err = await virgin`select pg_sleep(${(ROLE_DEFAULT_TIMEOUTS.statement_timeout / 1000) + 15})`
+      const err = await virgin`select pg_sleep(${SHORT_MS / 1000 + 15})`
         .then(() => null)
         .catch((e: unknown) => e as { code?: string });
       // 57014 = query_canceled — the role default fired with no client cooperation at all.
       expect(err, "the runaway statement must fail, not run to completion").not.toBeNull();
       expect(err?.code).toBe("57014");
       const took = Date.now() - started;
-      expect(took).toBeGreaterThanOrEqual(ROLE_DEFAULT_TIMEOUTS.statement_timeout - 2_000);
-      expect(took).toBeLessThan(API_MAX_DURATION_MS);
+      expect(took).toBeGreaterThanOrEqual(SHORT_MS - 100);
+      expect(took).toBeLessThan(SHORT_MS + 5_000);
     } finally {
       await virgin.end({ timeout: 5 });
     }
@@ -171,9 +190,11 @@ describe.skipIf(!PG_UP)("ROLE_DEFAULT_TIMEOUTS — applied by setupProdDatabase,
     // apply the role default first, THEN hold the lock from elsewhere for LONGER than the role
     // default's ceiling but well inside migrate.ts's own intended wait, and confirm the second
     // caller still gets the lock rather than a canceled statement.
-    await setupProdDatabase(roleUrl());
+    await setUpWithShortCeiling();
+    // Held for seconds here, so how LONG the migration waits is asked of its own limit: past the shipped ceilings, with room.
+    expect(MIGRATION_LOCK_TIMEOUT_MS).toBeGreaterThanOrEqual(Math.max(...Object.values(ROLE_DEFAULT_TIMEOUTS)) + 5_000);
 
-    const holdMs = ROLE_DEFAULT_TIMEOUTS.statement_timeout + 10_000;
+    const holdMs = SHORT_MS + 2_000;
     const holder = postgres(roleUrl(), { max: 1, onnotice: () => {} });
     const key = MIGRATION_LOCK_KEY as unknown as number;
     // `pg_advisory_lock` (what migrate.ts itself calls) is SESSION-scoped, not
@@ -196,7 +217,7 @@ describe.skipIf(!PG_UP)("ROLE_DEFAULT_TIMEOUTS — applied by setupProdDatabase,
       await expect(runMigrations(roleUrl())).resolves.toBeUndefined();
       const took = Date.now() - started;
       expect(took, "the wait must run past the role default's own statement_timeout")
-        .toBeGreaterThanOrEqual(ROLE_DEFAULT_TIMEOUTS.statement_timeout);
+        .toBeGreaterThanOrEqual(SHORT_MS);
     } finally {
       clearTimeout(releaseTimer);
       await holder.end({ timeout: 5 }).catch(() => {});
@@ -212,15 +233,15 @@ describe.skipIf(!PG_UP)("ROLE_DEFAULT_TIMEOUTS — applied by setupProdDatabase,
     // `set statement_timeout = 0` / `set idle_in_transaction_session_timeout = 0` pair, in the
     // position setup-prod.ts places them (immediately after connecting, before any real work) —
     // survives an ALREADY-ACTIVE role default from a prior `setupProdDatabase` run.
-    await setupProdDatabase(roleUrl());
+    await setUpWithShortCeiling();
 
     const conn = postgres(roleUrl(), { max: 1, onnotice: () => {} });
     try {
       await conn.unsafe(`set statement_timeout = 0`);
       await conn.unsafe(`set idle_in_transaction_session_timeout = 0`);
       const started = Date.now();
-      await conn`select pg_sleep(${(ROLE_DEFAULT_TIMEOUTS.statement_timeout / 1000) + 10})`;
-      expect(Date.now() - started).toBeGreaterThanOrEqual(ROLE_DEFAULT_TIMEOUTS.statement_timeout);
+      await conn`select pg_sleep(${SHORT_MS / 1000 + 1})`;
+      expect(Date.now() - started).toBeGreaterThanOrEqual(SHORT_MS);
     } finally {
       await conn.end({ timeout: 5 });
     }

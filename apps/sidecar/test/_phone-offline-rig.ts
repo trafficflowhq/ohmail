@@ -15,6 +15,7 @@ import {
   type PhoneSqlExecutor,
   type PhoneSqlRows,
 } from "../src/mobile.js";
+import { nextLook } from "./_next-look.js";
 
 const sqlite = createRequire(import.meta.url)("node:sqlite") as {
   DatabaseSync: new (path: string) => {
@@ -35,8 +36,8 @@ export const SMTP_PORT = Number(process.env.OHMAIL_PHONE_SMTP_PORT ?? process.en
 /* The other shapes this was measured in are chosen by environment: a CONDSTORE/MOVE server (the
    repo's Dovecot fixture, its password by env file, never a literal here) and a longer outage. */
 export const PASS = process.env.OHMAIL_OFFLINE_IMAP_PASS ?? "test";
-export const DELIVER_AT_MS = Number(process.env.OHMAIL_OFFLINE_DELIVER_MS ?? 20_000);
-export const OUTAGE_MS = Number(process.env.OHMAIL_OFFLINE_OUTAGE_MS ?? 25_000);
+export const DELIVER_AT_MS = Number(process.env.OHMAIL_OFFLINE_DELIVER_MS ?? 1_000);
+export const OUTAGE_MS = Number(process.env.OHMAIL_OFFLINE_OUTAGE_MS ?? 2_000);
 
 export const EXPECTED_DIALECT = process.env.OHMAIL_EXPECT_DIALECT;
 export const ON_DEVICE_STORE = EXPECTED_DIALECT === "sqlite";
@@ -44,13 +45,14 @@ export const ON_DEVICE_STORE = EXPECTED_DIALECT === "sqlite";
 /** `node:sqlite` behind the phone's statement-runner contract, with a real yield in every call. */
 export function nodeExecutor(file: string): PhoneSqlExecutor {
   const raw = new sqlite.DatabaseSync(file);
+  raw.exec("PRAGMA synchronous = OFF"); // a test's store survives no power loss, so no write waits for the disk
   let tail: Promise<unknown> = Promise.resolve();
   const serial = <T>(job: () => Promise<T> | T): Promise<T> => {
     const next = tail.then(job, job);
     tail = next.catch(() => undefined);
     return next;
   };
-  const yielded = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
+  const yielded = (): Promise<void> => new Promise((r) => { setImmediate(r); });
   return {
     async all(sql: string, params: readonly unknown[]): Promise<PhoneSqlRows> {
       return serial(async () => {
@@ -294,7 +296,7 @@ export async function untilScreened(user: string, subject: string, deadlineMs: n
   for (;;) {
     const at = await folderOnServer(user, subject);
     if (at === "ohmail/Screener" || Date.now() - t0 >= deadlineMs) return { at, ms: Date.now() - t0 };
-    await new Promise((r) => setTimeout(r, 1000));
+    await nextLook(1000);
   }
 }
 
@@ -316,7 +318,7 @@ export async function untilIngested(p: Phone, subject: string, deadlineMs: numbe
   for (;;) {
     const row = await rowOf(p, subject);
     if (row !== null || Date.now() - t0 >= deadlineMs) return row;
-    await new Promise((r) => setTimeout(r, 500));
+    await nextLook(500);
   }
 }
 

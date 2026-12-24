@@ -17,6 +17,7 @@ import {
   Cable, EXPECTED_DIALECT, HOST, ON_DEVICE_STORE, PORT,
   bootPhone, cables, dirs, folderOnServer, open, post, relaunch, seedMailboxId, withServer, type Phone,
 } from "./_phone-offline-rig.js";
+import { lookUntil, nextLook } from "./_next-look.js";
 import { imapDateTime } from "@trafficflow/core/adapters/imap";
 import { EN } from "../../mobile/src/copy.en.js";
 import { organizerNoticeBody } from "../../mobile/src/engine/organizer-notice.js";
@@ -83,7 +84,7 @@ async function organizingWithRules(tag: string) {
   const p = await bootPhone({ user, file: join(dir, "engine.db"), cable });
   const id = seedMailboxId(p);
   expect(await post(p, `/local/mailboxes/${id}/organize`)).toBe(200);
-  for (let i = 0; i < 60 && p.engine.runtimes().organizer[id]?.organizing !== true; i++) await sleep(500);
+  await lookUntil(() => p.engine.runtimes().organizer[id]?.organizing === true, 30_000);
   expect(p.engine.runtimes().organizer[id]?.organizing, "premise: organizing").toBe(true);
   const ruleMade = RealDate.now() - 7 * 86_400_000;
   for (const [kind, match, to] of [["sender", `letters.${n}@news.example`, "ohmail/News"], ["domain", `shop-${n}.example`, "ohmail/Receipts"]]) {
@@ -92,7 +93,7 @@ async function organizingWithRules(tag: string) {
   }
   const gap = async (q0: Phone = p) => (await q(q0, `select gap_since as since, gap_letters as letters, gap_strangers as strangers
     from mailboxes where id = ?`, [id]))[0]!;
-  for (let i = 0; i < 120 && (await gap()).since !== null; i++) await sleep(500);
+  await lookUntil(async () => (await gap()).since === null, 60_000);
   expect((await gap()).since, "premise: the window the connect opened closed").toBeNull();
   const letters = { news: `Weekly ${n}`, receipt: `Order ${n}`, first: `Hello ${n}` };
   const three = async (): Promise<void> => {
@@ -105,14 +106,10 @@ async function organizingWithRules(tag: string) {
   /** "Organize here", then the offer the gap pass counts. */
   const startAndOffer = async (q0: Phone) => {
     // A relaunched engine answers once its first look has read the lease.
-    let claimed = await q0.engine.claimHere({ by: "press" });
-    for (let i = 0; i < 60 && claimed === "unreadable"; i++) { await sleep(500); claimed = await q0.engine.claimHere({ by: "press" }); }
+    let claimed = "unreadable";
+    await lookUntil(async () => (claimed = await q0.engine.claimHere({ by: "press" })) !== "unreadable", 30_000);
     expect(claimed).toBe("claimed");
-    for (let i = 0; i < 240; i++) {
-      const g = await gap(q0);
-      if (g.letters !== null || g.since === null) break;
-      await sleep(500);
-    }
+    await lookUntil(async () => { const g = await gap(q0); return g.letters !== null || g.since === null; }, 120_000);
     return gap(q0);
   };
   const fileThem = async (q0: Phone) => {
@@ -124,11 +121,10 @@ async function organizingWithRules(tag: string) {
     expect(filed.status, await filed.clone().text()).toBe(202);
     const want = ["ohmail/News", "ohmail/Receipts", "ohmail/Screener"];
     let at: Array<string | null> = [];
-    for (let i = 0; i < 90; i++) {
+    await lookUntil(async () => {
       at = [await folderOnServer(user, letters.news), await folderOnServer(user, letters.receipt), await folderOnServer(user, letters.first)];
-      if (at.every((f, k) => f === want[k])) break;
-      await sleep(1000);
-    }
+      return at.every((f, k) => f === want[k]);
+    }, 90_000);
     expect(at, "File did not file the ruled letters and screen the stranger").toEqual(want);
   };
   return { p, id, n, user, cable, gap, letters, three, taken, startAndOffer, fileThem };
@@ -164,7 +160,7 @@ describe.runIf(ON_DEVICE_STORE && SERVER_UP)("Stop, letters, Start on the same p
     const p = await bootPhone({ user, file: join(dir, "engine.db"), cable });
     const id = seedMailboxId(p);
     expect(await post(p, `/local/mailboxes/${id}/organize`)).toBe(200);
-    for (let i = 0; i < 60 && p.engine.runtimes().organizer[id]?.organizing !== true; i++) await sleep(500);
+    await lookUntil(() => p.engine.runtimes().organizer[id]?.organizing === true, 30_000);
     expect(p.engine.runtimes().organizer[id]?.organizing, "premise: organizing").toBe(true);
     const ruleMade = RealDate.now() - 7 * 86_400_000;
     for (const [kind, match, to] of [["sender", `letters.${n}@news.example`, "ohmail/News"], ["domain", `shop-${n}.example`, "ohmail/Receipts"]]) {
@@ -173,7 +169,7 @@ describe.runIf(ON_DEVICE_STORE && SERVER_UP)("Stop, letters, Start on the same p
     }
     const gap = async () => (await q(p, `select gap_since as since, gap_letters as letters, gap_strangers as strangers
       from mailboxes where id = ?`, [id]))[0]!;
-    for (let i = 0; i < 120 && (await gap()).since !== null; i++) await sleep(500);
+    await lookUntil(async () => (await gap()).since === null, 60_000);
     expect((await gap()).since, "premise: the window the connect opened closed").toBeNull();
 
     expect(await p.engine.stopOrganizing()).toBe("released");
@@ -185,17 +181,13 @@ describe.runIf(ON_DEVICE_STORE && SERVER_UP)("Stop, letters, Start on the same p
     await deliver(user, `Shop <orders@shop-${n}.example>`, receipt);
     await deliver(user, `Newcomer <someone.${n}@newcomer.example>`, first);
     const taken = async () => q(p, "select m.arrived_at as arrived from messages m where m.subject in (?, ?, ?)", [news, receipt, first]);
-    for (let i = 0; i < 120 && (await taken()).length < 3; i++) await sleep(500);
+    await lookUntil(async () => (await taken()).length >= 3, 60_000);
     const rows = await taken();
     expect(rows, "the reader did not take the letters in").toHaveLength(3);
     expect(rows.filter((r) => r.arrived === null), "the phone stored letters with no arrival time").toEqual([]);
 
     expect(await p.engine.claimHere({ by: "press" })).toBe("claimed");
-    for (let i = 0; i < 240; i++) {
-      const g = await gap();
-      if (g.letters !== null || g.since === null) break;
-      await sleep(500);
-    }
+    await lookUntil(async () => { const g = await gap(); return g.letters !== null || g.since === null; }, 120_000);
     const events = [...new Set(p.lines.map((l) => l.event))].join(", ");
     expect(await gap(), `the gap letters were not offered — ${events}`).toMatchObject({ letters: 1, strangers: 1 });
     expect(p.lines.filter((l) => l.event === "lease_server_clock_unavailable"), "the claim was read with no server stamp").toEqual([]);
@@ -208,33 +200,32 @@ describe.runIf(ON_DEVICE_STORE && SERVER_UP)("Stop, letters, Start on the same p
     expect(filed.status, await filed.clone().text()).toBe(202);
     const want = ["ohmail/News", "ohmail/Receipts", "ohmail/Screener"];
     let at: Array<string | null> = [];
-    for (let i = 0; i < 90; i++) {
+    await lookUntil(async () => {
       at = [await folderOnServer(user, news), await folderOnServer(user, receipt), await folderOnServer(user, first)];
-      if (at.every((f, k) => f === want[k])) break;
-      await sleep(1000);
-    }
+      return at.every((f, k) => f === want[k]);
+    }, 90_000);
     expect(at, "File did not file the ruled letters and screen the stranger").toEqual(want);
-    await sleep(3000);
+    for (let i = 0; i < 2; i++) await nextLook(); // two more looks file nothing again
     const moves = await q(p, "select count(*) as n from audit_log where action = 'gap_catchup_move'");
     expect(Number(moves[0]!.n), "a letter was filed more than once").toBe(2);
     expect(await gap()).toEqual({ since: null, letters: null, strangers: null });
   }, 600_000);
 
-  it("a phone 2 minutes fast: letters that reached the server after its last finished drain and before Stop are offered", async () => {
-    skewMs = 120_000;
+  it("a phone over 2 minutes fast: letters that reached the server after its last finished drain and before Stop are offered", async () => {
+    skewMs = 145_000; // under the 150 s the engine accepts
     const g = await organizingWithRules("gap-before-stop");
     const through = async () => (await q(g.p, "select organized_through as t from mailboxes where id = ?", [g.id]))[0]!.t as number | null;
     await deliver(g.user, `Letters <letters.${g.n}@news.example>`, `Seed ${g.n}`);
-    for (let i = 0; i < 120 && (await through()) === null; i++) await sleep(500);
+    await lookUntil(async () => (await through()) !== null, 60_000);
     const last = await through();
     expect(last, "the drain that took the seed in recorded no start").not.toBeNull();
-    for (let i = 0; i < 60 && (await folderOnServer(g.user, `Seed ${g.n}`)) !== "ohmail/News"; i++) await sleep(500);
-    await sleep(1000);
+    await lookUntil(async () => (await folderOnServer(g.user, `Seed ${g.n}`)) === "ohmail/News", 30_000);
+    await nextLook(1000);
     // No drain between the letters and the press: the engine's connection is cut, the server takes them.
     g.cable.cut();
     await g.three();
     const reached = RealDate.now();
-    await sleep(45_000);
+    await sleep(11_000);
     const stop = await g.p.engine.handle(new Request(`http://sidecar/mailboxes/${g.id}/release`, {
       method: "POST", headers: { authorization: `Bearer ${g.p.engine.sessionToken}`, "content-type": "application/json" },
       body: "{}",
@@ -242,19 +233,19 @@ describe.runIf(ON_DEVICE_STORE && SERVER_UP)("Stop, letters, Start on the same p
     expect(stop.status, await stop.clone().text()).toBe(202);
     g.cable.mend();
     const role = async () => (await q(g.p, "select organizer_role as r from mailboxes where id = ?", [g.id]))[0]!.r;
-    for (let i = 0; i < 120 && (await role()) !== "reader"; i++) { await g.p.engine.resume().catch(() => undefined); await sleep(500); }
+    await lookUntil(async () => { await g.p.engine.resume().catch(() => undefined); return (await role()) === "reader"; }, 60_000);
     expect(await role(), "the stop was not honoured").toBe("reader");
-    // The fallback (the press less the allowance) reaches back only about 30 s: it cannot pass this.
+    // The fallback (the press less the allowance) reaches back only about 5 s: it cannot pass this.
     expect(RealDate.now() + skewMs - 150_000, "premise: the letters are older than the fallback start").toBeGreaterThan(reached + 5_000);
     expect((await g.gap()).since, "the window did not start at the last finished drain").toBe(last);
-    for (let i = 0; i < 120 && (await g.taken()).length < 3; i++) await sleep(500);
+    await lookUntil(async () => (await g.taken()).length >= 3, 60_000);
     expect(await g.taken(), "the reader did not take the letters in").toHaveLength(3);
 
     const offered = await g.startAndOffer(g.p);
     const events = [...new Set(g.p.lines.map((l) => l.event))].join(", ");
     expect(offered, `the letters before Stop were not offered — ${events}`).toMatchObject({ letters: 1, strangers: 1 });
     await g.fileThem(g.p);
-    await sleep(3000);
+    for (let i = 0; i < 2; i++) await nextLook(); // two more looks file nothing again
     const moves = await q(g.p, "select count(*) as n from audit_log where action = 'gap_catchup_move'");
     expect(Number(moves[0]!.n), "a letter was filed more than once").toBe(2);
   }, 600_000);
@@ -263,7 +254,7 @@ describe.runIf(ON_DEVICE_STORE && SERVER_UP)("Stop, letters, Start on the same p
     const g = await organizingWithRules("arrival-backfill");
     expect(await g.p.engine.stopOrganizing()).toBe("released");
     await g.three();
-    for (let i = 0; i < 120 && (await g.taken()).length < 3; i++) await sleep(500);
+    await lookUntil(async () => (await g.taken()).length >= 3, 60_000);
     const rows = await g.taken();
     expect(rows).toHaveLength(3);
     const [floor] = await q(g.p, "select applied_at as at from ohmail_sqlite_migrations where name = '0119_messages_arrived_at.sql'");
@@ -282,7 +273,7 @@ describe.runIf(ON_DEVICE_STORE && SERVER_UP)("Stop, letters, Start on the same p
     open.splice(open.indexOf(g.p.engine), 1);
     const p2 = await relaunch(g.p);
     const filled = async () => (await g.taken(p2)).filter((r) => r.arrived !== null).length;
-    for (let i = 0; i < 120 && (await filled()) < 2; i++) { await p2.engine.resume().catch(() => undefined); await sleep(500); }
+    await lookUntil(async () => { await p2.engine.resume().catch(() => undefined); return (await filled()) >= 2; }, 60_000);
     const after = await g.taken(p2);
     const server = await withServer(g.user, async (c) => {
       await c.mailboxOpen("INBOX");
@@ -317,7 +308,7 @@ describe.runIf(ON_DEVICE_STORE && SERVER_UP)("Stop, letters, Start on the same p
     expect(await g.p.engine.stopOrganizing()).toBe("released");
     await sleep(2500);
     await g.three();
-    for (let i = 0; i < 120 && (await g.taken()).length < 3; i++) await sleep(500);
+    await lookUntil(async () => (await g.taken()).length >= 3, 60_000);
     // As a phone stored them before it read INTERNALDATE by hand.
     await g.p.exec.run("update messages set arrived_at = null where id in (?, ?, ?)", (await g.taken()).map((r) => r.id));
     await g.p.engine.stop().catch(() => undefined);
@@ -325,10 +316,10 @@ describe.runIf(ON_DEVICE_STORE && SERVER_UP)("Stop, letters, Start on the same p
     const p2 = await relaunch(g.p);
     expect((await g.gap(p2)).since, "premise: the window is open").not.toBeNull();
     // The reader asks the server for them; the window stays open meanwhile.
-    for (let i = 0; i < 120 && (await g.taken(p2)).some((r) => r.arrived === null); i++) {
+    await lookUntil(async () => {
       await p2.engine.resume().catch(() => undefined);
-      await sleep(500);
-    }
+      return !(await g.taken(p2)).some((r) => r.arrived === null);
+    }, 60_000);
     expect((await g.taken(p2)).filter((r) => r.arrived === null), "the letters were not given their arrival times").toEqual([]);
     expect((await g.gap(p2)).since, "the window closed before its letters had arrival times").not.toBeNull();
     const offered = await g.startAndOffer(p2);
@@ -353,7 +344,7 @@ describe.runIf(ON_DEVICE_STORE && SERVER_UP)("Stop, letters, Start on the same p
     // The second gate run reads this phone's own claim with the server's stamp; letters keep it running.
     for (let k = 0; k < 6 && !p.lines.some((l) => l.event === "lease_clock_skew_refused"); k++) {
       await deliver(user, `Letters <letters.${n}@news.example>`, `Weekly ${n} #${k}`);
-      for (let i = 0; i < 40 && !p.lines.some((l) => l.event === "lease_clock_skew_refused"); i++) await sleep(500);
+      await lookUntil(() => p.lines.some((l) => l.event === "lease_clock_skew_refused"), 20_000);
     }
     expect(p.lines.some((l) => l.event === "lease_clock_skew_refused"), "premise: the gate refused the clock").toBe(true);
     const organizer = p.engine.runtimes().organizer;
