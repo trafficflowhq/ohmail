@@ -119,6 +119,16 @@ export function useAccountNotices(): readonly FrameNotice[] {
       ],
     });
   }
+  if (notice?.kind === "trialEnding") {
+    out.push({
+      kind: "trial",
+      title: t("trialEnds", { date: dayStamp(notice.deadline) }),
+      acts: [
+        { label: tf("connection.act.billing"), onPress: () => commands.go({ place: "settings", sub: "billing" }) },
+        { label: tf("notice.hide"), kind: "quiet", onPress: putAway },
+      ],
+    });
+  }
   if (sweepsNotice !== null) out.push(sweepsNotice);
   return out;
 }

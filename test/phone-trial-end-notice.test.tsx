@@ -124,6 +124,15 @@ describe("the phone's account standing, as the frame's notice", () => {
     expect(refused.result.current).toEqual([]);
   });
 
+  it("a running trial's end is not said on the phone: with nothing stopping yet it would only point at subscribing", async () => {
+    const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+    const { host, asked } = hostOn("managed", () => ({ metered: true, lifecycle: { state: "trialing", trialEndsAt: tomorrow } }));
+    const { result } = says(host);
+    await waitFor(() => expect(asked).toHaveLength(1));
+    await act(async () => { await Promise.resolve(); });
+    expect(result.current).toEqual([]);
+  });
+
   it("a phone with no hosted account behind it has no such notice", () => {
     for (const setting of ["desktopHost", "standalone"] as const) {
       expect(hostOn(setting, () => ({})).host.features.accountStrip).toBe(NONE);

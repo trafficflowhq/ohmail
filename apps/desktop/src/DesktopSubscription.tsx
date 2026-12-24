@@ -18,6 +18,7 @@ import { SettingLine, SettingsSheet } from "@ohmail/ui/mail";
 import type { StorageDoor } from "@ohmail/app/account";
 import { useMailboxFacts } from "@ohmail/app-logic/mail-state/mail-state-binding";
 import { useLocale } from "@ohmail/app/text";
+import { standingSaid } from "@ohmail/app/frame";
 export type { StorageFacts };
 import type { StorageChange } from "../../webapp/app/shell/StorageNotice";
 import { openWeb } from "./native.js";
@@ -150,15 +151,16 @@ export function useDesktopManageOffer(accountDoor: boolean, scope: string | null
   }, [accountDoor, readOffer]);
   /* A return to the window asks again: at once while no answer has come, then on the web strip's
      quiet floor, so a session that crosses the storage cap draws the notice. Never on a clock.
-     While a deadline stands (the day after a trial's end, a failed payment) every return asks, as the
-     web's does while its notice is drawn: a person who has just paid in the browser comes back to
-     this window, and it must not go on saying that the trial has ended. */
-  const deadline = plan?.scope === scope && (plan.facts.state === "grace" || plan.facts.state === "past_due");
+     While a notice about the account stands (the last two days of a trial, the day after its end, a
+     failed payment) every return asks, as the web's does while its notice is drawn: a person who has
+     just paid in the browser comes back to this window, and it must not go on saying that the trial
+     ends or has ended. Read at the return, because a trial enters its last two days by the clock. */
+  const standing = plan?.scope === scope ? plan.facts : null;
   useAccessSchedule({
     read: accountDoor ? readOffer : undefined,
     minute: null,
     owner: null,
-    returnFloor: () => (state === "unknown" || deadline ? RETURN_DEBOUNCE_MS : QUIET_RETURN_MS),
+    returnFloor: () => (state === "unknown" || standingSaid(standing) !== null ? RETURN_DEBOUNCE_MS : QUIET_RETURN_MS),
     lastAsked: () => answeredAt.current,
   });
   // A withdrawal holds for the session: a later answer does not bring the pane back.

@@ -493,6 +493,9 @@
       "grace": {
         "title": "Trial ended"
       },
+      "trial": {
+        "title": "Trial ends {date}"
+      },
       "organizingUntil": "Organizing until {date}.",
       "signedOut": {
         "title": "Signed out",
