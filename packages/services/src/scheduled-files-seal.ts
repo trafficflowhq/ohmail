@@ -1,5 +1,6 @@
-import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import type { KeyProvider } from "./auth/crypto.js";
+import { openBytes, SEAL_KEY_BYTES, sealBytes } from "./sealed-bytes.js";
 import {
   SCHEDULE_FILES_MAX_AHEAD_MS, SCHEDULED_FILES_QUOTA,
   type PiecePlace, type ScheduledFileSealer, type ScheduledFilesKeeping,
@@ -16,23 +17,15 @@ import { SEND_STAGED_OBJECT_MAX_BYTES } from "./send-service.js";
  * `ApiServices.scheduledFiles`, and neither packages/api nor an engine bundle imports this module.
  */
 
-const AES = "aes-256-gcm";
-const IV_BYTES = 12;
-const TAG_BYTES = 16;
-const KEY_BYTES = 32;
-
-const placeOf = (at: PiecePlace): Buffer =>
-  Buffer.from(`ohmail/scheduled-file/1\n${at.accountId}\n${at.draftId}\n${at.fileNo}\n${at.seq}`, "utf8");
+const placeOf = (at: PiecePlace): string =>
+  `ohmail/scheduled-file/1\n${at.accountId}\n${at.draftId}\n${at.fileNo}\n${at.seq}`;
 
 export function scheduledFileSealer(kp: KeyProvider): ScheduledFileSealer {
   return {
     async seal(piece, at) {
-      const key = randomBytes(KEY_BYTES);
+      const key = randomBytes(SEAL_KEY_BYTES);
       try {
-        const iv = randomBytes(IV_BYTES);
-        const c = createCipheriv(AES, key, iv);
-        c.setAAD(placeOf(at));
-        const sealed = Buffer.concat([iv, c.update(piece), c.final(), c.getAuthTag()]);
+        const sealed = sealBytes(key, placeOf(at), piece);
         const wrapped = await kp.encrypt(key.toString("base64"));
         return { rawB64: sealed.toString("base64"), dekEnc: wrapped.ciphertext, dekKeyVersion: wrapped.keyVersion };
       } finally {
@@ -42,14 +35,7 @@ export function scheduledFileSealer(kp: KeyProvider): ScheduledFileSealer {
     async open(row, at) {
       const key = Buffer.from(await kp.decrypt(row.dekEnc, row.dekKeyVersion), "base64");
       try {
-        const sealed = Buffer.from(row.rawB64, "base64");
-        if (key.byteLength !== KEY_BYTES || sealed.byteLength < IV_BYTES + TAG_BYTES) {
-          throw new Error("a sealed piece is not whole");
-        }
-        const d = createDecipheriv(AES, key, sealed.subarray(0, IV_BYTES));
-        d.setAAD(placeOf(at));
-        d.setAuthTag(sealed.subarray(sealed.byteLength - TAG_BYTES));
-        return Buffer.concat([d.update(sealed.subarray(IV_BYTES, sealed.byteLength - TAG_BYTES)), d.final()]);
+        return openBytes(key, placeOf(at), Buffer.from(row.rawB64, "base64"));
       } finally {
         key.fill(0);
       }

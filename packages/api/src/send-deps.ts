@@ -64,5 +64,6 @@ export function sendDepsOf(deps: ApiDeps): SendDeps {
     ...(deps.services?.attachmentStaging
       ? { stagedAttachments: deps.services.attachmentStaging(deps.db).source }
       : {}),
+    ...(deps.services?.draftFiles ? { draftFiles: deps.services.draftFiles } : {}),
   };
 }

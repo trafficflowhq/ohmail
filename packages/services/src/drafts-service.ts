@@ -3,7 +3,7 @@ import { hasEditedQuotedHistory } from "@trafficflow/core/outbound-text";
 import { SEND_MAX_ATTACHMENT_PARTS } from "@trafficflow/core/attachment-limits";
 import { and, eq, inArray, isNull, ne } from "drizzle-orm";
 import {
-  carryBinding, claimIdempotencyKey, drafts, mailboxes, messages, outboundSends, recordChange, recordChanges, settleIdempotencyKey,
+  carryBinding, claimIdempotencyKey, drafts, endDraftFiles, keepDraftFiles, mailboxes, messages, outboundSends, recordChange, recordChanges, settleIdempotencyKey,
   threads, unavailableDraftQuoteSources, withoutErasedDraftHistory, type LedgerTx, type Tx,
 } from "@trafficflow/db";
 import { dialect } from "@trafficflow/db/dialect";
@@ -595,6 +595,7 @@ export class DraftsService {
         }
         throw new ServiceError("not_found", 404, "draft not found");
       }
+      await keepDraftFiles(tx, ctx.accountId, id, ctx.now());
       // The patch is what establishes the reference; a patch that does not mention the reply
       // target leaves whatever the row already named, which every client holding this draft
       // already knows about.
@@ -733,6 +734,7 @@ export class DraftsService {
           inArray(drafts.status, [...HELD_DRAFT_STATUSES]),
         ))
         .returning({ id: drafts.id });
+      if (named === "sent" && freed.length > 0) await endDraftFiles(tx, ctx.accountId, [id], now);
 
       line = { sendId: settled[0]?.id ?? null, status: freed.length > 0 ? named : null };
 
@@ -841,6 +843,7 @@ export class DraftsService {
         }
         throw new ServiceError("not_found", 404, "draft not found");
       }
+      await endDraftFiles(tx, ctx.accountId, [id], ctx.now());
       return recordChange(tx, {
         accountId: ctx.accountId, entityType: "draft", entityId: id, op: "delete", meta: null,
       });

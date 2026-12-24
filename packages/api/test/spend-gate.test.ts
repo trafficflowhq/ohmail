@@ -479,6 +479,8 @@ const READ = [
   "GET /contacts/:id/notes",
   "GET /devices",
   "GET /drafts/:id",
+  // A piece of a file of the caller's own draft, out of the store: nothing written.
+  "GET /drafts/:id/files/:fileId",
   // The files a scheduled letter keeps, back to the person who wrote it: own rows only, nothing written.
   "GET /drafts/:id/schedule/files",
   // What happened under this idempotency key: one equality read of the caller's own
@@ -1006,11 +1008,12 @@ describe("the route table declares what every handler causes", () => {
     // 276 -> 273: the file library's list and archive and one attachment's row left, no client asked them.
     // 273 -> 271: so did the two views over the piles.
     // 271 -> 270: and the rename of a conversation, a gated write.
+    // 270 -> 274: the files of a draft (mail 0257), one `read` and three `work`.
     const conditionalDiscard = apiRoutes.filter((r) => key(r) === CONDITIONAL_DISCARD);
     expect(conditionalDiscard.map((r) => ({
       cost: r.cost, public: r.options?.public === true, anonymous: r.options?.anonymous === true,
     }))).toEqual([{ cost: "work", public: false, anonymous: false }]);
-    expect(apiRoutes.filter((r) => key(r) !== CONDITIONAL_DISCARD)).toHaveLength(270);
+    expect(apiRoutes.filter((r) => key(r) !== CONDITIONAL_DISCARD)).toHaveLength(274);
 
     for (const r of apiRoutes) {
       expect(ALL_CLASSES, `${key(r)} declares an unrecognised cost ${JSON.stringify(r.cost)}`)
@@ -1258,7 +1261,7 @@ describe("the route table declares what every handler causes", () => {
     // Google sign-in adds two gated routes and two exemptions. The public resend adds one exemption.
     expect(gated.filter((r) => key(r) === CONDITIONAL_DISCARD).map(key)).toEqual([CONDITIONAL_DISCARD]);
     expect(gated.filter((r) => key(r) !== CONDITIONAL_DISCARD)).toHaveLength(
-      270 - UNAUTHENTICATED.length - CEREMONY.length - READ.length,
+      274 - UNAUTHENTICATED.length - CEREMONY.length - READ.length,
     );
 
     expect(gated.length).toBeGreaterThan(50);

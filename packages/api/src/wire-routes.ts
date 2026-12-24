@@ -24,6 +24,7 @@ export const WIRE_ROUTES = [
   "POST /drafts", "DELETE /drafts/:id", "DELETE /drafts/:id/conditional", "GET /drafts/:id", "POST /drafts/from-text",
   "PUT /drafts/:id", "POST /drafts/:id/resolve", "DELETE /drafts/:id/schedule", "POST /drafts/:id/schedule",
   "GET /drafts/:id/schedule/files",
+  "POST /drafts/:id/files", "POST /drafts/:id/files/:fileId/pieces", "GET /drafts/:id/files/:fileId", "DELETE /drafts/:id/files/:fileId",
   "POST /drafts/:id/schedule-with-files", "POST /drafts/:id/send", "GET /drafts/:id/send-attempt",
   "POST /folders", "DELETE /folders/:id", "PATCH /folders/:id", "DELETE /folders/:id/op", "GET /hello",
   "GET /messages", "PATCH /messages", "DELETE /messages/:id", "GET /messages/:id", "PATCH /messages/:id",

@@ -396,6 +396,7 @@ export {
  * (pinned by its dependency test). The send-facing half — mapping a failed read onto an HTTP
  * status — stays in `packages/services`.
  */
+export { DRAFT_FILE_GRACE_MS, sweepDraftFiles, type DraftFilesSweep } from "./draft-files-sweep.js";
 export {
   createStagingTicket, createStagingTicketWithinQuota, outstandingStagingUsage, stagingTicketId,
   readStagingTickets, expiredStagingTickets, deleteStagingTickets,

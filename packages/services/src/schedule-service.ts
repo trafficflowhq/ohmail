@@ -8,6 +8,7 @@ import {
 } from "@trafficflow/db";
 import { bridgeTx, withAccountTx, type ServiceContext } from "./context.js";
 import { ServiceError } from "./errors.js";
+import { SEND_MAX_ATTACHMENT_PARTS } from "@trafficflow/core/attachment-limits";
 import { draftForwardSourceTuples } from "@trafficflow/core/outbound-text";
 import { requireDraftContentRevision } from "./draft-revision.js";
 import { instantRefusal, readInstant } from "./instant.js";
@@ -17,6 +18,7 @@ import {
   SCHEDULED_FILES_QUOTA_LOCK_CLASS,
   type ScheduledFile, type ScheduledFilesKeeping, type SealedFileRow,
 } from "./scheduled-send-files.js";
+import { draftFilesChanged, namedDraftFiles, refuseUncarried, type DraftFileSource, type HeldDraftFile } from "./draft-files-of-letter.js";
 import { fenceErasedScope } from "./erasure-fence.js";
 import { forwardAttachmentsUnavailable, requireDraftForwardAttachments } from "./forward-draft-sources.js";
 import {
@@ -186,11 +188,15 @@ export class ScheduleService {
       files?: readonly ScheduledFile[];
       /** Upload tickets, copied into the appointment at the press so it never needs them again. */
       staged?: { ids: readonly string[]; source: StagedAttachmentSource };
+      /** Where the draft's own files come from; copied into the appointment like the rest, while the draft keeps its own. */
+      draftFiles?: DraftFileSource;
       surfaceMaxTotalBytes?: number | null;
       keeping?: ScheduledFilesKeeping;
     },
     ifContentRevision?: string,
     press?: string,
+    /** The draft's files on the server as the press saw them, as the send compares them (`namedDraftFiles`). */
+    draftFileIds?: readonly string[],
   ): Promise<DraftMutation> {
     // Check before time and file rules, then again under the draft lock for concurrent copies.
     const key = this.receiptKey(draftId, sendAtRaw, press);
@@ -199,7 +205,7 @@ export class ScheduleService {
     const sendAt = this.validSendAt(sendAtRaw, ctx.now());
     const keeping = withFiles?.keeping ?? SCHEDULED_FILES_PLAIN;
     if (withFiles !== undefined && keeping.atRest === "sealed") {
-      return this.scheduleSealed(ctx, draftId, sendAt, withFiles, keeping, ifContentRevision, key);
+      return this.scheduleSealed(ctx, draftId, sendAt, withFiles, keeping, ifContentRevision, key, draftFileIds);
     }
     if ((withFiles?.staged?.ids.length ?? 0) > 0) {
       // A store that keeps plain rows has no staging: refused, never scheduled without the files.
@@ -231,6 +237,10 @@ export class ScheduleService {
       const recorded = await this.recorded(ctx, tx, draftId, key);
       if (recorded !== null) return { draft: await draftAsWritten(ctx, tx, draftId), seq: recorded };
       refuseUnschedulable(d, ifContentRevision);
+      // A letter scheduled without files, while another device has put one on it.
+      if (draftFileIds !== undefined && (await namedDraftFiles(tx, ctx.accountId, draftId, draftFileIds, ctx.now()))?.length !== 0) {
+        throw draftFilesChanged();
+      }
       refuseDisabled(mb);
       await assertOrganizerRole(tx, d0, ctx.accountId, d.mailboxId);
 
@@ -241,6 +251,12 @@ export class ScheduleService {
           "schedule_has_files", 409,
           "this scheduled message carries files; cancel the schedule and schedule it again with them",
         );
+      }
+      if (draftFileIds === undefined) {
+        const unseen = await refuseUncarried(tx, ctx.accountId, draftId, ctx.now(), () => files.map((f) => ({
+          filename: f.filename, sizeBytes: f.content.byteLength, contentSha256: createHash("sha256").update(f.content).digest("hex"),
+        })));
+        if (unseen) throw unseen;
       }
       requireDraftForwardAttachments(d.forwardSources, files);
       // The send's own cap, at the press rather than at send time: the person is still looking.
@@ -291,16 +307,18 @@ export class ScheduleService {
     withFiles: {
       files?: readonly ScheduledFile[];
       staged?: { ids: readonly string[]; source: StagedAttachmentSource };
+      draftFiles?: DraftFileSource;
       surfaceMaxTotalBytes?: number | null;
     },
     keeping: Extract<ScheduledFilesKeeping, { atRest: "sealed" }>,
     ifContentRevision: string | undefined,
     key: string | undefined,
+    draftFileIds: readonly string[] | undefined,
   ): Promise<DraftMutation> {
     const d0 = dialect(ctx.db);
     const inline = withFiles.files ?? [];
     const stagedIds = dedupeStagedIds(withFiles.staged?.ids);
-    const count = inline.length + stagedIds.length;
+    const count = inline.length + stagedIds.length + (draftFileIds?.length ?? 0);
     if (count === 0) {
       throw new ServiceError("validation_failed", 400, "attachments are required here; a letter without files is scheduled at /drafts/:id/schedule");
     }
@@ -351,6 +369,22 @@ export class ScheduleService {
       }
     }
     refuseOverCap(declared, capFor(mb0?.smtpMaxSizeBytes));
+    /** The draft's own files, compared as the send compares them; they rode no request, so only the letter's limit holds them. */
+    const ownFiles = async (tx: Tx, rest: number, max: number | null | undefined): Promise<HeldDraftFile[]> => {
+      if (draftFileIds === undefined) return [];
+      const named = await namedDraftFiles(tx, ctx.accountId, draftId, draftFileIds, ctx.now());
+      if (named === null) throw draftFilesChanged();
+      if (named.length > 0 && !withFiles.draftFiles) throw new ServiceError("validation_failed", 400, "this server keeps no files of drafts");
+      if (named.length > 0) {
+        refuseOverCap(rest + named.reduce((n, f) => n + f.sizeBytes, 0), Math.min(effectiveAttachmentCap(null, max ?? null), keeping.maxTotalBytes));
+      }
+      return named;
+    };
+    const own = await ownFiles(pre, declared, mb0?.smtpMaxSizeBytes);
+    declared += own.reduce((n, f) => n + f.sizeBytes, 0);
+    if (count > SEND_MAX_ATTACHMENT_PARTS) {
+      throw new ServiceError("payload_too_large", 413, `a message takes at most ${SEND_MAX_ATTACHMENT_PARTS} files`);
+    }
     await refuseOverQuota(pre, ctx.accountId, draftId, { bytes: declared, files: count }, keeping.quota);
 
     // 2 · THE BYTES, one file at a time, sealed as each arrives; the plaintext is not kept.
@@ -377,6 +411,13 @@ export class ScheduleService {
       total += content.byteLength;
     }
 
+    const riding = total;
+    for (const file of own) {
+      const f = await withFiles.draftFiles!.read(file);
+      rows.push(...await sealedFileRows({ accountId: ctx.accountId, draftId, fileNo: fileNo++ }, f, keeping.sealer));
+      total += f.content.byteLength;
+    }
+
     // 3 · THE TRANSACTION, in the plain path's order: fence, draft lock, every refusal again, the
     // quota under its lock, then the write.
     return asTx(ctx).transaction(async (tx) => {
@@ -398,7 +439,12 @@ export class ScheduleService {
       requireDraftForwardAttachments(sources, rows.filter(({ seq }) => seq === 0));
       refuseDisabled(mb);
       await assertOrganizerRole(bridgeTx(tx), d0, ctx.accountId, d.mailboxId);
-      refuseOverCap(total, capFor(mb?.smtpMaxSizeBytes));
+      refuseOverCap(riding, capFor(mb?.smtpMaxSizeBytes));
+      await ownFiles(bridgeTx(tx), riding, mb?.smtpMaxSizeBytes);
+      if (draftFileIds === undefined) {
+        const unseen = await refuseUncarried(bridgeTx(tx), ctx.accountId, draftId, ctx.now(), () => rows.filter(({ seq }) => seq === 0));
+        if (unseen) throw unseen;
+      }
       await d0.advisoryLock(tx, SCHEDULED_FILES_QUOTA_LOCK_CLASS, ctx.accountId);
       await refuseOverQuota(tx, ctx.accountId, draftId, { bytes: total, files: count }, keeping.quota);
 

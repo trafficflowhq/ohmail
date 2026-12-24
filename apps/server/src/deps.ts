@@ -36,7 +36,7 @@ import {
   syncService, makePushService, rulesService, messageService, threadService, triageService,
   searchService, SearchService, contactsService, snippetsService, notifyRulesService, awayResponderService,
   attachmentsService, kbService, tagsService, draftsService, makeDraftingService, sendService,
-  FolderOpsService, scheduleService, keepScheduledFilesSealed,
+  FolderOpsService, scheduleService, keepScheduledFilesSealed, DraftFilesService, draftFileStore,
   workflowsService, proposalsService, redeemInviteGrant,
   makeAttachmentStagingPort, MailService, SmtpMailer, ResendMailer, mailAlertSink, dbFreeMailAlertSink,
   dbRecipientLimiter, makeWaitlistService, throttleKeysFor, liveBodyAdmitter,
@@ -536,6 +536,11 @@ export function buildServices(cfg: Wiring, door: DoorInput, parts: BagParts): Ap
     schedules: scheduleService,
     // A scheduled letter's files, sealed under this program's key ring until the letter goes (mail 0180).
     scheduledFiles: keepScheduledFilesSealed(keyProvider),
+    // The files of a draft (mail 0257). With a store the bag holds them whatever the switch says: what is kept already stays
+    // readable and removable once it is off, and the announce alone asks it.
+    ...(stagingStorage
+      ? { draftFiles: new DraftFilesService(draftFileStore(keyProvider, stagingStorage), cfg.draftFiles ?? (() => false)) }
+      : {}),
     /* The drafting call is cut before its host's kill, so a charge that bought nothing is returned
        by the request that took it (`draftWindow`); the ceiling is the door's own. */
     drafting: makeDraftingService({
@@ -1186,6 +1191,7 @@ export function depsFor(req: Request, rt: Runtime): ApiDeps {
         remoteImages: true,
         // False for clients that predate the horizon; `/hello` adds `scheduleFilesDays` from `scheduledFiles`.
         scheduleFiles: false,
+        ...(rt.services.draftFiles !== undefined && cfg.draftFiles !== null ? { draftFiles: true } : {}),
         // Reads the BAG: the routes are mounted and the feed is handed the port from the same member.
         ...(rt.services.calendar !== undefined ? { calendar: true } : {}),
         ...(rt.services.places !== undefined ? { placeSuggestions: true } : {}),

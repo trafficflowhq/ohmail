@@ -5,7 +5,7 @@ import { and, eq, gt, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { type Tx, accounts, auditLog, passProgress, pruneIdempotencyKeys, outboundSendFingerprints } from "@trafficflow/db";
 import {
   owedSuggestAccounts, clearScreenerSuggestOwed, pruneErasedBearers, pruneErasedNotices, pruneAuthThrottle,
-  sweepExpiredStagingFor, reconcileStagingOrphansFor, StagingListingUnsupportedError, accountRows,
+  sweepDraftFiles, sweepExpiredStagingFor, reconcileStagingOrphansFor, StagingListingUnsupportedError, accountRows,
 } from "@trafficflow/db/cloud";
 import { repairThreadAnchors, mailboxProviderAuthservIds } from "@trafficflow/core/adapters/drizzle-repo";
 import { resolveTailTurn, TAIL_SLICE_BUDGET_MS } from "../config.js";
@@ -1147,6 +1147,18 @@ export function cycleTailSection(scope: WorkerScope): void {
                 err,
                 reason: "the rows stay and the next maintenance pass retries — objects are deleted " +
                   "before their rows, so nothing is orphaned by a failure here",
+              });
+            });
+            // The files of drafts past their date (mail 0257): their bytes, then their rows. It runs whether or not
+            // the feature is on, so that switching it off leaves nothing behind.
+            await scope.runTailStage("cycle.sweepDraftFiles", "mixed", async () => {
+              const sweep = await sweepDraftFiles(scope.roster as unknown as Tx, stagingStorage, new Date(), {
+                onError: (err) => { scope.log.warn("draft_files_sweep_row_failed", { err }); },
+              });
+              if (sweep.cleared > 0 || !sweep.drained) scope.log.info("draft_files_swept", { ...sweep });
+            }, (err) => {
+              scope.log.error("draft_files_sweep_failed", {
+                err, reason: "the rows stay, and the next maintenance pass takes them with their bytes",
               });
             });
             /* AND THE OBJECTS NO TICKET NAMES — the half the sweep above cannot reach.

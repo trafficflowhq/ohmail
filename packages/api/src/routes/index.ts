@@ -44,6 +44,7 @@ import { draftsRoutes } from "./drafts.js";
 // Yes, Maybe or No on an invitation, sent by mail (mail 0204).
 import { invitationRoutes } from "./invitations.js";
 // Send later with files, kept sealed by this host until the letter goes (mail 0180).
+import { draftFilesRoutes } from "./draft-files.js";
 import { scheduleFilesRoutes } from "./schedule-files.js";
 import { workflowsRoutes } from "./workflows.js";
 import { proposalsRoutes } from "./proposals.js";
@@ -151,6 +152,7 @@ export const apiRoutes: Route[] = [
   ...draftsRoutes,
   ...invitationRoutes,
   ...scheduleFilesRoutes,
+  ...draftFilesRoutes,
   ...workflowsRoutes,
   ...proposalsRoutes,
   ...accountRoutes,

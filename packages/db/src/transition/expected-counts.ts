@@ -90,6 +90,7 @@ export const MAP_2_0: Readonly<Record<string, MappedTable>> = {
   contact_notes: t("mail", true),
   contacts: t("mail", true),
   devices: t("mail", true),
+  draft_files: { ...t("mail", true, "empty"), afterWindow: true }, // mail migration 0257
   drafts: t("mail", true),
   flag_state: t("mail", true),
   folder_ops: t("mail", true),
