@@ -89,6 +89,17 @@ removes yet carries `unassigned`, until someone names its task.
 `--retirement`, `--references` and `--coverage` run one part of the check alone: the retirement table, the
 type build's reach, and the border rule's reach over every source file.
 
+## The released clocks
+
+Every Node carries the world's time zone rules of the day it was built, and stored appointments are worked out with
+them. `zone-data.tsv` holds the clocks of the Node the last release carried, for every zone name, from last year to
+five years ahead. `node tools/zone-data-check.mjs` compares the Node that runs it and refuses, naming each zone, where
+one differs. CI asks its own Node, the image workflow asks each image from the inside before any public tag moves, and
+`scripts/vendor-node.mjs` asks the Node the desktop app is packed with. The record is written again
+(`--write`, run by the new Node) only in a change that makes sure the stored appointments of the named zones are
+worked out again. A Node with older data than the released one is refused the same way. Nothing else asks: no
+install, build, test or commit runs it, so work goes on with whatever Node 22 a machine has.
+
 ## The controls
 
 `plant/controls.json` holds one planted violation per rule, and a clean file per rule. `--controls` writes them

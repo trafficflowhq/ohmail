@@ -305,6 +305,13 @@ jobs:
             node scripts/apply-patches.mjs assert --in /tmp/image-bundle.mjs --require nodemailer --require postgres
           fi
 
+      # The exact Node this image carries, asked from inside it: a base with newer time zone data would
+      # move stored appointments, so it moves no public tag before they are worked out again.
+      - name: The image keeps the released clocks
+        env:
+          IMG: ghcr.io/trafficflowhq/${{ matrix.image }}:stage-${{ needs.version.outputs.version }}-${{ github.run_id }}-${{ matrix.arch }}
+        run: docker run --rm -v "$PWD/tools:/tools:ro" --entrypoint node "$IMG" /tools/zone-data-check.mjs
+
   # The boot gate: what the README tells a stranger must work from the PUBLIC tree with the
   # images this run just staged — clone, copy the env template, fill the five required
   # values, `docker compose up -d`, and the stack answers. Runs BEFORE promotion, so a
