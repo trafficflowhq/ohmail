@@ -111,7 +111,7 @@ describe("the third section with the mail server's Junk handed", () => {
         .getAllByRole("button")
         .filter((button) => button.matches(".oh-row-open")),
     ).toHaveLength(2);
-    expect(rows.textContent).toContain("Your verdict");
+    expect(rows.textContent).toContain("Your decision");
     expect(rows.textContent).toContain("Mail server");
     expect(screen.queryByText("Spammy Sender")).toBeNull();
   });

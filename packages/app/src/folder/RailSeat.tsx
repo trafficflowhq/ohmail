@@ -151,7 +151,7 @@ export function FolderRailSeat() {
       }
     >
       {!live.ready && live.folders.length === 0 ? (
-        <p className="rsub-empty" role="status" aria-busy="true" aria-label={rail("folderLoading")}>
+        <p className="oh-text oh-railnote" role="status" aria-busy="true" aria-label={rail("folderLoading")}>
           {rail("folderLoading")}
         </p>
       ) : null}

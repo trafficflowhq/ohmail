@@ -199,8 +199,8 @@ describe("the automatic-suggestion row on the standalone door", () => {
     );
     await mount();
 
-    expect(text()).toContain("no model set up yet");
-    expect(text()).toContain("nothing is being suggested");
+    expect(text()).toContain("No model is set up on this computer yet");
+    expect(text()).toContain("nothing is suggested");
     const control = theSwitch()!;
     expect(control.hasAttribute("disabled")).toBe(false);
 
@@ -214,7 +214,7 @@ describe("the automatic-suggestion row on the standalone door", () => {
     // ARMED, and STILL SAYING SO — the sentence follows the model, not the switch, so nobody is
     // told work is happening because they flipped something.
     expect(theSwitch()?.getAttribute("aria-checked")).toBe("true");
-    expect(text()).toContain("no model set up yet");
+    expect(text()).toContain("No model is set up on this computer yet");
     expect(text()).not.toContain("the model you configured");
   });
 

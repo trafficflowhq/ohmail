@@ -1684,6 +1684,7 @@ export function useComposeAutosave(opts: {
       const mirrored = row === null ? undefined : engine.read().get<EngineDraft>("draft", row);
       let gone = false;
       let changed = false;
+      let refusal: string | null = null;
       let sentAlready = false;
       let outcome: ComposeFlush = { kind: "failed", reason: null };
       const update = row === null ? undefined : updates.begin(row, f, base.current, mirrored, leave);
@@ -1774,6 +1775,7 @@ export function useComposeAutosave(opts: {
               era === epoch.current &&
               (result.error?.status === 404 || result.error?.code === "not_found");
             changed = row !== null && era === epoch.current && result.error?.code === "draft_changed";
+            refusal = result.id;
             // The row was already sent: the send carried the message, so there is nothing to refuse.
             sentAlready = row !== null && era === epoch.current && result.error?.code === "draft_sent";
             if (sentAlready) {
@@ -1952,6 +1954,9 @@ export function useComposeAutosave(opts: {
       if (changed && row !== null && draftIdRef.current === row) {
         letGo("changed", row);
         const next = await writeNow(true, true);
+        // The words are safe in the new draft: the refused save is nothing to review.
+        if (next.kind === "saved" && refusal !== null)
+          void engine.discardAbandoned?.(refusal).catch(() => undefined);
         onForkedRef.current?.(next.kind === "saved");
         return next.kind === "saved" ? { kind: "forked" } : next;
       }

@@ -214,9 +214,11 @@ describe("makeSonnetDrafter — response parsing", () => {
     expect((client.lastParams as any).thinking).toEqual({ type: "between_tools" });
   });
 
-  it("coerces missing/non-string fields to empty strings (never throws on a partial object)", async () => {
-    const client = fakeClient(JSON.stringify({ body: 42 }));
-    const res = await makeSonnetDrafter(client).draft(INPUT);
-    expect(res).toEqual({ subject: "", body: "", rationale: "" });
+  it("coerces missing/non-string fields to empty strings, and one without a letter in it is a decline", async () => {
+    const partial = await makeSonnetDrafter(fakeClient(JSON.stringify({ subject: 42, rationale: null, body: "Hello." }))).draft(INPUT);
+    expect(partial).toEqual({ subject: "", body: "Hello.", rationale: "" });
+
+    const noLetter = fakeClient(JSON.stringify({ body: 42 }));
+    await expect(makeSonnetDrafter(noLetter).draft(INPUT)).rejects.toBeInstanceOf(ModelDeclinedError);
   });
 });

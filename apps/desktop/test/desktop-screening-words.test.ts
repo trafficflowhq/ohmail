@@ -156,7 +156,7 @@ describe("the Ohbox-words pane", () => {
     shellAnswering(503, OFFLINE_BODY);
     await mount("cloud");
     expect(text()).toContain("What reaches your Ohbox");
-    expect(text()).toMatch(/can’t be edited while this install is offline/);
+    expect(text()).toMatch(/can’t edit them while this computer is offline/);
     // …and offers no box, because there is nothing a press could do with it.
     expect(textareas()).toHaveLength(0);
   });

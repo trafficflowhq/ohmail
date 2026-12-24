@@ -1,15 +1,15 @@
 /** @vitest-environment jsdom */
 import { fullRailWindow } from "./fixtures/full-rail-window.js";
-import type { EngineDraft, EngineMutation } from "@ohmail/wire";
+import type { EngineDraft, EngineMessage, EngineMutation } from "@ohmail/wire";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { SyncChange } from "@ohmail/client-engine";
 import messages from "../messages/en.json";
 import { typeInto } from "./fixtures/rich-editor-driver";
 import { within } from "@testing-library/react";
 import { navigate, replySend } from "./_handoff-steps.js";
-import { writeReplyDraft } from "@ohmail/app-logic/writing/mail-send";
+import { readReplyDraft, readReplyMeta, writeReplyDraft, writeReplyMeta } from "@ohmail/app-logic/writing/mail-send";
 import {
-  act, FORWARD_PARTS, fillForward, forwardDock, message, mountShell, NOW, press, pressRestart, replyDraft, replySurface, stubDom, unmountAll, waitFor,
+  act, FORWARD_PARTS, fillForward, forwardDock, message, mountShell, NOW, openRegion, press, pressRestart, replyDraft, replySurface, stubDom, unmountAll, waitFor,
   waitingEdit,
   type DraftShell,
 } from "./_draft-shell.js";
@@ -287,7 +287,8 @@ describe("a reply draft open here while another device changes it", () => {
     expect({
       stated: saves(s)[0]?.ifContentRevision, theirs: s.store.get<EngineDraft>("draft", "d1")?.body,
       mine: mine.body?.includes("typed here"), says: said().includes(messages.reply.changedElsewhere.replace(/\.$/, "")),
-    }).toEqual({ stated: "rev-d1", theirs: OTHER, mine: true, says: true });
+      review: s.engine.abandoned().length,
+    }).toEqual({ stated: "rev-d1", theirs: OTHER, mine: true, says: true, review: 0 });
   }, 60_000);
 
   it("Send over their version sends nothing, keeps the words as a new draft, and the next Send goes once", async () => {
@@ -438,4 +439,275 @@ describe("an inline forward's draft changed on another device", () => {
       theirs: s.store.get<EngineDraft>("draft", row)?.body, mine: [mine.forwardOfMessageId, mine.forwardParts],
     }).toEqual({ refused: [[row, true]], theirs: "Written on the other device.", mine: ["m1", [PART_A, PART_B]] });
   }, 60_000);
+});
+
+/**
+ * A SAVED ACCOUNT DRAFT KEEPS THE PEOPLE IT WAS WRITTEN TO: its words stand for the audience
+ * they were saved with, whatever the letter names after the draft opened. A Reply-To the server
+ * answers late moves the head and the send of an empty, freshly opened reply — a proposal — and
+ * of nothing else.
+ */
+describe("a saved account draft keeps the people it was written to", () => {
+  const COLLEAGUE = "colleague@example.invalid";
+  const COLLEAGUE_NAME = "The colleague";
+  const head = (s: DraftShell): string =>
+    openRegion(s.el)?.querySelector<HTMLElement>("[data-line='folded']")?.textContent ?? "";
+
+  it("a Reply-To the letter names after the draft opened does not carry its words to the visitor", async () => {
+    const visitor = { name: "The visitor", address: "visitor@example.invalid" };
+    const s = await mountShell("#/drafts", [message("m1")], [replyDraft("d1", "m1", DRAFT_TEXT)], {
+      secondMailbox: true,
+    });
+    await openListedDraft(s, "d1");
+    await waitFor(() => (replySurface(s.el)?.textContent ?? "").includes(DRAFT_TEXT), "the draft's words");
+    expect(head(s), "the draft opens addressed to its colleague").toContain(COLLEAGUE_NAME);
+    // The letter later names an outside Reply-To. The draft's words stand, untouched.
+    s.remote.push({
+      type: "message", op: "update", id: "m1", seq: 0, updatedAt: NOW.toISOString(),
+      entity: { ...message("m1"), updatedAt: NOW.toISOString(), replyTo: [visitor] },
+    } as unknown as SyncChange);
+    await act(async () => { await s.engine.syncOnce().catch(() => undefined); });
+    await waitFor(
+      () => s.store.get<EngineMessage>("message", "m1")?.replyTo?.[0]?.address === visitor.address,
+      "the reply-to on the letter",
+    );
+    // The head still names the colleague: the saved words keep their people.
+    expect(head(s), "the letter's late Reply-To moved the saved draft's head").toContain(COLLEAGUE_NAME);
+    expect(head(s)).not.toContain("visitor");
+    await press(writing.actionIn(s.el, "Send"), "Send");
+    await waitFor(() => s.sent.some((m) => m.kind === "mail_send"), "the send on the wire");
+    const [send] = s.sent.filter((m) => m.kind === "mail_send") as Array<Extract<EngineMutation, { kind: "mail_send" }>>;
+    expect(send!.to?.map((a) => a.address)).toEqual([COLLEAGUE]);
+    expect(send!.cc).toBeUndefined();
+    expect(send!.bcc).toBeUndefined();
+    expect(send!.body).toContain(DRAFT_TEXT);
+    expect(send!.draftId ?? null).toBe("d1");
+    expect(s.sent.filter((m) => m.kind === "draft_save"), "an intervening save reached the adapter").toEqual([]);
+    // The account row still names the colleague.
+    expect(s.store.get<EngineDraft>("draft", "d1")?.to?.map((a) => a.address)).toEqual([COLLEAGUE]);
+  }, 30_000);
+});
+
+describe("switching between Reply and Reply all after words are written", () => {
+  const COLLEAGUE = "colleague@example.invalid";
+  const COLLEAGUE_NAME = "The colleague";
+  const FRIEND = { name: "The friend", address: "friend@example.invalid" };
+  const VISITOR = { name: "The visitor", address: "visitor@example.invalid" };
+  const letter = (): EngineMessage => message("m1", { cc: [FRIEND] });
+  const headLines = (s: DraftShell): string =>
+    [...(openRegion(s.el)?.querySelectorAll<HTMLElement>("[data-line='folded']") ?? [])]
+      .map((n) => n.textContent ?? "")
+      .join(" ");
+  const blurEditor = async (): Promise<void> => {
+    await act(async () => { (document.activeElement as HTMLElement | null)?.blur(); });
+  };
+  /** The letter later names an outside Reply-To — the late answer that must not move a written audience. */
+  async function nameVisitor(s: DraftShell): Promise<void> {
+    s.remote.push({
+      type: "message", op: "update", id: "m1", seq: 0, updatedAt: NOW.toISOString(),
+      entity: { ...letter(), updatedAt: NOW.toISOString(), replyTo: [VISITOR] },
+    } as unknown as SyncChange);
+    await act(async () => { await s.engine.syncOnce().catch(() => undefined); });
+    await waitFor(
+      () => s.store.get<EngineMessage>("message", "m1")?.replyTo?.[0]?.address === VISITOR.address,
+      "the reply-to on the letter",
+    );
+  }
+  async function lastSend(s: DraftShell): Promise<Extract<EngineMutation, { kind: "mail_send" }>> {
+    await press(writing.actionIn(s.el, "Send"), "Send");
+    await waitFor(() => s.sent.some((m) => m.kind === "mail_send"), "the send on the wire");
+    const [send] = s.sent.filter((m) => m.kind === "mail_send") as Array<Extract<EngineMutation, { kind: "mail_send" }>>;
+    return send!;
+  }
+
+  it("Reply, words, then Reply all: the colleague stays in To and the friend in Cc when the letter names its Reply-To late", async () => {
+    const s = await mountShell("#/ohbox", [letter()]);
+    await writing.openReplyOn(s);
+    await act(async () => { typeInto(replySurface(s.el)!, "Just the two of us then."); });
+    await blurEditor();
+    await writing.key("r", { shiftKey: true });
+    await waitFor(() => headLines(s).includes(FRIEND.name), "the friend on the head after the switch");
+    await nameVisitor(s);
+    // The audience was worked out at the switch, from the parent as it then was, and kept.
+    expect(headLines(s), "the late Reply-To moved the switched audience's head").toContain(COLLEAGUE_NAME);
+    expect(headLines(s)).toContain(FRIEND.name);
+    expect(headLines(s)).not.toContain("visitor");
+    const send = await lastSend(s);
+    expect(send.to?.map((a) => a.address)).toEqual([COLLEAGUE]);
+    expect(send.cc?.map((a) => a.address)).toEqual([FRIEND.address]);
+    expect(send.bcc).toBeUndefined();
+    expect(send.body).toContain("Just the two of us then.");
+  }, 30_000);
+
+  it("Reply all, words, then Reply: the colleague stays in To and the friend drops when the letter names its Reply-To late", async () => {
+    const s = await mountShell("#/ohbox", [letter()]);
+    await waitFor(() => writing.messageRow(s.el, "m1") != null, "the row");
+    await press(writing.messageRow(s.el, "m1"), "the row");
+    await writing.key("r", { shiftKey: true });
+    await waitFor(() => writing.replyText(s.el) != null, "the reply-all editor");
+    await act(async () => { typeInto(replySurface(s.el)!, "All of us then."); });
+    await blurEditor();
+    await writing.key("r");
+    await waitFor(() => headLines(s).includes(COLLEAGUE_NAME), "the narrowed head after the switch");
+    await nameVisitor(s);
+    expect(headLines(s), "the late Reply-To moved the narrowed audience's head").toContain(COLLEAGUE_NAME);
+    expect(headLines(s)).not.toContain(FRIEND.name);
+    expect(headLines(s)).not.toContain("visitor");
+    const send = await lastSend(s);
+    expect(send.to?.map((a) => a.address)).toEqual([COLLEAGUE]);
+    expect(send.cc).toBeUndefined();
+    expect(send.bcc).toBeUndefined();
+    expect(send.body).toContain("All of us then.");
+  }, 30_000);
+
+  it("the control: switching before anything is written leaves the proposal live, and the first word carries it", async () => {
+    const s = await mountShell("#/ohbox", [letter()]);
+    await writing.openReplyOn(s);
+    await blurEditor();
+    await writing.key("r", { shiftKey: true });
+    await waitFor(() => headLines(s).includes(FRIEND.name), "the reply-all proposal before any word");
+    await act(async () => { typeInto(replySurface(s.el)!, "All of us then."); });
+    await nameVisitor(s);
+    expect(headLines(s)).toContain(COLLEAGUE_NAME);
+    expect(headLines(s)).toContain(FRIEND.name);
+    expect(headLines(s)).not.toContain("visitor");
+    const send = await lastSend(s);
+    expect(send.to?.map((a) => a.address)).toEqual([COLLEAGUE]);
+    expect(send.cc?.map((a) => a.address)).toEqual([FRIEND.address]);
+    expect(send.bcc).toBeUndefined();
+    expect(send.body).toContain("All of us then.");
+  }, 30_000);
+});
+
+describe("a window writes the envelope of the words it stored", () => {
+  const COLLEAGUE = { name: "The colleague", address: "colleague@example.invalid" };
+  const FRIEND = { name: "The friend", address: "friend@example.invalid" };
+  const THIRD = "third@example.invalid";
+  const A_WORDS = "The words tab A typed";
+  const B_WORDS = "B's different private words";
+  const lane = "m1";
+  /** B's plain colleague-only envelope, the shape a save writes. */
+  const bEnvelope = (subject: string) => ({
+    mailboxId: "mb1", subject, to: [COLLEAGUE], cc: [], bcc: [],
+  });
+  const headLines = (s: DraftShell): string =>
+    [...(openRegion(s.el)?.querySelectorAll<HTMLElement>("[data-line='folded']") ?? [])]
+      .map((n) => n.textContent ?? "")
+      .join(" ");
+  const blurEditor = async (): Promise<void> => {
+    await act(async () => { (document.activeElement as HTMLElement | null)?.blur(); });
+  };
+
+  it("another window's words own the envelope: the switch leaves the pair alone, and the restore sends B's words to B's people", async () => {
+    const s = await mountShell("#/ohbox", [message("m1", { cc: [FRIEND] })]);
+    await writing.openReplyOn(s);
+    await act(async () => { typeInto(replySurface(s.el)!, A_WORDS); });
+    // Tab B writes different words and a plain colleague-only envelope into the same lane.
+    writeReplyDraft(lane, { text: B_WORDS, html: "" }, storageOwner());
+    writeReplyMeta(lane, { envelope: bEnvelope("Subject m1") }, storageOwner());
+    await blurEditor();
+    await writing.key("r", { shiftKey: true });
+    // The two local keys, snapshotted immediately: B's pair stands, and no account save has happened.
+    expect(readReplyDraft(lane, storageOwner()).text, "B's words are the stored ones").toContain(B_WORDS);
+    expect(
+      readReplyMeta(lane, storageOwner()).envelope?.cc,
+      "the switch wrote this window's envelope over the stored words' own",
+    ).toEqual([]);
+    expect(s.sent.filter((m) => m.kind === "draft_save"), "an account save happened").toEqual([]);
+    await unmountAll();
+    stubDom();
+    // The pair restored into a fresh shell: R opens B's words under B's envelope, and Send copies
+    // B's words to B's people — not to the friend this window's switch added.
+    const s2 = await mountShell("#/ohbox", [message("m1", { cc: [FRIEND] })]);
+    await writing.openReplyOn(s2);
+    await waitFor(() => (replySurface(s2.el)?.textContent ?? "").includes(B_WORDS), "B's words in the editor");
+    await waitFor(() => headLines(s2).includes(COLLEAGUE.name), "the restored head");
+    expect(headLines(s2), "the restored head took the other window's envelope").not.toContain(FRIEND.name);
+    await press(writing.actionIn(s2.el, "Send"), "Send");
+    await waitFor(() => s2.sent.some((m) => m.kind === "mail_send"), "the send on the wire");
+    const [send] = s2.sent.filter((m) => m.kind === "mail_send") as Array<Extract<EngineMutation, { kind: "mail_send" }>>;
+    expect(send!.to?.map((a) => a.address)).toEqual([COLLEAGUE.address]);
+    expect(send!.cc).toBeUndefined();
+    expect(send!.bcc).toBeUndefined();
+    expect(send!.body).toContain(B_WORDS);
+  }, 30_000);
+
+  it("a manual recipient edit does not write the envelope over another window's words either", async () => {
+    const s = await mountShell("#/ohbox", [message("m1", { cc: [FRIEND] })]);
+    await writing.openReplyOn(s);
+    await act(async () => { typeInto(replySurface(s.el)!, A_WORDS); });
+    writeReplyDraft(lane, { text: B_WORDS, html: "" }, storageOwner());
+    writeReplyMeta(lane, { envelope: bEnvelope("Subject m1") }, storageOwner());
+    // The edit opens the head's rows and adds a Cc recipient: no mode switch, the same key moves.
+    const change = [...(openRegion(s.el)?.querySelectorAll<HTMLButtonElement>("button") ?? [])]
+      .find((b) => b.getAttribute("aria-label") === "Change recipients");
+    expect(change, "the head's Change recipients press").toBeDefined();
+    await act(async () => { change!.click(); });
+    const ccInput = openRegion(s.el)?.querySelector<HTMLInputElement>(
+      '[role="group"][aria-label="Cc"] input[aria-label="Cc"]',
+    );
+    expect(ccInput, "the Cc row once the head is open").not.toBeNull();
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")!.set!.call(ccInput!, THIRD);
+      ccInput!.setSelectionRange(THIRD.length, THIRD.length);
+      ccInput!.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => {
+      ccInput!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+    });
+    expect(
+      readReplyMeta(lane, storageOwner()).envelope?.cc,
+      "the manual edit wrote this window's envelope over the stored words' own",
+    ).toEqual([]);
+    expect(readReplyDraft(lane, storageOwner()).text, "B's words are the stored ones").toContain(B_WORDS);
+  }, 30_000);
+
+  it("the control: another window's words for a different parent leave m1's own envelope to its own switch", async () => {
+    const s = await mountShell("#/ohbox", [message("m1", { cc: [FRIEND] })]);
+    await writing.openReplyOn(s);
+    await act(async () => { typeInto(replySurface(s.el)!, A_WORDS); });
+    // Tab B writes its pair for a different letter's lane: m1's keys stay this window's own.
+    writeReplyDraft("m2", { text: B_WORDS, html: "" }, storageOwner());
+    writeReplyMeta("m2", { envelope: bEnvelope("Subject m2") }, storageOwner());
+    await blurEditor();
+    await writing.key("r", { shiftKey: true });
+    expect(readReplyDraft(lane, storageOwner()).text).toContain(A_WORDS);
+    expect(readReplyMeta(lane, storageOwner()).envelope?.cc?.map((a) => a.address)).toEqual([FRIEND.address]);
+    expect(readReplyMeta("m2", storageOwner()).envelope?.cc, "m2 keeps the envelope B wrote").toEqual([]);
+  }, 30_000);
+});
+
+describe("who stands in the head when Send is pressed gets the letter", () => {
+  const author = message("m1").from;
+  const friend = { name: "Friend", address: "friend@example.invalid" };
+  const visitor = { name: "Visitor", address: "visitor@example.invalid" };
+  const parent = message("m1", { cc: [friend] });
+
+  it.each(["a saved draft", "a typed reply", "a reply after two switches"])("%s, though the letter's sender changes right after", async (which) => {
+    const saved = which === "a saved draft";
+    const s = await mountShell(saved ? "#/drafts" : "#/ohbox", [parent], saved ? [replyDraft("d1", "m1", DRAFT_TEXT)] : [], { secondMailbox: true });
+    if (saved) await openListedDraft(s, "d1");
+    else await writing.openReplyOn(s);
+    await waitFor(() => replySurface(s.el) !== null, "the reply editor");
+    if (!saved) await act(async () => { typeInto(replySurface(s.el)!, DRAFT_TEXT); });
+    if (which === "a reply after two switches")
+      for (const shiftKey of [true, false]) {
+        await act(async () => { (document.activeElement as HTMLElement | null)?.blur(); });
+        await writing.key("r", { shiftKey });
+      }
+    const head = openRegion(s.el)!.querySelector("[data-line=folded]")!.textContent;
+    expect(head).toContain(author.name);
+
+    s.remote.push({ type: "message", op: "update", id: "m1", seq: 0, updatedAt: NOW.toISOString(), entity: { ...parent, updatedAt: NOW.toISOString(), from: visitor } } as SyncChange);
+    const mails = () => s.sent.filter((m) => m.kind === "mail_send") as Array<EngineMutation & { kind: "mail_send" }>;
+    await act(async () => {
+      writing.actionIn(s.el, "Send")!.click();
+      await s.engine.syncOnce();
+      expect(s.store.get<EngineMessage>("message", "m1")!.from.address).toBe(visitor.address);
+      expect(mails(), "nothing has left before the sender changed").toEqual([]);
+    });
+    await waitFor(() => mails().length > 0, "the letter");
+    const people = (list: ReadonlyArray<{ address: string }> | undefined) => (list ?? []).map((p) => p.address);
+    expect([people(mails()[0]!.to), people(mails()[0]!.cc), people(mails()[0]!.bcc)]).toEqual([[author.address], [], []]);
+  }, 30_000);
 });

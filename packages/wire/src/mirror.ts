@@ -64,6 +64,11 @@ export interface EngineMessage extends EngineMessageExtras {
    * answered the same way.
    */
   replyTo?: EmailAddress[];
+  /**
+   * The letter does name whom to answer, in a line that can be read in more than one way: {@link replyTo} is then
+   * empty, the answer goes to {@link from}, and the person is told.
+   */
+  replyToUnclear?: true;
   /** Everybody the letter names as its author, only where there are several; {@link from} is the first. */
   authors?: EmailAddress[];
   /**

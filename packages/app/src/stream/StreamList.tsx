@@ -351,12 +351,11 @@ function StreamHead({
   const pull = useListPull(true);
   const fresh = model.freshCount;
   const unread = model.items.filter((m) => m.unread).length;
-  const clear =
-    unread > 0
-      ? markAll("aria", { count: unread })
-      : model.lineShown && fresh > 0
-        ? markAll("ariaFresh", { count: fresh })
-        : undefined;
+  /* What Mark all read turns: the unread letters, or the ones new since the last visit. Its name, and its tip. */
+  const count = unread > 0 ? unread : model.lineShown ? fresh : 0;
+  const which = unread > 0 ? "" : "Fresh";
+  const clear = count > 0 ? markAll(`aria${which}`, { count }) : undefined;
+  const tip = count > 0 ? markAll(`tip${which}`, { count }) : undefined;
   return (
     <>
       <ListHead
@@ -381,6 +380,7 @@ function StreamHead({
               pull={pull}
               markAll={{
                 spoken: model.mayState ? clear : undefined,
+                tip: model.mayState ? tip : undefined,
                 disabled: !model.mayState || clear === undefined,
                 clear: model.mayState && clear === undefined,
                 onPress: model.markAllRead,

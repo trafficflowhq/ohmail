@@ -128,12 +128,15 @@ describe("what waits on the organizer is said on the page", () => {
 
   it("a change that waits says where to, and an unnamed organizer is still said", async () => {
     await open([rule("a", "sender", "ann@shop.example")], [waits({ kind: "rule.update", holder: { name: null }, target: { rule: KEY("ann@shop.example"), destination: "ohmail/Receipts" } })]);
-    expect(rowOf("a").textContent).toMatch(/Change to Receipts waits on the organizer/);
+    expect(rowOf("a").textContent).toMatch(/Change to Receipts waits on the ohmail that organizes this mailbox/);
   });
 
   it("a refusal says why: the organizer no longer has the rule", async () => {
     await open([rule("a", "sender", "ann@shop.example")], [waits({ state: "refused", refusedReason: "no_such_rule" })]);
     expect(rowOf("a").textContent).toContain(R.refusedGone.replace("{holder}", "Laptop"));
+    /* Nobody's name: a sentence of its own, never one that starts with the words for an unnamed holder. */
+    await open([rule("a", "sender", "ann@shop.example")], [waits({ state: "refused", refusedReason: "stale", holder: { name: null } })]);
+    expect(rowOf("a").textContent).toContain(R.refusedOtherUnnamed);
   });
 
   it("a rule removed here and still asked there is listed at the top, naming the mailbox", async () => {

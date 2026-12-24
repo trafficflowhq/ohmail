@@ -331,7 +331,7 @@ describe("both send paths derive with effectiveSignature and seal with withSigna
       /const meta = d\.status === "draft" && !live \? readReplyMeta\(`draft:\$\{d\.id\}`, scope\) : \{\};\s*const editorMeta = !live && d\.pendingCreate \? readDraftEditorMeta\(d, scope\) : meta;\s*const sig = live\?\.sig \?\? editorMeta\.sig;/,
     );
     expect(src, "the sync effect that mirrors the block state to the row's lane is gone").toMatch(
-      /const lane = `draft:\$\{autosave\.draftId\}`;\s*const \{ forwardSources, recovery, recipientText \} = readReplyMeta\(lane, scope\);\s*writeReplyMeta\(\s*lane,\s*\{ sig: sig\?\.kind !== "following" \? sig : undefined,/,
+      /const lane = `draft:\$\{autosave\.draftId\}`;\s*const \{ forwardSources, recovery, recipientText(?:, [^{}]+)? \} = readReplyMeta\(\s*lane,\s*scope,?\s*\);\s*writeReplyMeta\(\s*lane,\s*\{\s*sig: sig\?\.kind !== "following" \? sig : undefined,/,
     );
   });
 });

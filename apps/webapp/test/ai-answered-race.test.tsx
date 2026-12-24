@@ -45,7 +45,6 @@ vi.mock("../app/api-client", () => ({
   mailboxes: { probe: async () => ({}), create: async () => ({ id: "m" }), organize: async () => ({ outcome: "authorized" }), remove: async () => undefined },
 }));
 vi.mock("../app/hello", () => ({ SELF_HOST_BUILD: false, serverHello: async () => null }));
-vi.mock("../app/(product)/mailbox/MailboxSection", () => ({ probeReasonOf: () => null }));
 
 const { useCloudFirstRun } = await import("../app/(product)/mailbox/useCloudFirstRun");
 

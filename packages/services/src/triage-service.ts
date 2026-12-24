@@ -1,7 +1,9 @@
 import { and, asc, desc, eq, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
+import { canonicalDestination, isOrganizedFolder } from "@trafficflow/core/destinations";
+import type { NativeLocator } from "@trafficflow/core/mail";
 import { dialect } from "@trafficflow/db/dialect";
 import {
-  assertOrganizerRole, messages, messageStates, claimIdempotencyKey, recordChange,
+  assertOrganizerRole, folderState, messages, messageStates, claimIdempotencyKey, recordChange,
   decisionInstant, triageDecidedAfter, type Tx,
 } from "@trafficflow/db";
 import { bridgeTx, bridgeDb, withAccountTx, type Db, type ServiceContext } from "./context.js";
@@ -64,6 +66,11 @@ export class TriageService {
       throw new ServiceError("validation_failed", 400, "restoreOpenReadAt is not a valid ISO datetime");
     }
 
+    const whileIn = b.whileIn == null ? null : canonicalDestination(String(b.whileIn));
+    if (whileIn !== null && !isOrganizedFolder(whileIn)) {
+      throw new ServiceError("validation_failed", 400, "whileIn is not a canonical folder");
+    }
+
     // The account row FOR SHARE first: the key's claim reads it, and after the counter it deadlocked.
     return withAccountTx(ctx, async (tx) => {
       // Cross-account guard: the message must belong to the caller's account — and the select
@@ -78,7 +85,7 @@ export class TriageService {
         // Mail 0083 — the mailbox this message belongs to, so the role can be asked about the
         // right row. It rides the select that was already being made and already holds the lock;
         // a second query would be a second snapshot.
-        mailboxId: messages.mailboxId,
+        mailboxId: messages.mailboxId, nativeLocator: messages.nativeLocator,
       })
         .from(messages)
         .where(and(eq(messages.id, messageId), eq(messages.accountId, ctx.accountId)))
@@ -102,6 +109,16 @@ export class TriageService {
           .where(and(eq(messageStates.messageId, messageId), eq(messageStates.accountId, ctx.accountId))).limit(1);
         const current = held ? await materializeMessageState(asDb(tx), ctx.accountId, held.id) : null;
         throw new ServiceError("stale_press", 409, "a newer decision about this message stands", { current }, false);
+      }
+      /* AN UNDO'S PIN goes back only on a letter that lies where it was: one filed on since, on another device or
+         in another mail app, keeps its new place without it (the move beside it answers the same). */
+      if (whileIn !== null) {
+        // scoped-by: msg was loaded by (id, accountId) above
+        const [at] = await tx.select({ desired: folderState.desiredFolder }).from(folderState)
+          .where(eq(folderState.messageId, messageId)).limit(1);
+        if (canonicalDestination(at?.desired ?? (msg.nativeLocator as NativeLocator | null)?.folder ?? "INBOX") !== whileIn) {
+          throw new ServiceError("stale_press", 409, "a newer decision about this message stands", { current: null }, false);
+        }
       }
 
       // The state being LEFT — read before the upsert overwrites it (serialized by the message

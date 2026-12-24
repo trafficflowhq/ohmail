@@ -320,7 +320,7 @@ describe("the sender sheet's count is the same reading", () => {
     await withMountedSender(async ({ sheet, writes, id }) => {
       await clickMounted(sheet.getByRole("radio", { name: /^Everyone at sender\.example/ }));
       await clickMounted(sheet.getByRole("radio", { name: /^News/ }));
-      await tickWeb(500);
+      await tickWeb(UNDO_MS + 500);
       expect(writes.filter(({ path }) => path.endsWith("/move")).map(({ path }) => path)).toEqual([
         `/api/messages/${id}/move`,
       ]);
@@ -328,7 +328,8 @@ describe("the sender sheet's count is the same reading", () => {
         method: "POST", path: "/api/rules",
         body: expect.objectContaining({ kind: "domain", destination: "ohmail/News" }),
       }]);
-      expect(reportSays()).toBe("2 letters from sender.example are now in News. Future mail goes to News too");
+      // This server says nothing about its pass, so the count stands and nothing is promised for later mail.
+      expect(reportSays()).toBe("2 in News so far, checking older mail");
       expect(document.querySelector('.fr-report [role="status"] .oh-nowrap > .oh-dot')).not.toBeNull();
     }, { organizerFilesBacklog: true });
 

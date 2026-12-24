@@ -846,7 +846,7 @@ it("returns from Calendar to the open conversation at its reading position on th
     await page.getByRole("button", { name: "Q3 plan" }).click();
     const reader = page.getByRole("region", { name: "Reading", exact: true });
     await reader.getByRole("group", { name: /^32 messages,/ }).waitFor();
-    await reader.getByRole("button", { name: /history/i }).first().waitFor();
+    await reader.getByRole("button", { name: /quoted text/i }).first().waitFor();
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
     const scrollport = reader.locator("[data-reading-scroll]");
     const initial = await scrollport.evaluate((element) => element.scrollTop);

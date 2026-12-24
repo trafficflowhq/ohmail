@@ -156,7 +156,8 @@ export function RecipientType({
         onPaste={paste}
       />
       {more ? (
-        <span className="oh-recipients-more">
+        /* A press leaves the keys where they are, so the line does not move from under it. */
+        <span className="oh-recipients-more" onMouseDown={(event) => event.preventDefault()}>
           <Button kind="quiet" size="s" onPress={more.onPress}>
             {more.label}
           </Button>

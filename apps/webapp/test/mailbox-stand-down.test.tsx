@@ -490,7 +490,7 @@ describe("the row says WHY, and never claims mail is on its way", () => {
       for (const [where, text] of [["mailboxes.standDown", mb[`standDown_${token}`]!], ["sync.blocked", sync[`blocked_${token}`]!]] as const) {
         expect(text, `${where}_${token} claims an activity the row cannot know is happening`)
           .not.toMatch(/is organi[sz]ing|currently|right now/i);
-        expect(text, `${where}_${token} should say what the claim IS`).toMatch(/claimed|holds/i);
+        expect(text, `${where}_${token} should say what the claim IS`).toMatch(/claimed|holds|taken over/i);
       }
     }
     // ── THE HALF OF THIS THAT FLIPPED, AND THE HALF THAT DID NOT ─────────────────────────

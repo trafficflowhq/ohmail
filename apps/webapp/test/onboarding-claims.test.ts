@@ -236,17 +236,17 @@ describe("the claim screen states what it costs the other install", () => {
     // The demotion keeps the loser's mirror, its credentials and its consent; it loses the role
     // and any unspent stamp. Copy that said the other install stops working, or loses its mail,
     // would describe the design this one deliberately replaced.
-    expect(ob("en").elsewhereChoiceHereWhy).toMatch(/reader/i);
+    expect(ob("en").elsewhereChoiceHereWhy).toMatch(/only reads/i);
     expect(ob("en").elsewhereChoiceHereWhy).toMatch(/keeps its copy/i);
-    expect(ob("de").elsewhereChoiceHereWhy).toMatch(/Leser/);
+    expect(ob("de").elsewhereChoiceHereWhy).toMatch(/liest dann nur noch/);
     expect(ob("de").elsewhereChoiceHereWhy).toMatch(/behält/i);
   });
 
   it("and says WHEN — on the next pass, never immediately", () => {
     // The role flips at the worker's gate on its next tick. A sentence promising an immediate
     // handover would be wrong by up to a cycle, on the one screen where somebody is watching.
-    expect(ob("en").elsewhereChoiceHereWhy).toMatch(/next pass/i);
-    expect(ob("de").elsewhereChoiceHereWhy).toMatch(/nächsten Durchgang/i);
+    expect(ob("en").elsewhereChoiceHereWhy).toMatch(/when it next checks/i);
+    expect(ob("de").elsewhereChoiceHereWhy).toMatch(/beim nächsten Abruf/i);
   });
 
   it("never tells anybody to quit and reopen the app", () => {

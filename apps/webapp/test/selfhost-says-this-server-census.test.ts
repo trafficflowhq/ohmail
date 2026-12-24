@@ -11,8 +11,8 @@ import { FILER_HOST_KEYS, FILER_TABLE } from "@ohmail/app-logic/mail-state/mail-
  * self-hosted build said "Cloud is not organizing this mailbox…", "Take over on Cloud…" and six
  * more about the server it is served by; the desktop headed a self-hosted door "Cloud mailboxes".
  * Who files, the takeover and the heading are chosen by the filer table (`mail-state.ts`); this
- * census reads every other catalogue key the two panes can reach, from en.json and de.json as raw
- * text, and refuses one naming Cloud unless the ledger below says why it never renders on a
+ * census reads every other catalogue key the desktop's pane can reach, from en.json and de.json as raw
+ * text (the shared pane is drawn on a person's own server in `packages/app/test/mailboxes/pane`), and refuses one naming Cloud unless the ledger below says why it never renders on a
  * self-hosted build. JSX text is the copy census's (it must be a catalogue read there).
  */
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
@@ -26,7 +26,6 @@ const DE = raw("de");
 const namesCloud = (s: unknown): boolean => typeof s === "string" && /\bCloud\b/.test(s);
 
 const PANES = {
-  web: "apps/webapp/app/(product)/mailbox/MailboxSection.tsx",
   desktop: "apps/desktop/src/DesktopMailboxes.tsx",
 } as const;
 type Pane = keyof typeof PANES;
@@ -36,33 +35,6 @@ type Pane = keyof typeof PANES;
  * those keys are then checked like any literal. A new dynamic read refuses until it is named here.
  */
 const DYNAMIC: Record<string, { reaches: string[]; why: string }> = {
-  "web: key": { reaches: ["oauth_", "probe_tls"], why: "the OAuth refusal and the TLS probe tables" },
-  "web: statusKey(m)": { reaches: ["status_"], why: "the row's status line" },
-  "web: probeCopyKey(reason, false, refusalTransport(err), hint, ownRefusalOf(presetId))": {
-    reaches: ["probe_"], why: "a refused probe by reason, Google's by its hint, a named preset's by its id",
-  },
-  "web: probeCopyKey(\"auth\", false, \"imap\", authHelp)": {
-    reaches: ["probe_auth_gmail_"], why: "Google's sentence, matched to place its App Password links",
-  },
-  "web: probeCopyKey(probeBad.reason, false, probeBad.transport, probeBad.authHint, ownRefusalOf(typed.provider?.id))": {
-    reaches: ["probe_"], why: "the Test's refusal by reason, Google's by its hint, a named preset's by its id",
-  },
-  "web: errSaid.key": {
-    reaches: ["err_", "syncError"],
-    why: "the failing row's sentence, by code, by the one detail that outranks it, or by a stated storage count",
-  },
-  "web: standDownKey(standDown, filer)": {
-    reaches: ["standDown_organized_elsewhere_local", "standDown_organized_elsewhere_mobile", "standDown_organized_elsewhere_unknown"],
-    why: "the stand-down sentences; a server holder's is the filer table's `claimedElsewhere` row",
-  },
-  "web: said.key": {
-    reaches: ["probe_connect_noport", "probe_timeout_noport", "probe_tls_noport"],
-    why: "noPortProbeSentence, the connect form's refusal where the form has no port field",
-  },
-  "web: probeBad.noPort.key": {
-    reaches: ["probe_connect_noport", "probe_timeout_noport", "probe_tls_noport"],
-    why: "noPortProbeSentence, the probe verdict's refusal where the form has no port field",
-  },
   "desktop: said.key": {
     reaches: ["readerSince", "readerStopped", "readerReadsOnly", "readerHolderPhone"],
     why: "holderSentence, the reader row's holder table",
@@ -85,9 +57,6 @@ const READER_ROWS_ONLY =
   "a reader row's sentence, and the hosted door renders none: `claimable` is false on every hosted row, "
   + "so each one is an organizer row there";
 const OFF_SELF_HOST: Record<string, string> = {
-  "web:sync.blocked_organized_elsewhere_cloud":
-    "the pane reads `blocked_` only for a SYNC_BLOCK_REASONS member (`isSyncBlockReason`), a set with no "
-    + "organized_elsewhere token — asserted below",
   "desktop:mailboxes.stopOrganizingHandBackWhat":
     "the stop verb's gloss, offered on the desktop's own door only (`offerRelease` needs `!cloud`)",
   "desktop:mailboxes.readerSinceCloud": READER_ROWS_ONLY,
@@ -163,7 +132,7 @@ function scan(pane: Pane): { reads: Read[]; dynamic: Read[]; table: number; lite
   return { reads, dynamic, table, literals };
 }
 
-const SCANS = { web: scan("web"), desktop: scan("desktop") } as const;
+const SCANS = { desktop: scan("desktop") } as const;
 const value = (cat: Catalogue, nsKey: string): unknown => {
   const dot = nsKey.indexOf(".");
   return cat[nsKey.slice(0, dot)]?.[nsKey.slice(dot + 1)];
@@ -197,12 +166,12 @@ describe("the filer table: a self-hosted server is never named ohmail Cloud", ()
   });
 });
 
-describe.each(["web", "desktop"] as const)("the %s Mailboxes pane reads no Cloud sentence off the table", (pane) => {
+describe.each(["desktop"] as const)("the %s Mailboxes pane reads no Cloud sentence off the table", (pane) => {
   const { reads, dynamic, table, literals } = SCANS[pane];
 
   it("reads the pane, and says so with a number", () => {
-    expect(reads.length, "the walk found almost nothing").toBeGreaterThan(pane === "web" ? 100 : 60);
-    expect(table, "no read goes through the filer table").toBeGreaterThanOrEqual(pane === "web" ? 8 : 2);
+    expect(reads.length, "the walk found almost nothing").toBeGreaterThan(60);
+    expect(table, "no read goes through the filer table").toBeGreaterThanOrEqual(2);
   });
 
   it("every dynamic read is named, with what it can reach", () => {

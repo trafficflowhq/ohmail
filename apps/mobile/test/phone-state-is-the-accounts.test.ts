@@ -48,9 +48,8 @@ import {
 } from "../src/ui/standalone-form";
 import { connectProfile, forgetProfile, listHeldStandalone, type PairingEnv } from "../src/net/pairing";
 import { ServerProfileStore, type SecureKV } from "../src/state/servers";
-import { readFoldersEnabled } from "../src/net/consent";
+import { readAccess } from "../src/net/account";
 import { readMailboxes } from "../src/net/mailboxes";
-import { readFolderSummary } from "../src/net/folder-ops";
 import { EN } from "../src/copy.en";
 
 const sqlite = createRequire(import.meta.url)("node:sqlite") as typeof import("node:sqlite");
@@ -369,13 +368,10 @@ describe("C — the base the API is on, for every helper and not only sync", () 
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } as any;
 
-    await readFoldersEnabled(session);
     await readMailboxes(session);
-    // The queue read is not among them: it asks through the engine's own adapter, on the base the
-    // mirror's drain rides (`screener-store-row-presses.test.ts`), and composes no URL of its own.
-    await readFolderSummary(session, "f1");
+    await readAccess(session);
 
-    expect(urls.length).toBeGreaterThanOrEqual(3);
+    expect(urls.length).toBeGreaterThanOrEqual(2);
     const bare = urls.filter((u) => !u.startsWith("https://srv.example/api/"));
     expect(bare, `these helpers composed the bare origin: ${bare.join(", ")}`).toEqual([]);
   });

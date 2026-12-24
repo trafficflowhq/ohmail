@@ -21,7 +21,7 @@ export function WeekNumber({ number, label, onPress, style }: WeekNumberProps) {
       type="button"
       className="oh-control oh-wn"
       aria-label={label}
-      title={label}
+      data-tip={label}
       style={style}
       onClick={onPress}
     >

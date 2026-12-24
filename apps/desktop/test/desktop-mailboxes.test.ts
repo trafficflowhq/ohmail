@@ -1067,7 +1067,7 @@ describe("the desktop mailbox pane on the hosted door", () => {
     FACTS = null;
     const el = await render("cloud");
     const text = el.textContent ?? "";
-    expect(text).toContain("Asking the mail engine");
+    expect(text).toContain("Reading your mailboxes");
     expect(text).not.toContain("Mailboxes are managed in ohmail on the web");
     expect(openButton(el)).toBeNull();
   });
@@ -1217,7 +1217,7 @@ describe("the desktop mailbox pane on the standalone door", () => {
     const el = await render("local");
     const text = el.textContent ?? "";
     expect(text).not.toContain("Desktop settings pane");
-    expect(text).toContain("“Add mailbox” connects one");
+    expect(text).toContain("Choose “Add mailbox” to connect one");
     expect(buttonExactly(el, "Add mailbox"), "the empty pane names a control it does not offer")
       .not.toBeNull();
   });
@@ -2374,13 +2374,13 @@ describe("a standing stop request is on the row, and the pane's notes end when t
     /* The opener is withheld while its well is open, so the exact label finds the confirm. */
     await act(async () => { buttonExactly(el, "Organize here")!.click(); });
     expect(el.textContent ?? "", "the press left no note while the row has not yet answered")
-      .toContain(queuedNote("another install"));
+      .toContain(queuedNote("another ohmail"));
 
     // The gate's next pass promotes: the row says organizer, and the note's promise is kept.
     FACTS = [ORGANIZING];
     await repaint("local");
     expect(el.textContent ?? "", "the 'Asked for' note outlived the takeover it was about")
-      .not.toContain(queuedNote("another install"));
+      .not.toContain(queuedNote("another ohmail"));
     expect(el.textContent ?? "").toContain(mailboxCopy.stateOrganizingHere!);
   });
 
@@ -2529,7 +2529,7 @@ describe("a standing stop request is on the row, and the pane's notes end when t
     expect(buttonExactly(el, "Cancel"), "the well offers no way out").not.toBeNull();
     /* And the sentence describes the CONFIRM, not a pass already under way: the 0.15.0 driver
        read it as "the row promised within a minute" and waited for an engine event. */
-    expect(mailboxCopy.organizeHereWhatNobody!).toBe("Confirm to let this computer start organizing on its next pass.");
+    expect(mailboxCopy.organizeHereWhatNobody!).toBe("Confirm, and this computer starts organizing shortly.");
 
     // (2) Press two, by the same rule: the only "Organize here" left is the well's confirm.
     const second = firstPrefixed();
@@ -3170,7 +3170,7 @@ describe("the pane tells the truth about the outage, the holder and the standing
     await act(async () => { buttonSaying(el, "Organize here")!.click(); });
     await act(async () => { buttonExactly(el, "Organize here")!.click(); });
     expect(el.textContent ?? "", "the takeover press left no note").toContain(
-      queuedNote("another install"),
+      queuedNote("another ohmail"),
     );
 
     // The gate promotes: the note's promise is kept and it ends.
@@ -3180,7 +3180,7 @@ describe("the pane tells the truth about the outage, the holder and the standing
       organizeConsentedAt: "2026-08-01T09:00:00.000Z",
     }];
     await repaint("local");
-    expect(el.textContent ?? "").not.toContain(queuedNote("another install"));
+    expect(el.textContent ?? "").not.toContain(queuedNote("another ohmail"));
 
     // ── AND NOW THE STOP, which is a NEWER press about the same mailbox.
     bridgeReply = () => new Response(JSON.stringify({ outcome: "requested" }), {
@@ -3194,7 +3194,7 @@ describe("the pane tells the truth about the outage, the holder and the standing
     await repaint("local");
     const done = el.textContent ?? "";
     expect(done, "a note promising a takeover 'within a minute' came back over a stop that undid it")
-      .not.toContain(queuedNote("another install"));
+      .not.toContain(queuedNote("another ohmail"));
     expect(buttonSaying(el, "Organize here"),
       "the stale takeover note hid the only way back onto the mailbox").not.toBeNull();
   });
@@ -3404,7 +3404,7 @@ describe("the pane tells the truth about the outage, the holder and the standing
     const el = await render("local");
     await act(async () => { buttonSaying(el, "Organize here")!.click(); });
     await act(async () => { buttonExactly(el, "Organize here")!.click(); });
-    expect(el.textContent ?? "").toContain(queuedNote("another install"));
+    expect(el.textContent ?? "").toContain(queuedNote("another ohmail"));
 
     /* No press here: the row simply comes back with a release nobody at this window made. */
     FACTS = [{
@@ -3417,7 +3417,7 @@ describe("the pane tells the truth about the outage, the holder and the standing
     }];
     await repaint("local");
     expect(el.textContent ?? "", "a takeover promise outlived a release made elsewhere")
-      .not.toContain(queuedNote("another install"));
+      .not.toContain(queuedNote("another ohmail"));
     expect(buttonSaying(el, "Organize here"),
       "the superseded note kept the way back hidden").not.toBeNull();
   });

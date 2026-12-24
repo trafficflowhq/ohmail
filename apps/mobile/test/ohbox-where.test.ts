@@ -6,7 +6,6 @@ import { MemoryMirrorStore, OhmailEngine, type SyncChange, type SyncResponse } f
 import { MOBILE_WINDOW } from "../src/engine/boot";
 import { setActiveLocale } from "../src/i18n/locale";
 import { readMailboxes } from "../src/net/mailboxes";
-import { screenerSegParam } from "../src/state/model";
 
 /**
  * THE PHONE'S OHBOX SAYS WHEN MAIL WAS LAST CHECKED AND WHERE IT WENT (row

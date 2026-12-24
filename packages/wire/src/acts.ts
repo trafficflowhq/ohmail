@@ -64,11 +64,13 @@ export type MessageAct =
    * null, and so does the optimistic effect, so the two halves agree. See
    * {@link TriageState}. `restoreOpenReadAt` is set by an Undo alone (`undo.ts#triageRestore`):
    * with `state: "none"` it puts back the open read the press ended, so the row keeps its place in
-   * Earlier instead of filing at arrival.
+   * Earlier instead of filing at arrival. `whileIn`: written only while the letter lies in that
+   * place, as `from` of a move: the pin an Undo puts back stays away from a letter another device
+   * filed on (`stale_press`, read as superseded). Older servers ignore it.
    */
   | {
       kind: "triage_set"; messageId: string; state: TriageState; bubbleUpAt?: ISODateTime | null;
-      restoreOpenReadAt?: ISODateTime;
+      restoreOpenReadAt?: ISODateTime; whileIn?: Folder;
     }
   | {
       kind: "screener_decide";

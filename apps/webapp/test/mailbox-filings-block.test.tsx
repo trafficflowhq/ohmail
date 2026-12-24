@@ -174,7 +174,7 @@ describe("the waiting filings block", () => {
     expect(api.retry).toHaveBeenCalledWith("mbx1", "ohmail/Receipts");
     expect(rosterReads).toBeGreaterThan(before);
     expect(api.read).toHaveBeenCalledTimes(2);
-    expect(status()).toContain("6 messages will be tried again on the next pass.");
+    expect(status()).toContain("6 messages will be tried again shortly.");
   });
 
   it("Leave them where they are names the read's bound and refreshes", async () => {

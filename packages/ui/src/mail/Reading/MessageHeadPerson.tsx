@@ -29,7 +29,8 @@ export function MessageHeadPerson({ person }: { person: HeadPerson }) {
       style={{ "--oh-messagehead-letters": person.name.length } as CSSProperties}
       aria-haspopup="dialog"
       aria-expanded={person.expanded ?? false}
-      title={person.title}
+      aria-description={person.title === person.name ? undefined : person.title}
+      data-tip={person.title}
       onClick={(event) => person.onPress?.(event.currentTarget)}
     >
       {person.name}

@@ -85,7 +85,7 @@ describe("News, Receipts and the piles, each registered with the frame", () => {
     expect(within(head).getByText("2 new since you were here")).toBeTruthy();
     expect(within(head).queryByText("3 new since you were here")).toBeNull();
     const all = within(head).getByRole("button", { name: "Mark all 3 unread messages read" });
-    expect(all.title).toContain("3");
+    expect(all.dataset.tip).toContain("3");
     fireEvent.click(all);
     expect(seen.all).toEqual([["n1", "n2", "n3"]]);
     // The line says when it was drawn, on the reader's own calendar.

@@ -236,6 +236,13 @@ async function measure() {
       return range.getBoundingClientRect();
     };
     const title = card.querySelector("b")!;
+    /* The sentence takes the lines it wraps to and no more: a long German failure sentence stands
+       two lines high at a narrow rail, and the card grows by exactly that line. The title is a
+       block with a single rect, so its lines are counted on the words inside it. */
+    const titleWords = document.createRange();
+    titleWords.selectNodeContents(title);
+    const titleLines = titleWords.getClientRects().length;
+    const titleLine = title.getBoundingClientRect().height / titleLines;
     const buttons = [...card.querySelectorAll("button")];
     const quiet = (button: Element) => button.getAttribute("data-kind") === "quiet";
     /* A filled answer ends where its fill ends, a quiet one where its word does. */
@@ -244,6 +251,8 @@ async function measure() {
     const bottoms = [title, ...buttons].map((part) => box.bottom - part.getBoundingClientRect().bottom);
     return {
       height: box.height,
+      titleLines,
+      titleLine,
       top: Math.min(...tops),
       bottom: Math.min(...bottoms),
       left: words(title).left - box.left,
@@ -307,7 +316,12 @@ it.each(cards)(
         expect.soft(card.top, where).toBeCloseTo(room, 0);
         expect.soft(card.bottom, where).toBeCloseTo(room, 0);
         if (card.under) expect.soft(card.firstAnswer, where).toBeCloseTo(card.left, 0);
-        if (!tall) expect.soft(card.height, where).toBeLessThanOrEqual(height);
+        /* The budget is one sentence line plus the answer row; a sentence that wraps stands on
+           its own lines and nothing may be added beyond them. */
+        if (!tall)
+          expect
+            .soft(card.height, where)
+            .toBeLessThanOrEqual(height + (card.titleLines - 1) * card.titleLine);
       }
     }
   },

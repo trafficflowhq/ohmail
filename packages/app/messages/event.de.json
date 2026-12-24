@@ -43,10 +43,10 @@
       "changed": "Der Termin wurde geändert. Öffne ihn erneut, um die aktuelle Version zu sehen.",
       "off": "Der Kalender ist für diesen Account ausgeschaltet.",
       "readOnly": "Diesen Kalender kannst du nur ansehen.",
-      "full": "Zu viele Änderungen warten. Bitte gleich noch einmal versuchen.",
+      "full": "Zu viele Änderungen warten. Versuch es gleich noch einmal.",
       "left": "Sie wird gerade gesendet. Verwerfen geht, sobald der Kalender geantwortet hat.",
       "connection": "Verbinde diesen Kalender in den Einstellungen neu.",
-      "invalid": "Der Kalender konnte diese Änderung nicht speichern. Bitte versuche es nochmals.",
+      "invalid": "Der Kalender konnte diese Änderung nicht speichern. Versuch es noch einmal.",
       "gone": "Dieser Termin ist nicht mehr da.",
       "tooLarge": "Diese Änderung ist zu groß zum Senden.",
       "replay": "Das wurde schon anders gesendet. Öffne den Termin noch einmal.",
@@ -74,7 +74,7 @@
     "serverWaiting": "Bei ohmail · wartet auf {provider}",
     "serverRetry": "Bei ohmail · {provider} erneut um {time}",
     "providerSaved": "In {provider} gespeichert",
-    "letGo": "Loslassen",
+    "letGo": "Verwerfen",
     "googleCalendar": "Google Calendar",
     "outlook": "Outlook"
   }

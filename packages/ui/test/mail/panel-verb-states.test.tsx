@@ -29,7 +29,11 @@ describe("ActionPanel: a verb refused for now, and a verb at work", () => {
       />,
     );
     const send = screen.getByRole("button", { name: "Send" }) as HTMLButtonElement;
-    expect({ disabled: send.disabled, said: send.getAttribute("aria-disabled"), hint: send.title }).toEqual({
+    expect({
+      disabled: send.disabled,
+      said: send.getAttribute("aria-disabled"),
+      hint: send.dataset.tip,
+    }).toEqual({
       disabled: false,
       said: "true",
       hint: "Write something or attach a file.",

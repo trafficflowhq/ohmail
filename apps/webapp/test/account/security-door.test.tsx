@@ -363,6 +363,39 @@ for (const verb of VERBS) {
   });
 }
 
+/**
+ * ONE VISIT, WHOLE: the session at the opening, the new codes, the enrolment, the code's first refusal, the retry
+ * that turns it on, the removal — each verb that changes what is enrolled followed by the read that asks again, as
+ * the pane's own rule says. The account's enrolment stands as the visit leaves it, so the read after the activation
+ * answers an authenticator on and the removal is offered.
+ */
+it("one visit asks in order: the session, the new codes, the enrolment, the code refused then taken, the removal", async () => {
+  await opened();
+  await press(en.security.codesReplace);
+  await press(en.security.codesConfirm);
+  await press(en.security.codesDone);
+  await press(en.security.totpAdd);
+  await typeCode("123456");
+  server.answer(ACTIVATE, json({ error: { code: "unprocessable", message: "invalid TOTP code" } }, 422));
+  await press(en.security.totpActivate);
+  expect(document.body.textContent).toContain(ownEn.accountSecurity.authenticatorCodeMismatch);
+  // The code turned the authenticator on: the server now answers it so, and the pane learns it at its next read.
+  enrolled = { ...enrolled, totp: true };
+  await press(en.security.totpActivate);
+  await press(en.security.totpRemove);
+  expect(server.asked(), "the visit left its requests in another order").toEqual([
+    `${SESSION} {}`,
+    `${CODES} {}`,
+    `${SESSION} {}`,
+    `${ENROLL} {}`,
+    `${ACTIVATE} {code}`,
+    `${ACTIVATE} {code}`,
+    `${SESSION} {}`,
+    `${REMOVE} {}`,
+    `${SESSION} {}`,
+  ]);
+});
+
 it("asks for the current authenticator code after a mistyped activation", async () => {
   await opened();
   await press(en.security.totpAdd);

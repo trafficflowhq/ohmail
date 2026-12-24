@@ -243,7 +243,7 @@ describe("Search pages the store", () => {
     await render(engine, "axa");
     await settle();
     expect(text()).toContain("Older mail is still being indexed, 25% done.");
-    expect(text()).toContain("These are the 9 best matches. Sort by date to walk them all.");
+    expect(text()).toContain("These are the 9 best matches. Sort by date to see them all.");
   });
 
   it("a cut exact page with no row whose count lands as 0 says nothing matched, and no best matches", async () => {

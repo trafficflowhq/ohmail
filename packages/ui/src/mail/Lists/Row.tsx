@@ -177,6 +177,8 @@ export interface RowProps {
 export interface RowPlaceVerb {
   readonly id: string;
   readonly label: string;
+  /** Its keys as they are printed, where its name ends in them: the tip draws them as keys. */
+  readonly keyHint?: string;
   readonly icon: IconName;
   onPress(): void;
 }

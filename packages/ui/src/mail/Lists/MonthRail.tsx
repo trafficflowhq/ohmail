@@ -53,7 +53,7 @@ export function MonthRail({ label, entries, current, spaced, onPick, children }:
               data-year={entry.year ? "" : undefined}
               aria-current={entry.id === current ? "true" : undefined}
               aria-label={entry.title}
-              title={entry.title}
+              data-tip={entry.title}
               onClick={(event) => {
                 const button = event.currentTarget;
                 if (event.detail === 0 && button === button.ownerDocument.activeElement)

@@ -27,6 +27,7 @@ export const triageRoutes: Route[] = [
       const setBody: TriageSetBody = {
         state: body.state, bubbleUpAt: body.bubbleUpAt ?? body.untilTs,
         ...(body.restoreOpenReadAt != null ? { restoreOpenReadAt: body.restoreOpenReadAt } : {}),
+        ...(body.whileIn !== undefined ? { whileIn: body.whileIn } : {}),
       };
       const dto = await triage(deps).setState(serviceContext(deps, req), params.id!, setBody, {
         idempotency: deps.idempotency ?? null,

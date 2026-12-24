@@ -10,8 +10,9 @@
  */
 
 import { cleanDisplayName, wentToItsPeople } from "@trafficflow/core/mailbox-address";
+import { opensWithForwardPrefix } from "@trafficflow/core/reply-subject";
 import type { EmailAddress, EngineMessage } from "@ohmail/wire";
-import { defaultFrom, messageIdKey, threadOf, type EntityReader, type FromOption } from "@ohmail/client-engine";
+import { defaultFrom, isOwnOutbound, messageIdKey, threadOf, type EntityReader, type FromOption } from "@ohmail/client-engine";
 import { parseRecipients } from "./compose.js";
 
 /* The options and the default are shared with the phone's composer. */
@@ -114,7 +115,7 @@ function resting(options: readonly FromOption[], chosen: FromOption | null): Res
  * only declines an auto-switch; folding too little moves the sender of a message the user addressed
  * to themselves, the case this rule exists to leave alone.
  */
-function foldAddress(address: string): string {
+export function foldAddress(address: string): string {
   return address.trim().toLowerCase();
 }
 
@@ -281,6 +282,48 @@ export interface LetterPeople {
   replyTo?: readonly EmailAddress[];
   /** Everybody who wrote it, where there are several. */
   authors?: readonly EmailAddress[];
+  /** Where it lies, which tells a letter one sent from one that only bears one's own address. */
+  folder?: EngineMessage["folder"];
+  mailboxId?: EngineMessage["mailboxId"];
+  local?: EngineMessage["local"];
+  /** What its mail service said of the address it claims to come from. */
+  authVerdict?: EngineMessage["authVerdict"];
+}
+
+/** Whether a letter lies where the account's own sent ones do; `null` where its place is not told. */
+const isSentCopy = ({ folder, mailboxId, local }: LetterPeople): boolean | null =>
+  folder === undefined || mailboxId === undefined ? null : isOwnOutbound({ folder, mailboxId, local });
+
+/**
+ * The mailbox's own address as the mirror holds it, for the window in which the account's addresses have not answered
+ * (`GET /mailboxes` has not come back). `null` where no row is at hand or the server does not count it as own — the
+ * same reading the consent partition's own-address fold makes of the mirror's `mailbox` rows.
+ */
+export function mailboxAddressOf(
+  reader: EntityReader | null | undefined,
+  mailboxId: string | undefined,
+): string | null {
+  if (reader == null || mailboxId == null) return null;
+  const row = reader.get<{ address?: unknown; addressIsOwn?: unknown }>("mailbox", mailboxId);
+  return row != null && row.addressIsOwn !== false && typeof row.address === "string" && row.address !== ""
+    ? row.address
+    : null;
+}
+
+/**
+ * One's own addresses, and the one a letter in the Sent folder left from: it says so itself where the mailboxes have
+ * not answered yet and where the address has since been removed from the account. While the account's own addresses
+ * have not answered at all, the mailbox the letter lies in says one of its own — read from the mirror, passed by the
+ * callers — so a letter claiming that address is answered like one of one's own, not like a stranger's.
+ */
+function ownOver(
+  letter: LetterPeople,
+  ownAddresses: readonly string[],
+  mailboxAddress: string | null = null,
+): ReadonlySet<string> {
+  const loaded = ownAddresses.length > 0 || mailboxAddress === null ? ownAddresses : [mailboxAddress];
+  const own = isSentCopy(letter) === true ? [...loaded, letter.from.address] : loaded;
+  return new Set(own.map(foldAddress));
 }
 
 /**
@@ -298,17 +341,18 @@ function askedToAnswer(letter: LetterPeople, mine: ReadonlySet<string>): readonl
 
 /**
  * Who a reply is addressed to: whom the letter asks to answer (its Reply-To, else its authors), UNLESS you wrote it.
- * On a message YOU sent that would address your own mailbox and the correspondent never hears it, so the reply goes to
- * whom the message was addressed TO, with your own addresses filtered out. A letter from yourself to yourself alone is
- * what a contact form on your own site sends: its Reply-To is the person who filled it in. Without one there is nobody,
- * and `[parent.from]` stands rather than a reply with no recipient. Returns `null` where the answer goes to the From
- * alone (`Engine.enrich` keeps owning that default).
+ * A form on one's own site that writes from one's own address to one's own address alone is answered to the person who
+ * filled it in; as soon as somebody else stands among the recipients, they are the ones answered — Reply-To never
+ * takes the answer from them. A domain verdict cannot tell which mailbox wrote, and decides nothing here. While the
+ * account's own addresses have not answered, the mailbox the letter lies in (`mailboxAddress`, read from the mirror)
+ * stands in for them. Returns `null` where the answer goes to the From alone (`Engine.enrich` keeps owning that default).
  */
 export function replyRecipients(
   parent: LetterPeople,
   ownAddresses: readonly string[],
+  mailboxAddress: string | null = null,
 ): EmailAddress[] | null {
-  const mine = new Set(ownAddresses.map(foldAddress));
+  const mine = ownOver(parent, ownAddresses, mailboxAddress);
   const asked = askedToAnswer(parent, mine);
   if (mine.has(foldAddress(parent.from.address))) {
     const others = parent.to.filter((r) => r.address !== "" && !mine.has(foldAddress(r.address)));
@@ -329,11 +373,12 @@ const OWN_LETTERS_MAX = 20;
  */
 export function answeredBefore(
   reader: EntityReader,
-  parent: Pick<EngineMessage, "id" | "from" | "to" | "cc" | "sentBcc" | "answersId">,
+  parent: Pick<EngineMessage, "id" | "from" | "to" | "cc" | "sentBcc" | "answersId" | "subject"> & LetterPeople,
   ownAddresses: readonly string[],
+  mailboxAddress: string | null = null,
 ): LetterPeople | null {
-  const mine = new Set(ownAddresses.map(foldAddress));
-  if (!mine.has(foldAddress(parent.from.address))) return null;
+  const mine = ownOver(parent, ownAddresses, mailboxAddress);
+  if (!mine.has(foldAddress(parent.from.address)) || opensWithForwardPrefix(parent.subject ?? "")) return null;
   const wentTo = [...parent.to, ...(parent.cc ?? []), ...(parent.sentBcc ?? [])];
   const byId = new Map(
     threadOf(reader, parent.id).flatMap((m) => (m.messageIdHeader ? [[messageIdKey(m.messageIdHeader), m] as const] : [])),
@@ -368,10 +413,11 @@ export function replyAllRecipients(
   parent: LetterPeople,
   ownAddresses: readonly string[],
   answered: LetterPeople | null = null,
+  mailboxAddress: string | null = null,
 ): ReplyAllRecipients | null {
-  const mine = new Set(ownAddresses.map(foldAddress));
+  const mine = ownOver(parent, ownAddresses, mailboxAddress);
   const cc = parent.cc ?? [];
-  const plain = replyRecipients(parent, ownAddresses) ?? [parent.from];
+  const plain = replyRecipients(parent, ownAddresses, mailboxAddress) ?? [parent.from];
   /** One appearance per address across BOTH lines, the plain reply's people and the reader excluded. */
   const seen = new Set(plain.map((p) => foldAddress(p.address)));
   const others = (list: readonly EmailAddress[]): EmailAddress[] =>
@@ -437,11 +483,13 @@ export function replyEnvelopePlan(
   replyAll: boolean,
   edit: ReplyEnvelopeEdit | null,
   answered: LetterPeople | null = null,
+  mailboxAddress: string | null = null,
 ): ReplyEnvelopePlan {
   const none = { to: [], cc: [], bcc: [] };
   if (edit === null) {
-    const all = replyAll && parent ? replyAllRecipients(parent, ownAddresses, answered) : null;
-    const to = all ? all.to : parent ? replyRecipients(parent, ownAddresses) : null;
+    const all =
+      replyAll && parent ? replyAllRecipients(parent, ownAddresses, answered, mailboxAddress) : null;
+    const to = all ? all.to : parent ? replyRecipients(parent, ownAddresses, mailboxAddress) : null;
     return { to, cc: all && all.cc.length > 0 ? all.cc : null, bcc: null, invalid: none };
   }
   const to = parseRecipients(edit.to);

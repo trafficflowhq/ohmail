@@ -178,11 +178,11 @@ export function prepareOutboundDelivery(html: string, text: string): OutboundBod
 /**
  * A FORWARD'S QUOTED ORIGINAL: the same grammar, plus the original's inline pictures where they
  * stood — an `<img>` whose src is `cid:` of a part this send carries (`cids`, bare Content-IDs),
- * with its alt and size. Any other picture is dropped: a cid nothing carries draws a broken box,
- * and a remote or `data:` one is the payload the grammar keeps out.
+ * with its alt and the size it was drawn at. Any other picture is dropped: a cid nothing carries
+ * draws a broken box, and a remote or `data:` one is the payload the grammar keeps out.
  */
 export function sanitizeQuotedHtml(html: string, cids: ReadonlySet<string>): string {
-  const quote: sanitizeHtml.IOptions = {
+  const quote: sanitizeHtml.IOptions & { transformTags: NonNullable<sanitizeHtml.IOptions["transformTags"]> } = {
     ...POLICY,
     allowedTags: [...ALLOWED_TAGS, QUOTE_LINE, QUOTE_CELL],
     allowedAttributes: ALLOWED_ATTRIBUTES,
@@ -196,10 +196,42 @@ export function sanitizeQuotedHtml(html: string, cids: ReadonlySet<string>): str
     ...quote,
     allowedTags: [...quote.allowedTags as string[], "img"],
     allowedAttributes: { ...ALLOWED_ATTRIBUTES, img: ["src", "alt", "width", "height"] },
+    transformTags: { ...quote.transformTags, img: quotedPicture },
     allowedSchemesByTag: { img: ["cid"] },
     allowedSchemesAppliedToAttributes: ["href", "src"],
     exclusiveFilter: (frame) => frame.tag === "img" && !cids.has((frame.attribs.src ?? "").replace(/^cid:/i, "")),
   }));
+}
+
+/** Read the final quote as HTML so character references are decoded exactly once. */
+export function drawnCids(html: string | undefined): Set<string> {
+  const ids = new Set<string>();
+  if (html) sanitizeHtml(html, {
+    allowedTags: ["img"],
+    transformTags: {
+      img(tagName, attribs) {
+        const src = attribs.src;
+        if (src && /^cid:/i.test(src)) ids.add(src.slice(4));
+        return { tagName, attribs };
+      },
+    },
+  });
+  return ids;
+}
+
+/**
+ * The size a picture was drawn at in the original, as its attributes: a logo sized by its style alone would reach the
+ * next reader at the size of its file. The style itself never goes on.
+ */
+function quotedPicture(tagName: string, attribs: Record<string, string>): sanitizeHtml.Tag {
+  const { style = "", ...kept } = attribs;
+  if (kept.width === undefined && kept.height === undefined) {
+    for (const side of ["width", "height"]) {
+      const drawn = new RegExp(`(?:^|;)\\s*${side}\\s*:\\s*([1-9]\\d{0,4})(?:\\.\\d+)?px`, "i").exec(style)?.[1];
+      if (drawn !== undefined) kept[side] = drawn;
+    }
+  }
+  return { tagName, attribs: kept };
 }
 
 /**

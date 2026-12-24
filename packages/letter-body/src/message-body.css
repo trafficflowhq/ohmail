@@ -273,6 +273,35 @@ h4.msg-h, h5.msg-h, h6.msg-h { font-size: 1em; }
 .msg-list .msg-p { margin-bottom: 2px; }
 .msg-list .msg-list { margin-bottom: 0; }
 
+/* The mark where the letter's own words end takes no room, and the paragraph before it ends the letter. */
+.own-end { display: block; height: 0; margin: 0; }
+.msg-p:has(+ .own-end:last-child) { margin-bottom: 0; }
+/* The rest of a long plain letter, a page a press: the pill of the folded history. Here and not only in the old kit's
+   sheet, because the phone's pages load the letter's own sheets alone. */
+.msg-page-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  align-self: flex-start;
+  width: fit-content;
+  margin: 0 0 14px;
+  padding: 4px 12px;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--hair-soft);
+  color: var(--ink3);
+  font: inherit;
+  font-size: calc(11.5px + var(--type-up, 0px));
+  font-weight: 500;
+  line-height: 1.5;
+  cursor: pointer;
+}
+.msg-page-more::before { content: "···"; content: "···" / ""; letter-spacing: 0.18em; font-weight: 650; line-height: 1; }
+.msg-page-more:hover { background: var(--tint); color: var(--ink); }
+.msg-page-more:last-child { margin-bottom: 0; }
+:root[data-touch="1"] .msg-page-more { min-height: 44px; padding-inline: 16px; }
+
 .msg-hr { border: 0; border-top: 1px solid var(--hair); margin: 14px 0; }
 
 /* An embedded picture — a `cid:` part the resolve step served, drawn at its stored size and

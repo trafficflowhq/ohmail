@@ -2224,6 +2224,7 @@ export class HttpAdapter implements EngineAdapter {
           body: {
             state: m.state, ...(m.bubbleUpAt ? { bubbleUpAt: m.bubbleUpAt } : {}),
             ...(m.restoreOpenReadAt ? { restoreOpenReadAt: m.restoreOpenReadAt } : {}),
+            ...(m.whileIn !== undefined ? { whileIn: m.whileIn } : {}),
           },
           idempotencyKey: opts.idempotencyKey, ...sig, ...age,
         });

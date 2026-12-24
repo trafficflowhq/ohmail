@@ -202,7 +202,8 @@ export function EventCard(p: EventCardProps) {
               <button
                 type="button"
                 className="oh-control oh-ecard-link"
-                title={w.maps.title}
+                aria-description={w.maps.title}
+                data-tip={w.maps.title}
                 data-link-href={w.maps.href}
                 onClick={w.maps.onPress}
               >

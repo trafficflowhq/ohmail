@@ -12,6 +12,6 @@
     "toAnswer": "To answer",
     "more": "+{count}",
     "coming": "Coming up with {name}",
-    "edit": { "answerReset": "this meeting changed after you answered — answer again" }
+    "edit": { "answerReset": "This event changed after you answered. Answer again." }
   }
 }

@@ -90,7 +90,7 @@ async function mountHeader(message: Record<string, unknown>, locale: "en" | "de"
 }
 
 const mark = (): HTMLElement | null =>
-  within(host).queryByRole("note", { name: /^(Answered by the away responder|Vom Abwesenheitsassistenten beantwortet)/ });
+  within(host).queryByRole("note", { name: /^(Answered by the away responder|Mit der Abwesenheitsantwort beantwortet)/ });
 
 beforeEach(() => {
   stubDom();
@@ -220,8 +220,8 @@ describe("the away-answer mark", () => {
   it("draws the German label and the German absolute instant", async () => {
     await mountHeader(msg({ awayRepliedAt: ANSWERED_AT }), "de");
     const el = mark()!;
-    expect(el.textContent).toBe("Vom Abwesenheitsassistenten beantwortet · 08:15");
-    expect(el.getAttribute("aria-label")).toContain("Vom Abwesenheitsassistenten beantwortet");
+    expect(el.textContent).toBe("Mit der Abwesenheitsantwort beantwortet · 08:15");
+    expect(el.getAttribute("aria-label")).toContain("Mit der Abwesenheitsantwort beantwortet");
     // The absolute form is `Intl`-named in the reader's language: "Mi" for Wednesday, "Sep".
     expect(el.getAttribute("aria-label")).toMatch(/\bMi\b/);
   });

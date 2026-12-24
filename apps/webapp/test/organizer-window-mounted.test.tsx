@@ -55,14 +55,14 @@ describe("a mailbox_profile row re-asks GET /consent", () => {
     const el = await openScreener();
     await tick(30_000);
     expect(words(el), "the boot answer's sentence never rendered — the fixture is broken")
-      .toContain("Studio Mac has not shared its screening settings yet");
+      .toContain("Studio Mac has not shared its Screener settings yet");
 
     // The reader's cycle mirrors the organizer's document: the server answers with its window, and
     // the ONLY thing that reaches this shell is the mailbox_profile row on the next drain.
     answerConsentWith({ screeningByMailbox: WINDOW_ORGANIZER });
     phase = "profile";
     await tick(30_000);
-    expect(words(el), "the shell kept a window the server no longer answers").not.toContain("has not shared its screening settings yet");
+    expect(words(el), "the shell kept a window the server no longer answers").not.toContain("has not shared its Screener settings yet");
   });
 
   it("a LATER document moves it too: the organizer's window replaced by an older build's, said at once", async () => {
@@ -95,6 +95,6 @@ describe("a mailbox_profile row re-asks GET /consent", () => {
     await tick(30_000);
     answerConsentWith({ screeningByMailbox: WINDOW_ORGANIZER });
     await tick(30_000);
-    expect(words(el)).toContain("has not shared its screening settings yet");
+    expect(words(el)).toContain("has not shared its Screener settings yet");
   });
 });

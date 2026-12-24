@@ -44,7 +44,8 @@ export function RowVerbs({
               className="oh-control oh-row-verb"
               data-place-verb=""
               aria-label={verb.label}
-              title={verb.label}
+              data-tip={verb.label}
+              data-shortcut-hint={verb.keyHint}
               onClick={(event) => once(event, verb.onPress)}
               onKeyDown={rowButtonKey}
             >

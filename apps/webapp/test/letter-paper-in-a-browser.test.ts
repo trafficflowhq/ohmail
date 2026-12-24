@@ -134,7 +134,7 @@ describe("the reader uses the design-system history handle", () => {
         };
         rig.openCard(html, width, false, text);
       }, { html, width, text });
-      const show = page.getByRole("button", { name: "Show history", exact: true });
+      const show = page.getByRole("button", { name: "Show quoted text", exact: true });
       await show.waitFor();
       const handle = await show.evaluate((el) => {
         const box = el.getBoundingClientRect();
@@ -178,7 +178,7 @@ describe("the reader uses the design-system history handle", () => {
       await expect.poll(paint).toEqual(resting);
 
       await show.click();
-      const hide = page.getByRole("button", { name: "Hide history", exact: true });
+      const hide = page.getByRole("button", { name: "Hide quoted text", exact: true });
       await hide.waitFor();
       expect(await hide.getAttribute("aria-expanded")).toBe("true");
       expect.soft(await hide.evaluate((el) => el.matches(".oh-history-handle"))).toBe(true);

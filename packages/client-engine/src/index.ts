@@ -218,6 +218,7 @@ export {
   effectiveSignatureHtml,
   signatureHtml,
   withSignature,
+  withoutSignature,
   type SignatureState,
 } from "./signature.js";
 
@@ -296,6 +297,7 @@ export {
   // name the type re-derives it as string literals that drift.
   type MirrorEntityType,
   HELD_RELEASE_TYPE,
+  ASKED_HELD_TYPE,
   RETIRED_DECIDED_TYPE,
   UNSCREENED_TYPE,
   SCREENER_WAITING_TYPE,
@@ -343,6 +345,7 @@ export {
   pressOverTwins,
   pressLadder,
   pressedAddressWrites,
+  ownRuleAddresses,
   ruleTwins,
   twinWinner,
   oneRowPerKey,
@@ -513,6 +516,8 @@ export {
   FOLDED_PILES,
   tagsCrossView,
   threadOf,
+  // ONE ANSWERED CHECK, asked by the pass's model and the card's count alike (it walks a thread).
+  weAnswered,
   isForwardedByUs,
   threadParticipants,
   threadParticipantsIndex,
@@ -606,7 +611,7 @@ export {
 export { forwardOffered, forwardPress, type ForwardAsk, type ForwardPress } from "./forward-offer.js";
 
 // Undo semantics — every verb's undo class, and the wire's own reversal for the "inverse" kinds.
-export { feedLineUndo, inverseMutations, undoInOrder, UNDO_CLASS, type UndoClass, type UndoSubject } from "./undo.js";
+export { feedLineUndo, inverseMutations, inverseOfPress, undoInOrder, UNDO_CLASS, type UndoClass, type UndoSubject } from "./undo.js";
 // One chunk size for a read pressed over a set and for its Undo (the route caps a PATCH at 200 ids).
 export { MARK_SEEN_CHUNK, chunkMarkSeen, narrowRead } from "./mark-seen-chunk.js";
 // The thread-read rule both readers share: when a message in an entered conversation turns read.

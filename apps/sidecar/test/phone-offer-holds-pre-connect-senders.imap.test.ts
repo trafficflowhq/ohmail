@@ -21,7 +21,7 @@ import { rigAppendDates } from "../../../test/support/rig-append-date.js";
 import { createRequire } from "node:module";
 import type { SqlExecutor, SqlRow, SqlValue } from "@ohmail/client-engine";
 import { bootEngine, LOCAL_ENGINE_ORIGIN, localEngineTransport, type MobileEngineDeps } from "../../mobile/src/engine/boot.js";
-import { confirmSeed, readFoldersEnabled, readSeedReview } from "../../mobile/src/net/consent.js";
+import { confirmSeed, readFoldersEnabled, readSeedReview } from "../../mobile/test/helpers/old-phone-requests.js";
 import { readMailboxes } from "../../mobile/src/net/mailboxes.js";
 import { seedStage, worldSeedOf, type SeedFacts } from "../../mobile/src/state/seed-offer.js";
 

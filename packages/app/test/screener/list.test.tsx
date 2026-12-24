@@ -218,12 +218,12 @@ describe("a waiting row", () => {
       ai: { dest: "screener", modelSpam: true, confidence: 0, rationale: "" },
     });
     mountPlace(modelOf(asked, { waiting: [queued], waitingCount: 1 }));
-    const review = within(list()).getByRole("button", { name: "AI says Spam. Please confirm." });
+    const review = within(list()).getByRole("button", { name: "AI says Spam. Confirm it." });
     expect(review.textContent).toBe("AI: Spam? Confirm");
     expect(review.getAttribute("aria-haspopup")).toBe("menu");
     expect(column().queryByRole("button", { name: /^Apply/ })).toBeNull();
     fireEvent.click(review);
-    expect(screen.getByRole("menu").textContent).toContain("AI says Spam. Please confirm.");
+    expect(screen.getByRole("menu").textContent).toContain("AI says Spam. Confirm it.");
     expect(asked.decided).toBeUndefined();
   });
 

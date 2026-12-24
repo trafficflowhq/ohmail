@@ -68,13 +68,18 @@ async function openLetter(): Promise<void> {
   await setInput(document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Subject"]')!, "Nothing yet");
 }
 
-/** Send with nothing to send: reached, said off, its hint the reason; pressed, nothing goes and the reason is said. */
+/** Send with nothing to send: reached, said off, its tip the reason; pressed, nothing goes and the reason is said. */
 async function refusedForWantOfWords(s: DraftShell, send: () => HTMLButtonElement | undefined): Promise<void> {
   const button = send()!;
   expect(
-    { disabled: button.disabled, off: button.getAttribute("aria-disabled"), hint: button.getAttribute("title") },
+    {
+      disabled: button.disabled,
+      off: button.getAttribute("aria-disabled"),
+      tip: button.getAttribute("data-tip"),
+      said: button.getAttribute("aria-description"),
+    },
     "Send with nothing to send",
-  ).toEqual({ disabled: false, off: "true", hint: en.compose.needContent });
+  ).toEqual({ disabled: false, off: "true", tip: en.compose.needContent, said: en.compose.needContent });
   expect(statuses(), "the reason said before any press").not.toContain(en.compose.needContent);
   await act(async () => { button.click(); });
   await rounds(6);

@@ -22,6 +22,10 @@ const SITES: Record<string, ReadonlyArray<"refusal-only" | "says-done" | "via-pr
     "refusal-only",     // releaseHeld tallies refusals and records outstanding organizing installs
   ],
   "../../packages/app-logic/src/writing/scheduled-take-back.ts": ["says-done"],     // cancel send and edit, answered in `ended`
+  "../../packages/app-logic/src/press/sender-screening.ts": [
+    "says-done",        // the plan's rules and moves answer in `screeningToast`; a newer press that replaced one says nothing
+    "says-done",        // the same dispatch and sentence for the presses' own moves
+  ],
   "../../packages/app-logic/src/writing/shell-compose.ts": [
     "refusal-only",     // the adopted reply row is re-saved through the recovery path
     "refusal-only",     // a refused create clears its persisted recovery receipt

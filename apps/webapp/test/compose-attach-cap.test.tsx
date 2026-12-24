@@ -43,7 +43,7 @@ async function render(maxTotalBytes: number | undefined, locale: "en" | "de" = "
   await act(async () => { root!.render(el); });
 }
 
-const capText = (): string => host!.querySelector<HTMLButtonElement>(".oh-attach button")!.title ?? "";
+const capText = (): string => host!.querySelector<HTMLButtonElement>(".oh-attach button")!.dataset.tip ?? "";
 
 afterEach(async () => {
   if (root) await act(async () => { root!.unmount(); });

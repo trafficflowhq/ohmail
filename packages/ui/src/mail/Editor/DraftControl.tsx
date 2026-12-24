@@ -68,7 +68,8 @@ export function DraftControl({
         aria-label={label}
         aria-keyshortcuts={shortcut}
         aria-describedby={cost && !idle ? priced : undefined}
-        title={title}
+        aria-description={title === label ? undefined : title}
+        data-tip={title}
         aria-busy={busy || undefined}
         aria-disabled={idle || busy || undefined}
         aria-haspopup={menu ? "menu" : undefined}

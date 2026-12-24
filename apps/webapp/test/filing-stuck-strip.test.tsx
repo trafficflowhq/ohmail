@@ -129,7 +129,7 @@ describe("the stuck filing sentence", () => {
     ["stale_locator", "ohmail lost track of it on your mail server", "en", 1],
     ["unconfirmed", "ohmail could not confirm the move", "en", 1],
     ["stale_locator", "ohmail lost track of them on your mail server", "en", 3],
-    ["stale_locator", "ohmail findet es auf deinem Mailserver nicht wieder", "de", 1],
+    ["stale_locator", "ohmail findet sie auf deinem Mailserver nicht wieder", "de", 1],
     ["stale_locator", "ohmail findet sie auf deinem Mailserver nicht wieder", "de", 3],
   ] as const)("a failure on our side (%s) names itself, never the unknown reason", async (cls, words, locale, count) => {
     const since = ago((count === 1 ? 75 : 18 * 60) * MIN);
@@ -183,10 +183,10 @@ describe("the stuck and waiting sentences name the mailbox and the reason on rec
   const reported = { due: 6, attempts: 1, oldestPendingAt: ago(345 * MIN), lastRefusalClass: "refused",
     stuck: 6, stuckSince: ago(345 * MIN), stuckRefusalClass: "refused" };
 
-  it("the reported case: hours, the mailbox by name, neutral words, one link to that mailbox", async () => {
+  it("the reported case: hours, the mailbox by its address, neutral words, one link to that mailbox", async () => {
     const r = await stripOf([named("mbx1", "Work", reported)]);
     expect(r.text).toContain("6 messages have not been filed for 5 hours");
-    expect(r.text).toContain("Work · the last try did not go through");
+    expect(r.text).toContain("mbx1@example.invalid · the last try did not go through");
     expect(r.text).not.toContain("refused it");
     expect(r.text.split(en.frame.connection.act.mailboxes).length - 1, "the pane was named twice").toBe(1);
     expect(r.hrefs).toEqual(["#/settings/mailboxes?mailbox=mbx1"]);
@@ -219,7 +219,7 @@ describe("the stuck and waiting sentences name the mailbox and the reason on rec
       nextAttemptAt: new Date(NOW + 3_600_000).toISOString(), stuck: 0, stuckSince: null, stuckRefusalClass: null,
     })]);
     expect(r.text).toContain("2 messages wait for the next try");
-    expect(r.text).toMatch(/Home · the folder is not there · next try at \d\d:\d\d/);
+    expect(r.text).toMatch(/mbx2@example\.invalid · the folder is not there · next try at \d\d:\d\d/);
     expect(r.text).not.toContain("was refused");
     expect(r.hrefs).toEqual(["#/settings/mailboxes?mailbox=mbx2"]);
   });
@@ -232,7 +232,7 @@ describe("the stuck and waiting sentences name the mailbox and the reason on rec
   it("is German in German", async () => {
     const r = await stripOf([named("mbx1", "Work", reported)], "de");
     expect(r.text).toContain("6 Nachrichten wurden seit 5 Stunden nicht einsortiert");
-    expect(r.text).toContain("Work · der letzte Versuch ging nicht durch");
+    expect(r.text).toContain("mbx1@example.invalid · der letzte Versuch ging nicht durch");
     expect(r.text).not.toContain("abgewiesen");
   });
 });

@@ -142,7 +142,7 @@ const BASE_MESSAGE_NAMESPACES = [
   // attachment bytes), listed for the reason `body` is: the guard compares what the sources
   // READ, and omitting it would put `icsEvent.request` in the binary where "Einladung" belongs.
   "icsEvent",
-  // `bodyText` is the quoted-history fold's copy ("Show history"/"Hide history"), read by
+  // `bodyText` is the quoted-history fold's copy ("Show quoted text"/"Hide quoted text"), read by
   // `app/shell/BodyText.tsx` through `liveCopy("bodyText", …)` since the fold landed — the same
   // non-hook route `attachmentPreview` takes, and counted by the derivation for the same reason:
   // it is a read. The fold renders on every message whose text carries a quoted tail, which the

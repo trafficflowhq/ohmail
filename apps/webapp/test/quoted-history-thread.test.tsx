@@ -77,7 +77,7 @@ describe("a conversation of replies, each carrying its history", () => {
     await settle();
     const member = panel("p2");
     const copy = () => qhNorm(member.textContent ?? "");
-    const show = () => within(member).getByRole("button", { name: "Show history" });
+    const show = () => within(member).getByRole("button", { name: "Show quoted text" });
     expect(qhNorm(panel("p1").textContent ?? "")).toContain("vielen Dank für das Angebot.");
     expect(copy()).toContain("bitte die Bestellung vorbereiten");
     expect(copy()).not.toContain("vielen Dank für das Angebot.");

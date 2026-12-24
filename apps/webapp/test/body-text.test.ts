@@ -471,7 +471,7 @@ describe("the trailing quoted history folds behind a toggle", () => {
     const btn = el.querySelector<HTMLButtonElement>(".oh-history-handle");
     expect(btn, "no toggle — the history would be unreachable").not.toBeNull();
     expect(btn!.getAttribute("aria-expanded")).toBe("false");
-    expect(btn!.textContent).toBe("Show history");
+    expect(btn!.textContent).toBe("Show quoted text");
   });
 
   it("expanding restores the EXACT quoted text; collapsing removes it again", async () => {
@@ -483,7 +483,7 @@ describe("the trailing quoted history folds behind a toggle", () => {
     const btn = el.querySelector<HTMLButtonElement>(".oh-history-handle")!;
     await act(async () => { btn.click(); });
     expect(btn.getAttribute("aria-expanded")).toBe("true");
-    expect(btn.textContent).toBe("Hide history");
+    expect(btn.textContent).toBe("Hide quoted text");
     const attr = el.querySelector(".msg-attribution");
     expect(attr, "the attribution must come back with the history").not.toBeNull();
     expect(attr!.textContent).toBe(
@@ -498,7 +498,7 @@ describe("the trailing quoted history folds behind a toggle", () => {
     // And it is a TOGGLE: collapsing puts the pane back exactly as it mounted.
     await act(async () => { btn.click(); });
     expect(btn.getAttribute("aria-expanded")).toBe("false");
-    expect(btn.textContent).toBe("Show history");
+    expect(btn.textContent).toBe("Show quoted text");
     expect(el.querySelector(".msg-quote")).toBeNull();
   });
 

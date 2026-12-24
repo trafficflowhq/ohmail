@@ -5,7 +5,7 @@
     "cancelled": "Abgesagt",
     "from": "Von {organizer}",
     "moreGuests": "und {count} weitere",
-    "fewerGuests": "Weniger Gäste anzeigen",
+    "fewerGuests": "Weniger Eingeladene anzeigen",
     "overlaps": "Überschneidung",
     "busyOverlap": "Belegt",
     "show": "Im Kalender zeigen",

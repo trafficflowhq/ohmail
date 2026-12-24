@@ -4,7 +4,7 @@
  * The observations the ladder in `mail-state.ts` judges, made once — the impure half: it samples the mirror,
  * holds the clock, reads `GET /mailboxes` through an injected probe, and publishes ONE answer. The growth
  * sampler is stateful, so two consumers running their own would disagree; it is folded here. Context, not
- * props: `MailboxSection` is injected as an opaque node with no prop path from the shell. `useMailState()`
+ * props: the Mailboxes pane is injected as an opaque node with no prop path from the shell. `useMailState()`
  * THROWS without a provider — a resting default would make a forgotten provider a permanently silent strip. The
  * facts arrive as a FUNCTION (the publish script denies `api-client` to this shared shell); a probe that
  * rejects is NOT an empty account: `facts` starts `null` ("we cannot see") and a rejection leaves it alone —

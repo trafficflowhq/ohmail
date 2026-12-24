@@ -5,13 +5,11 @@
 import { panelVerbs, usePanelHints, actionWords, type PanelRoom, type Placed } from "./panel-verbs.js";
 export type { PanelRoom } from "./panel-verbs.js";
 import type { EngineMessage, TagEntity } from "@ohmail/wire";
-import { useContext, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from "react";
+import { useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 import { ActionPanel, type PanelVerb } from "@ohmail/ui/mail";
 import type { ReplyRunState } from "@ohmail/app-logic/piles";
-import { useZoneIs } from "@ohmail/app-logic/keys";
 import { useMirror, useOpenConversation } from "@ohmail/app-logic/reader";
 import { useListVisit } from "@ohmail/app-logic/reading";
-import { FrameContext } from "../../frame/commands.js";
 import { useOwnGone } from "../../frame/own-gone.js";
 import { useResurfaceTime } from "../../frame/room.js";
 import { useText } from "../../text/index.js";
@@ -358,9 +356,6 @@ function usePanelKeyboard({
   calendarAction?: { label: string; onPress: () => void };
   tagLabel: string | undefined;
 }): void {
-  const ohboxReader = useContext(FrameContext)?.api.route.place === "ohbox";
-  const readerFocused = useZoneIs("reader");
-  const scopedTag = !ohboxReader || readerFocused ? tagLabel : undefined;
   useCardKeys(
     cardKeys,
     card
@@ -370,7 +365,7 @@ function usePanelKeyboard({
           menu: byKey,
           canAnswerKey: card.canAnswerKey,
           screeningLabel,
-          tagLabel: scopedTag,
+          tagLabel,
         }
       : null,
     card?.deleteTarget ?? null,
@@ -387,7 +382,7 @@ function usePanelKeyboard({
           menu: byKey,
           screeningLabel: screeningLabel,
           calendarAction,
-          tagLabel: scopedTag,
+          tagLabel,
         },
   );
   useKeyboardBack(replying, stop);

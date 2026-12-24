@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
-  SIG_FOLLOWING, effectiveSignature, effectiveSignatureHtml, signatureHtml, withSignature,
+  SIG_FOLLOWING, effectiveSignature, effectiveSignatureHtml, signatureHtml, withSignature, withoutSignature,
   type SignatureState,
 } from "../src/signature.js";
 
@@ -128,5 +128,54 @@ describe("withSignature — the markup half rides beside the derived text", () =
   it("returns the mutation UNCHANGED when there is no block at all", () => {
     const m = { ...rich };
     expect(withSignature(m, null, HTML["mb-one"]!)).toBe(m);
+  });
+});
+
+describe("withoutSignature — the press's tail taken off the row a refusal left", () => {
+  const PLAIN_SIG = "Lena\nMakers Fest";
+  const FORMATTED = "<p><strong>Lena</strong><br>Makers Fest</p>";
+
+  it("gives a plain letter back, plain, after a plain signature", () => {
+    const x = { body: "See you there." };
+    expect(withoutSignature(withSignature({ ...x }, PLAIN_SIG), PLAIN_SIG)).toEqual(x);
+  });
+
+  it("gives a letter whose html was null back with its html null, after a plain signature", () => {
+    const x = { body: "See you there.", html: null };
+    expect(withoutSignature(withSignature({ ...x }, PLAIN_SIG), PLAIN_SIG)).toEqual(x);
+  });
+
+  it("gives a rich letter back, rich, after a plain signature", () => {
+    // A rich letter carries markup of its own — html that is merely the escaped body carries none,
+    // and that html answers the plain-letter path below.
+    const x = { body: "See you there.", html: "<p><strong>See</strong> you there.</p>" };
+    expect(withoutSignature(withSignature({ ...x }, PLAIN_SIG), PLAIN_SIG)).toEqual(x);
+  });
+
+  it("gives a rich letter back, rich, after a formatted signature", () => {
+    const x = { body: "See you there.", html: "<p><strong>See</strong> you there.</p>" };
+    expect(withoutSignature(withSignature({ ...x }, PLAIN_SIG, FORMATTED), PLAIN_SIG, FORMATTED)).toEqual(x);
+  });
+
+  it("gives a plain letter that only gained its html from a formatted signature back with html \"\"", () => {
+    // The press minted the html from the escaped words; what stood before it — absent, null or "" —
+    // cannot be known, and the honest answer is the plain one.
+    const sealed = withSignature({ body: "See you there.", html: "" }, PLAIN_SIG, FORMATTED);
+    expect(sealed.html).toBe(`${signatureHtml("See you there.")}${FORMATTED}`);
+    expect(withoutSignature(sealed, PLAIN_SIG, FORMATTED)).toEqual({ body: "See you there.", html: "" });
+  });
+
+  it("gives null for words that only end with the signature on the same line", () => {
+    expect(withoutSignature({ body: "See you there. Lena\nMakers Fest" }, PLAIN_SIG)).toBeNull();
+  });
+
+  it("gives null for html that changed on the way", () => {
+    const sealed = withSignature({ body: "See you there.", html: "<p>See you there.</p>" }, PLAIN_SIG);
+    expect(withoutSignature({ ...sealed, html: "<p>Other words</p>" }, PLAIN_SIG)).toBeNull();
+  });
+
+  it("gives null for no signature, and for words the press did not seal", () => {
+    expect(withoutSignature({ body: "See you there." }, null)).toBeNull();
+    expect(withoutSignature({ body: "See you there." }, PLAIN_SIG)).toBeNull();
   });
 });

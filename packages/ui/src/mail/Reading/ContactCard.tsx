@@ -44,6 +44,8 @@ export interface ContactCardProps {
   /** Where their mail goes: the places, one of them taken. A press changes it at once. */
   goes?: {
     label: string;
+    /** What a press will do, beside the label: how many letters move. */
+    note?: string;
     description?: string;
     focus?: string;
     places: readonly { value: string; label: string; warning?: boolean }[];
@@ -60,6 +62,8 @@ export interface ContactCardProps {
     on: boolean;
     onChange?: (on: boolean) => void;
   }[];
+  /** What the switches do not reach, in one sentence under them. */
+  note?: string;
   /** What another product adds between the switches and the verbs. */
   more?: ReactNode;
   /** The verbs at its foot, as menu items. */
@@ -99,6 +103,7 @@ export function ContactCard(props: ContactCardProps) {
     rules,
     rulesLabel,
     switches,
+    note,
     more,
     children,
   } = props;
@@ -147,7 +152,7 @@ export function ContactCard(props: ContactCardProps) {
           ) : null}
         </p>
       ) : null}
-      {goes ? <ContactDestinations goes={goes} destination={destination} /> : null}
+      {goes ? <ContactDestinations goes={goes} destination={destination} note={goes.note} /> : null}
       {rules?.length ? (
         <div className="oh-contactcard-rules" role={rulesLabel ? "group" : undefined} aria-label={rulesLabel}>
           {rules.map((rule, i) => (
@@ -172,6 +177,7 @@ export function ContactCard(props: ContactCardProps) {
           />
         </label>
       ))}
+      {note ? <p className="oh-text oh-contactcard-note">{note}</p> : null}
       {more}
       {children ? (
         <Fragment>
@@ -263,7 +269,7 @@ export function ContactDestinations({
               role="radio"
               aria-checked={checked}
               aria-description={goes.description}
-              title={goes.description}
+              data-tip={goes.description}
               tabIndex={checked || (!taken && i === 0) ? 0 : -1}
               onClick={() => goes.onChange?.(place.value)}
             >

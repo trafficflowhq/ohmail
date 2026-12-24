@@ -23,9 +23,8 @@ export interface RoutingIntent {
   /** The subject's address, case as written. `senderKey` folds it for the subject. */
   address: string;
   /**
-   * SENDER SCOPE ONLY, and the type says so. A domain press widens both halves of a decision
-   * and carries a server-side backlog pass that no window here could hold back, so it keeps its
-   * own immediate path and its own sentence.
+   * SENDER SCOPE ONLY: a Move is about one sender. A press for a whole domain is a sheet's, and is held
+   * as a {@link ScreenIntent}.
    */
   scope: "sender";
   /**
@@ -64,8 +63,10 @@ export interface ScreenIntent {
   moveMessageId?: string;
   id: string;
   seedId: string;
+  /** The address the sheet was about, at a whole domain too: the domain is the part after its `@`. */
   address: string;
-  scope: "sender";
+  /** Nothing of a domain's rule leaves at the press either: the rule and its backlog wait for the close. */
+  scope: "sender" | "domain";
   dest: ScreenDest;
   messageIds: string[];
   makeRule: boolean;
@@ -134,7 +135,8 @@ export type AnyRoutingIntent = RoutingIntent | ScreenIntent | DecideIntent;
 /** Any row a journal jar holds: the shared rows and the web Screener's releases. */
 export type JarIntent = AnyRoutingIntent | ReleaseIntent;
 
-export const SCREEN_SHOWN_MAX = 20;
+/** A whole domain's question may name many senders' rules; past this the rest stay, and the last sentence says so. */
+export const SCREEN_SHOWN_MAX = 200;
 
 /** The screen jar sits under the v1 jar's name, so the sign-out sweep of the prefix covers it. */
 export function screenIntentsKey(key: string): string {
@@ -160,11 +162,9 @@ export function releaseIntentsKey(key: string): string {
 export function routingSubject(i: Pick<JarIntent, "scope" | "address"> & { v?: JarIntent["v"] }): string {
   /* A DECISION IS ITS OWN SUBJECT: a Move of one of the sender's letters inside the window is not
      a change of mind about whether they may write, so it must not drop the decision unsent. */
-  if (i.v === 3) {
-    const key = senderKey(i.address);
-    return `decide:${i.scope}:${i.scope === "domain" ? key.slice(key.lastIndexOf("@") + 1) : key}`;
-  }
-  return `${i.scope}:${senderKey(i.address)}`;
+  const key = senderKey(i.address);
+  const subject = `${i.scope}:${i.scope === "domain" ? key.slice(key.lastIndexOf("@") + 1) : key}`;
+  return i.v === 3 ? `decide:${subject}` : subject;
 }
 
 /**
@@ -224,7 +224,7 @@ export function isScreenIntent(x: unknown): x is ScreenIntent {
     && typeof r.id === "string" && r.id.length > 0
     && typeof r.seedId === "string" && r.seedId.length > 0
     && typeof r.address === "string" && r.address.length > 0
-    && r.scope === "sender"
+    && (r.scope === "sender" || r.scope === "domain")
     && typeof r.dest === "string" && r.dest !== "screener"
     && Object.prototype.hasOwnProperty.call(FOLDER_OF_VIEW, r.dest)
     && Array.isArray(r.messageIds) && r.messageIds.every((m) => typeof m === "string")

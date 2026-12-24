@@ -262,8 +262,8 @@ export function useReplyAutosave(
   const taken = useRef(new Set<string>());
   /** Lanes whose send was cancelled after it took their creates back: even the shell going away may create. */
   const owed = useRef(new Set<string>());
-  /** Lanes whose save was refused over a row changed elsewhere: their words go to a new draft next. */
-  const forkOwed = useRef(new Set<string>());
+  /** Lanes whose save was refused over a row changed elsewhere, each with the refusal its new draft makes good. */
+  const forkOwed = useRef(new Map<string, string>());
   /** Lanes whose save waited for the answer to their first save: written once that answer is known. */
   const saveOwed = useRef(new Set<string>());
   /** See {@link ReplyAutosave.waitedOf}: by lane, with the binding they were written under. */
@@ -391,7 +391,7 @@ export function useReplyAutosave(
         // The row moved elsewhere: it is the other version's now, and these words become a new draft.
         if (row !== null && result.error?.code === "draft_changed" && on === bindingOf(lane)) {
           doorsRef.current.changed(lane, row);
-          forkOwed.current.add(lane);
+          forkOwed.current.set(lane, result.id);
         } else if (
           result.error?.code !== "draft_sent" && !composerGone.current &&
           on === bindingOf(lane) && formRef.current?.lane === lane
@@ -475,12 +475,17 @@ export function useReplyAutosave(
   /** THE FORK: the lane's last words, written as a new draft now that the other version holds the row. */
   const forkRef = useRef<(lane: string) => void>(() => {});
   forkRef.current = (l: string) => {
+    const refusal = forkOwed.current.get(l);
     forkOwed.current.delete(l);
     saved.current.delete(l);
     sealed.current.delete(l);
     const f = formRef.current?.lane === l ? formRef.current : lastOf.current.get(l);
     if (f === undefined || f === null || !replyWorthCreating(f)) return;
-    void writeNow(f, true).then((kept) => doorsRef.current.forked(l, kept));
+    void writeNow(f, true).then((kept) => {
+      // The words are safe in the new draft: the refused save is nothing to review.
+      if (kept && refusal !== undefined) void engine.discardAbandoned?.(refusal).catch(() => undefined);
+      doorsRef.current.forked(l, kept);
+    });
   };
   const fork = useCallback((l: string) => { forkRef.current(l); }, []);
   const waitedOf = useCallback((l: string): ReadonlySet<string> => {

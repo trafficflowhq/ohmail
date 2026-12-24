@@ -174,11 +174,11 @@ afterEach(() => {
    today's markup and stylesheet and left with them. */
 
 describe("the recipients block: names, folded when the letter went to many", () => {
-  it("a named chip reads the name alone, its address on the title; a no-name one prints the address once", async () => {
+  it("a named chip reads the name alone, its address on the tip; a no-name one prints the address once", async () => {
     await mountHeader(msg());
     const anna = chipByText("Anna Roth")!;
     expect(anna.textContent).toBe("Anna Roth");
-    expect(anna.title).toBe("anna@x.invalid");
+    expect(anna.getAttribute("data-tip")).toBe("anna@x.invalid");
     const bare = chipByText("bare@x.invalid")!;
     expect(bare.textContent).toBe("bare@x.invalid");
   });
@@ -249,6 +249,9 @@ describe("the contact popover", () => {
     await click(card.getByRole("radio", { name: /^Everyone at / }));
     await click(card.getByRole("switch", { name: "Move mail already here" }));
     await click(news());
+    /* A choice for a whole domain is held in the Undo window like one for an address: the commit
+       (leaving) is what writes the rule, as it is for the sender press above. */
+    await commitRouting();
     expect(newRules().slice(1)).toEqual([expect.objectContaining({
       ruleKind: "domain", match: message.cc[0]!.address.split("@")[1], applyRetro: false,
     })]);
@@ -326,25 +329,27 @@ describe("inert chrome: the branch production desktop and every bare harness tak
 /* ══ THE "ME" CHIP — the account's own identity, from GET /mailboxes ═══════════════════════ */
 
 describe("the reader's own address reads as you", () => {
-  it("reads `you`, first in its field, with the account's name and address on its title", async () => {
+  it("reads `you`, first in its field, with the account's name and address on its tip", async () => {
     ownAddresses = ["bare@x.invalid"];
     ownName = "Mila Brändli";
     await mountHeader(msg());
     const me = chips()[0]!;
     expect(me.textContent).toBe(`you (${ownAddresses[0]})`);
-    expect(me.title).toBe("Mila Brändli <bare@x.invalid>");
+    /* The tip carries the whole identity; the name alone does not say it, so the description says it too. */
+    expect(me.getAttribute("data-tip")).toBe("Mila Brändli <bare@x.invalid>");
+    expect(me.getAttribute("aria-description")).toBe("Mila Brändli <bare@x.invalid>");
     await click(me);
     expect(popover()!.textContent).toContain("Mila Brändli");
     await click(itemByText("Copy address"));
     expect(copied).toEqual(["bare@x.invalid"]);
   });
 
-  it("with no display name the title is the bare address — never invented", async () => {
+  it("with no display name the tip is the bare address — never invented", async () => {
     ownAddresses = ["bare@x.invalid"];
     ownName = null;
     await mountHeader(msg());
     expect(chips()[0]!.textContent).toBe(`you (${ownAddresses[0]})`);
-    expect(chips()[0]!.title).toBe("bare@x.invalid");
+    expect(chips()[0]!.getAttribute("data-tip")).toBe("bare@x.invalid");
   });
 
   it("the account name never replaces a STRANGER'S name — only the me-fold reads it", async () => {

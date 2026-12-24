@@ -88,7 +88,7 @@ export function FindField(props: FindFieldProps) {
           type="button"
           className="oh-control oh-findfield-chip"
           aria-label={chip.remove}
-          title={chip.remove}
+          data-tip={chip.remove}
           onClick={chip.onRemove}
         >
           {chip.person ? <Avatar name={chip.person.name} address={chip.person.address} size="xs" /> : null}

@@ -25,7 +25,7 @@
       "chosen": "{topic} → {to}",
       "specificMoved": "From {sender}: {topic}: {from} → {to}",
       "specificChosen": "From {sender}: {topic} → {to}",
-      "retired": "Older broad lesson retired",
+      "retired": "Old broad lesson, unused",
       "topics": {
         "webinar": "Webinar invitation",
         "receipt": "Shop receipt",
@@ -47,7 +47,7 @@
         "subscription": "Subscription",
         "community": "Community or club",
         "personal": "Personal message",
-        "work": "Work thread",
+        "work": "Work conversation",
         "other": "Other mail"
       },
       "places": {

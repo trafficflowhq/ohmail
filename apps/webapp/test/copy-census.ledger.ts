@@ -44,6 +44,10 @@ export interface Exemption {
  * sentence — so listing them would be a stale row, which this ledger treats as an error.
  */
 export const EXEMPT: Record<string, Exemption[]> = {
+  "packages/ui/src/mail/Lists/row-place.tsx": [
+    { text: "[aria-haspopup]", why: "a selector — the row's menu button, handed the keys" },
+    { text: "--oh-row-actions", why: "a CSS custom property's name, set as a slot's style" },
+  ],
   "packages/ui/src/composites/RailNav.tsx": [
     { text: "oh", why: "wordmark — the first half of the brand, weighted by the stylesheet" },
     { text: "mail", why: "wordmark — the second half" },
@@ -93,9 +97,6 @@ export const EXEMPT: Record<string, Exemption[]> = {
   ],
   "packages/ui/src/mail/Lists/square-tip.tsx": [
     { text: ":focus-visible", why: "a CSS selector — `Element.matches` asks whether a square's focus came from the keyboard" },
-  ],
-  "apps/webapp/app/components/ComposeAttach.tsx": [
-    { text: "read failed", why: "the reason on a rejected FileReader, logged and re-thrown — never rendered" },
   ],
   "apps/desktop/src/DesktopAccessLock.tsx": [
     { text: "ohmail", why: "wordmark — the access lock's mark, written whole beside the other gate cards" },

@@ -215,6 +215,7 @@ describe("Recipients", () => {
           names: "",
           asked,
           askedMore: (count) => `and ${count} more`,
+          askedShown: (count) => `${count} more people shown`,
           change: { label: "Change recipients" },
         }}
       />,
@@ -228,6 +229,7 @@ describe("Recipients", () => {
     ]);
     fireEvent.click(screen.getByRole("button", { name: "and 9 more" }));
     expect(told()).toEqual(asked.map((person) => person.address));
+    expect(screen.getByRole("status").textContent).toBe("9 more people shown");
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Change recipients" }));
   });
 
@@ -448,8 +450,8 @@ describe("Composer", () => {
     expect(within(sheet).getByText("Buongiorno Giulia")).toBeTruthy();
     const marks = within(sheet).getByRole("toolbar", { name: "Formatting" });
     const bold = within(marks).getByRole("button", { name: "Bold" });
-    expect(bold.getAttribute("title")).toBe("Bold · ⌘B");
-    expect(within(marks).getByRole("button", { name: "Link" }).getAttribute("title")).toBe("Link");
+    expect(bold.getAttribute("data-tip")).toBe("Bold · ⌘B");
+    expect(within(marks).getByRole("button", { name: "Link" }).getAttribute("data-tip")).toBe("Link");
     expect(bold.getAttribute("aria-pressed")).toBe("true");
     fireEvent.click(bold);
     fireEvent.click(within(marks).getByRole("button", { name: "Link" }));
@@ -845,6 +847,33 @@ describe("Composer", () => {
     fireEvent.drop(sheet, { dataTransfer: { types: ["Files"], files: [file] } });
     expect(onFiles).toHaveBeenCalledWith([file]);
   });
+
+  it("goes from the people to the subject with Tab, past Cc Bcc", () => {
+    render(
+      <Recipients
+        lines={LINES.slice(0, 1)}
+        more={{ label: "Cc Bcc", onPress: vi.fn() }}
+        subject={{ label: "Subject", value: "", onChange: vi.fn() }}
+      />,
+    );
+    const to = screen.getByRole("textbox", { name: "To" });
+    to.focus();
+    expect(fireEvent.keyDown(to, { key: "Tab" })).toBe(false);
+    expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Subject" }));
+  });
+
+  it("leaves cells copied from a sheet to the letter's text, though a picture of them comes along", () => {
+    const onFiles = vi.fn();
+    render(<Composer {...frame({ onFiles })} />);
+    const sheet = screen.getByRole("region", { name: "New message" });
+    const picture = new File(["a"], "image.png", { type: "image/png" });
+    const paste = (html: string) =>
+      fireEvent.paste(sheet, { clipboardData: { files: [picture], getData: () => html } });
+    expect(paste("<style>td{color:red}</style><table><tr><td>Oak</td><td>1200</td></tr></table>")).toBe(true);
+    expect(onFiles).not.toHaveBeenCalled();
+    expect(paste('<meta charset="utf-8"><img src="https://shop.example/oak.png">')).toBe(false);
+    expect(onFiles).toHaveBeenCalledWith([picture]);
+  });
 });
 
 describe("DraftControl", () => {
@@ -859,7 +888,7 @@ describe("DraftControl", () => {
       />,
     );
     const control = screen.getByRole("button", { name: "Draft reply" });
-    expect(control.getAttribute("title")).toBe("Draft reply · 15 credits");
+    expect(control.getAttribute("data-tip")).toBe("Draft reply · 15 credits");
     expect(screen.getByText("15 credits")).toBeTruthy();
     fireEvent.click(control);
     expect(onPress).toHaveBeenCalledTimes(1);

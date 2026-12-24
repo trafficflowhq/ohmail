@@ -2,13 +2,19 @@ import { useContext, useState, type ComponentProps } from "react";
 import { ContactCard } from "@ohmail/ui/mail";
 import type { RulesInPlay } from "@ohmail/client-engine";
 import type { Folder } from "@ohmail/wire";
-import { displayAddress } from "@ohmail/app-logic/text/idn";
-import { Dialog, Field, MenuItem, RadioLines, Switch } from "@ohmail/ui/base";
+import { MenuItem } from "@ohmail/ui/base";
 import { placeOfFolder } from "@ohmail/app-logic/reader";
 import { ConsentContext } from "@ohmail/app-logic/consent";
 import { useDemoMode, useEngineOrNull } from "@ohmail/app-logic/engine";
 import { otherOrganizerOf, useMailboxFacts } from "@ohmail/app-logic/mail-state";
-import { contactScreening, screenContact } from "@ohmail/app-logic/press";
+import {
+  contactQuestion,
+  contactScreening,
+  sameQuestion,
+  screenContact,
+  type ContactMoving,
+  type ContactQuestion,
+} from "@ohmail/app-logic/press";
 import { firstImportsOf } from "@ohmail/app-logic/press/consent-options";
 import {
   countedOf,
@@ -19,15 +25,7 @@ import {
   type ScreeningPlace,
   type ScreeningScope,
 } from "@ohmail/app-logic/press/sender-screening";
-import {
-  MAX_SUBJECT_TERM_CHARS,
-  planSubjectRule,
-  subjectOrganizerMissing,
-  subjectRuleContext,
-  subjectMatchCount,
-  subjectRuleToast,
-} from "@ohmail/app-logic/press/subject-rule";
-import { browserOffline, queuedWaitOf } from "@ohmail/app-logic/press/queued-sentence";
+import { subjectRuleContext } from "@ohmail/app-logic/press/subject-rule";
 import { isSharedDomain, PILE_KEY } from "@ohmail/app-logic/screener";
 import { displayDomainLabel } from "@ohmail/app-logic/text/idn";
 import { useFrame, useReport } from "../../frame/index.js";
@@ -35,9 +33,15 @@ import { useOwnAddresses, usePressWhereOn } from "../../frame/room.js";
 import { NONE } from "../../host/index.js";
 import { useText, useTextLookup } from "../../text/index.js";
 import { PartsContext } from "../parts.js";
+import { ScreenerAboveContext } from "../../screener/contract.js";
 import { ContactDetails, type ContactOf } from "./Contact.js";
+import { OthersQuestion } from "./OthersQuestion.js";
+import { SubjectContact } from "./SubjectContact.js";
 
-type Extras = Pick<ComponentProps<typeof ContactCard>, "scope" | "now" | "goes" | "rules" | "switches">;
+type Extras = Pick<
+  ComponentProps<typeof ContactCard>,
+  "scope" | "now" | "goes" | "rules" | "switches" | "note"
+>;
 
 export function Contact({ person, onClose }: { person: ContactOf | null; onClose: () => void }) {
   const inReader = useContext(PartsContext);
@@ -86,10 +90,9 @@ function ScreeningContact({
   const [rule, setRule] = useState(true);
   const [retro, setRetro] = useState(RETRO_DEFAULT_ON);
   const [subjectOpen, setSubjectOpen] = useState(false);
+  const { asked, setAsked, send } = useContactPress(person, onClose);
   const t = useText("screening");
   const s = useText("screener");
-  const report = useReport();
-  const lookup = useTextLookup();
   const seedId = person.messageId;
   const input =
     seedId && engine && press && host.features.places.screener !== NONE
@@ -130,8 +133,24 @@ function ScreeningContact({
       <SubjectContact input={input} context={subject} places={places} onClose={onClose} nobody={nobody} />
     );
   }
+  const applyRetro = makeRule && retro;
+  const how = { ...input, scope: scopeHere, makeRule, applyRetro };
+  if (asked) {
+    return (
+      <OthersQuestion
+        question={asked.question}
+        place={placeName(asked.dest)}
+        address={person.address}
+        onAnswer={(answer) => send(how, asked.dest, placeName(asked.dest), answer)}
+        onClose={() => setAsked(null)}
+      />
+    );
+  }
+  /* Where nothing organizes the mailbox nothing moves, and the card says that instead. */
+  const moving = organizer?.nobody ? null : contact.movingFor(scopeHere, makeRule, applyRetro);
   const extras = screeningExtras({
     sender,
+    moving,
     inPlay: contact.rulesFor(scopeHere),
     scope: { value: scopeHere, shared, set: setScope },
     rules: { rule, setRule, retro, setRetro },
@@ -140,22 +159,7 @@ function ScreeningContact({
     openAudit: auditAction(host.features.places.address !== NONE, person.address, commands, onClose),
     onFile: (value) => {
       const dest = SCREENING_DESTS.find((dest) => dest === value);
-      if (!dest) return;
-      onClose();
-      screenContact({
-        ...input,
-        dest,
-        scope: scopeHere,
-        makeRule,
-        applyRetro: makeRule && retro,
-        name: person.name,
-        place: placeName(dest),
-        toast: report,
-        t: (key, values) => {
-          const dot = key.indexOf(".");
-          return lookup(key.slice(0, dot))(key.slice(dot + 1), values);
-        },
-      });
+      if (dest) send(how, dest, placeName(dest));
     },
   });
   return (
@@ -183,6 +187,50 @@ function ScreeningContact({
   );
 }
 
+type HowPressed = Parameters<typeof contactScreening>[0] & {
+  scope: ScreeningScope;
+  makeRule: boolean;
+  applyRetro: boolean;
+};
+
+/** A place taken on the card: the press itself, or first the question it owes about other senders' own rules. */
+function useContactPress(person: ContactOf, onClose: () => void) {
+  const [asked, setAsked] = useState<{ dest: ScreeningDest; question: ContactQuestion } | null>(null);
+  const screener = useContext(ScreenerAboveContext)?.model;
+  const report = useReport();
+  const lookup = useTextLookup();
+  const send = (input: HowPressed, dest: ScreeningDest, place: string, answer?: "keep" | "remove") => {
+    const { scope, applyRetro } = input;
+    const question = contactQuestion({ ...input, dest });
+    /* The answer is for the rules it was asked about: where they changed since, the card asks again. */
+    if (question && !(answer && sameQuestion(question, asked?.question ?? null))) {
+      setAsked({ dest, question });
+      return;
+    }
+    onClose();
+    screenContact({
+      ...input,
+      dest,
+      answer,
+      name: person.name,
+      place,
+      decide: (id, seedMove) => {
+        const row = screener?.waiting.find((waiting) => waiting.id === id);
+        if (!row || !screener) return false;
+        const move = seedMove ? { seedMove } : {};
+        screener.decide(row, dest, { read: false, scope, applyRetro, reportPending: true, ...move });
+        return true;
+      },
+      toast: report,
+      t: (key, values) => {
+        const dot = key.indexOf(".");
+        return lookup(key.slice(0, dot))(key.slice(dot + 1), values);
+      },
+    });
+  };
+  return { asked, setAsked, send };
+}
+
 function auditAction(
   available: boolean,
   address: string,
@@ -198,6 +246,7 @@ function auditAction(
 
 function screeningExtras({
   sender,
+  moving,
   inPlay,
   scope: { value: scopeHere, shared, set: setScope },
   rules: { rule, setRule, retro, setRetro },
@@ -207,6 +256,7 @@ function screeningExtras({
   onFile,
 }: {
   sender: NonNullable<ReturnType<typeof contactScreening>>["sender"];
+  moving: ContactMoving | null;
   inPlay: RulesInPlay;
   scope: { value: ScreeningScope; shared: boolean; set: (scope: ScreeningScope) => void };
   rules: {
@@ -281,6 +331,10 @@ function screeningExtras({
         : undefined,
     goes: {
       label: t("sectionWhere"),
+      note:
+        moving && moving.moves > 0
+          ? t(moving.exact ? "cardMoves" : "cardMovesUpTo", { count: moving.moves })
+          : undefined,
       value: model.ruled ?? model.current ?? undefined,
       places,
       onChange: onFile,
@@ -303,83 +357,10 @@ function screeningExtras({
         note: t("cardOwnRules", { senders }),
       })),
     ].slice(0, 3),
+    note: moving && moving.stays > 0 ? t("cardStays", { count: moving.stays }) : undefined,
     switches: [
       ...(model.waiting ? [] : [{ label: t("ruleToggle"), on: rule, onChange: setRule }]),
       ...(makeRule ? [{ label: t("retroToggleAria"), on: retro, onChange: setRetro }] : []),
     ],
   };
-}
-
-function SubjectContact({
-  input,
-  context,
-  places,
-  onClose,
-  nobody,
-}: {
-  input: NonNullable<Parameters<typeof contactScreening>[0]>;
-  context: NonNullable<ReturnType<typeof subjectRuleContext>>;
-  places: readonly { value: ScreeningDest; label: string }[];
-  onClose: () => void;
-  nobody: boolean;
-}) {
-  const t = useText("screening");
-  const report = useReport();
-  const [term, setTerm] = useState(context.token ?? context.subject);
-  const [dest, setDest] = useState<ScreeningDest | null>(null);
-  const [retro, setRetro] = useState(RETRO_DEFAULT_ON);
-  const place = places.find((place) => place.value === dest)?.label ?? "";
-  const confirm = () => {
-    if (!dest) return;
-    const live = subjectRuleContext(input.engine.verbRead(), input.seedId);
-    if (!live || live.address.toLowerCase() !== input.address.toLowerCase() || !contactScreening(input))
-      return;
-    const plan = planSubjectRule(live, term, dest, "subject", retro);
-    onClose();
-    const send = (mutation: (typeof plan.mutations)[number]) =>
-      input.press.fileAndRefresh(input.engine.mutate(mutation));
-    void Promise.all(plan.mutations.map(send)).then((results) => {
-      const key = subjectRuleToast(plan, results[0]?.status ?? null, queuedWaitOf(results, browserOffline()));
-      if (key) report(t(key, { term: plan.term, place, count: plan.matched }));
-    });
-  };
-  const where = t("subjectMatchCount", {
-    hit: subjectMatchCount(context.messages, term),
-    total: context.messages.length,
-  });
-  return (
-    <Dialog
-      open
-      title={t("subjectAria")}
-      line={displayAddress(context.address)}
-      onClose={onClose}
-      cancel={{ label: t("cancel") }}
-      keysOn="cancel"
-      confirm={{
-        label: t("subjectConfirmGo"),
-        onPress: confirm,
-        disabled: !dest || term.trim() === "" || term.trim().length > MAX_SUBJECT_TERM_CHARS,
-      }}
-    >
-      <Field
-        label={t("subjectTermAria")}
-        placeholder={t("subjectTermPlaceholder")}
-        value={term}
-        onChange={setTerm}
-      />
-      <p className="oh-text" aria-hidden="true">
-        {where}
-      </p>
-      <RadioLines
-        label={where}
-        options={places}
-        value={dest ?? ""}
-        onChange={(value) => {
-          setDest(SCREENING_DESTS.find((dest) => dest === value) ?? null);
-        }}
-      />
-      <Switch label={t("retroToggleAria")} on={retro} onChange={setRetro} />
-      {nobody ? <p>{t(subjectOrganizerMissing)}</p> : null}
-    </Dialog>
-  );
 }

@@ -127,7 +127,7 @@ function remove(r: { label: string; onPress?: () => void }, key?: number): React
       type="button"
       className="oh-control oh-evform-x"
       aria-label={r.label}
-      title={r.label}
+      data-tip={r.label}
       onClick={r.onPress}
     >
       <Icon name="x" size={16} className="oh-evform-x-ico" />
@@ -214,7 +214,7 @@ function item(it: EventFormItem, key: number): ReactNode {
           className="oh-control oh-slot"
           data-kind="fill"
           aria-label={it.label}
-          title={it.label}
+          data-tip={it.label}
           onClick={it.onPress}
         >
           {it.value}
@@ -288,7 +288,8 @@ function item(it: EventFormItem, key: number): ReactNode {
           type="button"
           className="oh-control oh-evform-link"
           data-link-href={it.href}
-          title={it.title}
+          aria-description={it.title}
+          data-tip={it.title}
           onClick={it.onPress}
         >
           {it.text}
@@ -330,7 +331,7 @@ export function EventForm({ rows, adds, more, submit, cancel }: EventFormProps) 
                 type="button"
                 className="oh-control oh-evform-add"
                 aria-label={a.label}
-                title={a.label}
+                data-tip={a.label}
                 onClick={a.onPress}
               >
                 <Icon name={a.icon} size={16} className="oh-evform-add-ico" />
@@ -343,7 +344,7 @@ export function EventForm({ rows, adds, more, submit, cancel }: EventFormProps) 
                 className="oh-control oh-evform-add"
                 data-bare=""
                 aria-label={more.label}
-                title={more.label}
+                data-tip={more.label}
                 aria-haspopup="menu"
                 aria-expanded={more.expanded ?? false}
                 onClick={more.onPress}

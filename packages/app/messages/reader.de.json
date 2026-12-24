@@ -69,7 +69,7 @@
     "squares": "{count} Nachrichten, {unread, plural, =0 {alle gelesen} other {# ungelesen}}",
     "from": "Von",
     "sent": "Gesendet",
-    "views": "Wie dieser Brief erscheint",
+    "views": "Wie diese Mail angezeigt wird",
     "detail": {
       "to": "An",
       "cc": "Cc",
@@ -176,7 +176,7 @@
     "menuMarkUnread": "Als ungelesen markieren",
     "menuCopy": "Kopieren",
     "menuSelectAll": "Alles auswählen",
-    "marksAria": "Nachrichten in diesem Gespräch, älteste zuerst",
+    "marksAria": "Nachrichten in dieser Unterhaltung, älteste zuerst",
     "markFromUnread": "Nachricht {position} von {count}, von {sender}, ungelesen",
     "markFromRead": "Nachricht {position} von {count}, von {sender}, gelesen",
     "markMine": "Nachricht {position} von {count}, von dir gesendet",
@@ -196,12 +196,12 @@
     "protectedRedacted": "(geschwärzt)",
     "expandCard": "Aufklappen",
     "collapseCard": "Zuklappen",
-    "awayAnswered": "Vom Abwesenheitsassistenten beantwortet",
+    "awayAnswered": "Mit der Abwesenheitsantwort beantwortet",
     "awayAnsweredAt": "{label}<stamp> · {when}</stamp>",
-    "awayAnsweredAria": "Vom Abwesenheitsassistenten beantwortet {whenLong}",
+    "awayAnsweredAria": "Mit der Abwesenheitsantwort beantwortet {whenLong}",
     "deliveredTo": "{label}",
     "deliveredToTitle": "Zugestellt an {label}",
-    "rowThread": "{count, plural, one {# Nachricht in diesem Gespräch} other {# Nachrichten in diesem Gespräch}}"
+    "rowThread": "{count, plural, one {# Nachricht in dieser Unterhaltung} other {# Nachrichten in dieser Unterhaltung}}"
   },
   "mailBody": {
     "blockedOne": "1 externes Bild blockiert.",
@@ -239,8 +239,8 @@
     "linkAskGone": "Dieser Link wartet nicht mehr. Drück ihn noch einmal."
   },
   "bodyText": {
-    "show": "Verlauf anzeigen",
-    "hide": "Verlauf ausblenden",
+    "show": "Zitate anzeigen",
+    "hide": "Zitate ausblenden",
     "linkTitle": "Führt zu {host}",
     "more": "Mehr anzeigen ({percent} % angezeigt)"
   },
@@ -340,7 +340,7 @@
   "aiRefusal": {
     "insufficientCredits": "Auf diesem Account sind keine KI-Credits mehr übrig.",
     "aiDisabled": "KI ist für diesen Account ausgeschaltet.",
-    "aiUnavailable": "KI ist gerade nicht verfügbar. Bitte versuche es noch einmal.",
+    "aiUnavailable": "KI ist gerade nicht verfügbar. Versuch es gleich noch einmal.",
     "noModel": "Auf diesem Server ist kein KI-Modell eingerichtet. Wer den Server betreibt, kann eines einrichten."
   }
 }

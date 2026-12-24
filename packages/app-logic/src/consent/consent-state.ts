@@ -402,7 +402,7 @@ export interface ConsentState {
    * CAN THE SERVER BEHIND THIS WIRE STORE THE FOLDERS FLAG — the one consumer that must not draw a
    * dead pane reads it beside `known`. Two halves, both required: the transport's declaration
    * ({@link ConsentTransport.foldersStorable}) and the LIVE read carrying `foldersEnabledAt` at all
-   * (null or an instant). A self-hosted server's read omits the key, the phone's rule (`net/consent.ts`).
+   * (null or an instant). A self-hosted server's read omits the key.
    * False at rest and from the boot cache: only a server answer draws the switch.
    */
   foldersStorable: boolean;

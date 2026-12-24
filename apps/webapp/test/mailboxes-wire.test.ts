@@ -364,4 +364,36 @@ describe("whether another mailbox may be connected: every unknown fails open", (
     mockSession = new Error("down");
     expect(await member(wire.allowance)()).toEqual({ ok: true, value: { emailVerified: null, access: null } });
   });
+
+  it("the allowance is asked again at every opening, so a paid account is not blocked twice", async () => {
+    vi.stubEnv("NEXT_PUBLIC_OHMAIL_FLAVOR", "managed");
+    vi.resetModules();
+    mockAccess = { metered: true, canAddMailbox: true, mailboxes: 1 };
+    mockAnswer = { items: [DTO] };
+    const { wire } = await web();
+    drawPane(wire, { connect: fakeDoor().door });
+    await act(async () => {});
+    fireEvent.click(screen.getByRole("button", { name: M.connect }));
+    expect(
+      screen.getByRole("dialog", { name: "1 of 1 mailboxes" }).textContent,
+      "the full account was not shown its limit",
+    ).toContain(M.limitLine);
+
+    // The account pays and has room. The second opening must ask the server again, not hand
+    // back the first account's answer: the pane's own tests cannot reach this wire, so the
+    // meeting of the two stands here.
+    cleanup();
+    mockAccess = { metered: true, canAddMailbox: true, mailboxes: 5 };
+    const second = drawPane(wire, { connect: fakeDoor().door });
+    await act(async () => {});
+    fireEvent.click(screen.getByRole("button", { name: M.connect }));
+    expect(second.went, "the paid account is still blocked at its second opening").toEqual(["add"]);
+    expect(
+      mockSent.filter((s) => s.route === "access").map((s) => s.args),
+      "the pane did not ask the allowance fresh at every opening",
+    ).toEqual([
+      [{ fresh: true }],
+      [{ fresh: true }],
+    ]);
+  });
 });

@@ -125,7 +125,7 @@ describe("the separator is never printed without a value on both sides", () => {
     // The header no longer carries "thread (N)" — and the count line is gone with the
     // panel redesign, which forbids restating the thread as a number anywhere.
     expect(document.body.textContent).not.toMatch(/thread \(\d+\)/);
-    expect(document.body.textContent).not.toContain("on this conversation");
+    expect(document.body.textContent).not.toContain("in this conversation");
   });
 
   it("a thread sibling's panel with no stamp renders no stamp element at all", async () => {

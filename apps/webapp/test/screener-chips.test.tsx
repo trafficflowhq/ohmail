@@ -93,7 +93,7 @@ async function mount(only?: string[]) {
   return { latest: () => result.current, mutations };
 }
 
-const filterName = "Show only senders suggested for one pile";
+const filterName = "Show only senders suggested for one place";
 const rows = () => within(screen.getByRole("list", { name: "Screener" })).getAllByRole("button").filter((button) => button.matches(".oh-row-open"));
 const apply = (count: number) => screen.getByRole("button", { name: `Apply ${count}` });
 

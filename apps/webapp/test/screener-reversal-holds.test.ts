@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import messages from "../messages/en.json";
 import {
   ISO, goTo, installShellEnv, mailbox, mountShell, teardownShellEnv, tick,
   liveAccountResponse,
@@ -319,10 +320,16 @@ describe("a reversal the wire RECORDS for the organizer is a wait, never a relea
     expect(w.posts, "the move was never attempted").toEqual([`move ${SPAMMER} → INBOX`]);
     // Nothing moved, so the sender is still here…
     expect(rowIds(c), "a sender whose release nobody carried out left the segment").toContain(SPAMMER);
-    // …and the sentence names the wait rather than reporting a release.
+    // …and the sentence names the wait rather than reporting a release: today's sentence in the
+    // Screener's words, with the device that waits and the sender it waits for.
     const toast = toastText();
     expect(toast, "the release was reported as done over a recorded request").not.toContain("Released");
-    expect(toast, "no toast named the wait").toContain("queued for the laptop");
+    expect(toast, "no toast named the wait").toContain(
+      messages.screener.toastReleaseQueued
+        .replace("{name}", "the laptop")
+        .replace("{sender}", `Sender ${SPAMMER}`)
+        .replace(/\.$/, ""),
+    );
     expect(toast, "a wait was reported as a refusal").not.toContain("Try moving the mail again");
   }, 30000);
 });

@@ -26,6 +26,7 @@ export function SelectionCircle({
       className="oh-control oh-selection-circle"
       style={style}
       aria-label={selection.label}
+      data-tip=""
       aria-pressed={picked}
       data-selection-active={selection.active ? "" : undefined}
       onClick={(event) => {

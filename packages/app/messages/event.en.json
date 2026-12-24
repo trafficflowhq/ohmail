@@ -44,7 +44,7 @@
       "off": "The calendar is off for this account.",
       "readOnly": "You can only view this calendar.",
       "full": "Too many changes are waiting. Try again in a moment.",
-      "left": "It is being sent now. It can be let go once the calendar has answered.",
+      "left": "It is being sent now. You can discard it once the calendar has answered.",
       "connection": "Reconnect this calendar in Settings.",
       "invalid": "The calendar could not save this change. Try again.",
       "gone": "This event is no longer here.",
@@ -64,7 +64,7 @@
       "move": "Event moved",
       "answer": "Answer saved",
       "retry": "Sending again",
-      "dismiss": "Change let go",
+      "dismiss": "Change discarded",
       "updateAudience": "Update sent to {guests}",
       "invitationAudience": "Invitation sent to {guests}"
     },
@@ -74,7 +74,7 @@
     "serverWaiting": "At ohmail · waiting for {provider}",
     "serverRetry": "At ohmail · {provider} again at {time}",
     "providerSaved": "Saved in {provider}",
-    "letGo": "Let go",
+    "letGo": "Discard",
     "googleCalendar": "Google Calendar",
     "outlook": "Outlook"
   }

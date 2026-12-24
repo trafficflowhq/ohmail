@@ -14,18 +14,18 @@ import {
   type ConsentIndex, type ConsentOptions, type ConsentPartition, type MailboxScreening, type MessagePlacement,
   type SenderActivity,
 } from "@trafficflow/core/consent-placement";
-export { ruleTerms } from "@trafficflow/core/consent-placement";
+export { ruleTerms, scoped } from "@trafficflow/core/consent-placement";
 export type { ConsentCounts, ConsentIndex, ConsentOptions, ConsentPartition, MailboxScreening, MessagePlacement, SenderActivity }
   from "@trafficflow/core/consent-placement";
 import type { EntityReader } from "./store.js";
 import { ownAddressKeys } from "./own-address.js";
 import { domainOfAddress } from "./providers.js";
 import {
-  isOwnSent, messagesByDateDesc, queueCoverage, rulesList,
+  decidingOnPage, isOwnSent, messagesByDateDesc, queueCoverage, rulesList,
   screenerWaitingOf, senderKey, writtenTo,
 } from "./selectors.js";
 import {
-  MAILBOX_PROFILE_TYPE, RETIRED_DECIDED_TYPE, SENT_IN_HISTORY_TYPE,
+  ASKED_HELD_TYPE, MAILBOX_PROFILE_TYPE, RETIRED_DECIDED_TYPE, SENT_IN_HISTORY_TYPE,
 } from "./types.js";
 
 /** The router's key for a rule's `match`, for the press modules, which import no rule order. */
@@ -186,11 +186,9 @@ function storeSaysNotWaiting(reader: EntityReader): (m: EngineMessage, key: stri
   const known = (key: string): boolean => (written ??= writtenTo(reader)).has(key);
   if (store === null) return (m, key) => m.folder === "ohmail/Screener" && known(key);
   const { listed, coversHeldLetter } = queueCoverage(reader, store);
-  const deciding = new Set(store.page.inFlight.map((d) => `${d.scope}:${d.match}`));
+  const deciding = decidingOnPage(store);
   return (m, key) => {
-    if (listed.has(key) || deciding.has(`sender:${key}`)) return false;
-    const at = key.lastIndexOf("@");
-    if (at >= 0 && deciding.has(`domain:${key.slice(at + 1)}`)) return false;
+    if (listed.has(key) || deciding(key)) return false;
     return m.folder !== "ohmail/Screener" || coversHeldLetter(m.id, key) || known(key);
   };
 }
@@ -383,6 +381,7 @@ export function presentationReader(reader: EntityReader, partition: ConsentParti
     list<T = unknown>(type: string): T[] {
       // The partition's own answer, never stored — see `RETIRED_DECIDED_TYPE`.
       if (type === RETIRED_DECIDED_TYPE) return [...partition.retiredDecided].map((key) => ({ key }) as T);
+      if (type === ASKED_HELD_TYPE) return [...partition.askedHeld].map((id) => ({ id }) as T);
       if (type === SENT_IN_HISTORY_TYPE) return [...partition.sentInHistory].map((id) => ({ id }) as T);
       if (type !== "message") return reader.list<T>(type);
       /**

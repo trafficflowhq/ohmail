@@ -83,7 +83,7 @@ describe("the phone's refusals, said by the page's reader", () => {
   it("says a choice's own branch for one and for many", () => {
     const t = readerIn("en");
     const claim =
-      "The mailbox and its mail are gone from this phone. Its claim on the mailbox could not be given back, so another machine can take the mailbox in";
+      "The mailbox and its mail are gone from this phone. It could not hand the mailbox back, so another device can take it in";
     expect(sayRefusal(t, said("forgetClaimStands", "1"))).toBe(`${claim} about 1 minute.`);
     expect(sayRefusal(t, said("forgetClaimStands", "3"))).toBe(`${claim} about 3 minutes.`);
   });

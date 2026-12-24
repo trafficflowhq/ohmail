@@ -153,7 +153,8 @@ describe("a message with an attachment sends without text", () => {
     const before = sendButton();
     expect(before.disabled, "the empty compose's Send should be pressable, refused in words").toBe(false);
     expect(before.getAttribute("aria-disabled")).toBe("true");
-    expect(before.title).toBe(SENTENCE);
+    expect(before.getAttribute("data-tip")).toBe(SENTENCE);
+    expect(before.getAttribute("aria-description"), "the reason reaches a screen reader").toBe(SENTENCE);
 
     const input = picker(compose())!;
     await pickFile(input, "screenshot-notes.txt");
@@ -201,7 +202,8 @@ describe("a message with an attachment sends without text", () => {
     // Nothing typed: the reply's Send wears the reason, pressable, and the press says the sentence.
     const before = sendButton(reading());
     expect(before.getAttribute("aria-disabled"), "the wordless reply's Send carried no reason").toBe("true");
-    expect(before.title).toBe(SENTENCE);
+    expect(before.getAttribute("data-tip")).toBe(SENTENCE);
+    expect(before.getAttribute("aria-description"), "the reason reaches a screen reader").toBe(SENTENCE);
     await act(async () => { before.click(); });
     await drain(4);
     expect(sends(), "an empty reply press reached the wire").toEqual([]);

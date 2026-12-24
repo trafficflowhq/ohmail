@@ -215,7 +215,7 @@ describe("the panel says who decides", () => {
     const role = { mode: "pending", name: "ohmail Cloud", reason: null, oauthOnly: false } as never;
     mountPlace(modelOf(asked, { waiting: QUEUE, waitingCount: 2, role }));
     expect(panel().textContent).toContain("ohmail Cloud files what you decide");
-    expect(reading().textContent).not.toContain("Your decision is sent to it");
+    expect(reading().textContent).not.toContain("That takes up to a minute");
     expect(within(panel()).getByRole("button", { name: /Ohbox/ })).toBeTruthy();
   });
 });
