@@ -855,7 +855,7 @@ describe("a verdict may not arrive after the form it describes has moved", () =>
     expect(body).toContain("if (mailbox !== null)");
     // The statement names the mailbox and offers only the forward verb.
     expect(body).toContain('say("onboarding.myMailboxes")');
-    expect(body).toContain("label={row.address}");
+    expect(body).toContain("address: row.address");
     // The form — provider picker, fields, Test — is on the OTHER arm.
     expect(body.indexOf("if (mailbox !== null)")).toBeLessThan(body.indexOf("<ConnectForm"));
   });

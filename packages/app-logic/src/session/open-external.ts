@@ -1,5 +1,6 @@
 /** The app document handles clicks synchronously. Script-free letters use the same
  * destination policy when built, then the browser's native new-window action. */
+import { pressCall } from "./call-link.js";
 import { isMailto, parseMailto, type MailtoDraft } from "@trafficflow/core/mailto";
 
 export function externalTargetOf(href: string, base?: string): string | null {
@@ -144,6 +145,8 @@ export function interceptLinkClicks(doc: Document, opts: InterceptOptions): () =
       (anchor.hasAttribute("download") || anchor.hasAttribute("data-ohmail-ask"))
     )
       return;
+    // The number the person reads is the phone's own to call: its browser or its shell asks before it dials.
+    if (opts.write && /^tel:/i.test(href) && pressCall(anchor)) return;
     ev.preventDefault();
     const target = externalTargetOf(href, base);
     if (target !== null) {

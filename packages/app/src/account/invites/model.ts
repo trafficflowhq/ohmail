@@ -68,7 +68,7 @@ export interface InvitesModel {
   /** Why the last read, verb or copy did not go through. */
   readonly problem: InvitesProblem | null;
   /** What the last verb did, said once. */
-  readonly told: { readonly kind: "copied" | "revoked" } | null;
+  readonly told: { readonly kind: "copied" | "revoked" | "gone" } | null;
   /** A factor landed after Cancel: nothing ran. */
   readonly nothingRan: boolean;
   /** The factor is asked: the pane hands this to its factor slot. */
@@ -139,7 +139,8 @@ function listRead(state: InvitesState, answer: Answer<readonly OpenInvite[]>): I
       ...state,
       invites: answer.value,
       made: disappeared ? null : made,
-      told: disappeared ? { kind: "revoked" } : state.told,
+      /* Used by whom it was for, or taken back in another tab: the list does not say which. */
+      told: disappeared ? { kind: "gone" } : state.told,
     };
   }
   const why: GatedRefusal = "said" in answer ? { word: "said", said: answer.said } : { word: "sign_in" };

@@ -13,6 +13,7 @@ import {
   isSharedDomain,
   nextAfterDecision,
   NO_RUN,
+  pickedKeys,
   screenerKeys,
   suggestionWords,
   useScreenerView,
@@ -47,11 +48,13 @@ const suggesting = (id: string, dest: string) => sender(id, { ai: { dest, reason
 
 interface Calls {
   decide: { id: string; dest: DecisionDestination; read: boolean; scope: string }[];
+  /** The unsubscribe grant each decision carried: `[]` files without one, undefined leaves it to the server. */
+  granted: (readonly string[] | undefined)[];
   allSpam: string[][];
   applied: number;
 }
 
-const fresh = (): Calls => ({ decide: [], allSpam: [], applied: 0 });
+const fresh = (): Calls => ({ decide: [], granted: [], allSpam: [], applied: 0 });
 
 function model(calls: Calls, over: Partial<ScreenerState> = {}): ScreenerState {
   return {
@@ -62,8 +65,10 @@ function model(calls: Calls, over: Partial<ScreenerState> = {}): ScreenerState {
     suggestedCount: 0,
     role: { mode: "organizer", name: null, reason: null, oauthOnly: false },
     isExiting: () => false,
-    decide: (s: ScreenerSenderDTO, dest: DecisionDestination, opts: { read: boolean; scope: string }) =>
-      calls.decide.push({ id: s.id, dest, read: opts.read, scope: opts.scope }),
+    decide: (s: ScreenerSenderDTO, dest: DecisionDestination, opts: { read: boolean; scope: string }) => {
+      calls.decide.push({ id: s.id, dest, read: opts.read, scope: opts.scope });
+      calls.granted.push((opts as { unsubscribeIds?: readonly string[] }).unsubscribeIds);
+    },
     markAllSpam: (_scopeOf: unknown, only?: (s: ScreenerSenderDTO) => boolean) => {
       const state = current!;
       calls.allSpam.push(state.waiting.filter((w) => only?.(w) ?? true).map((w) => w.id));
@@ -195,40 +200,54 @@ describe("the keys", () => {
         "k",
         "Escape",
         "Enter",
-        "a",
+        "shift+a",
         "s",
         "[",
         "]",
         "z",
         "o",
         "shift+o",
-        "r",
         "shift+r",
-        "c",
         "shift+c",
+        "s r",
+        "s c",
         "n",
-        "x",
+        "s x",
       ].sort(),
     );
     expect(Object.values(DECISION_KEY)).toEqual(["o", "r", "c", "n", "x"]);
   });
 
-  it("Enter and a are inert without a real suggestion; Enter on a focused button is the button's", () => {
+  it("s and a letter files in the sections that keep senders for every place, o and n too", () => {
+    const decided: string[] = [];
+    const kept = screenerKeys(input({ segment: "screened", decide: (d) => decided.push(d) }));
+    for (const chord of ["s o", "s r", "s c", "s x"]) keyOf(kept, chord).run({} as KeyboardEvent);
+    expect(decided).toEqual(["ohbox", "reads", "receipts", "spam"]);
+    expect(keyOf(kept, "s n").disabled).toBe(true);
+  });
+
+  it("with senders ticked every suggestion at once rests, and without it works", () => {
+    const all = screenerKeys(input({ applyAll: () => {} }));
+    const ticked = pickedKeys(all, { words: input({}).words, may: () => true, decide: () => {} });
+    expect([keyOf(all, "shift+a").disabled, keyOf(ticked, "shift+a").disabled]).toEqual([false, true]);
+  });
+
+  it("Enter and Shift+a are inert without a real suggestion; Enter on a focused button is the button's", () => {
     const decided: string[] = [];
     const none = screenerKeys(input({ decide: (d) => decided.push(d) }));
     expect(keyOf(none, "Enter").disabled).toBe(true);
-    expect(keyOf(none, "a").disabled).toBe(true);
+    expect(keyOf(none, "shift+a").disabled).toBe(true);
     const some = screenerKeys(
       input({ suggested: "reads", applyAll: () => {}, decide: (d) => decided.push(d) }),
     );
     expect(keyOf(some, "Enter").disabled).toBe(false);
-    expect(keyOf(some, "a").disabled).toBe(false);
+    expect(keyOf(some, "shift+a").disabled).toBe(false);
     const button = document.createElement("button");
     expect(keyOf(some, "Enter").when?.({ target: button } as unknown as KeyboardEvent)).toBe(false);
     keyOf(some, "Enter").run(new KeyboardEvent("keydown"));
     expect(decided).toEqual(["reads"]);
     const elsewhere = screenerKeys(input({ segment: "spam", applyAll: () => {} }));
-    expect(keyOf(elsewhere, "a").disabled).toBe(true);
+    expect(keyOf(elsewhere, "shift+a").disabled).toBe(true);
   });
 
   it("[ and ] walk the sections without wrapping", () => {
@@ -253,20 +272,20 @@ describe("the view over the model", () => {
     expect(v.selected()).toBe("c");
   });
 
-  it("Shift marks read on the three that let a sender in; the scope chosen is the one sent", () => {
+  it("Shift marks read what goes to the Ohbox; the scope chosen is the one sent", () => {
     const calls = fresh();
     const v = view(model(calls, { waiting: [sender("a", { scope: "domain" }), sender("b")] }), {
       selected: "a",
     });
-    press(v.key("shift+r"));
-    expect(calls.decide).toEqual([{ id: "a", dest: "reads", read: true, scope: "domain" }]);
+    press(v.key("shift+o"));
+    expect(calls.decide).toEqual([{ id: "a", dest: "ohbox", read: true, scope: "domain" }]);
   });
 
   it("a refused decision (an install that may not decide) leaves the selection where it was", () => {
     const calls = fresh();
     const role = { mode: "blocked", name: null, reason: "no_organizer", oauthOnly: false } as never;
     const v = view(model(calls, { waiting: [sender("a"), sender("b")], role }), { selected: "a" });
-    press(v.key("x"));
+    press(v.key("n"));
     expect(calls.decide).toHaveLength(1);
     expect(v.selected()).toBe("a");
   });
@@ -287,6 +306,27 @@ describe("the view over the model", () => {
     press(v.key("n"));
     expect(v.hook.result.current.ask).toBeNull();
     expect(v.selected()).toBe("a");
+  });
+
+  it("a search that leaves only the sender nobody can be asked asks no question, and the press files with an empty grant", () => {
+    const calls = fresh();
+    /* Two senders at one domain; the field holds only the one whose letters offer no unsubscribe, while the
+       claim (read over the whole queue) still says a request would go. */
+    const one = sender("one", {
+      from: { name: "One", address: "one@shared.example" },
+      scope: "domain",
+      held: [{ id: "one-letter" }],
+    });
+    const state = model(calls, {
+      waiting: [one],
+      unsubClaimOf: (() => "sends") as never,
+      bulkUnsubscribeIds: (() => []) as never,
+    });
+    const v = view(state, { selected: "one" });
+    press(v.key("s x"));
+    expect(v.hook.result.current.ask, "no question about nobody").toBeNull();
+    expect(calls.decide).toEqual([{ id: "one", dest: "spam", read: false, scope: "domain" }]);
+    expect(calls.granted, "the decision carries an empty grant, not the whole domain").toEqual([[]]);
   });
 
   it("a takeover this install asked for goes through and opens the next sender", () => {
@@ -486,10 +526,10 @@ it.each(["screened", "spam"] as const)(
       notSpamToPlace: (row, dest) => corrections.push(row.sender.id + "/" + dest),
     });
     const v = view(state, { segment, selected: "middle" });
-    const same = segment === "spam" ? "x" : "n";
+    const same = segment === "spam" ? "s x" : "n";
     expect(v.key(same).disabled).toBe(true);
-    expect(v.key("shift+r").disabled).toBe(true);
-    for (const key of ["o", "r", "c", segment === "spam" ? "n" : "x"]) {
+    expect(v.key("shift+o").disabled).toBe(true);
+    for (const key of ["o", "s r", "s c", segment === "spam" ? "n" : "s x"]) {
       expect(v.key(key).disabled).toBe(false);
       press(v.key(key));
       expect(v.selected()).toBe("last");

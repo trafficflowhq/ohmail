@@ -226,7 +226,7 @@ function AutomaticSuggestionOffer() {
 export function Notices({ view }: { view: ScreenerView }) {
   const t = useText("screener");
   const frame = useText("frame");
-  const { windowNotice, mailboxWord, autoOptIn } = useScreenerBeside();
+  const { windowNotice, mailboxWord, autoOptIn, noModel } = useScreenerBeside();
   const { impersonationFiled: claimed, unscreened, role, waitingCount } = useScreener();
   const { commands, host } = useFrame();
   const [front, setFront] = useState<string | undefined>(undefined);
@@ -246,6 +246,7 @@ export function Notices({ view }: { view: ScreenerView }) {
     waitingCount > 0 &&
     !refused(role) &&
     autoOptIn?.supported === true &&
+    !noModel &&
     host.capabilities.service === "managed";
   const notices: SlotNotice[] = [];
   if (waiting && role.oauthOnly) {

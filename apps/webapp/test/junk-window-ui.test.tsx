@@ -85,7 +85,7 @@ const click = async (control: HTMLElement | null) => {
 };
 const query = async (value: string) => {
   await act(async () => {
-    fireEvent.input(within(host).getByRole("searchbox", { name: "Search your Junk folder" }), { target: { value } });
+    fireEvent.input(within(host).getByRole("textbox", { name: "Search your Junk folder" }), { target: { value } });
   });
   await tick(0);
 };
@@ -140,7 +140,7 @@ describe("the live window", () => {
     await mount(wire(), "de");
     expect(tabs()).toContain(de.screener.segSpam);
     expect(host.textContent).toContain(de.screener.place.empty.junk);
-    expect(within(host).getByRole("searchbox").getAttribute("placeholder")).toBe(de.screener.junkSearchPlaceholder);
+    expect(within(host).getByRole("textbox").getAttribute("placeholder")).toBe(de.screener.junkSearchPlaceholder);
     const said = [host.textContent ?? "", ...[...host.querySelectorAll("[aria-label], [placeholder]")]
       .flatMap((el) => [el.getAttribute("aria-label") ?? "", el.getAttribute("placeholder") ?? ""])];
     expect(said.filter((s) => /\bJunk\b/.test(s))).toEqual([]);
@@ -258,7 +258,7 @@ describe("the search-append's rendering", () => {
     await mount(junk);
     for (const part of ["a", "ac", "acm", "acme"]) {
       await query(part);
-      expect(within(host).getByRole("searchbox")).toHaveProperty("value", part);
+      expect(within(host).getByRole("textbox")).toHaveProperty("value", part);
     }
     expect(rows()).toHaveLength(1);
     expect(rows()[0]!.textContent).toContain("acme invoice");

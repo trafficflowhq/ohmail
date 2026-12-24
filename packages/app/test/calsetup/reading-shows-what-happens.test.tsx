@@ -70,12 +70,14 @@ const saidOf = (el: Element) =>
     .join(" ");
 
 describe("the step while a new account is read", () => {
-  it("says the account is connected and its calendars are being found, with no Not now", async () => {
-    reading();
+  it("says its calendars are being found, and Connected only once the server has answered, with no Not now", async () => {
+    const { world } = reading();
     await act(async () => undefined);
     expect(screen.getByRole("heading", { name: "Reading your calendars" })).toBeTruthy();
-    expect(screen.getByText("Connected")).toBeTruthy();
     expect(screen.getByText("Finding calendars")).toBeTruthy();
+    expect(screen.queryByText("Connected")).toBeNull();
+    act(() => world.put("calendar", "cal-1", calendarRecord()));
+    expect(screen.getByText("Connected")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Not now" })).toBeNull();
     expect(screen.queryByText(/Calendar connected\./)).toBeNull();
   });

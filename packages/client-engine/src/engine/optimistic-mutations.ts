@@ -2706,6 +2706,7 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
         ...(outcome.entityId ? { entityId: outcome.entityId } : {}),
         ...(outcome.revision ? { revision: outcome.revision } : {}),
         ...(outcome.pendingWith ? { pendingWith: outcome.pendingWith } : {}),
+        ...(outcome.unsubscribesLeft ? { unsubscribesLeft: outcome.unsubscribesLeft } : {}),
         // Rides the confirmed result for `pendingWith`'s reason: the server answered, and this
         // is the only thing that can say the answer was about an earlier press.
         ...(outcome.firstSend ? { firstSend: outcome.firstSend } : {}),

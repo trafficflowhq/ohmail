@@ -357,6 +357,8 @@ export interface SuggestWire {
    * surface with no spend control on it, which is the correct posture where nothing could serve one.
    */
   configured: () => boolean;
+  /** The server has said that it has no model: what was bought is still read, and nothing is asked for. */
+  noModel?: boolean;
   /** What has ALREADY been bought, one page of it. Spends nothing. */
   list: (opts: { limit?: number; cursor?: string }) => Promise<ScreenerWirePage>;
   /**
@@ -1837,6 +1839,7 @@ export function standingOfRefusal(err: unknown): SuggestStanding | null {
     case "insufficientCredits": return "no_budget";
     case "aiDisabled": return "ai_disabled";
     case "aiUnavailable": return "ai_unavailable";
+    case "noModel": return "no_model";
     default: return "refused";
   }
 }

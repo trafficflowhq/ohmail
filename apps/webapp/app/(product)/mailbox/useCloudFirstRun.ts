@@ -36,6 +36,10 @@ const resumeSetup = (): void => leaveFor(JOIN_ROUTE);
 /** Any consent return on this page load, running or answered: its own screen is showing. */
 const oauthReturnPending = (): boolean => oauthOutcome() !== null;
 
+/** A `/hello` that did not answer is asked for again after this, then after twice as long, up to the last wait. */
+const HELLO_AGAIN_MS = 2_000;
+const HELLO_AGAIN_MAX_MS = 32_000;
+
 /**
  * `POST /mailboxes` wants a provider id and the two transports; the flow's own shape is already
  * that, so this is a rename and not a translation. The SMTP password rides the same string the
@@ -109,11 +113,16 @@ export function useCloudFirstRun(demo: boolean, pairNode?: ReactNode): FirstRunH
     // effect body is a constant return and no `/hello` round trip is paid — the rule
     // `useUserInvites` states, for the same reason.
     if (!SELF_HOST_BUILD || demo) return;
+    /* Until it answers the AI question cannot be asked, so a slow or failed answer is asked for again, ever later. */
     let live = true;
-    void serverHello().then((h) => {
-      if (live && h) setOperatorAi(h.features.ai);
+    let again: ReturnType<typeof setTimeout> | undefined;
+    const ask = (wait: number): void => void serverHello().then((h) => {
+      if (!live) return;
+      if (h) setOperatorAi(h.features.ai);
+      else if (wait <= HELLO_AGAIN_MAX_MS) again = setTimeout(() => ask(wait * 2), wait);
     });
-    return () => { live = false; };
+    ask(HELLO_AGAIN_MS);
+    return () => { live = false; clearTimeout(again); };
   }, [demo]);
 
   /**

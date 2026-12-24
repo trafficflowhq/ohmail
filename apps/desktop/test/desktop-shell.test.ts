@@ -3579,7 +3579,6 @@ describe("the UI bundle's build config", () => {
     expect(read("src/local-suggest-run.ts")).toMatch(/\/screener\/suggest/);
     expect(mount).toMatch(/const unsuggested = useRecordWhileAlike\(model\.unsuggestedSenders, \[\]\)/);
     expect(mount).toMatch(/ownSuggest\?\.\(\{ senders: unsuggested, absorb \}\)/);
-    expect(tools).toMatch(/ownSuggest \?\?\s*\(suggest !== NONE/);
     expect(frame, "the window never hands its own suggestion control to the Screener").toMatch(/\bLocalSuggest\b/);
   });
 

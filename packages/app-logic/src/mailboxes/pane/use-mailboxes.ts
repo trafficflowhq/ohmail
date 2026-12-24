@@ -9,7 +9,16 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Refusal } from "../connect/types.js";
 import { NONE, type PaneCalls } from "./calls.js";
-import { mailboxCheckedAt, TICK_MS, WRITE_SETTLE_MS, useLatestWins, type LatestWins } from "./rows.js";
+import {
+  COUNT_TICKS,
+  firstReadRunning,
+  importStamp,
+  mailboxCheckedAt,
+  TICK_MS,
+  WRITE_SETTLE_MS,
+  useLatestWins,
+  type LatestWins,
+} from "./rows.js";
 import type { ConnectAllowance, MailboxRow } from "./types.js";
 
 export interface MailboxesInput {
@@ -80,12 +89,6 @@ function useAlive(): { current: boolean } {
   return alive;
 }
 
-function importStamp(row: MailboxRow | undefined): string | null | undefined {
-  return row?.hostedImportCompletedAt !== undefined
-    ? row.hostedImportCompletedAt
-    : row?.initialImportCompletedAt;
-}
-
 function syncSettled(
   previous: readonly MailboxRow[] | null,
   rows: readonly MailboxRow[],
@@ -132,6 +135,31 @@ function useAllowance(latest: { current: MailboxesInput }, alive: { current: boo
   }, [alive, latest]);
 
   return { allowance, allowanceRead, readAllowance };
+}
+
+/**
+ * The list as the pane opens, and every tick while somebody looks. A first reading adds mail by the minute, so the
+ * figure beside it keeps up with it; at rest a count is read once.
+ */
+function useTick(
+  latest: { readonly current: MailboxesInput },
+  lastRead: { readonly current: readonly MailboxRow[] | null },
+  read: (counts: boolean) => Promise<boolean>,
+  setNow: (now: number) => void,
+): void {
+  useEffect(() => {
+    void read(true);
+    let uncounted = 0;
+    const id = setInterval(() => {
+      setNow(Date.now());
+      if (latest.current.hidden()) return;
+      uncounted = lastRead.current?.some(firstReadRunning) ? uncounted + 1 : 0;
+      const counts = uncounted === COUNT_TICKS;
+      if (counts) uncounted = 0;
+      void read(counts);
+    }, TICK_MS);
+    return () => clearInterval(id);
+  }, [latest, lastRead, read, setNow]);
 }
 
 export function useMailboxes(input: MailboxesInput): MailboxesList {
@@ -230,15 +258,7 @@ export function useMailboxes(input: MailboxesInput): MailboxesList {
     );
   }, []);
 
-  useEffect(() => {
-    void read(true);
-    const id = setInterval(() => {
-      setNow(Date.now());
-      if (latest.current.hidden()) return;
-      void read(false);
-    }, TICK_MS);
-    return () => clearInterval(id);
-  }, [read]);
+  useTick(latest, lastRead, read, setNow);
 
   return {
     rows: input.roster ?? rows,

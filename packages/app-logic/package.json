@@ -1342,6 +1342,12 @@
       "node": "./dist/session/browser-online.js",
       "default": "./src/session/browser-online.ts"
     },
+    "./session/call-link": {
+      "types": "./src/session/call-link.ts",
+      "ohmail-source": "./src/session/call-link.ts",
+      "node": "./dist/session/call-link.js",
+      "default": "./src/session/call-link.ts"
+    },
     "./session/change-wait": {
       "types": "./src/session/change-wait.ts",
       "ohmail-source": "./src/session/change-wait.ts",

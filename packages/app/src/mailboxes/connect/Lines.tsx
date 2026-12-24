@@ -137,7 +137,7 @@ export function Acts({ d, manual, atFoot }: { d: Drawn; manual?: boolean; atFoot
         {submit}
       </Button>
       {words.test && d.door.probe !== NONE ? (
-        <Button kind="two" disabled={off} onPress={form.test}>
+        <Button kind="two" size="l" disabled={off} onPress={form.test}>
           {busy === "test" && !form.state.moved
             ? say(words.test.waiting, { host: form.hosts.imap })
             : say(form.state.tested !== null ? words.test.again : words.test.press)}

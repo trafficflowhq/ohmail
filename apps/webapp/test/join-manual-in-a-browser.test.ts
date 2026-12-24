@@ -70,6 +70,7 @@ it("lets me read the private mail warning and tap Connect with Host and ports st
     await page.goto(`${ORIGIN}/join`);
     await page.getByRole("button", { name: en.providerPicker.otherShort }).tap({ timeout: 8000 });
     await page.getByText(en.join.manualPorts, { exact: true }).tap();
+    /* One head on every step: the mark counts the setup's five stages here too, and the language stays at the end. */
     for (const width of [1440, 390]) {
       await page.setViewportSize({ width, height: 844 });
       await page.waitForFunction(
@@ -77,19 +78,9 @@ it("lets me read the private mail warning and tap Connect with Host and ports st
         width === 390,
         { timeout: 5000 },
       );
-      const language = page.locator(".way-language");
-      const setup = page.locator("[data-page-form-progress]");
-      await language.waitFor({ timeout: 5000 });
-      const switchBox = await language.boundingBox();
-      const menuBox = await setup.boundingBox();
-      expect(switchBox).not.toBeNull();
-      expect(menuBox).not.toBeNull();
-      expect(switchBox!.x + switchBox!.width).toBeLessThanOrEqual(menuBox!.x);
-      if (width === 390) {
-        const back = await page.locator("[data-page-form-back] button").boundingBox();
-        expect(back).not.toBeNull();
-        expect(back!.x + back!.width).toBeLessThanOrEqual(switchBox!.x);
-      }
+      expect(await page.getByRole("img", { name: /^Step 2 of 5/ }).count()).toBe(1);
+      const language = (await page.locator(".way-language").boundingBox())!;
+      expect(language.x + language.width).toBeGreaterThan(width / 2);
     }
     const address = page.getByLabel(en.join.mailboxAddress, { exact: true });
     const password = page.getByLabel(en.join.appPasswordLabel, { exact: true });

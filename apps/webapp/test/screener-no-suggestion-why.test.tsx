@@ -187,7 +187,7 @@ describe("why a waiting sender has no suggestion", () => {
     expect(automaticSetting()).toHaveProperty("disabled", true);
     expect(why()).toBe("pending");
     expect(text()).not.toContain("No suggestion yet for this sender");
-    expect(within(host!).getByRole("button", { name: "a place · Choose where this sender's mail goes" }).textContent).toBe("a place");
+    expect(within(host!).getByRole("button", { name: "Choose a place · Choose where this sender's mail goes" }).textContent).toBe("Choose a place");
 
     await press("Turn on automatic AI suggestions");
     expect(save).not.toHaveBeenCalled();
@@ -393,7 +393,7 @@ describe("a refused suggest request sets the standing, and the row says why", ()
     ["409 ai_disabled", refusal(409, "ai_disabled", "managed AI is switched off"), "AI is switched off."],
     ["503 ai_unavailable", refusal(503, "ai_unavailable", "temporarily unavailable"), "AI is not answering"],
     ["409 organized_elsewhere", refusal(409, "organized_elsewhere", "another install organizes this mailbox"),
-      "the server refused the request"],
+      "AI suggestions are not available right now."],
   ];
   for (const [what, reply, sentence] of TABLE) {
     it(`${what} — unavailable, with its own reason`, async () => {
@@ -406,6 +406,18 @@ describe("a refused suggest request sets the standing, and the row says why", ()
     });
   }
 
+  it("503 suggest_unconfigured — a server without a model: the press says so once, then nothing is offered and no letter carries a line", async () => {
+    suggestReply = refusal(503, "suggest_unconfigured", "no classifier");
+    await mountView(MANY);
+    await press("Suggest…");
+    const menu = within(document.body).getByRole("dialog", { name: /suggest/i });
+    expect(menu.textContent).toContain(messages.aiRefusal.noModel);
+    await act(async () => { within(menu).getByRole("button", { name: copy.suggest.cancel }).click(); });
+    await flush();
+    expect(within(host!).queryByRole("button", { name: "Suggest…" })).toBeNull();
+    expect(text()).not.toContain("AI suggestions");
+  });
+
   it("402 subscription_required — the account needs a subscription", async () => {
     const { standingOfRefusal } = await import("@ohmail/app-logic/screener/screener-suggest");
     const { noSuggestionKey } = await import("@ohmail/app-logic/screener/no-suggestion");
@@ -415,7 +427,6 @@ describe("a refused suggest request sets the standing, and the row says why", ()
     const reason = noSuggestionReason(standing, true);
     expect(reason).toBe("unavailable");
     expect(noSuggestionKey(reason, standing)).toBe("noSuggestionRefused");
-    expect(copy.noSuggestionRefused).toContain("the server refused the request");
 
     suggestReply = refusal(402, "subscription_required", "subscription required");
     await mountView(MANY, { optedIn: true, chooseSender: false });
@@ -472,7 +483,7 @@ describe("standingOfRefusal / standingOfStop — the two doors into the standing
     expect(standingOfRefusal(coded(402, "insufficient_credits"))).toBe("no_budget");
     expect(standingOfRefusal(coded(409, "ai_disabled"))).toBe("ai_disabled");
     expect(standingOfRefusal(coded(503, "ai_unavailable"))).toBe("ai_unavailable");
-    expect(standingOfRefusal(coded(503, "suggest_unconfigured"))).toBe("refused");
+    expect(standingOfRefusal(coded(503, "suggest_unconfigured"))).toBe("no_model");
     // The desktop bridge's refusal is not an `ApiError`, and carries the same code off the same envelope.
     expect(standingOfRefusal(Object.assign(new Error("m"), { status: 402, code: "insufficient_credits" })))
       .toBe("no_budget");

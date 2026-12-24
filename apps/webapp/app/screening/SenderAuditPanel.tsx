@@ -3,7 +3,7 @@
 import { useEffect, useRef } from "react";
 import { useTranslations } from "next-intl";
 import { useFocusFollows } from "@ohmail/app-logic/keys/focus-follows";
-import { Button } from "@ohmail/ui/base";
+import { Button, useOpenLayer } from "@ohmail/ui/base";
 import { ContactCardHeader } from "@ohmail/ui/mail";
 import type { EngineMessage } from "@ohmail/wire";
 import { placeLabel } from "../shell/format";
@@ -28,6 +28,7 @@ export function SenderAuditPanel({ state, onClose, onBack }: {
   useEffect(() => { closeRef.current?.focus(); }, []);
   // Escape closes one level: back to the card that opened the history, or out if there is none.
   useFocusFollows(panelRef, { onEscape: () => (onBack ?? onClose)() });
+  useOpenLayer(true, onBack ?? onClose);
 
   return (
     <>

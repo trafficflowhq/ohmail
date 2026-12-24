@@ -183,6 +183,6 @@ describe("the wizard words a failed Microsoft sign-in itself", () => {
     listed = [MAILBOX];
     const ui = await wizard();
     expect(ui.host.querySelector("h1")?.textContent).toBe(en.join.myMailboxes.replace(/\.$/, ""));
-    expect([...ui.host.querySelectorAll(".oh-tag")].map((tag) => tag.textContent)).toEqual(expect.arrayContaining([ADDRESS, en.join.connected]));
+    expect(ui.host.textContent).toContain(ADDRESS + en.join.connected);
   });
 });

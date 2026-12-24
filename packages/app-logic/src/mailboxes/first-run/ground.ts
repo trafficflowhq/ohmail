@@ -30,10 +30,10 @@ export interface FirstRunSender {
   readonly address: string;
   /** How many of their messages wait. */
   readonly held: number;
+  /** Their newest letter that waits, as the Screener's list names it: its subject and how it begins. */
+  readonly letter?: { readonly subject: string; readonly begins: string };
   /** How many senders wait in the Screener: the rail's count. */
   readonly waiting: number;
-  /** The install holds several mailboxes: the lead counts this mailbox's own waiting senders. */
-  readonly many: boolean;
   /** The Screener's own caption for the card, in words. */
   readonly since: string;
   decide(to: DecideTo, opts: { readonly markRead: boolean; readonly scope: DecideScope }): void;
@@ -55,6 +55,8 @@ export interface FirstRunPull {
 export interface FirstRunAbout {
   /** How many senders wait in this mailbox's queue: zero skips the guided decision. */
   readonly queuedSenders: number;
+  /** How many senders the Screener shows, of every mailbox. Left out: as many as wait in this mailbox's queue. */
+  readonly waitingSenders?: number;
   readonly screenerRole?: ScreenerRole;
   readonly pull: FirstRunPull;
   /** A preview of the chosen window, over the mailbox's stored messages. */
@@ -102,7 +104,6 @@ export interface FirstRunVerbs {
   readonly ai: OnboardingAi;
   organize(mailboxId: MailboxId, body: OrganizeBody, signal?: AbortSignal): Promise<unknown>;
   countDecision?(mailboxId: MailboxId, screening: Screening): Promise<unknown>;
-  countWaiting?: (mailboxId: MailboxId) => Promise<unknown>;
   complete(): Promise<void>;
   setAiEnabled?: (enabled: boolean) => Promise<void>;
   forgetMailbox?: (mailboxId: MailboxId) => Promise<void>;

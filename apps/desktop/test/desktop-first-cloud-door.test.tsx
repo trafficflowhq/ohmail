@@ -14,7 +14,7 @@ import { DOOR_COPY, machineWord } from "../src/door-copy.js";
 import messages from "../../webapp/messages/en.json";
 import { createCloudSidecar, readMirrorOwner, type CloudSidecar } from "../../sidecar/src/cloud-engine.js";
 import { openLocalDb, PGDATA_SUBDIR } from "../../sidecar/src/db.js";
-import { approvalServer, FIXTURE_MESSAGE, type ApprovalServer } from "./fixtures/approval-server.js";
+import { approvalServer, messagePage, FIXTURE_MESSAGE, type ApprovalServer } from "./fixtures/approval-server.js";
 
 /* jsdom's `Blob` has no `arrayBuffer()`, and the store this walk opens in-process now loads its
    search extensions, which PGlite hands over as a Blob. Shimmed through jsdom's own FileReader, as
@@ -278,6 +278,13 @@ describe("a fresh install's Cloud door is one motion", () => {
       if (typeof input === "string" && new URL(input).pathname === "/auth/desktop-approval") {
         if (++starts === 1) return new Response("server unavailable", { status: 500 });
         if (starts === 2) { seeStart(); await startHeld; }
+      }
+      /* THE ACCOUNT'S OWN READ of the letter it fed: a GET /messages/:id relays to
+         the account while the account answers, and the mirror answers only when it cannot be reached
+         — so the stand-in answers the route the way the real account does, with the row of the
+         letter its own /sync handed over, and the bridge read stays the engine's answer. */
+      if (typeof input === "string" && new URL(input).pathname === `/messages/${FIXTURE_MESSAGE}`) {
+        return Response.json(messagePage(server.browser).changes.creates[0]!.entity);
       }
       return fetchApproval(input, init);
     };

@@ -371,6 +371,11 @@
   pointer-events: none;
 }
 
+/* What opened after the report lies over it. */
+.fr-report[data-under-layer] {
+  z-index: var(--fr-layer-dock);
+}
+
 /* Keep the reader's action bar reachable for both Undo and the confirmation that replaces it. */
 .fr-report[data-reader]:not([data-anchor]) {
   --fr-report-selection-clearance: calc(var(--h-xl) + var(--s4));

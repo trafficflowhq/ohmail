@@ -24,7 +24,8 @@ import type { ContactScreeningProps } from "@ohmail/app/reader";
 import { useScreener } from "@ohmail/app/screener";
 import {
   FOLDER_OF_VIEW, PRESS_VISIBLE_ROWS, autoUnsubscribeConfirms, consentPartition, cutlineFor, inverseMutations, outrankCoveringDomains,
-  pressForecast, pressGained, pressRuleId, ruleFingerprint, ruleMatchKey, rulesInPlay, rulesList, senderKey, unsubscribeClaim, unsubscribeLetterOf, type PressForecast,
+  pressForecast, pressGained, pressRuleId, ruleFingerprint, ruleMatchKey, rulesInPlay, rulesList, senderKey, unsubscribeClaim, unsubscribeLetterOf, unsubscribeMayAsk,
+  type PressForecast,
 } from "@ohmail/client-engine";
 import { cssRect } from "@ohmail/ui/base";
 import { isOrganizedFolder } from "@trafficflow/core/destinations";
@@ -125,10 +126,7 @@ export function WebContactScreening({ person, onClose, children }: ContactScreen
   const lettersFor = (current: NonNullable<ReturnType<typeof readContact>>, scope: ScreeningScope) =>
     heldFor(current, scope).map((letter) => unsubscribeLetterOf(current.read, letter.id));
   const recipientsFor = (current: NonNullable<ReturnType<typeof readContact>>, scope: ScreeningScope) => {
-    const letters = heldFor(current, scope).filter(({ id }) => {
-      const { posture, authVerdict } = unsubscribeLetterOf(current.read, id);
-      return (posture === null || posture === "one_click") && (authVerdict == null || authVerdict === "pass");
-    });
+    const letters = heldFor(current, scope).filter(({ id }) => unsubscribeMayAsk(unsubscribeLetterOf(current.read, id)));
     return {
       ids: letters.map(({ id }) => id).sort(),
       senders: new Set(letters.map(({ from }) => from.address.trim().toLowerCase())).size,

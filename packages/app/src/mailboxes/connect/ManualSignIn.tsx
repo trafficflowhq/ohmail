@@ -1,67 +1,13 @@
-import { useRef, useState, type ReactNode, type Ref } from "react";
-import { Button, EndDot, FieldStack, Icon, Menu, MenuItem, StepDots } from "@ohmail/ui/base";
-import { helpFacts } from "@ohmail/app-logic/mailboxes/connect/use-connect-form";
+import type { ReactNode, Ref } from "react";
+import { Button, EndDot, FieldStack, Icon } from "@ohmail/ui/base";
 import { SaidWith } from "../../text/Said.js";
 import { SentenceBlank } from "../../text/SentenceBlank.js";
 import { Consents } from "./Consents.js";
 import type { Drawn } from "./drawn.js";
 import { NewServers, Username } from "./Fields.js";
+import { WaysOut } from "./Lines.js";
 import { PasswordField } from "./PasswordField.js";
 import { useOpensFor, useWantedKeys } from "./wanted.js";
-
-function ManualProgress({ d, back }: { d: Drawn; back: () => void }) {
-  const t = d.text("onboarding");
-  const join = d.text("join");
-  const { setup, later, help } = d.ask;
-  const anchor = useRef<HTMLButtonElement>(null);
-  const [open, setOpen] = useState(false);
-  const close = () => setOpen(false);
-  return (
-    <div data-page-form-progress="">
-      <StepDots label={join("manualProgress")} steps={4} at={0} sub="2/3" />
-      <Button
-        ref={anchor}
-        kind="quiet"
-        size="s"
-        icon="more"
-        label={t("setupMenu")}
-        opens="menu"
-        expanded={open}
-        onPress={() => setOpen(!open)}
-      />
-      <Menu open={open} anchor={anchor} label={t("setupMenu")} onClose={close} right>
-        <MenuItem
-          onPress={() => {
-            close();
-            (setup?.restart ?? back)();
-          }}
-        >
-          {setup ? t("restart") : join("manualBack")}
-        </MenuItem>
-        {setup || later ? (
-          <MenuItem
-            onPress={() => {
-              close();
-              (setup?.close ?? later)?.();
-            }}
-          >
-            {t("cancel")}
-          </MenuItem>
-        ) : null}
-        {help ? (
-          <MenuItem
-            onPress={() => {
-              close();
-              help(helpFacts(d.form));
-            }}
-          >
-            {join("mailboxWriteUs")}
-          </MenuItem>
-        ) : null}
-      </Menu>
-    </div>
-  );
-}
 
 export function ManualSignIn({
   d,
@@ -69,7 +15,8 @@ export function ManualSignIn({
   heading,
 }: {
   d: Drawn;
-  back: () => void;
+  /** The way back, where no page around the form carries it. */
+  back?: (() => void) | undefined;
   heading: Ref<HTMLHeadingElement>;
 }): ReactNode {
   const { form, words, say, text } = d;
@@ -83,10 +30,7 @@ export function ManualSignIn({
   );
   return (
     <>
-      <ManualProgress d={d} back={back} />
-      <div data-page-form-back="">
-        <Button kind="two" icon="back" label={join("manualBack")} onPress={back} />
-      </div>
+      {back ? <Button kind="two" icon="back" label={join("manualBack")} onPress={back} /> : null}
       <h1 ref={heading} tabIndex={-1} className="oh-text mbx-manual-title">
         <EndDot kind="ink">{join("manualTitle")}</EndDot>
       </h1>
@@ -133,6 +77,7 @@ export function ManualSignIn({
           <Username d={d} />
         </FieldStack>
       </details>
+      <WaysOut d={d} showLater={false} />
       <Consents lines={form.lines} tick={form.tick} words={text("mailboxes")} />
     </>
   );

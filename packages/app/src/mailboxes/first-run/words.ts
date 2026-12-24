@@ -28,13 +28,13 @@ export const HOLDER_MANAGED: Readonly<Record<HostCapabilities["service"], boolea
   self: false,
 };
 
-/** The five places a decision files a sender into, as the Screener names them, with the key each wears. */
+/** The five places a decision files a sender into, as the Screener names them, with the keys that press it there. */
 export const PLACES = [
   { to: "ohbox", key: "o", name: "screener.pileOhbox" },
-  { to: "reads", key: "r", name: "screener.pileReads" },
-  { to: "receipts", key: "c", name: "screener.pileReceipts" },
+  { to: "reads", key: "s r", name: "screener.pileReads" },
+  { to: "receipts", key: "s c", name: "screener.pileReceipts" },
   { to: "screened", key: "n", name: "screener.pileScreenOut" },
-  { to: "spam", key: "x", name: "screener.pileSpam" },
+  { to: "spam", key: "s x", name: "screener.pileSpam" },
 ] as const;
 
 /** The history's rungs, as the window step offers them. */

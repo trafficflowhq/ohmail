@@ -6,7 +6,7 @@
 import type { ScreenerSenderDTO } from "@ohmail/wire";
 import type { RefObject } from "react";
 import {
-  DECISION_KEY,
+  DECISION_CHORD,
   DECISION_ORDER,
   DECISION_QUIET,
   PILE_VERB_KEY,
@@ -18,6 +18,7 @@ import type { Point } from "@ohmail/ui/base";
 import { useFrame } from "../../frame/commands.js";
 import { useText } from "../../text/index.js";
 import { useNoAdvice, useScreener } from "../contract.js";
+import { DECISION_ICON } from "../words.js";
 import { whoOf } from "./Sentence.js";
 
 export function PlaceMenu({
@@ -49,6 +50,7 @@ export function PlaceMenu({
     <Menu
       initialFocusOnTouch
       avoidReport
+      portal
       open={open}
       onClose={() => view.show(null)}
       anchor={anchor}
@@ -73,9 +75,10 @@ export function PlaceMenu({
           <MenuItem
             key={dest}
             checked={card ? undefined : words.dest === dest}
+            icon={DECISION_ICON[dest]}
             label={t(PILE_VERB_KEY[dest])}
             note={note || undefined}
-            keyHint={DECISION_KEY[dest]}
+            keyHint={DECISION_CHORD[dest]}
             onPress={() => {
               if (waiting) view.decide(dest, false);
               else if (view.open) view.choose(view.open, dest);

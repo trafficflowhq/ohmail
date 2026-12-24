@@ -24,13 +24,25 @@ export const DECISION_ORDER: readonly DecisionDestination[] = [
   "spam",
 ];
 
-/** Each decision's key; Shift on the first three also marks the sender's letters read. Twin of the kit's table. */
+/** Each decision's letter: pressed after `s` in every place of the app. Twin of the kit's table. */
 export const DECISION_KEY: Readonly<Record<DecisionDestination, string>> = {
   ohbox: "o",
   reads: "r",
   receipts: "c",
   screened: "n",
   spam: "x",
+};
+
+/**
+ * The keys the Screener decides by. `o` and `n` mean nothing anywhere else, so one press is enough; `r`, `c` and `x`
+ * answer, write and select in the rest of the app, so here too they place a sender only after `s`.
+ */
+export const DECISION_CHORD: Readonly<Record<DecisionDestination, string>> = {
+  ohbox: DECISION_KEY.ohbox,
+  reads: `s ${DECISION_KEY.reads}`,
+  receipts: `s ${DECISION_KEY.receipts}`,
+  screened: DECISION_KEY.screened,
+  spam: `s ${DECISION_KEY.spam}`,
 };
 
 /** The pile's name as a PLACE (titles, reports, hints), a key of the `screener` namespace. */

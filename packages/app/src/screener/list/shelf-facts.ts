@@ -1,8 +1,9 @@
 import type { RefObject } from "react";
 import type { RowPlace } from "@ohmail/ui/mail";
-import { ROUTE_PLACES, SPAM_KEY } from "../../reader/contact/route-sender.js";
+import { ROUTE_PLACES } from "../../reader/contact/route-sender.js";
 import {
   acceptDestOf,
+  DECISION_CHORD,
   PILE_KEY,
   PILE_VERB_KEY,
   viewSender,
@@ -31,7 +32,7 @@ export function shelfFacts(
   return { labels };
 }
 
-const places = [...ROUTE_PLACES, { dest: "spam", key: SPAM_KEY, icon: "spam" }] as const;
+const places = [...ROUTE_PLACES, { dest: "spam", icon: "spam" }] as const;
 
 export function rowPlace(
   deciding: boolean,
@@ -41,6 +42,8 @@ export function rowPlace(
   screening: Text,
   setMenuAt: (at: RefObject<Element | null>) => void,
 ) {
+  /* Where nobody waiting has a suggestion, the rows do not say so one by one. */
+  const advised = model.waiting.some((sender) => sender.ai);
   return (row: ScreenerView["rows"][number]): RowPlace | undefined => {
     if (!deciding) return undefined;
     const sender = viewSender(row);
@@ -49,7 +52,7 @@ export function rowPlace(
     const claim = waiting && !sender.conversation ? model.unsubClaimOf(sender, view.scopeOf(sender)) : "none";
     const choices = places
       .filter(({ dest }) => dest !== view.segment)
-      .map(({ dest, icon, key }) => {
+      .map(({ dest, icon }) => {
         const word = t(PILE_VERB_KEY[dest]);
         const unsubscribe = (dest === "screened" || dest === "spam") && claim !== "none";
         const move = screening("moveSenderTo", { place: t(PILE_KEY[dest]) });
@@ -64,7 +67,8 @@ export function rowPlace(
         return {
           word,
           icon,
-          shortcut: key,
+          /* A key pressed in two steps has no spelling in aria-keyshortcuts. */
+          shortcut: DECISION_CHORD[dest].includes(" ") ? undefined : DECISION_CHORD[dest],
           suggested: dest === suggested,
           label,
           onPress: () => view.choose(row, dest),
@@ -81,17 +85,17 @@ export function rowPlace(
         view.select(viewRowId(row), "row");
       },
     };
-    const word =
-      accept?.word ??
-      t(
-        view.segment !== "waiting"
-          ? PILE_KEY[view.segment]
-          : spam
-            ? "place.confirmSpam"
-            : review
-              ? "place.reviewAi"
-              : "place.chooseWord",
-      );
+    const said =
+      view.segment !== "waiting"
+        ? PILE_KEY[view.segment]
+        : spam
+          ? "place.confirmSpam"
+          : review
+            ? "place.reviewAi"
+            : advised
+              ? "place.chooseWord"
+              : null;
+    const word = accept?.word ?? (said === null ? "" : t(said));
     return { word, accept, choose, choices };
   };
 }

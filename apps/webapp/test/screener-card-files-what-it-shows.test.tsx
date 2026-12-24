@@ -347,15 +347,10 @@ describe("a derived Screener row decides over the real wire vocabulary", () => {
       derived: true, gatePhysical: true,
     });
     expect(sent).toEqual([]);
-    await rows.key(key, shiftKey);
-    if (key === "x") {
-      const confirmation = within(document.body).getByRole("dialog", { name: en.screener.place.unsub.spamMaybe });
-      expect(confirmation.textContent).toContain(sender);
-      expect(rows.latest().isExiting(representative)).toBe(false);
-      expect(sent).toEqual([]);
-      await act(async () => {
-        within(confirmation).getByRole("button", { name: en.screening.unsubCommitMaybe }).click();
-      });
+    if (key.toLowerCase() === "o") await rows.key(key, shiftKey);
+    else {
+      await rows.key("s");
+      await act(async () => { fireEvent.keyDown(document.activeElement ?? document, { key }); });
     }
     expect(rows.latest().isExiting(representative)).toBe(true);
     expect(sent).toEqual([]);

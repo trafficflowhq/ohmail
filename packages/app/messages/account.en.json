@@ -17,6 +17,7 @@
     "liveTitle": "Open invites",
     "rowFallback": "Invite",
     "reference": "The invitation reference is {id}.",
+    "gone": "That link was used or revoked.",
     "rowMeta": "Made {created} · expires {expires}",
     "revoke": "Revoke",
     "revoked": "Invite revoked.",

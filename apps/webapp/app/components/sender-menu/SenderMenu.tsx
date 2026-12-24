@@ -50,7 +50,7 @@ import { canonicalDestination } from "@trafficflow/core/folder-name";
 import { isSharedProviderDomain } from "@trafficflow/core/rule-order";
 import { Avatar, Icon, InfoNote, Kbd } from "@ohmail/ui/sender-sheet";
 import { ContactCard, type ContactCardProps } from "@ohmail/ui/mail";
-import { Button, MenuItem } from "@ohmail/ui/base";
+import { Button, MenuItem, useOpenLayer } from "@ohmail/ui/base";
 import { usePileNames } from "../../shell/decision-copy";
 import { avatarHue, initialsOf, placeLabel } from "../../shell/format";
 import { displayAddress, displayAddressee, displayDomain } from "@ohmail/app-logic/text/idn";
@@ -370,7 +370,7 @@ export function SenderMenu({
 
   const claimFor = (dest: ScreeningDest, choice: ScreeningScope): UnsubscribeClaim => unsubscribeClaim({
     armed: autoUnsubscribe && planScreeningChange(sender, dest, choice, makeRule, applyRetro).unsubscribes,
-    letters: lettersFor?.(choice) ?? [],
+    letters: lettersFor?.(choice) ?? [{ posture: null, authVerdict: null }],
   });
 
   const unsubscribeKind = (dest: ScreeningDest) => dest === "spam" ? "spamUnsubscribe" : "screenOutUnsubscribe";
@@ -431,7 +431,10 @@ export function SenderMenu({
    * scroll, but never past the viewport's edges. See `overlay-clamp.ts` for the geometry.
    */
   const { style, full } = useOverlayFit(rootRef, state);
-  useFocusFollows(rootRef, { active: !renderCard || step.kind !== "list", onEscape: () => { if (!stepBack()) onClose(); } });
+  const ownStep = !renderCard || step.kind !== "list";
+  const oneStepBack = (): void => { if (!stepBack()) onClose(); };
+  useFocusFollows(rootRef, { active: ownStep, onEscape: oneStepBack });
+  useOpenLayer(ownStep, oneStepBack);
 
   const head = (
     <div className="sm-head">

@@ -34,7 +34,7 @@ import {
 import { useSeedReview, type SeedReview } from "@ohmail/app-logic/mailboxes/first-run/use-seed-review";
 import type { FrameNotice } from "../../frame/contract.js";
 import { useFrameElement } from "../../frame/FrameRoot.js";
-import { useFrame, useNotice, useStageOwed } from "../../frame/index.js";
+import { isCalendarPlace, useFrame, useNotice, useStageOwed } from "../../frame/index.js";
 import { NONE } from "../../host/index.js";
 import { useText } from "../../text/index.js";
 
@@ -124,7 +124,8 @@ export function useFirstRunOwed(): { readonly offer: SeedOffer; readonly review:
     wire: offer.owed && seedWire !== NONE ? seedWire : null,
     onDone: offer.done,
     freshOnly: offer.fresh === true,
-    asOf: historyThroughOf(facts),
+    /* Read again as setup ends too: whoever was decided in it is decided here. */
+    asOf: [historyThroughOf(facts), consent.onboardingCompletedAt].join(" "),
     ...(offer.reopened ? {} : { onNothingToDecide: offer.nothingToDecide }),
   });
   /* Review pressed on the notice: the review stands until it is answered or put off. */
@@ -132,7 +133,8 @@ export function useFirstRunOwed(): { readonly offer: SeedOffer; readonly review:
   useEffect(() => {
     if (!offer.owed) setAsked(false);
   }, [offer.owed]);
-  useStageOwed("firstRun", seedStands(offer, review, asked));
+  /* A question about letters waits while the calendar is on screen, and stands over the mail when that is. */
+  useStageOwed("firstRun", !isCalendarPlace(route.place) && seedStands(offer, review, asked));
   const t = useText("seed");
   const people =
     review.phase.at === "ready" ? review.phase.review.candidates.filter((c) => !c.alreadyDecided) : [];

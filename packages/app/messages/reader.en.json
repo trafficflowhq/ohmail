@@ -341,6 +341,6 @@
     "insufficientCredits": "This account has no AI credits left.",
     "aiDisabled": "AI is switched off for this account.",
     "aiUnavailable": "AI is unavailable right now. Please try again.",
-    "noModel": "No AI model is connected, so there is no suggestion. Rules still file your mail."
+    "noModel": "No AI model is set up on this server. Whoever runs the server can add one."
   }
 }

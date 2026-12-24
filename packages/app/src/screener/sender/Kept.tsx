@@ -92,7 +92,7 @@ export function keptVerbs(
   segment: "screened" | "spam",
   rows: readonly ViewRow[],
   t: ReturnType<typeof useText>,
-): PanelVerb[] {
+): (PanelVerb & { onPress: () => void })[] {
   if (model.role.mode !== "organizer") return [];
   if (segment === "screened")
     return [

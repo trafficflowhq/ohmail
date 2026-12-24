@@ -125,6 +125,13 @@ function serviceOf(wire: unknown): PullRing["service"] | undefined {
   };
 }
 
+/** The unsubscribe requests a decision's answer says did not go through; nothing where it says none, or nothing. */
+function unsubscribesLeft(answer: unknown): { unsubscribesLeft?: number } {
+  const said = (answer as { unsubscribed?: { done?: unknown; of?: unknown } | null } | null)?.unsubscribed;
+  const left = typeof said?.done === "number" && typeof said.of === "number" ? said.of - said.done : 0;
+  return left > 0 ? { unsubscribesLeft: left } : {};
+}
+
 /**
  * Where a rule verb goes: a row's id, or a published rule's address with its key in the body. A
  * `held:` id that carries no key names nothing the server holds and is refused here, unsent.
@@ -2279,6 +2286,7 @@ export class HttpAdapter implements EngineAdapter {
           ...copyReceipt(res),
           ...(echo.length > 0 ? { partialEcho: true as const } : {}),
           ...(typeof createdRuleId === "string" && createdRuleId !== "" ? { entityId: createdRuleId } : {}),
+          ...unsubscribesLeft(decided),
         };
         // A 200 CAN NOW CARRY A QUEUED HALF (0.20, account-wide decisions): the server filed the
         // mailboxes it organizes and queued the rest for their holders — `mailboxes.requested`
@@ -2778,7 +2786,7 @@ export class HttpAdapter implements EngineAdapter {
           }
           // THE VERSION THIS CLIENT WAS TOLD, kept — see `revisionForDraft`. The row was just
           // written from this screen, so it is a version this client vouched for by writing it.
-          requireDraftQuoteEcho(m.html, dto.html, dto.id);
+          await requireDraftQuoteEcho(m.html, dto.html, dto.id);
           requireDraftSourceEcho(m.forwardSources, dto.forwardSources, dto.id);
           this.noteDraftRevision(dto.id, dto.contentRevision);
           return {
@@ -2814,7 +2822,7 @@ export class HttpAdapter implements EngineAdapter {
         const dto: Partial<AnswerOf<"PUT /drafts/:id">> = await this.readAnswer<"PUT /drafts/:id">(res);
         // THE AUTOSAVE'S OWN OBSERVATION. This answer names the version the row is now at, and a
         // send whose own PUT fails carries it rather than nothing — the whole of the fallback.
-        requireDraftQuoteEcho(m.html, dto.html, m.draftId);
+        await requireDraftQuoteEcho(m.html, dto.html, m.draftId);
         requireDraftSourceEcho(m.forwardSources, dto.forwardSources, m.draftId);
         this.noteDraftRevision(m.draftId, dto.contentRevision);
         this.noteOwnStep(m.draftId, stated, dto.contentRevision);
@@ -3101,9 +3109,9 @@ export class HttpAdapter implements EngineAdapter {
       this.forgetSendKey(idempotencyKey);
       throw new MutationRejectedError("This message can't be sent again from here.", { code: "send_again_invalid", retryable: false });
     }
-    const confirmDraftContent = (echo: { html?: unknown; forwardSources?: unknown } | null, row: string): void => {
+    const confirmDraftContent = async (echo: { html?: unknown; forwardSources?: unknown } | null, row: string): Promise<void> => {
       try {
-        requireDraftQuoteEcho(m.html, echo?.html, row);
+        await requireDraftQuoteEcho(m.html, echo?.html, row);
         requireDraftSourceEcho(m.forwardSources, echo?.forwardSources, row);
       } catch (error) {
         this.forgetSendKey(idempotencyKey);
@@ -3286,7 +3294,7 @@ export class HttpAdapter implements EngineAdapter {
         : recordedRevision !== null && typeof echoed?.contentRevision === "string" && echoed.contentRevision !== recordedRevision;
       if (frozen || (pastDraft && rewritten)) earlierWordsKept = true;
       if (!frozen) {
-        confirmDraftContent(echoed, row);
+        await confirmDraftContent(echoed, row);
 
         // ── THE VERSION-SKEW GUARD, ON THIS PATH TOO ────────────────────────────────────────
         //
@@ -3457,7 +3465,7 @@ export class HttpAdapter implements EngineAdapter {
         );
       }
       draftId = draft.id;
-      confirmDraftContent(draft, draftId);
+      await confirmDraftContent(draft, draftId);
       this.draftForKey.set(idempotencyKey, draftId);
       // The row this press made a moment ago — vouched for on the send exactly as an existing
       // row's is, so the field is on every send this client makes rather than on most of them.

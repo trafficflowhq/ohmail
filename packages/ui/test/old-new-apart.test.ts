@@ -55,6 +55,8 @@ function crossings(files: Map<string, string>): string[] {
         continue;
       }
       const to = normalize(join(dirname(file), specifier!)).split("/")[0]!;
+      // The order in which Escape and Back close what is open is one for the whole page. It draws nothing.
+      if (!fresh && to === "base" && specifier!.endsWith("/overlay-escape.js")) continue;
       if (fresh ? !fresh.includes(to) : to in BELOW) out.push(`${file}: ${specifier}`);
     }
   }

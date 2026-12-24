@@ -5,6 +5,7 @@ import { afterAll, beforeAll, expect, it } from "vitest";
 import { launch } from "../../../../test/compare/render.mjs";
 import { Tag } from "../../src/base/index.js";
 import { Row, Rows, type RowProps } from "../../src/mail/index.js";
+import { warningRoom } from "../../src/mail/Lists/row-warning-room.js";
 import { DEVICES, entryCss, pageOf } from "../compare/harness.js";
 
 const requirePlaywright = createRequire(resolve(process.cwd(), "package.json"));
@@ -312,3 +313,194 @@ it.each(["phone", "fold"] as const)(
     }
   },
 );
+
+/* A person decides by the address in the row whom to trust. Short of room it is cut where the cut shows, with room for
+   a letter and its dots, and the end of the domain is always there. */
+/** Larger text of the person's own: every type size of the design grows, the widths of the layout do not. */
+function growText(by: number) {
+  const style = getComputedStyle(document.documentElement);
+  for (const name of [...style].filter((each) => each.startsWith("--t-"))) {
+    const size = style.getPropertyValue(name).trim();
+    if (size.endsWith("px")) document.documentElement.style.setProperty(name, `${parseFloat(size) * by}px`);
+  }
+}
+
+it("a waiting sender's address always stands beside the name, and a cut one never reads as another", async () => {
+  const senders = [
+    ["Praxis Dr. Ammann", ["praxis", "dr-ammann.example"].join("@")],
+    ["Paketdienst", ["info", "paket-zustell-service.example"].join("@")],
+    ["Evangelische Kirchgemeinde Thalwil", ["sekretariat", "kirche-thalwil.example"].join("@")],
+  ] as const;
+  const rows = renderToStaticMarkup(
+    <Rows label="Mail">
+      {senders.map(([who, address]) => (
+        <Row
+          key={address}
+          keepAddressDomain
+          who={who}
+          address={address}
+          people={[{ name: who, address }]}
+          subject="Termin"
+          when="Di 15:51"
+          place={{ word: "Kein Vorschlag", choose: { label: "Wählen", onPress() {} }, choices: [] }}
+          listing={{ name: who, selected: false }}
+        />
+      ))}
+    </Rows>,
+  );
+  let cuts = 0;
+  for (const device of ["phone", "desktop"] as const) {
+    const page = await drawnRow(rows, 300, device);
+    try {
+      for (const text of [1, 1.5]) {
+        await page.evaluate(growText, text);
+        for (let width = 260; width <= 560; width += 20) {
+          const at = `${device} ${width}px, text ${text}`;
+          const read = await page.locator("body > div").evaluate((box, wide) => {
+            (box as HTMLElement).style.width = `${wide}px`;
+            return [...box.querySelectorAll<HTMLElement>(".oh-row .oh-row-address")].map((address) => {
+              const outer = address.getBoundingClientRect();
+              const name = address.closest(".oh-row")!.querySelector(".oh-row-who")!.getBoundingClientRect();
+              const cut = address.querySelector<HTMLElement>(".oh-address")!;
+              const range = document.createRange();
+              range.selectNodeContents(address.querySelector(".oh-address-domain")!);
+              return {
+                beside:
+                  outer.left >= name.right && Math.abs(outer.top + outer.bottom - name.top - name.bottom) < 8,
+                letters: outer.width / parseFloat(getComputedStyle(address).fontSize),
+                cut: cut.scrollWidth > cut.clientWidth + 1,
+                dots: getComputedStyle(cut).textOverflow,
+                end: range.getBoundingClientRect().right <= outer.right + 1,
+              };
+            });
+          }, width);
+          for (const address of read) {
+            expect(address.beside, `${at}: the address left the line`).toBe(true);
+            expect(address.letters, `${at}: no room for a letter and dots`).toBeGreaterThan(1.5);
+            expect(address.end, `${at}: the end of the domain is gone`).toBe(true);
+            expect(address.dots).toBe("ellipsis");
+            cuts += Number(address.cut);
+          }
+        }
+      }
+    } finally {
+      await page.close();
+    }
+  }
+  expect(cuts, "no width cut an address: the test proves nothing").toBeGreaterThan(0);
+}, 60_000);
+
+/* The markup stands still in these tests: the row's own measuring runs on it as it does when a row is drawn. */
+const MEASURE = `document.querySelectorAll(".oh-row-second > .oh-row-warning").forEach((el) => (${String(warningRoom)})(el))`;
+const SETTLED = () =>
+  new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(null))));
+
+it("the warning about a sender is written out on a phone while it fits, and never cut", async () => {
+  const address = ["konto", "spotify-verlaengern.example"].join("@");
+  const word = "Dieser Absender ist nicht Spotify.";
+  const row = renderToStaticMarkup(
+    <Row
+      keepAddressDomain
+      who="Spotify"
+      address={address}
+      people={[{ name: "Spotify", address }]}
+      subject="Neu diese Woche"
+      preview="Ihr Abo läuft ab."
+      when="Mo 10:50"
+      flag={{ label: "Warnung", word, short: "Nicht Spotify" }}
+      place={{ word: "Kein Vorschlag", choose: { label: "Wählen", onPress() {} }, choices: [] }}
+      listing={{ name: "Spotify", selected: false }}
+    />,
+  );
+  const page = await drawnRow(row, 390, "phone");
+  try {
+    await page.evaluate(MEASURE);
+    const read = async (width: number) => {
+      await page.locator("body > div").evaluate((box, wide) => void (box.style.width = `${wide}px`), width);
+      await page.evaluate(SETTLED);
+      return page
+        .locator(".oh-row")
+        .evaluate((el) =>
+          [...el.querySelectorAll<HTMLElement>(".oh-row-who, .oh-row-second .oh-row-warning-words")]
+            .filter((box) => box.offsetWidth > 0)
+            .map((box) => [box.textContent, box.scrollWidth <= box.clientWidth]),
+        );
+    };
+    expect(await read(390)).toEqual([
+      ["Spotify", true],
+      [word, true],
+    ]);
+    /* Too narrow for the sentence, as with larger text: its short form, whole. */
+    expect((await read(270))[1]).toEqual(["Nicht Spotify", true]);
+    expect((await read(390))[1]).toEqual([word, true]);
+  } finally {
+    await page.close();
+  }
+}, 30_000);
+
+it("on a computer's two lines the warning and a visible subject come before the word of a place", async () => {
+  const address = ["konto", "spotify-verlaengern.example"].join("@");
+  const choose = { label: "Wählen", onPress() {} };
+  const places = [
+    { word: "Kein Vorschlag", choose, choices: [] },
+    { word: "KI: Spam? Bestätigen", choose, choices: [] },
+    ...["Spam", "Aussortieren"].map((word) => ({
+      word,
+      accept: { word, label: word, shortcut: "x", onPress() {} },
+      choose,
+      choices: [],
+    })),
+  ];
+  const rows = renderToStaticMarkup(
+    <Rows label="Mail">
+      {places.map((place) => (
+        <Row
+          key={place.word}
+          keepAddressDomain
+          who="Spotify"
+          address={address}
+          people={[{ name: "Spotify", address }]}
+          subject="Neu diese Woche"
+          when="Di 15:51"
+          flag={{ label: "Warnung", word: "Dieser Absender ist nicht Spotify.", short: "Nicht Spotify" }}
+          place={place}
+          listing={{ name: place.word, selected: false }}
+        />
+      ))}
+    </Rows>,
+  );
+  const page = await drawnRow(rows, 420, "desktop");
+  const words: boolean[][] = [];
+  try {
+    await page.evaluate(MEASURE);
+    for (const width of [420, 300]) {
+      await page.locator("body > div").evaluate((box, wide) => void (box.style.width = `${wide}px`), width);
+      await page.evaluate(SETTLED);
+      const read = await page.locator(".oh-row-slot").evaluateAll((slots) =>
+        slots.map((slot) => {
+          const box = (part: string) => slot.querySelector<HTMLElement>(part)!;
+          const warning = box(".oh-row-warning-words[data-short]");
+          const end = box("time").getBoundingClientRect().right;
+          return {
+            warning: warning.clientWidth > 0 && warning.scrollWidth <= warning.clientWidth,
+            subject: box(".oh-row-subject").clientWidth > 30,
+            inside: [...slot.querySelectorAll(".oh-row-place")].every(
+              (place) => place.getBoundingClientRect().right <= end + 1,
+            ),
+            word: box(".oh-row-second .oh-row-place").offsetWidth > 60,
+          };
+        }),
+      );
+      for (const { word: _, ...row } of read)
+        expect(row).toEqual({ warning: true, subject: true, inside: true });
+      words.push(read.map(({ word }) => word));
+    }
+    /* Kein Vorschlag, KI: Spam? Bestätigen, Spam, Aussortieren: all said in a wide list, none in a narrow one. */
+    expect(words).toEqual([
+      [true, true, true, true],
+      [false, false, false, false],
+    ]);
+  } finally {
+    await page.close();
+  }
+}, 30_000);

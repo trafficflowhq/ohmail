@@ -45,6 +45,7 @@ import type { PDFDocumentProxy, RenderTask } from "pdfjs-dist";
 import { fileFaultSentence, fileRetryIsOffered, type AttachmentItem } from "./AttachmentStrip";
 import { openOverPort, STANDARD_FONTS, type Pdfjs, type PdfSource, type PdfTask } from "./pdf-port";
 import { useKeyBindings } from "@ohmail/app-logic/keys/keymap";
+import { useOpenLayer } from "@ohmail/ui/open-layer";
 import "./attachment-preview.css";
 import { formatFileSize, Spinner } from "@ohmail/ui";
 import { activeFormatLocale, liveCopy } from "../shell/locale";
@@ -392,6 +393,8 @@ export function AttachmentPreview({
     ],
     "overlay",
   );
+  /* Back closes the file and leaves the letter or the draft under it where it was. */
+  useOpenLayer(true, onClose);
 
   /* ── focus trap: hold focus in the panel, restore it on close ── */
   const panelRef = useRef<HTMLDivElement | null>(null);

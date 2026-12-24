@@ -43,7 +43,11 @@ function rowFacts(sender: ScreenerSenderDTO, t: Text, model: ReturnType<typeof u
   const advice = sender.ai;
   const impersonation = checked?.reason === "impersonation";
   const flag = impersonation
-    ? { label: t("place.lookalike"), word: t("senderCheck.chip", { brand: checked.brand }) }
+    ? {
+        label: t("place.lookalike"),
+        word: t("senderCheck.chip", { brand: checked.brand }),
+        short: t("senderCheck.chipShort", { brand: checked.brand }),
+      }
     : undefined;
   if (advice?.noAnswer === "model_unavailable" || advice?.noAnswer === "model_declined") {
     labels.push(t("suggest.couldNot"));
@@ -93,7 +97,7 @@ export function SenderRow({
   stop: boolean;
   labels?: readonly string[];
   spoken?: string;
-  flag?: { label: string; word: string };
+  flag?: { label: string; word: string; short?: string };
   where?: string;
   place?: RowPlace;
   slot?: SenderSlot;

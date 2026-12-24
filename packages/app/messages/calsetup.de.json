@@ -38,7 +38,7 @@
     },
     "signin": {
       "icloud": "Ich bin <user></user> mit dem App-Passwort <password></password>",
-      "caldav": "Mein Server ist <server></server>, ich bin <user></user> mit dem Passwort <password></password>",
+      "caldav": "Mein Server ist <server>,</server> ich bin <user></user> mit dem Passwort <password></password>",
       "ics": "Ich abonniere <address></address>",
       "sameAppleId": "Dieselbe Apple-ID verwenden",
       "factorBody": "Damit bestätigst du, dass du die Anmeldung des Postfachs für den Kalender verwenden möchtest.",

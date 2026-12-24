@@ -58,6 +58,8 @@ export interface StageActions {
   close(): void;
   /** Finish when the account's completion stamp is saved. A failed save stays on the current step. */
   finish(next: () => void): void;
+  /** Ask the completion and end the run at the place the press named: a save that failed leaves too — the next start asks the completion again. */
+  endAt(next: () => void): void;
   /** Leave the stage without ending the run ("Open ohmail meanwhile"). */
   away(): void;
   escape(): void;
@@ -264,6 +266,7 @@ export function useStageActions(a: StageActionsInput): StageActions {
     forward,
     close: () => complete(input.leave, false),
     finish: (next) => complete(next, true),
+    endAt: (next) => complete(next, false),
     away: () => input.leave(),
     escape: () => a.setConfirm((c) => (c === "cancel" ? null : "cancel")),
     restart: () => {

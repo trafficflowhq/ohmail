@@ -107,7 +107,7 @@ async function mount(start: { mb: OnboardingMailbox; ai?: OnboardingAi; senders?
     const over = firstRunImportOver(stripOver, queueSettling);
     const row = { id: id("mb-1"), address: "me@example.invalid", ...mb, ...(over === undefined ? {} : { importOver: over }) } as FirstRunRow;
     const sender: FirstRunSender | null = w.clientQueue > 0 ? {
-      name: "Sender", address: "sender@example.test", held: 2, waiting: w.clientQueue, many: false, since: "today",
+      name: "Sender", address: "sender@example.test", held: 2, waiting: w.clientQueue, since: "today",
       decide: (dest) => { log.decisions.push(dest); },
     } : null;
     return {

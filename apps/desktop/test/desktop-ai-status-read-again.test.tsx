@@ -48,7 +48,8 @@ const UNSET: LocalAiStatus = {
 };
 
 const CHECKING = "Checking for a model…";
-const NO_MODEL = "There is none on this install yet";
+/* No model on this computer: the control says and offers nothing. */
+const NO_MODEL = "";
 
 /* The engine behind the bridge: down while it starts (the shell has nothing to hand the request to), then serving. */
 let up = false;
@@ -125,7 +126,7 @@ describe("the Screener's model line after first setup on this computer", () => {
     expect(el.textContent).toContain(CHECKING);
     up = true;
     await draw(true);
-    expect(el.textContent).toContain(NO_MODEL);
+    expect(el.textContent).toBe(NO_MODEL);
     expect(el.textContent).not.toContain(CHECKING);
   });
 
@@ -137,7 +138,7 @@ describe("the Screener's model line after first setup on this computer", () => {
     expect(reads).toBe(2);
     up = true;
     await pass(AI_STATUS_RETRY_MS[1]!);
-    expect(el.textContent).toContain(NO_MODEL);
+    expect(el.textContent).toBe(NO_MODEL);
     const landed = reads;
     await pass(60 * 60_000);
     expect(reads, "a read that landed is not asked again").toBe(landed);
@@ -158,7 +159,7 @@ describe("the Screener's model line after first setup on this computer", () => {
     await act(async () => { window.dispatchEvent(new Event("focus")); });
     await pass(0);
     expect(reads).toBe(before + 1);
-    expect(el.textContent).toContain(NO_MODEL);
+    expect(el.textContent).toBe(NO_MODEL);
     await act(async () => { window.dispatchEvent(new Event("focus")); });
     await pass(0);
     expect(reads, "once known, a focus asks nothing").toBe(before + 1);

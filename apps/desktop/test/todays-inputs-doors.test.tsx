@@ -275,7 +275,10 @@ describe("opening and saving files through the desktop host's mail ground", () =
       expect(invoke).toHaveBeenCalledWith("stage_attachment_preview", { attachmentId: "image", mimeType: "image/png" });
       expect(downloads).toEqual(["notes.pdf"]);
       expect(desktop.fetchBytes).not.toHaveBeenCalled();
-      desktop.mounted.unmount();
+      /* The last hold's release is decided AT THE END OF THE TURN: the list — and the
+         staged preview over it — goes from a microtask after the pane is gone, so the turn ends
+         here and the release is read after it, never at a fixed wait. */
+      await act(async () => { desktop.mounted.unmount(); });
       expect(invoke).toHaveBeenLastCalledWith("release_attachment_preview", { token: "fixture-preview" });
     } finally {
       vi.unstubAllGlobals();

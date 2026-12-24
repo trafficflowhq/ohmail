@@ -2,6 +2,7 @@
 import { within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { EngineMessage, UnsubscribeHeaderState } from "@ohmail/wire";
+import { SCREENER_ACKNOWLEDGEMENTS } from "@trafficflow/core/screener-acknowledgements";
 import { COMMIT_MS } from "@ohmail/app-logic/screener/screener-state";
 import messages from "../messages/en.json";
 import { act, installShellEnv, teardownShellEnv, tick } from "./fixtures/live-walk-shell";
@@ -40,6 +41,22 @@ async function mount({ held, width, autoUnsubscribe, providerConfirms, consentRo
   installShellEnv();
   vi.stubGlobal("innerWidth", width);
   const letter = ({ id, posture, verdict }: Held) => ({ id, posture: posture === "unread" ? null : posture, verdict });
+  /* A letter whose body is unread stays unread: the shell's catch-all would answer `{}` to its body
+     asks, which the engine reads as a server that said "no header" — a settled no, not an unread body. */
+  const unread = new Set(held.filter((l) => l.posture === "unread").map((l) => l.id));
+  const shellFetch = globalThis.fetch;
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(String(input), window.location.origin);
+    const asked =
+      url.pathname === "/api/messages/bodies"
+        ? (url.searchParams.get("ids")?.split(",") ?? [])
+        : ([/^\/api\/messages\/([^/]+)\/body$/.exec(url.pathname)?.[1]] as string[]).filter(
+            (id): id is string => id !== undefined,
+          );
+    if (asked.length > 0 && asked.every((id) => unread.has(id)))
+      return new Response(null, { status: 404 });
+    return shellFetch(input, init);
+  }) as typeof fetch;
   const opened = await openScreenerSender({
     address: held[0].from,
     letters: [letter(held[0]), ...held.slice(1).map(letter)],
@@ -63,12 +80,10 @@ const screenOut = (shell: HTMLElement): HTMLElement =>
 const click = (button: HTMLElement): Promise<void> =>
   act(async () => { button.click(); });
 
-async function confirmScreenOut(shell: HTMLElement, label = confirmedLabel): Promise<void> {
+async function confirmScreenOut(shell: HTMLElement): Promise<void> {
   await click(screenOut(shell));
-  const name = label === confirmedLabel ? confirmedLabel : copy.place.unsub.screenedMaybe;
-  const ask = within(document.body).getByRole("dialog", { name });
-  expect(ask.textContent).toContain(copy.place.unsub.service);
-  await click(within(ask).getByRole("button", { name: label }));
+  const ask = within(document.body).getByRole("dialog", { name: confirmedLabel });
+  await click(within(ask).getByRole("button", { name: confirmedLabel }));
 }
 
 // Keep the case names referenced by the older-tests checklist. The confirmed-press ruling
@@ -84,8 +99,8 @@ describe.each([1280, 390] as const)("the Screener card at %i says the unsubscrib
     expect(mounted.decisions).toEqual([]);
   });
 
-  it("a one-click letter its provider did not confirm: the condition, never the fact — the pass sends only for a confirmed sender", async () => {
-    const mounted = await mount({ held: [{ id: "a2", from: ONE_CLICK, posture: "one_click", verdict: "unavailable" }], width });
+  it("a one-click letter whose provider has not said yet who sent it: the condition, never the fact", async () => {
+    const mounted = await mount({ held: [{ id: "a2", from: ONE_CLICK, posture: "one_click", verdict: null }], width });
     expect(cardLine(mounted.shell)).toBe(conditionalLabel);
     expect(mounted.shell.textContent).not.toContain("also send");
     await click(screenOut(mounted.shell));
@@ -94,29 +109,40 @@ describe.each([1280, 390] as const)("the Screener card at %i says the unsubscrib
     expect(mounted.decisions).toEqual([]);
   });
 
-  it("every held letter read and none offering it: the condition still stands — later mail and past mail may offer one", async () => {
+  it("every held letter read and none offering it: nothing is said and nothing is asked, the sender is filed at once", async () => {
     const mounted = await mount({ held: [{ id: "b1", from: NO_OFFER, posture: "no_header" }, { id: "b2", from: NO_OFFER, posture: "not_one_click" }], width });
-    expect(cardLine(mounted.shell)).toBe(conditionalLabel);
-    expect(mounted.shell.textContent).not.toContain("also send");
+    expect(cardLine(mounted.shell)).toBeNull();
     const actions = within(mounted.shell).getByRole("toolbar", { name: copy.place.panel });
-    expect(within(actions).queryByText(copy.place.plusUnsub, { exact: true })).toBeNull();
-    if (width === 1280) expect(within(actions).getByText(copy.place.plusUnsubMaybe)).toBeTruthy();
+    expect(within(actions).queryByText(/unsubscribe/)).toBeNull();
     await click(within(actions).getByRole("button", { name: copy.pileScreenOut }));
-    const ask = within(document.body).getByRole("dialog", { name: "Screen out and unsubscribe if offered" });
-    expect(ask.textContent).toContain("If an unsubscribe request is sent, it cannot be undone.");
-    expect(ask.textContent).toContain("if their waiting mail offers one-click unsubscribe");
-    expect(within(ask).getByRole("button", { name: messages.screening.unsubCommitMaybe })).toBeTruthy();
-    expect(mounted.decisions).toEqual([]);
+    expect(within(document.body).queryByRole("dialog", { name: /unsubscribe/i })).toBeNull();
+    expect(screenerReport()).toContain("Screened out");
+    expect(within(document.body).getByRole("button", { name: "Undo" })).toBeTruthy();
   });
 
-  it("a held letter still unread: the card says it as a condition, never as a promise", async () => {
+  it("a held letter still unread: the card promises nothing", async () => {
     const mounted = await mount({ held: [{ id: "c1", from: NO_OFFER, posture: "no_header" }, { id: "c2", from: NO_OFFER, posture: "unread" }], width });
     expect(cardLine(mounted.shell)).toBe(conditionalLabel);
-    expect(mounted.shell.textContent).not.toContain("also send");
-    await click(screenOut(mounted.shell));
-    const ask = within(document.body).getByRole("dialog", { name: copy.place.unsub.screenedMaybe });
-    expect(within(ask).getByRole("button", { name: messages.screening.unsubCommitMaybe })).toBeTruthy();
     expect(mounted.decisions).toEqual([]);
+  });
+
+  it("a letter still unread with the acknowledgement already given: the card says the condition and the press grants the id", async () => {
+    const mounted = await mount({
+      held: [{ id: "c3", from: NO_OFFER, posture: "unread" }],
+      width: 1280,
+      consentRow: { screenerAcknowledgements: SCREENER_ACKNOWLEDGEMENTS.screenOutUnsubscribe },
+    });
+    expect(cardLine(mounted.shell)).toBe(conditionalLabel);
+    await click(screenOut(mounted.shell));
+    expect(within(document.body).queryByRole("dialog", { name: /unsubscribe/i })).toBeNull();
+    await tick(COMMIT_MS + 1);
+    expect(mounted.decisions).toEqual([{
+      id: "c3",
+      body: {
+        decision: "no", dest: "ohmail/Screened", scope: "sender", applyRetro: false,
+        unsubscribeIds: ["c3"],
+      },
+    }]);
   });
 
   it("the account's switch off: nothing is said, whatever the sender offers", async () => {
@@ -180,9 +206,9 @@ describe("the press, and how far its Undo reaches", () => {
     expect(second.decisions).toEqual(confirmed);
   });
 
-  it("a sender whose held letter offers none: the toast still names the request as the sender-level condition", async () => {
+  it("a sender whose held letter offers none: filed at once, and the report names no request", async () => {
     const { shell, decisions } = await mount({ held: [{ id: "g1", from: NO_OFFER, posture: "no_header" }], width: 390 });
-    await confirmScreenOut(shell, messages.screening.unsubCommitMaybe);
+    await click(screenOut(shell));
     expect(screenerReport()).toContain("Screened out");
     expect(screenerReport()).not.toContain("unsubscribe");
     expect(decisions).toEqual([]);

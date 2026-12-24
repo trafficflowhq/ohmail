@@ -5,7 +5,7 @@
 import { useContext, useRef, useState, type ReactNode } from "react";
 import { Button, Page, Sentence } from "@ohmail/ui/base";
 import { ConsentContext } from "@ohmail/app-logic/consent";
-import { SettingLine, SettingNote, SettingsSheet } from "@ohmail/ui/mail";
+import { SettingLine, SettingsSheet } from "@ohmail/ui/mail";
 import { holderName } from "@ohmail/app-logic/mailboxes/first-run/rules";
 import { readerHolder } from "@ohmail/app-logic/reading/reader-holder";
 import { useSetupPort } from "../../calsetup/use-setup-port.js";
@@ -39,7 +39,8 @@ function Done({ run, say, service }: StepProps): ReactNode {
         ) : null}
       </>
     );
-  if (organizing) return <SettingNote>{say("onboarding.doneWhere")}</SettingNote>;
+  /* An organizer has seen its folders where it agreed to them: this page asks and counts, and says them no more. */
+  if (organizing) return null;
   const { label, line } = holderLines(facts, run.mailbox, say, {
     managed: HOLDER_MANAGED[service],
     stopped,
@@ -56,7 +57,7 @@ export function Summary(props: StepProps): ReactNode {
   const { run, say, slots } = props;
   const port = useSetupPort();
   const settings = useSharedCalendarSettings();
-  const { commands, host, route } = useFrame();
+  const { commands, host } = useFrame();
   const report = useReport();
   const t = useText("calsettings");
   const pending = useRef(false);
@@ -97,9 +98,14 @@ export function Summary(props: StepProps): ReactNode {
   const name = holderName(run.facts) ?? say("mailboxes.readerHolderUnknown");
   const pairs = slots.pair !== NONE && run.cursor.path.includes("pair");
   const mailbox = run.mailbox;
-  const waiting = run.about.queuedSenders;
+  /* As many as the Screener shows when its button opens it, of every mailbox. */
+  const waiting = run.about.waitingSenders ?? run.about.queuedSenders;
+  /* The way to who still waits is the page's one ink button; with nobody waiting it is ohmail itself. */
+  const toScreener = organizing && waiting > 0;
+  const leaveTo = (place: "screener" | "ohbox") =>
+    run.acts.endAt(() => commands.go({ place }, { replace: true }));
   return (
-    <StepForm run={run} submit={calendarOffered ? () => void setupCalendar() : run.acts.close}>
+    <StepForm run={run} submit={toScreener ? () => leaveTo("screener") : run.acts.close}>
       <Page
         {...stepTop(run, say, { cancel: false })}
         refusal={
@@ -122,17 +128,17 @@ export function Summary(props: StepProps): ReactNode {
         acts={
           <>
             <Next
-              label={say(calendarOffered ? "onboarding.calendarSetUp" : "onboarding.doneOpen")}
+              label={say(toScreener ? "onboarding.openScreener" : "onboarding.doneOpen")}
               disabled={busy}
             />
             {calendarOffered ? (
-              <Button
-                kind="two"
-                size="l"
-                disabled={busy}
-                onPress={() => run.acts.finish(() => commands.go({ place: route.place }, { replace: true }))}
-              >
-                {say("onboarding.calendarSkip")}
+              <Button kind="two" size="l" disabled={busy} onPress={() => void setupCalendar()}>
+                {say("onboarding.calendarSetUp")}
+              </Button>
+            ) : null}
+            {toScreener ? (
+              <Button kind="quiet" size="l" disabled={busy} onPress={() => leaveTo("ohbox")}>
+                {say("onboarding.openOhbox")}
               </Button>
             ) : null}
             {pairs ? (

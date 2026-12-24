@@ -352,11 +352,11 @@ describe("Row, a sender that waits", () => {
     expect(text.indexOf("2 held")).toBeLessThan(text.indexOf("08:47"));
   });
 
-  it("marks a sender that is not who the name says with a named sign and its word, in the address's place", () => {
+  it("marks a sender that is not who the name says with a named sign and its word, and keeps the address to judge by", () => {
     render(<Row {...base} flag={{ label: "Lookalike", word: "Not Cinderlock" }} />);
     expect(within(row()).getByRole("img", { name: "Lookalike" })).toBeTruthy();
     expect(within(row()).getByText("Not Cinderlock")).toBeTruthy();
-    expect(within(row()).queryByText(petra.address)).toBeNull();
+    expect(row().textContent).toContain(petra.address);
   });
 
   it("offers the suggested place beside the row: one press accepts it, another control chooses, neither opens the row", () => {

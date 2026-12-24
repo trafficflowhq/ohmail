@@ -642,7 +642,9 @@ describe("connecting a mailbox in desktop setup", () => {
     const opened = await open(mode, false, undefined, false);
     const addressField = screen.getByRole("textbox", { name: copy.address });
     fireEvent.change(addressField, { target: { value: ["fixture", "live.ca"].join("@") } });
-    await press(en.providerPicker.microsoftShort);
+    // No tile leads there where the sign-in is not run: the address alone says so.
+    expect(screen.queryByRole("button", { name: en.providerPicker.microsoftShort })).toBeNull();
+    await act(async () => { fireEvent.keyDown(addressField, { key: "Enter" }); });
     expect(screen.getByText("Signing in with Microsoft is not set up here.")).toBeTruthy();
     expect(screen.queryByLabelText(copy.password)).toBeNull();
     expect(screen.queryByRole("button", { name: en.mailboxes.oauthContinue })).toBeNull();

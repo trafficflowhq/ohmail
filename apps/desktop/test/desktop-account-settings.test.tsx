@@ -11,7 +11,9 @@ type Invoke = (command: string, payload?: Record<string, unknown>) => Promise<un
 const shell = globalThis as unknown as { __TAURI_INTERNALS__: { invoke: Invoke } };
 const mailbox = { id: "settings-mailbox", address: ["settings", "example.invalid"].join("@") };
 const webOpen = "Open in browser";
-const webNoBrowser = /this computer would not open a browser/i;
+/* The refusal's sentence of today: "The browser did not open." was "This computer
+   would not open a browser." The promise is unchanged — a refused open is said plainly. */
+const webNoBrowser = /the browser did not open/i;
 
 let pipe: Pipe | undefined;
 
