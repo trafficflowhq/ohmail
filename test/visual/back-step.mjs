@@ -29,6 +29,12 @@ async function walk(browser, origin, navigation) {
     await page.goBack();
     await stands(step, address);
   }
+  /** Back over something open. Its entry in the history is made right after the paint that opened it: a step back in
+   * the milliseconds between them, as only a script takes it, would leave the place. */
+  async function closes(step, address) {
+    await page.waitForFunction(() => (history.state?.ohmailLayer ?? 0) > 0);
+    await back(step, address);
+  }
 
   try {
     await page.goto(origin + "/#/ohbox");
@@ -37,7 +43,7 @@ async function walk(browser, origin, navigation) {
 
     await page.locator(".oh-row-slot > .oh-selection-circle").first().tap();
     await picked.first().waitFor();
-    await back("Back ends the choice of letters", "#/ohbox");
+    await closes("Back ends the choice of letters", "#/ohbox");
     assert.equal(await picked.count(), 0);
 
     await page.locator('.oh-row[data-id="ohbox"]').tap();
@@ -49,7 +55,7 @@ async function walk(browser, origin, navigation) {
     await stands("Escape closes a menu of a letter", letter);
     await verbs.tap();
     await menu.waitFor();
-    await back("Back closes a menu of a letter", letter);
+    await closes("Back closes a menu of a letter", letter);
     assert.equal(await menu.count(), 0);
     // A notification may open its letter in the moment a menu closes.
     await verbs.tap();
@@ -63,7 +69,7 @@ async function walk(browser, origin, navigation) {
     await text.first().click();
     await page.keyboard.type("Words typed just now.");
     await page.getByRole("button", { name: "Emoji" }).tap();
-    await back("Back closes what stands over a reply", letter);
+    await closes("Back closes what stands over a reply", letter);
     assert.match(await text.first().innerText(), /Words typed just now\./);
     await page.evaluate(() => (location.hash = "#/reads"));
     await page.waitForTimeout(500);

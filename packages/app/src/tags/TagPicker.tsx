@@ -8,6 +8,7 @@ import { tagHue } from "./colours.js";
 export function TagPicker({
   anchor,
   point,
+  resolveReturnFocus,
   tags,
   assigned,
   onToggle,
@@ -16,6 +17,8 @@ export function TagPicker({
 }: {
   anchor: MenuProps["returnFocus"] | null;
   point?: { x: number; y: number };
+  /** Picks the return control at close, live: a row gone by then leaves the keys to the anchor. */
+  resolveReturnFocus?: MenuProps["resolveReturnFocus"];
   tags: readonly TagDTO[];
   assigned: readonly string[];
   onToggle: (id: string, assigned: boolean) => void;
@@ -40,6 +43,7 @@ export function TagPicker({
       title={t("pickerTitle")}
       anchor={point ?? anchor ?? undefined}
       returnFocus={point ? (anchor ?? undefined) : undefined}
+      resolveReturnFocus={resolveReturnFocus}
       up={!point}
       right={!point}
       fit="whole"
