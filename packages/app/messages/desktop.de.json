@@ -473,7 +473,7 @@
     "mailtoMakeDefault": "Als Standard festlegen",
     "mailtoAskingSystem": "Das System wird gefragt…",
     "mailtoAskTitle": "E-Mail-Links mit ohmail öffnen?",
-    "mailtoAskBody": "Ein Klick auf eine E-Mail-Adresse irgendwo auf diesem Computer würde hier eine neue Nachricht beginnen. Du kannst das später in den Einstellungen ändern.",
+    "mailtoAskBody": "Ein Klick auf eine E-Mail-Adresse beginnt dann hier eine neue Nachricht.",
     "mailtoNotNow": "Jetzt nicht",
     "mailtoDone": "Fertig",
     "mailtoAfterDialog": "macOS führt die Änderung gerade aus — bestätige den Dialog, falls einer erscheint.",

@@ -1,6 +1,6 @@
 /** Calendar settings use the same menu and pane layout as the mail app. */
 import { calendar } from "@ohmail/app/calendar/standalone";
-import { mailSettings, NO_PANE_PARTS } from "@ohmail/app/mail";
+import { mailSettings, NO_PANE_PARTS } from "@ohmail/app/mail/start";
 import type { ShellConfig } from "../../src/shell/bridge-kinds";
 import { phoneCalendarAbout } from "./remaining-settings";
 import { hostedSettingsPanes } from "./hosted-settings";

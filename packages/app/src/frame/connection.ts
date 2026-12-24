@@ -1,8 +1,7 @@
 /**
  * THE CONNECTION STATES: one closed set, read off the mail state ladder, the browser's network, the session
  * and the paired host's own signal. `connectionOf` is pure; `useConnectionNotice` says the state as the
- * notice the slot draws, in the frame's words. A failing read is "reconnecting", never "no mailbox": could
- * not look is not nothing there.
+ * notice the slot draws, in the frame's words. A failing read is "reconnecting", never "no mailbox".
  */
 import { useEffect, useState } from "react";
 import {
@@ -14,10 +13,12 @@ import {
 } from "@ohmail/app-logic/mail-state/mail-state";
 import { shortCivilDateStamp } from "@ohmail/app-logic/text/format";
 import { MIRROR_STORE_REFUSED_DETAIL, mailboxErrorKey } from "@ohmail/app-logic/mail-state/mailbox-error-key";
+import type { NoticeAct } from "@ohmail/ui/base";
 import type { HostConnectionState, HostSession } from "../host/index.js";
 import type { ConnectionReason } from "./commands.js";
 import type { FrameNotice, Recover } from "./contract.js";
 import { serviceWords } from "./connection-service.js";
+import { mailboxPress } from "./mailbox-press.js";
 import { useLocale, useText, useTimeZone, type Locale, type Text } from "../text/index.js";
 
 export const CONNECTION_KINDS = [
@@ -115,6 +116,8 @@ export interface ConnectionActs {
   readonly follow: (href: string) => void;
   /** Where Connect leads a person with no mailbox; absent, to the mailboxes. */
   readonly connect?: () => void;
+  /** On the Mailboxes page: `mailboxes` opens the form that answers a refused password with the row. */
+  readonly signsIn?: boolean;
 }
 
 /** The first sync's sentence is spoken at most once a poll and once a twentieth of the way: a sentence, not a stutter. */
@@ -270,11 +273,9 @@ function actsOf(
   input: ConnectionInput,
   t: Text,
   acts: ConnectionActs,
-  href: string | null,
+  mailboxes: NoticeAct | null,
 ): FrameNotice["acts"] {
   const recover = acts.recover;
-  /* Where the shell's words name the place the state is fixed in, its act leads there. */
-  const mailboxes = href !== null ? () => acts.follow(href) : acts.mailboxes;
   /* This computer's copy refusing its own pull is ours to fix: the person's step is telling us. */
   const mailboxError = kind === "mailServerDown" || kind === "mailboxPassword" || kind === "mailboxSync";
   if (mailboxError && input.mail?.errorDetail === MIRROR_STORE_REFUSED_DETAIL)
@@ -297,10 +298,9 @@ function actsOf(
     case "filingElsewhere":
     case "filingStuck":
     case "filingWaits":
-      return [{ label: t("connection.act.mailboxes"), onPress: mailboxes }];
     case "firstSync":
     case "filing":
-      return href !== null ? [{ label: t("connection.act.mailboxes"), onPress: mailboxes }] : undefined;
+      return mailboxes ? [mailboxes] : undefined;
     case "hostQuiet": {
       const link = input.host?.words.link;
       return link ? [{ label: link.label, onPress: () => acts.follow(link.href) }] : undefined;
@@ -394,7 +394,7 @@ export function useConnectionNotice(
     notice = { ...framed, title: where + said.line.replace(/[.]$/u, "") };
   }
 
-  const href = !details && input.mail?.mailboxId ? null : (said?.href ?? null);
-  const answers = actsOf(kind, input, t, acts, href);
+  const press = mailboxPress(details, kind, input.mail?.mailboxId, said?.href ?? null, acts, t, tm);
+  const answers = actsOf(kind, input, t, acts, press);
   return answers ? { ...notice, acts: answers, more: undefined } : notice;
 }

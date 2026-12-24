@@ -143,7 +143,7 @@ it("says when the desktop bridge cannot read the Away responder", async () => {
 
 it("announces the enabled responder above the desktop mail and opens its settings", async () => {
   const calls = await mount(false, "#/ohbox");
-  const sentence = /people you've let in whose mail lands in Ohbox get a reply at most once a day/;
+  const sentence = /People you've let in whose mail lands in Ohbox get a reply at most once a day/;
   const read = () => screen.queryByRole("button", { name: en.away.noticeSettings });
   const more = screen.queryByRole("button", { name: /more notices?$/ });
   if (!read() && more) {
@@ -165,7 +165,7 @@ it("takes the Away notice in a Mail companion to the requested pane in main", as
   const more = screen.queryByRole("button", { name: /more notices?$/ });
   if (!settings() && more) {
     await act(async () => { fireEvent.click(more); });
-    const notice = screen.getByRole("menuitem", { name: /people you've let in whose mail lands in Ohbox/ });
+    const notice = screen.getByRole("menuitem", { name: /People you've let in whose mail lands in Ohbox/ });
     await act(async () => { fireEvent.click(notice); });
   }
   expect(settings()).not.toBeNull();
@@ -228,7 +228,7 @@ it("the paired Away pane names its host and its complete save updates the notice
 
   await go("#/ohbox");
   expect(screen.getByRole("heading", { name: "Ohbox" })).toBeTruthy();
-  const sentence = "everyone who writes whose mail lands in Ohbox or in Receipts gets a reply at most once a week";
+  const sentence = "Everyone who writes whose mail lands in Ohbox or in Receipts gets a reply at most once a week";
   const more = screen.queryByRole("button", { name: /more notices?$/ });
   if (!screen.queryByRole("button", { name: en.away.noticeSettings }) && more) {
     await act(async () => { fireEvent.click(more); });

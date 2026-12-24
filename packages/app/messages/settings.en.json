@@ -608,12 +608,12 @@
     "leaveAsk": "Leave without saving?",
     "leaveDiscard": "Discard changes",
     "leaveKeep": "Keep editing",
-    "notice": "Away responder is on — {audience, select, everyone {everyone who writes} other {people you've let in}} whose mail lands {piles} {audience, select, everyone {gets} other {get}} {throttle, select, always {a reply to every message} per_message {one reply, until you change the text} per_week {a reply at most once a week} other {a reply at most once a day}}.",
+    "notice": "{audience, select, everyone {Everyone who writes} other {People you've let in}} whose mail lands {piles} {audience, select, everyone {gets} other {get}} {throttle, select, always {a reply to every message} per_message {one reply, until you change the text} per_week {a reply at most once a week} other {a reply at most once a day}}.",
     "noticePileOhbox": "in Ohbox",
     "noticePileReads": "in News",
     "noticePileReceipts": "in Receipts",
     "noticePileScreener": "in the Screener",
-    "noticeNone": "Away responder is on, but no pile is set to get a reply — nothing is sent.",
+    "noticeNone": "No pile is set to get a reply, so nothing is sent.",
     "noticeSettings": "Away settings"
   }
 }

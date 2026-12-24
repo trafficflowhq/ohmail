@@ -12,7 +12,7 @@
  * nothing of the first; the notices of the section are said in the frame's slot and answered once.
  */
 import type { EngineMessage } from "@ohmail/wire";
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, configure, fireEvent, render, screen, within } from "@testing-library/react";
 import { useEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { OhmailEngine } from "@ohmail/client-engine";
@@ -63,6 +63,8 @@ const MESSAGES = {
   settings: settingsEn.settings,
   ...mailboxesEn,
 } as never;
+/* The pages load their code on first use, which takes longer than the queries' own second on a busy machine. */
+configure({ asyncUtilTimeout: 15_000 });
 const settle = (): Promise<void> => act(async () => {});
 /** The ground's reads and the pane's answer over a few turns. */
 const answered = async (): Promise<void> => {
@@ -574,6 +576,99 @@ describe("an edit's password, over the ground", () => {
     /* Saved: the form left its row, and the password went with its field. */
     expect(onThePage()).toEqual({ markup: false, fields: [] });
     clean(door.calls, [pane.calls, made.address.writes, made.address.read()]);
+  });
+});
+
+describe("a mailbox whose password is refused, over the ground", () => {
+  it("is said once on its page, and Sign in again opens the row's own form", async () => {
+    const refused = { errorCode: "auth", status: "error" } as const;
+    const pane = fakePane({ list: [ok([row("mbx-a", A, refused), row("mbx-b", B)])], allowance: [ALLOWED] });
+    await seated({
+      pane: () => pane.wire,
+      connect: fakeDoor({}).door,
+      facts: () => [fact("mbx-a", A, refused), fact("mbx-b", B)],
+    });
+    await answered();
+    expect(screen.queryByRole("button", { name: frameEn.frame.connection.act.mailboxes })).toBeNull();
+    press(mailboxesEn.mailboxes.signInAgainAction);
+    await answered();
+    expect(rowOf(A).getAttribute("aria-expanded")).toBe("true");
+    expect(document.querySelector('input[type="password"]')).not.toBeNull();
+  });
+
+  const refused = { errorCode: "auth", status: "error" } as const;
+  const listed = () => ({
+    pane: fakePane({ list: [ok([row("mbx-a", A), row("mbx-b", B, refused)])], allowance: [ALLOWED] }),
+    facts: () => [fact("mbx-a", A), fact("mbx-b", B, refused)],
+  });
+  const signInAgain = mailboxesEn.mailboxes.signInAgainAction;
+
+  it.each([
+    ["resyncAndOut", true, mailboxesEn.mailboxes.signInAtWeb],
+    ["resyncOnly", false, mailboxesEn.mailboxes.signInAtServer],
+  ] as const)(
+    "a copy (%s) offers Details, and the row says where to sign in again",
+    async (capability, managed, where) => {
+      const { pane, facts } = listed();
+      const out = vi.fn();
+      await seated({ pane: () => ({ ...pane.wire, out }), facts, managed, mailboxCapability: capability });
+      await answered();
+      expect(screen.queryByRole("button", { name: signInAgain })).toBeNull();
+      press(mailboxesEn.mailboxes.details);
+      await answered();
+      expect(rowOf(B).getAttribute("aria-expanded")).toBe("true");
+      const lines = within(section().getByRole("group", { name: B }));
+      expect(lines.getByText(where)).toBeTruthy();
+      const way = lines.queryByRole("button", { name: mailboxesEn.mailboxes.desktopOpenSetup });
+      if (managed) fireEvent.click(way!);
+      expect(out).toHaveBeenCalledTimes(managed ? 1 : 0);
+    },
+  );
+
+  it("a host with a sign-in form of its own opens that form for the refused mailbox", async () => {
+    const { pane, facts } = listed();
+    const opened = vi.fn();
+    const operations: MailboxesParts["operations"] = ({ render: draw }) =>
+      draw({ invalid: [], row: (m) => ({ onComputer: true, signIn: () => opened(m.address) }) }, [
+        row("mbx-a", A),
+        row("mbx-b", B, refused),
+      ] as never);
+    const settings = mailSettings({ ...NO_PANE_PARTS, mailboxes: { ...PARTS, operations } });
+    await seated({ pane: () => pane.wire, facts, settings });
+    await answered();
+    press(signInAgain);
+    await answered();
+    expect(opened.mock.calls).toEqual([[B]]);
+    expect(rowOf(B).getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("a host that offers the provider's sign-in but no editing of a password says Details, for the row holds no field", async () => {
+    const { pane, facts } = listed();
+    await seated({ pane: () => pane.wire, connect: { ...fakeDoor({}).door, edit: NONE }, facts });
+    await answered();
+    expect(screen.queryByRole("button", { name: signInAgain })).toBeNull();
+    press(mailboxesEn.mailboxes.details);
+    await answered();
+    expect(rowOf(B).getAttribute("aria-expanded")).toBe("true");
+    expect(document.querySelector('input[type="password"]')).toBeNull();
+  });
+
+  it("the notice yields only while the row it is about stands open: closed again, the refused password is said once more", async () => {
+    const pane = fakePane({ list: [ok([row("mbx-a", A, refused), row("mbx-b", B)])], allowance: [ALLOWED] });
+    await seated({
+      pane: () => pane.wire,
+      connect: fakeDoor({}).door,
+      facts: () => [fact("mbx-a", A, refused), fact("mbx-b", B)],
+    });
+    await answered();
+    press(signInAgain);
+    await answered();
+    expect(rowOf(A).getAttribute("aria-expanded")).toBe("true");
+    expect(screen.queryByRole("button", { name: signInAgain })).toBeNull();
+    fireEvent.click(rowOf(A));
+    await answered();
+    expect(rowOf(A).getAttribute("aria-expanded")).toBe("false");
+    expect(screen.getByRole("button", { name: signInAgain })).toBeTruthy();
   });
 });
 

@@ -2910,9 +2910,16 @@ export function useShellCompose({
   const heldEndings = useRef<UnshownEnding[]>([]);
   /**
    * What the standing notice covers, so a second ending widens it rather than replacing it. `own`:
-   * it says one ending's own line ({@link keptNotSent}), which no count replaces while it stands.
+   * it says one ending's own line ({@link keptNotSent}), which no count replaces while it stands. `rows`:
+   * every row the standing report says, so a widening report takes them into its own stand and lets all
+   * of them go when it is over.
    */
-  const lastSaid = useRef<{ at: number; lanes: ReadonlySet<string>; own: boolean } | null>(null);
+  const lastSaid = useRef<{
+    at: number;
+    lanes: ReadonlySet<string>;
+    rows: readonly string[];
+    own: boolean;
+  } | null>(null);
   const onVisibleRef = useRef<(() => void) | null>(null);
   useEffect(
     () => () => {
@@ -2933,6 +2940,8 @@ export function useShellCompose({
         openNotSent(lane, left);
       },
       duration: NOT_SENT_TOAST_MS,
+      // While the report stands the draft's own note yields: one refusal is not said twice at once.
+      ...(left === undefined ? {} : { whileStanding: () => mailSend.reportSays([left.rowId]) }),
     });
   });
   const sayEndings = useStableCallback((list: readonly UnshownEnding[]) => {
@@ -2946,32 +2955,53 @@ export function useShellCompose({
        beside it carry their line on their Drafts rows (`notSentRows`). */
     const own = [...list].reverse().find((e) => !keptNotSent(e));
     if (own !== undefined) {
-      lastSaid.current = { at: now, lanes: new Set([own.lane]), own: true };
+      lastSaid.current = {
+        at: now,
+        lanes: new Set([own.lane]),
+        rows: own.left === undefined ? [] : [own.left.rowId],
+        own: true,
+      };
       sayEnding(own);
       return;
     }
     // A standing ending's own line is not replaced by a count, nor widened into one.
     if (standing?.own === true) return;
     const lanes = new Set([...(standing?.lanes ?? []), ...list.map((e) => e.lane)]);
-    lastSaid.current = { at: now, lanes, own: false };
     if (lanes.size > 1) {
+      /* The count says them for its stand, the rows the report that stands on already took over beside
+         the new ones, so its own stand lets every one of them go when it is over. */
+      const rows = [
+        ...new Set([
+          ...(standing?.rows ?? []),
+          ...list.flatMap((e) => (e.left === undefined ? [] : [e.left.rowId])),
+        ]),
+      ];
+      lastSaid.current = { at: now, lanes, rows, own: false };
       toast(t("compose.notSentMany", { count: lanes.size }), {
         action: t("compose.notSentOpen"),
         onAction: () => {
+          lastSaid.current = null;
           if (draftsAvailable) {
-            lastSaid.current = null;
             go("drafts");
             return;
           }
-          // The other failures still have their own Open in the notice slot.
+          // Without Drafts the way back is the notice slot's own Open on the last row; the report is over.
           const latest = list[list.length - 1]!;
-          if (openNotSent(latest.lane, latest.left)) lastSaid.current = null;
+          openNotSent(latest.lane, latest.left);
         },
         duration: NOT_SENT_TOAST_MS,
+        whileStanding: () => mailSend.reportSays(rows),
       });
       return;
     }
-    sayEnding(list[list.length - 1]!);
+    const last = list[list.length - 1]!;
+    lastSaid.current = {
+      at: now,
+      lanes,
+      rows: last.left === undefined ? [] : [last.left.rowId],
+      own: false,
+    };
+    sayEnding(last);
   });
   /**
    * A SEND THAT ENDED WITHOUT DELIVERY WHILE NO SURFACE SHOWED ITS LANE: the line its editor would

@@ -594,10 +594,28 @@ describe.skipIf(!AVAILABLE)("message identity against real Postgres", () => {
     expect(state).toMatchObject({ desiredFolder: "INBOX", observedFolder: "INBOX", lastSetBy: "us" });
   });
 
-  it("does not resurrect a deleted row when old bytes reappear in provider Junk", async () => {
+  it("brings a letter nobody deleted back as Spam when its bytes reappear in provider Junk", async () => {
+    await world();
+    const raw = eml({ messageId: `lost-${randomUUID()}@example.test` });
+    const first = await ingest(create("INBOX", raw, "1:31"));
+    await owned.db.update(messages).set({ deletedAt: new Date("2026-12-01T00:00:00.000Z") }).where(eq(messages.id, first.messageId));
+    await owned.db.delete(messageInstances).where(eq(messageInstances.messageId, first.messageId));
+
+    const replay = await ingest(create("Junk", raw, "2:31", true));
+
+    expect(replay.messageId).toBe(first.messageId);
+    const [message] = await owned.db.select().from(messages).where(eq(messages.id, first.messageId));
+    expect(message!.deletedAt).toBeNull();
+    const [state] = await owned.db.select().from(folderState).where(eq(folderState.messageId, first.messageId));
+    expect(state).toMatchObject({ desiredFolder: "ohmail/Quarantine", observedFolder: "Junk" });
+  });
+
+  it("does not resurrect a row the person deleted when old bytes reappear in provider Junk", async () => {
     await world();
     const raw = eml({ messageId: `deleted-${randomUUID()}@example.test` });
     const first = await ingest(create("INBOX", raw, "1:21"));
+    // What the person's own delete leaves behind: the folder it took the letter from.
+    await owned.db.update(folderState).set({ trashedFrom: "INBOX" }).where(eq(folderState.messageId, first.messageId));
     const [beforeState] = await owned.db.select().from(folderState).where(eq(folderState.messageId, first.messageId));
     const beforeChanges = await changesOf();
     const deletedAt = new Date("2026-12-01T00:00:00.000Z");

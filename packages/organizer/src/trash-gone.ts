@@ -23,13 +23,18 @@ const proofByAdapter = new WeakMap<MailboxAdapter, Keyed>();
 const walkByAdapter = new WeakMap<MailboxAdapter, Keyed>();
 const loggedByAdapter = new WeakMap<MailboxAdapter, string>();
 const cursorByAdapter = new WeakMap<MailboxAdapter, string>();
+/** Per connection: the walk in progress that a forget marked — it may certify nothing. */
+const uncertifiableByAdapter = new WeakSet<MailboxAdapter>();
 
 /**
  * A filing parked a letter in Trash after this visit's check (a Restore put back, a delete settled
  * on a dropped copy): the next visit reads Trash again instead of skipping it as unchanged.
+ * A walk in progress goes on from its cursor, but it is marked: letters lost behind it were never
+ * read, and at its end it writes no proof, so the next visit begins a new walk that finds them.
  */
 export function forgetTrashProof(adapter: MailboxAdapter): void {
   proofByAdapter.delete(adapter);
+  if (walkByAdapter.has(adapter)) uncertifiableByAdapter.add(adapter);
 }
 
 export interface TrashGoneDeps {
@@ -66,6 +71,8 @@ export async function trashGonePass(deps: TrashGoneDeps): Promise<TrashGoneResul
   if (after === undefined) {
     cursorByAdapter.delete(adapter);
     walkByAdapter.set(adapter, { ...keys.keys, folder });
+    // A new walk begins unmarked: an older mark belongs to a walk that ended.
+    uncertifiableByAdapter.delete(adapter);
   }
   const rows = await repo.listTrashParked(accountId, mailboxId, { folder, limit, ...(after !== undefined ? { afterId: after } : {}) });
   const full = rows.length >= limit;
@@ -94,8 +101,13 @@ export async function trashGonePass(deps: TrashGoneDeps): Promise<TrashGoneResul
   if (gone.length > 0) dropped = (await deps.write((r) => r.dropGoneFromTrash!(accountId, mailboxId, folder, gone))).length;
   if (full) cursorByAdapter.set(adapter, rows[rows.length - 1]!.messageId);
   else {
-    // The walk read every parked letter; UIDNEXT only grows, so equal keys mean Trash stood still.
-    if (sameKeys(walkByAdapter.get(adapter), folder, keys.keys)) proofByAdapter.set(adapter, { ...keys.keys, folder });
+    // The walk read every parked letter; UIDNEXT only grows, so equal keys mean Trash stood still —
+    // unless a forget marked this walk: letters lost behind its cursor were never read, so it proves
+    // nothing and the next visit walks again, from the top, where a lost letter lies.
+    const uncertifiable = uncertifiableByAdapter.delete(adapter);
+    if (!uncertifiable && sameKeys(walkByAdapter.get(adapter), folder, keys.keys)) {
+      proofByAdapter.set(adapter, { ...keys.keys, folder });
+    }
     cursorByAdapter.delete(adapter);
     walkByAdapter.delete(adapter);
   }

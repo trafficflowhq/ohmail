@@ -120,8 +120,10 @@ services:
       # The local admin listener confirms Caddy loaded either front door. The route confirms that the container
       # stands in a network: where port 80 or 443 was taken at the start, Docker later starts the same container
       # with no network and no published port, and Caddy runs in it unreachable. Unhealthy then, and the next
-      # `docker compose up -d` makes the container new.
-      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:2019/config/ && grep -qv ^Iface /proc/net/route"]
+      # `docker compose up -d` makes the container new. A network with addresses of IPv6 alone has its routes in the
+      # second file, where a container without a network lists the loopback only. Both checks leave the loopback
+      # interface out: a route of the loopback alone is no network.
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:2019/config/ && { grep -qsv -e ^Iface -e '^lo\t' /proc/net/route || grep -qsv ' lo$$' /proc/net/ipv6_route; }"]
       interval: 10s
       timeout: 5s
       retries: 3

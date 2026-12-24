@@ -519,6 +519,12 @@ export interface MailSendApi {
   /** The person was shown this row's refusal where the draft says it (its row in Drafts, opened): the line does not say it. */
   toldRefused: (rowId: string) => void;
   /**
+   * THE FRAME'S REPORT (a toast, with the way back) says these rows' refusals from now on: each draft's own note
+   * yields to it, so one refusal is not said twice at once. The answer ends that, when the report is off the screen;
+   * a row that another report has taken over by then is left to it.
+   */
+  reportSays: (rows: readonly string[]) => () => void;
+  /**
    * IS THE LANE'S LAST PRESS THE MESSAGE ITS SURFACE HOLDS NOW? Always for a reply or a forward,
    * which are named by the message they answer. The compose lane names every message this browser
    * writes, and the hand-off leaves the composer at the press, so the next message can be open in it
@@ -2459,6 +2465,21 @@ export function useMailSend(
     },
     [engine, refusedRows, bumpLine],
   );
+  /** The rows a report on the screen is saying, each with that report ({@link MailSendApi.reportSays}). */
+  const reportedRefusals = useRef(new Map<string, object>());
+  const reportSays = useCallback(
+    (rows: readonly string[]): (() => void) => {
+      const report = {};
+      for (const rowId of rows) reportedRefusals.current.set(rowId, report);
+      bumpLine();
+      return () => {
+        for (const [rowId, by] of [...reportedRefusals.current])
+          if (by === report) reportedRefusals.current.delete(rowId);
+        bumpLine();
+      };
+    },
+    [bumpLine],
+  );
   /** The letter of this row went, goes again, or is no longer the letter that was refused: its note ends. */
   const dropRefusal = useCallback(
     (rowId: string | null | undefined): void => {
@@ -2468,6 +2489,7 @@ export function useMailSend(
       if (!refusedRows().delete(rowId) && !kept) return;
       heardRefusals.current.delete(rowId);
       syncsAtRefusal.current.delete(rowId);
+      reportedRefusals.current.delete(rowId);
       // The memory of a press this row ended ends with the note; the letter went, or is another now.
       droppedRefusals.current.delete(rowId);
       // What this window's own line still says of that refusal ends with it: the letter went, or is another now.
@@ -4573,6 +4595,8 @@ export function useMailSend(
     const kept: SendLineItem[] = [];
     for (const [rowId, note] of refusedRows()) {
       if (note.told === true || heardRefusals.current.has(rowId)) continue;
+      // The frame's report is saying this refusal for its stand: the note yields while it does (reportSays).
+      if (reportedRefusals.current.has(rowId)) continue;
       const row = refusedDraft(rowId);
       if (row === undefined) continue;
       const held = note.lane !== COMPOSE_SEND_KEY || mountedRow.current?.() === rowId;
@@ -4622,10 +4646,18 @@ export function useMailSend(
           ...(onPresented ? { onPresented } : {}),
         });
       }
+      /* The draft's own notes that stand now, and the rows the frame's report is saying: one notice for
+         each refused row, carried by one of the two, and never beside the report that says it. */
+      const kept = keptRefusals();
+      const keptRows = new Set(kept.map((item) => item.id.slice("kept:".length)));
       for (const [id, e] of endedLine.current) {
         if (shownHolding(e.lane, e.held)) continue;
         // Another window sent it since: this device holds the receipt, so nothing here says it did not go.
         if (e.left !== undefined && engine.draftDeliveryConfirmed?.(e.left.rowId) === true) continue;
+        // The frame's report is saying this refusal for its stand: the line does not say it a second time.
+        if (e.left !== undefined && reportedRefusals.current.has(e.left.rowId)) continue;
+        // The draft's own note stands for this row: the ending does not stand beside it, as a second notice.
+        if (e.left !== undefined && keptRows.has(e.left.rowId)) continue;
         /* A restored refusal can end with no known press — no reading of the line filled the name before
            the answer came. The row it names says whom and what it was, as the later start's loop over the
            kept refusals says it: the same press of the row, for the line item's names only. */
@@ -4642,7 +4674,7 @@ export function useMailSend(
           ...(e.m ? { m: e.m } : {}),
         });
       }
-      out.push(...keptRefusals());
+      out.push(...kept);
       for (const [key, st] of Object.entries(statesRef.current)) {
         if (!handedOff.current.has(key) || shownHolding(key, pressedHeld.current.get(key))) continue;
         const m = pressed.current.get(key);
@@ -4890,6 +4922,7 @@ export function useMailSend(
       dismissLine,
       refused,
       toldRefused,
+      reportSays,
       pressHere,
       reportRestoredSent,
       /** See {@link sendUnsettledFromLastSession} — the mount's own keys are what it excludes. */
@@ -4925,6 +4958,7 @@ export function useMailSend(
       dismissLine,
       refused,
       toldRefused,
+      reportSays,
       pressHere,
       reportRestoredSent,
     ],
