@@ -523,14 +523,36 @@ for (const engine of [chromium, webkit])
           await last.waitFor();
           for (const width of [390, 360, 412]) {
             await page.setViewportSize({ width, height: 844 });
-            await expect
-              .poll(async () =>
-                frame.evaluate((el: HTMLIFrameElement) => {
-                  const table = el.contentDocument!.querySelector("table table")!.getBoundingClientRect();
-                  return table.width > 0 && table.left >= -1 && table.right <= el.clientWidth + 1;
-                }),
-              )
-              .toBe(true);
+            /* THE FIT PASS, WAITED FOR AS THE EVENT IT IS: the letter measures itself when its column
+               moves, and the pass writes the new scale onto its root in one task; until that lands the
+               table stands at the previous column's scale. So wait for the rewrite to leave the table
+               within the column, then read the geometry once. A column that did not move writes
+               nothing, and the fit from the load already stands. */
+            await frame.evaluate(async (el: HTMLIFrameElement) => {
+              const root = el.contentDocument!.documentElement;
+              const fits = (): boolean => {
+                const table = el.contentDocument!.querySelector("table table")!.getBoundingClientRect();
+                return table.width > 0 && table.left >= -1 && table.right <= el.clientWidth + 1;
+              };
+              if (fits()) return;
+              const rewritten = new Promise<void>((resolve) => {
+                const observer = new MutationObserver(() => {
+                  if (fits()) {
+                    observer.disconnect();
+                    resolve();
+                  }
+                });
+                observer.observe(root, { attributes: true });
+              });
+              await rewritten;
+            });
+            expect(
+              await frame.evaluate((el: HTMLIFrameElement) => {
+                const table = el.contentDocument!.querySelector("table table")!.getBoundingClientRect();
+                return table.width > 0 && table.left >= -1 && table.right <= el.clientWidth + 1;
+              }),
+              "the table stands within the column the letter fitted",
+            ).toBe(true);
             expect(await letter.locator(".mb-note, .msg-plain").count()).toBe(0);
           }
           expect(requested).toEqual([]);

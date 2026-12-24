@@ -12,7 +12,7 @@ import {
   lockedQueryGroundAvailable, startLockedQueryGround, type LockedQueryGround,
 } from "../../db/test/_locked-query-ground.js";
 import { bridgeTx, dbFor, type ServiceContext } from "../src/context.js";
-import { heldReleaseGroups, heldReleaseTotal } from "../src/held-release-service.js";
+import { heldReleaseGroups, heldReleaseSummary, heldReleaseTotal } from "../src/held-release-service.js";
 import { materializeMessages } from "../src/dto/materialize.js";
 import { MessageService } from "../src/message-service.js";
 import { ScreenerReadService } from "../src/screener-service.js";
@@ -391,7 +391,7 @@ describe.skipIf(!available)("large mailbox reads with the Cloud row lock", () =>
       live: true, cursor: page.result.nextCursor!,
     }), 500);
     const waiting = await measure("screener-waiting", (ctx) => service.waitingCount(ctx, mailboxId), 500);
-    const rules = await measure("rule-count-import", (ctx) => heldReleaseGroups(bridgeTx(ctx.db), account), 500);
+    const rules = await measure("rule-count-import", (ctx) => heldReleaseSummary(bridgeTx(ctx.db), account), 500);
     expect(onward.result.items.length).toBeGreaterThan(0);
     if (cold) {
       expect(waiting.result.senders).toBeGreaterThan(0);
@@ -399,7 +399,7 @@ describe.skipIf(!available)("large mailbox reads with the Cloud row lock", () =>
     } else {
       expect(waiting.result.senders).toBe(page.result.total);
     }
-    expect(rules.result.length).toBeGreaterThan(120);
+    expect(rules.result.groups.length).toBeGreaterThan(120);
   }, 180_000);
 
   it.runIf(cold)("checks candidate senders under the bound worker role within the read budget", async () => {

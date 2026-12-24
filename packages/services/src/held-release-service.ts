@@ -3,7 +3,7 @@ import { and, desc, eq, inArray, isNotNull, isNull, or, sql, type SQL } from "dr
 import {
   AccountErasedError, accountSettings, applyScreenerDecision, auditAction, auditLog, changeLog,
   askedAgainSql, contactOnlyHeldWhere, destinationIsDecisionSql, folderState, lockAccountMailboxes, lockAccountRuleKeys,
-  heldUnconfirmedOnlySql, mailboxes, messages, notHeldForIdentitySql, personSkipSql,
+  heldUnconfirmedOnlySql, inTransactionHandle, mailboxes, messages, notHeldForIdentitySql, onServerPool, personSkipSql,
   recordRuleDelta, releaseMoves, ruleCanNameDomainSql, ruleMatchKeySql, ruleNamesSenderSql, rules as rulesTbl, seqBounds, type LedgerTx, type Tx,
 } from "@trafficflow/db";
 import { dialect } from "@trafficflow/db/dialect";
@@ -409,6 +409,15 @@ function readDismissal(stored: string | null): { fingerprint: string; seq: bigin
 export async function heldReleaseSummary(
   db: Tx, accountId: string,
 ): Promise<HeldReleaseSummary> {
+  // The screen's few statements in one read, without JIT: compiling them took ten times what they take (`ScreenerReadService`).
+  if (!onServerPool(db) || inTransactionHandle(db)) return readHeldReleaseSummary(db, accountId);
+  return db.transaction(async (tx) => {
+    await dialect(db).disableLocalJit(tx);
+    return readHeldReleaseSummary(bridgeTx(tx), accountId);
+  }, { isolationLevel: "repeatable read", accessMode: "read only" });
+}
+
+async function readHeldReleaseSummary(db: Tx, accountId: string): Promise<HeldReleaseSummary> {
   const groups = await heldReleaseGroups(db, accountId);
   const senders = await heldReleaseSenders(db, accountId);
   const fingerprint = heldReleaseFingerprint(groups, senders);
@@ -451,6 +460,7 @@ export async function dismissHeldRelease(
      held-release door when the settings stamp moves (`OhmailEngine.ringHeldReleaseBell`). */
   await withAccountTx(ctx, async (t) => {
     const now = ctx.now();
+    await dialect(ctx.db).disableLocalJit(t);
     const groups = await heldReleaseGroups(bridgeTx(t), ctx.accountId);
     const senders = await heldReleaseSenders(bridgeTx(t), ctx.accountId);
     let value = fp;
@@ -519,6 +529,7 @@ export async function releaseHeld(
     await lockAccountMailboxes(bridgeTx(t), ctx.accountId);
     // Read the groups INSIDE the transaction that acts on them: the count written to the audit row
     // is then the count the press released, not one measured before somebody else's decision landed.
+    await dialect(ctx.db).disableLocalJit(t);
     const groups = await heldReleaseGroups(bridgeTx(t), ctx.accountId);
     // An absent `ruleIds` is every rule group, as before; an absent `senders` is NONE — an older
     // client never saw a sender line, so its "release all" releases what it showed and no more.

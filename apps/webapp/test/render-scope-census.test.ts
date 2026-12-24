@@ -77,6 +77,10 @@ const SHELL_FRAMES: readonly string[] = [
   `${GROUND_DIR}/use-sent-letter.ts`,
   /* The list "Show them" opens, which `MailNotices` draws, and its `useQueued`. */
   `${GROUND_DIR}/UnsavedList.tsx`,
+  /* The changes that did not go through, less the refusals their drafts already say — `UnsavedList`'s one
+     call. It keeps no memoized closure, and its one store is the composer's send line, whose line moves
+     with the outbox: a sync page or a body does not move it. */
+  `${GROUND_DIR}/said-by-draft.ts`,
   /* The list of the letters that ask before they go, and the notice `MailNotices` feeds for it. */
   `${GROUND_DIR}/AskingSends.tsx`,
   /* The consent row's call and the partition's derivation (frames of today's manifest, called by the ground). */

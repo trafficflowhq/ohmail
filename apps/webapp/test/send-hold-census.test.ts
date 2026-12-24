@@ -167,8 +167,9 @@ describe("the send hold is answered in one place, and every write site asks", ()
         // row still has to be classified: the assertion below is an exact list, not a subset.
         'return status === "sent" || status === "unverified" || status === "pending" ? status : undefined;',
         // Not the hold: whether the row a refused press left is still a draft, which says "not sent" on its row
-        // in Drafts and on the line. A send that takes the row is its next press, and that ends the note itself.
-        'return row?.status === "draft" ? row : undefined;',
+        // in Drafts and on the line. A send that takes the row is its next press, and that ends the note itself; a
+        // delivery this device holds the receipt of ends it before the account's copy says "sent".
+        'return row?.status === "draft" && engine.draftDeliveryConfirmed?.(rowId) !== true ? row : undefined;',
         // Send checks that the persisted draft revision still carries the words the person pressed.
         'const savedDraft = source?.status === "draft" && source.contentRevision && source.contentRevision === m.ifContentRevision',
       ],
