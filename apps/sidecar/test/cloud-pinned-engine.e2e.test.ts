@@ -101,11 +101,11 @@ async function pairedEngine(origin: string, pin: string): Promise<CloudSidecar> 
   return s;
 }
 
-const redeem = (s: CloudSidecar): Promise<Response> =>
+const redeem = (s: CloudSidecar, base: string, hostPin: string): Promise<Response> =>
   s.handle(new Request("http://sidecar/cloud/pair-redeem", {
     method: "POST",
     headers: { "content-type": "application/json", authorization: `Bearer ${s.sessionToken}` },
-    body: JSON.stringify({ token: "tok-abc" }),
+    body: JSON.stringify({ token: "tok-abc", base, hostPin }),
   }));
 
 describe("a paired engine with nothing injected", () => {
@@ -118,7 +118,7 @@ describe("a paired engine with nothing injected", () => {
     const engine = await pairedEngine(d.origin, id.fingerprint);
     expect(engine.signedIn()).toBe(false);
 
-    const res = await redeem(engine);
+    const res = await redeem(engine, d.origin, id.fingerprint);
 
     expect(res.status, await res.clone().text()).toBe(200);
     expect((await res.json()).status).toBe("paired");
@@ -133,7 +133,7 @@ describe("a paired engine with nothing injected", () => {
     const d = await door(impostor);
 
     const engine = await pairedEngine(d.origin, paired.fingerprint);
-    const res = await redeem(engine);
+    const res = await redeem(engine, d.origin, paired.fingerprint);
 
     expect(res.status).toBe(502);
     expect(engine.signedIn(), "an impostor door established a session").toBe(false);

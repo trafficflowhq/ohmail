@@ -36,6 +36,7 @@ fn cloud_door() -> Config {
         address: Some("someone@ohmail.app".to_string()),
         flavor: None,
         host_pin: None,
+        certificate_only: false,
         identity_pending: false,
     })
 }
@@ -193,7 +194,7 @@ fn the_pending_door_is_the_exact_boolean_and_carries_nothing_a_claim_decides() {
     }
     for extra in [
         serde_json::json!({ "address": "someone@ohmail.app" }),
-        serde_json::json!({ "flavor": "desktop-host", "hostPin": "A2Z_abcdefghijklmnopqrstuvwxyz0123456789-xyz" }),
+        serde_json::json!({ "flavor": "desktop-host", "hostPin": "a".repeat(43) }),
     ] {
         let mut value = serde_json::json!({
             "mode": "cloud", "cloudUrl": "https://api.ohmail.app", "identityPending": true,
@@ -288,7 +289,7 @@ fn a_desktop_host_door_carries_a_fingerprint_and_may_carry_no_address() {
         "mode": "cloud",
         "cloudUrl": "https://desk.tail1234.ts.net",
         "flavor": "desktop-host",
-        "hostPin": "A2Z_abcdefghijklmnopqrstuvwxyz0123456789-xyz",
+        "hostPin": "a".repeat(43),
     }))
     .expect("a paired-desktop door");
     assert_eq!(parsed.mode(), Mode::Cloud);
@@ -311,10 +312,75 @@ fn the_flavor_and_the_fingerprint_are_one_fact_in_both_directions() {
     // reader takes it for protection that is in force.
     let stray = parse(&serde_json::json!({
         "mode": "cloud", "cloudUrl": "https://api.ohmail.app", "address": "a@b.example",
-        "hostPin": "A2Z_abcdefghijklmnopqrstuvwxyz0123456789-xyz",
+        "hostPin": "a".repeat(43),
     }))
     .expect_err("a fingerprint on a door that cannot use one");
     assert!(stray.contains("another computer"), "{stray}");
+}
+
+/// The link a computer gives out over Tailscale carries no fingerprint: its name has a certificate
+/// every computer can check. That is the one address a paired door may open without one.
+#[test]
+fn a_paired_door_on_a_tailnet_name_needs_no_fingerprint() {
+    let door = |url: &str| {
+        parse(&serde_json::json!({
+            "mode": "cloud", "cloudUrl": url, "flavor": "desktop-host", "certificateOnly": true,
+        }))
+    };
+    for url in ["https://desk.tail1234.ts.net", "https://desk.tail1234.ts.net:8443"] {
+        let config = door(url).expect("a tailnet door");
+        assert!(config.is_desktop_host() && config.is_tailnet_door(), "{url}");
+        let env = env_for(&config, Path::new("/data"));
+        assert!(env.iter().any(|(k, v)| k == TAILNET_DOOR_VAR && v == "1"), "{env:?}");
+        assert!(!env.iter().any(|(k, _)| k == "OHMAIL_HOST_PIN"), "{env:?}");
+        // What is written is what the next launch reads back.
+        assert_eq!(parse(&to_json(&config)).expect("read back"), config);
+    }
+    // Every other address still needs the key, and so does a name that only looks like one.
+    for url in [
+        "https://192.168.1.24:6245",
+        "https://100.101.102.103:6245",
+        "https://desk.example",
+        "https://desk.tail1234.ts.net.example.org",
+        "https://ts.net",
+    ] {
+        assert!(door(url).expect_err(url).contains("identity"), "{url}");
+    }
+    assert!(door("http://desk.tail1234.ts.net").is_err(), "never without encryption");
+}
+
+/// A pairing that had a key and lost it is refused, wherever it points: only the choice made at the
+/// pairing, written down as itself, opens a door on the certificate alone.
+#[test]
+fn a_pairing_that_lost_its_fingerprint_never_becomes_certificate_only() {
+    let stored = |over: serde_json::Value| {
+        let mut door = serde_json::json!({
+            "mode": "cloud", "cloudUrl": "https://desk.tail1234.ts.net", "flavor": "desktop-host",
+        });
+        for (key, value) in over.as_object().expect("fields") {
+            door[key] = value.clone();
+        }
+        parse(&door)
+    };
+    for lost in [
+        serde_json::json!({}),
+        serde_json::json!({ "hostPin": null }),
+        serde_json::json!({ "hostPin": "  " }),
+        serde_json::json!({ "hostPin": 7 }),
+        // The choice is the exact boolean, and never beside a fingerprint, readable or not.
+        serde_json::json!({ "certificateOnly": "true" }),
+        serde_json::json!({ "certificateOnly": true, "hostPin": "" }),
+        serde_json::json!({ "certificateOnly": true, "hostPin": 7 }),
+        serde_json::json!({ "certificateOnly": true, "hostPin": "a".repeat(43) }),
+    ] {
+        assert!(stored(lost.clone()).expect_err("no identity").contains("identity"), "{lost}");
+    }
+    assert!(stored(serde_json::json!({ "certificateOnly": true })).expect("chosen").is_tailnet_door());
+    // And it is a fact about another computer's door only.
+    let hosted = parse(&serde_json::json!({
+        "mode": "cloud", "cloudUrl": "https://desk.tail1234.ts.net", "address": "a@b.example", "certificateOnly": true,
+    }));
+    assert!(hosted.is_err(), "{hosted:?}");
 }
 
 #[test]
@@ -368,6 +434,7 @@ fn the_paired_door_hands_the_engine_the_fingerprint_and_no_mailbox() {
         address: None,
         flavor: Some("desktop-host".to_string()),
         host_pin: Some("A2Z_abcdefghijklmnopqrstuvwxyz0123456789-xyz".to_string()),
+        certificate_only: false,
         identity_pending: false,
     });
     let env = env_map(&env_for(&door, &dir));
@@ -410,7 +477,7 @@ fn the_pairing_fingerprint_is_not_read_as_a_secret() {
         "mode": "cloud",
         "cloudUrl": "https://desk.tail1234.ts.net",
         "flavor": "desktop-host",
-        "hostPin": "A2Z_abcdefghijklmnopqrstuvwxyz0123456789-xyz",
+        "hostPin": "a".repeat(43),
     }))
     .expect("a fingerprint must not be mistaken for a credential");
 
@@ -420,7 +487,7 @@ fn the_pairing_fingerprint_is_not_read_as_a_secret() {
         "mode": "cloud",
         "cloudUrl": "https://desk.tail1234.ts.net",
         "flavor": "desktop-host",
-        "hostPin": "A2Z_abcdefghijklmnopqrstuvwxyz0123456789-xyz",
+        "hostPin": "a".repeat(43),
         "pairToken": "the-single-use-code",
     }))
     .expect_err("a pairing token in the settings file");
@@ -531,9 +598,9 @@ fn the_settings_file_is_replaced_rather_than_truncated_in_place() {
     // The host-mode file carries the identical hazard — an unreadable file there reads as "host
     // mode off", which silently un-publishes a running install — and the identical fix.
     let host_path = dir.join(HOST_FILE_NAME);
-    write_host(&host_path, &HostSettings { enabled: true, port: 3311, lan: None, published: None }).expect("write");
+    write_host(&host_path, &HostSettings { enabled: true, port: 3311, lan: None, published: None, tailnet_port: None, tailnet_entry: TailnetEntry::Gone, tailnet: true, tailnet_name: None, tailnet_left: Vec::new() }).expect("write");
     let host_before = fs::metadata(&host_path).expect("stat").ino();
-    write_host(&host_path, &HostSettings { enabled: false, port: 3311, lan: None, published: None }).expect("write");
+    write_host(&host_path, &HostSettings { enabled: false, port: 3311, lan: None, published: None, tailnet_port: None, tailnet_entry: TailnetEntry::Gone, tailnet: true, tailnet_name: None, tailnet_left: Vec::new() }).expect("write");
     assert_ne!(
         host_before,
         fs::metadata(&host_path).expect("stat").ino(),
@@ -583,7 +650,7 @@ fn writing_repeatedly_leaves_only_the_files_it_owns() {
     for _ in 0..5 {
         write(&path, &local_door()).expect("write");
         write(&path, &cloud_door()).expect("write");
-        write_host(&host_path, &HostSettings { enabled: true, port: 3311, lan: None, published: None })
+        write_host(&host_path, &HostSettings { enabled: true, port: 3311, lan: None, published: None, tailnet_port: None, tailnet_entry: TailnetEntry::Gone, tailnet: true, tailnet_name: None, tailnet_left: Vec::new() })
             .expect("write");
     }
 
@@ -612,10 +679,10 @@ fn the_host_setting_round_trips_and_everything_broken_reads_as_disabled() {
     assert_eq!(read_host(&path), None);
 
     for settings in [
-        HostSettings { enabled: true, port: 3311, lan: None, published: None },
+        HostSettings { enabled: true, port: 3311, lan: None, published: None, tailnet_port: None, tailnet_entry: TailnetEntry::Gone, tailnet: true, tailnet_name: None, tailnet_left: Vec::new() },
         // Disabled keeps its port, so re-arming can offer the same one back.
-        HostSettings { enabled: false, port: 3311, lan: None, published: None },
-        HostSettings { enabled: true, port: 65535, lan: None, published: None },
+        HostSettings { enabled: false, port: 3311, lan: None, published: None, tailnet_port: None, tailnet_entry: TailnetEntry::Gone, tailnet: true, tailnet_name: None, tailnet_left: Vec::new() },
+        HostSettings { enabled: true, port: 65535, lan: None, published: None, tailnet_port: None, tailnet_entry: TailnetEntry::Gone, tailnet: true, tailnet_name: None, tailnet_left: Vec::new() },
     ] {
         write_host(&path, &settings).expect("write");
         assert_eq!(read_host(&path), Some(settings));
@@ -645,13 +712,16 @@ fn the_host_setting_round_trips_and_everything_broken_reads_as_disabled() {
         port: 3311,
         lan: Some("192.168.1.23".to_string()),
         published: None,
+        tailnet_port: None,
+        tailnet_entry: TailnetEntry::Gone,
+        tailnet: true, tailnet_name: None, tailnet_left: Vec::new()
     };
     write_host(&path, &with_lan).expect("write");
     assert_eq!(read_host(&path), Some(with_lan));
     fs::write(&path, r#"{ "enabled": true, "port": 3311 }"#).expect("write");
     assert_eq!(
         read_host(&path),
-        Some(HostSettings { enabled: true, port: 3311, lan: None, published: None }),
+        Some(HostSettings { enabled: true, port: 3311, lan: None, published: None, tailnet_port: Some(443), tailnet_entry: TailnetEntry::Unconfirmed, tailnet: true, tailnet_name: None, tailnet_left: Vec::new() }),
         "a file from before the LAN option must read with the LAN half off"
     );
     fs::write(&path, r#"{ "enabled": true, "port": 3311, "lan": null }"#).expect("write");
@@ -667,7 +737,7 @@ fn the_host_setting_round_trips_and_everything_broken_reads_as_disabled() {
     // older file reads as nothing held, and a value this cannot read refuses the whole file
     // rather than being half-honoured into a bind on some other port.
     let stood_down =
-        HostSettings { enabled: false, port: 3311, lan: None, published: Some(3311) };
+        HostSettings { enabled: false, port: 3311, lan: None, published: Some(3311), tailnet_port: None, tailnet_entry: TailnetEntry::Gone, tailnet: true, tailnet_name: None, tailnet_left: Vec::new() };
     write_host(&path, &stood_down).expect("write");
     assert_eq!(read_host(&path), Some(stood_down));
     fs::write(&path, r#"{ "enabled": false, "port": 3311 }"#).expect("write");
@@ -676,6 +746,31 @@ fn the_host_setting_round_trips_and_everything_broken_reads_as_disabled() {
         Some(None),
         "a file from before the hold must read as nothing held"
     );
+    // The Tailscale port rides beside them. A file from before it existed was published on 443.
+    let moved = HostSettings { enabled: true, port: 3311, lan: None, published: None, tailnet_port: Some(8443), tailnet_entry: TailnetEntry::Gone, tailnet: true, tailnet_name: None, tailnet_left: Vec::new() };
+    write_host(&path, &moved).expect("write");
+    assert_eq!(read_host(&path), Some(moved));
+    fs::write(&path, r#"{ "enabled": true, "port": 3311, "lan": null, "published": null }"#).expect("write");
+    assert_eq!(read_host(&path).map(|s| (s.tailnet_port, s.tailnet_entry)), Some((Some(443), TailnetEntry::Unconfirmed)));
+    // Whatever else the file says, a port in it is read: used where it is one, refused where it is not.
+    for unusable in ["0", "70000", r#""443""#] {
+        for beside in ["", r#", "tailnetEntry": true"#, r#", "tailnetEntry": false"#] {
+            for enabled in [true, false] {
+                fs::write(&path, format!(r#"{{ "enabled": {enabled}, "port": 3311, "tailnetPort": {unusable}{beside} }}"#)).expect("write");
+                assert_eq!(read_host(&path), None, "{unusable}{beside}");
+            }
+        }
+    }
+    fs::write(&path, r#"{ "enabled": true, "port": 3311, "tailnetPort": 8443 }"#).expect("write");
+    assert_eq!(read_host(&path).map(|s| (s.tailnet_port, s.tailnet_entry)), Some((Some(8443), TailnetEntry::Unconfirmed)));
+    fs::write(&path, r#"{ "enabled": true, "port": 3311, "tailnetEntry": "yes" }"#).expect("write");
+    assert_eq!(read_host(&path), None, "a word this does not know");
+    // Access over Tailscale off by itself, with the network address it needs beside it.
+    let lan_alone = HostSettings { lan: Some("192.168.1.23".to_string()), tailnet: false, enabled: true, port: 3311, published: None, tailnet_port: Some(443), tailnet_entry: TailnetEntry::Gone, tailnet_name: None, tailnet_left: Vec::new() };
+    write_host(&path, &lan_alone).expect("write");
+    assert_eq!(read_host(&path), Some(lan_alone));
+    fs::write(&path, r#"{ "enabled": true, "port": 3311, "tailnetEntry": false, "tailnet": false }"#).expect("write");
+    assert_eq!(read_host(&path), None, "no way in at all");
     fs::write(&path, r#"{ "enabled": false, "port": 3311, "published": null }"#).expect("write");
     assert_eq!(read_host(&path).map(|s| s.published), Some(None));
     for broken in [
@@ -692,7 +787,7 @@ fn the_host_setting_round_trips_and_everything_broken_reads_as_disabled() {
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        write_host(&path, &HostSettings { enabled: true, port: 3311, lan: None, published: None }).expect("write");
+        write_host(&path, &HostSettings { enabled: true, port: 3311, lan: None, published: None, tailnet_port: None, tailnet_entry: TailnetEntry::Gone, tailnet: true, tailnet_name: None, tailnet_left: Vec::new() }).expect("write");
         let mode = fs::metadata(&path).expect("stat").permissions().mode();
         assert_eq!(mode & 0o777, 0o600);
     }
@@ -712,6 +807,7 @@ fn self_hosted_door() -> Config {
         address: Some("someone@example.com".to_string()),
         flavor: None,
         host_pin: None,
+        certificate_only: false,
         identity_pending: false,
     })
 }
@@ -774,6 +870,7 @@ fn another_self_hosted_door() -> Config {
         address: Some("someone@other.example".to_string()),
         flavor: None,
         host_pin: None,
+        certificate_only: false,
         identity_pending: false,
     })
 }
@@ -785,6 +882,7 @@ fn door_at(cloud_url: &str) -> Config {
         address: Some("someone@example.com".to_string()),
         flavor: None,
         host_pin: None,
+        certificate_only: false,
         identity_pending: false,
     })
 }
@@ -869,6 +967,60 @@ fn an_operator_ca_is_composed_only_for_the_server_it_was_installed_for() {
         env_map(&env_for(&self_hosted_door(), &dir)).contains_key("NODE_EXTRA_CA_CERTS"),
         "removing the record did not re-install the authority for the door in front of it",
     );
+    let _ = fs::remove_dir_all(&dir);
+}
+
+/// AFTER A ROLLBACK the version before this one reads the file, and knows `enabled`, `port`, `lan` and
+/// `published` alone: `enabled` makes it publish on 443 at every start, over whatever is there.
+#[test]
+fn an_older_version_never_switches_tailscale_on_again() {
+    let dir = std::env::temp_dir().join(format!("ohmail-host-rollback-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    let path = dir.join(HOST_FILE_NAME);
+    let on = HostSettings {
+        enabled: true, port: 3311, lan: Some("192.168.1.23".to_string()), published: None,
+        tailnet_port: Some(443), tailnet_entry: TailnetEntry::Recorded, tailnet: true, tailnet_name: None, tailnet_left: Vec::new()
+    };
+    let there = |settings: &HostSettings| {
+        write_host(&path, settings).expect("write");
+        assert_eq!(read_host(&path).as_ref(), Some(settings), "this version reads what it wrote");
+        let file: serde_json::Value = serde_json::from_slice(&fs::read(&path).expect("read")).expect("json");
+        (file["enabled"].clone(), file["published"].clone())
+    };
+    let (off, held) = (serde_json::json!(false), serde_json::json!(3311));
+    for (what, settings) in [
+        ("switched off", HostSettings { tailnet: false, ..on.clone() }),
+        ("on another port", HostSettings { tailnet_port: Some(8443), ..on.clone() }),
+        ("not published yet", HostSettings { tailnet_entry: TailnetEntry::Gone, ..on.clone() }),
+        ("not certain to be its own", HostSettings { tailnet_entry: TailnetEntry::Unconfirmed, ..on.clone() }),
+    ] {
+        assert_eq!(there(&settings), (off.clone(), held.clone()), "{what}");
+    }
+    // The control: its own entry on 443 is what the older version would write anyway.
+    assert_eq!(there(&on), (serde_json::json!(true), serde_json::Value::Null));
+    fs::write(&path, r#"{ "enabled": false, "armed": "true", "port": 3311 }"#).expect("write");
+    assert_eq!(read_host(&path), None, "a value this cannot read is not half-honoured");
+    let _ = fs::remove_dir_all(&dir);
+}
+
+/// The authority a person installed for their own server vouches for that server, never for another
+/// computer: whoever holds its key could answer as the paired one.
+#[test]
+fn an_operator_ca_never_reaches_a_paired_computers_door() {
+    let dir = std::env::temp_dir().join(format!("ohmail-config-ca-paired-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).expect("mkdir");
+    fs::write(dir.join(OPERATOR_CA_FILE), "-----BEGIN CERTIFICATE-----\nroot\n").expect("write");
+    let record = dir.join(OPERATOR_CA_RECORD_FILE);
+    for identity in [("certificateOnly", serde_json::json!(true)), ("hostPin", serde_json::json!("a".repeat(43)))] {
+        let mut door = serde_json::json!({
+            "mode": "cloud", "cloudUrl": "https://desk.tail1234.ts.net", "flavor": "desktop-host",
+        });
+        door[identity.0] = identity.1;
+        let door = parse(&door).expect("a paired door");
+        assert!(!env_map(&env_for(&door, &dir)).contains_key("NODE_EXTRA_CA_CERTS"), "{}", identity.0);
+        assert!(!record.exists(), "the authority was bound to another computer");
+    }
     let _ = fs::remove_dir_all(&dir);
 }
 
@@ -1025,6 +1177,7 @@ fn the_managed_base_is_recognised_through_its_harmless_spellings() {
             address: Some("someone@ohmail.app".to_string()),
             flavor: None,
             host_pin: None,
+            certificate_only: false,
             identity_pending: false,
         });
         assert!(
@@ -1208,6 +1361,7 @@ fn an_address_whose_origin_cannot_be_established_is_never_read_as_self_hosted() 
             address: Some("someone@ohmail.app".to_string()),
             flavor: None,
             host_pin: None,
+            certificate_only: false,
             identity_pending: false,
         });
         assert!(
@@ -1258,6 +1412,7 @@ fn a_self_hosted_server_still_gets_the_certificate_authority_it_installed() {
             address: Some("someone@example.com".to_string()),
             flavor: None,
             host_pin: None,
+            certificate_only: false,
             identity_pending: false,
         });
         assert!(

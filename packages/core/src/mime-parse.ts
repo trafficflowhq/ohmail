@@ -1,4 +1,5 @@
 import { MailParser, type AddressObject, type ParsedMail } from "mailparser";
+import { readText, type Decode } from "./mime-reading.js";
 
 /**
  * How long a parse may go WITHOUT PROGRESS before it is refused: the splitter reading a line or the
@@ -77,18 +78,172 @@ export function startParseBudget(
   };
 }
 
+/** The splitter's node: one part of the source as its lines are read. */
+interface SourceNode {
+  multipart: string | false;
+  encoding: string | false;
+  parentNode: SourceNode | false;
+  childPartNumbers: number;
+  getDecoder?: () => Emitting;
+  _boundary: Buffer | false;
+  _parentBoundaryOwner: SourceNode | false;
+  /** A message carried inside this one: its bytes are another parse's business. */
+  flowed?: boolean;
+}
+interface Splitter {
+  node: SourceNode;
+  processLine: (...args: unknown[]) => unknown;
+  checkBoundary: (line: Buffer) => number | false;
+}
+/** mailparser's node of the finished tree. */
+interface TextNode {
+  node: SourceNode;
+  contentType?: string | false;
+  textContent?: string;
+  children: TextNode[];
+  /** The label the part declared, or none: the parser reads it as UTF-8. */
+  charset?: string;
+  isAttachment?: boolean;
+  /** Its place in the parse's node order — the same place in every parse of the same source. */
+  ordinal: number;
+}
+/** The parser's own libmime: the one decoder of charsets this module may use. */
+interface Words {
+  decodeWord(charset: string, encoding: string, text: string): string;
+}
+/** The parser's own decoder: what it rejects as an unsupported label is the only proof of one. */
+interface Decoding {
+  decodeStream(label: string): { destroy?: () => void };
+}
 interface ParserInternals {
   readData(): unknown;
   processChunk(data: unknown, done: (err?: unknown) => void): unknown;
+  createNode(node: SourceNode): TextNode;
+  getTextContent(): unknown;
   hasFailed: boolean;
+  hasText: boolean;
+  hasHtml: boolean;
+  tree: TextNode | false;
+  splitter: Splitter;
+  libmime: Words;
+  decoder: Decoding;
 }
-const baseReadData = (MailParser.prototype as unknown as ParserInternals).readData;
+const base = MailParser.prototype as unknown as ParserInternals;
+const baseReadData = base.readData;
 const GUARDED = Symbol("parse-guarded");
 type Emitting = {
   emit: (...args: unknown[]) => unknown;
   pipe?: (dest: unknown, ...rest: unknown[]) => unknown;
   [GUARDED]?: true;
 };
+
+/** One text leaf whose decoded text asked for a second look at its bytes. */
+export interface SuspectLeaf {
+  /** Its place in the parse's node order, so the second parse finds the same leaf. */
+  ordinal: number;
+  contentType: "text/plain" | "text/html";
+  /** The label the part carried, or none: the parser's UTF-8 default. */
+  label: string | undefined;
+  /** The text the first reading showed for it, gaps and all. */
+  firstText: string;
+}
+
+/** What a finished parse says of the letter beside its words. */
+export interface ParseSigns {
+  /** It did not arrive whole, or some of its text cannot be read. */
+  damaged: boolean;
+  /** A multipart that opened no part holds the letter's own bytes: a second parse may read them. */
+  recoverable: boolean;
+  /** Text leaves whose own decoded text holds replacement signs: a request to verify bytes, never proof. */
+  suspects: SuspectLeaf[];
+  /** A verified second reading replaced what the first reading showed for a suspect leaf. */
+  improved: boolean;
+  /** Some of the letter's text cannot be read, and no second reading brought it back. */
+  unreadable: boolean;
+}
+
+/** Read by the parser alone: shift states, wide units and the one decoder that is not a charset table. */
+const WIDE_LABEL = /jis|2022|utf-?(?:7|16|32)|ucs|binary/i;
+
+/** How much of a multipart without parts is kept as its text: past a long letter it is files, not text. */
+const LOOSE_TEXT_MAX_BYTES = 256 * 1024;
+
+/** An html text that stops inside a tag's attribute. */
+const CUT_TAG = /^<[a-z][\w:-]*\s[^<>]*=\s*["'][^"'<>]*$/i;
+
+/** What a mail program puts above the parts for a reader that shows none. */
+const USUAL_SENTENCE = /^this is a (multi-?part|cryptographically signed) message in mime format\.?$/i;
+
+/** A file's opening bytes, in base64 or plain: text that starts with one is a file, not words. */
+const FILE_START = /^(?:JVBERi0|UEsDB|iVBORw0KGgo|\/9j\/|R\x30lGOD|%PDF-|PK\x03)/;
+
+/**
+ * What of the kept bytes reads as the letter's own words. The declared boundary's own opening and
+ * closing lines and the sentence mail programs put above the parts stand out; a part's header, an
+ * html tag, a base64 line, a control character, a file's opening bytes or too many gaps leave the
+ * letter as its first reading — `any` still says that something stood there. Consecutive
+ * replacement characters are ONE character in both numbers — a reader sees one broken place, not
+ * one gap per byte, and the solid count does not let a run of gaps outweigh itself.
+ */
+function looseWords(kept: Buffer, declared: string | undefined): { words: string; any: boolean } {
+  const opening = declared === undefined ? undefined : `--${declared}`;
+  const closing = declared === undefined ? undefined : `--${declared}--`;
+  const rest = kept
+    .toString("utf8")
+    .replace(/\r\n/g, "\n")
+    .split("\n")
+    .filter((line) => line !== opening && line !== closing && !USUAL_SENTENCE.test(line.trim()))
+    .join("\n")
+    .trim();
+  const any = rest !== "";
+  const gaps = rest.match(/\ufffd+/g)?.length ?? 0;
+  const solid = rest.replace(/\ufffd+/g, "\ufffd").replace(/\s/g, "").length;
+  const unreadable =
+    /^content-[a-z-]+[ \t]*:/im.test(rest)
+    || /<\/?[a-z][a-z0-9]*(?=[\s>/])/i.test(rest)
+    || /^[a-z0-9+\/]{60,}={0,2}$/im.test(rest)
+    || /[\x00-\x08\x0b-\x1f\x7f]/.test(rest)
+    || FILE_START.test(rest)
+    || gaps * 10 > solid;
+  return { words: unreadable ? "" : rest, any };
+}
+
+/** How many delimiter lines one source may offer to a second parse before the answer is withheld. */
+const BOUNDARIES_MAX = 100;
+
+/** A part's first header under its opening line. */
+const PART_HEADER = /^content-[a-z-]+[ \t]*:/i;
+
+/**
+ * The one delimiter a second parse may read by, or undefined: the letter's body begins with it, a
+ * content- header under it, no other token opens a part, and nothing but white space follows the
+ * first line that closes it. Anything else, words of its own before, between or after, a second
+ * token, a letter that stops early or a scan past its limit, keeps the first reading: half a message
+ * shown as the whole is worse than none. Lines are taken exactly, as the splitter takes them.
+ */
+export function boundaryHintsOf(source: Buffer): string | undefined {
+  const wire = source.toString("latin1");
+  const top = /\r?\n\r?\n/.exec(wire);
+  if (top === null) return undefined;
+  let token: string | undefined;
+  let scanned = 0;
+  for (let at = top.index + top[0].length; at < wire.length; ) {
+    const feed = wire.indexOf("\n", at);
+    const next = feed < 0 ? wire.length : feed + 1;
+    const line = wire.slice(at, feed < 0 ? next : feed).replace(/\r$/, "");
+    at = next;
+    if (token !== undefined && line === `--${token}--`) return wire.slice(at).trim() === "" ? token : undefined;
+    const opens = line.startsWith("--") && line.length <= 202 && !/\s/.test(line) && line.length > 2;
+    if (opens && ++scanned > BOUNDARIES_MAX) return undefined;
+    // The next line alone is asked: a header's name is never longer.
+    const named = opens && PART_HEADER.test(wire.slice(at, at + 200));
+    if (token === undefined) {
+      if (named) token = line.slice(2);
+      else if (line.trim() !== "" && !USUAL_SENTENCE.test(line.trim())) return undefined;
+    } else if (named && line.slice(2) !== token) return undefined;
+  }
+  return undefined;
+}
 
 /**
  * mailparser runs its work in callbacks with no caller to land in: the splitter's lines from
@@ -100,17 +255,67 @@ type Emitting = {
  */
 class SettlingMailParser extends MailParser {
   progress: () => void = () => {};
+  readonly signs: ParseSigns = { damaged: false, recoverable: false, suspects: [], improved: false, unreadable: false };
+  /** The one delimiter the source offers, set by {@link parseBounded} for the second parse alone. */
+  recoveryBoundary: string | undefined;
+  private readonly recovering: boolean;
+  private readonly keepLoose: boolean;
+  /** The leaves the second reading was asked about, by their place in the node order. */
+  private readonly selection: Map<number, SuspectLeaf> | undefined;
+  private readonly inner = this as unknown as ParserInternals;
+  private nextOrdinal = 0;
+  private readonly closedParts = new Set<SourceNode | false>();
+  /** What stood in a multipart that opened no part: the letter's own words, counted before kept. */
+  private readonly loose = new Map<SourceNode, Buffer[]>();
+  /** The same in a letter too large for a second parse: that something stood there, and no bytes. */
+  private readonly looseUnkept = new Set<SourceNode>();
+  private looseBytes = 0;
+  private looseOverflow = false;
+  /** What the kept bytes left when read as words: the candidate check reads this answer and decodes nothing twice. */
+  private looseRead: { words: string; any: boolean } | undefined;
+  /** Parts whose base64 ended between two whole groups, and by how many characters. */
+  private readonly shortBase64 = new Map<SourceNode, number>();
+  /** The original libmime method, bound: it reads a part's bytes under a label, and is never replaced. */
+  private decodeAs: Decode = (bytes) => bytes.toString("utf8");
 
   constructor(options: BoundedParseOptions) {
     super(options);
+    this.recovering = options.structuralRecovery === true;
+    this.keepLoose = options.withinRecoverySize !== false;
+    this.selection = options.charsetRecovery === undefined
+      ? undefined
+      : new Map(options.charsetRecovery.map((leaf) => [leaf.ordinal, leaf]));
+    if (this.selection !== undefined) {
+      const words = this.inner.libmime;
+      const decodeWord = words.decodeWord;
+      this.decodeAs = (bytes, charset) => decodeWord.call(words, charset, "B", bytes.toString("base64"));
+    }
     // The splitter reads lines for up to 16 KB of input per turn and emits nothing while it does.
-    const splitter = (this as unknown as { splitter?: { processLine?: unknown } }).splitter;
+    const splitter = (this as unknown as { splitter?: Splitter }).splitter;
     const processLine = splitter?.processLine;
     if (splitter && typeof processLine === "function") {
       splitter.processLine = (...args: unknown[]): unknown => {
         try { this.progress(); } catch { /* progress never fails a line */ }
         try { return processLine.apply(splitter, args); } catch (err) { this.refuse(err); return undefined; }
       };
+      const checkBoundary = splitter.checkBoundary;
+      if (typeof checkBoundary === "function") {
+        splitter.checkBoundary = (line: Buffer): number | false => {
+          const { node } = splitter;
+          let found = checkBoundary.call(splitter, line);
+          if (!found && this.recovering && node.multipart && !node.parentNode && node.childPartNumbers === 0) {
+            // Its header names no delimiter, or one that never comes: the one the source uses opens it.
+            const token = line.toString("latin1").trim().slice(2);
+            if (this.recoveryBoundary !== undefined && token === this.recoveryBoundary) {
+              node._boundary = Buffer.from(token, "latin1");
+              found = checkBoundary.call(splitter, line);
+            }
+          }
+          if (found === 2) this.closedParts.add(node);
+          if (found === 4) this.closedParts.add(node._parentBoundaryOwner);
+          return found;
+        };
+      }
     }
   }
 
@@ -153,14 +358,182 @@ class SettlingMailParser extends MailParser {
     }
   }
 
+  /** A multipart that opened no part and shows no text holds the letter's own words: a second parse may read them. */
+  structuralCandidate(): boolean {
+    const tree = this.inner.tree;
+    const root = tree === false ? undefined : tree.node;
+    if (!root?.multipart || root.childPartNumbers > 0) return false;
+    if (this.inner.hasText || this.inner.hasHtml) return false;
+    return this.looseBytes > 0 && !this.looseOverflow && this.looseRead?.any === true;
+  }
+
+  /** Whether the multipart around the last part read never closes. */
+  private unclosed(): boolean {
+    for (let n: SourceNode | false = this.inner.splitter.node; n; n = n.parentNode) {
+      if (n._boundary && n.childPartNumbers > 0 && !this.closedParts.has(n)) return true;
+    }
+    return false;
+  }
+
+  /** The source stopped inside a part: its multipart never closes, and the last line or its base64 is not whole. */
+  stoppedEarly(source: Buffer): boolean {
+    return this.unclosed() && (source[source.length - 1] !== 0x0a || this.shortBase64.has(this.inner.splitter.node));
+  }
+
+  /** The same for one part's base64: without the padding it lacks it can still be whole. */
+  private stoppedIn(node: SourceNode): boolean {
+    return node === this.inner.splitter.node && this.shortBase64.has(node) && this.unclosed();
+  }
+
+  createNode(source: SourceNode): TextNode {
+    const node = base.createNode.call(this, source);
+    // Every node takes its place in the order, before any filtering: both parses of one source walk the same tree.
+    node.ordinal = this.nextOrdinal++;
+    if (this.selection?.has(node.ordinal) && node.isAttachment === false) {
+      // This part's own bytes, unread, for the second reading alone; its siblings keep their decoder.
+      node.charset = "binary";
+    }
+    return node;
+  }
+
+  getTextContent(): unknown {
+    const { tree } = this.inner;
+    const nodes: TextNode[] = tree ? [tree] : [];
+    for (const node of nodes) nodes.push(...node.children);
+    if (this.selection !== undefined) this.readBack(nodes, this.selection);
+    for (const node of nodes) {
+      const loose = node.children.length === 0 ? this.loose.get(node.node) : undefined;
+      if (loose) {
+        const declared = node.node._boundary;
+        const { words, any } = looseWords(Buffer.concat(loose), declared ? declared.toString("latin1") : undefined);
+        // What the bytes left as words: the candidate check reads this answer and decodes nothing twice.
+        this.looseRead = { words, any };
+        if (this.looseOverflow || any) {
+          // Words that stood where no part opened: damaged whatever a second parse makes of them.
+          this.signs.damaged = true;
+          if (this.recovering && words !== "") {
+            // The kept bytes as plain text: never a new reading of html, never a file's dump.
+            node.textContent = words;
+            node.contentType = "text/plain";
+            this.inner.hasText = true;
+          }
+        }
+        continue;
+      }
+      if (node.children.length === 0 && this.looseUnkept.has(node.node)) this.signs.damaged = true;
+      if (!node.textContent) continue;
+      if (this.selection === undefined && !this.recovering) this.recordLeaf(node);
+      const end = node.textContent.slice(-2000).trimEnd();
+      if (this.shortBase64.get(node.node) === 1
+        || (node.contentType === "text/html" && CUT_TAG.test(end.slice(end.lastIndexOf("<"))))) {
+        this.signs.damaged = true;
+      }
+    }
+    return (MailParser.prototype as unknown as ParserInternals).getTextContent.call(this);
+  }
+
+  /** The second reading: every selected leaf is verified against its first text, then read by its own bytes. */
+  private readBack(nodes: TextNode[], selection: Map<number, SuspectLeaf>): void {
+    const visited = new Set(nodes.map((n) => n.ordinal));
+    // A selection an ordinal never reached means the two readings walked the tree differently: no leaf is repaired.
+    const complete = [...selection.keys()].every((ordinal) => visited.has(ordinal));
+    for (const node of nodes) {
+      const leaf = selection.get(node.ordinal);
+      if (leaf === undefined || node.textContent === undefined) continue;
+      if (!complete) {
+        node.textContent = leaf.firstText;
+        continue;
+      }
+      const bytes = Buffer.from(node.textContent, "latin1");
+      if (bytes.toString("utf8").replace(/\r?\n/g, "\n") !== leaf.firstText) {
+        // The two readings disagree about this part: its first text stands, gaps and all.
+        node.textContent = leaf.firstText;
+        this.signs.unreadable = true;
+        continue;
+      }
+      const read = readText(bytes, leaf.firstText, { contentType: leaf.contentType, label: leaf.label },
+        { cut: this.stoppedIn(node.node), decode: this.decodeAs, supports: (label) => this.labelKnown(label) });
+      node.textContent = read.text;
+      if (read.improved) this.signs.improved = true;
+      if (read.damaged) this.signs.unreadable = true;
+    }
+  }
+
+  /** A text leaf whose decoded text holds replacement signs asks for a second look at its bytes — a request, never proof. */
+  private recordLeaf(node: TextNode): void {
+    if (node.isAttachment !== false) return;
+    const type = node.contentType;
+    if (type !== "text/plain" && type !== "text/html") return;
+    if (node.node.flowed) return;
+    const text = node.textContent;
+    if (text === undefined || !text.includes("\ufffd")) return;
+    const label = node.charset;
+    if (!this.labelMayLie(label)) return;
+    this.signs.suspects.push({ ordinal: node.ordinal, contentType: type, label, firstText: text });
+  }
+
+  /** Whether the parser's own decoder knows this label. A stream that comes back is disposed at once. */
+  private labelKnown(label: string): boolean {
+    try {
+      this.inner.decoder.decodeStream(label).destroy?.();
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /** Whether a label can make the parser's default lie: none, the three it reads without a decoder, or one it does not know. */
+  private labelMayLie(label: string | undefined): boolean {
+    if (label === undefined || label === "") return true;
+    const normalized = label.toLowerCase().replace(/[^a-z0-9]+/g, "");
+    if (normalized === "utf8" || normalized === "ascii" || normalized === "usascii") return true;
+    if (WIDE_LABEL.test(label)) return false;
+    return !this.labelKnown(label);
+  }
+
   // Each part's decoder is guarded as it is made; the prototype is read per call so a seam on it holds.
   processChunk(data: unknown, done: (err?: unknown) => void): unknown {
-    const node = data as { getDecoder?: () => Emitting } | null;
+    const node = data as SourceNode | null;
     const make = node?.getDecoder;
-    if (make) node!.getDecoder = () => { const d = make.call(node); this.guard(d); return d; };
+    if (make) node!.getDecoder = () => { const d = make.call(node); this.guard(d); this.watchBase64(node!, d); return d; };
+    const { type, node: of, value } = (data ?? {}) as { type?: string; node?: SourceNode; value?: Buffer };
+    // Every loose line is collected as it came: only the declared boundary's own lines and the
+    // usual sentence stand out later, in looseWords — a sender's own "--dry-run" is theirs.
+    if (type === "data" && of?.multipart && of.childPartNumbers === 0 && value !== undefined) {
+      this.noteLoose(of, value);
+    }
     // Progress on completion, not entry: a chunk that never completes is a stopped parse.
     const finished = (err?: unknown): void => { this.progress(); done(err); };
     return (MailParser.prototype as unknown as ParserInternals).processChunk.call(this, data, finished);
+  }
+
+  /** The kept bytes, counted before they are saved: past the keep, the letter is files, not text, and is let go. */
+  private noteLoose(node: SourceNode, value: Buffer): void {
+    if (!this.keepLoose) {
+      // Too large for a second parse: keep no bytes, only the fact that something but white space stood there.
+      if (value.toString("latin1").trim() !== "") this.looseUnkept.add(node);
+      return;
+    }
+    this.looseBytes += value.length;
+    const held = this.loose.get(node) ?? [];
+    this.loose.set(node, held);
+    if (this.looseOverflow) return;
+    if (this.looseBytes > LOOSE_TEXT_MAX_BYTES) {
+      this.looseOverflow = true;
+      for (const list of this.loose.values()) list.length = 0;
+      return;
+    }
+    held.push(value);
+  }
+
+  private watchBase64(node: SourceNode, decoder: Emitting): void {
+    const d = decoder as { _curLine?: string; _flush?: (done: unknown) => void };
+    const flush = d._flush;
+    if (node.encoding !== "base64" || !flush) return;
+    d._flush = (done) => {
+      if (d._curLine && !d._curLine.includes("=")) this.shortBase64.set(node, d._curLine.length);
+      flush.call(d, done);
+    };
   }
 }
 
@@ -184,6 +557,12 @@ export type BoundedParseOptions = {
   keepCidLinks: true;
   maxHtmlLengthToParse: number;
   skipHtmlToText?: boolean;
+  /** Read the letter once more by what its delimiters say, for the empty multipart alone. */
+  structuralRecovery?: boolean;
+  /** Whether the source is small enough for a second parse to be worth keeping loose bytes for. */
+  withinRecoverySize?: boolean;
+  /** Read the leaves the first parse asked about by what their bytes say, for the holes alone. */
+  charsetRecovery?: readonly SuspectLeaf[];
 };
 
 const HEADER_FIELDS = [
@@ -200,8 +579,8 @@ export function parseBounded(
   raw: Buffer | string,
   options: BoundedParseOptions,
   budget: ParseBudget,
-): Promise<ParsedMail> {
-  return new Promise<ParsedMail>((resolve, reject) => {
+): Promise<ParsedMail & { signs: ParseSigns }> {
+  return new Promise((resolve, reject) => {
     const parser = new SettlingMailParser(options);
     parser.progress = () => budget.progress();
     const mail: Record<string, unknown> & { attachments: unknown[] } = { attachments: [] };
@@ -263,11 +642,15 @@ export function parseBounded(
       }
       settled = true;
       unsubscribe();
-      resolve(mail as unknown as ParsedMail);
+      if (parser.stoppedEarly(source)) parser.signs.damaged = true;
+      if (parser.structuralCandidate()) parser.signs.recoverable = true;
+      resolve({ ...mail, signs: parser.signs } as unknown as ParsedMail & { signs: ParseSigns });
     });
 
+    const source = typeof raw === "string" ? Buffer.from(raw) : raw;
+    if (options.structuralRecovery === true) parser.recoveryBoundary = boundaryHintsOf(source);
     try {
-      parser.end(typeof raw === "string" ? Buffer.from(raw) : raw);
+      parser.end(source);
     } catch (err) {
       // A synchronous throw from the first chunk is the same refusal, handed to the one settle.
       fail(err);

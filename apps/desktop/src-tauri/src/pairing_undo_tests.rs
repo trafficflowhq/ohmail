@@ -60,14 +60,14 @@ fn hosting(name: &str, autostart: Option<bool>) -> (PathBuf, HostSnapshot) {
     fs::create_dir_all(root.join("engine-cloud")).expect("frozen copy");
     fs::write(root.join("engine-cloud/mirror-owner"), b"frozen").unwrap();
     let path = root.join(config::HOST_FILE_NAME);
-    config::write_host(&path, &config::HostSettings { enabled: true, port: 3311, lan: None, published: None })
+    config::write_host(&path, &config::HostSettings { enabled: true, port: 3311, lan: None, published: None, tailnet_port: None, tailnet_entry: config::TailnetEntry::Gone, tailnet: true, tailnet_name: None, tailnet_left: Vec::new() })
         .expect("host.json");
     let snapshot = HostSnapshot { file: fs::read_to_string(&path).unwrap(), autostart };
     (root, snapshot)
 }
 
 fn stand_down_on_disk(root: &Path) {
-    let off = config::HostSettings { enabled: false, port: 3311, lan: None, published: Some(3311) };
+    let off = config::HostSettings { enabled: false, port: 3311, lan: None, published: Some(3311), tailnet_port: None, tailnet_entry: config::TailnetEntry::Gone, tailnet: true, tailnet_name: None, tailnet_left: Vec::new() };
     config::write_host(&root.join(config::HOST_FILE_NAME), &off).expect("stood down");
 }
 
@@ -268,5 +268,49 @@ fn a_restore_during_the_stand_down_waits_for_the_switch_and_undoes_it_whole() {
     assert!(ran.is_ok(), "{ran:?}");
     assert_eq!(rx.recv_timeout(Duration::from_secs(20)).expect("the restore answered"), Ok(true));
     assert_eq!(bytes_under(&root), before, "host mode was not back after a restore during the stand-down");
+    let _ = fs::remove_dir_all(&root);
+}
+
+/// A computer known by its key stays known by it: a link without one, at that same address, is
+/// refused before anything is written or stood down, whichever pairing it would replace.
+#[test]
+fn a_paired_key_is_not_given_up_for_a_link_without_one() {
+    with_key();
+    let at = |url: &str, identity: (&str, serde_json::Value)| {
+        let mut door = serde_json::json!({ "mode": "cloud", "flavor": "desktop-host", "cloudUrl": url });
+        door[identity.0] = identity.1;
+        door
+    };
+    let (desk, other) = ("https://desk.tail1234.ts.net", "https://loft.tail1234.ts.net");
+    let key = || ("hostPin", serde_json::json!("a".repeat(43)));
+    let no_key = || ("certificateOnly", serde_json::json!(true));
+
+    let root = scratch("key-kept");
+    let paired = config::parse(&at(desk, key())).expect("a pinned door");
+    config::write(&root.join(config::CONFIG_FILE_NAME), &paired).expect("door");
+    let before = bytes_under(&root);
+    let shell = Shell::rooted_for_tests(&root);
+    for provisional in [true, false] {
+        // The certificate vouches for the name: another port or the root's dot is the same computer.
+        for spelled in ["/", ":443", ":0443", ":8443", ".", "..", ".:8443", "/x"].map(|end| format!("{desk}{end}"))
+            .into_iter().chain([desk.to_string(), desk.to_uppercase().replace("HTTPS", "https")])
+        {
+            let refused = shell.switch_away_with(&at(&spelled, no_key()), provisional, None, || panic!("stood down"));
+            assert!(refused.expect_err("the key was given up").contains("sign out"), "{spelled}");
+        }
+    }
+    assert_eq!(bytes_under(&root), before);
+
+    // Nor while another pairing has not settled: the door it set aside is still this install's.
+    shell.switch_away_with(&at(other, no_key()), true, None, || {}).expect("another computer is another pairing");
+    let refused = shell.switch_away_with(&at(desk, no_key()), true, None, || panic!("stood down"));
+    assert!(refused.is_err(), "{refused:?}");
+    shell.restore_switch_undone(None).expect("the restore");
+
+    // Another key goes through the door, and once the pairing is forgotten there is no key to keep.
+    shell.switch_away_with(&at(desk, ("hostPin", serde_json::json!("b".repeat(43)))), true, None, || {}).expect("another key");
+    shell.restore_switch_undone(None).expect("the restore");
+    config::remove(&root.join(config::CONFIG_FILE_NAME)).expect("forgotten");
+    shell.switch_away_with(&at(desk, no_key()), false, None, || {}).expect("a first pairing");
     let _ = fs::remove_dir_all(&root);
 }

@@ -8,6 +8,7 @@ import { WindowOutboxStore } from "../../desktop/src/window-outbox-store.js";
 import { createCloudSidecar, type CloudSidecar } from "../src/cloud-engine.js";
 import { DEFAULT_ECHO_DEADLINE_MS } from "../src/cloud-proxy.js";
 import { hostedMailbox, mailboxList } from "./fixtures/hosted-mailbox.js";
+import { waitForCopiedLetters } from "./fixtures/wait-for-copied-letters.js";
 import { freshDataDir } from "./_datadir.js";
 
 /**
@@ -290,8 +291,10 @@ describe("a send waits for the account, never for this computer's copy", () => {
     const clock = { ms: Date.now() };
     const w = windowOver(a.bridge, a.sidecar.servedMailboxId(), clock, true);
     await w.start();
-    for (let i = 0; i < 50 && !(await a.bridge(`/messages/${PARENT}`)).ok; i++) await sleep(100);
-    expect((await a.bridge(`/messages/${PARENT}`)).ok, "control: the copy holds the parent").toBe(true);
+    /* The copy holds the parent — asked through the door's own feed: the letter route asks the
+       account first now, so reading it no longer reports what this install copied. */
+    const copied = await waitForCopiedLetters(a.sidecar, [PARENT]);
+    expect(copied.has(PARENT), "control: the copy holds the parent").toBe(true);
     await w.syncOnce();
     await sleep(300);
     s.syncMs = copyMs;

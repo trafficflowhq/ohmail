@@ -76,7 +76,9 @@ async function look(key: string, lang: "en" | "de"): Promise<{ stood: boolean; f
       const out: { at: string; said: string }[] = [];
       const shownKey = new RegExp(keyPattern);
       const history = new URLSearchParams(location.search).get("screen") === "history";
-      const all = [...document.body.querySelectorAll<HTMLElement>("*")];
+      /* The count runs over what a person sees. A language that carries one more hidden node — a description a
+         screen reader hears, say — must not move every place after it, nor hide a fault beside one. */
+      const all = [...document.body.querySelectorAll<HTMLElement>("*")].filter((el) => el.checkVisibility());
       for (const [i, el] of all.entries()) {
         if (el.tagName === "svg" || el.closest("svg") || el.closest("iframe")) continue;
         const own = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent!.trim() !== "");
@@ -125,6 +127,14 @@ const DECLARED: Record<string, string> = {
     "the kit's letter row gives way on the sender's address, with an ellipsis, so that the longer German stamp stands whole",
   'cut: "← Ohbox"':
     "Trash's row gives way on the place a letter came from, with an ellipsis, so that the longer German stamp stands whole",
+  'cut: "Speichenhof Velos"':
+    "the Receipts card's head gives way on the sender's name, with an ellipsis, where its room runs out — the name yields to the address, and the German page falls on the cutting side of that last pixel",
+  'cut: "werkstatt"':
+    "the same Receipts card head gives way on the address's local part, with an ellipsis, and keeps its domain, where its room runs out",
+  'overflows: "@speichenhof.example"':
+    "the address's domain stands in its own box, which at this width comes up a hair short of the whole word on the German page",
+  'cut: "briefing"':
+    "the news row's address gives all its room on the local part, with an ellipsis, before the domain breaks; at a Text size of 1.5 the longer German stamp puts that part a hair over its box",
 };
 
 describe("the places' states, each drawn", () => {

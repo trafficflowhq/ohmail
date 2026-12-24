@@ -8,11 +8,14 @@ import {
 } from "@trafficflow/db";
 import { dialect } from "@trafficflow/db/dialect";
 import { checkUncheckedById } from "@trafficflow/core/adapters/drizzle-repo";
-import { SCREENING_AUTH_VERDICTS } from "@trafficflow/core/mail";
+import { SCREENING_AUTH_VERDICTS, createLogger } from "@trafficflow/core/mail";
 import { SCREENER_FOLDER } from "./screener-service.js";
 import { recordSettingsChange } from "./consent-seed.js";
 import { ServiceError } from "./errors.js";
 import { bridgeTx, withAccountTx, type ServiceContext } from "./context.js";
+import { runAgain } from "./run-again.js";
+
+const releaseLog = createLogger({ service: "screener" });
 
 /* MAIL HELD AT THE GATE BEHIND A RULE ITS OWNER ALREADY WROTE — counted here, released by a press.
    An install that adopts mail at the screening gate records the placement as one no pass may
@@ -507,7 +510,8 @@ export async function releaseHeld(
   /* THROUGH THE FENCE, like every other account-owned write in this package. The press writes a
      rule and an audit row, and a transaction opened straight on the handle can commit them AFTER
      an erasure sweep has finished — a row belonging to an account that no longer exists. */
-  return withAccountTx(ctx, async (t) => {
+  // Run again when Postgres kills it: a finished send can write the contact this press writes (`applyAsOrganizer`).
+  return runAgain(releaseLog, "held_release_retried", { accountId: ctx.accountId }, () => withAccountTx(ctx, async (t) => {
     // The rule-key lock first after the fence, then the account's mailbox rows: this press writes
     // rules by id, checks senders and decides them, all after the mailbox rows, as a hosted write
     // group writes after its own (every writer's order).
@@ -597,5 +601,5 @@ export async function releaseHeld(
     }
 
     return { released: named, releasedSenders: namedSenders, total };
-  });
+  }));
 }

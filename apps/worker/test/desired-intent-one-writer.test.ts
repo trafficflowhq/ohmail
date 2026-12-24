@@ -74,7 +74,9 @@ describe("the rules projection has one home in the worker", () => {
 
   it("every pass that projects a row calls it, and names the body it passes", () => {
     const callers = FILES.filter((f) => /\bruleInputOf\s*\(/.test(f.code) && f.name !== "rule-pass.ts");
+    // `screener-correspondent-retro.ts` projects a stored row to judge it with the same rules the
+    // gate judges live mail with: where the gate would file a held letter whose author it now knows.
     expect(callers.map((f) => f.name).sort())
-      .toEqual(["gap-catchup.ts", "ohbox-tidy.ts", "rule-retro.ts", "screener-thread-admission.ts"]);
+      .toEqual(["gap-catchup.ts", "ohbox-tidy.ts", "rule-retro.ts", "screener-correspondent-retro.ts", "screener-thread-admission.ts"]);
   });
 });

@@ -112,6 +112,7 @@ export {
 export {
   resetScreeningState, unmovedReport, type ResetResult, type UnmovedPile,
 } from "./consent-reset.js";
+export { runAgain } from "./run-again.js";
 export {
   DEFAULT_DORMANCY_DAYS, cutlineCounts, hasUndecidedActiveSenders,
   type CutlineCounts, type CutlineOptions,

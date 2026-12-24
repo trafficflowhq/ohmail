@@ -267,6 +267,9 @@ const EN = {
   hostReachedLanAfter: "— the same characters as under Settings → Devices there.",
   hostReachedTs: (machine: string) =>
     `Over your Tailscale, with a certificate this ${machine} could verify.`,
+  hostGivesUpKey: (machine: string, host: string) =>
+    `This ${machine} knows ${host} by its key, and this link carries none. Once paired, it recognizes `
+    + "the other computer by the public certificate of its Tailscale name alone.",
   hostPairLead: (machine: string) =>
     `Pairing adds this ${machine} to that computer's Devices list, where it can be removed at any `
     + "time. Your mail then comes from that computer and a copy is kept here.",
@@ -352,6 +355,9 @@ const EN = {
   hostRefuseLinkRevoked:
     "That link was taken back on that computer, so nothing was changed here. Make a new one from "
     + "its Settings → Devices.",
+  hostRefuseKeyMissing: (host: string) =>
+    `ohmail knows ${host} by its key, and that link does not carry one, so nothing was changed. `
+    + "Make a link that carries it under Settings → Devices there, or sign out of this pairing first.",
   hostRefusePairingUndone: (host: string) =>
     `The pairing was stopped here before ${host} answered, so nothing was changed here.`,
   /* THE LINK CHECK'S OTHER ANSWERS (`cloud-probe.ts`, `host-pin-probe.ts`): what answered at the
@@ -874,6 +880,7 @@ export const DOOR_COPY: typeof EN = liveCopy("desktopDoor", EN, {
   doorHostSay: ["machine"],
   hostReached: ["host"],
   hostReachedTs: ["machine"],
+  hostGivesUpKey: ["machine", "host"],
   hostPairLead: ["machine"],
   hostRefuseNotOhmail: ["host"],
   hostRefuseNotServing: ["host"],
@@ -890,6 +897,7 @@ export const DOOR_COPY: typeof EN = liveCopy("desktopDoor", EN, {
   hostRefuseNotSetUp: ["host"],
   hostRefuseNothingListening: ["host"],
   hostRefuseTimedOut: ["host"],
+  hostRefuseKeyMissing: ["host"],
   hostRefusePairingUndone: ["host"],
   accessLockSignOutRefused: ["reason"],
   hostRefuseCertName: ["host"],

@@ -489,6 +489,15 @@ describe("the two engine steps", () => {
     expect(Object.keys(body)).not.toContain("kind");
   });
 
+  it("a link without a pin is stored as that choice, and no pin beside it", async () => {
+    let config: unknown = null;
+    shell(() => encode(200, '{"ok":true}'), (cfg) => { config = cfg; });
+    await enterHostDoor({ origin: "https://desk.tail1234.ts.net", token: "tok_xyz", pin: null });
+    expect(config).toEqual({
+      mode: "cloud", flavor: "desktop-host", cloudUrl: "https://desk.tail1234.ts.net", certificateOnly: true,
+    });
+  });
+
   it("the configure runs BEFORE the redeem — a token is spent once", async () => {
     const asked = shell(() => encode(200, '{"ok":true}'));
     await enterHostDoor(link);

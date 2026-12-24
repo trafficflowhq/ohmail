@@ -130,10 +130,10 @@ describe("DraftingService — a spend that bought nothing", () => {
     expect(credits.releases[0]!.refund).toBe(false);
   });
 
-  it("an UNMETERED host owes nothing and the drafter's error is what it always was", async () => {
+  it("an UNMETERED host owes nothing and says that the model did not answer, and where to look", async () => {
     const { ctx, messageId } = await setup();
     await expect(svc.draftFromMessage(ctx, messageId, { drafter: throwingDrafter }))
-      .rejects.toThrow("the model refused");
+      .rejects.toThrow("the AI model did not answer; check its name and address where AI is set up");
   });
 
   it("a METERED host with no obligation store is REFUSED before a credit moves", async () => {

@@ -655,7 +655,7 @@ describe("every container image a workflow runs is named by its digest, unless t
     expect(mirrors.length, "the mirrored Postgres and RustFS the suite runs").toBeGreaterThan(0);
     expect(mirrors.filter((i) => !MIRRORED.has(i)), "a mirrored image images.lock does not name at that digest").toEqual([]);
     expect(MIRRORED.has(mirrors[0].replace(/[0-9a-f]{64}$/, "0".repeat(64))), "the control: another digest is not the locked one").toBe(false);
-    expect(own.length - mirrors.length, "the prune check's three reads of the staged image").toBe(3);
+    expect(own.length - mirrors.length, "the prune check's three reads of the staged image, and the clocks check's one").toBe(4);
     expect(all.flatMap((r) => r.allowed), "an allowed read no workflow makes is stale").toEqual(Object.keys(IMAGE_ALLOWED));
   });
 

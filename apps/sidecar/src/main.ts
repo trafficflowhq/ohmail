@@ -5,6 +5,7 @@ import { isMainThread, workerData } from "node:worker_threads";
 import { blankRepairModeFrom } from "@trafficflow/core/mail";
 import { makeDnsDkimKeys } from "@trafficflow/core/adapters/dkim-keys";
 import type { QuitReport, Sidecar, SidecarConfig } from "./engine.js";
+import { isTailnetOrigin } from "./cloud-origin.js";
 import { armFirstPageGate } from "./first-page-gate.js";
 import type { CloudSidecar, CloudSidecarConfig } from "./cloud-engine.js";
 import {
@@ -267,15 +268,15 @@ export function configFromEnv(env: NodeJS.ProcessEnv = process.env): Omit<Sideca
 
 /**
  * The stand-down knob, read APART from `configFromEnv` because it composes nothing: no route, no
- * handler and no state of the engine changes. `OHMAIL_HOST_STAND_DOWN=<port>` says host mode is
- * off and this port must stay held; `resolveStandDownPort` is the one place that rules on the
- * value, and it refuses the knob outright while host mode is armed.
+ * handler and no state of the engine changes. `OHMAIL_HOST_STAND_DOWN=<port>` says no door opens
+ * on this port and it must stay held; `resolveStandDownPort` is the one place that rules on the
+ * value, and it refuses the knob outright on a launch that serves an origin from that port.
  */
 export function standDownFromEnv(
   env: NodeJS.ProcessEnv = process.env,
-): { hostMode?: boolean; standDownPort?: number } {
+): { loopbackDoor?: boolean; standDownPort?: number } {
   return {
-    ...(env.OHMAIL_HOST_MODE === "1" ? { hostMode: true } : {}),
+    ...(env.OHMAIL_HOST_MODE === "1" && env.OHMAIL_HOST_ORIGIN?.trim() ? { loopbackDoor: true } : {}),
     ...(env.OHMAIL_HOST_STAND_DOWN?.trim()
       ? { standDownPort: Number(env.OHMAIL_HOST_STAND_DOWN) }
       : {}),
@@ -315,7 +316,12 @@ export function cloudConfigFromEnv(env: NodeJS.ProcessEnv = process.env): CloudS
   // would turn a hosted launch that lost its address into a silently address-less mirror. The pin is
   // a POSITIVE fact the shell writes only for this door and refuses without the flavor (`config.rs`),
   // so a door carrying one is paired by construction, not by inference.
-  const pairedDoor = (env.OHMAIL_HOST_PIN ?? "").trim() !== "";
+  // The one paired door with no pin is a tailnet name, and the shell says that one by its own flag.
+  const tailnetDoor = env.OHMAIL_TAILNET_DOOR === "1";
+  if (tailnetDoor && !isTailnetOrigin(env.OHMAIL_CLOUD_URL ?? "")) {
+    throw new Error("OHMAIL_TAILNET_DOOR is for a computer on a tailnet, an https address ending in .ts.net.");
+  }
+  const pairedDoor = tailnetDoor || (env.OHMAIL_HOST_PIN ?? "").trim() !== "";
   const address = env.OHMAIL_MAILBOX_ADDRESS?.trim();
   /* THE PENDING DOOR is the other positive fact that admits no address: the hosted door booted for
      the browser approval, whose first claim adopts the account and writes `OHMAIL_DOOR_FILE`. Exactly
@@ -353,6 +359,7 @@ export function cloudConfigFromEnv(env: NodeJS.ProcessEnv = process.env): CloudS
     // `host-pin-probe.ts`'s to rule on, and a mismatch refuses the connection with an actionable
     // sentence, better than a launch dying here with a parse error.
     ...(env.OHMAIL_HOST_PIN?.trim() ? { hostPin: env.OHMAIL_HOST_PIN.trim() } : {}),
+    ...(tailnetDoor ? { tailnetDoor } : {}),
     // WHERE THE OPERATOR'S CERTIFICATE AUTHORITY IS — the shell's one path, the file its launch
     // composes, so the probe and the refusal read and name that file (`operator-ca-fetch.ts`).
     ...(env.OHMAIL_OPERATOR_CA_FILE?.trim()
@@ -654,11 +661,11 @@ export async function runSidecar(): Promise<void> {
   // rather than doubling it. See `createAdmission` in host-listener.ts.
   const admission = createAdmission();
   hostListener = await maybeStartHostListener(sidecar, log, admission);
-  // …and when host mode is OFF, the port it used to publish may still need HOLDING. A
+  // …and when no door opens there, the port host mode published may still need HOLDING. A
   // `tailscale serve` registration outlives a withdrawal that refused, so a released port is a
   // published route to whatever binds it next; `OHMAIL_HOST_STAND_DOWN=<port>` is the shell
   // asking for the door to stay bound and say it has stopped. Never both: the knob is refused
-  // by name while host mode is armed, so this can only ever run where the mount above declined.
+  // by name beside a served origin, so this can only ever run where the mount above declined.
   hostListener ??= await maybeHoldStoodDownPort(standDownFromEnv(), log);
   // The LAN fallback's second bind — mounted iff the operator chose an interface, on the
   // same port. API-only; `host-lan.ts` carries the audit. A refusal degrades with a
@@ -711,6 +718,7 @@ export async function runCloudSidecar(): Promise<void> {
   });
 
   let host: StdioHost | null = null;
+  let held: HostListener | null = null;
   let shuttingDown: Promise<void> | null = null;
   const shutdown = (reason: string, code: number): Promise<void> => {
     shuttingDown ??= (async () => {
@@ -731,6 +739,7 @@ export async function runCloudSidecar(): Promise<void> {
           host.stop();
           await host.finished();
         }
+        await held?.close();
         await cloud?.stop();
       } catch (err) {
         log("shutdown_failed", { err });
@@ -797,6 +806,10 @@ export async function runCloudSidecar(): Promise<void> {
     mailboxId: cloud.servedMailboxId(),
     state: cloud.signedIn() ? "signed_in" : "signed_out",
   });
+
+  // This door serves no other device. An entry on the tailnet that this install could not take away
+  // may still lead to the port its local door published, so the port stays held here too.
+  held = await maybeHoldStoodDownPort(standDownFromEnv(), log);
 
   // The mirror comes up AFTER the bridge is serving: a first pull of a real account takes a while,
   // and a UI that can ask nothing until it finishes looks broken. A failed first pull is logged and

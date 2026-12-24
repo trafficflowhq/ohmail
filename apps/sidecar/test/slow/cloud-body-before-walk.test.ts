@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { HttpAdapter, OhmailEngine } from "@ohmail/client-engine";
 import { createCloudSidecar, type CloudSidecar } from "../../src/cloud-engine.js";
 import { hostedMailbox, mailboxList } from "../fixtures/hosted-mailbox.js";
+import { waitForCopiedLetters } from "../fixtures/wait-for-copied-letters.js";
 import { PGLITE_STANDUP_BUDGET_MS } from "../pglite-budget.js";
 import { freshDataDir } from "../_datadir.js";
 
@@ -219,10 +220,12 @@ describe("the cloud door's first load, between the list arriving and the body wa
     const w = await standUp();
     const auth = { authorization: `Bearer ${w.sidecar.sessionToken}` };
 
-    // THE LIST IS THERE. This is the state reported: mail on screen, nothing in it.
-    const listed = await w.sidecar.handle(new Request(`http://sidecar/messages/${w.msgId}`, { headers: auth }));
-    expect(listed.status, "the message row is mirrored — it is why a list renders at all").toBe(200);
-    expect((await listed.json()).subject).toBe("Can we talk?");
+    // THE LIST IS THERE. This is the state reported: mail on screen, nothing in it. The row is
+    // read out of the copy's own feed — the letter route asks the account first now, so it no
+    // longer reports what this install copied.
+    const copied = await waitForCopiedLetters(w.sidecar, [w.msgId]);
+    expect(copied.get(w.msgId), "the message row is mirrored — it is why a list renders at all").toBeTruthy();
+    expect((copied.get(w.msgId)!.entity as MessageDTO).subject).toBe("Can we talk?");
 
     // AND THE BODY IS NOT. The mirror holds no `message_bodies` row for it yet.
     const body = await w.sidecar.handle(new Request(`http://sidecar/messages/${w.msgId}/body`, { headers: auth }));

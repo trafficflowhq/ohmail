@@ -8,6 +8,7 @@ import { NextIntlClientProvider } from "next-intl";
 import { ThemeProvider, ToastHost } from "@ohmail/ui";
 
 import en from "../../webapp/messages/en.json";
+import { parsePairLink } from "@ohmail/client-engine";
 import { DesktopDevices } from "../src/DesktopDevices.js";
 
 /**
@@ -324,7 +325,8 @@ describe("the ceremony's LAN option", () => {
     await click(lanSwitch as HTMLElement);
     await click(button(enHost.lanEnable!));
     const arm = asked.find((a) => a.command === "tailscale_serve_arm");
-    expect(arm?.payload).toMatchObject({ lan: "192.168.1.23" });
+    // "Without Tailscale" is stored as that: a Tailscale installed later is not switched on by it.
+    expect(arm?.payload).toMatchObject({ lan: "192.168.1.23", tailnet: false });
     // The answer is the LAN-only state: degraded tailnet, serving LAN — both rendered.
     expect(within(hostEl).getByRole("group", { name: enHost.lanPick }).textContent)
       .toContain("https://192.168.1.23:47800");
@@ -391,6 +393,23 @@ describe("pairing in LAN-only mode — the door must be enterable, not just addr
     ]);
   });
 
+  it("a Tailscale address that is known and not served never goes into the link", async () => {
+    // The probe names the address before anything is published at it. Only the network works here.
+    const written: string[] = [];
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: (s: string) => { written.push(s); return Promise.resolve(); } },
+    });
+    shell({
+      hostState: { ...LAN_ONLY, origin: ORIGIN, problem: "serve-refused" }, tailscale: RUNNING,
+      routes: { ...EMPTY_LISTS, ...MINT, ...PINNED },
+    });
+    await mount();
+    await click(button(enHost.addAction!));
+    await click(button(enHost.copyLink!));
+    expect(written).toEqual([`https://192.168.1.23:47800/pair#k1.${PIN}.dpt_lanonly4be6f0a92d3c41e7`]);
+  });
+
   it("REFUSES to mint a same-network link when the engine has no key — never an unpinned one", async () => {
     // The failure this closes is the quiet one. Handing out `https://…/pair#<token>` with no
     // fingerprint would produce a link the phone must either refuse (fine) or trust blindly
@@ -422,6 +441,39 @@ describe("pairing in LAN-only mode — the door must be enterable, not just addr
     expect(text()).toContain(enHost.mintNoPin!);
   });
 
+  it("with both serving, the same network has a link of its own, and it carries the key", async () => {
+    // THE REPORTED GAP. The one button minted for Tailscale, and the link for the network had to be
+    // put together by hand from an address, a fingerprint and the code of another link.
+    const written: string[] = [];
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: (s: string) => { written.push(s); return Promise.resolve(); } },
+    });
+    shell({ hostState: BOTH, tailscale: RUNNING, routes: { ...EMPTY_LISTS, ...MINT, ...PINNED } });
+    await mount();
+    await click(button(enHost.lanAddAction!));
+    expect(text()).toContain(enHost.lanMintedLead!);
+    await click(button(enHost.copyLink!));
+    const link = `https://192.168.1.23:47800/pair#k1.${PIN}.dpt_lanonly4be6f0a92d3c41e7`;
+    expect(written).toEqual([link]);
+    // The exact form the pairing card takes, read by its own parser.
+    expect(parsePairLink(link)).toEqual({
+      origin: "https://192.168.1.23:47800", pin: PIN, token: MINT["POST /pair"].body.token,
+    });
+  });
+
+  it("with both serving and no key, the network's button mints nothing — not a Tailscale link either", async () => {
+    shell({
+      hostState: BOTH, tailscale: RUNNING,
+      routes: { ...EMPTY_LISTS, ...MINT, "GET /local/lan/pin": { status: 200, body: { fingerprint: null } } },
+    });
+    await mount();
+    await click(button(enHost.lanAddAction!));
+    expect(text()).toContain(enHost.mintNoPin!);
+    expect(hostEl.querySelector(".oh-code-tile svg")).toBeNull();
+    expect(asked.some((a) => a.payload?.url === "/pair" && a.payload.method === "POST")).toBe(false);
+  });
+
   it("with the tailnet serving, the mint keeps its QR and the tailnet origin — the LAN row changes nothing there", async () => {
     shell({ hostState: BOTH, tailscale: RUNNING, routes: { ...EMPTY_LISTS, ...MINT } });
     await mount();
@@ -429,5 +481,85 @@ describe("pairing in LAN-only mode — the door must be enterable, not just addr
     // The browser flow's lead and the QR stand exactly as the Devices pane first shipped them.
     expect(text()).toContain(enHost.mintedLead!);
     expect(hostEl.querySelector(".oh-code-tile svg")).not.toBeNull();
+  });
+});
+
+describe("the two ways in, each switched by itself", () => {
+  const theSwitch = (label: string): HTMLElement => {
+    const found = [...hostEl.querySelectorAll<HTMLElement>('[role="switch"]')]
+      .find((s) => s.getAttribute("aria-label") === label);
+    if (!found) throw new Error(`no switch "${label}"`);
+    return found;
+  };
+  const arms = (): unknown[] =>
+    asked.filter((a) => a.command === "tailscale_serve_arm").map((a) => a.payload);
+
+  it("turns Tailscale off and leaves the same network on, start at login untouched", async () => {
+    shell({
+      hostState: { ...BOTH, autostart: null }, tailscale: RUNNING, routes: EMPTY_LISTS,
+      armAnswer: { ...BOTH, origin: null, tailnet: false },
+    });
+    await mount();
+    await click(theSwitch(enHost.tailnetOption!));
+    expect(arms()).toEqual([{ port: 47800, autostart: null, lan: "192.168.1.23", tailnet: false }]);
+    // Chosen, so nothing reads as missing, and a device can still be added.
+    expect(theSwitch(enHost.tailnetOption!).getAttribute("aria-checked")).toBe("false");
+    expect(text()).not.toContain(enHost.guideGeneric!);
+    expect(text()).not.toContain(enHost.hostNotServing!);
+    expect(button(enHost.addAction!)).toBeTruthy();
+  });
+
+  it("says that an entry stayed behind in Tailscale, beside a same network that works", async () => {
+    shell({ hostState: { ...BOTH, origin: null, tailnet: false, problem: "serve-entry-left" }, tailscale: RUNNING, routes: EMPTY_LISTS });
+    await mount();
+    expect(hostEl.querySelector(".oh-settingnote[data-warn]")?.textContent).toBe(enHost.guideServeEntryLeft!);
+    expect(text()).not.toContain(enHost.hostNotServing!);
+    expect(button(enHost.addAction!)).toBeTruthy();
+  });
+
+  it("a refused switch stays on and says why", async () => {
+    shell({
+      hostState: BOTH, tailscale: RUNNING, routes: EMPTY_LISTS, armAnswer: { ...BOTH, problem: "not-running" },
+    });
+    await mount();
+    await click(theSwitch(enHost.tailnetOption!));
+    expect(theSwitch(enHost.tailnetOption!).getAttribute("aria-checked")).toBe("true");
+    expect(text()).toContain(enHost.guideNotRunning!);
+  });
+
+  it("turns the same network off and leaves Tailscale on", async () => {
+    shell({ hostState: BOTH, tailscale: RUNNING, routes: EMPTY_LISTS, armAnswer: { ...BOTH, lan: null, lanState: null } });
+    await mount();
+    await click(theSwitch(enHost.lanOption!));
+    expect(arms()).toEqual([{ port: 47800, autostart: true, lan: null }]);
+    expect(text()).toContain(ORIGIN);
+  });
+
+  it("adds the same network to a Tailscale that is on, at an address the engine offered", async () => {
+    shell({
+      hostState: { ...BOTH, lan: null, lanState: null }, tailscale: RUNNING,
+      routes: { ...EMPTY_LISTS, ...CANDIDATES }, armAnswer: BOTH,
+    });
+    await mount();
+    await click(theSwitch(enHost.lanOption!));
+    await click(button(enHost.lanEnable!));
+    expect(arms()).toEqual([{ port: 47800, autostart: true, lan: "192.168.1.23" }]);
+  });
+
+  it("the last one left is turned off by the question, never by the switch", async () => {
+    shell({ hostState: { ...BOTH, lan: null, lanState: null }, tailscale: RUNNING, routes: EMPTY_LISTS });
+    await mount();
+    await click(theSwitch(enHost.tailnetOption!));
+    expect(arms()).toEqual([]);
+    expect(text()).toContain(enHost.offAsk!);
+  });
+
+  it("the first enable can take the same network alone, with Tailscale running", async () => {
+    shell({ hostState: OFF, tailscale: RUNNING, armAnswer: BOTH, routes: { ...EMPTY_LISTS, ...CANDIDATES } });
+    await mount();
+    await click(theSwitch(enHost.lanOption!));
+    await click(theSwitch(enHost.tailnetOption!));
+    await click(button(enHost.enable!));
+    expect(arms()).toMatchObject([{ lan: "192.168.1.23", tailnet: false }]);
   });
 });

@@ -97,6 +97,13 @@ function isLoopbackHost(hostname: string): boolean {
   return /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(host);
 }
 
+/** Is this an `https` address on a tailnet, a `.ts.net` name? */
+export function isTailnetOrigin(origin: string): boolean {
+  if (!URL.canParse(origin)) return false;
+  const { protocol, hostname } = new URL(origin);
+  return protocol === "https:" && hostname.replace(/\.$/, "").endsWith(".ts.net");
+}
+
 /**
  * A base URL reduced to what a comparison may look at — or null when it is not one. `normalizeHost`
  * folds whitespace and case and nothing else; the same conservatism applies with one addition that

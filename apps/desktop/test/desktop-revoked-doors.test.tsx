@@ -139,6 +139,63 @@ beforeEach(() => {
   fakeShell(PAIRED);
 });
 
+describe("a computer known by its key, and a link that carries none", () => {
+  /** The pairing's card with that link checked; what the window asked the shell for from then on. */
+  async function checked(standing: EngineStatus, link: string): Promise<{ el: HTMLElement; asked: string[] }> {
+    fakeShell(standing);
+    const asked: string[] = [];
+    const inner = host.__TAURI_INTERNALS__!.invoke;
+    let door: EngineStatus = standing;
+    host.__TAURI_INTERNALS__!.invoke = async (command, payload) => {
+      if (command === "engine_logout") {
+        asked.push(command);
+        door = { state: "not_configured", mode: null } as unknown as EngineStatus;
+        return door;
+      }
+      if (command === "engine_status") return door;
+      if (command === "engine_configure") asked.push(command);
+      if (command === "engine_request" && payload?.url === "/cloud/probe") {
+        return encode(200, JSON.stringify({ ok: true, flavor: "desktop-host", base: new URL(link).origin }));
+      }
+      if (command === "engine_request" && payload?.url === "/cloud/pair-redeem") asked.push("redeem");
+      return inner(command, payload);
+    };
+    const el = await render();
+    await press(el, DOOR_COPY.gatePairAgain);
+    const field = el.querySelector<HTMLInputElement>("#host-link")!;
+    const set = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")!.set!;
+    await act(async () => { set.call(field, link); field.dispatchEvent(new Event("input", { bubbles: true })); });
+    await press(el, DOOR_COPY.hostCheck);
+    return { el, asked };
+  }
+  const known = { ...PAIRED, hostPin: "A".repeat(43) } as EngineStatus;
+
+  it("is refused at that name, and the refusal signs out on the spot", async () => {
+    const { el, asked } = await checked(known, "https://kestrel.tail1234.ts.net/pair#tok_1");
+    expect(el.textContent).not.toContain(DOOR_COPY.signOut);
+    await press(el, DOOR_COPY.hostPair);
+    expect(el.textContent).toContain(DOOR_COPY.hostRefuseKeyMissing("kestrel"));
+    // What signing out costs stands beside the press.
+    expect(el.textContent).toContain(DOOR_COPY.installSignOutConfirmWhyHost(machineWord(), "kestrel"));
+    expect(asked).toEqual([]);
+    await press(el, DOOR_COPY.signOut);
+    expect(asked).toEqual(["engine_logout"]);
+    expect(el.textContent, "the first-run chooser").toContain(DOOR_COPY.chooserTitle);
+  });
+
+  it("at another address, says before the press that the key is given up", async () => {
+    const lan = { ...known, cloudUrl: "https://192.168.1.24:8443" } as EngineStatus;
+    const { el } = await checked(lan, "https://kestrel.tail1234.ts.net/pair#tok_1");
+    expect(el.textContent).toContain(DOOR_COPY.hostGivesUpKey(machineWord(), "192.168.1.24"));
+  });
+
+  it("and says nothing of the kind where there is no key to give up", async () => {
+    const { el } = await checked(PAIRED, "https://kestrel.tail1234.ts.net/pair#tok_1");
+    expect(el.textContent).toContain(DOOR_COPY.hostReachedTs(machineWord()));
+    expect(el.textContent).not.toContain("by its key");
+  });
+});
+
 describe("a revoked pairing's card", () => {
   it("says what happened, in its own sentence, with both remedies offered", async () => {
     /* The POSITIVE control for the two below: the notice itself must keep rendering. A fix that

@@ -16,9 +16,9 @@ import {
  * imports the db cloud barrel — so one barrel import here pulls the hosted schema (billing,
  * credits, staff grants) into the LOCAL ENGINE bundle this module is part of. The mail subpath
  * is the same surface minus `ai/*`; every name below lives outside it. */
-import { CONSENTING_DESTINATIONS, normalizeMime } from "@trafficflow/core/mail";
+import { CONSENTING_DESTINATIONS, createLogger, normalizeMime } from "@trafficflow/core/mail";
 import {
-  ServiceError, requireImapUint32, withAccountTx, type ServiceContext,
+  ServiceError, requireImapUint32, runAgain, withAccountTx, type ServiceContext,
 } from "@trafficflow/services/mail";
 import {
   WINDOW_CURSOR_MAX_CHARS, mergeWindowLanes, midKey, mintWindowCursor, parseWindowCursor,
@@ -44,6 +44,7 @@ export const JUNK_BODY_MAX_BYTES = 2_000_000;
 /** The normal IMAP door deadline for a body read or a continuation interrupted on an earlier page. */
 export const JUNK_READ_TIMEOUT_MS = IMAP_DOOR_DEADLINE_MS;
 
+const rescueLog = createLogger({ service: "screener" });
 const JUNK_PAGE_DIALS = 4;
 const JUNK_PAGE_BUDGET_MS = 3_000;
 const junkReads = new Set<Promise<void>>();
@@ -535,6 +536,18 @@ export async function rescueJunk(
   // the second door onto the same coordinate, which is the shape a per-route check produces.
   requireImapUint32(args.uid, "uid");
   requireRealEpoch(args.uidValidity);
+  /* RUN AGAIN when Postgres kills it: the sender's spam rule goes off before the contact is written, and a send
+     that is done writes the same contact first. The whole press: a mailbox can have found another organizer
+     since. The worker is asked inside the transaction, so once. */
+  return runAgain(rescueLog, "junk_rescue_retried", { accountId }, () => rescueOnce(deps, ctx, args));
+}
+
+/** {@link rescueJunk}, one try. */
+async function rescueOnce(
+  deps: ApiDeps, ctx: ServiceContext,
+  args: { mailboxId: string; uid: number; uidValidity: string; allow?: { sender: string } },
+): Promise<JunkRescueQueued> {
+  const accountId = ctx.accountId;
   /* -- A READER RESCUES NOTHING FROM JUNK (mail 0083) --------------------------------------
    *
    * "Not junk" is an organizing act against a mailbox this install may not be arranging — the

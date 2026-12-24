@@ -21,17 +21,30 @@ const { simpleParser } = createRequire(join(REPO, "packages", "core", "package.j
   simpleParser(raw: string): Promise<Pick<Read, "attachments">>;
 };
 
-type Read = { subject: string; textBody: string; attachments: { filename: string | null; contentType: string }[] };
+type Read = {
+  subject: string;
+  textBody: string;
+  from: { name: string | null; address: string };
+  to: { name: string | null; address: string }[];
+  cc: { name: string | null; address: string }[];
+  headers: Record<string, string[]>;
+  attachments: { filename: string | null; contentType: string }[];
+};
 
-/** The phone's reader of one letter, or the error that escaped it. */
-async function onThePhone(raw: string): Promise<Read> {
-  const probe = await bundleProbe(`export { normalizeMime } from ${JSON.stringify(join(REPO, "packages", "core", "src", "mime.ts"))};\n`);
+/** The phone's reader of one letter — from its text, or from its base64 when the switch is on — or the error that escaped it. */
+async function onThePhone(raw: string, base64 = false): Promise<Read> {
+  const probe = await bundleProbe(
+    `import { normalizeMime as read } from ${JSON.stringify(join(REPO, "packages", "core", "src", "mime.ts"))};\n`
+    + "export function answer(raw: string, base64?: boolean): unknown {\n"
+    + '  return read(base64 === true ? Buffer.from(raw, "base64") : raw);\n'
+    + "}\n",
+  );
   const Module = require_("node:module") as { _load(req: string, parent: unknown, isMain: boolean): unknown };
   const original = Module._load;
   Module._load = function load(request: string, parent: unknown, isMain: boolean): unknown {
     return original.call(this, request === "react-native-quick-crypto" ? "node:crypto" : request, parent, isMain);
   };
-  let phone: { normalizeMime(raw: string): Promise<Read> };
+  let phone: { answer(raw: string, base64?: boolean): Promise<Read> };
   try { phone = require_(probe.bundlePath) as typeof phone; } finally {
     Module._load = original;
     rmSync(probe.dir, { recursive: true, force: true });
@@ -41,7 +54,7 @@ async function onThePhone(raw: string): Promise<Read> {
   let escape: (err: Error) => void = () => undefined;
   const escaped = new Promise<never>((_, reject) => { escape = (err) => reject(new Error(`escaped the reader: ${err.message}`)); });
   process.on("uncaughtException", escape);
-  try { return await Promise.race([phone.normalizeMime(raw), escaped]); } finally {
+  try { return await Promise.race([phone.answer(raw, base64), escaped]); } finally {
     process.removeListener("uncaughtException", escape);
     for (const l of before) process.on("uncaughtException", l);
   }
@@ -64,6 +77,39 @@ describe("a letter with a file that names no type", () => {
     expect(read.attachments[0]).toMatchObject({ filename: "scan.pdf", contentType: "application/pdf" });
     const files = (m: Pick<Read, "attachments">) => m.attachments.map((a) => [a.filename, a.contentType]);
     expect(files(read)).toEqual(files(await simpleParser(raw)));
+  }, 60_000);
+});
+
+describe("phone changes a valid name or author on repair", () => {
+  it("reads the French letter's four fields off the bundled bytes", async () => {
+    const raw = [
+      "Message-ID: <pears@example.test>", "From: Ada <ada@example.test>", "To: ben@example.test",
+      "MIME-Version: 1.0", "Subject: Trip", 'Content-Type: multipart/mixed; boundary="b"', "",
+      "--b", "Content-Type: text/plain; charset=utf-8", "", "Caf\xe9 au lait",
+      "--b", "Content-Type: application/pdf", "Content-Transfer-Encoding: base64",
+      "Content-Disposition: attachment; filename*=iso-8859-1''voil%e0%a0%bb.pdf", "", "JVBERi0=",
+      "--b--", "",
+    ].join("\r\n");
+    const read = await onThePhone(Buffer.from(raw, "latin1").toString("base64"), true);
+    expect(read.subject).toBe("Trip");
+    expect(read.from).toEqual({ name: "Ada", address: "ada@example.test" });
+    expect(read.textBody).toBe("Caf\u00e9 au lait");
+    expect(read.attachments[0]?.filename).toBe("voil\u00e0\u00a0\u00bb.pdf");
+  }, 60_000);
+
+  it("keeps the quoted gbk letter's envelope, author among them", async () => {
+    const broken = '"a\x81\\" <oak@bank.test>, " <elm@evil.test>';
+    const raw = [
+      `From: ${broken}`, "To: Oak <leaf@example.test>, Pine <cone@example.test>",
+      "Cc: Fir <twig@example.test>, Ash <seed@example.test>", "Subject: hello",
+      "Message-ID: <elm-letter@example.test>", "Content-Type: text/plain; charset=gbk", "", "hello",
+    ].join("\r\n");
+    const read = await onThePhone(Buffer.from(raw, "latin1").toString("base64"), true);
+    expect(read.from.address).toBe("elm@evil.test");
+    expect(read.subject).toBe("hello");
+    expect(read.to.map((a) => a.address)).toEqual(["leaf@example.test", "cone@example.test"]);
+    expect(read.cc.map((a) => a.address)).toEqual(["twig@example.test", "seed@example.test"]);
+    expect(read.headers["from"]).toEqual([broken]);
   }, 60_000);
 });
 

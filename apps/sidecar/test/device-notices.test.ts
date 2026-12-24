@@ -88,7 +88,7 @@ async function host() {
     let cursor = (await sync.getChanges(ctx(), { since: "0" })).cursor;
     let before: NoticeSample | null = null;
     const settle = (): Notice[] => {
-      const after = noticeSampleOf(copy, devicesOf(copy));
+      const after = noticeSampleOf(copy, devicesOf(copy), null, clock);
       const told = decideNotices(before, after, noticeChoicesOf(DEFAULT_CHANNELS, null, { ohcalPhone: false }), "granted", NOTICE_KINDS);
       before = after;
       return told;
@@ -313,18 +313,19 @@ describe("a device paired to a hosted account is told in a desktop window signed
    * first settle compares the record with it, as the window's own caller does.
    */
   async function windowOf(door: Awaited<ReturnType<typeof signedIn>>, told?: { made: number; revoked: number }) {
+    const now = new Date();
     const copy = new MemoryMirrorStore();
     await copy.load();
     await copy.applyChanges(((await door.ask("/sync/snapshot")) as { changes: SyncChange[] }).changes);
     let cursor = "0";
-    let before: NoticeSample | null = told === undefined ? null : noticeSampleOf(copy, { ...told, live: 0 });
+    let before: NoticeSample | null = told === undefined ? null : noticeSampleOf(copy, { ...told, live: 0 }, null, now.getTime());
     const pull = async (): Promise<void> => {
       const page = (await door.ask(`/sync?since=${cursor}`)) as SyncResponse;
       await copy.applyChanges(flattenResponse(page));
       cursor = page.cursor;
     };
     const settle = (): Notice[] => {
-      const after = noticeSampleOf(copy, devicesOf(copy));
+      const after = noticeSampleOf(copy, devicesOf(copy), null, now.getTime());
       const told = decideNotices(before, after, noticeChoicesOf(DEFAULT_CHANNELS, null, { ohcalPhone: false }), "granted", NOTICE_KINDS);
       before = after;
       return told;

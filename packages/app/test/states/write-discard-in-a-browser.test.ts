@@ -564,7 +564,7 @@ it.each([344, 390, 884])(
   30_000,
 );
 
-it("edits, previews and saves signature links and formatting for a new letter", async () => {
+it("edits and saves signature links and formatting for a new letter", async () => {
   const page = await browser!.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true });
   try {
     await page.route(`${ORIGIN}/**`, (route) => route.fulfill({ contentType: "text/html", body: html }));
@@ -614,7 +614,6 @@ it("edits, previews and saves signature links and formatting for a new letter", 
     await page.keyboard.type("Workshop");
     await page.getByRole("button", { name: en.write.marks.bullets }).click();
 
-    const preview = page.locator(".oh-composer-signed .oh-lettertext");
     const markup = (el: Element) =>
       Array.from(el.querySelectorAll("a,strong,em,ul,li,br"))
         .filter((node) => !node.classList.contains("ProseMirror-trailingBreak"))
@@ -624,27 +623,27 @@ it("edits, previews and saves signature links and formatting for a new letter", 
     expect(expected).toContainEqual(["A", url]);
     expect(expected).toContainEqual(["A", revised]);
     expect(expected).toContainEqual(["A", index]);
-    expect(await preview.evaluate(markup)).toEqual(expected);
-    for (const surface of [editor, preview]) {
-      expect(
-        await surface
-          .locator("strong")
-          .first()
-          .evaluate((el) => Number(getComputedStyle(el).fontWeight)),
-      ).toBeGreaterThan(500);
-      expect(
-        await surface
-          .locator("em")
-          .first()
-          .evaluate((el) => getComputedStyle(el).fontStyle),
-      ).toBe("italic");
-      expect(
-        await surface
-          .locator("ul")
-          .first()
-          .evaluate((el) => getComputedStyle(el).listStyleType),
-      ).toBe("disc");
-    }
+    /* The second picture under the editor is gone — the editor draws the signature as it is
+       sent, so the surface above IS what the letter carries, and the save-and-reload below
+       is what proves it stays so. */
+    expect(
+      await editor
+        .locator("strong")
+        .first()
+        .evaluate((el) => Number(getComputedStyle(el).fontWeight)),
+    ).toBeGreaterThan(500);
+    expect(
+      await editor
+        .locator("em")
+        .first()
+        .evaluate((el) => getComputedStyle(el).fontStyle),
+    ).toBe("italic");
+    expect(
+      await editor
+        .locator("ul")
+        .first()
+        .evaluate((el) => getComputedStyle(el).listStyleType),
+    ).toBe("disc");
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await page.reload();
     expect(await editor.evaluate(markup)).toEqual(expected);

@@ -148,6 +148,10 @@ export function DoorChooser({
   notice = null,
   /** The own-server door this install is already configured for: its sign-in opens with the address step done. */
   server = null,
+  /** The computer this install knows by its key, by name: a link without one says what is given up. */
+  pairedByKey = null,
+  /** Sign out of the pairing this install has. The refusal that asks for it offers it. */
+  onSignOut,
 }: {
   onEntered: (result: DoorResult) => void;
   start?: Step;
@@ -163,6 +167,8 @@ export function DoorChooser({
   operatorCaFile?: string | null;
   notice?: string | null;
   server?: { base: string; address: string } | null;
+  pairedByKey?: string | null;
+  onSignOut?: () => Promise<void>;
 }) {
   const device = useWebDoorDevice();
   const controls = useAppLocale();
@@ -237,6 +243,8 @@ export function DoorChooser({
   const [mismatch, setMismatch] = useState(false);
   /** The last Pair was answered with a refusal: the card offers Try again and Choose another way. */
   const [pairRefused, setPairRefused] = useState(false);
+  /** …and it was refused because the link would give up the key: signing out is the way on. */
+  const [keyMissing, setKeyMissing] = useState(false);
   /** The last Pair paired: the card says "Pairing…" until the gate puts the mail up. */
   const [pairDone, setPairDone] = useState(false);
 
@@ -611,6 +619,7 @@ export function DoorChooser({
               setProvedLink(null);
               setMismatch(false);
               setPairRefused(false);
+              setKeyMissing(false);
               setStep("doors");
             }}
             /* TRY AGAIN IS THE CARD'S FIRST STEP, with the link still in the field: the same link
@@ -621,6 +630,7 @@ export function DoorChooser({
               setProvedLink(null);
               setMismatch(false);
               setPairRefused(false);
+              setKeyMissing(false);
             }}
             onCancel={onCancel}
             /* THE LINK STEP. Not routed through `attempt`, for `ServerDoor.onProve`'s reason: it
@@ -650,6 +660,7 @@ export function DoorChooser({
                  one refusal must never survive into a check against a different computer. */
               setMismatch(false);
               setPairRefused(false);
+              setKeyMissing(false);
               void proveHostLink(link)
                 .then((proof) => {
                   if (proof.refusal !== null) {
@@ -663,6 +674,13 @@ export function DoorChooser({
                 .finally(() => setBusy(false));
             }}
             mismatch={mismatch}
+            pairedByKey={pairedByKey}
+            onSignOut={keyMissing && onSignOut ? () => {
+              setBusy(true);
+              void onSignOut()
+                .catch(() => setProblem(DOOR_COPY.installSignOutFailed))
+                .finally(() => setBusy(false));
+            } : undefined}
             onSubmit={(startOver) => {
               const proved = provedLink;
               if (!proved?.link) return;
@@ -672,6 +690,7 @@ export function DoorChooser({
                 /* HELD FROM HERE until the pairing answers — see `onPairing`. */
                 onPairing?.();
                 setPairRefused(false);
+                setKeyMissing(false);
                 /* PAIR AGAIN IS NOT CHOOSING THE DOOR AGAIN. The door is already chosen and the
                    mirror is still here; reconfiguring would replace the engine and give
                    `enforceMirrorOwner` grounds to discard the copy the pane promises is kept.
@@ -680,9 +699,12 @@ export function DoorChooser({
                    A START OVER always takes the in-place path, whichever door this card was
                    opened from: it is repairing a mismatch against a computer this install is
                    already configured for, and reconfiguring would replace the engine underneath
-                   the very redeem that is staging the discard. */
+                   the very redeem that is staging the discard.
+
+                   A link of ANOTHER computer does choose the door again: `pairAgainWithHost`
+                   compares it with the one this install opens. */
                 const result = startOver || cloudAction === "signIn"
-                  ? await pairAgainWithHost(link, startOver)
+                  ? await pairAgainWithHost(link, proved.base, startOver)
                   : await pairThroughDoor(link, proved.base, await standingEngine());
 
                 /* THE PAIRING WORKED AND THE APP MUST BE REOPENED. Not a refusal and not an
@@ -708,6 +730,7 @@ export function DoorChooser({
                 /* …and the ONE refusal that has a way out arms the verb. Remembered rather than
                    acted on: the discard is the person's press, never this window's inference. */
                 setMismatch(result.refusal.kind === "pair_account_mismatch" && result.restored !== true);
+                setKeyMissing(result.refusal.kind === "key_missing");
                 return { ...result, problem: refusalSentence(result.refusal, label) };
               });
             }}
@@ -1484,6 +1507,8 @@ function HostDoor({
   proved,
   refused,
   mismatch,
+  pairedByKey,
+  onSignOut,
   onBack,
   onCancel,
   onProve,
@@ -1503,6 +1528,9 @@ function HostDoor({
    * what this flag does; pressing it is the person's.
    */
   mismatch: boolean;
+  pairedByKey: string | null;
+  /** Given with the refusal that asks for it: signing out of the pairing this install has. */
+  onSignOut: (() => void) | undefined;
   onBack: () => void;
   onCancel?: () => void;
   onProve: (text: string) => void;
@@ -1554,6 +1582,12 @@ function HostDoor({
                 )}
               </p>
             )}
+            {proved?.link?.pin === null && pairedByKey !== null && !problem ? (
+              <p className="join-hint">{DOOR_COPY.hostGivesUpKey(machineWord(), pairedByKey)}</p>
+            ) : null}
+            {onSignOut ? (
+              <p className="join-hint">{DOOR_COPY.installSignOutConfirmWhyHost(machineWord(), pairedByKey ?? proved?.host ?? "")}</p>
+            ) : null}
             {proved && !problem && (
               <Details>
                 <p>{DOOR_COPY.hostPairLead(machineWord())}</p>
@@ -1592,6 +1626,12 @@ function HostDoor({
             {mismatch ? (
               <Button kind="quiet" size="l" type="button" disabled={busy} onPress={() => onSubmit(true)}>
                 {busy ? DOOR_COPY.hostStartingOver : DOOR_COPY.hostStartOver}
+              </Button>
+            ) : null}
+
+            {onSignOut ? (
+              <Button kind="quiet" size="l" type="button" disabled={busy} onPress={onSignOut}>
+                {DOOR_COPY.signOut}
               </Button>
             ) : null}
 
@@ -1674,6 +1714,7 @@ export function sentenceForKind(kind: HostLinkRefusal | string, host: string): s
     case "unsupported_platform": return DOOR_COPY.hostRefuseUnsupportedPlatform(host);
     case "no_session_returned": return DOOR_COPY.hostRefuseNoSession(host);
     case "invalid_request": return DOOR_COPY.hostLinkShape;
+    case "key_missing": return DOOR_COPY.hostRefuseKeyMissing(host);
     case "pairing_undone": return DOOR_COPY.hostRefusePairingUndone(host);
     /* NOT A DEFAULT SENTENCE. `null` is what sends the caller to the engine's own words; a
        catchall here would replace a true, specific refusal with a vague one. */

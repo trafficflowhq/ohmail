@@ -424,6 +424,17 @@ const ENGINE_IMPORTERS = new Set([
    */
   "src/state/surface.ts",
   /**
+   * THE SHARED DATE — a named consumer of ONE pure formatter, and nothing else.
+   *
+   * `src/ui/day-stamp.ts` takes `dateStamp` from the engine package's stamp module — the one
+   * formatter the product's surfaces read a date through, moved there deliberately so a date
+   * cannot read two ways on one screen. It holds no transport of its own and opens no connection.
+   *
+   * Admitted HERE and deliberately NOT to {@link ENGINE_SEAM}: it may name a pure function, never
+   * open a connection, and the pattern scan above still holds it to that.
+   */
+  "src/ui/day-stamp.ts",
+  /**
    * THE SHELL'S PAGE'S ONE DOOR TO THE ENGINE PACKAGE. The page the phone's web view runs composes the account's one
    * client engine, as the web and the desktop window do, and every page file reaches the package through this file
    * alone. It names the package and opens nothing: the page's only transport is the bridge, which posts root-relative

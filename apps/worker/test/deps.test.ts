@@ -508,6 +508,11 @@ describe("worker dependency boundary", () => {
       // services' own `/sync` builder for a calendar event: the claim is that the cached series is
       // served again with the new delete scopes, and a re-typed builder would test a copy. The import boundary still holds.
       "calendar-series-writes.pg.test.ts",
+      // Events stored before their file's zones were read stand at their hour after the next turn,
+      // and what the calendar's record says of them is read through the product's own door —
+      // `CALENDAR_BUILDERS` over `dbFor`, the builder the cached series is served through — so a
+      // hand-written read would test a copy. The import boundary still holds.
+      "calendar-stored-zones.pg.test.ts",
       // A letter deleted while the app was closed, read through the same three surfaces as the
       // sent-expunge twins below and for their reason. The import boundary still holds.
       "deleted-while-closed.e2e.test.ts",

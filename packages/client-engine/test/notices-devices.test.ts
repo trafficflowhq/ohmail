@@ -40,7 +40,7 @@ describe("the closed reader of the account's named devices", () => {
     // The same stamp and other numbers: the record is replaced by the feed's order, not by its date.
     await store.applyChanges([change(2, record({ devicesMade: 6, devices: 3 }))]);
     expect(devicesOf(store)).toEqual({ made: 6, revoked: 1, live: 3 });
-    expect(noticeSampleOf(store, devicesOf(store)).devices).toEqual({ made: 6, revoked: 1, live: 3 });
+    expect(noticeSampleOf(store, devicesOf(store), null, Date.parse(AT)).devices).toEqual({ made: 6, revoked: 1, live: 3 });
   });
 
   it("answers nothing for a record of a server that sends none of the three", () => {

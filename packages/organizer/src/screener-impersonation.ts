@@ -15,6 +15,7 @@ import {
   customMailDomain, impersonationFiling, sameSenderKey, senderDomainOf, silentLogger, wasPassedOn,
   type ImpersonationKeep, type ImpersonationTies, type Logger,
 } from "@trafficflow/core/mail";
+import { ruleMatchKey } from "@trafficflow/core/rule-order";
 
 /* THE HELD IMPERSONATION, FILED TO SPAM ON ITS OWN — for an account whose switch is on (the default),
  * the organizer files a held letter whose name claims a dictionary company it cannot be from and that a
@@ -489,7 +490,8 @@ async function readRelatives(
     eq(rules.accountId, accountId), inArray(rules.kind, ["sender", "domain"]),
     sql`${rules.destination} not in (${IMPERSONATION_FILING_FOLDER}, 'ohmail/Screened')`,
   ));
-  for (const r of ruled) learn(r.kind === "domain" ? `any@${r.match.trim()}` : r.match);
+  // Keyed as the router keys it: a rule that files nobody's mail makes nobody known.
+  for (const r of ruled) learn(r.kind === "domain" ? `any@${ruleMatchKey(r.match)}` : ruleMatchKey(r.match));
   for (const address of await writtenToAtHosts(db, accountId, hosts)) learn(address);
 
   const address = sql<string>`lower(${messages.fromAddress})`;

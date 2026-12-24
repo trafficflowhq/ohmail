@@ -1160,6 +1160,7 @@ export async function reconcileStagingOrphans(deps: {
       await deps.storage.remove(paths);
       deleted += paths.length;
     } catch (err) {
+      // One page's files stay for the next sweep: counted, told to the caller, and the other pages go on.
       failedPages += 1;
       deps.onPageError?.(err);
     }

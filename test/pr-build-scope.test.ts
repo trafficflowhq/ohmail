@@ -51,7 +51,7 @@ const NO_DOOR: IfContext = {
   "github.event.pull_request.head.repo.full_name": null, "github.head_ref": null, "github.event.pull_request.user.type": null,
   "github.event.pull_request.author_association": null, "github.actor": null, "github.triggering_actor": null,
   "github.event.pull_request.draft": null, "github.base_ref": null, "github.event.action": null,
-  "inputs.play_operation": "none", "inputs.app": "ohmail", "inputs.play_version_code": "", "vars.OHCAL_PLAY_UPLOAD": "", "github.event.release.tag_name": "", "github.event.deleted": false,
+  "inputs.play_operation": "none", "inputs.app": "ohmail", "inputs.play_version_code": "", "vars.OHMAIL_BATCH_MAC": "", "vars.OHCAL_PLAY_UPLOAD": "", "github.event.release.tag_name": "", "github.event.deleted": false,
 };
 /** A maintainer's own pull request from a branch of this repository, ready unless `draft`. */
 const LANE = (head = "pr/lane-x", draft = false): IfContext => ({
@@ -212,6 +212,25 @@ describe("the platform builds are gated on a pull request and nowhere else", () 
       expect(evalIf(ifOf(j), PR("success", "true"), { cancelled: true }), `${id} on a cancelled run`).toBe(false);
       for (const [label, ctx, builds] of NOT_PR) expect(evalIf(ifOf(j), ctx), `${id} on a ${label}`).toBe(builds);
     }
+  });
+
+  it("a maintainer's batch leaves its Mac build to a maintainer's own Mac only while the variable says so", () => {
+    const own = { "vars.OHMAIL_BATCH_MAC": "own" };
+    const batch = { ...PR("success", "true"), ...LANE("pr/batch-7"), "github.base_ref": "next" };
+    const asks = (id: string, ctx: IfContext) => evalIf(ifOf(build[id]), ctx);
+    expect(asks("macos", { ...batch, ...own }), "the batch with the variable").toBe(false);
+    expect(asks("macos", { ...batch, ...own, "needs.changes.result": "failure" }), "whatever `changes` answered").toBe(false);
+    expect(asks("macos", batch), "the variable unset").toBe(true);
+    expect(asks("macos", { ...batch, "vars.OHMAIL_BATCH_MAC": "hosted" }), "any other value").toBe(true);
+    for (const id of DESKTOP_GATED.filter((x) => x !== "macos")) {
+      expect(asks(id, { ...batch, ...own }), `${id} stays hosted`).toBe(true);
+    }
+    const fork = { ...batch, ...own, "github.event.pull_request.head.repo.full_name": "someone/ohmail" };
+    expect(asks("macos", fork), "a fork's branch of the same name").toBe(true);
+    expect(asks("macos", { ...batch, ...own, "github.event.pull_request.user.type": "Bot" }), "a bot's").toBe(true);
+    expect(asks("macos", { ...batch, ...own, "github.base_ref": "main" }), "a batch into main").toBe(true);
+    expect(asks("macos", { ...PR("success", "true"), ...LANE("pr/release-2220-bump"), ...own }), "a release's bump").toBe(true);
+    for (const [label, ctx, builds] of NOT_PR) expect(asks("macos", { ...ctx, ...own }), label).toBe(builds);
   });
 
   it("the rpm install follows the Linux build: it runs exactly when that build succeeded", () => {
