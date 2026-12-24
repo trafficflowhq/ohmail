@@ -6,7 +6,7 @@ import { canonicalId } from "./identity.js";
 import { htmlWords } from "./html-text.js";
 import { prepareHtmlForStorage } from "./html-storage.js";
 import { mailDate } from "./mail-date.js";
-import { ParseDeadlineExceeded, parseBounded, startParseBudget } from "./mime-parse.js";
+import { ParseDeadlineExceeded, parseBounded, startParseBudget, type ParseSigns } from "./mime-parse.js";
 import type { NormalizedMessage, AttachmentMeta } from "./types.js";
 import type { Logger } from "./log.js";
 import { CALENDAR_MESSAGE_CONTENT_CLASS, calendarPartRank, icsMethodOfContentType, isCalendarMime } from "./ics.js";
@@ -313,6 +313,9 @@ const PARSE_OPTIONS = {
   maxHtmlLengthToParse: MAX_HTML_TO_TEXT_CHARS,
 } as const;
 
+/** How large a letter may be for its empty multipart to earn a second parse. */
+const RECOVERY_MAX_RAW_BYTES = 1024 * 1024;
+
 /**
  * How big `raw` is in BYTES — not `raw.length`, which on a string counts UTF-16 code units, a 2x
  * undercount on emoji and astral text. `Buffer.byteLength` on a Buffer is just `.length`, so one
@@ -342,6 +345,8 @@ function rawByteLength(raw: Buffer | string): number {
 export async function normalizeMime(raw: Buffer | string, opts: { log?: Logger } = {}): Promise<NormalizedMessage> {
   const bytes = rawByteLength(raw);
   if (bytes > MAX_RAW_MESSAGE_BYTES) throw new MimeTooLargeError(bytes);
+  // Told to the first parse: past the limit no loose bytes are kept, so a second cannot come.
+  const withinRecoverySize = bytes <= RECOVERY_MAX_RAW_BYTES;
 
   // ── ONE RETRY, ONLY FOR THE HTML-TO-TEXT REFUSAL ──────────────────────────────────────────
   //
@@ -351,21 +356,51 @@ export async function normalizeMime(raw: Buffer | string, opts: { log?: Logger }
   // convert a slow message into an unreadable one, so the refusal is caught and the message is
   // re-parsed with the conversion switched off (measured 4 ms; the expensive work is what the
   // limit just refused to do). The user gets the html; only the derived text is given up.
-  let parsed: ParsedMail;
-  let htmlToTextRefused = false;
+  let letter: NormalizedMessage;
   const startedAt = Date.now();
   const budget = startParseBudget();
   try {
+    let parsed: ParsedMail & { signs: ParseSigns };
+    let htmlToTextRefused = false;
     try {
-      parsed = await parseBounded(raw, PARSE_OPTIONS, budget);
-    } catch (err) {
-      if (!isHtmlToTextRefusal(err)) throw new MimeParseError(err);
-      htmlToTextRefused = true;
       try {
-        parsed = await parseBounded(raw, { ...PARSE_OPTIONS, skipHtmlToText: true }, budget);
-      } catch (err2) {
-        throw new MimeParseError(err2);
+        parsed = await parseBounded(raw, { ...PARSE_OPTIONS, withinRecoverySize }, budget);
+      } catch (err) {
+        if (!isHtmlToTextRefusal(err)) throw new MimeParseError(err);
+        htmlToTextRefused = true;
+        try {
+          parsed = await parseBounded(raw, { ...PARSE_OPTIONS, skipHtmlToText: true, withinRecoverySize }, budget);
+        } catch (err2) {
+          throw new MimeParseError(err2);
+        }
       }
+      letter = letterOf(parsed, htmlToTextRefused);
+      let { damaged } = parsed.signs;
+      // One more parse, for the empty multipart alone: its header names no delimiter, or one that
+      // never comes, and the letter's own words stand where no part opened. A refusal, a timeout,
+      // an empty or inconclusive candidate leave the first reading and its proof standing.
+      if (parsed.signs.recoverable && !htmlToTextRefused && withinRecoverySize) {
+        try {
+          const again = await parseBounded(raw, { ...PARSE_OPTIONS, structuralRecovery: true }, budget);
+          damaged ||= again.signs.damaged;
+          letter = recoveredBody(letter, letterOf(again, htmlToTextRefused));
+        } catch {
+          // The first reading stands: the second one is never demanded of a letter.
+        }
+      } else if (parsed.signs.suspects.length > 0 && !htmlToTextRefused && bytes <= RECOVERY_MAX_RAW_BYTES) {
+        // One more parse, for the text leaves whose own bytes asked for it: the first reading showed
+        // holes where the part's bytes may hold words. A refusal, a timeout, a letter past the bound
+        // or a reading that verifies nothing leaves the first reading, its gaps and its proof standing.
+        try {
+          const again = await parseBounded(raw, { ...PARSE_OPTIONS, charsetRecovery: parsed.signs.suspects }, budget);
+          damaged ||= again.signs.damaged || again.signs.unreadable;
+          if (again.signs.improved) letter = readBackBody(letter, letterOf(again, htmlToTextRefused));
+        } catch {
+          // The fallback is the first reading: a second one is never demanded of a letter, and a
+          // failed guess clears no damage the first reading proved.
+        }
+      }
+      if (damaged) letter.headers[DAMAGED] = ["1"];
     } finally {
       budget.clear();
     }
@@ -375,7 +410,51 @@ export async function normalizeMime(raw: Buffer | string, opts: { log?: Logger }
     const ms = Date.now() - startedAt;
     opts.log?.[ms > 2000 ? "warn" : "debug"]("mime_parse_ms", { ms, bytes });
   }
+  return letter;
+}
 
+/**
+ * The one key of the stored header map that is no header: the letter arrived damaged, or some of
+ * its text cannot be read. A header name ends at its first colon, so no sender can write this key.
+ */
+export const DAMAGED = ":damaged";
+
+/** {@link DAMAGED}, read from a stored header map. An inherited or absent one is not the fact. */
+export function arrivedDamaged(headers: Readonly<Record<string, unknown>> | null | undefined): boolean {
+  return headers != null && Object.hasOwn(headers, DAMAGED);
+}
+
+/**
+ * The letter with the recovered body, known by its first reading: a row stored before the second
+ * parse existed carries that identity. Only the body changes — no address, name, subject, file,
+ * inline flag or canonical ID comes from the candidate — and only where the first reading held
+ * no body at all and the candidate holds readable words.
+ */
+function recoveredBody(first: NormalizedMessage, again: NormalizedMessage): NormalizedMessage {
+  if (first.textBody.trim() !== "" || first.htmlBody !== null) return first;
+  if (again.textBody.trim() === "" && (again.htmlBody ?? "").trim() === "") return first;
+  if (again.attachments.length > 0 || again.calendar !== undefined) return first;
+  const letter: NormalizedMessage = { ...first, textBody: again.textBody, htmlBody: again.htmlBody };
+  if (again.ownText !== undefined) letter.ownText = again.ownText;
+  else delete letter.ownText;
+  return { ...letter, firstReading: first };
+}
+
+/**
+ * The letter with its text read once more by its bytes: only the body fields change — no address,
+ * name, subject, file, inline flag or canonical ID comes from the second reading — and only where
+ * the second reading verified an improvement. Where it verified none, the caller keeps the first
+ * letter untouched: the body fields above are the whole of what a second reading may commit.
+ */
+function readBackBody(first: NormalizedMessage, again: NormalizedMessage): NormalizedMessage {
+  const letter: NormalizedMessage = { ...first, textBody: again.textBody, htmlBody: again.htmlBody };
+  if (again.ownText !== undefined) letter.ownText = again.ownText;
+  else delete letter.ownText;
+  return { ...letter, firstReading: first };
+}
+
+/** One finished parse as the letter the rest of ohmail knows. */
+function letterOf(parsed: ParsedMail, htmlToTextRefused: boolean): NormalizedMessage {
   // A lowercased header-name → raw-values map from the raw header lines (parsed.headers folds
   // `List-*` into a structured object, dropping the literal key). `Object.create(null)` is a
   // SECURITY FIX: `__proto__` is a valid extension header name, mailparser preserves it, and on a

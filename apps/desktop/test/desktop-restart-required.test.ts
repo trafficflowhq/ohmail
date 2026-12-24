@@ -4,10 +4,11 @@ import {
   HOST_REFUSAL_KINDS,
   enterHostDoor,
   pairAgainWithHost,
+  pairThroughDoor,
 } from "../src/doors.js";
 import { sentenceForKind } from "../src/DoorChooser.js";
 import { DOOR_COPY } from "../src/door-copy.js";
-import { parsePairLink } from "@ohmail/client-engine";
+import { parsePairLink, type PairLink } from "@ohmail/client-engine";
 
 /**
  * ═══ A PAIRING THAT WORKED, AND THE ONE REFUSAL THAT HAS A WAY OUT ═════════════════════════
@@ -55,6 +56,8 @@ function sentBody(payload: Record<string, unknown> | undefined): Record<string, 
 
 const PIN = "C".repeat(43);
 const link = parsePairLink(`https://192.168.1.24:8443/pair#k1.${PIN}.tok_start`)!;
+/** What the shell says this install opens: the computer that link names. */
+const opens = { cloudUrl: link.origin, hostPin: PIN };
 
 function shell(answers: (url: string) => Uint8Array) {
   const asked: { command: string; payload?: Record<string, unknown> }[] = [];
@@ -63,7 +66,7 @@ function shell(answers: (url: string) => Uint8Array) {
       asked.push({ command, payload });
       if (command === "engine_configure") return { state: "starting", mode: "cloud" };
       if (command === "engine_status") {
-        return { state: "serving", mode: "cloud", flavor: "desktop-host", mailboxId: "m1" };
+        return { state: "serving", mode: "cloud", flavor: "desktop-host", mailboxId: "m1", ...opens };
       }
       if (command === "engine_request") {
         return answers((payload as { url?: string } | undefined)?.url ?? "");
@@ -83,7 +86,7 @@ describe("a 200 is not always a finished pairing", () => {
       url === "/cloud/pair-redeem"
         ? encode(200, '{"status":"paired","restartRequired":true,"mailboxId":"m1","address":"a@b.c"}')
         : encode(200, '{"ok":true}'));
-    const result = await pairAgainWithHost(link, true);
+    const result = await pairAgainWithHost(link, link.origin, true);
     expect(result.restartRequired, "a staged pairing was reported as an ordinary success").toBe(true);
     expect(result.refusal).toBeNull();
     expect(result.problem).toBeNull();
@@ -121,7 +124,7 @@ describe("a 200 is not always a finished pairing", () => {
       url === "/cloud/pair-redeem"
         ? encode(409, '{"error":{"code":"restart_required","message":"reopen ohmail"}}', "Conflict")
         : encode(200, '{"ok":true}'));
-    const result = await pairAgainWithHost(link);
+    const result = await pairAgainWithHost(link, link.origin);
     expect(result.restartRequired, "a refusal was reported as a finished pairing").toBeFalsy();
     expect(result.refusal?.kind).toBe("restart_required");
     /* AND ITS SENTENCE IS ITS OWN. Both halves asserted, because the defect was that one sentence
@@ -139,7 +142,7 @@ describe("a 200 is not always a finished pairing", () => {
 describe("start over leaves this process only when it was asked for", () => {
   it("an ordinary pairing sends NO startOver field at all", async () => {
     const asked = shell(() => encode(200, '{"status":"paired","mailboxId":"m1"}'));
-    await pairAgainWithHost(link);
+    await pairAgainWithHost(link, link.origin);
     const body = sentBody(redeemOf(asked)!.payload);
     expect(Object.keys(body)).not.toContain("startOver");
     expect(body.token).toBe("tok_start");
@@ -150,7 +153,7 @@ describe("start over leaves this process only when it was asked for", () => {
      string would discard nothing and report success, which is the worst of both. */
   it("a start over sends the exact boolean true, never a string", async () => {
     const asked = shell(() => encode(200, '{"status":"paired","restartRequired":true}'));
-    await pairAgainWithHost(link, true);
+    await pairAgainWithHost(link, link.origin, true);
     const body = sentBody(redeemOf(asked)!.payload);
     expect(body.startOver).toBe(true);
     expect(typeof body.startOver, "a truthy near-miss discards nothing and reports success")
@@ -159,10 +162,10 @@ describe("start over leaves this process only when it was asked for", () => {
 
   /* `kind` IS NO LONGER SENT. The engine composes the device kind from its own `process.platform`
      and ignores the wire; sending it too invited a reader to think this window decided it. */
-  it("the redeem body is the token and nothing else it does not need", async () => {
+  it("the redeem body is the token and the computer it was checked against, and nothing else", async () => {
     const asked = shell(() => encode(200, '{"status":"paired","mailboxId":"m1"}'));
-    await pairAgainWithHost(link);
-    expect(Object.keys(sentBody(redeemOf(asked)!.payload)).sort()).toEqual(["token"]);
+    await pairAgainWithHost(link, link.origin);
+    expect(Object.keys(sentBody(redeemOf(asked)!.payload)).sort()).toEqual(["base", "hostPin", "token"]);
   });
 });
 
@@ -200,7 +203,7 @@ describe("the refusal that has a way out", () => {
       url === "/cloud/pair-redeem"
         ? encode(409, '{"error":{"code":"pair_account_mismatch","message":"different account"}}', "Conflict")
         : encode(200, '{"ok":true}'));
-    const result = await pairAgainWithHost(link);
+    const result = await pairAgainWithHost(link, link.origin);
     expect(result.refusal?.kind).toBe("pair_account_mismatch");
     expect(result.restartRequired).toBeFalsy();
     /* AND NOTHING WAS RETRIED. A window that answered the refusal by re-posting with `startOver`
@@ -208,5 +211,99 @@ describe("the refusal that has a way out", () => {
     const redeems = asked.filter((a) => (a.payload as { url?: string })?.url === "/cloud/pair-redeem");
     expect(redeems, "the window retried the refusal by itself").toHaveLength(1);
     expect(sentBody(redeems[0]!.payload)).not.toHaveProperty("startOver");
+  });
+});
+
+/**
+ * A FRESH CODE GOES ONLY TO THE COMPUTER ITS LINK WAS CHECKED AGAINST. Pairing again redeems on the
+ * engine already running, which dials the computer this install opened before; a link of another one
+ * therefore takes the door first, and nothing is signed out or sent on the old one.
+ */
+describe("pairing again with the link of another computer", () => {
+  const walk = async (before: Record<string, unknown>, next: PairLink): Promise<string[]> => {
+    const steps: string[] = [];
+    let door = before;
+    host.__TAURI_INTERNALS__ = {
+      invoke: async (command, payload) => {
+        const sent = payload as { url?: string; method?: string; config?: Record<string, unknown>; provisional?: boolean };
+        if (command === "engine_configure") {
+          door = sent.config!;
+          steps.push(`opens ${String(door.cloudUrl)}${sent.provisional ? ", the old door kept" : ""}`);
+        }
+        if (command === "engine_request") {
+          const body = sent.method === "POST" ? sentBody(payload) : {};
+          steps.push(`${sent.method} ${sent.url} at ${String(door.cloudUrl)}${body.base ? ` for ${String(body.base)}` : ""}`);
+          return encode(200, '{"status":"paired","mailboxId":"m1"}');
+        }
+        if (command === "engine_switch_commit") steps.push("committed");
+        return { state: "serving", mode: "cloud", mailboxId: "m1", ...door };
+      },
+    };
+    const result = await pairAgainWithHost(next, next.origin);
+    expect([result.refusal, result.problem]).toEqual([null, null]);
+    return steps;
+  };
+  const opened = { flavor: "desktop-host", cloudUrl: link.origin, hostPin: link.pin };
+  const through = (to: string): string[] =>
+    [`opens ${to}, the old door kept`, `POST /cloud/pair-redeem at ${to} for ${to}`, "committed"];
+
+  it.each([
+    ["another address", { ...link, origin: "https://192.168.1.99:8443" }],
+    ["another key at the same address", { ...link, pin: "F".repeat(43) }],
+    ["a name on the tailnet, known by its certificate", { ...link, origin: "https://desk.tail1234.ts.net", pin: null }],
+  ])("%s: the door first, then the code", async (_what, next) => {
+    expect(await walk(opened, next)).toEqual(through(next.origin));
+  });
+
+  it("a computer known by its key is not paired again by a link without one", async () => {
+    const desk = "https://desk.tail1234.ts.net";
+    const asked: string[] = [];
+    host.__TAURI_INTERNALS__ = {
+      invoke: async (command) => {
+        asked.push(command);
+        return { state: "serving", mode: "cloud", flavor: "desktop-host", cloudUrl: `${desk}/`, hostPin: link.pin };
+      },
+    };
+    // The certificate vouches for the name: another port or the root's dot is the same computer.
+    for (const origin of [desk, `${desk}:8443`, `${desk}.`, `${desk}..`, `${desk}.:8443`, desk.replace("desk", "DESK")]) {
+      for (const startOver of [false, true]) {
+        const result = await pairAgainWithHost({ ...link, origin, pin: null }, origin, startOver);
+        expect(result.refusal?.kind, origin).toBe("key_missing");
+      }
+    }
+    // The door's state was read and nothing else happened: no session ended, no code sent.
+    expect(new Set(asked)).toEqual(new Set(["engine_status"]));
+    expect(sentenceForKind("key_missing", "desk")).toContain("sign out of this pairing first");
+  });
+
+  it("the shell's own refusal, for the door a pending pairing replaced, is the same one", async () => {
+    host.__TAURI_INTERNALS__ = {
+      invoke: async (command) => {
+        if (command === "engine_configure") throw "key_missing: this install knows that computer by its key";
+        return { state: "serving", mode: "cloud", ...opened };
+      },
+    };
+    const next = { ...link, origin: "https://desk.tail1234.ts.net", pin: null };
+    expect((await pairAgainWithHost(next, next.origin)).refusal?.kind).toBe("key_missing");
+  });
+
+  it("and it never signs out by itself, where the window could not read that a pairing stands", async () => {
+    const asked: string[] = [];
+    host.__TAURI_INTERNALS__ = {
+      invoke: async (command) => {
+        asked.push(command);
+        if (command === "engine_configure") throw "key_missing: this install knows that computer by its key";
+        return { state: "serving", mode: "cloud", ...opened };
+      },
+    };
+    const next = { ...link, origin: "https://desk.tail1234.ts.net", pin: null };
+    expect((await pairThroughDoor(next, next.origin, null)).refusal?.kind).toBe("key_missing");
+    expect(asked).toEqual(["engine_configure"]);
+  });
+
+  it("the control: the same computer is paired in place", async () => {
+    expect(await walk(opened, link)).toEqual([
+      `DELETE /cloud/session at ${link.origin}`, `POST /cloud/pair-redeem at ${link.origin} for ${link.origin}`,
+    ]);
   });
 });

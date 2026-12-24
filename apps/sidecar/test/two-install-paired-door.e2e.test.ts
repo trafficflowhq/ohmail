@@ -9,6 +9,7 @@ import { createSidecar, type Sidecar } from "../src/engine.js";
 import { createCloudSidecar, type CloudSidecar } from "../src/cloud-engine.js";
 import { cloudConfigFromEnv } from "../src/main.js";
 import { ensureLanIdentity, type LanIdentity } from "../src/host-lan-tls.js";
+import { createPinnedFetch } from "../src/host-pin-probe.js";
 import { PGLITE_STANDUP_BUDGET_MS } from "./pglite-budget.js";
 import { freshDataDir } from "./_datadir.js";
 
@@ -116,7 +117,7 @@ async function servingDesktop(): Promise<{ origin: string; host: Sidecar; identi
 }
 
 /** The Devices pane's own act: mint one device-pair token on the serving desktop. */
-async function mintLink(host: Sidecar, origin: string, pin: string): Promise<string> {
+async function mintLink(host: Sidecar, origin: string, pin: string | null): Promise<string> {
   const res = await host.handle(new Request("http://window/pair", {
     method: "POST",
     headers: { "content-type": "application/json", authorization: `Bearer ${host.sessionToken}` },
@@ -175,7 +176,7 @@ describe("a fresh install walks the paired door with a link the serving one prin
     expect(proved.body.base).toBe(origin);
 
     // ── STEP TWO: spend the token. The credential is sent HERE and nowhere earlier. ──────────
-    const redeemed = await ask("/cloud/pair-redeem", { token: link!.token });
+    const redeemed = await ask("/cloud/pair-redeem", { token: link!.token, base: proved.body.base, hostPin: link!.pin });
     expect(
       [200, 204].includes(redeemed.status),
       `the redeem was refused: ${JSON.stringify(redeemed.body)}`,
@@ -216,5 +217,50 @@ describe("a fresh install walks the paired door with a link the serving one prin
 
     // …and the token is still unspent on the serving desktop: nothing was paired.
     expect(await deviceCount(host)).toBe(before);
+  });
+
+  it("a tailnet link, which carries no key, pairs a fresh install too", async () => {
+    // THE REPORTED CASE. The pane's link for a tailnet name has no pin, and an install composed for
+    // it never started: the pin was the only thing that said "this door names no mailbox".
+    const { origin, host, identity } = await servingDesktop();
+    const tailnet = "https://desk.tail1234.ts.net";
+    const link = parsePairLink(await mintLink(host, tailnet, null))!;
+    expect(link).toMatchObject({ origin: tailnet, pin: null });
+
+    /* The stand-in for Tailscale: its name, carried to the serving desktop on this computer. */
+    const carried = createPinnedFetch({ leafPem: identity.cert, pin: identity.fingerprint });
+    const client = await createCloudSidecar({
+      ...cloudConfigFromEnv({
+        OHMAIL_MODE: "cloud",
+        OHMAIL_DATA_DIR: await scratch("ohmail-two-install-tailnet-"),
+        OHMAIL_CLOUD_URL: link.origin,
+        OHMAIL_TAILNET_DOOR: "1",
+        OHMAIL_KEK: Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("hex"),
+      }),
+      fetchImpl: (input, init) => carried(String(input).replace(tailnet, origin), init),
+      pollIntervalMs: 3_600_000,
+    });
+    clients.push(client);
+    const before = await deviceCount(host);
+    const ask = (path: string, body: unknown): Promise<Response> =>
+      client.handle(new Request(`http://sidecar${path}`, {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: `Bearer ${client.sessionToken}` },
+        body: JSON.stringify(body),
+      }));
+
+    const proved = await ask("/cloud/probe", { origin: link.origin, flavor: "desktop-host", hostPin: link.pin });
+    expect(await proved.json()).toMatchObject({ ok: true, flavor: "desktop-host", base: tailnet });
+    // A CODE GOES ONLY TO THE COMPUTER ITS LINK WAS CHECKED AGAINST: naming another one, or the same
+    // one known by a key, is refused here with nothing sent, so the code below still works.
+    for (const other of [
+      { base: "https://attic.tail1234.ts.net", hostPin: null }, { base: tailnet, hostPin: identity.fingerprint }, {},
+    ]) {
+      const refused = await ask("/cloud/pair-redeem", { token: link.token, ...other });
+      expect([refused.status, (await refused.json()).error.code], JSON.stringify(other)).toEqual([400, "invalid_request"]);
+    }
+    const redeemed = await ask("/cloud/pair-redeem", { token: link.token, base: tailnet, hostPin: link.pin });
+    expect(redeemed.status, await redeemed.text()).toBeLessThan(300);
+    expect(await deviceCount(host)).toBe(before + 1);
   });
 });

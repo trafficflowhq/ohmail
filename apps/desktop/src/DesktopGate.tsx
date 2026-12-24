@@ -50,6 +50,7 @@ import { WindowOpening } from "../../webapp/app/shell/BootSkeleton";
 import {
   bridgeAvailable,
   bridgeFetch,
+  engineLogout,
   engineRetry,
   engineStartOver,
   engineUnlockRetry,
@@ -1138,6 +1139,13 @@ function GateScreens({
          changes anything — see `beginTakeover`. Three states, three sentences; `null` is a
          read that failed and must never render as an empty list. */
       {...(overlay === "takeover" ? { roster: takeoverRoster, host: hostLabel } : {})}
+      {...(paired && status !== null ? {
+        pairedByKey: (status.hostPin ?? null) === null ? null : hostLabel,
+        onSignOut: async () => {
+          const out = await engineLogout({ status, session: hostedSession });
+          onStatus(out.status, out.stillListedFrom, out.waiting);
+        },
+      } : {})}
       onCancel={() => {
         /* CANCEL IS NOT "NOTHING HAPPENED". A door attempt inside this overlay may have
            already REPLACED the engine (`engine_configure` runs before the credential

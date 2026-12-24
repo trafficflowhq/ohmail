@@ -4,6 +4,7 @@ import { apiBaseFor, normalizeOrigin, OPERATOR_CA_FILE } from "./cloud-origin.js
 import { createHostFetch, probeHostPin } from "./host-pin-probe.js";
 import type { Diagnostic } from "./log.js";
 import { operatorCaFiles, probeTransport } from "./operator-ca-fetch.js";
+import { doorFetch } from "./tailnet-fetch.js";
 
 /**
  * THE PAIRING AND SERVER CHECK, `POST /cloud/probe`, for BOTH engines. A question about a remote
@@ -591,7 +592,7 @@ export async function answerCloudProbe(req: Request, door: CloudProbeDoor): Prom
       const said = await refuseUnlessDesktopHost(await probeCloudDoor(origin, pinned), origin);
       return refuseSpentLink(said, tokenHash, pinned);
     }
-    const plain = named(door.fetchImpl ?? fetch);
+    const plain = named(door.fetchImpl ?? doorFetch(origin));
     const said = await refuseUnlessDesktopHost(await probeCloudDoor(origin, plain), origin);
     return refuseSpentLink(said, tokenHash, plain);
   }

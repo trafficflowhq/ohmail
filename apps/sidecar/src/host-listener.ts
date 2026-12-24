@@ -485,17 +485,18 @@ export async function maybeStartHostListener(
  * cannot be mistaken for an armed door. Pure, never throws: a refusal names the variable and the
  * rule, never the value, and the engine serves its stdio door either way.
  *
- * Armed AND holding is a contradiction, not a combination: the armed door binds that port
- * itself, so a launch asking for both is refused here rather than racing itself at the bind.
+ * A LOOPBACK DOOR AND HOLDING is a contradiction, not a combination: that door binds the port
+ * itself, so a launch asking for both is refused here rather than racing itself at the bind. An
+ * armed launch without an origin opens no such door (same-network access alone), and holds.
  */
 export function resolveStandDownPort(
-  cfg: { hostMode?: boolean; standDownPort?: number },
+  cfg: { loopbackDoor?: boolean; standDownPort?: number },
 ): { port: number | null; reason: string | null } {
   if (cfg.standDownPort === undefined) return { port: null, reason: null };
-  if (cfg.hostMode === true) {
+  if (cfg.loopbackDoor === true) {
     return {
       port: null,
-      reason: "OHMAIL_HOST_STAND_DOWN names a port to hold while host mode is armed; the armed " +
+      reason: "OHMAIL_HOST_STAND_DOWN names a port to hold while host mode serves an origin; that " +
         "door binds that port itself, so nothing is held and the arming stands",
     };
   }
@@ -520,7 +521,7 @@ export function resolveStandDownPort(
  * and must not hide.
  */
 export async function maybeHoldStoodDownPort(
-  cfg: { hostMode?: boolean; standDownPort?: number },
+  cfg: { loopbackDoor?: boolean; standDownPort?: number },
   log: Diagnostic,
 ): Promise<HostListener | null> {
   const { port, reason } = resolveStandDownPort(cfg);
