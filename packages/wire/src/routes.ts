@@ -385,20 +385,20 @@ export interface Routes {
   /** A draft written from the person's own words, stored and never sent; 202 with the stored row's id. */
   "POST /drafts/from-text": { params: None; body: DraftFromTextBody; answer: DraftWrittenAnswer | DraftProposalAnswer };
   "POST /drafts/:id/resolve": { params: Id; body: { outcome: SendResolution; ifUpdatedAt?: string }; answer: DraftDTO };
-  "POST /drafts/:id/schedule": { params: Id; body: { sendAt: ISODateTime; ifContentRevision?: string }; answer: DraftDTO };
+  "POST /drafts/:id/schedule": { params: Id; body: { sendAt: ISODateTime; schedulePress?: string; ifContentRevision?: string }; answer: DraftDTO };
   "DELETE /drafts/:id/schedule": { params: Id; body: never; answer: DraftDTO };
   /** The files the appointment keeps, a page at a time (`?after=<next>`), for the person taking it back to edit. */
   "GET /drafts/:id/schedule/files": { params: Id; body: never; answer: ScheduledFilesPage };
   "POST /drafts/:id/schedule-with-files": {
     params: Id;
-    body: { sendAt: ISODateTime; ifContentRevision?: string; attachments?: SendAttachmentWire[]; stagedAttachmentIds?: string[] };
+    body: { sendAt: ISODateTime; schedulePress?: string; ifContentRevision?: string; attachments?: SendAttachmentWire[]; stagedAttachmentIds?: string[] };
     answer: DraftDTO;
   };
   "POST /drafts/:id/send": { params: Id; body: SendRequestBody; answer: SendAnswer };
   /** What happened under this key, asked before a staged retry re-uploads anything. */
   "GET /drafts/:id/send-attempt": {
     params: Id; body: never;
-    answer: { found: true; firstSend: { status: string; at: string } } | { found: false };
+    answer: { found: true; firstSend: { status: string; at: string } } | { found: false; scheduled?: boolean };
   };
   /** Cancel asks the server. `draftId` is recorded only when this account holds that draft. */
   "POST /sends/withdraw": {

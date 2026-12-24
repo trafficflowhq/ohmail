@@ -206,6 +206,20 @@ export class DraftServer {
    */
   sentRowBySync = false;
   acceptedSendIsUnconfirmed = false;
+  /** What happens to the next draft saves' answers, in order: a `lost` one was carried out, and the line dropped. */
+  readonly saveAnswers: Array<"heard" | "lost"> = [];
+  /** A create's key keeps its answer, as the route does: the same create again is it, another is refused. */
+  private readonly creates = new Map<string, { words: string; answer: { changes: SyncChange[]; seq: number; entityId: string; revision: string } }>();
+  /** A save made on a stated version leaves a receipt under its key, as the route's does. */
+  private readonly saves = new Map<string, { id: string; revision: string }>();
+  /** `GET /drafts/:id?undoCreate=`: the first of these keys that wrote this draft, and the version it left. */
+  receiptOf(id: string, keys: readonly string[]): { key: string; revision: string } | null {
+    for (const key of keys) {
+      const left = this.saves.get(key) ?? this.draftCreateAnswers.get(key);
+      if (left?.id === id && left.revision !== null) return { key, revision: left.revision };
+    }
+    return null;
+  }
   constructor(seed: EngineDraft[] = []) {
     for (const d of seed) this.commit({ ...d, contentRevision: `rev-${++seq}` }, "create");
   }
@@ -228,7 +242,7 @@ export class DraftServer {
    * restatement of its words (200, no seq), else 409 `draft_sent`; a delete; a send moves a draft to
    * `sent`, and any other row answers 409 `conflict`. Other verbs are not this server's (`null`).
    */
-  answer(m: EngineMutation): { changes: SyncChange[]; seq: number | null; entityId?: string; revision?: string } | null {
+  answer(m: EngineMutation, key?: string): { changes: SyncChange[]; seq: number | null; entityId?: string; revision?: string } | null {
     const refuse = (status: number, code: string): never => {
       throw new MutationRejectedError(code, { status, code, retryable: false });
     };
@@ -242,13 +256,21 @@ export class DraftServer {
         ...(m.attachmentNames !== undefined ? { attachmentNames: m.attachmentNames } : {}),
       };
       if (m.draftId === null) {
+        const words = JSON.stringify(m);
+        const before = key === undefined ? undefined : this.creates.get(key);
+        if (before !== undefined) return before.words === words ? before.answer : refuse(409, "idempotency_replay");
         const id = `srv-row-${++seq}`;
         const d = {
           id, mailboxId: "mb1", threadId: m.threadId ?? null, inReplyToMessageId: m.inReplyToMessageId ?? null,
           rationale: null, status: "draft", createdAt: at, updatedAt: at, contentRevision: `rev-${++seq}`, ...fields,
         } as unknown as EngineDraft;
         const c = this.commit(d, "create");
-        return { changes: [c], seq: c.seq, entityId: id, revision: d.contentRevision! };
+        const answer = { changes: [c], seq: c.seq, entityId: id, revision: d.contentRevision! };
+        if (key !== undefined) {
+          this.creates.set(key, { words, answer });
+          this.draftCreateAnswers.set(key, { id, revision: d.contentRevision! });
+        }
+        return answer;
       }
       const row = this.rows.get(m.draftId) ?? refuse(404, "not_found");
       const who = (xs: readonly { address: string }[]): string => xs.map((a) => a.address.toLowerCase()).join(",");
@@ -258,9 +280,16 @@ export class DraftServer {
         refuse(409, "draft_sent");
       }
       if (row.status !== "draft") refuse(409, "send_recorded");
-      if (m.ifContentRevision !== undefined && m.ifContentRevision !== row.contentRevision) refuse(409, "draft_changed");
+      if (m.ifContentRevision !== undefined && m.ifContentRevision !== row.contentRevision) {
+        // One already holding exactly these words answers as written.
+        if (same && JSON.stringify(m.attachmentNames ?? row.attachmentNames ?? []) === JSON.stringify(row.attachmentNames ?? [])) {
+          return { changes: [], seq: null, entityId: row.id, revision: row.contentRevision! };
+        }
+        refuse(409, "draft_changed");
+      }
       const d = { ...row, ...fields, updatedAt: at, contentRevision: `rev-${++seq}` } as EngineDraft;
       const c = this.commit(d, "update");
+      if (key !== undefined && m.ifContentRevision !== undefined) this.saves.set(`save:${key}`, { id: row.id, revision: d.contentRevision! });
       return { changes: [c], seq: c.seq, entityId: row.id, revision: d.contentRevision! };
     }
     if (m.kind === "draft_discard") {
@@ -417,7 +446,10 @@ export function engineOver(
         if (m.kind === "draft_save" && saveGate.wait) await saveGate.wait;
         if (m.kind === "mail_send" && sendGate.wait && server !== undefined) await sendGate.wait;
         // The shared server answers the drafts and send routes; the mirror takes what it answered.
-        const served = server?.answer(m);
+        const served = server?.answer(m, o?.idempotencyKey);
+        if (served != null && m.kind === "draft_save" && server!.saveAnswers.shift() === "lost") {
+          throw new MutationRejectedError("network failure: TypeError: Failed to fetch", { code: "network", retryable: true });
+        }
         if (served != null) {
           const local = m.kind === "mail_send"
             ? mutationEffects(s, m, { now: () => NOW, uuid: () => `id-${++seq}` })
@@ -542,6 +574,12 @@ export function engineOver(
         ? { outcome: "unreachable" as const }
         : { outcome: withdrawAnswer.outcome }),
       draftFromCreate: async (key: string) => server?.draftCreateAnswers.get(key),
+      ...(server === undefined ? {} : {
+        draftUndoCreateFor: async (id: string, keys: readonly string[]) => {
+          if (offline.on) throw new MutationRejectedError("no signal", { code: "network", retryable: true });
+          return server.receiptOf(id, keys);
+        },
+      }),
       /* `GET /drafts/:id`: a row another device deleted answers 404, as the route does. */
       fetchDraftBody: async (id: string) => {
         if (serverGone.has(id)) throw new MutationRejectedError("draft not found", { status: 404, code: "not_found", retryable: false });

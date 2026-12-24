@@ -15,9 +15,14 @@ import { UnsavedListOf, type UnsavedListProps } from "../../src/mail/ground/Unsa
 import { TextProvider, type Messages } from "../../src/text/index.js";
 import frameEn from "../../messages/frame.en.json" with { type: "json" };
 import mailboxesEn from "../../messages/mailboxes.en.json" with { type: "json" };
+import writeEn from "../../messages/write.en.json" with { type: "json" };
 
 /** The list's words: the sync namespace of the frame's file, and the mailboxes' one sentence it borrows. */
-const WORDS = { sync: frameEn.sync, mailboxes: mailboxesEn.mailboxes } as unknown as Messages;
+const WORDS = {
+  sync: frameEn.sync,
+  mailboxes: mailboxesEn.mailboxes,
+  write: writeEn.write,
+} as unknown as Messages;
 const S = frameEn.sync;
 const given = (id: string, kind: string, over: Partial<AbandonedMutation> = {}): AbandonedMutation =>
   ({
@@ -300,4 +305,11 @@ it("keeps uncertainty and missing sources localized after a manual retry", async
     await flush();
     expect(rowText()[index]).toContain(expected);
   }
+});
+
+it("a Send Later nobody could confirm says where to look first, in the app's words and not the server's", () => {
+  const error = { code: "schedule_unconfirmed", message: "raw", status: null };
+  list({ abandoned: [given("a", "mail_send", { error, retryable: false })] });
+  expect(rowText()[0]).toContain(writeEn.write.status.scheduleUnconfirmed);
+  expect(rowText()[0]).not.toContain("raw");
 });

@@ -319,3 +319,13 @@ describe.skipIf(!PG_UP)("editing originals vs booking a scheduled send", () => {
     }
   });
 });
+
+it.skipIf(!PG_UP)("two copies of one scheduling press return the same change", async () => {
+  const { ctx, draftId } = await seeded();
+  await schedules.cancel(ctx, draftId);
+  const key = randomUUID();
+  const press = () => schedules.schedule(ctx, draftId, DUE.toISOString(), undefined, undefined, key);
+  const [a, b] = await Promise.all([press(), press()]);
+  expect(b.seq).toBe(a.seq);
+  await schedules.cancel(ctx, draftId);
+});

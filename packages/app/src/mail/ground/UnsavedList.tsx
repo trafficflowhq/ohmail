@@ -210,6 +210,7 @@ function useReviewActions(props: UnsavedListProps, t: Translate) {
 export function UnsavedListOf(props: UnsavedListProps) {
   const t = useText("sync") as Translate;
   const drafts = useText("drafts");
+  const write = useText("write");
   const { busy, said, setSaid, run, retry, discard } = useReviewActions(props, t);
   const recovery = useRecoveryReason();
   const sentence = (message: string) => message || t("unsavedNoReason");
@@ -228,9 +229,11 @@ export function UnsavedListOf(props: UnsavedListProps) {
               ? t(m.error.code === "internal" ? "unsavedServerFault" : "unsavedNoReason")
               : m.error.code === "discard_unsupported"
                 ? drafts("discardUnsupported")
-                : m.mutation.kind === "move" && m.error.code === "forbidden"
-                  ? t("unsavedMoveForbidden")
-                  : m.error.message)),
+                : m.error.code === "schedule_unconfirmed"
+                  ? write("status.scheduleUnconfirmed")
+                  : m.mutation.kind === "move" && m.error.code === "forbidden"
+                    ? t("unsavedMoveForbidden")
+                    : m.error.message)),
         retryable: m.retryable,
       })),
     ...props.queued
