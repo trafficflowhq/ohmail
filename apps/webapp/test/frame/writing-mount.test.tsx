@@ -52,6 +52,7 @@ import { useWriting, type Writing } from "@ohmail/app/write";
 import { fakeHost } from "../../../../packages/app/test/support/fake-host.js";
 import { fakeAddress, fakeWindow, type FakeAddress } from "../../../../packages/app/test/support/fake-window.js";
 import { useWritingInputs } from "../../../../packages/app/test/support/writing-inputs.js";
+import { DraftFilesUp, type DraftFilesDoor } from "@ohmail/client-engine";
 import en from "../../messages/en.json";
 import { engineOver, message, replyDraft, ROSTER, storeWith, stubDom, waitFor } from "../_draft-shell.js";
 
@@ -1073,5 +1074,69 @@ describe("the reply's open letter is the mount's own", () => {
     expect(A.address.writes.slice(writes), "one move, and it names no letter").toEqual([{ next: "#/ohbox", how: "push" }]);
     expect(sends(A)).toHaveLength(1);
     expect(now().composer.compose.body).toBe("");
+  }, 60_000);
+});
+
+/** The account's server keeps the files of drafts: what each draft holds, by name. */
+function keepsFiles(engine: OhmailEngine): { files: (draftId: string) => string[]; all: () => string[] } {
+  const kept = new Map<string, { draftId: string; name: string }>();
+  const dto = (id: string, body: { sizeBytes: number; contentSha256: string; filename: string; contentType: string }, received: number) => ({
+    ...body, id, pieces: 1, received, ready: received === 1, keptUntil: new Date(0).toISOString(),
+  });
+  const bodies = new Map<string, Parameters<DraftFilesDoor["announce"]>[1]>();
+  const door: DraftFilesDoor = {
+    kept: async () => true,
+    announce: async (draftId, body) => {
+      kept.set(body.id, { draftId, name: body.filename });
+      bodies.set(body.id, body);
+      return { answer: { file: dto(body.id, body, 0), pieceBytes: 1 << 20 }, seq: 1 };
+    },
+    piece: async (_draftId, id) => ({ file: dto(id, bodies.get(id)!, 1), seq: 2 }),
+    read: async () => ({ piece: 0, contentBase64: "" }),
+    remove: async (_draftId, id) => void kept.delete(id),
+  };
+  Object.assign(engine, { draftFilesUp: new DraftFilesUp(door, { uuid: () => crypto.randomUUID(), changed: () => {} }) });
+  const names = (of: (f: { draftId: string }) => boolean) => [...kept.values()].filter(of).map((f) => f.name);
+  return { files: (draftId) => names((f) => f.draftId === draftId), all: () => names(() => true) };
+}
+
+describe("the files of a reply on the account's server", () => {
+  const pdf = (filename: string) => ({ filename, contentType: "application/pdf", contentBase64: btoa(filename) });
+
+  it("another reply, or the forward of the same letter, never takes them over", async () => {
+    const A = await account("acc-a", { messages: [message("m1"), message("m2")] });
+    const server = keepsFiles(A.engine);
+    await stand(A.host);
+    await act(async () => now().composer.openReply("m1"));
+    await writeReply("With the plan.");
+    await act(async () => now().composer.setReplyAttachments([pdf("private.pdf")]));
+    await waitFor(() => server.all().length === 1, "the file on its own draft");
+    for (const turn of [() => now().composer.openReply("m2"), () => now().composer.openForward("m1")]) {
+      await act(async () => void turn());
+      await rounds(8);
+      expect(now().composer.replyAttachments).toEqual([]);
+      expect(server.all(), "no other letter's draft was given the file").toEqual(["private.pdf"]);
+    }
+    await act(async () => now().composer.openReply("m1"));
+    await rounds(8);
+    expect(new Set(now().composer.replyAttachments.map((file) => file.filename)).size).toBeLessThanOrEqual(1);
+  }, 60_000);
+
+  it("Discard, then Undo: the file this window holds is on the letter again, and goes up for it", async () => {
+    const A = await account("acc-a");
+    const server = keepsFiles(A.engine);
+    await stand(A.host);
+    await act(async () => now().composer.openReply("m1"));
+    await writeReply("With the plan.");
+    await act(async () => now().composer.setReplyAttachments([pdf("plan.pdf")]));
+    await waitFor(() => server.all().length === 1, "the file on the server");
+    await act(async () => now().composer.discardReply());
+    await waitFor(() => now().writing.replyTo === null, "the reply put away");
+    await act(async () => {
+      fireEvent.keyDown(document.body, { key: "z" });
+    });
+    await waitFor(() => now().composer.replyAttachments.length === 1, "the file back on the letter");
+    await rounds(8);
+    expect(now().composer.replyAttachments.map((file) => file.filename)).toEqual(["plan.pdf"]);
   }, 60_000);
 });

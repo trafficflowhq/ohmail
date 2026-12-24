@@ -17,6 +17,7 @@ import {
   DEFAULT_ALERT_THRESHOLDS, msOAuthEnv, WORKER_POOL_MAX, SSE_DISABLED_REFUSAL, type HeartbeatGet, type PostJson,
 } from "@trafficflow/db/cloud";
 import { DEFAULT_SYNC_BATCH_MAX_MESSAGES, type MailboxAdapter, type ImapConfig } from "@trafficflow/core/adapters/imap";
+import type { FolderSkipPort } from "@trafficflow/core/adapters/imap-types";
 import { SsrfRefusal, assertPublicHttpUrlShape } from "@trafficflow/core/net";
 import { buildIdentityOf, buildVersionOf, type BuildIdentitySource } from "./build-version.js";
 import type { MailboxSelection } from "./mailboxes.js";
@@ -381,10 +382,25 @@ export function quietConfigFrom(env: NodeJS.ProcessEnv) {
  */
 export type FolderWatchMode = "off" | "shadow" | "on";
 export function folderWatchFrom(env: NodeJS.ProcessEnv): FolderWatchMode {
-  const value = env.TF_FOLDER_WATCH?.trim() ?? "";
+  return switchFrom(env, "TF_FOLDER_WATCH");
+}
+
+/**
+ * `TF_FOLDER_SKIP`: let a visit to a large mailbox leave a folder closed when the server states what
+ * the last finished sweep stored for it. `shadow` still opens every folder and counts how often the
+ * short cut would have hidden a change; `on` leaves them closed. Unset, empty, `0` and `off` are the
+ * same: every folder is opened on every visit. See `packages/core/src/adapters/folder-skip.ts`.
+ */
+export type FolderSkipMode = "off" | "shadow" | "on";
+export function folderSkipFrom(env: NodeJS.ProcessEnv): FolderSkipMode {
+  return switchFrom(env, "TF_FOLDER_SKIP");
+}
+
+function switchFrom(env: NodeJS.ProcessEnv, name: string): "off" | "shadow" | "on" {
+  const value = env[name]?.trim() ?? "";
   if (value === "" || value === "0" || value === "off") return "off";
   if (value === "shadow" || value === "on") return value;
-  throw new WorkerConfigError("TF_FOLDER_WATCH", "TF_FOLDER_WATCH must be off, shadow or on");
+  throw new WorkerConfigError(name, `${name} must be off, shadow or on`);
 }
 
 /**
@@ -432,6 +448,8 @@ export interface WorkerConfig extends Partial<ReturnType<typeof quietConfigFrom>
   folderWatchMax?: number;
   /** One line of each routine kind per mailbox in this span (`repeated-lines.ts`). Zero writes every line. */
   repeatLogMs?: number;
+  /** See {@link folderSkipFrom}. Absent is off. */
+  folderSkip?: FolderSkipMode;
   meter?: boolean;
   costLogMs?: number;
   /** See {@link gateReturnFrom}. Absent is on. */
@@ -647,6 +665,8 @@ export interface WorkerConfig extends Partial<ReturnType<typeof quietConfigFrom>
       onConnectionError: (err: unknown) => void;
       /** Set only while the folder watch is on: hand it to the adapter (`ImapAdapterOpts.onFolderWrite`). */
       onFolderWrite?: (path: string) => void;
+      /** Set only while the folder skip is shadow or on: hand it to the adapter (`ImapAdapterOpts.folderSkip`). */
+      folderSkip?: FolderSkipPort;
     },
   ) => MailboxAdapter;
   /** TEST SEAM (never populated by `loadConfig`): the thread backfill the cycle slices.
@@ -1543,6 +1563,7 @@ export function loadConfig(
     pollIntervalMs,
     ...quietConfigFrom(env),
     ...folderWatchConfigFrom(env),
+    folderSkip: folderSkipFrom(env),
     meter: meter === "1", costLogMs, repeatLogMs,
     imapIdle: env.TF_IMAP_IDLE?.trim() !== "0",
     gateReturn: gateReturnFrom(env),

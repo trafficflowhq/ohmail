@@ -36,7 +36,7 @@ import { recordChange, recordChanges, recordRuleDelta, accountSettings, CAPABILI
 } from "@trafficflow/db";
 import {
   calCalendars, calConnections, calEvents, calSettings, calSuggestions,
-  accountSyncState, approvals, attachments, awayReplies, drafts, flagState, folderOps, folderState,
+  accountSyncState, approvals, attachments, awayReplies, draftFiles, drafts, flagState, folderOps, folderState,
   junkRescues, listAddresses, mailboxCredentials, mailboxFolders, mailboxProfileMirror,
   mailboxes, messageBodies, messageFailures, messageInstances, messageSearch, messageStates, messages,
   messageTags,
@@ -1912,6 +1912,28 @@ async function applyProfileUpsert(
   return true;
 }
 
+/**
+ * WHICH FILES THE SERVER HOLDS FOR A DRAFT, as the draft's record names them. The list alone,
+ * without a key: the bytes stay on the server and are read there, and nothing here ever cleans the
+ * store behind them. The record states the whole list, so what it does not name goes. A file never
+ * moves to another draft: an id that already belongs to another one here is refused.
+ */
+async function copyDraftFiles(tx: Tx, accountId: string, d: DraftDTO): Promise<void> {
+  await tx.delete(draftFiles).where(and(
+    eq(draftFiles.accountId, accountId), eq(draftFiles.draftId, d.id),
+  ));
+  for (const [i, f] of (d.files ?? []).entries()) {
+    await tx.insert(draftFiles).values({
+      accountId, id: f.id, draftId: d.id, filename: f.filename, contentType: f.contentType,
+      sizeBytes: f.sizeBytes, contentSha256: f.contentSha256, pieces: f.pieces, received: f.received,
+      readyAt: f.ready ? new Date(d.updatedAt) : null,
+      expiresAt: new Date(f.keptUntil),
+      // Their order on the letter: the list is read back by this column.
+      createdAt: new Date(Date.parse(d.createdAt) + i),
+    }).onConflictDoNothing();
+  }
+}
+
 async function applyUpsert(
   tx: Tx,
   /**
@@ -2225,6 +2247,8 @@ async function applyUpsert(
         // statement ago; if it has since gone, nothing is written and nothing is invented.
         await tx.update(drafts).set(body).where(eq(drafts.id, d.id));
       }
+      // The list of the server's files follows the record, once the row stands (both ways).
+      if (await draftPresent(tx, d.id)) await copyDraftFiles(tx, world.accountId, d);
       gen?.draft.add(d.id);
       if (d.threadId) gen?.thread.add(d.threadId);   // the thread stub this draft pinned
       return !bodyCarried || !htmlCarried || (wantsReplyParent && inReplyTo === null)
@@ -2439,6 +2463,10 @@ async function applyDelete(
       // Send records reference the draft (standalone era; the Cloud door proxies sends to the
       // hosted account and writes none locally).
       await tx.delete(outboundSends).where(eq(outboundSends.draftId, ch.id));
+      // The copy's list of the server's files goes with the draft; the bytes stay on the server.
+      await tx.delete(draftFiles).where(and(
+        eq(draftFiles.accountId, world.accountId), eq(draftFiles.draftId, ch.id),
+      ));
       await tx.delete(drafts).where(eq(drafts.id, ch.id));
       return true;
     case "approval":

@@ -314,6 +314,10 @@ describe.skipIf(!AVAILABLE)("message identity against real Postgres", () => {
     const known = await makeDrizzleRepo(owned.db).listKnownLocators(mailboxId);
     expect(known.map((k) => `${k.folder}#${k.uidValidity}:${k.uid}`).sort())
       .toEqual(["INBOX#1:10", "ohmail/News#1:2002"]);
+    // …and the store's own count agrees: one letter in each folder, one epoch.
+    const counted = await makeDrizzleRepo(owned.db).countKnownLocators(mailboxId);
+    expect(counted.map((c) => `${c.folder}#${c.uidValidity}:${c.letters}`).sort())
+      .toEqual(["INBOX#1:1", "ohmail/News#1:1"]);
   });
 
   /**

@@ -153,6 +153,7 @@ export default defineConfig({
       { find: "@trafficflow/core/mailbox-address", replacement: r("./packages/core/src/mailbox-address.ts") },
       { find: "@trafficflow/core", replacement: r("./packages/core/src/index.ts") },
       { find: "@trafficflow/services/mail", replacement: r("./packages/services/src/mail.ts") },
+      { find: "@trafficflow/services/draft-files", replacement: r("./packages/services/src/draft-files.ts") },
       // The session-lifecycle + pairing entry (Phase 3). Above the bare package name for the
       // standing ordering reason: the table is scanned in order and a string `find` is a prefix
       // match, so "@trafficflow/services" would otherwise swallow it.

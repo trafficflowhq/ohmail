@@ -2133,7 +2133,11 @@ export function sendRefusal(state: SendState, m: MailSend): SendRefusal | null {
  */
 export function sendNeedsContent(m: MailSend): boolean {
   const isForward = typeof m.forwardOf === "string" && m.forwardOf.length > 0;
-  return !isForward && m.body.trim().length === 0 && (m.attachments?.length ?? 0) === 0;
+  return (
+    !isForward &&
+    m.body.trim().length === 0 &&
+    (m.attachments?.length ?? 0) + (m.draftFiles?.length ?? 0) === 0
+  );
 }
 
 export function canSend(state: SendState, m: MailSend): boolean {

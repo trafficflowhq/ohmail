@@ -871,6 +871,8 @@ export interface ImapAdapterOpts {
    * only: the path is never logged or counted.
    */
   onFolderWrite?: (path: string) => void;
+  /** Let a large mailbox's visit leave unchanged folders closed. Absent: every folder is opened. */
+  folderSkip?: FolderSkipPort;
   /** Durable mailbox-scoped admission for provider history and refusals. */
   historyStore?: ImapHistoryStore;
   /** Inject a preconstructed (or fake) client for tests; when set, connect() does not dial. */
@@ -910,6 +912,30 @@ export interface ImapAdapterOpts {
   log?: (event: string, detail: Record<string, unknown>) => void;
 }
 
+/** Why a folder was opened although the visit may leave unchanged ones closed. Fixed words. */
+export type FolderOpenReason = "unswept" | "renumbered" | "arrivals" | "changed" | "count" | "unstated";
+/**
+ * What the folder skip remembers of a mailbox, kept by the host so that a reconnect loses none of it:
+ * when each folder's last full read began (on {@link FolderSkipPort.now}), and the keys a folder was
+ * judged the same by, while the read begun under that answer lasts.
+ */
+export interface FolderSkipMemory {
+  readonly swept: Map<string, number>;
+  readonly proofs: Map<string, { uidValidity: string; uidNext: number; messages: number; highestModseq: string }>;
+}
+/**
+ * The host's half of the folder skip (`folder-skip.ts`). `mode` is asked for each folder, so a host
+ * can take a mailbox back to `shadow` at any time. `note` is told each folder's answer: `same` (would
+ * have stayed closed), `skipped`, `due` (the same, and read for its turn), the reason it was opened,
+ * and what a change found in an unchanged folder came to: `raced` (the server states it now),
+ * `missed` (it does not) or `unresolved` (it cannot be told). `now` is a clock that never runs back.
+ */
+export interface FolderSkipPort {
+  mode(): "shadow" | "on";
+  note(event: "same" | "skipped" | "due" | "raced" | "missed" | "unresolved" | FolderOpenReason): void;
+  now(): number;
+  readonly memory: FolderSkipMemory;
+}
 export interface PersistedFolderCursor {
   uidValidity: string;
   uidNext: number;
@@ -987,6 +1013,8 @@ export interface ImapCursor {
     read(folder: string, epoch: string, from: number, through: number, limit?: number,
       arrivals?: { from: number; through: number }):
       Promise<{ rows: readonly KnownEntry[]; release(): void }>;
+    /** How many letters the store holds in this folder at this epoch. */
+    held?(folder: string, epoch: string): Promise<number>;
   };
   /** Where the previous pass's budget ran out, if it did — see {@link BudgetStop}. */
   budgetStop?: BudgetStop;
@@ -1099,6 +1127,8 @@ export interface ChangeBatch {
    * (a first import, a ranked one, an INBOX check), and from an adapter that cannot say.
    */
   notSeen?: number;
+  /** Told the folder of each reported flag that changed the store; the folder skip checks itself by it. */
+  flagApplied?: (folder: string) => void;
 }
 
 /**

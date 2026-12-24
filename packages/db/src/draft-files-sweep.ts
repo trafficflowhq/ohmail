@@ -29,7 +29,7 @@ export interface DraftFilesSweep {
 }
 
 export async function sweepDraftFiles(
-  db: Tx, storage: AttachmentStagingStorage, now: Date,
+  db: Tx, storage: Pick<AttachmentStagingStorage, "remove">, now: Date,
   opts: { clock?: () => number; onError?: (err: unknown) => void; maxRows?: number } = {},
 ): Promise<DraftFilesSweep> {
   const clock = opts.clock ?? Date.now;
@@ -54,8 +54,10 @@ export async function sweepDraftFiles(
       // At each row: a store that hangs answers one after the other, and the worker's turn is not this clean-up's alone.
       if (clock() >= until) return out;
       try {
-        await storage.remove(Array.from({ length: row.pieces }, (_, n) => draftFilePiecePath(row.accountId, row.id, n)));
-        out.cleared += 1;
+        if (row.pieces > 0) {
+          await storage.remove(Array.from({ length: row.pieces }, (_, n) => draftFilePiecePath(row.accountId, row.id, n)));
+          out.cleared += 1;
+        }
         if (row.expiresAt.getTime() > over.getTime()) continue;
         // scoped-by: the row's own (account_id, id), read above; past its date a row never lives again
         await db.delete(draftFiles).where(and(

@@ -711,6 +711,8 @@ export interface WorkerRepo extends RepoPort, RoutingPort {
   listKnownLocatorsWithin?(mailboxId: string, limit: number): Promise<KnownLocator[] | null>;
   listKnownLocatorRange?(mailboxId: string, folder: string, epoch: string, from: number, through: number,
     limit: number): Promise<KnownLocator[]>;
+  /** How many letters {@link listKnownLocators} names per folder and epoch, counted by the database. */
+  countKnownLocators?(mailboxId: string): Promise<Array<{ folder: string; uidValidity: string; letters: number }>>;
   /**
    * Record that a locator disappeared — the worker's half of the move-evidence rule. On
    * `WorkerRepo` and not `RepoPort` because only the sync loop can observe it: a disappearance
@@ -4651,6 +4653,22 @@ export class DrizzleRepo implements WorkerRepo, RoutingPort {
       eq(messageInstances.uidvalidity, BigInt(epoch)),
       gte(messageInstances.uid, from), lte(messageInstances.uid, through),
     ], limit, true, this.d.name === "pg");
+  }
+
+  async countKnownLocators(mailboxId: string): Promise<Array<{ folder: string; uidValidity: string; letters: number }>> {
+    const uidValidity = sql<string>`cast(${messageInstances.uidvalidity} as text)`;
+    const letters = sql<number>`count(*)`.mapWith(Number);
+    // The locator's unique index answers this alone; one more column would read every row for it.
+    const all = await this.db.select({ folder: messageInstances.folder, uidValidity, letters })
+      .from(messageInstances).where(eq(messageInstances.mailboxId, mailboxId))
+      .groupBy(messageInstances.folder, messageInstances.uidvalidity);
+    // The known set's one exclusion, asked of the only rows it can name: second copies in INBOX.
+    const sent = sql`(select ${mailboxes.sentFolder} from ${mailboxes} where ${mailboxes.id} = ${mailboxId})`;
+    const left = new Map((await this.db.select({ uidValidity, letters })
+      .from(messageInstances).innerJoin(messages, eq(messages.id, messageInstances.messageId))
+      .where(and(eq(messageInstances.mailboxId, mailboxId), inboxCopyOfSentRow(sent, true)))
+      .groupBy(messageInstances.uidvalidity)).map((row) => [row.uidValidity, row.letters]));
+    return all.map((row) => (row.folder === "INBOX" ? { ...row, letters: row.letters - (left.get(row.uidValidity) ?? 0) } : row));
   }
 
   async listKnownLocators(mailboxId: string, maxRows = Number.POSITIVE_INFINITY): Promise<KnownLocator[]> {

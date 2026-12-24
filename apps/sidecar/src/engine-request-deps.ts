@@ -166,10 +166,13 @@ export function requestDepsSection(scope: EngineScope, config: SidecarConfig): v
       // Rebuilt per request so the AI slots reflect what this install can do NOW — see
       // `localServices`. `openLocalSend` (below) is the send transport, resolving the sealed
       // credential fresh per send.
-      services: localServices(
-        scope.authConfig, scope.keyProvider, scope.world.accountId, openLocalSend, scope.holdOffer, unsubscribe,
-        config.imageFetch ?? nodeRemoteFetch, scope.organizerKind, scope.signatureCheck !== null, scope.ai,
-      ),
+      services: {
+        ...localServices(
+          scope.authConfig, scope.keyProvider, scope.world.accountId, openLocalSend, scope.holdOffer, unsubscribe,
+          config.imageFetch ?? nodeRemoteFetch, scope.organizerKind, scope.signatureCheck !== null, scope.ai,
+        ),
+        ...(scope.draftFiles === undefined ? {} : { draftFiles: scope.draftFiles }),
+      },
       // BEARER ONLY. There is no browser here, so there is no ambient cookie to abuse — and with
       // `via` structurally unable to be "cookie", `withCsrf` becomes a no-op by construction
       // rather than by a check. Same posture as the managed API base.
@@ -246,6 +249,7 @@ export function requestDepsSection(scope: EngineScope, config: SidecarConfig): v
           remoteImages: true,
           // Files wait in this store for the pass that keeps the appointment; a phone keeps none.
           scheduleFiles: runsPass(scope.organizerKind, "scheduled-send"),
+          ...(scope.draftFiles === undefined ? {} : { draftFiles: true }),
         },
       },
     });

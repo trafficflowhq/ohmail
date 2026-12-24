@@ -686,7 +686,9 @@ export async function startWorkerWithLock(
   const extendedFloor = (config.quietFloorMs ?? 0) > SYNC_KICK_EVERY_MS;
   // The folder watch reports only through the meter, so shadow is never blind.
   const folderWatching = (config.folderWatch ?? "off") !== "off";
-  const endMeter = startMeter(!!config.meter || quietEnabled || extendedFloor || folderWatching,
+  // So does the folder skip.
+  const folderSkipping = (config.folderSkip ?? "off") !== "off";
+  const endMeter = startMeter(!!config.meter || quietEnabled || extendedFloor || folderWatching || folderSkipping,
     config.costLogMs ?? 0, config.logger, config.shardIndex ?? 0, folderWatching);
 
   try {
@@ -882,6 +884,7 @@ export async function startWorkerWithLock(
         idleRearm: config.idleRearm,
         onConnectionError: ctx.onConnectionError,
         ...(ctx.onFolderWrite ? { onFolderWrite: ctx.onFolderWrite } : {}),
+        ...(ctx.folderSkip ? { folderSkip: ctx.folderSkip } : {}),
         historyStore: binding.forAccount(ctx.accountId).repo.imapHistoryStore(ctx.accountId, ctx.mailboxId),
         log: (event, detail) => { log.info(event, { ...detail, mailboxId: ctx.mailboxId, accountId: ctx.accountId }); },
       }));

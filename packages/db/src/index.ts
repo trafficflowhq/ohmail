@@ -148,8 +148,9 @@ export {
 export { reclaimSpace, type ReclaimedTable } from "./reclaim-space.js";
 export {
   DRAFT_FILE_KEEP_MS, DRAFT_FILE_PIECE_BYTES, DRAFT_FILE_UNFINISHED_MS, draftFileEnded, draftFilePiecePath, draftFilePieces,
-  draftFileToEnd, endDraftFiles, keepDraftFiles,
+  draftFileToEnd, endDraftFiles, keepDraftFiles, type DraftFilePieces,
 } from "./draft-files.js";
+export { sweepDraftFiles } from "./draft-files-sweep.js";
 // The relations an account's index-driven reads name, as a shape, and the tables' answer: all a store
 // without the row lock reads (`account-rows.ts`). The views' answer and the catalog read that picks
 // between the two are the hosted database's, on `@trafficflow/db/cloud`: never exported here, where

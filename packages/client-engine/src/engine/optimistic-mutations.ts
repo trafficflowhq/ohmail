@@ -3013,6 +3013,8 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
     if (outcome.earlierWordsKept === true) return false;
     // No copy is in Sent and none will be: a painted row would vanish at its expiry.
     if (outcome.sentCopy === "missing") return false;
+    // The bytes of the draft's files are on the server alone: a painted copy would show a letter without them.
+    if (m.draftFiles?.length) return false;
     const header = outcome.providerMessageId;
     if (!header) return false;
     // One copy per message: a re-press under the key confirms the same delivery again.

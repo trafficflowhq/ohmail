@@ -1678,6 +1678,12 @@
       "node": "./dist/writing/draft-creates.js",
       "default": "./src/writing/draft-creates.ts"
     },
+    "./writing/draft-files": {
+      "types": "./src/writing/draft-files.ts",
+      "ohmail-source": "./src/writing/draft-files.ts",
+      "node": "./dist/writing/draft-files.js",
+      "default": "./src/writing/draft-files.ts"
+    },
     "./writing/draft-reply": {
       "types": "./src/writing/draft-reply.ts",
       "ohmail-source": "./src/writing/draft-reply.ts",

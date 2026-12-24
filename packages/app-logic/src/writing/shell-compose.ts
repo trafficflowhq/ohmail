@@ -22,6 +22,7 @@ import {
   useEffect,
   useLayoutEffect,
   useMemo,
+  useReducer,
   useRef,
   useState,
   useSyncExternalStore,
@@ -156,7 +157,9 @@ import {
   withForwardFiles,
 } from "./forward-selection.js";
 import { forwardEnvelopePlan, forwardSend } from "./forward-send.js";
-import { attachmentBytes, useForwardFiles, type ForwardFilesPlan } from "./forward-files.js";
+import { useForwardFiles, type ForwardFilesPlan } from "./forward-files.js";
+import { filesOfRow, useDraftFiles } from "./draft-files.js";
+import { serverFileOf, totalBytes } from "../write/file-rules.js";
 import {
   adoptLegacyReplyLanes,
   clearReplyLane,
@@ -871,6 +874,8 @@ export function useShellCompose({
    */
   const [replyFromId, setReplyFromId] = useState<string | null>(null);
   const [replyAttachments, setReplyAttachments] = useState<ComposeAttachment[]>([]);
+  /** The reply {@link replyAttachments} belong to. */
+  const [replyFilesOf, setReplyFilesOf] = useState<string | null>(null);
   const [replyFilesInMemory, setReplyFilesInMemory] = useState<{
     lane: string;
     names: readonly string[];
@@ -918,6 +923,7 @@ export function useShellCompose({
       keepReplyFileNames(replyFileLane, [...missing, ...next.map((file) => file.filename)]);
     }
     setReplyAttachments(next);
+    replyFiles.changed(replyAttachments, next);
   });
   const removeMissingReplyFiles = useStableCallback(() => {
     if (replyFileLane === null) return;
@@ -957,6 +963,7 @@ export function useShellCompose({
     setReplyFromId(
       back !== null ? back.fromId : lane !== null && adopted?.lane === lane ? adopted.fromId : null,
     );
+    setReplyFilesOf(lane);
     setReplyAttachments(
       back?.attachments ?? (adopted?.lane === lane ? adopted.attachments : undefined) ?? [],
     );
@@ -3302,6 +3309,30 @@ export function useShellCompose({
     } else if (meta.row?.id === row) writeReplyMeta(lane, { ...meta, row: undefined }, scope);
     replyAutosave.rebind(lane);
   });
+  /** The row a lane's save took is known by reference alone; the reply's files follow it. */
+  const [, followReplyRow] = useReducer((turn: number) => turn + 1, 0);
+  const replyFiles = useDraftFiles(engine, {
+    slot: replyFileLane === null ? null : `reply:${replyFileLane}`,
+    draftId:
+      replyFileLane === null
+        ? null
+        : (replyRows.current.get(replyFileLane)?.row ??
+          replySeedDrafts.current.get(replyFileLane) ??
+          readReplyMeta(replyFileLane, scope).row?.id ??
+          null),
+    // Another reply opens one render before its own files are read in: until then the ones in hand are the last reply's.
+    attachments: replyFilesOf === replyFileLane ? replyAttachments : undefined,
+    open:
+      replyFileLane !== null &&
+      replyFilesOf === replyFileLane &&
+      !SEND_IN_FLIGHT_PHASES.has(mailSend.stateOf(replyFileLane).phase),
+    add: (files) => onReplyAttachments([...replyAttachments, ...files]),
+    drop: (files) => onReplyAttachments(replyAttachments.filter((file) => !files.includes(file))),
+    keptAfterAll: (file) => {
+      onReplyAttachments([...replyAttachments, file]);
+      toast(t("compose.fileNotRemoved", { filename: file.filename }));
+    },
+  });
   const replyAutosave = useReplyAutosave(
     engine,
     replyForm ?? forwardForm,
@@ -3344,6 +3375,7 @@ export function useShellCompose({
               ? meta.row.rev
               : undefined;
         replyRows.current.set(lane, { row, seen: true, ...(rev ? { rev } : {}) });
+        if (was?.row !== row) followReplyRow();
         const at = engine.read().get<EngineDraft>("draft", row)?.updatedAt;
         const mine = made || (meta.row?.id === row && meta.row.made === true);
         // A queued write is not known to land: the row holds what it last confirmed, the write is pending.
@@ -3495,7 +3527,7 @@ export function useShellCompose({
   /* THE INLINE FORWARD'S FILES — the lane meta's list, else the lane row's (`forward-files.ts`). */
   const replyForward = useForwardFiles(engine, forwardParent?.id ?? null, {
     kept: fwdKept,
-    addedBytes: attachmentBytes(replyAttachments),
+    addedBytes: totalBytes(replyAttachments),
     maxMessageBytes:
       forwardParent !== null
         ? resolveReplyFrom(fromOptions, forwardParent.mailboxId, replyFromId).maxMessageBytes
@@ -3679,8 +3711,10 @@ export function useShellCompose({
           sigHtml,
         ),
       );
+      const fwdLeaves = replyFiles.press(fwdPressed);
+      if (fwdLeaves === null) return unsealFwd();
       const went = mailSend.send(
-        fwdPressed,
+        fwdLeaves,
         withDone({
           surface: "inline" as const,
           // The row this lane holds or last wrote: one sent elsewhere refuses the press.
@@ -3696,7 +3730,7 @@ export function useShellCompose({
         replyAutosave.sending(fwdLane);
         handedPress.current.delete(fwdLane);
         pressRows.current.set(fwdLane, atPress);
-        noteOutgoing(fwdLane, fwdPressed, parent);
+        noteOutgoing(fwdLane, fwdLeaves, parent);
       } else unsealFwd();
       return;
     }
@@ -3759,8 +3793,10 @@ export function useShellCompose({
       sigText,
       sigHtml,
     );
+    const replyLeaves = replyFiles.press(replyPressed);
+    if (replyLeaves === null) return unseal();
     const went = mailSend.send(
-      replyPressed,
+      replyLeaves,
       withDone({
         heldRow:
           heldReplyRow(messageId) ??
@@ -3778,7 +3814,7 @@ export function useShellCompose({
       replyAutosave.sending(messageId);
       handedPress.current.delete(messageId);
       pressRows.current.set(messageId, atPress);
-      noteOutgoing(messageId, replyPressed, parent ?? null);
+      noteOutgoing(messageId, replyLeaves, parent ?? null);
     } else {
       // Refused at the door: nothing was sent, and the lane's waiting create is still its row.
       unseal();
@@ -4653,7 +4689,7 @@ export function useShellCompose({
             adoptedEdits.current = {
               ...adopted,
               envelope: recipientText ? draftRecipientLines(d, recipientText) : adopted.envelope,
-              attachments: undoFiles ?? engine.recoveredDraftFiles?.(d.id),
+              attachments: undoFiles ?? engine.recoveredDraftFiles?.(d.id) ?? filesOfRow(d),
             };
             openedBy.undoFiles.delete(d.id);
           }
@@ -4707,7 +4743,13 @@ export function useShellCompose({
       const storedFiles = parked ? undefined : engine.recoveredDraftFiles?.(d.id);
       const files = parked
         ? []
-        : (owedFiles?.[1].m.attachments ?? pressed ?? live?.attachments ?? undoFiles ?? storedFiles ?? []);
+        : (owedFiles?.[1].m.attachments ??
+          pressed ??
+          live?.attachments ??
+          undoFiles ??
+          storedFiles ??
+          filesOfRow(d) ??
+          []);
       // `formatRecipientChips`, never a bare join: the seeded string must end in a separator
       // or the LAST stored recipient reopens as raw text in the input — no ×, typing appends
       // to the address — while the others are chips.
@@ -5366,7 +5408,7 @@ export function useShellCompose({
     autosave.draftId !== null ? (drafts.find((x) => x.id === autosave.draftId)?.forwardParts ?? null) : null;
   const composeForward = useForwardFiles(engine, compose.forwardOf ?? null, {
     kept: compose.forwardParts ?? composeRowParts,
-    addedBytes: attachmentBytes(compose.attachments ?? []),
+    addedBytes: totalBytes(compose.attachments ?? []),
     maxMessageBytes: composeFrom.maxMessageBytes,
     refusedCode: mailSend.stateOf(COMPOSE_SEND_KEY).code ?? null,
   });
@@ -5441,7 +5483,9 @@ export function useShellCompose({
       next.attachments !== prev.attachments &&
       engine.recoveredDraftFiles?.(draftId) !== undefined
     ) {
-      void engine.updateRecoveredDraftFiles(draftId, next.attachments ?? []).catch(() => {
+      // A file whose bytes this window has not is no copy to keep: the server has it.
+      const kept = (next.attachments ?? []).filter((file) => serverFileOf(file)?.here !== false);
+      void engine.updateRecoveredDraftFiles(draftId, kept).catch(() => {
         /* storage reports refusal */
       });
     }
@@ -5449,6 +5493,7 @@ export function useShellCompose({
     composeRef.current = next;
     setCompose(next);
     writeComposeDraft(next, scope);
+    if (next.attachments !== prev.attachments) composeFiles.changed(prev.attachments, next.attachments);
     if (
       next.holdMissingAttachments &&
       (next.attachments !== prev.attachments || next.missingAttachmentNames !== prev.missingAttachmentNames)
@@ -5456,6 +5501,29 @@ export function useShellCompose({
       keepDraftRecovery(next);
     // The close's refusal was about the text as it stood; an edit makes it a stale sentence.
     setComposeCloseRefusal(null);
+  });
+  /** The letter's files on the account's server: one letter of this editor is one slot. */
+  const composeFiles = useDraftFiles(engine, {
+    slot: `compose:${autosave.editorEpochNow()}`,
+    draftId: autosave.draftId,
+    attachments: compose.attachments,
+    open: composerReady && !sendCarriesThis,
+    add: (files) => {
+      const current = composeRef.current;
+      onComposeFields({ ...current, attachments: [...(current.attachments ?? []), ...files] });
+    },
+    drop: (files) => {
+      const current = composeRef.current;
+      onComposeFields({
+        ...current,
+        attachments: (current.attachments ?? []).filter((file) => !files.includes(file)),
+      });
+    },
+    keptAfterAll: (file) => {
+      const current = composeRef.current;
+      onComposeFields({ ...current, attachments: [...(current.attachments ?? []), file] });
+      toast(t("compose.fileNotRemoved", { filename: file.filename }));
+    },
   });
   const forwardSources = compose.forwardSources;
   const pendingSources = useMemo(() => {
@@ -5468,7 +5536,7 @@ export function useShellCompose({
     size: boolean;
   } | null>(null);
   const forwardCap = letterCap(composeFrom.maxMessageBytes, attachmentLimit?.surface ?? "strict").bytes;
-  const forwardBytes = forwardSources?.length ? attachmentBytes(compose.attachments ?? []) : 0;
+  const forwardBytes = forwardSources?.length ? totalBytes(compose.attachments ?? []) : 0;
   const allowance = forwardCap - forwardBytes;
   const sourceError =
     sourceFailure?.pending === pendingSources && sourceFailure.allowance === allowance ? sourceFailure : null;
@@ -5627,9 +5695,12 @@ export function useShellCompose({
       ...(undoSendMs !== undefined ? { undoMs: undoSendMs, undoAfterPaint: true } : {}),
     };
     const composePressed = withWhen(withSignature(pressed, sigText, sigHtml));
-    if (mailSend.send(composePressed, pressOpts)) {
+    // The files as this press may take them; one of them only on another device still: the letter says so and waits.
+    const composeLeaves = composeFiles.press(composePressed);
+    if (composeLeaves === null) return;
+    if (mailSend.send(composeLeaves, pressOpts)) {
       takeBack.leaves(row);
-      noteOutgoing(COMPOSE_SEND_KEY, composePressed, null);
+      noteOutgoing(COMPOSE_SEND_KEY, composeLeaves, null);
       lastComposePress.current = pressed;
       autosave.sending(firstSave?.key);
       handedPress.current.delete(COMPOSE_SEND_KEY);
@@ -5957,13 +6028,14 @@ export function useShellCompose({
    * takes the hook's belt, which cannot stay open and does not need to.
    */
   /* A RESTART FROM THE UPDATE LINE OR SETTINGS writes what the open composer, inline reply or
-     forward holds first, as a close does (`app-update.ts`). Files live in memory only, so while the
-     form or an open reply holds any, the restart waits for them instead. */
+     forward holds first, as a close does (`app-update.ts`). Files the account's server does not hold live in
+     memory only, so while the form or an open reply holds any, the restart waits for them instead. */
   const composeOpen = route.view === "compose";
   useEffect(() => (composeOpen ? holdForRestart(autosave.flush) : undefined), [composeOpen, autosave.flush]);
   useEffect(() => holdForRestart(replyAutosave.flush), [replyAutosave.flush]);
   const holdsFiles =
-    (compose.attachments?.length ?? 0) > 0 || (replyTo !== null && replyAttachments.length > 0);
+    ((compose.attachments?.length ?? 0) > 0 && !composeFiles.safe) ||
+    (replyTo !== null && replyAttachments.length > 0 && !replyFiles.safe);
   useEffect(() => (holdsFiles ? holdFilesForRestart() : undefined), [holdsFiles]);
 
   const closing = useRef(false);
@@ -6021,7 +6093,8 @@ export function useShellCompose({
         const source = composerId();
         const fields = composeRef.current;
         const files = fields.attachments?.filter((file) => forwardSourceOf(file) === undefined) ?? [];
-        const transfer = files.length ? offerComposeWindowFiles(scope, id, files) : null;
+        const whole = (file: string) => engine.draftFilesUp?.wholeAs(file) ?? null;
+        const transfer = files.length ? offerComposeWindowFiles(scope, id, files, whole) : null;
         if (files.length && !transfer) return false;
         let moved = false;
         let opened = false;
@@ -6033,6 +6106,7 @@ export function useShellCompose({
           transfer?.cancel();
           if (moved && !opened) moveComposeWindow(scope, id, source);
         }
+        if (opened) composeFiles.moved();
         if (!opened) return false;
         // The destination already has the binding and words. Release only this editor.
         if (draftFrame.current === frame && autosave.epochNow() === epoch) {
@@ -6208,6 +6282,8 @@ export function useShellCompose({
     outgoingOf,
     compose,
     composeEpochNow: autosave.editorEpochNow,
+    composeFiles,
+    replyFiles,
     composeHeldBySend,
     composeReopenedSending: composeHandedOff.current && pressedHere,
     composeResumed,

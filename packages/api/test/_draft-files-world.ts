@@ -56,7 +56,10 @@ export async function world(opts: { takes?: string; sendAdapter?: OpenSendAdapte
       return id;
     };
     const named = async (draftId: string): Promise<string[]> => ((await call("GET", `/drafts/${draftId}`)).body.files ?? []).map((f: { id: string }) => f.id);
-    return { ...s, mailboxId: box!.id, call, draft, announce, piece, whole, named };
+    /** The draft's files as a press states them: each one's id and checksum, in the draft's order. */
+    const seen = async (draftId: string): Promise<Array<{ id: string; contentSha256: string }>> =>
+      ((await call("GET", `/drafts/${draftId}`)).body.files ?? []).map((f: { id: string; contentSha256: string }) => ({ id: f.id, contentSha256: f.contentSha256 }));
+    return { ...s, mailboxId: box!.id, call, draft, announce, piece, whole, named, seen };
   };
   const row = async (id: string) => (await db.select().from(draftFiles).where(eq(draftFiles.id, id)))[0]!;
   return { openScheduled: scheduledFileSealer(keys).open,

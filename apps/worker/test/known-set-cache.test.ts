@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { DrizzleRepo, type KnownLocator } from "@trafficflow/core/adapters/drizzle-repo";
@@ -267,6 +267,49 @@ describe("known-set memo: what it serves and what drops it", () => {
     await watched.forgetInstanceAt();
     await watched.transaction(async (tx) => { await (tx as typeof repo).forgetInstanceAt(); });
     expect(cache.removals).toBe(2);
+  });
+
+  /* The folder skip's count of the store (`TF_FOLDER_SKIP`): a letter stored or moved a moment ago
+     must be in it, or a folder that is quiet again would look changed until the count is read again. */
+  it("counts a folder's letters again after a write that may have moved one, and not otherwise", async () => {
+    vi.useFakeTimers();
+    try {
+      const { repo } = stubRepo([]);
+      const stored = { ...repo, async persistNewRun(): Promise<void> { /* a run of new letters */ } };
+      const cache = new KnownSetCache("mb-1");
+      cache.paged = true;
+      const watched = watchKnownSet(stored, cache);
+      let reads = 0;
+      const count = () => cache.heldCounts(async () => { reads++; return new Map([["INBOX\u00001", reads]]); });
+      await count();
+      await watched.recordAudit();
+      await watched.upsertMailboxFolders();
+      expect((await count()).get("INBOX\u00001"), "nothing moved").toBe(1);
+      for (const write of [
+        () => watched.persistNewRun(),
+        () => watched.recordInstance("m", { folder: "INBOX", ref: "1:9" }),
+        () => watched.forgetInstanceAt(),
+        () => watched.transaction(async (tx) => { await (tx as typeof repo).updateLocator(); }),
+      ]) {
+        const before = reads;
+        await write();
+        await count();
+        expect(reads).toBe(before + 1);
+        await count();
+        expect(reads).toBe(before + 1);
+      }
+      // A write while the count is under way: that answer is used once and not kept.
+      await watched.forgetInstanceAt();
+      const before = reads;
+      await cache.heldCounts(async () => { reads++; await watched.recordInstance("m", { folder: "INBOX", ref: "1:10" }); return new Map(); });
+      await count();
+      expect(reads).toBe(before + 2);
+      vi.advanceTimersByTime(10 * 60_000);
+      await count();
+      expect(reads, "another process may have written").toBe(before + 3);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   /* THE ONE THAT MATTERS MOST STRUCTURALLY. Nearly every write in `sync.ts` happens inside

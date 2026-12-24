@@ -63,7 +63,7 @@ describe.skipIf(!PG_UP)("two requests at once", () => {
         messageInSent: async () => false, close: async () => {},
       });
       const [sent, removed] = await Promise.allSettled([
-        sendService.send(ctx(), id, randomUUID(), { openSendAdapter, draftFiles: files } as never, { draftFileIds: [one.id] }), files.remove(ctx(), id, one.id),
+        sendService.send(ctx(), id, randomUUID(), { openSendAdapter, draftFiles: files } as never, { seenFiles: { named: [{ id: one.id, contentSha256: one.contentSha256 }], carried: [] } }), files.remove(ctx(), id, one.id),
       ]);
       // Never both: a letter that left had its file, and a file that was removed left with nothing.
       expect([sent.status, removed.status, carried]).toEqual(sent.status === "fulfilled" ? ["fulfilled", "rejected", [1]] : ["rejected", "fulfilled", []]);

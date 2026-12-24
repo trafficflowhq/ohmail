@@ -683,6 +683,8 @@ export {
 } from "./send-and-done.js";
 
 // Adapters.
+export type { DraftFilesDoor } from "./draft-files-door.js";
+export { bytesOfBase64, DRAFT_FILES_NONE, DraftFilesUp, type PickedFile, type PickedState } from "./draft-files-up.js";
 export type {
   CreatedDraftRow, EngineAdapter, ReadIntent, SyncParams,
   WithdrawSendAnswer, ScheduleFilesAnswer,

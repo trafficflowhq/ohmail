@@ -78,6 +78,8 @@ function defaultEngineLocks(): EngineLocks | null {
 export type EngineWakeScheduler = (delayMs: number, work: () => void) => () => void;
 
 export interface EngineOptions {
+  /** A draft's file is on its way to the server, or none is any more: a phone put away asks its system for the time to finish. */
+  onFilesWorking?: (working: boolean) => void;
   /** Read only the standalone calendar feed and use its snapshot for boot and cursor recovery. */
   calendarOnly?: boolean;
   adapter: EngineAdapter;

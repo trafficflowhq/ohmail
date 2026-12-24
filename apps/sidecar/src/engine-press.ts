@@ -40,6 +40,7 @@ export function pressSection(scope: EngineScope, config: SidecarConfig): void {
           scope.hostAuthConfig, scope.keyProvider, scope.world.accountId, scope.openLocalSend, scope.holdOffer, scope.unsubscribe,
           config.imageFetch ?? nodeRemoteFetch, scope.organizerKind, scope.signatureCheck !== null, scope.ai,
         ),
+        ...(scope.draftFiles === undefined ? {} : { draftFiles: scope.draftFiles }),
         sendSurfaceMaxTotalBytes: HOST_SEND_MAX_TOTAL_BYTES,
       },
       hello: {
@@ -55,6 +56,7 @@ export function pressSection(scope: EngineScope, config: SidecarConfig): void {
           remoteImages: true,
           // Same store and the same pass as the window's own door.
           scheduleFiles: runsPass(scope.organizerKind, "scheduled-send"),
+          ...(scope.draftFiles === undefined ? {} : { draftFiles: true }),
         },
       },
     });

@@ -24,7 +24,9 @@ import type { WorkerRepo } from "@trafficflow/core/adapters/drizzle-repo";
 type SentTxRepo = RepoPort & RoutingPort & Pick<WorkerRepo, "completeFolderState" | "adoptFolderState" | "applyExternalFlag">;
 import { bridgeTx, withAccountTx, type ServiceContext } from "./context.js";
 import { requireDraftContentRevision } from "./draft-revision.js";
-import { draftFilesChanged, namedDraftFiles, refuseUncarried, type DraftFileSource, type HeldDraftFile } from "./draft-files-of-letter.js";
+import {
+  draftFilesChanged, namedDraftFiles, refuseUncarried, type DraftFilesSeen, type DraftFileSource, type HeldDraftFile,
+} from "./draft-files-of-letter.js";
 import { publishSentReaderChanges } from "./sent-reader-audience.js";
 import { requireDraftForwardAttachments } from "./forward-draft-sources.js";
 import { scheduledFilesMeta, type ScheduledFileMeta } from "./scheduled-send-files.js";
@@ -533,10 +535,10 @@ export interface SendInput {
    */
   stagedAttachmentIds?: string[];
   /**
-   * THE DRAFT'S FILES ON THE SERVER, by id: ALL of them, as this press saw them ({@link namedDraftFiles}). An empty list says
+   * THE DRAFT'S FILES ON THE SERVER, as this press saw them: ALL of them, each by id and checksum ({@link namedDraftFiles}). An empty list says
    * there were none. Absent: the client predates them, and is refused while the draft has one that does not ride with it.
    */
-  draftFileIds?: string[];
+  seenFiles?: DraftFilesSeen;
   /**
    * FORWARD THIS ORIGINAL — the id of the message being forwarded, or absent for a normal send.
    *
@@ -3298,8 +3300,10 @@ export class SendService {
       // the replay of a send that went is answered with that send: its files are gone by then.
       let draftFilesFault: ServiceError | null = null;
       let serverFiles: HeldDraftFile[] = [];
-      if (input.draftFileIds !== undefined) {
-        const named = await namedDraftFiles(tx, ctx.accountId, draftId, input.draftFileIds, ctx.now());
+      if (input.seenFiles !== undefined) {
+        const named = await namedDraftFiles(
+          tx, ctx.accountId, draftId, input.seenFiles, ctx.now(), [...inlineFilesOf(input), ...stagedManifest],
+        );
         if (named === null) draftFilesFault = draftFilesChanged();
         else if (named.length > 0 && !deps.draftFiles) {
           draftFilesFault = new ServiceError("validation_failed", 400, "this server keeps no files of drafts");

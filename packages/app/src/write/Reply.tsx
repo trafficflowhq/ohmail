@@ -133,6 +133,7 @@ function useReplyLetter(reply: WriteReply, keysHere: boolean, docked: boolean, n
     locked: going,
     forward,
     focusEditor: () => handle?.focus({ preventScroll: true }),
+    onServer: w.replyFiles,
   });
   const forwarded = useForwarded(forward ? w.replyForwardFiles : null, going, reply.messageId);
   const fromLine = useFromLine(reply.from, going, (id) => w.setReplyFromId(id));

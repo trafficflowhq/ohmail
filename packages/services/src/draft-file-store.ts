@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { draftFilePiecePath, DRAFT_FILE_PIECE_BYTES } from "@trafficflow/db";
+import { draftFilePiecePath, DRAFT_FILE_PIECE_BYTES, type DraftFilePieces } from "@trafficflow/db";
 import type { AttachmentStagingStorage } from "@trafficflow/db/cloud";
 import type { KeyProvider } from "./auth/crypto.js";
 import { openBytes, SEAL_KEY_BYTES, sealBytes } from "./sealed-bytes.js";
@@ -50,7 +50,10 @@ const SEAL_BYTES = 28;
 
 const placeOf = (at: FilePlace): string => `ohmail/draft-file/1\n${at.accountId}\n${at.id}\n${at.piece}`;
 
-export function draftFileStore(kp: KeyProvider, storage: AttachmentStagingStorage): DraftFileStore {
+export function draftFileStore(
+  kp: KeyProvider,
+  storage: Pick<AttachmentStagingStorage, "download" | "remove"> & { put?: DraftFilePieces["put"] },
+): DraftFileStore {
   const put = storage.put;
   if (!put) throw new Error("this file store takes no files from the server");
   const withKey = async <T>(key: WrappedFileKey, use: (plain: Buffer) => T | Promise<T>): Promise<T> => {

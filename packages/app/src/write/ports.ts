@@ -232,6 +232,15 @@ export interface Writing {
     (import("@ohmail/app-logic/writing/writing-of").ComposeLanding & { readonly body: MessageBody }) | null;
   /** The live binding changes when another letter takes the same composer. */
   readonly composeEpochNow?: () => number;
+  /** The files of the new letter, and of the open reply, on the account's server; absent where no composition holds any. */
+  readonly composeFiles?: Pick<
+    import("@ohmail/app-logic/writing/draft-files").DraftFilesHere,
+    "waiting" | "fetch"
+  >;
+  readonly replyFiles?: Pick<
+    import("@ohmail/app-logic/writing/draft-files").DraftFilesHere,
+    "waiting" | "fetch"
+  >;
   readonly onComposeFields: (next: ComposeFields) => void;
   /** A file pick was accepted into the letter, before its bytes are read: the person's change, as `onComposeFields`. */
   readonly onComposeFilesAccepted?: () => void;

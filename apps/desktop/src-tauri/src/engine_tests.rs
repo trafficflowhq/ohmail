@@ -2299,6 +2299,19 @@ fn detached_mail_panes_only_use_the_routes_their_work_needs() {
     assert!(!window_engine_request_allowed(compose, "GET", "/messages/example/live-body"));
     assert!(window_engine_request_allowed(compose, "POST", "/drafts/example/send"));
     assert!(window_engine_request_allowed(reader, "PUT", "/cloud/staged-upload/example"));
+    // The files of the letter a window writes: announced, handed over, read back and taken off, and nothing beside them.
+    for window in [reader, compose] {
+        for (method, route) in [
+            ("POST", "/drafts/example/files"),
+            ("POST", "/drafts/example/files/one/pieces"),
+            ("GET", "/drafts/example/files/one"),
+            ("DELETE", "/drafts/example/files/one"),
+        ] {
+            assert!(window_engine_request_allowed(window, method, route), "{window}: {method} {route}");
+        }
+        assert!(!window_engine_request_allowed(window, "PUT", "/drafts/example/files/one"));
+        assert!(!window_engine_request_allowed(window, "DELETE", "/drafts/example/files"));
+    }
 }
 
 #[test]
