@@ -133,8 +133,8 @@ async function verifyTagOwner(zone: "list" | "reader") {
   const bar = within(screen.getByRole("toolbar", { name: "Actions" })).getByRole("button", { name: "More" });
   const target = zone === "list" ? rows()[0]! : bar;
   /* With the letter open its own bar owns the key t, wherever the keys are: the one row that registers is the
-     bar's, the press opens its picker from either zone, and Escape brings focus back to the bar control the
-     picker opened from. */
+     bar's, the press opens its picker from either zone. After Escape the keys stand on where the press came
+     from: the bar's control when the keys stood on the bar, and the row itself when they stood on a list row. */
   await act(async () => { target.focus(); });
   expect(document.activeElement).toBe(target);
   expect(document.documentElement.dataset.zone).toBe(zone);
@@ -143,7 +143,7 @@ async function verifyTagOwner(zone: "list" | "reader") {
   await key("t");
   expect(screen.getByRole("menu", { name: en.tag.pickerAria })).toBeTruthy();
   await key("Escape");
-  expect(document.activeElement).toBe(bar);
+  expect(document.activeElement).toBe(target);
 }
 
 describe("the keys at the seated Ohbox", () => {
