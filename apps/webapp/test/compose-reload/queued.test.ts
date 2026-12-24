@@ -452,17 +452,99 @@ walk("scheduled subjects remain visible beside Cancel", async (page, desktop) =>
   expect(await rows.count()).toBe(2);
   for (const title of ["Workshop plans", "Workshop notes"]) {
     const row = rows.filter({ hasText: title });
-    expect(await row.getByText(title, { exact: true }).isVisible()).toBe(true);
-    expect(
-      await row
-        .getByText(/^Sends /)
-        .first()
-        .isVisible(),
-    ).toBe(true);
+    const shown = row.getByText(title, { exact: true });
+    expect(await shown.isVisible()).toBe(true);
+    expect(await shown.evaluate((node) => node.scrollWidth <= node.clientWidth + 1), "whole").toBe(true);
+    // The time stands beside the name; its verb is spoken.
+    const time = row.locator(".oh-row-when");
+    expect(await time.isVisible()).toBe(true);
+    const clock = await time.textContent();
+    expect(clock).toMatch(/\d{2}:\d{2}$/);
+    expect(await row.getByRole("button", { name: title }).getAttribute("aria-description")).toBe(
+      `Sends ${clock}`,
+    );
     expect(await row.getByRole("button", { name: "Cancel send" }).isVisible()).toBe(true);
     expect(await row.evaluate((node) => node.scrollHeight <= node.clientHeight + 1)).toBe(true);
   }
 });
+
+it.each(["Chromium", "WebKit"])("no line of a draft runs under its button on a phone, in %s", async (name) => {
+  const client = name === "Chromium" ? browser : await webkit.launch();
+  const covered: string[] = [];
+  try {
+    for (const width of [390, 344])
+      for (const language of ["", "?german"]) {
+        const context = await client.newContext({ viewport: { width, height: 844 }, hasTouch: true });
+        try {
+          await context.route(origin + "**", (route) => route.fulfill({ contentType: "text/html", body: html }));
+          const page = await context.newPage();
+          await page.exposeFunction("submit", () => ({ changes: [], seq: null }));
+          await page.addInitScript(() => {
+            const date = new Date().toISOString();
+            const words = "Rooms, times and names for the whole spring, with everybody who said they would come along";
+            const row = (id: string, status: string, body: string) => ({
+              op: "create",
+              type: "draft",
+              id,
+              seq: 1,
+              updatedAt: date,
+              entity: {
+                id,
+                mailboxId: "primary",
+                subject: words,
+                body,
+                to: [{ name: "Sam", address: ["sam", "example.test"].join("@") }],
+                cc: [],
+                bcc: [],
+                status,
+                createdAt: date,
+                updatedAt: date,
+                ...(status === "scheduled" ? { sendAt: new Date(Date.now() + 86400000).toISOString() } : {}),
+              },
+            });
+            Object.assign(window, {
+              seed: [
+                row("scheduled, no text", "scheduled", ""),
+                row("scheduled, text", "scheduled", words),
+                row("draft, no text", "draft", ""),
+                row("draft, text", "draft", words),
+              ],
+            });
+          });
+          await page.goto(origin + language + "#/drafts");
+          await page.locator('[data-id="draft, text"]').first().waitFor();
+          for (const size of [1, 1.5]) {
+            await page.evaluate((zoom) => {
+              document.documentElement.style.zoom = String(zoom);
+              document.documentElement.style.setProperty("--ui-zoom", String(zoom));
+            }, size);
+            const found = await page.locator(".oh-row-slot:has(> .oh-row-verb)").evaluateAll((slots, size) => {
+              if (slots.length !== 4) return [`${slots.length} rows`];
+              return slots.flatMap((slot) => {
+                const button = slot.querySelector(":scope > .oh-row-verb")!.getBoundingClientRect();
+                return [".oh-row-subject", ".oh-row-preview"].flatMap((part) => {
+                  const line = slot.querySelector(part);
+                  if (!line) return [];
+                  const box = line.getBoundingClientRect();
+                  const end = box.right - parseFloat(getComputedStyle(line).paddingRight) * size;
+                  const beside = Math.min(box.bottom, button.bottom) - Math.max(box.top, button.top) > 1;
+                  const id = slot.closest("[data-id]")?.getAttribute("data-id") ?? slot.querySelector("[data-id]")?.getAttribute("data-id");
+                  if (beside && end > button.left) return [`${id} ${part} is covered`];
+                  return end - box.left < 40 * size ? [`${id} ${part} has no room`] : [];
+                });
+              });
+            }, size);
+            covered.push(...found.map((what) => `${width} ${language || "english"} ${size}: ${what}`));
+          }
+        } finally {
+          await context.close();
+        }
+      }
+  } finally {
+    if (client !== browser) await client.close();
+  }
+  expect(covered).toEqual([]);
+}, 60000);
 
 it.each([
   ["Chromium", 11],

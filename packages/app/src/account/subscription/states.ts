@@ -35,7 +35,7 @@ const at = (address: string | null, over: Partial<SubscriptionModel>) =>
 export function subscriptionStates(read: PlansAnswer | null = null) {
   const plans: SubscriptionModel["plans"] =
     read === null ? { at: "none" } : { at: "read", answer: read, interval: "month" };
-  const trial = statusOf({ state: "trial", ends: "Nov 18, 2026" });
+  const trial = statusOf({ state: "trial", ends: "18 Nov 2026" });
   const noPlan: SubscriptionModel["plans"] =
     read !== null && read.kind === "plans"
       ? { at: "read", answer: { ...read, current: null }, interval: "month" }
@@ -44,7 +44,7 @@ export function subscriptionStates(read: PlansAnswer | null = null) {
     trial: at("screen=settings&sec=subscription", { status: trial, plans }),
     info: at("screen=settings&sec=subscription&state=info", { status: trial, plans }),
     overdue: at("screen=settings&sec=subscription&state=overdue", {
-      status: statusOf({ state: "overdue", until: "Nov 24, 2026" }),
+      status: statusOf({ state: "overdue", until: "24 Nov 2026" }),
       plans,
     }),
     active: at("screen=settings&sec=subscription&state=active", {
@@ -77,7 +77,7 @@ export function subscriptionStates(read: PlansAnswer | null = null) {
     window: at("door=cloud&screen=settings&sec=subscription", {}),
     windowOpening: at("door=cloud&screen=settings&sec=subscription&state=managing", { opening: true }),
     windowFailed: at("door=cloud&screen=settings&sec=subscription&state=managefailed", { failed: true }),
-    grace: at(null, { status: statusOf({ state: "grace", until: "Nov 24, 2026" }), plans }),
+    grace: at(null, { status: statusOf({ state: "grace", until: "24 Nov 2026" }), plans }),
     suspended: at(null, { status: statusOf({ state: "closed", why: "suspended" }), plans }),
     opening: at(null, { status: trial, plans, opening: true }),
     plansAsked: at(null, { status: trial, plans: { at: "loading" } }),

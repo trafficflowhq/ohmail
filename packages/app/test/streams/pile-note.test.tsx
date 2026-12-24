@@ -65,7 +65,7 @@ it("the prior account's pending screening answer cannot change the current accou
   });
   expect(report()).toBe(priorReport);
   expect(screen.getByRole("note").textContent).toBe(
-    "2 letters in News come from senders you haven't screened yet Screen sends them to the Screener, where you decide once per sender. Nothing is deleted.Screen 2Not now",
+    "2 letters in News come from senders you have not decided about Screen sends them to the Screener, where you decide once per sender. Nothing is deleted.Screen 2Not now",
   );
   expect(first.ask.mock.calls).toEqual([["news"]]);
   expect(next.ask.mock.calls).toEqual([["news"]]);

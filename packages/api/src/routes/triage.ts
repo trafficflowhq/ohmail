@@ -9,11 +9,10 @@ import { pagingNumber } from "../query-bounds.js";
  * contract's `bubbleUpAt` or the plan's `untilTs` alias (bubbled_up requires it). */
 
 /**
- * §5.5 — triage states & views. `POST /messages/:id/triage` upserts the bottom-pile
+ * §5.5 — triage states. `POST /messages/:id/triage` upserts the bottom-pile
  * state (user-wins, no If-Match) and emits a `message_state` change; it is
  * idempotent (Idempotency-Key), the service writing the idempotency row IN its tx.
- * `GET /triage?state=` lists a pile; `/views/focus-reply` and
- * `/views/power-through` are pure read views over those states + the Imbox.
+ * `GET /triage?state=` lists a pile.
  */
 export const triageRoutes: Route[] = [
   {
@@ -28,6 +27,7 @@ export const triageRoutes: Route[] = [
       const setBody: TriageSetBody = {
         state: body.state, bubbleUpAt: body.bubbleUpAt ?? body.untilTs,
         ...(body.restoreOpenReadAt != null ? { restoreOpenReadAt: body.restoreOpenReadAt } : {}),
+        ...(body.whileIn !== undefined ? { whileIn: body.whileIn } : {}),
       };
       const dto = await triage(deps).setState(serviceContext(deps, req), params.id!, setBody, {
         idempotency: deps.idempotency ?? null,
@@ -47,28 +47,6 @@ export const triageRoutes: Route[] = [
       const limit = pagingNumber(url.searchParams.get("limit"));
       const page = await triage(deps).listByState(serviceContext(deps, req), state, { cursor, limit });
       return jsonResponse({ items: page.items, nextCursor: page.nextCursor });
-    },
-  },
-  {
-    method: "GET",
-    pattern: "/views/focus-reply",
-    relay: true,
-    cost: "read",
-    handler: async (req, deps) => {
-      const view = await triage(deps).focusReply(serviceContext(deps, req));
-      return jsonResponse(view);
-    },
-  },
-  {
-    method: "GET",
-    pattern: "/views/power-through",
-    relay: true,
-    cost: "read",
-    handler: async (req, deps) => {
-      const url = new URL(req.url);
-      const cursor = url.searchParams.get("cursor") ?? undefined;
-      const view = await triage(deps).powerThrough(serviceContext(deps, req), { cursor });
-      return jsonResponse(view);
     },
   },
 ];

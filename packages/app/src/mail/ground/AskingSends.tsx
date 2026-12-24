@@ -21,6 +21,7 @@ import type { WaitingSend } from "@ohmail/client-engine";
 import { Dialog, WaitRow } from "@ohmail/ui/base";
 import { useEngine } from "@ohmail/app-logic/engine";
 import { useStableCallback } from "@ohmail/app-logic/press/stable-callback";
+import { dateTimeStamp } from "@ohmail/app-logic/text/format";
 import { displayAddress } from "@ohmail/app-logic/text/idn";
 import { useAskingSends } from "@ohmail/app-logic/writing/composer-lists";
 import { useComposer } from "@ohmail/app-logic/writing/composer-record";
@@ -123,11 +124,7 @@ export function AskingSends({ children }: { readonly children: ReactNode }) {
   /* The reader's clock, asked when a row is said and never held (`writing-words.ts`). */
   const when = (at: number): string => {
     const { zone, locale } = COMPOSER_WORDS.clock();
-    return new Intl.DateTimeFormat(locale, {
-      dateStyle: "medium",
-      timeStyle: "short",
-      timeZone: zone,
-    }).format(new Date(at));
+    return dateTimeStamp(new Date(at), zone, locale);
   };
   return (
     <ShowAskingContext.Provider value={show}>

@@ -341,22 +341,31 @@ export async function releaseAcceptedErasure(
   return outcome;
 }
 
+interface ResumeOptions extends Pick<ErasureOptions, "throttleKeys"> {
+  slice?: ErasureSlice;
+  /** Told the table of every finished step that has to run again: something still writes there. */
+  onAgain?: ((table: string) => void) | undefined;
+}
+
 /**
  * One slice of an accepted erasure. A writer that was already at work when the erasure was accepted
- * (a suggestion on its way back from a model, a picture still loading) can add a row to a table whose
- * step has finished, and that row's key then holds its letter back. The step of the table the database
- * names runs again in the next slice, so a late row costs one slice and never the erasure.
+ * can add a row to a table whose step has finished. Where that row's key holds its letter back, the
+ * step of the table the database names runs again in the next slice; every other late row is found by
+ * the last look ({@link rowsLeft}), without which no erasure is complete.
  */
-export async function resumeAccountErasure(
-  ctx: ErasureContext, opts: Pick<ErasureOptions, "throttleKeys"> & { slice?: ErasureSlice } = {},
-): Promise<DeleteAccountResult | null> {
+export async function resumeAccountErasure(ctx: ErasureContext, opts: ResumeOptions = {}): Promise<DeleteAccountResult | null> {
+  const again: string[] = [];
+  let result: DeleteAccountResult | null = null;
   try {
-    return await erasureSlice(ctx, opts);
+    result = await erasureSlice(ctx, opts, again);
   } catch (err) {
     const { sqlState, relation } = fieldsOf(err);
     if (sqlState !== "23503" || !relation || !(await reopenStep(ctx, relation))) throw err;
-    return null;
+    // The slice was rolled back, and what it reopened with it.
+    again.splice(0, again.length, relation);
   }
+  for (const table of again) opts.onAgain?.(table);
+  return result;
 }
 
 /** Takes a finished step off the saved list. False when the step was still open: then no late row explains the refusal. */
@@ -373,9 +382,7 @@ async function reopenStep(ctx: ErasureContext, step: string): Promise<boolean> {
   });
 }
 
-async function erasureSlice(
-  ctx: ErasureContext, opts: Pick<ErasureOptions, "throttleKeys"> & { slice?: ErasureSlice },
-): Promise<DeleteAccountResult | null> {
+async function erasureSlice(ctx: ErasureContext, opts: ResumeOptions, again: string[]): Promise<DeleteAccountResult | null> {
   return ctx.db.transaction(async (raw) => {
     const tx = raw as unknown as LedgerTx;
     await tx.execute(ERASURE_LOCK_TIMEOUT);
@@ -387,7 +394,7 @@ async function erasureSlice(
       const warned = state.warnedFor === null ? {} : { warnedFor: new Date(state.warnedFor) };
       try {
         await sweepAccount({ ...ctx, now: () => row.erasedAt! }, tx,
-          { ...opts, ...warned, drainsRefunds: state.drainsRefunds }, state, opts.slice);
+          { ...opts, ...warned, drainsRefunds: state.drainsRefunds }, state, opts.slice, again);
         state.complete = true;
       } catch (err) {
         if (err !== SLICE_FINISHED) throw err;
@@ -480,6 +487,20 @@ function erasurePage(table: PgTable, where: SQL | undefined, limit: number | und
     : sql`(${qualified}) in (${page})`);
 }
 
+/** They leave in one transaction with their letter, and their key refuses a row that comes after it. */
+const LETTER_POSITIONS = [messageStates, messageInstances, folderState, flagState] as const;
+
+/**
+ * The tables that still hold a row their step deletes, asked in one statement with each step's own
+ * condition: a probe of the index by account for most, one reading of the table for those without
+ * one (`auth_events`, `auth_throttle`, `refresh_tokens` and other small ones), as their step does.
+ */
+async function rowsLeft(tx: LedgerTx, scope: ReadonlyMap<PgTable, SQL | undefined>): Promise<string[]> {
+  const asked = [...scope].map(([table, where]) =>
+    sql`select ${getTableConfig(table).name}::text as step where exists (select 1 from ${table} where ${where})`);
+  return (await dialect(tx).exec(tx, sql.join(asked, sql` union all `))).map(([step]) => String(step));
+}
+
 /**
  * Delete one page of letters with their positions and search documents, children first. Answers the
  * letters' own delete. The documents have a step before this one; a search build that was already
@@ -492,7 +513,7 @@ async function eraseLetterPage(
   const page = await tx.select({ id: messages.id }).from(messages).where(eq(messages.accountId, accountId))
     .orderBy(asc(messages.threadId)).limit(limit);
   const ids = page.map((row) => row.id);
-  for (const table of [messageSearch, messageStates, messageInstances, folderState, flagState]) {
+  for (const table of [messageSearch, ...LETTER_POSITIONS]) {
     const { name } = getTableConfig(table);
     deleted[name] = (deleted[name] ?? 0)
       + n(await tx.delete(table).where(and(eq(table.accountId, accountId), inArray(table.messageId, ids))));
@@ -605,6 +626,7 @@ async function canExpireSignup(tx: LedgerTx, accountId: string, now: Date, write
 
 async function sweepAccount(
   ctx: ErasureContext, tx: LedgerTx, opts: ErasureOptions, checkpoint?: Progress, slice: ErasureSlice = DEFAULT_SLICE,
+  again: string[] = [],
 ): Promise<DeleteAccountResult> {
     const accountId = ctx.accountId;
     // The account row is already exclusive. Take the same lock for every resumed slice.
@@ -617,9 +639,11 @@ async function sweepAccount(
     const deadline = Date.now() + slice.ms;
     let worked = false;
     const pageRows = (): number => Math.min(slice.page, remaining);
+    const steps = new Set<string>();
     const step = async (
       key: string, counts: Record<string, number>, run: (limit: number | undefined) => PromiseLike<unknown>,
     ): Promise<void> => {
+      steps.add(key);
       if (finished.has(key)) return;
       const limit = checkpoint && pageRows();
       for (;;) {
@@ -635,14 +659,22 @@ async function sweepAccount(
       finished.add(key);
       checkpoint.finished.push(key);
     };
+    const runAgain = (key: string): void => {
+      finished.delete(key);
+      checkpoint!.finished = checkpoint!.finished.filter((step) => step !== key);
+      again.push(key);
+    };
     const reopen = async (key: string, select: () => PromiseLike<readonly unknown[]>): Promise<boolean> => {
       if (!checkpoint || !finished.has(key) || (await select()).length === 0) return false;
-      finished.delete(key);
-      checkpoint.finished = checkpoint.finished.filter((step) => step !== key);
+      runAgain(key);
       return true;
     };
-    const page = (table: PgTable, where: SQL | undefined) =>
-      erasurePage(table, where, checkpoint ? pageRows() : undefined);
+    // What each step deletes, for the last look.
+    const scope = new Map<PgTable, SQL | undefined>();
+    const page = (table: PgTable, where: SQL | undefined) => {
+      scope.set(table, where);
+      return erasurePage(table, where, checkpoint ? pageRows() : undefined);
+    };
     // A Drizzle delete runs each time it is awaited: a finished step discards its query, a long one repeats it.
     const drop = (key: string, query: PromiseLike<unknown>) => step(key, deleted, () => query);
 
@@ -876,7 +908,7 @@ async function sweepAccount(
       await step("messages", deleted, (limit) => eraseLetterPage(tx, accountId, limit!, deleted));
       // Each of these rows names its letter by a key, so none is left. Asking would read the whole
       // table: `message_instances` has no index by account.
-      for (const key of ["message_states", "message_instances", "folder_state", "flag_state"]) finished.add(key);
+      for (const table of LETTER_POSITIONS) finished.add(getTableConfig(table).name);
     }
     await drop("message_states", tx.delete(messageStates).where(page(messageStates, eq(messageStates.accountId, accountId))));
     // BEFORE `messages` AND before `mailboxes` — this table FKs BOTH, `ON DELETE no action`, and
@@ -942,6 +974,7 @@ async function sweepAccount(
     const expiry = ctx.now();
     const staging = and(eq(attachmentStaging.accountId, accountId), gt(attachmentStaging.expiresAt, expiry));
     const expired = { attachment_staging: checkpoint?.stagingTicketsExpired ?? 0 };
+    scope.set(attachmentStaging, staging);
     try {
       await step("attachment_staging", expired, (limit) => tx.update(attachmentStaging).set({ expiresAt: expiry })
         .where(erasurePage(attachmentStaging, staging, limit)));
@@ -1049,7 +1082,7 @@ async function sweepAccount(
     // EVERY THROTTLE ROW THAT NAMES THIS ACCOUNT'S PEOPLE (`throttle-keys.ts`): by user id
     // (`user:`, `factor-day:`, `notice:factor:`), by the keyed hash of each address (`pw:<hA>:`,
     // `known:<hA>:`, `pwa:<hA>`, `notice:ceiling:<hA>`, the hashed `email:` and the mail quota's
-    // `mail:unsolicited:<hA>` and `mail:transactional:<hA>`), and the legacy
+    // `mail:unsolicited:<hA>`, `mail:transactional:<hA>` and `mail:signin:<hA>`), and the legacy
     // `email:<addr>` a row written before the keys were hashed still carries. The hash needs the
     // server's subkey, so the addresses are read here; hex keys, so a LIKE prefix has no wildcard.
     // And the connect probes' rows, which name the account rather than a person.
@@ -1063,7 +1096,7 @@ async function sweepAccount(
       if (opts.throttleKeys) {
         const hA = opts.throttleKeys.address(p.email.trim().toLowerCase());
         exact.push(`${THROTTLE_PREFIX.addressCeiling}${hA}`, `${THROTTLE_PREFIX.notice}ceiling:${hA}`, `email:${hA}`,
-          `mail:unsolicited:${hA}`, `mail:transactional:${hA}`);
+          `mail:unsolicited:${hA}`, `mail:transactional:${hA}`, `mail:signin:${hA}`);
         prefixes.push(`${THROTTLE_PREFIX.password}${hA}:%`, `${THROTTLE_PREFIX.knownClient}${hA}:%`);
       }
     }
@@ -1138,6 +1171,18 @@ async function sweepAccount(
     // The change log's ids and numbers, last: it is the longest table and names nobody.
     await drop("change_log", tx.delete(changeLog).where(page(changeLog, eq(changeLog.accountId, accountId))));
     await drop("account_sync_state", tx.delete(accountSyncState).where(page(accountSyncState, eq(accountSyncState.accountId, accountId))));
+
+    if (checkpoint) {
+      // THE LAST LOOK: a table without a key to a letter would keep a late row for good, unseen.
+      // The positions are left out: their key held every row to a letter, and no letter is left.
+      const asked = new Set([...scope.keys()].map((table) => getTableConfig(table).name));
+      const unasked = [...steps].filter((key) => !asked.has(key));
+      if (unasked.length > 0) throw new Error(`the last look does not ask ${unasked.join(", ")}: name its condition in scope`);
+      for (const table of LETTER_POSITIONS) scope.delete(table);
+      const left = await rowsLeft(tx, scope);
+      for (const step of left) runAgain(step);
+      if (left.length > 0) throw SLICE_FINISHED;
+    }
 
     // ── 10. The account survives, pseudonymously ────────────────────────────────
     // Not a soft delete: there is nothing personal left to protect. The row is the

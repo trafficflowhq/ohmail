@@ -1,4 +1,4 @@
-import { fullDateTime } from "../src/stamp.js";
+import { dateStamp, dateTimeStamp, fullDateTime, longDateStamp } from "../src/stamp.js";
 import type { EngineMessage } from "@ohmail/wire";
 import { describe, expect, it, vi } from "vitest";
 import { messageDisplayTime } from "../src/selectors.js";
@@ -62,6 +62,15 @@ describe("messageDisplayTime's per-entity memo", () => {
   });
 });
 
+
+it("writes a date the day first and the clock in 24 hours, the month as the lists write it", () => {
+  const evening = new Date(Date.UTC(2026, 8, 3, 19, 5));
+  expect(dateStamp(evening, "Europe/Zurich", "en")).toBe("3 Sep 2026");
+  expect(dateTimeStamp(evening, "Europe/Zurich", "en")).toBe("3 Sep 2026, 21:05");
+  expect(longDateStamp(evening, "Europe/Zurich", "en")).toBe("3 September 2026");
+  expect(dateTimeStamp(evening, "Europe/Zurich", "de")).toBe("03.09.2026, 21:05");
+  expect(longDateStamp(evening, "Europe/Zurich", "de")).toBe("3. September 2026");
+});
 
 it("uses German month forms in the dated message stamp", () => {
   const july = new Date(Date.UTC(2026, 6, 29, 12));

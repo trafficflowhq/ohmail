@@ -2,13 +2,11 @@
 
 /**
  * THE MICROSOFT SIGN-IN DOOR — the redirect ceremony, for both screens that open it: Settings → Mailboxes
- * and the sign-up wizard's mailbox step. The availability read, the start and the rule for when the
- * Microsoft tile signs in live here once; the device-code flow stays in `MailboxSection`. Cloud-only, like
- * the rest of this folder: it needs `app/api-client`.
+ * and the sign-up wizard's mailbox step. The availability read and the start live here once. Cloud-only, like the rest of
+ * this folder: it needs `app/api-client`.
  */
 
-import { useEffect, useState } from "react";
-import { apiConfigured, mailboxes as mailboxApi } from "../../api-client";
+import { mailboxes as mailboxApi } from "../../api-client";
 import { rememberOAuthLanding, rememberOAuthOwner, type OAuthLanding } from "./oauth-return";
 
 /** `available` is the redirect ceremony; `device` the device-code flow (a self-hosted server's door). */
@@ -46,32 +44,6 @@ export async function readMicrosoftApproval(expectedOwner?: string): Promise<str
   } catch {
     return null;
   }
-}
-
-/**
- * The door as a screen holds it: shut until read, read once per mount. A deployment fact, which flips only
- * when an operator saves the admin form, so it is never polled.
- */
-export function useMicrosoftDoor(): MicrosoftDoor {
-  const [door, setDoor] = useState<MicrosoftDoor>(DOOR_SHUT);
-  useEffect(() => {
-    if (!apiConfigured()) return;
-    let live = true;
-    void readMicrosoftDoor().then((d) => { if (live) setDoor(d); });
-    return () => { live = false; };
-  }, []);
-  return door;
-}
-
-/**
- * THE MICROSOFT TILE CONNECTS BY SIGN-IN where a door the screen can run is armed: no address, no host, no
- * password, because Microsoft states the address in the token it issues. The app-password fields are the
- * secondary path, for a tenant that blocks the sign-in, reached by an explicit "use an app password
- * instead" (`appPassword`). `armed` is the caller's: Settings runs either ceremony, the wizard only the
- * redirect.
- */
-export function connectsBySignIn(providerId: string | undefined, armed: boolean, appPassword: boolean): boolean {
-  return providerId === "microsoft" && armed && !appPassword;
 }
 
 /**

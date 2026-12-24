@@ -15,6 +15,7 @@ export const kbRoutes: Route[] = [
   {
     method: "GET",
     pattern: "/kb",
+    retires: true,
     relay: true,
     cost: "read",
     handler: async (req, deps) => {
@@ -29,6 +30,7 @@ export const kbRoutes: Route[] = [
   {
     method: "POST",
     pattern: "/kb",
+    retires: true,
     relay: true,
     cost: "work",
     /* A CREATE THAT MINTS A ROW PER CALL: nothing about the row is unique, so a retry after a
@@ -45,6 +47,7 @@ export const kbRoutes: Route[] = [
   {
     method: "GET",
     pattern: "/kb/:id",
+    retires: true,
     relay: true,
     cost: "read",
     handler: async (req, deps, params) => {
@@ -55,6 +58,7 @@ export const kbRoutes: Route[] = [
   {
     method: "PUT",
     pattern: "/kb/:id",
+    retires: true,
     relay: true,
     cost: "work",
     replay: "state",
@@ -67,6 +71,7 @@ export const kbRoutes: Route[] = [
   {
     method: "DELETE",
     pattern: "/kb/:id",
+    retires: true,
     relay: true,
     cost: "work",
     replay: "state",

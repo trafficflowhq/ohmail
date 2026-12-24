@@ -260,13 +260,11 @@ export class PrivacyService {
     const host = hostOf(url);
     const trackerByUrl = isTrackingImageUrl(url);
     if (trackerByUrl && !grants.pixels) {
-      await asTx(ctx).insert(trackerEvents).values({
-        accountId: ctx.accountId,
+      await this.recordTracker(ctx, {
         messageId,
         kind: isBeaconUrl(url) ? "pixel" : "remote_image",
         trackerHost: host || null,
         url,
-        detectedAt: ctx.now(),
       });
       return { contentType: "image/gif", body: TRANSPARENT_GIF };
     }
@@ -422,13 +420,11 @@ export class PrivacyService {
         trackerHost ??= currentHost;
         trackerUrl ??= next;
         if (!grants.pixels) {
-          await asTx(ctx).insert(trackerEvents).values({
-            accountId: ctx.accountId,
+          await this.recordTracker(ctx, {
             messageId,
             kind: isBeaconUrl(next) ? "pixel" : "remote_image",
             trackerHost: trackerHost || null,
             url: trackerUrl ?? next,
-            detectedAt: ctx.now(),
           });
           return { contentType: "image/gif", body: TRANSPARENT_GIF };
         }
@@ -464,8 +460,7 @@ export class PrivacyService {
     const detected = sawTracker || pixelByDims;
 
     if (detected) {
-      await asTx(ctx).insert(trackerEvents).values({
-        accountId: ctx.accountId,
+      await this.recordTracker(ctx, {
         messageId,
         kind: pixelByDims ? "pixel" : "remote_image",
         // A pixel detected only by its BYTES has no classifying host — the url it came from
@@ -474,7 +469,6 @@ export class PrivacyService {
         // A pixel detected only by its BYTES has no classifying url — the hop it arrived on is
         // the honest answer; a url-classified tracker keeps the url that tripped it.
         url: trackerUrl ?? currentUrl,
-        detectedAt: ctx.now(),
       });
     }
 
@@ -484,6 +478,18 @@ export class PrivacyService {
       return { contentType: "image/gif", body: TRANSPARENT_GIF };
     }
     return { contentType: fetched.contentType ?? "application/octet-stream", body: fetched.body };
+  }
+
+  /**
+   * Who tried to follow the reader, for the feed. Through the account's erasure fence: a picture may
+   * load for seconds, and an account deleted meanwhile gets no row about its mail any more.
+   */
+  private async recordTracker(
+    ctx: ServiceContext, event: Pick<typeof trackerEvents.$inferInsert, "messageId" | "kind" | "trackerHost" | "url">,
+  ): Promise<void> {
+    await withAccountTx(ctx, async (tx) => {
+      await tx.insert(trackerEvents).values({ ...event, accountId: ctx.accountId, detectedAt: ctx.now() });
+    });
   }
 
   /**

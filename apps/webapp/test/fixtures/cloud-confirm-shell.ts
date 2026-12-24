@@ -396,6 +396,13 @@ export function rememberOwner(accountId = ACCOUNT): void {
   setSessionCookie("tf_owner", accountId);
 }
 
+/** Load every pane of Settings, from `beforeAll`: a faked clock gives a page that loads on first use no time to arrive. */
+export async function warmSettingsPanes(): Promise<void> {
+  const { WEB_PANE_PARTS } = await import("../../app/(product)/mailbox/pane-parts.js");
+  const loads = (part: unknown): part is { preload(): Promise<void> } => typeof part === "function" && "preload" in part;
+  await Promise.all(Object.values(WEB_PANE_PARTS).filter(loads).map((pane) => pane.preload()));
+}
+
 /** The modules a mount imports, in one place so the warm-up loads exactly these. */
 async function shellModules() {
   const { CloudShell } = await import("../../app/(product)/mailbox/CloudShell.js");

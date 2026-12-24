@@ -33,6 +33,7 @@
  * lane's durable claim and clearing on the row's `sent` transition — ledgered, not smuggled in here.
  */
 import type { DraftReplyAlternate, EmailAddress, EngineDraft, EngineMessage } from "@ohmail/wire";
+import { documentHidden } from "../session/document-hidden.js";
 import { afterUndoPaint, UNDO_PAINT_LIMIT_MS, UNDO_SEND_MS } from "./undo-window.js";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -332,6 +333,8 @@ export interface SendState {
   phase: SendPhase;
   /** The server's or the transport's own words, for `failed`. */
   reason?: string;
+  /** For a `failed` the mail server refused: what it refused, when its codes said. */
+  refusedFor?: "recipient" | "sender" | "size" | "limit";
   /**
    * Which `queued` this is — the difference between two sentences. `true` — the server accepted it:
    * the reservation is committed under this key and the submission is still being handed to the mail
@@ -508,6 +511,14 @@ export interface MailSendApi {
   /** Take an ended item off the line (its Dismiss, or its Open), by {@link SendLineItem.id}. */
   dismissLine: (id: string) => void;
   /**
+   * The draft rows whose last press of Send was refused, each with the lane it was pressed on and the ending it
+   * was, as the drafts themselves keep it on this device ({@link RefusedNote}): the Drafts list says it on the row.
+   * Only rows that are drafts now. Changes with {@link lineVersion}.
+   */
+  refused: () => ReadonlyMap<string, RefusedHere>;
+  /** The person was shown this row's refusal where the draft says it (its row in Drafts, opened): the line does not say it. */
+  toldRefused: (rowId: string) => void;
+  /**
    * IS THE LANE'S LAST PRESS THE MESSAGE ITS SURFACE HOLDS NOW? Always for a reply or a forward,
    * which are named by the message they answer. The compose lane names every message this browser
    * writes, and the hand-off leaves the composer at the press, so the next message can be open in it
@@ -530,6 +541,8 @@ export interface SendOpts {
   heldRow?: string | null;
   andDone?: SendAndDonePlan;
   handOff?: (m: MailSend) => void;
+  /** The signature this press put under the words, and its markup: kept with the draft should the send be refused. */
+  signed?: { text: string; html: string | null };
 }
 
 /**
@@ -979,6 +992,45 @@ function firstRecipient(engine: OhmailEngine, m: MailSend | undefined): string |
   return name ? name : displayAddress(who.address);
 }
 
+/** A draft row as the press it was, for the line's names: its recipients, and its subject or its parent's. */
+function pressOfRow(row: EngineDraft): MailSend {
+  return {
+    kind: "mail_send",
+    inReplyTo: row.inReplyToMessageId ?? null,
+    draftId: row.id,
+    to: row.to,
+    cc: row.cc,
+    bcc: row.bcc,
+    ...(typeof row.subject === "string" && row.subject !== "" ? { subject: row.subject } : {}),
+    ...(row.forwardOfMessageId ? { forwardOf: row.forwardOfMessageId } : {}),
+    body: "",
+  } as MailSend;
+}
+
+/** Where a draft row has gone once its refusal is over: the letter left, or was given a time to go at. */
+const REFUSAL_OVER: ReadonlySet<string> = new Set(["sent", "scheduled"]);
+
+/** A draft row whose last press was refused, as {@link MailSendApi.refused} hands it. */
+export interface RefusedHere {
+  lane: string;
+  ended: SendState;
+  /** What this press added under the words — {@link RefusedNote.sealed}. */
+  sealed?: SealedWords;
+  /** The key the refused send went under. */
+  key?: string;
+  /** The keys earlier presses of this same letter were refused under. */
+  earlier?: string[];
+}
+
+/** The ending a kept refusal was. */
+function endingOf(note: RefusedNote): SendState {
+  return {
+    phase: "failed",
+    ...(note.code !== undefined ? { code: note.code } : {}),
+    ...(note.reason !== undefined ? { reason: note.reason } : {}),
+  };
+}
+
 /**
  * DID ANOTHER WINDOW'S SEND GO — read once its row has left this window's pending outbox. Only on
  * evidence: the row kept marked `confirmed` (and not withdrawn), or its owner said `confirmed` before
@@ -1283,6 +1335,79 @@ export interface ReplyEditorMeta {
   /** The time a letter taken back to edit was to go at, and whether leaving it unsent was said. */
   plannedFor?: string;
   plannedTold?: true;
+  /** The last press of Send on this row was refused — see {@link RefusedNote}. */
+  notSent?: RefusedNote;
+}
+
+/**
+ * A DRAFT THAT WAS PRESSED SEND AND REFUSED SAYS SO ITSELF: the lane it was pressed on, the refusal's code and the
+ * server's own words, and when. Kept with the draft's other notes on this device, so the fact outlives the window
+ * that heard the refusal: after a restart the letter still says it did not go, on its Drafts row, and on the line
+ * until the person was shown it (`told`). It is no notice kept for later: it ends with the fact, when the letter
+ * is sent, changed or thrown away.
+ *
+ * `rev` is the version of the row's words that was refused. The press writes the row before it sends, a save
+ * that was on its way may land beside it, and this device's copy of the row learns of each only afterwards and in
+ * no promised order. So for a while after the refusal ({@link REFUSAL_SETTLES_MS}) the version simply follows
+ * the row; only a version that moves after that is a change of the letter. A change made inside that while is
+ * taken for the press's own: the note then stays until the next change, a new press, or Discard.
+ */
+export interface RefusedNote {
+  lane: string;
+  code?: string;
+  reason?: string;
+  at: string;
+  rev?: string;
+  /** This device has synced since the refusal, so its copy of the row holds what the press wrote. */
+  synced?: true;
+  told?: true;
+  /** The key the refused send went under: what the outbox gave up under that key is this same letter. */
+  key?: string;
+  /** The keys earlier presses of this same letter were refused under, newest last, at most eight. */
+  earlier?: string[];
+  /** The signature this press put under the words, where it put one. */
+  sealed?: SealedWords;
+}
+
+/**
+ * THE SIGNATURE A PRESS ADDED, and the very words it left with it. A press writes the signature into the row's words,
+ * so a refused letter comes back with it in the text. It may be taken off again only from these words: a name the
+ * person typed, a signature stored since, and words another device wrote are none of the press's.
+ */
+export interface SealedWords {
+  sig: string;
+  html?: string;
+  /** The plain words as they were sent, the signature under them. */
+  body: string;
+}
+
+const sealedOf = (v: unknown): SealedWords | null => {
+  const s = v as Partial<SealedWords> | null | undefined;
+  if (typeof s?.sig !== "string" || s.sig === "" || typeof s.body !== "string") return null;
+  return { sig: s.sig, body: s.body, ...(typeof s.html === "string" ? { html: s.html } : {}) };
+};
+
+/** How long after a refusal the row's version is still taken for the press's own writes arriving. */
+export const REFUSAL_SETTLES_MS = 10 * 60 * 1000;
+
+function refusedNoteOf(v: unknown): RefusedNote | null {
+  if (typeof v !== "object" || v === null) return null;
+  const r = v as Record<string, unknown>;
+  if (typeof r.lane !== "string" || r.lane === "" || typeof r.at !== "string") return null;
+  return {
+    lane: r.lane,
+    at: r.at,
+    ...(typeof r.code === "string" ? { code: r.code } : {}),
+    ...(typeof r.reason === "string" ? { reason: r.reason } : {}),
+    ...(typeof r.rev === "string" ? { rev: r.rev } : {}),
+    ...(r.synced === true ? { synced: true as const } : {}),
+    ...(r.told === true ? { told: true as const } : {}),
+    ...(typeof r.key === "string" ? { key: r.key } : {}),
+    ...(Array.isArray(r.earlier) && r.earlier.every((k) => typeof k === "string") && r.earlier.length > 0
+      ? { earlier: (r.earlier as string[]).slice(-8) }
+      : {}),
+    ...(sealedOf(r.sealed) ? { sealed: sealedOf(r.sealed)! } : {}),
+  };
 }
 
 /**
@@ -1353,6 +1478,7 @@ export function readReplyMeta(lane: string, owner: StorageScope): ReplyEditorMet
     const parts = parsed.forwardParts;
     const forwardSources = sourcesFromDraft(parsed.forwardSources);
     const recovery = readComposeDraftRecovery(parsed.recovery);
+    const notSent = refusedNoteOf(parsed.notSent);
     const recipientText = parsed.recipientText;
     const to = typeof recipientText?.to === "string" ? recipientText.to : undefined;
     const cc = typeof recipientText?.cc === "string" ? recipientText.cc : undefined;
@@ -1369,6 +1495,7 @@ export function readReplyMeta(lane: string, owner: StorageScope): ReplyEditorMet
       ...(recovery ? { recovery } : {}),
       ...(typeof parsed.plannedFor === "string" ? { plannedFor: parsed.plannedFor } : {}),
       ...(parsed.plannedTold === true ? { plannedTold: true as const } : {}),
+      ...(notSent ? { notSent } : {}),
       ...(typeof row?.id === "string" && typeof row.at === "string"
         ? {
             row: {
@@ -1409,6 +1536,7 @@ export function writeReplyMeta(lane: string, meta: ReplyEditorMeta, owner: Stora
     !meta.forwardSources?.length &&
     meta.recovery === undefined &&
     meta.plannedFor === undefined &&
+    meta.notSent === undefined &&
     meta.recipientText === undefined &&
     meta.envelopeText === undefined;
   const key = replyMetaKey(lane, owner);
@@ -1418,6 +1546,27 @@ export function writeReplyMeta(lane: string, meta: ReplyEditorMeta, owner: Stora
   if (owner !== null && !retiredSignOutStorageHeld() && (resting || kept === "stored"))
     durableRemove(replyMetaKey(lane, null), "reply.meta");
   return kept === "stored";
+}
+
+/** The lane a draft row's own notes are kept under. */
+const draftNotesLane = (rowId: string): string => `draft:${rowId}`;
+
+/** Write a draft row's refusal beside its other notes, or take it off (`null`); the other notes stay. */
+function writeRefusedNote(rowId: string, note: RefusedNote | null, owner: StorageScope): void {
+  const { notSent: _was, ...rest } = readReplyMeta(draftNotesLane(rowId), owner);
+  writeReplyMeta(draftNotesLane(rowId), note === null ? rest : { ...rest, notSent: note }, owner);
+}
+
+/** Every draft row of `owner` whose last press of Send was refused, as this device keeps it. */
+function readRefusedNotes(owner: StorageScope): Map<string, RefusedNote> {
+  const out = new Map<string, RefusedNote>();
+  const drafts = draftNotesLane("");
+  for (const lane of replyLanesOf(owner, "meta")) {
+    if (!lane.startsWith(drafts)) continue;
+    const note = readReplyMeta(lane, owner).notSent;
+    if (note) out.set(lane.slice(drafts.length), note);
+  }
+  return out;
 }
 
 /**
@@ -2008,7 +2157,14 @@ export function phaseFor(res: MutationResult): SendState {
     phase: "failed",
     ...(res.error?.message ? { reason: res.error.message } : {}),
     ...(res.error?.code ? { code: res.error.code } : {}),
+    ...(refusedForOf(res.error?.details) ? { refusedFor: refusedForOf(res.error!.details)! } : {}),
   };
+}
+
+/** Read `{ refusedFor }` out of a refusal's details; a word this build does not know is dropped. */
+function refusedForOf(details: unknown): SendState["refusedFor"] {
+  const said = (details as { refusedFor?: unknown } | null | undefined)?.refusedFor;
+  return said === "recipient" || said === "sender" || said === "size" || said === "limit" ? said : undefined;
 }
 
 /**
@@ -2220,6 +2376,119 @@ export function useMailSend(
     lineVer.current += 1;
     for (const cb of [...lineSubs.current]) cb();
   }, []);
+  /**
+   * THE DRAFTS A REFUSAL LEFT NOT SENT, by row, as this device keeps them with each draft ({@link RefusedNote}):
+   * read once, then kept true to the account's copy of the rows ({@link MailSendApi.refused}, the review below).
+   * `heardRefusals`: rows whose refusal this window heard itself. Its own line, editor or report said that one, so
+   * what the draft keeps of it is not said on the line a second time here.
+   */
+  const refusals = useRef<Map<string, RefusedNote> | null>(null);
+  const refusedRows = useCallback(
+    (): Map<string, RefusedNote> => (refusals.current ??= readRefusedNotes(owner.current)),
+    [],
+  );
+  const heardRefusals = useRef(new Set<string>());
+  /** The engine's syncs begun when this window heard a refusal, by row; a sync in the air then holds an answer taken before the refusal, so only a drain SETTLED after the number is proof. A note read from the disk counts from 0. */
+  const syncsAtRefusal = useRef(new Map<string, number>());
+  /**
+   * A press that ended a kept refusal remembers its key and its earlier ones, by row, for this window only,
+   * so the note the same letter's next refusal leaves says every press of this letter — one letter, one notice.
+   */
+  const droppedRefusals = useRef(new Map<string, string[]>());
+  /** What this window's presses put under their words, by the key each send went under. */
+  const sealedPresses = useRef(new Map<string, SealedWords>());
+  /** The row as the account confirmed it, without what this device still owes it. */
+  const confirmedRow = useCallback(
+    (rowId: string): EngineDraft | undefined =>
+      typeof engine.confirmedDraft === "function"
+        ? engine.confirmedDraft(rowId)
+        : typeof engine.read === "function" && typeof engine.read().get === "function"
+          ? (engine.read().get<EngineDraft>("draft", rowId) ?? undefined)
+          : undefined,
+    [engine],
+  );
+  /**
+   * The row a kept refusal belongs to, while it is a draft that can say so. Not the hold question: a send that
+   * takes the row is its next press, and that press ends the note itself. A delivery this device holds the receipt of
+   * counts before the account's copy says "sent": another window may have sent the letter meanwhile.
+   */
+  const refusedDraft = useCallback(
+    (rowId: string): EngineDraft | undefined => {
+      const row = confirmedRow(rowId);
+      return row?.status === "draft" && engine.draftDeliveryConfirmed?.(rowId) !== true ? row : undefined;
+    },
+    [engine, confirmedRow],
+  );
+  /**
+   * A refusal that names the row it left: the draft says so from here on. A row changed elsewhere is not it.
+   * `shown`: the letter's editor said the refusal in place, in a window that is looked at, so the person was shown
+   * it. `stands`: it stands somewhere in this window (its editor, or the line); a report alone passes.
+   */
+  const keepRefusal = useCallback(
+    (
+      lane: string,
+      ended: SendState,
+      left: RefusedRow | undefined,
+      shown: boolean,
+      stands: boolean,
+      sendKey: string | undefined,
+    ): void => {
+      // The press has its answer: what it added is kept with the draft from here on, or nowhere.
+      const sealed = sendKey === undefined ? undefined : sealedPresses.current.get(sendKey);
+      if (sendKey !== undefined) sealedPresses.current.delete(sendKey);
+      if (ended.phase !== "failed" || left === undefined || ended.code === "draft_changed") return;
+      /* The keys this row's earlier presses of the letter were refused under, remembered when a press
+         ended the last note (see {@link droppedRefusals}): the note this refusal leaves says them too. */
+      const earlier = droppedRefusals.current.get(left.rowId);
+      const note: RefusedNote = {
+        lane,
+        at: new Date().toISOString(),
+        ...(ended.code !== undefined ? { code: ended.code } : {}),
+        ...(ended.reason !== undefined ? { reason: ended.reason } : {}),
+        ...(shown ? { told: true as const } : {}),
+        ...(sendKey ? { key: sendKey } : {}),
+        ...(earlier !== undefined && earlier.length > 0 ? { earlier } : {}),
+        ...(sealed !== undefined ? { sealed } : {}),
+      };
+      refusedRows().set(left.rowId, note);
+      // A report alone passes: only an ending that stands somewhere here is not said again by its draft.
+      if (stands) heardRefusals.current.add(left.rowId);
+      syncsAtRefusal.current.set(left.rowId, engine.drainsBegun?.() ?? 0);
+      writeRefusedNote(left.rowId, note, owner.current);
+      bumpLine();
+    },
+    [engine, refusedRows, bumpLine],
+  );
+  /** The letter of this row went, goes again, or is no longer the letter that was refused: its note ends. */
+  const dropRefusal = useCallback(
+    (rowId: string | null | undefined): void => {
+      if (rowId == null) return;
+      // Another window's refusal of this row stands on the disk alone: it ends with the same press or delivery.
+      const kept = readReplyMeta(draftNotesLane(rowId), owner.current).notSent !== undefined;
+      if (!refusedRows().delete(rowId) && !kept) return;
+      heardRefusals.current.delete(rowId);
+      syncsAtRefusal.current.delete(rowId);
+      // The memory of a press this row ended ends with the note; the letter went, or is another now.
+      droppedRefusals.current.delete(rowId);
+      // What this window's own line still says of that refusal ends with it: the letter went, or is another now.
+      for (const [id, e] of [...endedLine.current]) if (e.left?.rowId === rowId) endedLine.current.delete(id);
+      writeRefusedNote(rowId, null, owner.current);
+      bumpLine();
+    },
+    [refusedRows, bumpLine],
+  );
+  /** See {@link MailSendApi.toldRefused}. */
+  const toldRefused = useCallback(
+    (rowId: string): void => {
+      const note = refusedRows().get(rowId);
+      if (note === undefined || note.told === true) return;
+      const told = { ...note, told: true as const };
+      refusedRows().set(rowId, told);
+      writeRefusedNote(rowId, told, owner.current);
+      bumpLine();
+    },
+    [refusedRows, bumpLine],
+  );
   /** Mounted foot lines' visibility probes; while none is seen, endings keep #185's toast. */
   const lineProbes = useRef(new Set<() => boolean>());
   const lineSeenNow = useCallback((): boolean => [...lineProbes.current].some((seen) => seen()), []);
@@ -2943,11 +3212,13 @@ export function useMailSend(
       // is where all of it lives — so a confirmation from a flush minutes later clears the
       // draft and discharges the debt exactly as the first press would have.
       if (res.status === "confirmed") {
+        sealedPresses.current.delete(res.key);
         // A `firstSend` under the key this lane's press minted is that press's own delivery, answered late.
         const p = pressKey.current.get(key);
         const earlier = res.firstSend !== undefined && !(p?.minted === true && p.key === res.key);
         const note = sentCopyNoteOf(res);
         const row = m.draftId ?? res.sentDraftId ?? res.entityId;
+        dropRefusal(row);
         const delivered = key === COMPOSE_SEND_KEY && row ? { ...m, draftId: row } : m;
         settle(
           key,
@@ -2965,6 +3236,14 @@ export function useMailSend(
           const left = refusedRowOf(res, about);
           // Shown only by an editor holding this send's message — see `settle`.
           const shown = shownNow(key) && about;
+          keepRefusal(
+            key,
+            next,
+            left,
+            shown && !documentHidden(),
+            shown || (handedOff.current.has(key) && lineSeenNow()),
+            res.key,
+          );
           /* Said on the foot line when no editor shows the lane and a line is seen; the toast stays
              the fallback for a shell with no line, or one the reader sheet covers. */
           const line =
@@ -3008,7 +3287,20 @@ export function useMailSend(
        * claimed, because the intent is out there under it and a second press would be a second delivery.
        */
     },
-    [settle, setPhase, toast, t, releaseEnded, shownNow, noteEnding, stillHolds, dropUndo],
+    [
+      settle,
+      setPhase,
+      toast,
+      t,
+      releaseEnded,
+      shownNow,
+      noteEnding,
+      stillHolds,
+      dropUndo,
+      keepRefusal,
+      dropRefusal,
+      lineSeenNow,
+    ],
   );
 
   /**
@@ -3261,7 +3553,9 @@ export function useMailSend(
     const recordHeld: ComposeHeld | undefined =
       record.lane === COMPOSE_SEND_KEY ? { draftId: null, session: record.session ?? null } : undefined;
     if (res.status === "confirmed") {
+      sealedPresses.current.delete(res.key);
       const row = record.draftId ?? res.sentDraftId ?? res.entityId ?? null;
+      dropRefusal(row);
       if (recordHeld !== undefined) {
         clearEndedComposeCopies(
           { ...recordHeld, draftId: row },
@@ -3397,7 +3691,7 @@ export function useMailSend(
         attachSendLockDraft(record.lane, names, res.entityId, owner.current);
       }
       // AND IT IS SAID, as a live unverified ending is: before, a restored one said nothing at all.
-      reportRestored(record.lane, { phase: "unverified" }, undefined, recordHeld);
+      reportRestored(record.lane, { phase: "unverified" }, undefined, recordHeld, restored);
     } else if (res.status !== "queued") {
       /**
        * Everything else releases and reports. A settled late result ends the record it names as the live press
@@ -3427,10 +3721,25 @@ export function useMailSend(
          the composer comes back editable saying nothing, which is a message the person
          pressed Send on and no account of what happened to it. A Cancel says nothing. */
       const ended = withdrawn ? IDLE : phaseFor(res);
+      // The draft keeps its refusal whichever screen this answer speaks to.
+      keepRefusal(
+        record.lane,
+        ended,
+        refusedRowOf(res, true),
+        speaksForScreen && shownHolding(record.lane, recordHeld) && !documentHidden(),
+        shownHolding(record.lane, recordHeld) || lineSeenNow(),
+        res.key,
+      );
       if (speaksForScreen) setPhase(record.lane, ended);
       // And the lane's owner hears it as the live path's owner does: this send is over, not sent.
       // The replay's own row, for the surface this answer speaks to and no other.
-      reportRestored(record.lane, ended, speaksForScreen ? refusedRowOf(res, true) : undefined, recordHeld);
+      reportRestored(
+        record.lane,
+        ended,
+        speaksForScreen ? refusedRowOf(res, true) : undefined,
+        recordHeld,
+        restored,
+      );
     }
   };
   /**
@@ -3443,9 +3752,11 @@ export function useMailSend(
     ended: SendState,
     left: RefusedRow | undefined,
     held: ComposeHeld | undefined,
+    m: MailSend | undefined,
   ): void => {
     const shown = shownHolding(lane, held);
-    const line = !shown && noteEnding(lane, undefined, ended, left, held, true);
+    // The letter as the line last read it, so that its ending names whom and what it was.
+    const line = !shown && noteEnding(lane, m, ended, left, held, true);
     outcomeRef.current?.(
       lane,
       { kind: "mail_send" } as unknown as MailSend,
@@ -3950,7 +4261,25 @@ export function useMailSend(
       }
 
       ownKeys.current.add(sendKey);
+      if (opts?.signed) {
+        const { text, html } = opts.signed;
+        sealedPresses.current.set(sendKey, { sig: text, body: m.body, ...(html !== null ? { html } : {}) });
+      }
       locked.current.add(key);
+      // The letter of this row goes again: what its draft said of the last refusal ends with this press.
+      /* The note it ends is remembered for the note this letter's next refusal leaves — one letter, one
+         notice; the memory lives in this window only, and a close between press and refusal may lose it. */
+      const pressRow =
+        m.draftId ?? opts?.heldRow ?? (key === COMPOSE_SEND_KEY ? readComposeRow(owner.current) : null);
+      const dropped = pressRow === null ? undefined : refusedRows().get(pressRow);
+      dropRefusal(pressRow);
+      if (pressRow !== null && dropped !== undefined) {
+        const before = [
+          ...(dropped.earlier ?? []),
+          ...(dropped.key !== undefined ? [dropped.key] : []),
+        ].slice(-8);
+        if (before.length > 0) droppedRefusals.current.set(pressRow, before);
+      }
       // The line's own record of this press: a new press ends what the line said about this message.
       pressed.current.set(key, m);
       handedOff.current.delete(key);
@@ -4056,6 +4385,8 @@ export function useMailSend(
       stillHolds,
       shownNow,
       noteEnding,
+      dropRefusal,
+      refusedRows,
     ],
   );
 
@@ -4234,6 +4565,32 @@ export function useMailSend(
   );
 
   /**
+   * A DRAFT WHOSE LAST PRESS WAS REFUSED, as its own notes keep it, for the line: in a window that never heard
+   * the refusal it stands as the ending it was, with the way back to the letter, until the person was shown it.
+   * Not while the letter's own editor is on screen.
+   */
+  const keptRefusals = useCallback((): SendLineItem[] => {
+    const kept: SendLineItem[] = [];
+    for (const [rowId, note] of refusedRows()) {
+      if (note.told === true || heardRefusals.current.has(rowId)) continue;
+      const row = refusedDraft(rowId);
+      if (row === undefined) continue;
+      const held = note.lane !== COMPOSE_SEND_KEY || mountedRow.current?.() === rowId;
+      if (held && shownNow(note.lane)) continue;
+      const m = pressOfRow(row);
+      kept.push({
+        id: `kept:${rowId}`,
+        key: note.lane,
+        state: "ended",
+        to: firstRecipient(engine, m),
+        subject: pressSubject(engine, m),
+        ended: endingOf(note),
+        left: { rowId, aboutThisCompose: false },
+      });
+    }
+    return kept;
+  }, [engine, shownNow, refusedRows, refusedDraft]);
+  /**
    * The foot line's items — see {@link SendLineItem}. Every one stands on its own: the line shows each
    * kind present (`SendingLine.lineRows`), so a standing ending hides no later send. A lane an editor
    * shows is the editor's to say — for the compose lane, only while the composer holds that message.
@@ -4267,17 +4624,25 @@ export function useMailSend(
       }
       for (const [id, e] of endedLine.current) {
         if (shownHolding(e.lane, e.held)) continue;
+        // Another window sent it since: this device holds the receipt, so nothing here says it did not go.
+        if (e.left !== undefined && engine.draftDeliveryConfirmed?.(e.left.rowId) === true) continue;
+        /* A restored refusal can end with no known press — no reading of the line filled the name before
+           the answer came. The row it names says whom and what it was, as the later start's loop over the
+           kept refusals says it: the same press of the row, for the line item's names only. */
+        const row = e.m === undefined && e.left !== undefined ? confirmedRow(e.left.rowId) : undefined;
+        const named = e.m ?? (row === undefined ? undefined : pressOfRow(row));
         add({
           id,
           key: e.lane,
           state: "ended",
-          to: firstRecipient(engine, e.m),
-          subject: pressSubject(engine, e.m),
+          to: firstRecipient(engine, named),
+          subject: pressSubject(engine, named),
           ended: e.ended,
           ...(e.left ? { left: e.left } : {}),
           ...(e.m ? { m: e.m } : {}),
         });
       }
+      out.push(...keptRefusals());
       for (const [key, st] of Object.entries(statesRef.current)) {
         if (!handedOff.current.has(key) || shownHolding(key, pressedHeld.current.get(key))) continue;
         const m = pressed.current.get(key);
@@ -4342,8 +4707,80 @@ export function useMailSend(
       }
       return out;
     },
-    [engine, shownNow, shownHolding],
+    [engine, shownNow, shownHolding, keptRefusals, confirmedRow],
   );
+  /** See {@link MailSendApi.refused}. The same map until what it says changes, so a reader may hold it. */
+  const refusedAt = useRef<{ said: string; rows: ReadonlyMap<string, RefusedHere> }>({
+    said: "",
+    rows: new Map(),
+  });
+  const refused = useCallback((): ReadonlyMap<string, RefusedHere> => {
+    const rows = new Map<string, RefusedHere>();
+    for (const [rowId, note] of refusedRows()) {
+      if (refusedDraft(rowId) !== undefined)
+        rows.set(rowId, {
+          lane: note.lane,
+          ended: endingOf(note),
+          ...(note.sealed !== undefined ? { sealed: note.sealed } : {}),
+          ...(note.key ? { key: note.key } : {}),
+          ...(note.earlier !== undefined && note.earlier.length > 0 ? { earlier: note.earlier } : {}),
+        });
+    }
+    const said = JSON.stringify([...rows]);
+    if (said !== refusedAt.current.said) refusedAt.current = { said, rows };
+    return refusedAt.current.rows;
+  }, [refusedRows, refusedDraft]);
+  /**
+   * THE KEPT REFUSALS FOLLOW THEIR DRAFTS. A note ends with the fact it states: the row was sent or thrown away, was
+   * given a time to go at, or holds other words than the ones that were refused ({@link RefusedNote.rev}). Looked at
+   * when the account's copy moves, never while nothing is kept.
+   */
+  const stood = useRef("");
+  useEffect(() => {
+    if (typeof engine.subscribe !== "function") return undefined;
+    const review = (): void => {
+      if (refusedRows().size === 0) return;
+      for (const [rowId, note] of [...refusedRows()]) {
+        const row = confirmedRow(rowId);
+        if (row === undefined) {
+          if (engine.store?.isTombstoned?.("draft", rowId) === true) dropRefusal(rowId);
+          continue;
+        }
+        if (REFUSAL_OVER.has(row.status) || engine.draftDeliveryConfirmed?.(rowId) === true) {
+          dropRefusal(rowId);
+          continue;
+        }
+        const draft = refusedDraft(rowId);
+        if (draft === undefined || typeof draft.contentRevision !== "string") continue;
+        const synced =
+          note.synced === true ||
+          (engine.lastSettledDrain?.() ?? 0) > (syncsAtRefusal.current.get(rowId) ?? 0);
+        if (note.rev === draft.contentRevision && (note.synced === true || !synced)) continue;
+        const since = Date.now() - Date.parse(note.at);
+        if (
+          note.rev === draft.contentRevision ||
+          note.rev === undefined ||
+          note.synced !== true ||
+          !(since >= REFUSAL_SETTLES_MS)
+        ) {
+          const bound = {
+            ...note,
+            rev: draft.contentRevision,
+            ...(synced ? { synced: true as const } : {}),
+          };
+          refusedRows().set(rowId, bound);
+          writeRefusedNote(rowId, bound, owner.current);
+        } else dropRefusal(rowId);
+      }
+      // A row that arrived in this device's copy, or left Drafts, changes what the line and the rows say.
+      const stands = [...refusedRows().keys()].filter((rowId) => refusedDraft(rowId) !== undefined).join(" ");
+      if (stands === stood.current) return;
+      stood.current = stands;
+      bumpLine();
+    };
+    review();
+    return engine.subscribe(review);
+  }, [engine, refusedRows, confirmedRow, refusedDraft, dropRefusal, bumpLine]);
   /** See {@link MailSendApi.waits}. */
   const waits = useCallback(
     (): boolean => pressing.current.size > 0 || durableSends(engine).keys.size > 0,
@@ -4396,6 +4833,10 @@ export function useMailSend(
         else if (removed) bumpLine();
         return;
       }
+      /* An ending the person opened or put away was shown to them: what its draft keeps of it does not stand on
+         the line again, here or after a start. The Drafts row goes on saying it. */
+      const answered = id.startsWith("kept:") ? id.slice(5) : endedLine.current.get(id)?.left?.rowId;
+      if (answered !== undefined) toldRefused(answered);
       if (endedLine.current.delete(id)) bumpLine();
       const sent = id.startsWith("sent:") ? sentLine.current.get(id.slice(5)) : undefined;
       if (sent) {
@@ -4404,7 +4845,7 @@ export function useMailSend(
         bumpLine();
       }
     },
-    [bumpLine, changeNotes],
+    [bumpLine, changeNotes, toldRefused],
   );
   /** See {@link MailSendApi.pressHere}: in a sent beat, the confirmation's own verdict while the mark holds. */
   const pressHere = useCallback(
@@ -4447,6 +4888,8 @@ export function useMailSend(
       lineVersion,
       mountLine,
       dismissLine,
+      refused,
+      toldRefused,
       pressHere,
       reportRestoredSent,
       /** See {@link sendUnsettledFromLastSession} — the mount's own keys are what it excludes. */
@@ -4480,6 +4923,8 @@ export function useMailSend(
       lineVersion,
       mountLine,
       dismissLine,
+      refused,
+      toldRefused,
       pressHere,
       reportRestoredSent,
     ],

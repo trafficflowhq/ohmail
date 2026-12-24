@@ -89,9 +89,9 @@ import { reuseSweepsOverBridge } from "./reuse-sweeps-wire.js";
 import type { ReuseSweepLine } from "../../webapp/app/shell/reuse-sweeps";
 import { useRecheckWhileShown, useSweepsAnswer, useSweepsFrameNotice } from "../../webapp/app/shell/ReuseSweepNotice";
 import { lazyView } from "@ohmail/app/frame";
+import { DesktopPairingDevices } from "./desktop-devices-door.js";
 
 const DesktopAbout = lazyView(() => import("./DesktopAbout.js").then((m) => ({ default: m.DesktopAbout })));
-const DesktopPairingDevices = lazyView(() => import("./DesktopDevices.js").then((m) => ({ default: m.DesktopPairingDevices })));
 
 export interface DesktopFrameProps {
   engine: OhmailEngine;

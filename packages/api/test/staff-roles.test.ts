@@ -164,3 +164,20 @@ describe("POST /admin/staff/roles", () => {
     expect(await liveRoles(deps, other.staffId)).toEqual([]);
   });
 });
+
+describe("POST /admin/staff/assertion", () => {
+  it("records exactly which customer pages were opened, the query never", async () => {
+    const deps = await staffDeps();
+    deps.admin = { ...deps.admin!, assertion: { kid: "fixture", privateKey: generateKeyPairSync("ed25519").privateKey } };
+    const by = await seedStaff(deps);
+    const read = (path: string) => ({ method: "GET", path, bodySha256: "a".repeat(64) });
+    const res = await H(post("/admin/staff/assertion", {
+      sessionToken: by.token, scope: "read", audience: "service",
+      requests: [read("/customers/first"), read("/customers/second?tab=mail")],
+    }), deps);
+    expect(res.status, await res.clone().text()).toBe(200);
+    const opened = (await auditRowsFor(deps, by.staffId)).map((r) => r.detail as { index: number } | null);
+    expect(opened.sort((a, b) => (a?.index ?? 0) - (b?.index ?? 0)))
+      .toEqual(["/customers/first", "/customers/second"].map((path, index) => ({ method: "GET", path, scope: "read", tier: 0, index })));
+  });
+});

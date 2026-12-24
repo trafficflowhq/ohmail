@@ -217,7 +217,7 @@ describe("the restart hold's relay over the send machine", () => {
     await act(async () => sends.line([item("queued")]));
     await announce(offer("ready", restart));
     expect(verb("Restart to update")).toBeNull();
-    expect(screen.getByRole("status").textContent).toContain("Restart waits for your email");
+    expect(screen.getByRole("status").textContent).toContain("Restart waits for your letter");
     await announce(offer("reload", restart));
     expect(verb("Reload")).toBeNull();
     /* The letter has gone: the press is offered again, and restarts. */

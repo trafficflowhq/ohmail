@@ -160,34 +160,38 @@ const readName = (): { seen: number; twoCh: number; local: number } => {
   return { seen: Math.max(0, seen), twoCh, local: local.width };
 };
 
-// The sender line keeps the full name. Only the address can ellipsize beside it.
+// The name comes first and is cut only where the line has no room for it and a few letters of the address. The address
+// always stands beside it, cut at its start and behind dots.
 async function senderLine(page: Page) {
   const first = row(page).locator(".oh-row-first");
   const geometry = await first.evaluate((line) => {
     const who = line.querySelector<HTMLElement>(".oh-row-who")!;
     const words = line.querySelector<HTMLElement>(".oh-row-address-words")!;
-    const domain = words.querySelector<HTMLElement>(".oh-address-domain")!;
+    const cut = words.querySelector<HTMLElement>(".oh-address")!;
     const name = who.getBoundingClientRect();
     const address = words.getBoundingClientRect();
     const time = line.querySelector("time")!.getBoundingClientRect();
     return {
       wholeName: who.scrollWidth <= who.clientWidth + 1 && name.width > 0,
+      share: name.width / line.querySelector(".oh-row-identity")!.getBoundingClientRect().width,
       beside: name.right <= address.left && address.width > 0 && address.right <= time.left + 0.5,
       offset: Math.abs(name.top + name.height / 2 - address.top - address.height / 2),
-      overflow: getComputedStyle(domain).textOverflow,
-      clipped: domain.scrollWidth > domain.clientWidth,
+      overflow: getComputedStyle(cut).textOverflow,
+      clipped: cut.scrollWidth > cut.clientWidth,
+      room: cut.clientWidth / parseFloat(getComputedStyle(cut).fontSize),
     };
   });
-  expect(geometry.wholeName).toBe(true);
+  expect(geometry.wholeName || geometry.share > 0.5, "the name is cut though it has less than half the line").toBe(true);
+  const read = await page.evaluate(readAddress, ".oh-row[data-listing] .oh-row-address");
   expect(geometry.beside).toBe(true);
   expect(geometry.offset).toBeLessThanOrEqual(3);
-  const read = await page.evaluate(readAddress, ".oh-row[data-listing] .oh-row-address");
   expect(read.domainLines).toBe(1);
   expect(read.inside).toBe(true);
   expect(read.domainVisibleW).toBeGreaterThan(0);
   if (read.domainVisibleW < read.domainW - 1) {
     expect(geometry.clipped).toBe(true);
     expect(geometry.overflow).toBe("ellipsis");
+    expect(geometry.room, "no room for the dots and a letter").toBeGreaterThan(2);
   }
   return read;
 }
@@ -203,7 +207,7 @@ describe("a named sender on a Screener row on a phone", () => {
     for (const name of senders)
       for (const [local, domain] of addresses) {
         const length = local.length + 1 + domain.length;
-        it(`${name}, a ${length}-character address, ${width} wide: the name whole and the address beside it`, async () => {
+        it(`${name}, a ${length}-character address, ${width} wide: the name first and the address beside it`, async () => {
           await visit(width, async (page) => {
             await row(page).evaluate(
               (option, [name, local, domain]) => {
@@ -299,7 +303,7 @@ describe("the room left for the sender's address on a phone", () => {
           domain.textContent = "@" + "w".repeat(length) + ".invalid";
         }, length);
         const read = await senderLine(page);
-        const room = await address.locator(".oh-address-domain").evaluate((el) => el.getBoundingClientRect().width);
+        const room = await address.locator(".oh-address").evaluate((el) => el.getBoundingClientRect().width);
         expect(read.domainVisibleW).toBeGreaterThanOrEqual(Math.min(room, read.domainW) - 1);
       }
     });
@@ -372,6 +376,7 @@ for (const engine of [chromium, webkit]) {
             }
             const subject = row.locator(".oh-row-subject");
             const preview = row.locator(".oh-row-preview");
+            await subject.evaluate((el) => { el.textContent = (el.textContent ?? "").repeat(3); });
             const size = await subject.evaluate((el) => el.clientWidth);
             expect(size).toBeGreaterThan(140);
             expect(await subject.evaluate((el) => getComputedStyle(el).textOverflow)).toBe("ellipsis");

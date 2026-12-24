@@ -102,6 +102,12 @@ it("sends the answer to the Reply-To address, with the letter quoted", async () 
   expect(data).toContain("Meet me by the fountain.");
 });
 
+it("answers the author of a letter whose Reply-To can be read two ways, and says so", async () => {
+  const { rcpt, held } = await answered(`From: Shop <hello@shop.example>\r\nReply-To: vera@home.example <nina@post.example>\r\nTo: ${ME}`);
+  expect(rcpt).toEqual(["hello@shop.example"]);
+  expect(held).toMatchObject({ replyTo: [], replyToUnclear: true });
+});
+
 it("sends an answer to all to a group's members and every author", async () => {
   const { rcpt } = await answered(`From: Mira <mira@hall.example>, Jan <jan@hall.example>\r\nTo: Tenors: Ben <ben@hall.example>, ${ME}, Leo <leo@hall.example>;`, true);
   expect(rcpt).toEqual(["mira@hall.example", "jan@hall.example", "ben@hall.example", "leo@hall.example"]);

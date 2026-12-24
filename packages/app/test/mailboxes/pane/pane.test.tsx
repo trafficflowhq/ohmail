@@ -52,6 +52,22 @@ describe("the list", () => {
     expect(screen.getByText(/12 messages/)).toBeTruthy();
   });
 
+  it("a row whose count is not known says none, and never another mailbox's", async () => {
+    const pane = fakePane({
+      list: [
+        ok([row("mbx-a", A, { messageCount: 12 }), row("mbx-b", B)]),
+        ok([row("mbx-b", B), row("mbx-a", A)]),
+      ],
+      allowance: [ALLOWED],
+    });
+    drawPane(pane.wire);
+    await settle();
+    expect(rowButton(B).textContent).not.toMatch(/message/);
+    await tick(TICK_MS);
+    expect(rowButton(A).textContent).toContain("12 messages");
+    expect(rowButton(B).textContent).not.toMatch(/message/);
+  });
+
   it("refreshes the row and its open details when the requested sync settles", async () => {
     const before = row("mbx-a", A);
     const after = { ...before, lastSyncAt: new Date(NOW).toISOString() };
@@ -141,6 +157,16 @@ describe("the list", () => {
     await settle();
     expect(screen.queryByText(M.loading)).toBeNull();
     expect(screen.queryByText(M.noneYet)).toBeNull();
+  });
+
+  it("a row names its mailbox the way its owner writes it, not in the form the servers use", async () => {
+    const pane = fakePane({
+      list: [ok([row("mbx-a", "sarada@xn--mller-kva.example")])],
+      allowance: [ALLOWED],
+    });
+    drawPane(pane.wire);
+    await settle();
+    expect(rowButton("sarada@müller.example")).toBeTruthy();
   });
 
   it("one row per address: a disabled entry stands behind the live one as a footnote", async () => {
@@ -435,6 +461,12 @@ describe("connecting goes to the first run's add run", () => {
     await settle();
     fireEvent.click(screen.getByRole("button", { name: M.setupAgain }));
     expect(view.went).toEqual(["again"]);
+
+    cleanup();
+    const none = fakePane({ list: [ok([])], allowance: [ALLOWED] });
+    drawPane(none.wire, { connect: fakeDoor().door });
+    await settle();
+    expect(screen.queryByRole("button", { name: M.setupAgain }), "a run about no mailbox").toBeNull();
   });
 
   it("a proven block withholds the offer and says why; an unknown never does", async () => {
@@ -447,6 +479,14 @@ describe("connecting goes to the first run's add run", () => {
     expect(limit.textContent).toContain(M.limitLine);
     expect(viewForLimit.went).toEqual([]);
 
+    // A disconnected mailbox takes no place.
+    cleanup();
+    const room = fakePane({ list: [ok([row("mbx-a", A, { status: "disabled" })])], allowance: [full] });
+    const viewWithRoom = drawPane(room.wire, { connect: fakeDoor().door });
+    await settle();
+    fireEvent.click(screen.getByRole("button", { name: M.connect }));
+    expect(viewWithRoom.went).toEqual(["add"]);
+
     cleanup();
     const unknown = fakePane({
       list: [ok([row("mbx-a", A)])],
@@ -455,6 +495,30 @@ describe("connecting goes to the first run's add run", () => {
     drawPane(unknown.wire, { connect: fakeDoor().door });
     await settle();
     expect(screen.getByRole("button", { name: M.connect })).toBeTruthy();
+  });
+
+  it("the limit's way to the plans stands only where the pane has the subscription program", async () => {
+    const full = ok({ emailVerified: true, access: { canAddMailbox: true, mailboxes: 1 } });
+    const openPlans = vi.fn();
+
+    // No subscription program on this host: the dialog says the limit and offers no way
+    // to a page this account cannot open, callback or no callback.
+    const plain = fakePane({ list: [ok([row("mbx-a", A)])], allowance: [full] });
+    drawPane(plain.wire, { connect: fakeDoor().door, openPlans });
+    await settle();
+    fireEvent.click(screen.getByRole("button", { name: M.connect }));
+    expect(screen.getByRole("dialog", { name: "1 of 1 mailboxes" }).textContent).toContain(M.limitLine);
+    expect(screen.queryByRole("button", { name: M.plans }), "a way to a page this account has").toBeNull();
+    cleanup();
+
+    // The program is there: the way stands, and the press goes to it.
+    const billing = fakePane({ list: [ok([row("mbx-a", A)])], allowance: [full] });
+    drawPane(billing.wire, { connect: fakeDoor().door, subscriptionPane: true, openPlans });
+    await settle();
+    fireEvent.click(screen.getByRole("button", { name: M.connect }));
+    fireEvent.click(screen.getByRole("button", { name: M.plans }));
+    expect(openPlans, "the press did not go to the plans").toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("dialog", { name: "1 of 1 mailboxes" }), "the dialog stayed").toBeNull();
   });
 });
 
@@ -473,8 +537,46 @@ describe("an edit is the one connect form, in the opened row", () => {
     fireEvent.click(screen.getByRole("button", { name: M.continue }));
     await settle();
     expect(door.of("edit").map((c) => (c.sent as { mailboxId: string }).mailboxId)).toEqual(["mbx-a"]);
+    expect(pane.of("list"), "the list was not read again").toHaveLength(2);
     expect(view.drained).toEqual(["refresh", "sync"]);
     expect(screen.queryByText(say(M.editTitle, { address: A }))).toBeNull();
+  });
+
+  it("a blocked account reads why, and is sent to no page this host does not have", async () => {
+    const blocked = ok({ emailVerified: false, access: { canAddMailbox: false, mailboxes: 1 } });
+    const pane = fakePane({ list: [ok([row("mbx-a", A)])], allowance: [blocked] });
+    drawPane(pane.wire, { connect: fakeDoor().door, subscriptionPane: false, openPlans: vi.fn() });
+    await settle();
+    expect(screen.getByText(M.blocked_email_unverified), "the reason is not said").toBeTruthy();
+    expect(document.body.textContent, "a way to a page this host does not have").not.toContain(
+      M.blocked_where,
+    );
+    expect(screen.queryByRole("button", { name: M.plans })).toBeNull();
+  });
+
+  it("Cancel on the edit asks the allowance again, and the fresh answer's offer stands", async () => {
+    const door = fakeDoor({ edit: [ok(null)] });
+    const pane = fakePane({
+      list: [ok([row("mbx-a", A)])],
+      allowance: [
+        ok({ emailVerified: true, access: null }),
+        ok({ emailVerified: true, access: { canAddMailbox: true, mailboxes: 1 } }),
+      ],
+    });
+    drawPane(pane.wire, { connect: door.door, opened: "mbx-a" });
+    await settle();
+    expect(pane.of("allowance"), "the pane did not read the allowance at rest").toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: M.edit }));
+    await settle();
+    expect(pane.of("allowance"), "the pane asked while Edit stood open").toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: M.cancel }));
+    await settle();
+    expect(pane.of("allowance"), "Cancel did not ask the allowance again").toHaveLength(2);
+    fireEvent.click(screen.getByRole("button", { name: M.connect }));
+    expect(
+      screen.getByRole("dialog", { name: "1 of 1 mailboxes" }).textContent,
+      "the fresh answer did not change the offer",
+    ).toContain(M.limitLine);
   });
 });
 

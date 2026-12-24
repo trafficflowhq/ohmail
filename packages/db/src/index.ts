@@ -134,7 +134,7 @@ export {
 export {
   readAccountErasedAt, readMailboxErasedAt, fenceErased, fenceErasedMailbox, fencedAccountWrite,
   markFenced, fencedAccountOf, inTransactionHandle,
-  AccountErasedError, MailboxErasedError, type FenceScope,
+  AccountErasedError, MailboxErasedError, unlessErased, type FenceScope,
 } from "./erasure-fence.js";
 // The pooled handle's one-flight read transaction, asked by the search's session (`read-flight.ts`).
 export { readFlightOf, ReadDeadlineError } from "./read-flight.js";
@@ -515,7 +515,7 @@ export {
  * it is store-neutral — the phone runs the same engine on the device store.
  */
 export {
-  resolveCutline, cutlineArms, perMailboxSql, senderIsActiveSql, activeSenderKeysSql, heldSenderKeysSql, activeSenderMessageSql, senderIsDecidedSql, senderIsOwnSql, senderScreenedOutByPersonSql, activeSenderExpr, anyOf,
+  resolveCutline, cutlineArms, perMailboxSql, senderIsActiveSql, activeSenderKeysSql, heldSenderKeysSql, activeSenderMessageSql, senderIsDecidedSql, askedAgainSql, releaseMoves, senderIsOwnSql, senderScreenedOutByPersonSql, activeSenderExpr, anyOf,
   senderHasHeldClaimSql, heldClaimKeysSql, heldClaimInsideSql, heldForIdentitySql, notHeldForIdentitySql, heldUnconfirmedOnlySql, heldArrivedInsideSql, senderHasHeldArrivalSql, heldClaimWaitsSql, personSkipSql, senderHasPersonConsentSql,
   CUTLINE_PERSON_WRITTEN_PROVENANCE,
   mailboxCountsAsOwn, mailboxCountsAsOwnSql, notGoneSql,

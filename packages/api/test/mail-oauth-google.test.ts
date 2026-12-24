@@ -251,15 +251,16 @@ describe("POST /mail/oauth/google/complete", () => {
     expect(await w.db.select().from(mailboxes).where(eq(mailboxes.accountId, w.accountId))).toHaveLength(1);
   });
 
-  it("an unticked Gmail permission, a missing refresh token or an unverified address stores nothing", async () => {
-    for (const grant of [
-      { scope: "openid https://www.googleapis.com/auth/userinfo.email" },
-      { refresh_token: undefined },
-      { id_token: idToken({ email: ADDRESS, email_verified: false }) },
-    ]) {
+  it("an unticked Gmail permission, a missing refresh token or an unverified address stores nothing, and says which", async () => {
+    for (const [reason, grant] of [
+      ["missing_permissions", { scope: "openid https://www.googleapis.com/auth/userinfo.email" }],
+      ["no_refresh_token", { refresh_token: undefined }],
+      ["no_address", { id_token: idToken({ email: ADDRESS, email_verified: false }) }],
+    ] as Array<[string, { scope?: string; refresh_token?: undefined; id_token?: string }]>) {
       const w = await world({ grant });
       const res = await complete(w, w.token, (await start(w)).state);
       expect(res.status).toBeGreaterThanOrEqual(400);
+      expect((await errorOf(res)).details?.reason).toBe(reason);
       expect(await w.db.select().from(mailboxes)).toHaveLength(0);
       expect(await w.db.select().from(mailboxCredentials)).toHaveLength(0);
       expect(await w.db.select().from(authEvents).where(eq(authEvents.accountId, w.accountId)))

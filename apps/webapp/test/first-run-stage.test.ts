@@ -31,13 +31,6 @@ import {
   walkForm,
 } from "./_first-run-and-account-1-connect.js";
 import type { OnboardingFacts } from "@ohmail/app-logic/doors/onboarding";
-/* Four callbacks in `FirstRun.tsx` and `MailboxSection.tsx` are read as source below, each
-   anchored on its DECLARED NAME. Neither file has been through the render-identity codemod — both
-   still declare eight callbacks as `const <name> = useCallback(` and neither holds a single
-   `useStableCallback` — so the hook spellings these anchors used to carry resolved today. That is
-   a fact about which file the last codemod ran on, not evidence about the anchor: the same
-   spellings in `AppShell.tsx`, where it did run, are all -1 now. */
-import { sliceOfDeclaration } from "./source-anchor.js";
 
 const read = (p: string) => readFileSync(resolve(process.cwd(), p), "utf8");
 /* THE FIRST RUN AS THE NEW SHELL's STAGE: one file a step under `RUN`, its model under `RUN_MODEL`, its mailbox step
@@ -143,7 +136,6 @@ describe("the hosted facts and frame contract", () => {
     expect(read("packages/app/src/mailboxes/first-run/placement.css")).not.toMatch(/\.mbx-run \[data-size="xl"\]\s*\{/);
     expect(screen("MailboxStep.tsx")).toContain('<span className="oh-nowrap mbx-run-provider">');
   });
-
 });
 
 describe("where the stage opens, and what a cursor may and may not do", () => {
@@ -568,7 +560,6 @@ describe("each promise is rendered on the step that makes it", () => {
       .not.toMatch(/organizeHereQueued/);
   });
 
-
   it("offers Test connection while Connect remains available without a prior test", () => {
     const body = read(`${CONNECT}/Lines.tsx`);
     const acts = body.slice(body.indexOf("export function Acts"));
@@ -591,63 +582,6 @@ describe("the entry points", () => {
     expect(rail).toContain('"verify"');
     expect(rail).toContain('"mailbox"');
     expect(rail.indexOf('"verify"')).toBeLessThan(rail.indexOf('"mailbox"'));
-  });
-
-  it("Settings → Mailboxes offers the way back, and asks for the RE-RUN route", () => {
-    const pane = read("apps/webapp/app/(product)/mailbox/MailboxSection.tsx");
-    expect(pane, "the withheld row is still withheld").toMatch(/t\("setupAgain"\)/);
-    expect(pane).toMatch(/t\("setupAgainWhy"\)/);
-    // The bare hash would open, find the completion stamp, and close again on the same render.
-    expect(pane, "the row opens the flow without the re-run intent")
-      .toMatch(/goFirstRun\(\{ rerun: true \}\)/);
-  });
-
-  it("…and only when there IS a mailbox to re-run the flow about", () => {
-    // The later screens are ABOUT a mailbox: the window is measured from the consent on one, and
-    // the summary reports what happened to one. With none connected the row would open a re-run
-    // that is immediately a first run — which the "Connect a mailbox" form above already is.
-    const pane = read("apps/webapp/app/(product)/mailbox/MailboxSection.tsx");
-    expect(pane).toMatch(/stage === "list" && connected\.length > 0 \? \(/);
-  });
-});
-
-/**
- * "TEST CONNECTION" ON THE MAILBOX PANE — THE second half.
- *
- * The endpoint and its copy shipped with NO caller: neither connect form had a control, so the
- * route was reachable only by hand and a connected mailbox could not be re-checked. Two forms
- * call it now — the flow's step 1 and this pane — and both render the SAME verdict component
- * from the SAME three sentences, which is the half of the row that could otherwise drift.
- */
-describe("the mailbox pane can test a connection before it pays for a step-up", () => {
-  const pane = read("apps/webapp/app/(product)/mailbox/MailboxSection.tsx");
-
-  it("calls the probe endpoint, and renders the verdict in place", () => {
-    expect(pane, "the pane still has no test action").toMatch(/mailboxApi\.probe\(/);
-    expect(pane).toMatch(/<SettingsVerdict/);
-  });
-
-  it("reuses the flow's SUCCESS sentence rather than writing a second one", () => {
-    // `probeOk` interpolates exactly the three facts the endpoint answers with. Two spellings of
-    // "the server answered, signed in, N folders" is how one of them names a different number.
-    expect(pane).toMatch(/tob\("probeOk", \{/);
-    expect(pane).toMatch(/tob\("probeOkDetail"\)/);
-  });
-
-  it("and the pane's OWN failure vocabulary, because the refusal is the create's", () => {
-    // The service throws the same `probeRefused` on the test and on the create, so the fourteen
-    // `probe_*` lines already cover both. An unknown member falls back to the server's sentence.
-    expect(pane).toMatch(/t\(probeCopyKey\(probeBad\.reason, false, probeBad\.transport, probeBad\.authHint, ownRefusalOf\(typed\.provider\?\.id\)\)/);
-    expect(pane).toMatch(/: probeBad\.message/);
-  });
-
-  it("is withheld on the Microsoft sign-in path, where there is no password to prove", () => {
-    expect(pane).toMatch(/\{!microsoftOauth \? \(\s*<Button type="button"/);
-  });
-
-  it("BOTH callers exist — the row's remaining half was that neither did", () => {
-    expect(read(`${CONNECT}/Lines.tsx`), "the flow's step 1 lost its test action").toMatch(/onPress=\{form\.test\}/);
-    expect(pane, "the pane lost its test action").toMatch(/mailboxApi\.probe\(/);
   });
 });
 
@@ -701,52 +635,6 @@ describe("the pairing step is reachable, and only where the door pairs", () => {
 });
 
 /**
- * THE TWO CODEX FINDINGS AGAINST THE PANE'S TEST ACTION, both of which are the same defect said
- * twice: a verdict that describes something other than what the next press will do.
- */
-describe("the pane's verdict describes the configuration it is looking at", () => {
-  const pane = read("apps/webapp/app/(product)/mailbox/MailboxSection.tsx");
-
-  it("every probed field clears the verdict when it changes", () => {
-    // A green tick describes ONE host, ONE identity and ONE password. Edit any of them and it
-    // describes a configuration no longer in the form. The endpoint re-proves everything before a
-    // write either way — what is at stake is the sentence on screen.
-    for (const field of ["address", "pass"]) {
-      expect(pane, `${field} does not clear the verdict`)
-        .toContain(`${field}: e.target.value })); clearVerdict();`);
-    }
-    // The IMAP host goes further — it retires the HOST's evidence, which includes the verdict.
-    expect(pane, "the imap host does not retire the old server's evidence")
-      .toContain("imapHost: e.target.value }));");
-    expect(pane).toContain("retireHostEvidence();");
-  });
-
-  it("and so does choosing a different provider", () => {
-    // A provider change changes which server would be dialled, so a tick from the previous choice
-    // is evidence about a different host entirely.
-    // Through `retireHostEvidence`, which calls `clearVerdict` — so it retires the in-flight
-    // request as well as blanking the screen, and takes the old server's TLS evidence with it.
-    const pick = pane.slice(pane.indexOf("const pickProvider"), pane.indexOf("/** Open the edit form"));
-    expect(pick).toContain("retireHostEvidence()");
-  });
-
-  it("the TEST dials the same transport shape the CREATE does, manual arm included", () => {
-    // The generic preset's nominal 993/TLS is not what the create sends: it OMITS port and mode
-    // so the server walks the 993→143 ladder and keeps the rung that answered. Sending the preset
-    // pair to the probe would fail a STARTTLS-only server that the very next press accepts.
-    const probeBlock = pane.slice(pane.indexOf("const r = await mailboxApi.probe("), pane.indexOf("setProbeOk(r)"));
-    // The manual arm sends only what the person typed — a port after the name, never a mode — on both paths.
-    expect(probeBlock).toMatch(/chosen\.manual \? splitHostPort\(/);
-    expect(probeBlock).toMatch(/port: chosen\.imap\.port, secure: chosen\.imap\.secure \}/);
-    // The create's body is built once in `connect` and handed to `sendCreate`, which a parked re-run repeats.
-    const createBlock = pane.slice(pane.indexOf("await sendCreate(chosen.manual"), pane.indexOf("}, false);", pane.indexOf("await sendCreate(chosen.manual")));
-    expect(createBlock).toMatch(/chosen\.manual \? splitHostPort\(typed\.imapHost\)/);
-    // …and the identity resolves to one string on both paths.
-    expect(probeBlock).toMatch(/user: typed\.user\.trim\(\) \|\| address/);
-  });
-});
-
-/**
  * ROUND TWO OF THE REVIEW: the round-one fixes were only half of the rule.
  *
  * Clearing a verdict when a field changes does nothing about the test ALREADY IN FLIGHT, which
@@ -759,8 +647,6 @@ describe("the pane's verdict describes the configuration it is looking at", () =
  * configuration nobody proved.
  */
 describe("a verdict may not arrive after the form it describes has moved", () => {
-  const pane = read("apps/webapp/app/(product)/mailbox/MailboxSection.tsx");
-
   /**
    * ROUND THREE: THE GENERATION COUNTER ALONE DID NOT DO IT, and believing it did was the defect.
    *
@@ -778,49 +664,14 @@ describe("a verdict may not arrive after the form it describes has moved", () =>
       pressed,
     );
     expect(landed.tested, "the flow's clear does not retire the request").toBeNull();
-    expect(pane, "the pane's clear does not retire the request")
-      .toContain("probeSeq.current += 1;");
     // …and the pending line stops claiming a request that is no longer ours.
     expect(landed.gate.at, "the flow still claims the request").not.toBe("trying");
-    expect(pane).toMatch(/probeSeq\.current \+= 1;[\s\S]{0,200}setProbing\(false\)/);
   });
 
   /* "every field handler goes through the retire": the new step's fields are the connect form's, and every typed
      field passes through its one `changed`, which drops the verdict: held by app-logic's
      `test/mailboxes/connect/model.test.ts` "a passed test keeps what was typed and the password, and its verdict
      stands until the form changes". */
-
-  it("cancelling the pane's form retires too — a reopen may not receive the old answer", () => {
-    const cancel = pane.slice(pane.indexOf('setStage("list"); setTyped(emptyTyped())'));
-    expect(cancel.slice(0, 500)).toContain("clearVerdict()");
-  });
-
-  it("and a SUCCESSFUL connect clears it, so a later reopen shows no tick over an empty form", () => {
-    const done = pane.slice(pane.indexOf("// The password leaves this component the moment"));
-    expect(done.slice(0, 900)).toContain("clearVerdict()");
-  });
-
-  /**
-   * ROUND FOUR: `microsoftOauth` IS NOT A STABLE FACT ABOUT THE FORM.
-   *
-   * The deployment's OAuth availability is read asynchronously, so it can flip to true UNDER
-   * somebody who already chose Microsoft, typed an app password and pressed Test. The fields and
-   * the Test button vanish and "Continue" becomes the consent ceremony — a different act — while
-   * the app-password verdict stayed on screen describing the path nobody is taking any more.
-   */
-  it("an OAuth door that opens mid-form retires the app-password verdict", () => {
-    expect(pane).toMatch(/if \(microsoftOauth\) clearVerdict\(\);/);
-  });
-
-  it("…and no verdict renders on the OAuth path at all, so the frame before that is honest too", () => {
-    // The same gate the Test button already carries. Without it there is one render between the
-    // flip and the effect in which the stale verdict is on screen.
-    for (const guard of ["{!microsoftOauth && probing ?",
-                         "{!microsoftOauth && !probing && probeOk ?",
-                         "{!microsoftOauth && !probing && probeBad ?"]) {
-      expect(pane, `a verdict renders on the OAuth path: ${guard}`).toContain(guard);
-    }
-  });
 
   /**
    * ROUND FIVE: BACK ONTO THE MAILBOX STEP MUST NOT CONNECT A SECOND MAILBOX.
@@ -855,7 +706,7 @@ describe("a verdict may not arrive after the form it describes has moved", () =>
     expect(body).toContain("if (mailbox !== null)");
     // The statement names the mailbox and offers only the forward verb.
     expect(body).toContain('say("onboarding.myMailboxes")');
-    expect(body).toContain("label={row.address}");
+    expect(body).toContain("address: row.address");
     // The form — provider picker, fields, Test — is on the OTHER arm.
     expect(body.indexOf("if (mailbox !== null)")).toBeLessThan(body.indexOf("<ConnectForm"));
   });
@@ -873,87 +724,6 @@ describe("a verdict may not arrive after the form it describes has moved", () =>
       passed,
     );
     expect(connected.tested).toBeNull();
-  });
-
-  /**
-   * ROUND SEVEN: THE PROBE'S VERDICT IS NOT THE ONLY EVIDENCE ON THESE SCREENS.
-   *
-   * Two more things reported on a configuration and survived it changing — and one of them is a
-   * consent rather than a sentence, which is why it is the sharper half.
-   */
-  it("a host change retires the PLAINTEXT CONSENT, not only the verdict", () => {
-    // `allowInsecure` is sent by the create and by the test. Granted about server A and carried
-    // onto server B, it offers B an exemption nobody granted it: a password in the clear to a host
-    // that was never asked about. The checkbox's OWN handler must not call this, or ticking it
-    // would un-tick it.
-    /* The declaration, not a byte count: `sliceOfDeclaration` throws
-       `anchor not found: retireHostEvidence` if it is gone, which is what the `toContain` on the
-       hook spelling here was standing in for — and that spelling pinned a hook the case was never
-       about, so a codemod would have reddened it with the wrong sentence. The +700 window it
-       replaces cut this declaration off well short of its full length, which is why the SMTP and edit
-       arms below had to be pinned from their own windows. */
-    const retire = sliceOfDeclaration(pane, "retireHostEvidence");
-    expect(retire).toContain("setInsecureOffer(NO_OFFER)");
-    expect(retire).toContain("allowInsecure: false");
-    // The SMTP consent is evidence about the SMTP server, and goes with the host the same way.
-    expect(retire).toContain("allowInsecureSmtp: false");
-    expect(retire).toContain("setSuggestion(null)");
-    // The three sites that change WHICH server is addressed.
-    expect(pane).toContain("imapHost: e.target.value }));\n                      retireHostEvidence();");
-    const pick = pane.slice(pane.indexOf("const pickProvider"), pane.indexOf("/** Open the edit form"));
-    expect(pick).toContain("retireHostEvidence()");
-    const apply = pane.slice(pane.indexOf("const applySuggestion"), pane.indexOf("const applySuggestion") + 900);
-    expect(apply).toContain("retireHostEvidence()");
-  });
-
-  /**
-   * ROUND EIGHT'S OTHER HALF — THE EDIT ARM, WHICH SHARES THE STATE AND RETIRED NONE OF IT.
-   *
-   * The connect arm's four host-changing sites route through `retireHostEvidence`. The EDIT arm
-   * renders the same `insecureOffer` and the same `suggestion` — one state, two forms — and its
-   * own host fields called plain `setEdited`. Two consequences, and the first is the same defect
-   * the connect arm took eight rounds to close:
-   *
-   *  · server A reports it has no TLS, the person ticks the opt-in, changes the host to B, and
-   *    the save sends `allowInsecure` for B — a password in the clear to a server nobody was
-   *    asked about;
-   *  · `startEdit` left the offer and the suggestion standing, so opening a DIFFERENT mailbox's
-   *    edit form showed the previous mailbox's TLS offer and its certificate's host suggestion.
-   *
-   * Filed rather than swept into the connect-arm slice, and taken here on its own.
-   */
-  it("the EDIT arm retires host evidence too — it shares the state and changed the host", () => {
-    const editHost = pane.slice(pane.indexOf("{ ...v, host: e.target.value }"), pane.indexOf("{ ...v, host: e.target.value }") + 200);
-    expect(editHost, "the edit form's IMAP host field").toContain("retireHostEvidence()");
-    /* ANCHORED ON `setEdited`, because the connect arm writes the same field name through
-       `setTyped` and appears EARLIER in the file — a bare `indexOf` on the field lands on the
-       connect arm's site and would pass while the edit arm's stayed unrouted. */
-    const editSmtpAt = pane.indexOf("setEdited((v) => ({ ...v, smtpHost: e.target.value }))");
-    expect(editSmtpAt, "the edit form's SMTP host handler was not found").toBeGreaterThan(-1);
-    const editSmtp = pane.slice(editSmtpAt, editSmtpAt + 400);
-    expect(editSmtp, "the edit form's SMTP host field").toContain("retireHostEvidence()");
-  });
-
-  it("…and `retireHostEvidence` clears the EDIT form's consent, not only the connect form's", () => {
-    // One function for both arms is what the fix is: the two forms render one `insecureOffer` and
-    // one `suggestion`, and only one of them is on screen at a time. A second retire function
-    // would be two places for the rule that a consent belongs to the host it was granted about.
-    const retire = sliceOfDeclaration(pane, "retireHostEvidence");
-    expect(retire).toContain("setEdited((v) => (v.allowInsecure");
-  });
-
-  it("opening ANOTHER mailbox's edit form starts with no evidence about the last one", () => {
-    // `startEdit` reset the form and left the shared offer and suggestion standing, so the pane
-    // switched mailbox carrying a TLS offer and a certificate hostname proved about a different
-    // server entirely.
-    const start = pane.slice(pane.indexOf("const startEdit = "), pane.indexOf("const startEdit = ") + 1100);
-    expect(start).toContain("retireHostEvidence()");
-  });
-
-  it("…and the checkbox's own handler does NOT, or ticking it would untick it", () => {
-    const box = pane.slice(pane.indexOf("allowInsecure: on"), pane.indexOf("allowInsecure: on") + 220);
-    expect(box).toContain("clearVerdict()");
-    expect(box).not.toContain("retireHostEvidence()");
   });
 
   it("the flow retires a FAILED WRITE's sentence too, not only the test's verdict", () => {
@@ -1021,37 +791,7 @@ describe("a verdict may not arrive after the form it describes has moved", () =>
     expect(actions).toContain("if (!ok && stayOnFailure) return;");
   });
 
-  it("the pane retires a failed create's sentence on EVERY field edit, not only a host change", () => {
-    // Retiring it on a host change covers "the certificate is for another name" and misses the
-    // commoner one: an auth refusal, then the password is corrected, and "That mail server refused
-    // the password" goes on describing a credential that is no longer in the form.
-    /* The declaration alone rather than everything up to `retireHostEvidence`.
-       The difference is entirely `retireHostEvidence`'s own DOCBLOCK, which the
-       old bound pulled into a window judging THIS callback — prose naming `insecureOffer`,
-       `allowInsecure` and `suggestion`. `setError(null)` does not appear in it, so nothing here
-       was passing on a comment; the helper gives a sibling's docblock back to the sibling, so
-       nothing here can start to. */
-    const clear = sliceOfDeclaration(pane, "clearVerdict");
-    expect(clear).toContain("setError(null)");
-  });
-
-  it("the SMTP host is the FOURTH host-changing site and routes through the same retire", () => {
-    // An SMTP failure mints a suggestion about the SMTP host; leaving it after the field changes
-    // lets one press replace the new host with a name proved about the old one.
-    const smtp = pane.slice(pane.indexOf("smtpHost: e.target.value }));"), pane.indexOf("smtpHost: e.target.value }));") + 500);
-    expect(smtp).toContain("retireHostEvidence()");
-  });
-
   it("both callers guard the landing with a generation counter", () => {
-    for (const [name, src, seq] of [["the pane", pane, "probeSeq"]] as const) {
-      expect(src, `${name} has no generation ref`).toContain(`const ${seq} = useRef(0)`);
-      expect(src, `${name} does not claim a generation`).toContain(`++${seq}.current`);
-      // BOTH landings, and the busy flag with them — an overtaken test that cleared `busy` would
-      // re-enable the button while a newer request is still running.
-      const guards = src.split(`${seq}.current !== mine`).length - 1;
-      expect(guards, `${name} guards ${guards} landings, expected 2`).toBe(2);
-      expect(src).toContain(`${seq}.current === mine) set`);
-    }
     /* The flow's step is the connect form now: one press claims the next generation, and an answer is taken only for
        the generation on its way (the test's and the create's landing alike, one reducer). */
     const form = read("packages/app-logic/src/mailboxes/connect/model.ts");
@@ -1059,38 +799,9 @@ describe("a verdict may not arrive after the form it describes has moved", () =>
     expect(form, "the flow guards no landing").toContain('return event.seq === state.seq ? answered(state, event.answer, facts) : still(state);');
   });
 
-  it("the pane's TEST sends the plaintext opt-in, because its CREATE does", () => {
-    // It is the one field that decides whether a server with no TLS is acceptable at all, so a
-    // test that omitted it would refuse exactly the configuration the next press stores.
-    const probeBlock = pane.slice(pane.indexOf("const r = await mailboxApi.probe("), pane.indexOf("setProbeOk(r)"));
-    expect(probeBlock).toMatch(/typed\.allowInsecure \? \{ allowInsecure: true \} : \{\}/);
-  });
-
-  it("…and a provider change resets that opt-in rather than carrying it across", () => {
-    // It is a consent about ONE server that reported no TLS. Carrying it into another provider's
-    // attempt would grant that server the same exemption on somebody else's evidence.
-    // Reset inside `retireHostEvidence`, which the provider change routes through — one place
-    // that retires everything learned about a server, rather than three lists that can drift.
-    const pick = pane.slice(pane.indexOf("const pickProvider"), pane.indexOf("/** Open the edit form"));
-    expect(pick).toContain("retireHostEvidence()");
-    const retire = pane.slice(pane.indexOf("const retireHostEvidence"), pane.indexOf("const retireHostEvidence") + 700);
-    expect(retire).toContain("allowInsecure: false");
-  });
-
-  it("the host SUGGESTION press clears the verdict — it rewrites a host without a field handler", () => {
-    // And it can rewrite BOTH hosts at once (the vanity pair), which is exactly where a tick for
-    // the old IMAP host is most likely to be left standing over a new one.
-    const apply = pane.slice(pane.indexOf("const applySuggestion"), pane.indexOf("const applySuggestion") + 900);
-    expect(apply).toContain("retireHostEvidence()");
-  });
-
   it("the SMTP fields retire a verdict too, on both callers", () => {
     // Neither probe sends SMTP — but both creates do, and the verdict is what stands in front of
     // that create. A green tick that survived an SMTP edit would describe less than it appears to.
-    // Through `retireHostEvidence` now — the SMTP host is a host-changing site, so it retires the
-    // suggestion and the consent as well as the verdict.
-    const smtp = pane.slice(pane.indexOf("smtpHost: e.target.value }));"), pane.indexOf("smtpHost: e.target.value }));") + 500);
-    expect(smtp).toContain("retireHostEvidence()");
     /* The flow's half, asked of the connect form the step now is: a passed test, then each SMTP field edited. */
     const passed = walkForm([
       typed("address", "a@example.org"),
@@ -1190,7 +901,6 @@ describe("the run's subject comes off the route, not off the first row", () => {
     expect(cursor).toMatch(/const found = step === null \? -1 : rail\.findIndex\(/);
     expect(cursor).toMatch(/railAt: found === -1 \? Math\.max\(0, rail\.length - 1\) : found/);
   });
-
 });
 
 /**
@@ -1199,7 +909,7 @@ describe("the run's subject comes off the route, not off the first row", () => {
  * `FIRSTRUN-NO-HOLDER-SCREEN-SAYS-ANOTHER-INSTALL`, measured on the released build. The
  * `elsewhere` screen is written for one situation — SOMEBODY ELSE organizes this mailbox — and
  * every sentence on it is about that somebody: its title, its lead and the two choice
- * descriptions all name "another install", and the two choices are "let them keep it" and "take
+ * descriptions all name "another ohmail", and the two choices are "let them keep it" and "take
  * it from them".
  *
  * `deriveOnboardingStep`'s row 3 is right: it requires a recorded holder, so the derivation never

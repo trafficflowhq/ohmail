@@ -59,7 +59,7 @@ const TABLE = {
    * pairs (measured 2026-09-01: `GET /hello` answers `features.pairing: true`), the picker
    * still negotiates, and the desktop door is Android-only ({@link doorSelfCert}).
    */
-  doorsLead: "One question, four answers — which machine does the organizing?",
+  doorsLead: "One question, four answers — which computer does the organizing?",
   /* The card's heading, on first run and on the Servers screen: what the four answers are. */
   doorsHead: "What organizes your mail",
 
@@ -261,7 +261,7 @@ const TABLE = {
   sigSettingsNote: "Leave blank to send without a signature.",
   sigSettingsOn: "Added to messages you write from this address.",
   sigSettingsOff: "No signature — messages go out as written.",
-  sigSettingsRead: "Set on the install that organizes this mailbox.",
+  sigSettingsRead: "Set in the ohmail that organizes this mailbox.",
   sigSettingsMarkup: "This signature has formatting. Change it on the web or in the desktop app.",
   sigSettingsPlaceholder: "Write a signature…",
   sigSettingsField: (address: string) => `Signature: ${address}`,
@@ -271,11 +271,11 @@ const TABLE = {
   sigSettingsFailed: "That didn't save — your text is still here, try again.",
   sigSettingsLeaveAsk: "Leave without saving the signature?",
   sigSettingsLeaveKeep: "Keep editing",
-  sigSettingsAsked: "Not saved here — the machine that organizes this mailbox applies it on its next pass.",
+  sigSettingsAsked: "Not saved here. The ohmail that organizes this mailbox applies it when it next checks for mail.",
   sigSettingsRefusedUnreadable: (name: string) => `Not applied — ${name} could not read this change. Update ohmail there, then save it again.`,
-  sigSettingsRefusedUnreadableUnknown: "Not applied — the install that organizes this mailbox could not read this change. Update ohmail there, then save it again.",
+  sigSettingsRefusedUnreadableUnknown: "Not applied — the ohmail that organizes this mailbox could not read this change. Update ohmail there, then save it again.",
   sigSettingsRefusedOther: (name: string) => `Not applied — ${name} did not take this change. Save it again.`,
-  sigSettingsRefusedOtherUnknown: "Not applied — the install that organizes this mailbox did not take this change. Save it again.",
+  sigSettingsRefusedOtherUnknown: "Not applied — the ohmail that organizes this mailbox did not take this change. Save it again.",
   phoneStandaloneShowPassword: "Show password",
   phoneStandaloneHidePassword: "Hide password",
   phoneStandaloneAdvanced: "Server settings",
@@ -385,7 +385,7 @@ const TABLE = {
   phoneStateHandedBackWhy: "Another computer can take this mailbox now.",
   phoneStateParked: "Paused while the account was closed — organizing resumes on its own",
   phoneStateReader: (name: string) => `Organized by ${name}`,
-  phoneStateReaderLegacy: "Organized by another install",
+  phoneStateReaderLegacy: "Organized by another ohmail",
   /**
    * THE NORMAL PAIRED STATE, AND THE PANEL HAD NO WORDS FOR IT. Every mailbox ohmail Cloud
    * organizes read "Nothing organizes this mailbox" on a paired phone. No machine is named
@@ -1026,16 +1026,14 @@ const TABLE = {
   pairNoAccountName:
     "paired, but the server could not name the account this pairing opens. Once it holds mail, make a new code and pair again",
   pairOwedDeletion: (detail: string) =>
-    "This phone still owes a deletion for that mailbox's copied mail and could not carry "
-    + `it out (${detail}). Restart ohmail so it can finish, then pair again with a fresh code.`,
+    `The mail this phone copied earlier for that mailbox could not be deleted yet (${detail}). Restart ohmail, then pair again with a new code.`,
   notPairedHere: "that server is no longer paired on this phone",
   pairingsUnreadable: (detail: string) =>
     `could not read this phone's stored pairings — ${detail}`,
 
   /** Forgetting a server: what remains, and what to do about it. */
   forgetCannotStart: (detail: string) =>
-    `This phone could not start forgetting that server (${detail}). Restart ohmail so `
-    + "it can finish the deletions it already owes, then try again.",
+    `This phone could not forget that server yet (${detail}). Restart ohmail, then try again.`,
   forgetKeystoreRefused: (detail: string) =>
     `This phone would not let go of the pairing (${detail}). `
     + "Revoke this device from the server's Devices list, which ends the session wherever it is held.",
@@ -1062,8 +1060,7 @@ const TABLE = {
     "The pairing and the mail this phone had copied are gone. The server hasn’t confirmed sign-out. "
     + "This phone will retry. You can also revoke this device from the server’s Devices list.",
   forgetClaimStands: (minutes: number) =>
-    "The mailbox and its mail are gone from this phone. Its claim on the mailbox could not be "
-    + `given back, so another machine can take the mailbox in about ${minutes} minutes.`,
+    `The mailbox and its mail are gone from this phone. It could not hand the mailbox back, so another device can take it in about ${minutes} minutes.`,
   forgetStillPending:
     "This server is still being forgotten on this phone — ohmail could not remove its "
     + "sign-in yet. Restart the app to let it finish, or revoke this device from the server's "
@@ -1436,9 +1433,9 @@ const TABLE = {
      the name; the unnamed twin is for an account whose mailboxes call it different things.
      Both equal the webapp's `rail.junkNote*` word for word (`folders-parity.test.ts`). */
   junkNote: (folder: string) =>
-    `Your mail server's own ${folder} folder is not listed here — ohmail does not mirror it.`,
+    `Your mail server's own ${folder} folder is not listed here, because ohmail keeps no copy of it.`,
   junkNoteUnnamed:
-    "Your mail server's own junk folder is not listed here — ohmail does not mirror it.",
+    "Your mail server's own junk folder is not listed here, because ohmail keeps no copy of it.",
   folderFilter: "Filter folders",
   folderNoMatch: "No folder matches",
   folderShowAll: (n: number) => `Show all ${n}…`,
@@ -1553,7 +1550,7 @@ const TABLE = {
   autoActDescription:
     "When a suggestion about a waiting sender is at least 90% sure that it is spam or one to screen out, ohmail files that sender to Spam or Screened out and writes the rule for you. It never lets a sender in: a suggestion for the Ohbox, News or Receipts waits for you. Each such rule is marked as ohmail's and you can undo it in Settings → Rules. Senders you have written to are never filed this way. If that suggestion is about a message whose sender was not confirmed — by your mail provider, or by the signature the sender's own domain put on the message — or rests only on the same subject from other first-time senders, ohmail files only that message, writes no rule, and lists it under Filed automatically, where you can put it back. Off by default.",
   autoActNeedsSuggest: "Needs automatic suggestions",
-  autoActReader: "Set this on the install that organizes your mail.",
+  autoActReader: "Set this in the ohmail that organizes your mail.",
   /* What the Screener filed on its own, and Put back — the web Settings row's words (row 140). */
   autoFiledTitle: "Filed automatically",
   autoFiledSummary: (n: number) => `${n === 1 ? "1 message" : `${n} messages`} filed out of your Screener for you.`,
@@ -1565,7 +1562,7 @@ const TABLE = {
   autoFiledPutBackAll: (n: number) => `Put back all ${n}`,
   autoFiledPutBackDone: (n: number) =>
     `${n === 1 ? "1 message goes" : `${n} messages go`} back to your Screener. They are not filed automatically again.`,
-  autoFiledRequested: "Sent to the install that organizes this mailbox. It puts them back.",
+  autoFiledRequested: "Sent to the ohmail that organizes this mailbox. It puts them back.",
   autoFiledNone: "Nothing left to put back.",
   autoFiledFailed: "Couldn't put that back — try again.",
   /* Filing a held impersonation to Spam: the web switch's words, and the Screener's one line. */
@@ -1624,8 +1621,8 @@ const TABLE = {
   draftAiFailed: "The draft could not be written.",
   draftAiUnavailable: "Drafting needs a connected account.",
   draftAiLetterLeft: "The draft is in Drafts.",
-  draftAiFailedOpaque: "The draft was written but could not be loaded. Pressing again fetches the same one — it does not buy a second.",
-  draftAiFailedOpaqueEarly: "Something went wrong on the server and no draft was made. Pressing again retries this request, and it is never charged twice.",
+  draftAiFailedOpaque: "The draft was written but could not be loaded. Press again to load it, at no extra cost.",
+  draftAiFailedOpaqueEarly: "The server had a fault and no draft was made. Press again to retry. You are never charged twice.",
   draftAiCreditsUsed: "The draft stopped. Your credits were used.",
   draftAiCreditsReturned: "This did not work. Your credits are back.",
   draftAiCreditsOwed: "This did not work. Your credits will be returned.",
@@ -1634,7 +1631,7 @@ const TABLE = {
   draftAiDeclinedCreditsOwed: "The model declined to draft this reply. Your credits will be returned.",
   draftAiInsufficientCredits: "This account has no AI credits left.",
   draftAiAiDisabled: "AI is switched off for this account.",
-  draftAiAiUnavailable: "AI is unavailable right now. Please try again.",
+  draftAiAiUnavailable: "AI is unavailable right now. Try again in a moment.",
   draftAiNoModel: "Connect an AI model to draft from your words.",
   draftAiFromText: "Draft from text",
   draftAiAgain: "Draft again",
@@ -1827,7 +1824,7 @@ const TABLE = {
   faceScopeAll: "Applies on all your devices.",
   faceScopeDevice: "Applies on this device only.",
   faceApplyAll: "Apply on all devices",
-  faceFailed: "Theme unchanged. Choose it again.",
+  faceFailed: "Look unchanged. Choose it again.",
 
   about: "About this build",
   /** The build's own name, on the About block. Two shapes — see `src/build-info.ts`. */
@@ -1940,7 +1937,7 @@ const TABLE = {
   /* A hand-back the platform froze before it landed: the other install waited for the claim. */
   organizerHandBackLate: (minutes: number) =>
     "When ohmail last left the screen, it could not hand the mailbox back in time, so another "
-    + `machine could not take it for up to ${minutes} minutes.`,
+    + `computer could not take it for up to ${minutes} minutes.`,
   /** The only remaining act: Android never shows the prompt again after a refusal. */
   organizerNotificationsSettings: "Open notification settings",
   /* The gap offer (mail 0151): counted by the person's rules, and nothing moves without the press. */
@@ -2028,7 +2025,7 @@ const TABLE = {
   /** Turning the choice off. Says what it costs, since it is the one destructive option here. */
   wakeDistributorNone: "None",
   wakeDistributorNoneHint:
-    "Turning this off stops wake notifications and removes the registration from your server.",
+    "Turning this off stops notifications and removes this phone from your server's notification list.",
   /**
    * THE SERVER KEPT THE ROW. Its own sentence, because the hint above is a CLAIM and the server
    * can refuse it: this phone stops listening either way (the distributor registration is gone),
@@ -2088,21 +2085,21 @@ const TABLE = {
    * happened — the defect this vocabulary exists to keep out of every door.
    */
   liveDecidedElsewhere: (name: string, target: string) =>
-    `Decided — ${name} files ${target} on its next pass.`,
+    `Decided. ${name} files ${target} when it next checks for mail.`,
   liveDecidedElsewhereUnknown: (target: string) =>
-    `Decided — the install that organizes this mailbox files ${target} on its next pass.`,
+    `Decided. The ohmail that organizes this mailbox files ${target} when it next checks for mail.`,
   /* A decision this phone SENT to the organizer: nothing has moved yet, and the
      sender keeps a mark until the organizer answers. */
   liveDecideSent: (name: string, target: string) =>
     `Sent to ${name} — ${target} is filed there within a few minutes.`,
   liveDecideSentUnknown: (target: string) =>
-    `Sent to the install that organizes this mailbox — ${target} is filed there within a few minutes.`,
+    `Sent to the ohmail that organizes this mailbox. ${target} is filed there within a few minutes.`,
   /* The sender's mark while the organizer has not answered, and its answer when it refused. The
      refusal and its reasons are the web client's sentences, byte for byte. */
   relayWaiting: (name: string) => `Sent to ${name} — waiting for it to apply.`,
-  relayWaitingUnknown: "Sent to the organizer — waiting for it to apply.",
+  relayWaitingUnknown: "Sent to the ohmail that organizes this mailbox. Waiting for it to apply.",
   relayRefused: (reason: string) => `Not applied — ${reason}`,
-  relayRefusedUnknown: "Not applied. The organizer did not say why.",
+  relayRefusedUnknown: "Not applied. No reason was given.",
   relayReasonUnauthenticated: "it could not tell the decision came from you",
   relayReasonConflict: "a different decision for the same sender arrived first",
   relayReasonAccountErased: "the account it belonged to is gone",
@@ -2118,20 +2115,20 @@ const TABLE = {
   readingAtConnect: (name: string) =>
     `This phone reads this mailbox. ${name} organizes it, and your Screener decisions and moves here are sent there.`,
   readingAtConnectUnknown:
-    "This phone reads this mailbox. Another install organizes it, and your Screener decisions and moves here are sent there.",
+    "This phone reads this mailbox. Another ohmail organizes it, and your Screener decisions and moves here are sent there.",
   /* The same notice where the Connect's agreement was recorded without a claim. */
   readingAtConnectKept: (name: string) =>
     `This phone reads this mailbox. ${name} organizes it. Your agreement is kept: once ${name} lets go, this phone offers the mailbox and one press takes it.`,
   readingAtConnectKeptUnknown:
-    "This phone reads this mailbox. Another install organizes it. Your agreement is kept: once it lets go, this phone offers the mailbox and one press takes it.",
+    "This phone reads this mailbox. Another ohmail organizes it. Your agreement is kept: once it lets go, this phone offers the mailbox and one press takes it.",
   /* …and where the door also waits to take the mailbox once the claim it was refused over lapses with nothing renewing it. */
   readingAtConnectJoinWaits: (name: string) =>
     `This phone reads this mailbox. ${name} organizes it. Your agreement is kept: if ${name} had already stopped when you connected, this phone takes the mailbox over within minutes while ohmail stays open on it. Otherwise, once ${name} lets go, this phone offers the mailbox and one press takes it.`,
   readingAtConnectJoinWaitsUnknown:
-    "This phone reads this mailbox. Another install organizes it. Your agreement is kept: if it had already stopped when you connected, this phone takes the mailbox over within minutes while ohmail stays open on it. Otherwise, once it lets go, this phone offers the mailbox and one press takes it.",
+    "This phone reads this mailbox. Another ohmail organizes it. Your agreement is kept: if it had already stopped when you connected, this phone takes the mailbox over within minutes while ohmail stays open on it. Otherwise, once it lets go, this phone offers the mailbox and one press takes it.",
   /* A screening press read back from the list: how many are at the place, and what stays where. */
   liveVerdictKept: (count: number, place: string, kept: number, keptPlace: string, term: string) =>
-    `${count === 1 ? "1 is" : `${count} are`} in ${place} · ${kept === 1 ? "1 stays" : `${kept} stay`} in ${keptPlace} by your rule »${term}«.`,
+    `${count === 1 ? "1 is" : `${count} are`} in ${place} · ${kept === 1 ? "1 stays" : `${kept} stay`} in ${keptPlace} by your rule “${term}”.`,
   liveVerdictKeptDomain: (count: number, place: string, kept: number, keptPlace: string, domain: string, term: string) =>
     `${count} in ${place}, ${kept} in ${keptPlace} by subject “${term}” for ${domain}.`,
   liveVerdictKeptDomainBody: (count: number, place: string, kept: number, keptPlace: string, domain: string, term: string) =>
@@ -2262,8 +2259,8 @@ const TABLE = {
   /** The press under a body drawn a page at a time — the web's `bodyText.more`, word for word. */
   bodyShowMore: (percent: number) => `Show more (${percent}% shown)`,
   /** The quoted-history toggle under a body — the web's `bodyText.show` / `bodyText.hide`, word for word. */
-  bodyHistoryShow: "Show history",
-  bodyHistoryHide: "Hide history",
+  bodyHistoryShow: "Show quoted text",
+  bodyHistoryHide: "Hide quoted text",
   mailOversize:
     "This message's HTML part is too large to render safely. Showing the plain-text version.",
   /** The frame's layout never settled at this width (or never reported): not a size, so not "too large". */
@@ -2392,12 +2389,12 @@ const TABLE = {
       ? "1 message from a sender you have not decided about is still in the Inbox on your mail server."
       : `${n} messages from senders you have not decided about are still in the Inbox on your mail server.`}`,
   unscreenedAll: (n: number) => `Screen ${n}`,
-  unscreenedMoved: (n: number) => `Screened ${n}. Your organizer moves them on the next pass.`,
+  unscreenedMoved: (n: number) => `Screened ${n}. The ohmail that organizes this mailbox moves them the next time it checks.`,
   unscreenedMovedNone: "Nothing left to screen.",
   unscreenedFailed: "Could not screen that mail. Try again.",
   /** THE NOTE ON NEWS AND RECEIPTS — the web's `screener.pileUnscreened*` sentences, word for word. */
   pileUnscreenedLead: (n: number, pile: string, atLeast?: boolean) =>
-    `${atLeast ? "At least " : ""}${n === 1 ? `1 letter in ${pile} comes from a sender you haven't screened yet` : `${n} letters in ${pile} come from senders you haven't screened yet`}`,
+    `${atLeast ? "At least " : ""}${n === 1 ? `1 letter in ${pile} comes from a sender you have not decided about` : `${n} letters in ${pile} come from senders you have not decided about`}`,
   pileUnscreenedLine: "Screen sends them to the Screener, where you decide once per sender. Nothing is deleted.",
   pileUnscreenedDismiss: "Not now",
   /** The deliberate read/unread, spoken so the pill has a sentence to ride (silent before the undo work). */
@@ -2511,7 +2508,7 @@ const TABLE = {
     `Change queued for ${holder} at the next sync.`,
   pressQueuedForOrganizerUnknown: "Change queued for the next sync.",
   organizerStillWaiting: (holder: string) => `Still waiting for ${holder}.`,
-  organizerStillWaitingUnknown: "Still waiting for the organizer.",
+  organizerStillWaitingUnknown: "Still waiting for the ohmail that organizes this mailbox.",
   /** The reply / forward composer (`reply.*`). */
   replyRecipientLabel: "To",
   replyChangeRecipients: "Change recipients",
@@ -2610,7 +2607,7 @@ const TABLE = {
   attachPhoto: "Attach a photo",
   attachCap: (size: string) => `Up to ${size} total`,
   attachRefused: (size: string) =>
-    `Some files were not added — they would have put the total over ${size}.`,
+    `Some files were not added. They would have put the total over ${size}.`,
   attachUnreadable: "Some files couldn't be read and were not added.",
   attachDuplicate: (filenames: string) => `Already attached: ${filenames}`,
   photoNamed: (stamp: string) => `Photo ${stamp}`,
@@ -2846,20 +2843,20 @@ const TABLE = {
   awaySave: "Save",
   awaySaving: "Saving…",
   awaySaved: "Saved.",
-  awayAsked: "Not saved here — the machine that organizes this mailbox applies it on its next pass.",
+  awayAsked: "Not saved here. The ohmail that organizes this mailbox applies it when it next checks for mail.",
   /** The holder turned the last away change down — the web's `settings.screening.refused*`. */
   awayRefused: (name: string, unreadable: boolean) =>
     `Not applied — ${name} ${unreadable ? "could not read this change. Update ohmail there, then save it again." : "did not take this change. Save it again."}`,
   awayRefusedUnknown: (unreadable: boolean) =>
-    `Not applied — the install that organizes this mailbox ${unreadable ? "could not read this change. Update ohmail there, then save it again." : "did not take this change. Save it again."}`,
+    `Not applied — the ohmail that organizes this mailbox ${unreadable ? "could not read this change. Update ohmail there, then save it again." : "did not take this change. Save it again."}`,
   awayFailed: "That did not save. Nothing changed.",
   awayFailedStillOn: "Could not save — the responder is still on.",
   awayFailedStillOff: "Could not save — the responder is still off.",
   awayIncomplete: "Add a message before turning this on.",
   awayUnreachable: "Your away settings could not be read just now. Nothing here has changed.",
   /** A change not saved yet, and leaving with one — the web's `away.unsaved*` and `away.leave*`. */
-  awayUnsavedStillOff: "Not saved yet — the responder stays off until you save.",
-  awayUnsavedStillOn: "Not saved yet — the saved responder stays on until you save.",
+  awayUnsavedStillOff: "The responder stays off until you save.",
+  awayUnsavedStillOn: "The saved responder stays on until you save.",
   awayLeaveAsk: "Leave without saving?",
   awayLeaveDiscard: "Discard changes",
   awayLeaveKeep: "Keep editing",
@@ -2925,7 +2922,7 @@ const TABLE = {
    */
   draftsSendAgainWhat: "Sends this message as it is.",
   draftsResolveFailed: "That didn't reach the server. The message is still held here.",
-  draftsResolveStillRunning: "This send may still be running. You can answer for it once it has stopped.",
+  draftsResolveStillRunning: "This message may still be going out. Try again once that has finished.",
   draftsBodyUnavailable: "This draft's text hasn't reached this device yet. Try again in a moment.",
   /** PHONE-ONLY: Send again's own endings — the server looks in Sent before it sends anything. */
   draftsSendAgainAlreadyWent: "It had already gone — it's in your Sent folder. Nothing was sent again.",
@@ -2955,7 +2952,7 @@ const TABLE = {
   draftsDiscardQueued:
     "Not discarded yet — this phone could not reach your account. We will keep trying.",
   draftsDiscardAwaitingOrganizer:
-    "Asked for. The install that organizes this mailbox discards it on its next pass.",
+    "Asked for. The ohmail that organizes this mailbox discards it at its next check.",
   /**
    * PHONE-ONLY (1/6): the row's own verb where this mirror holds the message the draft answers.
    * The webapp opens the draft in its editor; this app has none, so the honest verb is the
@@ -3124,7 +3121,7 @@ const TABLE = {
     `a standalone install's engine is reached at "${expected}", not at "${origin}" — a caller `
     + "passing both a local engine and a remote address has not decided which of the two it is "
     + "talking to",
-  bootNeedsCredential: "a credential and an account id are both required",
+  bootNeedsCredential: "this sign-in is incomplete, so ohmail opened nothing. Pair this phone again",
   bootAccountMismatch: (serverSays: string, expected: string) =>
     `this sign-in belongs to the account “${serverSays}”, not to “${expected}”. Check which account it should open`,
   bootMirrorFailed: (detail: string) => `the copy of your mail on this phone could not be opened: ${detail}`,
@@ -3142,17 +3139,11 @@ const TABLE = {
    * secret, and a sentence that interpolated it would carry it wherever the sentence goes.
    */
   kekUnreadable:
-    "This phone's key store holds something that is not a key, so the mailbox password sealed "
-    + "under it cannot be opened. ohmail is not replacing it: a new key would lock that password "
-    + "away for good. Your mail on the server is untouched — set this phone up for the mailbox "
-    + "again to start over.",
+    "The mailbox password stored on this phone can no longer be opened. Your mail on the server is untouched. Set this phone up for the mailbox again.",
   kekNotGenerated:
-    "This phone could not generate the key that seals the mailbox password, so nothing was stored "
-    + "and nothing was sealed. Nothing on the server changed. Close ohmail and open it again.",
+    "This phone could not store the mailbox password safely, so nothing was stored. Nothing on the server changed. Close ohmail and open it again.",
   kekNotKept:
-    "This phone's key store took the key that seals the mailbox password and did not give it back, "
-    + "so nothing has been sealed under it. Nothing on the server changed. Close ohmail and open "
-    + "it again.",
+    "This phone could not store the mailbox password safely, so nothing was stored. Nothing on the server changed. Close ohmail and open it again.",
   /**
    * A CONNECTION ATTEMPT THAT LOST A RACE TO A NEWER ONE.
    *
@@ -3171,7 +3162,7 @@ const TABLE = {
   unsavedRetry: "Try again",
   unsavedDiscard: "Discard",
   unsavedNoReason: "The server refused it and did not say why.",
-  unsavedSuperseded: "A newer change to the same thing has since been saved, so this one cannot be retried.",
+  unsavedSuperseded: "A newer change replaced this one, so it cannot be tried again.",
 
   /**
    * The two sentences the screening sheet can truthfully say, one per answer to the past-mail
@@ -3215,12 +3206,12 @@ const TABLE = {
     `${place} — ${count === 1 ? "1 message" : `${count} messages`} moved.`,
   pressPartlyRefused: (count: number) => (count === 1 ? "1 message did not change." : `${count} messages did not change.`),
   pressPartlyQueued: (count: number) =>
-    count === 1 ? "1 message is queued for the organizer." : `${count} messages are queued for the organizer.`,
+    count === 1 ? "1 message waits for the device that organizes this mailbox." : `${count} messages wait for the device that organizes this mailbox.`,
   /* ── THE SHEET'S RESOLVE STEP — the web sheet's words, one function per key ── */
   screeningRulesHead: "Their rules",
   screeningRuleAll: "All their mail",
-  screeningRuleSubject: (term: string) => `Subject contains »${term}«`,
-  screeningRuleBody: (term: string) => `Text contains »${term}«`,
+  screeningRuleSubject: (term: string) => `Subject contains “${term}”`,
+  screeningRuleBody: (term: string) => `Text contains “${term}”`,
   screeningRuleEveryone: (domain: string) => `Everyone at ${domain}`,
   screeningRuleOnlyThis: "Only this address",
   screeningRuleLine: (condition: string, place: string) => `${condition} → ${place}`,
@@ -3252,9 +3243,9 @@ const TABLE = {
   screeningPressRuled: (place: string, sender: string) =>
     `${place} — mail from ${sender} goes there, and so does future mail.`,
   screeningPressRemoved: (place: string, sender: string, rules: number, term: string) =>
-    `${place} — mail from ${sender} goes there, and so does future mail. ${rules === 1 ? `Your rule »${term}« is removed.` : `${rules} of your rules are removed.`}`,
+    `${place} — mail from ${sender} goes there, and so does future mail. ${rules === 1 ? `Your rule “${term}” is removed.` : `${rules} of your rules are removed.`}`,
   screeningPressKeptOne: (place: string, sender: string, term: string, keptPlace: string) =>
-    `${place} — mail from ${sender} goes there, except »${term}«, which stays in ${keptPlace}.`,
+    `${place} — mail from ${sender} goes there, except “${term}”, which stays in ${keptPlace}.`,
   screeningPressKeptMany: (place: string, sender: string, rules: number) =>
     `${place} — mail from ${sender} goes there, except what ${rules === 1 ? "your rule keeps" : `${rules} of your rules keep`} elsewhere.`,
   screeningPressException: (place: string, sender: string, domain: string, domainPlace: string) =>
@@ -3263,10 +3254,10 @@ const TABLE = {
   screeningVerdictAll: (count: number, sender: string, place: string) =>
     count === 1 ? `The 1 message from ${sender} is in ${place}.` : `All ${count} from ${sender} are in ${place}.`,
   screeningVerdictQueued: (name: string, sender: string, place: string) =>
-    `Queued for ${name} — mail from ${sender} goes to ${place} on its next pass, and the rule is made then.`,
+    `Queued for ${name}. Mail from ${sender} goes to ${place} when it next checks, and the rule is made then.`,
   screeningVerdictQueuedUnnamed: (sender: string, place: string) =>
-    `Queued for the organizer — mail from ${sender} goes to ${place} on its next pass, and the rule is made then.`,
-  screeningVerdictChanged: (term: string) => `Your rule »${term}« was changed in the meantime, so it stays as it is.`,
+    `Queued. The ohmail that organizes this mailbox moves mail from ${sender} to ${place} when it next checks and makes the rule then.`,
+  screeningVerdictChanged: (term: string) => `Your rule “${term}” was changed in the meantime, so it stays as it is.`,
 
   /* ── A PASSWORD CHANGED AT THE PROVIDER ────────────────────────────────────────────────────
      The refusal was silent here while nothing could be done about it. Now something can be, so
@@ -3386,11 +3377,11 @@ const TABLE = {
   filingsRetry: "Try again now",
   filingsLeave: "Leave them where they are",
   filingsRetried: (count: number) => (count === 0 ? "Nothing here was waiting for a retry."
-    : count === 1 ? "1 message will be tried again on the next pass." : `${count} messages will be tried again on the next pass.`),
+    : count === 1 ? "1 message will be tried again shortly." : `${count} messages will be tried again shortly.`),
   filingsLeft: (count: number) => (count === 0 ? "Nothing here was left to settle."
     : count === 1 ? "1 message stays where it is." : `${count} messages stay where they are.`),
   filingsFailed: "That did not go through. Nothing was changed.",
-  filingsElsewhere: "Another install organizes this mailbox now. Nothing was changed.",
+  filingsElsewhere: "Another ohmail organizes this mailbox now. Nothing was changed.",
 
   /* THE ROW'S BADGES, SPOKEN — `ui/row-spoken.ts`. A chip's face ("4", "2 new") read out in a
      list is a number and a word with no referent, so each fact has a sentence of its own here;
@@ -3586,7 +3577,7 @@ const TABLE = {
      `profileImport` sentences, word for word where they exist (`test/profile-import-card.test.ts`). */
   pfiTitle: "We found your ohmail settings on this mailbox",
   pfiLede: (address: string) =>
-    `${address} carries settings a previous ohmail saved there. They travel with the mailbox — import them into this one?`,
+    `${address} holds settings an earlier ohmail saved there. Import them here?`,
   pfiHolds: (details: string) => `They hold ${details}.`,
   pfiScreenerPart: (n: number) => (n === 1 ? "1 screener decision" : `${n} screener decisions`),
   pfiRulesPart: (n: number) => (n === 1 ? "1 rule" : `${n} rules`),
@@ -3628,7 +3619,7 @@ const TABLE = {
   /* A DOCUMENT THIS BUILD CANNOT READ: one sentence, no import, and "Not now" releases the gate. */
   pfiNewerTitle: "Settings from a newer ohmail",
   pfiNewerBody: (address: string) =>
-    `${address} carries settings saved by a newer version of ohmail, which this ohmail cannot read — update ohmail to import them.`,
+    `${address} holds settings saved by a newer version of ohmail, which this ohmail cannot read. Update ohmail to import them.`,
   pfiSavedTitle: (address: string) => `Settings saved on ${address}`,
   pfiSavedBody:
     "You chose Not now, so they stay in the mailbox beside the settings you make here until you choose.",
@@ -3664,8 +3655,8 @@ const TABLE = {
   seedClose: "Close",
   seedLoading: "Reading your sent mail…",
   seedErrorTitle: "That didn't work.",
-  seedErrorGeneric: "Something went wrong with the sent mail review.",
-  seedErrorRetry: "Your ticks are still here — press the button again.",
+  seedErrorGeneric: "ohmail could not save your choice.",
+  seedErrorRetry: "Your ticks are still here. Press the button again.",
   seedSettingsLabel: "People you write to",
   seedReopenBody:
     "Look again at the people you have written to and decide who gets through. Anyone you have already decided about stays as they are; this only adds people you have not answered for yet — which is what a newly connected mailbox brings.",
@@ -3677,13 +3668,13 @@ const TABLE = {
   toastMoveQueuedWithRuleUnknown: (place: string) =>
     `Move and rule for ${place} queued for the next sync.`,
   toastQueuedRuleUndone: (holder: string) => `No rule was made. The letter still waits on ${holder}.`,
-  toastQueuedRuleUndoneUnknown: "No rule was made. The letter still waits on the organizer.",
+  toastQueuedRuleUndoneUnknown: "No rule was made. The letter still waits to be filed.",
   waitingStrip: (count: number, holder: string) =>
     `${count === 1 ? "1 change waits" : `${count} changes wait`} on ${holder}.`,
   waitingStripUnknown: (count: number) =>
-    `${count === 1 ? "1 change waits" : `${count} changes wait`} on the organizer.`,
+    `${count === 1 ? "1 change waits" : `${count} changes wait`} to be applied.`,
   waitingStripOpen: "Show what waits",
-  waitingSheetTitle: "Waiting on the organizer",
+  waitingSheetTitle: "Changes still waiting",
   waitingMove: (place: string) => `A message to ${place}`,
   waitingMoveSomewhere: "A message moved",
   waitingRuleRemove: (match: string) => `Remove the rule for ${match}`,
@@ -3692,7 +3683,7 @@ const TABLE = {
   waitingDecision: (match: string) => `Your Screener decision about ${match}`,
   waitingSettings: "A settings change",
   waitingOther: "A change",
-  waitingTheOrganizer: "The organizer",
+  waitingTheOrganizer: "The ohmail that organizes this mailbox",
   waitingRefused: (holder: string) => `${holder} did not carry this out.`,
   /* A delete refused for want of a Trash folder (worded as `folderErrNoTrash`). */
   deleteNoTrash: "No Trash folder here, so your mail stays put and is never erased.",

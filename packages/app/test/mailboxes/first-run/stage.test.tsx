@@ -8,6 +8,7 @@ import type {
   FirstRunRow,
 } from "@ohmail/app-logic/mailboxes/first-run/ground";
 import { resetDecisionAskedForTests } from "@ohmail/app-logic/mailboxes/first-run/decision-asked";
+import mailboxesDe from "../../../messages/mailboxes.de.json" with { type: "json" };
 import type { FrameHost } from "../../../src/frame/contract.js";
 import { calendar } from "../../../src/calendar/entry.js";
 import { mirror, setupPort, WORDS as CALENDAR_WORDS } from "../../calsetup/world.js";
@@ -158,12 +159,12 @@ describe("calendar at the end of the first run", () => {
     rows: [{ ...MAILBOX, organizeConsentedAt: "2026-11-01T00:00:00Z", importOver: true }],
   });
 
-  it("skips in one press and completes mail setup without enabling Calendar", async () => {
+  it("opens ohmail in one press and completes mail setup without enabling Calendar", async () => {
     const v = verbs({ ai: "off" });
     const calendar = setupPort(async () => ["icloud"]);
     const { address, facts } = stage({ verbs: v, ground: ready, calendar });
     await settle();
-    fireEvent.click(screen.getByRole("button", { name: /^Skip calendar/ }));
+    press(words(O.doneOpen));
     await settle();
     expect(v.complete).toHaveBeenCalledOnce();
     expect(calendar.saveSettings).not.toHaveBeenCalled();
@@ -174,6 +175,67 @@ describe("calendar at the end of the first run", () => {
     });
     await settle();
     expect(screen.queryByRole("button", { name: /^Set up calendar/ })).toBeNull();
+  });
+
+  it("leads to the Screener while senders wait there, with the Ohbox beside it and the calendar as an offer", async () => {
+    const v = verbs({ ai: "off" });
+    const letter = { subject: "Your order", begins: "Thank you for ordering" };
+    const who = { name: "Clara Fontaine", address: "clara@fresh.example", since: "" };
+    const sender = { ...who, held: 1, waiting: 26, letter, decide: vi.fn() };
+    const waits = ground({ rows: ready.rows, about: () => ({ ...ABOUT, queuedSenders: 26, sender }) });
+    const { address } = stage({ verbs: v, ground: waits, calendar: setupPort(async () => ["icloud"]) });
+    await settle();
+    /* The letter the question is about. */
+    expect(screen.getByText(letter.subject)).toBeTruthy();
+    expect(screen.getByText(letter.begins)).toBeTruthy();
+    expect(screen.getByText("26 left")).toBeTruthy();
+    press(/^Screen out/);
+    await settle();
+    expect(sender.decide).toHaveBeenCalledOnce();
+    expect(screen.getByRole("button", { name: words(O.openOhbox) })).toBeTruthy();
+    expect(screen.getByRole("button", { name: words(O.calendarSetUp) })).toBeTruthy();
+    press(words(O.openScreener));
+    await settle();
+    expect(v.complete).toHaveBeenCalledOnce();
+    expect(address.read()).toBe("#/screener");
+  });
+
+  /* The completion stamp is not stored: the press still leaves the setup, and the next start asks the
+     completion again, because the stamp is what row 1 reads. */
+  it("the completion request fails: both presses leave the setup", async () => {
+    const waits = ground({
+      rows: ready.rows,
+      about: () => ({
+        ...ABOUT,
+        queuedSenders: 26,
+        sender: {
+          name: "Clara Fontaine",
+          address: "clara@fresh.example",
+          since: "",
+          held: 1,
+          waiting: 26,
+          letter: { subject: "Your order", begins: "Thank you for ordering" },
+          decide: vi.fn(),
+        },
+      }),
+    });
+    const refuse = vi.fn(async () => {
+      throw new Error("the completion is not stored");
+    });
+    const leaving = async (name: RegExp): Promise<string> => {
+      const v = verbs({ ai: "off", complete: refuse });
+      const { address } = stage({ verbs: v, ground: waits });
+      await settle();
+      press(/^Screen out/);
+      await settle();
+      press(name);
+      await settle();
+      return address.read();
+    };
+    expect(await leaving(words(O.openScreener)), "Open the Screener").toBe("#/screener");
+    cleanup();
+    expect(await leaving(words(O.openOhbox)), "Ohbox").toBe("#/ohbox");
+    expect(refuse).toHaveBeenCalledTimes(2);
   });
 
   it("enables Calendar and finishes mail setup before opening calendar setup", async () => {
@@ -273,7 +335,7 @@ describe("the AI question stops the run and asks; nothing is spent before the pr
       expect(draft()).toBeNull();
 
       aiChoice(O.aiOn);
-      expect(screen.getByText(O.aiSends)).toBeTruthy();
+      expect(screen.getByText(door === "local" ? O.aiSendsOwn : O.aiSends)).toBeTruthy();
       if (door === "cloud") {
         expect(screen.getByText(/^A draft sends/).textContent).toBe(O.aiDraftSends);
       } else {
@@ -310,6 +372,54 @@ describe("the AI question stops the run and asks; nothing is spent before the pr
     press(words(O.continue));
     await settle();
     expect(v.setAiEnabled.mock.calls).toEqual([[false]]);
+  });
+
+  /* The account's switch rests on and nobody answered: the posture is "unset", and the flow asks — a
+     self-hosted server with no model included, where the question is the rules-only page. */
+  it("a resume of a self-hosted run with no model, the switch on and unanswered, shows the AI step, and setup does not end without its press", async () => {
+    const v = verbs({ selfhostAi: false });
+    stage({
+      verbs: v,
+      ground: ground({
+        rows: [consented],
+        account: { onboardingCompletedAt: "2026-11-02T00:00:00Z" },
+      }),
+      at: "#/first-run/again?mailbox=mbx-1",
+      door: "selfhost",
+    });
+    await settle();
+    press(words(O.agree));
+    await settle();
+    expect(heading()).toContain(O.aiSay.split("<on>")[0]!.trim());
+    expect(screen.getByText(O.aiRulesOnly)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: O.aiOff })).toBeNull();
+    expect(v.setAiEnabled).not.toHaveBeenCalled();
+    press(words(O.continue));
+    await settle();
+    expect(v.setAiEnabled.mock.calls).toEqual([[false]]);
+    expect(heading()).not.toContain(O.aiSay.split("<on>")[0]!.trim());
+  });
+
+  /* The add asks its own Agree for the consent; the install's AI answer is not the add's to write. */
+  it("adding a second mailbox writes no AI setting", async () => {
+    const v = verbs({ selfhostAi: false });
+    stage({
+      verbs: v,
+      ground: ground({
+        rows: [MAILBOX, { ...MAILBOX, id: id("mbx-2") }],
+        account: { onboardingCompletedAt: "2026-11-02T00:00:00Z" },
+      }),
+      at: "#/first-run/add?mailbox=mbx-2&list=1",
+      door: "selfhost",
+    });
+    await settle();
+    press(words(O.continue));
+    await settle();
+    expect(heading()).toContain(O.organizeLast.split("<window>")[0]!.trim());
+    press(words(O.agree));
+    await settle();
+    expect(v.organize).toHaveBeenCalledOnce();
+    expect(v.setAiEnabled).not.toHaveBeenCalled();
   });
 });
 
@@ -935,7 +1045,7 @@ describe("how far the run is: the kit's dots, said as one sentence", () => {
     ).toBeTruthy();
   });
 
-  it("shows the provider screen as the first of three when adding a mailbox", async () => {
+  it("counts the two stages of a mailbox added later, never a screen as if it were a stage", async () => {
     const v = verbs();
     const s = stage({
       verbs: v,
@@ -948,7 +1058,7 @@ describe("how far the run is: the kit's dots, said as one sentence", () => {
     });
     await settle();
     expect(place(O.rail_mailbox)).toEqual({ n: 1, total: 2 });
-    expect(screen.getByText("1/3")).toBeTruthy();
+    expect(screen.getByText("1/2")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: O.back }));
     expect(s.address.writes.at(-1)?.next).toBe("#/settings/mailboxes");
     expect(v.complete).not.toHaveBeenCalled();
@@ -986,6 +1096,40 @@ describe("a first run over several connected mailboxes", () => {
     ]);
     expect(s.address.read()).toBe("#/first-run?mailbox=mbx-2");
     expect(heading()).toContain(O.aiSay.split("<on>")[0]!.trim());
+  });
+
+  it("a mailbox still being read says its count is one so far, and the page says that reading goes on", async () => {
+    const read = { letters: 64, senders: 12, total: 64, complete: true };
+    const v = verbs({ countDecision: async (box) => ({ ...read, mirrored: box === "mbx-1" }) });
+    stage({ verbs: v, ground: ground({ rows: [MAILBOX, SECOND] }), at: "#/first-run?mailbox=mbx-1" });
+    await settle();
+    const count = (address: string) => screen.getByRole("group", { name: address }).textContent;
+    expect(count(SECOND.address)).toContain("64 messages from new senders so far");
+    expect(count(MAILBOX.address)).not.toContain("so far");
+    expect(screen.getByText(O.stillReading)).toBeTruthy();
+  });
+
+  it.each([0, 5])(
+    "one Agree for two mailboxes still being read says that later mail goes along, with %i found so far",
+    async (letters) => {
+      const senders = letters === 0 ? 0 : 2;
+      const v = verbs({
+        countDecision: async () => ({ letters, senders, total: letters, complete: true, mirrored: false }),
+      });
+      stage({ verbs: v, ground: ground({ rows: [MAILBOX, SECOND] }), at: "#/first-run?mailbox=mbx-1" });
+      await settle();
+      expect(document.body.textContent).toContain("Mail it reads after you agree goes to the Screener too.");
+      expect(v.organize).not.toHaveBeenCalled();
+      press(words(O.agree));
+      await settle();
+      expect(v.organize.mock.calls.map(([mailboxId]) => mailboxId)).toEqual(["mbx-1", "mbx-2"]);
+    },
+  );
+
+  it("says the same in German", () => {
+    expect(mailboxesDe.onboarding.stillReading).toMatch(
+      /nach deiner Zustimmung liest, kommt ebenfalls in den Screener/u,
+    );
   });
 
   it("a mailbox with its answer, or one another organizer holds, is not asked by the run", async () => {

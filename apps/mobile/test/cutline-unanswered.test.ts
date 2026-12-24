@@ -30,7 +30,6 @@ import { FOLDER_OF_VIEW, IMPORT_FLOOR_MAX_MS } from "@ohmail/client-engine";
 import { bootEngine, type MobileEngineDeps } from "../src/engine/boot";
 import { listSurface, metaWhen } from "../src/state/surface";
 import { firstPassWithholds } from "../src/state/seed-offer";
-import type { ServerWaitingSender } from "../src/net/screener";
 import { DECKS } from "../src/copy";
 import { LOCALES } from "../src/i18n/locale";
 import { dto, listen, mailServer } from "./helpers/mail-server";

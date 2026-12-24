@@ -237,7 +237,7 @@ describe("screenerMode — what the Screener may do on this install", () => {
     await withRoster(facts, async (shell, writes) => {
       const bar = actions(shell);
       expect(bar.getByText(copy.pendingBarTitle.replace("{name}", holder))).toBeTruthy();
-      expect(shell.textContent).not.toContain("Your decision is sent to it");
+      expect(shell.textContent).not.toContain("That takes up to a minute");
       expect(bar.queryByRole("button", { name: copy.readerBarOpenMailboxes })).toBeNull();
       expect(writes).toEqual([]);
       journalUntouched();

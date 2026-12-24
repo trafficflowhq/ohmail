@@ -35,7 +35,7 @@ import { headerPeople } from "./dto/header-people.js";
 import { answerEnvelopeRefusal, isInvitationAnswerDraft, threadHeadersFit, type AnswerCalendar } from "./invitation-answer-draft.js";
 import { requireUuid } from "./ids.js";
 import { draftForwardSourceTuples, hasEditedQuotedHistory, repairLegacyDraftHtml } from "@trafficflow/core/outbound-text";
-import { htmlToPlainText, prepareOutboundDelivery, sanitizeQuotedHtml } from "./outbound-html.js";
+import { drawnCids, htmlToPlainText, prepareOutboundDelivery, sanitizeQuotedHtml } from "./outbound-html.js";
 import { forwardedDate } from "./reader-clock.js";
 import { carryDialect, dialect } from "@trafficflow/db/dialect";
 
@@ -1449,7 +1449,7 @@ export const SEND_UPLOAD_DROPPED_SENTENCE =
   "This was not sent — the connection dropped before the whole message reached your mail server. Send it again.";
 /** The server answered MAIL, RCPT or DATA with a permanent refusal: nothing was accepted. */
 export const SEND_REFUSED_BY_SERVER_SENTENCE =
-  "This was not sent — your mail server refused it. Check the recipients and send it again.";
+  "This was not sent — your mail server refused it. Check the addresses and attachments.";
 
 /** An upload that ended before its end-of-data mark: 424 `send_upload_dropped`, final for its key. */
 export class SendUploadDropped extends ServiceError {
@@ -1461,11 +1461,35 @@ export class SendUploadDropped extends ServiceError {
   }
 }
 
-/** A 5xx to MAIL, RCPT or DATA: 424 `send_refused_by_server`, final for its key. */
+/** What a permanent refusal was about, when the server's codes say so. */
+export type SendRefusedFor = "recipient" | "sender" | "size" | "limit";
+
+/**
+ * What the server refused, by the command it answered, its code and its enhanced code (RFC 3463); never by its
+ * words. `undefined` when they do not say: a policy refusal at RCPT can be about the sender as well.
+ */
+export function sendRefusedForOf(refused: unknown): SendRefusedFor | undefined {
+  const err = (refused ?? {}) as { responseCode?: unknown; command?: unknown; cause?: unknown };
+  const line = (err.cause as { response?: unknown } | undefined)?.response;
+  const enhanced = typeof line === "string" ? /^\d{3}[ -](5\.\d{1,3}\.\d{1,3})\b/.exec(line)?.[1] : undefined;
+  if (enhanced === "5.4.5") return "limit";
+  if (enhanced === "5.3.4" || (err.responseCode === 552 && err.command !== "RCPT TO" && (enhanced === undefined || enhanced === "5.2.3"))) {
+    return "size";
+  }
+  if (err.command === "MAIL FROM" && (err.responseCode === 553 || enhanced === "5.1.7" || enhanced === "5.1.8")) return "sender";
+  if (err.command === "RCPT TO" && (enhanced === undefined ? err.responseCode === 550 : /^5\.1\.[1-6]$/.test(enhanced))) {
+    return "recipient";
+  }
+  return undefined;
+}
+
+/** A 5xx to MAIL, RCPT or DATA: 424 `send_refused_by_server`, final for its key, with what it was about when known. */
 export class SendRefusedByServer extends ServiceError {
   readonly transient = false as const;
   constructor(cause?: unknown) {
-    super("send_refused_by_server", SEND_REFUSED_STATUS, SEND_REFUSED_BY_SERVER_SENTENCE, undefined, false);
+    const refusedFor = sendRefusedForOf(cause);
+    super("send_refused_by_server", SEND_REFUSED_STATUS, SEND_REFUSED_BY_SERVER_SENTENCE,
+      refusedFor === undefined ? undefined : { refusedFor }, false);
     this.name = "SendRefusedByServer";
     if (cause !== undefined) (this as { cause?: unknown }).cause = cause;
   }
@@ -3914,6 +3938,7 @@ export class SendService {
       const fetched: NonNullable<OutboundMessage["attachments"]> = [];
       let total = 0;
       const budget: RepairBudget = { rows: REPAIRS_PER_REQUEST };
+      const drawn = drawnCids(msg.html);
       for (const part of forward.parts) {
         const bytes = await forwardedPart(() => read((loc) => repairedPart(part, readerFor(adapter, loc), ctx, { log, budget })));
         total += bytes.body.byteLength;
@@ -3922,7 +3947,9 @@ export class SendService {
           filename: bytes.filename ?? part.filename,
           contentType: bytes.contentType || part.contentType,
           content: bytes.body,
-          ...(part.inline && part.contentId ? { cid: bareCid(part.contentId) } : {}),
+          // A picture the letter does not draw goes as a file: Outlook lists no part with an id nothing points at.
+          ...(part.inline && part.contentId && drawn.has(bareCid(part.contentId))
+            ? { cid: bareCid(part.contentId) } : {}),
         });
       }
       msg.attachments = [...(msg.attachments ?? []), ...fetched];

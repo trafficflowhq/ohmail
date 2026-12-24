@@ -16,7 +16,7 @@ import { CONSENT_PATH, CONSENT_SETTINGS_PATH } from "../src/consent-wire.js";
 
 /**
  * THE DESKTOP'S LANGUAGE IS THE INSTALL'S, on the hosted door too. `DesktopLocale` writes the
- * language to this machine and nowhere else (the row says "Applies to this install."), while the
+ * language to this machine and nowhere else (the row says "Applies to ohmail on this device."), while the
  * shared shell adopts the language the forwarded `GET /consent` carries. With the account on
  * German every press of English was put back by that adoption, and a relaunch put German back
  * again. The account's language now fills an install that has none and never overrides one it

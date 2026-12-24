@@ -31,6 +31,18 @@ export function statusWords(t: Text, key: string, beside: Pick<WriteBeside, "sen
       return t("status.notSecured");
     case "statusLoginRefused":
       return t("status.loginRefused");
+    case "statusRefusedByServer":
+      return t("status.refusedByServer");
+    case "statusRefusedRecipient":
+      return t("status.refusedRecipient");
+    case "statusRefusedSender":
+      return t("status.refusedSender");
+    case "statusRefusedSize":
+      return t("status.refusedSize");
+    case "statusRefusedLimit":
+      return t("status.refusedLimit");
+    case "statusUploadDropped":
+      return t("status.uploadDropped");
     case "statusNotSignedIn":
       return t("status.notSignedIn");
     case "statusForwardOriginalUnavailable":
@@ -57,6 +69,8 @@ export function statusWords(t: Text, key: string, beside: Pick<WriteBeside, "sen
       return t("status.notSavedFirst");
     case "statusDraftUnsaved":
       return t("status.draftUnsaved");
+    case "statusScheduleUnconfirmed":
+      return t("status.scheduleUnconfirmed");
     case "statusDuplicate":
       return t("status.duplicate");
     case "statusDuplicateSent":

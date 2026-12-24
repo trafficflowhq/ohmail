@@ -238,6 +238,81 @@ for (const disk of DISKS) {
       store.close();
     });
 
+    it("the clock back an hour within the Undo seconds sends the letter once and only once", async () => {
+      const d = disk();
+      const srv = server();
+      const clock = { now: START_AT };
+      const { store, engine } = await start(d, srv, clock);
+
+      await engine.mutate(SEND, { key: "k-back", undoMs: WINDOW_MS });
+      // The device clock jumps back an hour while the window is still open.
+      clock.now -= 60 * 60 * 1000;
+      const first = await engine.flushPending();
+      expect(first.find((r) => r.key === "k-back")?.status).toBe("confirmed");
+      await engine.flushPending();
+      await engine.syncOnce();
+      expect(srv.delivered).toEqual(["k-back"]);
+      store.close();
+    });
+
+    it("without a clock change nothing leaves a millisecond before the window's end, and Undo takes the letter back", async () => {
+      const d = disk();
+      const srv = server();
+      const clock = { now: START_AT };
+      const { store, engine } = await start(d, srv, clock);
+
+      await engine.mutate(SEND, { key: "k-steady", undoMs: WINDOW_MS });
+      clock.now = START_AT + WINDOW_MS - 1;
+      const waiting = await engine.flushPending();
+      expect(waiting.find((r) => r.key === "k-steady")?.status).toBe("queued");
+      expect(srv.delivered).toEqual([]);
+      expect(await engine.withdrawQueued("k-steady")).toBe("withdrawn");
+      clock.now = START_AT + WINDOW_MS + 1;
+      await engine.flushPending();
+      await engine.syncOnce();
+      expect(srv.delivered).toEqual([]);
+      store.close();
+    });
+
+    it("the clock back two seconds inside the window still sends the letter once", async () => {
+      const d = disk();
+      const srv = server();
+      const clock = { now: START_AT };
+      const { store, engine } = await start(d, srv, clock);
+
+      await engine.mutate(SEND, { key: "k-small-back", undoMs: WINDOW_MS });
+      // A short backward jump: the window now has more left than the longest window there is.
+      clock.now -= 2_000;
+      const first = await engine.flushPending();
+      expect(first.find((r) => r.key === "k-small-back")?.status).toBe("confirmed");
+      await engine.flushPending();
+      await engine.syncOnce();
+      expect(srv.delivered).toEqual(["k-small-back"]);
+      store.close();
+    });
+
+    it("the clock stepped back a moment after the press holds the window, and Undo still takes the letter back", async () => {
+      const d = disk();
+      const srv = server();
+      const clock = { now: START_AT };
+      const { store, engine } = await start(d, srv, clock);
+
+      await engine.mutate(SEND, { key: "k-step-undo", undoMs: WINDOW_MS });
+      await engine.mutate(SEND, { key: "k-step-send", undoMs: WINDOW_MS });
+      // A small correction of the device clock, not a jump.
+      clock.now -= 200;
+      const waiting = await engine.flushPending();
+      expect(waiting.filter((r) => r.key.startsWith("k-step")).map((r) => r.status)).toEqual(["queued", "queued"]);
+      expect(srv.delivered).toEqual([]);
+      expect(await engine.withdrawQueued("k-step-undo")).toBe("withdrawn");
+      clock.now = START_AT + WINDOW_MS;
+      await engine.flushPending();
+      await engine.flushPending();
+      await engine.syncOnce();
+      expect(srv.delivered).toEqual(["k-step-send"]);
+      store.close();
+    });
+
     it("Undo inside the window sends nothing, now or at any later start, and has the server refuse its key", async () => {
       const d = disk();
       const srv = server();

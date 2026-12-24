@@ -26,7 +26,7 @@ describe("the row stamp is wired into every mail list", () => {
       const page = await mount(place);
       await defaultListStamp(page, place);
       const date = await openReader(page, place.reading);
-      const exact = date.title;
+      const exact = date.getAttribute("data-tip");
       expect(exact).not.toBe(date.textContent);
       await press(date);
       expect((await readerStamp(page, true, place.reading)).textContent).toBe(exact);
@@ -221,7 +221,7 @@ describe("the row stamp is wired into every mail list", () => {
       const compact = await defaultListStamp(page, place);
       const reader = await openReader(page, place.reading);
       const readerDefault = reader.textContent;
-      const readerFull = reader.title;
+      const readerFull = reader.getAttribute("data-tip");
       await press(reader);
       expect((await readerStamp(page, true, place.reading)).textContent, place.name).toBe(readerFull);
       if (place.route === "ohbox") {

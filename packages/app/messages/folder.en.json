@@ -40,20 +40,20 @@
       "title": "Move",
       "moved": "Moved to {name}.",
       "outdated": "{by} organizes this mailbox with an older ohmail, which can't move into folders. Update ohmail there.",
-      "outdatedUnknown": "The install that organizes this mailbox runs an older ohmail, which can't move into folders. Update ohmail there.",
+      "outdatedUnknown": "The ohmail that organizes this mailbox is too old for this. Update it there.",
       "nobody": "Nothing organizes this mailbox, so the message stays where it is.",
-      "elsewhere": "Nothing moved — {by} organizes this mailbox, so moves into folders are made where it runs.",
-      "elsewhereUnknown": "Nothing moved — moves into folders are made where the install that organizes this mailbox runs.",
+      "elsewhere": "Nothing moved. {by} organizes this mailbox. Move it there.",
+      "elsewhereUnknown": "Nothing moved. Another ohmail organizes this mailbox. Move it there.",
       "busy": "“{name}” is being changed. Try again in a moment.",
       "making": "Moving to “{name}” once it’s made…",
       "notMade": "Nothing moved — “{name}” isn’t made yet.",
       "cannot": "This message can't move to “{name}”.",
       "refused": "That move didn't go through.",
       "queued": "Waiting for {by}, which organizes this mailbox.",
-      "queuedUnknown": "Waiting for the install that organizes this mailbox.",
+      "queuedUnknown": "Waiting for the ohmail that organizes this mailbox.",
       "waitingGone": "Nothing moved — this mailbox no longer has a folder “{name}”.",
       "waitingLetterGone": "Nothing moved — the message is no longer in the mailbox.",
-      "waitingUnreadable": "Nothing moved — the install that organizes this mailbox couldn't read the request."
+      "waitingUnreadable": "Nothing moved. The other ohmail could not read this. Update it there."
     }
   }
 }

@@ -11,6 +11,7 @@ import type { SendAndDonePlan } from "../send-and-done.js";
 import type {
   MutationRejectedError,
 } from "../types.js";
+import type { DraftSave, LetterLedger } from "./letter-save.js";
 import type { DraftDeliveryReceipt, PersistedOutboxEntry } from "./outbox-record.js";
 
 /**
@@ -57,11 +58,13 @@ export type WithdrawOutcome = "withdrawn" | "on_the_wire" | "gone" | "unknown";
 export { OUTBOX_WITHDRAWN_CODE };
 
 /**
- * A QUEUED EDIT KEPT AS A NEW DRAFT: refused `draft_changed` (the row moved elsewhere while it waited),
- * nobody reading the refusal, so its words were re-issued as a create. `key` is the edit's own,
- * `from` the row it was for, `row` the new draft once the server made it (`null` before).
+ * A QUEUED EDIT KEPT AS A NEW DRAFT: refused because the row moved elsewhere while it waited, nobody
+ * reading the refusal, so its words were re-issued as a create. `key` is the edit's own, `from` the row it
+ * was for, `row` the new draft once the server made it (`null` before). `why: "sent"`: that row was sent
+ * from another device before these words reached it; absent, it was changed or thrown away there.
+ * `restored`: the edit was brought back by a restart, so no editor of this session knows its key.
  */
-export interface KeptAsNewDraft { key: string; from: string; row: string | null; revision?: string }
+export interface KeptAsNewDraft { key: string; from: string; row: string | null; revision?: string; why?: "sent"; restored?: true }
 
 export interface MutationResult {
   id: string;
@@ -99,6 +102,8 @@ export interface MutationResult {
    * caller that ignores this shows the press undoing itself a second later.
    */
   pendingWith?: { name: string | null } | null;
+  /** Unsubscribe requests of this decision that did not go through — see {@link MutationOutcome.unsubscribesLeft}. */
+  unsubscribesLeft?: number;
   /**
    * THE SEND WAS ANSWERED FROM AN EARLIER RESERVATION — see {@link MutationOutcome.firstSend}.
    *
@@ -256,6 +261,11 @@ interface SupersedeEffect {
   createAttempted?: true;
   /** A retired same-key send had made its row — the newer verb sends that row, as this session would. */
   createdRow?: CreatedDraftRow;
+  /** A retired same-key send's scheduling request may have left — the newer verb carries the fact. */
+  scheduleAsked?: true;
+  /** The ledger of the letter a newer draft save goes on with, and the queued save it stands in for. */
+  letter?: LetterLedger;
+  older?: DraftSave;
   /**
    * Requests on the wire this call marked superseded — see
    * {@link PendingMutation.supersededBy}. The mark is made BEFORE
@@ -336,6 +346,8 @@ interface PendingMutation {
    * adapter is handed it back, so the replay sends that row rather than creating another.
    */
   createdRow?: CreatedDraftRow;
+  /** A draft save's ledger: what the account holds of the letter and what it was asked — `letter-save.ts`. */
+  letter?: LetterLedger;
   /** The Web Lock of the engine that holds this verb — see {@link OhmailEngine.adoptOrphanedOutbox}. */
   owner?: string;
   /** The Send + Done intent — see {@link MutationResult.andDone}. Persisted with the row. */
@@ -348,6 +360,12 @@ interface PendingMutation {
   draftDelivery?: DraftDeliveryReceipt;
   /** This disk may have put the send on the wire — see {@link PersistedOutboxEntry.wired}. Never cleared. */
   wired?: true;
+  /**
+   * THIS PRESS'S SCHEDULING REQUEST MAY HAVE LEFT — written on disk before it does, so a reload
+   * replays the press knowing it: a server that cannot tell whether the request was carried out is
+   * read, never asked to schedule again by itself. See {@link PersistedOutboxEntry.scheduleAsked}.
+   */
+  scheduleAsked?: true;
   /** A Cancel the server has not answered yet — see {@link PersistedOutboxEntry.withdrawOwed}. */
   withdrawOwed?: true;
   /**

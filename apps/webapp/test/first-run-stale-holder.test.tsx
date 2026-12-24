@@ -109,7 +109,7 @@ describe("the claim question tells the lease's state", () => {
     const s = await mount(LIVE);
     expect(s.heading()).toContain(t.elsewhereSay.replace("{name}", "").replace(/\.$/, "").trim());
     expect(s.lead()).toBe("");
-    expect(s.text()).toContain(with_("{name} stops organizing on its next pass — within a minute — and becomes a reader: it keeps its copy of your mail and moves nothing. Your rules and the away responder travel with the mailbox."));
+    expect(s.text()).toContain(with_("{name} stops organizing when it next checks for mail and only reads from then on. It keeps its copy of your mail and moves nothing. Your rules and the away responder travel with the mailbox."));
     expect(s.text()).not.toContain(with_("This install reads, searches and sends. {name} keeps organizing. You can take over later from Settings → Mailboxes."));
     expect(s.text()).not.toContain("The install that organized this mailbox has stopped checking in, so nothing organizes it now.");
     expect(s.text()).not.toContain(with_("This install takes the mailbox over and starts screening new mail. There is no hand-over to wait for: {name} stopped checking in."));

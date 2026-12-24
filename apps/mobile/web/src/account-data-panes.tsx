@@ -6,13 +6,14 @@ import { StorageExplanation, StorageInfo } from "@ohmail/app/account/storage";
 import { NONE, type AwayWire } from "@ohmail/app/host";
 import type { MailPaneParts } from "@ohmail/app/mail";
 import { usePlanLine } from "@ohmail/app/settings";
-import { AiPane, aiCreditsOf, useAiBudgetSummary, useAiSummary, useAiDoor, type AiDoor } from "@ohmail/app/settings/ai";
+import { AiPane, aiChoiceOver, aiCreditsOf, useAiBudgetSummary, useAiChoiceSummary, useAiSummary, useAiDoor, type AiDoor } from "@ohmail/app/settings/ai";
 import { PhoneAwaySettings } from "@ohmail/app/settings/away";
-import { useLocale, useText } from "@ohmail/app/text";
+import { useLocale, useText, useTimeZone } from "@ohmail/app/text";
 import { design, Empty, Tag } from "@ohmail/ui/base";
 import { formatFileSize } from "@ohmail/ui/file-size";
 import { FigureLine, FigureTable, ScaleBar, SettingLine, SettingNote, SettingsSheet } from "@ohmail/ui/mail";
 import type { ShellConfig } from "../../src/shell/bridge-kinds";
+import { dayStamp } from "../../src/ui/day-stamp";
 import { accountFetch } from "./account-fetch";
 import type { Bridge } from "./bridge";
 
@@ -66,8 +67,8 @@ export function PhoneNoAccount({ label = "noAccount" }: { label?: string }) {
   return <SettingsSheet><Empty label={t(label)} /></SettingsSheet>;
 }
 
-function PhoneAi({ request, readAccess, managed }: {
-  request: Request;
+function PhoneAi({ choice, readAccess, managed }: {
+  choice: ReturnType<typeof aiChoiceOver>["door"];
   readAccess: (signal: AbortSignal) => Promise<AccountData>;
   managed: boolean;
 }) {
@@ -75,12 +76,7 @@ function PhoneAi({ request, readAccess, managed }: {
   const aiRefusal = useText("aiRefusal");
   const { draftReplies, setDraftReplies } = useConsent();
   const access = useRead(readAccess);
-  const door = useMemo<AiDoor>(() => ({
-    read: async () => (await request<{ aiEnabled: boolean }>("/account/ai")).aiEnabled,
-    set: async (next) => (await request<{ aiEnabled: boolean }>("/account/ai", "PATCH", { aiEnabled: next })).aiEnabled,
-    model: async () => managed ? null : (await request<{ features?: { ai?: boolean } }>("/hello")).features?.ai ?? null,
-    messageFor: () => refusal("tryAgain"),
-  }), [request, managed, refusal]);
+  const door = useMemo<AiDoor>(() => ({ ...choice, messageFor: () => refusal("tryAgain") }), [choice, refusal]);
   const { model, saveDraft } = useAiDoor(door);
 
   const credits = access && access !== "failed" && access.metered && access.access === "open"
@@ -152,6 +148,7 @@ function AccountUsage({ read, readRoster, manageOnWeb = false }: {
   const sub = useText("accountSubscription");
   const load = useText("viewError");
   const locale = useLocale();
+  const zone = useTimeZone();
   const shared = useContext(AccessContext);
   const own = useRead(shared === undefined ? read : undefined);
   const access = shared === undefined ? own : shared;
@@ -183,7 +180,7 @@ function AccountUsage({ read, readRoster, manageOnWeb = false }: {
   >
     {hasProgress ? <TrialProgress progress={progress} phone /> : null}
     {trialEnd && Number.isFinite(Date.parse(trialEnd))
-      ? <SettingLine label={sub("trialEnds")} value={new Intl.DateTimeFormat(locale === "en" ? "en-GB" : locale, { weekday: "short", day: "numeric", month: "short" }).format(new Date(trialEnd)).replace(",", "")} />
+      ? <SettingLine label={sub("trialEnds")} value={dayStamp(trialEnd, locale, zone, "weekday").replace(",", "")} wrapValue />
       : null}
   </SettingsSheet>;
 }
@@ -233,11 +230,12 @@ function usePhoneBillingSummary(setting: ShellConfig["setting"]) {
   });
 }
 
-function usePhoneAiSummary() {
+function usePhoneAiSummary(own: ReturnType<typeof aiChoiceOver> | null) {
   const access = useAccessFacts();
+  const choice = useAiChoiceSummary(own);
   const credits = useAiBudgetSummary(access?.metered && access.access === "open" ? aiCreditsOf(access.aiCredits, access.lifecycle) : null);
   const enabled = useAiSummary(access?.aiEnabled ?? null);
-  return credits ?? enabled;
+  return credits ?? (own ? choice : enabled);
 }
 
 function usePhoneStorageSummary() {
@@ -261,6 +259,12 @@ export function accountDataPanes(
   const usage = (signal: AbortSignal) => request<AccountData>("/account/access?aiUsage=1", "GET", undefined, signal);
   const roster = async (signal: AbortSignal) =>
     (await request<{ items: StorageMailbox[] }>("/mailboxes", "GET", undefined, signal)).items;
+  const ai = aiChoiceOver({
+    read: async () => (await request<{ aiEnabled: boolean }>("/account/ai")).aiEnabled,
+    set: async (next) => (await request<{ aiEnabled: boolean }>("/account/ai", "PATCH", { aiEnabled: next })).aiEnabled,
+    model: async () => setting === "managed"
+      ? null : (await request<{ features?: { ai?: boolean } }>("/hello")).features?.ai ?? null,
+  });
   return {
     Above: function PhoneSettingsAbove({ children }) {
       const access = useRead(hosted ? read : undefined);
@@ -268,12 +272,12 @@ export function accountDataPanes(
     },
     useBillingSummary: () => usePhoneBillingSummary(setting),
     useStorageSummary: usePhoneStorageSummary,
-    useAiSummary: usePhoneAiSummary,
+    useAiSummary: () => usePhoneAiSummary(setting === "selfHosted" ? ai : null),
     useAiUsage: function usePhoneUsage() {
       const access = useRead(hosted ? usage : undefined);
       return access && access !== "failed" ? access.aiUsage : undefined;
     },
-    ai: hosted ? () => <PhoneAi request={request} readAccess={usage} managed={setting === "managed"} /> : NONE,
+    ai: hosted ? () => <PhoneAi choice={ai.door} readAccess={usage} managed={setting === "managed"} /> : NONE,
     away: () => <><PhoneAwaySettings />{setting === "standalone" ? <OrganizerNote bridge={bridge} /> : null}</>,
     billing: hosted ? () => <AccountUsage read={read} /> : NONE,
     storage: hosted ? () => <AccountUsage read={read} readRoster={roster} manageOnWeb={setting === "managed"} /> : NONE,

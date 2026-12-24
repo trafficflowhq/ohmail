@@ -26,9 +26,9 @@ export function useRuleDescriptions(
     if (!w) return null;
     const holder = holderOf(w);
     if (w.state === "refused") {
-      return w.refusedReason === "no_such_rule"
-        ? t("refusedGone", { holder })
-        : t("refusedOther", { holder });
+      const gone = w.refusedReason === "no_such_rule";
+      if (w.holder.name === null) return t(gone ? "refusedGoneUnnamed" : "refusedOtherUnnamed");
+      return gone ? t("refusedGone", { holder }) : t("refusedOther", { holder });
     }
     const date = ruleDate(w.decidedAt);
     const dest = (w.target as { destination?: string }).destination;

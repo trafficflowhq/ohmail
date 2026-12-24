@@ -189,7 +189,8 @@ function WayStep({ part, first }: { part: WayPart; first: boolean }) {
       type="button"
       className="oh-control oh-listhead-step"
       data-part=""
-      title={part.title}
+      aria-description={part.title === part.label ? undefined : part.title}
+      data-tip={part.title}
       onClick={part.onPress}
       {...order}
     >

@@ -5,7 +5,7 @@ import { makeTestDb } from "@trafficflow/db/testing";
 import {
   awayReplies, awayResponders, awaySenderState, folderState, mailboxes, messageBodies, messages, bindDb,
 } from "@trafficflow/db";
-import type { OutboundMessage, SendAdapter } from "@trafficflow/core";
+import { SendNotSubmitted, type OutboundMessage, type SendAdapter, type SendNotSubmittedStep } from "@trafficflow/core";
 import { DrizzleRepo } from "@trafficflow/core/adapters/drizzle-repo";
 import { runAwayResponderPass } from "../src/away-responder-pass.js";
 
@@ -215,6 +215,93 @@ describe("a lease refusal at the dial releases the reservation", () => {
     expect((await rows(w)).map((r) => r.outcome)).toEqual(["unverified"]);
     expect(await state(w), "an ambiguous send released the person's throttle").toHaveLength(1);
     expect(later.delivered, "a possibly-delivered reply was offered a second time").toHaveLength(0);
+  });
+});
+
+describe("a mail server that was never offered the reply leaves it owed", () => {
+  const refusing = (step: SendNotSubmittedStep, dials: string[]) => (async (): Promise<SendAdapter> => ({
+    send: async (m: OutboundMessage) => {
+      dials.push(m.subject);
+      throw new SendNotSubmitted(step, Object.assign(new Error("refused"), { code: "ESOCKET", syscall: "connect" }));
+    },
+    messageInSent: async () => false,
+    close: async () => {},
+  })) as never;
+
+  it.each(["connect", "secure", "login", "token"] as const)("stopped at %s: nothing is spent, and the next pass sends it once", async (step) => {
+    const w = await world();
+    await arrive(w, "the roof");
+    await arrive(w, "the drains");
+    const dials: string[] = [];
+
+    const out = await runAwayResponderPass(bindDb(w.db, { account: null }), {
+      openSendAdapter: refusing(step, dials), now: () => NOW, mailboxIds: [w.mailboxId],
+    });
+    expect(dials, "a mail server that is away was asked once for every letter").toHaveLength(1);
+    expect(out).toMatchObject({ sent: 0, unverified: 0, examined: 0, deferredCandidates: 1, capped: true });
+    expect(await rows(w), "a reply that never left used up its letter's one answer").toHaveLength(0);
+    expect(await state(w), "a reply that never left used up the person's throttle").toHaveLength(0);
+
+    const t = transport();
+    const later = await runAwayResponderPass(bindDb(w.db, { account: null }), {
+      openSendAdapter: t.factory as never, now: () => new Date(NOW.getTime() + 60_000), mailboxIds: [w.mailboxId],
+    });
+    expect(later.sent).toBe(2);
+    expect(t.delivered.map((m) => m.subject).sort()).toEqual(["Re: the drains", "Re: the roof"]);
+  });
+
+  it.each([
+    ["hangs up before its greeting", new Error("Unexpected socket close")],
+    ["refuses at its greeting", Object.assign(new Error("Invalid greeting"), { code: "EPROTOCOL", command: "CONN", responseCode: 421 })],
+  ])("a mail server that %s leaves the reply owed too", async (_what, cause) => {
+    const w = await world();
+    await arrive(w, "the roof");
+    const busy = (async (): Promise<SendAdapter> => ({
+      send: async () => { throw new SendNotSubmitted("data", cause); },
+      messageInSent: async () => false,
+      close: async () => {},
+    })) as never;
+    const out = await runAwayResponderPass(bindDb(w.db, { account: null }), {
+      openSendAdapter: busy, now: () => NOW, mailboxIds: [w.mailboxId],
+    });
+    expect(out).toMatchObject({ sent: 0, unverified: 0, deferredCandidates: 1 });
+    expect(await rows(w), "a busy mail server used up the letter's one answer").toHaveLength(0);
+  });
+
+  it.each(["takes no connection", "cannot be opened"])("a mailbox whose mail server %s holds up no other mailbox of the account", async (what) => {
+    const w = await world();
+    const [other] = await w.db.insert(mailboxes).values({
+      accountId: w.accountId, provider: "imap", address: "me@second.test", organizerRole: "organizer", status: "connected",
+    }).returning();
+    for (const [i, subject] of ["the roof", "the drains", "the fence"].entries()) await arrive(w, subject, 30 - i);
+    await arrive({ ...w, mailboxId: other!.id }, "the garden");
+    const [tried, t] = [[] as string[], transport()];
+    const open = async (mailboxId: string): Promise<SendAdapter> => {
+      if (mailboxId === other!.id) return await t.factory();
+      tried.push(mailboxId);
+      if (what === "cannot be opened") throw new Error("no password");
+      return await (refusing("connect", []) as unknown as () => Promise<SendAdapter>)();
+    };
+
+    // The older letters of the broken mailbox fill the page.
+    const out = await runAwayResponderPass(bindDb(w.db, { account: null }), { openSendAdapter: open as never, now: () => NOW, batch: 2 });
+    expect(t.delivered.map((m) => m.subject), "the healthy mailbox never had its turn").toEqual(["Re: the garden"]);
+    expect(tried, "the broken mailbox was asked more than once in one pass").toHaveLength(1);
+    expect(out.sent).toBe(1);
+    expect(await rows(w), "a letter of the broken mailbox lost its answer").toHaveLength(1);
+  });
+
+  it("CONTROL: a refused letter keeps its claim, so one reader the server will not take is not asked for every minute", async () => {
+    const w = await world();
+    await arrive(w, "the roof");
+    const dials: string[] = [];
+    for (const minute of [0, 1]) {
+      await runAwayResponderPass(bindDb(w.db, { account: null }), {
+        openSendAdapter: refusing("data", dials), now: () => new Date(NOW.getTime() + minute * 60_000), mailboxIds: [w.mailboxId],
+      });
+    }
+    expect(dials).toHaveLength(1);
+    expect((await rows(w)).map((r) => r.outcome)).toEqual(["unverified"]);
   });
 });
 

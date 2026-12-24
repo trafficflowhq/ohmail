@@ -214,6 +214,12 @@ npx playwright install chromium        # the layout tests render in it
   PARTS=4` runs the second quarter of the files, and the parts 1 to n together
   are the whole suite. The weekly job runs each part on its own fresh clone.
 
+- The second run of a test file starts faster than the first. What Vite made of
+  each source file is kept in `node_modules/.cache/ohmail-transforms` and made
+  again when the file, its imports, the settings or the installed packages
+  change (`test/support/kept-transforms.ts`). `OHMAIL_KEEP_TRANSFORMS=0` runs
+  without it, as CI always does, and deleting the folder starts it afresh.
+
 - With the services, the whole suite on one database leaves rows behind, and
   the files marked `@postpush: alone` (`node test/support/ci-shards.mjs
   --alone` lists them) fail over state they did not write. So it runs as CI's

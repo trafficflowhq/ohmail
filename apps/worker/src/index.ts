@@ -132,6 +132,7 @@ import { SYNC_KICK_SIGNAL_GAP_MS, startSyncKickBell, syncKickPass, type SyncKick
 import { calendarSection, type CalendarRunner } from "./start/calendar.js";
 import type { ErasureBacklog } from "./account-erasure-pass.js";
 import { sensitiveBackfillPass } from "./sensitive-backfill.js";
+import { sumRepeatedLines } from "./repeated-lines.js";
 import { SEARCH_INDEX_ACCOUNTS_PER_TAIL, searchIndexBackfillPass, searchIndexOwedAccounts } from "@trafficflow/core/mail";
 import { HTML_WORDS_ACCOUNTS_PER_TAIL, htmlWordsBackfillPass, htmlWordsOwedAccounts } from "@ohmail/organizer/html-words-backfill";
 import { goneLetterTidyAccounts, goneLetterTidyPass } from "@ohmail/organizer/gone-letter-tidy";
@@ -2042,7 +2043,7 @@ export async function runWorkerCli(
       }));
 
       startProcessWatchdog();
-      const sup = await runWorkerSupervised({ ...config, logger: cliLog }, {
+      const sup = await runWorkerSupervised({ ...config, logger: sumRepeatedLines(cliLog, config.repeatLogMs ?? 0) }, {
         onFatal: (err) => { cliLog.error("fatal_after_takeover", { err }); flushExit(1); },
       });
       let shuttingDown = false;

@@ -148,7 +148,7 @@ it("preserves the fold header activity markup for a fine pointer", async () => {
   const { createHash } = await import("node:crypto");
   const stable = header.outerHTML.replace(/«r[0-9a-z]+»/g, "id").replace(/_r_[a-z0-9]+_/g, "id");
   expect(createHash("sha256").update(stable).digest("hex")).toBe(
-    "910586abc4caccd76d8748708401cb9606e315979c0a5506d447adde0a852e57",
+    "1239efa1922565fbf5629ee59224cb72c1a611347724ac7d70e99beba1667728",
   );
   fireEvent.click(button);
   expect(screen.getByRole("dialog", { name: "Sync activity" }).hasAttribute("data-sheet")).toBe(false);
@@ -262,6 +262,6 @@ it("preserves the desktop Ohbox header markup", async () => {
   const { createHash } = await import("node:crypto");
   const stable = header.outerHTML.replace(/«r[0-9a-z]+»/g, "id").replace(/_r_[a-z0-9]+_/g, "id");
   expect(createHash("sha256").update(stable).digest("hex")).toBe(
-    "3fa0de9071a9af8bfe1c5bd0e70bb4ffb23a7e872a267f761acbecfc459ae62a",
+    "c786764f0e33c48bab185003425c3d37c2bf532e0327f6a9e0aed54c0d6cac69",
   );
 });

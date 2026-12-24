@@ -47,9 +47,18 @@
 # is the name every existing install already has — changing it orphans that install's volumes.
 name: ${OHMAIL_PROJECT:-ohmail}
 
+# Every service keeps at most 50 MB of log, the newest: Docker keeps all of it unless told otherwise, and that
+# fills a small disk over the months.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
 services:
   proxy:
     image: ghcr.io/trafficflowhq/mirror-caddy:2.10.2@sha256:c3d7ee5d2b11f9dc54f947f68a734c84e9c9666c92c88a7f30b9cba5da182adb
+    logging: *logging
     restart: unless-stopped
     # proxy/entrypoint.sh: on the external-TLS door it says in one line whom it trusts, refusing to start
     # with OHMAIL_TLS_TERMINATOR unset; on either door it then runs the image's own command.
@@ -125,7 +134,8 @@ services:
       - caddy_config:/config
 
   web:
-    image: ghcr.io/trafficflowhq/ohmail-web:${OHMAIL_IMAGE_TAG:-2.2.18}
+    image: ghcr.io/trafficflowhq/ohmail-web:${OHMAIL_IMAGE_TAG:-2.2.19}
+    logging: *logging
     restart: unless-stopped
     environment:
       # Where the web container's OWN session gate asks "is this cookie a live session?" —
@@ -142,7 +152,8 @@ services:
       start_period: 30s
 
   api:
-    image: ghcr.io/trafficflowhq/ohmail-server:${OHMAIL_IMAGE_TAG:-2.2.18}
+    image: ghcr.io/trafficflowhq/ohmail-server:${OHMAIL_IMAGE_TAG:-2.2.19}
+    logging: *logging
     restart: unless-stopped
     depends_on:
       db:
@@ -155,6 +166,7 @@ services:
       OHMAIL_ORIGIN: ${OHMAIL_ORIGIN:?set OHMAIL_ORIGIN in .env}
       DATABASE_URL: postgres://ohmail:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env (URL-safe characters only)}@db:5432/ohmail
       TF_CLIENT_REPORTS: ${TF_CLIENT_REPORTS:-}
+      TF_NEW_DEVICE_MAIL: ${TF_NEW_DEVICE_MAIL:-}
       TF_CLIENT_REPORTS_PHONES: ${TF_CLIENT_REPORTS_PHONES:-}
       OHCAL_PROVIDER_FIXES: ${OHCAL_PROVIDER_FIXES:-}
       OHCAL_CAPABILITIES: ${OHCAL_CAPABILITIES:-}
@@ -289,7 +301,8 @@ services:
       start_period: 5m
 
   organizer:
-    image: ghcr.io/trafficflowhq/ohmail-worker:${OHMAIL_IMAGE_TAG:-2.2.18}
+    image: ghcr.io/trafficflowhq/ohmail-worker:${OHMAIL_IMAGE_TAG:-2.2.19}
+    logging: *logging
     restart: unless-stopped
     depends_on:
       api:
@@ -370,6 +383,9 @@ services:
       TF_PROBE_ALLOW_PRIVATE: ${TF_PROBE_ALLOW_PRIVATE:-}
       TF_WORKER_METER: ${TF_WORKER_METER:-}
       TF_WORKER_COST_LOG_MS: ${TF_WORKER_COST_LOG_MS:-}
+      # The lines every mailbox writes on every visit: one of each kind in ten minutes, with how many
+      # it stands for in `count`. New mail, a slow visit and every fault are written at once. 0 writes all.
+      TF_WORKER_REPEAT_LOG_MS: ${TF_WORKER_REPEAT_LOG_MS:-600000}
       OHCAL_PROVIDER_FIXES: ${OHCAL_PROVIDER_FIXES:-}
       OHCAL_SAVE_LANE: ${OHCAL_SAVE_LANE:-}
       OHCAL_READ_LANES: ${OHCAL_READ_LANES:-}
@@ -435,6 +451,7 @@ services:
 
   db:
     image: ghcr.io/trafficflowhq/mirror-postgres:16.15@sha256:f1c3376c26f2609ab9f29f71f824103fe2fcd8ee0346485cb6122a4f93df6f94
+    logging: *logging
     restart: unless-stopped
     environment:
       POSTGRES_USER: ohmail
@@ -453,6 +470,7 @@ services:
 
   rustfs:
     image: ghcr.io/trafficflowhq/mirror-rustfs:1.0.1@sha256:1803faef57627e2d9c2e7d89d655d712ddded5389040054987163043fecb6a3c
+    logging: *logging
     restart: unless-stopped
     environment:
       RUSTFS_ACCESS_KEY: ${RUSTFS_ROOT_USER:-${MINIO_ROOT_USER:-ohmail-staging}}
@@ -473,6 +491,7 @@ services:
 
   rustfs-init:
     image: ghcr.io/trafficflowhq/mirror-rustfs-rc:v0.1.36@sha256:ab024bfebee49a750ce886b4c70963ccd9ddaa03f491704a90710641d7a26699
+    logging: *logging
     depends_on:
       rustfs:
         condition: service_healthy
@@ -491,6 +510,7 @@ services:
 
   mailpit:
     image: ghcr.io/trafficflowhq/mirror-mailpit:v1.24.2@sha256:3ad9483ac2dea937ae402b95435ab12c3355d2373a1002a49491db0be536d8fa
+    logging: *logging
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "/mailpit", "readyz"]

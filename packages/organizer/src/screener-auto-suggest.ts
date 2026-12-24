@@ -3,6 +3,7 @@ import { drainScreenerLearning } from "./screener-learning.js";
 import { and, asc, desc, eq, isNull, notInArray, sql } from "drizzle-orm";
 import { dialect } from "@trafficflow/db/dialect";
 import {
+  AccountErasedError,
   recordAiUse,
   routingDecisions,
   SCREENER_SUGGESTION_PROVENANCE,
@@ -803,6 +804,10 @@ export async function screenerAutoSuggestPass(
       refundOnRelease = null;
       result.bought++;
       if (!gate) await recordAiUse(db, accountId, "screener");
+    } catch (err) {
+      // The account was deleted while the model answered: nothing is stored, and there is nobody left to ask for.
+      if (!(err instanceof AccountErasedError)) throw err;
+      break;
     } finally {
       // ONE DOOR, AND AFTER THE STORE. Every exit from this candidate leaves through here — the
       // `continue`s, the two `break`s, a throw from the entitlement re-check or the store,

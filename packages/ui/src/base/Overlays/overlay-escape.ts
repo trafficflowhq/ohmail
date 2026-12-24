@@ -1,4 +1,8 @@
 /**
+ * THE ONE LIST OF OPEN LAYERS: everything that lies over the page and is no place of its own. The kit's overlays
+ * count themselves; a part drawn outside the kit (a file's preview, the chosen letters) counts itself with
+ * `useOpenLayer`. The phone's Back, the browser's Back and Escape all close the newest first.
+ *
  * Escape closes the topmost open overlay of the kit (a dialog, a menu, a card, an ask, a sheet), once,
  * wherever the keys are. A key inside an open overlay is heard by that overlay's box, which keeps it
  * from the page underneath and asks its own fields first. A key anywhere else, the page under it or
@@ -8,17 +12,35 @@
 import { useLayoutEffect, useRef, type RefObject } from "react";
 
 interface Open {
-  box: RefObject<HTMLElement | null>;
+  /** The kit's box, whose Escape is heard here; null: the layer has its own key binding for Escape. */
+  box: RefObject<HTMLElement | null> | null;
   close: () => void;
 }
 
 /** What is open, the newest last. */
 const opened: Open[] = [];
+const watchers = new Set<() => void>();
+
+/** How many layers are open. */
+export const openLayers = (): number => opened.length;
+
+/** Told whenever a layer opens or closes. */
+export function watchLayers(changed: () => void): () => void {
+  watchers.add(changed);
+  return () => {
+    watchers.delete(changed);
+  };
+}
+
+/** Closes the newest layers until `left` stand. */
+export function closeLayers(left: number): void {
+  for (const it of opened.slice(left).reverse()) it.close();
+}
 
 function outside(event: KeyboardEvent): void {
-  if (event.key !== "Escape" || !opened.length) return;
+  if (event.key !== "Escape" || !opened.at(-1)?.box) return;
   const at = event.target instanceof Node ? event.target : null;
-  if (at && opened.some((o) => o.box.current?.contains(at))) return;
+  if (at && opened.some((o) => o.box?.current?.contains(at))) return;
   event.preventDefault();
   event.stopPropagation();
   closeTopmost();
@@ -39,12 +61,21 @@ export function closeTopOverlay(): boolean {
   return true;
 }
 
-/** Counts `box` among the open overlays while `open` is true; Escape from outside every box closes the newest. */
+/** Counts `box` among the open layers while `open` is true; Escape from outside every box closes the newest. */
 export function useOverlayEscape(
   open: boolean,
   box: RefObject<HTMLElement | null>,
   onClose: () => void,
 ): void {
+  useLayer(open, box, onClose);
+}
+
+/** Counts a part drawn outside the kit among the open layers while `open`; its Escape stays its own binding. */
+export function useOpenLayer(open: boolean, onClose: () => void): void {
+  useLayer(open, null, onClose);
+}
+
+function useLayer(open: boolean, box: Open["box"], onClose: () => void): void {
   const close = useRef(onClose);
   useLayoutEffect(() => {
     close.current = onClose;
@@ -54,9 +85,11 @@ export function useOverlayEscape(
     const it: Open = { box, close: () => close.current() };
     opened.push(it);
     if (opened.length === 1) document.addEventListener("keydown", outside, true);
+    for (const changed of watchers) changed();
     return () => {
       opened.splice(opened.indexOf(it), 1);
       if (!opened.length) document.removeEventListener("keydown", outside, true);
+      for (const changed of watchers) changed();
     };
   }, [open, box]);
 }

@@ -84,7 +84,7 @@ export {
 } from "./ohbox-unscreened-service.js";
 export {
   TriageService, triageService,
-  type TriageIdempotency, type ListOptions, type FocusReplyView, type PowerThroughView,
+  type TriageIdempotency, type ListOptions,
 } from "./triage-service.js";
 export {
   ApprovalService, makeApprovalService,
@@ -205,7 +205,7 @@ export {
 } from "./reader-request.js";
 export {
   ThreadService, threadService, THREAD_MERGE_MAX_IDS,
-  type ThreadPatchBody, type ThreadRenameBody, type ThreadMergeBody,
+  type ThreadPatchBody, type ThreadMergeBody,
 } from "./thread-service.js";
 export {
   SearchService, searchService, SEARCH_SORTS, isSearchSort, SEARCH_PARTS, isSearchParts,
@@ -228,7 +228,7 @@ export {
 export {
   UnsubscribeService, makeUnsubscribeService, nodeOneClickPost, makeNodeOneClickPost,
   ONE_CLICK_BODY, unsubscribeListKey,
-  UNSUB_SYNC_MAX, UNSUB_SYNC_BUDGET_MS,
+  UNSUB_SYNC_AT_ONCE, UNSUB_SYNC_BUDGET_MS,
   UNSUB_DRAIN_WINDOW_MS, UNSUB_DRAIN_ACCOUNTS_PER_RUN, UNSUB_DRAIN_TARGETS_PER_ACCOUNT,
   UNSUB_DRAIN_BUDGET_MS, UNSUB_DRAIN_SCAN_PAGE, UNSUB_ITEM_MIN_MS, startDrainBudget,
   type UnsubscribeDeps, type OneClickPost, type UnsubscribeResult, type UnsubscribeRefusal,
@@ -257,10 +257,10 @@ export {
   type ProfileReader,
 } from "./profile-import-service.js";
 export {
-  AttachmentsService, attachmentsService, BIG_FILE_DEFAULT_BYTES,
+  AttachmentsService, attachmentsService,
   DOWNLOAD_ALL_MAX_PARTS, DOWNLOAD_ALL_MAX_BYTES, ATTACHMENT_MAX_FETCH_BYTES,
-  type AttachmentDTO, type FileDTO, type FetchedBytes, type AttachmentAdapter,
-  type OpenAdapter, type FetchDeps, type FilesFilter, type ListFilesOptions,
+  type AttachmentDTO, type FetchedBytes, type AttachmentAdapter,
+  type OpenAdapter, type FetchDeps,
   type DownloadAllInput, type DownloadAllResult, type AttachmentSink, type SavedPart,
 } from "./attachments-service.js";
 export {

@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { randomUUID } from "node:crypto";
 import postgres from "postgres";
 import { drizzle } from "drizzle-orm/postgres-js";
-import { eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { brandDialect, dialect } from "@trafficflow/db/dialect";
 import { runMigrations } from "@trafficflow/db/admin";
 import { PG_TEST_URL, realPgAvailable } from "@trafficflow/db/testing";
@@ -13,6 +13,7 @@ import {
 import { mailboxStorageStats, schema } from "@trafficflow/db/cloud";
 import type { Logger } from "@trafficflow/core/mail";
 import { MAILBOX_ERASURE_PASS_BUDGET_MS, mailboxErasurePass } from "../src/mailbox-erasure-pass.js";
+import { asDatabaseFault } from "../src/db-fault.js";
 import { STORAGE_RECOUNT_EVERY_MS, storageEvictPass } from "@ohmail/organizer/storage-evict";
 
 /**
@@ -208,6 +209,26 @@ describe.skipIf(!PG_UP)("mailboxErasurePass — the worker's half of the per-mai
     const trim = (accountId: string, cap: number) =>
       storageEvictPass(db, { accountId, storageCap: async () => cap }, NOW);
 
+    it("an account deleted while the trim asked its cap gets no counter back", async () => {
+      for (const recountedAt of [null, NOW]) {
+        const a = await account();
+        await counted(a, "kept", 5, 100);
+        await db.update(accountStorage).set({ bytes: 5_000, recountedAt }).where(eq(accountStorage.accountId, a));
+        // The first read has the old counter; the erasure ends before the trim's own transaction.
+        const dbCall = async <T>(op: string, fn: () => Promise<T>): Promise<T> => {
+          const v = await asDatabaseFault(op, fn);
+          if (op === "storageEvict.usage") {
+            await db.update(accounts).set({ erasedAt: NOW }).where(eq(accounts.id, a));
+            await db.delete(accountStorage).where(eq(accountStorage.accountId, a));
+          }
+          return v;
+        };
+        expect(await storageEvictPass(db, { accountId: a, storageCap: async () => 1_000, dbCall }, NOW))
+          .toMatchObject({ ran: false, evicted: 0 });
+        expect(await db.select().from(accountStorage).where(eq(accountStorage.accountId, a))).toEqual([]);
+      }
+    });
+
     it("after the pass, a trim at a cap the kept letters fit under empties none of them", async () => {
       const a = await account();
       await counted(a, "kept", 5, 100);
@@ -232,6 +253,37 @@ describe.skipIf(!PG_UP)("mailboxErasurePass — the worker's half of the per-mai
       await mailboxErasurePass(db, { now: () => NOW, shard: owedIn([a]) });
       expect((await trim(a, 10_000)).waitsForErasure ?? false).toBe(false);
     });
+
+    it.each([
+      ["the removal before the question", false],
+      ["the removal after the question", true],
+    ] as const)("a mailbox removed between the question and the round costs the kept mailbox nothing (%s)",
+      async (_order, midPass) => {
+        const a = await account();
+        const kept = await counted(a, "kept", 5, 100);
+        const gone = await counted(a, "gone", 5, 1);
+        const remove = () => stamp(a, gone, NOW);
+        if (!midPass) await remove();
+        // The second order: the removal commits between the pass's question and its first round.
+        const dbCall = midPass
+          ? async <T>(op: string, fn: () => Promise<T>): Promise<T> => {
+            const r = await fn();
+            if (op === "storageEvict.erasing") await remove();
+            return r;
+          }
+          : undefined;
+        const r = await storageEvictPass(db, { accountId: a, storageCap: async () => 10_000, dbCall }, NOW);
+        expect(r.evicted, "the round emptied a letter of a mailbox the person keeps").toBe(0);
+        expect(r.waitsForErasure, "the pass did not say it waits for the erasure").toBe(true);
+        const texts = await db.select({ text: messageBodies.text }).from(messageBodies)
+          .innerJoin(messages, eq(messages.id, messageBodies.messageId))
+          .where(and(eq(messages.accountId, a), eq(messages.mailboxId, kept)));
+        expect(texts.map((row) => row.text), "a kept letter lost its text")
+          .toEqual(Array.from({ length: 5 }, () => BODY));
+        // The sweep finishes the removal; the counter then holds the kept letters' real bytes.
+        expect((await mailboxErasurePass(db, { now: () => NOW, shard: owedIn([a]) })).finished).toBe(1);
+        expect((await trim(a, 10_000)).evicted, "the second pass still found bytes to pay down").toBe(0);
+      });
 
     it("the finish recounts: bytes an older erase left on the counter are gone", async () => {
       const a = await account();

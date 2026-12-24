@@ -1048,6 +1048,39 @@ describe("a forwarded letter's inline pictures stay in place in the quote", () =
     expect(msg.text).not.toContain("cid:");
   });
 
+  it.each([
+    ["CID:Photo@x", "Photo@x"],
+    ["cid:A&amp;B@x", "A&B@x"],
+  ])("keeps the matching MIME part for %s", async (src, cid) => {
+    const s = await pictured();
+    await s.w.db.update(attachments).set({ contentId: "<" + cid + ">" }).where(eq(attachments.id, PIC));
+    await s.w.db.update(messageBodies).set({ html: '<p>Chart</p><img src="' + src + '">' })
+      .where(eq(messageBodies.messageId, s.w.originalId));
+    expect((await go(s, "pic-spelling")).status).toBe("sent");
+    const msg = s.send.delivered[0]!;
+    expect(msg.html).toContain('src="' + src + '"');
+    const raw = await new Promise<Buffer>((resolve, reject) => {
+      new MailComposer({ ...outboundToMail(msg, "<chart@atelier.example>", FIXED_NOW), disableFileAccess: true, disableUrlAccess: true })
+        .compile().build((err: Error | null, out: Buffer) => (err ? reject(err) : resolve(out)));
+    });
+    const parsed = await normalizeMime(raw);
+    expect(parsed.attachments.map((a) => a.contentId)).toEqual([cid]);
+    expect(msg.attachments?.map((a) => a.cid)).toEqual([cid]);
+  });
+
+  it("a picture sized by its style alone keeps that size, and one the edited quote no longer draws goes as a file", async () => {
+    const s = await pictured();
+    await s.w.db.update(messageBodies).set({ html: '<p>Lena</p><img src="cid:photo@x" style="border:0; width: 120px; height:40px">' })
+      .where(eq(messageBodies.messageId, s.w.originalId));
+    expect((await go(s, "fwd-pic-sized")).status).toBe("sent");
+    expect(s.send.delivered[0]!.html).toContain('<img src="cid:photo@x" width="120" height="40" />');
+
+    const edited = await pictured({ note: "Only this.", noteHtml: '<p>Only this.</p><blockquote data-quoted-history="edited"><p>Before</p></blockquote>' });
+    expect((await go(edited, "fwd-pic-edited")).status).toBe("sent");
+    expect(edited.send.delivered[0]!.attachments).toMatchObject([{ filename: "part-2.bin" }]);
+    expect(edited.send.delivered[0]!.attachments![0]).not.toHaveProperty("cid");
+  });
+
   it("a picture the person took off the forward leaves the quote too", async () => {
     const s = await pictured();
     expect((await go(s, "fwd-pic-2", { forwardParts: [] })).status).toBe("sent");

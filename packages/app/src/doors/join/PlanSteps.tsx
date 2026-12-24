@@ -7,6 +7,7 @@ import type { ReactNode } from "react";
 import { Button, Dot, Page, Sentence, Tag } from "@ohmail/ui/base";
 import { useText } from "../../text/index.js";
 import { Said, SaidTrail, SaidWith } from "../../text/Said.js";
+import { MailboxRows } from "../stage/MailboxRows.js";
 import { WayButton } from "../stage/way.js";
 import { Progress, refusalOf, SignOutAgain, JoinBack, JoinSignIn, type StepProps } from "./parts.js";
 
@@ -94,9 +95,12 @@ export function MailboxStep({ door, join }: StepProps<"mailbox">): ReactNode {
       <Page
         aside={<Progress door={door} join={join} mailboxPart={choosing ? 1 : 2} />}
         back={
-          <JoinBack door={door} join={join}>
-            {back && <Button kind="quiet" icon="back" label={t("back")} onPress={back} />}
-          </JoinBack>
+          /* One way back, as the first run has: to the providers from a form, out of the setup from the providers. */
+          back ? (
+            <Button kind="quiet" icon="back" label={t("back")} onPress={back} />
+          ) : (
+            <JoinBack door={door} join={join} />
+          )
         }
         columns={choosing ? 2 : 1}
         trail={
@@ -143,18 +147,17 @@ export function DoneStep({ door, state, join, progress }: StepProps<"done">): Re
       aside={progress}
       back={<JoinBack door={door} join={join} signIn />}
       refusal={refusalOf(door.pending, door.refusal)}
+      columns={state.mailbox === null ? 1 : 2}
       material={
         state.mailbox === null ? undefined : (
-          <p>
-            <Tag>{state.mailbox}</Tag> <Tag>{join("connected")}</Tag>
-          </p>
+          <MailboxRows rows={[{ id: state.mailbox, address: state.mailbox, tag: join("connected") }]} />
         )
       }
       acts={
         <>
           {/* Every mailbox before the one Agree: the next one is a press away, and setup goes on from the list. */}
           {state.decisionAhead && state.mailbox !== null && door.addMailbox !== undefined ? (
-            <WayButton way={door.addMailbox} kind="two" size="l">
+            <WayButton way={door.addMailbox} kind="two" size="l" icon="plus">
               {join("addMailbox")}
             </WayButton>
           ) : null}
@@ -166,7 +169,7 @@ export function DoneStep({ door, state, join, progress }: StepProps<"done">): Re
     >
       <Said
         text={join(ahead && state.mailbox !== null ? "myMailboxes" : "step_done_title")}
-        dot="ink"
+        dot={ahead && state.mailbox !== null ? "hot" : "ink"}
         level={1}
       />
     </Page>

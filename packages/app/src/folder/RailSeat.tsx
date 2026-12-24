@@ -98,7 +98,7 @@ export function FolderRailSeat() {
   const opened = visitId === null ? undefined : live.folders.find((f) => f.id === visitId);
   const go = (folder: FolderEntity): void => {
     setRecent((was) => usedNow(was, shelfKeyOf(folder), pinned));
-    commands.go({ place: "folder", sub: folder.id });
+    commands.go({ place: "folder", sub: folder.id }, { whole: true });
   };
   return (
     <FolderRail
@@ -151,7 +151,7 @@ export function FolderRailSeat() {
       }
     >
       {!live.ready && live.folders.length === 0 ? (
-        <p className="rsub-empty" role="status" aria-busy="true" aria-label={rail("folderLoading")}>
+        <p className="oh-text oh-railnote" role="status" aria-busy="true" aria-label={rail("folderLoading")}>
           {rail("folderLoading")}
         </p>
       ) : null}

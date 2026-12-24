@@ -227,7 +227,7 @@ describe("an open message shows the rest of its conversation", () => {
     for (const id of ids) expect(letterOf(id)!.textContent, `letter ${id} has no body on screen`).toContain(`The text of ${id}.`);
     // The placeholder vocabulary is gone in every form: no fold, no aggregate, no count.
     expect(screen.queryByRole("button", { name: /earlier|more messages|show all/i }), "a fold stands in for a message").toBeNull();
-    expect(text()).not.toContain("on this conversation");
+    expect(text()).not.toContain("in this conversation");
     expect(letterOf("c")!.getAttribute("aria-current")).toBe("true");
   });
 
@@ -449,7 +449,7 @@ describe("the header", () => {
     const dated = msg("solo", { subject: "Just this", date: "2026-08-05T14:32:00.000Z" });
     mount({ letters: [dated], open: "solo" });
     const stamp = within(letterOf("solo")!).getByRole("button", { pressed: false, name: /14:32/ });
-    expect(stamp.getAttribute("title")).toBe("Wed 5 Aug 2026, 14:32");
+    expect(stamp.getAttribute("data-tip")).toBe("Wed 5 Aug 2026, 14:32");
     expect(stamp.querySelector("time")!.getAttribute("datetime")).toBe("2026-08-05T14:32:00.000Z");
   });
 
@@ -538,7 +538,7 @@ describe("a message with no conversation gets no conversation chrome", () => {
     mount({ letters: [{ ...SOLO, body: "snippet-solo" } as EngineMessage], open: "solo" });
     expect(articles()).toHaveLength(1);
     expect(screen.queryByRole("group", { name: /messages/ }), "a single letter draws no squares").toBeNull();
-    expect(text()).not.toContain("on this conversation");
+    expect(text()).not.toContain("in this conversation");
     expect(text()).not.toContain("Sent folder");
     // The body is still the body.
     expect(within(letterOf("solo")!).getByText("snippet-solo")).toBeTruthy();
@@ -573,7 +573,7 @@ describe("the conversation is on screen exactly once", () => {
     expect(screen.getByRole("textbox", { name: "Your reply" })).toBeTruthy();
     expect(articles()).toHaveLength(1);
     expect(occurrences(text(), "snippet-solo")).toBe(1);
-    expect(text()).not.toContain("the only message ohmail has on this conversation");
+    expect(text()).not.toContain("the only message ohmail has in this conversation");
   });
 
   it("a SENSITIVE message being answered renders its body in full (no withholding)", () => {

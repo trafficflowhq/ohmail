@@ -122,7 +122,8 @@ export interface WriteForwardFiles {
 export interface WritePerson {
   readonly name: string | null;
   readonly address: string;
-  /** The answer goes here only because the letter asks for it (`Reply-To`): the address is said beside the name. */
+  /** The answer goes here because the letter asks for it (`Reply-To`), or to somebody the letter does not propose:
+   * the address is said beside the name. */
   readonly elsewhere?: true;
 }
 
@@ -137,6 +138,8 @@ export interface WriteReply {
   readonly focusOnOpen?: boolean;
   /** Who it goes to while the people are folded; `forward`: nobody yet, the person names them. */
   readonly audience: { readonly to: readonly WritePerson[]; readonly cc: readonly WritePerson[] } | "forward";
+  /** The author, answered because the address the letter asks for cannot be read for certain; absent: no such doubt. */
+  readonly insteadOfAsked?: WritePerson;
   /** The three lines as they open when the person changes the people: what the fold named. */
   readonly seed: WriteEnvelope;
   /** What does not parse in the person's lines, by line, as the send's plan reads them. */
@@ -230,6 +233,8 @@ export interface Writing {
   /** The live binding changes when another letter takes the same composer. */
   readonly composeEpochNow?: () => number;
   readonly onComposeFields: (next: ComposeFields) => void;
+  /** A file pick was accepted into the letter, before its bytes are read: the person's change, as `onComposeFields`. */
+  readonly onComposeFilesAccepted?: () => void;
   readonly offeredDraft?: EngineDraft;
   readonly takeOfferedDraft?: (id: string) => Promise<void>;
   readonly plan: ComposePlan;

@@ -820,7 +820,7 @@
       },
       {
         "role": "button",
-        "name": "C win-invest.example Your verdict Tue 3 Nov Your Bitcoin prize is waiting",
+        "name": "C win-invest.example Your decision Tue 3 Nov Your Bitcoin prize is waiting",
         "as": "crypto-bonus@win-invest.example: Your Bitcoin prize is waiting",
         "asRole": "button"
       }
@@ -1534,7 +1534,7 @@
       },
       {
         "role": "button",
-        "name": "P lotto-gewinn.example Your verdict Fri You are our winner of the week",
+        "name": "P lotto-gewinn.example Your decision Fri You are our winner of the week",
         "as": "post@lotto-gewinn.example: You are our winner of the week",
         "asRole": "button"
       },
@@ -1546,7 +1546,7 @@
       },
       {
         "role": "button",
-        "name": "C win-invest.example Your verdict Tue 3 Nov Your Bitcoin prize is waiting",
+        "name": "C win-invest.example Your decision Tue 3 Nov Your Bitcoin prize is waiting",
         "as": "crypto-bonus@win-invest.example: Your Bitcoin prize is waiting",
         "asRole": "button"
       }
@@ -1579,7 +1579,7 @@
       },
       {
         "role": "button",
-        "name": "P lotto-gewinn.example Your verdict Fri You are our winner of the week",
+        "name": "P lotto-gewinn.example Your decision Fri You are our winner of the week",
         "as": "post@lotto-gewinn.example: You are our winner of the week",
         "asRole": "button"
       },
@@ -1591,7 +1591,7 @@
       },
       {
         "role": "button",
-        "name": "C win-invest.example Your verdict Tue 3 Nov Your Bitcoin prize is waiting",
+        "name": "C win-invest.example Your decision Tue 3 Nov Your Bitcoin prize is waiting",
         "as": "crypto-bonus@win-invest.example: Your Bitcoin prize is waiting",
         "asRole": "button"
       }
@@ -1624,7 +1624,7 @@
       },
       {
         "role": "button",
-        "name": "P lotto-gewinn.example Your verdict Fri You are our winner of the week",
+        "name": "P lotto-gewinn.example Your decision Fri You are our winner of the week",
         "as": "post@lotto-gewinn.example: You are our winner of the week",
         "asRole": "button"
       },
@@ -1636,7 +1636,7 @@
       },
       {
         "role": "button",
-        "name": "C win-invest.example Your verdict Tue 3 Nov Your Bitcoin prize is waiting",
+        "name": "C win-invest.example Your decision Tue 3 Nov Your Bitcoin prize is waiting",
         "as": "crypto-bonus@win-invest.example: Your Bitcoin prize is waiting",
         "asRole": "button"
       }
@@ -1657,7 +1657,7 @@
       },
       {
         "role": "button",
-        "name": "C win-invest.example Your verdict Tue 3 Nov Your Bitcoin prize is waiting",
+        "name": "C win-invest.example Your decision Tue 3 Nov Your Bitcoin prize is waiting",
         "as": "crypto-bonus@win-invest.example: Your Bitcoin prize is waiting",
         "asRole": "button"
       }
@@ -1678,7 +1678,7 @@
       },
       {
         "role": "button",
-        "name": "C win-invest.example Your verdict Tue 3 Nov Your Bitcoin prize is waiting",
+        "name": "C win-invest.example Your decision Tue 3 Nov Your Bitcoin prize is waiting",
         "as": "crypto-bonus@win-invest.example: Your Bitcoin prize is waiting",
         "asRole": "button"
       },
@@ -1711,7 +1711,7 @@
       },
       {
         "role": "button",
-        "name": "C win-invest.example Your verdict Tue 3 Nov Your Bitcoin prize is waiting",
+        "name": "C win-invest.example Your decision Tue 3 Nov Your Bitcoin prize is waiting",
         "as": "crypto-bonus@win-invest.example: Your Bitcoin prize is waiting",
         "asRole": "button"
       },
@@ -1744,7 +1744,7 @@
       },
       {
         "role": "button",
-        "name": "C win-invest.example Your verdict Tue 3 Nov Your Bitcoin prize is waiting",
+        "name": "C win-invest.example Your decision Tue 3 Nov Your Bitcoin prize is waiting",
         "as": "crypto-bonus@win-invest.example: Your Bitcoin prize is waiting",
         "asRole": "button"
       },
@@ -1789,7 +1789,7 @@
       },
       {
         "role": "button",
-        "name": "P lotto-gewinn.example Your verdict Fri You are our winner of the week",
+        "name": "P lotto-gewinn.example Your decision Fri You are our winner of the week",
         "as": "post@lotto-gewinn.example: You are our winner of the week",
         "asRole": "button"
       },
@@ -1801,7 +1801,7 @@
       },
       {
         "role": "button",
-        "name": "C win-invest.example Your verdict Tue 3 Nov Your Bitcoin prize is waiting",
+        "name": "C win-invest.example Your decision Tue 3 Nov Your Bitcoin prize is waiting",
         "as": "crypto-bonus@win-invest.example: Your Bitcoin prize is waiting",
         "asRole": "button"
       }
@@ -1834,7 +1834,7 @@
       },
       {
         "role": "button",
-        "name": "P lotto-gewinn.example Your verdict Fri You are our winner of the week",
+        "name": "P lotto-gewinn.example Your decision Fri You are our winner of the week",
         "as": "post@lotto-gewinn.example: You are our winner of the week",
         "asRole": "button"
       },
@@ -1846,7 +1846,7 @@
       },
       {
         "role": "button",
-        "name": "C win-invest.example Your verdict Tue 3 Nov Your Bitcoin prize is waiting",
+        "name": "C win-invest.example Your decision Tue 3 Nov Your Bitcoin prize is waiting",
         "as": "crypto-bonus@win-invest.example: Your Bitcoin prize is waiting",
         "asRole": "button"
       }
@@ -1879,7 +1879,7 @@
       },
       {
         "role": "button",
-        "name": "P lotto-gewinn.example Your verdict Fri You are our winner of the week",
+        "name": "P lotto-gewinn.example Your decision Fri You are our winner of the week",
         "as": "post@lotto-gewinn.example: You are our winner of the week",
         "asRole": "button"
       },
@@ -1891,7 +1891,7 @@
       },
       {
         "role": "button",
-        "name": "C win-invest.example Your verdict Tue 3 Nov Your Bitcoin prize is waiting",
+        "name": "C win-invest.example Your decision Tue 3 Nov Your Bitcoin prize is waiting",
         "as": "crypto-bonus@win-invest.example: Your Bitcoin prize is waiting",
         "asRole": "button"
       }
@@ -1924,7 +1924,7 @@
       },
       {
         "role": "button",
-        "name": "P lotto-gewinn.example Your verdict Fri You are our winner of the week",
+        "name": "P lotto-gewinn.example Your decision Fri You are our winner of the week",
         "as": "post@lotto-gewinn.example: You are our winner of the week",
         "asRole": "button"
       },
@@ -1936,7 +1936,7 @@
       },
       {
         "role": "button",
-        "name": "C win-invest.example Your verdict Tue 3 Nov Your Bitcoin prize is waiting",
+        "name": "C win-invest.example Your decision Tue 3 Nov Your Bitcoin prize is waiting",
         "as": "crypto-bonus@win-invest.example: Your Bitcoin prize is waiting",
         "asRole": "button"
       }
@@ -1969,7 +1969,7 @@
       },
       {
         "role": "button",
-        "name": "P lotto-gewinn.example Your verdict Fri You are our winner of the week",
+        "name": "P lotto-gewinn.example Your decision Fri You are our winner of the week",
         "as": "post@lotto-gewinn.example: You are our winner of the week",
         "asRole": "button"
       },
@@ -1981,7 +1981,7 @@
       },
       {
         "role": "button",
-        "name": "C win-invest.example Your verdict Tue 3 Nov Your Bitcoin prize is waiting",
+        "name": "C win-invest.example Your decision Tue 3 Nov Your Bitcoin prize is waiting",
         "as": "crypto-bonus@win-invest.example: Your Bitcoin prize is waiting",
         "asRole": "button"
       }

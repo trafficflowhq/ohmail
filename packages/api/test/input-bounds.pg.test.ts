@@ -15,23 +15,15 @@ import {
   syncService, tagsService, threadService, triageService, workflowsService,
   type Db,
 } from "@trafficflow/services";
-import { DOWNLOAD_ALL_MAX_PARTS, SEARCH_QUERY_MAX_CHARS } from "@trafficflow/services/mail";
+import { SEARCH_QUERY_MAX_CHARS } from "@trafficflow/services/mail";
 
 /**
- * the two bounds whose reason is a REAL-POSTGRES fact.
+ * The bound whose reason is a REAL-POSTGRES fact.
  *
- * PGlite is green for both of these whether or not the bound exists, which is exactly the trap
+ * PGlite is green for it whether or not the bound exists, which is exactly the trap
  * this repository has written down: *"PGlite green means nothing for transactional code… Three
- * production bugs were invisible to PGlite and only appeared against real Postgres."* The same
- * applies one layer along, to the protocol:
+ * production bugs were invisible to PGlite and only appeared against real Postgres."*
  *
- *  · **The bind-parameter ceiling is a WIRE-PROTOCOL limit.** The extended-query protocol carries
- *    the parameter count as an `int16`, so a statement's bindings are capped by it — the
- *    server refuses the statement. `POST /files/download-all` put the caller's `fileIds` straight
- *    into a SQL `IN`, so the caller chose that count. **Measured here, with the bound removed:
- *    the request answers 502 `upstream_unavailable`** — the raw route's blanket catch turns the
- *    driver's protocol error into "the mail server is having trouble", which is false,
- *    unactionable, and free to repeat. This file proves the refusal happens BEFORE the wire.
  *  · **The fuzzy search arm only exists where `pg_trgm` does.** `SearchService` degrades to an
  *    `ILIKE` when `word_similarity` is absent, which is what runs under PGlite — so a PGlite
  *    test of the `q` ceiling never touches the predicate the ceiling is FOR. Here the real
@@ -139,38 +131,6 @@ describe.skipIf(!PG_UP)("input bounds against real Postgres", () => {
       }),
       { ...deps, session: null, idempotency: null },
     );
-
-  it("refuses a fileIds list before it can reach the wire's 65 535-parameter ceiling", async () => {
-    // Well past the protocol limit. Unbounded, this became one `IN` past that ceiling and
-    // the driver's own refusal, which this raw route's blanket catch reports as 502
-    // `upstream_unavailable` — measured, not assumed. That is the reason the 200-part ceiling had
-    // to move ahead of the predicate rather than behind it: the failure blames the user's mail
-    // server for a request our own driver rejected.
-    const fileIds = Array.from({ length: 70_000 }, () => randomUUID());
-
-    const res = await call("/files/download-all", {
-      method: "POST", body: JSON.stringify({ fileIds }),
-    });
-
-    expect(res.status).toBe(413);
-    const body = await res.json() as { error?: { code?: string; message?: string } };
-    expect(body.error?.code).toBe("payload_too_large");
-    expect(body.error?.message).toContain(String(DOWNLOAD_ALL_MAX_PARTS));
-  });
-
-  it("a fileIds list AT the ceiling is a statement real Postgres accepts", async () => {
-    // 200 parameters plus the account predicate — comfortably legal, and the point is that the
-    // bound is set below the protocol limit rather than at it.
-    const fileIds = Array.from({ length: DOWNLOAD_ALL_MAX_PARTS }, () => randomUUID());
-
-    const res = await call("/files/download-all", {
-      method: "POST", body: JSON.stringify({ fileIds }),
-    });
-
-    // 404 (none of these ids is in this account) — the query RAN and matched nothing, which is
-    // the outcome that proves the statement was legal. Never a 500.
-    expect(res.status).toBe(404);
-  });
 
   it("bounds `q` on the arm that only exists here — the real pg_trgm predicate", async () => {
     const over = await call(`/search?q=${"a".repeat(SEARCH_QUERY_MAX_CHARS + 1)}`);

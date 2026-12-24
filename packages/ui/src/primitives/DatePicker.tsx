@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { useOpenLayer } from "../base/Overlays/overlay-escape.js";
 import { Icon } from "../icons.js";
 import { cssRect, cssViewport } from "../ui-zoom.js";
 
@@ -169,11 +170,12 @@ export function DatePicker({
   const [cursor, setCursor] = useState<Day>(initial);
   const [view, setView] = useState<{ y: number; m: number }>({ y: initial.y, m: initial.m });
   const rootRef = useRef<HTMLDivElement>(null);
+  useOpenLayer(true, onClose);
   const [pos, setPos] = useState<{ top: number; left: number; side: "below" | "above" } | null>(null);
 
   const monthName = new Intl.DateTimeFormat(locale, { month: "long", year: "numeric", timeZone: "UTC" });
   const weekdayName = new Intl.DateTimeFormat(locale, { weekday: "short", timeZone: "UTC" });
-  const fullName = new Intl.DateTimeFormat(locale, { dateStyle: "full", timeZone: "UTC" });
+  const fullName = new Intl.DateTimeFormat(locale === "en" ? "en-GB" : locale, { dateStyle: "full", timeZone: "UTC" });
   const ms = (d: Day) => Date.UTC(d.y, d.m - 1, d.d);
 
   const cells = monthGrid(view, start);

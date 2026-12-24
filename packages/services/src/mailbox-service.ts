@@ -1163,8 +1163,7 @@ const proveOrRefuse = (probe: MailboxProbe): MailboxProbe => async (input) => {
  */
 const credentialNeeded = (): ServiceError => new ServiceError(
   "credential_needed", 422,
-  "This mailbox has no password stored on this install, so organizing it would fail at the first "
-  + "connection. Enter the mailbox password to organize it here.",
+  "No password is saved here for this mailbox. Enter it to organize the mailbox here.",
   undefined, false,
 );
 
@@ -1528,10 +1527,10 @@ export class MailboxService {
     // prove the account can READ anything. No ownership check (a PRE-create action); the injected
     // probe closure bounds it: the SSRF/port guard, the admission counter, the deadline.
     const address = canonicalAddress(input.address ?? "");
-    if (!address) throw new ServiceError("validation_failed", 400, "address is required", { field: "address" });
+    if (!address) throw new ServiceError("validation_failed", 400, "Enter the mailbox address.", { field: "address" });
     const host = (input.imap?.host ?? "").trim();
-    if (!host) throw new ServiceError("validation_failed", 400, "imap.host is required", { field: "imap.host" });
-    if (!input.imap?.pass) throw new ServiceError("validation_failed", 400, "imap.pass is required", { field: "imap.pass" });
+    if (!host) throw new ServiceError("validation_failed", 400, "Enter the incoming mail server (IMAP).", { field: "imap.host" });
+    if (!input.imap?.pass) throw new ServiceError("validation_failed", 400, "Enter the mailbox password.", { field: "imap.pass" });
     // The username defaults to the address, which is what every provider preset does and what the
     // connect form fills in. Defaulted HERE rather than at the route so the test and the create
     // that follows it dial the same identity — a test that quietly proved a different username
@@ -1691,7 +1690,7 @@ export class MailboxService {
     // blank address that the index would then treat as a legitimate distinct key.
     const address = canonicalAddress(body.address ?? "");
     if (!body.provider || !address) {
-      throw new ServiceError("validation_failed", 400, "provider and address are required", { field: "provider" });
+      throw new ServiceError("validation_failed", 400, "Choose a provider and enter the mailbox address.", { field: "provider" });
     }
     if (body.authKind !== undefined && body.authKind !== "password") {
       throw new ServiceError(
@@ -1701,7 +1700,7 @@ export class MailboxService {
     }
     const authKind = "password" as const;
     if (!body.imap?.pass) {
-      throw new ServiceError("validation_failed", 400, "imap credentials are required", { field: "imap" });
+      throw new ServiceError("validation_failed", 400, "Enter the mailbox password so ohmail can sign in.", { field: "imap" });
     }
 
     let provenImap: ProvenEndpoint | undefined;
@@ -1716,13 +1715,13 @@ export class MailboxService {
       // caught by the old requiredness check as falsy, and dropping that check must not quietly
       // turn an impossible port into a dial.
       if (!body.imap.host) {
-        throw new ServiceError("validation_failed", 400, "imap host is required", { field: "imap.server" });
+        throw new ServiceError("validation_failed", 400, "Enter the incoming mail server (IMAP).", { field: "imap.server" });
       }
       if (body.imap.port !== undefined && !isValidPort(body.imap.port)) {
-        throw new ServiceError("validation_failed", 400, "imap port must be an integer between 1 and 65535", { field: "imap.port" });
+        throw new ServiceError("validation_failed", 400, "The IMAP port is a number between 1 and 65535.", { field: "imap.port" });
       }
       if (body.smtp?.port !== undefined && !isValidPort(body.smtp.port)) {
-        throw new ServiceError("validation_failed", 400, "smtp port must be an integer between 1 and 65535", { field: "smtp.port" });
+        throw new ServiceError("validation_failed", 400, "The SMTP port is a number between 1 and 65535.", { field: "smtp.port" });
       }
 
       // No duplicate pre-check, and the reason is a guard it would have blinded. A pre-check
@@ -1895,7 +1894,7 @@ export class MailboxService {
     const kp = this.requireKeyProvider();
     const address = canonicalAddress(input.address ?? "");
     if (!input.provider || !address) {
-      throw new ServiceError("validation_failed", 400, "provider and address are required");
+      throw new ServiceError("validation_failed", 400, "Choose a provider and enter the mailbox address.");
     }
     const o = input.oauth;
     if (!o?.refreshToken) {
@@ -3269,7 +3268,7 @@ export class MailboxService {
     // PORT may legitimately be absent — the probe walks the ladder then, as it does on create.
     const host = typeof merged.host === "string" ? merged.host : "";
     if (!host) {
-      throw new ServiceError("validation_failed", 400, "imap host is required", { field: "imap.server" });
+      throw new ServiceError("validation_failed", 400, "Enter the incoming mail server (IMAP).", { field: "imap.server" });
     }
 
     const verdict = await opts.probe({
@@ -3319,7 +3318,7 @@ export class MailboxService {
 
     const host = typeof merged.host === "string" ? merged.host : "";
     if (!host) {
-      throw new ServiceError("validation_failed", 400, "smtp host is required", { field: "smtp.server" });
+      throw new ServiceError("validation_failed", 400, "Enter the outgoing mail server (SMTP).", { field: "smtp.server" });
     }
 
     const verdict = await smtpProbe({

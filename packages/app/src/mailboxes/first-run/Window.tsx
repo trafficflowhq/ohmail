@@ -11,18 +11,24 @@ import { FolderMap, HolderWait } from "./Consent.js";
 import { Next, StepForm, refusalOf, stepTop, type StepProps } from "./parts.js";
 import { RUNGS } from "./words.js";
 
+/** What agreeing screens in one mailbox: a count so far is said as one while its mail is still being read. */
+function mailboxCount(count: FirstRunDecisionCount | null | undefined, say: StepProps["say"]): string {
+  if (count === null || count === undefined) return "—";
+  return say(count.mirrored ? "onboarding.countFromNew" : "onboarding.countFromNewSoFar", {
+    count: count.letters,
+  });
+}
+
 function BulkMailboxes({
   rows,
   ids,
   counts,
   say,
-  number,
 }: {
   rows: StepProps["run"]["rows"];
   ids: readonly MailboxId[];
   counts: ReadonlyMap<MailboxId, FirstRunDecisionCount | null>;
   say: StepProps["say"];
-  number: Intl.NumberFormat;
 }): ReactNode {
   return (
     <DoorSheet kind="facts">
@@ -34,15 +40,7 @@ function BulkMailboxes({
               key={row.id}
               dense
               label={row.address}
-              value={
-                counts.get(row.id) === null || counts.get(row.id) === undefined
-                  ? "—"
-                  : `${number.format(counts.get(row.id)!.letters)} ${say(
-                      counts.get(row.id)!.letters === 1
-                        ? "onboarding.countMessage"
-                        : "onboarding.countMessages",
-                    )}`
-              }
+              value={mailboxCount(counts.get(row.id), say)}
             />
           ))}
       </SettingLine.Table>
@@ -51,14 +49,23 @@ function BulkMailboxes({
 }
 
 export function WindowCounts({
+  lead,
   bulkCount,
+  reading = false,
+  counting = false,
   exact,
   count,
   history,
   number,
   say,
 }: {
+  /** What agreeing covers, where it is more than the one mailbox. */
+  lead?: string | undefined;
   bulkCount: boolean;
+  /** Some of several mailboxes are still being read: their counts grow. */
+  reading?: boolean;
+  /** A count is on its way, or was asked for: its room is kept. */
+  counting?: boolean;
   exact: boolean;
   count: FirstRunDecisionCount | null;
   history: number | null;
@@ -66,8 +73,14 @@ export function WindowCounts({
   say: StepProps["say"];
 }): ReactNode {
   return (
-    <>
-      <div role="status" aria-atomic="true">
+    <div className="mbx-run-under">
+      {lead === undefined ? null : <SettingNote>{lead}</SettingNote>}
+      <div
+        className="mbx-run-counts"
+        data-kept={!bulkCount && (counting || exact) ? "" : undefined}
+        role="status"
+        aria-atomic="true"
+      >
         {!bulkCount && exact ? (
           <Counters
             rows={[
@@ -88,14 +101,18 @@ export function WindowCounts({
               },
             ]}
           />
-        ) : bulkCount || count === null ? null : (
+        ) : bulkCount ? (
+          reading ? (
+            <p className="mbx-run-status">{say("onboarding.stillReading")}</p>
+          ) : null
+        ) : count === null ? null : (
           <p className="mbx-run-status">
             {decisionCountSentence((key, values) => say(`onboarding.${key}`, values), count)}
           </p>
         )}
       </div>
       <SettingNote afterAction>{say("onboarding.windowLater")}</SettingNote>
-    </>
+    </div>
   );
 }
 
@@ -105,6 +122,18 @@ const WINDOW_LABEL = {
   "365": "windowYear",
   all: "windowEverything",
 } as const;
+
+/** The press that agrees, and over it the one line consent needs: never a scroll away from the button. */
+function Agree({ run, say, blocked }: Pick<StepProps, "run" | "say"> & { blocked: boolean }): ReactNode {
+  return (
+    <>
+      {run.facts.mailbox?.organizeConsentedAt ? null : (
+        <span className="mbx-run-consent">{say("onboarding.nothingMoves")}</span>
+      )}
+      <Next label={say(run.writes.busy ? "onboarding.agreeing" : "onboarding.agree")} disabled={blocked} />
+    </>
+  );
+}
 
 export function Window({ run, say }: StepProps): ReactNode {
   const { agree, wait, writes } = run;
@@ -139,7 +168,6 @@ export function Window({ run, say }: StepProps): ReactNode {
         {...stepTop(run, say, { back: true })}
         columns={2}
         trail={run.bulk || run.mailbox === null ? undefined : <Tag wrap>{run.mailbox.address}</Tag>}
-        line={run.facts.mailbox?.organizeConsentedAt ? undefined : [{ note: say("onboarding.nothingMoves") }]}
         refusal={refusalOf(run, say)}
         material={
           run.bulk ? (
@@ -149,7 +177,6 @@ export function Window({ run, say }: StepProps): ReactNode {
                 ids={run.agreementMailboxIds}
                 counts={agree.mailboxCounts}
                 say={say}
-                number={number}
               />
               <FolderMap say={say} history={agree.win !== "all"} />
             </div>
@@ -157,9 +184,7 @@ export function Window({ run, say }: StepProps): ReactNode {
             <FolderMap say={say} history={agree.win !== "all"} />
           )
         }
-        acts={
-          <Next label={say(writes.busy ? "onboarding.agreeing" : "onboarding.agree")} disabled={blocked} />
-        }
+        acts={<Agree run={run} say={say} blocked={blocked} />}
       >
         <SaidWith
           level={1}
@@ -180,7 +205,6 @@ export function Window({ run, say }: StepProps): ReactNode {
             ),
           })}
         />
-        {run.bulk ? <SettingNote>{say("onboarding.organizeConnectedNote")}</SettingNote> : null}
         <Menu
           anchor={anchor}
           open={open}
@@ -203,7 +227,10 @@ export function Window({ run, say }: StepProps): ReactNode {
           ))}
         </Menu>
         <WindowCounts
+          lead={run.bulk ? say("onboarding.organizeConnectedNote") : undefined}
           bulkCount={bulkCount}
+          reading={[...agree.mailboxCounts.values()].some((c) => c !== null && !c.mirrored)}
+          counting={agree.counting}
           exact={exact}
           count={count}
           history={history}

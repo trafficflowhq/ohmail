@@ -4,7 +4,7 @@ import { rules, contacts, folderState, graduations, learningSignals } from "@tra
 import type { ClassifierPort, ClassifierResult } from "@trafficflow/core";
 import { messageBodies } from "@trafficflow/db";
 import {
-  ScreenerService, makeUnsubscribeService, UNSUB_SYNC_MAX, type HostResolver,
+  ScreenerService, makeUnsubscribeService, type HostResolver,
 } from "../src/index.js";
 import { makeCtx, makeSuggestionCtx, seedMessage, FakeAdapter, changesFor } from "./helpers.js";
 
@@ -294,17 +294,13 @@ describe("ScreenerService — first-contact queue (derived) + decide", () => {
   });
 
   /**
-   * ── THE FAN-OUT STOPS, AND THE ANSWER SAYS SO ───────────────────
+   * ── THE FAN-OUT ASKS EVERY LIST, AND THE ANSWER SAYS WHAT DID NOT GO THROUGH ───────────────────
    *
-   * The case above is about WHICH messages a domain reject hands over; this one is about how
-   * many of them one request may actually post to. Fifty-odd targets at eight seconds each is
-   * several times the invocation this runs in, so a decision would commit and the courtesy it
-   * started would be cut off mid-way with nothing recording where it stopped.
-   *
-   * Driven through the REAL unsubscribe service rather than a double, because the ceiling lives
-   * there and a double would be measuring the test's own arithmetic.
+   * The case above is about WHICH messages a domain reject hands over; this one is about all of them
+   * being asked: nothing sends later what a press leaves. Driven through the REAL unsubscribe service
+   * rather than a double, because the fan-out lives there.
    */
-  it("caps the fan-out at the request's ceiling and reports n of m", async () => {
+  it("asks every list of a domain it screens out, and says how many took it", async () => {
     const { db, accountId, mailboxId, ctx } = await makeCtx();
     const held: string[] = [];
     for (let i = 0; i < 8; i += 1) {
@@ -325,7 +321,8 @@ describe("ScreenerService — first-contact queue (derived) + decide", () => {
     const svc = new ScreenerService({
       adapter: new FakeAdapter(),
       unsubscribe: makeUnsubscribeService({
-        post: { async post(url: string) { posted.push(url); return { status: 200 }; } },
+        // The last list is down.
+        post: { async post(url: string) { posted.push(url); return { status: url.endsWith("t=7") ? 503 : 200 }; } },
         resolver,
         // The position a Gmail-held mailbox trusts (`providerAuthservIds`).
         trustedAuthservIdsFor: async () => new Set(["mx.google.com"]),
@@ -341,8 +338,8 @@ describe("ScreenerService — first-contact queue (derived) + decide", () => {
 
     // The decision itself is untouched — only the fan-out's shape moved.
     expect(result.appliedFolder).toBe("ohmail/Screened");
-    expect(posted).toHaveLength(UNSUB_SYNC_MAX);
-    expect(result.unsubscribed).toEqual({ done: UNSUB_SYNC_MAX, of: held.length });
+    expect(posted).toHaveLength(held.length);
+    expect(result.unsubscribed).toEqual({ done: held.length - 1, of: held.length });
   });
 
   /**

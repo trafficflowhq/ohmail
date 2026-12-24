@@ -188,6 +188,7 @@ so it belongs beside the source and not beside your stack.
 - Leave `OHCAL_READ_LANES` unset unless the release notes say otherwise.
 - Leave `TF_WORKER_METER` unset unless the release notes say otherwise.
 - Leave `TF_WORKER_COST_LOG_MS` unset unless the release notes say otherwise.
+- Leave `TF_WORKER_REPEAT_LOG_MS` unset unless you look for a fault: `0` writes every line.
 
 ### Measure mailbox sync costs
 

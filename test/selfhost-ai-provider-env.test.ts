@@ -112,6 +112,7 @@ describe("the self-host AI variables", () => {
 it.each([
   ["TF_CLIENT_REPORTS", ["api"]],
   ["TF_CLIENT_REPORTS_PHONES", ["api"]],
+  ["TF_NEW_DEVICE_MAIL", ["api"]],
   ["OHCAL_PROVIDER_FIXES", ["api", "organizer"]],
   ["OHCAL_CAPABILITIES", ["api"]],
   ["OHCAL_SAVE_LANE", ["organizer"]],
@@ -125,4 +126,18 @@ it.each([
     expect(environment?.[name], service).toBe(expected);
   }
   for (const reader of readers) expect(services).toHaveProperty(reader);
+});
+
+/** Docker keeps a container's whole log unless its service says how much. Umbrel's own proxy names no image. */
+it.each([COMPOSE, "../deploy/umbrel/ohmail/docker-compose.yml"])("%s keeps a bounded log for every service", (path) => {
+  type Bounded = { image?: string; logging?: { driver?: string; options?: Record<string, string> } };
+  const run = Object.entries(servicesOf(path) as Record<string, Bounded>).filter(([, service]) => service.image);
+  expect(run.length).toBeGreaterThan(5);
+  for (const [name, { logging }] of run) {
+    const options = logging?.options ?? {};
+    expect(logging?.driver, name).toBe("json-file");
+    const mb = Number(/^(\d+)m$/.exec(options["max-size"] ?? "")?.[1]) * Number(options["max-file"]);
+    expect(mb, name).toBeGreaterThan(0);
+    expect(mb, name).toBeLessThanOrEqual(100);
+  }
 });

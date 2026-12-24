@@ -176,6 +176,7 @@ function WindowActions({
       markAll={
         onMarkAllRead && {
           spoken: model.mayState && unread > 0 ? t("aria", { count: unread }) : undefined,
+          tip: model.mayState && unread > 0 ? t("tip", { count: unread }) : undefined,
           disabled: unread === 0,
           clear: model.mayState && unread === 0,
           onPress: () => onMarkAllRead(model.unreadIds),

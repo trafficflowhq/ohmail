@@ -148,6 +148,12 @@ type Arm =
   | "retired-to-history"
   /** No decision, retired — but a consented thread pulled the row out of History. */
   | "rescued-by-its-thread"
+  /**
+   * No decision, nothing retired — but a letter of ours to the sender is in this mirror and the
+   * store is silent about them: the sender is known, the letter is not waiting, and the row stays
+   * in the Ohbox. Rescue acts on retired rows; this row was never retired.
+   */
+  | "kept-by-our-letter"
   /** One of the account's own addresses. Never weighed as a correspondent at all. */
   | "the-account-itself";
 
@@ -176,6 +182,10 @@ function why(store: MemoryMirrorStore, opts: ConsentOptions, key: string): Arm {
   const decided = decidedDestination(index, rows[0]!.from.address);
   if (decided !== null) return CONSENTING.has(decided) ? "decided-in" : "screened-out-by-a-decision";
   if (places.every((p) => p === null)) return "retired-to-history";
+  // Rescue acts on retired rows. An ACTIVE sender whose row presents in the Ohbox was never
+  // retired — the queue reads their letter of ours as "not waiting", and the row stays there
+  // instead of coming to the gate.
+  if (part.activity.get(key) === "active") return "kept-by-our-letter";
   return "rescued-by-its-thread";
 }
 
@@ -367,7 +377,9 @@ describe("two arms that are neither a decision nor the cutline", () => {
    * ARM 7. A retired sender's row on a thread holding consented mail, with our own outbound
    * naming them, leaves History with the thread — excluded from the queue AND absent from
    * History, which is the one exclusion no History reading finds either.
-   * ONE INPUT from its own flip: `unread` on the gate row.
+   * ONE INPUT from its own flip: `unread` on the gate row. Today the flip moves the arm, not the
+   * queue: an unread row is no longer retired, so the thread does not carry it, and the letter
+   * of ours is what keeps it out. Take the letter away and the queue asks.
    */
   it("RESCUED BY ITS THREAD — the row follows the conversation, and the queue still holds no row", async () => {
     const thread = (unread: boolean) => [
@@ -391,11 +403,18 @@ describe("two arms that are neither a decision nor the cutline", () => {
     const unanswered = await mirrorOf([thread(false)[0]!, thread(false)[2]!], rules);
     expect(armOf(unanswered, opts, S)).toBe("retired-to-history");
 
-    // THE FLIP: unread makes them active, and the thread rule deliberately does not rescue a
-    // gate-placed row — the queue exists to ask for the decision it would skip.
+    // THE FLIP: unread makes them active — and an active row is no longer retired, so no thread
+    // carries it. What keeps it out of the queue is the letter of ours: the sender is known, the
+    // letter is not waiting, and the row stays in the Ohbox. The queue still holds no row.
     const active = await mirrorOf(thread(true), rules);
-    expect(armOf(active, opts, S)).toBe("offered");
-    expect(consentPartition(active, opts).placeOf.get("m1")).toBe(GATE);
+    expect(armOf(active, opts, S)).toBe("kept-by-our-letter");
+    expect(consentPartition(active, opts).placeOf.get("m1")).toBe("INBOX");
+
+    // And the queue still asks when the letter is not there: the same unread row from a stranger
+    // is gate-placed and offered — the decision it would skip is asked for.
+    const stranger = await mirrorOf([thread(true)[0]!, thread(true)[2]!], rules);
+    expect(armOf(stranger, opts, S)).toBe("offered");
+    expect(consentPartition(stranger, opts).placeOf.get("m1")).toBe(GATE);
   });
 
   /**
@@ -535,14 +554,17 @@ describe("the S4-2 arithmetic, closed", () => {
   it("all time hands back everything the CUTLINE held out, and nothing a DENIAL did", async () => {
     const store = await ninesenders();
     const allTime: ConsentOptions = { ...opts, screeningScope: "all_time" };
-    // Four come back, and the fourth is the one a reading of the arms would miss: the thread
-    // rescue acts on History rows, so with no cutoff there is nothing to rescue and that sender
-    // is an ordinary undecided-active row again. `ruled-and-retired@` comes back too — the only
+    // Three come back — and the one that does not is the one a reading of the cutline would
+    // miss: the thread rescue acted on History rows, so with no cutoff there is nothing to
+    // rescue, but the row is not offered either. A letter of ours to the sender is in this
+    // mirror: the sender is known, the letter is not waiting, and it stays in the Ohbox —
+    // knowledge holds it out, not the window. `ruled-and-retired@` comes back too — the only
     // thing holding it out was the cutline, and its mail is at the gate like everybody else's.
     expect(offeredSenders(store, allTime)).toEqual(
       [...offeredSet, "ruled-and-retired@example.com", "retired@example.com",
-        "pre-baseline@example.com", "on-a-thread@example.com"].sort(),
+        "pre-baseline@example.com"].sort(),
     );
+    expect(why(store, allTime, "on-a-thread@example.com")).toBe("kept-by-our-letter");
     // The DENIAL is the one exclusion no window can undo: a decision is not a window.
     expect(why(store, allTime, "screened-out@example.com")).toBe("screened-out-by-a-decision");
     expect(offeredSenders(store, allTime)).not.toContain("screened-out@example.com");

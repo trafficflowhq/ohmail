@@ -78,7 +78,9 @@ export function BrowserRulesPane({ scroller, sheet }: PaneBodyProps) {
   const max = PROFILE_RULES_SENT_MAX;
   const bound = published
     ? data.rules.length >= max
-      ? t("profileBoundHeld", { max, holder })
+      ? data.holder
+        ? t("profileBoundHeld", { max, holder })
+        : t("profileBoundHeldUnnamed", { max })
       : null
     : data.rules.length > max
       ? t("profileBound", { max, count: data.rules.length - max })

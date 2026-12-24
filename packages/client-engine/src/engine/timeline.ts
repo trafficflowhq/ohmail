@@ -166,6 +166,16 @@ export abstract class EngineTimeline extends EngineArchive {
     return this.drainsDone;
   }
 
+  /** Drains begun, the count raised at the start: one in the air is counted here, not yet in {@link drainsCompleted}. */
+  drainsBegun(): number {
+    return this.drainEpoch;
+  }
+
+  /** The drain of the last one that reached its settle — a sync answered since a number was taken. */
+  lastSettledDrain(): number {
+    return this.settledEpoch;
+  }
+
   /**
    * THE ROW A CONFIRMED `draft_save` CREATE MADE, by its key — on every road it confirmed by, the
    * reconnect flush and a boot's replay included, where no surface holds the result. An editor

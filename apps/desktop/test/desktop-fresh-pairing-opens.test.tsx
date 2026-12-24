@@ -85,6 +85,11 @@ const otherComputer = (async (input: string | URL | Request): Promise<Response> 
     return json({ items: [hostedMailbox(FIXTURE_MAILBOX, OWNER)] });
   }
   if (url.pathname === "/sync") return json(messagePage(OWNER));
+  /* THE ACCOUNT'S OWN READ of the letter it fed: a GET /messages/:id relays to the
+     account while the account answers, and the mirror answers only when it cannot be reached — so
+     the other computer answers the route as it does today, with the row of the letter its own /sync
+     handed over, and the bridge read stays the engine's answer. */
+  if (url.pathname === `/messages/${FIXTURE_MESSAGE}`) return json(messagePage(OWNER).changes.creates[0]!.entity);
   if (url.pathname === "/events") return json({ error: { code: "events_disabled" } }, 503);
   return json({ error: { code: "not_found", message: "not found" } }, 404);
 }) as unknown as typeof fetch;

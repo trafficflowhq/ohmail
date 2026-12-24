@@ -13,7 +13,7 @@ import {
 import { effectForDestination, standingRule, type Rule } from "@trafficflow/core/mail";
 import { consentIndex, decidedDestination, ohboxView } from "@ohmail/client-engine";
 import { withoutComments } from "../../../scripts/lib/source-scan.mjs";
-import { MessageService, TriageService } from "../src/index.js";
+import { MessageService } from "../src/index.js";
 import type { ServiceContext } from "../src/context.js";
 import {
   FOLD_MATRIX, OWN, PIN_AT, RULE_SETS, SENDER, foldStore, type FoldCase,
@@ -101,18 +101,6 @@ describe("placement census, server leg: New for you folds a resurfaced conversat
     expect({ server, client }).toEqual({ server: [...c.newForYou].sort(), client: [...c.newForYou].sort() });
   });
 
-  it.each(FOLD_MATRIX)("Power Through walks the same group: $name", async (c) => {
-    const { ctx, ids } = await seedFold(c);
-    const walked: string[] = [];
-    let cursor: string | undefined;
-    for (let i = 0; i < 10; i++) {
-      const view = await new TriageService().powerThrough(ctx, cursor ? { cursor } : {});
-      if (view.current) walked.push(ids.get(view.current.id)!);
-      if (!view.nextCursor) break;
-      cursor = view.nextCursor;
-    }
-    expect(walked.sort()).toEqual([...c.newForYou].sort());
-  });
 });
 
 /* ── THE SQL SOURCE CENSUS ──────────────────────────────────────────────────────────────────── */

@@ -180,7 +180,7 @@ const AUTO_MINT_DEVICE_LABELS: Partial<Record<DeviceKind, string>> = {
  * and a desktop's sign-in never ends a phone. `named` is a device row: a browser sign-in mints
  * none, and only a paired browser (the pairing redeem's row) has a family it can name.
  */
-type InstallClass = "desktop" | "phone" | "paired-web";
+export type InstallClass = "desktop" | "phone" | "paired-web";
 
 /**
  * Does a sign-in of `kind` that brings no device row of its own make one? The label map's own
@@ -191,7 +191,7 @@ export function mintsNamedDevice(kind: DeviceKind): boolean {
   return Object.hasOwn(AUTO_MINT_DEVICE_LABELS, kind);
 }
 
-function installClassOf(kind: string, named: boolean): InstallClass | null {
+export function installClassOf(kind: string, named: boolean): InstallClass | null {
   if (Object.hasOwn(AUTO_MINT_DEVICE_LABELS, kind)) return "desktop";
   if (kind === "mobile-android" || kind === "mobile-ios") return "phone";
   return kind === "web" && named ? "paired-web" : null;
@@ -222,6 +222,15 @@ export function assertWebSessionAge(days: number | undefined): void {
       `olderThanDays must be a whole number between ${REVOKE_WEB_SESSIONS_MIN_AGE_DAYS} and ${REVOKE_WEB_SESSIONS_MAX_AGE_DAYS}`,
     );
   }
+}
+
+/** What a completed sign-in made. */
+export interface SignInMade {
+  readonly sessionId: string;
+  /** It has a device row: a paired phone, a desktop app. A plain browser has none. */
+  readonly named: boolean;
+  /** No news: the account's first, a handoff on the same phone, or a device signing in again. */
+  readonly expected: boolean;
 }
 
 export interface SessionLifecycleDeps {
@@ -289,6 +298,7 @@ export class SessionLifecycle {
       // ungated: taking back your own credential must never be hard, and it can only reduce
       // risk. `allDevices` reduces EVERYBODY's — which is the same act `revokeDevice` gates.
       await this.requireStepUp(ctx);
+      if (ctx.sessionId) await this.ownSignOut(db, eq(sessions.id, ctx.sessionId), now);
       // In id order first, erasure's step-7 order, as `revokeClaimedSessions` takes them; the user
       // row first and the pending grants voided before the claim and again after it, as there.
       familyIds = await this.inTransaction(ctx, async (txCtx) => {
@@ -298,7 +308,8 @@ export class SessionLifecycle {
         const mine = and(eq(sessions.userId, userId), isNull(sessions.revokedAt));
         await dialect(ctx.db).forUpdate(tx.select({ id: sessions.id }).from(sessions).where(mine).orderBy(asc(sessions.id)));
         const revoked = await tx.update(sessions).set({ revokedAt: now }).where(mine)
-          .returning({ familyId: sessions.familyId });
+          .returning({ familyId: sessions.familyId, deviceId: sessions.deviceId });
+        if (revoked.some((s) => s.deviceId === null)) await this.browsersSignedOut(tx, userId, txCtx);
         await tx.update(refreshTokens).set({ revokedAt: now })
           .where(and(eq(refreshTokens.userId, userId), isNull(refreshTokens.revokedAt)));
         await this.voidPendingGrants(tx, userId, now);
@@ -311,6 +322,7 @@ export class SessionLifecycle {
         throw new ServiceError("session_mismatch", 409, "the browser session changed");
       }
       if (s) {
+        await this.ownSignOut(db, eq(sessions.familyId, s.familyId), now);
         await this.revokeFamily(db, s.familyId, now);
         familyIds = [s.familyId];
       }
@@ -363,6 +375,7 @@ export class SessionLifecycle {
       try {
         await this.inTransaction(owner, async (txCtx) => {
           const tx = asTx(txCtx);
+          await this.noteOwnSignOut(tx, eq(sessions.familyId, familyId), now);
           await this.revokeFamily(tx, familyId, now);
           const [user] = await tx.select().from(users).where(eq(users.id, who.userId)).limit(1);
           await this.audit(tx, user ?? null, "logout", undefined, txCtx,
@@ -469,6 +482,8 @@ export class SessionLifecycle {
       // bearer transport this redeem answers with — see the kind bullet in the header.
       kind: b.kind, deviceId: dev!.id, twofaAt: null, surface: "native",
       calendarOnly: b.calendarOnly,
+      // The sibling app on the same phone: no new device to the person.
+      expected: Boolean(b.handedOffFrom),
     });
     // The bearer pair and nothing else — `claimDesktopLink`'s shape, for its reasons.
     return { tokens: established.tokens! };
@@ -637,7 +652,7 @@ export class SessionLifecycle {
       const claimed = await tx.update(sessions)
         .set({ revokedAt: now })
         .where(and(...preds))
-        .returning({ familyId: sessions.familyId });
+        .returning({ familyId: sessions.familyId, deviceId: sessions.deviceId });
       const families = [...new Set(claimed.map((r) => r.familyId))];
       for (let i = 0; i < families.length; i += 500) {
         await tx.update(refreshTokens)
@@ -655,6 +670,7 @@ export class SessionLifecycle {
       if (claimed.length > 0) {
         const u = await this.loadUser(tx, userId);
         await this.audit(tx, u, "device_revoked", undefined, txCtx);
+        if (claimed.some((s) => s.deviceId === null)) await this.browsersSignedOut(tx, userId, txCtx);
       }
       return { revoked: claimed.length, familyIds: families };
     }, { fence: { accountId: ctx.accountId, onErased: () => ({ revoked: 0, familyIds: [] }) } });
@@ -747,6 +763,8 @@ export class SessionLifecycle {
        */
       surface?: SessionSurface;
       calendarOnly?: boolean;
+      /** No news to the person: the account's first sign-in, or a phone app's handoff to its sibling. */
+      expected?: boolean;
     },
   ): Promise<SessionEstablished> {
     // BEFORE ANY WRITE. This is the single seam every full session is minted through — the
@@ -766,8 +784,9 @@ export class SessionLifecycle {
     // previous one that still renews is the state this exists to remove. Every carrier is cleared
     // on the inner context so a nested mint cannot run it twice.
     return this.inTransaction({ ...ctx, supersedes: null, supersedesMarker: null, supersedesInstall: null }, async (txCtx) => {
-      await this.supersede(asTx(txCtx), txCtx, user, jar, txCtx.now());
-      return this.mintEstablished(txCtx, user, o);
+      // A jar or an install that names this person's own earlier session is a device they already used.
+      const renews = await this.supersede(asTx(txCtx), txCtx, user, jar, txCtx.now());
+      return this.mintEstablished(txCtx, user, { ...o, expected: o.expected === true || renews });
     }, { fence: { accountId: user.accountId } });
   }
 
@@ -779,15 +798,18 @@ export class SessionLifecycle {
    * signer's own plain browser session. The install's digest, in a desktop's, a phone's or a paired
    * browser's body: only the signer's own family of that same kind of install. The FAMILY goes,
    * not only the row a hash found, so a rotation that lands after this read leaves no live
-   * successor; each once, and each of the signer's own written down as a `logout`.
+   * successor; each once, and each of the signer's own written down as a `logout`. Answers whether
+   * the device is one the signer used lately: a session of theirs it names still lives, or its
+   * install signed itself out ({@link noteOwnSignOut}). One that somebody else signed out is not.
    */
   protected async supersede(
     db: Tx, ctx: ServiceContext, user: typeof users.$inferSelect,
     jar: { accessToken: string | null; marker: string | null; install: { digest: string; cls: InstallClass } | null },
     now: Date,
-  ): Promise<void> {
+  ): Promise<boolean> {
     const named = new Map<string, { familyId: string; userId: string; sessionId: string }>();
     const found = { familyId: sessions.familyId, userId: sessions.userId, sessionId: sessions.id };
+    let returns = false;
     if (jar.accessToken) {
       const [prev] = await db.select(found).from(sessions)
         .where(and(
@@ -827,6 +849,8 @@ export class SessionLifecycle {
         .limit(1);
       if (prev && installClassOf(prev.kind, true) === jar.install.cls) {
         named.set(prev.familyId, { familyId: prev.familyId, userId: prev.userId, sessionId: prev.sessionId });
+      } else if (!prev) {
+        returns = await this.takeOwnSignOut(db, user, jar.install, now);
       }
     }
     // In session id order, the order every claim of several sessions takes.
@@ -842,6 +866,7 @@ export class SessionLifecycle {
       }
     }
     await this.pruneWakeRegistrations(db, ended);
+    return returns || [...named.values()].some((f) => f.userId === user.id);
   }
 
   /** `establish`'s writes, after its refusal and inside its supersede when there is one. */
@@ -921,7 +946,9 @@ export class SessionLifecycle {
 
     if (o.method) await this.audit(db, user, "2fa_verified", o.method, ctx);
     await this.audit(db, user, "login", o.method, ctx);
-    await this.signInCompleted(db, user, ctx);
+    await this.signInCompleted(db, user, ctx, {
+      sessionId: session!.id, named: deviceId !== null, expected: o.expected === true,
+    });
 
     // Reported here and not at the top, so a ceremony that THROWS after the guard never leaves
     // the response labelled with an account whose session was not in the end established. The
@@ -1696,8 +1723,36 @@ export class SessionLifecycle {
     /* no throttle table on the lifecycle half — see the doc comment */
   }
 
-  /** What a completed sign-in owes the throttle — see {@link throttleReset}; `AuthService` overrides it. */
-  protected async signInCompleted(_db: Tx, _user: typeof users.$inferSelect, _ctx: ServiceContext): Promise<void> {
+  /** {@link noteOwnSignOut}, which never keeps a person signed in. */
+  private async ownSignOut(db: Tx, which: SQL, now: Date): Promise<void> {
+    await this.noteOwnSignOut(db, which, now).catch((err: unknown) => {
+      authLog.warn("auth_own_sign_out_not_noted", { err, reason: "the sign-out goes on; the app's next sign-in may be told as new" });
+    });
+  }
+
+  /**
+   * An app signs ITSELF out, told before its session ends: its next sign-in is no news to the person. A session that
+   * somebody else ended already (another device, a new password, a stolen token) is not live here and leaves no note.
+   */
+  protected async noteOwnSignOut(_db: Tx, _which: SQL, _now: Date): Promise<void> {
+  }
+
+  /** Whether this install signed itself out lately. The note is used up by the sign-in that asks. */
+  protected async takeOwnSignOut(
+    _db: Tx, _user: typeof users.$inferSelect, _install: { digest: string; cls: InstallClass }, _now: Date,
+  ): Promise<boolean> {
+    return false;
+  }
+
+  /** Sessions of browsers were ended from another place: what is remembered about them ends too. `AuthService` overrides it. */
+  protected async browsersSignedOut(_db: Tx, _userId: string, _ctx: ServiceContext): Promise<void> {
+    /* no throttle table on the lifecycle half */
+  }
+
+  /** What a completed sign-in owes the throttle, and the person: `AuthService` overrides it. */
+  protected async signInCompleted(
+    _db: Tx, _user: typeof users.$inferSelect, _ctx: ServiceContext, _made: SignInMade,
+  ): Promise<void> {
     /* no throttle table on the lifecycle half */
   }
 

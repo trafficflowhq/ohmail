@@ -101,9 +101,9 @@ describe("the reason a reader's press is refused has one decider, and every refu
     expect(body.slice(0, body.indexOf("\n}\n")), "screenerMode does not ask the decider").toMatch(/\brosterRefusalReason\(/);
     // The Mailboxes pane's row and its takeover line ask the same liveness the reasons rest on.
     expect(withoutCommentsAndLiterals(client)).toMatch(/!holderIsLive\(\{ by: m\.organizedBy, state: m\.organizerState \}\)/);
-    const pane = withoutCommentsAndLiterals(readFileSync(join(REPO, "apps/webapp/app/(product)/mailbox/MailboxSection.tsx"), "utf8"));
-    expect(pane, "the row does not ask whether its holder is live").toMatch(/\breaderHolderLapsed\(m\)/);
-    expect(pane, "the takeover line does not ask whether the holder is live").toMatch(/\bholderIsLive\(\{/);
+    const pane = (file: string) => withoutCommentsAndLiterals(readFileSync(join(REPO, "packages/app-logic/src/mailboxes/pane", file), "utf8"));
+    expect(pane("said.ts"), "the row does not ask whether its holder is live").toMatch(/\breaderHolderLapsed\(m\)/);
+    expect(pane("organizer.ts"), "the takeover line does not ask whether the holder is live").toMatch(/\bholderIsLive\(\{/);
   });
 });
 

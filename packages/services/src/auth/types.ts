@@ -280,6 +280,8 @@ export interface AuthDeps {
    * cannot be sent.
    */
   mail?: import("../mail/mail-service.js").MailService | null;
+  /** Owe the person a mail about a sign-in from a device or network not seen lately. Off unless the host says so. */
+  newDeviceMail?: boolean;
   /** Keep reset mail delivery alive after the host answers the request. */
   afterAnswer?: (work: Promise<unknown>) => void;
 }

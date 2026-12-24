@@ -14,7 +14,7 @@ import { ApiError, type MailboxDTO, type SubscriptionStatus } from "../app/api-c
  * under the ticked box, and no such server could connect: the pane had no SMTP line at all. Each
  * refused protocol now opens its own line, the sentence names the protocol, and each consent rides
  * only its own block. And "Test connection" on a stale second factor asks for the factor in place
- * instead of printing the server's "recent two-factor authentication required".
+ * instead of printing the server's "Confirm with your second factor first.".
  */
 
 (globalThis as unknown as { React: unknown }).React = React;
@@ -219,11 +219,11 @@ describe("Test connection on a home server without TLS", () => {
 
 describe("Test connection on a stale second factor (R23-07)", () => {
   it("asks for the factor in place, and the verified factor runs the test once", async () => {
-    mockProbes = [new ApiError(403, "step_up_required", "recent two-factor authentication required")];
+    mockProbes = [new ApiError(403, "step_up_required", "Confirm with your second factor first.")];
     const el = await typedForm();
     await click(press(el, onb.test!));
     expect(factorField(), "no step-up prompt after the test was refused").not.toBeNull();
-    expect(el.textContent).not.toContain("recent two-factor authentication required");
+    expect(el.textContent).not.toContain("Confirm with your second factor first.");
 
     await typeInto(factorField(), "123456");
     await submit(factorField()!.closest("form"));
@@ -234,7 +234,7 @@ describe("Test connection on a stale second factor (R23-07)", () => {
   });
 
   it("a second refusal after a verified factor is said, never asked again", async () => {
-    const stale = () => new ApiError(403, "step_up_required", "recent two-factor authentication required");
+    const stale = () => new ApiError(403, "step_up_required", "Confirm with your second factor first.");
     mockProbes = [stale(), stale()];
     const el = await typedForm();
     await click(press(el, onb.test!));

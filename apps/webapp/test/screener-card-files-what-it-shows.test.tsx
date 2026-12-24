@@ -347,15 +347,10 @@ describe("a derived Screener row decides over the real wire vocabulary", () => {
       derived: true, gatePhysical: true,
     });
     expect(sent).toEqual([]);
-    await rows.key(key, shiftKey);
-    if (key === "x") {
-      const confirmation = within(document.body).getByRole("dialog", { name: en.screener.place.unsub.spamMaybe });
-      expect(confirmation.textContent).toContain(sender);
-      expect(rows.latest().isExiting(representative)).toBe(false);
-      expect(sent).toEqual([]);
-      await act(async () => {
-        within(confirmation).getByRole("button", { name: en.screening.unsubCommitMaybe }).click();
-      });
+    if (key.toLowerCase() === "o") await rows.key(key, shiftKey);
+    else {
+      await rows.key("s");
+      await act(async () => { fireEvent.keyDown(document.activeElement ?? document, { key }); });
     }
     expect(rows.latest().isExiting(representative)).toBe(true);
     expect(sent).toEqual([]);
@@ -736,6 +731,28 @@ describe("a whole-domain card names and files every waiting letter at the domain
     expect(sent.find((m) => m.kind === "screener_decide")).toMatchObject({ senderId: "h1", scope: "domain", applyRetro: false });
     const moved = sent.filter((m) => m.kind === "move").map((m) => (m.kind === "move" ? `${m.messageId}>${m.folder}` : ""));
     expect(moved.sort()).toEqual(["a1>ohmail/News", "b1>ohmail/News"]);
+  });
+
+  it("follows a sender to be asked about again from their own row, and leaves another one, unnamed and still waiting", async () => {
+    const asks = (id: string, match: string): SyncChange => ({
+      type: "rule", op: "create", id, seq: ++seq, updatedAt: NOW.toISOString(),
+      entity: {
+        id, kind: "sender", match, destination: "ohmail/Screener", priority: 0, provenance: "manual", enabled: true,
+        stats: { hits: 0, lastHitAt: null, demotions: 0 }, createdAt: NOW.toISOString(), updatedAt: NOW.toISOString(),
+      } as RuleDTO,
+    });
+    const store = await mirror([msg("h1", "ohmail/Screener", A), msg("h2", "ohmail/Screener", B)], [asks("r-a", A), asks("r-b", B)]);
+    const get = await mountState(engineOver(store));
+    const a = get().waiting.find((w) => w.from.address === A)!;
+    expect(get().reachOf(a, "domain").others).toEqual([]);
+    await act(async () => { get().decide(a, "reads", { read: false, scope: "domain" }); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(COMMIT_MS + 50); });
+    await act(async () => { await Promise.resolve(); });
+    expect(sent.filter((m) => m.kind === "rule_update")).toEqual([
+      { kind: "rule_update", ruleId: "r-a", destination: "ohmail/News", applyRetro: false },
+    ]);
+    expect(store.get<EngineMessage>("message", "h1")?.folder).toBe("ohmail/News");
+    expect(store.get<EngineMessage>("message", "h2")?.folder).toBe("ohmail/Screener");
   });
 
   it("a sender decided inside the domain decision's window keeps its own decision for its letter", async () => {

@@ -78,6 +78,68 @@
   </screenshots>
 
   <releases>
+    <release version="2.2.19" date="2026-12-24">
+      <description>
+        <ul>
+          <li>Pictures and tables in the letter you write</li>
+          <li>A letter that was refused is not forgotten</li>
+          <li>A cleaner account button for screen readers</li>
+          <li>A sender you want to be asked about again stays in the Screener</li>
+          <li>The away reply has one Save, and AI says its state</li>
+          <li>Away messages wait for your mail server</li>
+          <li>Typing is no longer interrupted while ohmail loads</li>
+          <li>Dates read the same way everywhere in English: 30 Jul 2026</li>
+          <li>Everyone at a domain: Undo, a question and the number first</li>
+          <li>An error says what happened and what you can do</li>
+          <li>Files on their way out are removed from every account on time</li>
+          <li>The first thing you enter stays</li>
+          <li>Your last words stay, whatever the connection does</li>
+          <li>A word typed above a list is gone when you come back</li>
+          <li>Lists, Screener and search use the same words everywhere</li>
+          <li>A mail about a sign-in from a new device, on your own server</li>
+          <li>Calmer while you're offline</li>
+          <li>Settings and Mailboxes speak of ohmail and this computer</li>
+          <li>One head for every card in News and Receipts</li>
+          <li>One letter is one draft, without a connection too</li>
+          <li>The log of your own server no longer fills the disk</li>
+          <li>Settings, Security lists your passkey</li>
+          <li>A file that does not say its type no longer stops the phone app</li>
+          <li>On the phone, Back closes what lies on top first</li>
+          <li>The phone's diagnostic file says how fast the app is again</li>
+          <li>The phone apps download less</li>
+          <li>Small wording faults are repaired</li>
+          <li>Refusals in the calendar, folders and Screener name the next step</li>
+          <li>Reloading keeps your letter open</li>
+          <li>A letter opened from a link is in view with less motion</li>
+          <li>Nothing in Drafts runs under a button on a phone</li>
+          <li>Every list is asked to unsubscribe you</li>
+          <li>The Screener asks only when there is something to decide</li>
+          <li>Screener keys no longer decide by surprise</li>
+          <li>The Screener opens sooner with many senders</li>
+          <li>One search field and clearer words in the Screener</li>
+          <li>The Screener never shows a wrong address</li>
+          <li>The Screener without an AI model</li>
+          <li>Send Later respects a cancellation or a new time on another device</li>
+          <li>Send waits for the connection</li>
+          <li>For scripts on your own server: six unused routes are gone, 33 more go after 6 January</li>
+          <li>Small repairs in Settings and the sidebar</li>
+          <li>Settings, the calendar and updates in plain words</li>
+          <li>The first decision in setup shows the letter it is about</li>
+          <li>Every step of setup looks and works the same</li>
+          <li>Many small repairs in setup and invites</li>
+          <li>Settings and calendar setup say what is really going on</li>
+          <li>A signature is shown once while you edit it</li>
+          <li>A letter that was refused carries your signature once</li>
+          <li>How an account is deleted, and what goes to your own AI provider, said exactly</li>
+          <li>Buttons that show only a sign say what they do</li>
+          <li>The last two days of a trial are said above your mail</li>
+          <li>Undo goes back step by step, and a move says what it decides</li>
+          <li>The list of unsent letters is whole at large text on a phone</li>
+          <li>A calmer update card in the desktop app</li>
+          <li>Smaller things while writing and answering</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.2.18" date="2026-12-23">
       <description>
         <ul>
@@ -136,17 +198,6 @@
           <li>Letters carry your name, and Reply all reaches everyone</li>
           <li>Steadier lists, writing and swipes on the phone</li>
           <li>The phone apps are a little smaller</li>
-        </ul>
-      </description>
-    </release>
-    <release version="2.2.14" date="2026-12-23">
-      <description>
-        <ul>
-          <li>A large deleted account is erased the same day, not over days</li>
-          <li>A long word no longer shrinks a letter</li>
-          <li>The phone apps open on your mail or calendar, not on the list of servers</li>
-          <li>Opening a scheduled message no longer stops it from being sent</li>
-          <li>Writing and the menu of a letter behave as expected</li>
         </ul>
       </description>
     </release>

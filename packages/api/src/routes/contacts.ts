@@ -29,6 +29,7 @@ export const contactsRoutes: Route[] = [
   {
     method: "GET",
     pattern: "/contacts",
+    retires: true,
     relay: true,
     cost: "read",
     handler: async (req, deps) => {
@@ -39,6 +40,7 @@ export const contactsRoutes: Route[] = [
   {
     method: "GET",
     pattern: "/contacts/:id",
+    retires: true,
     relay: true,
     cost: "read",
     handler: async (req, deps, params) => {
@@ -49,6 +51,7 @@ export const contactsRoutes: Route[] = [
   {
     method: "PATCH",
     pattern: "/contacts/:id",
+    retires: true,
     relay: true,
     cost: "work",
     replay: "state",
@@ -61,6 +64,7 @@ export const contactsRoutes: Route[] = [
   {
     method: "GET",
     pattern: "/contacts/:id/notes",
+    retires: true,
     relay: true,
     cost: "read",
     handler: async (req, deps, params) => {
@@ -71,6 +75,7 @@ export const contactsRoutes: Route[] = [
   {
     method: "POST",
     pattern: "/contacts/:id/notes",
+    retires: true,
     relay: true,
     cost: "work",
     /* A CREATE THAT MINTS A ROW PER CALL: nothing about the row is unique, so a retry after a
@@ -88,6 +93,7 @@ export const contactsRoutes: Route[] = [
   {
     method: "GET",
     pattern: "/threads/:id/notes",
+    retires: true,
     relay: true,
     cost: "read",
     handler: async (req, deps, params) => {
@@ -98,6 +104,7 @@ export const contactsRoutes: Route[] = [
   {
     method: "POST",
     pattern: "/threads/:id/notes",
+    retires: true,
     relay: true,
     cost: "work",
     /* A CREATE THAT MINTS A ROW PER CALL: nothing about the row is unique, so a retry after a
@@ -115,6 +122,7 @@ export const contactsRoutes: Route[] = [
   {
     method: "PATCH",
     pattern: "/notes/:id",
+    retires: true,
     relay: true,
     cost: "work",
     replay: "state",
@@ -127,6 +135,7 @@ export const contactsRoutes: Route[] = [
   {
     method: "DELETE",
     pattern: "/notes/:id",
+    retires: true,
     relay: true,
     cost: "work",
     replay: "state",

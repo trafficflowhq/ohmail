@@ -211,12 +211,17 @@ describe("today's Ohbox selection bar on a phone, 390 by 844, under a finger", (
     });
     await hold(page);
     const during = await docks(page);
+    /* Back closes the newest thing on top first: the selection's bar, and only then the place. */
+    await page.goBack();
+    await expect.poll(() => picked(page), { timeout: 5000 }).toBe(0);
+    const cleared = await docks(page);
     await page.goBack();
     await expect.poll(() => page.evaluate(() => location.hash)).toBe("#/reads");
     const after = await docks(page);
     await page.context().close();
     expect(during, "a dock is drawn over the selection's bar").toBe(0);
-    expect(after, "no dock once the Ohbox is left").toBe(1);
+    expect(cleared, "the dock stands again once Back closed the selection's bar").toBe(1);
+    expect(after, "the dock stands once the Ohbox is left").toBe(1);
   }, 60_000);
 });
 
@@ -527,12 +532,21 @@ it.each(["Later", "Parked"])("closes More on browser Back from %s", async (place
     expect(visited).not.toMatch(/#\/ohbox/);
     await more.tap();
     await drawer.waitFor();
+    /* The drawer stands on an entry of its own, asked for after the paint that opened it: wait for
+       that entry, so the Back below has the layer to close and not the place under it. */
+    await expect
+      .poll(() => page.evaluate(() => (history.state as { ohmailLayer?: number } | null)?.ohmailLayer ?? 0), {
+        timeout: 5000,
+      })
+      .toBeGreaterThanOrEqual(1);
+    /* Back closes what lies on top before it leaves the place: the drawer first, the place once nothing
+       is open. The drawer's kept entry is passed over on the way through the history, so the way back
+       from here is the place itself — the Ohbox list, alive under the finger. */
     await page.goBack();
-    expect(page.url()).toMatch(/#\/ohbox$/);
     await expect.poll(() => drawer.isVisible()).toBe(false);
-    await page.goForward();
-    expect(page.url()).toBe(visited);
+    expect(page.url(), "the first Back closed the drawer, not the place").toBe(visited);
     await page.goBack();
+    await expect.poll(() => page.evaluate(() => location.hash)).toBe("#/ohbox");
     await page.getByRole("list").locator(".oh-row[data-listing]").first().tap();
   } finally {
     await page.context().close();

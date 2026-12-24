@@ -199,7 +199,7 @@ describe("a draft that failed after the charge says what happened to the credits
     await flush();
 
     expect(notice()).not.toContain("nichts berechnet");
-    expect(notice()).toContain("nie doppelt berechnet");
+    expect(notice()).toContain("Du zahlst nie doppelt");
   });
 });
 

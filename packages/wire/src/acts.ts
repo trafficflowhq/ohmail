@@ -44,7 +44,13 @@ export type MessageAct =
    * count it against the route that press rewrites. Older servers ignore it. Neither goes with a
    * person's own folder: the server refuses both there (400).
    */
-  | { kind: "move"; messageId: string; folder: Folder | FolderPath; from?: Folder; pressRule?: true }
+  | {
+      kind: "move";
+      messageId: string;
+      folder: Folder | FolderPath;
+      from?: Folder;
+      pressRule?: true;
+    }
   /**
    * DELETE — the message rides to the provider's native `\Trash` on the server (never an
    * expunge) and leaves the mirror's living views everywhere (`DELETE /messages/:id`, mail
@@ -58,11 +64,13 @@ export type MessageAct =
    * null, and so does the optimistic effect, so the two halves agree. See
    * {@link TriageState}. `restoreOpenReadAt` is set by an Undo alone (`undo.ts#triageRestore`):
    * with `state: "none"` it puts back the open read the press ended, so the row keeps its place in
-   * Earlier instead of filing at arrival.
+   * Earlier instead of filing at arrival. `whileIn`: written only while the letter lies in that
+   * place, as `from` of a move: the pin an Undo puts back stays away from a letter another device
+   * filed on (`stale_press`, read as superseded). Older servers ignore it.
    */
   | {
       kind: "triage_set"; messageId: string; state: TriageState; bubbleUpAt?: ISODateTime | null;
-      restoreOpenReadAt?: ISODateTime;
+      restoreOpenReadAt?: ISODateTime; whileIn?: Folder;
     }
   | {
       kind: "screener_decide";

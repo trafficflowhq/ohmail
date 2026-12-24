@@ -1,8 +1,9 @@
 /**
  * THE APP'S ROOT: the `.oh-root` element every part stands in, and the root attributes the new design's
  * variants read, stamped on the document's element. The face and the old theme stay the old theme
- * provider's: the frame writes `data-face` only where it finds none, and takes away only what it wrote. The document
- * is the one the root element was drawn in, never a global.
+ * provider's, which says `mono` and takes the attribute away for the other look: the frame writes `data-face` wherever
+ * it finds none, at the start and after a change of look, and takes away only what it wrote. The document is the one
+ * the root element was drawn in, never a global.
  */
 import { createContext, useContext, useLayoutEffect, type ReactNode, type RefObject } from "react";
 import { design } from "@ohmail/ui/base";
@@ -31,22 +32,51 @@ export function FrameRoot(props: FrameRootProps) {
   return <FrameSurface {...props} />;
 }
 
+/** Runs `stamp` now and after every change of look, before the page is painted with it. */
+function onLook(root: HTMLElement, stamp: () => void): () => void {
+  stamp();
+  if (typeof MutationObserver === "undefined") return () => undefined;
+  const looks = new MutationObserver(stamp);
+  looks.observe(root, { attributeFilter: ["data-face"] });
+  return () => looks.disconnect();
+}
+
 export function FrameSurface({ drawn, attributes, held, children }: FrameRootProps) {
   useLayoutEffect(() => {
     const root = drawn.current!.ownerDocument.documentElement;
-    if (root.hasAttribute("data-face")) return;
-    root.setAttribute("data-face", "paper");
-    return () => root.removeAttribute("data-face");
+    let wrote = false;
+    const unwatch = onLook(root, () => {
+      if (root.hasAttribute("data-face")) return;
+      root.setAttribute("data-face", "paper");
+      wrote = true;
+    });
+    return () => {
+      unwatch();
+      if (wrote && root.dataset.face === "paper") root.removeAttribute("data-face");
+    };
   }, [drawn]);
+  const calendar = attributes["data-product"] === "cal";
+  useLayoutEffect(() => {
+    if (!calendar) return;
+    const root = drawn.current!.ownerDocument.documentElement;
+    let wrote = false;
+    const take = () => {
+      if (wrote && root.dataset.accent === design.productAccent.cal) delete root.dataset.accent;
+      wrote = false;
+    };
+    const unwatch = onLook(root, () => {
+      if (root.dataset.face === "mono") return take();
+      if (root.dataset.accent !== undefined) return;
+      root.dataset.accent = design.productAccent.cal;
+      wrote = true;
+    });
+    return () => {
+      unwatch();
+      take();
+    };
+  }, [drawn, calendar]);
   useLayoutEffect(() => {
     const root = drawn.current!.ownerDocument.documentElement;
-    const stampsAccent =
-      attributes["data-product"] === "cal" &&
-      root.dataset.accent === undefined &&
-      root.dataset.face !== "mono";
-    if (stampsAccent) {
-      root.dataset.accent = design.productAccent.cal;
-    }
     const before = ROOT_ATTRIBUTES.map((name) => [name, root.getAttribute(name)] as const);
     for (const name of ROOT_ATTRIBUTES) {
       const value = attributes[name];
@@ -54,7 +84,6 @@ export function FrameSurface({ drawn, attributes, held, children }: FrameRootPro
       else root.setAttribute(name, value);
     }
     return () => {
-      if (stampsAccent && root.dataset.accent === design.productAccent.cal) delete root.dataset.accent;
       for (const [name, value] of before) {
         if (value === null) root.removeAttribute(name);
         else root.setAttribute(name, value);

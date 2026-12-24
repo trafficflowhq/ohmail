@@ -58,7 +58,7 @@ describe("ActionPanel", () => {
     );
     const bar = screen.getByRole("toolbar", { name: "Actions" });
     const reply = within(bar).getByRole("button", { name: "Reply" });
-    expect(reply.getAttribute("title")).toBe("Reply · r");
+    expect(reply.getAttribute("data-tip")).toBe("Reply · r");
     fireEvent.click(reply);
     fireEvent.click(within(bar).getByRole("button", { name: "Park" }));
     expect(onReply).toHaveBeenCalledTimes(1);

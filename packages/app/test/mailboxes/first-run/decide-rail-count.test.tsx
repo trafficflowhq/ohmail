@@ -44,7 +44,6 @@ function about(count: number): FirstRunAbout {
       address: "rig@rig.example",
       held: 3,
       waiting: count,
-      many: false,
       since: "two days ago",
       decide: () => {},
     },

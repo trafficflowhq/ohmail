@@ -55,7 +55,7 @@ async function mount() {
   let current = rowOf(READER);
   const decisions: string[] = [];
   const sender: FirstRunSender = {
-    name: SENDER, address: "bea@example.test", held: 6, waiting: 1, many: false, since: "6 waiting",
+    name: SENDER, address: "bea@example.test", held: 6, waiting: 1, since: "6 waiting",
     decide: (dest) => { decisions.push(dest); },
   };
   const st = await mountStage({

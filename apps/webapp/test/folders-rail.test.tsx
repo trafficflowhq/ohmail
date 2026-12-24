@@ -11,6 +11,8 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import * as React from "react";
 import { FOLDER_FILTER_AT, folderTailVerdict } from "@ohmail/app-logic/lists/folders";
+import { EngineContext } from "@ohmail/app-logic/engine";
+import { SYNC_BOOTSTRAPPING } from "@ohmail/app-logic/session/sync-scheduler";
 import messages from "../messages/en.json";
 import { fakeWindow } from "../../../packages/app/test/support/fake-window.js";
 
@@ -364,14 +366,31 @@ function windowLetters(count: number, unread = 0): EngineMessage[] {
   }));
 }
 
-function mountFolderWindow(letters: readonly EngineMessage[], open?: string) {
+function mountFolderWindow(letters: readonly EngineMessage[], open?: string, draining = false) {
   const project = folder("Projects");
-  return listSeat({
+  const seat = {
     first: `#/folder/${project.id}${open ? `/m/${open}` : ""}`,
     letters,
     consent: FOLDERS_ON,
     more: { [`folder:${project.id}`]: project },
-  });
+  };
+  if (!draining) return listSeat(seat);
+  /* The world as a cold restore is: the drain is still filling, so sync says BOOTSTRAPPING and the store
+     is not asked about a letter the mirror does not hold yet. Under a settled status the reader takes the
+     mirror's silence for an answer — the link is dropped and nothing is left to reveal. */
+  const { host, mail, address } = listFrame(seat);
+  render(
+    React.createElement(TextProvider, {
+      locale: "en",
+      messages: LIST_WORDS,
+      timeZone: "Europe/Zurich",
+      children: React.createElement(EngineContext.Provider, {
+        value: { engine: host.engine, demo: false, serverDemo: false, sync: SYNC_BOOTSTRAPPING },
+        children: React.createElement(Frame, { host }),
+      }),
+    }),
+  );
+  return { mail, address };
 }
 
 const folderWindowScroller = (list: HTMLElement) => list.closest<HTMLElement>(".pl-scroll")!;
@@ -421,7 +440,7 @@ describe("the folder view is windowed — a large folder never mounts whole", ()
 
   it("a target that arrives LATE — after the folder entity — is still revealed", async () => {
     const letters = windowLetters(1000);
-    const { mail } = mountFolderWindow(letters.slice(0, 50), "m400");
+    const { mail } = mountFolderWindow(letters.slice(0, 50), "m400", true);
     const list = await screen.findByRole("list", { name: "Projects" });
     const scroller = folderWindowScroller(list);
     expect(scroller.scrollTop).toBe(0);
@@ -652,9 +671,9 @@ describe("stage 2 — the honest middle: pending and failed rows", () => {
     const places = within(screen.getByRole("navigation", { name: "Places" }));
     const creatingRow = await places.findByRole("button", { name: "Neu" });
     expect(creatingRow.getAttribute("aria-busy")).toBe("true");
-    expect(creatingRow.getAttribute("title")).toContain("created");
+    expect(creatingRow.getAttribute("data-tip")).toContain("created");
     const renamingRow = places.getByRole("button", { name: "Danach" });
-    expect(renamingRow.getAttribute("title")).toContain("renamed");
+    expect(renamingRow.getAttribute("data-tip")).toContain("renamed");
     expect(renamingRow.textContent).toContain("Danach");
     expect(renamingRow.textContent).not.toContain("Alt");
   });

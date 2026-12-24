@@ -50,7 +50,7 @@ export function totpRefusal(err: unknown): "refusedTotpCode" | null {
 
 /** `POST /auth/verify-email`'s refusals: `verify.*` keys, and the sign-in throttle's own `login.*` two. */
 export type VerifyRefusal =
-  | { ns: "verify"; key: "refusedLink" | "refusedPassword" | "unavailableBody" }
+  | { ns: "verify"; key: "refusedLink" | "refusedPassword" | "refusedNoMail" }
   | { ns: "login"; key: "tooManyAttempts" | "signInSlowed" };
 
 export function verifyRefusal(err: unknown): VerifyRefusal | null {
@@ -58,7 +58,7 @@ export function verifyRefusal(err: unknown): VerifyRefusal | null {
   switch (err.code) {
     case "invalid_token": return { ns: "verify", key: "refusedLink" };
     case "credential_refused": return { ns: "verify", key: "refusedPassword" };
-    case "mail_unconfigured": return { ns: "verify", key: "unavailableBody" };
+    case "mail_unconfigured": return { ns: "verify", key: "refusedNoMail" };
     // The same keys `login` claims, so the same two sentences the sign-in screen says.
     case "account_locked": return { ns: "login", key: "tooManyAttempts" };
     case "sign_in_slowed": return { ns: "login", key: "signInSlowed" };

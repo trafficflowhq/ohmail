@@ -11,6 +11,7 @@
  */
 import { useCallback, useMemo } from "react";
 import type { FirstRunGround } from "@ohmail/app-logic/mailboxes/first-run/ground";
+import { dateStamp } from "@ohmail/app-logic/text/format";
 import { useFirstRunLive, type FirstRunLiveOwn } from "@ohmail/app-logic/mailboxes/first-run/live";
 import { useFrame, usePlaceLiveArgs } from "../../frame/index.js";
 import { useScreener } from "../../screener/contract.js";
@@ -42,7 +43,7 @@ export function useFirstRunSeat(): FirstRunGround {
       if (!instant) return null;
       const at = new Date(instant);
       if (Number.isNaN(at.getTime())) return null;
-      return at.toLocaleDateString(locale, { dateStyle: "medium", timeZone: zone });
+      return dateStamp(at, zone, locale);
     },
     [locale, zone],
   );

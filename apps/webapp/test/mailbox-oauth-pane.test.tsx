@@ -435,9 +435,9 @@ describe("the Microsoft PROVIDER TILE reaches the consent flow, not the app-pass
   it("shut door: Microsoft tile falls back to the app-password form, and does NOT navigate", async () => {
     mockAvailable = false;
     const el = await mount([]);
-    await openAndPickMicrosoft(el);
-
-    expect(el.textContent).toContain(copy.microsoftUnavailable);
+    await click(connect(el)!);
+    /* The tile led nowhere here, so it is not drawn; what stood behind it stays shut. */
+    expect([...el.querySelectorAll("button")].some((b) => /^Microsoft/.test(b.textContent ?? ""))).toBe(false);
     expect(password(el)).toBeNull();
     expect(byText(el, messages.onboarding.connect)).toBeNull();
     expect(byText(el, copy.oauthContinue!)).toBeNull();

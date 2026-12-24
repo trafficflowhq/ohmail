@@ -11,6 +11,7 @@ import type { ListAnswer, PlaceListLiveOwn } from "@ohmail/app-logic/place-list"
 import { placeLabelOver, wordsOver } from "@ohmail/app-logic/reader";
 import type { EngineMessage } from "@ohmail/wire";
 import { useFrame } from "../frame/commands.js";
+import { useOwnAddresses } from "../frame/room.js";
 import { draftFor } from "../reader/actions/use-verbs.js";
 import { useText, useTimeZone } from "../text/index.js";
 
@@ -53,9 +54,11 @@ export function usePlaceListOwn(): PlaceListOwn {
   const placeLabel = usePlaceLabel();
   /* Until the one composer stands on the ground, an answer hands its draft to the place that writes, as the reader
      does where no reply is handed. */
+  const ownAddresses = useOwnAddresses();
   const answer = useCallback(
-    (how: ListAnswer, m: EngineMessage) => commands.write(draftFor(how === "draft" ? "reply" : how, m)),
-    [commands],
+    (how: ListAnswer, m: EngineMessage) =>
+      commands.write(draftFor(how === "draft" ? "reply" : how, m, ownAddresses, host.engine.read())),
+    [commands, ownAddresses, host],
   );
   /* The walk's keys by the names the Ohbox's own walk has in the key sheet, and the frame's sentence for a cursor
      a first verb key placed. */

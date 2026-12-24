@@ -56,11 +56,14 @@ export function Progress({
   const total = SETUP_STAGES.length;
   const stage =
     state.at === "done"
-      ? state.resumeAt
-        ? setupStageIndex(state.resumeAt)
-        : state.decisionAhead
-          ? setupStageIndex("consent")
-          : total
+      ? state.mailbox !== null && state.decisionAhead
+        ? /* "My mailboxes." is the mailbox's own stage: organizing starts with the next page. */
+          setupStageIndex("mailbox")
+        : state.resumeAt
+          ? setupStageIndex(state.resumeAt)
+          : state.decisionAhead
+            ? setupStageIndex("consent")
+            : total
       : at === "mailbox"
         ? setupStageIndex("mailbox")
         : 0;

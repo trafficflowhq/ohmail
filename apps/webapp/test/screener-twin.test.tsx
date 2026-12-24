@@ -23,7 +23,7 @@ function mount() {
   return asked.decided;
 }
 
-const selected = () => within(screen.getByRole("region", { name: "Reading" })).getByRole("heading", { name: /goes to/ });
+const selected = () => within(screen.getByRole("region", { name: "Reading" })).getByRole("heading", { name: /goes to|Where should/ });
 function key(name: string) {
   act(() => { fireEvent.keyDown(document.body, { key: name }); });
 }
@@ -55,15 +55,14 @@ describe("the old Screener and the new screen", () => {
   it("bind the same Screener keys, with Shift only on the three that let a sender in", () => {
     const chords = bindings(null).filter((binding) => binding.group === "screener").map((binding) => binding.chord);
     expect([...new Set(chords)].sort()).toEqual(
-      ["Escape", "Enter", "a", "s", "[", "]", "o", "r", "c", "n", "x", "shift+o", "shift+r", "shift+c", "z"].sort(),
+      ["Escape", "Enter", "shift+a", "s", "[", "]", "o", "s r", "s c", "n", "s x", "shift+o", "shift+r", "shift+c", "z"].sort(),
     );
-    expect(chords.filter((chord) => chord.startsWith("shift+")).sort()).toEqual(["shift+c", "shift+o", "shift+r"]);
   });
 
   it("group the queue the same way, with the same counts", () => {
     mount();
     fireEvent.click(screen.getByRole("button", { name: "All 5" }));
-    const filter = within(screen.getByRole("menu", { name: "Show only senders suggested for one pile" }));
+    const filter = within(screen.getByRole("menu", { name: "Show only senders suggested for one place" }));
     expect(filter.getAllByRole("menuitemradio")).toEqual(
       ["All 5", "Ohbox 1", "News 2", "No suggestion 2"].map((name) => filter.getByRole("menuitemradio", { name })),
     );
@@ -72,7 +71,7 @@ describe("the old Screener and the new screen", () => {
   it("let Enter file a sender with a real suggestion where it says, and nothing else", () => {
     const decided = mount();
     key("j");
-    expect(selected().textContent).toMatch(/^Ben goes to/);
+    expect(selected().textContent).toMatch(/^Where should Ben go/);
     expect(bindings(null).find((binding) => binding.chord === "Enter")?.disabled).toBe(true);
     key("Enter");
     expect(decided).toEqual([]);

@@ -3,6 +3,7 @@
 import { useCallback, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import dynamic from "next/dynamic";
+import "./chunk-styles";
 import { failProductStyles, productStylesReady } from "./product-styles-ready";
 import { ConfirmBrowserFaceOwner } from "./confirm-browser-face-owner";
 import { PublicSessionClaim } from "./public-session";

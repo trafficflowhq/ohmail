@@ -111,7 +111,7 @@ describe("the third section with the mail server's Junk handed", () => {
         .getAllByRole("button")
         .filter((button) => button.matches(".oh-row-open")),
     ).toHaveLength(2);
-    expect(rows.textContent).toContain("Your verdict");
+    expect(rows.textContent).toContain("Your decision");
     expect(rows.textContent).toContain("Mail server");
     expect(screen.queryByText("Spammy Sender")).toBeNull();
   });
@@ -318,7 +318,7 @@ describe("Search Junk", () => {
   it("hands what is typed to the window and asks the server on a press only", () => {
     const { junk, got } = junkOf({}, { query: "zzz", phase: "local", localCount: 0 });
     mountJunk(junk);
-    fireEvent.change(screen.getByRole("searchbox", { name: "Search your Junk folder" }), {
+    fireEvent.change(screen.getByRole("textbox", { name: "Search your Junk folder" }), {
       target: { value: "prize" },
     });
     expect(got.queries).toEqual(["prize"]);
@@ -326,15 +326,6 @@ describe("Search Junk", () => {
     expect(screen.getByText("Nothing loaded here matches “zzz”.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Also search your mail server" }));
     expect(got.server).toBe(1);
-  });
-
-  it("is the kit's search for a list, at the rows' edges, with no label drawn above it", () => {
-    const { junk } = junkOf({ visible: [item(1, "Konto")] });
-    mountJunk(junk);
-    const find = screen.getByRole("searchbox", { name: "Search your Junk folder" });
-    expect(find.getAttribute("placeholder")).toBe("Search Junk");
-    expect(screen.queryByText("Search your Junk folder"), "the search draws a label").toBeNull();
-    expect(find.closest(".sc-find"), "the search stands outside the rows' edges").not.toBeNull();
   });
 
   it("the server's hits stand under their own name, after what was loaded", () => {

@@ -56,6 +56,7 @@
           "messageIdHeader": "header-1@corpus.test",
           "openReadAt": null,
           "remoteContent": "none",
+          "replyTo": [],
           "senderCheck": null,
           "sensitivity": {
             "category": null,
@@ -140,6 +141,7 @@
           "messageIdHeader": "header-2@corpus.test",
           "openReadAt": null,
           "remoteContent": "none",
+          "replyTo": [],
           "senderCheck": null,
           "sensitivity": {
             "category": null,
@@ -224,6 +226,7 @@
           "messageIdHeader": "header-3@corpus.test",
           "openReadAt": null,
           "remoteContent": "none",
+          "replyTo": [],
           "senderCheck": null,
           "sensitivity": {
             "category": null,
@@ -281,6 +284,7 @@
           "messageIdHeader": "header-1@corpus.test",
           "openReadAt": null,
           "remoteContent": "none",
+          "replyTo": [],
           "senderCheck": null,
           "sensitivity": {
             "category": null,
@@ -339,6 +343,7 @@
           "messageIdHeader": "header-2@corpus.test",
           "openReadAt": null,
           "remoteContent": "none",
+          "replyTo": [],
           "senderCheck": null,
           "sensitivity": {
             "category": null,
@@ -397,6 +402,7 @@
           "messageIdHeader": "header-3@corpus.test",
           "openReadAt": null,
           "remoteContent": "none",
+          "replyTo": [],
           "senderCheck": null,
           "sensitivity": {
             "category": null,
@@ -457,6 +463,7 @@
           "messageIdHeader": "header-3@corpus.test",
           "openReadAt": null,
           "remoteContent": "none",
+          "replyTo": [],
           "senderCheck": null,
           "sensitivity": {
             "category": null,
@@ -511,6 +518,7 @@
           "messageIdHeader": "header-3@corpus.test",
           "openReadAt": null,
           "remoteContent": "none",
+          "replyTo": [],
           "senderCheck": null,
           "sensitivity": {
             "category": null,

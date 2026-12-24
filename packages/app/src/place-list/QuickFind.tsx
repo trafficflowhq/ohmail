@@ -126,7 +126,7 @@ function useQuickInput(place: QuickPlace, words: string, box: { readonly current
 }
 
 /** `/` reaches this list's field while it stands. */
-function useQuickReach(place: QuickPlace, box: { readonly current: HTMLInputElement | null }) {
+export function useQuickReach(place: QuickPlace, box: { readonly current: HTMLInputElement | null }) {
   useEffect(() => {
     const own = {
       place,

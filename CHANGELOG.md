@@ -21,6 +21,347 @@ release gathers those files into its own section below.
 Signed installers — a real Apple Developer ID and an Authenticode certificate. See
 [Roadmap](README.md#roadmap).
 
+## [2.2.19] — 2026-12-24
+
+### Pictures and tables in the letter you write
+
+Cells copied from a spreadsheet, or a passage from a document, now arrive as words in your letter. Before, a picture of them was attached and the words were lost. A copied picture is still attached.
+
+A picture inside a letter you forward keeps the size it had there, also where the sender set the size by its style alone, as many logos do. If you change the quoted text and the picture is no longer drawn in it, the picture goes along as an ordinary file, so nobody misses it.
+
+On a phone the files of a letter stand in one row you can push sideways, and more room is left for your words. While you hold a file over a letter, the frame stands around the text and no longer cuts through it.
+
+### A letter that was refused is not forgotten
+
+A letter the mail server refused keeps "Not sent" with the reason on its row in Drafts after ohmail is restarted or reloaded, until you send it, change it or throw it away. If you had not seen the refusal, the notice with the way back to the letter stands again at the next start. Before, a restart forgot the refusal and the letter lay in Drafts like any other draft.
+
+### A cleaner account button for screen readers
+
+While your mailboxes are still loading, a screen reader now reads only what's known about your account, without an empty gap in the middle.
+
+### A sender you want to be asked about again stays in the Screener
+
+If you had asked to be asked about a sender again and also had a rule for that
+sender's whole domain, or one for a subject, their new mail waited in the
+Screener folder while the Screener did not show it. Those senders are now
+listed again, with the mail that is already waiting.
+
+### The away reply has one Save, and AI says its state
+
+The page of the away reply has one Save, its answer stands clear of the button, and leaving with unsaved words asks
+one short question whose first answer is Save. The AI line in Settings says On, Off or Not set up from the start on
+your own server.
+
+### Away messages wait for your mail server
+
+If your mail server could not be reached when an away message was due, that
+person never got one. It now goes out as soon as the mail server is back.
+
+### Typing is no longer interrupted while ohmail loads
+
+In the first seconds after opening ohmail, letters you typed into a field could disappear, and on a slow connection the page could stand still. Both came from the app loading its other views in the background, and no longer happen.
+
+### Dates read the same way everywhere in English: 30 Jul 2026
+
+A date in English now puts the day first in every place, and a time beside it counts 24 hours: 30 Jul 2026, 09:00.
+New with this version: About, "You pressed Send on …", the time a letter was sent, the plan's "Ends …" line, the
+exact times in Mailboxes, the setup of a mailbox another ohmail organizes, Devices on the desktop, Devices and
+Invites on the phone, until when a device code works, the card that brings your settings over, the storage notice,
+"Offline since …", the time a letter resurfaces, an invitation attached to a letter, and the days of the calendar as
+a screen reader says them. German keeps its form; only the time a letter was sent, in the composer, and an attached
+invitation now write 07:05 for 7:05, as the rest of the app does.
+
+On a phone, About, the plan's line in the settings menu and the storage limit now show the whole date instead of
+cutting it off, in both languages and at every text size.
+
+The note for 2.2.17 named only Invites, Devices, the Away responder and AI usage. The same change had also reached
+the notices about your trial and your plan, Needs action, and "Resurface on …" for picked letters.
+
+### Everyone at a domain: Undo, a question and the number first
+
+A choice for everyone at a domain can now be undone like any other move. If
+another sender there has a rule of its own, or is one you had asked to be asked
+about again, the sender's card asks first whether to keep it, and a decision in
+the Screener leaves that sender's waiting mail alone. Mail from your own address
+at that domain is never moved. The card also says how many messages a choice
+will move, and how many stay because you answered them, set them aside or filed
+them yourself. When many letters move, the message says how many are there now
+and that older mail is being checked.
+
+### An error says what happened and what you can do
+
+When your mail server refuses a message, the line says what it refused if the server names it: a recipient, the
+sender address, the size or the sending limit. Otherwise it says to check addresses and attachments. A message
+refused only after it was sent over whole counts as refused when the server names the reason; without one, ohmail
+looks in Sent first, as before. A connection that dropped while sending says so. A fault of the server no longer
+shows as "internal error" or as a refusal. A mailbox field left empty asks for the address, the password or the mail
+server instead of naming a setting.
+
+### Files on their way out are removed from every account on time
+
+Large attachments wait in the server's file store until their message is sent and are then removed. The hourly clean-up could pass over accounts when several had leftover files, and needed further runs to reach them. It now goes through all of them each time. This concerns ohmail Cloud and servers that use the same kind of file store. The file store in our compose file was not affected.
+
+### The first thing you enter stays
+
+If the first thing you did after opening or reloading ohmail was to fill in a field with a password manager, by dictation or by pasting, the text could disappear at once. It now stays.
+
+### Your last words stay, whatever the connection does
+
+When a save's answer got lost on the way, a letter could end up twice in
+Drafts, or say it was changed elsewhere when only you had written in it. That
+no longer happens, and a first draft no longer stays behind after you send or
+discard the letter. If you change or send a draft on another device while newer
+words wait here, they are kept as one new draft, also in replies. Words and
+files you took out again are never saved late. And when nobody can say any more
+which device wrote a draft, for example after more than a day without a
+connection, both stay: a draft too many, never one too few.
+
+### A word typed above a list is gone when you come back
+
+The search field above a list empties once you go to another place, and a press on a place, a folder or a tag in the sidebar shows the whole list. Search, a new letter and a contact page keep the word, also when you close the letter with Escape, because they lead back to the list.
+
+### Lists, Screener and search use the same words everywhere
+
+A conversation is called Unterhaltung in every German line, quoted text opens with "Show quoted text" and "Zitate anzeigen", as in Write, and the Screener
+and the search say in plain words what waits, what moves and what is not searched.
+
+### A mail about a sign-in from a new device, on your own server
+
+With `TF_NEW_DEVICE_MAIL=1` your server mails a person when a sign-in to their account comes from a device or a
+network that is new or was away for 90 days, and at the next sign-in from a network after devices were signed out from
+elsewhere. It is off by default; the guides no longer promise it without the setting. A warning about a changed password
+or a refused second factor that is over the hourly allowance is sent later instead of being lost. The device link in the security mails opens the right page again.
+
+### Calmer while you're offline
+
+Without a connection, the web app no longer keeps asking for parts of the app it can't get. It loads them as soon as you're back online.
+
+### Settings and Mailboxes speak of ohmail and this computer
+
+Settings, Mailboxes and the setup no longer speak of installs, machines and passes. They name the ohmail, the computer or
+the phone that organizes a mailbox and say that something happens shortly.
+
+### One head for every card in News and Receipts
+
+On a phone and in a narrow window the cards of News and Receipts have the same short head: the name with the menu, the address under it, then who it went to with the time at the end. In a window half a screen wide the name of a letter is whole again and its address no longer runs into the line below.
+
+### One letter is one draft, without a connection too
+
+While you wrote without a connection, every pause added the same letter to
+Drafts again, sometimes with only a piece of its text. Now it stays one draft
+that holds your latest words, for new letters, replies and forwards, and it is
+one draft when the connection is back.
+
+### The log of your own server no longer fills the disk
+
+The compose file keeps the newest 50 MB of log for each service, and the organizer writes its routine lines once in
+ten minutes instead of on every visit. An existing install gets both with its next update,
+which makes each container new and starts its log again. Mail still held in the bundled test mailbox is gone then.
+
+### Settings, Security lists your passkey
+
+The page shows the passkey your account signs in with, and how many recovery codes are left.
+
+### A file that does not say its type no longer stops the phone app
+
+Some mail programs attach a file with a name but without saying what kind of file it is. On a phone that reads its
+mailbox itself, such a letter could close the app as soon as it arrived. The phone now reads the type from the
+file's name, as the other apps do, so "scan.pdf" arrives as a PDF.
+
+A letter that ohmail cannot read at all now costs only that letter: it is set aside, and the mail behind it arrives.
+This holds for the phone, the desktop app, ohmail Cloud and your own server.
+
+### On the phone, Back closes what lies on top first
+
+- Back closes an open menu, a file preview or a sheet, then lets chosen messages go, and only then leaves the place.
+  This works with the phone's own Back and with the browser's.
+- A menu that opens over a notice with Undo is no longer covered by it.
+- On touch screens, phone numbers and street addresses in messages without a designed layout can be pressed. The phone
+  asks before it calls, and an address asks before it opens the map.
+
+### The phone's diagnostic file says how fast the app is again
+
+It holds the times from a press to an open letter, a changed place and a search answer. Numbers only.
+
+### The phone apps download less
+
+The part of the phone apps that reads your mail left out tables it held twice and parts a phone never uses. Letters in every language read as before.
+
+### Small wording faults are repaired
+
+German sentences that were wrong or read badly are corrected, History has one German name, Historie, and
+rules show their words in ordinary quotation marks.
+
+### Refusals in the calendar, folders and Screener name the next step
+
+A change that was not saved says so and to try again, a folder that cannot take a message says where the
+message can be moved, and a Screener that cannot decide on this computer names the one that can. German and
+English say the same.
+
+### Reloading keeps your letter open
+
+If you reload while writing and ohmail is open in another tab, the letter opens again where you left it. Before, Write came back empty and the letter was only in Drafts.
+
+### A letter opened from a link is in view with less motion
+
+If your system asks for less motion, the Ohbox now shows the row of a letter you open from a link, also far down the list.
+
+### Nothing in Drafts runs under a button on a phone
+
+On a phone, a long subject or the text of a letter in Drafts no longer runs under the button at the end of its row (Cancel send for scheduled messages, Discard for drafts). It ends with "…" before the button, in every language and at every text size.
+
+### Every list is asked to unsubscribe you
+
+Screening out a whole domain asks every list to unsubscribe you, not only the first five, and tells you when a list did not take the request.
+
+### The Screener asks only when there is something to decide
+
+Screen out and Spam ask first only when the sender offers an unsubscribe, because that cannot be taken back. The question is one line. Everyone else is filed at once, with Undo.
+
+### Screener keys no longer decide by surprise
+
+In the Screener the keys c, r, x and a no longer decide about a sender: c writes a new mail and x ticks the row, as in every other list. o lets a sender in and n screens them out; s and then r, c or x sends them to News, Receipts or Spam, and Shift A applies all suggestions. The setup of a new mailbox uses the same keys, and the list of keys (?) shows them.
+
+### The Screener opens sooner with many senders
+
+With several hundred waiting senders the list needs much less work before it appears.
+
+### One search field and clearer words in the Screener
+
+The search field stands at the same place in Waiting, Screened out and Spam. The list of places opens whole, with a sign for each place, and the Screener asks “Where should this sender go?” instead of naming a place nobody chose. A waiting letter is drawn as it is in the Ohbox. The notes after a decision say plainly what happens to whose mail.
+
+### The Screener never shows a wrong address
+
+The address of a waiting sender always stands beside the name. Where it does not fit it is cut behind dots and keeps the end of its domain. The warning about a sender who is not who they say is written out on phones; on a computer it says in short whose name the sender uses.
+
+### The Screener without an AI model
+
+Where no AI model is set up, the Screener offers no suggestions and no longer repeats “No suggestion” beside every sender. The space belongs to the letter, and Settings says in one sentence why suggestions are off.
+
+### Send Later respects a cancellation or a new time on another device
+
+If the connection drops just after you schedule a message, reconnecting no longer restores the old time after you cancel or move it on another device.
+
+### Send waits for the connection
+
+If the connection dropped just as you pressed Send on a letter that was already
+saved as a draft, ohmail said it could not confirm the sending address and did
+not send. The letter now waits and goes out when the connection is back.
+
+### For scripts on your own server: six unused routes are gone, 33 more go after 6 January
+
+This is only for you if a script of yours calls your own server or ohmail Cloud. No ohmail app calls any of these routes, and none ever did in the versions we searched. Nothing in your database is removed.
+
+**Gone now.** These six answer 404. What to ask instead:
+
+- `GET /files` listed every file of an account, what older release notes call Files. Ask `GET /messages/:id/attachments`, letter by letter.
+- `POST /files/download-all` packed files from many letters into one archive. `POST /messages/:id/attachments/download-all` does it for one letter.
+- `GET /attachments/:id/meta` described one file. The list of its letter, `GET /messages/:id/attachments`, holds the same.
+- `GET /views/power-through` handed out new letters one at a time, what older release notes call Power Through. Ask `GET /messages?view=new_for_you`.
+- `GET /views/focus-reply` listed the letters parked for an answer. Ask `GET /triage?state=reply_later`.
+- `POST /threads/:id/rename` gave a conversation another subject. There is no other way; the subjects already given stay.
+
+**Announced.** These 33 stay for now, because our documents or an older changelog mention what they serve. They answer as before, with two more headers, `Deprecation` and `Sunset`, that name the date. The first release after 6 January 2027 no longer has them. What you stored through them stays in your database.
+
+- **Workflows** (`/workflows`, `/workflow-runs`, `/workflows/proposals`): the routes go, and with them the part of the server that runs workflows. A workflow you set up on your own server stops then. Rules under Settings › Rules file mail on their own; there is no other replacement.
+- **Contacts and notes** (`/contacts`, `/contacts/:id/notes`, `/threads/:id/notes`, `/notes/:id`): the people you let in stay known, and the apps show contact cards as before. The names and notes a script added are then only in your database.
+- **Snippets** (`/snippets`): the texts are then only in your database.
+- **Knowledge base** (`/kb`): the entries are then only in your database, and AI drafts no longer read them.
+- **Notification rules** (`/notify-rules`): nothing acts on them today. The ones you have stay in your settings and go on travelling with your mailbox.
+- **Merging conversations** (`POST /threads/merge`): ohmail goes on joining letters into conversations by itself. Conversations you merged stay merged.
+
+### Small repairs in Settings and the sidebar
+
+- With larger text the sidebar keeps its words where the window has room for them.
+- Going back from the Mono look to Paper gives the same picture as opening ohmail again.
+- On a phone the button at the foot of a Settings page stands in the middle, and its shadow is round.
+- With the largest text the names of the Screener's three lists are readable on a phone.
+- The note about AI names all that a suggestion sends: the sender, the subject and a short extract.
+
+### Settings, the calendar and updates in plain words
+
+The calendar says invitees and Eingeladene everywhere, German buttons say Speichern, and the desktop and phone settings
+speak of this computer, this phone and the ohmail that organizes a mailbox.
+
+### The first decision in setup shows the letter it is about
+
+Setup shows the subject and the beginning of the letter when it asks where a new sender belongs. The last page
+leads to the Screener with one press and names as many waiting senders as it shows, with the Ohbox beside it and the calendar
+as an offer. The question about people you wrote to waits until your mail is on screen and leaves out whoever you have
+just decided about.
+
+### Every step of setup looks and works the same
+
+The mark at the top counts the same five stages on every page, from the first account to the last step. On phones the
+main button always stands at the foot of the page. A second mailbox is asked for on the same form as the first, and
+My mailboxes shows one or several the same way. The page before you agree is easier to read, and its button no longer
+moves when the counts arrive. While ohmail still reads your mailboxes, that page says that its counts are not final.
+
+### Many small repairs in setup and invites
+
+A server without Microsoft sign-in no longer offers a Microsoft tile that leads nowhere. Where the server is slow to
+say whether it has a model, setup asks again, and your answer from an earlier setup stays until you change it. The key
+and the recovery codes of the authenticator app are whole on a phone. Invites draw a smaller code to scan and leave
+the list by themselves once they are used.
+
+### Settings and calendar setup say what is really going on
+
+While ohmail still reads a mailbox for the first time, Settings no longer says Up to date, and its message count keeps
+growing. A calendar account is called Connected only once its server has accepted the sign-in. The bar of the first
+reading has ohmail's own look.
+
+### A signature is shown once while you edit it
+
+Settings, Signatures no longer repeats the signature under its editor, where it stood out of line.
+
+### A letter that was refused carries your signature once
+
+A letter your mail server refused opens from Drafts as you wrote it, with the
+signature under it as always. Sent again, it carries the signature once.
+
+### How an account is deleted, and what goes to your own AI provider, said exactly
+
+The page for deleting an account says that the account is closed immediately and the mail erased from our live systems afterwards,
+usually within a day. The setup of the desktop app says that a suggestion sends the sender, the subject and a short extract to your AI
+provider. Many settings of the desktop app, notices and AI settings lost the last words from inside the software.
+
+### Buttons that show only a sign say what they do
+
+Rest the pointer on a button that shows only a sign, and its name stands beside it after a third of a second, in ohmail's own look, with its key where it has one: "Mark all 7 read", "Reply" and R. Moving on to the button next to it shows that one's name at once. It goes when you leave, press, type or scroll, and it also shows when you reach the button with the keyboard. The grey tooltip of the system no longer appears on these buttons. On the web, on the desktop and in ohcal; phones and tablets stay as they are.
+
+### The last two days of a trial are said above your mail
+
+On ohmail Cloud, in the last two days of a trial the web app and the desktop app
+say the day it ends, with the way to Settings › Subscription. The store builds and
+the phone app do not say it.
+
+### Undo goes back step by step, and a move says what it decides
+
+Pressing z again takes back the action before, for as long as each one can still be undone, newest first, and the report says what was undone. Marking a letter as done or read has a report with Undo too.
+
+Moving a letter to a place, by dragging it or from the menu, says that new mail from the sender goes there too. Undo takes back the move and that rule. A conversation you move to one of your own folders leaves the Ohbox with your own replies. Reports count the rows you moved.
+
+### The list of unsent letters is whole at large text on a phone
+
+At a larger text size on a phone, the list of letters that were not sent ran out of its window: the date you pressed
+Send and the word Discard were cut off. The words now wrap, and the answers go onto a second line where one is too
+short. The lists of unsaved changes and of calendar activity use the same row and wrap with it.
+
+### A calmer update card in the desktop app
+
+The card that offers an update now stands evenly in its frame, with the sentence first, one filled button and Later as
+a quiet word beside it. In a wide sidebar everything fits on one line.
+
+### Smaller things while writing and answering
+
+- After the person, Tab goes to the subject and from there into the letter. Cc Bcc is one step back. A word you compose in Japanese or Chinese keeps its Tab.
+- A form on your own site that wrote to you alone is answered to the person who filled it in. A letter that only claims to come from your own address steers no reply: the people it was written to are answered. Reply all under a letter you forwarded no longer adds the other people of that letter.
+- A reply under your own letter shows the right person from the first moment, not your own address.
+- When a reply you go on with in a second window is kept as a new draft, no card asks you to save it again.
+- A letter you left open says so in one short line, without a warning sign.
+- The key T opens the tags of the open letter beside its own menu, wherever you have scrolled the list.
+- On a phone Cc Bcc stays on the line of the person, and the button that shows more of a long letter looks like the others.
+
 ## [2.2.18] — 2026-12-23
 
 ### A sent letter says so once
@@ -25308,7 +25649,8 @@ no network in any of them.
   Gatekeeper, SmartScreen and the AppImage's executable bit all need a manual
   step, and that is a real cost of a preview rather than something to gloss over.
 
-[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.18...HEAD
+[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.19...HEAD
+[2.2.19]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.19
 [2.2.18]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.18
 [2.2.17]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.17
 [2.2.16]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.16

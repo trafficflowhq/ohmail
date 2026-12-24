@@ -1,6 +1,7 @@
 import { and, asc, eq, gt, inArray, isNotNull, isNull, ne, sql, type SQL } from "drizzle-orm";
 import {
   approvals,
+  askedAgainSql,
   auditAction,
   auditLog,
   automaticFilingAdmits,
@@ -19,6 +20,7 @@ import {
   personSkipSql,
   recordChange,
   recordRuleDelta,
+  releaseMoves,
   rules as rulesTbl,
   weAnsweredThisSenderWhere,
   type LedgerTx,
@@ -919,11 +921,22 @@ async function selectCandidates(
      * `desired = observed`, which says the same thing about these rows and reads to
      * `mover-candidate-allowlist.census.ts` as a folder constraint naming a COLUMN);
      * and the licence is per RULE, so it reaches only the senders that rule claims. The five
-     * user-intent exclusions below still apply to every one of them. */
+     * user-intent exclusions below still apply to every one of them.
+     *
+     * A sender on "Ask me again" is not one of them: the offer leaves such senders out with
+     * `askedAgainSql` (the predicate `held-release-service.ts` counts the group by), so the
+     * press may not move their letters — the number shown is the number that moves. The answer
+     * is read at each page, so a sender put on "Ask me again" after the press stays too.
+     *
+     * A letter whose stored check failed stays too under a rule that lets in: `releaseMoves`
+     * is the count's own condition, one definition asked by both, and a denying rule still
+     * moves it. */
     isReleaseRun(opts.rule)
       ? sql`(${folderState.lastSetBy} in ('us', 'peer', 'external')
              and ${folderState.desiredFolder} = ${SCREENER_GATE}
-             and ${folderState.observedFolder} = ${SCREENER_GATE})`
+             and ${folderState.observedFolder} = ${SCREENER_GATE}
+             and not ${askedAgainSql(d, rule.accountId, sql`lower(${messages.fromAddress})`)}
+             and ${releaseMoves(sql`${messages.authVerdict}`, sql`${rule.destination}`)})`
       : inArray(folderState.lastSetBy, ["us", "peer"]),
     /* A RULES-PAGE CHANGE RE-FILES THE RULE'S OWN PILE: only the letters in the place it filed into,
        in either News spelling. Everything outside it stays where the person was told it would. */

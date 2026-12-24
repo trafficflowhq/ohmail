@@ -25,14 +25,13 @@ import {
   BACKLOG_PUBLISH_PAGES, LAST_DRAIN_AT_META, noAnswerWithin, SNAPSHOT_REFUSAL_HOLD_BASE_MS,
   SEND_ASKS_AFTER_MS, SNAPSHOT_REFUSAL_HOLD_CAP_MS, STORE_POLICY_GENERATION, STORE_POLICY_GENERATION_META,
 } from "./options.js";
+import { letterOf, restoredLedger } from "./letter-save.js";
 import {
   andDoneOf, byAtN, filingMutation, isCreatedRow, isPersistedOutboxEntry, neverLifted, outboxDraftDelivery, pastCreateDedupe,
   type DraftDeliveryReceipt, type PersistedOutboxEntry, persistedWired,
 } from "./outbox-record.js";
+import { MAX_UNDO_MS } from "./optimistic-mutations.js";
 import { EngineTrash } from "./trash.js";
-
-/** The longest offered Undo window, even if the clock was turned back before restart. */
-const MAX_UNDO_MS = 5_000;
 
 export abstract class EngineLifecycle extends EngineTrash {
   private readonly calendarCapabilities = new CalendarCapabilityPosition();
@@ -305,6 +304,7 @@ export abstract class EngineLifecycle extends EngineTrash {
 
   /** The owed Cancels a drive asks, where the drive owns the replay; their answers wait as late ones. */
   protected async askOwedOnDrive(): Promise<void> {
+    if (this.autoReplayOn) this.askTakenBack();
     if (!this.autoReplayOn || this.owedWithdraws.size === 0) return;
     const settled = await this.askOwedWithdraws();
     for (const r of settled) this.lateResults.set(r.id, r);
@@ -531,7 +531,8 @@ export abstract class EngineLifecycle extends EngineTrash {
    * ONE STORED ENTRY INTO THE QUEUE — the boot restore's body, and an adoption's ({@link adoptOrphanedOutbox}). `true`
    * when it was queued; a withdrawn, already-held or expired entry is settled here and answers `false`.
    */
-  protected restoreEntry(e: PersistedOutboxEntry): boolean {
+  protected restoreEntry(stored: PersistedOutboxEntry): boolean {
+    const e = letterOf(stored);
     this.outboxSeq = Math.max(this.outboxSeq, e.n + 1);
     const receipt = outboxDraftDelivery(e);
     if (receipt && (e.released === true || andDoneOf(e).andDone === undefined)) {
@@ -554,8 +555,15 @@ export abstract class EngineLifecycle extends EngineTrash {
           // A send taken back inside its window stays known as one that never left this disk.
           ...(e.undoUntil !== undefined ? { undoUntil: e.undoUntil } : {}),
           ...(isCreatedRow(e.createdRow) ? { createdRow: e.createdRow } : {}),
+          ...(e.scheduleAsked === true ? { scheduleAsked: true as const } : {}),
           ...(this.ownerName !== null ? { owner: this.ownerName } : {}),
         });
+        return false;
+      }
+      // A first save taken back unanswered: the row it may have made is still to go.
+      if (e.rowOwed === true && e.mutation.kind === "draft_save") {
+        this.withdrawnKeys.add(e.key);
+        this.takenBack.set(e.id, { id: e.id, key: e.key, mutation: e.mutation, at: e.at, n: e.n, restored: true, letter: restoredLedger(e) });
         return false;
       }
       this.sayEnded(e, "withdrawn");
@@ -604,7 +612,7 @@ export abstract class EngineLifecycle extends EngineTrash {
       // must not stamp its waterline (or any optimistic `updatedAt`) with boot time — the
       // effects are rebuilt under the clock the verb was expressed at.
       const asExpressed = () => new Date(e.at);
-      const effects = this.paintOf(e.mutation, e.key, asExpressed);
+      const effects = this.paintOf(e.mutation, e.key, asExpressed, e.made?.id);
       if (effects.length > 0) this.overlays.set(e.id, effects);
       else this.unpaintedRestored.add(e.id);
     } catch { /* a malformed or out-of-vocabulary mutation paints nothing; the wire decides */ }
@@ -614,6 +622,7 @@ export abstract class EngineLifecycle extends EngineTrash {
     const windowMs = held && this.isImmediateCompose(e.mutation)
       ? Math.min(MAX_UNDO_MS, Math.max(0, e.undoUntil! - e.at))
       : 0;
+    this.carriedBy(e.mutation, true);
     this.queue.push({
       id: e.id, key: e.key, mutation: filingMutation(e.mutation), at: e.at, n: e.n, restored: true,
       ...(e.background === true ? { background: true } : {}),
@@ -628,6 +637,8 @@ export abstract class EngineLifecycle extends EngineTrash {
       // memory of the unreadable create is gone. Without this the replay re-POSTs the create.
       ...(e.createAttempted === true ? { createAttempted: true } : {}),
       ...(e.mutation.kind === "mail_send" && isCreatedRow(e.createdRow) ? { createdRow: e.createdRow } : {}),
+      ...(e.scheduleAsked === true ? { scheduleAsked: true as const } : {}),
+      ...(e.mutation.kind === "draft_save" ? { letter: restoredLedger(e) } : {}),
       // A released intent stays on the row as a record and never rides a replay's confirmation.
       ...(e.released === true ? { released: true as const } : andDoneOf(e)),
       ...(e.confirmed === true ? { confirmed: true as const } : {}),

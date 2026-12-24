@@ -36,6 +36,7 @@ const partition = {
   history: [],
   activity: new Map(),
   retiredDecided: new Set(),
+  askedHeld: new Set(),
   sentInHistory: new Set(),
   counts: { consentedSenders: 1, activeUndecidedSenders: 1, dormantUndecidedSenders: 0, historyMessages: 0 },
 } as unknown as ConsentPartition;

@@ -53,7 +53,8 @@ describe("Button", () => {
   it("shows an icon alone only with its name", () => {
     render(<Button kind="quiet" icon="x" label="Close" />);
     const close = screen.getByRole("button", { name: "Close" });
-    expect(close.getAttribute("title")).toBe("Close");
+    expect(close.getAttribute("data-tip")).toBe("Close");
+    expect(close.hasAttribute("title")).toBe(false);
     // @ts-expect-error an icon without a word needs a label
     render(<Button kind="quiet" icon="more" />);
   });

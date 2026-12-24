@@ -370,8 +370,9 @@ describe("the selection's Move", () => {
     await mountShell();
     const { ids: earlyIds } = await moveSelectionTo("News", 2, "hold");
     await vi.waitFor(() => expect(acceptedHeldMove).toBe(true));
-    expect(toastText()).not.toContain("Moving selected messages");
+    // Before the answer the report says only that the move is under way, with its Undo.
     await vi.waitFor(() => expect(buttonStarting("Undo")).toBeTruthy());
+    expect(toastText()).toContain("Your mail is being moved");
     expect(toastText()).not.toContain(`${earlyIds.length} · News`);
     await click(buttonStarting("Undo"));
 

@@ -32,6 +32,7 @@ import {
   same,
   totalBytes,
   type DroppedFile,
+  type FilesNotes,
   type Picked,
   type Pictures,
 } from "./file-rules.js";
@@ -56,19 +57,7 @@ async function encode(
   return pictures.compress(source, level);
 }
 
-/** What the last pick or quality move said; every refusal is said, none stands in for another. */
-export interface FilesNotes {
-  readonly refusedAt: number | null;
-  readonly refusedNames: readonly string[];
-  readonly unreadable: readonly string[];
-  readonly dropUnreadable: boolean;
-  readonly twice: readonly string[];
-  readonly saved: { readonly from: number; readonly to: number } | null;
-  /** A quality move kept a picture's size, under this ceiling. */
-  readonly qualityKept: number | null;
-  /** The quality moved while files stood on the letter: what the move does and does not touch. */
-  readonly scope: boolean;
-}
+/** What the last pick or quality move said — the record `FilesNotes` — lives with the rules. */
 
 const QUIET: FilesNotes = {
   refusedAt: null,
@@ -85,6 +74,9 @@ export interface LetterFilesInput {
   readonly list: readonly ComposeAttachment[];
   /** The composition's one setter for the letter's files. */
   readonly onList: (next: ComposeAttachment[]) => void;
+  /** Once per accepted, non-empty pick or drop, before the bytes are read: the person's change — the reload's wait
+   * ends, the old draft stays out. A cancelled dialog or a file refused at once says nothing. */
+  readonly onStart?: () => void;
   readonly cap: number;
   readonly pictures: Pictures;
   /** The letter that owns a file pick can change without the composer unmounting. */
@@ -115,6 +107,8 @@ interface Live {
   /** A pass checks it after every await; going away bumps it. */
   readonly gen: MutableRefObject<number>;
   readonly level: MutableRefObject<ImageQualityLevel | "none">;
+  /** The shell's answer to an accepted pick, held to the latest render like the handlers beside it. */
+  readonly onStart: MutableRefObject<(() => void) | undefined>;
   readonly setNotes: (next: FilesNotes | ((n: FilesNotes) => FilesNotes)) => void;
   readonly stands: () => boolean;
   /** One whole list, through the latest handler, never after the screen went away. */
@@ -126,6 +120,8 @@ function useLive(input: LetterFilesInput, setNotes: Live["setNotes"]): Live {
   list.current = input.list;
   const onList = useRef(input.onList);
   onList.current = input.onList;
+  const onStart = useRef(input.onStart);
+  onStart.current = input.onStart;
   const cap = useRef(input.cap);
   cap.current = input.cap;
   const pending = useRef<readonly ComposeAttachment[] | null>(null);
@@ -149,7 +145,7 @@ function useLive(input: LetterFilesInput, setNotes: Live["setNotes"]): Live {
   }, []);
   /* One object for the model's life: every member is a ref or a stable call. */
   return useMemo(
-    () => ({ list, cap, pending, gen, level, setNotes, stands, commit }),
+    () => ({ list, cap, pending, gen, level, onStart, setNotes, stands, commit }),
     [setNotes, stands, commit],
   );
 }
@@ -209,6 +205,7 @@ async function readOne(
   file: File,
   picked: Picked[],
   said: { refuse(cap: number, filename: string): void; twice: string[] },
+  accept: () => void,
   stillHere: () => boolean,
   signal: AbortSignal,
 ): Promise<void> {
@@ -218,6 +215,8 @@ async function readOne(
   const filename = file.name || "attachment";
   if (picture.blob.size > remainingRoom(live.list.current, cap, picked, said.refuse))
     return said.refuse(cap, filename);
+  /* The file is in — past every refusal at once, its bytes about to be read. Say the shell now, not at the end. */
+  accept();
   const contentBase64 = await readAsBase64(picture.blob, signal);
   if (!stillHere()) return;
   const attachment: ComposeAttachment = { filename, contentType: picture.contentType, contentBase64 };
@@ -260,6 +259,14 @@ async function intake(
     twice: [] as string[],
   };
   const picked: Picked[] = [];
+  /* The first file through the refusals: say the shell once that the pick is taken in — before the bytes are
+     read, so the wait on a reload ends on the person's act, not on the reading. */
+  let started = false;
+  const accept = (): void => {
+    if (started) return;
+    started = true;
+    live.onStart.current?.();
+  };
   for (const source of files) {
     if (!stillHere()) return;
     const filename = source.name || "attachment";
@@ -281,7 +288,7 @@ async function intake(
       }
       const file = deferred ? await source.read(signal, stillHere) : source;
       if (!stillHere()) return;
-      await readOne(live, pictures, at, file, picked, said, stillHere, signal);
+      await readOne(live, pictures, at, file, picked, said, accept, stillHere, signal);
     } catch {
       unreadable.push(filename);
     }

@@ -39,8 +39,10 @@ import {
   oneRowPerKey,
   outrankCoveringDomains,
   physicalFolderOf,
+  pressedAddressWrites,
   pressGained,
   ruleForReleasedSender,
+  rulesList,
   unscreenedGroups,
   unscreenedTotalOf,
   unscreenedTotalIsFloor,
@@ -65,6 +67,7 @@ import {
   ruleMatchKey,
   unsubscribeClaim,
   unsubscribeLetterOf,
+  unsubscribeMayAsk,
 } from "@ohmail/client-engine";
 import { scheduleFirstDerivation } from "../session/first-paint.js";
 import type { SuggestionOverlay } from "./suggestion-overlay.js";
@@ -159,6 +162,8 @@ export interface ConfirmedBulkDecision {
   readonly dest: DecisionDestination;
   readonly ids: readonly string[];
   readonly unsubscribeIds: readonly string[];
+  /** Their letters are marked read too. */
+  readonly read?: boolean | undefined;
 }
 export type ConfirmedSenders = ReadonlyMap<string, ConfirmedBulkDecision>;
 
@@ -514,6 +519,9 @@ export interface PendingDecision {
   refusedReason?: string | null;
 }
 
+/** The decisions of one press leave together, this far apart at most. */
+const ONE_PRESS_MS = 1_000;
+
 /** The sentences that report a decision done: said only while the answer is prompt ({@link LATE_ANSWER_MS}). */
 const DONE_KEYS: ReadonlySet<string> = new Set([
   "toastRuled",
@@ -577,13 +585,21 @@ function offerDecisionUndo(
   toast: UndoToastFn,
   onAction: () => void,
 ) {
-  entry.offer = new AbortController();
+  const offer = new AbortController();
+  entry.offer = offer;
   toast(message, {
     action,
     duration: UNDO_MS,
     undo: true,
     onAction,
-    signal: entry.offer.signal,
+    /* THE DECISION IS CUT WHERE IT STANDS, and the offer ends with it — the bulk ones below do the
+       same — so the door cannot run this undo a second time and call an undone decision expired. */
+    atOnce: () => {
+      if (offer.signal.aborted) return;
+      offer.abort();
+      onAction();
+    },
+    signal: offer.signal,
   });
 }
 
@@ -833,6 +849,7 @@ export function useScreenerState(
   const store = useRef({
     pending: new Map<string, PendingEntry>(),
     decidedHere: new Map<string, { sender: string }>(),
+    unsubscribesLeft: null as { sentAt: number; dest: DecisionDestination; count: number } | null,
     out: new Set<string>(),
     pins: [] as ScreenerSenderDTO[],
     overrides: new Set<string>(),
@@ -1045,9 +1062,7 @@ export function useScreenerState(
   };
 
   /** The held letters a demoting press moves, by the server's posture and verdict of each (`unsubscribe-claim.ts`). */
-  const unsubClaimOf = (sender: ScreenerSenderDTO, scope: DecisionScope): UnsubscribeClaim => {
-    // A screen-out of a list's claims the store says it files alone sends nothing (`screener-apply.ts`).
-    if (scope === "sender" && sender.checked?.claimsOnly === true) return "none";
+  const unsubLetters = (sender: ScreenerSenderDTO, scope: DecisionScope) => {
     const own = senderKey(sender.from.address);
     const domain = domainOfAddress(own);
     const rows =
@@ -1062,15 +1077,19 @@ export function useScreenerState(
         : [sender];
     const reader = engine.read();
     // A fixture row's held mail carries its own posture and no verdict; a derived row's is the mirror's.
-    const letters = rows.flatMap((x) =>
+    return rows.flatMap((x) =>
       x.held.map((h) =>
         x.derived ? unsubscribeLetterOf(reader, h.id) : { posture: h.unsubscribe ?? null, authVerdict: null },
       ),
     );
+  };
+  const unsubClaimOf = (sender: ScreenerSenderDTO, scope: DecisionScope): UnsubscribeClaim => {
+    // A screen-out of a list's claims the store says it files alone sends nothing (`screener-apply.ts`).
+    if (scope === "sender" && sender.checked?.claimsOnly === true) return "none";
     // Armed by the press's own path: only a decide at the gate licenses a request (`atTheGate`).
     return unsubscribeClaim({
       armed: autoUnsubscribe && atTheGate(sender.id, sender.derived === true),
-      letters,
+      letters: unsubLetters(sender, scope),
     });
   };
 
@@ -1627,10 +1646,17 @@ export function useScreenerState(
   ): string[] => {
     if (!autoUnsubscribe || (decisionScope === "sender" && sender.checked?.claimsOnly === true)) return [];
     const reader = engine.read();
-    return confirmedAtGate(ids, sender.from.address, decisionScope, sender.derived === true).filter((id) => {
-      const { posture, authVerdict } = unsubscribeLetterOf(reader, id);
-      return (posture === null || posture === "one_click") && (authVerdict == null || authVerdict === "pass");
-    });
+    return confirmedAtGate(ids, sender.from.address, decisionScope, sender.derived === true).filter((id) =>
+      unsubscribeMayAsk(unsubscribeLetterOf(reader, id)),
+    );
+  };
+
+  /** Requests that did not go through, said once for all the senders of one press: their answers come one by one. */
+  const sayUnsubscribesLeft = (count: number, dest: DecisionDestination, sentAt: number): void => {
+    const before = s.unsubscribesLeft;
+    const together = before?.dest === dest && Math.abs(sentAt - before.sentAt) <= ONE_PRESS_MS;
+    s.unsubscribesLeft = { sentAt, dest, count: count + (together ? before.count : 0) };
+    toast(t("toastUnsubLeft", { count: s.unsubscribesLeft.count, place: piles[dest] }));
   };
 
   const dispatchDecision = (d: ScreenerIntent, forgetDecision?: () => void) => {
@@ -1660,8 +1686,9 @@ export function useScreenerState(
     /* What moved is said only while it is the moment the decision was done; the press said the decision already. */
     const sentAt = Date.now();
     const prompt = () => Date.now() - sentAt <= LATE_ANSWER_MS;
+    let explained = false;
     const explainDecision = (retro: boolean): boolean => {
-      if (d.quiet || !mayReport() || !prompt()) return true;
+      if (explained || d.quiet || !mayReport() || !prompt()) return true;
       const verdict = decisionVerdict?.(engine, d, retro);
       // Withhold the generic success sentence too when the confirmed account has changed.
       if (verdict === null || !mayReport()) return true;
@@ -1769,6 +1796,15 @@ export function useScreenerState(
       // with its Idempotency-Key and the user's intent still stands, which is the one status where
       // the row staying gone is the truthful answer.
       if (onwardKey !== null) s.sentOnward.set(onwardKey, { settledAsk: null });
+      /* A WHOLE DOMAIN FROM THIS ROW TAKES THE ROW'S OWN SENDER ALONG, "ask me again" on them included, once the
+         decision stands. The decide names a letter and never says whose row it was, so the server leaves the rule. */
+      const ownRule = () =>
+        pressedAddressWrites(
+          releaseWindow?.planOver?.current?.(engine.read()) ?? rulesList(engine.read()),
+          { scope: d.scope, address: d.from.address },
+          FOLDER_OF_VIEW[d.dest],
+          retroOf ?? true,
+        );
       const settleOnward = (kept: boolean) => {
         if (onwardKey === null) return;
         const ask = screenerWaitingOf(engine.read())?.page.ask ?? -1;
@@ -1806,6 +1842,10 @@ export function useScreenerState(
             if (!mayDispatch()) return;
             // A wait keeps the sender out as an answer does: the decision still stands.
             settleOnward(pressVerdict(res).kind !== "refused");
+            if (res.unsubscribesLeft && mayReport()) {
+              explained = true;
+              sayUnsubscribesLeft(res.unsubscribesLeft, d.dest, sentAt);
+            }
             if (res.status === "rolled_back") {
               refuse(d, res.error);
               return;
@@ -1813,7 +1853,9 @@ export function useScreenerState(
             // The card's INBOX letters and the sheet's letter, by id, once the decision stands: refused
             // or replaced, none moves.
             const moves =
-              res.status === "superseded" ? [] : [...cardMoves, ...seedMoves].map((m) => engine.mutate(m));
+              res.status === "superseded"
+                ? []
+                : [...cardMoves, ...seedMoves, ...ownRule()].map((m) => engine.mutate(m));
             /* The organizer took it, and will carry it out later. `pendingWith`
              * is present only where the server queued the decision instead of
              * applying it: nothing moved, no rule written, the mail still in
@@ -2444,7 +2486,7 @@ export function useScreenerState(
       const dest = snapshot?.dest ?? destOf(item);
       const decisionScope = snapshot?.scope ?? scopeOf(item);
       const accepted = decide(item, dest, {
-        read: false,
+        read: snapshot?.read ?? false,
         scope: decisionScope,
         quiet: true,
         ...(snapshot ? { confirmedIds: snapshot.ids, unsubscribeIds: snapshot.unsubscribeIds } : {}),
@@ -2495,32 +2537,36 @@ export function useScreenerState(
       const offer = new AbortController();
       const commitTimer = setTimeout(() => commitAll(), COMMIT_MS);
       for (const id of ids) s.pending.get(id)!.offer = offer;
+      const cut = () => {
+        if (offer.signal.aborted) return;
+        offer.abort();
+        clearTimeout(commitTimer);
+        undo(ids);
+      };
       toast(summary(snaps), {
         action: t("toastUndo"),
         duration: UNDO_MS,
         undo: true,
-        onAction: () => {
-          if (offer.signal.aborted) return;
-          offer.abort();
-          clearTimeout(commitTimer);
-          undo(ids);
-        },
+        onAction: cut,
+        atOnce: cut,
         signal: offer.signal,
       });
     }, finishAfter);
     if (!sendsNow) {
+      const cut = () => {
+        if (applying.signal.aborted) return;
+        clearTimeout(finish);
+        for (const timer of timers) clearTimeout(timer);
+        endRun();
+        const ids = snaps.filter(({ id }) => s.pending.has(id)).map(({ id }) => id);
+        if (ids.length) undo(ids);
+      };
       toast(t("toastBulkApplying"), {
         action: t("toastUndo"),
         undo: true,
         signal: applying.signal,
-        onAction: () => {
-          if (applying.signal.aborted) return;
-          clearTimeout(finish);
-          for (const timer of timers) clearTimeout(timer);
-          endRun();
-          const ids = snaps.filter(({ id }) => s.pending.has(id)).map(({ id }) => id);
-          if (ids.length) undo(ids);
-        },
+        onAction: cut,
+        atOnce: cut,
       });
     }
   };

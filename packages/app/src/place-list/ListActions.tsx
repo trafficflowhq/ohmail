@@ -1,7 +1,7 @@
 /**
  * A LIST'S TWO QUICK ACTIONS, as buttons at its head's end where the list has no verbs of its own to hold in a menu:
  * Pull new mail, where there is a pull, and Mark all read. What there is to know beside a button's name (when mail was
- * last checked, that a check runs, why there is nothing to mark) stands in its hint and is said as its description.
+ * last checked, that a check runs, why there is nothing to mark) stands in its tip and is said as its description.
  */
 import { useId, type MouseEvent } from "react";
 import { Button, guardRepeatPress } from "@ohmail/ui/base";
@@ -12,6 +12,8 @@ import { useLastMailCheckLabel, type ListPull } from "./list-pull.js";
 export interface ListMarkAll {
   /** Its name with how many it turns, where that may be said. */
   readonly spoken?: string;
+  /** The same in the fewest words, for its tip: the name a screen reader hears may be a long one. */
+  readonly tip?: string;
   readonly disabled: boolean;
   /** Nothing is unread, and that may be said. */
   readonly clear: boolean;
@@ -28,6 +30,7 @@ export function ListActions({ pull, markAll }: { pull: ListPull | null; markAll:
         <Action
           icon="read"
           label={markAll.spoken ?? t("label")}
+          tip={markAll.tip}
           beside={[markAll.clear ? t("none") : undefined]}
           resting={markAll.disabled}
           onPress={markAll.onPress}
@@ -56,6 +59,7 @@ function PullAction({ pull }: { pull: ListPull }) {
 function Action({
   icon,
   label,
+  tip = label,
   beside,
   busy,
   resting,
@@ -63,6 +67,7 @@ function Action({
 }: {
   icon: "pull" | "warn" | "read";
   label: string;
+  tip?: string;
   beside: readonly (string | undefined)[];
   busy?: boolean;
   resting?: boolean;
@@ -76,7 +81,7 @@ function Action({
         kind="quiet"
         icon={icon}
         label={label}
-        title={said ? `${label} · ${said}` : label}
+        tip={said ? `${tip} · ${said}` : tip}
         describedBy={said ? id : undefined}
         busy={busy}
         resting={resting}

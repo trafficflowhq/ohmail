@@ -278,7 +278,8 @@ describe("the removal itself is behind the account's second factor", () => {
     await view.ask();
     await view.confirm();
     expect(view.confirmation(), "the refusal left the confirmation").toBeTruthy();
-    expect(view.confirmation()!.textContent).toContain(refused);
+    expect(view.confirmation()!.textContent).toContain(messages.session.serverFault);
+    expect(view.confirmation()!.textContent, "the server's inside words reached the screen").not.toContain(refused);
   });
 
   it("a completed removal re-reads the list and the rail's strip", async () => {

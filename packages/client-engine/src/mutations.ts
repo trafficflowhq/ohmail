@@ -19,7 +19,7 @@ import { heldMovesOnPress, isRelayShare } from "@trafficflow/core/sender-headers
 import { outrankCoveringDomains } from "./address-rank.js";
 import { heldCheckOf } from "./held-check.js";
 import { domainOfAddress } from "./consent-cutline.js";
-import { ruleKeyOf, twinWinner } from "./rule-twins.js";
+import { ownRuleAddresses, ruleKeyOf, twinWinner } from "./rule-twins.js";
 import { ruleMatchKey } from "@trafficflow/core/rule-order";
 import { isOwnSent, lineHoldsAbove, messageIdKey, rulesList, screenerWaitingOf, senderKey } from "./selectors.js";
 import type { EntityReader } from "./store.js";
@@ -224,6 +224,8 @@ export interface EffectContext {
   uuid: () => string;
   /** The verb's Idempotency-Key: a `draft_save` create writes it on the row it paints. */
   key?: string;
+  /** The row the account already made for that create: not shown beside the letter that still waits. */
+  row?: string;
 }
 
 const SEG_FOLDER: Record<string, Folder> = {
@@ -387,9 +389,11 @@ function derivedScreenerEffects(
   const waiting = stored?.kind === "sender" ? stored : undefined;
   const share = !!waiting?.share || isRelayShare(rep.from.address, rep.from.name,
     mirrored?.subject ?? waiting?.subject, mirrored?.snippet ?? waiting?.snippet);
+  // A decision for a domain leaves another sender's letters with that sender's own rule, "ask me again" included.
+  const ruled = scope === "domain" ? ownRuleAddresses(rulesList(reader), destination) : new Set<string>();
   const moves = (x: EngineMessage): boolean => !isRelayShare(x.from.address, x.from.name, x.subject, x.snippet) && heldMovesOnPress({
     check: heldCheckOf(x.senderCheck), from: x.from.address, auth: x.authVerdict,
-  }, key);
+  }, key) && (senderKey(x.from.address) === key || !ruled.has(senderKey(x.from.address)));
   const moveOf = (msg: EngineMessage): MutationEffect => ({
     type: "message",
     id: msg.id,
@@ -529,11 +533,14 @@ function effectsOf(reader: EntityReader, m: EngineMutation, ctx: EffectContext):
       // Re-filing spends the resurface — the server's `move` clears the pin in the same
       // transaction, so the overlay unpins with the same gesture (see `spentResurface`).
       const spent = spentResurface(msg, iso);
+      // As the server stamps it: a move is a person's placement; a rule press's keeps what stood.
+      const { placeDecided, ...rest } = msg;
+      const decided = m.pressRule === true ? placeDecided === true : true;
       const effects: MutationEffect[] = [{
         type: "message",
         id: msg.id,
         entity: {
-          ...msg, folder: to, ...filedIn(msg, to, iso), ...(spent ? { triage: spent } : {}), updatedAt: iso,
+          ...rest, folder: to, ...filedIn(msg, to, iso), ...(decided ? { placeDecided: true as const } : {}), ...(spent ? { triage: spent } : {}), updatedAt: iso,
         } satisfies EngineMessage,
         move: { from: msg.folder, to },
       }];
@@ -1031,8 +1038,11 @@ function effectsOf(reader: EntityReader, m: EngineMutation, ctx: EffectContext):
     case "draft_save": {
       if (m.draftId === null) {
         if (!m.mailboxId) return [];
+        // Saved again before it left, under the same key: the same letter, on the row already shown.
+        const shown = ctx.key === undefined ? undefined
+          : reader.list<EngineDraft>("draft").find((d) => d.pendingCreate === ctx.key);
         const draft: EngineDraft = {
-          id: ctx.uuid(),
+          id: shown?.id ?? ctx.uuid(),
           mailboxId: m.mailboxId,
           threadId: m.threadId ?? null,
           inReplyToMessageId: m.inReplyToMessageId ?? null,
@@ -1049,10 +1059,13 @@ function effectsOf(reader: EntityReader, m: EngineMutation, ctx: EffectContext):
           rationale: null,
           status: "draft",
           ...(ctx.key !== undefined ? { pendingCreate: ctx.key } : {}),
-          createdAt: iso,
+          createdAt: shown?.createdAt ?? iso,
           updatedAt: iso,
         };
-        return [{ type: "draft", id: draft.id, entity: draft }];
+        return [
+          { type: "draft", id: draft.id, entity: draft },
+          ...(ctx.row !== undefined ? [{ type: "draft" as const, id: ctx.row, entity: null }] : []),
+        ];
       }
       const existing = reader.get<EngineDraft>("draft", m.draftId);
       if (!existing) return [];

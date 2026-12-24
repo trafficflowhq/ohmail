@@ -78,6 +78,8 @@ async function visit(safari: boolean, at: string, width = 1280, options = "") {
   return { p: page, height: standardRow.height };
 }
 const choices = ["o", "r", "c", "n", "x"];
+/** `o` and `n` decide in one press; the others take `s` first, as in every other place. */
+const chord = (key: string) => (key === "o" || key === "n" ? [key] : ["s", key]);
 const destinations = ["ohbox", "reads", "receipts", "screened", "spam"];
 const reports = [/Ohbox/i, /News/i, /Receipts/i, /screened out/i, /spam/i];
 const rows = (p: Page) => p.locator(".sc-scroll .oh-row[data-listing]");
@@ -165,7 +167,9 @@ for (const safari of [false, true]) {
           })).toBe(true);
         }
       }
-      const all = await waiting.locator(".oh-row-beside button[aria-keyshortcuts]").allTextContents();
+      const all = await waiting
+        .locator(".oh-row-beside :is(.oh-row-place-word, .oh-row-place-option)")
+        .allTextContents();
       expect(all).toHaveLength(5);
       await waiting.locator(".oh-row-beside .oh-row-place-more").click();
       const menu = p.getByRole("menuitem");
@@ -208,10 +212,10 @@ for (const safari of [false, true]) {
         for (const method of ["row", "keyboard"]) {
           await rows(p).first().click({position:{x:80,y:5}});
           await expect.poll(() => p.locator(".sc-scroll .oh-row[data-cursor]").getAttribute("data-id")).toBe(original);
-          if (method === "keyboard") await p.keyboard.press(key);
+          if (method === "keyboard") for (const step of chord(key)) await p.keyboard.press(step);
           else {
             await slot(p).hover({position:{x:80,y:5}});
-            const button = split(p).locator(`[aria-keyshortcuts="${key}"]`);
+            const button = split(p).locator("button", { hasText: words[choices.indexOf(key)] });
             // Widen the list for direct presses that usually live in the menu.
             if (!(await button.isVisible())) {
               await listWidth(p, 760);

@@ -1,5 +1,5 @@
 import { and, asc, eq, gt, sql } from "drizzle-orm";
-import { messages, attachments, auditLog, recordChange, type Tx, auditAction} from "@trafficflow/db";
+import { messages, attachments, auditLog, readAccountErasedAt, recordChange, type Tx, auditAction} from "@trafficflow/db";
 import type { SQL } from "drizzle-orm";
 import { silentLogger, type Logger } from "@trafficflow/core";
 import { dialect } from "@trafficflow/db/dialect";
@@ -206,6 +206,8 @@ export async function runAttachmentFlagBackfill(
   if (touchedAccounts.size > 0) {
     await tx.transaction(async (t) => {
       for (const accountId of touchedAccounts) {
+        // An account deleted since its letters were corrected gets no receipt.
+        if (await readAccountErasedAt(t as unknown as Tx, dialect(deps.db), accountId) != null) continue;
         await t.insert(auditLog).values({
           accountId,
           action: auditAction("attachment_flag_backfill"),

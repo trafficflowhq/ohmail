@@ -90,7 +90,7 @@ it.each(["", "letter"])(
     fireEvent.change(screen.getByRole("textbox"), { target: { value: term } });
     chooseNews();
     const apply = screen.getByRole("button", { name: /Apply \d/ });
-    expect(apply.getAttribute("aria-keyshortcuts")).toBe("a");
+    expect(apply.getAttribute("aria-keyshortcuts")).toBe("Shift+A");
     fireEvent.click(apply);
     expect([...applyAll.mock.calls[0]?.[1].values()].flatMap((row) => row.ids)).toEqual(["club-1"]);
     expect(apply.textContent).toContain("Apply 1");

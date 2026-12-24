@@ -21,21 +21,9 @@ import type { MailState } from "@ohmail/app-logic/mail-state/mail-state";
  * consequence is not a missing spinner — it is a **false statement of fact**, made in the
  * product's own voice, about the thing the person came to the pane to check:
  *
- *   MailboxSection   `catch { setItems([]) }`      → "No mailbox connected yet."
- *   SecuritySection  `catch { /* nothing *\/ }`      → "You have no unused recovery codes."
- *                                                     "No authenticator app is set up."
  *   AboutSection     `catch { setItems([]) }`      → "No mailbox connected. Settings → Mailboxes."
  *   the account pane   `catch { /* nothing *\/ }`      → "Deleting an account needs a live session
  *                                                      on that account." (in a signed-in tab)
- *
- * Two of them are worse than a wrong sentence, and those are the reason this is one file
- * rather than a note per pane:
- *
- *  · SecuritySection's false "you have no recovery codes" sits directly above a button that
- *    REPLACES the set the account already holds. A swallowed read talks a person into
- *    destroying codes they are currently relying on.
- *  · MailboxSection's `refresh` is also on a 10 s poll, so the `[]` is rewritten every ten
- *    seconds for as long as the outage lasts. It is a stable false state, not a flicker.
  *
  * ── WHY THE ASSERTIONS ARE PAIRED, AND WHY BOTH HALVES ARE NEEDED ───────────────────────
  *
@@ -105,9 +93,8 @@ vi.mock("../app/api-client", async () => {
     messageOf: (e: unknown) => (e as { message?: string }).message ?? String(e),
     auth: {
       /**
-       * THE ONE READ THREE PANES SHARE. `SecuritySection` takes `user.twofaEnrolled` from it,
-       * `the account pane` takes `user.accountId` and `MailboxSection` takes the address — so one
-       * refusal here reproduces three of the defects at once, which is why they are one file.
+       * The read the panes share: `the account pane` takes `user.accountId` from it, so one refusal here
+       * reaches all of them.
        */
       session: () => answer({
         user: {
@@ -193,8 +180,6 @@ function announced(el: HTMLElement): string {
 }
 
 const panes = {
-  mailbox: async () => (await import("../app/(product)/mailbox/MailboxSection.js")).MailboxSection,
-  security: async () => (await import("../app/(product)/mailbox/SecuritySection.js")).SecuritySection,
   about: async () => (await import("../app/(product)/mailbox/AboutSection.js")).AboutSection,
   account: async () => (await import("./fixtures/live-account-pane")).LiveAccountPane,
 };
@@ -203,25 +188,13 @@ beforeEach(() => { mockFails = true; });
 afterEach(async () => { await unmount(); vi.clearAllMocks(); });
 
 /**
- * ONE TABLE, ONE PROPERTY, FIVE PANES.
+ * ONE TABLE, ONE PROPERTY. The Mailboxes and the Security pane hold it in their own tests (packages/app/test).
  *
- * A table rather than five hand-written cases because the property is the same one every
- * time, and writing it five times is how four of them end up subtly weaker than the fifth.
  * `forbidden` is read from `messages/en.json` — the file the pane itself renders from — so a
  * copy change moves the fixture with the surface instead of leaving a guard matching a string
  * nothing says any more.
  */
 const CASES: { name: keyof typeof panes; forbidden: string[]; why: string }[] = [
-  {
-    name: "mailbox",
-    forbidden: [messages.mailboxes.noneYet],
-    why: "a customer with three working mailboxes is told they have none",
-  },
-  {
-    name: "security",
-    forbidden: [messages.security.codesNone, messages.security.totpOff],
-    why: "and is then offered a button that replaces the codes they still hold",
-  },
   {
     name: "about",
     forbidden: [messages.about.noMailbox],
@@ -262,9 +235,9 @@ describe("a failed read never renders as an empty result", () => {
    */
   it("a read that SUCCEEDS says nothing about a failure", async () => {
     mockFails = false;
-    const el = await mount(await panes.mailbox());
+    const el = await mount(await panes.about());
     expect(announced(el)).not.toContain(SERVER_SAID);
     // `mockListed` is empty and that is now a MEASURED zero, so the honest sentence is back.
-    expect(el.textContent ?? "").toContain(messages.mailboxes.noneYet);
+    expect(el.textContent ?? "").toContain(messages.about.noMailbox);
   });
 });

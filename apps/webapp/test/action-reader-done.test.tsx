@@ -278,7 +278,7 @@ it.each(["button", "keyboard", "menu", "swipe"])("Done by %s leaves before the r
   await act(async () => finish());
   if (refused) {
     const notes = Array.from(document.querySelectorAll(".fr-report")).filter((n) =>
-      (n.textContent ?? "").includes("Nothing changed. Try it again"),
+      (n.textContent ?? "").includes("Nothing changed. Try again"),
     );
     expect(notes).toHaveLength(1);
   } else {

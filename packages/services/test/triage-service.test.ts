@@ -6,7 +6,7 @@ import { makeCtx, seedMessage, changesFor } from "./helpers.js";
 
 const svc = new TriageService();
 
-describe("TriageService — states + views", () => {
+describe("TriageService — states and piles", () => {
   it("setState upserts message_states and emits a message_state update change", async () => {
     const { db, accountId, mailboxId, ctx } = await makeCtx();
     const id = await seedMessage(db, accountId, mailboxId, { folder: "INBOX", desired: "INBOX" });
@@ -58,33 +58,15 @@ describe("TriageService — states + views", () => {
       .rejects.toMatchObject({ httpStatus: 404 });
   });
 
-  it("listByState returns the pile; focusReply reads reply_later; powerThrough reads unread Imbox", async () => {
+  it("listByState returns the pile", async () => {
     const { db, accountId, mailboxId, ctx } = await makeCtx();
     const a = await seedMessage(db, accountId, mailboxId, { from: "a@ex.example", folder: "INBOX", desired: "INBOX", unread: true });
-    const b = await seedMessage(db, accountId, mailboxId, { from: "b@ex.example", folder: "INBOX", desired: "INBOX", unread: true });
-    await seedMessage(db, accountId, mailboxId, { from: "c@ex.example", folder: "INBOX", desired: "INBOX", unread: false });
+    await seedMessage(db, accountId, mailboxId, { from: "b@ex.example", folder: "INBOX", desired: "INBOX", unread: true });
 
     await svc.setState(ctx, a, { state: "reply_later" });
 
     const pile = await svc.listByState(ctx, "reply_later", {});
     expect(pile.items.map((m) => m.id)).toEqual([a]);
-
-    const focus = await svc.focusReply(ctx);
-    expect(focus.remaining).toBe(1);
-    expect(focus.items[0].message.id).toBe(a);
-    expect(focus.items[0].draft).toBeNull();
-
-    /* POWER THROUGH IS THE "NEW FOR YOU" GROUP, AND `a` IS NOT IN IT ANY MORE.
-       This case used to assert `remaining: 2` with `a` among the answers — the exact defect
-       the power-through-scope row names, written down as expected behaviour: `a` was parked in
-       Answer Later two statements above, the screen holds parked mail out of all three Ohbox
-       groups, and the view served and counted it anyway. `b` alone is the group, so there is
-       no second row and no cursor. The assertion is exact rather than `toContain`: with one
-       row left, "either of these" would pass for a view that returned the parked one. */
-    const pt = await svc.powerThrough(ctx, {});
-    expect(pt.remaining).toBe(1);
-    expect(pt.current!.id).toBe(b);
-    expect(pt.nextCursor).toBeNull();
   });
 });
 

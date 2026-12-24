@@ -3,6 +3,7 @@ import { forgetQuick } from "@ohmail/app-logic/lists/quick-find";
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { consentVia } from "@ohmail/app-logic/consent";
+import type { ScreenerJunk } from "../../src/screener/index.js";
 import { BESIDE, modelOf, mountPlace, sender, type Asked } from "./screener-world.js";
 
 /**
@@ -42,7 +43,7 @@ describe("the queue", () => {
       .filter((button) => button.matches(".oh-row-open"));
     expect(options).toHaveLength(3);
     expect(options[0]!.getAttribute("aria-current")).toBe("true");
-    expect(within(reading()).getByRole("heading", { name: /Lena Hart goes to/ })).toBeTruthy();
+    expect(within(reading()).getByRole("heading", { name: /Where should Lena Hart go/ })).toBeTruthy();
     expect(asked.rereads).toBe(1);
   });
 
@@ -114,13 +115,11 @@ describe("the queue", () => {
     expect(column().getByRole("heading", { name: /Spam.*0/ })).toBeTruthy();
   });
 
-  it("searches Screened out by sender and subject, in the kit's search for a list", () => {
+  it("searches Screened out by sender and subject, in the field every section has in one place", () => {
     mountPlace(modelOf(asked, { waiting: [], waitingCount: 0, screenedOut: QUEUE }), {
       at: "#/screener/screened",
     });
-    const find = column().getByRole("searchbox", { name: "Search your screened-out mail" });
-    expect(find.getAttribute("placeholder")).toBe("Search Screened out");
-    expect(column().queryByText("Search your screened-out mail"), "the search draws a label").toBeNull();
+    const find = column().getByRole("textbox", { name: "Search the Screener" });
     const rows = () =>
       within(column().getByRole("list"))
         .getAllByRole("button")
@@ -133,7 +132,19 @@ describe("the queue", () => {
     fireEvent.change(find, { target: { value: "A letter from Ada" } });
     expect(rows()[0]).toContain("Ada Pine");
     fireEvent.change(find, { target: { value: "nobody" } });
-    expect(column().getByText("Nothing screened out matches “nobody”.")).toBeTruthy();
+    expect(column().getByText("Nothing in the Screener matches “nobody”.")).toBeTruthy();
+  });
+
+  it("names the section the words are found in, and leads there", () => {
+    mountPlace(modelOf(asked, { waiting: QUEUE, waitingCount: 3, screenedOut: [QUEUE[0]!] }), {
+      at: "#/screener/screened",
+    });
+    fireEvent.change(column().getByRole("textbox", { name: "Search the Screener" }), {
+      target: { value: "Kiln" },
+    });
+    expect(column().queryByText(/Nothing in the Screener/)).toBeNull();
+    fireEvent.click(column().getByRole("button", { name: "1 in Waiting" }));
+    expect(column().getByRole("button", { name: /Ben Kiln:/ })).toBeTruthy();
   });
 
   it("shows the Spam origin only when it knows how the sender was screened", () => {
@@ -169,7 +180,7 @@ describe("the queue", () => {
   it("opening a row asks the model for nothing", () => {
     mountPlace(modelOf(asked, { waiting: QUEUE, waitingCount: 3 }));
     fireEvent.click(within(list()).getByRole("button", { name: /Ben Kiln:/ }));
-    expect(within(reading()).getByRole("heading", { name: /Ben Kiln goes to/ })).toBeTruthy();
+    expect(within(reading()).getByRole("heading", { name: /Where should Ben Kiln go/ })).toBeTruthy();
     expect(asked.decided).toBeUndefined();
     expect(asked.filedFailed).toBeUndefined();
   });
@@ -207,12 +218,12 @@ describe("a waiting row", () => {
       ai: { dest: "screener", modelSpam: true, confidence: 0, rationale: "" },
     });
     mountPlace(modelOf(asked, { waiting: [queued], waitingCount: 1 }));
-    const review = within(list()).getByRole("button", { name: "AI says Spam. Please confirm." });
+    const review = within(list()).getByRole("button", { name: "AI says Spam. Confirm it." });
     expect(review.textContent).toBe("AI: Spam? Confirm");
     expect(review.getAttribute("aria-haspopup")).toBe("menu");
     expect(column().queryByRole("button", { name: /^Apply/ })).toBeNull();
     fireEvent.click(review);
-    expect(screen.getByRole("menu").textContent).toContain("AI says Spam. Please confirm.");
+    expect(screen.getByRole("menu").textContent).toContain("AI says Spam. Confirm it.");
     expect(asked.decided).toBeUndefined();
   });
 
@@ -240,7 +251,7 @@ describe("a waiting row", () => {
     mountPlace(modelOf(asked, { waiting: [QUEUE[0]!, ben, QUEUE[2]!], waitingCount: 3 }));
     fireEvent.click(within(list()).getByRole("button", { name: "News" }));
     expect(asked.decided).toEqual([{ id: "ben", dest: "reads", read: false, scope: "sender" }]);
-    expect(within(reading()).getByRole("heading", { name: /Lena Hart goes to/ })).toBeTruthy();
+    expect(within(reading()).getByRole("heading", { name: /Where should Lena Hart go/ })).toBeTruthy();
   });
 
   it("a row's accept that would send an unsubscribe asks first, for a sender that is not open; Cancel files nothing; the yes files that sender once and the open sender stays open", () => {
@@ -254,7 +265,7 @@ describe("a waiting row", () => {
     fireEvent.click(accept());
     expect(asked.decided).toBeUndefined();
     const ask = screen.getByRole("dialog");
-    expect(ask.textContent).toContain("ben@ben.example is still waiting");
+    expect(ask.textContent).toContain("Unsubscribing from ben@ben.example is final.");
     fireEvent.click(within(ask).getByRole("button", { name: "Cancel" }));
     expect(asked.decided).toBeUndefined();
     expect(screen.queryByRole("dialog")).toBeNull();
@@ -263,14 +274,14 @@ describe("a waiting row", () => {
       within(screen.getByRole("dialog")).getByRole("button", { name: "Screen out and unsubscribe" }),
     );
     expect(asked.decided).toEqual([{ id: "ben", dest: "screened", read: false, scope: "sender" }]);
-    expect(within(reading()).getByRole("heading", { name: /Lena Hart goes to/ })).toBeTruthy();
+    expect(within(reading()).getByRole("heading", { name: /Where should Lena Hart go/ })).toBeTruthy();
   });
 
   it("chooses another place from the row's menu, and a row with no suggestion offers the choice alone", () => {
     mountPlace(modelOf(asked, { waiting: QUEUE, waitingCount: 3 }));
     const choose = within(list()).getAllByRole("button", { name: "Choose a place" });
     expect(choose).toHaveLength(3);
-    expect(choose[1]!.textContent).toBe("No suggestion");
+    expect(choose[1]!.textContent).toBe("");
     fireEvent.click(choose[1]!);
     fireEvent.click(screen.getByRole("menuitem", { name: /Receipts/ }));
     expect(asked.decided).toEqual([{ id: "ben", dest: "receipts", read: false, scope: "sender" }]);
@@ -302,7 +313,7 @@ describe("a decision", () => {
     try {
       mountPlace(modelOf(asked, { waiting: QUEUE, waitingCount: 3 }));
       fireEvent.click(within(reading()).getByRole("button", { name: /Screen out/ }));
-      expect(within(reading()).getByRole("heading", { name: /Ben Kiln goes to/ })).toBeTruthy();
+      expect(within(reading()).getByRole("heading", { name: /Where should Ben Kiln go/ })).toBeTruthy();
       expect(animated.some((el) => reading().contains(el))).toBe(true);
     } finally {
       Element.prototype.animate = original;
@@ -320,15 +331,15 @@ describe("a decision", () => {
     expect(verbs.some((v) => v.includes("Screen out"))).toBe(true);
     fireEvent.click(within(panel).getByRole("button", { name: /Screen out/ }));
     expect(asked.decided).toEqual([{ id: "ben", dest: "screened", read: false, scope: "sender" }]);
-    expect(within(reading()).getByRole("heading", { name: /Ada Pine goes to/ })).toBeTruthy();
+    expect(within(reading()).getByRole("heading", { name: /Where should Ada Pine go/ })).toBeTruthy();
   });
 
   it("from a key leaves once; Shift marks read on a pile that lets the sender in", () => {
     mountPlace(modelOf(asked, { waiting: QUEUE, waitingCount: 3 }));
     act(() => {
-      fireEvent.keyDown(document.body, { key: "R", shiftKey: true });
+      fireEvent.keyDown(document.body, { key: "O", shiftKey: true });
     });
-    expect(asked.decided).toEqual([{ id: "lena", dest: "reads", read: true, scope: "sender" }]);
+    expect(asked.decided).toEqual([{ id: "lena", dest: "ohbox", read: true, scope: "sender" }]);
   });
 
   it("an install that may not decide draws no verb, only who decides, and stays on the sender", () => {
@@ -882,4 +893,86 @@ it("windows failed checks together with the waiting senders", () => {
   expect(rows.length).toBeLessThan(40);
   expect(rows[0]?.getAttribute("aria-setsize")).toBe("200");
   expect(rows[0]?.getAttribute("aria-posinset")).toBe("1");
+});
+
+describe("the question says the rule's reach", () => {
+  const askAfter = (over: Record<string, unknown>, opts: Parameters<typeof mountPlace>[1] = {}) => {
+    const world = mountPlace(
+      modelOf(asked, {
+        waiting: [sender("ada", "Ada Pine", over)],
+        waitingCount: 1,
+        unsubClaimOf: (() => "sends") as never,
+      }),
+      opts,
+    );
+    act(() => {
+      fireEvent.keyDown(document.body, { key: "n" });
+    });
+    const ask = screen.getByRole("dialog");
+    world.view.unmount();
+    return ask;
+  };
+
+  it("a whole domain says later mail follows the same rule, in both languages", () => {
+    const en = askAfter({ scope: "domain" });
+    expect(en.textContent).toContain("1 sender at @ada.example");
+    expect(en.textContent).toContain("Later mail follows the rule for the whole domain.");
+    const de = askAfter({ scope: "domain" }, { lang: "de" });
+    expect(de.textContent).toContain(
+      "Spätere Mails werden nach der Regel für die gesamte Domain einsortiert.",
+    );
+  });
+
+  it("one sender says nothing about a domain", () => {
+    const ask = askAfter({});
+    expect(ask.textContent).toContain("Unsubscribing from ada@ada.example is final.");
+    expect(ask.textContent).not.toContain("whole domain");
+    expect(ask.textContent).not.toContain("gesamte Domain");
+  });
+});
+
+describe("the search beside the mail server's own Junk", () => {
+  const serverJunk: ScreenerJunk = {
+    supported: true,
+    phase: "ready",
+    items: [],
+    visible: [],
+    mailboxes: [{ id: "mb-1", address: "me@home.example", window: "ok" }],
+    nextCursor: null,
+    olderLoading: false,
+    reload: () => undefined,
+    loadOlder: () => undefined,
+    bodyFor: () => ({ phase: "idle" }),
+    openBody: () => undefined,
+    rescue: () => undefined,
+    rescuing: () => false,
+    dismissRescue: () => undefined,
+    search: {
+      query: "",
+      setQuery: () => undefined,
+      phase: "idle",
+      hits: [],
+      localCount: 0,
+      mailboxes: [],
+      truncated: false,
+      searchServer: () => undefined,
+    },
+  };
+  const searching = (beside?: ScreenerJunk) => {
+    mountPlace(
+      modelOf(asked, { spam: [{ sender: sender("kiln", "Ben Kiln"), pinned: false }] }),
+      beside ? { beside: { ...BESIDE, junk: beside } } : {},
+    );
+    fireEvent.change(screen.getByRole("textbox", { name: "Search the Screener" }), {
+      target: { value: "Kiln" },
+    });
+  };
+
+  it("a match among mirrored spam leads to Spam without the server's Junk, and not with it", () => {
+    searching();
+    expect(screen.getByRole("button", { name: "1 in Spam" })).toBeTruthy();
+    cleanup();
+    searching(serverJunk);
+    expect(screen.queryByRole("button", { name: "1 in Spam" })).toBeNull();
+  });
 });

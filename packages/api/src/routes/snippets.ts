@@ -13,6 +13,7 @@ export const snippetsRoutes: Route[] = [
   {
     method: "GET",
     pattern: "/snippets",
+    retires: true,
     relay: true,
     cost: "read",
     handler: async (req, deps) => {
@@ -27,6 +28,7 @@ export const snippetsRoutes: Route[] = [
   {
     method: "POST",
     pattern: "/snippets",
+    retires: true,
     relay: true,
     cost: "work",
     /* A CREATE THAT MINTS A ROW PER CALL: nothing about the row is unique, so a retry after a
@@ -43,6 +45,7 @@ export const snippetsRoutes: Route[] = [
   {
     method: "GET",
     pattern: "/snippets/:id",
+    retires: true,
     relay: true,
     cost: "read",
     handler: async (req, deps, params) => {
@@ -53,6 +56,7 @@ export const snippetsRoutes: Route[] = [
   {
     method: "PUT",
     pattern: "/snippets/:id",
+    retires: true,
     relay: true,
     cost: "work",
     replay: "state",
@@ -65,6 +69,7 @@ export const snippetsRoutes: Route[] = [
   {
     method: "DELETE",
     pattern: "/snippets/:id",
+    retires: true,
     relay: true,
     cost: "work",
     replay: "state",

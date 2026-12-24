@@ -115,6 +115,8 @@ interface Drawn {
   keys?: string[];
   /** The web door's Text size: the zoom it stamps on the root. */
   zoom?: number;
+  /** The device's own room under a pointer: a computer's window that narrow. */
+  pointer?: boolean;
   /** A window of another size than the device's own. */
   window?: [number, number];
 }
@@ -177,12 +179,14 @@ async function opened<T>(
     press,
     keys = [],
     zoom = 1,
+    pointer,
     window,
   } = at;
   const root = {
     "data-face": face,
     "data-scheme": scheme,
     ...DEVICES[device].root,
+    ...(pointer ? { "data-touch": "0" } : {}),
     "data-icons": "1",
     "data-rm": still ? "1" : "0",
   };
@@ -1375,6 +1379,88 @@ describe("a message's head", () => {
     },
     60_000,
   );
+
+  /* What a head of the name, the address, who it went to and the time looks like where it is narrow. */
+  const narrow = (preview: boolean) => (
+    <MessageHead
+      preview={preview || undefined}
+      sender={{ name: "Miriam Graf", address: "miriam.graf@kundenpost.example" }}
+      menu={{ label: "Message" }}
+      stamp={{ when: "20:51", full: false, title: "20:51" }}
+      to={[
+        { word: "to", people: [{ name: "you (workshop@kundenpost.example)", own: true, textOnly: true }] },
+      ]}
+      details={{ label: "details", open: false, max: 2, lines: [] }}
+    />
+  );
+  const boxes = () =>
+    [...document.querySelectorAll(".oh-messagehead")].map((head) => {
+      const at = head.getBoundingClientRect();
+      const box = (selector: string) => {
+        const r = head.querySelector(selector)!.getBoundingClientRect();
+        return {
+          left: r.left - at.left,
+          top: r.top - at.top,
+          right: r.right - at.left,
+          bottom: r.bottom - at.top,
+        };
+      };
+      const name = head.querySelector<HTMLElement>(".oh-messagehead-name")!;
+      return {
+        nameWhole: name.scrollWidth <= name.clientWidth + 1,
+        name: box(".oh-messagehead-name"),
+        /* Its box ends where the words do in one place and with the line in the other. */
+        address: { ...box(".oh-messagehead-address"), right: 0 },
+        to: box(".oh-messagehead-to"),
+        stamp: box(".oh-messagehead-stamp"),
+        menu: box(".oh-messagehead-tools > .oh-button"),
+        height: at.height,
+      };
+    });
+
+  it.each([
+    ["phone", 334],
+    ["fold", 278],
+  ] as const)(
+    "gives a narrow News and Receipts card the same compact head (%s, %i px)",
+    async (device, width) => {
+      const card = (receipts: boolean) => (
+        <div data-stream-window="" {...(receipts ? { "data-receipts": "" } : {})}>
+          <div style={{ width, containerType: "inline-size", containerName: "stream-card" }}>
+            {narrow(true)}
+          </div>
+        </div>
+      );
+      const [news, receipts] = await drawn(
+        <div data-stream-phone-list="">
+          {card(false)}
+          {card(true)}
+        </div>,
+        boxes,
+        { entry: "mail", device, pointer: device === "fold", window: [768, 700] },
+      );
+      expect(receipts).toEqual(news);
+      expect(news!.nameWhole).toBe(true);
+      expect(news!.address.top).toBeGreaterThanOrEqual(news!.name.bottom - 1);
+      expect(news!.to.top).toBeGreaterThanOrEqual(news!.address.bottom - 1);
+      expect(news!.to.bottom - news!.to.top, "who it went to is one line").toBeLessThan(26);
+      expect(Math.abs(news!.stamp.top - news!.to.top), "the time ends that line").toBeLessThan(3);
+      expect(news!.stamp.left).toBeGreaterThanOrEqual(news!.to.right - 1);
+      expect(news!.height, "no line stands for the menu or the time alone").toBeLessThan(86);
+    },
+  );
+
+  it("keeps the name whole and the address on its own line in the reader of a window half a screen wide", async () => {
+    const [head] = await drawn(<div style={{ width: 234 }}>{narrow(false)}</div>, boxes, {
+      entry: "mail",
+      device: "fold",
+      pointer: true,
+      window: [720, 900],
+    });
+    expect(head!.nameWhole).toBe(true);
+    expect(head!.address.top).toBeGreaterThanOrEqual(head!.name.bottom - 1);
+    expect(head!.to.top).toBeGreaterThanOrEqual(head!.address.bottom - 1);
+  });
 });
 
 /* Every mail row carries the sender's address after the name while there is room. Short of room the time, the clip and
@@ -1820,7 +1906,7 @@ describe("a row's verbs, beside its option", () => {
       sheet: tone("--sheet"),
       inside: row.querySelectorAll("button").length,
       row: getComputedStyle(row).backgroundColor,
-      room: box("[data-room]"),
+      room: box(".oh-row > [data-room]"),
       own: box("button[data-own]"),
       ownGround: getComputedStyle(document.querySelector("button[data-own]") ?? row).backgroundColor,
       quickShown: quick ? getComputedStyle(quick).opacity : null,
@@ -4836,7 +4922,7 @@ describe("a row of a stream, a row's own button and a row's place as a word", ()
         () =>
           [...document.querySelectorAll("button")].map((own) => {
             const cs = getComputedStyle(own);
-            const room = own.parentElement!.querySelector("[data-room]")!;
+            const room = own.parentElement!.querySelector(".oh-row > [data-room]")!;
             const [o, r] = [own.getBoundingClientRect(), room.getBoundingClientRect()];
             return {
               sides: [cs.paddingLeft, cs.paddingRight],

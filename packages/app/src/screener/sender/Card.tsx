@@ -119,7 +119,7 @@ function OpenCard({ view, sender, anchor, choosing, actions }: CardProps) {
       anchor={anchor}
       label={t("place.keyCard")}
       closeWhenFull={screening("auditClose")}
-      onKey={may ? (event) => spamKey(event, () => view.decide("spam", false, applyRetro)) : undefined}
+      onKey={may ? (event) => placeKey(event, (dest) => view.decide(dest, false, applyRetro)) : undefined}
       person={{ name: whoOf(sender), address: displayAddress(sender.from.address) }}
       copy={
         clipboard === NONE
@@ -191,11 +191,14 @@ function OpenCard({ view, sender, anchor, choosing, actions }: CardProps) {
   );
 }
 
-function spamKey(event: KeyboardEvent, decide: () => void): boolean {
+/** The letter after `s`: the place it names, as in every other place of the app. */
+function placeKey(event: KeyboardEvent, decide: (dest: DecisionDestination) => void): boolean {
+  const dest = DECISION_ORDER.find((place) => DECISION_KEY[place] === event.key);
   if (
-    event.key !== DECISION_KEY.spam ||
+    dest === undefined ||
     event.repeat ||
     event.nativeEvent.isComposing ||
+    event.keyCode === 229 ||
     event.ctrlKey ||
     event.metaKey ||
     event.altKey ||
@@ -203,7 +206,7 @@ function spamKey(event: KeyboardEvent, decide: () => void): boolean {
   )
     return false;
   event.preventDefault();
-  decide();
+  decide(dest);
   return true;
 }
 

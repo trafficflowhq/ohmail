@@ -107,6 +107,26 @@ export function createLive(engine: OhmailEngine, key: string): boolean {
 }
 
 /**
+ * THE FIRST SAVE OF THE MESSAGE ON SCREEN THAT HAS NOT REACHED THE ACCOUNT, or `null`. One letter is one
+ * draft, with a connection or without: a later save replaces the one that waits, under its key. `wire`: it
+ * cannot be replaced now (its turn or its answer is due), so the later save waits for how it ends.
+ */
+export function waitingCreate(
+  engine: OhmailEngine,
+  claims: Iterable<readonly [string, CreateClaim]>,
+  binding: number,
+  sends: number,
+): { key: string; wire: boolean } | null {
+  let wire: { key: string; wire: boolean } | null = null;
+  for (const [key, c] of [...claims].reverse()) {
+    if (c.binding !== binding || c.held || c.sends !== sends) continue;
+    if (engine.pendingMutations().some((p) => p.key === key)) return { key, wire: false };
+    if (createLive(engine, key)) wire = { key, wire: true };
+  }
+  return wire;
+}
+
+/**
  * THE COPY A LANDED CREATE LEFT beside its editor's row, or of a message a Discard or a confirmed send
  * ended. No sentence rides it, and it never deletes a row a send record names nor the row a send went
  * from (S(2)). A refused delete leaves one more draft, never a lost one.

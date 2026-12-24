@@ -42,7 +42,7 @@ import type { Folder, RuleEntity as RuleDTO, StayedWhy } from "@ohmail/wire";
 import { useEffect, useRef, useState, type MutableRefObject, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import {
-  VIEW_OF_FOLDER, type ConflictGroup, type PressForecast, type RulesInPlay,
+  SCREEN_SHOWN_MAX, VIEW_OF_FOLDER, type ConflictGroup, type PressForecast, type RulesInPlay,
   type UnsubscribeClaim, type UnsubscribeLetter, ruleMatchKey, ruleTwins, twinWinner,
   unsubscribeClaim,
 } from "@ohmail/client-engine";
@@ -50,12 +50,13 @@ import { canonicalDestination } from "@trafficflow/core/folder-name";
 import { isSharedProviderDomain } from "@trafficflow/core/rule-order";
 import { Avatar, Icon, InfoNote, Kbd } from "@ohmail/ui/sender-sheet";
 import { ContactCard, type ContactCardProps } from "@ohmail/ui/mail";
-import { Button, MenuItem } from "@ohmail/ui/base";
+import { Button, MenuItem, useOpenLayer } from "@ohmail/ui/base";
 import { usePileNames } from "../../shell/decision-copy";
 import { avatarHue, initialsOf, placeLabel } from "../../shell/format";
 import { displayAddress, displayAddressee, displayDomain } from "@ohmail/app-logic/text/idn";
 import { useOverlayFit } from "../../screening/overlay-clamp";
 import type { useScreenerAcknowledgements } from "@ohmail/app-logic/consent/consent-row";
+import type { ContactMoving } from "@ohmail/app-logic/press";
 import { useFocusFollows } from "@ohmail/app-logic/keys/focus-follows";
 import { addressHash as addressHref } from "../../shell/routing";
 import { useSenderCheckWords } from "../../screening/sender-check";
@@ -139,6 +140,7 @@ export function SenderMenu({
   lettersFor,
   unsubscribeRecipientsFor,
   forecastFor,
+  movingFor,
   rulesFor,
   organizer,
   backRef,
@@ -169,6 +171,8 @@ export function SenderMenu({
   forecastFor?: (dest: ScreeningDest, scope: ScreeningScope, makeRule: boolean, applyRetro: boolean) => PressForecast | null;
   unsubscribeAcknowledgements?: ReturnType<typeof useScreenerAcknowledgements>;
   unsubscribeRecipientsFor?: (scope: ScreeningScope) => { ids: readonly string[]; senders: number };
+  /** How many letters a press moves with these answers, and how many it leaves (`contactMoving`). */
+  movingFor?: (scope: ScreeningScope, makeRule: boolean, applyRetro: boolean) => ContactMoving | null;
   /** "Their rules": every rule deciding the subject's mail today, as the list places it. */
   rulesFor?: (scope: ScreeningScope) => RulesInPlay | null;
   /**
@@ -370,7 +374,7 @@ export function SenderMenu({
 
   const claimFor = (dest: ScreeningDest, choice: ScreeningScope): UnsubscribeClaim => unsubscribeClaim({
     armed: autoUnsubscribe && planScreeningChange(sender, dest, choice, makeRule, applyRetro).unsubscribes,
-    letters: lettersFor?.(choice) ?? [],
+    letters: lettersFor?.(choice) ?? [{ posture: null, authVerdict: null }],
   });
 
   const unsubscribeKind = (dest: ScreeningDest) => dest === "spam" ? "spamUnsubscribe" : "screenOutUnsubscribe";
@@ -391,7 +395,13 @@ export function SenderMenu({
        the address, which is the "keep" tile, without asking to widen the press to everyone there. */
     const addressOnly = asked === "domain" && sharedDomain;
     const cls = addressOnly ? null : asked;
-    if (forecast && cls) {
+    /* THE JOURNAL HOLDS NO CUT LIST: the window keeps at most SCREEN_SHOWN_MAX shown rules whole,
+       and past that "change them too" would write a cut of the rules it names. The answer is not
+       offered — one tile is no question — and the rules stay. */
+    const insideRules = cls === "inside" && forecast
+      ? forecast.groups.filter((group) => group.cause === "own-rule-inside").length
+      : 0;
+    if (forecast && cls && insideRules <= SCREEN_SHOWN_MAX) {
       openedFrom.current = dest;
       const domainForecast = cls === "domain" ? forecastFor?.(dest, "domain", makeRule, applyRetro) : null;
       const domainClaim = domainForecast ? claimFor(dest, "domain") : "none";
@@ -431,7 +441,10 @@ export function SenderMenu({
    * scroll, but never past the viewport's edges. See `overlay-clamp.ts` for the geometry.
    */
   const { style, full } = useOverlayFit(rootRef, state);
-  useFocusFollows(rootRef, { active: !renderCard || step.kind !== "list", onEscape: () => { if (!stepBack()) onClose(); } });
+  const ownStep = !renderCard || step.kind !== "list";
+  const oneStepBack = (): void => { if (!stepBack()) onClose(); };
+  useFocusFollows(rootRef, { active: ownStep, onEscape: oneStepBack });
+  useOpenLayer(ownStep, oneStepBack);
 
   const head = (
     <div className="sm-head">
@@ -475,6 +488,7 @@ export function SenderMenu({
 
   if (renderCard && step.kind === "list") {
     const count = countedOf(subject);
+    const moving = own || organizer?.nobody ? null : movingFor?.(scope, makeRule, applyRetro) ?? null;
     const current = subject.current === null ? "" : placeName(subject.current);
     const detail = {
       label: t("cardSeeAll"), ariaLabel: t("auditOpenAria", { count: subject.messages.length }), onPress: () => onOpenDetail(scope),
@@ -513,6 +527,7 @@ export function SenderMenu({
       } : undefined,
       goes: own ? undefined : {
         label: t("cardGoesTo"),
+        note: moving && moving.moves > 0 ? t(moving.exact ? "cardMoves" : "cardMovesUpTo", { count: moving.moves }) : undefined,
         description: organizer?.nobody ? undefined : effectText,
         focus: refocus.current ?? undefined,
         value: subject.ruled ?? undefined,
@@ -541,6 +556,7 @@ export function SenderMenu({
           description: t("retroToggleNote", { count: subject.messages.length }),
         }] : []),
       ],
+      note: moving && moving.stays > 0 ? t("cardStays", { count: moving.stays }) : undefined,
       more: <>
         {organizerLine}
         {!own && !subject.waiting && onAskAgain ? (

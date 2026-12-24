@@ -43,7 +43,10 @@ const HELD_ARRIVALS_MAX = 200;
 const SCREENER_WAITING_PAGE = 200;
 /** The most pages past the first one read of the queue takes; what lies further back stays not known. */
 const SCREENER_WALK_PAGES_MAX = 20;
-/** How long the queue has been left alone before the pages past the first are read again: a sorting session asks once. */
+/**
+ * How long the queue has been left alone before the pages past the first are read again: a sorting session asks once.
+ * And the rest each page of such a read buys, so that a long queue under steady mail is not read without a pause.
+ */
 const SCREENER_WALK_QUIET_MS = 1_500;
 /** How many pages-onward representatives a decision may still be sent for. */
 const SCREENER_PAGE_REPS_MAX = 5000;

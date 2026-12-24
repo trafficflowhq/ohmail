@@ -7,6 +7,7 @@ import { useEngine } from "@ohmail/app-logic/engine/context";
 import { useMailState } from "@ohmail/app-logic/mail-state";
 import { otherOrganizerOf } from "@ohmail/app-logic/mail-state/mail-state";
 import { shellConsentOptions } from "@ohmail/app-logic/press/consent-options";
+import { contactMoving, othersCount } from "@ohmail/app-logic/press";
 import { offerScreenMoves, reportSender } from "@ohmail/app-logic/press/routing-undo";
 import { browserOffline, queuedWaitOf } from "@ohmail/app-logic/press/queued-sentence";
 import { moveInBatches, retroOf, screeningReadBack, screeningShown, verdictAction, verdictArgs, verdictKeyOf, writtenRuleIds } from "@ohmail/app-logic/press/press-verdict";
@@ -23,8 +24,9 @@ import { useMailboxWord, usePress, useReport, useScopeHere } from "@ohmail/app/f
 import type { ContactScreeningProps } from "@ohmail/app/reader";
 import { useScreener } from "@ohmail/app/screener";
 import {
-  FOLDER_OF_VIEW, PRESS_VISIBLE_ROWS, autoUnsubscribeConfirms, consentPartition, cutlineFor, inverseMutations, outrankCoveringDomains,
-  pressForecast, pressGained, pressRuleId, ruleFingerprint, ruleMatchKey, rulesInPlay, rulesList, senderKey, unsubscribeClaim, unsubscribeLetterOf, type PressForecast,
+  FOLDER_OF_VIEW, PRESS_VISIBLE_ROWS, autoUnsubscribeConfirms, consentPartition, cutlineFor, inverseMutations, inverseOfPress, outrankCoveringDomains,
+  pressForecast, pressGained, pressRuleId, ruleFingerprint, ruleMatchKey, rulesInPlay, rulesList, senderKey, unsubscribeClaim, unsubscribeLetterOf, unsubscribeMayAsk,
+  type PressForecast,
 } from "@ohmail/client-engine";
 import { cssRect } from "@ohmail/ui/base";
 import { isOrganizedFolder } from "@trafficflow/core/destinations";
@@ -93,7 +95,7 @@ export function WebContactScreening({ person, onClose, children }: ContactScreen
     if (!message || message.accountId !== session || !mailboxIds.has(message.mailboxId)) return null;
     const address = person.slot === `${message.id} from` ? undefined : person.address;
     const rules = press.routing.planOver.current?.(read);
-    const sender = senderScreening(read, message.id, address, consentView.placeOf, rules, mailboxScope);
+    const sender = senderScreening(read, message.id, address, consentView.placeOf, rules, { ...mailboxScope, ownAddresses });
     return sender ? { read, message, address, sender, rules, placeOf: consentView.placeOf } : null;
   };
   const contact = readContact();
@@ -125,10 +127,7 @@ export function WebContactScreening({ person, onClose, children }: ContactScreen
   const lettersFor = (current: NonNullable<ReturnType<typeof readContact>>, scope: ScreeningScope) =>
     heldFor(current, scope).map((letter) => unsubscribeLetterOf(current.read, letter.id));
   const recipientsFor = (current: NonNullable<ReturnType<typeof readContact>>, scope: ScreeningScope) => {
-    const letters = heldFor(current, scope).filter(({ id }) => {
-      const { posture, authVerdict } = unsubscribeLetterOf(current.read, id);
-      return (posture === null || posture === "one_click") && (authVerdict == null || authVerdict === "pass");
-    });
+    const letters = heldFor(current, scope).filter(({ id }) => unsubscribeMayAsk(unsubscribeLetterOf(current.read, id)));
     return {
       ids: letters.map(({ id }) => id).sort(),
       senders: new Set(letters.map(({ from }) => from.address.trim().toLowerCase())).size,
@@ -237,13 +236,18 @@ export function WebContactScreening({ person, onClose, children }: ContactScreen
     }
 
     const moving = new Set(moves.map((move) => move.messageId));
-    const inverses = moves.map((move) => inverseMutations(current.read, move));
+    /* The letters the place does not hold yet: one list for the number said and for the rows shown. */
+    const coming = latest[resolution].landing.filter((letter) => !moving.has(letter) && !before.includes(letter));
+    const arriving = coming.length;
+    // A screenful stands at the place at once; the rule's pass files the rest after the window.
+    const beside = Math.min(arriving, PRESS_VISIBLE_ROWS);
+    const inverses = moves.map((move) => inverseOfPress(current.read, move));
     const id = crypto.randomUUID();
     const receipts = moves.map((move) => moves.length === 1
       ? press.fileAndRefresh(engine.mutate(move, { key: id })) : send(move));
     const opened = press.routing.holdScreen({
-      id, seedId: current.message.id, address: current.sender.address, dest,
-      messageIds: latest[resolution].landing.filter((id) => !moving.has(id)).slice(0, PRESS_VISIBLE_ROWS),
+      id, seedId: current.message.id, address: current.sender.address, scope, dest,
+      messageIds: coming.slice(0, PRESS_VISIBLE_ROWS),
       note: { sender: who, place, count: moves.length }, makeRule, applyRetro, resolution,
       shown: (answer?.shown ?? []).map((rule) => ({ id: rule.id, fp: ruleFingerprint(rule) })),
       moves: receipts,
@@ -294,13 +298,16 @@ export function WebContactScreening({ person, onClose, children }: ContactScreen
       .map((group) => group.rule);
     const removed = terms.filter((rule) => answer?.shown.some((shown) => shown.id === rule.id));
     const short = { sender: reportSender(who), place };
-    const ready = (count: number, pending: number, queued: number) => {
-      if (pending) return t("toastMovePending", { ...short, count, pending });
-      if (queued) return t("toastMoveWaiting", { ...short, count, queued });
-      if (moves.length > count && count) return t("toastMovePartial", { ...short, count, failed: moves.length - count });
+    const ready = (own: number, pending: number, queued: number) => {
+      if (pending) return t("toastMovePending", { ...short, count: own, pending });
+      if (queued) return t("toastMoveWaiting", { ...short, count: own, queued });
+      if (moves.length > own && own) return t("toastMovePartial", { ...short, count: own, failed: moves.length - own });
+      // A press whose own letter was refused is not made, so nothing else stands at the place either.
+      const count = own === 0 && moves.length > 0 ? 0 : own + beside;
       if (!makeRule) return t("toastMoved", { ...short, count });
+      if (arriving > beside && count > 0) return t("toastCheckingOlder", { ...short, count });
       if (plan.ruleState === "already" && !plan.claimed) return t("toastAlreadyRuledRetro", { ...short, count });
-      if (applyRetro && count === moves.length) {
+      if (applyRetro && own === moves.length) {
         if (resolution === "remove" && removed.length)
           return t("toastPressRemoved", { ...args, rules: removed.length, term: termOf(removed[0]) });
         if (resolution === "keep" && terms.length === 1)
@@ -313,7 +320,7 @@ export function WebContactScreening({ person, onClose, children }: ContactScreen
       }
       return t("toastPressRuled", { ...short, count });
     };
-    offerScreenMoves(press, engine, current.sender.address, id, receipts, inverses, ready,
+    offerScreenMoves(press, engine, { address: current.sender.address, scope }, id, receipts, inverses, ready,
       t("toastRoutingUndoneRules"), opened.held ? undefined : (line) => {
         if (ownsEngine()) report(`${line} ${sessionText("noUndoHere")}`);
       });
@@ -450,6 +457,11 @@ export function WebContactScreening({ person, onClose, children }: ContactScreen
       const current = readContact();
       return current ? forecast(current, dest, scope, makeRule, applyRetro) : null;
     }}
+    movingFor={(scope, makeRule, applyRetro) => contactMoving(read, sender.scopes[scope], {
+      seedId: address === undefined ? message.id : null, makeRule: makeRule || sender.scopes[scope].waiting, applyRetro,
+      /* A rule of somebody else at the domain can keep a letter of its own: the count is "up to". */
+      ...(scope === "domain" ? { others: othersCount(read, rules, sender) } : {}),
+    })}
     rulesFor={(scope) => rulesInPlay({
       reader: read, placeOf: contact.placeOf, subject: sender.scopes[scope].messages,
       scope, match: ruleMatchOf(sender, scope),

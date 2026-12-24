@@ -614,7 +614,7 @@ export function stepUpRefusal(
   if (!s) return errorResponse("unauthorized", 401, "authentication required");
   const withinWindow =
     s.lastTwofaAt != null && deps.now().getTime() - s.lastTwofaAt.getTime() <= windowMs;
-  return withinWindow ? null : errorResponse("step_up_required", 403, "recent two-factor authentication required");
+  return withinWindow ? null : errorResponse("step_up_required", 403, "Confirm with your second factor first.");
 }
 
 export const withStepUp: Middleware = (next, route) => async (req, deps, params) =>

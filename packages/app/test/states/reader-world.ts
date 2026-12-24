@@ -264,7 +264,7 @@ export interface Said {
   readonly preview?: string;
   readonly unread?: boolean;
   readonly files?: readonly WorldFile[];
-  /** It answers the letter before it and carries it as its quoted history (the body's "Show history"). */
+  /** It answers the letter before it and carries it as its quoted history (the body's "Show quoted text"). */
   readonly quotes?: boolean;
 }
 

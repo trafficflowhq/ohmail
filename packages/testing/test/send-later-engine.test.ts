@@ -455,3 +455,23 @@ describe("the hosted door keeps a scheduled letter's files sealed until its pass
     expect(w.spy.delivered, "a letter taken back never goes by itself").toHaveLength(0);
   });
 });
+
+it("recognizes an accepted file appointment before a changed file policy on retry", async () => {
+  const sealed = keepScheduledFilesSealed(new StaticKeyProvider({ 1: Buffer.alloc(32, 9) }));
+  const w = await world({ scheduleFilesCheck: true, scheduleFiles: true, sealed });
+  await w.engine.start();
+  w.setIntercept((url, pass) => url.endsWith("/schedule-with-files")
+    ? pass().then(() => { throw new TypeError("answer lost"); }) : null);
+  const press = await w.engine.mutate({
+    ...COMPOSE(w.mailboxId), attachments: [{ filename: "a.txt", contentType: "text/plain", contentBase64: "YQ==" }],
+  });
+  expect(press.status).toBe("queued");
+  const before = await w.db.select().from(scheduledSendFiles);
+  expect(before).toHaveLength(1);
+  w.setIntercept((url) => url.endsWith("/hello")
+    ? Promise.resolve(Response.json({ product: "ohmail", features: { scheduleFiles: false } })) : null);
+  const results = await w.engine.flushPending();
+  expect(results.find(r => r.id === press.id)?.status).toBe("confirmed");
+  expect(await w.db.select().from(scheduledSendFiles)).toEqual(before);
+  expect(w.calls.filter(c => c.endsWith("/schedule-with-files"))).toHaveLength(1);
+});

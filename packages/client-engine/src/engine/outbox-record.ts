@@ -6,6 +6,7 @@ import { asSendAndDoneIntent, type SendAndDonePlan } from "../send-and-done.js";
 import { OUTBOX_PROTOCOL } from "../store.js";
 import { MutationRejectedError } from "../types.js";
 import type { MutationResult, PendingMutation, WithdrawOutcome } from "./mutation-views.js";
+import { firstSaveOf, letterRecord, type StoredLedger } from "./letter-save.js";
 import { OUTBOX_UNKEYED_CREATE_TTL_MS } from "./options.js";
 
 /**
@@ -107,6 +108,15 @@ interface PersistedOutboxEntry {
   keepCreateReceipt?: true;
   /** See {@link PendingMutation.createdRow}. Added to `v: 3` in place, as `createAttempted` was. */
   createdRow?: CreatedDraftRow;
+  /** A draft save's ledger (`letterRecord`), in place on `v: 3`: absent, the row is all there is to know. */
+  create?: StoredLedger["create"];
+  edits?: StoredLedger["edits"];
+  made?: StoredLedger["made"];
+  wireKey?: string;
+  spare?: string;
+  letterKey?: string;
+  first?: true;
+  newest?: StoredLedger["newest"];
   /** See {@link PendingMutation.owner}. In place on `v: 3`; absent is an older build's, never adopted. */
   owner?: string;
   /**
@@ -162,11 +172,19 @@ interface PersistedOutboxEntry {
    */
   wired?: boolean;
   /**
+   * THE SCHEDULING REQUEST MAY HAVE LEFT: written before the request leaves, so a reload replays the
+   * press knowing it — and a server that cannot tell whether the press was carried out is READ, never
+   * asked to schedule again by itself. In place on `v: 3`: absent reads as never asked.
+   */
+  scheduleAsked?: boolean;
+  /**
    * A CANCEL THE SERVER HAS NOT ANSWERED: the row is marked withdrawn, so no window sends it, and is
    * kept until `POST /sends/withdraw` answers. Restored or adopted, it is asked again — never sent,
    * never dropped unanswered. In place on `v: 3`.
    */
   withdrawOwed?: boolean;
+  /** A withdrawn first save the account may have carried out: its row is still to be discarded. In place on `v: 3`. */
+  rowOwed?: boolean;
   /**
    * THE SEND'S UNDO WINDOW, as the session that pressed it held it ({@link PendingMutation.undoUntil}).
    * Written with the row and gone from it once the send is lifted, so beside `wired: false` it says the
@@ -307,7 +325,8 @@ function filingMutation(mutation: EngineMutation): EngineMutation {
 /** One pending verb as the row that is persisted for it. */
 function outboxEntryOf(p: PendingMutation): PersistedOutboxEntry {
   return {
-    v: OUTBOX_ENTRY_VERSION, id: p.id, key: p.key, n: p.n, at: p.at, mutation: filingMutation(p.mutation),
+    v: OUTBOX_ENTRY_VERSION, id: p.id, n: p.n, at: p.at,
+    ...(p.mutation.kind === "draft_save" ? letterRecord(p) : { key: p.key, mutation: filingMutation(p.mutation) }),
     ...(p.background === true ? { background: true } : {}),
     ...(p.attempts !== undefined ? { attempts: p.attempts } : {}),
     ...(p.nextAt !== undefined ? { nextAt: p.nextAt } : {}),
@@ -323,6 +342,7 @@ function outboxEntryOf(p: PendingMutation): PersistedOutboxEntry {
     ...(p.confirmed === true ? { confirmed: true } : {}),
     ...(p.draftDelivery !== undefined ? { draftDelivery: p.draftDelivery } : {}),
     ...(p.mutation.kind === "mail_send" ? { wired: p.wired === true } : {}),
+    ...(p.scheduleAsked === true ? { scheduleAsked: true } : {}),
     ...(p.withdrawOwed === true ? { withdrawn: true, withdrawOwed: true } : {}),
     ...(p.undoUntil !== undefined ? { undoUntil: p.undoUntil } : {}),
   };
@@ -441,7 +461,7 @@ function supersedeKey(m: EngineMutation): string | null {
       return `${m.kind}:${m.folderId}`;
     case "draft_save":
       // Only the autosave of an EXISTING row — the newer body is the whole intent. A create
-      // (draftId null) supersedes nothing and is never superseded.
+      // (draftId null) is replaced only under its own key: `supersedeQueued`.
       return m.draftId === null ? null : `draft_save:${m.draftId}`;
     case "draft_schedule_cancel":
       return `draft_schedule_cancel:${m.draftId}`;
@@ -542,7 +562,8 @@ export function joinableStandingSend(p: { mutation: { kind: string }; confirmed?
  */
 function pastCreateDedupe(e: PersistedOutboxEntry, now: number): boolean {
   const unkeyedCreate = e.mutation.kind === "rule_create"
-    || (e.mutation.kind === "draft_save" && e.mutation.draftId === null);
+    // A letter with a ledger goes on as a new draft instead (`saveLetter`).
+    || (firstSaveOf(e.mutation) && e.create === undefined && e.made === undefined);
   return unkeyedCreate && now - e.at > OUTBOX_UNKEYED_CREATE_TTL_MS;
 }
 

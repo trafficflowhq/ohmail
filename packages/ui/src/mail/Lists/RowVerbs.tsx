@@ -5,6 +5,12 @@ import type { RowProps } from "./Row.js";
 
 const stop = (event: { stopPropagation(): void }) => event.stopPropagation();
 
+/** One press, one row: the second half of a double click lies on the row that moved up, which nobody pressed. */
+const once = (event: { stopPropagation(): void; detail: number }, press: (() => void) | undefined) => {
+  stop(event);
+  if (event.detail < 2) press?.();
+};
+
 /** The row's verbs, beside it: the quick one, and its own button, which travels with a pulled row. */
 export function RowVerbs({
   quick,
@@ -38,8 +44,9 @@ export function RowVerbs({
               className="oh-control oh-row-verb"
               data-place-verb=""
               aria-label={verb.label}
-              title={verb.label}
-              onClick={(event) => (stop(event), verb.onPress())}
+              data-tip={verb.label}
+              data-shortcut-hint={verb.keyHint}
+              onClick={(event) => once(event, verb.onPress)}
               onKeyDown={rowButtonKey}
             >
               <Icon name={verb.icon} size={16} />
@@ -50,7 +57,7 @@ export function RowVerbs({
               key={verb.label}
               type="button"
               className="oh-control oh-row-verb"
-              onClick={(event) => (stop(event), verb.onPress?.())}
+              onClick={(event) => once(event, verb.onPress)}
               onKeyDown={rowButtonKey}
             >
               <Icon name={verb.icon} size={16} />

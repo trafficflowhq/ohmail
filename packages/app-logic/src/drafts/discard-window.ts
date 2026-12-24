@@ -14,6 +14,7 @@ import {
 } from "./door.js";
 import { useStableCallback } from "../press/stable-callback.js";
 import { browserOnlineNow } from "../session/browser-online.js";
+import { sayVerdict } from "./discard-verdict.js";
 import { scopeMayMount, usePinnedScope, type StorageScope } from "../storage/scope.js";
 
 /** The sentences the window raises, in the place's words. */
@@ -39,7 +40,7 @@ export interface DiscardWindow {
   readonly refusal: DiscardRefusal | null;
 }
 
-interface DiscardIntent {
+export interface DiscardIntent {
   readonly shown: DraftDiscardTarget | undefined;
   readonly until: number;
   readonly withdrew: boolean;
@@ -90,48 +91,21 @@ function writeIntent(key: string | null, id: string, intent?: DiscardIntent): vo
   else durableSessionRemove(key, "drafts.discard");
 }
 
-/** What the server's answer says, and whether the row stands again. */
-function sayVerdict(
-  verdict: PressVerdict,
-  intent: DiscardIntent,
-  w: DiscardWords,
-  say: UndoToastFn,
-  show: (on: boolean) => void,
-): void {
-  switch (verdict.kind) {
-    case "refused":
-      show(false);
-      say(
-        verdict.refusal?.code === "discard_unsupported"
-          ? w.unsupported
-          : w.refused(verdict.refusal?.message?.trim() || null),
-      );
-      return;
-    case "queued":
-      // The organizer's wait painted the row back; this client's own retry keeps it gone.
-      if (verdict.wait === "organizer") show(false);
-      say(w.queued(verdict.wait));
-      return;
-    case "applied":
-      if (intent.withdrew) say(w.notSent);
-      else if (intent.pending) say(w.discarded);
-      return;
-    case "silent":
-      return;
-    default: {
-      const unhandled: never = verdict;
-      void unhandled;
-      show(false);
-      say(w.refused(null));
-    }
-  }
+/** A page read anew (or gone back to) goes on with the stored discards; a page OPENED from another
+ * holds a copy of the session's storage, whose timers would discard behind the opener's Undo. */
+export function pageWasReadAnew(): boolean {
+  if (typeof performance.getEntriesByType !== "function") return true;
+  const entry = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
+  return entry?.type !== "navigate" && entry?.type !== "prerender";
 }
+/** The copies an opened page has cleared; a discard written on the page after that is its own. */
+const copiesCleared = new Set<string>();
 
 function useHiddenDrafts(mounted: RefObject<AbortController | null>, key: string | null, door: DraftsDoor) {
-  const [pressed, setPressed] = useState(
-    () =>
-      new Map((key ? readIntents(key) : []).map(({ shown }) => [shown!.id, shown!.pendingCreate] as const)),
-  );
+  const [pressed, setPressed] = useState(() => {
+    const stored = key && (copiesCleared.has(key) || pageWasReadAnew()) ? readIntents(key) : [];
+    return new Map(stored.map(({ shown }) => [shown!.id, shown!.pendingCreate] as const));
+  });
   const show = useStableCallback((id: string, on: boolean, create?: string) => {
     if (!mounted.current) return;
     setPressed((prev) => {
@@ -256,6 +230,8 @@ export function useDiscardWindow(
       undo: true,
       action: words.undo,
       onAction: () => undo(id),
+      // Nothing is sent yet, so `z` ends the window where it stands; a second run finds the draft gone.
+      atOnce: () => undo(id),
       duration: remaining,
       actionDeadline: intent.until,
       signal: ends.signal,
@@ -377,16 +353,19 @@ function useDiscardLifetime({
     if (key !== null)
       queueMicrotask(() => {
         if (frame.signal.aborted) return;
-        for (const intent of readIntents(key)) arm(intent.shown!.id, intent);
+        // An opened page holds a copy of the opener's waiting discards; it takes no part in them.
+        if (!pageWasReadAnew() && !copiesCleared.has(key)) {
+          copiesCleared.add(key);
+          durableSessionRemove(key, "drafts.discard");
+        } else for (const intent of readIntents(key)) arm(intent.shown!.id, intent);
       });
     return () => {
       globalThis.removeEventListener("pagehide", pagehide);
       frame.abort();
       mounted.current = null;
-      for (const id of [...windows.keys()]) {
+      for (const id of [...windows.keys()])
         if (reloading && key !== null) close(id);
         else commit(id, true);
-      }
     };
   }, [arm, close, commit, key, mounted, open]);
 }

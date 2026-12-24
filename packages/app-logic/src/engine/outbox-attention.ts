@@ -55,6 +55,8 @@ export function useChangesNeedingAttention() {
 
   const failed = online ? abandoned.filter((change) => !change.superseded && !quietOutboxChange(change)) : [];
   const unreported = failed.filter((change) => {
+    // The editor keeps these words as a new draft and says so, or that it could not.
+    if (change.mutation.kind === "draft_save" && change.error.code === "draft_changed") return false;
     if (change.mutation.kind !== "move" && change.mutation.kind !== "triage_set") return true;
     if (reported.has(change.id)) return false;
     return published === abandoned || published.some((previous) => previous.id === change.id);

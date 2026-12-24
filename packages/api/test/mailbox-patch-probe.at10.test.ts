@@ -345,7 +345,7 @@ describe("a credential rewrite is tried before it is stored", () => {
    * no password to seal at that moment. The row below is that state, reproduced exactly.
    *
    * Against it, a pass-only patch — which is what the door used to send — merges to a config with
-   * no host and is refused with **"imap host is required"**, which is the sentence the first
+   * no host and is refused with **"Enter the incoming mail server (IMAP)."**, which is the sentence the first
    * external user photographed after typing every field correctly. The refusal is RIGHT: a
    * credential the adapter could never dial must not be sealed, and the alternative (guessing a
    * host) is the "true sentence about the wrong thing" this whole file exists to end.
@@ -371,7 +371,7 @@ describe("a credential rewrite is tried before it is stored", () => {
     const res = await H(patch(s.token, mailboxId, { imap: { pass: "correct-password" } }), deps);
 
     expect(res.status).toBe(400);
-    expect((await res.json()).error.message).toBe("imap host is required");
+    expect((await res.json()).error.message).toBe("Enter the incoming mail server (IMAP).");
     // Refused BEFORE any connection — the point of the pre-dial check.
     expect(dial.dialed()).toBe(0);
     // And nothing was sealed on the way out.

@@ -354,7 +354,7 @@ describe("the claim question cannot be walked past", () => {
        reading, keeping its copy of the mail. Said before the press, which is the property the
        old row was really defending. */
     const s = await mount({ facts: facts(PEEKED) });
-    expect(s.text()).toContain("{name} stops organizing on its next pass — within a minute — and becomes a reader: it keeps its copy of your mail and moves nothing. Your rules and the away responder travel with the mailbox.".replace("{name}", "ohmail Cloud"));
+    expect(s.text()).toContain("{name} stops organizing when it next checks for mail and only reads from then on. It keeps its copy of your mail and moves nothing. Your rules and the away responder travel with the mailbox.".replace("{name}", "ohmail Cloud"));
   });
 
   it("…and the retired refusal is not said anywhere, on either holder state", async () => {

@@ -9,11 +9,11 @@ import type { MailSend } from "./compose.js";
 import { inlineForwardKey, sendRefusal, sendStateFor } from "./mail-send.js";
 import {
   answeredBefore,
+  foldAddress,
   formatRecipientChips,
-  replyAllRecipients,
+  mailboxAddressOf,
   replyEnvelopeOnWire,
   replyEnvelopePlan,
-  replyRecipients,
   resolveReplyFrom,
   type LetterPeople,
 } from "./compose-from.js";
@@ -35,7 +35,8 @@ export function replyOf(compose: ShellCompose, ctx: ReplyContext) {
     compose.inlineOriginal(ctx.replyTo) ??
     (mode === "forward" ? ctx.engine.verbRead().get<EngineMessage>("message", ctx.replyTo) : undefined);
   if (!message) return null;
-  const own = ctx.options.map((o) => o.address);
+  // The addresses the draft and the send go by, so the head names whom they reach.
+  const own = compose.ownAddresses;
   const from = resolveReplyFrom(ctx.options, message.mailboxId, compose.replyFromId);
   const files = compose.replyAttachments;
   const withFiles = files.length > 0 ? { attachments: [...files] } : {};
@@ -75,12 +76,23 @@ export function replyOf(compose: ShellCompose, ctx: ReplyContext) {
       held: null,
     };
   }
-  const answered = compose.replyAll ? answeredBefore(ctx.engine.read(), message, own) : null;
-  const plan = replyEnvelopePlan(message, own, compose.replyAll, compose.replyEnvelope, answered);
-  const all = compose.replyAll ? replyAllRecipients(message, own, answered) : null;
-  const to = all ? all.to : (replyRecipients(message, own) ?? [message.from]);
-  const cc = all ? all.cc : [];
-  const told = personOf(message, answered);
+  /* The mailbox the letter lies in stands in for the account's addresses while they have not answered — the same
+     window the answer's own reading covers. */
+  const mailboxAddress = mailboxAddressOf(ctx.engine.read(), message.mailboxId);
+  const answered = compose.replyAll ? answeredBefore(ctx.engine.read(), message, own, mailboxAddress) : null;
+  const plan =
+    compose.replyPlan ??
+    replyEnvelopePlan(message, own, compose.replyAll, compose.replyEnvelope, answered, mailboxAddress);
+  const to = plan.to ?? [message.from];
+  const cc = plan.cc ?? [];
+  /* Who the parent proposes right now — the plan for this mode with nobody's edit in it — is the only audience a
+     folded head shows by name alone: a saved entry whose address is not among them wears the address beside the
+     name, so a name the author and an outside Reply-To share cannot stand for two people at once. */
+  const proposal = replyEnvelopePlan(message, own, compose.replyAll, null, answered, mailboxAddress);
+  const proposed = new Set(
+    [...(proposal.to ?? [message.from]), ...(proposal.cc ?? [])].map((p) => foldAddress(p.address)),
+  );
+  const told = personOf(proposed, message, answered);
   const would: MailSend = {
     kind: "mail_send",
     inReplyTo: message.id,
@@ -92,6 +104,11 @@ export function replyOf(compose: ShellCompose, ctx: ReplyContext) {
     ...base,
     mode,
     audience: { to: to.map(told), cc: cc.map(told) },
+    ...(message.replyToUnclear &&
+    compose.replyEnvelope === null &&
+    to.some((p) => p.address.toLowerCase() === message.from.address.toLowerCase())
+      ? { insteadOfAsked: told(message.from) }
+      : {}),
     seed: { to: formatRecipientChips(to), cc: formatRecipientChips(cc), bcc: "" },
     invalid: plan.invalid,
     subject: { value: compose.replySubjectEdit ?? replySubject(message.subject), editable: true },
@@ -103,9 +120,11 @@ export function replyOf(compose: ShellCompose, ctx: ReplyContext) {
 
 /**
  * Whoever a letter asks to answer instead of its sender is told by the address too, wherever else the letter names
- * them: every line of it is the sender's to write, and the name can be that of somebody the person knows.
+ * them: every line of it is the sender's to write, and the name can be that of somebody the person knows. So is a
+ * saved entry the parent no longer proposes: the folded head names a person alone only while the proposal carries
+ * their address, and a name worn by the author and by an outside Reply-To alike must not stand for two people.
  */
-const personOf = (...letters: readonly (LetterPeople | null)[]) => {
+const personOf = (proposed: ReadonlySet<string>, ...letters: readonly (LetterPeople | null)[]) => {
   const elsewhere = new Set(
     letters.flatMap((letter) =>
       letter === null
@@ -118,7 +137,9 @@ const personOf = (...letters: readonly (LetterPeople | null)[]) => {
   return (p: EmailAddress) => ({
     name: p.name?.replace(DIRECTION_MARKS, "").trim() || null,
     address: p.address,
-    ...(elsewhere.has(p.address.toLowerCase()) ? { elsewhere: true as const } : {}),
+    ...(elsewhere.has(p.address.toLowerCase()) || !proposed.has(foldAddress(p.address))
+      ? { elsewhere: true as const }
+      : {}),
   });
 };
 

@@ -1,7 +1,7 @@
 /**
  * THE GATE NEVER ROUTES A FAULT TO A WRITE (SESSIONS-023).
  *
- * The reported "Please sign in again" card was the resume splash's loop guard, reached because the
+ * The reported "Sign in again" card was the resume splash's loop guard, reached because the
  * edge answered a busy API with the splash: a rotation spent, a reload, the same busy probe, the
  * card. A fault at the probe now serves the app (its own check retries and keeps the warm mirror),
  * and a browser over the burst cap is served the app WITHOUT a probe. `resume` stays for the two

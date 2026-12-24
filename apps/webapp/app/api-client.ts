@@ -61,6 +61,14 @@ function said(key: string, english: string): string {
   return activeTranslator("session")?.(key) || english;
 }
 
+/** What an answer without words of its own still says by its status: too many requests, nobody answering, a fault. */
+function saidByStatus(status: number): string {
+  if (status === 429) return said("tooMany", "Too many tries. Wait a moment and try again.");
+  if (status >= 502 && status <= 504) return said("serverSilent", "The server did not answer. Try again in a moment.");
+  if (status >= 500) return said("serverFault", "The server had a fault. Try again in a moment.");
+  return said("somethingWrong", "That did not go through. Try again.");
+}
+
 /** The `/api` prefix the same-origin rewrite serves, or `null` on a build with no API armed. */
 export const API_BASE: string | null = process.env.NEXT_PUBLIC_API_BASE ?? null;
 const CLEAR_LOGOUT_HEADER = "X-Ohmail-Clear-Logout";
@@ -525,7 +533,7 @@ function responseNotOurs(): ApiError {
      */
     said(
       "refusedNotOurs",
-      "That answer was not for this account, so it was discarded. This window is no longer confirmed for it.",
+      "That answer was for another account, so it was discarded. Reload the page.",
     ),
     undefined,
     { coded: false },
@@ -708,7 +716,7 @@ async function admitted<T>(path: string, opts: RequestOptions, ticket: LaneTicke
    * `markSessionDead` armed, plus the revival every surface already subscribes to.
    */
   if (!sessionMayAsk() && !healablePath(path, opts.ceremony === true)) {
-    throw new ApiError(401, SESSION_ENDED_REFUSAL_CODE, said("refusedSessionEnded", "This browser's session has ended."));
+    throw new ApiError(401, SESSION_ENDED_REFUSAL_CODE, said("refusedSessionEnded", "You are signed out in this browser. Sign in again."));
   }
   /* What the boundary is asked with. The sign-out press's pass rides here and never into the recovery's
      `whose` below: a refusal of that DELETE starts no renewal under the pending sign-out. */
@@ -1320,7 +1328,7 @@ async function attempt<T>(
   ticket?: LaneTicket,
 ): Promise<T> {
   if (!API_BASE) {
-    throw new ApiError(0, "api_unconfigured", said("refusedUnconfigured", "This build is not connected to an ohmail server."));
+    throw new ApiError(0, "api_unconfigured", said("refusedUnconfigured", "This ohmail is not connected to a server."));
   }
   const read = privateRead(path, opts.method ?? "GET", "");
   if (read) {
@@ -1430,10 +1438,9 @@ async function attempt<T>(
     throw new ApiError(
       res.status,
       env?.code ?? "internal",
-      // The fallback is deliberately vague: reaching it means the server answered something
-      // this client does not understand, and inventing a specific explanation would be worse
-      // than admitting we do not have one.
-      env?.message ?? said("somethingWrong", "Something went wrong. Please try again."),
+      // The server's own sentence, except its unhandled fault: "internal error" is no sentence for a
+      // person. Without one, the status is all that is known, and it is said.
+      env?.message && env.code !== "internal" ? env.message : saidByStatus(res.status),
       env?.details,
       // `coded` is computed from the ENVELOPE, not from the fallback above — which is the
       // whole point: `code` is `"internal"` either way, and this is the field that says
@@ -4284,7 +4291,7 @@ export async function createPasskey(options: PublicKeyCredentialCreationOptionsJ
       attestation: options.attestation as AttestationConveyancePreference | undefined,
     },
   }) as PublicKeyCredential | null;
-  if (!cred) throw new ApiError(0, "passkey_cancelled", said("passkeyNotCreated", "The passkey was not created."));
+  if (!cred) throw new ApiError(0, "passkey_cancelled", said("passkeyNotCreated", "The passkey was not created. Try again."));
   const response = cred.response as AuthenticatorAttestationResponse;
   return {
     id: cred.id,
@@ -4349,7 +4356,7 @@ export function messageOf(err: unknown): string {
    * THE ONE REFUSAL THIS CLIENT RAISES THAT IS NOT AN `ApiError`: `SessionBusyError` is thrown when another tab has
    * held the origin-wide session lock past the deadline. Its own message says what happened and what to do — "another
    * tab is finishing a sign-in or sign-out, try that again in a moment" — and every surface renders refusals through
-   * this function, which dropped it to "Something went wrong. Please try again." That is worse than losing detail.
+   * this function, which dropped it to its general sentence. That is worse than losing detail.
    * The person is looking at a form that refused for a reason that clears by itself in seconds, and the generic
    * sentence gives them no way to know that; the published note for the lock change promised them this sentence, so
    * the claim was false as well as unhelpful. Matched by CODE rather than by class, because importing the class here
@@ -4362,7 +4369,7 @@ export function messageOf(err: unknown): string {
   if (err instanceof DOMException && err.name === "InvalidStateError") {
     return said("passkeyExists", "This device already has a passkey for this account. Sign in with it instead.");
   }
-  return said("somethingWrong", "Something went wrong. Please try again.");
+  return said("somethingWrong", "That did not go through. Try again.");
 }
 
 /** The machine code, for the few places the UI branches rather than just displays. */

@@ -657,7 +657,8 @@ describe("the panes whose ceremony is a browser's — a door, not a form", () =>
     nativeOpen.mockRejectedValueOnce(new Error("no browser"));
     expect(el.textContent).toContain("Change your password or delete your account in your browser.");
     await click(button("Open in browser"));
-    await waitFor(() => expect(el.textContent).toContain("would not open a browser"));
+    // The refusal's sentence of today: the same plain statement, in fewer words.
+    await waitFor(() => expect(el.textContent).toContain("The browser did not open"));
     expect(nativeOpen.mock.calls).toEqual([[{ key: "account" }]]);
     expect(fetchFromWindow).not.toHaveBeenCalled();
   });

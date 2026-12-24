@@ -3,6 +3,8 @@ import { attachments, messageInstances, messageInvitations, messages, passProgre
 import { cursorBehind, mailboxPass, proposed, readPassProgress, writePassProgress } from "./pass-progress.js";
 import { recordChanges, type LedgerTx, type Tx } from "./change-log.js";
 import { writeInvitation, type InvitationWrite } from "./message-invitations.js";
+import { dialect } from "./dialect/index.js";
+import { fenceErasedMailbox } from "./erasure-fence.js";
 
 /**
  * THE PASS OVER STORED MAIL that gives every letter with an invitation its row (mail 0204), its
@@ -95,6 +97,8 @@ export async function settleInvitationBackfill(tx: Tx, a: {
     await writePassProgress(tx, key, { cursor: a.cursor }, { when: cursorBehind(tx), now: a.at });
   }
   if (a.invitation === undefined) return [];
+  // The letter's bytes were read from the server first: a mailbox removed meanwhile, or with its account, gets no row.
+  await fenceErasedMailbox(tx, dialect(tx), a.mailboxId);
   const { written, touched } = await writeInvitation(tx, a.invitation);
   if (!written) return [];
   const changed = [a.invitation.messageId, ...touched.filter((id) => id !== a.invitation!.messageId)];

@@ -7,7 +7,7 @@
 import { PHONE_DIAGNOSTIC_ENTITIES } from "../engine/diagnostics";
 import { BridgeEnd, type Ran } from "./bridge-end";
 import {
-  readRequest, type Kind, type NoteWhat, type PhoneNameRequest, type Refused, type Request, type Requests, type ShellAct,
+  readRequest, type Kind, type NoteWhat, type ViewVitals, type PhoneNameRequest, type Refused, type Request, type Requests, type ShellAct,
   type ShellApp, type ShellConfig, type ShellEvent, type SwitchPlace, type WakePaneRequest,
 } from "./bridge-kinds";
 import type { PhoneDiagnosticsDoor } from "./phone-diagnostics";
@@ -31,6 +31,8 @@ export interface BridgeHostDeps {
   readonly ready: (place: string) => void;
   readonly place: (fragment: string) => void;
   readonly note: (what: NoteWhat, n: number) => void;
+  /** The page's own speed reading, for the diagnostic file. */
+  readonly vitals?: (report: ViewVitals) => void;
   /** The phone's old copy of the live scope, handed across once (`old-copy.ts`). */
   readonly oldCopy: {
     page(ask: Requests["oldCopy.page"]["ask"]): Promise<Requests["oldCopy.page"]["answer"] | { readonly refused: Refused }>;
@@ -108,6 +110,7 @@ export class BridgeHost {
       "oldCopy.page": (r) => this.deps.oldCopy.page(r),
       "oldCopy.done": (r) => this.deps.oldCopy.done(r),
       note: (r) => (this.deps.note(r.what, r.n), {}),
+      vitals: (r) => (this.deps.vitals?.(r.report), {}),
       "switch.read": () => this.deps.switch?.read() ?? NOT_READY,
       "switch.open": (r) => this.deps.switch?.open(r.to) ?? NOT_READY,
       "switch.store": () => this.deps.switch?.store() ?? NOT_READY,

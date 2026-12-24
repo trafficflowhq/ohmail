@@ -58,6 +58,12 @@
   padding-inline-end: var(--s3);
   background: var(--sheet);
 }
+.sc-own-suggest {
+  padding: 0 var(--s3) var(--s2);
+}
+.sc-own-suggest:empty {
+  display: none;
+}
 .sc-tool-heading {
   --oh-menu-sheet-offset: var(--oh-dock-room, 0px);
   flex: 1 1 auto;
@@ -242,12 +248,4 @@
   flex: 1 1 0;
   min-inline-size: var(--sc-mailbox-badge-least);
   margin-inline-start: var(--oh-row-wrap-gap);
-}
-
-/* A section's search stands over its rows, at their edges. */
-.sc-find {
-  padding: 0 var(--s2) var(--s1);
-}
-:root[data-device="phone"] .sc-find {
-  padding: 0 var(--s1) var(--s1);
 }

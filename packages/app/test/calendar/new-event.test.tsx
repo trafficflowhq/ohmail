@@ -85,7 +85,7 @@ it("creates in the explicitly chosen writable calendar and keeps the words when 
   const title = form.getByRole("textbox", { name: "New event" });
   fireEvent.change(title, { target: { value: "Studio visit" } });
   fireEvent.click(form.getByRole("button", { name: "Add" }));
-  expect(await form.findByText("This calendar can be looked at, not changed.")).toBeTruthy();
+  expect(await form.findByText("You can only view this calendar.")).toBeTruthy();
   expect((title as HTMLInputElement).value).toBe("Studio visit");
   expect(pressed).toMatchObject([
     { kind: "calendar_event_create", calendarId: "cal-1", event: { title: "Studio visit" } },
@@ -385,7 +385,7 @@ it("names iCloud as the sender and reopens a refused draft with a way to save it
   expect(reopened.getByRole("textbox", { name: "New event" })).toHaveProperty("value", "Planning");
   expect(reopened.getByText("This calendar cannot send invitations.")).toBeTruthy();
   expect(reopened.queryByRole("button", { name: "Invitees" })).toBeNull();
-  fireEvent.click(reopened.getByRole("button", { name: "Save without guests" }));
+  fireEvent.click(reopened.getByRole("button", { name: "Save without invitees" }));
   expect(press).toHaveBeenLastCalledWith(
     expect.objectContaining({
       kind: "calendar_event_create",
@@ -1037,7 +1037,7 @@ it.each([
   ["drag", 610, 682, "10:15", "11:15"],
 ])("opens a draft for an empty Day slot by %s", async (_gesture, down, up, from, to) => {
   mountFrame("#/cal/day/2026-11-16", world(), NONE);
-  const column = screen.getByRole("group", { name: /November 16/ });
+  const column = screen.getByRole("group", { name: /16 November/ });
   vi.spyOn(column, "getBoundingClientRect").mockReturnValue(DOMRect.fromRect({ width: 120, height: 1440 }));
   const hours = column.closest("[data-today-scroll]")!;
   vi.spyOn(hours, "getBoundingClientRect").mockReturnValue(DOMRect.fromRect({ width: 120, height: 900 }));
@@ -1080,7 +1080,7 @@ it("offers a writable calendar when the preferred one is view-only", async () =>
   mountFrame("#/cal/week/2026-11-16", w, NONE);
   fireEvent.click(screen.getByRole("button", { name: "New event" }));
   const form = within(await screen.findByRole("dialog", { name: "New event" }));
-  expect(await form.findByText("This calendar can be looked at, not changed.")).toBeTruthy();
+  expect(await form.findByText("You can only view this calendar.")).toBeTruthy();
   expect(form.getByRole("button", { name: "Calendar" }).textContent).toBe("Studio");
 });
 
@@ -1774,7 +1774,7 @@ for (const locale of ["de", "en"] as const) {
           : /Ask the person who shared this calendar/,
       ),
     ).toBeTruthy();
-    fireEvent.click(form.getByRole("link", { name: german ? /Kalenderzugänge/ : /Calendar accounts/ }));
+    fireEvent.click(form.getByRole("link", { name: german ? /Kalender-Accounts/ : /Calendar accounts/ }));
     expect(address.read()).toBe("#/cal/calendars/calaccounts");
   });
 }
@@ -1851,7 +1851,7 @@ it("sets up a birthday in any order: the repeat follows the day, the little mont
   fireEvent.click(form.getByRole("button", { name: "Event date" }));
   const month = within(screen.getByRole("dialog", { name: "Event date" }));
   expect(month.getAllByRole("columnheader")[0]!.textContent).toBe("Mon");
-  fireEvent.click(month.getByRole("gridcell", { name: "Friday, November 20, 2026" }));
+  fireEvent.click(month.getByRole("gridcell", { name: "Friday, 20 November 2026" }));
   expect(form.getByRole("button", { name: "Repeat" }).textContent).toBe("Every year on 20 November");
   fireEvent.click(form.getByRole("button", { name: "Alert" }));
   expect(screen.getByRole("menu", { name: "Alert" })).toBeTruthy();

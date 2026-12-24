@@ -158,7 +158,8 @@ describe("what a row says", () => {
     expect(done(/Two/)).not.toBeNull();
     expect(done(/Read/)).toBeNull();
     fireEvent.click(done(/Two/)!);
-    expect(world.said.marked).toEqual([{ ids: ["b"], unread: false }]);
+    /* Done reads the row's waiting letter with the read's own report and Undo: one bulk read of it. */
+    expect(world.said.bulk).toEqual([{ action: "read", ids: ["b"] }]);
   });
 
   it("names the file a row carries after its state", () => {

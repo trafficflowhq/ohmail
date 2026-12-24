@@ -14,6 +14,7 @@ export const notifyRoutes: Route[] = [
   {
     method: "GET",
     pattern: "/notify-rules",
+    retires: true,
     relay: true,
     cost: "read",
     handler: async (req, deps) => {
@@ -28,6 +29,7 @@ export const notifyRoutes: Route[] = [
   {
     method: "POST",
     pattern: "/notify-rules",
+    retires: true,
     relay: true,
     cost: "work",
     /* A CREATE THAT MINTS A ROW PER CALL: nothing about the row is unique, so a retry after a
@@ -44,6 +46,7 @@ export const notifyRoutes: Route[] = [
   {
     method: "DELETE",
     pattern: "/notify-rules/:id",
+    retires: true,
     relay: true,
     cost: "work",
     replay: "state",

@@ -52,14 +52,16 @@ export function LetterMenu({
   const press = usePressWhereOn();
   const windows = useMessageWindow(message.id);
   const answer = useAnswer();
-  const replyAll = hasReplyAll(message, useOwnAddresses(), useMirror().mirror);
+  const ownAddresses = useOwnAddresses();
+  const mirror = useMirror().mirror;
+  const replyAll = hasReplyAll(message, ownAddresses, mirror);
   const then = (run: () => void) => () => {
     onClose();
     run();
   };
   const answers = (how: "reply" | "reply_all" | "forward") =>
     then(() => {
-      if (answer === null) commands.write(draftFor(how, message));
+      if (answer === null) commands.write(draftFor(how, message, ownAddresses, mirror));
       else
         answer(message.id, how, "menu", returnFocus ?? (anchor instanceof HTMLElement ? anchor : undefined));
     });

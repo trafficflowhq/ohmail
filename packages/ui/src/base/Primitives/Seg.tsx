@@ -29,9 +29,19 @@ export interface SegProps<V extends string> {
 const FITS = ["wide", "tight", "tighter"] as const;
 export type SegFit = (typeof FITS)[number];
 
+/** Whether the segments need more room: the track is wider than what holds it, or a word is wider than its segment. */
+export function segCrowded(track: Element): boolean {
+  const room = track.parentElement;
+  if (!room) return false;
+  return (
+    track.scrollWidth > room.clientWidth ||
+    [...track.children].some((item) => item.scrollWidth > item.clientWidth)
+  );
+}
+
 /**
  * How close a track's segments stand: `fit` where it is given, else measured, one step closer while
- * the track is wider than what holds it, measured again when `again` changes. Every track of segments
+ * they are crowded, measured again when `again` changes. Every track of segments
  * in the kit measures the same way.
  */
 export function useSegFit(fit: SegFit | undefined, again: unknown) {
@@ -39,10 +49,7 @@ export function useSegFit(fit: SegFit | undefined, again: unknown) {
   const [measured, setMeasured] = useState(0);
   useLayoutEffect(() => {
     if (fit) return;
-    const el = track.current;
-    const room = el?.parentElement;
-    if (!el || !room) return;
-    if (el.scrollWidth > room.clientWidth && measured < FITS.length - 1) setMeasured(measured + 1);
+    if (track.current && segCrowded(track.current) && measured < FITS.length - 1) setMeasured(measured + 1);
   }, [fit, measured, again]);
   return [track, fit ?? FITS[measured]] as const;
 }
@@ -73,7 +80,8 @@ export function Seg<V extends string>({
           type="button"
           className="oh-control oh-seg-item"
           aria-label={option.ariaLabel}
-          title={option.title}
+          aria-description={option.title}
+          data-tip={option.title}
           aria-pressed={option.value === value}
           disabled={disabled}
           onClick={() => onChange?.(option.value)}

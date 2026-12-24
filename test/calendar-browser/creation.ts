@@ -64,7 +64,7 @@ export async function checkPhoneDayDraftHours(bench: Bench) {
   try {
     await go(home);
     const hours = page.getByRole("region", { name: "The day's hours", exact: true });
-    const column = hours.getByRole("group", { name: /December 31/ });
+    const column = hours.getByRole("group", { name: /31 December/ });
     const scroller = page.locator("[data-today-scroll]");
     const offset = () => scroller.evaluate((element) => element.scrollTop);
     const hourHeight = async () => (await box(column)).height / 24;

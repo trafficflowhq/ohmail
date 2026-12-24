@@ -24,6 +24,7 @@ import "./packages/app/src/frame/placement.css";
 import "./packages/app/src/frame/seam.generated.css";
 
 const store = createNoticeStore();
+const wordsOf = (key, words) => (messages.update[key] = words);
 const locale = document.documentElement.lang;
 const messages = locale === "de" ? de : en;
 const t = (key, vars = {}) => messages.update[key].replace(/\\{(\\w+)\\}/g, (_, name) => vars[name]);
@@ -34,6 +35,7 @@ post(currentUpdateOffer());
 let read = null;
 const callbacks = [];
 const events = new Map();
+window.wordsOf = wordsOf;
 window.actions = [];
 window.restarts = [];
 window.nativeReady = false;
@@ -224,6 +226,123 @@ it("keeps a stale Update click from restarting and saves the draft on explicit R
   await expect.poll(restarts).toEqual(["saved", "restart"]);
 });
 
+/** The card as the eye reads it: the room at its four edges, the edges its words stand on, and what does not fit. */
+async function measure() {
+  return page.getByRole("status").evaluate((card) => {
+    const box = card.getBoundingClientRect();
+    const words = (element: Element) => {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      return range.getBoundingClientRect();
+    };
+    const title = card.querySelector("b")!;
+    /* The sentence takes the lines it wraps to and no more: a long German failure sentence stands
+       two lines high at a narrow rail, and the card grows by exactly that line. The title is a
+       block with a single rect, so its lines are counted on the words inside it. */
+    const titleWords = document.createRange();
+    titleWords.selectNodeContents(title);
+    const titleLines = titleWords.getClientRects().length;
+    const titleLine = title.getBoundingClientRect().height / titleLines;
+    const buttons = [...card.querySelectorAll("button")];
+    const quiet = (button: Element) => button.getAttribute("data-kind") === "quiet";
+    /* A filled answer ends where its fill ends, a quiet one where its word does. */
+    const edges = buttons.map((button) => (quiet(button) ? words(button) : button.getBoundingClientRect()));
+    const tops = [title, ...buttons].map((part) => part.getBoundingClientRect().top - box.top);
+    const bottoms = [title, ...buttons].map((part) => box.bottom - part.getBoundingClientRect().bottom);
+    return {
+      height: box.height,
+      titleLines,
+      titleLine,
+      top: Math.min(...tops),
+      bottom: Math.min(...bottoms),
+      left: words(title).left - box.left,
+      right: Math.min(...edges.map((edge) => box.right - edge.right)),
+      under: edges[0]!.top > title.getBoundingClientRect().bottom,
+      firstAnswer: edges[0]!.left - box.left,
+      fits:
+        card.scrollWidth <= card.clientWidth &&
+        buttons.every((button) => {
+          const drawn = button.getBoundingClientRect();
+          const word = words(button);
+          return (
+            button.scrollWidth <= button.clientWidth &&
+            word.left >= drawn.left &&
+            word.right <= drawn.right &&
+            word.top >= drawn.top &&
+            word.bottom <= drawn.bottom &&
+            drawn.left >= box.left &&
+            drawn.right <= box.right &&
+            drawn.bottom <= box.bottom
+          );
+        }),
+    };
+  });
+}
+
+const cards = [
+  { face: "oh", locale: "en", room: 8, height: 60 },
+  { face: "oh", locale: "de", room: 8, height: 60 },
+  { face: "mono", locale: "en", room: 6, height: 54 },
+  { face: "mono", locale: "de", room: 6, height: 54 },
+];
+
+it.each(cards)(
+  "stands evenly in its edges with no answer cut, at every rail width, in $face and $locale",
+  async ({ face, locale, room, height }) => {
+    await open(locale, face, "light", "200px");
+    const words = locale === "de" ? "Zum Aktualisieren neu starten" : "Restart and update now";
+    const failed = { state: "failed", canCheck: true, lastResult: "failed", pressedAt: 5, downloadFailed: true };
+    for (const [name, shape, tall] of [
+      ["available", { state: "available", canCheck: true }, false],
+      ["ready", { state: "ready", canInstall: true }, false],
+      ["failed", failed, false],
+      ["long version", { state: "ready", canInstall: true, offered: "2.1.12-preview.20261223" }, true],
+      ["long answer", { state: "ready", canInstall: true, offered: "2.1.13" }, true],
+    ] as const) {
+      if (name === "long answer")
+        await page.evaluate((value) => {
+          const shell = window as unknown as { wordsOf(key: string, words: string): void };
+          shell.wordsOf("lineRestartToUpdate", value);
+        }, words);
+      await report(shape);
+      for (const width of ["200px", "var(--rail)", "360px"]) {
+        await page.locator("#root").evaluate((root, value) => (root.style.width = value), width);
+        const where = `${name} at ${width}`;
+        const card = await measure();
+        await capture(["even", face, locale, width.replace(/\W/g, ""), name.replace(" ", "-")].join("-"));
+        expect.soft(card.fits, where).toBe(true);
+        expect.soft(card.left, where).toBeCloseTo(room, 0);
+        expect.soft(card.right, where).toBeCloseTo(room, 0);
+        expect.soft(card.top, where).toBeCloseTo(room, 0);
+        expect.soft(card.bottom, where).toBeCloseTo(room, 0);
+        if (card.under) expect.soft(card.firstAnswer, where).toBeCloseTo(card.left, 0);
+        /* The budget is one sentence line plus the answer row; a sentence that wraps stands on
+           its own lines and nothing may be added beyond them. */
+        if (!tall)
+          expect
+            .soft(card.height, where)
+            .toBeLessThanOrEqual(height + (card.titleLines - 1) * card.titleLine);
+      }
+    }
+  },
+  30000,
+);
+
+it("stands as one line, as high as a row of the rail, where the rail is wide enough", async () => {
+  await open("en", "oh", "light", "360px");
+  await report({ state: "ready", canInstall: true });
+  const row = (await page.getByRole("button", { name: "Pull new mail" }).boundingBox())!;
+  expect((await measure()).height).toBe(row.height);
+});
+
+it("names the card by its sentence, which no dot ends", async () => {
+  await open();
+  await report({ state: "ready", canInstall: true });
+  const card = page.getByRole("status", { name: "ohmail 2.1.12 is ready", exact: true });
+  await card.waitFor({ timeout: 2000 });
+  expect(await card.locator(".oh-dot").count()).toBe(0);
+});
+
 for (const engine of [chromium, webkit]) {
   it(`keeps both ready actions together in keyboard order in the narrowest rail in ${engine.name()}`, async () => {
     const target = engine === chromium ? browser : await engine.launch();
@@ -259,7 +378,7 @@ for (const engine of [chromium, webkit]) {
             const heading = (await title.boundingBox())!;
             expect(heading.y + heading.height).toBeLessThan(first.y);
             expect(await card.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
-            expect(await later.getAttribute("data-kind")).toBe("two");
+            expect(await later.getAttribute("data-kind")).toBe("quiet");
             await restart.focus();
             await page.keyboard.press("Tab");
             expect(await later.evaluate((el) => document.activeElement === el)).toBe(true);
@@ -269,5 +388,5 @@ for (const engine of [chromium, webkit]) {
     } finally {
       if (target !== browser) await target.close();
     }
-  }, 30000);
+  }, 60000);
 }

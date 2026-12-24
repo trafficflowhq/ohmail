@@ -200,7 +200,8 @@ describe("Move → Ohbox, from a pile the router owns", () => {
 
     // The report covers the move. The rule is still held for Undo.
     const said = toasts().join(" ");
-    expect(said).toContain("1 message is now in Ohbox. Future mail goes there too");
+    // The place, and whose new mail follows it there.
+    expect(said).toContain("1 · Ohbox New mail from Weekly Dispatch goes there too.");
     expect(said).toContain("Undo");
 
     /* THE FIX, once the window closes: the routing is what decides the place, so the routing is
@@ -267,7 +268,8 @@ describe("Move → Ohbox, from a pile the router owns", () => {
     await tick(0);
     expect(ids(c), "the newsletter never arrived in the Ohbox").toContain("nl1");
 
-    expect(said).toContain("1 message is now in Ohbox. Future mail goes there too");
+    // The place, and whose new mail follows it there.
+    expect(said).toContain("1 · Ohbox New mail from Weekly Dispatch goes there too.");
     expect(engine.read().get<RuleDTO>("rule", rule(NEWS, READS).id)?.destination).toBe(INBOX);
   });
 });

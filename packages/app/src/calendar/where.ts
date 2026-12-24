@@ -36,7 +36,7 @@ import { useCalendarOwnAddresses } from "./own-addresses.js";
 import { useFrame } from "../frame/commands.js";
 import type { AnyPlaceId, CalendarPlaceId, Route } from "../frame/contract.js";
 import { isCalendarPlace } from "../frame/product.js";
-import { useLocale, useTimeZone, useText } from "../text/index.js";
+import { useTimeZone, useText } from "../text/index.js";
 import { AGENDA_DAYS, AGENDA_MORE } from "../agenda/index.js";
 import { saveStatus, useSaveTimes } from "./save-status.js";
 import { useMailPatterns, useSelectedChange } from "./patterns.js";
@@ -233,7 +233,6 @@ export function useSources(port: CalendarPort | typeof NONE) {
     return { calendars, tones: calendarTones(calendars), connections, events: port.events() };
   }, [host.engine, port, version, switched]);
   const accounts = useText("calsettings");
-  const locale = useLocale();
   const zone = useTimeZone();
   const selected = useSelectedChange();
   const visible = useSaveTimes(records.events, preview);
@@ -251,7 +250,6 @@ export function useSources(port: CalendarPort | typeof NONE) {
                 o.calendar.name,
                 words,
                 accounts,
-                locale,
                 zone,
               )
             : null;
@@ -263,7 +261,7 @@ export function useSources(port: CalendarPort | typeof NONE) {
       notSaved: words("notSaved"),
       replyUnconfirmed: words("replyUnconfirmed"),
     }),
-    [words, mailWords, preview, selected, visible, records.connections, accounts, locale, zone],
+    [words, mailWords, preview, selected, visible, records.connections, accounts, zone],
   );
   return useMemo(() => ({ ...records, faceWords, visible }), [records, faceWords, visible]);
 }

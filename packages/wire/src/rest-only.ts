@@ -13,10 +13,10 @@ export interface TrackerEventDTO {
   id: string;
   messageId: string;
   sender: EmailAddress;
-  pixelHost: string;              // who tried to spy (host; "" when unresolvable)
+  pixelHost: string; // who tried to spy (host; "" when unresolvable)
   detectedAt: ISODateTime;
   kind: "tracking_pixel" | "read_receipt" | "remote_beacon";
-  blocked: boolean;               // true while remote content is blocked (not loaded)
+  blocked: boolean; // true while remote content is blocked (not loaded)
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

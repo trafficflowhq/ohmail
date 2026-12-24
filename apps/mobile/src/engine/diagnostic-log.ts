@@ -43,8 +43,10 @@ const EVENTS: Readonly<Record<string, EventFields>> = {
   ui_vitals: {
     service: APP,
     numbers: [
-      "derives", "deriveMsMax", "deriveMsP95", "notifies", "openP50Ms", "openP95Ms", "openCount",
-      "openTimeouts", "switchP50Ms", "switchP95Ms", "switchCount", "switchTimeouts",
+      "shellPaintedMs", "listUsableMs", "engineReadyMs", "openP50Ms", "openP95Ms", "openCount", "openTimeouts",
+      "switchP50Ms", "switchP95Ms", "switchCount", "switchTimeouts", "searchP50Ms", "searchP95Ms", "searchCount",
+      "longFrames", "longTasks", "deriveMs", "deriveP50Ms", "deriveP95Ms", "deriveCount", "notifiesPer5min",
+      "mirrorMessages", "uptimeMin",
     ],
   },
 };

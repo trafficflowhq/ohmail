@@ -17,7 +17,6 @@ import { Empty } from "@ohmail/ui/base";
 import { GroupHeading, ListLine } from "@ohmail/ui/mail";
 import { useLocale, useText, type Text } from "../../text/index.js";
 import type { ScreenerJunk, ScreenerJunkItem } from "../ports.js";
-import { Find } from "./Find.js";
 
 /** Who wrote it: the name, else the address as a person reads it. */
 export const junkWho = (i: ScreenerJunkItem): string => i.from.name?.trim() || displayAddress(i.from.address);
@@ -164,12 +163,6 @@ export function Junk({
   );
   return (
     <>
-      <Find
-        label={t("junkSearchLabel")}
-        placeholder={t("junkSearchPlaceholder")}
-        value={search.query}
-        onChange={search.setQuery}
-      />
       {kept.length > 0 ? section(kept, t("segJunk")) : null}
       {found.length > 0 ? (
         <>

@@ -1,6 +1,7 @@
 import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, like, lt, ne, not, notExists, notInArray, or, sql } from "drizzle-orm";
 import { recordChanges, type LedgerTx, type Tx } from "./change-log.js";
 import { dialect } from "./dialect/index.js";
+import { readAccountErasedAt } from "./erasure-fence.js";
 import { LEGACY_NEWS_FOLDER, NEWS_FOLDER } from "./screener-apply.js";
 import { upsertDesiredSeen } from "./flag-intent.js";
 import { isNeedsActionExcluded, senderAddressOf } from "./needs-action-sender.js";
@@ -207,34 +208,37 @@ export async function removeNeedsActionExclusion(db: Tx, accountId: string, valu
 /**
  * THE ONCE-ONLY CLAIM: a `pending` row for the letter, or nothing when it was judged already.
  * Answers whether this caller may ask: a new claim, or a `pending` one left by an attempt that never
- * answered, counted, until {@link NEEDS_ACTION_ATTEMPTS_MAX}.
+ * answered, counted, until {@link NEEDS_ACTION_ATTEMPTS_MAX}. No claim for a deleted account.
  */
 export async function claimNeedsActionLetter(
   db: Tx, accountId: string, messageId: string, domain: string, matter: string | null = null,
 ): Promise<boolean> {
-  const inserted = await db.insert(needsActionLetters)
-    .values({ accountId, messageId, domain, matter: matter === "" ? null : matter, verdict: "pending", attempts: 1 })
-    .onConflictDoNothing()
-    .returning({ id: needsActionLetters.messageId });
-  if (inserted.length > 0) return true;
-  const [row] = await db.select({ verdict: needsActionLetters.verdict, attempts: needsActionLetters.attempts })
-    .from(needsActionLetters)
-    .where(and(eq(needsActionLetters.accountId, accountId), eq(needsActionLetters.messageId, messageId)))
-    .limit(1);
-  if (row?.verdict !== "pending") return false;
-  if (row.attempts >= NEEDS_ACTION_ATTEMPTS_MAX) {
-    await recordNeedsActionSkip(db, accountId, messageId, domain);
-    return false;
-  }
-  // A row kept at intake (no attempt yet) is claimed here too: keep its evidence until a terminal result.
-  const bumped = await db.update(needsActionLetters)
-    .set({ attempts: row.attempts + 1, checkedAt: new Date(), matter: matter === "" ? null : matter })
-    .where(and(
-      eq(needsActionLetters.accountId, accountId), eq(needsActionLetters.messageId, messageId),
-      eq(needsActionLetters.verdict, "pending"), eq(needsActionLetters.attempts, row.attempts),
-    ))
-    .returning({ id: needsActionLetters.messageId });
-  return bumped.length > 0;
+  return db.transaction(async (tx) => {
+    if (await readAccountErasedAt(tx, dialect(tx), accountId) != null) return false;
+    const inserted = await tx.insert(needsActionLetters)
+      .values({ accountId, messageId, domain, matter: matter === "" ? null : matter, verdict: "pending", attempts: 1 })
+      .onConflictDoNothing()
+      .returning({ id: needsActionLetters.messageId });
+    if (inserted.length > 0) return true;
+    const [row] = await tx.select({ verdict: needsActionLetters.verdict, attempts: needsActionLetters.attempts })
+      .from(needsActionLetters)
+      .where(and(eq(needsActionLetters.accountId, accountId), eq(needsActionLetters.messageId, messageId)))
+      .limit(1);
+    if (row?.verdict !== "pending") return false;
+    if (row.attempts >= NEEDS_ACTION_ATTEMPTS_MAX) {
+      await recordNeedsActionSkip(tx, accountId, messageId, domain);
+      return false;
+    }
+    // A row kept at intake (no attempt yet) is claimed here too: keep its evidence until a terminal result.
+    const bumped = await tx.update(needsActionLetters)
+      .set({ attempts: row.attempts + 1, checkedAt: new Date(), matter: matter === "" ? null : matter })
+      .where(and(
+        eq(needsActionLetters.accountId, accountId), eq(needsActionLetters.messageId, messageId),
+        eq(needsActionLetters.verdict, "pending"), eq(needsActionLetters.attempts, row.attempts),
+      ))
+      .returning({ id: needsActionLetters.messageId });
+    return bumped.length > 0;
+  });
 }
 
 /**
@@ -277,19 +281,22 @@ export const NEEDS_ACTION_REPEAT = "repeat";
 /**
  * A letter the free gate (or a give-up) answers for: judged once, never asked. A REPEAT of a standing lift
  * (`repeatOf`, its matter) is marked so, and asked after all once no lift of its matter stands
- * ({@link releaseNeedsActionRepeats}).
+ * ({@link releaseNeedsActionRepeats}). An account deleted while the model was asked gets no row.
  */
 export async function recordNeedsActionSkip(
   db: Tx, accountId: string, messageId: string, domain: string, repeatOf?: string,
 ): Promise<void> {
   const repeat = repeatOf === undefined || repeatOf === "" ? {} : { reason: NEEDS_ACTION_REPEAT, matter: repeatOf };
-  await db.insert(needsActionLetters)
-    .values({ accountId, messageId, domain, verdict: "skipped", ...repeat })
-    .onConflictDoUpdate({
-      target: needsActionLetters.messageId,
-      set: { verdict: "skipped", checkedAt: new Date(), signature: null, ...repeat },
-      setWhere: and(eq(needsActionLetters.accountId, accountId), eq(needsActionLetters.verdict, "pending")),
-    });
+  await db.transaction(async (tx) => {
+    if (await readAccountErasedAt(tx, dialect(tx), accountId) != null) return;
+    await tx.insert(needsActionLetters)
+      .values({ accountId, messageId, domain, verdict: "skipped", ...repeat })
+      .onConflictDoUpdate({
+        target: needsActionLetters.messageId,
+        set: { verdict: "skipped", checkedAt: new Date(), signature: null, ...repeat },
+        setWhere: and(eq(needsActionLetters.accountId, accountId), eq(needsActionLetters.verdict, "pending")),
+      });
+  });
 }
 
 const SCREENED_OUT = "ohmail/Screened";

@@ -4,6 +4,6 @@ import web from "../apps/webapp/messages/de.json";
 
 it("keeps the German signup code prompt informal in both catalogues", () => {
   for (const words of [shared, web]) {
-    expect.soft(words.join.codeIs).toBe("Dein Code lautet <blank></blank>.");
+    expect.soft(words.join.codeIs).toBe("Der Code lautet <blank></blank>.");
   }
 });

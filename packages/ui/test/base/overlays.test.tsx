@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -54,6 +54,34 @@ const open = () => fireEvent.click(screen.getByRole("button", { name: "More" }))
 const items = () => [...screen.queryAllByRole("menuitem"), ...screen.queryAllByRole("menuitemradio")];
 
 describe("Menu", () => {
+  it("a menu no side holds has its height before the first paint", () => {
+    const rect = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return this.tagName === "BUTTON" ? new DOMRect(100, 380, 80, 32) : new DOMRect(0, 0, 390, 780);
+    });
+    const high = vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(500);
+    let painted = "";
+    function Page() {
+      const anchor = useRef<HTMLButtonElement | null>(null);
+      useLayoutEffect(() => {
+        painted = screen.getByRole("menu").style.maxHeight;
+      }, []);
+      return (
+        <>
+          <button ref={anchor}>Label</button>
+          <Menu open onClose={() => {}} anchor={anchor} label="Label" fit="beside">
+            <MenuItem onPress={() => {}}>Trips</MenuItem>
+          </Menu>
+        </>
+      );
+    }
+    render(<Page />);
+    expect(painted).toBe(`${380 - 16}px`);
+    rect.mockRestore();
+    high.mockRestore();
+  });
+
   it("offers several choices that may all be taken as checkboxes of the menu, each saying whether it is taken", () => {
     render(
       <Menu open onClose={() => {}} anchor={{ x: 10, y: 10 }} label="Tags">

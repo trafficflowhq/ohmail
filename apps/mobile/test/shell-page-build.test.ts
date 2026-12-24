@@ -553,9 +553,9 @@ describe("the built page in a browser", () => {
   }
 
   it.each([
-    ["en", "Ask the administrator of this server to set up an AI model."],
-    ["de", "Bitte die Administratorin oder den Administrator dieses Servers, ein KI-Modell einzurichten."],
-  ] as const)("explains unavailable self-hosted drafting on a paired phone in %s", async (language, guidance) => {
+    ["en", /set up an AI model|administrator/i],
+    ["de", /KI-Modell einzurichten|Administrator/i],
+  ] as const)("offers no drafting and asks for no setup on a phone paired with a server without a model, in %s", async (language, guidance) => {
     const { page, close } = await drawn(
       { ...CONFIG, setting: "selfHosted", language, place: "#/compose" },
       [], undefined, { width: 390, height: 844 }, {}, undefined, undefined, {
@@ -568,8 +568,9 @@ describe("the built page in a browser", () => {
     );
     try {
       const composer = page.locator(".oh-composer");
-      await browserExpect(composer.getByText(guidance, { exact: true })).toBeVisible();
+      await browserExpect(composer.getByRole("textbox").first()).toBeVisible();
       await browserExpect(composer.getByRole("button", { name: /Draft from (your )?text|Entwurf aus|Aus Text entwerfen/i })).toHaveCount(0);
+      await browserExpect(composer.getByText(guidance)).toHaveCount(0);
     } finally {
       await close();
     }
@@ -1461,7 +1462,7 @@ describe("the built page in a browser", () => {
       await browserExpect(calendar).not.toBeChecked();
       await page.reload();
       await browserExpect(calendar).not.toBeChecked();
-      await browserExpect(page.getByRole("switch", { name: "Dates in structured mail", exact: true })).toBeChecked();
+      await browserExpect(page.getByRole("switch", { name: "Dates the sender marked in the mail", exact: true })).toBeChecked();
     } finally { await close(); }
   }, 120_000);
 

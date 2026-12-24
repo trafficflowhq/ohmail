@@ -3,12 +3,13 @@ import { SessionFactors, useSecurityLine, type FactorFacts } from "@ohmail/app/s
 import type {
   AccountDoor, Answer, DeviceKind, DeviceSession, DevicesDoor, FactorSlot, InvitesDoor, PasswordDoor, SecurityDoor,
 } from "@ohmail/app/account";
+import { clock, dateStamp } from "@ohmail/app-logic/text/format";
 import { qrEncode, qrSvgPath } from "@ohmail/app-logic/doors/qr";
 import { StepUpDialog, type StepUpDoor, type StepUpRefusal } from "@ohmail/app/doors/step-up";
 import { browserClipboard } from "@ohmail/app/host/browser";
 import type { MailPaneParts } from "@ohmail/app/mail";
 import { NONE } from "@ohmail/app/host";
-import { useLocale, useText } from "@ohmail/app/text";
+import { useLocale, useText, useTimeZone } from "@ohmail/app/text";
 import { Button } from "@ohmail/ui/base";
 import { SettingNote } from "@ohmail/ui/mail";
 import type { BrowserAccountPane, PairGrant, ShellConfig } from "../../src/shell/bridge-kinds";
@@ -197,12 +198,11 @@ export function hostedSettingsPanes(
 
   function useDevicesDoor(): DevicesDoor {
     const locale = useLocale();
+    const zone = useTimeZone();
     const words = useText("devices");
     const ref = useText("viewError");
     return useMemo(() => {
-      const day = new Intl.DateTimeFormat(locale, { dateStyle: "medium" });
-      const clock = new Intl.DateTimeFormat(locale, { timeStyle: "short" });
-      const formatDay = (iso: string) => Number.isFinite(Date.parse(iso)) ? day.format(new Date(iso)) : "";
+      const formatDay = (iso: string) => Number.isFinite(Date.parse(iso)) ? dateStamp(new Date(iso), zone, locale) : "";
       return {
         async read() {
           try {
@@ -212,7 +212,7 @@ export function hostedSettingsPanes(
             ]);
             return { ok: true, value: {
               sessions: items.map((row) => deviceOf(row, formatDay)),
-              codes: codes.map((row) => ({ id: row.id, name: row.label || null, until: clock.format(new Date(row.expiresAt)) })),
+              codes: codes.map((row) => ({ id: row.id, name: row.label || null, until: clock(new Date(row.expiresAt), zone) })),
             } };
           } catch {
             return { ok: false, word: "said", said: words("loadFailed") };
@@ -231,15 +231,15 @@ export function hostedSettingsPanes(
         signOutWeb: () => tried(async () => ({ ended: (await request<{ revoked: number }>("/devices/revoke-web-sessions", "POST", {})).revoked }), ref("tryAgain")),
         copy,
       };
-    }, [locale, words, ref]);
+    }, [locale, zone, words, ref]);
   }
 
   function useInvitesDoor(): InvitesDoor {
     const locale = useLocale();
+    const zone = useTimeZone();
     const ref = useText("viewError");
     return useMemo(() => {
-      const format = new Intl.DateTimeFormat(locale, { dateStyle: "medium" });
-      const day = (iso: string) => format.format(new Date(iso));
+      const day = (iso: string) => dateStamp(new Date(iso), zone, locale);
       return {
         read: () => tried(async () => (await pairs("invite")).map((row) => ({
           id: row.id, name: row.label || null, made: day(row.createdAt), expires: day(row.expiresAt),
@@ -251,7 +251,7 @@ export function hostedSettingsPanes(
         revoke: (id) => tried(() => revoke("invite", id), ref("tryAgain")),
         copy,
       };
-    }, [locale, ref]);
+    }, [locale, zone, ref]);
   }
 
   // These panes belong to one paired account. Keep only the facts the menu needs across pane changes.
@@ -281,6 +281,7 @@ export function hostedSettingsPanes(
             passkey: twofaEnrolled.webauthn === true,
             authenticator: twofaEnrolled.totp === true,
             recoveryCodes: twofaEnrolled.recoveryCodes === true,
+            recoveryCount,
             recoveryGeneration: twofaEnrolled.recoveryGeneration,
           } };
         } catch {

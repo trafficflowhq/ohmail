@@ -73,7 +73,8 @@ const entries: Array<[string, Control]> = [
   c("trash-letter", "button", null, { within: "list-trash", nameFrom: "visible" }),
   c("conversation", "button", null, { within: "content", nameFrom: "visible" }),
   c("agenda-letter", "button", null, { within: "content", nameFrom: "visible", searchResult: true }),
-  c("mark-all-read", "button", "markAll.aria", { within: "content" }),
+  // Named with how many it turns once the mailbox may be counted, and by its verb until then.
+  c("mark-all-read", "button", "markAll.aria", { within: "content", alternateKey: "markAll.label" }),
 
   // The open message.
   c("reader", "region", "reader.pane"),
@@ -124,7 +125,6 @@ const entries: Array<[string, Control]> = [
   c("compose-outgoing", "group", "write.out.text", { within: "reader" }),
   c("compose-later", "button", "write.later.verb", { within: "content" }),
   c("compose-later-menu", "dialog", "write.later.title"),
-  c("compose-restore", "button", "compose.restoreDraft"),
   c("reload-update", "button", "update.lineReloadAction"),
   c("compose-cancel", "button", "write.discard", { within: "compose-letter" }),
   c("compose-bold", "button", "write.marks.bold", { within: "content" }),

@@ -19,6 +19,7 @@ export const workflowsRoutes: Route[] = [
   {
     method: "GET",
     pattern: "/workflows",
+    retires: true,
     relay: true,
     cost: "read",
     handler: async (req, deps) => {
@@ -29,6 +30,7 @@ export const workflowsRoutes: Route[] = [
   {
     method: "POST",
     pattern: "/workflows",
+    retires: true,
     relay: true,
     cost: "work",
     /* A CREATE THAT MINTS A ROW PER CALL: nothing about the row is unique, so a retry after a
@@ -45,6 +47,7 @@ export const workflowsRoutes: Route[] = [
   {
     method: "GET",
     pattern: "/workflows/:id",
+    retires: true,
     relay: true,
     cost: "read",
     handler: async (req, deps, params) => {
@@ -55,6 +58,7 @@ export const workflowsRoutes: Route[] = [
   {
     method: "PATCH",
     pattern: "/workflows/:id",
+    retires: true,
     relay: true,
     cost: "work",
     replay: "state",
@@ -67,6 +71,7 @@ export const workflowsRoutes: Route[] = [
   {
     method: "DELETE",
     pattern: "/workflows/:id",
+    retires: true,
     relay: true,
     cost: "work",
     replay: "state",
@@ -80,6 +85,7 @@ export const workflowsRoutes: Route[] = [
     // same tx as the `workflow_runs` insert, so `deps.idempotency` is threaded in.
     method: "POST",
     pattern: "/workflows/:id/run",
+    retires: true,
     relay: true,
     cost: "work",
     options: { idempotent: true },
@@ -104,6 +110,7 @@ export const workflowsRoutes: Route[] = [
     // each guarded on current state, then marks the run `undone`. Cross-account → 404.
     method: "POST",
     pattern: "/workflow-runs/:id/undo",
+    retires: true,
     relay: true,
     cost: "work",
     replay: "guarded",
@@ -115,6 +122,7 @@ export const workflowsRoutes: Route[] = [
   {
     method: "GET",
     pattern: "/workflow-runs",
+    retires: true,
     relay: true,
     cost: "read",
     handler: async (req, deps) => {

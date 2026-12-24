@@ -87,7 +87,11 @@ function nameWithoutCap(control: HTMLElement): string {
 
   const word = nameOf(copy);
   if (control.dataset.id === "later") return `${word}, Park, Resurface`;
-  if (control.dataset.id === "place") return `${control.title} goes to ${word}`;
+  if (control.dataset.id === "place") {
+    /* The tip carries the whole action with the address whole; its sender is what the name begins with. */
+    const tip = control.getAttribute("data-tip") ?? "";
+    return `${tip.split(" goes to ")[0] ?? ""} goes to ${word}`;
+  }
   return word;
 }
 
@@ -112,9 +116,13 @@ describe("a control's name is its words (R21-08)", () => {
     const controls = keyedControls(root);
     const filing = root.querySelector<HTMLButtonElement>('button[data-id="later"]')!;
     const place = root.querySelector<HTMLButtonElement>('button[data-id="place"]')!;
+    /* The place control's tip is the whole action, the address whole in it; the name is that sentence. */
+    const tip = place.getAttribute("data-tip") ?? "";
+    const sender = tip.split(" goes to ")[0] ?? "";
     expect(nameOf(filing)).toBe("Later, Park, Resurface");
-    expect(place.title.length).toBeGreaterThan(0);
-    expect(nameOf(place)).toBe(`${place.title} goes to Ohbox`);
+    expect(tip.length, "the place control has a tip of its own").toBeGreaterThan(0);
+    expect(sender.length, "the tip names the sender").toBeGreaterThan(0);
+    expect(nameOf(place)).toBe(`${sender} goes to Ohbox`);
     await act(async () => { filing.click(); });
     const menu = within(document.body).getByRole("menu");
     controls.push(...keyedControls(menu));
@@ -122,7 +130,7 @@ describe("a control's name is its words (R21-08)", () => {
     await act(async () => { place.click(); });
     const places = within(document.body).getByRole("menu");
     controls.push(...keyedControls(places));
-    expect(within(places).getByRole("menuitem", { name: `Screening for ${place.title}` })).toBeTruthy();
+    expect(within(places).getByRole("menuitem", { name: `Screening for ${sender}` })).toBeTruthy();
     const names = new Set(controls.map((c) => c.name));
     for (const want of ["Reply", "Later", "Park", "Resurface", "Later, Park, Resurface", nameOf(place)]) expect(names, `no control named "${want}"`).toContain(want);
     for (const { name, expectedName, caps } of controls) {

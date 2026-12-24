@@ -21,7 +21,7 @@ export function InfoMark({ label, expanded, onPress, ref }: InfoMarkProps) {
       aria-haspopup="dialog"
       aria-expanded={expanded ?? false}
       aria-label={label}
-      title={label}
+      data-tip={label}
       onClick={onPress}
     >
       <Icon name="info" size={18} />

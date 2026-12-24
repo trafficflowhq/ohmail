@@ -16,6 +16,12 @@
       "node": "./dist/base/Overlays/portal-renderer.js",
       "default": "./src/base/Overlays/portal-renderer.ts"
     },
+    "./open-layer": {
+      "types": "./src/base/Overlays/overlay-escape.ts",
+      "ohmail-source": "./src/base/Overlays/overlay-escape.ts",
+      "node": "./dist/base/Overlays/overlay-escape.js",
+      "default": "./src/base/Overlays/overlay-escape.ts"
+    },
     "./body-parts": {
       "types": "./src/body-parts.ts",
       "ohmail-source": "./src/body-parts.ts",

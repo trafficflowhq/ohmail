@@ -274,7 +274,8 @@ describe("a phone's docked reply: Discard beside Send", () => {
         const d = (await discard.boundingBox())!;
         const s = (await send.boundingBox())!;
         expect(Math.abs(d.y + d.height / 2 - (s.y + s.height / 2)), "Discard and Send share a line").toBeLessThan(4);
-        expect(d.x + d.width).toBeLessThanOrEqual(s.x);
+        // Send stands first in the foot, as in the panel of a new letter; Discard stands after it.
+        expect(s.x + s.width).toBeLessThanOrEqual(d.x);
       } finally {
         await page.context().close();
       }

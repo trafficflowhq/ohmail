@@ -96,7 +96,7 @@
     },
     "draft": {
       "reopen": "Reopen draft",
-      "saveWithoutGuests": "Save without guests",
+      "saveWithoutGuests": "Save without invitees",
       "discarded": "Discarded",
       "undo": "Undo"
     },
@@ -156,7 +156,7 @@
       "repeatLabel": "Repeat",
       "repeatUnavailable": "The series is incomplete. Refresh the calendar and reopen the event.",
       "repeatElsewhere": "This repeating event can only be changed in the app its calendar belongs to.",
-      "repeatReadOnly": "This calendar is view only",
+      "repeatReadOnly": "You can only view this calendar",
       "askAccess": "Ask the person who shared this calendar for editing access.",
       "changeSubscription": "Change the event in the original calendar.",
       "checkConnection": "Check the calendar connection in Settings.",
@@ -198,7 +198,7 @@
       "maybe": "maybe",
       "overlaps": "overlaps {title}",
       "changedElsewhere": "changed elsewhere",
-      "answerReset": "this meeting changed after you answered — answer again",
+      "answerReset": "This event changed after you answered. Answer again.",
       "mine": "Mine",
       "theirs": "Theirs"
     },
@@ -276,7 +276,7 @@
       "chooseBody": "Choose which event to propose. Nothing is saved until you add it.",
       "untitled": "Untitled event"
     },
-    "noZone": "The calendar cannot be drawn: this device does not know its time zone.",
+    "noZone": "The calendar cannot be shown: this device does not know its time zone.",
     "zonePending": "{count, plural, one {1 event is not shown yet: its time zone is still being worked out.} other {# events are not shown yet: their time zones are still being worked out.}}",
     "zoneUnknown": "{count, plural, one {# event has an unknown time zone. It is shown at the time written in it.} other {# events have an unknown time zone. They are shown at the times written in them.}}",
     "zoneUnknownEvent": "The time zone of this event is unknown. The time shown is the one written in it.",

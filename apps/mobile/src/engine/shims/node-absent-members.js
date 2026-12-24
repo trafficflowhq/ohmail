@@ -2,7 +2,7 @@
  * What each absent module would have exported — the member names, and nothing else. The stub
  * answers any property read, but the bundler wires an ES import of CommonJS by copying the
  * module's OWN property names — a Proxy over an empty target has none, so
- * `import { join } from "node:path"` produced `undefined`, naming neither module nor member.
+ * `import { readFile } from "node:fs"` produced `undefined`, naming neither module nor member.
  * A measurement, not a curated set: every list is `Object.keys()` of the real module, and
  * `absent-shim-survives-interop.test.ts` recomputes them and fails on drift; `fs` is the union of both spellings. `omitted` is a count, not a list: the privacy scan forbids browser
  * transport names in shipped source, so the one such member of `http` is counted here and
@@ -19,11 +19,6 @@ module.exports = {
   os: {
     from: ["node:os"],
     members: ["EOL","arch","availableParallelism","constants","cpus","devNull","endianness","freemem","getPriority","homedir","hostname","loadavg","machine","networkInterfaces","platform","release","setPriority","tmpdir","totalmem","type","uptime","userInfo","version"],
-    omitted: 0,
-  },
-  path: {
-    from: ["node:path"],
-    members: ["_makeLong","basename","delimiter","dirname","extname","format","isAbsolute","join","matchesGlob","normalize","parse","posix","relative","resolve","sep","toNamespacedPath","win32"],
     omitted: 0,
   },
   http: {

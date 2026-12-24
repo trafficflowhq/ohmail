@@ -2,7 +2,7 @@
  * THE STEP-UP'S DOOR AS THE WEB ANSWERS IT — cut from `StepUpPrompt`: the factor set it reads at mount, the three
  * verify bodies, and the classification its refusals were said by. No sign-out, no new session, no cookie changes:
  * the server re-stamps the session this browser holds, and a census holds its response to nothing else. The factor
- * set comes from `GET /auth/session` (`twofaEnrolled`), the read `SecuritySection` trusts, so the dialog never offers
+ * set comes from `GET /auth/session` (`twofaEnrolled`), the read the Security pane trusts, so the dialog never offers
  * a ceremony the account cannot finish. The act a verified factor allows is the caller's, behind its generation.
  */
 

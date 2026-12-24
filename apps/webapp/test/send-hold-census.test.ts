@@ -166,12 +166,17 @@ describe("the send hold is answered in one place, and every write site asks", ()
         // than by name so that a comparison added here to answer the hold question about THIS
         // row still has to be classified: the assertion below is an exact list, not a subset.
         'return status === "sent" || status === "unverified" || status === "pending" ? status : undefined;',
+        // Not the hold: whether the row a refused press left is still a draft, which says "not sent" on its row
+        // in Drafts and on the line. A send that takes the row is its next press, and that ends the note itself.
+        'return row?.status === "draft" ? row : undefined;',
         // Send checks that the persisted draft revision still carries the words the person pressed.
         'const savedDraft = source?.status === "draft" && source.contentRevision && source.contentRevision === m.ifContentRevision',
       ],
       // The comparison order follows the composer. The projection is scanned too, so its
       // consumer cannot introduce a second answer to the hold question.
       "../../../../packages/app-logic/src/writing/shell-compose.ts": [
+        // Which row a reloaded tab resumes: a sent one is not reopened. `openDraft` asks the hold.
+        'if (row?.status === "draft" && blank()) openDraft(row, undefined, blank);',
         // Cross-device reply recovery distinguishes an absent row from its stored revision.
         'if (row?.status !== "draft" || !row.contentRevision) return;',
         // Reads the HOLD's own answer, as the composer's sent-elsewhere read does: a `sent` by status

@@ -53,6 +53,23 @@ export const MODE_OF: Readonly<Record<"join" | "firstRun" | "add" | "standalone"
     standalone: "seed",
   });
 
+const WITHOUT_MICROSOFT = PROVIDERS.filter((preset) => preset.id !== "microsoft");
+
+/**
+ * The tiles this server can connect. Microsoft takes no password, so where its sign-in is not run here its tile would
+ * lead nowhere: it is not drawn. Until the server has said which sign-ins it runs, every tile stands.
+ */
+function presetsHere(
+  purpose: ConnectFacts["purpose"],
+  ways: ReturnType<typeof useWays>,
+  runsCode: boolean,
+): readonly ProviderPreset[] {
+  if (purpose === "standalone" || ways === null) return PROVIDERS;
+  const signsIn =
+    wayOf("microsoft", ways, runsCode, false) !== null || codeElsewhere("microsoft", ways, runsCode);
+  return signsIn ? PROVIDERS : WITHOUT_MICROSOFT;
+}
+
 export interface ConnectForm {
   readonly state: ConnectState;
   readonly facts: ConnectFacts;
@@ -281,7 +298,7 @@ export function useConnectForm(input: ConnectFormInput): ConnectForm {
   return {
     state,
     facts,
-    presets: PROVIDERS,
+    presets: presetsHere(purpose, readWays, runsCode),
     preset,
     bridgeLabel: PROTON.label,
     bridged: !edits && addressFirst.guess?.proton === true,

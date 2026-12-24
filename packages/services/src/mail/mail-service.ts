@@ -122,17 +122,20 @@ const limiterOf = (ctx: MailContext | OperatorAlertContext): RecipientLimiter =>
   "limiter" in ctx ? ctx.limiter : dbRecipientLimiter(ctx.db);
 
 /**
- * Which budget a send spends — two, and the split is a security boundary. One shared budget made
+ * Which budget a send spends, and the split is a security boundary. One shared budget made
  * two things true that must not be: SUPPRESSION — five anonymous waitlist submissions naming a
  * victim exhausted their hourly budget, so the operator's invite came back `rate_limited`: a
  * stranger could silence our mail to anyone they could name; and a CROSS-TEMPLATE ORACLE — a
  * limiter's state on a public endpoint reports what other mail we sent that address. Split by who
  * can SPEND: `unsolicited` — a send an anonymous caller can cause; `transactional` — what the
  * product owes someone. Verification is `unsolicited`, and `account_exists` MUST spend the same
- * budget, or the limiter becomes the oracle. The key is `mail:<quota>:<keyed hash of the recipient>`
+ * budget, or the limiter becomes the oracle. `signin` — the mail about a new sign-in, on its own: whoever
+ * signs in from place to place would use up the warnings that a password changed or a factor was refused.
+ * Only for an address that was confirmed: a stranger can sign up with somebody else's.
+ * The key is `mail:<quota>:<keyed hash of the recipient>`
  * (`throttle-keys.ts`); the operator's alert mail claims {@link OPERATOR_SLOT}.
  */
-export type MailQuota = "unsolicited" | "transactional";
+export type MailQuota = "unsolicited" | "transactional" | "signin";
 
 /**
  * The slot the operator's alert and digest mail claim: a fixed name, so it holds no address and
@@ -417,19 +420,24 @@ export class MailService {
       }));
   }
 
-  // ── 3. New-device sign-in notice (the only security mail; passkeys remove the rest) ──
+  // ── 3. New-device sign-in notice, and the warnings below it ──
 
   async sendNewDeviceSignIn(
-    ctx: MailContext, input: { to: string; device: string; ip?: string | null; at: Date },
+    ctx: MailContext,
+    /** `proven`: the address was confirmed as this person's. One that was not gets no allowance beside the warnings'. */
+    input: { to: string; device: string; ip?: string | null; at: Date; locale?: MailLocale; proven: boolean },
   ): Promise<MailSendResult> {
-    const device = input.device.trim() || "Unknown device";
-    return this.guarded(ctx, input.to, "transactional", (to) =>
+    const locale = mailLocaleOf(input.locale) ?? "en";
+    const device = input.device.trim() || (locale === "de" ? "Unbekanntes Gerät" : "Unknown device");
+    return this.guarded(ctx, input.to, input.proven ? "signin" : "transactional", (to) =>
       this.deps.mailer.send(to, "new_device_signin", {
         device,
-        ip: (input.ip ?? "").trim() || "unknown",
-        at: formatUtc(input.at),
-        devicesUrl: `${trimSlash(this.cfg.appUrl)}/settings/devices`,
+        ip: (input.ip ?? "").trim() || (locale === "de" ? "unbekannt" : "unknown"),
+        at: formatUtc(input.at, locale),
+        // The app routes by hash; a `/settings/devices` path is the web app's 404.
+        devicesUrl: `${trimSlash(this.cfg.appUrl)}/#/settings/devices`,
         supportEmail: this.cfg.supportEmail,
+        locale,
       }, {
         // Keyed on the sign-in EVENT (recipient, device, instant), so re-executing the
         // same invocation sends once while two genuine sign-ins stay two mails. This is
@@ -459,7 +467,7 @@ export class MailService {
         });
       }
       return this.deps.mailer.send(to, "security_notice", {
-        kind: input.kind, locale, at, devicesUrl: `${app}/settings/devices`, supportEmail: this.cfg.supportEmail,
+        kind: input.kind, locale, at, devicesUrl: `${app}/#/settings/devices`, supportEmail: this.cfg.supportEmail,
       }, { idempotencyKey: `security:${hashToken(`${to}|${input.kind}|${input.at.toISOString().slice(0, 10)}`)}` });
     });
   }

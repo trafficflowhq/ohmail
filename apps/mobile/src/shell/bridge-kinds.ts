@@ -285,6 +285,9 @@ export type NoteWhat =
   | "mounted" | "durabilityLost" | "keeperRefused" | "pieceDropped" | "foreignEpoch" | "deadlinePassed"
   | "consoleError" | "consoleWarn" | "copyFilled" | "copyHandedAcross" | "copyNotTaken";
 
+/** How fast the page's views were since its last report (`ui-vitals.ts`): short names of the views' own, and numbers. */
+export type ViewVitals = Readonly<Record<string, number | null>>;
+
 /** The requests, by kind: what the page sends and what native answers. */
 export interface Requests {
   readonly config: { readonly ask: Record<never, never>; readonly answer: ShellConfig };
@@ -391,6 +394,8 @@ export interface Requests {
   };
   readonly "oldCopy.done": { readonly ask: { readonly scope: string }; readonly answer: Record<never, never> };
   readonly note: { readonly ask: { readonly what: NoteWhat; readonly n: number }; readonly answer: Record<never, never> };
+  /** One line for the diagnostic file. */
+  readonly vitals: { readonly ask: { readonly report: ViewVitals }; readonly answer: Record<never, never> };
   /** Whether the other app is on this phone now. */
   readonly "switch.read": { readonly ask: Record<never, never>; readonly answer: { readonly other: OtherAppState } };
   /**
@@ -673,6 +678,14 @@ function isOrganizerRequest(m: Record<string, unknown>, app: ShellApp | null): b
   return (m.do === "stop" || m.do === "notifications") && phoneFields(m, "mailboxId");
 }
 
+/** Numbers under short plain names: no place for a sender, a subject or an address. */
+function isVitals(value: unknown): value is ViewVitals {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
+  const rows = Object.entries(value);
+  return rows.length <= 40 && rows.every(([name, n]) =>
+    /^[A-Za-z0-9]{1,32}$/.test(name) && (n === null || (typeof n === "number" && Number.isFinite(n))));
+}
+
 function isDiagnosticRequest(m: Record<string, unknown>, app: ShellApp | null, diagnosticCounts?: number): boolean {
   if (app !== "ohmail") return false;
   if (m.do === "share") return phoneFields(m);
@@ -774,6 +787,7 @@ const FIELDS: { readonly [K in Kind]: (m: Record<string, unknown>, app: ShellApp
   "oldCopy.page": (m) => isStr(m.scope, 128) && (m.after === null || isStr(m.after, 512)),
   "oldCopy.done": (m) => isStr(m.scope, 128),
   note: (m) => member(NOTES, m.what) && typeof m.n === "number" && Number.isFinite(m.n),
+  vitals: (m) => isVitals(m.report),
   "switch.read": () => true,
   "switch.open": (m, app) => app !== null && isSwitchPlace(m.to, app),
   "switch.store": () => true,

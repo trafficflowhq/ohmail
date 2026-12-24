@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import type { MutationResult } from "@ohmail/client-engine";
 import type { EngineMessage } from "@ohmail/wire";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import * as React from "react";
@@ -148,19 +149,31 @@ describe("a failed send never relays the wire", () => {
 
   it("send_not_secured and send_login_refused name the mail server's refusal, in both languages", async () => {
     const cases = [
-      ["send_not_secured", "The connection to your mail server couldn't be secured", "konnte nicht verschlüsselt werden"],
-      ["send_login_refused", "Your mail server refused the sign-in", "Dein Mailserver hat die Anmeldung abgelehnt"],
+      ["send_not_secured", "No secure connection", "Prüfe die Serververbindung"],
+      ["send_login_refused", "Sign-in refused", "Melde das Postfach erneut an"],
+      ["send_refused_by_server", "Check the addresses and attachments", "Prüfe Adressen und Anhänge"],
+      ["send_refused_by_server", "refused a recipient", "Ein Empfänger wurde abgelehnt", "recipient"],
+      ["send_refused_by_server", "This sender address is not allowed", "Absender nicht erlaubt", "sender"],
+      ["send_refused_by_server", "Too large for your mail server", "Zu groß für deinen Mailserver", "size"],
+      ["send_refused_by_server", "Your sending limit is reached", "Sendelimit erreicht", "limit"],
+      ["send_upload_dropped", "The connection dropped", "Die Verbindung brach ab"],
     ] as const;
-    for (const [code, enText, deText] of cases) {
-      const send: SendState = { phase: "failed", reason: "server words", code };
+    /* The two refusals a person can mend elsewhere say first that nothing is lost. */
+    const keeps: readonly string[] = ["send_not_secured", "send_login_refused"];
+    for (const [code, enText, deText, refusedFor] of cases) {
+      const send: SendState = phaseFor({
+        id: "m", key: "k", status: "rolled_back", seq: null,
+        error: Object.assign(new Error("server words"), { code, ...(refusedFor ? { details: { refusedFor } } : {}) }),
+      } as unknown as MutationResult);
       const en1 = await render(send, en, "en");
       expect(en1).toContain(enText);
-      expect(en1).toContain("draft is kept");
+      if (keeps.includes(code)) expect(en1).toContain("draft is kept");
       expect(en1).not.toContain("Sending did not work");
       act(() => root?.unmount());
       host?.remove();
       const de1 = await render(send, de, "de");
       expect(de1).toContain(deText);
+      if (keeps.includes(code)) expect(de1).toContain("Entwurf bleibt erhalten");
       act(() => root?.unmount());
       host?.remove();
     }

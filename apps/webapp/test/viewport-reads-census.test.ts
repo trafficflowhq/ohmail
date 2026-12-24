@@ -59,6 +59,10 @@ const ADMITTED: Record<string, { count: number; why: string }> = {
     count: 1,
     why: "the message frame's own window height minus its root client height measures the horizontal scrollbar strip inside that unzoomed document",
   },
+  "packages/ui/src/base/Overlays/tip.ts": {
+    count: 1,
+    why: "the tip stands where the pointer is: its x is a viewport-px pointer read, divided by the zoom where it lands",
+  },
 };
 
 function walk(dir: string): string[] {

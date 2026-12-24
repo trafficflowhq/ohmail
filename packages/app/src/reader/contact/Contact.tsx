@@ -62,7 +62,7 @@ export function ContactDetails({
   showAddress = true,
 }: ContactProps & {
   clipboard: "none" | ((text: string) => Promise<boolean>);
-  screening?: Pick<ContactCardProps, "scope" | "now" | "goes" | "rules" | "switches">;
+  screening?: Pick<ContactCardProps, "scope" | "now" | "goes" | "rules" | "switches" | "note">;
   subjectRule?: ReactNode;
   organizerNote?: string;
   /** The sender was let in through a conversation the person accepted: said in a whole sentence. */

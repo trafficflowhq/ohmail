@@ -1,0 +1,25 @@
+import { useRef, type KeyboardEvent } from "react";
+import { SEQUENCE_MS } from "@ohmail/app-logic/keys";
+import { PLACES } from "./words.js";
+
+type Place = (typeof PLACES)[number];
+
+/**
+ * The place a press names, by the Screener's own keys: one letter, or `s` and then a letter, which waits as long as
+ * every key in two steps does. "first" is that `s`; undefined is a key this page does not know.
+ */
+export function usePlaceKey(): (event: KeyboardEvent) => Place | "first" | undefined {
+  const armed = useRef<number | null>(null);
+  return (event) => {
+    const since = armed.current;
+    armed.current = null;
+    if (event.altKey || event.ctrlKey || event.metaKey || event.repeat) return undefined;
+    if (event.nativeEvent.isComposing || event.keyCode === 229) return undefined;
+    const second = since !== null && Date.now() - since < SEQUENCE_MS;
+    const pressed = second ? `s ${event.key}` : event.key;
+    if (pressed === "s") armed.current = Date.now();
+    const place = pressed === "s" ? "first" : PLACES.find(({ key }) => key === pressed);
+    if (place !== undefined) event.preventDefault();
+    return place;
+  };
+}

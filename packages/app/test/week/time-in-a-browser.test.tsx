@@ -449,9 +449,10 @@ describe("calendar arrival motion", () => {
       await editor.getByRole("button", { name: "Event date" }).getByText(/11/).waitFor();
       await expectDraftStill(chip);
       await editor.getByRole("button", { name: "Event date" }).click();
+      // The spoken day reads the number before the month since the stamp changed ("Thursday, 12 November 2026").
       await page
         .getByRole("dialog", { name: "Event date" })
-        .getByRole("gridcell", { name: /Thursday.*November.*12/ })
+        .getByRole("gridcell", { name: /Thursday,? 12 November/ })
         .click();
       await editor.getByRole("button", { name: "Event date" }).getByText(/12/).waitFor();
       await expectDraftStill(chip);

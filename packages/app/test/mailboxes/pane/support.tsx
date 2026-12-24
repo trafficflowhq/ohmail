@@ -1,7 +1,7 @@
 import { render, type RenderResult } from "@testing-library/react";
 import type { ReactNode } from "react";
 import type { Answered, MailboxId } from "@ohmail/app-logic/mailboxes/connect/types";
-import type { MailboxRow, ResyncReceipt } from "@ohmail/app-logic/mailboxes/pane/types";
+import type { MailboxRow, OrganizerPeek, ResyncReceipt } from "@ohmail/app-logic/mailboxes/pane/types";
 import { NONE, type ConnectWire, type MailboxesWire, type None } from "../../../src/host/index.js";
 import type { FactorSlot } from "../../../src/mailboxes/connect/contract.js";
 import { MailboxesPane, type MailboxesPaneProps } from "../../../src/mailboxes/index.js";
@@ -67,7 +67,7 @@ export interface PaneScript {
       draftsUnanchored: number;
     }>
   >[];
-  organizer?: Later<Answered<{ state: "none" | "held" | "stopped"; holders: never[]; unreadable: number }>>[];
+  organizer?: Later<Answered<OrganizerPeek>>[];
   organizeHere?: Later<Answered<{ outcome: "authorized" | "already_organizing" | "disconnected" }>>[];
   stopOrganizing?: Later<Answered<{ outcome: "requested" | "not_organizing" | "disconnected" }>>[];
   dismiss?: Later<Answered<MailboxRow>>[];

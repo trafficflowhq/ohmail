@@ -80,7 +80,8 @@ export function ComposerMarks({ label, groups }: ComposerMarksProps) {
               className="oh-control oh-composer-mark"
               aria-label={mark.label}
               aria-keyshortcuts={mark.shortcut}
-              title={mark.title ?? mark.label}
+              aria-description={mark.title && mark.title !== mark.label ? mark.title : undefined}
+              data-tip={mark.title ?? mark.label}
               aria-pressed={mark.pressed}
               aria-haspopup={
                 mark.menuExpanded !== undefined

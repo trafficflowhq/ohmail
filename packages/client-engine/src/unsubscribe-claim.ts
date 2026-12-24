@@ -3,9 +3,10 @@
  * every surface (web card, row, bulk and sheet; the desktop; the phone's sheet and toasts).
  *
  * A confirmed press can send for the waiting letters it files. A held letter with a one-click
- * route and a confirmed sender makes the warning definite (`sends`). An armed press that cannot
- * establish a definite send describes the condition (`may_send`). The account's switch, its
- * mailboxes' confirmation support and the press's filing path decide whether it is armed.
+ * route and a confirmed sender makes the warning definite (`sends`). A letter whose route or sender is
+ * not known yet makes it a condition (`may_send`). Where no letter can be asked for, nothing is sent
+ * and nothing is said (`none`). The account's switch, its mailboxes' confirmation support and the
+ * press's filing path decide whether it is armed.
  */
 import type { EngineMessage, MessageBodyRecord, UnsubscribeHeaderState } from "@ohmail/wire";
 import type { EntityReader } from "./store.js";
@@ -19,13 +20,20 @@ export interface UnsubscribeLetter {
   authVerdict: EngineMessage["authVerdict"];
 }
 
+/** The letters a press may grant a request for: a known "no" to either question is a no. */
+export function unsubscribeMayAsk({ posture, authVerdict }: UnsubscribeLetter): boolean {
+  return (posture === null || posture === "one_click") && (authVerdict == null || authVerdict === "pass");
+}
+
 export function unsubscribeClaim(o: {
   armed: boolean;
   /** The held letters the client can read. */
   letters: readonly UnsubscribeLetter[];
 }): UnsubscribeClaim {
   if (!o.armed) return "none";
-  return o.letters.some((l) => l.posture === "one_click" && l.authVerdict === "pass") ? "sends" : "may_send";
+  const asked = o.letters.filter(unsubscribeMayAsk);
+  if (asked.length === 0) return "none";
+  return asked.some((l) => l.posture === "one_click" && l.authVerdict === "pass") ? "sends" : "may_send";
 }
 
 /**

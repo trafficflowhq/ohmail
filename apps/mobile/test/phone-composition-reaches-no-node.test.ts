@@ -1,9 +1,9 @@
 /**
  * THE PHONE'S COMPOSITION REACHES NO NODE-ONLY MODULE WHILE IT IS BUILT — over the ARTIFACT.
  *
- * `createSidecar` constructs every door on every composition, and a door that called `path.join`
- * at construction stopped every standalone phone at connect ("path.join() is not available in this
- * app") while each desktop suite stayed green. The shim throws on CALL, so a caller that swallows
+ * `createSidecar` constructs every door on every composition, and a door that reached for its file
+ * at construction stopped every standalone phone at connect ("... is not available in this app")
+ * while each desktop suite stayed green. The shim throws on CALL, so a caller that swallows
  * the throw hides it; this census reads the shim's own record instead, from the first call until
  * the door is handed back, on the form's start and on the sealed relaunch. The planted cases prove
  * the record sees a construction-time reach through the same bundler, interop and shim.
@@ -169,18 +169,18 @@ describe("the phone's composition, over the artifact", () => {
 });
 
 describe("the record sees a construction-time reach (planted)", () => {
-  it("PLANTED: a module that joins a path when it is built is recorded, by module and member", async () => {
+  it("PLANTED: a module that looks for a file when it is built is recorded, by module and member", async () => {
     const probe = await bundleProbe(
-      `import { join } from "node:path";\n` +
-      `export function plantedDoor(dir: string) { const file = join(dir, "x.json"); return { file }; }\n`,
+      `import { existsSync } from "node:fs";\n` +
+      `export function plantedDoor(dir: string) { return { there: existsSync(dir) }; }\n`,
     );
     closers.push(() => rmSync(probe.dir, { recursive: true, force: true }));
     const planted = loadArtifact(probe.bundlePath) as { plantedDoor(d: string): unknown };
     const { reached } = await reachedDuring(async () => { try { planted.plantedDoor("d"); } catch { /* swallowed, as a caller might */ } });
-    expect(reached).toEqual(["path.join"]);
+    expect(reached).toEqual(["fs.existsSync"]);
   });
 
-  it("the window outbox, built under the phone's substitutions, reaches `path` at first use and not before", async () => {
+  it("the window outbox, built under the phone's substitutions, reaches `fs` at first use and not before", async () => {
     const probe = await bundleProbe(
       `export { createWindowOutbox } from "${join(__dirname, "..", "..", "sidecar", "src", "window-outbox.ts")}";\n`,
     );
@@ -196,6 +196,6 @@ describe("the record sees a construction-time reach (planted)", () => {
     const used = await reachedDuring(async () => {
       try { await built.value.handle(new Request("http://sidecar/local/window/outbox?scope=mb-1")); } catch { /* the refusal */ }
     });
-    expect(used.reached, "the first read is where the file's path is made").toContain("path.join");
+    expect(used.reached, "the first read is where the file is opened").toEqual([expect.stringMatching(/^fs\./)]);
   });
 });

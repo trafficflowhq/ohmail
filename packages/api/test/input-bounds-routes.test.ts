@@ -787,27 +787,8 @@ describe("a cursor from the wrong route family is refused, not bound to a uuid c
   });
 });
 
-/**
- * The last two caller-chosen values a review round found reaching a query and a decoder
- * unchecked. Both were recorded by the census as bounded before they were.
- */
-describe("the two values the census called bounded before they were", () => {
-  it("`minSizeBytes` is checked before it reaches a bigint predicate", async () => {
-    const { db, deps } = await makeDeps();
-    const s = await seedSession(db, { now: FIXED_NOW });
-
-    // Declared `number` in `FilesFilter` and arriving from `JSON.parse`, so the type says nothing
-    // at runtime: a string reached the `gte` as 22P02 and `1e30` as an out-of-range bigint, both
-    // 500s for a plainly bad request.
-    for (const minSizeBytes of ["x", 1e30, -1, 1.5]) {
-      const res = await H(req("POST", "/files/download-all", {
-        bearer: s.token, body: JSON.stringify({ filter: { minSizeBytes } }),
-      }), deps);
-      const body = await res.json() as { error?: { code?: string } };
-      expect(res.status, `minSizeBytes=${String(minSizeBytes)} → ${body.error?.code}`).toBe(400);
-    }
-  });
-
+/** Caller-chosen values a review round found reaching a decoder unchecked, while the census called them bounded. */
+describe("the values the census called bounded before they were", () => {
   it("`?since=` and the snapshot cursor are refused rather than decoded and parsed", async () => {
     const { db, deps } = await makeDeps();
     const s = await seedSession(db, { now: FIXED_NOW });

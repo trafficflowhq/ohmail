@@ -17,6 +17,7 @@ import {
   type SetStateAction,
 } from "react";
 import type { ToastFn } from "@ohmail/app-logic/press/report";
+import { useOpenLayer } from "@ohmail/ui/base";
 import type { MailState } from "@ohmail/app-logic/mail-state/mail-state";
 import type { LinkedDraft } from "../host/index.js";
 import type {
@@ -277,11 +278,16 @@ export function useConnectionFeed(feed: ConnectionFeed): void {
 }
 
 /**
- * A list's selection bar stands while `shown`. On a phone's width it stands where the dock stood: the frame draws no
+ * A list's selection bar stands while `shown`. `clear` lets the chosen letters go: with it the choice is a layer
+ * over its list, which Back ends before it leaves the place. Under a letter that stands over the list it is not
+ * on top, and Back leaves it alone.
+ * On a phone's width it stands where the dock stood: the frame draws no
  * dock while any part says so (the design's rule; the frame decides, a screen never hides the dock itself).
  */
-export function useSelectionBar(shown: boolean): void {
-  const bars = useInner().bars;
+export function useSelectionBar(shown: boolean, clear?: () => void): void {
+  const { bars, api } = useInner();
+  const covered = api.plan.columns === 1 && api.route.open !== null;
+  useOpenLayer(shown && clear !== undefined && !covered, () => clear?.());
   const id = useId();
   useLayoutEffect(() => {
     if (!shown) return;

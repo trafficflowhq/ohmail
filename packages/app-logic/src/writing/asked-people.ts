@@ -7,7 +7,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { EngineMessage } from "@ohmail/wire";
 import type { OhmailEngine } from "@ohmail/client-engine";
 
-type Asked = Pick<EngineMessage, "replyTo" | "authors" | "to" | "cc" | "answersId">;
+type Asked = Pick<EngineMessage, "replyTo" | "replyToUnclear" | "authors" | "to" | "cc" | "answersId">;
 
 export function useAskedPeople(
   engine: OhmailEngine,
@@ -22,13 +22,14 @@ export function useAskedPeople(
     let here = true;
     void engine.fetchMessage(held.id).then((out) => {
       if (!here || out.state !== "ready" || out.message.replyTo === undefined) return;
-      const { replyTo, authors, to, cc, answersId } = out.message;
+      const { replyTo, replyToUnclear, authors, to, cc, answersId } = out.message;
       joined.current = new WeakMap();
       setAsked((all) =>
         new Map(all).set(held.id, {
           replyTo,
           to,
           cc,
+          ...(replyToUnclear ? { replyToUnclear } : {}),
           ...(authors ? { authors } : {}),
           ...(answersId ? { answersId } : {}),
         }),

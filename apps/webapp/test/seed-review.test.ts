@@ -277,7 +277,7 @@ describe("the sent-mail seed review", () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
     expect(text(pending)).not.toContain("Saving");
     expect(button!.disabled).toBe(false);
-    expect(text(pending)).toContain("Something went wrong with the sent mail review.");
+    expect(text(pending)).toContain("ohmail could not save your choice.");
   });
 
   it("ticks and unticks everything the search is showing, and nothing it is not", async () => {

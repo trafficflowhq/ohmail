@@ -329,6 +329,12 @@ export interface PlainRoute {
    * credential-subject refusal from the handlers.
    */
   relay: boolean;
+  /**
+   * NO APP CALLS IT AND IT IS ANNOUNCED TO GO. It answers as before; every answer carries the two
+   * standard headers that say so ({@link RETIRES_ON}). `retiring-routes.test.ts` holds the marked
+   * routes equal to the ones `wire-routes.ts` lists as `retiring`.
+   */
+  retires?: true;
   handler: Handler;
   options?: RouteOptions;
 }

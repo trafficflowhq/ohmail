@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { cssRect, cssViewport, uiZoom, type CssRect } from "@ohmail/app-logic/geometry";
-import { KeyHint } from "@ohmail/ui/base";
+import { tipKeys } from "@ohmail/ui/base";
 import { chordKeys, useModGlyph } from "@ohmail/app-logic/keys";
 import { HeldChips } from "./HeldChips.js";
 import { TOUCH_ONLY } from "./availability.js";
@@ -71,34 +71,11 @@ function heldChips(host: HTMLDivElement, view: Window, mod: string) {
   return <HeldChips entries={entries} controls={visible} view={view} />;
 }
 
-function Chip({ cap, rect, width, title }: { cap: string; rect: CssRect; width: number; title?: string }) {
-  const center = rect.x + rect.width / 2;
-  const margin = title === undefined ? 28 : 142;
-  const align = center < margin ? "start" : center > width - margin ? "end" : undefined;
-  const below = rect.top < 34;
-  const left =
-    align === "start" ? Math.max(4, rect.left) : align === "end" ? Math.min(width - 4, rect.right) : center;
-  return (
-    <span
-      className={title === undefined ? "fr-shortcut-chip" : "fr-shortcut-chip fr-shortcut-tooltip"}
-      data-below={below ? "" : undefined}
-      data-align={align}
-      style={{ left, top: below ? rect.bottom : rect.top }}
-    >
-      {title === undefined ? null : <>{title} · </>}
-      <KeyHint shown unsaid quiet>
-        {cap}
-      </KeyHint>
-    </span>
-  );
-}
-
 function watchHold(
   view: Window,
   mod: string,
   media: MediaQueryList,
   setHeld: (held: boolean) => void,
-  hideTooltip: () => void,
   capture: AddEventListenerOptions,
 ): () => void {
   const modifier = mod === "⌘" ? "Meta" : "Control";
@@ -123,7 +100,6 @@ function watchHold(
         return;
       }
       down.add(event.code || event.key);
-      hideTooltip();
       stop();
       if (
         media.matches ||
@@ -158,11 +134,8 @@ function watchHold(
 
 function watchHints(host: HTMLDivElement, view: Window, mod: string, setChips: (chips: ReactNode) => void) {
   const media = view.matchMedia(TOUCH_ONLY);
-  let tooltipTimer: number | undefined;
   let frame = 0;
   let held = false;
-  let hovered: HTMLElement | null = null;
-  let tooltip: { control: HTMLElement; title: string; native: string | null; ready: boolean } | null = null;
   const observer = new MutationObserver((records) => {
     if (records.some(({ target }) => !host.contains(target))) schedule();
   });
@@ -171,27 +144,10 @@ function watchHints(host: HTMLDivElement, view: Window, mod: string, setChips: (
     view.cancelAnimationFrame(frame);
     frame = 0;
     host.toggleAttribute("data-held-shortcuts", held);
-    host.toggleAttribute("data-shortcut-tooltip", !held && tooltip?.ready === true);
-    if (held) {
-      setChips(heldChips(host, view, mod));
-    } else if (tooltip?.ready) {
-      const { control, title } = tooltip;
-      const rect = bounds(control, view);
-      const cap = capsOf(control, mod);
-      setChips(
-        rect && cap ? <Chip cap={cap} rect={rect} width={cssViewport(view).width} title={title} /> : null,
-      );
-    } else setChips(null);
+    setChips(held ? heldChips(host, view, mod) : null);
   };
   const schedule = () => {
-    if ((held || tooltip) && !frame) frame = view.requestAnimationFrame(render);
-  };
-  const hideTooltip = () => {
-    view.clearTimeout(tooltipTimer);
-    if (tooltip?.native && tooltip.control.getAttribute("title") === "")
-      tooltip.control.setAttribute("title", tooltip.native);
-    tooltip = null;
-    if (host.hasAttribute("data-shortcut-tooltip")) render();
+    if (held && !frame) frame = view.requestAnimationFrame(render);
   };
   const setHeld = (next: boolean) => {
     held = next;
@@ -204,76 +160,36 @@ function watchHints(host: HTMLDivElement, view: Window, mod: string, setChips: (
     else observer.disconnect();
     render();
   };
-  const reset = () => {
-    hovered = null;
-    hideTooltip();
-  };
-  const targetOf = (target: EventTarget | null) =>
-    target instanceof Element ? target.closest<HTMLElement>(TARGET) : null;
-  const hover = (e: PointerEvent) => {
-    const next = e.type === "pointerout" ? targetOf(e.relatedTarget) : targetOf(e.target);
-    if (next === hovered) return;
-    hovered = next;
-    hideTooltip();
-    if (!next || held || media.matches || e.pointerType === "touch") return;
-    const cap = capsOf(next, mod);
-    if (!cap) return;
-    const native = next.getAttribute("title");
-    const name =
-      next.getAttribute("aria-label") ?? next.querySelector(".oh-menu-word")?.textContent ?? next.innerText;
-    const title =
-      native
-        ?.split(" · ")
-        .filter(
-          (part) =>
-            part !== next.dataset.shortcutHint && part.replaceAll(" ", "") !== cap.replaceAll(" ", ""),
-        )
-        .join(" · ") || name;
-    if (!title) return;
-    // Keep the control's own tooltip copy and suppress the native tooltip while drawing its styled equivalent.
-    if (native && name) next.setAttribute("title", "");
-    const pending = { control: next, title, native, ready: false };
-    tooltip = pending;
-    tooltipTimer = view.setTimeout(() => {
-      pending.ready = true;
-      render();
-    }, 550);
-  };
   const listeners = new AbortController();
   const capture = { capture: true, signal: listeners.signal };
-  const cancelHold = watchHold(view, mod, media, setHeld, hideTooltip, capture);
-  view.addEventListener("blur", reset, { signal: listeners.signal });
+  const cancelHold = watchHold(view, mod, media, setHeld, capture);
   view.addEventListener("scroll", schedule, capture);
   view.addEventListener("focusin", schedule, capture);
   view.addEventListener("focusout", schedule, capture);
   view.addEventListener("resize", schedule, { signal: listeners.signal });
-  view.addEventListener("pointerover", hover, capture);
-  view.addEventListener("pointerout", hover, capture);
-  view.addEventListener("pointerdown", hideTooltip, capture);
-  const inputChanged = () => {
-    cancelHold();
-    reset();
-  };
-  media.addEventListener?.("change", inputChanged);
+  media.addEventListener?.("change", cancelHold);
   return () => {
     listeners.abort();
-    media.removeEventListener?.("change", inputChanged);
+    media.removeEventListener?.("change", cancelHold);
     observer.disconnect();
     cancelHold();
-    view.clearTimeout(tooltipTimer);
     view.cancelAnimationFrame(frame);
-    if (tooltip?.native && tooltip.control.getAttribute("title") === "")
-      tooltip.control.setAttribute("title", tooltip.native);
     host.removeAttribute("data-held-shortcuts");
-    host.removeAttribute("data-shortcut-tooltip");
   };
 }
 
-/** The frame’s visual layer reads the shortcut already described on each control. */
+/**
+ * The frame’s visual layer reads the shortcut already described on each control: every key at once while the
+ * modifier is held. Over one control the kit's tip says its name and its key, printed here as the held keys are.
+ */
 export function ShortcutHints({ enabled }: { enabled: boolean }) {
   const mod = useModGlyph();
   const layer = useRef<HTMLDivElement>(null);
   const [chips, setChips] = useState<ReactNode>(null);
+  useEffect(() => {
+    tipKeys((control) => capsOf(control, mod));
+    return () => tipKeys(undefined);
+  }, [mod]);
   useEffect(() => {
     const host = layer.current;
     const view = host?.ownerDocument.defaultView;

@@ -142,7 +142,7 @@ function Opened({
         }}
       >
         {manual ? (
-          <ManualSignIn d={d} back={step.back} heading={title} />
+          <ManualSignIn d={d} back={page === undefined ? step.back : undefined} heading={title} />
         ) : standalone ? (
           <StandaloneCredentials d={d} />
         ) : (

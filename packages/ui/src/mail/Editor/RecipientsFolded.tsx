@@ -8,8 +8,8 @@ type Asked = NonNullable<NonNullable<RecipientsProps["folded"]>["asked"]>;
 const ASKED_SHOWN = 4;
 
 /**
- * The few who stand on the line before a press, in the letter's order: one of each domain first, so an address from
- * elsewhere is never only among the counted.
+ * The few who stand on the line before a press, in the letter's order: one of each domain first. Beside many of one
+ * domain an address from elsewhere stands among them; of four domains or more the last ones are only counted.
  */
 function firstOf(asked: Asked): Asked {
   const domain = (address: string) => address.slice(address.lastIndexOf("@") + 1).toLowerCase();
@@ -38,8 +38,7 @@ export function FoldedLine({
     <div className="oh-recipients-line" data-line="folded">
       <b className="oh-recipients-label">{folded.label}</b>
       {asked.length > 0 ? (
-        /* Whoever a press adds is said as well as drawn. */
-        <span className="oh-recipients-names" data-asked="" aria-live="polite">
+        <span className="oh-recipients-names" data-asked="">
           {shown.map((person) => (
             <span key={person.address} className="oh-recipients-asked">
               {person.name ? <bdi className="oh-recipients-asked-name">{person.name}</bdi> : null}
@@ -66,6 +65,10 @@ export function FoldedLine({
             </Button>
           ) : null}
           {folded.names ? <span className="oh-recipients-asked-rest">{folded.names}</span> : null}
+          {/* A press adds people without moving the keys to them: how many came is said, once. */}
+          <span className="oh-vh" role="status">
+            {all && folded.askedShown ? folded.askedShown(asked.length - firstOf(asked).length) : ""}
+          </span>
         </span>
       ) : (
         <span className="oh-recipients-names">{folded.names}</span>

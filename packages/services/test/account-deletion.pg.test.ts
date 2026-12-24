@@ -6,12 +6,13 @@ import { drizzle } from "drizzle-orm/postgres-js";
 import { brandDialect } from "@trafficflow/db/dialect";
 import { eq, inArray, sql } from "drizzle-orm";
 import {
+  AccountErasedError, MailboxErasedError, claimNeedsActionLetter, settleInvitationBackfill, recordNeedsActionSkip, storeScreenerSuggestion,
   accounts, drafts, flagState, mailboxes, messageFailures, messageInstances, messages,
   outboundSendFingerprints, outboundSends, pairingTokens, users,
 } from "@trafficflow/db";
 import {
   accountLifecycleNotices, attachmentStaging, claimRefundObligations, creditRefundObligations,
-  authEvents, googleMailSignInsUsed, pruneErasedNotices, schema,
+  authEvents, googleMailSignInsUsed, makeOwnedDb, pruneErasedNotices, schema,
 } from "@trafficflow/db/cloud";
 import type { Tx } from "@trafficflow/db";
 import { ERASED_REFRESH_KEEP_DAYS } from "../../db/src/erased-bearers.js";
@@ -19,7 +20,7 @@ import { reindexMessageSearch } from "@trafficflow/core/mail";
 import { runMigrations } from "@trafficflow/db/admin";
 import { PG_TEST_URL, realPgAvailable } from "@trafficflow/db/testing";
 import {
-  acceptAccountErasure, deleteAccount, ErasureUnwarnedError, resumeAccountErasure, type ServiceContext,
+  acceptAccountErasure, dbFor, deleteAccount, ErasureUnwarnedError, makePrivacyService, resumeAccountErasure, type ServiceContext,
 } from "../src/index.js";
 import {
   EMAIL_NOT_A_CUSTOMERS, EXPIRED_NOT_DELETED, LATER, NOW, RETAINED, accountScopedTables,
@@ -341,6 +342,84 @@ describe.skipIf(!PG_UP)("Art. 17 erasure — real Postgres, real foreign keys", 
       expect(receipt, "the erasure did not finish").not.toBeNull();
       expect(await countFor(table, seeded.accountId)).toBe(0);
     }, 120_000);
+
+  it("a late row in any table is found before the erasure is complete, and its table is named", async () => {
+    const seeded = await seedFullAccount(db, "Late anywhere");
+    const ctx = ctxFor(seeded.accountId, seeded.userId);
+    const scope = new Set(await erasureScopeTables(db));
+    const tables = (await accountScopedTables(db)).filter((t) => scope.has(t) && !RETAINED.has(t) && !EXPIRED_NOT_DELETED.has(t));
+    const kept = new Map<string, string>();
+    for (const t of tables) {
+      const [row] = rowsOf<{ row: string }>(await db.execute(sql`
+        select to_jsonb(t)::text as row from ${sql.identifier(t)} t where account_id = ${seeded.accountId} limit 1`));
+      if (row) kept.set(t, row.row);
+    }
+    await acceptAccountErasure(ctx, {});
+    const late: string[] = [];
+    const again: string[] = [];
+    let receipt = null;
+    for (let i = 0; receipt === null && i < 4_000; i++) {
+      receipt = await resumeAccountErasure(ctx, { slice: { page: 1, rows: 1, ms: 30_000 }, onAgain: (t) => again.push(t) });
+      if (receipt) break;
+      const [acct] = await db.select({ progress: accounts.erasureProgress }).from(accounts).where(eq(accounts.id, seeded.accountId));
+      // Each table's row once more, right after its step: what a writer without the fence would do.
+      for (const t of acct!.progress!.finished!.filter((step) => kept.has(step))) {
+        const name = sql.identifier(t);
+        const row = kept.get(t)!;
+        kept.delete(t);
+        // A key to a row that is gone refuses it, and then there is nothing to find.
+        await db.execute(sql`insert into ${name} select * from jsonb_populate_record(null::${name}, ${row}::jsonb)`)
+          .then(() => late.push(t), () => undefined);
+      }
+    }
+    expect(receipt, "the erasure did not finish").not.toBeNull();
+    // Tables without a letter's key, which nothing but the last look finds, are among them.
+    expect(late).toEqual(expect.arrayContaining(["contacts", "audit_log", "snippets", "drafts", "change_log", "routing_decisions"]));
+    const survivors: string[] = [];
+    for (const t of tables) if (await countFor(t, seeded.accountId) > 0) survivors.push(t);
+    expect(survivors, "a late row outlived a complete erasure").toEqual([]);
+    // Names of tables, once for each late row, and never one that had none.
+    expect(again.filter((t) => !late.includes(t))).toEqual([]);
+    expect(again).toEqual(expect.arrayContaining(["contacts", "audit_log", "snippets", "change_log", "routing_decisions"]));
+  }, 240_000);
+
+  it("a model's answer or a picture that arrives after the account was deleted stores nothing", async () => {
+    const seeded = await seedFullAccount(db, "Answered late");
+    const ctx = ctxFor(seeded.accountId, seeded.userId);
+    const { accountId, messageId } = seeded;
+    await db.execute(sql`update message_bodies set loaded_remote_content = true where message_id = ${messageId}`);
+    // One pixel, fetched from the sender's server while the person deletes the account.
+    const pixel = Uint8Array.from([0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 1, 0, 1, 0, 0x80, 0, 0]);
+    const privacy = makePrivacyService({
+      resolver: { resolve: async () => ["93.184.216.34"] },
+      remote: { fetch: async () => {
+        await acceptAccountErasure(ctx, {});
+        return { status: 200, contentType: "image/gif", body: pixel };
+      } },
+    });
+    const before = [await countFor("tracker_events", accountId), await countFor("routing_decisions", accountId)];
+    const pool = makeOwnedDb(PG_TEST_URL);
+    await expect(privacy.proxyImage({ ...ctx, db: dbFor(pool.db, accountId) }, { messageId, url: "https://pictures.example/late.gif" }))
+      .rejects.toMatchObject({ code: "account_erased", httpStatus: 410 }).finally(() => pool.close());
+    await expect(storeScreenerSuggestion(db as unknown as Tx, {
+      accountId, messageId, destination: "INBOX", confidence: 0.9, rationale: "a letter", spam: false, senderReason: "none",
+    })).rejects.toBeInstanceOf(AccountErasedError);
+    expect([await countFor("tracker_events", accountId), await countFor("routing_decisions", accountId)]).toEqual(before);
+    await db.execute(sql`delete from needs_action_letters where account_id = ${accountId}`);
+    expect(await claimNeedsActionLetter(db as unknown as Tx, accountId, messageId, "sender.example")).toBe(false);
+    await recordNeedsActionSkip(db as unknown as Tx, accountId, messageId, "sender.example");
+    expect(await countFor("needs_action_letters", accountId)).toBe(0);
+    // The walk over stored letters reads the invitation from the mail server first.
+    await db.execute(sql`delete from message_invitations where account_id = ${accountId}`);
+    await expect(db.transaction((tx) => settleInvitationBackfill(tx as unknown as Tx, {
+      accountId, mailboxId: seeded.mailboxId, cursor: null, at: NOW,
+      invitation: {
+        accountId, messageId, method: "REQUEST", uid: "late@calendar.example", recurrenceId: "", sequence: 0, startRaw: null,
+        startsAt: null, organizer: null, attendees: [], stampedAt: null, reply: null, own: false,
+      },
+    }))).rejects.toBeInstanceOf(MailboxErasedError);
+    expect(await countFor("message_invitations", accountId)).toBe(0);
+  }, 60_000);
 
   /**
    * THE ONE ROW A RETENTION ERASURE KEEPS: the delivered erasure warning for the date it erases on,
