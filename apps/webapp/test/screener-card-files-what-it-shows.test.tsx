@@ -348,15 +348,6 @@ describe("a derived Screener row decides over the real wire vocabulary", () => {
     });
     expect(sent).toEqual([]);
     await rows.key(key, shiftKey);
-    if (key === "x") {
-      const confirmation = within(document.body).getByRole("dialog", { name: en.screener.place.unsub.spamMaybe });
-      expect(confirmation.textContent).toContain(sender);
-      expect(rows.latest().isExiting(representative)).toBe(false);
-      expect(sent).toEqual([]);
-      await act(async () => {
-        within(confirmation).getByRole("button", { name: en.screening.unsubCommitMaybe }).click();
-      });
-    }
     expect(rows.latest().isExiting(representative)).toBe(true);
     expect(sent).toEqual([]);
     await act(async () => { await vi.advanceTimersByTimeAsync(COMMIT_MS + 50); });

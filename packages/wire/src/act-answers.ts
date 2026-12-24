@@ -97,6 +97,11 @@ export interface MutationOutcome {
    * three-state shape every holder sentence renders.
    */
   pendingWith?: { name: string | null } | null;
+  /**
+   * How many unsubscribe requests of a `screener_decide` did not go through, only where it is not
+   * none. Nothing sends them later, so the surface that pressed says it.
+   */
+  unsubscribesLeft?: number;
 }
 
 /**

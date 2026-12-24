@@ -3,7 +3,7 @@
  * first), Suggest (where the shell hands a run: the price before the spend, nothing bought before the confirm), and
  * Apply, which files every sender with a suggestion into the proposed pile.
  */
-import { useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import {
   PILE_KEY,
   refused,
@@ -276,13 +276,11 @@ export function Tools({
   view,
   touch,
   junkCount,
-  extra,
 }: {
   model: ReturnType<typeof useScreener>;
   view: ScreenerView;
   touch?: boolean;
   junkCount?: number | null;
-  extra?: ListMenuItem;
 }) {
   const t = useText("screener");
   const { suggest, ownSuggest, facts } = useScreenerBeside();
@@ -308,7 +306,7 @@ export function Tools({
   const canRetry = (control?.retryable ?? 0) > 0 && retry !== undefined;
   const first = control !== null && control.available > 0;
   const reask = control !== null && control.resuggestable > 0;
-  const items: ListMenuItem[] = extra ? [extra] : [];
+  const items: ListMenuItem[] = [];
   if (control && (first || reask)) {
     const label = t(first ? "suggest.open" : "suggest.again");
     items.push({
@@ -345,9 +343,10 @@ export function Tools({
   // Keep the same button and label while each decision takes a suggestion out of the list.
   if (applying === null && available !== lastAvailable) setLastAvailable(available);
   const applyCount = applying === null ? available : lastAvailable;
+  const own = waiting ? (ownSuggest ?? null) : null;
   const hasFilter = waiting && view.filter.choices.length > 0;
   const heading = t(waiting ? "filterAll" : view.segment === "screened" ? "segScreened" : "segSpam");
-  return (
+  const head = (
     <div
       className="sc-tools"
       role={waiting ? "group" : undefined}
@@ -362,17 +361,15 @@ export function Tools({
           </GroupHeading>
         </div>
       )}
-      {waiting &&
-        (ownSuggest ??
-          (suggest !== NONE ? (
-            <Suggest
-              suggest={suggest}
-              touch={touch === true}
-              listAnchor={listAnchor}
-              {...suggestionMenu}
-              start={start}
-            />
-          ) : null))}
+      {waiting && own === null && suggest !== NONE ? (
+        <Suggest
+          suggest={suggest}
+          touch={touch === true}
+          listAnchor={listAnchor}
+          {...suggestionMenu}
+          start={start}
+        />
+      ) : null}
       {suggesting ? <ScreeningProgress label={t("suggest.progress", suggesting)} {...suggesting} /> : null}
       {waiting && may && applyCount > 0 ? (
         <Button
@@ -388,5 +385,16 @@ export function Tools({
       ) : null}
       <ListMenu label={t("place.listMenu")} size="s" items={items} mail anchorRef={listAnchor} />
     </div>
+  );
+  return <OwnLine own={own}>{head}</OwnLine>;
+}
+
+/** The computer's own model asks on a line of its own, under the head and clear of its count. */
+function OwnLine({ own, children }: { own: ReactNode; children: ReactNode }) {
+  return (
+    <>
+      {children}
+      {own === null ? null : <div className="sc-own-suggest">{own}</div>}
+    </>
   );
 }

@@ -132,9 +132,17 @@ export interface ReaderEntryPosition {
   readonly offset: number;
 }
 
+/** What lies over the page now (`@ohmail/ui`'s one list of open layers), for a host whose Back is the address. */
+export interface LayerStack {
+  open(): number;
+  /** Close the newest until `left` stand. */
+  close(left: number): void;
+  watch(changed: () => void): () => void;
+}
+
 export interface HostAddress {
-  /** Keep the current route while Back dismisses a temporary sheet. */
-  openOverlay?(dismiss: () => void): () => void;
+  /** Back closes what lies over the page before it leaves the address. Absent: the host's own `back` does. */
+  layers?(stack: LayerStack): () => void;
   /** The current pane holds a leave while a draft differs from its saved value. */
   holdLeave(ask: AskLeave, at: string, leaves?: (next: string) => boolean): () => void;
   /** Ask before a route command changes any state. Discard resumes that same command once. */

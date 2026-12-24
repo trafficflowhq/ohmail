@@ -41,6 +41,8 @@ export function rowPlace(
   screening: Text,
   setMenuAt: (at: RefObject<Element | null>) => void,
 ) {
+  /* Where nobody waiting has a suggestion, the rows do not say so one by one. */
+  const advised = model.waiting.some((sender) => sender.ai);
   return (row: ScreenerView["rows"][number]): RowPlace | undefined => {
     if (!deciding) return undefined;
     const sender = viewSender(row);
@@ -81,17 +83,17 @@ export function rowPlace(
         view.select(viewRowId(row), "row");
       },
     };
-    const word =
-      accept?.word ??
-      t(
-        view.segment !== "waiting"
-          ? PILE_KEY[view.segment]
-          : spam
-            ? "place.confirmSpam"
-            : review
-              ? "place.reviewAi"
-              : "place.chooseWord",
-      );
+    const said =
+      view.segment !== "waiting"
+        ? PILE_KEY[view.segment]
+        : spam
+          ? "place.confirmSpam"
+          : review
+            ? "place.reviewAi"
+            : advised
+              ? "place.chooseWord"
+              : null;
+    const word = accept?.word ?? (said === null ? "" : t(said));
     return { word, accept, choose, choices };
   };
 }

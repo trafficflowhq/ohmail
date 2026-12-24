@@ -238,7 +238,6 @@
     "wordsOffline": "Your words live on your ohmail Cloud account, so they can’t be edited while this install is offline. Your mail keeps reading; this comes back with the connection.",
     "wordsOfflineServer": "Your words live on your ohmail server, so they can’t be edited while this install is offline. Your mail keeps reading; this comes back with the connection.",
     "suggestChecking": "Checking for a model…",
-    "suggestNoModel": "Suggestions come from a model you set up. There is none on this install yet.",
     "suggestSetUp": "Set up a model",
     "suggestAria": "Suggestions",
     "suggestAsk": "{count, plural, one {Suggest for 1 sender} other {Suggest for the first #}}",

@@ -106,6 +106,7 @@ export function ScreenerMount({
         suggest === null
           ? NONE
           : { priced, control: suggest, noAdvice: { standing, inFlight, subscriptionPane } },
+      noModel: standing === "no_model",
       /* The one-press unsubscribe is sent by whoever the host says sends it; where it says nobody, no press. */
       unsubscribe: demo || unsubscribeFrom === NONE ? NONE : (messageId) => engine.unsubscribe(messageId),
       mailboxWord,

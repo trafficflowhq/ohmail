@@ -107,7 +107,8 @@
   .oh-sheet-fixed-head {
     flex: none;
     margin-inline: var(--oh-sheet-side);
-    padding-inline: var(--ringw);
+    /* On one edge with the text of the letters under it. */
+    padding-inline: var(--sheet-pad);
   }
 
   :root[data-device="phone"] .oh-sheet-fixed-head {

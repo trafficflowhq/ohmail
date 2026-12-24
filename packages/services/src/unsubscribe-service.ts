@@ -242,15 +242,15 @@ export interface DrainRun {
 }
 
 /**
- * HOW MANY TARGETS ONE REQUEST MAY POST TO, and how long it may spend doing it.
+ * HOW MANY LISTS ONE REQUEST ASKS AT ONCE, and how long it may spend doing it.
  *
- * One post is bounded at {@link ONE_CLICK_TIMEOUT_MS} — 8 s — against a 60-second invocation, so
- * fifty targets is up to 400 s inside a request that has 60. The decision's transaction and the
- * IMAP moves come first, so the fan-out's share is that invocation minus a stated 20-second
- * margin: 40 s, five posts at the measured worst case. BOTH AXES, because a clock alone lets a
- * mailbox whose targets all refuse instantly walk a thousand messages. The press ends when either ceiling is reached.
+ * Nothing sends later what a press leaves, so the press asks every list it was granted, five side by
+ * side. One post is bounded at {@link ONE_CLICK_TIMEOUT_MS} — 8 s — against a 60-second invocation;
+ * the decision's transaction and the IMAP moves come first, so the fan-out's share is that
+ * invocation minus a stated 20-second margin: 40 s, twenty-five lists that never answer, and far
+ * more that do. What the clock still leaves is `remaining`, and the person is told.
  */
-export const UNSUB_SYNC_MAX = 5;
+export const UNSUB_SYNC_AT_ONCE = 5;
 export const UNSUB_SYNC_BUDGET_MS = 40_000;
 
 /**
@@ -779,7 +779,7 @@ export class UnsubscribeService {
    */
   async onScreenOut(ctx: ServiceContext, messageIds: readonly string[]): Promise<UnsubscribeSweep> {
     return this.postEach(ctx, messageIds, {
-      count: UNSUB_SYNC_MAX,
+      atOnce: UNSUB_SYNC_AT_ONCE,
       // Its OWN budget, entered here: this one is a request's share of its invocation, and it
       // owes no closing count, so there is no reserve to hold back.
       budget: startDrainBudget(UNSUB_SYNC_BUDGET_MS, 0),
@@ -797,7 +797,7 @@ export class UnsubscribeService {
    */
   private async postEach(
     ctx: ServiceContext, messageIds: readonly string[],
-    ceiling: { count: number; budget: DrainBudget },
+    ceiling: { atOnce: number; budget: DrainBudget },
   ): Promise<UnsubscribeSweep> {
     const sweep = emptySweep();
 
@@ -811,16 +811,14 @@ export class UnsubscribeService {
     // the honest return: `considered` counts what the pass LOOKED at, and it looked at nothing.
     if (await this.blocked(ctx)) return sweep;
 
-    for (const id of messageIds) {
-      // BOTH AXES, CHECKED BEFORE THE ITEM AND NEVER AFTER IT. A count-only ceiling leaves five
-      // eight-second posts inside a request that has twenty seconds left; a clock-only one lets a
-      // mailbox whose targets all refuse instantly walk the whole list. Whatever is left when
-      // either fires is `remaining`, which is mail this press did not attempt. An item is STARTED only
-      // where the budget can pay for it: a post begun with nothing left is aborted on the wire
-      // and lands as `failed`, which spends the at-most-once claim on an outcome nobody chose.
-      if (sweep.considered >= ceiling.count || ceiling.budget.postingLeftMs() < UNSUB_ITEM_MIN_MS) {
+    const one = async (id: string): Promise<void> => {
+      // THE CLOCK IS CHECKED BEFORE THE ITEM AND NEVER AFTER IT. Whatever is left when it runs out is
+      // `remaining`, which is mail this press did not attempt. An item is STARTED only where the
+      // budget can pay for it: a post begun with nothing left is aborted on the wire and lands as
+      // `failed`, which spends the at-most-once claim on an outcome nobody chose.
+      if (ceiling.budget.postingLeftMs() < UNSUB_ITEM_MIN_MS) {
         sweep.remaining += 1;
-        continue;
+        return;
       }
       sweep.considered += 1;
       try {
@@ -847,7 +845,13 @@ export class UnsubscribeService {
           this.log.error("unsubscribe_sweep_failed", { messageId: id, err });
         }
       }
-    }
+    };
+    // Two letters of one list side by side still ask it once: the claim is the exclusion, not the order.
+    const waiting = [...messageIds];
+    const lane = async (): Promise<void> => {
+      for (let id = waiting.shift(); id !== undefined; id = waiting.shift()) await one(id);
+    };
+    await Promise.all(Array.from({ length: Math.min(ceiling.atOnce, waiting.length) }, lane));
     return sweep;
   }
 

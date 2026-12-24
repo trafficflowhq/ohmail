@@ -153,7 +153,8 @@ export function armAsks(
 const held = new Map<string, { href: string; holders: number }>();
 
 /**
- * A prose link uses the hosted route when supplied. Otherwise one page is held per
+ * A prose link uses the hosted route when supplied: the answer is the route of the address on
+ * every render, never held until an effect runs. Otherwise one page is held per
  * address shared by every holder, at most {@link ASK_PAGES_MAX} at once, taken back with the last
  * holder. `null` until it is made, past the cap, or where no object URL can be made: no address.
  */
@@ -163,9 +164,9 @@ export function useAskPage(
   hosted?: (url: string) => string,
 ): string | null {
   const [href, setHref] = useState<string | null>(null);
+  const at = httpAddress(url);
   useEffect(() => {
     if (hosted) return undefined;
-    const at = httpAddress(url);
     if (at === null || typeof URL.createObjectURL !== "function") return undefined;
     let had = held.get(at);
     if (had === undefined) {
@@ -182,7 +183,7 @@ export function useAskPage(
       URL.revokeObjectURL(had.href);
     };
   }, [url]); // eslint-disable-line react-hooks/exhaustive-deps -- a page is made once per address
-  return href;
+  return hosted ? (at === null ? null : hosted(at)) : href;
 }
 
 /** `URL.href` of an absolute http(s) address, else null: the rule `linkHref` reports links by. */

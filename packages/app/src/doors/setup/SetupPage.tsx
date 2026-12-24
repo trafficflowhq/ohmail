@@ -125,7 +125,7 @@ function SetupForm(p: {
         stack
         smaller
         /* The page's name, as the shipped page named it, at its top where the design leaves the room empty. */
-        aside={<Steps said={setup("progress")} part="1/3" />}
+        aside={<Steps said={setup("progress")} />}
         refusal={state.refusal === null ? undefined : [state.refusal]}
         material={<TokenWhere door={door} setup={setup} />}
         line={setup("signInHere")}

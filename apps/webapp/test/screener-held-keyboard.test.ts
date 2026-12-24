@@ -26,7 +26,7 @@ it.each([390, 1100])("at %ipx keeps the newest letter below the stationary sende
     };
     await first.click({ position: { x: 80, y: 5 } });
     const reading = page.getByRole("region", { name: "Sender 0", exact: true });
-    const head = reading.getByRole("heading", { name: /Sender 0 goes to/ });
+    const head = reading.getByRole("heading", { name: /Sender 0 go/ });
     const letter = page.getByRole("heading", { name: "Newest letter 0", exact: true });
     const senderLine = reading.getByRole("article").filter({ has: letter }).getByRole("button", { name: /^Sender 0 / });
     const expectClear = async () => {

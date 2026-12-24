@@ -6,7 +6,7 @@ import "./row.css";
 import { SelectionCircle, SelectionMark, type CircleSelection } from "./SelectionCircle.js";
 import { OwnRoom, RowVerbs } from "./RowVerbs.js";
 import { RowFirst } from "./row-first.js";
-import { RowSecond } from "./row-second.js";
+import { RowSecond, RowWarning } from "./row-second.js";
 import { RowPlaceFace, type RowPlace } from "./row-place.js";
 import { useKeysFollowStop } from "./row-stop.js";
 import { rowSwipe, SwipeActions, type RowSwipe } from "./row-swipe.js";
@@ -112,10 +112,10 @@ export interface RowProps {
   /** The receiving mailbox badge, a short word; `title` says it in full. The sender's name gives way before it. */
   mailbox?: string | { label: string; title: string };
   /**
-   * A sender that is not who the name says: the warning sign, named by `label`, and its word, where the address
-   * would stand. Never by colour alone.
+   * A sender that is not who the name says: the warning sign, named by `label`, and its word, under the name and in
+   * the preview's place, so that the address keeps its own. Never by colour alone.
    */
-  flag?: { label: string; word: string };
+  flag?: { label: string; word: string; short?: string };
   /** A row that recedes (a sender taken for junk): its name and subject in the second ink, unless it is the open one. */
   receded?: boolean;
   /** Not read yet: bold, in the ink, the dot on the circle. */
@@ -357,10 +357,11 @@ function RowBeside(props: RowProps & { place: RowPlace; travel?: CSSProperties }
     <span className="oh-row-beside" style={props.travel}>
       <RowFirst {...props} onWhen={undefined} twin />
       <span className="oh-row-second" data-place="">
+        {props.flag ? <RowWarning flag={props.flag} twin /> : null}
         <span className="oh-row-subject" aria-hidden="true">
           {props.subject}
         </span>
-        {props.preview ? (
+        {props.preview && !props.flag ? (
           <span className="oh-row-preview" aria-hidden="true">
             {props.preview}
           </span>

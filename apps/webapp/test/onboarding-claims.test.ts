@@ -110,14 +110,7 @@ describe("the consent sentence names every place mail can be put", () => {
   });
 
   it("never lists an Ohbox folder as created — the Ohbox is the Inbox (R23-05)", () => {
-    // Somebody who opens another mail client looks for what the Done screen said was created.
-    // `DESTINATIONS` has no Ohbox folder: that pile IS `INBOX`, so it may be named only as such.
-    const created = DESTINATIONS.filter((d) => d !== "INBOX").map((d) => d.split("/")[1]!);
-    for (const lang of ["en", "de"] as const) {
-      const list = ob(lang).doneWhere.split(" — ")[0]!;
-      expect(list, `${lang}: the created-folders row names the Ohbox`).not.toContain(NAME_OF.INBOX![lang]);
-      expect(created.filter((leaf) => !list.includes(leaf)), `${lang}: a created folder is missing`).toEqual([]);
-    }
+    // The Ohbox IS `INBOX`: the map puts it under the Inbox, once, and names no folder of that name.
     for (const lang of ["en", "de"] as const) {
       const map = folderMap(lang);
       expect(map).toMatch(/>Inbox<[\s\S]*?data-sub=""[\s\S]*?>Ohbox</);
@@ -131,7 +124,6 @@ describe("the consent sentence names every place mail can be put", () => {
       expect(map).toContain(`>${ob(lang).mapQuarantine}<`);
       expect(map).not.toContain(`>${ob(lang).mapQuarantine} (Quarantine)<`);
       expect(ob(lang).mapSpam).toMatch(/Quarantine/);
-      expect(ob(lang).doneWhere).toMatch(/Quarantine/);
     }
   });
 

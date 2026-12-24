@@ -31,7 +31,8 @@ import { segmentOf, useScreenerAbove, useScreenerBeside, type ScreenerSegment } 
 import { BulkDecision } from "./asks/BulkDecision.js";
 import { Unsubscribe } from "./asks/Unsubscribe.js";
 import { Empty } from "./list/Empty.js";
-import { ScreenedFind, ScreenedNone, useScreenedSearch, type ScreenedSearch } from "./list/Find.js";
+import { JunkFind, useScreenedSearch, type ScreenedSearch } from "./list/Find.js";
+import { FoundNone, saidMatches } from "./list/FoundNone.js";
 import { Head } from "./list/Head.js";
 import { Junk } from "./list/Junk.js";
 import { QuarantineMove } from "./list/QuarantineMove.js";
@@ -41,7 +42,7 @@ import { Tail } from "./list/Tail.js";
 import { Tools } from "./list/Tools.js";
 import { PullScroll } from "../touch/index.js";
 import { JunkLetter } from "./held/JunkLetter.js";
-import type { ScreenerJunkItem } from "./ports.js";
+import type { ScreenerJunk, ScreenerJunkItem } from "./ports.js";
 import { Failed } from "./sender/Failed.js";
 import { keptVerbs } from "./sender/Kept.js";
 import { Sender, type SenderWindow } from "./sender/Sender.js";
@@ -223,31 +224,33 @@ function OnSheet({ phone, children }: { phone: boolean; children: ReactNode }) {
   );
 }
 
-/** The waiting senders' own field, in the head; the other sections have none. */
-function quickField(segment: ScreenerSegment, found: ScreenedSearch, phone: boolean, elsewhere: number) {
-  return segment === "waiting" ? (
-    <QuickFind place="screener" matched={found.matched} phone={phone} elsewhere={elsewhere} />
-  ) : undefined;
+/** The head's field, in one place on all three sections; over the mail server's own Junk it asks that folder. */
+function quickField(junk: ScreenerJunk | null, found: ScreenedSearch, phone: boolean, elsewhere: number) {
+  return junk === null ? (
+    <QuickFind place="screener" matched={saidMatches(found)} phone={phone} elsewhere={elsewhere} />
+  ) : (
+    <JunkFind value={junk.search.query} phone={phone} onChange={junk.search.setQuery} />
+  );
 }
 
 /** Under the rows: what the field found nowhere, the rest of the mail after Enter, or the section's own end. */
-function WaitingEnd({
+function ListEnd({
   segment,
   found,
   view,
   elsewhere,
+  go,
 }: {
   segment: ScreenerSegment;
   found: ScreenedSearch;
   view: ScreenerView;
   elsewhere: ReturnType<typeof useQuickElsewhere>;
+  go: (segment: ScreenerSegment) => void;
 }) {
-  if (segment !== "waiting") return <Empty view={view} />;
-  const narrowed = found.filtering;
   return (
     <>
-      {narrowed ? <QuickNone place="screener" matched={found.matched} /> : <Empty view={view} />}
-      <QuickElsewhere place="screener" rest={elsewhere} />
+      {found.filtering ? <FoundNone segment={segment} found={found} go={go} /> : <Empty view={view} />}
+      {segment === "waiting" ? <QuickElsewhere place="screener" rest={elsewhere} /> : null}
     </>
   );
 }
@@ -267,17 +270,15 @@ export function ScreenerList(pane: PaneProps) {
     useScreenerList(pane, found.model, found.filtering);
   const elsewhere = useQuickElsewhere("screener", segment === "waiting");
   const junkOn = junk !== null;
-  const [providerOpen, setProviderOpen] = useState(false);
   const providerReady =
     junk?.phase === "ready" &&
     junk.nextCursor === null &&
     junk.mailboxes.length > 0 &&
     junk.mailboxes.every((mailbox) => mailbox.window === "ok");
-  const shelfFirst = providerReady && junk.items.length === 0 && view.rows.length > 0;
+  /* An empty Junk folder stands aside for the letters ohmail kept, until words ask it. */
+  const shelfFirst =
+    providerReady && junk.items.length === 0 && view.rows.length > 0 && !junk.search.query.trim();
   const spamCount = providerReady && !junk.search.query ? junk.items.length + view.rows.length : undefined;
-  useEffect(() => {
-    if (segment !== "spam") setProviderOpen(false);
-  }, [segment]);
   /* On a phone an open sender takes the whole screen: while none does, no row is drawn open. */
   const phone = pane.plan.device === "phone";
   const selection = useRowSelection(view.rows.map(viewSender), segment, phone ? null : view.openId);
@@ -287,8 +288,8 @@ export function ScreenerList(pane: PaneProps) {
   const verbs =
     segment === "waiting" ? waitingVerbs(view, selection.ids, t) : keptVerbs(found.all, segment, selected, t);
   const asks = <ScreenerPrompts view={view} />;
-  const quick = quickField(segment, found, phone, elsewhere.length);
-  const empty = <WaitingEnd {...{ segment, found, view, elsewhere }} />;
+  const quick = quickField(junk, found, phone, elsewhere.length);
+  const empty = <ListEnd {...{ segment, found, view, elsewhere, go }} />;
   if (junkOn && junkView.full && junkView.open !== null)
     return <JunkLetter junk={junk} item={junkView.open} onBack={junkView.close} />;
   if (view.full && (!junkOn || quarantine))
@@ -312,23 +313,8 @@ export function ScreenerList(pane: PaneProps) {
           <OnSheet phone={phone}>
             {junkOn ? (
               <>
-                <Tools
-                  model={found.model}
-                  view={view}
-                  junkCount={spamCount ?? null}
-                  extra={
-                    shelfFirst
-                      ? {
-                          label: t(providerOpen ? "hideSpamSearch" : "junkSearchLabel"),
-                          onPress: () => {
-                            if (providerOpen) junk.search.setQuery("");
-                            setProviderOpen(!providerOpen);
-                          },
-                        }
-                      : undefined
-                  }
-                />
-                {!shelfFirst || providerOpen ? (
+                <Tools model={found.model} view={view} junkCount={spamCount ?? null} />
+                {!shelfFirst ? (
                   <Junk
                     scroller={listScroller}
                     junk={junk}
@@ -365,9 +351,8 @@ export function ScreenerList(pane: PaneProps) {
             ) : (
               <>
                 <Tools model={found.model} view={view} touch={pane.plan.pointer === "coarse"} />
-                <ScreenedFind search={found} />
                 <Rows view={view} scroller={listScroller} {...rowProps} />
-                <ScreenedNone search={found} empty={empty} />
+                {empty}
                 {segment === "waiting" ? <Tail /> : null}
               </>
             )}

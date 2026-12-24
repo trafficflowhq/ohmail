@@ -1,38 +1,42 @@
 /**
- * THE SEARCH OF A SCREENER SECTION: the kit's search for a list, over the section's rows at their edges, named for a
- * screen reader and drawn with no label of its own. Junk searches its letters with it, and Screened out its senders
- * (their names, addresses and held letters' subjects), here.
+ * THE SEARCH OF THE SCREENER'S SECTIONS: one field in the head for all of them, as every list has it. It narrows the
+ * senders waiting, screened out or in Spam by name, address and the subjects they sent. The mail server's own Junk has
+ * the same field in the same place, and asks that folder.
  */
-import { useMemo, useState, type ReactNode } from "react";
-import { senderMatches } from "@ohmail/app-logic/press/quarantine-shelf";
+import { useMemo, useRef } from "react";
 import { hasRealSuggestion, type ScreenerState } from "@ohmail/app-logic/screener";
-import { Field } from "@ohmail/ui/base";
-import { ListLine } from "@ohmail/ui/mail";
+import { FindField } from "@ohmail/ui/base";
 import { useText } from "../../text/index.js";
 import { foldWords, quickTerms, useQuickState } from "@ohmail/app-logic/lists/quick-find";
-import { useScreener, type ScreenerSegment } from "../contract.js";
+import { NONE } from "../../host/index.js";
+import { useQuickReach } from "../../place-list/QuickFind.js";
+import { useScreener, useScreenerBeside, type ScreenerSegment } from "../contract.js";
 
-export function Find({
-  label,
-  placeholder,
+export function JunkFind({
   value,
+  phone,
   onChange,
 }: {
-  label: string;
-  placeholder: string;
   value: string;
+  phone: boolean;
   onChange: (value: string) => void;
 }) {
+  const t = useText("screener");
+  const clear = useText("quickFind")("clear");
+  const box = useRef<HTMLInputElement>(null);
+  useQuickReach("screener", box);
   return (
-    <div className="sc-find">
-      <Field
-        type="search"
-        bare
-        sign="search"
-        label={label}
-        placeholder={placeholder}
+    <div className="pl-quick">
+      <FindField
+        ref={box}
+        keyShortcuts="/"
+        size={phone ? undefined : "m"}
+        label={t("junkSearchLabel")}
+        placeholder={t("junkSearchPlaceholder")}
         value={value}
         onChange={onChange}
+        enterKeyHint="search"
+        clear={{ label: clear, onPress: () => onChange("") }}
       />
     </div>
   );
@@ -43,40 +47,46 @@ export interface ScreenedSearch {
   readonly all: ScreenerState;
   readonly filtering: boolean;
   readonly matched: number;
-  readonly query: string;
-  readonly setQuery: (query: string) => void;
   /** The section's matching rows and the counts for actions on them. */
   readonly model: ScreenerState;
-  /** The section holds senders: its search stands. */
-  readonly offered: boolean;
-  /** Words were typed and found nobody. */
-  readonly missed: boolean;
+  /** The other sections the words are found in, and how often. */
+  readonly beside: readonly { segment: ScreenerSegment; count: number }[];
 }
 
-/** The section's search: Screened out by its own field, the senders waiting by the Screener's field in the head. */
+const SEGMENTS: readonly ScreenerSegment[] = ["waiting", "screened", "spam"];
+
+/** The section's rows under the words of the Screener's field. */
 export function useScreenedSearch(segment: ScreenerSegment): ScreenedSearch {
-  const on = segment === "screened";
-  const waitingOn = segment === "waiting";
   const model = useScreener();
-  const [query, setQuery] = useState("");
-  const term = on ? query.trim() : "";
-  const senders = model.screenedOut;
-  /* The Screener's own field narrows the senders waiting: by name, address and the subjects they sent. */
-  const quickWords = useQuickState("screener").words;
-  const asked = waitingOn ? quickWords : "";
-  const found = useMemo(() => {
-    if (term) return { ...model, screenedOut: senders.filter((sender) => senderMatches(sender, term)) };
-    const terms = quickTerms(asked);
-    if (!terms.length) return model;
+  /* The mail server's own Junk has a field of its own: words typed in another section never narrow it unseen. */
+  const ownJunk = useScreenerBeside().junk !== NONE;
+  const ownField = ownJunk && segment === "spam";
+  const { words } = useQuickState("screener");
+  const { found, beside } = useMemo(() => {
+    const terms = ownField ? [] : quickTerms(words);
+    if (!terms.length) return { found: model, beside: [] };
     const includesTerms = (fields: (string | null | undefined)[]) => {
-      const words = foldWords(fields.join("\n"));
-      return terms.every((term) => words.includes(term));
+      const text = foldWords(fields.join("\n"));
+      return terms.every((term) => text.includes(term));
     };
     const matches = ({ from, held }: ScreenerState["waiting"][number]) =>
       includesTerms([from.name, from.address, ...held.map((letter) => letter.subject)]);
     const waiting = model.waiting.filter(matches);
     const undecided = waiting.filter((sender) => !model.isExiting(sender.id));
-    return {
+    const screenedOut = model.screenedOut.filter(matches);
+    const spam = model.spam.filter((row) => matches(row.sender));
+    const counts = { waiting: undecided.length, screened: screenedOut.length, spam: spam.length };
+    /* With the server's Junk the Spam section keeps its own field and does not narrow to these words: no
+       count, and no link, to a list that would not show the match. */
+    const beside = SEGMENTS.filter(
+      (other) => other !== segment && !(ownJunk && other === "spam") && counts[other] > 0,
+    ).map((other) => ({
+      segment: other,
+      count: counts[other],
+    }));
+    if (segment === "screened") return { found: { ...model, screenedOut }, beside };
+    if (segment === "spam") return { found: { ...model, spam }, beside };
+    const found = {
       ...model,
       waiting,
       waitingCount: undecided.length,
@@ -87,33 +97,13 @@ export function useScreenedSearch(segment: ScreenerSegment): ScreenedSearch {
         includesTerms([from.name, from.address, subject]),
       ),
     };
-  }, [model, senders, term, asked]);
-  return {
-    all: model,
-    filtering: found !== model,
-    matched: found.waiting.length + found.decided.length + (found.failedAtGate?.length ?? 0),
-    query,
-    setQuery,
-    model: found,
-    offered: on && (senders.length > 0 || query !== ""),
-    missed: term.length > 0 && found.screenedOut.length === 0,
-  };
-}
-
-export function ScreenedFind({ search }: { search: ScreenedSearch }) {
-  const t = useText("screener");
-  return search.offered ? (
-    <Find
-      label={t("screenedSearchLabel")}
-      placeholder={t("screenedSearchPlaceholder")}
-      value={search.query}
-      onChange={search.setQuery}
-    />
-  ) : null;
-}
-
-/** What the section says under its rows: that the words found nobody, or else its own empty state. */
-export function ScreenedNone({ search, empty }: { search: ScreenedSearch; empty: ReactNode }) {
-  const t = useText("screener");
-  return search.missed ? <ListLine>{t("screenedSearchNone", { q: search.query.trim() })}</ListLine> : empty;
+    return { found, beside };
+  }, [model, words, segment, ownJunk, ownField]);
+  const matched =
+    segment === "screened"
+      ? found.screenedOut.length
+      : segment === "spam"
+        ? found.spam.length
+        : found.waiting.length + found.decided.length + (found.failedAtGate?.length ?? 0);
+  return { all: model, filtering: found !== model, matched, model: found, beside };
 }

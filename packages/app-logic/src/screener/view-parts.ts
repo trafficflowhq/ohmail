@@ -296,19 +296,18 @@ export function useDecide(input: DecideInput) {
     stay: boolean,
     applyRetro?: boolean,
   ) => {
-    if ((dest !== "screened" && dest !== "spam") || input.simulated || refused(state.role)) {
-      leave(sender, dest, read, scope, stay, applyRetro);
-      return;
-    }
-    const claim = sender.conversation ? "none" : state.unsubClaimOf(sender, scope); // a conversation sends none
-    if (claim === "none") {
+    const unsubDest = dest === "screened" || dest === "spam";
+    const noRule = !unsubDest || input.simulated || refused(state.role);
+    const claim = noRule || sender.conversation ? "none" : state.unsubClaimOf(sender, scope); // a conversation sends none
+    if (noRule || claim === "none") {
       leave(sender, dest, read, scope, stay, applyRetro);
       return;
     }
     const rows = decisionRows(state, sender, scope);
     const ids = [...new Set(rows.flatMap((row) => row.held.map((letter) => letter.id)))];
     const unsubscribeIds = state.bulkUnsubscribeIds?.(sender, scope, ids) ?? ids;
-    if (acknowledgements.has(unsubscribeKind(dest))) {
+    // Empty grant — a search may have left only a sender that offers none: file with an empty grant, no question about nobody.
+    if (unsubscribeIds.length === 0 || acknowledgements.has(unsubscribeKind(dest))) {
       leave(sender, dest, read, scope, stay, applyRetro, unsubscribeIds);
       return;
     }
@@ -325,7 +324,8 @@ export function useDecide(input: DecideInput) {
         applyRetro,
         claim,
         unsubscribeIds,
-        senders: rows.length,
+        /* The senders a request goes to, never everybody the press files. */
+        senders: rows.filter((row) => row.held.some(({ id }) => unsubscribeIds.includes(id))).length,
       },
     });
   };

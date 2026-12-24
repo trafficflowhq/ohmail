@@ -8,6 +8,7 @@ import {
   type ScreenerText,
 } from "@ohmail/app-logic/screener";
 import type { Translator } from "@ohmail/app-logic/text/translator";
+import type { IconName } from "@ohmail/ui/base";
 import { useLocale, useText, useTimeZone } from "../text/index.js";
 
 export function useKeyWords(): ScreenerKeyWords {
@@ -33,6 +34,15 @@ export function useKeyWords(): ScreenerKeyWords {
     };
   }, [t]);
 }
+
+/** Each place's sign, as the rail draws the place. */
+export const DECISION_ICON: Readonly<Record<DecisionDestination, IconName>> = {
+  ohbox: "ohbox",
+  reads: "news",
+  receipts: "receipts",
+  screened: "out",
+  spam: "spam",
+};
 
 const PLACES = ["ohbox", "reads", "receipts", "screened", "spam"] as const;
 

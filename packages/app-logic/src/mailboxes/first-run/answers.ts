@@ -29,11 +29,6 @@ export function decisionCountOf(answer: unknown): FirstRunDecisionCount | null {
   return { letters, senders, total, complete: a.complete, mirrored: a.mirrored };
 }
 
-/** How many senders wait with mail in one mailbox, or `null`: the lead then names no number. */
-export function waitingOf(answer: unknown): number | null {
-  return count(record(answer)?.senders);
-}
-
 /** The door's reader of its own second-factor refusal, where it hands one. */
 export function stepUpOf(stepUp: unknown): ((thrown: unknown) => boolean) | null {
   const door = record(stepUp);

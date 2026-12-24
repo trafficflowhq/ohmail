@@ -26,6 +26,11 @@
     text-overflow: ellipsis;
   }
 
+  /* Beside a warning the subject takes what the warning and the place leave. */
+  .oh-row-second[data-place] > .oh-row-warning ~ .oh-row-subject {
+    flex: 1 1 0;
+  }
+
   .oh-row-place {
     --oh-pick-h: var(--oh-row-verb-h);
     --oh-pick-pad: var(--s2);
@@ -92,6 +97,16 @@
     gap: var(--s1);
   }
 
+  /* No suggestion: the arrow alone, in the height of a chip. */
+  .oh-row-place-word[data-kind="sign"] {
+    width: var(--oh-pick-h);
+    padding: 0;
+  }
+
+  .oh-row-place-word[data-kind="sign"] > .oh-row-place-arrow {
+    --oh-row-place-arrow-gap: 0;
+  }
+
   .oh-row-place[data-two] > .oh-row-place-word {
     border-top-right-radius: 0;
     border-bottom-right-radius: 0;
@@ -105,6 +120,29 @@
     --oh-pick-divider: inset 1px 0 var(--line);
 
     box-shadow: var(--oh-pick-divider);
+  }
+
+  /* A warning needs the word's room (row-warning-room.ts): the arrow alone still offers every place. */
+  :root[data-touch="0"] .oh-row-slot[data-place-yields] {
+    .oh-row-place[data-two] > .oh-row-place-word,
+    .oh-row-place-status {
+      display: none;
+    }
+
+    .oh-row-place:not([data-two]) > .oh-row-place-word {
+      width: var(--oh-pick-h);
+      padding: 0;
+    }
+
+    .oh-row-place-word > .oh-row-place-arrow {
+      --oh-row-place-arrow-gap: 0;
+    }
+
+    .oh-row-place-more {
+      --oh-pick-divider: none;
+
+      border-radius: var(--r-pill);
+    }
   }
 
   .oh-row-place-arrow {
@@ -324,6 +362,27 @@
   /* On the phone a single status reads alongside the subject. */
   :root[data-device="phone"][data-touch="1"] .oh-row-second[data-place] > .oh-row-place:not([data-two]) {
     grid-row: 1;
+  }
+
+  /* A warning takes the first of the two lines whole; the subject and the place share the second. */
+  :root[data-touch="1"] .oh-row-second[data-place]:has(> .oh-row-warning) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: var(--oh-row-between);
+
+    > .oh-row-warning {
+      grid-column: 1 / -1;
+      grid-row: 1;
+    }
+
+    > .oh-row-subject {
+      grid-row: 2;
+    }
+
+    > .oh-row-place:is([data-two], :not([data-two])) {
+      grid-column: 2;
+      grid-row: 2;
+    }
   }
 
   :root[data-touch="1"] .oh-row-beside {

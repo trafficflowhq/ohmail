@@ -131,7 +131,17 @@ async function atTheMailboxStep() {
     await act(async () => { b!.click(); });
     await settle();
   };
-  return { host, pick, button, press, settle, password, link: probes.link };
+  /* Where the sign-in is not run there is no tile: a Microsoft address is what still asks for it. */
+  const typed = async () => {
+    expect(within(host).queryByRole("radio", { name: en.providerPicker.microsoftShort })).toBeNull();
+    expect(button(en.providerPicker.microsoftShort)).toBeNull();
+    const address = within(host).getByRole("textbox", { name: en.join.mailboxAddress });
+    fireEvent.change(address, { target: { value: ["fixture", "outlook.com"].join("@") } });
+    await settle();
+    fireEvent.keyDown(address, { key: "Enter" });
+    await settle();
+  };
+  return { host, pick, typed, button, press, settle, password, link: probes.link };
 }
 
 describe("the wizard's Microsoft tile, where the server can run the sign-in", () => {
@@ -258,7 +268,7 @@ describe("where the server cannot run the redirect sign-in", () => {
   it("no door: the Microsoft tile keeps the app-password form and its note", async () => {
     door = { status: 200, body: { available: false, device: false } };
     const ui = await atTheMailboxStep();
-    await ui.pick(en.providerPicker.microsoftShort);
+    await ui.typed();
     expect(ui.host.textContent).toContain(en.mailboxes.microsoftUnavailable);
     expect(ui.password()).toBeNull();
     expect(ui.button(en.mailboxes.oauthContinue)).toBeNull();
@@ -267,7 +277,7 @@ describe("where the server cannot run the redirect sign-in", () => {
   it("an unreadable availability is a shut door, never a button that fails", async () => {
     door = { status: 503, body: { error: { code: "db_busy", message: "busy" } } };
     const ui = await atTheMailboxStep();
-    await ui.pick(en.providerPicker.microsoftShort);
+    await ui.typed();
     expect(ui.button(en.mailboxes.oauthContinue)).toBeNull();
     expect(ui.password()).toBeNull();
   });

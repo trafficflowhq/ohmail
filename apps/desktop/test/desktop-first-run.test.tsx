@@ -792,7 +792,7 @@ describe("adding a further mailbox to a standalone install", () => {
   }
 
   /* BY PREFIX, because every verb in this flow wears its keycap: the primary's text content is
-     "Connect and continue\u21b5", and an exact match would find nothing. */
+     "Connect\u21b5", and an exact match would find nothing. */
   const button = (el: HTMLElement, label: string): HTMLButtonElement | undefined =>
     [...el.querySelectorAll("button")].find((b) => (b.textContent ?? "").trim().startsWith(label));
 
@@ -914,7 +914,7 @@ describe("adding a further mailbox to a standalone install", () => {
       button(el, "Test connection")!.click();
       for (let i = 0; i < 12; i++) await Promise.resolve();
     });
-    const connect = button(el, "Connect and continue");
+    const connect = button(el, "Connect");
     expect(
       connect,
       `the form never armed its primary — buttons on screen: ${

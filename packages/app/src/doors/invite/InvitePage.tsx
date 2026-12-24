@@ -83,7 +83,7 @@ function InviteForm(p: {
     <DoorForm onSubmit={submit}>
       <Page
         back={<ColdMark />}
-        aside={<Steps said={invite("progress")} part="1/3" />}
+        aside={<Steps said={invite("progress")} />}
         smaller
         refusal={refusalOf(pending, state.refusal)}
         line={invite("signInHere")}

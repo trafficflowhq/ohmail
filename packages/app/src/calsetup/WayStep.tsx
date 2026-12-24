@@ -4,6 +4,7 @@
  */
 import { useRef, useState, type ReactNode } from "react";
 import { Button, EndDot, Page, Sentence } from "@ohmail/ui/base";
+import { SettingActs } from "@ohmail/ui/mail";
 import {
   isCalendarOAuthProvider,
   type CalendarOAuthProvider,
@@ -86,19 +87,21 @@ export function WayStep({
       material={
         shown === null ? undefined : (
           <div role="group" aria-label={t("way.group")}>
-            {shown.map((way) => (
-              <Button
-                key={way}
-                kind="two"
-                size="l"
-                disabled={busy || startResult === "connecting"}
-                onPress={() => void press(way)}
-              >
-                {oauthInBrowser && isCalendarOAuthProvider(way)
-                  ? t("way.inBrowser", { provider: t(`way.${way}`) })
-                  : t(`way.${way}`)}
-              </Button>
-            ))}
+            <SettingActs>
+              {shown.map((way) => (
+                <Button
+                  key={way}
+                  kind="two"
+                  size="l"
+                  disabled={busy || startResult === "connecting"}
+                  onPress={() => void press(way)}
+                >
+                  {oauthInBrowser && isCalendarOAuthProvider(way)
+                    ? t("way.inBrowser", { provider: t(`way.${way}`) })
+                    : t(`way.${way}`)}
+                </Button>
+              ))}
+            </SettingActs>
           </div>
         )
       }

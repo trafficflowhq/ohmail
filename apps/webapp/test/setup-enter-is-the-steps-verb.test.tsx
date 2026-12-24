@@ -83,7 +83,7 @@ async function mount(o: StageOpts) {
   const door = fakeDoor();
   const connect = door.door;
   const sender = (): FirstRunSender => ({
-    name: "Rig Sender Finch", address: "finch@rig.invalid", held: 2, waiting: o.waiting ?? 3, many: false, since: "2 held",
+    name: "Rig Sender Finch", address: "finch@rig.invalid", held: 2, waiting: o.waiting ?? 3, since: "2 held",
     decide: (dest) => { counts.decided.push(dest); },
   });
   const rows = (): FirstRunRow[] => (current.mailbox === null ? [] : [rowOf(current.mailbox)]);
@@ -102,6 +102,7 @@ async function mount(o: StageOpts) {
     factor: (ask) => h(StepUpDialog, { door: STEP_UP_DOOR, ...ask }),
     verbs: {
       ai: current.ai,
+      selfhostAi: true, // the server has a model, so setup asks
       organize: async () => {
         counts.organized += 1;
         const a = answers.shift() ?? "stored";

@@ -163,7 +163,7 @@ describe("a letter its provider failed", () => {
     expect(within(reading()).queryByRole("button", { name: /Ohbox/ })).toBeNull();
     fireEvent.click(within(reading()).getByRole("button", { name: "Not from them" }));
     expect(asked.filedFailed).toEqual([["f1", "spam"]]);
-    expect(within(reading()).getByRole("heading", { name: /Lena Hart goes to/ })).toBeTruthy();
+    expect(within(reading()).getByRole("heading", { name: /Where should Lena Hart go/ })).toBeTruthy();
     expect(asked.decided).toBeUndefined();
   });
 });
@@ -411,7 +411,7 @@ describe("the newest letter first", () => {
     expect(topOf(sheets()[2]!)).toBe(HELD_ANCHOR_PAD_PX);
     expect(topOf(sheets()[0]!)).toBeLessThan(0);
     walk();
-    expect(within(reading()).getByRole("heading", { name: /Ben Kiln goes to/ })).toBeTruthy();
+    expect(within(reading()).getByRole("heading", { name: /Where should Ben Kiln go/ })).toBeTruthy();
     expect(topOf(sheets()[1]!)).toBe(HELD_ANCHOR_PAD_PX);
   });
 
@@ -450,7 +450,7 @@ describe("the newest letter first", () => {
     mountPlace(modelOf(asked, { waiting: queue, waitingCount: 2 }), { engine });
     expect(topOf(sheets()[2]!)).toBe(HELD_ANCHOR_PAD_PX);
     walk();
-    expect(within(reading()).getByRole("heading", { name: /Ben Kiln goes to/ })).toBeTruthy();
+    expect(within(reading()).getByRole("heading", { name: /Where should Ben Kiln go/ })).toBeTruthy();
     expect(topOf(sheets()[0]!)).toBe(ABOVE);
   });
 });

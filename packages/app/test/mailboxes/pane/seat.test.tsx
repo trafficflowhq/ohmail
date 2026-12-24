@@ -348,6 +348,17 @@ describe("the section reads the account's mailboxes over the ground", () => {
     expect(pane.of("list").map((c) => c.args[0])).toEqual([{ counts: true }]);
   });
 
+  it("a mailbox read for the first time is not up to date, though a pass has ended", async () => {
+    const check = { lastSyncAt: FACTS[0]!.lastSyncAt, initialImportCompletedAt: null };
+    const pane = fakePane({ list: [ok([row("mbx-a", A, check)])], allowance: [ALLOWED] });
+    await seated({ pane: () => pane.wire, facts: () => [fact("mbx-a", A, check)] });
+    await answered();
+    fireEvent.click(rowOf(A));
+    await answered();
+    expect(screen.queryByText(M.upToDate)).toBeNull();
+    expect(screen.getAllByText(words(M.syncRunning)).length).toBeGreaterThan(0);
+  });
+
   it("shows a Cloud mailbox as connected while its desktop copy is still catching up", async () => {
     const check = {
       lastSyncAt: null,

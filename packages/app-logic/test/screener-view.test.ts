@@ -47,11 +47,13 @@ const suggesting = (id: string, dest: string) => sender(id, { ai: { dest, reason
 
 interface Calls {
   decide: { id: string; dest: DecisionDestination; read: boolean; scope: string }[];
+  /** The unsubscribe grant each decision carried: `[]` files without one, undefined leaves it to the server. */
+  granted: (readonly string[] | undefined)[];
   allSpam: string[][];
   applied: number;
 }
 
-const fresh = (): Calls => ({ decide: [], allSpam: [], applied: 0 });
+const fresh = (): Calls => ({ decide: [], granted: [], allSpam: [], applied: 0 });
 
 function model(calls: Calls, over: Partial<ScreenerState> = {}): ScreenerState {
   return {
@@ -62,8 +64,10 @@ function model(calls: Calls, over: Partial<ScreenerState> = {}): ScreenerState {
     suggestedCount: 0,
     role: { mode: "organizer", name: null, reason: null, oauthOnly: false },
     isExiting: () => false,
-    decide: (s: ScreenerSenderDTO, dest: DecisionDestination, opts: { read: boolean; scope: string }) =>
-      calls.decide.push({ id: s.id, dest, read: opts.read, scope: opts.scope }),
+    decide: (s: ScreenerSenderDTO, dest: DecisionDestination, opts: { read: boolean; scope: string }) => {
+      calls.decide.push({ id: s.id, dest, read: opts.read, scope: opts.scope });
+      calls.granted.push((opts as { unsubscribeIds?: readonly string[] }).unsubscribeIds);
+    },
     markAllSpam: (_scopeOf: unknown, only?: (s: ScreenerSenderDTO) => boolean) => {
       const state = current!;
       calls.allSpam.push(state.waiting.filter((w) => only?.(w) ?? true).map((w) => w.id));
@@ -287,6 +291,27 @@ describe("the view over the model", () => {
     press(v.key("n"));
     expect(v.hook.result.current.ask).toBeNull();
     expect(v.selected()).toBe("a");
+  });
+
+  it("a search that leaves only the sender nobody can be asked asks no question, and the press files with an empty grant", () => {
+    const calls = fresh();
+    /* Two senders at one domain; the field holds only the one whose letters offer no unsubscribe, while the
+       claim (read over the whole queue) still says a request would go. */
+    const one = sender("one", {
+      from: { name: "One", address: "one@shared.example" },
+      scope: "domain",
+      held: [{ id: "one-letter" }],
+    });
+    const state = model(calls, {
+      waiting: [one],
+      unsubClaimOf: (() => "sends") as never,
+      bulkUnsubscribeIds: (() => []) as never,
+    });
+    const v = view(state, { selected: "one" });
+    press(v.key("x"));
+    expect(v.hook.result.current.ask, "no question about nobody").toBeNull();
+    expect(calls.decide).toEqual([{ id: "one", dest: "spam", read: false, scope: "domain" }]);
+    expect(calls.granted, "the decision carries an empty grant, not the whole domain").toEqual([[]]);
   });
 
   it("a takeover this install asked for goes through and opens the next sender", () => {

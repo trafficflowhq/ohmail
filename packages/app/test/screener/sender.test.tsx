@@ -37,8 +37,9 @@ it.each([
   ["de", "landet in", "landen in"],
   ["en", "goes to", "go to"],
 ] as const)("the place heading agrees with the number of senders in %s", (lang, singular, plural) => {
-  const solo = sender("lena", "Hart, Lena");
+  const solo = sender("lena", "Hart, Lena", suggested("ohbox", 0.92));
   const group = sender("lena", "Lena Hart", {
+    ...suggested("ohbox", 0.92),
     conversation: {
       key: "thread:plans",
       threadId: "plans",
@@ -137,10 +138,10 @@ describe("the sentence", () => {
     expect(asked.decided).toBeUndefined();
   });
 
-  it("with no suggestion the place is nobody's choice yet, and the line says so", () => {
+  it("with no suggestion the line asks where the sender should go", () => {
     mountPlace(modelOf(asked, { waiting: [MARCO], waitingCount: 1 }));
-    const head = within(reading()).getByRole("heading", { name: /Marco Pine goes to/ });
-    expect(within(head).getByRole("button").textContent).toBe("a place");
+    const head = within(reading()).getByRole("heading", { name: /Where should Marco Pine go\?/ });
+    expect(within(head).getByRole("button").textContent).toBe("Choose a place");
     expect(reading().textContent).not.toContain("No suggestion yet for this sender.");
     expect(within(reading()).queryByTitle("Confidence")).toBeNull();
     expect(within(reading()).queryByRole("img", { name: "Confirmed" })).toBeNull();
@@ -324,7 +325,7 @@ describe("the unsubscribe question", () => {
     mountPlace(modelOf(asked, { waiting: QUEUE, waitingCount: 2, ...sends }));
     press("n");
     const ask = screen.getByRole("dialog", { name: "Screen out and unsubscribe" });
-    expect(ask.textContent).toContain("Once sent, it cannot be undone.");
+    expect(ask.textContent).toContain("Unsubscribing from lena@lena.example is final.");
     expect(asked.decided).toBeUndefined();
     expect(document.activeElement?.textContent).toBe("Cancel");
     fireEvent.click(within(ask).getByRole("button", { name: "Cancel" }));
@@ -347,18 +348,17 @@ describe("the unsubscribe question", () => {
     };
     let account = mountAccount("account-one");
     const first = question("x", "Spam and unsubscribe");
-    expect(first.getByText(/Later mail from them follows this rule/)).toBeTruthy();
+    expect(first.getByText(/^Unsubscribing from .* is final\.$/)).toBeTruthy();
     fireEvent.click(first.getByRole("button", { name: "Cancel" }));
     expect(asked.decided).toBeUndefined();
     const second = question("x", "Spam and unsubscribe");
-    expect(second.getByText(/Later mail from them follows this rule/)).toBeTruthy();
+    expect(second.getByText(/^Unsubscribing from .* is final\.$/)).toBeTruthy();
     fireEvent.click(second.getByRole("button", { name: "Spam and unsubscribe" }));
     account.view.unmount();
 
     account = mountAccount("account-one", [MARCO]);
     const repeat = question("n", "Screen out and unsubscribe");
-    expect(repeat.getByText(/Later mail from them follows this rule/)).toBeTruthy();
-    expect(repeat.getByText("Once sent, it cannot be undone.")).toBeTruthy();
+    expect(repeat.getByText(/^Unsubscribing from .* is final\.$/)).toBeTruthy();
     fireEvent.click(repeat.getByRole("button", { name: "Screen out and unsubscribe" }));
     expect(asked.decided).toEqual([
       { id: "lena", dest: "spam", read: false, scope: "sender" },
@@ -368,7 +368,7 @@ describe("the unsubscribe question", () => {
 
     mountAccount("account-two", [MARCO]);
     expect(
-      question("n", "Screen out and unsubscribe").getByText(/Later mail from them follows this rule/),
+      question("n", "Screen out and unsubscribe").getByText(/^Unsubscribing from .* is final\.$/),
     ).toBeTruthy();
   });
 
@@ -437,7 +437,7 @@ describe("the unsubscribe question", () => {
     second.view.unmount();
 
     await mountAccount("account-two", [MARCO]);
-    expect(question().getByText("Once sent, it cannot be undone.")).toBeTruthy();
+    expect(question().getByText(/^Unsubscribing from .* is final\.$/)).toBeTruthy();
     expect(asked.decided).toHaveLength(3);
   });
 
@@ -468,7 +468,7 @@ describe("the unsubscribe question", () => {
     expect(remember).not.toHaveBeenCalled();
   });
 
-  it("names the domain when a first confirmation can unsubscribe multiple senders", () => {
+  it("names the domain and only the senders a request goes to", () => {
     const accountScope = "account-one";
     const first = mountPlace(modelOf(asked, { accountScope, waiting: QUEUE, waitingCount: 2, ...sends }));
     press("n");
@@ -478,12 +478,15 @@ describe("the unsubscribe question", () => {
     first.view.unmount();
 
     const domainSender = sender("marco", "Marco Pine", { scope: "domain" });
-    mountPlace(modelOf(asked, { accountScope, waiting: [domainSender], waitingCount: 1, ...sends }));
+    const shop = sender("shop", "Shop", { from: { name: "Shop", address: "shop@marco.example" } });
+    const waiting = [domainSender, shop];
+    /* The press files both; only one of them offers an unsubscribe. */
+    const bulkUnsubscribeIds = () => domainSender.held.map(({ id }) => id);
+    mountPlace(modelOf(asked, { accountScope, waiting, waitingCount: 2, ...sends, bulkUnsubscribeIds }));
     press("x");
     const confirm = within(screen.getByRole("dialog", { name: "Spam and unsubscribe" }));
-    expect(confirm.getByText(/marco\.example/)).toBeTruthy();
+    expect(confirm.getByText(/^Unsubscribing from 1 sender at .*marco\.example is final\.$/)).toBeTruthy();
     expect(confirm.getByRole("button", { name: "Spam and unsubscribe" })).toBeTruthy();
-    expect(confirm.getByText("Once sent, it cannot be undone.")).toBeTruthy();
   });
 
   it("a place that sends none is decided at once", () => {

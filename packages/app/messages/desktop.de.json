@@ -238,7 +238,6 @@
     "wordsOffline": "Deine Worte liegen in deinem ohmail-Cloud-Account und lassen sich nicht bearbeiten, solange diese Installation offline ist. Deine Mails kannst du weiter lesen; das hier kommt mit der Verbindung zurück.",
     "wordsOfflineServer": "Deine Worte liegen auf deinem ohmail-Server und lassen sich nicht bearbeiten, solange diese Installation offline ist. Deine Mails kannst du weiter lesen; das hier kommt mit der Verbindung zurück.",
     "suggestChecking": "Suche nach einem Modell…",
-    "suggestNoModel": "Vorschläge kommen von einem Modell, das du einrichtest. Auf dieser Installation gibt es noch keins.",
     "suggestSetUp": "Modell einrichten",
     "suggestAria": "Vorschläge",
     "suggestAsk": "{count, plural, one {Für 1 Absender vorschlagen} other {Für die ersten # vorschlagen}}",

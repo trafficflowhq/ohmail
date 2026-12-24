@@ -41,25 +41,27 @@ export function Pull({ run, say }: StepProps): ReactNode {
         >
           <Counters size="xl" rows={counts} />
         </div>
-        {pull.remaining === null ? null : (
-          <progress
-            className="mbx-run-track"
-            max={about.pull.pulled + pull.remaining}
-            value={about.pull.pulled}
-            aria-label={say("onboarding.pullTitle")}
-          />
-        )}
-        <div className="mbx-run-row" role="status">
-          {pull.reconnecting ? (
-            <Tag>{say("onboarding.pullReconnecting")}</Tag>
-          ) : settling ? (
-            <Tag>{say("onboarding.pullScreener")}</Tag>
-          ) : pull.etaMs === null || pull.rate === null ? null : (
-            <>
-              <Tag>{say("onboarding.etaLeft", { eta: durationWords(pull.etaMs, locale) })}</Tag>
-              <Tag>{say("onboarding.etaRate", { rate: Math.round(pull.rate) })}</Tag>
-            </>
+        <div className="mbx-run-under">
+          {pull.remaining === null ? null : (
+            <progress
+              className="mbx-run-track"
+              max={about.pull.pulled + pull.remaining}
+              value={about.pull.pulled}
+              aria-label={say("onboarding.pullTitle")}
+            />
           )}
+          <div className="mbx-run-row" role="status">
+            {pull.reconnecting ? (
+              <Tag>{say("onboarding.pullReconnecting")}</Tag>
+            ) : settling ? (
+              <Tag>{say("onboarding.pullScreener")}</Tag>
+            ) : pull.etaMs === null || pull.rate === null ? null : (
+              <>
+                <Tag>{say("onboarding.etaLeft", { eta: durationWords(pull.etaMs, locale) })}</Tag>
+                <Tag>{say("onboarding.etaRate", { rate: Math.round(pull.rate) })}</Tag>
+              </>
+            )}
+          </div>
         </div>
       </Page>
     </StepForm>

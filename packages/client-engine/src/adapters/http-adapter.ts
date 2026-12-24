@@ -125,6 +125,13 @@ function serviceOf(wire: unknown): PullRing["service"] | undefined {
   };
 }
 
+/** The unsubscribe requests a decision's answer says did not go through; nothing where it says none, or nothing. */
+function unsubscribesLeft(answer: unknown): { unsubscribesLeft?: number } {
+  const said = (answer as { unsubscribed?: { done?: unknown; of?: unknown } | null } | null)?.unsubscribed;
+  const left = typeof said?.done === "number" && typeof said.of === "number" ? said.of - said.done : 0;
+  return left > 0 ? { unsubscribesLeft: left } : {};
+}
+
 /**
  * Where a rule verb goes: a row's id, or a published rule's address with its key in the body. A
  * `held:` id that carries no key names nothing the server holds and is refused here, unsent.
@@ -2279,6 +2286,7 @@ export class HttpAdapter implements EngineAdapter {
           ...copyReceipt(res),
           ...(echo.length > 0 ? { partialEcho: true as const } : {}),
           ...(typeof createdRuleId === "string" && createdRuleId !== "" ? { entityId: createdRuleId } : {}),
+          ...unsubscribesLeft(decided),
         };
         // A 200 CAN NOW CARRY A QUEUED HALF (0.20, account-wide decisions): the server filed the
         // mailboxes it organizes and queued the rest for their holders — `mailboxes.requested`

@@ -282,10 +282,11 @@ describe("the stages", () => {
     }
   });
 
-  it("the organize decision ahead is the third stage", () => {
+  it("My mailboxes lists the first one as the first run does, at the mailbox's own stage", () => {
     draw({ at: "done", mailbox: READY.email, decisionAhead: true });
-    expect(progress().getAttribute("aria-label")).toBe("Step 3 of 5, Organize");
-    expect(dots()).toEqual(["ink", "ink", "hot", "todo", "todo"]);
+    expect(progress().getAttribute("aria-label")).toBe("Step 2 of 5, Mailbox");
+    expect(dots()).toEqual(["ink", "hot", "todo", "todo", "todo"]);
+    expect(screen.getByRole("group", { name: READY.email }).textContent).toContain(J.connected);
   });
 
   it("an invite starts the Account stage", () => {

@@ -1,5 +1,7 @@
 import { useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { Avatar, Button, Menu, MenuItem, Page, Seg, Slot, Tag } from "@ohmail/ui/base";
+import type { FirstRunSender } from "@ohmail/app-logic/mailboxes/first-run/ground";
+import { DoorSheet } from "../../doors/stage/DoorSheet.js";
 import { SaidWith } from "../../text/Said.js";
 import { useText } from "../../text/index.js";
 import { StepForm, stepTop, type StepProps } from "./parts.js";
@@ -37,12 +39,8 @@ export function Decide({ run, say }: StepProps): ReactNode {
   }
 
   const { decide } = run;
-  const here = decide.hereCount;
-  const waiting = !sender.many
-    ? Math.max(1, sender.waiting)
-    : here === null
-      ? null
-      : Math.max(1, Math.min(here, sender.waiting));
+  /* The Screener's own number, whichever mailbox the run is about: the next page leads there. */
+  const waiting = Math.max(1, sender.waiting);
   const keys = (event: KeyboardEvent<HTMLDivElement>): void => {
     if (event.target !== event.currentTarget || event.altKey || event.ctrlKey || event.metaKey) return;
     const choice = PLACES.find((p) => p.key === event.key);
@@ -54,28 +52,28 @@ export function Decide({ run, say }: StepProps): ReactNode {
   return (
     <Page
       {...top}
+      columns={2}
       aside={
         <span className="mbx-run-row">
-          {waiting === null ? null : <Tag>{say("onboarding.decideLeft", { count: waiting })}</Tag>}
+          <Tag>{say("onboarding.decideLeft", { count: waiting })}</Tag>
           {top.aside}
         </span>
       }
       material={
         <div className="mbx-run-material" role="group" aria-label={sender.name} tabIndex={0} onKeyDown={keys}>
-          <div className="mbx-run-row">
-            <Avatar name={sender.name} address={sender.address} size="s" /> <span>{sender.address}</span>
-          </div>
-          <p>{say("onboarding.decideHeld", { count: sender.held })}</p>
+          <Held sender={sender} say={say} />
           {decide.sharedDomain ? null : (
-            <Seg<"sender" | "domain">
-              label={say("screener.barScopeAria")}
-              value={decide.scope}
-              onChange={decide.setScope}
-              options={[
-                { value: "sender", label: say("screener.barScopeSender") },
-                { value: "domain", label: say("screener.barScopeDomain") },
-              ]}
-            />
+            <div className="mbx-run-row">
+              <Seg<"sender" | "domain">
+                label={say("screener.barScopeAria")}
+                value={decide.scope}
+                onChange={decide.setScope}
+                options={[
+                  { value: "sender", label: say("screener.barScopeSender") },
+                  { value: "domain", label: say("screener.barScopeDomain") },
+                ]}
+              />
+            </div>
           )}
         </div>
       }
@@ -116,6 +114,25 @@ export function Decide({ run, say }: StepProps): ReactNode {
         say={say}
       />
     </Page>
+  );
+}
+
+/** Who waits, and the letter the answer is about: nobody can say where a name belongs without seeing what it wrote. */
+function Held({ sender, say }: { sender: FirstRunSender; say: StepProps["say"] }): ReactNode {
+  const { letter } = sender;
+  return (
+    <DoorSheet kind="facts">
+      <div className="mbx-run-row">
+        <Avatar name={sender.name} address={sender.address} size="s" /> <span>{sender.address}</span>
+        <Tag>{say("onboarding.decideHeld", { count: sender.held })}</Tag>
+      </div>
+      {letter === undefined ? null : (
+        <div className="mbx-run-letter">
+          <p className="mbx-run-subject">{letter.subject || say("onboarding.decideNoSubject")}</p>
+          {letter.begins === "" ? null : <p className="mbx-run-begins">{letter.begins}</p>}
+        </div>
+      )}
+    </DoorSheet>
   );
 }
 

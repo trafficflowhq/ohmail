@@ -38,7 +38,7 @@
     },
     "signin": {
       "icloud": "I’m <user></user> with app password <password></password>",
-      "caldav": "My server is <server></server>, I’m <user></user> with password <password></password>",
+      "caldav": "My server is <server>,</server> I’m <user></user> with password <password></password>",
       "ics": "I subscribe to <address></address>",
       "sameAppleId": "Use the same Apple ID",
       "factorBody": "This verifies that you want to use the mailbox’s sign-in for Calendar.",

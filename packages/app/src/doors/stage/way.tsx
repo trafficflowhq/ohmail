@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Button } from "@ohmail/ui/base";
+import { Button, type ButtonProps } from "@ohmail/ui/base";
 
 /**
  * A WAY OUT OF A DOOR'S PAGE: a link to an address the host hands as a constant of its own (the web's route writes it
@@ -13,18 +13,19 @@ export function WayButton(p: {
   way: DoorWay;
   kind?: "ink" | "two" | "quiet";
   size?: "s" | "l";
+  icon?: ButtonProps["icon"];
   children: string;
 }): ReactNode {
-  const { way, kind, size, children } = p;
+  const { way, kind, size, icon, children } = p;
   if ("href" in way) {
     return (
-      <Button kind={kind} size={size} href={way.href}>
+      <Button kind={kind} size={size} icon={icon} href={way.href}>
         {children}
       </Button>
     );
   }
   return (
-    <Button kind={kind} size={size} onPress={() => way.press()}>
+    <Button kind={kind} size={size} icon={icon} onPress={() => way.press()}>
       {children}
     </Button>
   );

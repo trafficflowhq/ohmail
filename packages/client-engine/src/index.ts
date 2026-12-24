@@ -1141,7 +1141,7 @@ export {
 } from "./press-forecast.js";
 // What a screen-out says about the one-click unsubscribe before the press. See `unsubscribe-claim.ts`.
 export {
-  autoUnsubscribeConfirms, unsubscribeClaim, unsubscribeLetterOf, unsubscribePostureOf,
+  autoUnsubscribeConfirms, unsubscribeClaim, unsubscribeLetterOf, unsubscribeMayAsk, unsubscribePostureOf,
   type UnsubscribeClaim, type UnsubscribeLetter,
 } from "./unsubscribe-claim.js";
 // The local diagnostic file — core's one builder, for the phone. See `diagnostics.ts`.

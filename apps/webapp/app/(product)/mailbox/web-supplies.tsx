@@ -182,13 +182,14 @@ export function useWebHost(
       },
     [controls?.busy, drawnLocale, setLocale, adoptLocale, settingsText],
   );
+  const withoutModel = SELF_HOST_BUILD && server.ai === false;
   const screeningWires = useMemo((): Pick<WebSupplies["wires"], "screening" | "autoFiled" | "consent" | "suggest" | "seedReview"> => {
     if (!apiConfigured() || scope === null || scope !== confirmed) {
       return { screening: NONE, autoFiled: NONE, consent: NONE, suggest: NONE, seedReview: NONE };
     }
     return {
       consent: cloudConsent(scope),
-      suggest: suggestWireFor(scope),
+      suggest: withoutModel ? { ...suggestWireFor(scope), noModel: true } : suggestWireFor(scope),
       seedReview: cloudSeedReview(scope),
       screening: {
         read: () => screeningSettings.get(scope),
@@ -203,7 +204,7 @@ export function useWebHost(
         putBack: (ids) => screenerAutoFiled.undo(ids, scope),
       },
     };
-  }, [scope, confirmed]);
+  }, [scope, confirmed, withoutModel]);
   const awayFeed = useMemo(
     () => apiConfigured() && scope !== null && scope === confirmed
       ? awayFeedOver({

@@ -41,7 +41,7 @@ export function PickedFoot({ selection, verbs: otherVerbs, children }: Selection
   const count = pickedRows.length;
   const forward = useForwardSelection(selection.ids, clear);
   const verbs = forward ? [forward, ...otherVerbs] : otherVerbs;
-  useSelectionBar(true);
+  useSelectionBar(true, clear);
   return (
     <div ref={foot} className="pl-selection-foot" tabIndex={-1}>
       <SelectionBar

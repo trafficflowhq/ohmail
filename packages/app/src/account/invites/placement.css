@@ -3,3 +3,12 @@
 .account-invite-name {
   padding: var(--s2) 0;
 }
+
+/* The link's picture, at the size and on the ground the authenticator's stands: large enough to scan, no larger. */
+.account-invite-qr {
+  box-sizing: border-box;
+  max-width: 232px;
+  padding: var(--s4);
+  border-radius: var(--r-row);
+  background-color: var(--soft-sheet);
+}

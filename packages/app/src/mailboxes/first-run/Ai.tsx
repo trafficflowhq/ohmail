@@ -8,7 +8,9 @@ import { Next, StepForm, refusalOf, stepTop, type StepProps } from "./parts.js";
 export function Ai({ run, say, door }: StepProps): ReactNode {
   const offered = run.acts.aiOffered;
   const onboarding = useText("onboarding");
-  const [answer, setAnswer] = useState(() => run.facts.ai === "on" || run.facts.ai === "on-unconfigured");
+  /* What the account stored stands until the person picks: that read may land after the page is drawn. */
+  const [picked, setPicked] = useState<boolean | null>(null);
+  const answer = picked ?? (run.facts.ai === "on" || run.facts.ai === "on-unconfigured");
   const enabled = offered && answer;
   const [open, setOpen] = useState(false);
   const anchor = useRef<HTMLButtonElement>(null);
@@ -62,7 +64,7 @@ export function Ai({ run, say, door }: StepProps): ReactNode {
               key={String(value)}
               checked={value === enabled}
               onPress={() => {
-                if (!run.writes.busy) setAnswer(value);
+                if (!run.writes.busy) setPicked(value);
                 setOpen(false);
               }}
             >

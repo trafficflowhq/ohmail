@@ -418,12 +418,11 @@ describe("the Screener may not offer a suggestion it does not have", () => {
     expect(tools.queryByRole("button", { name: /^Apply/ })).toBeNull();
     await click(tools.getByRole("button", { name: copy.place.listMenu }));
     expect(page().getByRole("menuitem", { name: copy.markAllSpam })).toBeTruthy();
-    expect(s.frame.getByText(copy.place.nowhere, { exact: true })).toBeTruthy();
-    const statuses = s.frame.getAllByText(/No suggestion/);
-    expect(statuses.every(status => status.closest(".oh-row-slot"))).toBe(true);
+    expect(s.frame.getByText(copy.place.choose, { exact: true })).toBeTruthy();
+    expect(s.frame.queryByText(/No suggestion/)).toBeNull();
     for (const row of s.rows()) {
       const choice = within(row.parentElement!).getByRole("button", { name: copy.place.choose });
-      expect(choice.textContent).toBe("No suggestion");
+      expect(choice.textContent).toBe("");
       expect(choice.getAttribute("aria-haspopup")).toBe("menu");
     }
     expect(s.shell.textContent).not.toContain("accept suggestion");
@@ -642,12 +641,11 @@ describe("the Screener sheet says what it does", () => {
     // Screen out, Spam. The marketing page keeps the metaphor, where its hero establishes it.
     const s = await mountWeb(HELD);
     await s.open();
-    expect(s.frame.getByText(copy.place.nowhere, { exact: true })).toBeTruthy();
-    const statuses = s.frame.getAllByText(/No suggestion/);
-    expect(statuses.every(status => status.closest(".oh-row-slot"))).toBe(true);
+    expect(s.frame.getByText(copy.place.choose, { exact: true })).toBeTruthy();
+    expect(s.frame.queryByText(/No suggestion/)).toBeNull();
     for (const row of s.rows()) {
       const choice = within(row.parentElement!).getByRole("button", { name: copy.place.choose });
-      expect(choice.textContent).toBe("No suggestion");
+      expect(choice.textContent).toBe("");
       expect(choice.getAttribute("aria-haspopup")).toBe("menu");
     }
     expect(s.shell.textContent).not.toMatch(/\bdoor\b/i);
@@ -657,7 +655,7 @@ describe("the Screener sheet says what it does", () => {
     const s = await mountWeb(HELD);
     const sender = HELD[0]!.from;
     await s.open(sender.address);
-    expect(s.frame.getByRole("heading", { name: `${sender.name ?? sender.address} goes to a place` })).toBeTruthy();
+    expect(s.frame.getByRole("heading", { name: `Where should ${sender.name ?? sender.address} go? Choose a place` })).toBeTruthy();
     const panel = s.panel();
     expect(panel.getByRole("button", { name: "Ohbox" })).toBeTruthy();
     await click(panel.getByRole("button", { name: "More" }));

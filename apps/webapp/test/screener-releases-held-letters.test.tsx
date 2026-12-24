@@ -1,9 +1,12 @@
 /** @vitest-environment jsdom */
 import { screen, within } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { message, mountShell, press, stubDom, unmountAll, waitFor } from "./_draft-shell.js";
 
 vi.setConfig({ testTimeout: 20_000 });
+
+/* The first load of the whole app takes longer than the release does: a case's time is for the release. */
+beforeAll(async () => { await import("./_mail-shell.js"); }, 90_000);
 
 beforeEach(() => {
   stubDom();

@@ -200,9 +200,12 @@ export function CalendarsStep({
             <div className="cal-read-acct">
               <b className="cal-read-acct-name">{wayName}</b>
               {record?.label ? <span className="cal-read-acct-label">{record.label}</span> : null}
-              <span className="cal-read-acct-new">
-                <EndDot kind="ink">{t("calendars.connected")}</EndDot>
-              </span>
+              {/* A sign-in that was taken is not one that worked: the server has answered once its calendars are read. */}
+              {finding ? null : (
+                <span className="cal-read-acct-new">
+                  <EndDot kind="ink">{t("calendars.connected")}</EndDot>
+                </span>
+              )}
             </div>
           )}
           {none ? (

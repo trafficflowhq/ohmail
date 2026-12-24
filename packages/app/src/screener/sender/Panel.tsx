@@ -18,23 +18,14 @@ import {
   type ScreenerView,
 } from "@ohmail/app-logic/screener";
 import { Menu, MenuItem } from "@ohmail/ui/base";
-import type { IconName } from "@ohmail/ui/base";
 import { ActionPanel, type PanelNote, type PanelVerb } from "@ohmail/ui/mail";
 import { useFrame } from "../../frame/commands.js";
 import { useText, type Text } from "../../text/index.js";
 import { useScreener } from "../contract.js";
 import { readerHolder } from "@ohmail/app-logic/reading/reader-holder";
 import { useHeldRead } from "./held-read.js";
+import { DECISION_ICON } from "../words.js";
 import { decidesNote } from "./holder.js";
-
-/** Each place's sign, as the rail draws the place. */
-const DECISION_ICON: Readonly<Record<(typeof DECISION_ORDER)[number], IconName>> = {
-  ohbox: "ohbox",
-  reads: "news",
-  receipts: "receipts",
-  screened: "out",
-  spam: "spam",
-};
 
 /** The organizer's refusal words the catalogue holds; any other reads as a refusal with no reason given. */
 const REASONS: ReadonlySet<string> = new Set([

@@ -963,11 +963,10 @@ for (const engine of [chromium, webkit]) {
           }
           await page.keyboard.press("Escape");
           await dialog.waitFor({ state: "hidden" });
-          await expect
-            .poll(() => page.evaluate(() => history.state?.list && !history.state?.ohmailOverlay))
-            .toBe(true);
+          expect(await page.evaluate(() => history.state?.list)).toBe(true);
+          // Closed by hand, the sheet leaves its entry: one press still goes past it, to the page before.
           await page.goBack();
-          expect(await page.evaluate(() => history.state?.previous)).toBe(true);
+          await expect.poll(() => page.evaluate(() => history.state?.previous)).toBe(true);
         }
       } finally {
         await browser.close();
@@ -975,6 +974,35 @@ for (const engine of [chromium, webkit]) {
     },
     30000,
   );
+  it(`ends a menu, then the chosen letters, then leaves on Back in ${engine.name()}`, async () => {
+    const browser = await engine.launch();
+    try {
+      const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true });
+      page.setDefaultTimeout(4000);
+      await page.route("**/*", (route) => route.fulfill({ contentType: "text/html", body: html }));
+      await page.goto("https://ohbox.invalid/?browserHistory&open=none&device=phone&pick-selection#/history");
+      await page.evaluate(() => (location.hash = "#/ohbox"));
+      const picked = page.locator(".oh-row[data-picked]");
+      await page.locator(".oh-row-slot > .oh-selection-circle").first().tap();
+      await picked.waitFor();
+      const bar = page.getByRole("toolbar", { name: "Selection" });
+      await bar.getByRole("button", { name: "More", exact: true }).tap();
+      const menu = page.getByRole("menu");
+      await menu.waitFor();
+      // The menu's own entry is made just after its first paint, sooner than a finger.
+      await expect.poll(() => page.evaluate(() => history.state?.ohmailLayer)).toBe(2);
+      await page.goBack();
+      await menu.waitFor({ state: "hidden" });
+      expect(await picked.count()).toBe(1);
+      await page.goBack();
+      await picked.waitFor({ state: "hidden" });
+      expect(await page.evaluate(() => location.hash)).toBe("#/ohbox");
+      await page.goBack();
+      await expect.poll(() => page.evaluate(() => location.hash)).toBe("#/history");
+    } finally {
+      await browser.close();
+    }
+  }, 30000);
   it(`paints a phone screen of letters before mounting the rest in ${engine.name()}`, async () => {
     const browser = await engine.launch();
     try {

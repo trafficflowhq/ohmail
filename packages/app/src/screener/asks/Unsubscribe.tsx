@@ -1,8 +1,9 @@
 /**
  * THE UNSUBSCRIBE QUESTION: Screen out or Spam on a sender whose letters offer a one-click unsubscribe asks before
- * anything leaves the first time. It explains who sends the request and what it affects.
+ * anything leaves the first time. One line says whom it reaches and that it cannot be taken back; for a whole domain a
+ * second says the rule's reach, and that the sender sees this computer is added only where it is so.
  */
-import { PILE_VERB_KEY, type ScreenerView } from "@ohmail/app-logic/screener";
+import type { ScreenerView } from "@ohmail/app-logic/screener";
 import { displayAddress, displayDomainLabel } from "@ohmail/app-logic/text/idn";
 import { Dialog } from "@ohmail/ui/base";
 import { useFrame } from "../../frame/commands.js";
@@ -13,44 +14,30 @@ export function Unsubscribe({ view }: { view: ScreenerView }) {
   const screening = useText("screening");
   const { host } = useFrame();
   const ask = view.ask?.kind === "unsub" ? view.ask : null;
-  const from = host.capabilities.unsubscribeFrom;
-  const dest = ask?.dest === "spam" ? "spam" : "screened";
-  const claim = ask?.claim ?? "none";
-  const conditional = claim === "may_send";
-  const title = t(`place.unsub.${dest}${conditional ? "Maybe" : ""}`);
-  const place = conditional ? t(PILE_VERB_KEY[dest]) : title;
-  const how =
-    from === "service" ? t("place.unsub.service") : from === "computer" ? t("place.unsub.computer") : null;
-  const confirm = conditional ? screening("unsubCommitMaybe") : title;
-  let explanation: string | null = null;
-  if (ask?.scope === "domain") {
-    explanation = screening(claim === "sends" ? "unsubDomain" : "unsubDomainMaybe", {
-      domain: displayDomainLabel(ask.sender.from.address),
-      senders: ask.senders,
-      place,
-    });
-  } else if (ask !== null) {
-    explanation = screening(claim === "sends" ? "unsubSender" : "unsubSenderMaybe", {
-      sender: displayAddress(ask.sender.from.address),
-      place,
-    });
-  }
+  const conditional = ask?.claim === "may_send";
+  const title = t(`place.unsub.${ask?.dest === "spam" ? "spam" : "screened"}${conditional ? "Maybe" : ""}`);
+  const address = ask?.sender.from.address ?? "";
+  const who =
+    ask?.scope === "domain"
+      ? t("place.unsub.many", { domain: displayDomainLabel(address), senders: ask.senders })
+      : displayAddress(address);
   return (
     <Dialog
       open={ask !== null}
       onClose={() => view.answerUnsub(false)}
       title={title}
       hot
-      line={t(conditional ? "place.unsub.finalMaybe" : "place.unsub.final")}
+      line={t(conditional ? "place.unsub.finalMaybe" : "place.unsub.final", { who })}
       keysOn="cancel"
-      confirm={{ label: confirm, onPress: () => view.answerUnsub(true) }}
+      confirm={{
+        label: conditional ? screening("unsubCommitMaybe") : title,
+        onPress: () => view.answerUnsub(true),
+      }}
       cancel={{ label: t("cancel") }}
     >
-      {explanation !== null || how !== null ? (
-        <>
-          {explanation === null ? null : <p className="oh-text">{explanation}</p>}
-          {how === null ? null : <p className="oh-text">{how}</p>}
-        </>
+      {ask?.scope === "domain" ? <p className="oh-text">{t("place.unsub.domainRule")}</p> : null}
+      {host.capabilities.unsubscribeFrom === "computer" ? (
+        <p className="oh-text">{t("place.unsub.computer")}</p>
       ) : null}
     </Dialog>
   );

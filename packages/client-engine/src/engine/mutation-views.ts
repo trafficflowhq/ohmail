@@ -102,6 +102,8 @@ export interface MutationResult {
    * caller that ignores this shows the press undoing itself a second later.
    */
   pendingWith?: { name: string | null } | null;
+  /** Unsubscribe requests of this decision that did not go through — see {@link MutationOutcome.unsubscribesLeft}. */
+  unsubscribesLeft?: number;
   /**
    * THE SEND WAS ANSWERED FROM AN EARLIER RESERVATION — see {@link MutationOutcome.firstSend}.
    *

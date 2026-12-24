@@ -1,5 +1,4 @@
 import type { MouseEvent } from "react";
-import { reserveActions } from "./row-room.js";
 import { rowButtonKey } from "./row-clicks.js";
 import { Icon, type IconName } from "../../icons/Icon.js";
 import { cssRect } from "../../base/ui-zoom.js";
@@ -9,10 +8,11 @@ import "./row-place.css";
 /**
  * Where a waiting sender's mail would go, at the end of the row's last line. A suggestion is the place's word
  * with its dot: one press accepts it, and the arrow beside it offers all the choices.
- * Where nobody has a suggestion the word itself chooses. With neither press it is a plain label.
+ * Where nobody has a suggestion a small arrow chooses, and the room is the letter's. With neither press it is a
+ * plain label.
  */
 export interface RowPlace {
-  /** The place as its word ("News"); where nobody has a suggestion, what a press does ("Choose"). */
+  /** The place as its word ("News"). Empty where nobody has a suggestion: the arrow alone opens the choices. */
   word: string;
   /** Shared with the swipe tray. The suggested choice already has its own button. */
   choices?: readonly {
@@ -42,40 +42,98 @@ function senderWidth(name: HTMLElement) {
   return width;
 }
 
-/** Fit whole translated words before hover. The menu still offers every destination. */
+/** What fits on one row, read first and written later. */
+interface Fit {
+  read(): () => void;
+}
+
+/*
+ * A list draws its rows together, and each used to read its widths after the one before it had written: every row
+ * made the browser work out the whole list's styles again. One observer hears them all, reads them all, then writes.
+ */
+let watch: ResizeObserver | null = null;
+const fits = new Map<Element, Set<Fit>>();
+
+function watchFit(fit: Fit, elements: readonly Element[]): () => void {
+  watch ??= new ResizeObserver((entries) => {
+    const due = new Set<Fit>();
+    for (const { target } of entries) for (const each of fits.get(target) ?? []) due.add(each);
+    const writes = [...due].map((each) => each.read());
+    for (const write of writes) write();
+  });
+  for (const element of elements) {
+    const held = fits.get(element);
+    if (held) held.add(fit);
+    else {
+      fits.set(element, new Set([fit]));
+      watch.observe(element);
+    }
+  }
+  return () => {
+    for (const element of elements) {
+      const held = fits.get(element);
+      held?.delete(fit);
+      if (held?.size) continue;
+      fits.delete(element);
+      watch?.unobserve(element);
+    }
+  };
+}
+
+/** Fit whole translated words before hover, and say how much room they take. The menu still offers every place. */
 function fitChoices(options: HTMLSpanElement | null) {
   const place = options?.parentElement;
   const line = place?.parentElement;
+  const slot = place?.closest<HTMLElement>(".oh-row-slot");
   if (!options || !place || !line || typeof ResizeObserver !== "function") return;
   const split = place.hasAttribute("data-two");
-  const name = split ? null : place.closest(".oh-row-slot")?.querySelector<HTMLElement>(".oh-row-who");
-  const release = reserveActions(split ? place : options);
+  const name = split ? null : slot?.querySelector<HTMLElement>(".oh-row-who");
   const pills = Array.from(options.children);
   const fixed = split ? Array.from(place.children).filter((child) => child !== options) : [];
-  const observer = new ResizeObserver(() => {
-    const style = getComputedStyle(options);
-    const gap = parseFloat(style.columnGap);
-    const width = (el: Element) => cssRect(el).width;
-    // Keep the start of the subject readable beside a suggestion. A standalone status stays below.
-    const text = name ? senderWidth(name) : parseFloat(style.fontSize) * 15;
-    let room = width(line) - text - gap;
-    for (const part of fixed) room -= width(part);
-    const sizes = pills.map(width);
-    for (const [index, pill] of pills.entries()) {
-      const cost = sizes[index]! + (split || index > 0 ? gap : 0);
-      room -= cost;
-      if (room < 0 && pill === document.activeElement) {
-        place.querySelector<HTMLButtonElement>("[aria-haspopup]")?.focus();
-      }
-      pill.toggleAttribute("data-overflow", room < 0);
-    }
-  });
-  observer.observe(line);
-  if (name) observer.observe(name);
-  for (const button of [...pills, ...fixed]) observer.observe(button);
+  const width = (el: Element) => cssRect(el).width;
+  const fit: Fit = {
+    read() {
+      const style = getComputedStyle(options);
+      const gap = parseFloat(style.columnGap);
+      // Keep the start of the subject readable beside a suggestion. A standalone status stays below.
+      const text = name ? senderWidth(name) : parseFloat(style.fontSize) * 15;
+      let room = width(line) - text - gap;
+      for (const part of fixed) room -= width(part);
+      const over = pills.map((pill, index) => {
+        room -= width(pill) + (split || index > 0 ? gap : 0);
+        return room < 0;
+      });
+      return () => {
+        for (const [index, pill] of pills.entries()) {
+          if (over[index] && pill === document.activeElement)
+            place.querySelector<HTMLButtonElement>("[aria-haspopup]")?.focus();
+          if (pill.hasAttribute("data-overflow") !== over[index])
+            pill.toggleAttribute("data-overflow", over[index]);
+        }
+      };
+    },
+  };
+  /* The content box excludes the fade and the inset at the end of the row. */
+  const actions = split ? place : options;
+  let said = "";
+  const room: Fit = {
+    read() {
+      const style = getComputedStyle(actions);
+      const inner =
+        actions.clientWidth - (parseFloat(style.paddingLeft) || 0) - (parseFloat(style.paddingRight) || 0);
+      const now = `${Math.ceil(inner)}px`;
+      return () => {
+        if (now !== said) slot?.style.setProperty("--oh-row-actions", now);
+        said = now;
+      };
+    },
+  };
+  const forgetFit = watchFit(fit, [line, ...(name ? [name] : []), ...pills, ...fixed]);
+  const forgetRoom = watchFit(room, [actions]);
   return () => {
-    observer.disconnect();
-    release?.();
+    forgetFit();
+    forgetRoom();
+    slot?.style.removeProperty("--oh-row-actions");
   };
 }
 
@@ -109,8 +167,8 @@ export function RowPlaceFace({ place, room }: { place: RowPlace; room?: boolean 
         data-two={accept && choose ? "" : undefined}
         aria-hidden="true"
       >
-        <span className="oh-row-place-word" data-kind={accept ? "fill" : "none"}>
-          {accept ? suggestion : word}
+        <span className="oh-row-place-word" data-kind={accept ? "fill" : word ? "none" : "sign"}>
+          {accept ? suggestion : word ? <span className="oh-row-place-status">{word}</span> : null}
           {accept ? null : <i className="oh-row-place-arrow" />}
         </span>
         {accept && choose ? (
@@ -145,14 +203,14 @@ export function RowPlaceFace({ place, room }: { place: RowPlace; room?: boolean 
         <button
           type="button"
           className="oh-control oh-row-place-word"
-          data-kind="none"
+          data-kind={word ? "none" : "sign"}
           aria-label={choose?.label}
           title={choose?.label}
           {...menu}
           onClick={open}
           onKeyDown={rowButtonKey}
         >
-          <span className="oh-row-place-status">{word}</span>
+          {word ? <span className="oh-row-place-status">{word}</span> : null}
           <i className="oh-row-place-arrow" aria-hidden="true" />
         </button>
       )}

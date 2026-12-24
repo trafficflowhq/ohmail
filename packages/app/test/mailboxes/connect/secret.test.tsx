@@ -131,8 +131,7 @@ describe("a typed password", () => {
     await settle();
     expect(screen.getByText(M.probe_auth)).toBeTruthy();
     expect(onThePage()).toEqual({ markup: false, fields: ["password"] });
-    press("Setup");
-    fireEvent.click(screen.getByRole("menuitem", { name: J.mailboxWriteUs }));
+    press(J.mailboxWriteUs);
     expect(helped).toEqual([{ provider: "imap", reason: "auth" }]);
 
     press(J.manualConnect);

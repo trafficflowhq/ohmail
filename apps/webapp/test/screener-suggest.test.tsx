@@ -717,7 +717,7 @@ describe("what a bought suggestion does to the surface", () => {
     expect(mounted.suggestedCount()).toBe(0);
     // Before: the place slot is present with no suggestion.
     const reading = within(within(host!).getByRole("region", { name: messages.frame.landmark.reading }));
-    expect(reading.getByText(messages.screener.place.nowhere, { exact: true })).toBeTruthy();
+    expect(reading.getByText(messages.screener.place.choose, { exact: true })).toBeTruthy();
     expect(reading.queryByText(/No suggestion yet for this sender/)).toBeNull();
 
     await press("Suggest…");

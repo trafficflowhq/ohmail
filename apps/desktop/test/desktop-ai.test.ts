@@ -245,18 +245,12 @@ describe("the Screener's suggest control on a standalone install", () => {
     expect(asked.filter((a) => a.url === "/screener/suggest")).toEqual([]);
   });
 
-  it("offers a way out instead of a button when there is no model", async () => {
+  it("offers nothing and says nothing when there is no model", async () => {
     const { asked } = answering();
-    let opened = 0;
     const el = await render(
-      h(LocalSuggest, { permission, senders: senders(3), absorb: () => {}, ai: UNSET, onConfigure: () => { opened++; } }),
+      h(LocalSuggest, { permission, senders: senders(3), absorb: () => {}, ai: UNSET, onConfigure: () => {} }),
     );
-    expect(el.textContent).toMatch(/There is none on this install yet/);
-    // NOT A DEAD CONTROL: the one button present goes somewhere, and it is not a purchase.
-    const wayOut = buttonSaying(el, /Set up a model/);
-    expect(wayOut).toBeDefined();
-    await act(async () => { wayOut!.click(); });
-    expect(opened).toBe(1);
+    expect(el.textContent).toBe("");
     expect(asked.filter((a) => a.url === "/screener/suggest")).toEqual([]);
   });
 

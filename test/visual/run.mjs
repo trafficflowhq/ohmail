@@ -2,6 +2,7 @@ import { pathToFileURL } from "node:url";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { chromium } from "@playwright/test";
+import { backStep } from "./back-step.mjs";
 import { openPage, start } from "./bench.mjs";
 import { inspectScreen, settleScreen, viewReady } from "./guard.mjs";
 import { piles } from "./world.mjs";
@@ -84,6 +85,15 @@ async function main() {
     await parallel(oneSurface ? [oneSurface] : surfaces, async (surface) => {
       const app = await start(surface);
       try {
+        const phone = (!oneWidth || oneWidth === "390") && (!oneLanguage || oneLanguage === "en");
+        if (surface === "web" && !calendarPreview && phone) {
+          try {
+            await backStep(browser, app.origin);
+          } catch (error) {
+            console.error("web 390 en", error.message);
+            process.exitCode = 1;
+          }
+        }
         // Keep one browser context per build active while the web server loads its first mailbox.
         for (const width of oneWidth ? [Number(oneWidth)] : widths) {
           for (const language of oneLanguage ? [oneLanguage] : languages) {

@@ -72,7 +72,7 @@ function Progress({
   const phase =
     current === "account" ? say("join.rail_account") : say(`onboarding.rail_${PHASE_WORD[current]}`);
   const values = { n: at + 1, total, phase };
-  const counter = mailboxOnly ? (hasCount ? `${screen}/${count}` : undefined) : `${at + 1}/${total}`;
+  const counter = `${at + 1}/${total}`;
   return (
     <StepDots
       label={

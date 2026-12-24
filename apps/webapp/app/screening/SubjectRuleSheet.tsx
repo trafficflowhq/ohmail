@@ -3,7 +3,7 @@
 /** Pick a term and a destination before making a sender rule. The rule planner owns all writes. */
 import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
-import { Button, Switch } from "@ohmail/ui/base";
+import { Button, Switch, useOpenLayer } from "@ohmail/ui/base";
 import { ContactCardHeader, ContactDestinations } from "@ohmail/ui/mail";
 import { TextField } from "@ohmail/ui/text-field";
 import { usePileNames } from "../shell/decision-copy";
@@ -141,6 +141,7 @@ export function SubjectRuleSheet({
    */
   const { style, full } = useOverlayFit(rootRef, state);
   useFocusFollows(rootRef, { enter: "root", onEscape: onClose });
+  useOpenLayer(true, onClose);
 
   return (
     <div

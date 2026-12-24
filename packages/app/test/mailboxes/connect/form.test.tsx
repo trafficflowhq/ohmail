@@ -81,10 +81,6 @@ describe("each purpose sends what its shipped form sent", () => {
     expect(screen.queryByRole("button", { name: P.otherLabel })).toBeNull();
     expect(screen.getByLabelText(J.mailboxAddress)).toHaveProperty("value", ADDRESS);
     expect(screen.getByLabelText(J.appPasswordLabel)).toBeTruthy();
-    expect(screen.getByText("2/3")).toBeTruthy();
-    press(O.setupMenu);
-    expect(screen.getByRole("menuitem", { name: J.manualBack })).toBeTruthy();
-    fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
     const ports = screen.getByText("Host and ports");
     expect((ports.closest("details") as HTMLDetailsElement).open).toBe(false);
     fireEvent.click(ports);
@@ -829,11 +825,12 @@ describe("the second factor, asked in place and once", () => {
 describe("a provider that signs in", () => {
   const OPEN = { microsoft: { redirect: true, device: false } } as const;
 
-  it("has no password fields or sign-in button when Microsoft sign-in is unavailable", async () => {
+  it("has no tile, password field or sign-in button where Microsoft sign-in is unavailable, and an address there says why", async () => {
     const { door } = fakeDoor({ ways: { microsoft: { redirect: false, device: false } } });
     draw(door, { purpose: { kind: "join" } });
-    type(J.mailboxAddress, ADDRESS);
-    press(MICROSOFT);
+    await settle();
+    expect(screen.queryByRole("button", { name: MICROSOFT })).toBeNull();
+    type(J.mailboxAddress, ["fixture", "outlook.com"].join("@"));
     await settle();
     expect(screen.queryByRole("button", { name: M.oauthContinue })).toBeNull();
     expect(screen.queryByLabelText(J.appPasswordLabel)).toBeNull();
@@ -970,7 +967,7 @@ describe("a provider that signs in", () => {
     const { door, calls } = fakeDoor({ ways: "none" });
     draw(door, { purpose: { kind: "add" } });
     await settle();
-    press(MICROSOFT);
+    expect(screen.queryByRole("button", { name: MICROSOFT })).toBeNull();
     expect(screen.queryByRole("button", { name: M.oauthContinue })).toBeNull();
     expect(calls).toEqual([]);
   });

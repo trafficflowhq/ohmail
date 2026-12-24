@@ -6,7 +6,7 @@
  */
 import type { ComposeAttachment, EngineDraft } from "@ohmail/wire";
 import { MutationRejectedError, type OhmailEngine } from "@ohmail/client-engine";
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { useStableCallback } from "../press/stable-callback.js";
 import { showIfPending, type UndoToastFn } from "../press/undo-door.js";
 import type { StorageScope } from "../storage/scope.js";
@@ -250,13 +250,24 @@ export function useScheduledTakeBack({
     toast(t("drafts.scheduledNowDraft"));
   }, [editing, detaching, engine, scope, t, toast]);
 
-  return {
-    cancelSchedule: (id) => run(engine.read().get<EngineDraft>("draft", id), false, false, () => undefined),
-    editScheduled: (d, opening = () => undefined) => run(d, true, false, opening),
-    plannedBefore: () =>
-      editing === null ? null : (readReplyMeta(`draft:${editing}`, scope).plannedFor ?? null),
-    leaves: (draftId) => {
-      leaving.current = draftId;
-    },
-  };
+  /* The four are made stable, and the record is one object for the hook's life, so a redraw that changes nothing
+     here hands the composition the same members. `plannedBefore` answers for the draft edited NOW when it is called:
+     the stable callback reads the latest render. */
+  const cancelSchedule = useStableCallback((id: string): void => {
+    run(engine.read().get<EngineDraft>("draft", id), false, false, () => undefined);
+  });
+  const editScheduled = useStableCallback((d: EngineDraft, opening: () => void = () => undefined): void => {
+    run(d, true, false, opening);
+  });
+  const plannedBefore = useStableCallback((): string | null =>
+    editing === null ? null : (readReplyMeta(`draft:${editing}`, scope).plannedFor ?? null),
+  );
+  const leaves = useStableCallback((draftId: string | null): void => {
+    leaving.current = draftId;
+  });
+
+  return useMemo(
+    () => ({ cancelSchedule, editScheduled, plannedBefore, leaves }),
+    [cancelSchedule, editScheduled, plannedBefore, leaves],
+  );
 }

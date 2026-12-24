@@ -17,6 +17,7 @@
     "liveTitle": "Offene Einladungen",
     "rowFallback": "Einladung",
     "reference": "Die Referenz der Einladung lautet {id}.",
+    "gone": "Dieser Link wurde benutzt oder widerrufen.",
     "rowMeta": "Erstellt {created} · läuft ab {expires}",
     "revoke": "Widerrufen",
     "revoked": "Einladung widerrufen.",

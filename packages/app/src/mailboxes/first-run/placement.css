@@ -9,9 +9,49 @@
   min-width: 0;
 }
 
+/* A step is as tall as the window on a phone: its page scrolls in itself, and its buttons stay at the foot. */
+:root[data-device="phone"] .fr-stage:has(.mbx-run) {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+}
+:root[data-device="phone"] .mbx-run,
+:root[data-device="phone"] .mbx-run-step {
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  height: 100%;
+  min-height: 0;
+}
+
+/* What follows a page's sentence in its own column: the room the pages leave between a sentence and what explains it. */
+.mbx-run-under {
+  display: grid;
+  gap: var(--s3);
+  margin-block-start: var(--s5);
+}
+:root[data-device="phone"] .mbx-run-under {
+  margin-block-start: var(--s4);
+}
+
+/* The three counts come a moment after the page: their room is kept, so the button under them stays where it is. */
+.mbx-run-counts[data-kept] {
+  --mbx-run-count: calc(var(--t-head) + 1px);
+  min-height: calc(3 * var(--mbx-run-count) + 2 * var(--s2));
+}
+
 /* Leave space inside the sender group’s keyboard focus ring. */
 :root[data-device="desktop"] .mbx-run-material[role="group"] {
   padding: var(--s4);
+  /* The ring stands in that space: outside it the column would cut it. */
+  outline-offset: calc(var(--oh-focus) * -1);
+}
+
+/* The one line consent needs stands over its button, also where the button is held at a phone's foot. */
+.mbx-run-consent {
+  flex: 1 1 100%;
+  margin-block-end: var(--s4);
+  color: var(--ink2);
+}
+:root[data-device="phone"] .mbx-run-consent {
+  margin-block-end: var(--s1);
 }
 
 /* The provider question breaks between words on a phone. The base sentence's anywhere rule would split
@@ -87,9 +127,49 @@
   list-style: none;
 }
 
-/* The pull's track spans the material. */
+/* The first reading's bar: thin and round, in the ink. The browser's own bar is another program's blue. */
 .mbx-run-track {
+  appearance: none;
+  display: block;
   inline-size: 100%;
+  block-size: var(--s1);
+  border: 0;
+  border-radius: var(--r-pill);
+  background: var(--soft);
+  overflow: hidden;
+}
+.mbx-run-track::-webkit-progress-bar {
+  background: transparent;
+}
+.mbx-run-track::-webkit-progress-value {
+  border-radius: var(--r-pill);
+  background: var(--ink);
+}
+.mbx-run-track::-moz-progress-bar {
+  border-radius: var(--r-pill);
+  background: var(--ink);
+}
+
+/* The letter the question is about, on its sheet: its subject, and how it begins in at most three lines. */
+.mbx-run-letter {
+  display: grid;
+  gap: var(--s1);
+  margin-block-start: var(--s4);
+  overflow-wrap: anywhere;
+}
+.mbx-run-subject,
+.mbx-run-begins {
+  margin: 0;
+}
+.mbx-run-subject {
+  font-weight: var(--w-bold);
+}
+.mbx-run-begins {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  color: var(--ink2);
 }
 
 /* The pairing panel and the factor's dialog stand on their own. */

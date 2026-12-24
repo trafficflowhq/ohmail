@@ -31,6 +31,7 @@ export function FactorStep(p: StepProps<"factor">): ReactNode {
   if (state.authenticator !== null) return <AuthenticatorStep {...p} authenticator={state.authenticator} />;
   return (
     <Page
+      smaller="fit"
       aside={progress}
       back={<JoinBack door={door} join={join} signIn />}
       refusal={refusalOf(pending, door.refusal)}
@@ -118,6 +119,7 @@ function AuthenticatorStep(p: StepProps<"factor"> & { authenticator: Authenticat
   return (
     <DoorForm onSubmit={door.activate}>
       <Page
+        smaller="fit"
         aside={progress}
         back={<JoinBack door={door} join={join} signIn />}
         refusal={refusalOf(pending, null)}

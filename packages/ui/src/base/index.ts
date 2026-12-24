@@ -87,7 +87,13 @@ export type { MenuItemProps } from "./Overlays/MenuItem.js";
 export { MenuNote } from "./Overlays/MenuNote.js";
 export { MenuRule } from "./Overlays/MenuRule.js";
 export { GLASS } from "./glass.js";
-export { closeTopOverlay } from "./Overlays/overlay-escape.js";
+export {
+  closeLayers,
+  closeTopOverlay,
+  openLayers,
+  useOpenLayer,
+  watchLayers,
+} from "./Overlays/overlay-escape.js";
 export { Overlay } from "./Overlays/Overlay.js";
 export type { OverlayProps } from "./Overlays/Overlay.js";
 export {

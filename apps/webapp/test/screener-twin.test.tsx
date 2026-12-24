@@ -23,7 +23,7 @@ function mount() {
   return asked.decided;
 }
 
-const selected = () => within(screen.getByRole("region", { name: "Reading" })).getByRole("heading", { name: /goes to/ });
+const selected = () => within(screen.getByRole("region", { name: "Reading" })).getByRole("heading", { name: /goes to|Where should/ });
 function key(name: string) {
   act(() => { fireEvent.keyDown(document.body, { key: name }); });
 }
@@ -72,7 +72,7 @@ describe("the old Screener and the new screen", () => {
   it("let Enter file a sender with a real suggestion where it says, and nothing else", () => {
     const decided = mount();
     key("j");
-    expect(selected().textContent).toMatch(/^Ben goes to/);
+    expect(selected().textContent).toMatch(/^Where should Ben go/);
     expect(bindings(null).find((binding) => binding.chord === "Enter")?.disabled).toBe(true);
     key("Enter");
     expect(decided).toEqual([]);

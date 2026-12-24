@@ -458,3 +458,15 @@ it("shows the learned card only with account AI and switches mailboxes through t
   expect(read.mock.calls).toEqual([["work"], ["home"]]);
   expect(screen.queryByText("What the Screener learned")).toBeNull();
 });
+
+it("a server without a model: the switch is off with the reason, and nothing about a price is said", () => {
+  const why = "No model here.";
+  drawn(
+    <ScreenerPane
+      model={only({ suggest: { ...STATES.rest.model.suggest!, on: false, phase: "closed", why } })}
+    />,
+  );
+  expect(isOff(screen.getByRole("switch", { name: SUGGEST.title }))).toBe(true);
+  expect(seen(why)).toBe(true);
+  expect(seen(SUGGEST.cost)).toBe(false);
+});

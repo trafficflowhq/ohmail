@@ -86,7 +86,7 @@ async function addRun(script: DoorScript, door: "cloud" | "local" = "cloud") {
   };
   const type = async (field: keyof typeof LABEL, value: string): Promise<void> => {
     const input = within(el).getByLabelText(LABEL[field]) as HTMLInputElement;
-    await act(async () => { fireEvent.change(input, { target: { value } }); });
+    await act(async () => { input.focus(); fireEvent.change(input, { target: { value } }); });
   };
   const consent = (label: string): HTMLElement | null => within(el).queryByRole("switch", { name: label });
   const tick = async (label: string): Promise<void> => {
@@ -286,6 +286,7 @@ describe("the add run asks for the address first", () => {
       probe: [no(refusal("mailbox_probe_failed", { reason: "connect", transport: "imap" }))],
       connect: [CONNECTED],
       ...(discover ? {} : { discover: "none" as const }),
+      ways: { microsoft: { redirect: true, device: false } }, // the server runs Microsoft's sign-in, so its tile stands
       localServerWait: door === "local",
     });
     if (discover) {

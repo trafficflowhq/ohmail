@@ -5,6 +5,11 @@
   gap: var(--s2);
 }
 
+/* The address stands on the sentence's own edge. */
+.sc-identity {
+  --oh-button-padding: 0;
+}
+
 .sc-advice {
   margin-block-start: var(--s1);
 }

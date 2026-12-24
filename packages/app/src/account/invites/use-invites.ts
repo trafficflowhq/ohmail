@@ -12,6 +12,9 @@ import {
   type OpenInvite,
 } from "./model.js";
 
+/** How often the list is read again while an invite in it can be used. */
+export const LIST_REREAD_MS = 10_000;
+
 const TAKEN = { ok: true } as const;
 /** A door that gave no answer at all: nothing is known, so nothing is claimed beyond "it did not go through". */
 const UNANSWERED = { ok: false, word: "said", said: "" } as const;
@@ -50,7 +53,7 @@ export function useInvites(door: InvitesDoor): InvitesModel {
 
   /** The list, asked. A pane that was left asks nothing; an answer that a later read overtook is not drawn. */
   const read = useCallback(
-    async (step: Step): Promise<void> => {
+    async (step: Step, quiet = false): Promise<void> => {
       if (!alive.current) return;
       reads.current += 1;
       const asked = reads.current;
@@ -61,7 +64,7 @@ export function useInvites(door: InvitesDoor): InvitesModel {
         // A read that gave no answer is a read that failed.
         answer = UNANSWERED;
       }
-      if (asked === reads.current) step({ kind: "read", answer });
+      if (asked === reads.current && !(quiet && !answer.ok)) step({ kind: "read", answer });
     },
     [door],
   );
@@ -111,6 +114,14 @@ export function useInvites(door: InvitesDoor): InvitesModel {
       alive.current = false;
     };
   }, [read, send]);
+
+  /* Whoever joins does it elsewhere: while an invite is open the list is read again, and a read that fails is not said. */
+  const open = state.made !== null || (state.invites?.length ?? 0) > 0;
+  useEffect(() => {
+    if (!open) return;
+    const again = setInterval(() => void read(send, true), LIST_REREAD_MS);
+    return () => clearInterval(again);
+  }, [open, read, send]);
 
   const ask = useMemo(() => gatedAsk(state.gate, send), [state.gate, send]);
   return useMemo(() => invitesModelOf(state, ask, send), [state, ask, send]);
