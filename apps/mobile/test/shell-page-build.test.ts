@@ -56,6 +56,23 @@ const out = mkdtempSync(join(tmpdir(), "shell-page-"));
 afterAll(() => rmSync(out, { recursive: true, force: true }));
 
 describe("the shell's page", () => {
+  it("carries one table of HTML characters, and the parser's reads a text as the readers' own does", async () => {
+    const at = join(out, "entities");
+    for (const app of ["ohmail", "ohcal"] as const) {
+      const { inputs } = await buildShell({ out: at, app });
+      expect(inputs.filter((path: string) => path.endsWith("/decode-data-html.js"))).toHaveLength(1);
+    }
+    const ours = (await import("entities/decode")).decodeHTMLStrict;
+    const parser = createRequire(createRequire(import.meta.url).resolve("parse5"))("entities/decode") as { decodeHTMLStrict: typeof ours };
+    const names = ["amp", "lt", "gt", "quot", "nbsp", "euro", "auml", "szlig", "notin", "NotEqualTilde", "copy", "hellip", "zwnj", "ThickSpace", "bne"];
+    const its = readFileSync(createRequire(import.meta.url).resolve("parse5").replace(/dist.*$/, "package.json"), "utf8");
+    expect((JSON.parse(its) as { version: string }).version, "another parser brings another table: compare again").toBe("7.3.0");
+    const texts = names.flatMap((name) => [`&${name};`, `a&${name};b`, `&${name}`, `&amp;${name};`]);
+    for (let code = 0; code < 0x3000; code += 1) texts.push(`&#${code};`, `&#x${code.toString(16)};`);
+    texts.push("&#1114112;", "&#xD800;", "&#;", "&", "&&", "& amp;", "&notit;", "&lt&gt");
+    for (const text of texts) expect(parser.decodeHTMLStrict(text), text).toBe(ours(text));
+  }, 60_000);
+
   it("is built with the stated policy, once, and no inline script", async () => {
     const manifest = await buildShell({ out });
     const html = readFileSync(join(out, "index.html"), "utf8");
