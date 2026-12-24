@@ -136,6 +136,28 @@ describe("a held letter", () => {
     mountPlace(modelOf(asked, { waiting: QUEUE, waitingCount: 2 }), { beside: { ...BESIDE, letters: NONE } });
     expect(within(reading()).getByText("first")).toBeTruthy();
   });
+
+  it("a held letter that arrived damaged stands under its note, its neighbour does not", () => {
+    const { letters, seen } = parts();
+    const { engine, asked: engineAsked } = screenerEngine({
+      "lena-1": { state: "ready", text: "Pears", html: null, withheld: null, damaged: true },
+      "lena-2": { state: "ready", text: "Plums", html: null, withheld: null },
+    });
+    mountPlace(modelOf(asked, { waiting: QUEUE, waitingCount: 2 }), {
+      engine,
+      beside: { ...BESIDE, letters },
+    });
+    const detail = within(reading());
+    expect(detail.getByText("Pears")).toBeTruthy();
+    expect(detail.getByText("Plums")).toBeTruthy();
+    const notes = detail.getAllByRole("alert");
+    expect(notes).toHaveLength(1);
+    expect(notes[0]!.compareDocumentPosition(detail.getByText("Pears"))).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    expect(seen.consented).toEqual([]);
+    expect(engineAsked.mutations).toEqual([]);
+  });
 });
 
 describe("a letter its provider failed", () => {

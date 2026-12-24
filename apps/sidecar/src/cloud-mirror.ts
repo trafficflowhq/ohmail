@@ -45,7 +45,7 @@ import {
 } from "@trafficflow/db/mail";
 import { BODIES_IDS_MAX, syncService } from "@trafficflow/services/mail";
 import { createLiveArrivalPeek } from "./cloud-live-arrivals.js";
-import { StoreStatementFaultError, needsActionSenderKey, searchInputsFromStore, upsertMessageSearchRows } from "@trafficflow/core/mail";
+import { DAMAGED, StoreStatementFaultError, needsActionSenderKey, searchInputsFromStore, upsertMessageSearchRows } from "@trafficflow/core/mail";
 // THE SHARED DRAIN POLICY — the ONE definition of "is this mirror behind", of the three
 // freshness states, and of the dense-page limit, held with `packages/client-engine`
 // (INSTANT-ARCH §6.7, stage 7's first adopted responsibility). Dependency-free core source —
@@ -4482,6 +4482,8 @@ export function createCloudMirror(cfg: CloudMirrorConfig): CloudMirror {
           // the only thing that tells {@link applyPage} which row to re-owe once its message
           // changes. The mirror's own counter is untouched — this store copies the hosted one.
           withheldReason: mirroredWithheld(item.withheld),
+          // The hosted headers never come here; the one fact the reader needs of them does.
+          headers: item.damaged === true ? { [DAMAGED]: ["1"] } : {},
         };
         await tx.insert(messageBodies).values({ messageId: item.messageId, accountId: cfg.world.accountId, ...row })
           .onConflictDoUpdate({ target: messageBodies.messageId, set: row });

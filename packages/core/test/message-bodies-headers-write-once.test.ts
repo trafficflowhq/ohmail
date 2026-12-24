@@ -11,8 +11,9 @@ import { bracketSpan, lineOf, withoutComments, withoutCommentsAndLiterals } from
  * its block cut down, and gets it back whole when it returns (`gone-letter-headers.ts`). So: every
  * `update(messageBodies).set({…})` outside {@link HEADER_DOOR} carries no `headers` key, every
  * `insert(messageBodies)` ends in `onConflictDoNothing` (never `onConflictDoUpdate`), no raw
- * `update message_bodies` names it, and the door holds exactly two writes: the cut
- * (`goneLetterHeaders(…)`) and the restore. (The restore once withdrew the Screener floor mark
+ * `update message_bodies` names it, and the door holds exactly three writes: the cut
+ * (`goneLetterHeaders(…)`), the restore, and the mark (`markedBlock(…)`): a key no header can have,
+ * set or taken away when the letter's text is read again from its bytes. (The restore once withdrew the Screener floor mark
  * beside it; the mark's column went with mail 0201.)
  */
 
@@ -80,11 +81,12 @@ export function headerWrites(name: string, src: string): { findings: Finding[]; 
 
 /**
  * Inside {@link HEADER_DOOR}: the `update(messageBodies).set({ headers })` writes, told apart as
- * the cut (a direct `goneLetterHeaders(…)` call) and the restore.
+ * the cut (a direct `goneLetterHeaders(…)` call), the mark (a direct `markedBlock(…)` call) and the restore.
  */
-export function doorFindings(name: string, src: string): { cuts: number; restores: number; writes: number } {
+export function doorFindings(name: string, src: string): { cuts: number; marks: number; restores: number; writes: number } {
   const sf = ts.createSourceFile(name, src, ts.ScriptTarget.Latest, true);
   let cuts = 0;
+  let marks = 0;
   let restores = 0;
   /** The `.set({…})` object of an `update(messageBodies)` chain this call heads, or null. */
   const setOf = (call: ts.CallExpression): ts.ObjectLiteralExpression | null => {
@@ -106,15 +108,15 @@ export function doorFindings(name: string, src: string): { cuts: number; restore
     if (ts.isCallExpression(n)) {
       const headers = setOf(n)?.properties.find((p) => p.name !== undefined && ts.isIdentifier(p.name) && p.name.text === "headers");
       if (headers) {
-        const cut = ts.isPropertyAssignment(headers) && ts.isCallExpression(headers.initializer)
-          && ts.isIdentifier(headers.initializer.expression) && headers.initializer.expression.text === "goneLetterHeaders";
-        if (cut) cuts++; else restores++;
+        const by = ts.isPropertyAssignment(headers) && ts.isCallExpression(headers.initializer)
+          && ts.isIdentifier(headers.initializer.expression) ? headers.initializer.expression.text : null;
+        if (by === "goneLetterHeaders") cuts++; else if (by === "markedBlock") marks++; else restores++;
       }
     }
     n.forEachChild(visit);
   };
   visit(sf);
-  return { cuts, restores, writes: cuts + restores };
+  return { cuts, marks, restores, writes: cuts + marks + restores };
 }
 
 describe("message_bodies.headers is written once", () => {
@@ -132,14 +134,14 @@ describe("message_bodies.headers is written once", () => {
         // In the door an update may set the block; every other shape is refused there too.
         all.push(...r.findings.filter((f) => f.why !== "an update sets message_bodies.headers"));
         const door = doorFindings(rel, text);
-        expect({ cuts: door.cuts, restores: door.restores }, "the door's two writes").toEqual({ cuts: 1, restores: 1 });
+        expect({ cuts: door.cuts, marks: door.marks, restores: door.restores }, "the door's three writes").toEqual({ cuts: 1, marks: 1, restores: 1 });
         doorWrites += door.writes;
       }
     }
     // The census read something: the ingest insert and the seven body updates are its subjects.
     expect(writers, "the census found no message_bodies writer at all").toBeGreaterThanOrEqual(8);
-    // …and the door holds both writes: the cut and the restore.
-    expect(doorWrites, "the gone-letter door was not read").toBe(2);
+    // …and the door holds its three writes: the cut, the mark and the restore.
+    expect(doorWrites, "the gone-letter door was not read").toBe(3);
     console.info(`message_bodies writers read: ${writers}; header rewrites: ${all.length}`);
     expect(all).toEqual([]);
   });
@@ -171,7 +173,7 @@ describe("message_bodies.headers is written once", () => {
       export async function reduceGoneHeaders(tx, accountId, messageId) {
         await tx.update(messageBodies).set({ headers: goneLetterHeaders(stored) }).where(x);
       }`;
-    expect(doorFindings(HEADER_DOOR, door)).toEqual({ cuts: 1, restores: 1, writes: 2 });
+    expect(doorFindings(HEADER_DOOR, door)).toEqual({ cuts: 1, marks: 0, restores: 1, writes: 2 });
     // A second restore, or a write that is no header write, is counted as what it is.
     expect(doorFindings(HEADER_DOOR, `${door}
       async function again(tx) { await tx.update(messageBodies).set({ headers: {} }).where(x); }`).restores).toBe(2);
