@@ -1,5 +1,5 @@
 import { confirmedAccountForScope } from "../../host/session.js";
-import { useEffect, useMemo, type ComponentType, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ComponentType, type ReactNode } from "react";
 import { statusKey } from "@ohmail/app-logic/mailboxes/pane/rows";
 import { useEngine } from "@ohmail/app-logic/engine";
 import { documentHidden } from "@ohmail/app-logic/session/document-hidden";
@@ -10,7 +10,7 @@ import type { PaneBodyProps, PaneSummary, SettingsPane } from "../../settings/co
 import { useLocale, useText } from "../../text/index.js";
 import type { CalendarHalfSlot, FactorSlot } from "../connect/contract.js";
 import { MailConnectionDetails } from "../connection.js";
-import type { MailboxesPaneProps } from "./MailboxesPane.js";
+import type { MailboxesPaneProps, OpenRows } from "./MailboxesPane.js";
 import { lazyView } from "../../frame/lazy-view.js";
 
 const MailboxesPane = lazyView(() =>
@@ -75,7 +75,15 @@ export function mailboxesPane(slots: MailboxesSlots): Pick<SettingsPane, "Body" 
   const SavedSettings = slots.savedSettings;
   const Head = slots.head;
   const Operations = slots.operations;
-  function Rows(): ReactNode {
+  function Rows({
+    signIn,
+    openRows,
+    onAnswerable,
+  }: {
+    signIn: MailboxesPaneProps["signIn"];
+    openRows: OpenRows;
+    onAnswerable: (answerable: ReadonlySet<string>) => void;
+  }): ReactNode {
     const { host, route, commands } = useFrame();
     const engine = useEngine();
     const setup = useSetupPort();
@@ -120,6 +128,9 @@ export function mailboxesPane(slots: MailboxesSlots): Pick<SettingsPane, "Body" 
           calendar={slots.calendar}
           calendarReuse={calendarReuse}
           opened={here ? (route.words.mailbox ?? null) : null}
+          openRows={openRows}
+          onAnswerable={onAnswerable}
+          signIn={signIn}
           stage={!controls && host.features.stages.firstRun !== NONE}
           subscriptionPane={panesOf(host).billing}
           openPlans={() => commands.go({ place: "settings", sub: "billing" })}
@@ -145,49 +156,79 @@ export function mailboxesPane(slots: MailboxesSlots): Pick<SettingsPane, "Body" 
       draw()
     );
   }
-  function useSummary(): PaneSummary | null {
-    const t = useText("settingsMenu");
-    const failureText = useText("viewError");
-    const locale = useLocale();
-    const limit = slots.useLimit?.();
-    const { mailboxes: facts, rosterFailed } = slots.mailState();
-    if (facts == null) return rosterFailed ? { value: failureText("loadFailed") } : null;
-    const live = facts.filter((m) => m.status !== "disabled");
-    const full = live.some((m) => m.syncBlockedReason === "mailbox_full");
-    const statuses = live.map((m) =>
-      m.syncBlockedReason || (!("hostedLastSyncAt" in m) && m.lastSyncAt === undefined) ? null : statusKey(m),
-    );
-    const names = mailboxNames(live);
-    const connecting = statuses.includes("status_connecting");
-    const connected = statuses.length > 0 && statuses.every((status) => status === "status_connected");
-    return {
-      count:
-        limit == null
-          ? new Intl.NumberFormat(locale).format(live.length)
-          : t("mailboxCount", { count: live.length, limit }),
-      value: full
-        ? t("mailboxFull")
-        : connecting
-          ? t("mailboxConnecting")
-          : connected
-            ? t("mailboxConnected")
-            : names
-              ? undefined
-              : t("folderMailboxes", { count: live.length }),
-      detail: names || undefined,
-      hot: full,
-    };
-  }
+  const useSummary = (): PaneSummary | null => useMailboxSummary(slots);
   function Body(_props: PaneBodyProps): ReactNode {
+    const [signIn, onSignIn] = useSignIn(Operations !== undefined);
+    // The rows that stand open, held above the pane: the page's notice yields only while the row it is about stands
+    // open. And which rows can answer a refused sign-in here, as the pane's own rows answer it: the notice's press
+    // is named by them.
+    const [openRows, setOpenRows] = useState<ReadonlySet<string>>(() => new Set());
+    const [answerable, setAnswerable] = useState<ReadonlySet<string> | null>(null);
     return (
       <>
         {Head ? <Head /> : null}
-        <MailConnectionDetails />
-        <Rows />
+        <MailConnectionDetails
+          {...(onSignIn ? { onSignIn } : {})}
+          openRows={openRows}
+          answerable={answerable}
+        />
+        <Rows
+          signIn={signIn}
+          openRows={{ rows: openRows, setOpen: setOpenRows }}
+          onAnswerable={setAnswerable}
+        />
       </>
     );
   }
   return { Body, useSummary, preload: MailboxesPane.preload };
+}
+
+/** What the menu says beside the pane's name, from the facts in memory alone. */
+function useMailboxSummary(slots: MailboxesSlots): PaneSummary | null {
+  const t = useText("settingsMenu");
+  const failureText = useText("viewError");
+  const locale = useLocale();
+  const limit = slots.useLimit?.();
+  const { mailboxes: facts, rosterFailed } = slots.mailState();
+  if (facts == null) return rosterFailed ? { value: failureText("loadFailed") } : null;
+  const live = facts.filter((m) => m.status !== "disabled");
+  const full = live.some((m) => m.syncBlockedReason === "mailbox_full");
+  const statuses = live.map((m) =>
+    m.syncBlockedReason || (!("hostedLastSyncAt" in m) && m.lastSyncAt === undefined) ? null : statusKey(m),
+  );
+  const names = mailboxNames(live);
+  const connecting = statuses.includes("status_connecting");
+  const connected = statuses.length > 0 && statuses.every((status) => status === "status_connected");
+  return {
+    count:
+      limit == null
+        ? new Intl.NumberFormat(locale).format(live.length)
+        : t("mailboxCount", { count: live.length, limit }),
+    value: full
+      ? t("mailboxFull")
+      : connecting
+        ? t("mailboxConnecting")
+        : connected
+          ? t("mailboxConnected")
+          : names
+            ? undefined
+            : t("folderMailboxes", { count: live.length }),
+    detail: names || undefined,
+    hot: full,
+  };
+}
+
+/**
+ * The mailbox whose sign-in the page's notice was pressed for, and that press; `null` where a refused password cannot be
+ * answered on this page, neither in a host's own form nor in a row's.
+ */
+function useSignIn(ownForm: boolean) {
+  const { host } = useFrame();
+  const [signIn, setSignIn] = useState<MailboxesPaneProps["signIn"]>(null);
+  const { connect } = host.wires;
+  const inRow = connect !== NONE && (connect.edit !== NONE || connect.signIn !== NONE);
+  const here = host.capabilities.mailboxes === "here" && (ownForm || inRow);
+  return [signIn, here ? (mailbox: string) => setSignIn({ mailbox }) : null] as const;
 }
 
 function mailboxNames(live: NonNullable<PaneMailState["mailboxes"]>) {

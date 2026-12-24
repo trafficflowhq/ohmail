@@ -1,13 +1,14 @@
 import type { Dispatch, ReactNode, SetStateAction } from "react";
 import { AccountRow } from "@ohmail/ui/mail";
 import { displayAddress } from "@ohmail/app-logic/text/idn";
+import { mailboxErrorKey } from "@ohmail/app-logic/mail-state/mailbox-error-key";
 import { drawsTakeover } from "@ohmail/app-logic/mailboxes/pane/organizer";
 import { statusKey } from "@ohmail/app-logic/mailboxes/pane/rows";
 import { rowStateOf, standingOf } from "@ohmail/app-logic/mailboxes/pane/said";
 import type { MailboxRow } from "@ohmail/app-logic/mailboxes/pane/types";
 import type { PaneModel } from "@ohmail/app-logic/mailboxes/pane/use-pane";
 import type { PaneVerbs } from "@ohmail/app-logic/mailboxes/pane/verbs";
-import { NONE, type ConnectWire, type None } from "../../host/index.js";
+import { NONE, type ConnectWire, type HostCapabilities, type None } from "../../host/index.js";
 import type { CalendarHalfSlot, ConnectAsk, FactorSlot } from "../connect/contract.js";
 import { RowLines } from "./RowLines.js";
 import { useFigure, useSay, useStamps } from "./say.js";
@@ -42,6 +43,11 @@ export interface RowProps {
   readonly filer: "cloud" | "server";
   readonly canAdd: boolean;
   readonly importingSole: boolean;
+  /** The way to where this host's mailboxes are changed, if it has one. */
+  readonly out: { readonly label: string; open(): void } | null;
+  readonly service: HostCapabilities["service"];
+  /** The page's notice was pressed for this mailbox's sign-in: its form comes into sight. */
+  readonly pressed: boolean;
   readonly open: boolean;
   onToggle(): void;
   /** The one row whose connect form stands, if any. */
@@ -112,6 +118,15 @@ export function Row(props: RowProps): ReactNode {
   );
 }
 
+/** A sign-in the mail server refused, or a password this install cannot use: only signing in again mends it. */
+export function signInRefused(m: MailboxRow): boolean {
+  if (m.syncBlockedReason === "awaiting_credentials") return true;
+  return (
+    m.status === "error" &&
+    /^err_(auth|credential|oauth)/.test(mailboxErrorKey(m.errorCode, m.errorDetail).key)
+  );
+}
+
 /** Whether a row's connect form can stand: an edit the shell can store, or a sign-in the shell can run. */
 export function formOf(
   m: MailboxRow,
@@ -128,4 +143,17 @@ export function formOf(
     if (needsSignIn) return verbs.reconnect ? "reconnect" : null;
   }
   return verbs.edit ? "edit" : null;
+}
+
+/**
+ * Whether a mailbox's refused sign-in can be answered on this device: in the row's own form, or by the host's own
+ * action. The page's notice is named by it: Sign in again where a row can answer, Details where none can.
+ */
+export function answersSignIn(
+  m: MailboxRow,
+  verbs: PaneVerbs,
+  connect: ConnectWire | None,
+  hostSignIn: boolean,
+): boolean {
+  return hostSignIn || formOf(m, verbs, connect) !== null;
 }

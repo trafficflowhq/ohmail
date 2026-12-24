@@ -1,4 +1,12 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type Dispatch,
+  type ReactNode,
+  type SetStateAction,
+} from "react";
 import { Button, Dialog } from "@ohmail/ui/base";
 import { ActionPanel, SettingLine, SettingNote } from "@ohmail/ui/mail";
 import { filerKey } from "@ohmail/app-logic/mail-state/mail-state";
@@ -18,7 +26,7 @@ import type { CalendarHalfSlot, ConnectAsk, FactorSlot } from "../connect/contra
 import { PaneLines } from "./Lines.js";
 import { OutlookConnect } from "./OutlookConnect.js";
 import { Removal } from "./Removal.js";
-import { Row, type MailboxActions } from "./Row.js";
+import { Row, answersSignIn, type MailboxActions, type RowProps } from "./Row.js";
 import { useSay } from "./say.js";
 import "./placement.css";
 
@@ -47,6 +55,15 @@ export interface MailboxesPaneProps {
   readonly calendarReuse?: (id: string) => Promise<boolean>;
   /** The route's word for a mailbox: a claim, opened only where the account's own rows hold it. */
   readonly opened: string | null;
+  /**
+   * Which rows stand open and how they open or shut, held above the pane by the page: the page's notice yields only
+   * while the row it is about stands open. Where the page holds none, the pane holds its own.
+   */
+  readonly openRows?: OpenRows;
+  /** Told which rows can answer a refused sign-in on this page, by the question the row itself asks: the page's notice is named by them. */
+  readonly onAnswerable?: (answerable: ReadonlySet<string>) => void;
+  /** The mailbox whose sign-in the page's notice was pressed for, once per press: its form opens with its row. */
+  readonly signIn?: { readonly mailbox: string } | null;
   /** The first run can open: its add run and its run again. */
   readonly stage: boolean;
   /** Settings lists the Subscription pane beside this one: the refusal's pointer names it. */
@@ -58,6 +75,12 @@ export interface MailboxesPaneProps {
   readonly ground: PaneGround & { readonly importing: boolean };
   /** Nobody is looking: the tick reads nothing. */
   readonly hidden: () => boolean;
+}
+
+/** The rows that stand open, and the setter that opens or shuts them. */
+export interface OpenRows {
+  readonly rows: ReadonlySet<string>;
+  readonly setOpen: Dispatch<SetStateAction<ReadonlySet<string>>>;
 }
 
 /** The line the dialog is handed: which write the factor authorises. */
@@ -90,7 +113,7 @@ function Listed(
   const say = useSay();
   const filer = FILER_OF_SERVICE[props.service];
   const signIn = connect === NONE ? NONE : connect.signIn;
-  const { controls } = props;
+  const { controls, onAnswerable } = props;
   const model = usePane({
     wire,
     factor: factor !== NONE,
@@ -99,9 +122,23 @@ function Listed(
     returned: signIn === NONE ? NONE : signIn.returned,
     filer: webFilerOf(filer),
   });
-  const open = useOpenRows(model, props.opened);
+  const open = useOpenRows(model, props.opened, props.openRows);
   const rows = model.list.rows;
-  const editing = useState<string | null>(null);
+  const editing = useEditing(props.signIn, rows, controls);
+
+  // Which rows can answer a refused sign-in here, told to the page once per change: the page's notice is named by
+  // the question the row itself asks — its form, or the host's own action on the row.
+  const told = useRef<ReadonlySet<string> | null>(null);
+  useEffect(() => {
+    if (onAnswerable === undefined || rows === null) return;
+    const ids = new Set<string>();
+    for (const m of rows)
+      if (answersSignIn(m, verbs, connect, Boolean(controls?.row(m).signIn))) ids.add(m.id);
+    const held = told.current;
+    if (held !== null && held.size === ids.size && [...ids].every((x) => held.has(x))) return;
+    told.current = ids;
+    onAnswerable(ids);
+  }, [onAnswerable, rows, verbs, connect, controls]);
 
   // Whether another may be connected is read again whenever the pane comes back to rest.
   const resting = model.gated.state.at !== "trying" && model.removal.removing === null && editing[0] === null;
@@ -123,6 +160,7 @@ function Listed(
   });
   const canAdd = model.list.allowanceRead && verbs.connect && block === null;
   const importingSole = ground.importing && live === 1;
+  const out = wayOut(verbs.out && wire.out !== NONE ? wire.out : null, controls?.handoff, say);
 
   return (
     <div className="mbx-pane" role="group" aria-label={say({ key: filerKey("heading", filer) })}>
@@ -146,6 +184,9 @@ function Listed(
           filer={webFilerOf(filer)}
           importingSole={importingSole}
           canAdd={canAdd}
+          out={out}
+          service={props.service}
+          pressed={props.signIn?.mailbox === shown.id}
           open={open.has(shown.id)}
           onToggle={() => open.toggle(shown.id)}
           editing={editing}
@@ -167,27 +208,7 @@ function Listed(
           openPlans={props.subscriptionPane ? props.openPlans : undefined}
         />
       ) : null}
-      {verbs.out && wire.out !== NONE ? (
-        controls?.handoff ? (
-          <SettingLine label={controls.handoff.label} description={controls.handoff.description}>
-            <Button
-              kind="two"
-              icon="go"
-              onPress={() => {
-                if (wire.out !== NONE) void Promise.resolve(wire.out()).catch(controls.handoff!.failed);
-              }}
-            >
-              {controls.handoff.action}
-            </Button>
-          </SettingLine>
-        ) : (
-          <div className="mbx-pane-acts">
-            <Button kind="two" icon="go" onPress={wire.out}>
-              {say({ key: "desktopOpenSetup" })}
-            </Button>
-          </div>
-        )
-      ) : null}
+      {out ? <WayOut out={out} handoff={controls?.handoff} /> : null}
       {verbs.setupAgain &&
       rows !== null &&
       rows.length > 0 &&
@@ -201,6 +222,33 @@ function Listed(
         ? factor({ ...model.gated.asking, line: say({ key: FACTOR_LINE[model.gated.state.act.verb] }) })
         : null}
     </div>
+  );
+}
+
+type Handoff = NonNullable<MailboxesPaneProps["controls"]>["handoff"];
+type Out = NonNullable<RowProps["out"]>;
+
+/** The way to where this host's mailboxes are changed: named by the host, else the setup page. */
+function wayOut(leave: (() => void) | null, handoff: Handoff, say: ReturnType<typeof useSay>): Out | null {
+  if (leave === null) return null;
+  return {
+    label: handoff?.action ?? say({ key: "desktopOpenSetup" }),
+    open: () => void Promise.resolve(leave()).catch(() => handoff?.failed()),
+  };
+}
+
+function WayOut({ out, handoff }: { readonly out: Out; readonly handoff: Handoff }) {
+  const press = (
+    <Button kind="two" icon="go" onPress={out.open}>
+      {out.label}
+    </Button>
+  );
+  return handoff ? (
+    <SettingLine label={handoff.label} description={handoff.description}>
+      {press}
+    </SettingLine>
+  ) : (
+    <div className="mbx-pane-acts">{press}</div>
   );
 }
 
@@ -286,19 +334,45 @@ function AllowanceDialog({
 }
 
 /**
- * WHICH ROWS STAND OPEN: those the person opened, kept while the pane stands, and the one the route's word names
- * where the account's own rows hold it. The word opens; it never presses.
+ * Whose form is open. A press of the page's notice opens one: each hands a new object, so the same mailbox can follow.
+ * A host with a form of its own (`controls`) opens that one.
  */
-function useOpenRows(model: PaneModel, word: string | null) {
-  const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set());
-  const rows = model.list.rows;
-  const named = word === null ? null : subjectOf(rows, word, "run");
+function useEditing(
+  signIn: MailboxesPaneProps["signIn"],
+  rows: PaneModel["list"]["rows"],
+  controls: MailboxesPaneProps["controls"],
+) {
+  const editing = useState<string | null>(null);
+  const [, setEditing] = editing;
+  const answered = useRef<MailboxesPaneProps["signIn"]>(null);
+  useEffect(() => {
+    if (!signIn || answered.current === signIn || rows === null) return;
+    answered.current = signIn;
+    const pressed = rows.find((m) => m.id === signIn.mailbox);
+    if (controls) {
+      if (pressed) controls.row(pressed).signIn?.();
+    } else setEditing(signIn.mailbox);
+  }, [signIn, rows, controls, setEditing]);
+  return editing;
+}
+
+/**
+ * WHICH ROWS STAND OPEN: those the person opened, kept while the pane stands, and the one the route's word names
+ * where the account's own rows hold it. The word opens; it never presses. The page may hold the set above the pane,
+ * so its notice yields only while the row it is about stands open; where it does not, the pane holds its own.
+ */
+function useOpenRows(model: PaneModel, word: string | null, page: OpenRows | undefined) {
+  const [held, setHeld] = useState<ReadonlySet<string>>(() => new Set());
+  const rows = page?.rows ?? held;
+  const setOpen = page?.setOpen ?? setHeld;
+  const list = model.list.rows;
+  const named = word === null ? null : subjectOf(list, word, "run");
   const id = named?.state === "mailbox" ? (named.mailbox?.id ?? null) : null;
   useEffect(() => {
     if (id !== null) setOpen((s) => (s.has(id) ? s : new Set(s).add(id)));
-  }, [id]);
+  }, [id, setOpen]);
   return {
-    has: (rowId: string) => open.has(rowId),
+    has: (rowId: string) => rows.has(rowId),
     toggle: (rowId: string) =>
       setOpen((s) => {
         const next = new Set(s);

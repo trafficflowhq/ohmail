@@ -1,4 +1,5 @@
-/* The rail's foot. It stays on screen while the places scroll above it. */
+/* The rail's foot. It stays on screen while the places scroll above it; where the window is too short for it, what the
+   frame draws as its notice gives way, never the account or Pull new mail. */
 @layer oh {
   .oh-railfoot {
     --oh-railfoot-gap: 10px;
@@ -7,19 +8,22 @@
     --oh-railfoot-in: var(--s1) var(--s3);
     --oh-under: var(--ground);
 
-    flex: none;
+    flex: 0 1 auto;
     display: flex;
     flex-direction: column;
     gap: var(--s1);
+    min-height: 0;
   }
 
   .oh-railfoot-tools {
+    flex: none;
     display: flex;
     align-items: center;
     gap: var(--s1);
   }
 
   .oh-railfoot-line {
+    flex: none;
     display: flex;
     align-items: center;
     gap: var(--oh-railfoot-between);

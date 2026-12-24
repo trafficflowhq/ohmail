@@ -312,6 +312,13 @@ export interface FolderStateRow {
    */
   satisfiedBy?: string | null;
   /**
+   * The stored `reconcile_status`, when the producer answers it: `"reconciled"` — the place is
+   * settled; `"pending"` — a move is owed, was deferred or refused. Whether a place is settled is
+   * asked of THIS, never re-derived from the pair: the Spam shape settles with the pair apart.
+   * Optional: a producer that answers no state leaves the caller its own derivation.
+   */
+  reconcileStatus?: "pending" | "reconciled";
+  /**
    * `folder_state.decided_at` (mail 0145) — written only where stated, never cleared by an omission.
    * The ingest states it when the gate admits a letter as an answer to the person's own writing
    * (the reply or the bounce arm): that letter's place is decided for that letter alone. It states
@@ -524,6 +531,11 @@ export interface RepoPort {
    * Optional so every fake repo keeps compiling.
    */
   clearDeletedOnAdopt?(messageId: string): Promise<boolean>;
+  /**
+   * Was this letter marked deleted because no place on the server was left, and not because the person
+   * deleted it? Such a mark ends when the letter is met again, in Sent and in Junk too.
+   */
+  goneWithoutPress?(messageId: string): Promise<boolean>;
   /**
    * A copy of a letter marked missing on the server (mail 0164) was seen again: clear the mark, so
    * the reaper's ordinary rule applies to it once more. Every existing-message arrival shape that

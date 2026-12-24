@@ -608,12 +608,12 @@
     "leaveAsk": "Verlassen, ohne zu speichern?",
     "leaveDiscard": "Änderungen verwerfen",
     "leaveKeep": "Weiter bearbeiten",
-    "notice": "Die Abwesenheitsantwort ist an: {audience, select, everyone {alle, die schreiben,} other {Leute, die du reingelassen hast,}} deren Mails {piles} landen, bekommen {throttle, select, always {auf jede Nachricht eine Antwort} per_message {eine Antwort, bis du den Text änderst} per_week {höchstens einmal pro Woche eine Antwort} other {höchstens einmal am Tag eine Antwort}}.",
+    "notice": "{audience, select, everyone {Alle, die schreiben} other {Leute, die du reingelassen hast}} und deren Mails {piles} landen, bekommen {throttle, select, always {auf jede Nachricht eine Antwort} per_message {eine Antwort, bis du den Text änderst} per_week {höchstens einmal pro Woche eine Antwort} other {höchstens einmal am Tag eine Antwort}}.",
     "noticePileOhbox": "in der Ohbox",
     "noticePileReads": "in News",
     "noticePileReceipts": "in Belegen",
     "noticePileScreener": "im Screener",
-    "noticeNone": "Die Abwesenheitsantwort ist an, aber kein Stapel bekommt eine Antwort — es wird nichts gesendet.",
+    "noticeNone": "Kein Stapel bekommt eine Antwort, es wird nichts gesendet.",
     "noticeSettings": "Abwesenheit einstellen"
   }
 }

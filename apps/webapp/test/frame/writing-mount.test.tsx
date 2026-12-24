@@ -25,7 +25,7 @@ import { useComposer } from "@ohmail/app-logic/writing/composer-record";
 import { resetComposerForTest } from "@ohmail/app-logic/writing/compose";
 import type { DraftReplyWire } from "@ohmail/app-logic/writing/draft-reply";
 import { announceUpdate, resetUpdateStoreForTests, restartHold, type UpdateOffer } from "@ohmail/app-logic/doors/app-update";
-import { readReplyMeta } from "@ohmail/app-logic/writing/mail-send";
+import { COMPOSE_SEND_KEY, readReplyMeta } from "@ohmail/app-logic/writing/mail-send";
 import type { ShellCompose } from "@ohmail/app-logic/writing/shell-compose";
 import {
   Frame,
@@ -1006,6 +1006,9 @@ describe("the reply's open letter is the mount's own", () => {
     expect(A.address.read(), "at the Ohbox, away from the letter").toBe("#/ohbox");
     await act(async () => void fireEvent.click(within(notice()!).getByRole("button", { name: en.sendingLine.open })));
     await waitFor(() => A.address.read().startsWith("#/compose"), "Open leads back to the letter");
+    /* No editor is mounted in this frame: the letter says that it is on screen, as Write's own does (`Letter.tsx`). The
+       real one is walked in `two-notices-in-a-browser`. */
+    await act(async () => void now().writing.showSend(COMPOSE_SEND_KEY));
     await rounds(6);
     expect(notice(), "the ending leaves the notices once its letter is open").toBeUndefined();
     expect(now().composer.compose.body, "the words of the letter that did not go").toBe("AWORDS-LETTER refused");

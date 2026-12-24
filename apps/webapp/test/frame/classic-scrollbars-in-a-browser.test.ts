@@ -208,7 +208,7 @@ for (const { name, engine } of [
             if (screenshotDir)
               await page.screenshot({ path: join(screenshotDir, `${engine.name()}-${width}.png`) });
             await expectVertical(page, [
-              ".oh-rail:has(.oh-notice)",
+              ".oh-rail-scroll",
               ".ob-scroll",
               ".fr-reading .oh-sheet-scroll",
               ".oh-composer-scroll",

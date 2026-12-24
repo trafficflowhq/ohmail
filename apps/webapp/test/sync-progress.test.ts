@@ -416,6 +416,10 @@ const CONNECTION_WORDS = [...stems(messages.frame.connection as Record<string, u
 const bar = (el: HTMLElement): HTMLElement | null =>
   [...el.querySelectorAll<HTMLElement>("[role='status'][data-place]")]
     .find((n) => CONNECTION_WORDS.some((w) => (n.textContent ?? "").includes(w))) ?? null;
+/** The Mailboxes page's own notice, said politely, by a phrase of it. */
+const saying = (el: HTMLElement, phrase: string): HTMLElement | null =>
+  [...el.querySelectorAll<HTMLElement>("[role='status'][data-place]")]
+    .find((n) => (n.textContent ?? "").includes(phrase)) ?? null;
 const SYNCING = messages.frame.connection.firstSync.title;
 const RETRYING = messages.frame.connection.reconnecting.title;
 /** The awaiting state's line ("connected … ago"): First sync alone is said by the waiting and the counting state alike. */
@@ -867,7 +871,7 @@ describe("mail 0029 becomes visible", () => {
       expect(text(c), `${reason} rendered nothing`).toContain(phrase);
       expect(text(c), `${reason} rendered a raw key path`).not.toContain(`blocked_${reason}`);
       // It is a condition, not an event: polite, never an alert.
-      expect(bar(c)!.getAttribute("role")).toBe("status");
+      expect(saying(c, phrase)).not.toBeNull();
     }
   });
 
@@ -899,7 +903,7 @@ describe("mail 0029 becomes visible", () => {
     await tick(0);
     expect(text(c), "a block with no nameable reason was answered with silence")
       .toContain("Not syncing this mailbox");
-    expect(bar(c)!.getAttribute("role")).toBe("status");
+    expect(saying(c, "Not syncing this mailbox")).not.toBeNull();
   });
 });
 
@@ -1009,18 +1013,12 @@ describe("an honest wait", () => {
     expect(text(c), "a measured-normal 6-minute first import was called slow").not.toContain(SLOW);
   });
 
-  it("escalates past ten minutes, offers the one action, and never claims a failure", async () => {
+  it("escalates past ten minutes and never claims a failure", async () => {
     facts = [mailbox({ lastSyncAt: null, createdAt: ISO })];
     const c = await shell();
     await tick(660_000);
     expect(text(c)).toContain(SLOW);
     expect(text(c)).toContain("connected 11 minutes ago");
-    const notice = bar(c)!;
-    const press = [...notice.querySelectorAll<HTMLButtonElement>("button")]
-      .filter((b) => b.textContent === messages.frame.connection.act.mailboxes);
-    expect(press, "the slow first sync offered no way to its mailboxes").toHaveLength(1);
-    await act(async () => { press[0]!.click(); });
-    expect(window.location.hash, "the press led nowhere").toBe("#/settings/mailboxes");
     expect(text(c), "an unfinished first sync was reported as an error")
       .not.toMatch(/failed|error|broken/i);
   });

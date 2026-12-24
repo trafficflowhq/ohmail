@@ -834,6 +834,7 @@ apps/webapp/test/frame/first-run-in-a-browser.test.ts	source-text	reads its own 
 apps/webapp/test/frame/seam-in-a-browser.test.ts	source-text	reads source as text (css): the shipped sheets, laid out in Chromium	layer 2	frame	
 apps/webapp/test/frame/todays-inputs.test.ts	behaviour	the old frame adapter translates the host answers into its removed inputs	none	frame	gone:apps/webapp/app/shell/todays-inputs.ts
 apps/webapp/test/frame/todays-selection-in-a-browser.test.ts	source-text	reads its own bundle as text (css, js): the demo's page and the product's sheets, run in Chromium	layer 2	frame	
+apps/webapp/test/frame/two-notices-in-a-browser.test.ts	source-text	reads its own bundle as text (css, js): the web shell with a refused letter and its two notices, run in Chromium	layer 2	frame	
 apps/webapp/test/freshness-first-frame.test.tsx	behaviour	a copy stale by days says so at the first frame; on a desktop whose host is quiet the host's line speaks instead	layer 1: red with catching up ranked above the host's silence	frame	held:packages/app/test/frame/connection.test.tsx#lets the host's silence quiet the catching up
 apps/webapp/test/header-menu-class-unshared.test.ts	source-text	reads source as text (css, tsx)	none	removals	gone:apps/webapp/app/shell/MessageCard.tsx
 apps/webapp/test/held-body-one-door.test.ts	source-text	reads the active reader files for the held-letter body lookup	layer 2: held letter opens through the reader	reader	

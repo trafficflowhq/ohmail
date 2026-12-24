@@ -12,13 +12,18 @@
  * 5. Retained recoveries resume newest first and keep their original deadlines.
  * 6. Window notices with `dismiss` stand alongside feedback until pressed.
  * 7. `signal` withdraws an Undo at once. The Undo's key is shown while it stands.
+ * 8. A notice of work under way (`untilSignal`) stands until its work ends, and never past `WORK_MS`. It waits in a
+ *    place of its own, behind every result, and one whose work ends there is never drawn. A Calendar report takes
+ *    the slot from it, and it comes back while its work goes on.
  */
-import { useCallback, useEffect, useMemo, useReducer, useRef } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef } from "react";
 import type { ToastOptions } from "@ohmail/app-logic/press/report";
 import { UNDO_PRESSED } from "@ohmail/app-logic/press/undo-door";
 import { UNDO_MS } from "@ohmail/app-logic/press/undo-window";
 
 export const PLAIN_MS = 2600;
+/** The longest a notice of work under way stands where the end of the work is never told. */
+export const WORK_MS = 120_000;
 
 export type ReportClass = "undo" | "why" | "plain" | "aside";
 export interface SlotReport {
@@ -33,9 +38,13 @@ export interface SlotReport {
   readonly press: { readonly label: string; readonly keyHint?: string; readonly onPress: () => void } | null;
   /** Default time once drawn when no deadline is supplied; `null` until pressed. */
   readonly stands: number | null;
+  /** Called when the report takes the slot; what it answers is called when the report leaves it. */
+  readonly whileStanding?: () => () => void;
   readonly actionDeadline?: number;
   readonly undoDuringFade?: boolean;
   readonly retainUndo?: boolean;
+  /** It says that work is under way. */
+  readonly work?: boolean;
 }
 export interface ReportState {
   readonly standing:
@@ -47,6 +56,8 @@ export interface ReportState {
       })
     | null;
   readonly waiting: SlotReport | null;
+  /** The notice of work under way that waits. */
+  readonly work: SlotReport | null;
   readonly calendar: readonly SlotReport[];
   readonly recoveries: readonly SlotReport[];
   readonly notices: readonly SlotReport[];
@@ -70,6 +81,7 @@ export type ReportEvent =
 export const EMPTY: ReportState = {
   standing: null,
   waiting: null,
+  work: null,
   calendar: [],
   recoveries: [],
   notices: [],
@@ -82,12 +94,14 @@ export function reportOf(
   options: ToastOptions | undefined,
   close: () => void,
 ): SlotReport {
+  const whileStanding = options?.whileStanding === undefined ? {} : { whileStanding: options.whileStanding };
   if (options?.action && options.onAction) {
     const onAction = options.onAction;
     return {
       id,
       message,
       kind: "undo",
+      ...whileStanding,
       ...(options.line === undefined ? {} : { line: options.line }),
       ...(options.multiline ? { multiline: true } : {}),
       press: { label: options.action, keyHint: options.actionKey, onPress: onAction },
@@ -98,14 +112,25 @@ export function reportOf(
     };
   }
   if (options?.dismiss)
-    return { id, message, kind: "why", press: { label: options.dismiss, onPress: close }, stands: null };
+    return {
+      ...whileStanding,
+      id,
+      message,
+      kind: "why",
+      press: { label: options.dismiss, onPress: close },
+      stands: null,
+    };
+  const work = options?.untilSignal === true && options.signal !== undefined;
   return {
+    ...whileStanding,
     id,
     message,
     kind: options?.yields ? "aside" : "plain",
     ...(options?.line === undefined ? {} : { line: options.line }),
+    ...(options?.multiline ? { multiline: true } : {}),
     press: null,
-    stands: options?.duration ?? PLAIN_MS,
+    ...(work ? { work } : {}),
+    stands: work ? WORK_MS : (options?.duration ?? PLAIN_MS),
   };
 }
 
@@ -113,6 +138,8 @@ export function reportOf(
 function holds(standing: NonNullable<ReportState["standing"]>, arriving: SlotReport): boolean {
   if (standing.leaving || standing.dismissed) return false;
   if (arriving.kind === "aside") return standing.kind !== "aside";
+  // A notice of work under way waits behind every result, said or just promoted from the waiting place.
+  if (arriving.work) return standing.kind === "undo" || (standing.kind === "plain" && !standing.work);
   if (arriving.kind === "plain") return standing.kind === "undo";
   return false;
 }
@@ -126,11 +153,13 @@ function nextReport(state: ReportState, now: number): ReportState {
   if (recovery) return { ...state, recoveries, standing: { ...recovery, since: now, leaving: false } };
   // An explicit result that waited for Undo has first claim on the open slot.
   const calendarFirst = state.waiting?.kind !== "plain" && state.calendar.length > 0;
-  const next = calendarFirst ? state.calendar[0] : state.waiting;
+  const result = calendarFirst ? state.calendar[0] : state.waiting;
+  const next = result ?? (state.work && (state.work.actionDeadline ?? Infinity) > now ? state.work : null);
   return {
     ...state,
     standing: next ? { ...next, since: now, leaving: false } : null,
     waiting: calendarFirst ? state.waiting : null,
+    work: result ? state.work : null,
     calendar: calendarFirst ? state.calendar.slice(1) : state.calendar,
     recoveries,
   };
@@ -146,15 +175,27 @@ export function reportSlot(state: ReportState, event: ReportEvent): ReportState 
           : { ...state, notices: [...state.notices, report] };
       const standing = state.standing;
       if (report.calendarScope !== undefined)
-        return standing
+        return standing && !standing.work
           ? { ...state, calendar: [...state.calendar, report] }
-          : { ...state, standing: { ...report, since: now, leaving: false, presented: false } };
+          : {
+              ...state,
+              standing: { ...report, since: now, leaving: false, presented: false },
+              // The work goes on: its notice keeps the end of its two minutes.
+              ...(standing
+                ? {
+                    work: {
+                      ...standing,
+                      actionDeadline: standing.actionDeadline ?? standing.since + WORK_MS,
+                    },
+                  }
+                : {}),
+            };
       if (
         standing &&
         (holds(standing, report) ||
           (standing.dismissed && report.kind === "plain" && liveRecoveries(state.recoveries, now).length))
       ) {
-        return { ...state, waiting: report };
+        return report.work ? { ...state, work: report } : { ...state, waiting: report };
       }
       // An explicit result can take the slot before React has drawn the Calendar report.
       const calendar =
@@ -170,7 +211,12 @@ export function reportSlot(state: ReportState, event: ReportEvent): ReportState 
       ) {
         recoveries.unshift(standing);
       }
-      return { ...state, standing: { ...report, since: now, leaving: false }, calendar, recoveries };
+      // Work goes on under the result that takes its place: its notice comes back and keeps the end of its two minutes.
+      const work =
+        standing?.work && !standing.leaving && !report.work
+          ? { ...standing, actionDeadline: standing.actionDeadline ?? standing.since + WORK_MS }
+          : state.work;
+      return { ...state, standing: { ...report, since: now, leaving: false }, work, calendar, recoveries };
     }
     case "updateAction": {
       const standing = state.standing;
@@ -210,12 +256,15 @@ export function reportSlot(state: ReportState, event: ReportEvent): ReportState 
     }
     case "retireScope": {
       const waiting = state.waiting?.scope === event.scope ? null : state.waiting;
+      const work = state.work?.scope === event.scope ? null : state.work;
       const recoveries = state.recoveries.filter((report) => report.scope !== event.scope);
-      const kept = { ...state, waiting, recoveries };
+      const kept = { ...state, waiting, work, recoveries };
       return state.standing?.scope === event.scope ? nextReport(kept, event.now) : kept;
     }
     case "gone":
       if (state.standing?.id === event.id) return nextReport(state, event.now);
+      if (state.waiting?.id === event.id) return { ...state, waiting: null };
+      if (state.work?.id === event.id) return { ...state, work: null };
       if (state.notices.some((notice) => notice.id === event.id))
         return { ...state, notices: state.notices.filter((notice) => notice.id !== event.id) };
       return state;
@@ -261,6 +310,7 @@ export function useReportSlot(now: () => number = Date.now, keepWindowNotices = 
           dispatch({ type: "updateAction", id, message, label: options.action, now: clock.current() });
         return;
       }
+      if (options?.untilSignal && signal?.aborted) return;
       const id = ++seq.current;
       const finish = () => dispatch({ type: "gone", id, now: clock.current() });
       const made = { ...reportOf(id, message, options, finish), ...(scope === undefined ? {} : { scope }) };
@@ -311,6 +361,10 @@ export function useReportSlot(now: () => number = Date.now, keepWindowNotices = 
   );
 
   const standing = state.standing;
+  /* Before the paint, so what the caller holds back while its report stands is never seen beside it, and comes back
+     with the last of its fade. A report replaced before it was drawn never stood. */
+  const whileStanding = standing?.whileStanding;
+  useLayoutEffect(() => whileStanding?.(), [whileStanding, standing?.id]);
   useEffect(() => {
     if (!standing || standing.leaving || standing.dismissed || standing.stands === null) return;
     const until = standing.actionDeadline ?? standing.since + standing.stands;

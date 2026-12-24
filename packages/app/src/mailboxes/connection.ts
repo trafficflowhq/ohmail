@@ -2,7 +2,7 @@
 
 import { createContext, createElement, useContext } from "react";
 import { Notice } from "@ohmail/ui/base";
-import { useConnectionNotice } from "../frame/connection.js";
+import { mailboxErrorClass, useConnectionNotice } from "../frame/connection.js";
 import { useManagedService } from "@ohmail/app-logic/doors/managed-service";
 import { useMailState } from "@ohmail/app-logic/mail-state";
 import { connectionReason } from "@ohmail/app-logic/mail-state/connection-reason";
@@ -41,28 +41,43 @@ export function useMailConnectionReading() {
   };
 }
 
-/** The account's connection information belongs with the mailbox rows in Settings. */
-export function MailConnectionDetails() {
-  const { host, commands, route } = useFrame();
+/**
+ * The account's connection information belongs with the mailbox rows in Settings. `onSignIn`: a refused password is
+ * answered in the row's own form, which the press opens with the row. Absent where the page has no such form.
+ * `openRows`: the rows that stand open above the pane — the notice yields only while the row it is about stands open.
+ * `answerable`: the rows whose refused sign-in this page can answer, as the pane's own rows answer it — the notice's
+ * press is named by them, Sign in again where one can, Details where none can.
+ */
+export function MailConnectionDetails({
+  onSignIn,
+  openRows,
+  answerable,
+}: {
+  onSignIn?: (mailbox: string) => void;
+  openRows?: ReadonlySet<string>;
+  answerable?: ReadonlySet<string> | null;
+} = {}) {
+  const { host, commands } = useFrame();
   const read = useMailConnectionReading();
+  const refused = read.mail?.key === "mailboxError" && mailboxErrorClass(read.mail) === "mailboxPassword";
   const details = useConnectionNotice(
     { ...read, host: null, session: host.session.state, desktopCopy: host.reads.copyAge !== NONE },
     {
       recover: host.session.recover,
-      mailboxes: () =>
-        commands.go({
-          place: "settings",
-          sub: "mailboxes",
-          words: read.mail?.mailboxId ? { mailbox: read.mail.mailboxId } : {},
-        }),
+      mailboxes: () => {
+        const mailbox = read.mail?.mailboxId;
+        if (refused && mailbox && answerable?.has(mailbox)) onSignIn?.(mailbox);
+        commands.go({ place: "settings", sub: "mailboxes", words: mailbox ? { mailbox } : {} });
+      },
       help: () => commands.go({ place: "settings", sub: "help" }),
       follow: read.follow,
+      signsIn: onSignIn !== undefined && (answerable?.has(read.mail?.mailboxId ?? "") ?? false),
       ...(read.setupHref ? { connect: () => read.follow(read.setupHref!) } : {}),
     },
     read.reason,
     "mailboxes",
   );
-  if (read.mail?.mailboxId && read.mail.mailboxId === route.words.mailbox) return null;
+  if (read.mail?.mailboxId && openRows?.has(read.mail.mailboxId)) return null;
   return (
     details &&
     createElement(Notice, {
