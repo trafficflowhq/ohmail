@@ -296,6 +296,7 @@ export {
   type ScheduledSendPassDeps, type ScheduledSendPassResult,
 } from "./schedule-send-pass.js";
 export type { DraftFilesService } from "./draft-files-service.js";
+export type { DraftFilesSeen } from "./draft-files-of-letter.js";
 export {
   readScheduledFiles, scheduledFilesMeta, sweepScheduledSendFiles, sweepAgedScheduledFiles, scheduledFileRows, sealedFileRows,
   SCHEDULED_FILE_PIECE_CHARS, SEALED_FILE_PIECE_BYTES, SCHEDULED_FILES_UNREADABLE, SCHEDULED_FILES_UNREADABLE_KEPT,

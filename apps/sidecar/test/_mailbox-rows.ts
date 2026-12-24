@@ -55,6 +55,9 @@ export const KEYED_BY_ANOTHER_NAME: Readonly<Record<string, string>> = {
   pass_progress:
     "`subject_id` is the mailbox's id for a mailbox's pass (the account's for an account's); "
     + "ruled without a key into `mailboxes`, so the two erasures and this walk delete by it",
+  draft_files:
+    "`draft_id` names the draft a row belongs to, and a draft belongs to a mailbox; no key into "
+    + "`mailboxes` (a draft can move), so the walk deletes the rows of the drafts that go",
 };
 
 /** One parsed schema: every table's SQL name, which carry `mailbox_id`, and the FK edges. */

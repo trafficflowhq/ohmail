@@ -5,6 +5,7 @@ import { BODY_PRELOAD_IDS_MAX, BODY_PRELOAD_LIMIT_HEADER } from "@trafficflow/co
 import { requireDraftQuoteEcho } from "./draft-quote-echo.js";
 import { requireDraftSourceEcho } from "./draft-source-echo.js";
 import type { DraftBodyRead } from "./adapter.js";
+import type { DraftFilesDoor } from "../draft-files-door.js";
 import { saveReceipt } from "../engine/letter-save.js";
 import { BODIES_IDS_MAX } from "../engine/server-wire.js";
 import {
@@ -61,6 +62,7 @@ import type {
   CalendarWay,
   CalendarWriteAnswer,
   ComposeAttachment,
+  DraftPressSeen,
   EngineMessage,
   EngineMutation,
   HeldReleaseGroupWire,
@@ -379,6 +381,9 @@ export const WITHDRAW_SEND_TIMEOUT_MS = 12_000;
 
 /** How long a forward that names its parts waits for `GET /hello`; the engine puts no limit on a send. */
 export const FORWARD_PARTS_HELLO_MS = 8_000;
+/** Naming a draft's file or taking it off; and one piece of a megabyte on a slow line. A write that ran out may have arrived. */
+export const DRAFT_FILE_ACT_MS = 30_000;
+export const DRAFT_FILE_PIECE_MS = 120_000;
 
 /**
  * HOW LONG `GET /sync` AND `GET /sync/snapshot` MAY TAKE TO ANSWER, on a door that asks for a bound
@@ -717,6 +722,59 @@ export class HttpAdapter implements EngineAdapter {
     } catch {
       return null;
     }
+  }
+
+  /** The files of drafts on the account's server ({@link DraftFilesDoor}). */
+  readonly draftFiles: DraftFilesDoor = {
+    kept: async () => {
+      try {
+        return await this.withDeadline(FORWARD_PARTS_HELLO_MS, async (signal) => {
+          const res = await this.call("GET /hello", signal ? { signal } : {});
+          const body = res.ok ? await this.readUntrusted<"GET /hello">(res).catch(() => null) : null;
+          return body?.product === "ohmail" ? body.features?.draftFiles === true : null;
+        });
+      } catch {
+        return null;
+      }
+    },
+    announce: (draftId, body, signal) => this.fileCall(DRAFT_FILE_ACT_MS, signal, async (until) => {
+      const res = await this.call("POST /drafts/:id/files", { params: { id: draftId }, body, signal: until });
+      if (!res.ok) throw await this.rejectionOf(res);
+      return { answer: await this.readAnswer<"POST /drafts/:id/files">(res), seq: this.noteSeq(res) };
+    }),
+    piece: (draftId, file, body, signal) => this.fileCall(DRAFT_FILE_PIECE_MS, signal, async (until) => {
+      const res = await this.call("POST /drafts/:id/files/:fileId/pieces", { params: { id: draftId, fileId: file }, body, signal: until });
+      if (!res.ok) throw await this.rejectionOf(res);
+      return { file: await this.readAnswer<"POST /drafts/:id/files/:fileId/pieces">(res), seq: this.noteSeq(res) };
+    }),
+    read: (draftId, file, piece, signal) => this.fileCall(DRAFT_FILE_PIECE_MS, signal, async (until) => {
+      const res = await this.call("GET /drafts/:id/files/:fileId", {
+        params: { id: draftId, fileId: file }, query: `piece=${piece}`, signal: until,
+      });
+      if (!res.ok) throw await this.rejectionOf(res, "read");
+      return this.readAnswer<"GET /drafts/:id/files/:fileId">(res);
+    }),
+    remove: (draftId, file, signal) => this.fileCall(DRAFT_FILE_ACT_MS, signal, async (until) => {
+      const res = await this.call("DELETE /drafts/:id/files/:fileId", { params: { id: draftId, fileId: file }, signal: until });
+      if (!res.ok) throw await this.rejectionOf(res);
+      this.noteSeq(res);
+    }),
+  };
+
+  /** A call about a draft's file ends at its deadline or with the caller's own signal, whichever comes first. */
+  private fileCall<T>(ms: number, signal: AbortSignal | undefined, run: (until: AbortSignal | undefined) => Promise<T>): Promise<T> {
+    return this.withDeadline(ms, (deadline) => {
+      if (signal === undefined || deadline === undefined) return run(signal ?? deadline);
+      const both = new AbortController();
+      const end = (): void => both.abort();
+      if (signal.aborted) end();
+      signal.addEventListener("abort", end);
+      deadline.addEventListener("abort", end);
+      return run(both.signal).finally(() => {
+        signal.removeEventListener("abort", end);
+        deadline.removeEventListener("abort", end);
+      });
+    });
   }
 
   /** See {@link HttpAdapterOptions.syncFailureSink}; assigned in the constructor when one was given. */
@@ -3057,11 +3115,43 @@ export class HttpAdapter implements EngineAdapter {
         );
       }
     }
+    /* A PRESS THAT NAMES THE DRAFT'S FILES ON THE SERVER GOES ONLY TO A SERVER THAT KEEPS THEM —
+       asked on every attempt, outbox replays included, before anything is written. No answer stays
+       queued; a server that no longer keeps them is told, and the press ends. */
+    if (m.draftFiles !== undefined) {
+      // The files belong to one draft. A press that names another row, or none, writes nothing.
+      const rows = new Set([m.draftId, createdRow?.id, this.draftForKey.get(idempotencyKey)].filter((id) => id !== undefined));
+      if (rows.size !== 1) {
+        this.forgetSendKey(idempotencyKey);
+        throw new MutationRejectedError("This message was not sent: its files belong to another draft. Open it from Drafts and send it again.", {
+          code: "draft_files_unbound", retryable: false,
+        });
+      }
+      const keeps = await this.draftFiles.kept();
+      if (keeps === null) {
+        throw new MutationRejectedError("ohmail could not ask your server whether it still keeps this message's files", {
+          code: "network", retryable: true,
+        });
+      }
+      // A repeat of a press that may have gone is answered from its reservation, whatever the server keeps by now.
+      const went = keeps === false ? await this.sendAttempt([...rows][0]!, idempotencyKey) : "no";
+      if (went === "unreadable") {
+        throw new MutationRejectedError("ohmail could not ask your server whether this message was sent", { code: "network", retryable: true });
+      }
+      if (keeps === false && went === "no") {
+        this.forgetSendKey(idempotencyKey);
+        throw new MutationRejectedError(
+          "Your server no longer keeps the files of drafts, so this message was not sent. Attach them again.",
+          { code: "draft_files_unavailable", retryable: false },
+        );
+      }
+    }
     /* SEND LATER WITH FILES GOES ONLY TO A DOOR THAT SAYS IT KEEPS THEM, inside the horizon it names —
        asked on every attempt, outbox replays included, before anything is written. A server that
        predates its horizon mounts the files route and keeps the bytes unsealed, so a door that did
        not announce is never sent them (mail 0180). No answer waits in the queue. */
-    const filesLater = Boolean(m.sendAt) && m.again !== true && !m.forwardOf && (m.attachments?.length ?? 0) > 0;
+    const filesLater = Boolean(m.sendAt) && m.again !== true && !m.forwardOf
+      && ((m.attachments?.length ?? 0) > 0 || (m.draftFiles?.length ?? 0) > 0);
     if (filesLater && this.scheduleFilesCheck) {
       const said = await this.askScheduleFiles();
       if (said === null) {
@@ -3495,12 +3585,18 @@ export class HttpAdapter implements EngineAdapter {
     // `status: 'scheduled'` and dials nothing; the server's scheduled-send pass runs the
     // ordinary gated send when the time comes.
     const vouched = again ? undefined : this.revisionForKey.get(idempotencyKey);
+    /* WHAT THE PRESS SAW: the row's version, and the draft's files beside it when the press named
+       them. It stands where `vouched` stood. */
+    const seen = m.draftFiles === undefined ? vouched : {
+      ...(vouched ? { revision: vouched } : {}), files: m.draftFiles,
+      ...(m.draftFilesCarried?.length ? { carried: m.draftFilesCarried } : {}),
+    };
     if (m.sendAt) {
       // The scheduled pass cannot stream a forward's original, so a forward carries no
       // appointment; a letter's files go with it to a door that keeps them (`scheduleFilesCheck`,
       // asked above), in the transport its send would take. The compose surface says so before the
       // pick; this is the same rule where it cannot be bypassed, refused before the row is marked.
-      const withFiles = (m.attachments?.length ?? 0) > 0;
+      const withFiles = (m.attachments?.length ?? 0) > 0 || (m.draftFiles?.length ?? 0) > 0;
       if (m.forwardOf) {
         this.forgetSendKey(idempotencyKey);
         throw new MutationRejectedError(
@@ -3515,9 +3611,12 @@ export class HttpAdapter implements EngineAdapter {
           { code: "schedule_unsupported_content", retryable: false },
         );
       }
-      /* THE SEND'S OWN TRANSPORT: staged above the inline ceiling where this client stages, inline otherwise. */
+      /* THE SEND'S OWN TRANSPORT: staged above the inline ceiling where this client stages, inline
+         otherwise — decided by `attachments` alone; the files the server holds ride the door,
+         never these fields. */
       let files: { attachments?: typeof m.attachments; stagedAttachmentIds?: string[] } = {};
-      if (withFiles && this.willStage(m)) {
+      const carrying = (m.attachments?.length ?? 0) > 0;
+      if (carrying && this.willStage(m)) {
         const staged = await this.stagedIdsFor(m, idempotencyKey).catch((err: unknown) => {
           if (!(err instanceof MutationRejectedError)) throw err;
           throw new MutationRejectedError(err.message, {
@@ -3526,12 +3625,12 @@ export class HttpAdapter implements EngineAdapter {
           });
         });
         files = { stagedAttachmentIds: staged ?? [] };
-      } else if (withFiles) {
+      } else if (carrying) {
         files = { attachments: m.attachments };
       }
 
       const body = {
-        sendAt: m.sendAt, ...(vouched ? { ifContentRevision: vouched } : {}),
+        sendAt: m.sendAt, ...(seen ? { ifContentRevision: seen } : {}),
         ...(schedulePress ? { schedulePress: schedulePress.id } : {}),
       };
       /* THE ASK IS ON DISK BEFORE THE REQUEST: a lost answer replays knowing the request may have
@@ -3572,7 +3671,10 @@ export class HttpAdapter implements EngineAdapter {
       if (!res.ok) {
         this.forgetSendKey(idempotencyKey);
         const refusal = await this.rejectionOf(res);
-        if (refusal.code === "draft_changed") {
+        /* The row moved off the version this press wrote, or the files it holds are not the ones
+           this press saw: the row is named either way, and neither is retried by itself. */
+        if (refusal.code === "draft_changed" || refusal.code === "draft_files_changed"
+          || refusal.code === "draft_files_unseen") {
           throw new MutationRejectedError(refusal.message, { ...refusal, entityId: draftId });
         }
         throw refusal;
@@ -3617,13 +3719,13 @@ export class HttpAdapter implements EngineAdapter {
       forwardParts?: string[];
       forwardZone?: string;
       forwardLocale?: string;
-      ifContentRevision?: string;
+      ifContentRevision?: string | DraftPressSeen;
       again?: true;
     } = again ? { again: true } : {};
-    // WHICH VERSION OF THE ROW THIS PRESS SAW — see `revisionForKey`. Absent only where the server
-    // never named one; the server reads absence as unstated and sends, which is what keeps this
-    // client working against an API that predates the field.
-    if (vouched) sendBody.ifContentRevision = vouched;
+    // WHAT THE PRESS SAW — the row's version (see `revisionForKey`), and the draft's files it named
+    // beside it. Absent only where neither is stated; the server reads absence as unstated and
+    // sends, which is what keeps this client working against an API that predates the field.
+    if (seen) sendBody.ifContentRevision = seen;
     /* THE KEY GOES FIRST ON A STAGED SEND. A reservation under it means this press has already
        been answered once, so nothing is re-uploaded: the request below carries no files and the
        server answers from the reservation it already holds. See {@link keyWasPresented} for why
@@ -3835,6 +3937,15 @@ export class HttpAdapter implements EngineAdapter {
        press). Unlike `unverified`'s row, this one may be adopted. Terminal refusals only — a
        retryable one stays on the queue under its key and names nothing. */
     const leftRow = draftId ?? null;
+    /* THE FILES THIS PRESS SAW ARE NOT WHAT THE DRAFT HOLDS ANY MORE — or this press named none and
+       the draft holds files. Terminal: the row is named so the next press is about it, the key is
+       already forgotten above, and no retry of itself can help. */
+    const filesRefusal = (wire as WireError).error?.code;
+    if (filesRefusal === "draft_files_changed" || filesRefusal === "draft_files_unseen") {
+      throw new MutationRejectedError((wire as WireError).error?.message ?? `HTTP ${res.status}`, {
+        status: res.status, code: filesRefusal, retryable: false, entityId: leftRow,
+      });
+    }
     if (wire.status === "failed") {
       // A definitively-undelivered prior attempt under this key. Terminal, never retryable.
       throw new MutationRejectedError(
@@ -3970,6 +4081,8 @@ export class HttpAdapter implements EngineAdapter {
   private async appointmentAsPressed(
     draftId: string, m: Extract<EngineMutation, { kind: "mail_send" }>,
   ): Promise<"stands" | "not" | "unreadable"> {
+    // Time and count do not say WHICH files of the draft an appointment took: with such files only the receipt does.
+    if (m.draftFiles?.length) return "not";
     try {
       const res = await this.call("GET /drafts/:id", { params: { id: draftId } });
       // The draft is gone, so no appointment stands: another device discarded it.
@@ -3984,17 +4097,18 @@ export class HttpAdapter implements EngineAdapter {
   }
 
   private async keyWasPresented(draftId: string, sendKey: string): Promise<boolean> {
-    let res: Response;
+    return (await this.sendAttempt(draftId, sendKey)) === "yes";
+  }
+
+  /** Was this key presented for this draft? `unreadable` is no answer, which is never a no. A server without the question says 404. */
+  private async sendAttempt(draftId: string, sendKey: string): Promise<"yes" | "no" | "unreadable"> {
     try {
-      res = await this.call("GET /drafts/:id/send-attempt", {
-        params: { id: draftId },
-        idempotencyKey: sendKey,
-      });
-    } catch { return false; }
-    if (!res.ok) return false;
-    try {
-      return (await this.readUntrusted<"GET /drafts/:id/send-attempt">(res)).found === true;
-    } catch { return false; }
+      const res = await this.call("GET /drafts/:id/send-attempt", { params: { id: draftId }, idempotencyKey: sendKey });
+      if (res.status === 404) return "no";
+      if (!res.ok) return "unreadable";
+      const { found } = await this.readUntrusted<"GET /drafts/:id/send-attempt">(res);
+      return found === true ? "yes" : found === false ? "no" : "unreadable";
+    } catch { return "unreadable"; }
   }
 
   private async stagedIdsFor(

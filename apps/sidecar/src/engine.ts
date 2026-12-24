@@ -490,7 +490,16 @@ export async function createSidecar(config: SidecarConfig): Promise<Sidecar> {
       if (outcome.kind === "identity") lanIdentity = outcome.identity;
       else lan = { address: null, reason: outcome.refusal.reason };
     }
+    const draftFilesHere = durableKey ? config.draftFiles : undefined;
+    const draftFiles = draftFilesHere?.service(keyProvider);
+    const sweepDraftFiles = async (): Promise<void> => {
+      const failed = (err: unknown): void => log("draft_files_sweep_failed", {
+        err, reason: "the bytes of an ended draft file could not be removed; the next hour tries again",
+      });
+      await draftFilesHere?.sweep(db as never, now(), failed).catch(failed);
+    };
     const app = createApp([
+      ...(draftFilesHere?.routes ?? []),
       /* THE PRESS REACHES THE ENGINE. `runtimes` is declared further down this same function;
          the closure is only ever CALLED from a request handler, long after it exists. Local
          composition only — the hosted door proxies its resync to a worker and has no runtime
@@ -516,8 +525,9 @@ export async function createSidecar(config: SidecarConfig): Promise<Sidecar> {
      * never a second write path. The window-only tables above (`/local/ai`, auto-suggest, the
      * pairing mint) are structurally absent from it.
      */
+    const hostRoutes = [...desktopHostRoutes, ...(draftFilesHere?.routes ?? [])];
     const hostApp: App | null = hostMode
-      ? createApp(withSeenPush(withPullKick(withImportHandover(desktopHostRoutes, (id) => runtimes.get(id)), () => runtimes.all(), (id) => runtimes.get(id), (id) => gapOwed.add(id)), () => runtimes.all())) : null;
+      ? createApp(withSeenPush(withPullKick(withImportHandover(hostRoutes, (id) => runtimes.get(id)), () => runtimes.all(), (id) => runtimes.get(id), (id) => gapOwed.add(id)), () => runtimes.all())) : null;
     /**
      * The static half of the same door — the browser client the QR sends a phone to. Probed NOW,
      * awaited, so `host_assets_missing` lands in the boot log where somebody debugging an
@@ -532,7 +542,7 @@ export async function createSidecar(config: SidecarConfig): Promise<Sidecar> {
       log, now, monotonic, cadenceClocks, address, drainTurns, signatureCheck, organizerKind, reconnect, walkTurn,
       agreePages, agreeSlices, engineBuild, pollIntervalMs, idlePollCeilingMs, detachWaitMs, heartbeatTimeoutMs,
       tBoot, opened, db, unbound, ownContext, statisticsUpkeep, knownSetStatisticsOnce, yieldToFirstPage, world, session, worldMs,
-      inheritedSends, authConfig, durableKey, keyProvider, kekIdentity, ai, hostConfig, hostMode, app,
+      inheritedSends, authConfig, durableKey, keyProvider, draftFiles, sweepDraftFiles, kekIdentity, ai, hostConfig, hostMode, app,
     } satisfies Partial<EngineScope>);
 
     requestDepsSection(scope, config);
@@ -854,7 +864,7 @@ export async function createSidecar(config: SidecarConfig): Promise<Sidecar> {
         ? {
             handleHost: async (req: Request): Promise<Response> => {
               scope.attention.note(req.method, new URL(req.url).pathname);
-              const match = matchRoute(desktopHostRoutes, req.method, new URL(req.url).pathname);
+              const match = matchRoute(hostRoutes, req.method, new URL(req.url).pathname);
               if (match.matched || match.methodNotAllowed) return scope.asPerson(req, () => hostApp.handle(req, scope.depsForHost()));
               return hostStatic!.serve(req, new URL(req.url));
             },
@@ -866,7 +876,7 @@ export async function createSidecar(config: SidecarConfig): Promise<Sidecar> {
               ? {
                   handleLan: async (req: Request): Promise<Response> => {
                     scope.attention.note(req.method, new URL(req.url).pathname);
-                    const match = matchRoute(desktopHostRoutes, req.method, new URL(req.url).pathname);
+                    const match = matchRoute(hostRoutes, req.method, new URL(req.url).pathname);
                     if (match.matched || match.methodNotAllowed) {
                       const answered = await scope.asPerson(req, () => hostApp.handle(req, scope.depsForHost()));
                       scope.noteDoorWrite(req, answered);

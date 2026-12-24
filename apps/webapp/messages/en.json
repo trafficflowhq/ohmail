@@ -1899,6 +1899,7 @@
     "toastAlreadySent": "Already sent once.",
     "toastUseDraft": "Draft moved to the editor.",
     "toastDiscard": "Discarded",
+    "fileNotRemoved": "{filename} could not be removed.",
     "discardUndoKept": "The discarded draft was restored as a separate draft.",
     "discardUndoUnsaved": "The draft wasn’t restored. Try again.",
     "signatureRemoved": "Signature removed",

@@ -32,7 +32,7 @@ import type {
 import type { AddressSearchResult, SearchPlacesResult, SearchResult } from "./search.js";
 import type { AwayResponderBody, AwayResponderRead, AwayResponderSaveAnswer } from "./rest-only.js";
 import type {
-  AttachmentWire, DraftDTO, DraftFileAnnounceBody, DraftFileAnswer, DraftFileDTO, DraftFilePieceBody, DraftFilePieceDTO, DraftProposalAnswer,
+  AttachmentWire, DraftDTO, DraftFileAnnounceBody, DraftFileAnswer, DraftFileDTO, DraftFilePieceBody, DraftFilePieceDTO, DraftPressSeen, DraftProposalAnswer,
   DraftWrittenAnswer, ScheduledFilesPage,
 } from "./drafts.js";
 import type { InvitationAnswerBody, InvitationAnswerResult } from "./invitations.js";
@@ -73,12 +73,6 @@ export interface SendRequestBody {
   attachments?: SendAttachmentWire[];
   /** Upload-ticket ids. Account-scoped in the service; a foreign id is a 404. */
   stagedAttachmentIds?: string[];
-  /**
-   * The draft's files on the server (`DraftDTO.files`), all of them as this press saw them, in the letter's order. The server
-   * compares both ways and sends nothing when they differ (`draft_files_changed`, 409). Absent: not stated,
-   * and refused (`draft_files_unseen`, 409) while the draft has a file that does not ride with the request.
-   */
-  draftFileIds?: string[];
   /** Forward this original — the server reads it, refuses an unconfirmed no_forward one, and quotes it. */
   forwardOf?: string;
   /** Which of the original's parts go (attachment ids), only beside `forwardOf`; absent: all of them. */
@@ -90,11 +84,16 @@ export interface SendRequestBody {
   forwardLocale?: string;
   /**
    * WHICH VERSION OF THE DRAFT THIS PRESS WAS COMPOSED AGAINST — the `DraftDTO.contentRevision`
-   * the client last saw. The send refuses a row that has moved off it (`draft_changed`, 409) and
-   * delivers nothing. Absent is UNSTATED, which a client predating the field is: it sends as it
-   * always did.
+   * the client last saw — and, where the server keeps the draft's files (`DraftDTO.files`), what
+   * the press saw of them: `{ revision?, files }` naming ALL of them in the letter's order, an
+   * empty list included, each by id and checksum. The server compares both ways and sends nothing
+   * when the row has moved off the version (`draft_changed`, 409) or the files differ
+   * (`draft_files_changed`, 409), so a server that knows no files of drafts refuses the whole
+   * press rather than sending without them. Absent is UNSTATED, which a client predating the
+   * field is: it is refused (`draft_files_unseen`, 409) while the draft has a file that does not
+   * ride with the request, and admitted otherwise.
    */
-  ifContentRevision?: string;
+  ifContentRevision?: string | DraftPressSeen;
   /**
    * SEND THE HELD MESSAGE AGAIN under its own Message-ID, Sent checked first. Only `true` counts;
    * with staged files or a forward field it is refused, since the held row names its own original.
@@ -395,13 +394,13 @@ export interface Routes {
   /** A draft written from the person's own words, stored and never sent; 202 with the stored row's id. */
   "POST /drafts/from-text": { params: None; body: DraftFromTextBody; answer: DraftWrittenAnswer | DraftProposalAnswer };
   "POST /drafts/:id/resolve": { params: Id; body: { outcome: SendResolution; ifUpdatedAt?: string }; answer: DraftDTO };
-  "POST /drafts/:id/schedule": { params: Id; body: { sendAt: ISODateTime; schedulePress?: string; ifContentRevision?: string; draftFileIds?: string[] }; answer: DraftDTO };
+  "POST /drafts/:id/schedule": { params: Id; body: { sendAt: ISODateTime; schedulePress?: string; ifContentRevision?: string | DraftPressSeen }; answer: DraftDTO };
   "DELETE /drafts/:id/schedule": { params: Id; body: never; answer: DraftDTO };
   /** The files the appointment keeps, a page at a time (`?after=<next>`), for the person taking it back to edit. */
   "GET /drafts/:id/schedule/files": { params: Id; body: never; answer: ScheduledFilesPage };
   "POST /drafts/:id/schedule-with-files": {
     params: Id;
-    body: { sendAt: ISODateTime; schedulePress?: string; ifContentRevision?: string; attachments?: SendAttachmentWire[]; stagedAttachmentIds?: string[]; draftFileIds?: string[] };
+    body: { sendAt: ISODateTime; schedulePress?: string; ifContentRevision?: string | DraftPressSeen; attachments?: SendAttachmentWire[]; stagedAttachmentIds?: string[] };
     answer: DraftDTO;
   };
   // The files of a draft, where the server keeps them (`/hello` says `draftFiles`): announced, then piece by piece in order.

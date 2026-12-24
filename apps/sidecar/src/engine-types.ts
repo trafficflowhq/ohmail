@@ -1,5 +1,6 @@
 // The desktop's engine: the engine's public types: its settings, what it hands back, the start's phases and the quit's plan and report.
 
+import type { DraftFilesHere } from "./draft-files-here.js";
 import type { BlankRepairMode, Logger } from "@trafficflow/core/mail";
 import type { ImapConfig, MailboxAdapter } from "@trafficflow/core/adapters/imap";
 import type { WorkerRepo } from "@trafficflow/core/adapters/drizzle-repo";
@@ -74,6 +75,11 @@ export interface SidecarConfig {
   dataDir: string;
   /** The shell's staging folder for a save (`OHMAIL_ATTACHMENT_STAGING_DIR`); absent, no save route. */
   attachmentStagingDir?: string;
+  /**
+   * The files of drafts kept by this engine (`draft-files-here.ts`), handed in by the desktop entry for `hostPower`'s reason.
+   * Absent, or with no durable key: kept nowhere here, and `/hello` does not name them.
+   */
+  draftFiles?: DraftFilesHere;
   /**
    * WHERE THE OPERATOR'S CERTIFICATE AUTHORITY IS — the shell's one path, as the cloud engine gets
    * it: this engine answers the link and server check too (`cloud-probe.ts`), and a check that read

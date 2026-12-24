@@ -1,3 +1,5 @@
+import { sweepDraftFiles } from "@trafficflow/db";
+import { DRAFT_FILES_NEVER_MAX } from "../../services/src/draft-files-service.js";
 import { randomBytes, randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
@@ -59,15 +61,17 @@ describe("a file attached on one device", () => {
     const [draftId, other, foreign] = [await mine.draft(), await mine.draft(), await theirs.draft()];
     const bytes = randomBytes(10);
     const id = await mine.whole(draftId, bytes);
-    for (const [who, at] of [[theirs, draftId], [theirs, foreign], [mine, other]] as const) {
+    // On a draft of one's own an unknown id is ended for one's own account, as every id nobody knows: that says nothing about anybody's file.
+    for (const [who, at, off] of [[theirs, draftId, 404], [theirs, foreign, 204], [mine, other, 404]] as const) {
       const answers = [
         await who.piece(at, id, bytes, 0), await who.call("GET", `/drafts/${at}/files/${id}?piece=0`), await who.call("DELETE", `/drafts/${at}/files/${id}`),
       ];
-      expect(answers.map((r) => r.status), at).toEqual([404, 404, 404]);
+      expect(answers.map((r) => r.status), at).toEqual([404, 404, off]);
     }
     expect((await theirs.announce(draftId, randomUUID(), bytes)).status).toBe(404);
     expect((await mine.announce(other, id, bytes)).status).toBe(409);
     expect(await mine.named(draftId)).toEqual([id]);
+    expect((await mine.call("GET", `/drafts/${draftId}/files/${id}?piece=0`)).status).toBe(200);
   });
 
   it("may not change while its letter is under way or has an appointment", async () => {
@@ -150,5 +154,42 @@ describe("the end of the files of a draft", () => {
     expect(await w.row(id)).toMatchObject({ received: 0, dekEnc: null, readyAt: null });
     await sweepDraftFiles(w.db as never, w.storage, new Date(w.clock.now().getTime() + DRAFT_FILE_GRACE_MS));
     expect([w.held.size, (await w.db.select().from(draftFiles).where(and(eq(draftFiles.accountId, p.accountId)))).length]).toEqual([0, 0]);
+  });
+
+  it("one taken off before its announce arrives stays off: the late announce finds it ended, and nothing of it is left", async () => {
+    const w = await world();
+    const p = await w.person();
+    const [draftId, other, id] = [await p.draft(), await p.draft(), randomUUID()];
+    expect((await p.call("DELETE", `/drafts/${draftId}/files/${id}`)).status).toBe(204);
+    expect(await p.announce(draftId, id, randomBytes(10))).toMatchObject({ status: 409, body: { error: { code: "draft_file_gone" } } });
+    expect(await p.named(draftId)).toEqual([]);
+    // It ends that id for this account alone, and for no file that is there.
+    const stays = await p.whole(draftId);
+    expect((await p.call("DELETE", `/drafts/${other}/files/${stays}`)).status).toBe(404);
+    expect(await p.named(draftId)).toEqual([stays]);
+    const stranger = await w.person();
+    expect((await stranger.announce(await stranger.draft(), id, randomBytes(10))).status).toBe(201);
+    expect((await stranger.call("DELETE", `/drafts/${draftId}/files/${randomUUID()}`)).status).toBe(404);
+  });
+
+  it("such removals are few and cost the store nothing; where no file is taken there are none", async () => {
+    const w = await world();
+    const p = await w.person();
+    const draftId = await p.draft();
+    const stays = await p.whole(draftId);
+    const asked: string[][] = [];
+    const storage = { remove: async (paths: readonly string[]) => void asked.push([...paths]) };
+    for (let i = 0; i < DRAFT_FILES_NEVER_MAX; i += 1) expect((await p.call("DELETE", `/drafts/${draftId}/files/${randomUUID()}`)).status).toBe(204);
+    expect(await p.call("DELETE", `/drafts/${draftId}/files/${randomUUID()}`)).toMatchObject({ status: 409, body: { error: { code: "draft_files_full" } } });
+    // The living file is taken off all the same, and the next clean-up makes room.
+    expect((await p.call("DELETE", `/drafts/${draftId}/files/${stays}`)).status).toBe(204);
+    w.clock.advance(20 * 60 * 1000);
+    await sweepDraftFiles(w.db as never, storage, w.clock.now());
+    expect(asked).toHaveLength(1);
+    expect((await p.call("DELETE", `/drafts/${draftId}/files/${randomUUID()}`)).status).toBe(204);
+
+    const off = await world({ takes: "" });
+    const other = await off.person();
+    expect((await other.call("DELETE", `/drafts/${await other.draft()}/files/${randomUUID()}`)).status).toBe(404);
   });
 });

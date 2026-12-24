@@ -28,6 +28,13 @@ export const DRAFT_FILES_FOLDER = "kept/";
  */
 export const draftFilePiecePath = (accountId: string, id: string, piece: number): string => `${DRAFT_FILES_FOLDER}${accountId}/${id}/${piece}`;
 
+/** What a draft's file needs of a store: put a sealed piece, read it, remove it. */
+export interface DraftFilePieces {
+  put(objectPath: string, bytes: Uint8Array): Promise<void>;
+  download(objectPath: string, opts?: { maxBytes?: number }): Promise<Uint8Array>;
+  remove(objectPaths: readonly string[]): Promise<void>;
+}
+
 /** The set of an ending: over now, and what is left of it can be neither opened nor read by name. */
 export const draftFileEnded = (now: Date) => ({
   expiresAt: sql`CASE WHEN ${draftFiles.expiresAt} < ${sql.param(now, draftFiles.expiresAt)} THEN ${draftFiles.expiresAt} ELSE ${sql.param(now, draftFiles.expiresAt)} END`,

@@ -10,7 +10,10 @@ import {
   type ImageQualityLevel,
 } from "@ohmail/client-engine";
 
+import { base64Bytes, sizeOfFile } from "./server-file.js";
+
 export { IMAGE_QUALITY_LEVELS, type ImageQualityLevel } from "@ohmail/client-engine";
+export { base64Bytes, isOnServer, serverFileOf, sizeOfFile } from "./server-file.js";
 
 /** How pictures go. `none`: as picked, and no quality is offered. */
 export interface PicturesPort {
@@ -48,15 +51,8 @@ export function letterCap(mailboxMax: number | null, surface: SendSurface): Lett
   return { bytes: composeAttachCap(mailboxMax, s), binding: composeAttachCapBinding(mailboxMax, s) };
 }
 
-/** Decoded byte length of a base64 string, without decoding it. */
-export function base64Bytes(b64: string): number {
-  if (b64.length === 0) return 0;
-  const padding = b64.endsWith("==") ? 2 : b64.endsWith("=") ? 1 : 0;
-  return Math.floor((b64.length * 3) / 4) - padding;
-}
-
 export function totalBytes(items: readonly ComposeAttachment[]): number {
-  return items.reduce((n, a) => n + base64Bytes(a.contentBase64), 0);
+  return items.reduce((n, a) => n + sizeOfFile(a), 0);
 }
 
 export const same = (a: ComposeAttachment, b: ComposeAttachment): boolean =>

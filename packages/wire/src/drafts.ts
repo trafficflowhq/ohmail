@@ -38,6 +38,23 @@ export interface DraftFileDTO {
   keptUntil: ISODateTime;
 }
 
+/** One file of a draft as a press saw it: which one, and what was in it. */
+export interface DraftFileRef {
+  id: string;
+  contentSha256: string;
+}
+
+/**
+ * What a press saw of a draft whose files the server keeps: its version, and ALL its files in the letter's order, an empty list included.
+ * It stands where a plain version stands (`ifContentRevision`), so a server that knows no files of drafts refuses the press instead of sending without them.
+ */
+export interface DraftPressSeen {
+  revision?: string;
+  files: DraftFileRef[];
+  /** Files of the draft that ride this request themselves although the server already took them: one that ended since ends the press. */
+  carried?: string[];
+}
+
 /** `POST /drafts/:id/files`: names a file before its bytes come. The device makes the id; the same id is the same upload. */
 export interface DraftFileAnnounceBody {
   id: string;
@@ -202,6 +219,8 @@ export interface EngineDraft {
   forwardParts?: string[] | null;
   forwardSources?: DraftForwardSource[];
   attachmentNames?: string[];
+  /** The files the account's server holds for this draft, in the letter's order. Absent: it keeps none, or there are none. */
+  files?: DraftFileDTO[];
   subject: string;
   /**
    * The draft's plain text, or `null` when THIS MIRROR DOES NOT HOLD IT.

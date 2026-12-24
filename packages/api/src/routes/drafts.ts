@@ -3,6 +3,7 @@ import {
   ServiceError, SEND_ATTACHMENT_FIELD_MAX_CHARS, SEND_MAX_ATTACHMENT_PARTS, dedupeStagedIds, draftSaveReceipt, readForwardParts,
   requireUuid, parseReaderLocale, parseReaderZone,
 } from "@trafficflow/services/mail";
+import type { DraftFilesSeen } from "@trafficflow/services/mail";
 import { serviceContext } from "../context.js";
 import { draftCreateOf, lookupIdempotent } from "../idempotency.js";
 import { answer, answerBuilt } from "../responses.js";
@@ -12,6 +13,7 @@ import type { Route } from "../router.js";
 import { drafts, schedules, sends, readBody } from "./shared.js";
 import type {
   CreateDraftBody,
+  DraftFileRef,
   PatchDraftBody,
   RequestOf,
   SendAttachmentWire,
@@ -92,14 +94,41 @@ export function readStagedIds(raw: unknown): string[] | undefined {
 }
 
 /**
- * The draft's files on the server as the press saw them, by id. ABSENT is a statement of its own (a client that knows nothing
- * of them) and so is the empty list (there were none), so anything else that is no list of ids is refused, never read as absent.
+ * The draft's files on the server as the press saw them, where a plain version once stood: a
+ * string is the version alone, an object carries the version and ALL the files in the letter's
+ * order. ABSENT and the empty list are statements of their own — a client that knows nothing of
+ * these files, and "there were none" — so anything else that is no such statement is refused,
+ * never read as absent. A server that knows no files of drafts then refuses the press instead of
+ * sending without them.
  */
-export function readDraftFileIds(raw: unknown): string[] | undefined {
-  if (raw === undefined) return undefined;
-  if (!Array.isArray(raw)) throw new ServiceError("validation_failed", 400, "draftFileIds must be a list of ids");
-  refuseOverLongList("draft files", raw.length);
-  return [...new Set(raw.map((id) => requireUuid(id, "draftFileIds").toLowerCase()))];
+export function readPressSeen(raw: unknown): { revision: string | undefined; files: DraftFilesSeen | undefined } {
+  if (raw === undefined || raw === null || typeof raw === "string") return { revision: readContentRevision(raw), files: undefined };
+  if (typeof raw === "object" && !Array.isArray(raw) && Array.isArray((raw as { files?: unknown }).files)) {
+    const entries = (raw as { files: unknown[] }).files;
+    refuseOverLongList("draft files", entries.length);
+    const named = new Set<string>();
+    const files: DraftFileRef[] = [];
+    for (const entry of entries) {
+      const { id, contentSha256 } = (entry ?? {}) as { id?: unknown; contentSha256?: unknown };
+      if (typeof contentSha256 !== "string" || !/^[0-9a-f]{64}$/.test(contentSha256)) {
+        throw new ServiceError("validation_failed", 400, "every draft file must carry its checksum as the server issued it");
+      }
+      const file = { id: requireUuid(id, "draft file id").toLowerCase(), contentSha256 };
+      if (named.has(file.id)) throw new ServiceError("validation_failed", 400, "the same draft file was named twice");
+      named.add(file.id);
+      files.push(file);
+    }
+    const beside = (raw as { carried?: unknown }).carried ?? [];
+    if (!Array.isArray(beside)) throw new ServiceError("validation_failed", 400, "carried must be a list of file ids");
+    refuseOverLongList("draft files", files.length + beside.length);
+    const carried = beside.map((id) => requireUuid(id, "draft file id").toLowerCase());
+    if (carried.some((id) => named.has(id)) || new Set(carried).size !== carried.length) {
+      throw new ServiceError("validation_failed", 400, "the same draft file was named twice");
+    }
+    return { revision: readContentRevision((raw as { revision?: unknown }).revision), files: { named: files, carried } };
+  }
+  // No list of files: whatever this is, the version check refuses what it cannot be.
+  return { revision: readContentRevision(raw), files: undefined };
 }
 
 /**
@@ -352,10 +381,10 @@ export const draftsRoutes: Route[] = [
     replay: "state",
     handler: async (req, deps, params) => {
       const body = await readBody<UntrustedBody<RequestOf<"POST /drafts/:id/schedule">>>(req);
+      const press = readPressSeen(body.ifContentRevision);
       const { draft, seq } = await schedules(deps).schedule(
-        serviceContext(deps, req), params.id!, body.sendAt, undefined, readContentRevision(body.ifContentRevision),
-        schedulePress(req, body.schedulePress),
-        readDraftFileIds(body.draftFileIds),
+        serviceContext(deps, req), params.id!, body.sendAt, undefined, press.revision,
+        schedulePress(req, body.schedulePress), press.files,
       );
       return answer<"POST /drafts/:id/schedule">()(draft, { status: 200, seq });
     },
@@ -450,7 +479,7 @@ export const draftsRoutes: Route[] = [
       const body = await readBody<RequestOf<"POST /drafts/:id/send">>(req);
       const attachments = decodeSendAttachments(body.attachments);
       const stagedAttachmentIds = readStagedIds(body.stagedAttachmentIds);
-      const draftFileIds = readDraftFileIds(body.draftFileIds);
+      const press = readPressSeen(body.ifContentRevision);
       const forwardOf = typeof body.forwardOf === "string" && body.forwardOf.length > 0 ? body.forwardOf : undefined;
       const again = body.again === true;
       if (again && (stagedAttachmentIds !== undefined || forwardOf !== undefined || body.forwardParts !== undefined)) {
@@ -464,18 +493,17 @@ export const draftsRoutes: Route[] = [
       // then reads in UTC and English, as for a client that states none.
       const forwardZone = forwarding ? unlessMalformed(() => parseReaderZone(body.forwardZone, "forwardZone")) : undefined;
       const forwardLocale = forwarding ? unlessMalformed(() => parseReaderLocale(body.forwardLocale, "forwardLocale")) : undefined;
-      // THE ROW THIS PRESS SAW. Threaded to `SendService.reserve`, which compares it against the
-      // row it locks — see `SendInput.ifContentRevision`.
-      const ifContentRevision = readContentRevision(body.ifContentRevision);
+      // THE ROW THIS PRESS SAW, version and files alike. Threaded to `SendService.reserve`, which
+      // compares them against the row it locks — see `SendInput.ifContentRevision` and `SendInput.seenFiles`.
       const result = await sends(deps).send(
         serviceContext(deps, req), params.id!, key, sendDepsOf(deps),
         { attachments, stagedAttachmentIds, forwardOf,
-          ...(draftFileIds ? { draftFileIds } : {}),
+          ...(press.files !== undefined ? { seenFiles: press.files } : {}),
           ...(forwardConfirmed ? { forwardConfirmed } : {}),
           ...(forwardParts ? { forwardParts } : {}),
           ...(forwardZone ? { forwardZone } : {}),
           ...(forwardLocale ? { forwardLocale } : {}),
-          ...(ifContentRevision ? { ifContentRevision } : {}),
+          ...(press.revision ? { ifContentRevision: press.revision } : {}),
           ...(again ? { again: true } : {}) },
       );
       switch (result.status) {

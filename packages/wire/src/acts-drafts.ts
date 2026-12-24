@@ -2,7 +2,7 @@
  * THE ACTS THAT WRITE AND SEND A LETTER: members of `EngineMutation` (`acts.ts`).
  */
 import type { EmailAddress, ISODateTime } from "./base.js";
-import type { ComposeAttachment, DraftReplyAlternate, DraftForwardSource } from "./drafts.js";
+import type { ComposeAttachment, DraftFileRef, DraftReplyAlternate, DraftForwardSource } from "./drafts.js";
 
 export type SendAct =
   /**
@@ -107,6 +107,14 @@ export type SendAct =
        * message. They are NOT part of the autosaved draft — a draft holds no attachment bytes.
        */
       attachments?: ComposeAttachment[];
+      /**
+       * THE DRAFT'S FILES ON THE ACCOUNT'S SERVER as this press saw them: the ones the server adds, in the letter's order. With
+       * those that ride in `attachments` they are all of them; `[]`: the server adds none. Absent: this letter's files are not kept
+       * there. Frozen at the press, never read again from a later state of the draft, and never matched by a name.
+       */
+      draftFiles?: DraftFileRef[];
+      /** Beside {@link draftFiles}: files that ride in `attachments` although the server took them already (`DraftPressSeen.carried`). */
+      draftFilesCarried?: string[];
       /**
        * Send later (mail 0077): the instant this message should leave, ISO
        * 8601 with timezone. Present ⇒ the adapter puts an appointment on

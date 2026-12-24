@@ -39,6 +39,9 @@ export const DRAFT_FILE_LIMITS: DraftFileLimits = { accountBytes: GIB, accountFi
 /** Beside `SCHEDULED_FILES_QUOTA_LOCK_CLASS`: the account's limit is read and used up under it. */
 export const DRAFT_FILES_QUOTA_LOCK_CLASS = 420_727_024;
 
+/** Ids an account may take off before they were announced, until the next clean-up. A device has one such call in the air, seldom two. */
+export const DRAFT_FILES_NEVER_MAX = 200;
+
 const DIGEST = /^[0-9a-f]{64}$/;
 
 type FileRow = typeof draftFiles.$inferSelect;
@@ -103,10 +106,11 @@ export class DraftFilesService implements DraftFileSource {
       const [known] = await tx.select().from(draftFiles)
         .where(and(eq(draftFiles.accountId, ctx.accountId), eq(draftFiles.id, id))).limit(1);
       if (known) {
+        // Asked first: an id that was taken off before it was announced has nothing to compare.
+        if (known.draftId === draftId.toLowerCase() && known.expiresAt.getTime() <= now.getTime()) throw gone();
         if (known.draftId !== draftId.toLowerCase() || known.sizeBytes !== sizeBytes || known.contentSha256 !== contentSha256) {
           throw new ServiceError("conflict", 409, "this file id names another file");
         }
-        if (known.expiresAt.getTime() <= now.getTime()) throw gone();
         return { answer: { file: draftFileRowToDTO(known), pieceBytes: DRAFT_FILE_PIECE_BYTES }, seq: null };
       }
       await this.requireRoom(tx, ctx.accountId, draftId, mailboxId, sizeBytes, now);
@@ -225,12 +229,30 @@ export class DraftFilesService implements DraftFileSource {
     return { filename: file.filename, contentType: file.contentType, content };
   }
 
-  /** Takes a file off its draft. A second time says the same and tells nobody again. */
+  /**
+   * Takes a file off its draft. A second time says the same and tells nobody again. An id nobody announced yet is ended too:
+   * its announce may still be on the way, and would otherwise bring back a file the person has taken off. That row holds no
+   * bytes and goes with the next clean-up, long after any request still in the air.
+   */
   async remove(ctx: ServiceContext, draftId: string, id: string): Promise<{ seq: number | null }> {
     return withAccountTx(ctx, async (tx) => {
       await this.lockDraft(tx, ctx.accountId, draftId);
-      if (!await this.file(bridgeTx(tx), ctx.accountId, draftId, id)) throw new ServiceError("not_found", 404, "file not found");
+      if (!isUuid(id)) throw new ServiceError("not_found", 404, "file not found");
       const now = ctx.now();
+      if (!await this.file(bridgeTx(tx), ctx.accountId, draftId, id)) {
+        if (!this.takes(ctx.accountId)) throw new ServiceError("not_found", 404, "file not found");
+        const [kept] = await tx.select({ n: sql<number>`count(*)`.mapWith(Number) }).from(draftFiles)
+          .where(and(eq(draftFiles.accountId, ctx.accountId), eq(draftFiles.pieces, 0)));
+        if (kept!.n >= DRAFT_FILES_NEVER_MAX) throw new ServiceError("draft_files_full", 409, "too many files were taken off at once; try again later");
+        // No piece was ever stored under it, so the clean-up has nothing to ask the store.
+        const never = await tx.insert(draftFiles).values({
+          accountId: ctx.accountId, id: id.toLowerCase(), draftId, filename: "", contentType: "", sizeBytes: 0,
+          contentSha256: "0".repeat(64), pieces: 0, expiresAt: now, createdAt: now,
+        }).onConflictDoNothing().returning({ id: draftFiles.id });
+        // Another draft's file, or one announced this moment.
+        if (never.length === 0) throw new ServiceError("not_found", 404, "file not found");
+        return { seq: null };
+      }
       const ended = await tx.update(draftFiles).set(draftFileEnded(now))
         .where(and(draftFileToEnd(ctx.accountId, now), eq(draftFiles.id, id), eq(draftFiles.draftId, draftId)))
         .returning({ id: draftFiles.id });

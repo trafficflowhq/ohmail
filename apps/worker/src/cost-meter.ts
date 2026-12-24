@@ -1,5 +1,6 @@
 import { ImapAdapter, type MailboxAdapter } from "@trafficflow/core/adapters/imap";
 import type { FolderWatchEvent } from "@trafficflow/core/adapters/imap-notify";
+import type { FolderSkipPort } from "@trafficflow/core/adapters/imap-types";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { setStatementSink, type StatementClass } from "@trafficflow/db/cloud";
 import { type Logger, workerCostReasons, workerCostVerbs, workerCostWakes } from "@trafficflow/core";
@@ -35,6 +36,7 @@ function counters() {
     poolWaitMs: 0,
     idleMs: 0,
     attachedMs: 0,
+    large_mailbox_folders: {} as Record<string, Counts>,
     ...folderCounters(),
   };
 }
@@ -162,6 +164,10 @@ class Meter {
     if (event === "opened") this.folderLive++;
     if (event === "closed") this.folderLive = Math.max(0, this.folderLive - 1);
     this.counts[FOLDER_FIELDS[event]]++;
+  }
+  /** One folder of a large mailbox judged by the folder skip (`TF_FOLDER_SKIP`), by provider family. */
+  folderSkip(family: string, event: Parameters<FolderSkipPort["note"]>[0]) {
+    increment((this.counts.large_mailbox_folders[family] ??= {}), event);
   }
   turn(kind: Turn) {
     increment(this.counts.turns, kind);

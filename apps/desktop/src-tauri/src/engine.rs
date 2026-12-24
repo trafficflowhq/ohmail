@@ -6037,13 +6037,15 @@ fn detached_mail_request_allowed(reader: bool, method: &str, path: &str) -> bool
             | ["calendar", "settings" | "sync"] | ["calendar", "sync", "snapshot"] | ["local", "ai"]
             | ["local", "window", "outbox"] | ["messages", "bodies"]
             | ["attachments", _] | ["drafts", _] | ["drafts", _, "send-attempt"]
-            | ["drafts", _, "schedule", "files"]) => true,
+            | ["drafts", _, "schedule", "files"] | ["drafts", _, "files", _]) => true,
         ("POST", ["cloud", "session", "renew"] | ["auth", "reuse-sweeps", "ack"]
             | ["local", "window", "attention" | "outbox" | "sync-failed" | "consent-read-failed"]
             | ["attachments", "staging"] | ["sends", "withdraw"] | ["drafts"]
-            | ["drafts", _, "send" | "resolve" | "schedule" | "schedule-with-files"]) => true,
+            | ["drafts", _, "send" | "resolve" | "schedule" | "schedule-with-files" | "files"]
+            | ["drafts", _, "files", _, "pieces"]) => true,
         ("PUT", ["cloud", "staged-upload", _] | ["drafts", _])
-        | ("DELETE", ["drafts", _] | ["drafts", _, "conditional" | "schedule"]) => true,
+        | ("DELETE", ["drafts", _] | ["drafts", _, "conditional" | "schedule"]
+            | ["drafts", _, "files", _]) => true,
         ("GET" | "HEAD", ["messages", _] | ["messages", _, "attachments" | "body" | "live-body" | "tracker-events"]
             | ["screener"] | ["folders", _, "summary"])
         | ("PATCH", ["messages"] | ["messages", _] | ["rules", _])

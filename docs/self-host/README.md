@@ -241,6 +241,25 @@ at a time. In on mode, the worker checks a random one in twenty skips. An
 audit disagreement returns the affected rule to shadow until restart.
 Check `quietTripped` and `quietFullOverdue` in worker health before proceeding.
 
+### Large mailboxes
+
+A mailbox with more than 4096 stored messages is read a page at a time, and
+every visit opens each of its folders. Set `TF_FOLDER_SKIP` to leave a folder
+closed when nothing in it changed. The server must support CONDSTORE. With
+LIST-STATUS too, unchanged folders cost one command for the whole mailbox.
+
+| `TF_FOLDER_SKIP` | Effect |
+| --- | --- |
+| `off` (default) | Every visit opens every folder. |
+| `shadow` | Every visit still opens every folder. The worker counts the folders it would have left closed and any change that would have hidden there. |
+| `on` | A folder stays closed while its identity, next message number, change counter and message count match the last complete read. Every folder is still read in full, at the first poll 7 to 11 minutes after the last time. |
+
+Start with `shadow` and set `TF_WORKER_COST_LOG_MS` (say `300000`) to log
+`worker_cost_window`, which is off by default. Its `large_mailbox_folders`
+counts by provider family: `same` folders would have stayed closed, and
+`missed` must stay at zero. The worker also logs `folder_skip_missed` for the
+mailbox. In `on`, a miss returns that mailbox to full visits until restart.
+
 ## Screener suggestions and reply drafts
 
 Both are off until you configure a model, and both are optional: with no model
