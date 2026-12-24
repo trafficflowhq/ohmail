@@ -69,6 +69,7 @@ export function CalendarFrameHead(props: CalendarFrameHeadProps) {
     setMenu,
     close,
     one,
+    phone,
   } = head;
   return (
     <>
@@ -97,6 +98,7 @@ export function CalendarFrameHead(props: CalendarFrameHeadProps) {
           current={one && where.place === "week" ? "day" : where.place}
           dated={dated}
           desktop={props.plan.device === "desktop"}
+          bar={props.plan.rail === "dock" && phone}
           toDate={jump}
           goToView={(view, day) => go({ place: view, sub: day })}
           select={select}

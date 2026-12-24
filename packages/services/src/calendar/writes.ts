@@ -1,6 +1,6 @@
 import { providerEnabled, reviewedRemoval, type CalendarRollout, capabilitiesOf, refusalFor, type CalendarCapability } from "@ohmail/cal-core";
 import { changedSeriesAudience, limitCalendarRefusals, type CalendarTransfer, type SeriesCancellation } from "@trafficflow/db/calendar";
-import { deleteAudienceOf, sameDeleteAudience } from "@ohmail/cal-core";
+import { deleteAudienceOf, namesOccurrence, sameDeleteAudience } from "@ohmail/cal-core";
 import { cloudDeleteMembers, implicitSeriesEnd } from "@ohmail/cal-providers/series";
 import { repeatDeleteScopes } from "@ohmail/cal-providers/repeat-shapes";
 /**
@@ -691,17 +691,16 @@ async function reviewedInvitationCopy(
     momentOrUtc(start, ZONES) !== invitation.startsAt.getTime() : invitation.startRaw !== act.event.start.value)) return null;
   const standing = await invitationStanding(tx, invitation);
   if (standing.cancelled || standing.replacedBy) return null;
-  const [already] = await tx.select({ id: calEvents.id }).from(calEvents)
+  const held = await tx.select({ key: calEvents.recurrenceId, zone: calEvents.startZone }).from(calEvents)
     .innerJoin(calCalendars, and(eq(calCalendars.id, calEvents.calendarId), eq(calCalendars.accountId, accountId)))
     .innerJoin(calConnections, and(eq(calConnections.id, calCalendars.connectionId), eq(calConnections.accountId, accountId)))
     .where(and(eq(calEvents.accountId, accountId), eq(calEvents.uid, invitation.uid),
-      eq(calEvents.recurrenceId, invitation.recurrenceId),
       sql`lower(${calEvents.organizer}) = ${invitation.organizer.toLowerCase()} and ${calEvents.myAnswer} is not null`,
       or(eq(calConnections.mailboxId, invitation.mailboxId), and(isNull(calConnections.mailboxId),
         sql`exists (select 1 from ${calAttendees} where ${calAttendees.accountId} = ${accountId}
           and ${calAttendees.eventId} = ${calEvents.id} and lower(${calAttendees.address}) = ${invitation.invitedAddress.toLowerCase()})`)),
-    )).limit(1);
-  return already === undefined ? answer : null;
+    ));
+  return held.some(({ key, zone }) => namesOccurrence(invitation.recurrenceId, key, zone, ZONES)) ? null : answer;
 }
 
 async function cancelledByLetter(
@@ -713,7 +712,7 @@ async function cancelledByLetter(
   const cancellation = letter?.invitation;
   if (!cancellation || storedAuthScreens(letter.auth) || cancellation.method !== "CANCEL" || !cancellation.invitedAddress ||
     !sameAddress(cancellation.organizer, letter?.sender)) return false;
-  if (cancellation.recurrenceId !== at) return false;
+  if (!namesOccurrence(cancellation.recurrenceId, at, event.startZone, ZONES)) return false;
   const standing = await invitationStanding(tx, cancellation);
   if (!standing.cancelled || standing.replacedBy !== null) return false;
   if (invitationCalendarId(cancellation) === event.id) return true;

@@ -116,10 +116,11 @@ export function EditEvent(props: Props) {
   const sourceZone = original.start.kind === "instant" ? "UTC" : original.start.zone;
   const draftZone = draft.zone ?? sourceZone ?? zone;
   const { timeEditable, scopeDraft } = editOptions(props, edit);
+  const phone = plan.device === "phone";
   const panel = (
     <EditorActionBar
       items={actionItems}
-      close={() => commands.event(null)}
+      close={phone ? undefined : () => commands.event(null)}
       duplicate={() => duplicate(draftForDuplicate(snapshot.shown, face, zone), calendar.id)}
       blocked={blocked}
       ordinaryOnly={ordinaryOnly}
@@ -128,7 +129,6 @@ export function EditEvent(props: Props) {
       change={change}
     />
   );
-  const phone = plan.device === "phone";
   return (
     <>
       <EventCard

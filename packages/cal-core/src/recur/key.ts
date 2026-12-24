@@ -3,7 +3,7 @@
  * what a provider that hands over expanded days names as the original start, and what a store keeps
  * an occurrence under. One form for all of them, so that the same occurrence met twice is one.
  */
-import { civilFromDays, dayNumber, MS_PER_DAY, MS_PER_SECOND, resolveWall } from "../time/arith.js";
+import { civilFromDays, dayNumber, MS_PER_DAY, MS_PER_SECOND, resolveWall, wallIn } from "../time/arith.js";
 import type { EventTime, PlainDate, Wall, ZoneSource } from "../time/types.js";
 
 const SECONDS_PER_DAY = 86_400;
@@ -73,4 +73,24 @@ export function keyTimeOf(key: string, seriesStart: EventTime | null): EventTime
     second: m[7] === undefined ? 0 : Number(m[7]),
   };
   return m[1] === "" ? { kind: "floating", wall } : { kind: "zoned", wall, tzid: m[1]! };
+}
+
+/**
+ * Does `named`, the key a letter's occurrence got, name the occurrence kept under `kept`? A letter names a day in a zone
+ * of its file's own by the clock time and the zone's bare name; a calendar has read the file, and keeps the moment and
+ * (`zone`) a zone with the same clock.
+ */
+export function namesOccurrence(
+  named: string,
+  kept: string,
+  zone: string | null | undefined,
+  zones: ZoneSource,
+): boolean {
+  if (named === kept) return true;
+  const day = keyTimeOf(named, null);
+  const moment = keyTimeOf(kept, null);
+  if (day?.kind !== "zoned" || moment?.kind !== "instant" || !zone) return false;
+  if (zones.offsetAt(day.tzid, 0) !== null) return false;
+  const wall = wallIn(moment.epochMs, zone, zones);
+  return wall !== null && recurrenceKeyString({ kind: "wall", wall, tzid: day.tzid }) === named;
 }

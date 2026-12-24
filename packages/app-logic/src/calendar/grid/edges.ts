@@ -46,3 +46,20 @@ export function freeStretches(segments: readonly Segment[]): FreeStretch[] {
   }
   return out;
 }
+
+/**
+ * What is out of sight on these days in this view, as a word to compare: a scroll that leaves it as it was moves nothing
+ * but the scroll itself. The events of a day leave the view in one order, so their number says which they are.
+ */
+export function sightOf(
+  days: readonly { readonly blocks: readonly Segment[] }[],
+  view: { readonly from: number; readonly to: number },
+  shortest: number,
+): string {
+  return days
+    .map(({ blocks }) => {
+      const { above, below } = outOfSight(blocks, view, shortest);
+      return `${above.length}:${below.length}`;
+    })
+    .join(" ");
+}

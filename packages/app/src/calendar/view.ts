@@ -15,6 +15,8 @@ export interface CalendarEventView extends GridEvent {
   readonly timeEditable?: boolean;
   /** Its time zone is unknown: it stands at the time written in it. */
   readonly zoneUnknown?: true;
+  /** A later letter of its organizer changed or cancelled it, and nobody has answered that letter yet. */
+  readonly letter?: { readonly id: string; readonly cancelled: boolean; readonly text: string };
   /** Its time zone is still being worked out: no view places it yet. */
   readonly zonePending?: true;
 }

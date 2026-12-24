@@ -40,6 +40,8 @@ export interface HoursScrollerInput {
   readonly openTop: () => number | null;
   /** A letter opened its event, so keep it above the phone sheet. */
   readonly revealOpen?: boolean;
+  /** What the view draws of these minutes beside the hours (asked as the hours scroll): it is drawn again when this changes. */
+  readonly sight?: (view: { readonly from: number; readonly to: number }) => string;
 }
 
 /** An hour's height that fits `span` hours into `height` px. */
@@ -83,7 +85,10 @@ export function useHoursScroller(input: HoursScrollerInput): HoursScroller {
   const ref = useRef<HTMLDivElement | null>(null);
   const [fittedHour, setFittedHour] = useState(hourDefault);
   const hourPx = fixedHourHeight ? hourDefault : fittedHour;
-  const [inView, setInView] = useState<{ from: number; to: number } | null>(null);
+  // Where the hours stand is kept beside the drawing: they scroll on every frame, and few frames change what is drawn.
+  const inView = useRef<{ from: number; to: number } | null>(null);
+  const seen = useRef<string | null>(null);
+  const [, draw] = useState(0);
   const spanHours = (hours.to - hours.from) / 60;
 
   useLayoutEffect(() => {
@@ -144,6 +149,12 @@ export function useHoursScroller(input: HoursScrollerInput): HoursScroller {
     topMinute.current = (el.scrollTop / hourPx) * 60;
   });
 
+  // A draw or another height can change the room the hours have; a scroll cannot.
+  const roomOf = useRef<{ height: number; view: number } | null>(null);
+  useLayoutEffect(() => {
+    roomOf.current = null;
+  });
+
   useLayoutEffect(() => {
     const el = ref.current;
     if (el === null || input.focusMinute == null) return;
@@ -155,9 +166,22 @@ export function useHoursScroller(input: HoursScrollerInput): HoursScroller {
 
   const onScroll = (e: UIEvent<HTMLDivElement>): void => {
     const el = e.currentTarget;
-    topMinute.current = (el.scrollTop / hourPx) * 60;
-    setInView({ from: (el.scrollTop / hourPx) * 60, to: ((el.scrollTop + gridRoom(el).view) / hourPx) * 60 });
+    const top = el.scrollTop;
+    const height = el.clientHeight;
+    if (roomOf.current?.height !== height) roomOf.current = { height, view: gridRoom(el).view };
+    const view = { from: (top / hourPx) * 60, to: ((top + roomOf.current.view) / hourPx) * 60 };
+    topMinute.current = view.from;
+    const first = inView.current === null;
+    inView.current = view;
+    const sight = input.sight?.(view);
+    if (!first && sight !== undefined && sight === seen.current) return;
+    seen.current = sight ?? null;
+    draw((n) => n + 1);
   };
+  // What a draw has just shown is what the next scroll compares with: an event moved meanwhile changes it.
+  useLayoutEffect(() => {
+    if (inView.current !== null) seen.current = input.sight?.(inView.current) ?? null;
+  });
   const show = (top: number, side: "above" | "below"): void => {
     const el = ref.current;
     if (el !== null)
@@ -167,7 +191,7 @@ export function useHoursScroller(input: HoursScrollerInput): HoursScroller {
   return {
     ref,
     hourPx,
-    inView,
+    inView: inView.current,
     onScroll,
     show,
     keepOnOpen: (id) => {

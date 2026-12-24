@@ -2,7 +2,7 @@
   "event": {
     "movePending": "Termin wird verschoben",
     "deleteRefused": "Der Termin wurde nicht gelöscht. Er ist wieder im Kalender.",
-    "deletePending": "Das Löschen steht noch aus.",
+    "deletePending": "Termin gelöscht",
     "undoDelete": "Rückgängig",
     "deleteUndone": "Termin wiederhergestellt",
     "undoLate": "Zu spät zum Rückgängigmachen",

@@ -4,8 +4,8 @@ import { elapsedWords } from "./event-words.js";
 import type { CalendarEventView } from "./view.js";
 
 /** A cancelled event is struck for the eye; its button's name says it for the ear. */
-const withState = (words: string, { state }: CalendarEventView, calendar: Text): string =>
-  state === "off" ? `${words}, ${calendar("edit.cancelled")}` : words;
+const withState = (words: string, { state, letter }: CalendarEventView, calendar: Text): string =>
+  state === "off" ? `${words}, ${calendar("edit.cancelled")}` : letter ? `${words}, ${letter.text}` : words;
 
 export const allDayLabel = (item: CalendarEventView, view: Text, calendar: Text): string =>
   withState(view("chipAllDay", { title: item.title }), item, calendar);

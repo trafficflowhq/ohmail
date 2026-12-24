@@ -7606,6 +7606,9 @@
       "untitled": "Untitled event"
     },
     "noZone": "The calendar cannot be shown: this device does not know its time zone.",
+    "letterCancelled": "Cancelled by the organizer",
+    "letterChanged": "Changed by the organizer",
+    "letterMoved": "Now {when}",
     "zonePending": "{count, plural, one {1 event is not shown yet: its time zone is still being worked out.} other {# events are not shown yet: their time zones are still being worked out.}}",
     "zoneUnknown": "{count, plural, one {# event has an unknown time zone. It is shown at the time written in it.} other {# events have an unknown time zone. They are shown at the times written in them.}}",
     "zoneUnknownEvent": "The time zone of this event is unknown. The time shown is the one written in it.",
@@ -7674,7 +7677,7 @@
   "event": {
     "movePending": "Moving event",
     "deleteRefused": "The event was not deleted. It is back on your calendar.",
-    "deletePending": "The deletion is pending.",
+    "deletePending": "Event deleted",
     "undoDelete": "Undo",
     "deleteUndone": "Event restored",
     "undoLate": "Too late to undo",
