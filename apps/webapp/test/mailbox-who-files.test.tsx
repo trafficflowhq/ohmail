@@ -251,7 +251,9 @@ describe.each([
     expect(text).not.toContain(waiting);
     expect(text).not.toContain(said.en(`notCheckedNote${arm}`, { hasSince: "yes", since: stamp() }));
     // Its one press answers its own trouble where this shell can edit it, and is the re-sync where it cannot.
-    expect(buttonExactly(el, copy.signInAgainAction!) ?? buttonExactly(el, copy.syncNow!), "the row lost its press")
+    // The page's notice about it has a press of its own, above the rows; this is the row's.
+    const row = within(el).getByRole("button", { expanded: true }).closest<HTMLElement>(".oh-accountrow")!;
+    expect(buttonExactly(row, copy.signInAgainAction!) ?? buttonExactly(row, copy.syncNow!), "the row lost its press")
       .not.toBeNull();
   });
 

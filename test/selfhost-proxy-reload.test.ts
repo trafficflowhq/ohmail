@@ -1,7 +1,7 @@
 // @services: none — reads the selfhost files as text
 import { afterAll, describe, expect, it } from "vitest";
 import { createHash } from "node:crypto";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -132,5 +132,37 @@ describe("the boot smoke's mail server is one the api and the organizer dial", (
     for (const name of ["api", "organizer"]) {
       expect(ci[name]?.environment?.TF_PROBE_ALLOW_PRIVATE, `${name} refuses GreenMail's private address`).toBe("1");
     }
+  });
+});
+
+/** The shipped check, run by a shell over the files a container would read, with an admin listener that answers or not. */
+describe("the proxy's health check tells a container without a network", () => {
+  const dir = mkdtempSync(join(tmpdir(), "proxy-health-"));
+  afterAll(() => rmSync(dir, { recursive: true, force: true }));
+  const FOUR = "Iface\tDestination\tGateway\n";
+  const LOOP = "00000000000000000000000000000001 80 00000000000000000000000000000000 00 00000000000000000000000000000000 00000000 00000002 00000000 80200001       lo\n";
+  const BRIDGE = "fd000000000000000000000000000000 40 00000000000000000000000000000000 00 00000000000000000000000000000000 00000100 00000001 00000000 00000001     eth0\n";
+
+  it.each([
+    ["an IPv4 network", FOUR + "eth0\t00000000\t010011AC\n", LOOP, true, true],
+    ["an IPv6 network alone", FOUR, LOOP + BRIDGE, true, true],
+    ["a kernel without IPv6", FOUR + "eth0\t00000000\t010011AC\n", null, true, true],
+    ["no network", FOUR, LOOP, true, false],
+    ["no network and no IPv6", FOUR, null, true, false],
+    ["a Caddy that does not answer", FOUR + "eth0\t00000000\t010011AC\n", LOOP, false, false],
+    ["a loopback route alone", FOUR + "lo\t00000000\t01007F0A\n", null, true, false],
+    ["a loopback route beside an IPv6 network", FOUR + "lo\t00000000\t01007F0A\n", LOOP + BRIDGE, true, true],
+  ] as const)("%s", (name, four, six, answers, healthy) => {
+    const at = join(dir, name.replace(/\W/g, "-"));
+    mkdirSync(at);
+    writeFileSync(join(at, "wget"), `#!/bin/sh\nexit ${answers ? 0 : 1}\n`, { mode: 0o755 });
+    writeFileSync(join(at, "route"), four);
+    if (six !== null) writeFileSync(join(at, "ipv6_route"), six);
+    const [kind, line] = (services(`${SELFHOST}/docker-compose.yml`).proxy as { healthcheck: { test: string[] } }).healthcheck.test;
+    expect(kind).toBe("CMD-SHELL");
+    // Compose reads a doubled dollar as one; the container's two files are this case's.
+    const check = line!.replaceAll("$$", "$").replaceAll("/proc/net/", `${at}/`);
+    const run = spawnSync("sh", ["-c", check], { env: { ...process.env, PATH: `${at}:${process.env.PATH}` } });
+    expect(run.status === 0).toBe(healthy);
   });
 });

@@ -118,9 +118,9 @@ describe("the undeletable meta folder's sentence", () => {
 /* The notice names the full mailbox and takes the reader to the remedy in Mailboxes. */
 describe("the full mailbox's sentence", () => {
   it.each([
-    ["en", "full", en.frame.connection.act.mailboxes],
-    ["de", "voll", de.frame.connection.act.mailboxes],
-  ] as const)("%s says the mailbox is full and offers Mailboxes", async (locale, full, mailboxes) => {
+    ["en", "full", en.mailboxes.details],
+    ["de", "voll", de.mailboxes.details],
+  ] as const)("%s says the mailbox is full and offers its row", async (locale, full, mailboxes) => {
     const text = await strip("mailbox_full", locale);
     expect(text).toContain(full);
     expect(screen.getByRole("button", { name: mailboxes })).toBeDefined();

@@ -162,6 +162,28 @@ describe("the reaper finds the whole scan's victims from the instance-less rows 
     expect(husks.map((h) => h.id)).toEqual(gone.map((g) => g.messageId));
   });
 
+  it("a place found after the mark names a letter that was not gone, unless the person deleted it", async () => {
+    const { db, repo, reap } = await seeded([...crowd(3), ...crowd(4, "orphan"), ...crowd(2, "trashParked")]);
+    expect(await repo.hasPlacelessLetters(ACCOUNT, MAILBOX)).toBe(true);
+    expect(await reap(200)).toBe(4);
+    expect(await repo.hasPlacelessLetters(ACCOUNT, MAILBOX)).toBe(false);
+    expect(await repo.listWronglyGone(ACCOUNT, MAILBOX, 9), "a letter gone from everywhere is gone").toEqual([]);
+    // Every deleted letter is met once more in Sent. Two of the reaper's had a delete of the person's behind them.
+    const marked = await db.select({ id: messages.id, locator: messages.nativeLocator }).from(messages)
+      .where(sql`${messages.deletedAt} is not null`).orderBy(asc(messages.id));
+    const reaped = marked.filter((m) => (m.locator as { folder: string }).folder === "INBOX").map((m) => m.id);
+    const state = (messageId: string, set: { desiredFolder: string; trashedFrom?: string; reconcileStatus: string }) =>
+      db.insert(folderState).values({ messageId, accountId: ACCOUNT, observedFolder: "INBOX", lastSetBy: "us", ...set });
+    await state(reaped[0]!, { desiredFolder: "INBOX", trashedFrom: "INBOX", reconcileStatus: "reconciled" });
+    await state(reaped[1]!, { desiredFolder: "INBOX", reconcileStatus: "pending" });
+    await db.update(mailboxes).set({ trashFolder: "Trash" }).where(eq(mailboxes.id, MAILBOX));
+    for (const [i, m] of marked.entries()) await repo.recordInstance(m.id, { folder: "Sent", ref: `1:${900 + i}` });
+    const uids = reaped.slice(2).map((messageId) => 900 + marked.findIndex((m) => m.id === messageId));
+    expect((await repo.listWronglyGone(ACCOUNT, MAILBOX, 9)).map((at) => at.ref).sort()).toEqual(uids.map((uid) => `1:${uid}`).sort());
+    expect(await repo.listWronglyGone(ACCOUNT, MAILBOX, 1)).toHaveLength(1);
+    for (const m of marked) expect(await repo.goneWithoutPress(m.id), m.id).toBe(reaped.slice(2).includes(m.id));
+  });
+
   it("the check runs once per chunk of candidates, not once per message", async () => {
     const { repo, selects } = await seeded([...crowd(200), ...crowd(70, "junkParked")]);
     const at = selects();

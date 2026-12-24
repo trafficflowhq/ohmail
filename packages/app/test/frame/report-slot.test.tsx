@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ToastFn } from "@ohmail/app-logic/press/report";
 import { UNDO_MS } from "@ohmail/app-logic/press/undo-window";
 import { ReportHost } from "../../src/frame/ReportHost.js";
-import { PLAIN_MS, useReportSlot } from "../../src/frame/report-slot.js";
+import { PLAIN_MS, WORK_MS, useReportSlot } from "../../src/frame/report-slot.js";
 
 let report: ToastFn = () => undefined;
 let reportCalendar: (scope: symbol, message: string) => void = () => undefined;
@@ -134,6 +134,121 @@ describe("the one report slot", () => {
     say("Not sent.", { dismiss: "Dismiss" });
     wait(60_000);
     fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    expect(said()).toEqual([]);
+  });
+
+  it("a notice of work under way stands until the work ends, keeps its whole sentence and never outlives its limit", () => {
+    const work = new AbortController();
+    say("Getting the files of this message", { signal: work.signal, untilSignal: true, multiline: true });
+    wait(PLAIN_MS * 4);
+    expect(said()).toEqual(["Getting the files of this message"]);
+    expect(screen.getByRole("status").hasAttribute("data-multiline")).toBe(true);
+    act(() => work.abort());
+    expect(said()).toEqual([]);
+
+    say("Getting the files", { signal: new AbortController().signal, untilSignal: true });
+    wait(WORK_MS);
+    expect(said()).toEqual([]);
+  });
+
+  it("a notice of work that ended while it waited behind an Undo is never drawn", () => {
+    const work = new AbortController();
+    say("Archived", undoable());
+    say("Getting the files", { signal: work.signal, untilSignal: true });
+    act(() => work.abort());
+    wait(UNDO_MS);
+    expect(said()).toEqual([]);
+  });
+
+  it("a result that waits behind an Undo is said, whatever work begins after it", () => {
+    for (const lasts of [1000, UNDO_MS + PLAIN_MS + 1000]) {
+      const work = new AbortController();
+      say("Archived", undoable());
+      say("Sending was cancelled");
+      say("Getting the files", { signal: work.signal, untilSignal: true });
+      wait(1000);
+      if (lasts === 1000) act(() => work.abort());
+      wait(UNDO_MS - 1000);
+      expect(said()).toEqual(["Sending was cancelled"]);
+      wait(PLAIN_MS);
+      expect(said()).toEqual(lasts === 1000 ? [] : ["Getting the files"]);
+      act(() => work.abort());
+      expect(said()).toEqual([]);
+    }
+  });
+
+  it("a result that waits behind a withdrawn Undo is still said when work begins in the same update", () => {
+    const early = new AbortController();
+    const work = new AbortController();
+    say("Archived", { ...undoable(), signal: early.signal });
+    say("Sending was cancelled");
+    act(() => {
+      early.abort();
+      say("Getting the files", { signal: work.signal, untilSignal: true });
+    });
+    expect(said()).toEqual(["Sending was cancelled"]);
+    wait(PLAIN_MS);
+    expect(said()).toEqual(["Getting the files"]);
+    act(() => work.abort());
+    expect(said()).toEqual([]);
+  });
+
+  it("work that begins while a result stands waits for it and is said after", () => {
+    say("Sending was cancelled");
+    const work = new AbortController();
+    say("Getting the files", { signal: work.signal, untilSignal: true });
+    expect(said()).toEqual(["Sending was cancelled"]);
+    wait(PLAIN_MS);
+    expect(said()).toEqual(["Getting the files"]);
+    act(() => work.abort());
+    expect(said()).toEqual([]);
+  });
+
+  it("work under way is said again after every result that takes its place, until its limit", () => {
+    say("Archived");
+    say("Getting the files", { signal: new AbortController().signal, untilSignal: true });
+    wait(PLAIN_MS);
+    say("Moved to News");
+    expect(said()).toEqual(["Moved to News"]);
+    wait(PLAIN_MS);
+    expect(said()).toEqual(["Getting the files"]);
+    say("Saved");
+    expect(said()).toEqual(["Saved"]);
+    wait(PLAIN_MS);
+    expect(said()).toEqual(["Getting the files"]);
+    wait(WORK_MS);
+    expect(said()).toEqual([]);
+  });
+
+  it("what is held back while a report stands is held from its first picture to the end of its fade", () => {
+    const told: string[] = [];
+    const held = (name: string) => ({
+      whileStanding: () => {
+        told.push(`${name} on`);
+        return () => told.push(`${name} off`);
+      },
+    });
+    // Replaced before it was drawn: it never stood.
+    act(() => {
+      report("Not sent", held("first"));
+      report("Archived", { ...undoable(), ...held("second") });
+    });
+    expect(told).toEqual(["second on"]);
+    say("Moved to News", { ...undoable(), ...held("third") });
+    expect(told).toEqual(["second on", "second off", "third on"]);
+    wait(UNDO_MS);
+    expect(said(), "the report is still fading").toEqual([]);
+    expect(told.at(-1)).toBe("third off");
+  });
+
+  it("a Calendar refusal is said at once while work goes on, and the notice of the work keeps its limit", () => {
+    say("Getting the files", { signal: new AbortController().signal, untilSignal: true });
+    wait(WORK_MS / 2);
+    act(() => reportCalendar(Symbol(), "Calendar change refused"));
+    expect(said()).toEqual(["Calendar change refused"]);
+    wait(PLAIN_MS);
+    expect(said()).toEqual(["Getting the files"]);
+    wait(WORK_MS / 2 - PLAIN_MS);
     expect(said()).toEqual([]);
   });
 

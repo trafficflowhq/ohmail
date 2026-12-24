@@ -187,6 +187,31 @@ describe("passive presence — the customer's own folders", () => {
       .toEqual(new Date("2026-12-01T00:00:00.000Z"));
   });
 
+  it.each(["Junk", "Sent"])("brings back a letter marked deleted because its last place was gone when it is met in %s", async (folder) => {
+    for (const byPerson of [false, true]) {
+      const restored: string[] = [];
+      const repo = Object.assign(new TombstoneRepo(), {
+        goneWithoutPress: async () => !byPerson,
+        restoreWithheldBody: async (_id: string, body: { text: string }) => { restored.push(body.text); return true; },
+      });
+      // Known, so the letter had settled in the inbox and no filing of ours is owed.
+      repo.senders.add("editor@example.com");
+      const raw = eml({ messageId: "marked-by-the-sweep@example.com" });
+      const first = await ingest(inboxChange(raw), repo);
+      const { stored } = repo.rows.get(first.messageId)!;
+      Object.assign(stored, { deletedAt: new Date(Date.UTC(2026, 11, 1)) });
+      await repo.forgetInstanceAt("mb-1", { ...stored.nativeLocator });
+
+      const met = folder === "Junk" ? junkChange(raw, "88:14") : { ...junkChange(raw, "9:14"), junk: undefined, locator: { folder, ref: "9:14" }, ownAuthored: true };
+      expect((await ingest(met as Change, repo)).messageId).toBe(first.messageId);
+
+      // The person's own delete stands, whatever copy the server shows.
+      expect("deletedAt" in stored, `${folder}, deleted by the person: ${byPerson}`).toBe(byPerson);
+      expect(repo.rows.get(first.messageId)!.stored.nativeLocator.folder).toBe(byPerson ? "INBOX" : folder);
+      expect(restored, "its text comes back with it").toHaveLength(byPerson ? 0 : 1);
+    }
+  });
+
   it("keeps a pending Not junk move ahead of a Junk re-arrival after a UID reset", async () => {
     const repo = new FakeRepo();
     const raw = eml({ messageId: "provider-junk-not-junk@example.com" });

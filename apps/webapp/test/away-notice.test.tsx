@@ -168,7 +168,7 @@ describe("the away responder's Ohbox notice", () => {
     const el = notice();
     expect(el).not.toBeNull();
     // One sentence, both variable parts resolved — not a fragment and not a leftover `{throttle}`.
-    expect(el!.textContent).toContain("everyone who writes");
+    expect(el!.textContent).toContain("Everyone who writes");
     expect(el!.textContent).toContain("every message");
     expect(el!.textContent).not.toContain("{");
   });
@@ -195,8 +195,7 @@ describe("the away responder's Ohbox notice", () => {
     expect(el).not.toBeNull();
     // The whole sentence, assembled — four interpolations and no leftover placeholder.
     expect(el!.textContent).toContain(
-      "Away responder is on — people you've let in whose mail lands in Ohbox get a reply at most "
-      + "once a day.",
+      "People you've let in whose mail lands in Ohbox get a reply at most once a day.",
     );
   });
 
@@ -232,7 +231,7 @@ describe("the away responder's Ohbox notice", () => {
     await mount({ active: true });
     const el = notice();
     expect(el).not.toBeNull();
-    expect(el!.textContent).toContain("no pile is set to get a reply");
+    expect(el!.textContent).toContain("No pile is set to get a reply");
     expect(el!.textContent).toContain("nothing is sent");
     expect(el!.textContent).not.toContain("Ohbox");
     expect(el!.textContent).not.toContain("at most once a day");
@@ -401,7 +400,7 @@ describe("the away responder's Ohbox notice", () => {
       await act(async () => { first.resolve(Response.json(stale)); });
       await tick(0);
       await returnToOhbox();
-      expect(notice()?.textContent).toContain("everyone who writes");
+      expect(notice()?.textContent).toContain("Everyone who writes");
       expect(notice()?.textContent).toContain("at most once a week");
       expect(reads).toBe(1);
     } finally {

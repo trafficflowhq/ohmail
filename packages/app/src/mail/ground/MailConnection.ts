@@ -19,7 +19,10 @@ export { MailConnectionDetails } from "../../mailboxes/connection.js";
 export function MailConnection(): null {
   const { route } = useFrame();
   const read = useMailConnectionReading();
-  const open = route.place === "settings" && route.sub === "mailboxes" && route.words.mailbox;
-  useConnectionFeed(open && open === read.mail?.mailboxId ? { ...read, mail: null } : read);
+  /* The Mailboxes page says a mailbox's own trouble over its rows, and its opened row says it in full. */
+  const page = route.place === "settings" && route.sub === "mailboxes";
+  const own = read.mail?.key === "mailboxError" || read.mail?.key === "blocked";
+  const open = page && route.words.mailbox && route.words.mailbox === read.mail?.mailboxId;
+  useConnectionFeed((page && own) || open ? { ...read, mail: null } : read);
   return null;
 }
