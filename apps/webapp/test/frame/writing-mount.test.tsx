@@ -1015,6 +1015,24 @@ describe("the reply's open letter is the mount's own", () => {
     expect(now().composer.compose.subject).toBe("AWORDS-SUBJECT");
   }, 60_000);
 
+  it.each([
+    ["in front: the person saw it in the letter", true],
+    ["behind another window: nobody saw it, and the note stays to be said", false],
+  ])("a refusal said in the open letter of a window %s", async (_where, inFront) => {
+    vi.spyOn(document, "hasFocus").mockReturnValue(inFront);
+    const A = await account("acc-a", { refusesSend: true });
+    await stand(A.host);
+    await writeLetter("AWORDS-SUBJECT", "AWORDS-LETTER refused");
+    await act(async () => void now().writing.showSend(COMPOSE_SEND_KEY));
+    await act(async () => now().composer.sendCompose());
+    const row = () => A.engine.read().list<EngineDraft>("draft").find((d) => d.body === "AWORDS-LETTER refused");
+    await waitFor(() => row() !== undefined && now().composer.notSentRows.get(row()!.id) !== undefined, "the refusal, on its row");
+    const keys = Object.keys(localStorage).filter((key) => key.includes(`draft:${row()!.id}`));
+    const kept = keys.map((key) => localStorage.getItem(key) ?? "").join(" ");
+    expect(kept, "the note is kept for every window").toContain("notSent");
+    expect(kept.includes('"told":true'), "it counts as seen").toBe(inFront);
+  }, 60_000);
+
   it("a reply sent and left that is refused is said by the frame's report, with its way back, and its words are kept", async () => {
     const A = await account("acc-a", { refusesSend: true });
     await stand(A.host);
