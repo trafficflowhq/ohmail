@@ -1066,8 +1066,14 @@ export function useShellCompose({
     composeSeeded.current = true;
   });
   const onComposeView = route.view === "compose";
+  /**
+   * THE PERSON LEFT THE COMPOSER SINCE ITS LAST PRESS. One opened after that is the next letter's, by Write, its
+   * key or the address alike: the delivery empties it there and takes nobody away from it.
+   */
+  const composeLeft = useRef(false);
   useEffect(() => {
     if (!onComposeView) {
+      composeLeft.current = true;
       setComposeResumed(false);
       return;
     }
@@ -4052,8 +4058,12 @@ export function useShellCompose({
     },
     onCleared: (toList) => {
       setCompose(EMPTY_COMPOSE);
-      // A send that finished after the person moved on (the hand-off) leaves them where they are.
-      if (routeViewRef.current !== "compose" || composeHandedOff.current) return;
+      // A send that finished after the person moved on (the hand-off, or by themselves) leaves them where they are.
+      if (routeViewRef.current !== "compose") return;
+      if (composeHandedOff.current || composeLeft.current) {
+        setComposeResumed(false);
+        return;
+      }
       go(toList, { open: null });
     },
     onEmptied: () => {
@@ -5594,6 +5604,7 @@ export function useShellCompose({
       autosave.sending(firstSave?.key);
       handedPress.current.delete(COMPOSE_SEND_KEY);
       composeHandedOff.current = false;
+      composeLeft.current = false;
     }
   });
 
