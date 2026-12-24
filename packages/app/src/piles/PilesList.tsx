@@ -120,11 +120,14 @@ function PileColumn({ plan, model }: { plan: PaneProps["plan"]; model: PilesMode
   const contact = useRowContact();
   const { cursor } = model;
   const selected = model.rows.find((row) => row.key === model.walk.menuTarget)?.message;
+  /* The pile's own words: a changed filter makes the list another list, and nothing of the last one
+     is held into it. The column remounts per pile, so a pile change needs no key here. */
   const win = useListWindow({
     scrollerRef: scroller,
     count: model.rows.length,
     cursor:
       cursor === null ? undefined : { id: cursor, index: model.rows.findIndex((row) => row.key === cursor) },
+    listKey: useQuickState(model.pile).words,
   });
   const triage = useText("triage");
   const tl = useText("later");

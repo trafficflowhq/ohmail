@@ -10,7 +10,7 @@ import { useEffect, useMemo, useRef, type RefObject } from "react";
 import { physicalFolderOf, placedThreadMembers, threadMarkOf } from "@ohmail/client-engine";
 import type { EngineMessage, FolderEntity } from "@ohmail/wire";
 import { atStamp, useDerivedVersion, useEngine } from "../engine/context.js";
-import { useFiltering, useQuickLetters } from "../lists/quick-find.js";
+import { useFiltering, useQuickLetters, useQuickState } from "../lists/quick-find.js";
 import { useListWindow } from "../lists/list-window.js";
 import type { PlaceLiveArgs } from "../lists/place-live.js";
 import { usePlaceListFeed, usePlaceListKeys, type PlaceListLiveOwn } from "../place-list/live.js";
@@ -81,12 +81,16 @@ export function useHistoryLive(args: PlaceLiveArgs, own: HistoryLiveOwn): Histor
   );
   const archive = useStoreTimeline(engine, derived, mirrorRows);
   const { tl, page, local, filtering } = useFilteredTimeline(archive, mirrorRows, own.zone);
+  /* The history's own words: a changed search makes the list another list, and nothing of the last
+     one is held into it. Archive arrivals (`inserted`) keep holding, as they always have. */
+  const { words } = useQuickState("history");
   // Leave room for the list pane's bottom padding in the physical scrollbar.
   const window = useListWindow({
     scrollerRef: own.scroller,
     count: tl.length,
     inserted: tl.shifted,
     maxScrollHeight: 8_000_000 - 16,
+    listKey: words,
   });
   if (!filtering) page.current = { start: window.start, end: window.end };
   const { want } = tl;

@@ -198,7 +198,7 @@ describe("every windowed list stamps its slots", () => {
 
   it("reads the lists it is about", () => {
     const folder = readFileSync("packages/app/src/folder/FolderList.tsx", "utf8");
-    expect(folder).toMatch(/useCursorWindow\(rows\.length,/);
+    expect(folder).toMatch(/useCursorWindow\(rows,/);
     expect(folder).toContain("rows.slice(window.start, window.end)");
     expect(folder).toMatch(/<LetterRows[\s\S]*?rows=\{visible\}[\s\S]*?slice=\{\{ index: window\.start, first: window\.start, total: rows\.length \}\}/);
     const letterRows = readFileSync("packages/app/src/place-list/LetterRows.tsx", "utf8");
@@ -212,7 +212,9 @@ describe("every windowed list stamps its slots", () => {
     expect(piles).toMatch(/<PileItem[\s\S]*?index=\{win\.start \+ offset\}/);
     expect(piles).toMatch(/place: \{ at: index \+ 1, of: model\.rows\.length \}/);
     expect(piles).toContain("mark={{ id: row.key, index }}");
-    expect(readFileSync(OHBOX_LIST, "utf8"), "useOhboxList mounts no window").toMatch(/useListWindow\(\{ scrollerRef: listScrollerRef/);
+    expect(readFileSync(OHBOX_LIST, "utf8"), "useOhboxList mounts no window").toMatch(
+      /useListWindow\(\{\s*scrollerRef: listScrollerRef,/,
+    );
     const trash = readFileSync("packages/app/src/trash/TrashList.tsx", "utf8");
     const section = readFileSync("packages/app/src/place-list/WindowRows.tsx", "utf8");
     expect(section).toContain("const win = useListWindow(");

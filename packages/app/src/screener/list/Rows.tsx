@@ -13,6 +13,7 @@ import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } fro
 import { revealInScroller, useListWindow } from "@ohmail/app-logic/lists/list-window";
 import { Tag, type Point } from "@ohmail/ui/base";
 import { GroupHeading, Rows as KitRows, type RowPlace } from "@ohmail/ui/mail";
+import { useQuickState } from "@ohmail/app-logic/lists/quick-find";
 import { useMovingRows } from "../../place-list/use-moving-rows.js";
 import { useText, type Text } from "../../text/index.js";
 import { type useScreener, useScreenerBeside } from "../contract.js";
@@ -188,7 +189,13 @@ function SenderRowsWindow({
   const size = rows.length + decided.length;
   const pendingStart = rows.length + 1;
   const sectionRef = useRef<HTMLDivElement>(null);
-  const win = useListWindow({ scrollerRef: scroller, sectionRef, count: size + Number(decided.length > 0) });
+  const { words } = useQuickState("screener");
+  const win = useListWindow({
+    scrollerRef: scroller,
+    sectionRef,
+    count: size + Number(decided.length > 0),
+    listKey: `${view.segment} ${words}`,
+  });
   const waitingRows = rows.slice(win.start, Math.min(win.end, rows.length));
   const pendingFrom = Math.max(0, win.start - pendingStart);
   const pendingRows = decided.slice(pendingFrom, Math.max(0, win.end - pendingStart));
@@ -309,6 +316,7 @@ export function Rows({
    * press would also send an unsubscribe request its accessible name says so, and it asks first.
    */
   const placeOf = rowPlace(deciding, view, model, t, useText("screening"), setMenuAt);
+  const { words } = useQuickState("screener");
   const renderRow = (row: ScreenerView["rows"][number], slot?: SenderSlot) => {
     const sender = viewSender(row);
     const id = viewRowId(row);
@@ -341,6 +349,7 @@ export function Rows({
             items={failed}
             idOf={(row) => row.id}
             cursor={view.failedOpen?.id ?? null}
+            listKey={words}
           >
             {(f, index) => {
               const who = f.from.name?.trim() || displayAddress(f.from.address);

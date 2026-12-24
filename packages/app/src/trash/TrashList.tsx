@@ -8,6 +8,7 @@ import { MailRow } from "../place-list/MailRowMenu.js";
 import { trashLiveKeyOf, useTrashModel, type TrashModel } from "@ohmail/app-logic/trash";
 import { Button, Empty, RefusalLine } from "@ohmail/ui/base";
 import { GroupHeading, ListHead, ListLine } from "@ohmail/ui/mail";
+import { useQuickState } from "@ohmail/app-logic/lists/quick-find";
 import type { PaneProps } from "../frame/contract.js";
 import { ProductSwitch } from "../frame/ProductSwitch.js";
 import { ListColumn, ListMenu } from "../place-list/index.js";
@@ -24,6 +25,7 @@ export function TrashList({ plan }: PaneProps) {
   const model = useTrashModel();
   const t = useText("trash");
   const { page, rows } = model;
+  const { words } = useQuickState("trash");
   /* The mail server's own Trash is Trash too: the rows the words find there count, read-only and out of the selection,
      and while its read is still out nothing is said to match nothing. */
   const liveFinding = model.find.filtering && model.live.shown;
@@ -69,6 +71,7 @@ export function TrashList({ plan }: PaneProps) {
           items={rows}
           idOf={(row) => row.id}
           cursor={model.cursor}
+          listKey={words}
         >
           {(r, index) => {
             const open = model.cursor === r.id;
@@ -166,6 +169,7 @@ function LiveSection({
     empty: t("liveEmpty"),
   };
   const state = live.state.state;
+  const { words } = useQuickState("trash");
   return (
     <section className="trash-provider" aria-label={t("liveHead")}>
       {/* A count only once the last page is read: with older rows to read, the heading says no number. */}
@@ -188,6 +192,7 @@ function LiveSection({
           items={live.rows}
           idOf={trashLiveKeyOf}
           cursor={model.cursor}
+          listKey={words}
         >
           {(i, index) => {
             const key = trashLiveKeyOf(i);
