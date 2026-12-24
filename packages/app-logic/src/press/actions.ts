@@ -119,6 +119,8 @@ export const MOVE_TARGETS: MoveTarget[] = ["ohbox", "reads", "receipts", "screen
 export interface BulkActionOptions {
   readonly conversationIds?: ReadonlySet<string> | undefined;
   readonly via?: "glance";
+  /** The rows the press was made on, where a row stands for several letters: what the report counts. */
+  readonly rows?: number;
   readonly resurfaceAt?: string;
 }
 

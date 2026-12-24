@@ -580,11 +580,14 @@ describe("the Ohbox's own seat, over the mail ground", () => {
     fireEvent.click(screen.getByRole("menuitem", { name: /News/ }));
     await act(async () => undefined);
     expect(sent(mail)).toEqual(["move c ohmail/News"]);
-    expect(said()).toBe("1 · News");
+    // Both halves are said: where the letter went, and that the sender's later mail follows.
+    expect(screen.getByRole("status").querySelector(".oh-report-why")?.textContent).toMatch(
+      /^1 · News New mail from .+ goes there too\.$/,
+    );
     press("z");
     await act(async () => undefined);
     expect(sent(mail)).toEqual(["move c ohmail/News", "move c INBOX"]);
-    expect(said()).toBe("The mail is back where it was, and no rule was made");
+    expect(said()).toBe("Undone · News, no rule");
     await act(async () => {
       vi.advanceTimersByTime(UNDO_MS + 3000);
     });

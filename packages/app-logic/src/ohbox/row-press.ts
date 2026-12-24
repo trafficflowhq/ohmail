@@ -13,7 +13,7 @@ export function ohboxDrag(
   byId: Map<string, EngineMessage>,
   { model: { navRows }, rowIndexOf }: OhboxGroups,
   { picked, clearPicked }: PickSet,
-  { pickedIds, runBulk }: PickVerbs,
+  { pickedIds, pickedRowCount, runBulk }: PickVerbs,
   groupSenders: (g: OhboxRowGroup) => string,
 ): OhboxListModel["drag"] {
   const { senderName, sentLabelOf, threadSubject, onDropTag, onAction, bulk } = input;
@@ -50,7 +50,8 @@ export function ohboxDrag(
     const sent = sentLabelOf(shown);
     const from = members.length > 1 ? groupSenders(g) : sent ? sent.label : senderName(shown);
     const subject = members.length > 1 ? (threadSubject?.(g.key) ?? shown.subject) : shown.subject;
-    return { ids: messages.map((m) => m.id), messages, label: { from, subject }, selection };
+    const rows = selection ? pickedRowCount : 1;
+    return { ids: messages.map((m) => m.id), rows, messages, label: { from, subject }, selection };
   };
 
   const onRailDrop = (target: RailDropTarget, source: DragSource): void => {
@@ -70,7 +71,7 @@ export function ohboxDrag(
       if (m) onAction(target.action, m);
       return;
     }
-    bulk.run(target.action, source.ids, { conversationIds: new Set(source.ids) });
+    bulk.run(target.action, source.ids, { conversationIds: new Set(source.ids), rows: source.rows });
   };
 
   return { sourceFor: dragSourceFor, onDrop: onRailDrop };

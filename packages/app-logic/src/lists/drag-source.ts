@@ -20,6 +20,8 @@ export type RailDropTarget =
 export interface DragSource {
   /** The message ids the drop will act on — the whole selection when the row is in it. */
   ids: string[];
+  /** The rows in hand: what the ghost counts, as the report does. */
+  rows: number;
   /** The same messages, for legality — folder, triage state, labels. */
   messages: EngineMessage[];
   /** The ghost's two lines — what the ROW shows, so the ghost is the row in hand. */

@@ -418,6 +418,8 @@ export function createDeleteUndo(deps: DeleteUndoDeps): DeleteUndo {
         duration: windowMs,
         undo: true,
         onAction: () => { take(pressId); },
+        // Nothing is sent yet, so `z` ends the window where it stands — a newer act's answer is no reason to let it out.
+        atOnce: () => { take(pressId); },
         signal: ends.signal,
       });
       return true;

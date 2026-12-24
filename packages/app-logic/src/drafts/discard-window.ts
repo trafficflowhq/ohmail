@@ -256,6 +256,8 @@ export function useDiscardWindow(
       undo: true,
       action: words.undo,
       onAction: () => undo(id),
+      // Nothing is sent yet, so `z` ends the window where it stands; a second run finds the draft gone.
+      atOnce: () => undo(id),
       duration: remaining,
       actionDeadline: intent.until,
       signal: ends.signal,
