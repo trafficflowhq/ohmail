@@ -156,6 +156,40 @@ describe("the Cloud mirror keeps the list of the server's files of a draft", () 
     expect(await db.select().from(rules).where(eq(rules.id, ruleId))).toHaveLength(1);
   });
 
+  it("after an Undo the file is the new draft's: the old one leaves in the same page, or was read long ago", async () => {
+    const { db, world: local, cursorPath } = await world();
+    const [first, second, third, file] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
+    const pull = (from: string, ...changes: SyncChange[]) => createCloudMirror({
+      db, world: local, auth: fakeAuth([page(changes, from)]), cursorPath, now: () => new Date(),
+    }).pullOnce();
+    await pull("c0", change("draft", first, 1, draftDTO(first, [fileDTO(file, "plan.pdf")])));
+    const undone = [
+      { type: "draft", id: first, op: "delete", seq: 2 } as SyncChange,
+      change("draft", second, 3, draftDTO(second, [fileDTO(file, "plan.pdf")])),
+    ];
+    for (const again of ["c1", "c2"]) {
+      await pull(again, ...undone);
+      expect((await db.select().from(draftFiles).where(eq(draftFiles.id, file))).map((f) => [f.draftId, f.filename, f.dekEnc]))
+        .toEqual([[second, "plan.pdf", null]]);
+      expect((await db.select({ id: drafts.id }).from(drafts)).map((d) => d.id)).toEqual([second]);
+    }
+    // The whole account read again: the draft this computer still knows is gone, and nothing says so before the end.
+    const [stale, now] = [second, randomUUID()];
+    await createCloudMirror({
+      db, world: local, auth: fakeAuth([page([change("draft", now, 9, draftDTO(now, [fileDTO(file, "plan.pdf")]))], "again")]),
+      cursorPath: `${cursorPath}.again`, now: () => new Date(),
+    }).pullOnce();
+    expect((await db.select().from(draftFiles).where(eq(draftFiles.id, file))).map((f) => f.draftId)).toEqual([now]);
+    expect((await db.select({ id: drafts.id }).from(drafts)).map((d) => d.id)).not.toContain(stale);
+    // A file whose bytes lie on this computer: a page that names it changes nothing, and one that deletes its draft ends it.
+    const own = async () => (await db.select().from(draftFiles).where(eq(draftFiles.id, file)))[0];
+    await db.update(draftFiles).set({ dekEnc: "a key of its own", dekKeyVersion: 1 }).where(eq(draftFiles.id, file));
+    await pull("c3", change("draft", now, 14, draftDTO(now, [fileDTO(file, "other.pdf")]), "update"));
+    expect(await own()).toMatchObject({ draftId: now, filename: "plan.pdf", dekEnc: "a key of its own" });
+    await pull("c4", { type: "draft", id: now, op: "delete", seq: 15 } as SyncChange, change("draft", third, 16, draftDTO(third, [fileDTO(file, "plan.pdf")])));
+    expect(await own()).toMatchObject({ draftId: now, filename: "", dekEnc: null });
+  });
+
   it("a deleted draft leaves no row, and a removed mailbox neither", async () => {
     const { db, world: local, cursorPath } = await world();
     const draftId = randomUUID();

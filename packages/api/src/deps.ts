@@ -117,7 +117,7 @@ export interface AttachmentStagingPort {
 }
 
 /** What the draft-files routes call. The switch that names accounts is inside it. */
-export type DraftFilesPort = Pick<DraftFilesService, "announce" | "putPiece" | "readPiece" | "remove" | "read">;
+export type DraftFilesPort = Pick<DraftFilesService, "announce" | "putPiece" | "readPiece" | "remove" | "read" | "takesFiles">;
 
 /**
  * Builds the staging port over THIS REQUEST's database handle, exactly as

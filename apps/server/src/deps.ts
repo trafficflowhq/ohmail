@@ -156,17 +156,18 @@ const freshProbes = new Map<string, () => Promise<FreshConnectReading>>();
 /**
  * Managed reads and writes have separate pools on the same URL and runtime role.
  * The session ceiling applies to whichever pool the request uses.
+ * `processApi`: this server runs on, so its idle connections may stay a minute.
  */
-export function pooledDbPort(url: string): DbPort {
+export function pooledDbPort(url: string, processApi = false): DbPort {
   let probe = freshProbes.get(url);
   if (!probe) {
     probe = freshConnectProbe(url);
     freshProbes.set(url, probe);
   }
   return {
-    request: (write) => makePooledDb(url, write ? { purpose: "write" } : {}),
+    request: (write) => makePooledDb(url, { ...(write ? { purpose: "write" } : {}), processApi }),
     session: (write) => makePooledDb(url, {
-      ...(write ? { purpose: "write" } : {}), acquireTimeoutMs: SESSION_ACQUIRE_TIMEOUT_MS,
+      ...(write ? { purpose: "write" } : {}), acquireTimeoutMs: SESSION_ACQUIRE_TIMEOUT_MS, processApi,
     }),
     // A FRESH, one-connection fault pool with a short ceiling: the branch answering `503 db_busy`
     // is the one whose request pool just refused an acquire, so its row must have a connection of

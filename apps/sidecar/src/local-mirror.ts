@@ -14,7 +14,7 @@ import { and, asc, eq, exists, gt, inArray, isNotNull, isNull, ne, notExists, or
 import { dialect } from "@trafficflow/db/dialect";
 import {
   approvals, attachments, auditLog, awayReplies, screenerLearning,
-  draftFileEnded, draftFiles, drafts, flagState, folderOps, folderState, junkRescues, mailboxCredentials, mailboxFolders, passProgress,
+  draftFileEnded, draftFiles, drafts, flagState, folderOps, folderState, junkRescues, mailboxCredentials, mailboxes, mailboxFolders, passProgress,
   mailboxProfileMirror, messageBodies, messageSearch, messageFailures, messageInstances, messageInvitations, messageStates, needsActionLetters,
   messageThreadCitations, messageTags, messages, organizerRequests, outboundSendFingerprints, outboundSentCopies, outboundSends,
   orphanedSettingsHashRows, recordChanges, recordMailboxRemoved, routingDecisions, scheduledSendFiles, settingsHashRows,
@@ -189,6 +189,12 @@ export async function deleteMailboxRows(
   const now = new Date();
   if (opts.unsentDrafts === "keep") {
     await db.update(draftFiles).set(draftFileEnded(now)).where(and(inArray(draftFiles.draftId, goneDrafts), isNotNull(draftFiles.dekEnc)));
+    // One that waits for the Undo of a discarded draft names no mailbox any more: every one of the account ends too.
+    await db.update(draftFiles).set(draftFileEnded(now)).where(and(
+      inArray(draftFiles.accountId, db.select({ id: mailboxes.accountId }).from(mailboxes).where(eq(mailboxes.id, mailboxId))),
+      isNotNull(draftFiles.dekEnc),
+      notExists(db.select({ id: drafts.id }).from(drafts).where(eq(drafts.id, draftFiles.draftId))),
+    ));
   }
   await db.delete(draftFiles).where(and(
     inArray(draftFiles.draftId, goneDrafts),

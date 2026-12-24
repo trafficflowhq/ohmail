@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { and, eq, gt, isNotNull, sql } from "drizzle-orm";
+import { and, eq, exists, gt, isNotNull, sql, isNull, or } from "drizzle-orm";
 import { SEND_MAX_ATTACHMENT_PARTS } from "@trafficflow/core/attachment-limits";
 import {
   assertLedgerTx, draftFileEnded, draftFilePieces, draftFiles, draftFileToEnd, drafts, mailboxes, recordChange,
@@ -59,6 +59,11 @@ export class DraftFilesService implements DraftFileSource {
     private readonly limits: DraftFileLimits = DRAFT_FILE_LIMITS,
   ) {}
 
+  /** The account's switch: may files be put here, and may a discarded draft's files stay a while for its Undo? */
+  takesFiles(accountId: string): boolean {
+    return this.takes(accountId);
+  }
+
   /** The draft's row, locked, and an ordinary draft. */
   private async lockDraft(tx: LedgerTx, accountId: string, draftId: string): Promise<{ mailboxId: string }> {
     if (!isUuid(draftId)) throw noDraft();
@@ -72,10 +77,12 @@ export class DraftFilesService implements DraftFileSource {
     return row;
   }
 
+  /** A file of a draft that stands, or one that has ended. One that waits for the Undo of a discarded draft is nobody's to read or to name. */
   private async file(tx: Tx, accountId: string, draftId: string, id: string): Promise<FileRow | undefined> {
     if (!isUuid(id) || !isUuid(draftId)) return undefined;
     const [row] = await tx.select().from(draftFiles).where(and(
       eq(draftFiles.accountId, accountId), eq(draftFiles.id, id), eq(draftFiles.draftId, draftId),
+      or(isNull(draftFiles.dekEnc), exists(tx.select({ id: drafts.id }).from(drafts).where(and(eq(drafts.accountId, accountId), eq(drafts.id, draftId))))),
     )).limit(1);
     return row;
   }

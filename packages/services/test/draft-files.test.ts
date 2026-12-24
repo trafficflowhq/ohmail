@@ -8,7 +8,7 @@ import {
 import { DRAFT_FILE_GRACE_MS, makeS3StagingStorage, makeSupabaseStagingStorage, reconcileStagingOrphans, sweepDraftFiles, type AttachmentStagingStorage } from "@trafficflow/db/cloud";
 import { dialect } from "@trafficflow/db/dialect";
 import { makeTestDb } from "@trafficflow/db/testing";
-import { dbFor, deleteAccount, draftFileStore } from "../src/index.js";
+import { dbFor, deleteAccount, DraftFilesService, draftFileStore } from "../src/index.js";
 import { refuseUncarried } from "../src/draft-files-of-letter.js";
 import { sweepMailboxData } from "../src/mailbox-erasure.js";
 
@@ -118,6 +118,56 @@ describe("the end of a draft's file", () => {
     expect(left(gone)).toEqual([]);
     expect(await w.row(gone)).toBeUndefined();
     if (what === "mailbox") expect(left(other)).toHaveLength(2);
+  });
+
+  it("a whole file whose draft is gone answers no piece and no name", async () => {
+    const w = await world();
+    const id = await w.file(w.first);
+    const { draftId } = (await w.row(id))!;
+    const asked: string[] = [];
+    const files = new DraftFilesService({ ...w.store, get: async (at, key) => (asked.push(at.id), w.store.get(at, key)) }, () => true);
+    const ctx = { db: dbFor(w.db, w.accountId), accountId: w.accountId, userId: w.userId, now: () => NOW } as never;
+    expect(Buffer.from((await files.readPiece(ctx, draftId, id, 0)).contentBase64, "base64").toString()).toBe("piece 0");
+    await w.db.delete(drafts).where(eq(drafts.id, draftId));
+    asked.length = 0;
+    await expect(files.readPiece(ctx, draftId, id, 0)).rejects.toMatchObject({ code: "not_found" });
+    const again = { piece: 0, contentSha256: createHash("sha256").update("piece 0").digest("hex"), contentBase64: Buffer.from("piece 0").toString("base64") };
+    await expect(files.putPiece(ctx, draftId, id, again)).rejects.toMatchObject({ code: "not_found" });
+    expect(asked).toEqual([]);
+    expect(await w.row(id)).toMatchObject({ filename: "plan.pdf", dekEnc: expect.any(String) });
+  });
+
+  it("an erased mailbox ends the files that wait for an Undo, and leaves those of the other mailbox's drafts", async () => {
+    const w = await world();
+    const foreign = await world();
+    const [gone, waiting, other] = [await w.file(w.first), await w.file(w.second), await w.file(w.second)];
+    await w.db.delete(drafts).where(eq(drafts.id, (await w.row(waiting))!.draftId));
+    const elsewhere = await foreign.file(foreign.first);
+    await w.db.transaction((tx) =>
+      sweepMailboxData(tx as unknown as LedgerTx, dialect(tx), { accountId: w.accountId, mailboxId: w.first, now: NOW }) as never);
+    for (const id of [gone, waiting]) expect(await w.row(id)).toMatchObject({ dekEnc: null, dekKeyVersion: null, filename: "", expiresAt: NOW });
+    expect(await w.row(other)).toMatchObject({ filename: "plan.pdf", dekEnc: expect.any(String) });
+    expect(await foreign.row(elsewhere)).toMatchObject({ filename: "plan.pdf", dekEnc: expect.any(String) });
+  });
+
+  it("a file taken back after the clean-up read its row keeps its pieces", async () => {
+    const w = await world();
+    const [one, two] = [await w.file(w.first), await w.file(w.first)];
+    await w.db.update(draftFiles).set({ expiresAt: later(-2_000) }).where(eq(draftFiles.id, one));
+    await w.db.update(draftFiles).set({ expiresAt: later(-1_000) }).where(eq(draftFiles.id, two));
+    const removed: string[] = [];
+    await sweepDraftFiles(w.db as never, {
+      remove: async (paths) => {
+        removed.push(...paths);
+        if (paths.some((path) => path.includes(one))) {
+          await w.db.update(draftFiles).set({ expiresAt: later(DRAFT_FILE_KEEP_MS) }).where(eq(draftFiles.id, two));
+        }
+        await w.storage.remove(paths);
+      },
+    }, NOW);
+    expect(removed.some((path) => path.includes(one))).toBe(true);
+    expect(removed.filter((path) => path.includes(two))).toEqual([]);
+    expect(await w.row(two)).toMatchObject({ filename: "plan.pdf", dekEnc: expect.any(String) });
   });
 
   it("the clean-up keeps the row of a file the store refuses to delete, goes on behind it, and leaves living files alone", async () => {

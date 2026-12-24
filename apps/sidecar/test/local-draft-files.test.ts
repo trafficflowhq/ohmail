@@ -7,7 +7,7 @@ import { eq } from "drizzle-orm";
 import type { DraftFileAnswer, DraftFileDTO, DraftFilePieceDTO } from "@ohmail/wire";
 import type { ChangeBatch, ImapCapabilities, ImapConfig, MailboxAdapter } from "@trafficflow/core/adapters/imap";
 import type { LeaseIo } from "@trafficflow/core/adapters/organizer-lease";
-import { draftFiles, drafts } from "@trafficflow/db";
+import { DRAFT_FILE_PIECE_BYTES, draftFiles, drafts } from "@trafficflow/db";
 import { DRAFT_FILES_DIR, draftFilesHere } from "../src/draft-files-here.js";
 import { createSidecar, type Sidecar } from "../src/engine.js";
 import { deleteMailboxRows } from "../src/local-mirror.js";
@@ -147,6 +147,37 @@ describe("this computer keeps the files of its drafts", () => {
     await deleteMailboxRows(c.sidecar.db as never, c.mailboxId, { unsentDrafts: "keep" });
     await c.cleaned();
     expect(c.onDisk().map((path) => path.includes(stays.id))).toEqual([true]);
+  });
+
+  it("a file that waits for the Undo of a discarded letter is there after a restart, and ends with a removed mailbox", async () => {
+    const c = await computer();
+    const [draftId, bytes] = [await c.draft(), randomBytes(DRAFT_FILE_PIECE_BYTES + 30)];
+    const file = await c.give(draftId, bytes);
+    const discard = async (id: string, fileId: string) => {
+      const { contentRevision } = (await c.call<{ contentRevision: string }>("GET", `/drafts/${id}`)).body;
+      const saw = sha(Buffer.from(JSON.stringify([fileId])));
+      return (await c.call("DELETE", `/drafts/${id}/conditional?ifContentRevision=${contentRevision}&undoFiles=${saw}`)).status;
+    };
+    expect(await discard(draftId, file.id)).toBe(204);
+    const paths = c.onDisk();
+    expect(paths).toHaveLength(2);
+    await c.stop();
+
+    const later = await computer({ dataDir: c.dataDir });
+    const back = await later.call<{ id: string; files?: { id: string }[] }>("POST", "/drafts", { mailboxId: later.mailboxId, subject: "s", body: "b", to: [], filesOf: draftId });
+    expect(back.body.files?.map((f) => f.id)).toEqual([file.id]);
+    expect(later.onDisk()).toEqual(paths);
+
+    const [unsent, waits] = [await later.draft(), await later.draft()];
+    const [stays, goes] = [await later.give(unsent, randomBytes(30)), await later.give(waits, randomBytes(30))];
+    const { contentRevision } = (await later.call<{ contentRevision: string }>("GET", `/drafts/${waits}`)).body;
+    await later.call("DELETE", `/drafts/${waits}/conditional?ifContentRevision=${contentRevision}&undoFiles=${sha(Buffer.from(JSON.stringify([goes.id])))}`);
+    await deleteMailboxRows(later.sidecar.db as never, later.mailboxId, { unsentDrafts: "keep" });
+    const [row] = await later.sidecar.db.select().from(draftFiles).where(eq(draftFiles.id, goes.id));
+    expect(row).toMatchObject({ filename: "", dekEnc: null });
+    await later.cleaned();
+    expect(later.onDisk().some((path) => path.includes(goes.id))).toBe(false);
+    expect(later.onDisk().some((path) => path.includes(stays.id))).toBe(true);
   });
 
   it.each([

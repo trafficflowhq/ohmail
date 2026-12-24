@@ -1,14 +1,15 @@
 import { and, asc, eq, gt, lte, or } from "drizzle-orm";
 import type { AttachmentStagingStorage } from "./attachment-staging.js";
 import type { Tx } from "./change-log.js";
-import { draftFilePiecePath } from "./draft-files.js";
+import { draftFileEnded, draftFilePiecePath } from "./draft-files.js";
 import { draftFiles } from "./schema-mail.js";
 
 /**
  * THE CLEAN-UP OF A DRAFT'S FILES: the bytes of every row past its date, then the row. A piece may still be on its way
  * into the store when its file ends, so a row stays {@link DRAFT_FILE_GRACE_MS} beyond its date and its bytes are removed
  * once more with it. EVERY possible piece is named, not only the recorded ones: a piece is stored before it is counted.
- * So no object can be left without a row, and nothing has to walk the store to find one.
+ * So no object can be left without a row, and nothing has to walk the store to find one. The row is ended before its bytes
+ * go: an Undo that took the file back since it was read here has moved its date, and keeps it whole.
  */
 
 /** Longer than any request may take to store a piece. */
@@ -54,6 +55,11 @@ export async function sweepDraftFiles(
       // At each row: a store that hangs answers one after the other, and the worker's turn is not this clean-up's alone.
       if (clock() >= until) return out;
       try {
+        // scoped-by: the row's own (account_id, id), read above
+        const [mine] = await db.update(draftFiles).set(draftFileEnded(now)).where(and(
+          eq(draftFiles.accountId, row.accountId), eq(draftFiles.id, row.id), lte(draftFiles.expiresAt, now),
+        )).returning({ id: draftFiles.id });
+        if (mine === undefined) continue;
         if (row.pieces > 0) {
           await storage.remove(Array.from({ length: row.pieces }, (_, n) => draftFilePiecePath(row.accountId, row.id, n)));
           out.cleared += 1;

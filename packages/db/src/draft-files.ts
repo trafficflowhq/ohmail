@@ -1,6 +1,7 @@
-import { and, eq, gt, inArray, isNotNull, lt, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, isNotNull, lt, not, notExists, or, sql, isNull, type SQL } from "drizzle-orm";
 import type { Tx } from "./change-log.js";
-import { draftFiles } from "./schema-mail.js";
+import type { Dialect } from "./dialect/index.js";
+import { draftFiles, drafts, mailboxes } from "./schema-mail.js";
 
 /**
  * THE FILES OF A DRAFT ON A SERVER (mail 0257): what every writer of the table shares. The bytes lie sealed in the file
@@ -63,4 +64,63 @@ export async function endDraftFiles(tx: Tx, accountId: string, draftIds: readonl
     .where(and(draftFileToEnd(accountId, now), inArray(draftFiles.draftId, [...draftIds])))
     .returning({ id: draftFiles.id });
   return ended.length;
+}
+
+/** How long the whole files of a discarded draft wait for its Undo. Nothing names or serves them meanwhile. */
+export const DRAFT_FILE_UNDO_MS = 15 * 60 * 1000;
+
+/** The living files of a draft, by id in their order: what a guarded discard compares with what the person saw. */
+export async function livingDraftFileIds(tx: Tx, accountId: string, draftId: string, now: Date): Promise<string[]> {
+  const rows = await tx.select({ id: draftFiles.id }).from(draftFiles).where(and(
+    eq(draftFiles.accountId, accountId), eq(draftFiles.draftId, draftId), gt(draftFiles.expiresAt, now),
+  ));
+  return rows.map((row) => row.id).sort();
+}
+
+/** A whole file whose key is still there. */
+const wholeAndLiving = (now: Date): SQL => and(
+  isNotNull(draftFiles.readyAt), eq(draftFiles.received, draftFiles.pieces),
+  isNotNull(draftFiles.dekEnc), isNotNull(draftFiles.dekKeyVersion), gt(draftFiles.expiresAt, now),
+)!;
+
+/**
+ * The draft was discarded with its Undo in mind: its whole files wait, every other one ends. Those of a mailbox that is
+ * being erased all end. Inside the transaction that deletes the draft.
+ */
+export async function parkDraftFiles(tx: Tx, accountId: string, draftId: string, mailboxId: string, now: Date): Promise<void> {
+  const [erased] = await tx.select({ id: mailboxes.id }).from(mailboxes)
+    .where(and(eq(mailboxes.accountId, accountId), eq(mailboxes.id, mailboxId), isNotNull(mailboxes.erasedAt))).limit(1);
+  if (erased) {
+    await endDraftFiles(tx, accountId, [draftId], now);
+    return;
+  }
+  const of = and(eq(draftFiles.accountId, accountId), eq(draftFiles.draftId, draftId));
+  await tx.update(draftFiles).set(draftFileEnded(now)).where(and(of, draftFileToEnd(accountId, now), not(wholeAndLiving(now))));
+  await tx.update(draftFiles).set({ expiresAt: new Date(now.getTime() + DRAFT_FILE_UNDO_MS) }).where(and(of, wholeAndLiving(now)));
+}
+
+/**
+ * Undo made the letter again: the files that waited for it are the new row's, with their ids and their bytes where they
+ * lie. All that are left of that draft or none: the rows are locked first, in one order, and the clock is read after the
+ * wait. A draft that stands gives nothing, and while a mailbox of the account is being erased none does: a file that waits
+ * names no mailbox, and may be of that one.
+ */
+export async function takeParkedDraftFiles(
+  tx: Tx, d: Dialect, accountId: string, from: string, to: string, clock: () => Date,
+): Promise<number> {
+  const parked = and(
+    eq(draftFiles.accountId, accountId), eq(draftFiles.draftId, from),
+    notExists(tx.select({ id: drafts.id }).from(drafts).where(and(eq(drafts.accountId, accountId), eq(drafts.id, from)))),
+  );
+  const locked = await d.forUpdate(tx.select({ id: draftFiles.id }).from(draftFiles).where(parked).orderBy(asc(draftFiles.id)));
+  if (locked.length === 0) return 0;
+  const [erasing] = await tx.select({ id: mailboxes.id }).from(mailboxes)
+    .where(and(eq(mailboxes.accountId, accountId), isNotNull(mailboxes.erasedAt), isNull(mailboxes.erasureDoneAt))).limit(1);
+  if (erasing) return 0;
+  const now = clock();
+  const taken = await tx.update(draftFiles)
+    .set({ draftId: to, expiresAt: new Date(now.getTime() + DRAFT_FILE_KEEP_MS) })
+    .where(and(parked, wholeAndLiving(now), inArray(draftFiles.id, locked.map((row) => row.id))))
+    .returning({ id: draftFiles.id });
+  return taken.length;
 }

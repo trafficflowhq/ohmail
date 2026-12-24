@@ -215,7 +215,11 @@ export const draftsRoutes: Route[] = [
     options: { idempotent: true },
     handler: async (req, deps) => {
       const body = await readBody<RequestOf<"POST /drafts">>(req);
-      const { draft, seq } = await drafts(deps).create(serviceContext(deps, req), body, {
+      const ctx = serviceContext(deps, req);
+      const filesOf = body.filesOf !== undefined && deps.services?.draftFiles?.takesFiles(ctx.accountId)
+        ? requireUuid(body.filesOf, "filesOf").toLowerCase() : undefined;
+      const { draft, seq } = await drafts(deps).create(ctx, body, {
+        filesOf,
         idempotency: deps.idempotency
           ? {
               key: deps.idempotency.key,
@@ -328,9 +332,18 @@ export const draftsRoutes: Route[] = [
       if (ifContentRevision === undefined && ifUpdatedAt === undefined) {
         throw new ServiceError("validation_failed", 400, "conditional discard requires a draft revision or timestamp");
       }
+      // Asks to keep the files for an Undo, and says which ones the person saw. An older server does not read it.
+      const undoFiles = url.searchParams.get("undoFiles") ?? undefined;
+      if (undoFiles !== undefined && (ifContentRevision === undefined || !/^[0-9a-f]{64}$/.test(undoFiles))) {
+        throw new ServiceError("validation_failed", 400, "undoFiles must be the digest of the draft's files, beside its revision");
+      }
+      const ctx = serviceContext(deps, req);
+      const keeps = deps.services?.draftFiles?.takesFiles(ctx.accountId) === true;
       const headers = new Headers();
       try {
-        const { seq } = await drafts(deps).remove(serviceContext(deps, req), params.id!, { ifContentRevision, ifUpdatedAt });
+        const { seq } = await drafts(deps).remove(ctx, params.id!, {
+          ifContentRevision, ifUpdatedAt, ...(keeps && undoFiles !== undefined ? { undoFiles } : {}),
+        });
         headers.set("X-Sync-Seq", String(seq));
       } catch (err) {
         // Already gone is a successful retry. A 404 on this path means the route is unsupported.

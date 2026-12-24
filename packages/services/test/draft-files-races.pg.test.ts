@@ -1,12 +1,15 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { StaticKeyProvider } from "@trafficflow/core";
-import { accounts, bindDb, draftFiles, drafts, mailboxes } from "@trafficflow/db";
+import { accounts, bindDb, draftFiles, drafts, mailboxes, type LedgerTx } from "@trafficflow/db";
+import { dialect } from "@trafficflow/db/dialect";
 import { runMigrations } from "@trafficflow/db/admin";
 import { DRAFT_FILE_GRACE_MS, makeOwnedDb, sweepDraftFiles, type AttachmentStagingStorage } from "@trafficflow/db/cloud";
 import { PG_TEST_URL, realPgAvailable } from "@trafficflow/db/testing";
 import { acceptAccountErasure, DRAFT_FILE_LIMITS, DraftFilesService, draftFileStore, draftsService, resumeAccountErasure, sendService, type ServiceContext } from "../src/index.js";
+import { draftContentRevision } from "../src/draft-revision.js";
+import { sweepMailboxData } from "../src/mailbox-erasure.js";
 import { LATER, NOW, seedFullAccount, type Db } from "./helpers/erasure-fixture.js";
 
 /** TWO REQUESTS AT ONCE over the files of drafts, on a real Postgres: what one connection cannot show. */
@@ -47,6 +50,108 @@ describe.skipIf(!PG_UP)("two requests at once", () => {
     expect(answers.filter((a) => a.status === "fulfilled")).toHaveLength(3);
     for (const a of answers) if (a.status === "rejected") expect(a.reason).toMatchObject({ code: "draft_files_full" });
     await db.delete(draftFiles).where(eq(draftFiles.accountId, accountId));
+  });
+
+  it("two letters made again at once cannot share a discarded draft's files, and none is made twice", async () => {
+    const files = new DraftFilesService(store, () => true);
+    const winners = new Set<number>();
+    for (let i = 0; i < 12; i += 1) {
+      const from = await draft();
+      const ids = [file(1), file(1)];
+      for (const one of ids) {
+        await files.announce(ctx(), from, { ...one, contentSha256: createHash("sha256").update("x").digest("hex") });
+        await files.putPiece(ctx(), from, one.id, { piece: 0, contentBase64: Buffer.from("x").toString("base64"), contentSha256: createHash("sha256").update("x").digest("hex") });
+      }
+      const [held] = await db.select().from(drafts).where(eq(drafts.id, from));
+      await draftsService.remove(ctx(), from, {
+        ifContentRevision: draftContentRevision(held!), undoFiles: createHash("sha256").update(JSON.stringify(ids.map((f) => f.id).sort())).digest("hex"),
+      });
+      const body = { mailboxId: box, subject: "s", body: "b", to: [] };
+      const made = await Promise.all([1, 2].map(() => draftsService.create(ctx(), body as never, { filesOf: from })));
+      const counts = made.map(({ draft: row }) => row.files?.length ?? 0);
+      expect([...counts].sort()).toEqual([0, 2]);
+      winners.add(counts.indexOf(2));
+      const rows = await db.select().from(draftFiles).where(inArray(draftFiles.id, ids.map((f) => f.id)));
+      expect(new Set(rows.map((row) => row.draftId)).size).toBe(1);
+    }
+    expect(winners.size).toBeGreaterThan(0);
+  });
+
+  it("a file taken back while the clean-up runs keeps its bytes, or was over before it was asked for", async () => {
+    for (let i = 0; i < 12; i += 1) {
+      const held = new Map<string, Uint8Array>();
+      const kept: AttachmentStagingStorage = {
+        ...storage, put: async (path, bytes) => void held.set(path, bytes), remove: async (paths) => { for (const path of paths) held.delete(path); },
+      };
+      const [own, id, from] = [draftFileStore(new StaticKeyProvider({ 1: randomBytes(32) }), kept), randomUUID(), randomUUID()];
+      const key = await own.newKey();
+      await own.put({ accountId, id, piece: 0 }, key, Buffer.from("x"));
+      const end = new Date();
+      await db.insert(draftFiles).values({ ...file(1), id, accountId, draftId: from, pieces: 1, received: 1, ...key, readyAt: end, expiresAt: end });
+      const before = { ...ctx(), now: () => new Date(end.getTime() - 1) } as ServiceContext;
+      const [made] = await Promise.all([
+        draftsService.create(before, { mailboxId: box, subject: "s", body: "b", to: [] } as never, { filesOf: from }),
+        sweepDraftFiles(db as never, kept, end),
+      ]);
+      const [row] = await db.select().from(draftFiles).where(eq(draftFiles.id, id));
+      if (made.draft.files?.length) expect([held.size, row!.dekEnc === null]).toEqual([1, false]);
+      else expect([held.size, row!.dekEnc]).toEqual([0, null]);
+    }
+  });
+
+  /** Whole files of a draft that is gone, as a discard leaves them for its Undo. */
+  const waiting = async (from: string, n: number) => {
+    const rows = await Promise.all(Array.from({ length: n }, async () => ({
+      ...file(1), accountId, draftId: from, pieces: 1, received: 1, ...(await store.newKey()), readyAt: new Date(), expiresAt: new Date(Date.now() + 600_000),
+    })));
+    // The higher ids first, so that an unordered walk meets them the other way round.
+    await db.insert(draftFiles).values(rows.sort((x, y) => (x.id < y.id ? 1 : -1)));
+    return rows.map((row) => row.id);
+  };
+  const otherBox = async (values: object = {}) => (await db.insert(mailboxes).values({
+    accountId, provider: "imap", address: `${randomUUID()}@people.test`, ...values,
+  }).returning())[0]!.id;
+
+  it("an Undo and the erasure of another mailbox never wait for each other, and a file given back stays whole", async () => {
+    const seen = new Set<string>();
+    for (let i = 0; i < 14; i += 1) {
+      const from = randomUUID();
+      const ids = await waiting(from, 6);
+      const gone = await otherBox();
+      const [made] = await Promise.all([
+        draftsService.create(ctx(), { mailboxId: box, subject: "s", body: "b", to: [] } as never, { filesOf: from }),
+        db.transaction((tx) => sweepMailboxData(tx as unknown as LedgerTx, dialect(tx), { accountId, mailboxId: gone, now: new Date() }) as never),
+      ]);
+      const rows = await db.select().from(draftFiles).where(inArray(draftFiles.id, ids));
+      const back = made.draft.files?.length ?? 0;
+      expect([0, 6]).toContain(back);
+      expect(rows.filter((row) => row.dekEnc !== null), "what was given back can be read, the rest cannot").toHaveLength(back);
+      seen.add(back === 0 ? "erased" : "given back");
+    }
+    expect(seen.size).toBeGreaterThan(0);
+  });
+
+  it("while a mailbox is being erased no waiting file goes to a letter of another one", async () => {
+    const [from, erased] = [randomUUID(), await otherBox({ erasedAt: new Date() })];
+    const ids = await waiting(from, 2);
+    const body = { mailboxId: box, subject: "s", body: "b", to: [] } as never;
+    expect((await draftsService.create(ctx(), body, { filesOf: from })).draft.files ?? []).toEqual([]);
+    // Discarded after its mailbox was given up: nothing waits at all.
+    const [late] = await db.insert(drafts).values({ accountId, mailboxId: erased, subject: "s", body: "b" } as never).returning();
+    const [own] = await waiting(late!.id, 1);
+    await draftsService.remove(ctx(), late!.id, {
+      ifContentRevision: draftContentRevision(late!), undoFiles: createHash("sha256").update(JSON.stringify([own])).digest("hex"),
+    });
+    expect((await db.select().from(draftFiles).where(eq(draftFiles.id, own!)))[0]).toMatchObject({ dekEnc: null, filename: "" });
+    await db.update(mailboxes).set({ erasureDoneAt: new Date() }).where(eq(mailboxes.id, erased));
+    expect((await draftsService.create(ctx(), body, { filesOf: from })).draft.files?.map((f) => f.id).sort()).toEqual([...ids].sort());
+  });
+
+  it("the clean-up takes a row whose date is finer than a clock of this program reads", async () => {
+    const [id] = await waiting(randomUUID(), 1);
+    await db.execute(sql`update draft_files set expires_at = now() - interval '1 hour' + interval '7 microseconds' where id = ${id}`);
+    await sweepDraftFiles(db as never, storage, new Date());
+    expect(await db.select().from(draftFiles).where(eq(draftFiles.id, id!))).toEqual([]);
   });
 
   it("a file removed while its letter is sent either goes with it or stops it", async () => {

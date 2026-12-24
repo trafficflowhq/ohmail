@@ -1,7 +1,7 @@
 import { afterAll, describe, expect, it } from "vitest";
 import postgres from "postgres";
 import { sql } from "drizzle-orm";
-import { closePooledDbs, makePooledDb, POOLED_IDLE_TIMEOUT_S } from "../src/client.js";
+import { closePooledDbs, makePooledDb, POOLED_IDLE_TIMEOUT_S, PROCESS_IDLE_TIMEOUT_S } from "../src/client.js";
 import { PG_TEST_URL, realPgAvailable } from "../src/testing.js";
 
 /**
@@ -34,5 +34,25 @@ describe("the pooled client's idle window", () => {
     } finally {
       await watcher.end({ timeout: 5 });
     }
+  });
+
+  it("is a minute for an API that runs on, whichever was asked first, and stays short for faults", () => {
+    const idle = (db: unknown): number => (db as { $client: { options: { idle_timeout: number } } }).$client.options.idle_timeout;
+    for (const [url, first] of [["postgres://u:p@127.0.0.1:1/warm_first", true], ["postgres://u:p@127.0.0.1:1/cold_first", false]] as const) {
+      const [one, two] = [makePooledDb(url, { processApi: first }), makePooledDb(url, { processApi: !first })];
+      expect([idle(one), idle(two)]).toEqual(first ? [PROCESS_IDLE_TIMEOUT_S, POOLED_IDLE_TIMEOUT_S] : [POOLED_IDLE_TIMEOUT_S, PROCESS_IDLE_TIMEOUT_S]);
+      expect(idle(makePooledDb(url, { processApi: true, purpose: "write" }))).toBe(PROCESS_IDLE_TIMEOUT_S);
+      expect(idle(makePooledDb(url, { processApi: true, purpose: "fault" }))).toBe(POOLED_IDLE_TIMEOUT_S);
+    }
+  });
+
+  it.skipIf(!PG_UP)("an API that runs on asks the next question over the same connection after quiet seconds", async () => {
+    const pid = async (): Promise<number> => {
+      const db = makePooledDb(PG_TEST_URL, { processApi: true, max: 1 });
+      return Number((await db.execute(sql`select pg_backend_pid() as pid`) as unknown as Array<{ pid: number }>)[0]!.pid);
+    };
+    const first = await pid();
+    await new Promise((r) => setTimeout(r, 2_500));
+    expect(await pid()).toBe(first);
   });
 });

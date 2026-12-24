@@ -41,7 +41,7 @@ export {
   makeDb, closeDb, makeOwnedDb, makePooledDb, closePooledDbs, acquireCeilingHandle,
   WORKER_TIMEOUTS, WORKER_POOL_MAX,
   POOLED_TIMEOUTS, API_MAX_DURATION_MS, ROLE_DEFAULT_TIMEOUTS,
-  POOLED_ACQUIRE_TIMEOUT_MS, SESSION_ACQUIRE_TIMEOUT_MS, POOLED_MAX_CONNECTIONS, POOLED_IDLE_TIMEOUT_S,
+  POOLED_ACQUIRE_TIMEOUT_MS, SESSION_ACQUIRE_TIMEOUT_MS, POOLED_MAX_CONNECTIONS, POOLED_IDLE_TIMEOUT_S, PROCESS_IDLE_TIMEOUT_S,
   DbAcquireTimeoutError, isDbAcquireTimeout, DbConnectionCapError, isDbConnectionCap, DbParameterTypeError,
   freshConnectProbe, type FreshConnectReading,
   BindLimitError, MAX_BIND_PARAMETERS, withBindLimit, FlightClosedError,

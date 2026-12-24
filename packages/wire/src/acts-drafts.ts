@@ -161,6 +161,11 @@ export type DraftAct =
       /** `null` ⇒ create. A server id ⇒ update THAT row. Never a client-minted id. */
       draftId: string | null;
       /**
+       * On a create, by Undo: the discarded draft whose files the server kept for this letter.
+       * Only the create request carries it; the row's own saves never name it again.
+       */
+      filesOf?: string;
+      /**
        * The SENDING mailbox. Required on create; on an update it RE-TARGETS the row — the From
        * pick has to reach the account, or a draft reopened on another device sends from the
        * identity the row froze at its first autosave. The server refuses the move on any row
@@ -205,6 +210,13 @@ export type DraftAct =
       draftId: string;
       /** The version shown when a delayed Discard was pressed. */
       ifContentRevision?: string;
+      /**
+       * The ids of this letter's files as the press saw them, when the discard is Undo's and the
+       * server should keep them for its return. Sent as a digest of the sorted, unique ids, and
+       * only beside {@link ifContentRevision}: a discard that cannot state both is refused rather
+       * than allowed to end the files quietly.
+       */
+      undoFileIds?: readonly string[];
       /** The version stamp for mirrors without a content revision. */
       ifUpdatedAt?: ISODateTime;
     }
