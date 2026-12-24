@@ -34,7 +34,8 @@ import { WebGeneralPane } from "./WebGeneralPane";
 import { AwaySettings } from "@ohmail/app/settings/away";
 import { BrowserGeneralSettings, usePlanLine, useSecurityLine } from "@ohmail/app/settings/browser";
 import { ScreenerPane } from "@ohmail/app/settings/screener";
-import { AiPane, useAiBudgetSummary, useAiSummary } from "@ohmail/app/settings/ai";
+import { aiChoiceOf } from "./ai-choice";
+import { AiPane, useAiBudgetSummary, useAiChoiceSummary, useAiSummary } from "@ohmail/app/settings/ai";
 import { useDevicesDoor, useDevicesWatch } from "./devices-door";
 import { useStorageDoor } from "./storage-door";
 import { useInvitesDoor } from "./invites-door";
@@ -128,9 +129,13 @@ function WebSubscriptionPane({ sheet }: Pick<PaneBodyProps, "sheet">) {
 
 function useWebAiSummary() {
   const access = useWebAccess();
+  const owner = useSettingsOwner();
+  const self = useFrame().host.capabilities.service === "self";
   const credits = useAiBudgetSummary(accessAiCredits(access));
-  const choice = useAiSummary(access?.metered ? access.aiEnabled ?? null : null);
-  return credits ?? choice;
+  // On an own server the access answer allows AI to everybody: the switch and the model are asked for themselves.
+  const own = useAiChoiceSummary(self && owner !== null ? aiChoiceOf(owner) : null);
+  const allowed = useAiSummary(access?.metered ? access.aiEnabled ?? null : null);
+  return credits ?? (self ? own : allowed);
 }
 
 function useUsageAccess() {

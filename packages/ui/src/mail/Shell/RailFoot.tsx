@@ -70,7 +70,7 @@ export function RailFoot({ notice, pull, account, tools }: RailFootProps) {
             className="oh-control oh-railfoot-account"
             title={account.title}
             aria-label={[account.name, account.note, account.address]
-              .filter((part, index, all) => all.indexOf(part) === index)
+              .filter((part, index, all) => part !== "" && all.indexOf(part) === index)
               .join(" · ")}
             aria-current={account.current ? "page" : undefined}
             onClick={account.onPress}

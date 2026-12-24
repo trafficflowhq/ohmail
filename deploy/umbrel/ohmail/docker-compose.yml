@@ -24,6 +24,14 @@
 
 version: "3.7"
 
+# Every service keeps at most 50 MB of log, the newest: Docker keeps all of it unless told otherwise, and that
+# fills a small disk over the months.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
 services:
   app_proxy:
     environment:
@@ -35,6 +43,7 @@ services:
 
   proxy:
     image: ghcr.io/trafficflowhq/mirror-caddy:2.10.2@sha256:c3d7ee5d2b11f9dc54f947f68a734c84e9c9666c92c88a7f30b9cba5da182adb
+    logging: *logging
     restart: on-failure
     depends_on:
       web:
@@ -61,6 +70,7 @@ services:
 
   web:
     image: ghcr.io/trafficflowhq/ohmail-web:0.11.0@sha256:946117baf939eca19ac590d0b268a7563ee607f09a8f3869a71b27448f4a406a
+    logging: *logging
     restart: on-failure
     environment:
       # Where the web container's session gate asks "is this cookie a live session?" — the
@@ -78,6 +88,7 @@ services:
 
   api:
     image: ghcr.io/trafficflowhq/ohmail-server:0.11.0@sha256:da2bb18bf09045682a280d909b41d56af17e3a9f9c68ed0c463140b50f435d40
+    logging: *logging
     restart: on-failure
     depends_on:
       db:
@@ -104,6 +115,7 @@ services:
 
   organizer:
     image: ghcr.io/trafficflowhq/ohmail-worker:0.11.0@sha256:cef56cc30ba3a8f5bb289a5f14aac7bb020de846b0c8ec6789ed02b6db33b332
+    logging: *logging
     restart: on-failure
     depends_on:
       api:
@@ -124,6 +136,7 @@ services:
 
   db:
     image: ghcr.io/trafficflowhq/mirror-postgres:16.15@sha256:f1c3376c26f2609ab9f29f71f824103fe2fcd8ee0346485cb6122a4f93df6f94
+    logging: *logging
     restart: on-failure
     environment:
       POSTGRES_USER: ohmail
@@ -140,6 +153,7 @@ services:
 
   rustfs:
     image: ghcr.io/trafficflowhq/mirror-rustfs:1.0.1@sha256:1803faef57627e2d9c2e7d89d655d712ddded5389040054987163043fecb6a3c
+    logging: *logging
     restart: on-failure
     # The image runs as uid 10001, which cannot write the root-owned bind mount below.
     user: "0:0"
@@ -156,6 +170,7 @@ services:
 
   rustfs-init:
     image: ghcr.io/trafficflowhq/mirror-rustfs-rc:v0.1.36@sha256:ab024bfebee49a750ce886b4c70963ccd9ddaa03f491704a90710641d7a26699
+    logging: *logging
     depends_on:
       rustfs:
         condition: service_healthy
@@ -177,6 +192,7 @@ services:
 
   mailpit:
     image: ghcr.io/trafficflowhq/mirror-mailpit:v1.24.2@sha256:3ad9483ac2dea937ae402b95435ab12c3355d2373a1002a49491db0be536d8fa
+    logging: *logging
     restart: on-failure
     # The default mail sink's web UI, LOOPBACK ON THE DEVICE ONLY: reachable over an SSH
     # tunnel for whoever wants to read verification mail before configuring a real SMTP

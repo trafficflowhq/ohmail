@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { fireEvent, getByRole, getByText, within } from "@testing-library/react";
+import { fireEvent, getByRole, getByText } from "@testing-library/react";
 import { resetSessionTruthForTests } from "@ohmail/app-logic/session/session-truth";
 import { resetStorageOwnerForTest } from "@ohmail/app-logic/storage/storage-owner";
 import {
@@ -77,10 +77,8 @@ async function click(control: HTMLElement): Promise<void> {
 
 const flipSwitch = () => click(getByRole(pane(), "switch", { name: A.title }));
 const pressSave = () => {
-  const unsaved = getByText(pane(), (text) => text === A.unsavedStillOff || text === A.unsavedStillOn);
-  const announcement = unsaved.closest<HTMLElement>("[aria-live]");
-  if (!announcement) throw new Error("the unsaved announcement is missing");
-  return click(within(announcement).getByRole("button", { name: A.save }));
+  expect(getByText(pane(), (text) => text === A.unsavedStillOff || text === A.unsavedStillOn)).toBeTruthy();
+  return click(getByRole(pane(), "button", { name: A.save }));
 };
 
 const text = (): string => pane().textContent ?? "";

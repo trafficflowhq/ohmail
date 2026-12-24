@@ -4,7 +4,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import messages from "../messages/en.json";
 import {
   act, installConfirmEnv, ISO, mountCloudShell, refresh204, rememberOwner,
-  scriptRefresh, scriptSession, sessionFull, teardownConfirmEnv, tick, warmCloudShell,
+  scriptRefresh, scriptSession, sessionFull, teardownConfirmEnv, tick, warmCloudShell, warmSettingsPanes,
 } from "./fixtures/cloud-confirm-shell.js";
 import { typeInto } from "./fixtures/rich-editor-driver.js";
 
@@ -25,6 +25,7 @@ type Signatures = {
 };
 
 beforeAll(warmCloudShell);
+beforeAll(warmSettingsPanes);
 beforeEach(() => {
   installConfirmEnv();
   rememberOwner();
@@ -92,13 +93,13 @@ describe("SignaturesRow — the compose editor, and one of two save shapes", () 
     expect(view.editor().textContent).toBe("Signature");
   });
 
-  it("shows the stored formatting as formatting, in the editor and in the preview", async () => {
+  it("shows the stored formatting as formatting, in the editor, once", async () => {
     const { pane, editor } = await mountPane([mailbox], {
       signatures: { "mb-one": "Anna\nohmail" }, signaturesHtml: { "mb-one": HTML },
     });
     expect(editor().querySelector("strong")?.textContent).toBe("Anna");
     await act(async () => editor().focus());
-    expect(within(pane).getByRole("textbox", { name: words.preview }).querySelector("strong")?.textContent).toBe("Anna");
+    expect(within(pane).getAllByRole("textbox"), "the signature is drawn once").toHaveLength(1);
     expect(pane.textContent).not.toContain("<strong>");
   });
 

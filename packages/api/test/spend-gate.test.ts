@@ -457,7 +457,6 @@ const READ = [
   // `account_settings` row and writes nothing, reaches no mailbox and calls no model. Its PATCH
   // sibling is `work` and is deliberately in the gated remainder, not here.
   "GET /account/screening",
-  "GET /attachments/:id/meta",
   "GET /auth/audit",
   // The approval page's read of the request it is about to confirm — writes nothing.
   "GET /auth/desktop-approval/:id",
@@ -485,7 +484,6 @@ const READ = [
   // What happened under this idempotency key: one equality read of the caller's own
   // `outbound_sends` row. It writes nothing, reserves nothing and cannot send.
   "GET /drafts/:id/send-attempt",
-  "GET /files",
   // The folder delete confirm's server-truth numbers (stage 2): "N messages across M folders
   // move to Trash" has to be counted where the whole subtree is visible, and the mirror is
   // windowed. `read` because it selects the caller's own rows and nothing else — no socket, no
@@ -618,8 +616,6 @@ const READ = [
   "GET /threads/:id/notes",
   "GET /tracker-events",
   "GET /triage",
-  "GET /views/focus-reply",
-  "GET /views/power-through",
   "GET /workflow-runs",
   "GET /workflows",
   "GET /workflows/:id",
@@ -1007,11 +1003,14 @@ describe("the route table declares what every handler causes", () => {
     // 275 -> 273: the mail-routing approval read and write were retired.
     // 273 -> 275: bootstrap reads, client reports are gated work.
     // 275 -> 276: a scheduled letter's files read back, a `read`.
+    // 276 -> 273: the file library's list and archive and one attachment's row left, no client asked them.
+    // 273 -> 271: so did the two views over the piles.
+    // 271 -> 270: and the rename of a conversation, a gated write.
     const conditionalDiscard = apiRoutes.filter((r) => key(r) === CONDITIONAL_DISCARD);
     expect(conditionalDiscard.map((r) => ({
       cost: r.cost, public: r.options?.public === true, anonymous: r.options?.anonymous === true,
     }))).toEqual([{ cost: "work", public: false, anonymous: false }]);
-    expect(apiRoutes.filter((r) => key(r) !== CONDITIONAL_DISCARD)).toHaveLength(276);
+    expect(apiRoutes.filter((r) => key(r) !== CONDITIONAL_DISCARD)).toHaveLength(270);
 
     for (const r of apiRoutes) {
       expect(ALL_CLASSES, `${key(r)} declares an unrecognised cost ${JSON.stringify(r.cost)}`)
@@ -1259,7 +1258,7 @@ describe("the route table declares what every handler causes", () => {
     // Google sign-in adds two gated routes and two exemptions. The public resend adds one exemption.
     expect(gated.filter((r) => key(r) === CONDITIONAL_DISCARD).map(key)).toEqual([CONDITIONAL_DISCARD]);
     expect(gated.filter((r) => key(r) !== CONDITIONAL_DISCARD)).toHaveLength(
-      276 - UNAUTHENTICATED.length - CEREMONY.length - READ.length,
+      270 - UNAUTHENTICATED.length - CEREMONY.length - READ.length,
     );
 
     expect(gated.length).toBeGreaterThan(50);

@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { fireEvent, getByRole, getByText, queryByRole, queryByText, within } from "@testing-library/react";
+import { fireEvent, getByRole, getByText, queryByRole, within } from "@testing-library/react";
 import { resetSessionTruthForTests } from "@ohmail/app-logic/session/session-truth";
 import { resetStorageOwnerForTest } from "@ohmail/app-logic/storage/storage-owner";
 import {
@@ -57,12 +57,12 @@ async function mount(row: Partial<AwayResponderSaveWire> = {}, url = "/mailbox#/
 const awaySwitch = () => getByRole(host, "switch", { name: A.title });
 const pane = () => getByRole(host, "region", { name: A.title });
 const menu = () => within(getByRole(host, "navigation", { name: messages.settings.navAria }));
-const button = (name: string) => getByRole(pane(), "button", { name });
+const question = () => queryByRole(document.body, "dialog", { name: A.leaveAsk })
+  ?? queryByRole(document.body, "alertdialog", { name: A.leaveAsk });
+const button = (name: string) => getByRole(question()!, "button", { name });
 const save = () => {
-  const unsaved = getByText(pane(), (text) => text === A.unsavedStillOff || text === A.unsavedStillOn);
-  const announcement = unsaved.closest<HTMLElement>("[aria-live]");
-  if (!announcement) throw new Error("the unsaved announcement is missing");
-  return within(announcement).getByRole("button", { name: A.save });
+  expect(getByText(pane(), (text) => text === A.unsavedStillOff || text === A.unsavedStillOn)).toBeTruthy();
+  return getByRole(pane(), "button", { name: A.save });
 };
 const press = async (el: Element) => {
   await act(() => { fireEvent.click(el); });
@@ -70,7 +70,6 @@ const press = async (el: Element) => {
 };
 const flip = () => press(awaySwitch());
 const text = () => host.textContent ?? "";
-const question = () => queryByText(host, (text) => text.endsWith(A.leaveAsk));
 const onSettings = () =>
   queryByRole(host, "navigation", { name: messages.settings.navAria }) !== null ||
   queryByRole(host, "region", { name: messages.settings.title }) !== null;
@@ -155,7 +154,7 @@ describe("leaving with an unsaved change asks", () => {
     /* Asked BEFORE the hash is written: no history entry for a leave that did not happen. */
     expect(window.history.length).toBe(depth);
     expect(window.location.hash).toBe("#/settings/away");
-    expect(question()?.textContent).toContain(A.leaveAsk);
+    expect(question()).not.toBeNull();
     await press(button(A.leaveKeep));
     expect(question()).toBeNull();
     expect(onSettings()).toBe(true);
@@ -238,9 +237,9 @@ describe("leaving with an unsaved change asks", () => {
 
   it("CONTROL: a pile ticked and unticked over an old spelling or an inert Screener pile is no change", async () => {
     await mount({ piles: ["INBOX", "ohmail/Reads", "ohmail/Screener"] as never });
-    await press(button(A.pileReceipts));
+    await press(getByRole(pane(), "button", { name: A.pileReceipts }));
     expect(text()).toContain(A.unsavedStillOff);
-    await press(button(A.pileReceipts));
+    await press(getByRole(pane(), "button", { name: A.pileReceipts }));
     expect(text()).not.toContain(A.unsavedStillOff);
     await goOhbox();
     expect(onSettings()).toBe(false);

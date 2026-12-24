@@ -85,8 +85,6 @@ async function answer(res: Response): Promise<{ status: number; code?: string; r
 const one = (w: World): Promise<Response> => H(req("GET", `/attachments/${w.attId}`, { bearer: w.s.token }), w.deps);
 const zipOfMessage = (w: World): Promise<Response> =>
   H(req("POST", `/messages/${w.messageId}/attachments/download-all`, { bearer: w.s.token }), w.deps);
-const zipOfFiles = (w: World): Promise<Response> =>
-  H(req("POST", "/files/download-all", { bearer: w.s.token, body: JSON.stringify({ fileIds: [w.attId] }) }), w.deps);
 
 
 describe("attachment bytes when the mail server refuses or cannot be reached", () => {
@@ -100,11 +98,10 @@ describe("attachment bytes when the mail server refuses or cannot be reached", (
       .toEqual({ status: 424, code: "mail_server_login_refused", retryable: false });
   });
 
-  it("CONTROL: both download-all routes keep a refused dial INSIDE the archive and answer 200", async () => {
+  it("CONTROL: download-all keeps a refused dial INSIDE the archive and answers 200", async () => {
     // Measured: the per-mailbox catch turns a failed open into an `_errors.txt` line, so the
     // route's own catch is reached only by a fault of ours.
     expect((await zipOfMessage(await world(await closedPort()))).status).toBe(200);
-    expect((await zipOfFiles(await world(await closedPort()))).status).toBe(200);
   });
 
   it("a message tombstoned out of the mailbox is the 404 the gone arm answers, not a 502", async () => {
@@ -133,7 +130,7 @@ async function errorsTxt(res: Response): Promise<string> {
 }
 
 describe("ZIP-ROUTES-SAY-A-REFUSED-OPEN-AS-UNAVAILABLE — a zip's _errors.txt says what happened", () => {
-  const ZIPS = [["POST …/attachments/download-all", zipOfMessage], ["POST /files/download-all", zipOfFiles]] as const;
+  const ZIPS = [["POST …/attachments/download-all", zipOfMessage]] as const;
 
   it.each(ZIPS)("%s: a refused LOGIN is named as the refused sign-in", async (_n, call) => {
     const text = await errorsTxt(await call(await world(await imapRefusingLogin())));

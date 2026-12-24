@@ -2655,14 +2655,6 @@ export function ackSweepCutoff(before: Date): Date {
 }
 
 /**
- * The most records one install may own in `ohmail/_meta` before a release refuses to enumerate. Far above
- * anything an honest folder holds (a live install owns one claim and the settings document): a bound on work,
- * not a policy. A release that quietly stopped at the ceiling would report success while a claim of ours stayed
- * behind.
- */
-const OWN_RECORDS_MAX = 5_000;
-
-/**
  * Why a release of this install's own records did not happen, typed. `search_refused`: could not enumerate.
  * `over_ceiling`: more records than one bounded read may take, nothing removed (the caller's lapse bound ends
  * the state). `unreadable`: the read itself failed, the provider's failure in `cause`, reduced to class and

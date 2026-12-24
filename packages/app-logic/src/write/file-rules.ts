@@ -101,6 +101,20 @@ export interface Admitted {
   readonly saved: { readonly from: number; readonly to: number } | null;
 }
 
+/** What the last pick or quality move said; every refusal is said, none stands in for another. */
+export interface FilesNotes {
+  readonly refusedAt: number | null;
+  readonly refusedNames: readonly string[];
+  readonly unreadable: readonly string[];
+  readonly dropUnreadable: boolean;
+  readonly twice: readonly string[];
+  readonly saved: { readonly from: number; readonly to: number } | null;
+  /** A quality move kept a picture's size, under this ceiling. */
+  readonly qualityKept: number | null;
+  /** The quality moved while files stood on the letter: what the move does and does not touch. */
+  readonly scope: boolean;
+}
+
 /** THE COMMIT of a pick, against the list as it stands now: twins skipped, the ceiling held, in pick order. */
 export function admit(
   latest: readonly ComposeAttachment[],

@@ -2,9 +2,9 @@ Subject: Neue Anmeldung bei deinem ohmail-Konto
 
 ohmail.
 
-Ein neues Gerät hat sich angemeldet.
+Neue Anmeldung bei deinem Konto.
 
-Es hatte sich zuvor noch nicht bei deinem ohmail-Konto angemeldet.
+Wir schreiben dir, wenn ein Gerät oder ein Netzwerk neu ist oder 90 Tage weg war, und bei der nächsten Anmeldung aus einem Netzwerk, nachdem Geräte von woanders aus abgemeldet wurden.
 
 Gerät: Unknown device
 IP-Adresse: unknown

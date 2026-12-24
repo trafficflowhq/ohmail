@@ -1,7 +1,6 @@
-import type { EmailAddress, Page } from "@ohmail/wire";
 import JSZip from "jszip";
 import { createHash } from "node:crypto";
-import { and, asc, eq, gt, gte, inArray, isNull, or } from "drizzle-orm";
+import { and, asc, eq, isNull, or } from "drizzle-orm";
 import { attachments, messageBodies, messages } from "@trafficflow/db";
 import {
   CALENDAR_FALLBACK_FILENAME, candidateSections, createLogger, decodedSectionBytes, enumerateSections, isCalendarMime, isMessageGone, referencesCid,
@@ -10,7 +9,6 @@ import {
 } from "@trafficflow/core/mail";
 import { bridgeTx, type ServiceContext } from "./context.js";
 import { ServiceError } from "./errors.js";
-import { clampLimit, decodeListCursor, encodeListCursor } from "./pagination.js";
 
 /**
  * AttachmentsService. Attachment METADATA is stored
@@ -38,11 +36,6 @@ export interface AttachmentDTO {
    */
   contentId: string | null;
   messageId: string;
-}
-
-/** An attachment row in the file library, joined to its message header. */
-export interface FileDTO extends AttachmentDTO {
-  message: { subject: string; from: EmailAddress; date: string | null };
 }
 
 /**
@@ -324,47 +317,15 @@ async function writeSection(ctx: ServiceContext, row: RepairRow, section: string
   return written.length === 1;
 }
 
-export interface FilesFilter { type?: "all" | "big"; minSizeBytes?: number; q?: string }
-
-export interface ListFilesOptions extends FilesFilter { cursor?: string; limit?: number }
-
-export interface DownloadAllInput {
-  messageId?: string;
-  fileIds?: string[];
-  filter?: FilesFilter;
-}
+export interface DownloadAllInput { messageId: string }
 
 export interface DownloadAllResult { zip: Uint8Array; filename: string }
-
-/** The default "Big Files" threshold (1 MiB) when `type=big` carries no explicit minSizeBytes. */
-export const BIG_FILE_DEFAULT_BYTES = 1024 * 1024;
-
-/**
- * `minSizeBytes` as a value a `bigint` column can take, or a 400. It is declared `number` in
- * `FilesFilter` and arrives from `JSON.parse`, so the type says nothing at runtime: a string
- * reached the `gte` predicate and `1e30` reached an `integer` column — both 22P02/22003 from
- * Postgres, a 500 for a plainly bad request (the `clampLimit` shape). Bounded above by the
- * largest attachment this product will ever move rather than by the column:
- * `DOWNLOAD_ALL_MAX_BYTES` (64 MiB) is well inside `int4`, so a floor above it selects nothing
- * and asking for it is a mistake worth naming.
- */
-function validMinSize(v: unknown): number | undefined {
-  if (v === undefined || v === null) return undefined;
-  if (typeof v !== "number" || !Number.isInteger(v) || v < 0 || v > DOWNLOAD_ALL_MAX_BYTES) {
-    throw new ServiceError(
-      "validation_failed", 400,
-      `minSizeBytes must be an integer between 0 and ${DOWNLOAD_ALL_MAX_BYTES}`,
-    );
-  }
-  return v;
-}
 
 /**
  * Ceilings on `download-all` (the serverless memory/connection bound). The archive is assembled
  * in MEMORY — JSZip holds every fetched part AND the finished zip, so peak usage is roughly twice
- * the payload; uncapped, `POST /files/download-all` with no filter meant "zip my entire
- * attachment history", an OOM kill indistinguishable from the platform timeout. The part count is
- * capped too: each part is a separate IMAP FETCH and providers throttle. Exceeding either is a
+ * the payload; uncapped, a large letter would be an OOM kill indistinguishable from the platform
+ * timeout. The part count is capped too: each part is a separate IMAP FETCH and providers throttle. Exceeding either is a
  * 413, deliberately, rather than a silently truncated archive: an archive missing files the user
  * asked for and did not notice is worse than a refusal that names the limit.
  */
@@ -383,15 +344,6 @@ export const DOWNLOAD_ALL_MAX_BYTES = 64 * 1024 * 1024;   // 64 MiB of attachmen
  * is the sender's claim and can be wrong.
  */
 export const ATTACHMENT_MAX_FETCH_BYTES = 40 * 1024 * 1024;
-
-/**
- * An attachment id's shape, checked before it reaches a `uuid` column.
- *
- * A malformed id would otherwise be handed to Postgres and raise 22P02 — a 500 for a plainly
- * bad request. Decidable without the database, so it leaks nothing: the same guard, and the same
- * argument, as `MessageService.getBodies` applies to its `ids`.
- */
-const ATTACHMENT_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** The mid-stream ceiling breach an `AttachmentAdapter` rejects with (core's `AttachmentTooLargeError`). */
 const TOO_LARGE_CODE = "EATTACHTOOLARGE";
@@ -551,12 +503,6 @@ export class AttachmentsService {
     }));
   }
 
-  /** GET /attachments/:id/meta — one attachment (404 cross-account via the messages join). */
-  async getMeta(ctx: ServiceContext, attachmentId: string): Promise<AttachmentDTO> {
-    const row = await this.ownedRow(ctx, attachmentId);
-    return toDTO(row);
-  }
-
   /**
    * GET /attachments/:id — fetch the BLOB bytes on-demand from IMAP. Resolves the
    * attachment + its message's mailbox/locator (account-scoped), opens the injected
@@ -660,8 +606,7 @@ export class AttachmentsService {
   }
 
   /**
-   * download-all — resolve the target set (a message's attachments, a `fileIds` selection, or a
-   * filtered library slice), fetch each part on demand, assemble a zip in memory; a failing part
+   * download-all — a message's attachments: fetch each part on demand, assemble a zip in memory; a failing part
    * is SKIPPED and named in `_errors.txt`; bytes are never persisted. Parts are grouped BY
    * MAILBOX, one connection at a time — N simultaneous IMAP logins is what providers throttle
    * first. {@link DOWNLOAD_ALL_MAX_PARTS}/{@link DOWNLOAD_ALL_MAX_BYTES} are checked BEFORE any
@@ -786,115 +731,23 @@ export class AttachmentsService {
 
     if (errors.length > 0) zip.file("_errors.txt", errors.join("\n"));
     const body = await zip.generateAsync({ type: "uint8array" });
-    const filename = input.messageId ? `attachments-${input.messageId}.zip` : "attachments.zip";
-    return { zip: body, filename };
-  }
-
-  /**
-   * GET /files — the attachment library (All Files / Big Files). Account-scoped,
-   * joined to the message header (subject/from/date). Only real files (non-inline)
-   * are listed; `type=big` (or an explicit `minSizeBytes`) applies a size floor.
-   */
-  async listFiles(ctx: ServiceContext, opts: ListFilesOptions = {}): Promise<Page<FileDTO>> {
-    const limit = clampLimit(opts.limit);
-    const minSize = validMinSize(opts.minSizeBytes)
-      ?? (opts.type === "big" ? BIG_FILE_DEFAULT_BYTES : undefined);
-
-    const filters = [eq(attachments.accountId, ctx.accountId), eq(attachments.inline, false)];
-    if (minSize != null) filters.push(gte(attachments.sizeBytes, minSize));
-    if (opts.cursor) filters.push(gt(attachments.id, decodeListCursor(opts.cursor)));
-
-    // scoped-by: `filters` above leads with eq(attachments.accountId, ctx.accountId)
-    const rows = await ctx.db.select({
-      a: attachments,
-      subject: messages.subject,
-      fromAddress: messages.fromAddress,
-      date: messages.date,
-    }).from(attachments)
-      .innerJoin(messages, eq(messages.id, attachments.messageId))
-      .where(and(...filters))
-      .orderBy(asc(attachments.id))
-      .limit(limit + 1);
-
-    const pageRows = rows.slice(0, limit);
-    const items: FileDTO[] = pageRows.map((r) => ({
-      ...toDTO(r.a),
-      message: {
-        subject: r.subject,
-        from: { name: null, address: r.fromAddress },
-        date: r.date ? r.date.toISOString() : null,
-      },
-    }));
-    const nextCursor = rows.length > limit ? encodeListCursor(pageRows[pageRows.length - 1]!.a.id) : null;
-    return { items, nextCursor };
+    return { zip: body, filename: `attachments-${input.messageId}.zip` };
   }
 
   // ── internals ────────────────────────────────────────────────────────────
 
-  /**
-   * Resolve the download-all target set into fetch-ready parts (account-scoped). The ceiling is
-   * applied to the READ, not its result — checking {@link DOWNLOAD_ALL_MAX_PARTS} on the built
-   * array was one statement too late in both branches: the `fileIds` branch put the caller's
-   * array straight into a SQL `IN` (100 000 ids = 100 000 bind parameters against a 65 535
-   * protocol limit), so `fileIds` is now bounded and SHAPE-CHECKED before the predicate is built;
-   * the FILTER branch (`{"filter":{}}`) materialized the account's ENTIRE attachment history and
-   * only then answered 413 — the read now stops at the ceiling PLUS ONE, exactly enough to know
-   * it was crossed. The `messageId` branch shares the same ceiling.
-   */
+  /** A message's own parts, fetch-ready and account-scoped; the read stops at the ceiling plus one ({@link partsWhere}). */
   private async resolveTargets(ctx: ServiceContext, input: DownloadAllInput): Promise<ResolvedPart[]> {
-    if (input.messageId) {
-      await this.assertMessage(ctx, input.messageId);
-      return this.partsWhere(ctx, and(
-        eq(attachments.accountId, ctx.accountId),
-        eq(attachments.messageId, input.messageId),
-        eq(attachments.inline, false),
-      ));
-    }
-    if (input.fileIds !== undefined && input.fileIds !== null) {
-      if (!Array.isArray(input.fileIds)) {
-        throw new ServiceError("validation_failed", 400, "fileIds must be an array of file ids");
-      }
-      if (input.fileIds.length > DOWNLOAD_ALL_MAX_PARTS) {
-        // 413 with the number, before the query — the same refusal `downloadAll` gives for a
-        // resolved set that is too large, moved to where it costs nothing.
-        throw new ServiceError(
-          "payload_too_large", 413,
-          `too many attachments to archive at once: ${input.fileIds.length} > ` +
-            `${DOWNLOAD_ALL_MAX_PARTS} — narrow the selection`,
-        );
-      }
-      for (const id of input.fileIds) {
-        if (typeof id !== "string" || !ATTACHMENT_ID_RE.test(id)) {
-          throw new ServiceError("validation_failed", 400, "invalid attachment id");
-        }
-      }
-      /**
-       * A present `fileIds` is the SELECTION MODE, even when empty. `[]` used to fall through to
-       * the library branch, so `{"fileIds": []}` — a client asking to archive nothing —
-       * downloaded the account's ENTIRE non-inline attachment history, or answered 413 about a
-       * limit the request had not gone near. A selection of zero became "everything", the same
-       * shape as the `NaN` limit that named this class: a value the guard could not read, read as
-       * "no ceiling". `GET /messages/bodies` made this exact ruling one route over: a
-       * present-but-empty ids parameter is still the ids mode — an empty answer, never a silent
-       * fall-through.
-       */
-      return input.fileIds.length === 0
-        ? []
-        : this.partsWhere(ctx, and(
-          eq(attachments.accountId, ctx.accountId),
-          inArray(attachments.id, input.fileIds),
-        ));
-    }
-    // A filtered slice of the library (All Files / Big Files).
-    const minSize = validMinSize(input.filter?.minSizeBytes)
-      ?? (input.filter?.type === "big" ? BIG_FILE_DEFAULT_BYTES : undefined);
-    const filters = [eq(attachments.accountId, ctx.accountId), eq(attachments.inline, false)];
-    if (minSize != null) filters.push(gte(attachments.sizeBytes, minSize));
-    return this.partsWhere(ctx, and(...filters));
+    await this.assertMessage(ctx, input.messageId);
+    return this.partsWhere(ctx, and(
+      eq(attachments.accountId, ctx.accountId),
+      eq(attachments.messageId, input.messageId),
+      eq(attachments.inline, false),
+    ));
   }
 
   private async partsWhere(ctx: ServiceContext, where: ReturnType<typeof and>): Promise<ResolvedPart[]> {
-    // scoped-by: all three callers build `where` starting from eq(attachments.accountId, ctx.accountId)
+    // scoped-by: the caller builds `where` starting from eq(attachments.accountId, ctx.accountId)
     const rows = await ctx.db.select({
       id: attachments.id,
       messageId: attachments.messageId,
@@ -909,9 +762,7 @@ export class AttachmentsService {
       .innerJoin(messages, eq(messages.id, attachments.messageId))
       .where(where)
       .orderBy(asc(attachments.id))
-      // PLUS ONE, so the ceiling can be DETECTED without being exceeded. Without it the
-      // unfiltered library branch read every attachment row the account owns purely in order to
-      // refuse the request.
+      // PLUS ONE, so the ceiling can be DETECTED without reading more rows than that.
       .limit(DOWNLOAD_ALL_MAX_PARTS + 1);
 
     // Refused HERE, on the ROW count, and that is the load-bearing detail. The loop below drops

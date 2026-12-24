@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TextProvider } from "@ohmail/app/text";
 import { OWNER_COOKIE } from "@ohmail/app-logic/storage/owner-cookie";
@@ -15,16 +15,18 @@ vi.mock("@ohmail/app/host", async (original) => ({
 }));
 vi.mock("@ohmail/app/frame", async (original) => ({
   ...(await original<typeof import("@ohmail/app/frame")>()),
-  useFrame: () => ({ host: {} }),
+  useFrame: () => ({ host: { capabilities: { service } } }),
 }));
 
-const { account, forgetAccess } = await import("../app/api-client");
+const { account, bindApiOwner, forgetAccess } = await import("../app/api-client");
 const { WEB_PANE_PARTS } = await import("../app/(product)/mailbox/pane-parts");
+const { aiChoiceOf } = await import("../app/(product)/mailbox/ai-choice");
 
 /**
  * The AI entry in the web's Settings list reads the account's budget the way Subscription and Settings › AI read it:
  * the month's credits never above the allowance.
  */
+let service: "self" | "managed" = "managed";
 const originalFetch = globalThis.fetch;
 let aiCredits: unknown;
 
@@ -40,6 +42,8 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   globalThis.fetch = originalFetch;
+  service = "managed";
+  bindApiOwner(null);
   forgetAccess();
 });
 
@@ -82,4 +86,23 @@ it("shows the account's AI choice when there is no budget",async()=>{
   }
   render(<TextProvider locale="en" messages={en} timeZone="UTC"><Choice/></TextProvider>);
   expect(screen.getByText("Off")).toBeTruthy();
+});
+
+it("says an own server's switch from the start and after a press on the page, never the constant of its access answer", async () => {
+  service = "self";
+  bindApiOwner("acct-one");
+  let enabled = false;
+  globalThis.fetch = (async (url: unknown, init?: RequestInit) => {
+    if (init?.method === "PATCH") enabled = true;
+    return new Response(JSON.stringify(String(url).includes("/account/ai")
+      ? { aiEnabled: enabled } : { metered: true, access: "open", aiEnabled: true }), { headers: { "content-type": "application/json" } });
+  }) as unknown as typeof fetch;
+  await account.access();
+  function Own() {
+    return <p role="note">{WEB_PANE_PARTS.useAiSummary?.()?.value ?? "none"}</p>;
+  }
+  render(<TextProvider locale="en" messages={en} timeZone="UTC"><Own /></TextProvider>);
+  await waitFor(() => expect(screen.getByRole("note").textContent).toBe("Off"));
+  await act(async () => void await aiChoiceOf("acct-one").door.set(true));
+  expect(screen.getByRole("note").textContent).toBe("On");
 });

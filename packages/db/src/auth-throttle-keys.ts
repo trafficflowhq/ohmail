@@ -83,7 +83,7 @@ export const THROTTLE_PREFIX = {
   /** The per-address ceiling over every client: `pwa:<hA>`. */
   addressCeiling: "pwa:",
   clientFailures: "pwc:",
-  /** A client that completed a sign-in to the address: `known:<hA>:<hC>`. */
+  /** A client that completed a sign-in to the address: `known:<hA>:<hC>`. An app that signed itself out: `known:<hA>:<its marker>`. */
   knownClient: "known:",
   /** Second-factor refusals, per user, 15 min: `user:<id>`. */
   user: "user:",

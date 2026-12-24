@@ -84,7 +84,7 @@ export {
 } from "./ohbox-unscreened-service.js";
 export {
   TriageService, triageService,
-  type TriageIdempotency, type ListOptions, type FocusReplyView, type PowerThroughView,
+  type TriageIdempotency, type ListOptions,
 } from "./triage-service.js";
 export {
   ApprovalService, makeApprovalService,
@@ -205,7 +205,7 @@ export {
 } from "./reader-request.js";
 export {
   ThreadService, threadService, THREAD_MERGE_MAX_IDS,
-  type ThreadPatchBody, type ThreadRenameBody, type ThreadMergeBody,
+  type ThreadPatchBody, type ThreadMergeBody,
 } from "./thread-service.js";
 export {
   SearchService, searchService, SEARCH_SORTS, isSearchSort, SEARCH_PARTS, isSearchParts,
@@ -257,10 +257,10 @@ export {
   type ProfileReader,
 } from "./profile-import-service.js";
 export {
-  AttachmentsService, attachmentsService, BIG_FILE_DEFAULT_BYTES,
+  AttachmentsService, attachmentsService,
   DOWNLOAD_ALL_MAX_PARTS, DOWNLOAD_ALL_MAX_BYTES, ATTACHMENT_MAX_FETCH_BYTES,
-  type AttachmentDTO, type FileDTO, type FetchedBytes, type AttachmentAdapter,
-  type OpenAdapter, type FetchDeps, type FilesFilter, type ListFilesOptions,
+  type AttachmentDTO, type FetchedBytes, type AttachmentAdapter,
+  type OpenAdapter, type FetchDeps,
   type DownloadAllInput, type DownloadAllResult, type AttachmentSink, type SavedPart,
 } from "./attachments-service.js";
 export {

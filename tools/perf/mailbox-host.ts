@@ -94,7 +94,7 @@ const mailRoutes = selfHostRoutes.filter(({ method, pattern, cost }) => {
   if (method === "POST" && pattern === "/auth/refresh") return true;
   const group = pattern.split("/")[1]!;
   if (method === "GET") {
-    if (pattern === "/attachments/:id/meta" || pattern === "/files" || pattern === "/events") return true;
+    if (pattern === "/events") return true;
     return (
       cost !== "connection" &&
       cost !== "paid" &&

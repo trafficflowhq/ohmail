@@ -6,7 +6,7 @@ import { baseSubject, SUBJECT_PREFIX_PATTERN, silentLogger, type Logger } from "
  * (`messages.thread_id IS NULL`); this heals thread NAMES. A thread's subject is written ONCE at create
  * through `baseSubject`, and until the localized prefix table existed a localized FORWARD kept its prefix
  * ("WG: …" while the same conversation's "AW:" replies were stripped). Fixing `baseSubject` renames nothing
- * retroactively (a subject is never overwritten at ingest — `POST /threads/:id/rename` is a user write), so
+ * retroactively (a subject is never overwritten at ingest; only `POST /threads/merge` lets a person name one), so
  * the heal is a separate, explicit, one-shot decision. The transform is exactly `subject →
  * baseSubject(subject)` where it changes something, guarded `WHERE subject = <the value read>` so a user
  * rename mid-pass wins. Every healed row appends a `thread` update to `change_log` in the same transaction

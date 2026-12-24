@@ -197,6 +197,32 @@ it("keeps warming after leaving the list and retries serially on idle and online
   }
 });
 
+it.each(["said", "not said"])(
+  "asks for no view while the browser is offline, and starts when the connection is back: %s",
+  async (told) => {
+    vi.useFakeTimers();
+    prepare.mockClear();
+    const connected = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    const tick = async (n: number) =>
+      act(async () => {
+        await vi.advanceTimersByTimeAsync(n);
+      });
+    try {
+      render(drawn(fakeMail([]).engine, SYNC_SETTLED));
+      await tick(120_000);
+      expect(prepare).not.toHaveBeenCalled();
+      connected.mockReturnValue(true);
+      if (told === "said") window.dispatchEvent(new Event("online"));
+      await tick(told === "said" ? 1 : 60_000);
+      expect(prepare).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.restoreAllMocks();
+      vi.useRealTimers();
+      prepare.mockReset();
+    }
+  },
+);
+
 it("warms the letter, Reply and Write on intent before the idle timer", async () => {
   const { letterBody } = await import("../../src/reader/body/index.js");
   const { ReplySheet } = await import("../../src/write/reply-views.js");

@@ -141,7 +141,7 @@ export {
 } from "./idempotency.js";
 
 // App factory.
-export { createApp, ACCOUNT_HEADER, REQUEST_ID_HEADER, type App } from "./app.js";
+export { createApp, ACCOUNT_HEADER, REQUEST_ID_HEADER, RETIRES_ON, type App } from "./app.js";
 
 /* THE CANONICAL PATHNAME, once. Both hosts rewrite an incoming URL before anything reads the
  * path, and `withIdempotency` hashes the result — two spellings of one path that canonicalize

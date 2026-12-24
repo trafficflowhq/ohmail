@@ -1,9 +1,9 @@
 import { randomInt, randomUUID, timingSafeEqual } from "node:crypto";
 // `lt` is imported UNDER AN ALIAS: `lt` is the local name every 2FA verify uses for its
 // login-token row, and the shadowing turns a comparison into "call an object".
-import { and, count, desc, eq, gt, inArray, isNotNull, isNull, like, lt as lessThan, lte, or, sql } from "drizzle-orm";
+import { and, count, desc, eq, gt, inArray, isNotNull, isNull, like, lt as lessThan, lte, or, sql, type SQL } from "drizzle-orm";
 import {
-  accounts, accountSettings, users, devices, sessions, readAccountErasedAt, fencedAccountOf, inTransactionHandle,
+  accounts, accountSettings, users, devices, refreshTokens, sessions, readAccountErasedAt, fencedAccountOf, inTransactionHandle,
   AccountErasedError, fencedAccountWrite,
   markFenced, accountOfUser, assertBinding, bindDb, onServerPool, rebindTx, isCredentialKey, BINDING_KEY_MAX, type LedgerTx, type Tx,
 } from "@trafficflow/db";
@@ -27,6 +27,7 @@ import {
   pruneWebauthnChallenges,
   erasedBearerAccount,
   KNOWN_CLIENT_RETENTION_MS,
+  AUTH_EVENTS_RETENTION_MS,
 } from "@trafficflow/db/cloud";
 import {
   assertPassWalk, bridgeDb, bridgeTx, credentialContext, dbFor, keyedCredentialDb, registrationContext,
@@ -68,8 +69,10 @@ import {
 } from "./origins.js";
 import { newTotpSecret, totpUri, verifyTotp } from "./totp.js";
 import {
-  PAIRED_DEVICE_KINDS, SessionLifecycle, holdLiveSession, lockUserRow, mintsNamedDevice, refuseCrossAccountCredential,
+  PAIRED_DEVICE_KINDS, SessionLifecycle, holdLiveSession, installClassOf, lockUserRow, mintsNamedDevice, refuseCrossAccountCredential,
+  type InstallClass, type SignInMade,
 } from "./session-lifecycle.js";
+import { browserOf } from "./browser-name.js";
 import { ringDeviceMade } from "./device-doorbell.js";
 
 type NoticeRecipient = { accountId: string; id: string };
@@ -454,6 +457,17 @@ const livePasswordReset = (digest: string, now: Date) => and(
   eq(loginTokens.tokenHash, digest), eq(loginTokens.purpose, PASSWORD_RESET_PURPOSE),
   isNull(loginTokens.consumedAt), gt(loginTokens.expiresAt, now),
 );
+
+/** How many of a person's newest sessions the drain looks through for the one a notice is about. */
+const SIGN_IN_NOTICE_SCAN = 200;
+
+/** One notice per sign-in: its session, as a digest, because a throttle key names no row. */
+const signInNoticeKey = (sessionId: string): string =>
+  `${THROTTLE_PREFIX.notice}signin:${sha256(sessionId).toString("hex").slice(0, 32)}`;
+
+/** One notice per changed password that could not be told at once: each change is news of its own. */
+const passwordNoticeKey = (userId: string, at: Date): string =>
+  `${THROTTLE_PREFIX.notice}password:${sha256(`${userId}:${at.getTime()}`).toString("hex").slice(0, 32)}`;
 
 const invalidPasswordReset = (): ServiceError => new ServiceError(
   "invalid_token", 400, "This link has expired or was already used. Ask for a new one.",
@@ -1315,7 +1329,7 @@ export class AuthService extends SessionLifecycle {
       await this.audit(tx, user, "password_reset", "password", txCtx);
       return { email: user.email, at: now };
     }, { fence: { accountId, onErased: () => { throw invalidPasswordReset(); } } });
-    await this.sendPasswordChangedNotice(subject, changed.email, changed.at);
+    await this.sendPasswordChangedNotice(subject, { id: userId, email: changed.email }, changed.at);
   }
 
   async login(ctx: ServiceContext, b: { email: string; password: string }): Promise<LoginResult> {
@@ -2624,17 +2638,23 @@ export class AuthService extends SessionLifecycle {
       return { revoked, at: now };
     }, { fence: { accountId: ctx.accountId, onErased: () => null } });
     if (changed === null) return { revoked: 0 };
-    await this.sendPasswordChangedNotice(ctx, user.email, changed.at);
+    await this.sendPasswordChangedNotice(ctx, user, changed.at);
     return { revoked: changed.revoked };
   }
 
-  private async sendPasswordChangedNotice(ctx: ServiceContext, to: string, at: Date): Promise<void> {
+  private async sendPasswordChangedNotice(ctx: ServiceContext, who: { id: string; email: string }, at: Date): Promise<void> {
     const mail = this.deps.mail;
     if (!mail) return;
     try {
       const [settings] = await asTx(ctx).select({ locale: accountSettings.locale }).from(accountSettings)
         .where(eq(accountSettings.accountId, ctx.accountId)).limit(1);
-      await mail.sendSecurityNotice(ctx, { to, kind: "password_changed", at, locale: mailLocaleOf(settings?.locale) });
+      const told = await mail.sendSecurityNotice(ctx, { to: who.email, kind: "password_changed", at, locale: mailLocaleOf(settings?.locale) });
+      // Over the address's hourly allowance: owed, and sent by the drain once there is room again.
+      if (told.status !== "skipped" || told.reason !== "rate_limited") return;
+      // Under the account's fence: a deletion that finished meanwhile must not find its ids written again.
+      await this.inTransaction(ctx, (txCtx) =>
+        this.noteNotice(asTx(txCtx), passwordNoticeKey(who.id, at), { id: who.id, accountId: ctx.accountId }),
+      { fence: { accountId: ctx.accountId, onErased: () => undefined } });
     } catch {
       // The committed password change still succeeds when its notice cannot be sent.
       return;
@@ -3461,7 +3481,21 @@ export class AuthService extends SessionLifecycle {
     await this.revokeEnrollmentSessions(db, userId, ctx.now());
     // The FIRST factor just landed (this is the enrollment→full exchange, reached only from a
     // successful `register`/`activate`/`verify`), so `now` is that factor's real time.
-    return this.establish(ctx, user, { method, kind: client, twofaAt: ctx.now() });
+    return this.establish(ctx, user, {
+      method, kind: client, twofaAt: ctx.now(),
+      expected: this.deps.newDeviceMail === true && await this.isFirstSignIn(db, user, ctx.now()),
+    });
+  }
+
+  /**
+   * The account's first sign-in is no news; a factor enrolled again after a reset is. The trail forgets a sign-in after
+   * a while, so an account older than that is not on its first one, whatever the trail still holds.
+   */
+  private async isFirstSignIn(db: Tx, user: typeof users.$inferSelect, now: Date): Promise<boolean> {
+    if (user.createdAt.getTime() < now.getTime() - AUTH_EVENTS_RETENTION_MS) return false;
+    const [before] = await db.select({ id: authEvents.id }).from(authEvents)
+      .where(and(eq(authEvents.userId, user.id), eq(authEvents.event, "login"))).limit(1);
+    return before === undefined;
   }
 
   // ── Internal: login-token & challenge lifecycle ─────────────────────────────
@@ -3735,15 +3769,22 @@ export class AuthService extends SessionLifecycle {
    * address, the one thing that exempts it from the address ceiling. Never on a password alone:
    * `known:` is what a stranger would need to get past the ceiling. `pwa:` and `factor-day:` stay.
    */
-  protected override async signInCompleted(db: Tx, user: typeof users.$inferSelect, ctx: ServiceContext): Promise<void> {
+  protected override async signInCompleted(
+    db: Tx, user: typeof users.$inferSelect, ctx: ServiceContext, made: SignInMade,
+  ): Promise<void> {
     const { pwKey, hA, hC } = this.passwordKeys(user.email, ctx);
     await this.throttleReset(db, `user:${user.id}`);
+    // Read before the marker below makes this client known. A client nobody can identify is not called new.
+    const told = !!this.deps.newDeviceMail && !!this.deps.mail && !made.expected
+      && (made.named || (hC !== null && await this.isNewsFrom(db, hA, hC)));
+    if (told) await this.noteNotice(db, signInNoticeKey(made.sessionId), user);
     if (pwKey === null || hC === null) return;
     await this.throttleReset(db, pwKey);
     const now = new Date();
     await db.insert(authThrottle)
       .values({ key: `${THROTTLE_PREFIX.knownClient}${hA}:${hC}`, failures: 0, windowStartedAt: now, updatedAt: now })
-      .onConflictDoUpdate({ target: authThrottle.key, set: { windowStartedAt: now, updatedAt: now } });
+      // A sign-in nobody is told about leaves the mail owed for this network: another browser may still come back.
+      .onConflictDoUpdate({ target: authThrottle.key, set: { ...(told ? { failures: 0 } : {}), windowStartedAt: now, updatedAt: now } });
   }
 
   /**
@@ -3785,6 +3826,67 @@ export class AuthService extends SessionLifecycle {
     const hC = ip === "" ? null : this.keys.client(ip);
     const pwKey = hC === null ? null : `${THROTTLE_PREFIX.password}${hA}:${hC}`;
     return { pwKey, ceilingKey: `${THROTTLE_PREFIX.addressCeiling}${hA}`, hA, hC };
+  }
+
+  /**
+   * Beside the clients known for the address, and kept and erased as they are: the marker an app that signed itself out
+   * still holds, the digest of its last refresh token, digested once more. The session records are pruned sooner.
+   */
+  private ownSignOutKey(email: string, install: { digest: string; cls: InstallClass }): string {
+    const hA = this.keys.address(email.trim().toLowerCase());
+    const marker = sha256(`install:${install.cls}:${install.digest}`).toString("hex").slice(0, 32);
+    return `${THROTTLE_PREFIX.knownClient}${hA}:${marker}`;
+  }
+
+  protected override async noteOwnSignOut(db: Tx, which: SQL, now: Date): Promise<void> {
+    if (!this.deps.newDeviceMail) return;
+    const [left] = await db.select({ email: users.email, kind: devices.kind, digest: refreshTokens.tokenHash })
+      .from(sessions)
+      .innerJoin(users, eq(users.id, sessions.userId))
+      .innerJoin(devices, eq(devices.id, sessions.deviceId))
+      .innerJoin(refreshTokens, eq(refreshTokens.familyId, sessions.familyId))
+      .where(and(which, isNull(sessions.revokedAt), isNull(refreshTokens.revokedAt)))
+      .orderBy(desc(refreshTokens.createdAt)).limit(1);
+    const cls = left ? installClassOf(left.kind, true) : null;
+    if (!left || cls === null) return;
+    await db.insert(authThrottle)
+      .values({ key: this.ownSignOutKey(left.email, { digest: left.digest, cls }), failures: 0, windowStartedAt: now, updatedAt: now })
+      .onConflictDoUpdate({ target: authThrottle.key, set: { windowStartedAt: now, updatedAt: now } });
+  }
+
+  protected override async takeOwnSignOut(
+    db: Tx, user: typeof users.$inferSelect, install: { digest: string; cls: InstallClass }, now: Date,
+  ): Promise<boolean> {
+    if (!this.deps.newDeviceMail) return false;
+    // Used up by going out of date, for the clean-up to take: one update, so two sign-ins cannot both use it.
+    const used = await db.update(authThrottle).set({ windowStartedAt: new Date(0), updatedAt: now })
+      .where(and(
+        eq(authThrottle.key, this.ownSignOutKey(user.email, install)),
+        gt(authThrottle.windowStartedAt, new Date(now.getTime() - KNOWN_CLIENT_RETENTION_MS)),
+      ))
+      .returning({ id: authThrottle.id });
+    return used.length > 0;
+  }
+
+  /**
+   * Browsers were signed out from another place: the next sign-in from each known network is told. A browser has no
+   * device row, so which network was whose is not known, and the asking one counts too: two browsers can share it.
+   * `failures` 1 on a marker says so, and the sign-in that is told clears it. The marker's age stays as it is: it
+   * spares its holder the address ceiling, and nobody is to be locked out by a sign-out.
+   */
+  protected override async browsersSignedOut(db: Tx, userId: string, ctx: ServiceContext): Promise<void> {
+    if (!this.deps.newDeviceMail) return;
+    const user = await this.loadUser(db, userId);
+    const hA = this.keys.address(user.email.trim().toLowerCase());
+    await db.update(authThrottle).set({ failures: 1, updatedAt: ctx.now() })
+      .where(like(authThrottle.key, `${THROTTLE_PREFIX.knownClient}${hA}:%`));
+  }
+
+  /** Whether a sign-in from this client is news to the person: it is not known, or a browser was signed out since. */
+  private async isNewsFrom(db: Tx, hA: string, hC: string): Promise<boolean> {
+    const [owed] = await db.select({ id: authThrottle.id }).from(authThrottle)
+      .where(and(eq(authThrottle.key, `${THROTTLE_PREFIX.knownClient}${hA}:${hC}`), gt(authThrottle.failures, 0))).limit(1);
+    return owed !== undefined || !await this.isKnownClient(db, hA, hC);
   }
 
   /** Has this client completed a sign-in to this address within the retention? */
@@ -3866,7 +3968,9 @@ export class AuthService extends SessionLifecycle {
    * SEND THE SECURITY NOTICES {@link noteNotice} RECORDED, off every response path: an inline
    * send on the registered branch alone is a timing oracle an attacker triggers on purpose at the
    * ceiling. Run by the internal cron door and the self-hosted server's schedule; bounded per run.
-   * Each row is CLAIMED before its send (two drains never mail twice); a failed send gives it back.
+   * Each row is CLAIMED before its send (two drains never mail twice); a failed send gives it back, and
+   * so does a warning over its address's hourly allowance, which the next runs try again. A mail about a
+   * new sign-in over its own allowance is dropped, the ones before it said the same.
    * An address with no account behind it is dropped: there is nobody to tell.
    */
   async drainSecurityNotices(
@@ -3910,31 +4014,47 @@ export class AuthService extends SessionLifecycle {
       }
       const recipient = accountId ? credentialContext(ctx, accountId) : null;
       const scoped = recipient ? asTx(recipient) : db;
-      const [who] = accountId && userId ? await scoped.select({ email: users.email }).from(users)
-        .where(and(eq(users.id, userId), eq(users.accountId, accountId))).limit(1) : [];
+      // A closed account is told nothing more, also while its rows are still being removed.
+      const [who] = accountId && userId ? await scoped.select({ email: users.email, proven: users.emailVerifiedAt }).from(users)
+        .innerJoin(accounts, eq(accounts.id, users.accountId))
+        .where(and(eq(users.id, userId), eq(users.accountId, accountId), isNull(accounts.erasedAt))).limit(1) : [];
       const settings = who && accountId ? (await scoped.select({ locale: accountSettings.locale }).from(accountSettings)
         .where(eq(accountSettings.accountId, accountId)).limit(1))[0] : undefined;
       const sameNotice = and(eq(authThrottle.key, notice.key), eq(authThrottle.windowStartedAt, notice.queuedAt));
-      const claimed = await scoped.update(authThrottle).set({ failures: 0, updatedAt: new Date() })
+      const claim = (h: Tx) => h.update(authThrottle).set({ failures: 0, updatedAt: new Date() })
         .where(and(sameNotice, eq(authThrottle.failures, 1), ready)).returning({ key: authThrottle.key });
+      // Claimed under the account's fence: an account that closed since the read above is told nothing either.
+      const taken = who && recipient
+        ? await this.inTransaction(recipient, (txCtx) => claim(asTx(txCtx)), { fence: { accountId: recipient.accountId, onErased: () => null } })
+        : null;
+      const claimed = taken ?? await claim(scoped);
       if (claimed.length === 0) continue;
-      if (!who || !recipient) {
+      if (!who || !recipient || taken === null) {
         if (kind === "ceiling" && notice.userId === null) unresolved += 1;
         out.dropped += 1;
         continue;
       }
       let sent = false;
+      let unsendable = false;
+      const locale = mailLocaleOf(settings?.locale) ?? "en";
       try {
-        const r = await mail.sendSecurityNotice(recipient, {
-          to: who.email, kind: kind === "factor" ? "factor_refused" : "sign_in_slowed", at: ctx.now(),
-          locale: mailLocaleOf(settings?.locale) ?? "en",
-        });
-        sent = r.status !== "failed";
+        const r = kind === "signin"
+          ? await mail.sendNewDeviceSignIn(recipient, {
+            to: who.email, locale, proven: who.proven !== null, ...await this.signInTold(scoped, userId!, notice.key, notice.queuedAt),
+          })
+          : kind === "password"
+            ? await mail.sendSecurityNotice(recipient, { to: who.email, kind: "password_changed", at: notice.queuedAt, locale })
+            : await mail.sendSecurityNotice(recipient, {
+              to: who.email, kind: kind === "factor" ? "factor_refused" : "sign_in_slowed", at: ctx.now(), locale,
+            });
+        sent = r.status === "sent";
+        unsendable = r.status === "skipped" && (kind === "signin" || r.reason !== "rate_limited");
       } catch {
         // A failed delivery gives this same claim back. A newer notice stays as queued.
         sent = false;
       }
       if (sent) { out.sent += 1; continue; }
+      if (unsendable) { out.dropped += 1; continue; }
       out.failed += 1;
       await scoped.update(authThrottle).set({
         failures: 1, updatedAt: new Date(), lockedUntil: new Date(ctx.now().getTime() + NOTICE_RETRY_MS),
@@ -3942,6 +4062,27 @@ export class AuthService extends SessionLifecycle {
     }
     if (unresolved > 0) authLog.info("security_notices_unresolved", { count: unresolved });
     return out;
+  }
+
+  /**
+   * What the mail about a new sign-in says of it: the app's own name where it has a device row, else the
+   * browser's in a few closed words, and the address and the time the trail recorded. The notice names its
+   * session only by a digest; a session gone since leaves the time alone.
+   */
+  private async signInTold(
+    db: Tx, userId: string, key: string, queuedAt: Date,
+  ): Promise<{ device: string; ip: string | null; at: Date }> {
+    const recent = await db.select({ id: sessions.id, at: sessions.createdAt, label: devices.label, ip: devices.ip })
+      .from(sessions).leftJoin(devices, eq(devices.id, sessions.deviceId))
+      .where(eq(sessions.userId, userId)).orderBy(desc(sessions.createdAt)).limit(SIGN_IN_NOTICE_SCAN);
+    const made = recent.find((s) => signInNoticeKey(s.id) === key);
+    if (!made) return { device: "", ip: null, at: queuedAt };
+    // The mint and its trail row are one transaction, so the database stamped both with one instant.
+    const [trail] = await db.select({ ip: authEvents.ip, browser: authEvents.device }).from(authEvents)
+      .where(and(eq(authEvents.userId, userId), eq(authEvents.event, "login"), eq(authEvents.at, sql`(
+        select ${sessions.createdAt} from ${sessions} where ${sessions.id} = ${made.id})`)))
+      .limit(1);
+    return { device: made.label || browserOf(trail?.browser), ip: made.ip || (trail?.ip ?? null), at: made.at };
   }
 
   private passwordPolicy(): ThrottlePolicy {

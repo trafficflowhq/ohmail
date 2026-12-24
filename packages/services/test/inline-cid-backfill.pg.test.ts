@@ -140,22 +140,18 @@ describe.skipIf(!AVAILABLE)("the inline-cid backfill", () => {
     expect(await pairOf(m.id)).toEqual({ has: true, count: 1 });
   });
 
-  it("the three readings on ONE message: the paperclip, the Files list, the strip's tag", async () => {
+  it("both readings on ONE message: the paperclip and the strip's tag", async () => {
     const w = await newWorld();
     const m = await seed(w, { html: img("logo@corp") }, [{ cid: "logo@corp" }, { name: "invoice.pdf" }]);
     const ctx: ServiceContext = {
       db: dbFor(db, w.accountId), accountId: w.accountId, userId: null, now: () => new Date(), requestId: "at5",
     };
     const svc = new AttachmentsService();
-    const filesBefore = (await svc.listFiles(ctx, { type: "all" })).items.map((f) => f.id);
-    expect(filesBefore.sort()).toEqual([...m.partIds].sort());
 
     await runInlineCidBackfill({ db, mailboxId: w.mailboxId });
 
     // The paperclip (the pair the message DTO carries) drops by the flipped part.
     expect(await pairOf(m.id)).toEqual({ has: true, count: 1 });
-    // The account Files list (`inline = false`) no longer holds the picture.
-    expect((await svc.listFiles(ctx, { type: "all" })).items.map((f) => f.id)).toEqual([m.partIds[1]]);
     // The reader strip still lists it, as an inline part — the tile it tags "embedded".
     const strip = await svc.listForMessage(ctx, m.id);
     expect(strip.map((a) => [a.id, a.inline]).sort()).toEqual(

@@ -34,17 +34,7 @@ async function seedAttachment(
 }
 
 
-/** A SECOND (third, …) mailbox on the same account — the download-all fan-out shape. */
-async function seedMailboxFor(
-  db: Awaited<ReturnType<typeof makeCtx>>["db"], accountId: string,
-): Promise<string> {
-  const [mb] = await db.insert(mailboxesTbl).values({
-    accountId, provider: "imap", address: `box-${randomUUID()}@example.com`,
-  }).returning();
-  return mb!.id;
-}
-
-describe("AttachmentsService.listForMessage / getMeta", () => {
+describe("AttachmentsService.listForMessage", () => {
   it("lists a message's attachments (metadata only, no bytes)", async () => {
     const { db, accountId, mailboxId, ctx } = await makeCtx();
     const messageId = await seedMessage(db, accountId, mailboxId);
@@ -90,15 +80,7 @@ describe("AttachmentsService.listForMessage / getMeta", () => {
     expect(row).toMatchObject({ contentSha256: null, sizeBytes: 9 });
   });
 
-  it("getMeta returns one attachment", async () => {
-    const { db, accountId, mailboxId, ctx } = await makeCtx();
-    const messageId = await seedMessage(db, accountId, mailboxId);
-    const id = await seedAttachment(db, accountId, messageId, { filename: "c.txt", sizeBytes: 7 });
-    const dto = await svc.getMeta(ctx, id);
-    expect(dto).toMatchObject({ id, filename: "c.txt", sizeBytes: 7, messageId });
-  });
-
-  it("getMeta is a 404 (not found) across accounts (IDOR via the messages join)", async () => {
+  it("one file is a 404 (not found) across accounts, and no mailbox is opened", async () => {
     const a = await makeCtx();
     const messageId = await seedMessage(a.db, a.accountId, a.mailboxId);
     const id = await seedAttachment(a.db, a.accountId, messageId);
@@ -106,48 +88,17 @@ describe("AttachmentsService.listForMessage / getMeta", () => {
     // Another account's context querying account A's attachment id → 404.
     const other = randomUUID();
     const otherCtx = { ...a.ctx, accountId: other, db: dbFor(a.db, other) };
-    await expect(svc.getMeta(otherCtx, id)).rejects.toBeInstanceOf(ServiceError);
-    await expect(svc.getMeta(otherCtx, id)).rejects.toMatchObject({ httpStatus: 404 });
+    let opened = 0;
+    const openAdapter: OpenAdapter = async () => { opened++; throw new Error("unreachable"); };
+    const refused = await svc.fetchBytes(otherCtx, id, { openAdapter }).catch((e: unknown) => e);
+    expect(refused).toBeInstanceOf(ServiceError);
+    expect(refused).toMatchObject({ httpStatus: 404 });
+    expect(opened).toBe(0);
   });
 
   it("listForMessage 404s a message not owned by the account", async () => {
     const { ctx } = await makeCtx();
     await expect(svc.listForMessage(ctx, randomUUID())).rejects.toMatchObject({ httpStatus: 404 });
-  });
-});
-
-describe("AttachmentsService.listFiles (All Files / Big Files)", () => {
-  it("All Files lists real (non-inline) attachments joined to the message header, account-scoped", async () => {
-    const { db, accountId, mailboxId, ctx } = await makeCtx();
-    const m1 = await seedMessage(db, accountId, mailboxId, { subject: "Invoice", from: "acct@x.example" });
-    await seedAttachment(db, accountId, m1, { filename: "invoice.pdf", sizeBytes: 2000 });
-    await seedAttachment(db, accountId, m1, { filename: "logo.png", inline: true, sizeBytes: 100 }); // inline: excluded
-
-    // A different account's file must not leak.
-    const other = randomUUID();
-    const [mbOther] = await db.insert((await import("@trafficflow/db")).mailboxes)
-      .values({ accountId: other, provider: "imap", address: "o@x-ch.example" }).returning();
-    const mOther = await seedMessage(db, other, mbOther!.id);
-    await seedAttachment(db, other, mOther, { filename: "secret.pdf", sizeBytes: 9000 });
-
-    const page = await svc.listFiles(ctx, { type: "all" });
-    expect(page.items).toHaveLength(1);
-    expect(page.items[0]).toMatchObject({ filename: "invoice.pdf" });
-    expect(page.items[0]!.message.subject).toBe("Invoice");
-    expect(page.items[0]!.message.from.address).toBe("acct@x.example");
-  });
-
-  it("Big Files applies a minSizeBytes floor", async () => {
-    const { db, accountId, mailboxId, ctx } = await makeCtx();
-    const m1 = await seedMessage(db, accountId, mailboxId);
-    await seedAttachment(db, accountId, m1, { filename: "tiny.txt", sizeBytes: 100 });
-    await seedAttachment(db, accountId, m1, { filename: "huge.zip", sizeBytes: 5_000_000 });
-
-    const big = await svc.listFiles(ctx, { minSizeBytes: 1_000_000 });
-    expect(big.items.map((i) => i.filename)).toEqual(["huge.zip"]);
-
-    const all = await svc.listFiles(ctx, { type: "all" });
-    expect(all.items).toHaveLength(2);
   });
 });
 
@@ -355,45 +306,10 @@ describe("AttachmentsService.downloadAll (zip assembly + on-demand fetch)", () =
 });
 
 /**
- * The serverless BOUNDS on `download-all`. The archive is built in memory and every part is
- * an IMAP round trip, so the two things that must be bounded are BYTES and CONNECTIONS. Neither
- * was: `POST /files/download-all` with no filter meant "zip my whole attachment history" (an OOM
- * kill, which the client cannot tell apart from a platform timeout), and one adapter was opened
- * per distinct mailbox and held open until the end (N simultaneous IMAP logins from one
- * invocation — the pattern providers throttle first).
+ * The serverless BOUNDS on `download-all`: the archive is built in memory and every part is an IMAP
+ * round trip, so both the parts and the bytes have a ceiling.
  */
 describe("AttachmentsService.downloadAll — serverless bounds", () => {
-  it("opens ONE connection at a time and closes it before the next mailbox", async () => {
-    const { db, accountId, ctx } = await makeCtx();
-    // Three mailboxes, two attachments each: the shape a library-wide download takes.
-    const boxes: string[] = [];
-    for (let i = 0; i < 3; i++) {
-      const messageId = await seedMessage(db, accountId, await seedMailboxFor(db, accountId));
-      await seedAttachment(db, accountId, messageId, { filename: `m${i}-a.txt`, partId: "2" });
-      await seedAttachment(db, accountId, messageId, { filename: `m${i}-b.txt`, partId: "3" });
-      boxes.push(messageId);
-    }
-
-    let open = 0;
-    let maxOpen = 0;
-    const opens: string[] = [];
-    const openAdapter: OpenAdapter = async (mailboxId) => {
-      open++; maxOpen = Math.max(maxOpen, open); opens.push(mailboxId);
-      return {
-        fetchPart: async () => ({ contentType: "text/plain", filename: null, body: new TextEncoder().encode("x") }),
-        close: async () => { open--; },
-      };
-    };
-
-    const { zip } = await svc.downloadAll(ctx, {}, { openAdapter });
-    const loaded = await JSZip.loadAsync(zip);
-    expect(Object.keys(loaded.files)).toHaveLength(6);      // every part still archived
-    expect(maxOpen).toBe(1);                                 // never two connections at once
-    expect(opens).toHaveLength(3);                           // one login per mailbox, not per part
-    expect(new Set(opens).size).toBe(3);
-    expect(open).toBe(0);                                    // and all closed
-  });
-
   it("413 when the selection exceeds the PART ceiling — before any connection is opened", async () => {
     const { db, accountId, mailboxId, ctx } = await makeCtx();
     const messageId = await seedMessage(db, accountId, mailboxId);
@@ -443,27 +359,4 @@ describe("AttachmentsService.downloadAll — serverless bounds", () => {
     expect(await loaded.files["_errors.txt"]!.async("string")).toMatch(/limit/i);
     expect(Object.keys(loaded.files).filter((n) => n.endsWith(".bin"))).toHaveLength(1);
   }, 30_000);
-
-  it("a mailbox that will not connect costs its own parts, not the whole archive", async () => {
-    const { db, accountId, ctx } = await makeCtx();
-    const goodMailbox = await seedMailboxFor(db, accountId);
-    const badMailbox = await seedMailboxFor(db, accountId);
-    const goodMsg = await seedMessage(db, accountId, goodMailbox);
-    const badMsg = await seedMessage(db, accountId, badMailbox);
-    await seedAttachment(db, accountId, goodMsg, { filename: "ok.txt", partId: "2" });
-    await seedAttachment(db, accountId, badMsg, { filename: "unreachable.txt", partId: "2" });
-
-    const openAdapter: OpenAdapter = async (mailboxId) => {
-      if (mailboxId === badMailbox) throw new Error("IMAP login failed");
-      return {
-        fetchPart: async () => ({ contentType: "text/plain", filename: null, body: new TextEncoder().encode("OK") }),
-        close: async () => {},
-      };
-    };
-
-    const { zip } = await svc.downloadAll(ctx, {}, { openAdapter });
-    const loaded = await JSZip.loadAsync(zip);
-    expect(await loaded.files["ok.txt"]!.async("string")).toBe("OK");
-    expect(await loaded.files["_errors.txt"]!.async("string")).toContain("unreachable.txt");
-  });
 });

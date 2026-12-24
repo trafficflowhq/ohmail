@@ -167,7 +167,6 @@ function useAwayControls(
   }, [owner, wire, load]);
 
   const { saved, draft } = state;
-  const leave = useAwayLeave(address, state, rules, () => step({ kind: "discard" }));
   const watchForApplied = (askedAt: string | null, gen: number): void => {
     if (owner === null) return;
     watchAwayApplied(
@@ -202,5 +201,6 @@ function useAwayControls(
       },
     );
   };
+  const leave = useAwayLeave(address, state, rules, () => step({ kind: "discard" }), save);
   return { state, saved, draft, step, anchor, setAnchor, leave, save };
 }

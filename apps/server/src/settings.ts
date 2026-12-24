@@ -149,6 +149,7 @@ export interface Settings {
   build: { version: string; source: BuildIdentitySource; error: string | null; release: string | null };
   clientReports?: boolean;
   clientReportsPhones?: boolean;
+  newDeviceMail?: boolean;
   startVeto?: string[];
   sse: SseConfig;
   bootstrap?: { off: string[] };
@@ -658,6 +659,7 @@ export function loadSettings(env: NodeJS.ProcessEnv, door: SettingsDoorInput, pu
     build,
     clientReports: rolloutEnabled("TF_CLIENT_REPORTS", env.TF_CLIENT_REPORTS),
     clientReportsPhones: rolloutEnabled("TF_CLIENT_REPORTS_PHONES", env.TF_CLIENT_REPORTS_PHONES),
+    newDeviceMail: rolloutEnabled("TF_NEW_DEVICE_MAIL", env.TF_NEW_DEVICE_MAIL),
     ...startSettings(env),
     ...(present(env, "TF_START_VETO")
       ? { startVeto: trimmed(env, "TF_START_VETO").split(",").map((name) => name.trim()).filter(Boolean) }

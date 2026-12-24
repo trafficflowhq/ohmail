@@ -151,7 +151,7 @@ describe("the projection the sidecar reads matches the table", () => {
     expect(mayRelay("GET", "/bootstrap")).toBe(false);
     // A scheduled letter's files come back to the person who wrote it, beside the schedule and its cancel.
     expect(mayRelay("GET", "/drafts/x/schedule/files")).toBe(true);
-    expect(RELAY_ALLOWLIST.length).toBe(214 + 2);
+    expect(RELAY_ALLOWLIST.length).toBe(210);
   });
 
   it("every pattern in the projection is a real route", () => {

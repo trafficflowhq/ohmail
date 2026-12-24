@@ -204,6 +204,17 @@ function nameTheAccount(res: Response, deps: ApiDeps, route: Route | null): Resp
   return withHeader(res, ACCOUNT_HEADER, account);
 }
 
+/** When the routes marked `Route.retires` were announced to go, and the first day a release may lack them. */
+export const RETIRES_ON = { announced: Date.UTC(2026, 11, 23), gone: Date.UTC(2027, 0, 7) } as const;
+
+/** `Deprecation` (RFC 9745, a date as seconds) and `Sunset` (RFC 8594, an HTTP date) on a route that goes; status and body as they are. */
+function sayItRetires(res: Response, route: Route | null): Response {
+  if (!route?.retires) return res;
+  return withHeader(
+    withHeader(res, "Deprecation", `@${RETIRES_ON.announced / 1000}`), "Sunset", new Date(RETIRES_ON.gone).toUTCString(),
+  );
+}
+
 /**
  * Build the framework-agnostic app. `handle(req, deps)` matches a route (404/405),
  * refuses a path parameter that could never name a row (400), then runs the request through the
@@ -225,7 +236,7 @@ export function createApp(routes: Route[]): App {
         res.headers.delete("ETag");
         if (res.status === 401) return stampRequestId(new Response(null, { status: 401, headers: res.headers }), deps);
       }
-      return stampRequestId(nameTheAccount(res, deps, route), deps);
+      return stampRequestId(sayItRetires(nameTheAccount(res, deps, route), route), deps);
     },
   };
 }

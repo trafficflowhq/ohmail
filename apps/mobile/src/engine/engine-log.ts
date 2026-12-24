@@ -19,7 +19,6 @@
  * rather than throwing, which is why the writer is a nullable slot and not an import.
  */
 
-import { takeUiMarks, type UiMarks } from "./ui-marks";
 import type { BackupExclusion } from "./backup-exclusion";
 
 /** What the engine is handed: one finished line, already redacted by its own logger. */
@@ -228,21 +227,10 @@ export function logTextScaleRefresh(r: { category: string; surfaces: number }, f
 }
 
 /**
- * THE WORLD'S COST, ONCE A MINUTE — how many list derivations the phone ran, the worst one and the
- * p95 of the last hundred, and how many engine notifications there were — and the app's own open and
- * switch marks (`ui-marks.ts`), press to committed. Numbers only, nothing to redact; a device run reads
- * its own cost here instead of inferring it.
+ * HOW FAST THE PHONE'S VIEWS ARE: the shared views' own report (`ui-vitals.ts` in app-logic), once the list can be used
+ * and then every five minutes. Opens, switches and searches from the press to the result, the worst list derivation,
+ * the start's marks. Numbers only, nothing to redact, so a slow phone can be read from its diagnostic file.
  */
-export function logUiVitals(v: { derives: number; deriveMsMax: number; deriveMsP95: number | null; notifies: number }, marks?: UiMarks): void {
-  engineLogSink()(JSON.stringify({
-    service: "app", event: "ui_vitals",
-    derives: v.derives, deriveMsMax: v.deriveMsMax, deriveMsP95: v.deriveMsP95, notifies: v.notifies,
-    ...(marks ?? {}),
-  }));
-}
-
-/** The `ui_vitals` cadence: once a minute, from the moment a session's world exists. Answers its stop. */
-export function startUiVitals(take: () => { derives: number; deriveMsMax: number; deriveMsP95: number | null; notifies: number }): () => void {
-  const every = setInterval(() => logUiVitals(take(), takeUiMarks()), 60_000);
-  return () => clearInterval(every);
+export function logUiVitals(report: Readonly<Record<string, number | null>>): void {
+  engineLogSink()(JSON.stringify({ ...report, service: "app", event: "ui_vitals" }));
 }

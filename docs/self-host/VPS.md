@@ -102,7 +102,7 @@ working default. The five:
 Two optional blocks worth deciding now:
 
 - **Outbound mail.** By default, product mail (address verification,
-  new-device notices) lands in a bundled sink — viewable, delivered
+  password resets) lands in a bundled sink — viewable, delivered
   nowhere. Its little web UI listens only on the box itself, so from your
   own computer open a tunnel first, then browse `http://localhost:8025`:
 
@@ -113,7 +113,12 @@ Two optional blocks worth deciding now:
   To deliver for real, set `SMTP_URL` to a relay you have and `MAIL_FROM`
   to the sender address — **both together**: with only one of them set,
   the other keeps its bundled default, and mail would go out from the
-  placeholder sender `ohmail@selfhost.example`.
+  placeholder sender `ohmail@selfhost.example`. Set `TF_NEW_DEVICE_MAIL=1`
+  as well if people should get a mail when a sign-in to their account comes
+  from a device or a network that is new or was away for 90 days, and at the
+  next sign-in from each network after devices were signed out from elsewhere.
+  The server knows a browser by its network, so two browsers behind one address
+  count as one, and it sends at most five such mails an hour.
 - **Mail server on your own LAN?** If the mailbox you'll connect lives at a
   private address (a NAS, a home mail server), set
   `TF_PROBE_ALLOW_PRIVATE=1` — private-network targets are refused by
@@ -794,6 +799,12 @@ storage lives elsewhere:
   `docker compose up -d --force-recreate --wait proxy`.
 - `docker compose logs api` and `docker compose logs organizer` — boot
   refusals name the exact variable to fix.
+- The logs do not fill the disk: the compose file keeps the newest 50 MB of
+  each service, and the next `docker compose up -d` sets that on an older
+  install too, which makes each container new and starts its log again. The organizer
+  writes the lines that repeat on every visit once in ten minutes, with
+  `count` for how many they stand for. While you look for a fault, set
+  `TF_WORKER_REPEAT_LOG_MS=0` in `.env` to see each one.
 - `https://mail.example.com/health` — answers only after the schema is
   verified and the key ring loads, so a 200 here means "migrated, keyed,
   serving". If Postgres goes away, this check returns 503. Check

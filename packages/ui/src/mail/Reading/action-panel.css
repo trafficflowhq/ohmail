@@ -193,6 +193,11 @@
     font-weight: var(--oh-actionpanel-weight-ink);
   }
 
+  /* The gap after a capsule is for what follows it: the last one stands as far from its end as from its start. */
+  .oh-actionpanel-verb[data-kind]:last-child {
+    margin-right: 0;
+  }
+
   .oh-actionpanel-verb[data-kind="ink"],
   .oh-actionpanel-verb[data-kind="ink"]:hover {
     background: var(--solid);
@@ -382,10 +387,10 @@
   }
 
   /* A kept Spam letter can expose five direct destinations. On a phone the capsule itself scrolls
-     horizontally so every label stays a single, tappable word instead of shrinking into a column. */
+     horizontally so every label stays a single, tappable word instead of shrinking into a column. The box around
+     it does not: a box that scrolls cuts the capsule's shadow into a square. */
   @media (max-width: 500px) {
-    .oh-actionpanel:not([data-folds], [data-wrap-labels]) {
-      justify-content: flex-start;
+    .oh-actionpanel:not([data-folds], [data-wrap-labels]) > .oh-actionpanel-bar {
       overflow-x: auto;
       scrollbar-width: none;
     }
@@ -399,12 +404,8 @@
       white-space: normal;
     }
 
-    .oh-actionpanel::-webkit-scrollbar {
+    .oh-actionpanel-bar::-webkit-scrollbar {
       display: none;
-    }
-
-    .oh-actionpanel:not([data-folds], [data-wrap-labels]) > .oh-actionpanel-bar {
-      max-width: max-content;
     }
   }
 

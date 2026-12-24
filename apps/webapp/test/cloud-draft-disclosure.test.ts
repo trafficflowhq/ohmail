@@ -39,8 +39,8 @@ describe("the Cloud consent step says what a draft sends", () => {
   });
 
   it("names both counts, in English and German, and no longer says only", () => {
-    expect(en.onboarding.aiSends).toBe("A suggestion sends a short extract.");
-    expect(de.onboarding.aiSends).toContain("kurzer Auszug");
+    expect(en.onboarding.aiSends).toMatch(/sender.*subject.*extract/);
+    expect(de.onboarding.aiSends).toMatch(/Absender.*Betreff.*Auszug/);
     expect(en.onboarding.aiDraftSends).toBe("A draft sends a short extract from the message and its thread.");
     expect(de.onboarding.aiDraftSends).toContain("kurzen Auszug");
     expect(desktopEn.aiProvider.note).toContain(`up to ${THREAD} other messages in its thread`);

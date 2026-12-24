@@ -57,6 +57,7 @@ export function awayStates(world: { readonly body: string; readonly date: string
       save: () => {},
       discard: () => {},
       keep: () => {},
+      saveFirst: () => {},
       ...more,
     };
   };

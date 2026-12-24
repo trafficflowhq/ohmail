@@ -41,6 +41,16 @@ afterEach(() => {
 });
 
 describe("the frame's pre-paint stamps", () => {
+  it("with larger text a computer's window keeps the rail in words, before the first paint too", () => {
+    const w: WindowFacts = { ...WINDOWS.at(-1)!, width: 1280, height: 800, layoutWidth: 1024 };
+    expect(layoutPlan(w).rail).toBe("words");
+    expect(layoutPlan({ ...w, width: 1024, layoutWidth: undefined }).rail).toBe("icons");
+    document.documentElement.style.setProperty("--ui-zoom", "1.25");
+    stampFrameAttributes(document, windowOf(w, false));
+    document.documentElement.style.removeProperty("--ui-zoom");
+    expect(stamped()["data-device"]).toBe(layoutPlan(w).device);
+  });
+
   for (const w of WINDOWS) {
     for (const scheme of ["light", "dark"] as const) {
       it(`at ${w.width} wide under a ${w.pointer} pointer, ${scheme}: the script, the function and the frame agree`, () => {

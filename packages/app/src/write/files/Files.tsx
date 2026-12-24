@@ -36,6 +36,8 @@ export interface FilesView {
 interface UseFilesOptions {
   list: readonly ComposeAttachment[];
   onList: (next: ComposeAttachment[]) => void;
+  /** The shell's answer to an accepted pick, before its bytes are read — see `LetterFilesInput`. */
+  onStart?: () => void;
   cap: LetterCap;
   locked: boolean;
   /** A forward: the ceiling names the person's own files. */
@@ -58,6 +60,7 @@ function attachmentIdentity() {
 export function useFiles({
   list,
   onList,
+  onStart,
   cap,
   locked,
   forward,
@@ -71,7 +74,8 @@ export function useFiles({
   const usePdf = useContext(PdfLookContext);
   const previewWords = useText("attachmentPreview");
   const { active, setPicked, restore, close } = usePickedFile(list);
-  const model = useLetterFiles({ list, onList, cap: cap.bytes, pictures: beside.pictures, letterEpochNow });
+  const letterFiles = { list, onList, onStart, cap: cap.bytes, pictures: beside.pictures, letterEpochNow };
+  const model = useLetterFiles(letterFiles);
   const total = beside.size(cap.bytes);
   const said = fileNotes(model, (bytes) => beside.size(bytes), t);
   const hasPending = Boolean(messageSelection?.pending.length);
@@ -119,13 +123,11 @@ export function useFiles({
                 }
                 open={(anchor) => {
                   const previous = anchor.ownerDocument.activeElement;
-                  restore.current =
-                    previous instanceof HTMLInputElement && focusEditor
-                      ? focusEditor
-                      : () => {
-                          if (previous instanceof HTMLElement && previous.isConnected)
-                            previous.focus({ preventScroll: true });
-                        };
+                  const back = () => {
+                    if (previous instanceof HTMLElement && previous.isConnected)
+                      previous.focus({ preventScroll: true });
+                  };
+                  restore.current = previous instanceof HTMLInputElement && focusEditor ? focusEditor : back;
                   setPicked(file);
                 }}
               />

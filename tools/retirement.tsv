@@ -414,7 +414,7 @@ apps/mobile/test/trash-lists-a-late-delete.test.tsx	behaviour	a letter deleted j
 apps/mobile/test/trash-live.test.ts	behaviour	the capability pair reaches the engine through the guarded adapter	none	phone-web-views	gone:apps/mobile/src/state/live.ts
 apps/mobile/test/trash-reader-stays-open.test.tsx	behaviour	two panes: a letter chosen in Trash stays open	none	phone-web-views	gone:apps/mobile/app/message/[id].tsx
 apps/mobile/test/triage-pile-order.test.ts	behaviour	the phone	none	phone-web-views	gone:apps/mobile/src/state/live.ts
-apps/mobile/test/ui-marks-logged.test.ts	source-text	reads source as text (ts, tsx)	layer 2	phone-screens	
+apps/mobile/test/ui-marks-logged.test.ts	source-text	reads source as text (ts, tsx)	none	phone-screens	gone:apps/mobile/src/engine/ui-marks.ts
 apps/mobile/test/undo-said-after-it-is-saved.test.ts	behaviour	Undo says Not deleted only once the undo is saved	none	phone-web-views	gone:apps/mobile/src/state/held-delete.ts
 apps/mobile/test/unified-push.test.ts	source-text	reads source as text (js, ts, tsx)	layer 2	phone-shell	
 apps/mobile/test/unsaved-changes.test.ts	source-text	reads source as text (tsx)	none	removals	gone:apps/mobile/src/ui/UnsavedChanges.tsx
@@ -1256,6 +1256,7 @@ packages/api/test/local-folders-flag.test.ts	source-text	reads source as text (t
 packages/api/test/mailbox-self-check.dovecot.test.ts	data	reads the mail rig's settings file, named by the environment	none	services-proof	
 packages/api/test/onboarding-flow.test.ts	source-text	reads source as text (ts)	layer 1	services-proof	
 packages/api/test/parse-cookies-one-definition.test.ts	source-text	reads source as text (ts)	layer 1	services-proof	
+packages/api/test/power-through-bounded.test.ts	behaviour	Power Through hands out the new letters one at a time and reads its pile in two bounded queries	none	removals	gone:packages/services/src/triage-service.ts#async powerThrough(
 packages/api/test/probe-guard-composition-census.test.ts	source-text	reads source as text (ts)	layer 1	services-proof	
 packages/api/test/query-bounds-census.test.ts	source-text	reads source as text (ts)	layer 1	services-proof	
 packages/api/test/query-scoping-census.test.ts	source-text	every query site names an account, a mailbox or a user	test on real Postgres: one account never reads another's	lock	
@@ -1305,8 +1306,10 @@ packages/app/test/ohbox/saved-viewport.test.tsx	behaviour	preview rows from the 
 packages/app/test/place-list/list-actions-in-a-browser.test.tsx	source-text	through test/support/browser-page.ts: the list head's two actions laid out in Chromium	layer 2	places	
 packages/app/test/place-list/reserved-space-in-a-browser.test.ts	source-text	reads source as text (css): the shipped sheets, laid out in Chromium with and without less motion	layer 2	frame	
 packages/app/test/reader/away-answer.test.tsx	source-text	reads the kit stylesheet through the browser fixture to check visible and announced Away time at phone width	layer 2	reader	
+packages/app/test/screener/sections-in-a-browser.test.tsx	source-text	through test/support/browser-page.ts: the Screener's section names at the largest text laid out in Chromium	layer 2	places	
 packages/app/test/settings/acting/rule-revoke-address.test.tsx	artifact	loads the UI styles and measures the full address inside the revoke confirmation at phone width	none	rules	
 packages/app/test/settings/dates-whole-in-a-browser.test.tsx	source-text	the account panes, About and the plan row under the product styles, laid out at phone width in Chromium	layer 2	settings	
+packages/app/test/settings/foot-panel-in-a-browser.test.tsx	source-text	through test/support/browser-page.ts: the action at a Settings page's foot laid out in Chromium	layer 2	settings	
 packages/app/test/settings/frame/place.test.tsx	artifact	loads the product styles through test/support/browser-page.ts to measure the Action settings pane in Chromium	none	frame	
 packages/app/test/states/connect-states.test.tsx	data	reads data files (json): the comparison's registry and its declared rows; its opener's page builder is never called here	none	mailboxes	
 packages/app/test/states/ohbox-select-keys-in-a-browser.test.ts	artifact	builds the Ohbox's states page (the feature bundled, the tokens' sheets) and picks and deletes its rows with the mouse and keys in Chromium and WebKit	none	ohbox	

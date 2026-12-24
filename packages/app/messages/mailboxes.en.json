@@ -727,7 +727,7 @@
     "aiSay": "AI for the Screener: <on></on>.",
     "aiOn": "on",
     "aiOff": "off",
-    "aiSends": "A suggestion sends a short extract.",
+    "aiSends": "A suggestion sends the sender, the subject and a short extract.",
     "aiDraftSends": "A draft sends a short extract from the message and its thread.",
     "aiCloudTag": "ohmail Cloud",
     "aiKeyTag": "Your model",

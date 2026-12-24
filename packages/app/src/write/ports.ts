@@ -230,6 +230,8 @@ export interface Writing {
   /** The live binding changes when another letter takes the same composer. */
   readonly composeEpochNow?: () => number;
   readonly onComposeFields: (next: ComposeFields) => void;
+  /** A file pick was accepted into the letter, before its bytes are read: the person's change, as `onComposeFields`. */
+  readonly onComposeFilesAccepted?: () => void;
   readonly offeredDraft?: EngineDraft;
   readonly takeOfferedDraft?: (id: string) => Promise<void>;
   readonly plan: ComposePlan;
