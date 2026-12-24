@@ -834,6 +834,10 @@ jobs:
       - name: The tools
         run: node tools/check.mjs --base HEAD^1
 
+      # A Node with newer time zone data than the released one's would move stored appointments (tools/README.md).
+      - name: This Node keeps the released clocks
+        run: node tools/zone-data-check.mjs
+
       - name: Parse GitHub shell scripts
         run: |
           set -e

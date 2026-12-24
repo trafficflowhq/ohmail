@@ -5,6 +5,7 @@
  * and arm64/v8 among its platforms), and NODE_VERSION as its amd64 and arm64 configs both state it.
  * A bump moves this constant, every published Dockerfile and every workflow's setup-node in one
  * reviewed commit; the tests that import it refuse any of the three moving alone.
+ * Its time zone data is held by `tools/zone-data-check.mjs`: a base with other clocks is refused in CI and in the image.
  */
 export const NODE_BASE = {
   image: "node:22-bookworm-slim",
