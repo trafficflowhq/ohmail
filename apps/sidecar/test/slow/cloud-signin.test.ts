@@ -24,6 +24,7 @@ import {
 } from "../../src/cloud-signin.js";
 import { cloudConfigFromEnv } from "../../src/main.js";
 import { hostedMailbox, mailboxList } from "../fixtures/hosted-mailbox.js";
+import { waitForCopiedLetters } from "../fixtures/wait-for-copied-letters.js";
 import { freshDataDir } from "../_datadir.js";
 
 /**
@@ -557,15 +558,11 @@ describe("the pre-auth Cloud engine", () => {
     expect(existsSync(join(dataDir, "cloud-tokens.seal"))).toBe(true);
 
     // TRANSITIONED IN PLACE: the SAME object now pulls and answers a read. The sign-in's first pull
-    // is deliberately not awaited, so poll the local surface rather than assuming it landed.
-    let seen = false;
-    const deadline = Date.now() + 10_000;
-    while (Date.now() < deadline && !seen) {
-      const res = await sidecar.handle(new Request(`http://sidecar/messages/${messageId}`, { headers: auth }));
-      if (res.status === 200) seen = true;
-      else await new Promise((r) => setTimeout(r, 50));
-    }
-    expect(seen, "the mirror never filled after the in-place sign-in").toBe(true);
+    // is deliberately not awaited, so poll the local surface — the door's own feed, answered from
+    // this database alone — rather than assuming it landed. The letter route is not that surface
+    // any more: it asks the account first, so its answer reports the account, not the copy.
+    const copied = await waitForCopiedLetters(sidecar, [messageId]);
+    expect(copied.has(messageId), "the mirror never filled after the in-place sign-in").toBe(true);
 
     // And the bearer it pulls with is the one the sign-in lifted out of the cookies.
     expect(calls).toContain("/sync");
@@ -631,15 +628,11 @@ describe("the pre-auth Cloud engine", () => {
     // 2. SEALED, so the next launch of this data directory needs nothing in its environment.
     expect(existsSync(join(dataDir, "cloud-tokens.seal"))).toBe(true);
 
-    // 3. TRANSITIONED IN PLACE: the same object now answers a read out of a filled mirror.
-    let seen = false;
-    const deadline = Date.now() + 10_000;
-    while (Date.now() < deadline && !seen) {
-      const res = await sidecar.handle(new Request(`http://sidecar/messages/${messageId}`, { headers: auth }));
-      if (res.status === 200) seen = true;
-      else await new Promise((r) => setTimeout(r, 50));
-    }
-    expect(seen, "the mirror never filled after the handoff sign-in").toBe(true);
+    // 3. TRANSITIONED IN PLACE: the same object now answers a read out of a filled mirror. The
+    //    fill is read from the door's own feed — the letter route asks the account first now and
+    //    its answer reports the account, not the copy.
+    const copied = await waitForCopiedLetters(sidecar, [messageId]);
+    expect(copied.has(messageId), "the mirror never filled after the handoff sign-in").toBe(true);
     expect(calls).toContain("/sync");
 
     // 4. And a second sign-in is refused on this path too — the `already_signed_in` fence is

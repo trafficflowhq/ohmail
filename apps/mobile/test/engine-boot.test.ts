@@ -475,7 +475,7 @@ describe("the mirror is bound to the BEARER's account, not just the typed id", (
     const verdict = await boot.verifyIdentity();
     expect(verdict.kind).toBe("mismatch");
     if (verdict.kind !== "mismatch") return;
-    expect(sayRefusal(verdict.reason)).toMatch(/belongs to account "acct-1", not "acct-B"/);
+    expect(sayRefusal(verdict.reason)).toMatch(/belongs to the account “acct-1”, not to “acct-B”/);
     // A mismatch NEVER opens the drain routes: no request the engine could make can move
     // this mirror — not even the entity-less pages (410s, deletes) the per-entity guard
     // cannot see. (The entity guard's own red line is pinned in the doorless test below.)
@@ -587,7 +587,7 @@ describe("risk 1 — a dead sqlite host surfaces, never a silent memory mirror",
     // `ready` here — which is exactly the mutation this line exists to catch.
     expect(boot.kind).toBe("refused");
     if (boot.kind !== "refused") return;
-    expect(sayRefusal(boot.reason)).toMatch(/mirror could not open/);
+    expect(sayRefusal(boot.reason)).toMatch(/the copy of your mail on this phone could not be opened/);
     expect(sayRefusal(boot.reason)).toMatch(/sqlite is dead/);
   });
 

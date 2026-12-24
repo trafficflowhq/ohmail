@@ -492,8 +492,11 @@ describe("junk-filing — an automatic impersonation filing keeps the pile", () 
     const db = (await makeTestDb()) as unknown as Tx;
     const accountId = randomUUID();
     await db.insert(accounts).values({ id: accountId, name: "junk-imp" });
+    // The filing pass files nothing in a mailbox whose first import still runs — the ties that
+    // decide a sender are not in the store yet — so this mailbox is stamped as imported.
     const [mb] = await db.insert(mailboxes).values({
       accountId, provider: "imap", address: "owner@own.example", junkFolder: JUNK, trashFolder: TRASH,
+      initialImportCompletedAt: new Date(),
     }).returning();
     await db.insert(accountSettings).values({ accountId, screeningScope: "all_time" });
     let uid = 1;

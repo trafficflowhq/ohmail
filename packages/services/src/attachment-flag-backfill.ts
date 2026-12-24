@@ -207,7 +207,7 @@ export async function runAttachmentFlagBackfill(
     await tx.transaction(async (t) => {
       for (const accountId of touchedAccounts) {
         // An account deleted since its letters were corrected gets no receipt.
-        if (await readAccountErasedAt(t as unknown as Tx, dialect(deps.db), accountId) != null) continue;
+        if (await readAccountErasedAt(bridgeTx(t), dialect(deps.db), accountId) != null) continue;
         await t.insert(auditLog).values({
           accountId,
           action: auditAction("attachment_flag_backfill"),

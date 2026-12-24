@@ -15,6 +15,7 @@ import {
   createCloudSidecar, readMirrorBase, readMirrorOwner, type CloudSidecar,
 } from "../../src/cloud-engine.js";
 import { hostedMailbox, mailboxList } from "../fixtures/hosted-mailbox.js";
+import { waitForCopiedLetters } from "../fixtures/wait-for-copied-letters.js";
 import { freshDataDir } from "../_datadir.js";
 
 /**
@@ -36,14 +37,17 @@ import { freshDataDir } from "../_datadir.js";
  * Before this guard, step 3 answered `signed_in` and B's window read A's mail: the engine is not
  * replaced by a sign-in, so `enforceMirrorOwner` never ran again, and every read dispatches through
  * the LOCAL account id — which is still A's. The assertions below are therefore written against
- * READS and not against `signedIn()`: a flag saying the right thing while `GET /messages/:id`
- * serves the previous account's message would be exactly the failure, reported as a pass.
+ * READS and not against `signedIn()`: a flag saying the right thing while the door's feed still
+ * served the previous account's mail would be exactly the failure, reported as a pass.
  *
  * ── THE MUTATION THAT MUST TURN THIS FILE RED ────────────────────────────────────────────────
  *
  * Delete the `mirror_owner_mismatch` branch in `cloud-engine.ts` (or make its comparison always
- * agree) and "a foreign sign-in is refused" fails with the sign-in answering 200 — and the read of
- * A's message id, which is the assertion that matters, comes back 200 with A's subject in it.
+ * agree) and "a foreign sign-in is refused" fails with the sign-in answering 200 — and the reads
+ * below that must be refused while there is no session answer instead: the feed hands back A's
+ * changes, subject and message id included. (The letter route itself asks the account first now,
+ * so a read of A's message id under B's session is the account's 404 either way; what pins A's
+ * rows out of B's sight is the feed and the snapshot reads below.)
  *
  * ── AND THE IDENTITY IS NOT TAKEN FROM THE CALLER ────────────────────────────────────────────
  *
@@ -210,6 +214,15 @@ function hostedService(): Hosted {
         nextCursor: null,
       } satisfies Page<MessageBodyBatchItem>);
     }
+    /* THE LETTER ROUTE, as the account's server answers it, per bearer: A's letter is A's own
+       row; anybody else — B, whose account holds nothing — gets the honest 404 for it. The door
+       relays that read here (account first), so the stand-in answers it as the real account
+       would rather than with a catch-all. */
+    const letter = /^\/messages\/([^/]+)$/.exec(url.pathname);
+    if (letter) {
+      if (holder === A && letter[1] === messageId) return json(messageDTO(messageId, threadId, subject));
+      return json({ error: { code: "not_found", message: "message not found" } }, 404);
+    }
     return new Response("not found", { status: 404 });
   }) as unknown as typeof fetch;
 
@@ -222,21 +235,6 @@ const signIn = (sidecar: CloudSidecar, address: string, token: string): Promise<
     headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
     body: JSON.stringify({ email: address, password: "cloud-sign-in-password", totp: "123456" }),
   }));
-
-/** Wait for the first pull to land the message, since the sign-in deliberately does not await it. */
-async function waitForMirror(sidecar: CloudSidecar, messageId: string, token: string): Promise<boolean> {
-  const deadline = Date.now() + 10_000;
-  while (Date.now() < deadline) {
-    const res = await sidecar.handle(
-      new Request(`http://sidecar/messages/${messageId}`, { headers: { authorization: `Bearer ${token}` } }),
-    );
-    // Filled means the pull that wrote the row has ENDED: the page apply takes turns, so a row is
-    // readable while its pull is still running, and a sign-out then cuts it before the cursor.
-    if (res.status === 200 && !sidecar.mirrorDraining()) return true;
-    await new Promise((r) => setTimeout(r, 50));
-  }
-  return false;
-}
 
 /** Sign in as A, fill the mirror with A's mail, sign out. The state every case below starts from. */
 async function mirrorOfA(dataDir: string, hosted: Hosted): Promise<CloudSidecar> {
@@ -251,7 +249,13 @@ async function mirrorOfA(dataDir: string, hosted: Hosted): Promise<CloudSidecar>
   sidecars.push(sidecar);
   const token = sidecar.sessionToken;
   expect((await signIn(sidecar, A, token)).status).toBe(200);
-  expect(await waitForMirror(sidecar, hosted.messageId, token), "A's mirror never filled").toBe(true);
+  /* The first pull lands the message in this install's OWN copy — asked through the door's feed,
+     since the sign-in deliberately does not await it and the letter route asks the account first
+     now, so its answer no longer reports what the copy holds. Filled means the pull that wrote
+     the row has ENDED: the page apply takes turns, so a row is readable while its pull is still
+     running, and a sign-out then cuts it before the cursor. */
+  const copied = await waitForCopiedLetters(sidecar, [hosted.messageId], { settled: () => !sidecar.mirrorDraining() });
+  expect(copied.has(hosted.messageId), "A's mirror never filled").toBe(true);
   await sidecar.handle(new Request("http://sidecar/cloud/session", {
     method: "DELETE", headers: { authorization: `Bearer ${token}` },
   }));
@@ -380,7 +384,9 @@ describe("a sign-in that lands a DIFFERENT account than the mirror was built for
       "B's session read rows out of A's mirror",
     ).toHaveLength(0);
 
-    // And A's message is not merely absent from a list — it cannot be addressed directly either.
+    /* And A's message is not merely absent from a list — it cannot be addressed directly either.
+       The letter route asks the account first now, and B's account holds no such letter, so the
+       404 is the account's own: B's session resolves none of A's mail through it either. */
     const direct = await second.handle(
       new Request(`http://sidecar/messages/${hosted.messageId}`, { headers: { authorization: `Bearer ${token}` } }),
     );
@@ -412,12 +418,13 @@ describe("a sign-in that lands the SAME account", () => {
     expect(bytesUnder(pgdata), "the mirror was rebuilt on a same-account sign-in").toBe(before);
     expect(readFileSync(join(dataDir, "cloud-cursor.json"), "utf8")).toBe(cursorBefore);
 
-    // And A's mail is still there to read, immediately, with no pull in between.
-    const read = await sidecar.handle(
-      new Request(`http://sidecar/messages/${hosted.messageId}`, { headers: { authorization: `Bearer ${token}` } }),
-    );
-    expect(read.status).toBe(200);
-    expect(await read.text()).toContain(hosted.subject);
+    /* And A's mail is still there to read, immediately, with no pull in between — read out of
+       the copy's own feed, answered from this database alone. The letter route is not that read
+       any more: it asks the account first, and its answer would say nothing about what survived
+       the sign-out. */
+    const copied = await waitForCopiedLetters(sidecar, [hosted.messageId]);
+    expect(copied.has(hosted.messageId), "A's mail was not in the copy any more").toBe(true);
+    expect((copied.get(hosted.messageId)!.entity as MessageDTO).subject).toBe(hosted.subject);
   }, 40_000);
 
   it("is not confused by case or padding in the address the account answers with", async () => {
@@ -492,12 +499,11 @@ describe("a launch after a refused sign-in", () => {
 
     hosted.identity.address = A;
     expect((await signIn(relaunched, A, relaunched.sessionToken)).status).toBe(200);
-    // Served out of the SURVIVING mirror, not out of a re-pull: the cursor above is past this
-    // message, so A's feed answers the resumed `/sync` with nothing.
-    const read = await relaunched.handle(new Request(`http://sidecar/messages/${hosted.messageId}`, {
-      headers: { authorization: `Bearer ${relaunched.sessionToken}` },
-    }));
-    expect(read.status).toBe(200);
-    expect(await read.text()).toContain(hosted.subject);
+    /* Read out of the SURVIVING mirror, not out of a re-pull: the letter sits in this database's
+       own feed, and the cursor above is past it on the account's side, so a resumed pull brings
+       nothing new — what the feed answers is what survived. */
+    const copied = await waitForCopiedLetters(relaunched, [hosted.messageId]);
+    expect(copied.has(hosted.messageId), "A's surviving mirror did not hold the letter").toBe(true);
+    expect((copied.get(hosted.messageId)!.entity as MessageDTO).subject).toBe(hosted.subject);
   }, 40_000);
 });

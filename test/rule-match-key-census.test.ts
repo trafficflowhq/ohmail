@@ -130,6 +130,13 @@ const SQL_READERS = [
   "packages/api/src/junk-window.ts",
 ];
 
+/**
+ * What a reader asking the builder looks like: its key itself, the name-a-sender predicate, or the
+ * account's decision predicate — the last reads each rule's match through the builder's own
+ * normalisation, so a reader of it asks the builder (the cutline's count reads its decisions through it).
+ */
+const ASKS_THE_BUILDER = /\bruleMatchKeySql\s*\(|\bruleNamesSenderSql\s*\(|\bsenderIsDecidedSql\s*\(/;
+
 function walk(dir: string, out: Map<string, string>): void {
   for (const e of readdirSync(dir, { withFileTypes: true })) {
     if (SKIP.has(e.name)) continue;
@@ -175,7 +182,7 @@ describe("a rule's match is keyed in SQL only by ruleMatchKeySql", () => {
     expect(sqlKeyings(owner, files.get(owner)!)).toHaveLength(1);
     for (const rel of SQL_READERS) {
       expect(files.has(rel), `${rel} is not in the walk`).toBe(true);
-      expect(withoutCommentsAndLiterals(files.get(rel)!), rel).toMatch(/\bruleMatchKeySql\s*\(|\bruleNamesSenderSql\s*\(/);
+      expect(withoutCommentsAndLiterals(files.get(rel)!), rel).toMatch(ASKS_THE_BUILDER);
     }
   });
 

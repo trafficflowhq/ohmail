@@ -38,6 +38,7 @@ import { draftForwardSourceTuples, hasEditedQuotedHistory, repairLegacyDraftHtml
 import { drawnCids, htmlToPlainText, prepareOutboundDelivery, sanitizeQuotedHtml } from "./outbound-html.js";
 import { forwardedDate } from "./reader-clock.js";
 import { carryDialect, dialect } from "@trafficflow/db/dialect";
+import { RUN_AGAIN_WAITS_MS, delay, runAgain } from "./run-again.js";
 
 const asTx = (ctx: ServiceContext): Tx => bridgeTx(ctx.db);
 
@@ -1666,25 +1667,8 @@ function logMailServerRefusal(deps: SendDeps, ctx: ServiceContext, draftId: stri
  * happens to an abandoned promise — see the two call sites in `send`: one closes a leaked socket,
  * the other lets the submission finish.
  */
-/** A wait that never keeps a process alive. */
-function delay(ms: number): Promise<void> {
-  return new Promise((resolve) => { (setTimeout(resolve, ms) as { unref?: () => void }).unref?.(); });
-}
-
-/**
- * The waits between a settle's tries (`settling`): one try, then one more after each
- * wait. Postgres has already spent its deadlock timeout before it kills a victim; these only let
- * the other party commit first.
- */
-export const SEND_SETTLE_WAITS_MS: readonly number[] = [50, 200, 800];
-
-/** Postgres' two "run this transaction again" answers: a deadlock's victim, a serialization failure. */
-const RUN_AGAIN_CODES: ReadonlySet<string> = new Set(["40P01", "40001"]);
-function askedToRunAgain(err: unknown): boolean {
-  const e = err as { code?: unknown; cause?: { code?: unknown } } | null;
-  const code = e?.code ?? e?.cause?.code;
-  return typeof code === "string" && RUN_AGAIN_CODES.has(code);
-}
+/** The waits between a settle's tries: {@link runAgain}'s own. */
+export const SEND_SETTLE_WAITS_MS: readonly number[] = RUN_AGAIN_WAITS_MS;
 
 async function raceCeiling<T>(work: Promise<T>, ceiling: AttemptCeiling): Promise<{ timedOut: true } | { timedOut: false; value: T }> {
   const outcome = await Promise.race([
@@ -1848,17 +1832,8 @@ async function settleLocks(
  * next try decides again from the rows as they then stand (every settle is a compare-and-swap).
  * {@link SEND_SETTLE_WAITS_MS} bounds it; any other error, and the last try's, is thrown as it is.
  */
-async function settling<T>(ctx: ServiceContext, sendId: string, attempt: () => Promise<T>): Promise<T> {
-  for (let tried = 0; ; tried += 1) {
-    try {
-      return await attempt();
-    } catch (err) {
-      const wait = SEND_SETTLE_WAITS_MS[tried];
-      if (wait === undefined || !askedToRunAgain(err)) throw err;
-      defaultLog.warn("send_settle_retried", { sendId, accountId: ctx.accountId, attempt: tried + 1, err });
-      await delay(wait);
-    }
-  }
+function settling<T>(ctx: ServiceContext, sendId: string, attempt: () => Promise<T>): Promise<T> {
+  return runAgain(defaultLog, "send_settle_retried", { sendId, accountId: ctx.accountId }, attempt);
 }
 
 export class SendService {

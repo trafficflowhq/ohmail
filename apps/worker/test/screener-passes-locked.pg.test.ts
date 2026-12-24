@@ -87,8 +87,8 @@ describe.skipIf(!available)("the worker's Screener passes on a large account wit
     const suffix = String.fromCharCode(64) + "fixture.invalid";
     await owner`insert into accounts (id) values (${account})`;
     const mailboxes = await owner<{ id: string }[]>`insert into mailboxes
-      (account_id, provider, address, organizer_role)
-      select ${account}, 'imap', 'mailbox-' || n || ${suffix}, 'organizer'
+      (account_id, provider, address, organizer_role, initial_import_completed_at)
+      select ${account}, 'imap', 'mailbox-' || n || ${suffix}, 'organizer', '2018-01-01'::timestamptz
       from generate_series(1, ${mailboxCount}) n returning id`;
     mailboxIds = mailboxes.map(({ id }) => id);
     // Senders who wrote once and are held (the first 384), a large crowd who write often, and the
@@ -112,7 +112,8 @@ describe.skipIf(!available)("the worker's Screener passes on a large account wit
       select b.account_id, b.id, 'fixture', n::text, 'Bulk' || (n % 8192) || ${suffix},
         '2025-12-01'::timestamptz, n % 5 <> 0, repeat(md5(n::text), 16)
       from boxes b cross join generate_series(1, ${cold ? 5500 : 1000}) n`;
-    // A first import in progress: 30,384 letters held at the gate, the rest in the Inbox.
+    // Just after a first import: 30,384 letters held at the gate, the rest in the Inbox. Nothing is
+    // filed as an impersonation before the import is done, so the mailboxes carry its stamp.
     await owner`insert into folder_state (account_id, message_id, desired_folder, observed_folder, last_set_by, reconcile_status)
       select account_id, id, f.folder, f.folder, 'external', 'settled'
       from messages cross join lateral (select case when account_id = ${account}

@@ -105,6 +105,8 @@ export function useWritingViewport(ref: RefObject<HTMLElement | null>, touch: bo
         : null;
     if (composer) size?.observe(composer);
     if (text) size?.observe(text);
+    // The sheet can still be finding its height at the first measurement, and the text takes what the pane leaves.
+    if (scroll) size?.observe(scroll);
     update();
     viewport?.addEventListener("resize", schedule, { passive: true });
     viewport?.addEventListener("scroll", schedule, { passive: true });

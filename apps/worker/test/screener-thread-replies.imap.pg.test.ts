@@ -281,6 +281,9 @@ function cosmiq(w: World) {
   return { people, first, reply };
 }
 
+/** A letter that poses as a company and presses for a bill. */
+const BILLING_CLAIM = { fromName: "PostFinance Billing", subject: "Final reminder: Your payment method expired" };
+
 /** A world whose Cosmiq conversation the person accepted by screening Xenia in. */
 async function accepted(options?: Parameters<typeof world>[0]) {
   const w = await world(options);
@@ -682,9 +685,8 @@ describe.skipIf(!PG_UP || !GM_UP)("replies in a conversation the person accepted
     const w = await world();
     const c = cosmiq(w);
     const reply = c.reply("diana");
-    const impersonation = c.reply("diana", {
-      fromName: "PostFinance Billing", subject: "Final reminder: Your payment method expired",
-    });
+    // Letters of their own: inside the accepted conversation a claim waits, as the next case says.
+    const impersonation = c.reply("diana", { ...BILLING_CLAIM, inReplyTo: undefined, references: undefined });
     const automaticClaim = { ...impersonation, id: c.reply("diana").id };
     await w.deliver(c.first, reply, impersonation, automaticClaim);
     await w.decide(c.people.xenia, "yes");
@@ -694,6 +696,8 @@ describe.skipIf(!PG_UP || !GM_UP)("replies in a conversation the person accepted
     expect((await w.row(reply.id)).desired).toBe("ohmail/Screener");
 
     const scoped = bindDb(db, { account: w.accountId }) as unknown as Tx;
+    // Nothing is filed as an impersonation while a mailbox's first import still runs.
+    await db.update(mailboxes).set({ initialImportCompletedAt: new Date() }).where(eq(mailboxes.id, w.mailboxId));
     await screenerImpersonationPass(scoped, {
       accountId: w.accountId, mailboxIds: [w.mailboxId], lettersPerRun: 1,
     });
@@ -711,6 +715,21 @@ describe.skipIf(!PG_UP || !GM_UP)("replies in a conversation the person accepted
     expect((await w.row(reply.id)).desired).toBe("INBOX");
     expect((await w.row(waiting.id)).desired).toBe("ohmail/Quarantine");
     expect((await w.ruleOf(c.people.diana))?.destination).toBe("INBOX");
+  }, 180_000);
+
+  it("consent and phishing: a claim inside an accepted conversation waits, the same claim on its own is filed", async () => {
+    const { w, c } = await accepted();
+    const inside = c.reply("diana", BILLING_CLAIM);
+    const alone = c.reply("diana", { ...BILLING_CLAIM, inReplyTo: undefined, references: undefined });
+    await w.deliver(inside, alone);
+    await db.update(mailboxes).set({ initialImportCompletedAt: new Date() }).where(eq(mailboxes.id, w.mailboxId));
+
+    const pass = await screenerImpersonationPass(bindDb(db, { account: w.accountId }) as unknown as Tx, {
+      accountId: w.accountId, mailboxIds: [w.mailboxId],
+    });
+    expect(pass).toMatchObject({ filed: 1, kept: { conversation: 1 }, failed: 0 });
+    expect((await w.row(inside.id)).desired).toBe("ohmail/Screener");
+    expect((await w.row(alone.id)).desired).toBe("ohmail/Quarantine");
   }, 180_000);
 
   it("consent and phishing: advisory billing replies wait at ingest and retro even with a thread rule", async () => {

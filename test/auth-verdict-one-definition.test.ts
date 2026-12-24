@@ -20,6 +20,7 @@ const NEEDLES = [
 const NAMES_THE_VERDICT: Record<string, string> = {
   "packages/core/src/sender-check.ts": "the `auth_fail` reason code names the verdict",
   "packages/db/src/why-stayed.ts": "the failed-checks sentence names the verdict",
+  "packages/organizer/src/screener-impersonation.ts": "which failed letters somebody passed on: asked of the verdict, after the gate",
   "packages/services/src/screener-service.ts": "the reason code's correspondent arm, sender-check's twin",
   "packages/services/src/unsubscribe-service.ts": "never unsubscribes on behalf of a sender its provider says is forged",
 };

@@ -35,6 +35,7 @@ async function world() {
     initialImportCompletedAt: ago(9 * D - H),
   }).returning();
   let n = 0;
+  const ids = new Map<string, string>();
   const row = async (r: {
     from: string; name: string; date: Date | null; arrivedAt: Date | null;
     check?: "impersonation"; brand?: string; unread?: boolean; createdAt?: Date;
@@ -48,6 +49,7 @@ async function world() {
       date: r.date, arrivedAt: r.arrivedAt, unread: r.unread ?? false, createdAt: r.createdAt ?? ago(9 * D),
       nativeLocator: { folder: GATE, ref: `1:${++n}` },
     }).returning();
+    ids.set(r.from, m!.id);
     await db.insert(messageBodies).values({ messageId: m!.id, accountId: m!.accountId, text: "", html: null, headers: {} });
     await db.insert(folderState).values({
       messageId: m!.id, accountId: m!.accountId, desiredFolder: GATE, observedFolder: GATE, lastSetBy: "us", reconcileStatus: "reconciled", conflict: false,
@@ -98,7 +100,7 @@ async function world() {
     await screenerCorrespondentRetroPass(tx, { accountId, now: () => NOW });
     await ruleRetroPass(tx, { accountId, trustedAuthservIdsFor: async () => new Set<string>() }, NOW);
   };
-  return { read, placement, backfill, movers };
+  return { read, placement, backfill, movers, ids };
 }
 
 describe("the identity check and held mail of before the update", () => {
@@ -123,6 +125,15 @@ describe("the identity check and held mail of before the update", () => {
     expect.soft(after.waiting, "an inferred contact's new claim").toContain("a11@new-inferred.invalid");
     expect.soft(after.total, "the queue's total is its list").toBe(after.waiting.length);
     expect.soft(after.counts, "the count beside it").toEqual(before.counts);
-    expect(await w.placement(), "no row moved").toEqual(placed);
+    /* ONE ROW MOVES, and it moves on purpose: the Screener's queue leaves a contact out and the
+       Ohbox shows their held letters, so a person contact's letter left at the gate would lie on
+       the mail server where no place of the app shows it — the correspondent retro releases it
+       to the Ohbox. An INFERRED contact's row is not released (an automatic pass teaches nothing
+       old in), the domain rules' rows stay at the gate, and the new claims stay where they are. */
+    const expected = placed.map((r) =>
+      r.id === w.ids.get("a5@inside-person.invalid") ? { ...r, d: "INBOX" } : r,
+    );
+    expect(await w.placement(), "the person contact's row moved to the Ohbox, and no other")
+      .toEqual(expected);
   });
 });

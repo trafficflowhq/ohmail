@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { createCloudSidecar, readMirrorOwner, type CloudSidecar } from "../../src/cloud-engine.js";
 import { approvalServer, FIXTURE_MAILBOX, FIXTURE_MESSAGE, type ApprovalServer } from "../../../desktop/test/fixtures/approval-server.js";
+import { waitForCopiedLetters } from "../fixtures/wait-for-copied-letters.js";
 import { freshDataDir } from "../_datadir.js";
 
 /**
@@ -105,9 +106,12 @@ describe("the pending door adopts its account at the first claim", () => {
     expect(readMirrorOwner(at.dataDir)).toBe(server.browser);
     await relaunched.start();
     expect(relaunched.servedMailboxId()).toBe(FIXTURE_MAILBOX);
-    const mail = await call(relaunched, `/messages/${FIXTURE_MESSAGE}`);
+    /* First mail readable — the mail lives in this install's OWN copy and is asked through the
+       door's feed: the letter route asks the account first now, and this stand-in does not serve
+       that route, so reading it would report the stand-in's 404 and nothing about the copy. */
+    const copied = await waitForCopiedLetters(relaunched, [FIXTURE_MESSAGE]);
     const firstMailMs = Date.now() - confirmedAt;
-    expect(mail.status, await mail.clone().text()).toBe(200);
+    expect(copied.has(FIXTURE_MESSAGE), "the first mail never became readable").toBe(true);
     // The figure the report names: the confirm to the first message readable, engine side, with the
     // window's poll (≤ 2 s at the server's cadence) on top.
     console.info(`FIXTURE confirm->first-mail engine side: ${firstMailMs} ms`);

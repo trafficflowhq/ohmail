@@ -138,7 +138,7 @@ describe("Screener placement on arrival", () => {
     ]);
     await mirror.applyResponse(planning.feed);
     const presented = () => presentationReader(mirror, consentPartition(mirror, { now }));
-    const before = noticeSampleOf(presented());
+    const before = noticeSampleOf(presented(), null, null, now.getTime());
     expect(before.ohboxUnread).toBe(1);
 
     const [published] = beforeMove;
@@ -156,7 +156,7 @@ describe("Screener placement on arrival", () => {
     await mirror.applyResponse(published.feed);
     const after = presented();
     expect(ohboxView(after).newForYou.map((m) => m.subject)).toEqual([knownSubject]);
-    expect(noticeSampleOf(after).unreadIds).toEqual(before.unreadIds);
-    expect(noticeSampleOf(after).screenerWaiting).toBe(1);
+    expect(noticeSampleOf(after, null, null, now.getTime()).unreadIds).toEqual(before.unreadIds);
+    expect(noticeSampleOf(after, null, null, now.getTime()).screenerWaiting).toBe(1);
   });
 });

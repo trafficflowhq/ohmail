@@ -41,7 +41,11 @@ describe("the setup's fault sentences in the catalogues", () => {
       /username and password.*server address/,
       /Benutzernamen und das Passwort.*Serveradresse/,
     ],
-    ["fault.signInRefusedIcs", /feed asked for a sign-in/, /Feed verlangt eine Anmeldung/],
+    [
+      "fault.signInRefusedIcs",
+      /asks for a sign-in.*address that opens without one/,
+      /verlangt eine Anmeldung.*Adresse, die sich ohne öffnen lässt/,
+    ],
     [
       "fault.hostMoved",
       /moved its calendars.*tried again by itself/,
