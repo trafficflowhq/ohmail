@@ -162,6 +162,21 @@ describe("narrowOlderBody — the stored-body wire's forward-compatible reading"
       unsubscribe: "no_header", withheld: null,
     });
   });
+
+  it("carries the damaged note only as boolean true, and the headers never enter", () => {
+    const plain = {
+      kind: "ok", text: "t", html: null, loadedRemoteContent: false,
+      unsubscribe: "no_header", unsubscribeUrl: null, withheld: null,
+    };
+    expect(narrowOlderBody({ text: "t", damaged: true })).toEqual({ ...plain, damaged: true });
+    expect(narrowOlderBody({ text: "t", damaged: false })).toEqual(plain);
+    expect(narrowOlderBody({ text: "t" })).toEqual(plain);
+    expect(narrowOlderBody({ text: "t", damaged: "true" })).toEqual(plain);
+    const hostile = { text: "t", damaged: true, headers: { received: "not for the door" } };
+    const out = narrowOlderBody(hostile);
+    expect(out).toEqual({ ...plain, damaged: true });
+    expect("headers" in out, "the raw headers stay on the floor").toBe(false);
+  });
 });
 
 describe("olderBodyVia — the fetch-shaped transport's status contract", () => {

@@ -2612,6 +2612,7 @@
     "withheldJunkLoading": "Diese Nachricht wird von deinem Mailserver geladen…",
     "withheldExpunged": "Der Text dieser Nachricht ist hier nicht mehr gespeichert: Jede Kopie davon ist aus den Ordnern verschwunden, die ohmail auf deinem Mailserver liest, dort gelöscht oder von einer anderen Mail-App verschoben. Mit dem Text sind auch ihre Vorschau und die Wörter verschwunden, über die die Suche sie fand. Bis du das Postfach entfernst oder deinen Account löschst, behält ohmail, wer sie an wen geschickt hat, ihren Betreff und ihr Datum, die Nachrichten, auf die sie antwortete, die Namen ihrer Dateien, wie sie einsortiert wurde, und die Tracker, die darin gefunden wurden.",
     "withheldTooLarge": "Nicht heruntergeladen — diese Nachricht ist größer als 64 MB, mehr lädt ohmail nicht herunter. Text und Dateien werden hier deshalb nicht gezeigt. Öffne sie bei deinem Mailanbieter.",
+    "damaged": "Diese Nachricht kam beschädigt an oder ließ sich nicht ganz lesen, deshalb können Teile fehlen. Bitte den Absender, sie noch einmal zu senden.",
     "invitationWithoutEvent": "Das ist eine Besprechungseinladung, aber der Termin selbst ist nicht angehängt.",
     "invitationOwaLink": "Diese Besprechungseinladung kam als Outlook-Web-App-Link statt als Termin an.",
     "invitationOwaRemedy": "Damit Einladungen mit angehängtem Termin ankommen, lass dir in Outlook im Web unter POP und IMAP Besprechungseinladungen im iCalendar-Format senden, oder frag deine Administration.",

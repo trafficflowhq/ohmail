@@ -82,6 +82,7 @@ export function useOlderBodyDoor(wire: OlderBodyWire | undefined, mayRead?: () =
       return {
         text: o.text,
         state: "full",
+        ...(o.damaged === true ? { damaged: true as const } : {}),
         html: o.html,
         loadedRemoteContent: o.loadedRemoteContent,
         unsubscribe: o.unsubscribe,

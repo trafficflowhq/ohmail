@@ -16,7 +16,7 @@ import {
 import { dialect } from "@trafficflow/db/dialect";
 import type { Destination, NativeLocator } from "@trafficflow/core/mail";
 import {
-  createLogger, httpsUnsubscribeUri, unsubscribeHeaderState,
+  arrivedDamaged, createLogger, DAMAGED, httpsUnsubscribeUri, unsubscribeHeaderState,
   NEWS_FOLDER, LEGACY_NEWS_FOLDER, canonicalDestination,
 } from "@trafficflow/core/mail";
 import { bridgeTx, bridgeDb, withAccountTx, type Db, type ServiceContext } from "./context.js";
@@ -1093,6 +1093,7 @@ export class MessageService {
       // The row's own marker, verbatim (mail 0062/0065): present ONLY when policy emptied the
       // content, so an ordinary empty body stays exactly the wire it was.
       ...withheldOf(body?.withheldReason),
+      ...(arrivedDamaged(headers) ? { damaged: true as const } : {}),
     };
   }
 
@@ -1134,6 +1135,7 @@ export class MessageService {
         html: messageBodies.html,
         loadedRemoteContent: messageBodies.loadedRemoteContent,
         withheldReason: messageBodies.withheldReason,
+        damaged: sql<unknown>`${dialect(tx).jsonGet(messageBodies.headers, DAMAGED)} is not null`,
       }).from(messages)
         .leftJoin(messageBodies, eq(messageBodies.messageId, messages.id))
         .where(and(eq(messages.accountId, ctx.accountId), inArray(messages.id, underBudget)))
@@ -1148,6 +1150,7 @@ export class MessageService {
         html: r.html ?? null,
         loadedRemoteContent: r.loadedRemoteContent ?? false,
         ...withheldOf(r.withheldReason),
+        ...(truthy(r.damaged) ? { damaged: true as const } : {}),
       }),
       // A next page exists iff a CANDIDATE row sits beyond the last one included — either the
       // `limit + 1` sentinel, or a row the byte budget stopped short of.
@@ -1232,6 +1235,7 @@ export class MessageService {
           unsubscribe,
           unsubscribeUrl: unsubscribe === "not_one_click" ? httpsUnsubscribeUri(headers) : null,
           ...withheldOf(r.withheldReason),
+          ...(arrivedDamaged(headers) ? { damaged: true as const } : {}),
         };
       },
       cursor: () => null,

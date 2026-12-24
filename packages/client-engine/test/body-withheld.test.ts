@@ -1,6 +1,7 @@
 import type { EngineMessage, MessageBodyRecord, MutationOutcome } from "@ohmail/wire";
 import { describe, expect, it } from "vitest";
 import {
+  HttpAdapter,
   MemoryMirrorStore,
   OhmailEngine,
   bodyOf,
@@ -426,5 +427,72 @@ describe("a storage_cap record written before the refill existed", () => {
     await drain();
     expect(asked.n, "the re-ask is once ever, not once per reload").toBe(1);
     expect(bodyOf(store, store.get<EngineMessage>("message", "m10")!).state).toBe("withheld");
+  });
+});
+
+describe("a letter the server says arrived damaged", () => {
+  const bodyAnswer = (url: string): Response =>
+    new Response(
+      JSON.stringify({
+        text: "Pears and pl", html: null, ...(url.includes("/m1/") ? { damaged: true } : {}),
+      }),
+      { status: 200, headers: { "content-type": "application/json" } },
+    );
+
+  it("keeps its whole stored text, says so, and says nothing of an ordinary one", async () => {
+    const store = await seeded(["m1", "m2"]);
+    const engine = new OhmailEngine({
+      adapter: new HttpAdapter({ baseUrl: "/api", fetch: async (url: string) => bodyAnswer(url) }),
+      store, now: () => NOW,
+    });
+    for (const id of ["m1", "m2"]) await engine.hydrateBody(id);
+    const body = (id: string) => bodyOf(store, store.get<EngineMessage>("message", id)!);
+    expect([body("m1").state, body("m1").text, body("m1").damaged]).toEqual(["full", "Pears and pl", true]);
+    expect("damaged" in body("m2")).toBe(false);
+  });
+
+  it("the batch answers in reverse order and each row keeps its own note, matched by its id", async () => {
+    const store = await seeded(["m1", "m2"]);
+    const asked: string[] = [];
+    const engine = new OhmailEngine({
+      adapter: new HttpAdapter({
+        baseUrl: "/api",
+        fetch: async (url: string) => {
+          asked.push(url);
+          return new Response(
+            JSON.stringify({
+              items: [
+                { messageId: "m2", text: "Pears and pl", html: null },
+                { messageId: "m1", text: "Pears and pl", html: null, damaged: true },
+              ],
+            }),
+            { status: 200, headers: { "content-type": "application/json" } },
+          );
+        },
+      }),
+      store, now: () => NOW,
+    });
+    await engine.hydrateBodies(["m1", "m2"]);
+    const body = (id: string) => bodyOf(store, store.get<EngineMessage>("message", id)!);
+    expect([body("m1").state, body("m1").text, body("m1").damaged]).toEqual(["full", "Pears and pl", true]);
+    expect("damaged" in body("m2")).toBe(false);
+    expect(asked.some((url) => url.includes("/messages/bodies")), "the batch route was the one asked").toBe(true);
+  });
+
+  it("outside the mirror the note is carried, not dropped", async () => {
+    const store = await seeded([]);
+    const engine = new OhmailEngine({
+      adapter: new HttpAdapter({
+        baseUrl: "/api",
+        fetch: async () =>
+          new Response(JSON.stringify({ text: "Pears and pl", html: null, damaged: true }), {
+            status: 200, headers: { "content-type": "application/json" },
+          }),
+      }),
+      store, now: () => NOW,
+    });
+    expect(await engine.readBodyOffMirror("m7")).toEqual({
+      state: "ready", text: "Pears and pl", html: null, damaged: true,
+    });
   });
 });

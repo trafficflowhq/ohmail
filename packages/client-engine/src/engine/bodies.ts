@@ -593,6 +593,7 @@ export abstract class EngineBodies extends EngineWindowed {
           // path and the single path must agree; see `MessageBodyRecord.withheld`.
           withheld: withheldMarkerOf(wire.withheld),
           ...(wire.withheld === "storage_cap" ? { capRefill: true as const } : {}),
+          ...(wire.damaged ? { damaged: true as const } : {}),
         },
       });
     }
@@ -928,6 +929,7 @@ export abstract class EngineBodies extends EngineWindowed {
               withheld: withheldMarkerOf(wire.withheld),
               // A build that sheds this husk on its message's change says so (`MessageBodyRecord.capRefill`).
               ...(wire.withheld === "storage_cap" ? { capRefill: true as const } : {}),
+              ...(wire.damaged ? { damaged: true as const } : {}),
             },
       );
     } catch (err) {

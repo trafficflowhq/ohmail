@@ -253,6 +253,7 @@ export function bodyOf(
     return {
       text: rec.html ? decodeHTMLStrict(rec.text) : rec.text,
       state: "full",
+      ...(rec.damaged ? { damaged: true as const } : {}),
       html: rec.html ?? null,
       loadedRemoteContent: m.remoteContent === "loaded" || rec.loadedRemoteContent === true,
       unsubscribe: rec.unsubscribe ?? "no_header",
