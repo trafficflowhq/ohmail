@@ -4,7 +4,7 @@
  * calendar's record does not say that its zones are read.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { and, asc, eq, ne } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import { DEFAULT_LIMITS, readCalendar } from "@ohmail/cal-core";
 import { Secret, type ChangeItem } from "@ohmail/cal-providers";
 import { calAlarms, calCalendars, calConnections, calCredentials, calEvents } from "@trafficflow/db";
@@ -12,7 +12,7 @@ import { dbFor } from "@trafficflow/services";
 import { CALENDAR_BUILDERS } from "@trafficflow/services/calendar";
 import { calendarSyncPass } from "@ohmail/organizer/calendar-sync-pass";
 import {
-  AVAILABLE, calendarsOf, changesOf, depsFor, openWorld, providersOf, scriptedReader, seedConnection, silentHttp, type ScriptedPage, type World,
+  AVAILABLE, calendarsOf, changesOf, depsFor, openWorld, providersOf, scriptedReader, seedConnection, silentHttp, type World,
 } from "../../../packages/organizer/test/_calendar-world.js";
 
 const never = new AbortController().signal;
@@ -141,37 +141,44 @@ describe.skipIf(!AVAILABLE)("events stored before their file's zones were read",
     expect(await turn(false)).toEqual({ more: false, placed: names.length, marked: true });
   }, 60_000);
 
-  it.each(["does not change", "changes, and leaves a file out"])("are all worked out over several turns, though the feed is read in between and %s", async (feed) => {
+  /** A subscription whose stored rows name their file's zone alone, as an older version left them, and its turns by a worker that starts anew each time. */
+  async function feedOf(count: number) {
     const t = await seedConnection(w, { provider: "ics", credential: { kind: "address", url: new Secret("https://feeds.example.test/a.ics") } });
-    const names = Array.from({ length: 120 }, (_, i) => String(100 + i));
-    const files = Object.fromEntries(names.map((name) => [
-      `${name}.ics`, file(true, [`UID:${name}@x.test`, `DTSTART;${TZ}:20261223T090000`, `DTEND;${TZ}:20261223T100000`, "SUMMARY:Far"]),
+    const files = Object.fromEntries(Array.from({ length: count }, (_, i) => [
+      `${100 + i}.ics`, file(true, [`UID:${100 + i}@x.test`, `DTSTART;${TZ}:20261223T090000`, `DTEND;${TZ}:20261223T100000`, "SUMMARY:Far"]),
     ]));
-    // A feed always answers whole, also when it names nothing.
-    const again: ScriptedPage = feed === "does not change"
-      ? { items: [], mode: "whole", unchanged: true }
-      : { items: asBefore(FILES).filter((item) => item.kind === "upsert" && item.id === "plain.ics"), mode: "whole", left: names.map((name) => ({ id: `${name}.ics`, reason: "unreadable" as const })) };
-    const reader = scriptedReader("ics", { readings: new Map([["", [{ items: asBefore(files) }]], ["kept", [again]]]), endToken: () => "kept" });
-    // A worker that starts again between the turns remembers nothing of them.
-    const turn = async (stopAfterOne: boolean) => {
+    const reader = scriptedReader("ics", {
+      // A feed always answers whole, also when it names nothing.
+      readings: new Map([["", [{ items: asBefore(files) }]], ["kept", [{ items: [], mode: "whole", unchanged: true }]]]), endToken: () => "kept",
+    });
+    const turn = async (saveWaits: boolean) => {
       await w.db.update(calCalendars).set({ nextPollAt: null }).where(eq(calCalendars.accountId, t.accountId));
       await w.db.update(calConnections).set({ nextPollAt: null }).where(eq(calConnections.accountId, t.accountId));
-      const read = reader.calls.length;
-      let stop = stopAfterOne;
-      const outcome = await calendarSyncPass(depsFor(w, providersOf({ ics: { reader, http: silentHttp() } })), t.due, never, {
-        yieldAsked: () => { const now = stop; stop = false; return now; },
-      });
-      expect(outcome).toMatchObject({ kind: "synced", calendars: 1 });
-      expect(reader.calls.length).toBe(read + 1);
-      const rows = await w.db.select({ zone: calEvents.startZone }).from(calEvents).where(and(eq(calEvents.accountId, t.accountId), ne(calEvents.providerId, "plain.ics")));
+      const before = reader.calls.length;
+      const outcome = await calendarSyncPass(depsFor(w, providersOf({ ics: { reader, http: silentHttp() } })), t.due, never, { yieldAsked: () => saveWaits });
+      const rows = await w.db.select({ zone: calEvents.startZone }).from(calEvents).where(eq(calEvents.accountId, t.accountId));
       const [cal] = await w.db.select({ mark: calCalendars.readerRevision }).from(calCalendars).where(eq(calCalendars.accountId, t.accountId));
-      return { owed: rows.filter(({ zone }) => zone === "Hill/Harbor").length, marked: cal!.mark !== null };
+      return {
+        owed: rows.filter(({ zone }) => zone === "Hill/Harbor").length, marked: cal!.mark !== null,
+        more: outcome.kind === "synced" && outcome.more, read: reader.calls.length - before,
+      };
     };
-    expect(await turn(false)).toEqual({ owed: 120, marked: true });
+    expect(await turn(false)).toEqual({ owed: count, marked: true, more: false, read: 1 });
+    return { t, turn };
+  }
+
+  it("are all worked out over several turns before anybody is signed in or asked", async () => {
+    const { t, turn } = await feedOf(120);
     await w.db.update(calCalendars).set({ readerRevision: null }).where(eq(calCalendars.accountId, t.accountId));
-    expect(await turn(true)).toEqual({ owed: 70, marked: false });
-    expect(await turn(true)).toEqual({ owed: 20, marked: false });
-    // The last files end the step before it asks for a waiting save.
-    expect(await turn(false)).toEqual({ owed: 0, marked: true });
+    // The person has to sign in again: that must not leave the rest of the events behind.
+    await w.db.delete(calCredentials).where(eq(calCredentials.accountId, t.accountId));
+    expect(await turn(true)).toEqual({ owed: 70, marked: false, more: true, read: 0 });
+    expect(await turn(true)).toEqual({ owed: 20, marked: false, more: true, read: 0 });
+    expect(await turn(true)).toEqual({ owed: 0, marked: true, more: false, read: 0 });
+  }, 60_000);
+
+  it("are worked out where another version wrote them beside the mark, by the next worker that starts", async () => {
+    const { turn } = await feedOf(3);
+    expect(await turn(false)).toEqual({ owed: 0, marked: true, more: false, read: 1 });
   }, 60_000);
 });

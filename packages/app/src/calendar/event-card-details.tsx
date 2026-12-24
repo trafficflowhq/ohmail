@@ -159,6 +159,7 @@ export function renderCardFoot(
 export function eventTags(event: CalendarEventFace, t: Text) {
   return [
     ...(event.waits ? [{ text: t("toAnswer"), hot: true }] : []),
+    ...(event.letter ? [{ text: event.letter.text, hot: true }] : []),
     ...(event.said && event.state !== "off"
       ? [{ text: t(event.said.apart ? "saidOne" : "said", { answer: event.said.answer }) }]
       : []),

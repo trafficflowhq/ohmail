@@ -136,7 +136,7 @@ export function SearchView({ input, acts, query, onQuery, held }: SearchViewProp
             </div>
           </section>
         ))}
-        {found.any && !date && !found.hits.length ? (
+        {found.any && !date && !found.hits.length && !found.unplaced ? (
           preview ? (
             <CalendarList label={t("nothing")} />
           ) : pending ? (

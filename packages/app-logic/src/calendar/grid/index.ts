@@ -10,7 +10,7 @@ export {
 } from "./place.js";
 export { laneLimits, lanesOf, type Laned, type LaneLimits } from "./lanes.js";
 export { allDayLane, daysCovered, type AllDayLane, type Pill } from "./all-day.js";
-export { freeStretches, outOfSight, type FreeStretch, type OutOfSight } from "./edges.js";
+export { freeStretches, outOfSight, sightOf, type FreeStretch, type OutOfSight } from "./edges.js";
 export {
   timeGridModel,
   useTimeGrid,

@@ -41,6 +41,7 @@ import { AGENDA_DAYS, AGENDA_MORE } from "../agenda/index.js";
 import { saveStatus, useSaveTimes } from "./save-status.js";
 import { useMailPatterns, useSelectedChange } from "./patterns.js";
 import { faceOf, type CalendarEventFace } from "./faces.js";
+import { useLaterLetters } from "./later-letters.js";
 import { calendarTones } from "./tones.js";
 import type { CalendarViewSettings } from "./view.js";
 
@@ -236,6 +237,7 @@ export function useSources(port: CalendarPort | typeof NONE) {
   const zone = useTimeZone();
   const selected = useSelectedChange();
   const visible = useSaveTimes(records.events, preview);
+  const later = useLaterLetters(records.connections);
   const faceWords = useMemo(
     () => ({
       ...(preview && {
@@ -255,13 +257,14 @@ export function useSources(port: CalendarPort | typeof NONE) {
             : null;
         },
       }),
+      later,
       busy: () => mailWords("busy"),
       waitingDevice: words("waiting.device"),
       waitingProvider: words("waiting.provider"),
       notSaved: words("notSaved"),
       replyUnconfirmed: words("replyUnconfirmed"),
     }),
-    [words, mailWords, preview, selected, visible, records.connections, accounts, zone],
+    [words, mailWords, preview, selected, visible, later, records.connections, accounts, zone],
   );
   return useMemo(() => ({ ...records, faceWords, visible }), [records, faceWords, visible]);
 }

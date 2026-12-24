@@ -33,6 +33,7 @@ import { ProposalQuestion } from "./use-event-proposals.js";
 import { openFace } from "./canvas-gestures.js";
 import { useCalendarCanvas } from "./use-calendar-canvas.js";
 import { useTodayPulse, type TodayVisit } from "./use-today-pulse.js";
+import { asLetterSays } from "./later-letters.js";
 import { SlotMenu } from "./event-menu-trigger.js";
 import { CalendarMenus } from "./CalendarMenus.js";
 import { useCalendarConnectionNotice } from "./connection-notice.js";
@@ -308,7 +309,7 @@ function CalendarSurface(props: CalendarSurfaceProps) {
               route={route}
               plan={plan}
               keysHere={keysHere}
-              input={beside ? { ...input, events: beside.events } : input}
+              input={beside ? { ...input, events: beside.events.map(asLetterSays) } : input}
               acts={canvas.acts}
               edge={beside ? { ...beside.edge, load: port.load, provider: edge.provider } : edge}
               agendaPanel={agendaPanel}

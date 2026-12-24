@@ -842,13 +842,16 @@ interface CursorFile {
   quarantineOverflow?: unknown;
   /** `"stale"`/`"fresh"` once the overflow reached {@link OVERFLOW_MAX}; absent while exact. */
   quarantineFloor?: unknown;
-  /** Which series choices the saved calendar pages retain. */
+  /** What the saved calendar pages keep of their records ({@link CALENDAR_COPIED}). */
   calendarSeriesCopied?: unknown;
   /** The switch's instant the calendar was last read whole for; absent when none was. */
   calendarSnapshotFor?: unknown;
   calendarSnapshotProgress?: unknown;
   calendarSweepPending?: unknown;
 }
+
+/** What a saved calendar keeps of its records. A copy under another word is read whole once more. */
+const CALENDAR_COPIED = "zones";
 
 function readCalendarProgress(raw: unknown): CursorState["calendarSnapshotProgress"] {
   if (raw === null || typeof raw !== "object") return null;
@@ -929,10 +932,10 @@ function readCursor(path: string): CursorState {
       lastDrainAt: typeof j.lastDrainAt === "string" && j.lastDrainAt !== "" ? j.lastDrainAt : null,
       quarantine: readQuarantine(j.quarantine),
       overflow: readOverflow(j.quarantineOverflow, j.quarantineFloor),
-      // Older copies discarded shared series choices. Re-read even a completed
+      // Older copies discarded shared series choices, or which calendars had their zones read. Re-read even a completed
       // calendar once, including the first pages of an interrupted snapshot. Keep the mail cursor.
-      calendarSnapshotFor: j.calendarSeriesCopied === "shared" && typeof j.calendarSnapshotFor === "string" && j.calendarSnapshotFor !== "" ? j.calendarSnapshotFor : null,
-      calendarSnapshotProgress: j.calendarSeriesCopied === "shared" ? readCalendarProgress(j.calendarSnapshotProgress) : null,
+      calendarSnapshotFor: j.calendarSeriesCopied === CALENDAR_COPIED && typeof j.calendarSnapshotFor === "string" && j.calendarSnapshotFor !== "" ? j.calendarSnapshotFor : null,
+      calendarSnapshotProgress: j.calendarSeriesCopied === CALENDAR_COPIED ? readCalendarProgress(j.calendarSnapshotProgress) : null,
       calendarSweepPending: j.calendarSweepPending === true,
     };
   } catch {
@@ -994,7 +997,7 @@ function writeCursor(path: string, state: CursorState): void {
       : {}),
     ...(state.overflow.floor !== null ? { quarantineFloor: state.overflow.floor } : {}),
     // Absent while the copy holds no calendar, so such a file is byte-identical to an older one.
-    ...(state.calendarSnapshotFor !== null || state.calendarSnapshotProgress !== null ? { calendarSeriesCopied: "shared" } : {}),
+    ...(state.calendarSnapshotFor !== null || state.calendarSnapshotProgress !== null ? { calendarSeriesCopied: CALENDAR_COPIED } : {}),
     ...(state.calendarSnapshotFor !== null ? { calendarSnapshotFor: state.calendarSnapshotFor } : {}),
     ...(state.calendarSnapshotProgress !== null ? { calendarSnapshotProgress: state.calendarSnapshotProgress } : {}),
     ...(state.calendarSweepPending ? { calendarSweepPending: true } : {}),

@@ -2,7 +2,7 @@ import { InvitationGuests } from "./InvitationGuests.js";
 import { linkedText } from "../text/linked-text.js";
 import { createPortal } from "react-dom";
 import { useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
-import { Button, Dot, RefusalLine } from "@ohmail/ui/base";
+import { Button, Dot, EndDot, RefusalLine } from "@ohmail/ui/base";
 import { InvitationCard, type EventCardRow } from "@ohmail/ui/calendar";
 import { InvitationCalendarSlot } from "./InvitationCalendarSlot.js";
 import type { CalendarEventRecord, CalendarPort } from "@ohmail/app-logic/calendar";
@@ -203,10 +203,9 @@ function LetterCard({ compactTarget, ...props }: LetterCardProps) {
     goes: waiting ? (
       text("calendarPending")
     ) : !gone && current && calendar && !view.copy?.uid.startsWith("pending:") ? (
-      <>
+      <EndDot kind="ink" wrapLastWord>
         {text("on", { title, calendar: calendar.name })}
-        <Dot kind="ink" />
-      </>
+      </EndDot>
     ) : !cancelled && !record && actions.canFile && target && answer !== "declined" ? (
       <>
         {text.rich("goes", {

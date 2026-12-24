@@ -594,6 +594,9 @@ describe("the calendar's body", () => {
         put("calendar_event", outlook.id, outlook);
         mount(engine, port, `#/cal/${at}`);
         expect(screen.getAllByText(said).length, at).toBeGreaterThan(0);
+        // Beside the hours the Agenda does not say it again, and Search does not say that nothing was found.
+        if (at.startsWith("day")) expect(screen.getAllByText(said)).toHaveLength(1);
+        expect(document.body.textContent, at).not.toContain("Nothing found");
         if (!read) expect(screen.queryByText(/Supplier call/), at).toBeNull();
         else if (!at.startsWith("year"))
           expect(screen.getAllByText(/Supplier call/).length, at).toBeGreaterThan(0);
@@ -1095,13 +1098,13 @@ describe("the calendar frame", () => {
     fireEvent.click(within(dock).getByRole("button", { name: "Day" }));
     expect(screen.getByRole("heading", { level: 1 }).textContent).toContain("16 Nov");
     expect(screen.getByRole("button", { name: /17 November/ })).toBeTruthy();
-    // A week is one day in this room: it is no choice of its own, here or in the head's menu.
+    // The views stand in the bar, the Year behind its dots; a week is one day in this room and no choice of its own.
     const head = screen.getByRole("heading", { level: 1 }).closest("header")!;
     fireEvent.click(within(head).getByRole("button", { name: "More" }));
     const menu = within(screen.getByRole("menu", { name: "More" }));
-    expect(menu.getByRole("menuitemradio", { name: "Day" }).getAttribute("aria-checked")).toBe("true");
-    expect(menu.queryByRole("menuitemradio", { name: "Week" })).toBeNull();
-    fireEvent.keyDown(menu.getByRole("menuitemradio", { name: "Day" }), { key: "Escape" });
+    expect(menu.getByRole("menuitem", { name: "Go to a date" })).toBeTruthy();
+    for (const view of ["Agenda", "Day", "Week", "Month", "Year"]) expect(menu.queryByText(view)).toBeNull();
+    fireEvent.keyDown(menu.getByRole("menuitem", { name: "Go to a date" }), { key: "Escape" });
     fireEvent.click(within(dock).getByRole("button", { name: "More" }));
     expect(screen.queryByRole("button", { name: "Week" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Year" }));
@@ -1752,9 +1755,9 @@ it.each([
   ["day/2026-11-16", "1d2ee58e03ee81206e819b11b885fbe0e1f15a20f2c8af1f1763be9ded27665b"],
   ["week/2026-11-16", "2c7c1bcbf9e3808f7019c799c9d0ec0fd42396d8038e6ec1855c45d00fdff0ab"],
   ["year/2026-11-16", "2b450e778c6130ad0046d28bd318d49cce961b19b52d3bee9b0cd98c6b5d3128"],
-  ["agenda/2026-11-16", "5e4813f10b7cb4c4efb71f2fad26d210e9b60e25d30abbadf3a891a4cd8e258a"],
+  ["agenda/2026-11-16", "aa2c81be6d8209ef65afae54a7462432ee5359d32cba2f622f1a98a02582ea9f"],
   ["find?q=Workshop", "e3a403da50f393e0b0d91459d8bcfc1462e1cb6158b12ee626fd1e25a437a37b"],
-  ["agenda/2026-11-16/e/0", "5cf47da4a4e6d4d0c861fcd563f3b3a9dea110ebe8067792ec3b769fa975c0a2"],
+  ["agenda/2026-11-16/e/0", "bd8f86fdaeeda267e2e848d9e20e9772aa1dc3d58c843ee06c93af26a177d628"],
   ["from-mail", "61c131a9f8a494a6288980c3c427809425824e3e72fa4f54944c95f2440a974d"],
   ["calendars", "be22b2740302f9f8cd2e6ad0aa3d2141ec035437f5ed5e713fb8d5abb5393c63"],
 ])("keeps the phone calendar markup at %s", async (view, expected) => {

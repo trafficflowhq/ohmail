@@ -36,6 +36,9 @@ beforeAll(async () => {
 }, 120_000);
 afterEach(closeMailPage);
 
+/** Where the event is, read whole: its last letter stands in one piece with the full stop. */
+const onStudio = (_: string, el: Element | null) => el?.className === "oh-invcard-goes" && /is on Studio/.test(el.textContent ?? "");
+
 async function reader({ outlook, phone, rule, plain = false, invitation = asks, native = false, nativeSequence, nativeAccess = "owner", nativeAnswer = "none", nativeShown = true, writablePersonal = true, collision = false, duplicate = false, metadataOnly = false, selfhost = false, connected = true, calendarEnabled = true, copy, refuseUpdate = false, refuseWrite = false, keepWrite = false, text = GOOGLE.text, place, title, calendarBytesReady, cancelled }:
   { outlook?: "item" | "uid" | "window"; phone?: boolean; rule?: string; plain?: boolean; invitation?: MessageInvitationDTO; native?: boolean; nativeSequence?: number; nativeAccess?: CalendarAccess; nativeAnswer?: CalendarEventRecord["myAnswer"]; nativeShown?: boolean; writablePersonal?: boolean; collision?: boolean; duplicate?: boolean; metadataOnly?: boolean; selfhost?: boolean; connected?: boolean; calendarEnabled?: boolean; copy?: CalendarEventRecord; refuseUpdate?: boolean; refuseWrite?: boolean; keepWrite?: boolean; text?: string; place?: string; title?: string; calendarBytesReady?: Promise<void>; cancelled?: string } = {}) {
   const id = "calendar-letter";
@@ -399,7 +402,7 @@ it("can add the invitation from its Calendar preview when the letter's details a
 it("opens the provider event and answers it through the provider calendar", async () => {
   const result = await reader({ native: true });
   const { card } = result;
-  expect(card.getByText(/is on Studio/)).toBeTruthy();
+  expect(card.getByText(onStudio)).toBeTruthy();
   fireEvent.click(card.getByRole("button", { name: "Yes" }));
   await tick(1_000);
   expect(result.writes).toMatchObject([{ kind: "calendar_event_answer", eventId: nativeEvent.id, answer: "accepted" }]);
@@ -441,7 +444,7 @@ it("keeps Changed on a place update already applied to the calendar", async () =
     invitation: { ...asks, sequence: 1 }, native: true, nativeSequence: 1, place: "Linden Hall",
   });
   expect(card.getByText("Linden Hall")).toBeTruthy();
-  expect(card.getByText(/is on Studio/)).toBeTruthy();
+  expect(card.getByText(onStudio)).toBeTruthy();
   expect(card.getByText("Changed")).toBeTruthy();
 });
 
@@ -499,7 +502,7 @@ it("an invitation that came as an Outlook Web App link shows its card and answer
   const result = await reader({ native: true, metadataOnly: true, text: OWA_STUB, place: "Room 4", title: "Quarterly planning, floor 3" });
   const { card } = result;
   expect(card.getByRole("heading", { name: "Quarterly planning, floor 3" })).toBeTruthy();
-  expect(card.getByText(/is on Studio/)).toBeTruthy();
+  expect(card.getByText(onStudio)).toBeTruthy();
   expect(card.getByText("Room 4")).toBeTruthy();
   fireEvent.click(card.getByRole("button", { name: "Yes" }));
   await tick(1_000);
@@ -700,7 +703,7 @@ it("opens a saved invitation on the day the appointment was moved to", async () 
       end: { kind: "instant", value: "20261030T140000Z" },
     },
   });
-  expect(card.getByText(/is on Studio/)).toBeTruthy();
+  expect(card.getByText(onStudio)).toBeTruthy();
   fireEvent.click(card.getByRole("button", { name: "Show in calendar" }));
   await tick(500);
   expect(location.hash).toContain(`#/cal/day/2026-10-30/e/${filedEvent.id}`);

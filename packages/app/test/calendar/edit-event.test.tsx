@@ -573,6 +573,8 @@ it("takes the focus into the editor on a touch screen without raising the keyboa
   const focused = document.activeElement as HTMLElement;
   expect(edit.contains(focused)).toBe(true);
   expect(focused).not.toBe(within(edit).getByRole("textbox", { name: "Event title" }));
+  expect(screen.queryByRole("button", { name: "Close event editor" })).toBeNull();
+  expect(within(edit).getByRole("button", { name: "Cancel" })).toBeTruthy();
   fireEvent.keyDown(focused, { key: "Escape" });
   expect(screen.queryByRole("dialog", { name: "Edit event" })).toBeNull();
   expect(screen.getByRole("dialog", { name: "Kiln check" })).toBeTruthy();
@@ -2600,7 +2602,7 @@ it("offers Undo for a personal delete before sending it", async () => {
   await screen.findByRole("dialog", { name: record.title });
   fireEvent.click(screen.getByRole("button", { name: "Delete" }));
   const control = await screen.findByRole("button", { name: "Undo" });
-  expect(control.closest(".oh-report")?.textContent).toContain("The deletion is pending");
+  expect(control.closest(".oh-report")?.textContent).toContain("Event deleted");
   expect(holdDelete).toHaveBeenCalledWith(
     expect.objectContaining({ kind: "calendar_event_delete", eventId: record.id }),
     8000,
@@ -3440,6 +3442,35 @@ function proposalLetter() {
   };
   return letter("proposal-letter", fields);
 }
+
+it.each([
+  { method: "REQUEST", at: "2026-11-16T10:30:00Z", said: "Now 11:30", spoken: /^Kiln check.*, Now 11:30$/ },
+  { method: "CANCEL", at: null, said: "Cancelled by the organizer", spoken: /^Kiln check.*, cancelled$/ },
+] as const)(
+  "says on the event itself what a later $method says of it",
+  async ({ method, at, said, spoken }) => {
+    const later = letter("later", {
+      from: { address: organizer.address, name: organizer.name },
+      invitation: {
+        ...proposalLetter().invitation!,
+        method,
+        sequence: 1,
+        start: at,
+        startsAt: at,
+        invitedAddress: guest.address,
+        proposal: undefined,
+      },
+    });
+    const record = meeting({ organizer, invitees: [guest], myAnswer: "accepted" });
+    openWithMailboxes(record, async () => [mailbox(guest.address)], "#/cal/week/2026-11-16", [later]);
+    const chip = await screen.findByRole("button", { name: spoken });
+    expect(chip.dataset.state).toBe(method === "CANCEL" ? "off" : undefined);
+    expect(chip.textContent).toContain(said);
+    fireEvent.click(chip);
+    const card = within(await screen.findByRole("dialog", { name: "Kiln check" }));
+    expect(card.getByText(said)).toBeTruthy();
+  },
+);
 
 it("shows the newest two invitation letters and opens the rest on demand", async () => {
   const invitation = proposalLetter().invitation;

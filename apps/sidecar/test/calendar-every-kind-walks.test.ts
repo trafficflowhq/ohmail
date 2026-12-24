@@ -803,7 +803,7 @@ describe("the desktop's door serves its copy's calendar by the switch it copied"
   });
 
   it.each([
-    ["calendarLoadedFor", false], ["calendarSnapshotFor", false], ["calendarSnapshotFor", true],
+    ["calendarLoadedFor", false], ["calendarSnapshotFor", false], ["calendarSnapshotFor", true], ["calendarSnapshotFor", "shared"],
   ] as const)("reads the calendar once on a warm resume with the old %s completion key and organizer copy %s", { timeout: 120_000 }, async (completion, organizerCopy) => {
     const srv = await server(1, { logCalendarChanges: false });
     const page = await (await srv.route("/sync?since=0")).json() as SyncResponse;
@@ -823,7 +823,7 @@ describe("the desktop's door serves its copy's calendar by the switch it copied"
         writeFileSync(join(dataDir, "cloud-cursor.json"), JSON.stringify({
           version: 2, sync: page.cursor, bootstrapping: false, window: { phase: "complete" },
           bodies: { phase: "complete" }, lastDrainAt: FIXED_NOW.toISOString(), [completion]: FIXED_NOW.toISOString(),
-          ...(organizerCopy && { calendarSeriesCopied: true }),
+          ...(organizerCopy && { calendarSeriesCopied: organizerCopy }),
         }));
         writeFileSync(join(dataDir, MIRROR_OWNER_FILE), encodeMirrorRecord(OWN, cloudUrl));
       },

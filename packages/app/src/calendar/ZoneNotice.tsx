@@ -5,7 +5,7 @@ import type { CalendarEventView } from "./view.js";
 /**
  * Said wherever events are drawn at the time written in them, because nobody knows their time zone, and wherever one
  * is not drawn because its zone is still being worked out. A list that holds only what it draws hands in how many it
- * does not (`pending`), and no events where the view beside it says the first already.
+ * does not (`pending`). The Agenda beside a view leaves both to that view.
  */
 export function ZoneNotice({
   events,

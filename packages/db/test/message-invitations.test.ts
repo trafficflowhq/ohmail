@@ -341,4 +341,24 @@ describe("what stands of an invitation, and the desktop's copy", () => {
     await putInvitationCopy(w.db, of, undefined);
     expect(await w.db.select().from(messageInvitations).where(eq(messageInvitations.messageId, messageId))).toEqual([]);
   });
+
+  it("a copy whose stamp does not read keeps the invitation, without the stamp", async () => {
+    const w = await doorWorld();
+    const messageId = await w.letter();
+    const of = { accountId: w.accountId, messageId, mailboxId: w.mailboxId };
+    const field = {
+      method: "REQUEST" as const, uid: REQUEST.uid, recurrenceId: "", sequence: 2, start: "20261201T100000Z",
+      startsAt: "2026-12-01T10:00:00.000Z", organizer: "tobias@studio.example", invitedAddress: ME,
+      answer: null, answeredAt: null, stampedAt: "the day after yesterday",
+    };
+    await putInvitationCopy(w.db, of, field);
+    const [row] = await w.db.select().from(messageInvitations).where(eq(messageInvitations.messageId, messageId));
+    expect(row).toMatchObject({ method: "REQUEST", uid: REQUEST.uid });
+    expect(row!.stampedAt).toBeNull();
+    expect(invitationFieldOf(row!)).toEqual({
+      method: "REQUEST", uid: REQUEST.uid, recurrenceId: "", sequence: 2, start: "20261201T100000Z",
+      startsAt: "2026-12-01T10:00:00.000Z", organizer: "tobias@studio.example", invitedAddress: ME,
+      answer: null, answeredAt: null,
+    });
+  });
 });
