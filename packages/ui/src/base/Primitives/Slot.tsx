@@ -45,7 +45,7 @@ export function Slot({
       data-kind={kind}
       data-listed={listed ? "" : undefined}
       aria-label={nameValue && label && label !== children ? `${children} · ${label}` : label}
-      title={label}
+      data-tip={label}
       aria-haspopup={popup}
       aria-expanded={expanded ?? false}
       aria-describedby={describedBy}

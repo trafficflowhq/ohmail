@@ -197,7 +197,7 @@ export function ActionPanel({
             hidden={!more.behind && !anyFolded}
             aria-label={more.closeLabel ?? more.label}
             data-close={more.closeLabel ? "" : undefined}
-            title={more.label}
+            data-tip={more.label}
             aria-haspopup="menu"
             aria-expanded={more.expanded ?? false}
             onClick={(event) => more.onPress?.(event.currentTarget, event)}
@@ -221,6 +221,9 @@ interface VerbProps {
 }
 
 function Verb({ verb, apart, keysShown, folded, short }: VerbProps) {
+  const name = verb.closeLabel ?? verb.name ?? verb.label;
+  /* What the name does not say: nothing where it says all of it. */
+  const more = verb.disabledHint ?? verb.tooltip ?? (verb.disabled ? undefined : verb.refused);
   return (
     <button
       type="button"
@@ -238,12 +241,13 @@ function Verb({ verb, apart, keysShown, folded, short }: VerbProps) {
       data-hot-icon={verb.hotIcon ? "" : undefined}
       data-short={short ? "" : undefined}
       hidden={folded}
-      aria-label={verb.closeLabel ?? verb.name ?? verb.label}
+      aria-label={name}
       data-close={verb.closeLabel ? "" : undefined}
       aria-keyshortcuts={verb.shortcut}
       data-shortcut-hint={verb.shortcut && !verb.shortcutWhileWriting ? verb.keyHint : undefined}
       data-shortcut-send={verb.shortcutWhileWriting ? "" : undefined}
-      title={
+      aria-description={more === name ? undefined : more}
+      data-tip={
         verb.disabledHint ??
         verb.tooltip ??
         (verb.refused !== undefined && !verb.disabled

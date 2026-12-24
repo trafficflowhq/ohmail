@@ -174,7 +174,8 @@ export function Switcher({
         data-absent={side.absent ? "" : undefined}
         aria-label={side.label}
         aria-describedby={side.description ? descriptionId : undefined}
-        title={side.title}
+        aria-description={side.description || side.title === side.label ? undefined : side.title}
+        data-tip={side.title}
         style={COLOURS}
         onPointerEnter={side.preload}
         onFocus={side.preload}
@@ -209,7 +210,8 @@ export function Switcher({
             className="oh-switcher-half"
             aria-current={current === product ? "true" : undefined}
             aria-label={wordmarkName(side)}
-            title={side.title}
+            aria-description={side.title && side.title !== wordmarkName(side) ? side.title : undefined}
+            data-tip={side.title}
             data-absent={side.absent ? "" : undefined}
             onPointerEnter={side.preload}
             onFocus={side.preload}

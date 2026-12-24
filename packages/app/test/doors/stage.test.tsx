@@ -149,7 +149,7 @@ describe("a door's sentence ends in the dot", () => {
   const said = (text: string) => render(<Said text={text} />).container;
 
   it("turns a closing full stop into the dot, and gives a sentence that ends on a word one", () => {
-    for (const text of ["You are signed out.", "Please sign in again"]) {
+    for (const text of ["You are signed out.", "Sign in again"]) {
       const at = said(text);
       expect(at.textContent).toBe(text.replace(/\.$/, ""));
       expect(at.querySelectorAll("[aria-hidden=true]")).toHaveLength(1);

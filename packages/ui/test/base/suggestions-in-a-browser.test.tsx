@@ -357,7 +357,8 @@ describe("the people a line of a letter can take", () => {
         await rect(page.getByRole("group", { name: "To" }).getByText("To", { exact: true })),
         await rect(card(page)),
       ];
-      near(list.top, line.bottom);
+      /* Under the whole line, one step (--s1) below its end: the list clears the line's focus ring. */
+      near(list.top, line.bottom + 4);
       near(list.left, label.right);
       expect(list.right).toBeLessThanOrEqual(line.right + 1);
       expect(list.width).toBeGreaterThanOrEqual(400 - 1);

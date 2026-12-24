@@ -7,7 +7,6 @@ import { NextIntlClientProvider } from "next-intl";
 import { ToastHost } from "@ohmail/ui";
 import en from "../messages/en.json";
 import de from "../messages/de.json";
-import type { MailboxDTO } from "../app/api-client";
 import type { MailState } from "@ohmail/app-logic/mail-state/mail-state";
 
 /**
@@ -36,7 +35,6 @@ const rig = vi.hoisted(() => ({
   calls: [] as string[],
   settle: null as null | ((v: unknown) => void),
   inFlight: null as null | Promise<unknown>,
-  listed: [] as unknown[],
   /** Each mint is refused once, for a closed step-up window: that refusal opens the ceremony. */
   mintRefusals: 0,
   pairRefusals: 0,
@@ -106,7 +104,7 @@ vi.mock("../app/api-client", async () => {
     billing: { subscription: async () => ({ status: "active", plan: "pro", credits: 100 }) },
     account: { access: async () => ({ metered: false }) },
     mailboxes: {
-      list: async () => ({ items: rig.listed }),
+      list: async () => ({ items: [] }),
       create: noted("mailboxes.create", {}),
       update: noted("mailboxes.update", {}),
       remove: async () => {
@@ -144,7 +142,6 @@ beforeEach(() => {
   rig.calls = [];
   rig.settle = null;
   rig.inFlight = null;
-  rig.listed = [];
   rig.mintRefusals = 1;
   rig.pairRefusals = 1;
   rig.removeRefusals = 1;
@@ -230,63 +227,6 @@ async function landTheVerify(): Promise<void> {
   await settle();
 }
 
-const dto = (over: Partial<MailboxDTO> = {}): MailboxDTO => ({
-  id: "mb1", provider: "icloud", address: "person@example.test", displayName: null,
-  status: "connected", lastSyncAt: "2026-09-15T11:00:00.000Z", createdAt: "2026-09-15T10:00:00.000Z",
-  ...over,
-} as MailboxDTO);
-
-// ── 1. The mailbox pane: Cancel at the prompt ─────────────────────────────────────────────
-
-describe("MailboxSection: a factor landing after Cancel removes no mailbox", () => {
-  /** Walk a removal to the point where the factor is on the wire and nothing has been removed. */
-  async function toTheFactorInFlight(): Promise<HTMLElement> {
-    rig.listed = [dto()];
-    const { MailboxSection } = await import("../app/(product)/mailbox/MailboxSection.js");
-    const el = await render(h(MailboxSection));
-    await click(byText(el, mb.remove!)!);
-    await click(byText(el, mb.removeConfirm!)!);
-    await waitFor(() => el.querySelector("#stepup-code") != null, "the step-up prompt");
-    await typeInto(el.querySelector("#stepup-code"), "123456");
-    await submit(el.querySelector("#stepup-code")!.closest("form"));
-    await waitFor(() => rig.settle != null, "the factor to be in flight");
-    expect(rig.calls, "nothing is removed while the factor is still being checked")
-      .not.toContain("mailboxes.remove");
-    return el;
-  }
-
-  it("Cancel, then the factor lands — DELETE /mailboxes is never sent, and the pane says so", async () => {
-    const el = await toTheFactorInFlight();
-    await click(only(el, "button", dev.cancel!));
-    await landTheVerify();
-
-    expect(rig.calls, "the person cancelled before the check finished: the mailbox must stand")
-      .not.toContain("mailboxes.remove");
-    expect(el.textContent, "and the pane must SAY nothing changed")
-      .toContain(mb.cancelledNothingChanged);
-    expect(el.textContent, "Cancel returns to the confirmation it came from").toContain(mb.removeConfirm);
-  }, 20000);
-
-  /** THE POSITIVE CONTROL. This is the feature; a gate that refuses it is no fix. */
-  it("an uncancelled step-up still removes the mailbox", async () => {
-    const el = await toTheFactorInFlight();
-    await landTheVerify();
-
-    await waitFor(() => rig.calls.includes("mailboxes.remove"), "the removal");
-    expect(el.textContent, "and it does not claim a cancellation that did not happen")
-      .not.toContain(mb.cancelledNothingChanged);
-  }, 20000);
-
-  /** Cancel must stay pressable while the check runs — the erase fix's rule, at this pane too. */
-  it("Cancel stays enabled while the factor is in flight", async () => {
-    const el = await toTheFactorInFlight();
-    const cancel = only(el, "button", dev.cancel!) as HTMLButtonElement;
-    expect(cancel.disabled, "somebody who changes their mind must be able to").toBe(false);
-    await click(cancel);
-    expect(el.querySelector("#stepup-code"), "the prompt is down").toBeNull();
-  }, 20000);
-});
-
 // ── 2. The desktop-link screen: a cancelled step-up mints nothing ───────────────────────────
 
 const dialogButton = (el: HTMLElement, label: string): HTMLElement => {
@@ -299,7 +239,6 @@ const dialogButton = (el: HTMLElement, label: string): HTMLElement => {
 describe("LinkDesktopRoute: a factor landing after Cancel mints no code", () => {
   /** The one step-up dialog's code field, and one of its buttons by its label (its key hint aside). */
   const codeField = (el: HTMLElement): HTMLInputElement | null => el.querySelector<HTMLInputElement>('[role="dialog"] input');
-
 
   async function toTheFactorInFlight(): Promise<HTMLElement> {
     const { LinkDesktopRoute } = await import("../app/(product)/link-desktop/LinkDesktopRoute.js");

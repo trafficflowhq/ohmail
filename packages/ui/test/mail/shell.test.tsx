@@ -428,7 +428,7 @@ describe("Rail", () => {
     expect(
       within(rail)
         .getByRole("button", { name: /Mila Brunner/ })
-        .getAttribute("title"),
+        .getAttribute("data-tip"),
     ).toBe("Mailboxes");
   });
   it("names the way to write's key on its button, from the first draw, and drops it with the model", () => {
@@ -616,7 +616,7 @@ describe("Sheet, the reading column", () => {
     rerender(<Sheet kind="reading" label="Conversation" back={{ word: "Ohbox", label: "Back to Ohbox" }} />);
     expect(screen.getByRole("button", { name: "Back to Ohbox" }).textContent).toBe("Ohbox");
     rerender(<Sheet kind="reading" label="Conversation" back={{ label: "Back" }} />);
-    expect(screen.getByRole("button", { name: "Back" }).getAttribute("title")).toBe("Back");
+    expect(screen.getByRole("button", { name: "Back" }).getAttribute("data-tip")).toBe("Back");
     rerender(<Sheet kind="reading" label="Conversation" />);
     expect(screen.queryByRole("button")).toBeNull();
   });

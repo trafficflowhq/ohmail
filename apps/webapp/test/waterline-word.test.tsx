@@ -188,14 +188,14 @@ describe("the surfaces read the shared sentence, not a copy of it", () => {
     expect(/t\("meta"/.test(STREAM)).toBe(false);
   });
 
-  it("the rail's two stream badges read the tooltip that says the same thing", async () => {
+  it("the rail's two stream badges read the tip that says the same thing", async () => {
     onTestFinished(fullRailWindow());
     const el = await mountNews("en", true);
     for (const [name, count] of [["News", 12], ["Receipts", 1]] as const) {
       const badge = within(el).getByRole("button", { name: new RegExp(`^${name} ${count}$`) });
       const sentence = `${count} new since you were here`;
-      const titles = [...badge.querySelectorAll("[title]"), badge].map((node) => node.getAttribute("title"));
-      expect.soft(titles, name).toContain(sentence);
+      const tips = [...badge.querySelectorAll("[data-tip]"), badge].map((node) => node.getAttribute("data-tip"));
+      expect.soft(tips, name).toContain(sentence);
     }
   });
 
@@ -330,7 +330,7 @@ describe("the two counts in the mounted News list", () => {
       const { header, markAll } = headIn(el, locale);
       const expected = locale === "en" ? "12 new since you were here" : "12 neue seit deinem letzten Besuch";
       expect(header.getByText(expected)).toBeTruthy();
-      expect(markAll.title).toContain("15");
+      expect(markAll.getAttribute("data-tip")).toContain("15");
     });
   }
 });

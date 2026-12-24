@@ -23,36 +23,40 @@ describe("a swipe on an Ohbox row", () => {
   it("marks an unread row read once to the left past 76, and nothing released at 75", () => {
     const world = touchWorld(letters());
     finger(rowOf("a: Kiln")).move(-20, 0).move(-75, 0).up();
+    expect(world.said.bulk).toEqual([]);
     expect(world.said.marked).toEqual([]);
     expect(world.said.acted).toEqual([]);
     finger(rowOf("a: Kiln")).move(-20, 0).move(-80, 2).up();
-    expect(world.said.marked).toEqual([{ ids: ["a"], unread: false }]);
+    /* The read goes out with its Undo, as every act on a letter does: one bulk read, said once. */
+    expect(world.said.bulk).toEqual([{ action: "read", ids: ["a"] }]);
+    expect(world.said.marked, "the read is not also said on the older road").toEqual([]);
     expect(world.said.opened, "the click closing the swipe opened the letter").toEqual([]);
   });
 
   it("marks read to the left and unread to the right", () => {
     const world = touchWorld(letters());
     finger(rowOf("a: Kiln")).move(-20, 0).move(-90, 0).up();
-    expect(world.said.marked).toEqual([{ ids: ["a"], unread: false }]);
+    expect(world.said.bulk).toEqual([{ action: "read", ids: ["a"] }]);
     finger(rowOf("r: Glaze")).move(20, 0).move(100, 0).up();
-    expect(world.said.marked).toEqual([
-      { ids: ["a"], unread: false },
-      { ids: ["r"], unread: true },
-    ]);
+    expect(world.said.marked).toEqual([{ ids: ["r"], unread: true }]);
   });
 
   it("is the very call the row's menu makes", () => {
     const swiped = touchWorld(letters());
     finger(rowOf("a: Kiln")).move(-20, 0).move(-90, 0).up();
     finger(rowOf("r: Glaze")).move(20, 0).move(90, 0).up();
-    const bySwipe = { acted: swiped.said.acted, marked: swiped.said.marked };
+    const bySwipe = { acted: swiped.said.acted, marked: swiped.said.marked, bulk: swiped.said.bulk };
     cleanup();
     const pressed = touchWorld(letters());
     fireEvent.contextMenu(rowOf("a: Kiln"), { clientX: 30, clientY: 40 });
     fireEvent.click(screen.getByRole("menuitem", { name: /Done|Mark read/ }));
     fireEvent.contextMenu(rowOf("r: Glaze"), { clientX: 30, clientY: 40 });
     fireEvent.click(screen.getByRole("menuitem", { name: "Mark unread" }));
-    expect({ acted: pressed.said.acted, marked: pressed.said.marked }).toEqual(bySwipe);
+    expect({
+      acted: pressed.said.acted,
+      marked: pressed.said.marked,
+      bulk: pressed.said.bulk,
+    }).toEqual(bySwipe);
   });
 
   it("never takes a diagonal: the list scrolls and nothing is pressed", () => {
@@ -102,7 +106,7 @@ describe("a swipe on an Ohbox row", () => {
         await new Promise((done) => requestAnimationFrame(() => done(undefined)));
       });
     swipeWithNoClick();
-    expect(world.said.marked).toEqual([{ ids: ["a"], unread: false }]);
+    expect(world.said.bulk).toEqual([{ action: "read", ids: ["a"] }]);
     await aFrame();
     fireEvent.click(rowOf("r: Glaze"));
     expect(world.said.opened, "a screen reader's activate after a swipe").toContain("r");
@@ -125,12 +129,13 @@ describe("a swipe on an Ohbox row", () => {
     const done = within(rowOf("a: Kiln").parentElement!).getByRole("button", { name: "Done" });
     finger(done).move(20, 0).move(100, 0).up();
     expect(world.said.acted).toEqual([]);
-    expect(world.said.marked).toEqual([{ ids: ["a"], unread: false }]);
+    /* The press on Done reads the row (its read with its Undo); the swipe from it starts nothing. */
+    expect(world.said.bulk).toEqual([{ action: "read", ids: ["a"] }]);
     fireEvent.contextMenu(rowOf("r: Glaze"), { clientX: 30, clientY: 40 });
     fireEvent.click(screen.getByRole("menuitem", { name: /Select/ }));
     finger(rowOf("a: Kiln")).move(-20, 0).move(-100, 0).up();
     expect(world.said.acted).toEqual([]);
-    expect(world.said.marked).toEqual([{ ids: ["a"], unread: false }]);
+    expect(world.said.bulk).toEqual([{ action: "read", ids: ["a"] }]);
   });
 
   it("starts no swipe from a press inside the row (its time, where a press turns every time)", () => {
@@ -147,11 +152,11 @@ describe("a swipe on an Ohbox row", () => {
       name: "Select the message",
     });
     finger(picture).move(-20, 0).move(-90, 0).up();
-    expect(world.said.marked).toEqual([{ ids: ["a"], unread: false }]);
+    expect(world.said.bulk).toEqual([{ action: "read", ids: ["a"] }]);
     const f = finger(rowOf("r: Glaze")).move(-20, 0).move(-90, 0);
     expect(rowOf("r: Glaze").style.transform).toBe("");
     f.up();
-    expect(world.said.marked).toHaveLength(1);
+    expect(world.said.bulk).toHaveLength(1);
   });
 
   it("draws the row by the phone's travel and arms it past 76", () => {

@@ -7,12 +7,12 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { Copy } from "../src/copy";
 import { resetLocaleRegisterForTests, setActiveLocale } from "../src/i18n/locale";
-import { seedReviewOf, type SeedReview } from "../src/net/consent";
 import {
   advanceSeedOffer, bindSeedOfferKV, relaunchSeedOfferForTests, seedLater, seedNotNowKey, seedOfferOf, seedReviewHeld,
-  seedStage, type SeedFacts, type SeedMailbox,
+  seedStage, type SeedFacts, type SeedMailbox, type SeedReview,
 } from "../src/state/seed-offer";
 import type { SecureKV } from "../src/state/servers";
+import { seedReviewOf } from "./helpers/old-phone-requests";
 
 const ANSWERED = "2026-08-19T09:00:00Z";
 const FIRST: SeedMailbox = { status: "active", organizerRole: "organizer", initialImportCompletedAt: "2026-08-19T06:00:00Z" };

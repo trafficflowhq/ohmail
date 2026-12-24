@@ -256,6 +256,9 @@ const parks = (s: Seated): string[] =>
 /** The list's own menu button, in its head: the one control of the list that opens a menu and is no row's. */
 const listMenu = (list: HTMLElement): HTMLElement =>
   within(list).getAllByRole("button").filter((b) => b.getAttribute("aria-haspopup") === "menu" && b.closest('.oh-row[data-listing]') === null)[0]!;
+/** A control of the list's head, row's excluded: a window's head stands Pull and Mark all read where the menu was. */
+const headControl = (list: HTMLElement): HTMLElement =>
+  within(list).getAllByRole("button").filter((b) => b.closest('.oh-row[data-listing]') === null)[0]!;
 /** A key as a browser sends it: one a handler may refuse. */
 const typed = (k: string, init: KeyboardEventInit = {}): Promise<void> => key(k, { cancelable: true, ...init });
 
@@ -1103,7 +1106,7 @@ describe("the composer, closed, gives the keyboard back to the list it left", ()
     const second = order()[1]!;
     await press(row(second), "the second row");
     await waitFor(() => readers().length === 1 && openId() === second, "its letter open");
-    const head = listMenu(list());
+    const head = headControl(list());
     await act(async () => { head.focus(); });
     expect(document.activeElement, "the premise: a control of the head holds the keyboard").toBe(head);
     await composeAndBack(4);

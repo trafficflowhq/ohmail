@@ -60,7 +60,9 @@ function factories(file: string, src: string): Factory[] {
       const actual = new RegExp(
         `importActual(?:<[^>]*>)?\\(\\s*["'\`]${specifier.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}["'\`]`,
       ).test(body.replace(/\s*\n\s*/g, " "));
-      const spread = /\.\.\.\s*[A-Za-z0-9_$]+/.test(body);
+      /* The spread may bind the real module to a name (`...real`) or spread the awaited call
+         itself (`...(await vi.importActual(...))`); both carry the whole surface. */
+      const spread = /\.\.\.\s*(?:[A-Za-z0-9_$]+|\(\s*await\s+vi\.importActual\b)/.test(body);
       out.push({
         file,
         specifier,
@@ -116,6 +118,7 @@ describe("apps/desktop/test — a mock factory spreads importActual", () => {
     const Q = String.fromCharCode(34);
     const cases: [string, boolean, string][] = [
       [`vi.mock("../src/m.js", async () => { const real = await vi.importActual<typeof import(${Q}../src/m.js${Q})>("../src/m.js"); return { ...real, a: 1 }; });`, true, "spread importActual"],
+      [`vi.mock("../src/m.js", async () => ({ ...(await vi.importActual("../src/m.js")), a: 1 }));`, true, "spread the awaited importActual itself"],
       [`vi.mock("../src/m.js", () => ({ a: 1, b: 2 }));`, false, "names its exports"],
       [`vi.mock("../src/m.js", async () => { const real = await vi.importActual<typeof import(${Q}../src/other.js${Q})>("../src/other.js"); return { ...real, a: 1 }; });`, false, "importActual of another module"],
       [`vi.mock("../src/m.js", async () => { const real = await vi.importActual("../src/m.js"); return { a: real.a, b: 2 }; });`, false, "importActual bound and never spread"],

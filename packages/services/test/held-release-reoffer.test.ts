@@ -60,9 +60,9 @@ async function seed() {
     await changed("message", m!.id, "create");
     return m!.id;
   };
-  const rule = async (match: string, destination: string, created: number): Promise<string> => {
+  const rule = async (match: string, destination: string, created: number, kind = "sender", subjectContains?: string): Promise<string> => {
     const [r] = await db.insert(rules).values({
-      accountId, kind: "sender", match, destination, provenance: "manual", enabled: true,
+      accountId, kind, match, destination, subjectContains, provenance: "manual", enabled: true,
       priority: 0, retroRequestedAt: null, createdAt: at(created), updatedAt: at(created),
     }).returning();
     await changed("rule", r!.id, "create");
@@ -126,6 +126,22 @@ describe("a dismissed held-mail offer comes back only for new held mail", () => 
     await w.dismiss();
     await w.message("b@x.test", 10);
     expect((await w.summary()).dismissed).toBe(false);
+  });
+
+  it("no rule offers a letter of an address to be asked about again, before or after the dismissal", async () => {
+    const w = await seed();
+    await w.message("colleague@corp.test", -70);
+    await w.message("again@corp.test", -60);
+    await w.rule("again@corp.test", GATE, -1_000);
+    const subject = await w.rule("again@corp.test", "ohmail/News", -900, "sender", "Note");
+    const domain = await w.rule("corp.test", "INBOX", -900, "domain");
+    const offer = await w.summary();
+    expect(offer.groups.find((g) => g.ruleId === domain)?.count).toBe(1);
+    expect(offer.groups.find((g) => g.ruleId === subject)).toBeUndefined();
+    expect(offer.total).toBe(w.a.length + w.b.length + 1);
+    await w.dismiss();
+    await w.message("again@corp.test", 30);
+    expect((await w.summary()).dismissed).toBe(true);
   });
 
   it("one message out and one new in re-offers, although the count is the same", async () => {

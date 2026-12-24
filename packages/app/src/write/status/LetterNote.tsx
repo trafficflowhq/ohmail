@@ -61,7 +61,7 @@ export function letterNote(
       {long !== null ? <SendStatus place="start">{long}</SendStatus> : null}
       {went.told && went.refusal !== null ? <SendStatus place="foot">{went.refusal}</SendStatus> : null}
       {saving.after.map((line) => (
-        <SendStatus key={line} place="start">
+        <SendStatus key={line} place="start" sign={line === saving.quiet ? "write" : undefined}>
           {line}
         </SendStatus>
       ))}
@@ -114,6 +114,8 @@ export function useLetterSaveLines(ceiling: boolean, hasFrom: boolean) {
             ? tc("reattachAfterRecovery", { filenames })
             : undefined,
       }),
+      /* The letter from last time: nothing went wrong, so it wears no warning. */
+      quiet: tc("resumedNote"),
       scheduleRefusal: w.compose.forwardOf ? tc("sendLaterNoForwards") : null,
       recovery:
         needFiles.length === 0 ? null : (

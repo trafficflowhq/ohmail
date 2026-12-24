@@ -128,8 +128,13 @@ function WaitingRules({ model }: { readonly model: RulesModel }) {
   if (model.waiting.length === 0) return null;
   const holders = [...new Set(model.waiting.map((entry) => entry.holder).filter(Boolean))];
   const waitingHolder = holders.length > 1 ? undefined : (holders[0] ?? model.holder);
+  /* Without one name the heading says what stands under it: the words for an unnamed holder do not fit a phone. */
+  const named = waitingHolder !== undefined && waitingHolder !== t("theOrganizer");
   return (
-    <SettingsSheet title={t("waitingGroup", { holder: waitingHolder ?? t("theOrganizer") })} hot>
+    <SettingsSheet
+      title={named ? t("waitingGroup", { holder: waitingHolder }) : t("waitingGroupUnnamed")}
+      hot
+    >
       {model.waiting.map((w) => (
         <RuleLine
           key={w.key}

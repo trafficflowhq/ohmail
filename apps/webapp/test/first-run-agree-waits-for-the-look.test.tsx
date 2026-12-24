@@ -293,15 +293,13 @@ describe("census: every organize press carries the verb it means", () => {
     "apps/desktop/src/local-first-run.ts": { presses: 2, verb: "forwards FirstRun's verb" },
     // The web host forwards it to the hosted door, which reads absent as takeover.
     "apps/webapp/app/(product)/mailbox/useCloudFirstRun.ts": { presses: 1, verb: "forwards FirstRun's verb" },
-    // Settings → Mailboxes "Organize here" on the web: the hosted door, absent = takeover.
-    "apps/webapp/app/(product)/mailbox/MailboxSection.tsx": { presses: 1, verb: "takeover (hosted default)" },
-    // The new Mailboxes pane's web wire, the same press: no body, so the hosted door reads it as a takeover.
+    // Settings → Mailboxes "Organize here" on the web: no body, so the hosted door reads it as a takeover.
     "apps/webapp/app/(product)/mailbox/mailboxes-wire.ts": { presses: 1, verb: "takeover (hosted default)" },
     // Settings → Mailboxes "Organize from this machine" on the desktop: the takeover route.
     "apps/desktop/src/DesktopMailboxes.tsx": { presses: 1, verb: "takeover (its own route)" },
     // The phone's consent: its door stamps join over every consent and has no takeover verb.
     "apps/mobile/src/net/mailboxes.ts": { presses: 1, verb: "join (the phone door stamps it)" },
-    // The client's own route builder, called by MailboxSection and useCloudFirstRun above.
+    // The client's own route builder, called by the Mailboxes wire and useCloudFirstRun above.
     "apps/webapp/app/api-client.ts": { presses: 1, verb: "the route builder" },
   };
 
@@ -327,7 +325,6 @@ describe("census: every organize press carries the verb it means", () => {
     expect(agreeBody.match(/body: \{[\s\S]*?intent,\s*\}/g) ?? []).toHaveLength(1);
     expect(code("apps/desktop/src/local-first-run.ts")).toMatch(/\.\.\.\(body\.intent \? \{ intent: body\.intent \} : \{\}\)/);
     expect(code("apps/webapp/app/(product)/mailbox/useCloudFirstRun.ts")).toMatch(/mailboxApi\.organize\(id, body\)/);
-    expect(code("apps/webapp/app/(product)/mailbox/MailboxSection.tsx")).toMatch(/mailboxApi\.organize\(id\)/);
     // The server lines that decide what an absent or a named verb means on each door.
     expect(code("apps/sidecar/src/engine.ts")).toMatch(/const intent = body\.intent === "takeover" \? "takeover" : "join";/);
     expect(code("apps/sidecar/src/engine.ts")).toMatch(/mailboxId, now: now\(\), intent: "takeover",/);

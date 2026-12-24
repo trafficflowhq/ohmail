@@ -76,6 +76,7 @@ export function ReplyPeople({
                 .filter((p) => p.elsewhere)
                 .map((p) => ({ name: p.name, address: displayAddress(p.address) })),
               askedMore: (count: number) => t("reply.more", { count }),
+              askedShown: (count: number) => t("reply.moreShown", { count }),
               names: foldedNames(
                 audience.to.filter((p) => !p.elsewhere),
                 audience.cc,
@@ -126,11 +127,12 @@ export function replyNote(
   },
 ): ReactNode {
   const noted = [said.tooLong, said.notice, said.refusal, said.files].some((line) => line !== null);
-  if (!noted && !reply.saveRefused && !reply.missingFiles) return undefined;
+  if (!noted && !reply.saveRefused && !reply.missingFiles && !reply.insteadOfAsked) return undefined;
   return (
     <ReplyNote
       {...said}
       saveRefused={reply.saveRefused === true}
+      insteadOfAsked={reply.insteadOfAsked}
       missingFiles={going ? undefined : reply.missingFiles}
     />
   );
@@ -143,10 +145,17 @@ function ReplyNote(props: {
   readonly refusal: string | null;
   readonly files: string | null;
   readonly missingFiles?: WriteReply["missingFiles"];
+  readonly insteadOfAsked?: WritePerson;
 }) {
   const compose = useText("compose");
+  const t = useText("write");
   return (
     <>
+      {props.insteadOfAsked ? (
+        <SendStatus place="start" sign="user">
+          {t("reply.insteadOfAsked", { name: named(props.insteadOfAsked) })}
+        </SendStatus>
+      ) : null}
       {props.tooLong !== null ? <SendStatus place="start">{props.tooLong}</SendStatus> : null}
       {props.saveRefused ? <SendStatus place="start">{compose("draftNotSaved")}</SendStatus> : null}
       {props.notice !== null ? (

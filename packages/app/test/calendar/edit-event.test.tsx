@@ -263,7 +263,7 @@ it("reopens a refused CalDAV create from its unsaved event after reload", async 
   fireEvent.click(card.getByRole("button", { name: "Reopen draft" }));
   const form = within(await screen.findByRole("dialog", { name: "New event" }));
   expect(form.getByRole("textbox", { name: "New event" })).toHaveProperty("value", record.title);
-  expect(form.getByRole("button", { name: "Save without guests" })).toBeTruthy();
+  expect(form.getByRole("button", { name: "Save without invitees" })).toBeTruthy();
 });
 
 it("offers Duplicate and moves Hide this calendar under More for a read-only event", async () => {
@@ -1271,7 +1271,7 @@ it.each(["google", "microsoft", "caldav", "ics"] as const)(
     world.port.press = press;
     const card = within(await screen.findByRole("dialog", { name: "Kiln check" }));
     expect(card.getByText("View only")).toBeTruthy();
-    expect(card.getByText("This calendar is view only")).toBeTruthy();
+    expect(card.getByText("You can only view this calendar")).toBeTruthy();
     expect(
       card.getByText(
         provider === "ics"
@@ -4378,7 +4378,7 @@ describe("an invitation already answered", () => {
     expect(
       card.getByText("The event could not be answered as shown. Review it and answer again."),
     ).toBeTruthy();
-    expect(card.queryByText("this meeting changed after you answered — answer again")).toBeNull();
+    expect(card.queryByText("This event changed after you answered. Answer again.")).toBeNull();
   });
 
   it.each(["confirmed", "cancelled"] as const)("shows a %s occurrence after a reply race", async (status) => {
@@ -4407,7 +4407,7 @@ describe("an invitation already answered", () => {
       expect(card.getByText("cancelled")).toBeTruthy();
       expect(card.queryByRole("button", { name: "Yes" })).toBeNull();
     } else {
-      expect(card.getByText("this meeting changed after you answered — answer again")).toBeTruthy();
+      expect(card.getByText("This event changed after you answered. Answer again.")).toBeTruthy();
       expect(card.getByText("to answer")).toBeTruthy();
       const yes = await card.findByRole("button", { name: "Yes" });
       expect(yes.getAttribute("aria-pressed")).toBe("false");
@@ -4589,8 +4589,8 @@ it("discloses the invitees and their organizer in German", async () => {
     words: { ...calmail, ...calendarDe },
   });
   const card = within(await screen.findByRole("dialog", { name: record.title }));
-  fireEvent.click(card.getByRole("button", { name: "Gäste" }));
-  const list = within(card.getByRole("region", { name: "Gäste" }));
+  fireEvent.click(card.getByRole("button", { name: "Eingeladene" }));
+  const list = within(card.getByRole("region", { name: "Eingeladene" }));
   expect(list.getByRole("heading", { name: /keine Antwort/ })).toBeTruthy();
   expect(list.getByText("Organisation")).toBeTruthy();
 });
@@ -5675,8 +5675,8 @@ it.each(["update", "native"] as const)(
     const toolbar = screen.getByRole("toolbar", { name: "Event actions" });
     expect(await cardDigest(card, toolbar)).toBe(
       kind === "update"
-        ? "19adadb8a541128d81511ef05fe4ee6672b3f1f2815bcf2376e1db1ffed8ba98"
-        : "4849e4904601268d6cff4a3e28bc615b4c8cca71e89e75f35dbc0e758cd6778d",
+        ? "b13e8482e076639576bafae8a4343febcb2ec29163e4f2c296279781b86a6ac4"
+        : "b06795150150a7718d1487f76916dad816ee982f1becc530908750ca237acf4b",
     );
     expect(within(toolbar).getByRole("button", { name: "Try again" })).toBeTruthy();
     expect(within(toolbar).getByRole("button", { name: "Edit" })).toBeTruthy();
@@ -5702,8 +5702,8 @@ it.each(["transfer", "stale"] as const)(
     const toolbar = screen.getByRole("toolbar", { name: "Event actions" });
     expect(await cardDigest(card, toolbar)).toBe(
       kind === "transfer"
-        ? "4078968319ab6a368219d5f7e0efd5e96a91377234be7f0dba151b0c637b680a"
-        : "bb2ca1a6b0b4507ee8896bda47a4f9b394a524af3a5ba7f6141f7831b5270573",
+        ? "7354201cbdc0ff825da14f7c4844f0256b8545f23ab36691c5c4c380fc6a59b8"
+        : "10f229a7fda271f0c9bacea5cb6e398b94f90fdebf13bd582851f38511a46721",
     );
     expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
     fireEvent.click(within(card).getByRole("button", { name: "Edit" }));
@@ -5715,7 +5715,7 @@ it.each(["transfer", "stale"] as const)(
 it.each([false, true])("keeps both native move actions with preview %s", async (preview) => {
   const { card, press } = refusedChange("native", preview, true);
   const retry = within(card).getByRole("button", { name: "Try again" });
-  const discard = within(card).getByRole("button", { name: preview ? "Let go" : "Discard changes" });
+  const discard = within(card).getByRole("button", { name: preview ? "Discard" : "Discard changes" });
   expect(within(card).queryByRole("button", { name: "Review" })).toBeNull();
   fireEvent.click(retry);
   expect(press.mock.calls).toEqual([[{ kind: "calendar_write_retry", writeId: "held" }]]);

@@ -263,7 +263,7 @@ describe("an install that only READS a mailbox can ask to organize it", () => {
     const el = await render(null);
     const text = el.textContent ?? "";
     expect(text).toContain("owner@example.test");
-    // WHO, AND SINCE WHEN — the holder's own machine name, not "another install".
+    // WHO, AND SINCE WHEN — the holder's own machine name, not "another ohmail".
     expect(text).toContain("Organized by zorin-9950");
     // WHAT THIS MACHINE IS AND IS NOT DOING. The row looks healthy because it IS healthy; what is
     // missing is that nothing here moves or screens anything, and only this sentence says so.
@@ -277,7 +277,7 @@ describe("an install that only READS a mailbox can ask to organize it", () => {
     await act(async () => { organizeButton(el)!.click(); });
     const text = el.textContent ?? "";
     // The cost to the other install, stated BEFORE the confirm — it keeps its copy either way,
-    // and it is NAMED, so the sentence is about a machine rather than about "another install".
+    // and it is NAMED, so the sentence is about a machine rather than about "another ohmail".
     // A ceremony that only said "are you sure" would make somebody guess at both.
     expect(text).toContain("zorin-9950");
     expect(text).toContain("keeps its copy");
@@ -304,7 +304,7 @@ describe("an install that only READS a mailbox can ask to organize it", () => {
        `takeover_authorized_at` at the top of every run, so a press on a running install is spent
        on the next poll. Its own header calls that "a fact rather than a sentence". */
     const text = el.textContent ?? "";
-    expect(text).toContain("takes over on its next pass");
+    expect(text).toContain("takes over shortly");
     expect(text, "the retired restart instruction is back").not.toContain("Quit and reopen");
 
     // The row's own state moved, so the pane re-reads rather than keeping the banner on screen.
@@ -322,7 +322,7 @@ describe("an install that only READS a mailbox can ask to organize it", () => {
     await act(async () => { organizeButton(el)!.click(); });
     await act(async () => { confirmButton(el)!.click(); });
     expect(el.textContent).toContain("This computer already organizes this mailbox");
-    expect(el.textContent).not.toContain("takes over on its next pass");
+    expect(el.textContent).not.toContain("takes over shortly");
   });
 
   /**
@@ -339,7 +339,7 @@ describe("an install that only READS a mailbox can ask to organize it", () => {
     await act(async () => { organizeButton(el)!.click(); });
     await act(async () => { confirmButton(el)!.click(); });
     const text = el.textContent ?? "";
-    expect(text).toContain("takes over on its next pass");
+    expect(text).toContain("takes over shortly");
     /* THE CAVEAT IS GONE WITH THE RACE. It read "if the other install renews its claim first it
        keeps the mailbox and this one goes on reading" — the renewal race, which decided a press
        against a live peer. A press outranks a claim carrying none now, so stating a condition the
@@ -360,13 +360,13 @@ describe("an install that only READS a mailbox can ask to organize it", () => {
     const el = await render(null);
     await act(async () => { organizeButton(el)!.click(); });
     await act(async () => { confirmButton(el)!.click(); });
-    expect(el.textContent).toContain("takes over on its next pass");
+    expect(el.textContent).toContain("takes over shortly");
 
     // The next poll: the gate promoted this install.
     FACTS = [{ ...READER, organizerRole: "organizer", organizedBy: null, organizerState: null }];
     await act(async () => { root!.render(await paneNode(null)); });
     expect(el.textContent, "a completed takeover still reported itself as pending")
-      .not.toContain("takes over on its next pass");
+      .not.toContain("takes over shortly");
     expect(el.textContent).not.toContain("Organized by");
   });
 
@@ -394,8 +394,8 @@ describe("an install that only READS a mailbox can ask to organize it", () => {
     const el = await render(null);
     const text = el.textContent ?? "";
     expect(text, "an unidentified holder was announced as ohmail Cloud").not.toContain("ohmail Cloud");
-    expect(text).toContain("another install");
-    expect(text).toContain("another installation files and screens mail.");
+    expect(text).toContain("another ohmail");
+    expect(text).toContain("another ohmail files and screens mail.");
     expect(organizeButton(el), "an unidentified holder is still a holder to claim from").not.toBeNull();
   });
 
@@ -481,7 +481,7 @@ describe("an install that only READS a mailbox can ask to organize it", () => {
     await act(async () => { organizeButton(el)!.click(); });
     await act(async () => { confirmButton(el)!.click(); });
     const text = el.textContent ?? "";
-    expect(text).toContain("takes over on its next pass");
+    expect(text).toContain("takes over shortly");
     expect(text, "the modern engine was sent to restart for a stamp its gate re-reads")
       .not.toContain("Quit and reopen");
     /* ── AND WHAT THE OTHER INSTALL DOES IS NO LONGER PROMISED ────────────────────────────
@@ -512,7 +512,7 @@ describe("an install that only READS a mailbox can ask to organize it", () => {
     const el = await render(null);
     await act(async () => { organizeButton(el)!.click(); });
     const text = el.textContent ?? "";
-    expect(text).toContain("on its next pass");
+    expect(text).toContain("when it next checks");
     expect(text, "the retired renewal race is back in the ceremony")
       .not.toContain("renews its claim first");
     expect(text, "a displaceable peer was described as unbeatable")
@@ -538,7 +538,7 @@ describe("an install that only READS a mailbox can ask to organize it", () => {
     expect(text, "the retired instruction to go and stop the other organizer is back")
       .not.toContain("Stop it organizing there first");
     expect(text, "the consequence for the other install is not stated before the press")
-      .toContain("on its next pass");
+      .toContain("when it next checks");
     expect(text, "the other install's copy of the mail was not accounted for")
       .toContain("keeps its copy");
 
@@ -560,7 +560,7 @@ describe("an install that only READS a mailbox can ask to organize it", () => {
     await act(async () => { organizeButton(el)!.click(); });
     await act(async () => { confirmButton(el)!.click(); });
     const text = el.textContent ?? "";
-    expect(text).toContain("takes over on its next pass");
+    expect(text).toContain("takes over shortly");
     expect(text, "the retired second answer is back")
       .not.toContain("keeps this mailbox for as long as it is still checking in");
     expect(text, "the retired restart instruction is back").not.toContain("reopen ohmail");
@@ -582,7 +582,7 @@ describe("an install that only READS a mailbox can ask to organize it", () => {
     const text = el.textContent ?? "";
     expect(text, "a state nobody has looked at grew a refusal of its own")
       .not.toContain("cannot take it yet");
-    expect(text).toContain("on its next pass");
+    expect(text).toContain("when it next checks");
   });
 
   it("…and says it about a holder that has stopped checking in, exactly as before", async () => {
@@ -593,7 +593,7 @@ describe("an install that only READS a mailbox can ask to organize it", () => {
     const el = await render(null);
     await act(async () => { organizeButton(el)!.click(); });
     const text = el.textContent ?? "";
-    expect(text).toContain("on its next pass");
+    expect(text).toContain("shortly");
     expect(text).not.toContain("cannot take it yet");
   });
 
@@ -633,10 +633,10 @@ describe("an install that only READS a mailbox can ask to organize it", () => {
     await act(async () => { confirmButton(el)!.click(); });
     const text = el.textContent ?? "";
     expect(text, "the row the legacy arm exists for got no acknowledgement at all")
-      .toContain("quit and reopen ohmail to organize this mailbox");
+      .toContain("Quit ohmail and open it again");
     // A legacy stand-down closed its handle and stopped its timer, so it reads NOTHING while it
     // waits. The modern reader's tail would be false here.
-    expect(text).toContain("This computer waits until you quit and reopen ohmail");
+    expect(text).toContain("and this computer organizes this mailbox");
     expect(text, "a stood-down legacy install was told it goes on reading")
       .not.toContain("goes on reading");
   });
@@ -662,7 +662,7 @@ describe("an install that only READS a mailbox can ask to organize it", () => {
       await act(async () => { organizeButton(el)!.click(); });
       await act(async () => { confirmButton(el)!.click(); });
       expect(organizeButton(el), "a spent one-shot request still offered its button").toBeNull();
-      expect(el.textContent, "the answer withheld what the press did").toContain("This computer takes over on its next pass unless");
+      expect(el.textContent, "the answer withheld what the press did").toContain("This computer takes over shortly, unless");
     }
   });
 

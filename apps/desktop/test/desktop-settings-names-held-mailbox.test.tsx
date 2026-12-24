@@ -43,7 +43,7 @@ afterEach(cleanInstallPane);
 describe("Settings → Desktop names the mailbox this install holds", () => {
   it("shows the running engine and an unreachable mail server from the local roster", async () => {
     const pane = within(await mount([row("mbx-1", SEED, { unreachableSince: "2026-09-02T09:00:00.000Z" })]));
-    expect(pane.getByRole("group", { name: "Mail engine" }).textContent).toContain("Running");
+    expect(pane.getByRole("group", { name: "Mail sync" }).textContent).toContain("Running");
     await waitFor(() => expect(pane.getByRole("group", { name: "Connection" }).textContent).toContain("Unreachable"));
   });
 

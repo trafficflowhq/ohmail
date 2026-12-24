@@ -149,7 +149,7 @@ describe("the act on suggestions' switch", () => {
   it("on a reader install it is disabled and sends the person to the organizer", async () => {
     const { pane, sw, calls } = await mount({ reader: true });
     expect(sw().disabled).toBe(true);
-    expect(within(pane).getByText("Set this on the install that organizes your mail.")).toBeTruthy();
+    expect(within(pane).getByText("Set this in the ohmail that organizes your mail.")).toBeTruthy();
     await press(sw());
     expect(calls).toEqual([]);
   });

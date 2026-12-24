@@ -28,7 +28,7 @@ it("the tag and Waiting counts name what they count", async () => {
   if (tags.getAttribute("aria-expanded") === "false") fireEvent.click(tags);
   const tag = view.getByRole("button", { name: /^Studio/ });
   expect.soft(tag.textContent).toContain("1");
-  expect.soft(tag.title).toBe("Studio: 1 message");
+  expect.soft(tag.dataset.tip).toBe("Studio: 1 message");
 
   /* The Waiting queue derives after the first paint, on the host's idle callback (bounded at 500 ms): on a busy
      host it lands after the frame stands, so the count is read once it is there. */
@@ -38,8 +38,8 @@ it("the tag and Waiting counts name what they count", async () => {
   await waitFor(() => view.queryByRole("group", { name: "Screener sections" }) !== null, "Screener sections");
   const waiting = within(view.getByRole("group", { name: "Screener sections" })).getByRole("button", { name: /^Waiting/ });
   expect.soft(waiting.textContent).toContain("1");
-  expect.soft(waiting.title).toBe("1 first-time sender waiting");
-  expect(screener.title).toBe("1 first-time sender waiting");
+  expect.soft(waiting.dataset.tip).toBe("1 first-time sender waiting");
+  expect(screener.dataset.tip).toBe("1 first-time sender waiting");
 });
 
 it("the first open uses the Waiting queue already prepared over the Ohbox", async () => {

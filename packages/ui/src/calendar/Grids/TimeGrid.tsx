@@ -195,7 +195,7 @@ function Column({
             className="oh-control oh-tg-mark"
             style={{ top: at(m.minutes) }}
             aria-label={m.label}
-            title={m.label}
+            data-tip={m.label}
             onClick={m.onPress}
           >
             <Icon name={m.icon} size={16} className="oh-tg-mark-ico" />

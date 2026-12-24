@@ -12,7 +12,7 @@ import {
  * organizer's window. The mounted Screener reflects the new answer in place.
  */
 
-const UNREAD_SENTENCE = "Studio Mac has not shared its screening settings yet.";
+const UNREAD_SENTENCE = "Studio Mac has not shared its Screener settings yet.";
 
 const WINDOW_UNREAD = {
   mb_1: { baselineAt: null, dormancyDays: 60, scope: "all_time", source: "unread", holder: { kind: "local", name: "Studio Mac", since: null }, asOf: null },

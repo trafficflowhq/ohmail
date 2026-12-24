@@ -328,6 +328,27 @@ describe("Drafts lists the sends set for later first, then the drafts", () => {
     expect(seen.opened).toEqual(["d1"]);
   });
 
+  it("a letter that did not go says so on its row as a line that is read under a pointer too, and an ordinary draft's preview stays one line", () => {
+    const seen = fresh();
+    const said = "Not sent. Sending did not work, but your draft is kept, so try again.";
+    draw(
+      <Drafts
+        seen={seen}
+        drafts={[
+          draft({ id: "d1", subject: "Refused" }),
+          draft({ id: "d2", subject: "Plain", body: "Just a draft." }),
+        ]}
+        door={{ notSent: new Map([["d1", said]]) }}
+      />,
+    );
+    const refused = document.querySelector('.dr-row[data-id="d1"]')!;
+    expect(refused.textContent).toContain(said);
+    /* A row with its own Discard hides its second line under a pointer, except a line marked to be read. */
+    expect(refused.querySelector(".oh-row")?.hasAttribute("data-preview-wrap")).toBe(true);
+    const plain = document.querySelector('.dr-row[data-id="d2"]')!;
+    expect(plain.querySelector(".oh-row")?.hasAttribute("data-preview-wrap")).toBe(false);
+  });
+
   it("says it is loading while the mirror is owed, and empty only once it is read", () => {
     const seen = fresh();
     const view = draw(<Drafts seen={seen} drafts={[]} settled={false} />);

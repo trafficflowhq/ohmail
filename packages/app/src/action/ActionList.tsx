@@ -95,6 +95,7 @@ function ActionHeadActions({ model }: { model: ActionModel }) {
       markAll={
         markAll && {
           spoken: none ? undefined : t("aria", { count: unread.length }),
+          tip: none ? undefined : t("tip", { count: unread.length }),
           disabled: none,
           clear: model.unread === 0,
           onPress: () => markAll(unread),

@@ -179,8 +179,11 @@ for (const [name, engine] of ENGINES) {
         const editor = page.locator(".oh-sheet-dock .oh-composer-editor");
         const body = editor.locator('[contenteditable="true"][role="textbox"]');
         const focused = () => body.evaluate(el => el === document.activeElement);
-        const ring = () => editor.evaluate(el => {
-          const style = getComputedStyle(el, "::after");
+        /* The text has no edge of its own beside the format bar and the foot: today the ring
+           stands around the reply's sheet, and only where the keys got there. */
+        const sheet = page.locator(".oh-sheet-dock .oh-composer[data-reply]");
+        const ring = () => sheet.evaluate(el => {
+          const style = getComputedStyle(el);
           return style.outlineStyle === "solid" && parseFloat(style.outlineWidth) > 0;
         });
         await expect.poll(focused).toBe(true);

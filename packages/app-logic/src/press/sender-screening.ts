@@ -23,8 +23,10 @@ import {
   isPersonsOwnFolder,
   mailboxProfiles,
   oneRowPerKey,
+  ownRuleAddresses,
   pressedAddressWrites,
   pressLadder,
+  pressOverTwins,
   PRESS_VISIBLE_ROWS,
   retroPassWouldMove,
   retroWalkWouldMove,
@@ -265,6 +267,8 @@ export function senderScreening(
   options?: ScreeningMailboxScope & {
     /** The letters explicitly named by a Move that leaves the Screener alone. */
     readonly messages?: readonly EngineMessage[];
+    /** The account's own addresses: "everyone at" a domain never means the person's own mail. */
+    readonly ownAddresses?: readonly string[];
   },
 ): SenderScreening | null {
   const seed = reader.get<EngineMessage>("message", messageId);
@@ -279,6 +283,7 @@ export function senderScreening(
   // One pass for both scopes. The sheet reads the mirror, and a letter Move supplies its selection.
   const mine: EngineMessage[] = [];
   const theirs: EngineMessage[] = [];
+  const self = new Set((options?.ownAddresses ?? []).map(senderKey));
   for (const m of options?.messages ?? reader.list<EngineMessage>("message")) {
     if (
       m.accountId !== seed.accountId ||
@@ -293,14 +298,13 @@ export function senderScreening(
     if (k === key) mine.push(m);
     // `domain !== ""` guards the malformed-address case: without it every address with no `@`
     // would be grouped with every other one under the empty domain.
-    if (domain !== "" && domainOf(m.from.address) === domain) theirs.push(m);
+    if (domain !== "" && domainOf(m.from.address) === domain && !self.has(k)) theirs.push(m);
   }
   mine.sort(byDateDesc);
   theirs.sort(byDateDesc);
 
-  const rules = relay
-    ? []
-    : (over ?? rulesList(reader)).filter((r) => r.enabled && ruleMatchesSender(r, subjectAddress));
+  const all = over ?? rulesList(reader);
+  const rules = relay ? [] : all.filter((r) => r.enabled && ruleMatchesSender(r, subjectAddress));
   // Per mailbox, as the lists judge it: a mailbox this install reads is decided by its organizer.
   const index = consentIndex(rulesList(reader), mailboxProfiles(reader));
   // A sibling's held mail contributes to the card's counts. Only the open mailbox can supply its decision.
@@ -346,6 +350,7 @@ export function senderScreening(
               placeOf,
               twinWinner(ruleTwins(rules, "domain", domain))?.destination ?? null,
               gateMailbox,
+              { key, ruled: ownRuleAddresses(all) },
             ),
     },
     rules,
@@ -426,6 +431,11 @@ function subjectOf(
   placeOf: ReadonlyMap<string, Folder | null> | undefined,
   decided: Folder | null,
   gateMailbox?: string,
+  /**
+   * AT A WHOLE DOMAIN, WHOSE WAITING LETTER SPEAKS FOR IT: the sheet's own address first, else somebody with no rule
+   * of their own. Whoever has one, "ask me again" included, keeps waiting by it, so they alone make nobody wait here.
+   */
+  whole?: { key: string; ruled: ReadonlySet<string> },
 ): ScreeningSubject {
   const shown = (m: EngineMessage): ScreeningPlace | undefined => {
     const place = placeOf?.has(m.id) ? placeOf.get(m.id)! : m.folder;
@@ -440,8 +450,15 @@ function subjectOf(
     const p = shown(m);
     if (p) counts.set(p, (counts.get(p) ?? 0) + 1);
   }
+  const speaks = (m: EngineMessage): boolean =>
+    whole === undefined ||
+    senderKey(m.from.address) === whole.key ||
+    !whole.ruled.has(senderKey(m.from.address));
   const held = messages.filter(
-    (m) => m.folder === FOLDER_OF_VIEW.screener && (gateMailbox === undefined || m.mailboxId === gateMailbox),
+    (m) =>
+      m.folder === FOLDER_OF_VIEW.screener &&
+      (gateMailbox === undefined || m.mailboxId === gateMailbox) &&
+      speaks(m),
   );
   const current = counts.size === 1 ? [...counts.keys()][0]! : null;
   const ruled = decided === null ? (isPile(current) ? current : null) : pileOf(decided);
@@ -462,7 +479,7 @@ function subjectOf(
     // The newest HELD message, because `POST /screener/:id` resolves `:id` against held mail
     // only. Under domain scope that may belong to a different address than the one clicked —
     // which is correct: the server reads the representative's DOMAIN and rules on that.
-    representativeId: held[0]?.id ?? null,
+    representativeId: (held.find((m) => senderKey(m.from.address) === whole?.key) ?? held[0])?.id ?? null,
     senders: new Set(messages.map((m) => senderKey(m.from.address))).size,
     // The chip counts what the split counts: an address with no message in any place is no sender here.
     placedSenders: new Set(
@@ -505,6 +522,11 @@ export interface ScreeningPlan {
   ruleMutations: PlanMutation[];
   /** Which of the five things above happened. */
   ruleState: ScreeningRuleState;
+  /**
+   * AT A WHOLE DOMAIN, WHAT THE PRESS WRITES WHERE THE DECIDE FINDS ITS LETTER DECIDED: another device answered for it a
+   * moment before, so nobody waits there any more and the domain's rule is made as it is past the gate.
+   */
+  instead?: Pick<ScreeningPlan, "ruleMutations" | "ruleState">;
   /**
    * `already` over a rule ohmail inferred: the press made it the person's, so their automated
    * mail follows it from now on ({@link pressLadder}). Absent reads as false.
@@ -592,7 +614,7 @@ export function planScreeningChange(
 
   // Before the moves: the durable half lands first, so an interrupted sequence leaves a rule with mail on its way
   // rather than moved mail with nothing remembering why.
-  const { ruleMutations, ruleState, claimed } = planPressRules(
+  const { ruleMutations, ruleState, claimed, instead } = planPressRules(
     s,
     scope,
     wanted,
@@ -663,6 +685,7 @@ export function planScreeningChange(
     ...(s.relay ? { relay: true } : {}),
     ruleMutations,
     ruleState,
+    ...(instead ? { instead } : {}),
     claimed,
     rule: !s.relay && ruleState !== "none",
     ruleScope: !s.relay && ruleState !== "none" ? scope : null,
@@ -698,14 +721,20 @@ function planPressRules(
   applyRetro: boolean,
   promoted: boolean,
   makeRule: boolean,
-): Pick<ScreeningPlan, "ruleMutations" | "ruleState"> & { claimed: boolean } {
+): Pick<ScreeningPlan, "ruleMutations" | "ruleState" | "instead"> & { claimed: boolean } {
   const on = { scope, match: ruleMatchOf(s, scope), address: s.address };
   // The ladder writes rules only; a move reaching here would be a plan the type refuses.
   const rulesOnly = (writes: readonly EngineMutation[]) =>
     writes.filter((w): w is PlanMutation => w.kind !== "move");
   if (promoted) {
     const ruleMutations = rulesOnly(pressedAddressWrites(s.rules, on, wanted, applyRetro));
-    return { ruleMutations, ruleState: "promoted", claimed: false };
+    const whole = scope === "domain" ? pressOverTwins(s.rules, scope, on.match, wanted, applyRetro) : null;
+    return {
+      ruleMutations,
+      ruleState: "promoted",
+      claimed: false,
+      ...(whole ? { instead: { ruleMutations: rulesOnly(whole.writes), ruleState: whole.state } } : {}),
+    };
   }
   if (!makeRule || s.relay) return { ruleMutations: [], ruleState: "none", claimed: false };
   const press = pressLadder(s.rules, on, wanted, applyRetro);
@@ -758,15 +787,15 @@ export interface ScreeningPress {
 
 /**
  * WHICH DOOR A SHEET PRESS GOES THROUGH. A subject waiting at the gate is decided (no window: the
- * Screener's own pending state hides it); an address past the gate that makes a rule is held in
- * the routing window, with Undo; a domain press and a move-only press go at once.
+ * Screener's own pending state hides it); a press past the gate that makes a rule, for an address or a
+ * whole domain, is held in the routing window, with Undo; a move-only press goes at once.
  */
 export type ScreeningPath = "decide" | "window" | "immediate";
 
 export function screeningPath(s: SenderScreening, scope: ScreeningScope, makeRule: boolean): ScreeningPath {
   const subject = s.scopes[scope];
   if (subject.waiting && subject.representativeId != null) return "decide";
-  return scope === "sender" && makeRule ? "window" : "immediate";
+  return makeRule ? "window" : "immediate";
 }
 
 /** The writes the answer "the press wins" adds to the ladder, as the forecast named them. */
@@ -959,7 +988,15 @@ export async function dispatchScreeningChange(
     decides.push(mutate(m));
   }
   const early = gated ? [] : pressMoves.map((m) => mutate(m));
-  const answers = await Promise.all([...rules, ...decides]);
+  let answers = await Promise.all([...rules, ...decides]);
+  const { instead } = plan;
+  if (instead && answers.some((a) => a.status === "rolled_back" && a.error?.code === "not_found")) {
+    plan = { ...plan, ...instead };
+    answers = [
+      ...(await Promise.all(rules)),
+      ...(await Promise.all(instead.ruleMutations.map((m) => mutate(m)))),
+    ];
+  }
   const worst = worstStatus(answers);
   const late =
     gated && worst !== "rolled_back" && worst !== "superseded" ? pressMoves.map((m) => mutate(m)) : [];

@@ -276,34 +276,34 @@ describe("Settings → this install", () => {
     expect(text).toContain("Stored");
     expect(text).not.toContain("Account session");
     expect(text).not.toContain("Signed in");
-    expect(text).toContain("Mail engineRunning");
+    expect(text).toContain("Mail syncRunning");
     expect([...hostEl.querySelectorAll("button")].map((b) => b.textContent)).toContain("Sign out");
   });
 
   it("shows the mail engine and explains a startup or failure", async () => {
     await mount(SERVING);
     const running = hostEl.textContent ?? "";
-    expect(running).toContain("Mail engineRunning");
-    expect(running).not.toContain("coming up");
-    expect(running).not.toContain("did not come back");
+    expect(running).toContain("Mail syncRunning");
+    expect(running).not.toContain("ohmail is starting");
+    expect(running).not.toContain("did not start again");
 
     await act(() => root.unmount());
     hostEl.remove();
     await mount({ ...SERVING, state: "failed", reason: "the engine exited" });
     const text = hostEl.textContent ?? "";
-    expect(text).toContain("Mail engine");
+    expect(text).toContain("Mail sync");
     // The sentence is the one for THIS state — "stopped and did not come back" is false of an
     // engine that is still coming up, which is why there is a sentence per state.
-    expect(text).toContain("stopped and did not come back");
+    expect(text).toContain("stopped and did not start again");
 
     await act(() => root.unmount());
     hostEl.remove();
     await mount({ ...SERVING, state: "starting" });
     const starting = hostEl.textContent ?? "";
-    expect(starting).toContain("Mail engine");
-    expect(starting).toContain("coming up");
+    expect(starting).toContain("Mail sync");
+    expect(starting).toContain("ohmail is starting");
     expect(starting, "a starting engine was described as one that did not come back")
-      .not.toContain("did not come back");
+      .not.toContain("did not start again");
   });
 
   /**
@@ -392,7 +392,7 @@ describe("Settings → this install", () => {
     expect(text).not.toContain("Needs re-entering");
     expect(text).not.toContain("can no longer be opened");
     // …and not the "newer engine, carry on" default, which is the one a missing case produces.
-    expect(text).not.toContain("Nothing is wrong");
+    expect(text).not.toContain("could not read this");
     const credential = [...hostEl.querySelectorAll('[role="group"]')]
       .find((row) => row.textContent?.includes("Mailbox password"));
     expect(credential?.textContent).toContain("Server changed");

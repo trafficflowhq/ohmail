@@ -32,7 +32,7 @@ describe("a Reads or Receipts stream card reads the message's subject too", () =
       const shown = () => textOf(stream) + srcdocText(stream);
       expect(shown(), "the forwarded letter is on screen").toContain("we can load the second truck on Thursday");
       expect(shown()).not.toContain("can you take a second truck in the week of 9 November?");
-      const history = within(stream).getByRole("button", { name: /show history/i });
+      const history = within(stream).getByRole("button", { name: /show quoted text/i });
       await act(async () => { fireEvent.click(history); });
       expect(shown()).toContain("can you take a second truck in the week of 9 November?");
       await unmountAll();

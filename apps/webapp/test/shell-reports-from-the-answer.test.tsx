@@ -57,8 +57,9 @@ const act = (React as unknown as { act: (cb: () => Promise<void> | void) => Prom
 const copy = messages.ohbox as unknown as Record<string, string>;
 /* The report draws the final stop as a dot. Match all the words, including the filing destination. */
 const doneSaid = "Your mail is in Earlier";
-/** The refusal the seam renders for an organizer-only verb, with the holder named. */
-const REFUSED = "Nothing changed — the laptop organizes this mailbox";
+/** The refusal the seam renders for an organizer-only verb, with the holder named — as the catalogue
+ *  writes it, with the final stop left out: the report draws it as a dot, as doneSaid and nobody do. */
+const REFUSED = copy.refusedOrganized!.replace(/\.$/, "").replace("{name}", "the laptop");
 
 const browserAnimate = Element.prototype.animate;
 let roots: Root[] = [];

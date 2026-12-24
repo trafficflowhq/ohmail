@@ -368,9 +368,11 @@ describe("About tells a live account the truth, wherever it is rendered", () => 
   it("`not synced yet` is a real state, not rendered as a time", () => {
     // A mailbox connected seconds ago genuinely has not synced — the worker runs on its own
     // cycle. Saying "just now" there would be the same class of lie this panel was fixed for.
+    // The stamps moved to one formatter with a zone; the ternary is the state, and stays pinned.
     expect(messages.about!.neverSynced).toBeTruthy();
     expect(read(ABOUT))
-      .toMatch(/mailboxes\.lastSyncAt \? absolute\(mailboxes\.lastSyncAt, locale\) : null/);
+      .toMatch(/mailboxes\.lastSyncAt \? absolute\(mailboxes\.lastSyncAt, zone, locale\) : null/);
+    expect(read(ABOUT)).toMatch(/when === null \? t\("neverSynced"\)/);
   });
 
   it("NO AI SLOP, and no developer vocabulary, in any of the new copy", () => {

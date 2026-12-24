@@ -50,7 +50,7 @@ it.each([
     const scope = phone ? page : reader;
     const scroll = scope.locator("[data-reading-scroll]");
     await scope.getByRole("group", { name: /^32 messages,/ }).waitFor();
-    await scope.getByRole("button", { name: /history/i }).first().waitFor();
+    await scope.getByRole("button", { name: /quoted text/i }).first().waitFor();
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
     const initial = await scroll.evaluate((element) => element.scrollTop);
     expect(initial).toBeGreaterThan(500);

@@ -22,7 +22,7 @@ export function Ai({ run, say, door }: StepProps): ReactNode {
         line={
           enabled
             ? [
-                { note: say("onboarding.aiSends") },
+                { note: door === "local" ? say("onboarding.aiSendsOwn") : say("onboarding.aiSends") },
                 ...(door === "cloud" ? [{ note: say("onboarding.aiDraftSends") }] : []),
                 {
                   tag: say(

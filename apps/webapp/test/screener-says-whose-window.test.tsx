@@ -127,26 +127,26 @@ describe("the Screener head says why its count is the folder whole", () => {
   it("unstated, naming the holder", async () => {
     await mount("answers", { state: "unstated", holderName: "Studio Mac" });
     expectWaiting();
-    await expectNotice("Studio Mac runs an older ohmail that does not share its screening settings.");
+    await expectNotice("Studio Mac runs an older ohmail that does not share its Screener settings.");
   });
 
   it("unread, naming the holder", async () => {
     await mount("answers", { state: "unread", holderName: "Studio Mac" });
     expectWaiting();
-    await expectNotice("Studio Mac has not shared its screening settings yet.");
+    await expectNotice("Studio Mac has not shared its Screener settings yet.");
   });
 
   it("with no name for the holder, the organizing device", async () => {
     await mount("answers", { state: "unread", holderName: null });
     expectWaiting();
-    await expectNotice("The ohmail that organizes this mailbox has not shared its screening settings yet.");
+    await expectNotice("The ohmail that organizes this mailbox has not shared its Screener settings yet.");
     await expectNamedMailbox("en", "unread", "cedar", "Cedar");
   });
 
   it("in German", async () => {
     await mount("answers", { state: "unstated", holderName: "Studio Mac" }, "de");
     expectWaiting("de");
-    await expectNotice("Auf Studio Mac läuft ein älteres ohmail, das seine Screening-Einstellungen nicht teilt.", "Alle Absender im Screener-Ordner werden angezeigt", "Mehr, das dich hier braucht");
+    await expectNotice("Auf Studio Mac läuft ein älteres ohmail, das seine Screener-Einstellungen nicht teilt.", "Alle Absender im Screener-Ordner werden angezeigt", "Mehr, das dich hier braucht");
     await expectNamedMailbox("de", "unstated", "maple", "Maple");
   });
 
@@ -174,10 +174,10 @@ describe("the Screener head says why its count is the folder whole", () => {
     }, roster);
     expectWaiting(locale);
     if (locale === "en") {
-      await expectNotice(`The ohmail that organizes ${label} has not shared its screening settings yet.`);
+      await expectNotice(`The ohmail that organizes ${label} has not shared its Screener settings yet.`);
     } else {
       await expectNotice(
-        `Das ohmail, das ${label} organisiert, ist eine ältere Version, die ihre Screening-Einstellungen nicht teilt.`,
+        `Das ohmail, das ${label} organisiert, ist eine ältere Version, die ihre Screener-Einstellungen nicht teilt.`,
         "Alle Absender im Screener-Ordner werden angezeigt",
         "Mehr, das dich hier braucht",
       );

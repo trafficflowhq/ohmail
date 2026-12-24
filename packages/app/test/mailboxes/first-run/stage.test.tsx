@@ -335,7 +335,7 @@ describe("the AI question stops the run and asks; nothing is spent before the pr
       expect(draft()).toBeNull();
 
       aiChoice(O.aiOn);
-      expect(screen.getByText(O.aiSends)).toBeTruthy();
+      expect(screen.getByText(door === "local" ? O.aiSendsOwn : O.aiSends)).toBeTruthy();
       if (door === "cloud") {
         expect(screen.getByText(/^A draft sends/).textContent).toBe(O.aiDraftSends);
       } else {

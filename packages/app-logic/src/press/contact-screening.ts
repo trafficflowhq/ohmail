@@ -1,20 +1,22 @@
-import type { EngineMessage, EngineMutation } from "@ohmail/wire";
+import type { EngineMessage, EngineMutation, Folder, RuleEntity } from "@ohmail/wire";
 import { canonicalDestination } from "@trafficflow/core/folder-name";
 import {
   consentPartition,
-  inverseMutations,
+  FOLDER_OF_VIEW,
+  inverseOfPress,
   PRESS_THREW,
+  PRESS_VISIBLE_ROWS,
+  SCREEN_SHOWN_MAX,
+  ruleFingerprint,
+  ruleMatchKey,
   unsubscribeLetterOf,
   pressForecast,
-  pressGained,
-  ruleMatchKey,
   rulesInPlay,
-  rulesList,
-  ruleTwins,
   senderKey,
   type ConsentPartition,
   type OhmailEngine,
   type MutationResult,
+  type PressResolution,
 } from "@ohmail/client-engine";
 import { shellConsentOptions, type FirstImports, type ShellConsentFacts } from "./consent-options.js";
 import { filingVerdict, moveRetry } from "../engine/filing-report.js";
@@ -23,23 +25,22 @@ import { UNDO_MS } from "./undo-window.js";
 import type { ToastFn } from "./report.js";
 import {
   dispatchScreeningChange,
-  domainOf,
   isOwnSubject,
   movesAtLanding,
   planScreeningChange,
+  resolutionExtras,
   ruleMatchOf,
   screeningPath,
   screeningToast,
   senderScreening,
+  withResolution,
   type ScreeningDest,
-  type ScreeningPlan,
   type ScreeningScope,
-  type ScreeningToastKey,
-  type SenderScreening,
 } from "./sender-screening.js";
-import { retroOf, screeningReadBack, screeningShown, verdictSentence } from "./press-verdict.js";
+import { contactMoving, othersCount } from "./contact-moving.js";
+import { pressReading } from "./press-reading.js";
 import { browserOffline, queuedWaitOf } from "./queued-sentence.js";
-import { offerScreenMoves, reportSender } from "./routing-undo.js";
+import { offerScreenMoves, reportSender, type PressedSubject } from "./routing-undo.js";
 import type { ShellDispatch } from "./shell-dispatch.js";
 import type { Translator } from "../text/translator.js";
 import { displayDomain } from "../text/idn.js";
@@ -74,7 +75,10 @@ function readContact(input: ContactRead) {
     consent && !demo ? shellConsentOptions(consent, now, ownAddresses, firstImports) : { now, ownAddresses };
   const places = consent && !demo ? (input.places ?? consentPartition(reader, options).placeOf) : undefined;
   const rules = press.routing.planOver.current?.(reader);
-  const sender = senderScreening(reader, seedId, address, places, rules, { mailbox: "rule-covered" });
+  const sender = senderScreening(reader, seedId, address, places, rules, {
+    mailbox: "rule-covered",
+    ownAddresses,
+  });
   return sender
     ? { reader, sender, placeOf: places, mailboxId: seed.mailboxId, options, rules, now, onSender }
     : null;
@@ -83,10 +87,19 @@ function readContact(input: ContactRead) {
 export function contactScreening(input: ContactRead) {
   const contact = readContact(input);
   if (!contact) return null;
-  const { reader, sender, placeOf, mailboxId } = contact;
+  const { reader, sender, placeOf, mailboxId, rules, onSender } = contact;
   return {
     sender,
     mailboxId,
+    /** What a press will move with these two answers, before it is made. */
+    movingFor: (scope: ScreeningScope, makeRule: boolean, applyRetro: boolean) =>
+      contactMoving(reader, sender.scopes[scope], {
+        seedId: onSender ? input.seedId : null,
+        makeRule,
+        applyRetro,
+        /* A rule of somebody else at the domain can keep a letter of its own: the count is "up to". */
+        ...(scope === "domain" ? { others: othersCount(reader, rules, sender) } : {}),
+      }),
     rulesFor: (scope: ScreeningScope) =>
       rulesInPlay({
         reader,
@@ -98,15 +111,22 @@ export function contactScreening(input: ContactRead) {
   };
 }
 
-interface ContactChoice extends ContactRead {
+interface ContactPress extends ContactRead {
   dest: ScreeningDest;
   scope: ScreeningScope;
   makeRule: boolean;
   applyRetro: boolean;
+}
+
+export interface ContactChoice extends ContactPress {
   name: string;
   place: string;
   t: Translator;
   toast: ToastFn;
+  /** What the person answered to {@link contactQuestion}; absent, the rules it names are kept. */
+  answer?: PressResolution;
+  /** The Screener's own decision with its Undo, for a sender who waits there; false where it has no such row. */
+  decide?(id: string, seed: Extract<EngineMutation, { kind: "move" }> | null): boolean;
   quick?: {
     sentence: string;
     advance?(): void;
@@ -115,12 +135,12 @@ interface ContactChoice extends ContactRead {
   };
 }
 
-/** A destination press in the contact card, over the same planner and Undo window as the room's routing verbs. */
-export function screenContact(input: ContactChoice): void {
-  const { engine, press, seedId, dest, scope, makeRule, applyRetro, name, place, t, toast } = input;
+/** A press worked out and not made: the plan, and where the lists would show the letters after it. */
+function planContact(input: ContactPress) {
   const read = readContact(input);
-  if (!read) return;
-  const { reader, sender, options, rules, now, onSender } = read;
+  if (!read) return null;
+  const { dest, scope, makeRule, applyRetro, seedId } = input;
+  const { reader, sender, options, rules, now, onSender, placeOf } = read;
   const plan = planScreeningChange(sender, dest, scope, makeRule, applyRetro);
   const decide = plan.mutations.find((mutation) => mutation.kind === "screener_decide");
   const forecast = pressForecast({
@@ -138,6 +158,79 @@ export function screenContact(input: ContactChoice): void {
     decide,
     seedId: onSender ? seedId : undefined,
   });
+  const there = canonicalDestination(FOLDER_OF_VIEW[dest]);
+  /** The letters an answer brings to the place that the lists do not show there yet. */
+  const coming = (resolution: PressResolution): string[] =>
+    forecast[resolution].landing.filter((id) => {
+      const at: Folder | null | undefined = placeOf?.has(id)
+        ? placeOf.get(id)
+        : reader.get<EngineMessage>("message", id)?.folder;
+      return at == null || canonicalDestination(at) !== there;
+    });
+  /** The rules a whole-domain press leaves alone unless the person says otherwise. */
+  const others =
+    scope === "domain" && plan.rule
+      ? forecast.groups.filter((group) => group.cause === "own-rule-inside").map((group) => group.rule)
+      : [];
+  return { ...read, plan, decide, forecast, coming, others };
+}
+
+export interface ContactQuestion {
+  /** The rules that file elsewhere: other senders' at the domain, and any on a subject. */
+  rules: readonly RuleEntity[];
+  senders: number;
+  /** How many letters move under each answer. */
+  moves: Readonly<Record<PressResolution, number>>;
+}
+
+/**
+ * WHAT A WHOLE-DOMAIN PRESS ASKS FIRST: other senders there have rules of their own, or a rule is on a subject. The
+ * sender whose card it is needs no question, their older rule goes with the press. Null where nothing disagrees.
+ */
+export function contactQuestion(input: ContactPress): ContactQuestion | null {
+  const made = planContact(input);
+  if (!made || made.others.length === 0) return null;
+  /* THE JOURNAL HOLDS NO CUT LIST: the window keeps at most SCREEN_SHOWN_MAX shown rules whole, and
+     an answer past that would be written as a cut of the rules it names. No question is asked, and
+     the rules stay — the press goes on with the answer it already has. */
+  if (made.others.length > SCREEN_SHOWN_MAX) return null;
+  return {
+    rules: made.others,
+    senders: new Set(made.others.map((rule) => ruleMatchKey(rule.match))).size,
+    moves: { keep: made.coming("keep").length, remove: made.coming("remove").length },
+  };
+}
+
+/** Whether two questions are about the same rules, as they read: another answer is owed where they are not. */
+export function sameQuestion(a: ContactQuestion | null, b: ContactQuestion | null): boolean {
+  const prints = (q: ContactQuestion | null) => (q?.rules ?? []).map(ruleFingerprint).sort().join("\n");
+  return prints(a) === prints(b);
+}
+
+/**
+ * The letters the lists show at the place at once beside the ones the press files itself: a screenful, while the rule's
+ * pass files the rest. A row's quick press shows its own alone.
+ */
+function shownBeside(
+  input: ContactChoice,
+  coming: readonly string[],
+  moves: ReadonlyArray<{ messageId: string }>,
+): { beside: string[]; later: boolean } {
+  if (input.quick || input.demo) return { beside: [], later: false };
+  const arriving = coming.filter((letter) => !moves.some((move) => move.messageId === letter));
+  return { beside: arriving.slice(0, PRESS_VISIBLE_ROWS), later: arriving.length > PRESS_VISIBLE_ROWS };
+}
+
+/** A destination press in the contact card, over the same planner and Undo window as the room's routing verbs. */
+export function screenContact(input: ContactChoice): void {
+  const { engine, press, seedId, dest, scope, makeRule, applyRetro, name, place, t, toast } = input;
+  const made = planContact(input);
+  if (!made) return;
+  const { reader, sender, onSender, decide, forecast, coming, others } = made;
+  const resolution = input.answer ?? "keep";
+  const extras = resolutionExtras({ resolution, shown: others, forecast });
+  const held = screeningPath(sender, scope, makeRule) === "window";
+  const plan = held ? made.plan : withResolution(made.plan, extras);
   if (decide && input.quick?.decide) {
     const verified =
       dest === "screened"
@@ -150,11 +243,14 @@ export function screenContact(input: ContactChoice): void {
         : [];
     if (input.quick.decide(decide.senderId, forecast.keep.seedMove, verified)) return;
   }
-  const moves = movesAtLanding(plan, forecast);
+  if (decide && plan.ruleMutations.length === 0 && input.decide?.(decide.senderId, forecast.keep.seedMove))
+    return;
+  const moves = movesAtLanding(plan, forecast, resolution);
+  const { beside, later } = shownBeside(input, coming(resolution), moves);
   const note = {
     sender: scope === "domain" ? displayDomain(sender.domain) : name,
     place,
-    count: plan.moved + moves.length,
+    count: input.quick || input.demo ? plan.moved + moves.length : moves.length + beside.length,
   };
   const left = pressReading(input, sender, onSender, plan);
   const send = (mutation: Parameters<OhmailEngine["mutate"]>[0]) =>
@@ -176,7 +272,7 @@ export function screenContact(input: ContactChoice): void {
     return;
   }
 
-  const inverses = moves.map((move) => inverseMutations(reader, move));
+  const inverses = moves.map((move) => inverseOfPress(reader, move));
   const reservation = input.quick ? press.reserveUndo() : null;
   const id = crypto.randomUUID();
   const deadline = Date.now() + UNDO_MS;
@@ -192,11 +288,13 @@ export function screenContact(input: ContactChoice): void {
     address: sender.address,
     dest,
     note,
-    messageIds: moves.map((move) => move.messageId),
+    scope,
+    /* The card's letters stand at the place while the rule's pass files them; a row's quick press shows its own. */
+    messageIds: input.quick ? moves.map((move) => move.messageId) : beside,
     makeRule,
     applyRetro,
-    resolution: "keep",
-    shown: [],
+    resolution,
+    shown: others.map((rule) => ({ id: rule.id, fp: ruleFingerprint(rule) })),
     moves: receipts,
     ...(moves.length === 1 ? { moveMessageId: moves[0]!.messageId } : {}),
     after: ({ worst, results, moved }) => {
@@ -211,8 +309,14 @@ export function screenContact(input: ContactChoice): void {
     },
   });
   if (!input.quick) {
-    const existing = plan.ruleState === "already" && !plan.claimed;
-    offerContactMoves(input, sender.address, id, receipts, inverses, existing, opened.held);
+    offerContactMoves(input, { address: sender.address, scope }, id, receipts, inverses, {
+      sender: note.sender,
+      beside: beside.length,
+      later,
+      existing: plan.ruleState === "already" && !plan.claimed,
+      changed: plan.ruleMutations.some((write) => write.kind === "rule_update"),
+      held: opened.held,
+    });
     return;
   }
   const quick = input.quick;
@@ -233,127 +337,46 @@ export function screenContact(input: ContactChoice): void {
   quick.advance?.();
 }
 
-/** The sentences of a press that is not written yet, or was refused: nothing is claimed for the mail already here. */
-const NOT_WRITTEN: ReadonlySet<ScreeningToastKey> = new Set([
-  "toastRuleQueued",
-  "toastRuleFailing",
-  "toastRuleUnsent",
-  "toastRuleFailed",
-  "toastRuleOrganizer",
-  "toastDecideRefused",
-  "toastOwnAddress",
-]);
-
-/**
- * WHAT A PRESS SAYS IS READ BACK FROM THE LISTS: the letters shown at the place now and not before it, never the
- * number asked for. The mail already here is filed by the rule's own pass, later. Until that is done the sentence is
- * that older mail is being checked; then it is the number that came, or what stayed and why. Future mail is promised
- * only where every letter of the press lies at the place, so where no other rule files that mail elsewhere.
- */
-function pressReading(input: ContactChoice, sender: SenderScreening, onSender: boolean, plan: ScreeningPlan) {
-  const { engine, press, consent, demo, ownAddresses, firstImports, seedId, address, scope, dest, t, toast } =
-    input;
-  type Note = { sender: string; place: string; count: number };
-  const facts =
-    consent && !demo
-      ? () => ({
-          consent,
-          now: new Date(),
-          ownAddresses,
-          ...(firstImports ? { firstImportDoneAt: firstImports } : {}),
-        })
-      : null;
-  const subject = sender.scopes[scope].messages;
-  const shown = () => (facts ? screeningShown(engine.verbRead(), subject, dest, facts()) : []);
-  const before = shown();
-  const told = (note: Note) => (facts ? { ...note, count: pressGained(before, shown()) } : note);
-  const stayed = (applying: boolean) =>
-    facts &&
-    screeningReadBack(
-      engine.verbRead(),
-      seedId,
-      onSender ? undefined : address,
-      dest,
-      scope,
-      { ...facts(), retro: applying },
-      { mailbox: "rule-covered" },
-    )?.verdict;
-  /** The rules now standing for the press: its subject's, and at a whole domain the pressed address's own. */
-  const standing = () => {
-    const rules = rulesList(engine.verbRead());
-    return [
-      ...ruleTwins(rules, scope, ruleMatchOf(sender, scope)),
-      ...(scope === "domain" ? ruleTwins(rules, "sender", sender.key) : []),
-    ].map((rule) => rule.id);
-  };
-  /** A rule of somebody inside the press still files their next letter elsewhere. */
-  const elsewhere = () =>
-    rulesList(engine.verbRead()).some(
-      (rule) =>
-        rule.enabled &&
-        rule.kind === "sender" &&
-        (scope === "domain"
-          ? domainOf(ruleMatchKey(rule.match)) === sender.domain
-          : ruleMatchKey(rule.match) === sender.key) &&
-        canonicalDestination(rule.destination) !== canonicalDestination(plan.wanted),
-    );
-  const last = (key: ScreeningToastKey, note: Note, said?: number) => {
-    const verdict = stayed(false);
-    const now = told(note);
-    if (verdict && verdict.key !== "none")
-      toast(verdictSentence((k, values) => t(`screening.${k}`, values), verdict, note.sender, note.place));
-    else if (now.count !== said) toast(t(`screening.${elsewhere() ? "verdictAll" : key}`, now));
-  };
-  const watch = (done: () => void): boolean => {
-    const ruleIds = standing();
-    if (retroOf(engine.verbRead(), ruleIds) !== "applying") return false;
-    press.pressWatch.watch({ ruleIds, done: (state) => state === "done" && done() });
-    return true;
-  };
-  return {
-    /** The sentence at the answer, and the last one once the pass is through. */
-    say(key: ScreeningToastKey, note: Note) {
-      if (!facts || !plan.retro || NOT_WRITTEN.has(key)) return toast(t(`screening.${key}`, told(note)));
-      if (!watch(() => last(key, note)) && stayed(true)?.key !== "applying") return last(key, note);
-      const now = told(note);
-      toast(t(`screening.${now.count > 0 ? "toastCheckingOlder" : "verdictApplyingRest"}`, now));
-    },
-    /** After an offer that already said its own number: a word only where the pass came to another one. */
-    whenFiled(key: ScreeningToastKey, note: Note) {
-      if (facts && plan.retro) watch(() => last(key, note, note.count));
-    },
-  };
-}
-
 function offerContactMoves(
   input: ContactChoice,
-  address: string,
+  subject: PressedSubject,
   id: string,
   receipts: Promise<MutationResult>[],
   inverses: EngineMutation[][],
-  existing: boolean,
-  held: boolean,
+  said: {
+    sender: string;
+    /** The letters the lists show at the place beside the ones the press files itself. */
+    beside: number;
+    /** More come than a screen shows: the rule's pass files them after the window. */
+    later: boolean;
+    existing: boolean;
+    changed: boolean;
+    held: boolean;
+  },
 ) {
-  const { press, engine, name, place, t, toast, makeRule } = input;
-  const short = { sender: reportSender(name), place };
+  const { press, engine, place, t, toast, makeRule } = input;
+  const short = { sender: reportSender(said.sender), place };
   offerScreenMoves(
     press,
     engine,
-    address,
+    subject,
     id,
     receipts,
     inverses,
-    (count, pending, queued) => {
-      if (pending) return t("screening.toastMovePending", { ...short, count, pending });
-      if (queued) return t("screening.toastMoveWaiting", { ...short, count, queued });
-      if (count && count < receipts.length)
-        return t("screening.toastMovePartial", { ...short, count, failed: receipts.length - count });
+    (own, pending, queued) => {
+      if (pending) return t("screening.toastMovePending", { ...short, count: own, pending });
+      if (queued) return t("screening.toastMoveWaiting", { ...short, count: own, queued });
+      if (own && own < receipts.length)
+        return t("screening.toastMovePartial", { ...short, count: own, failed: receipts.length - own });
+      /* A press whose own letter was refused is not made at all, so nothing else stands at the place either. */
+      const count = own === 0 && receipts.length > 0 ? 0 : own + said.beside;
       if (!makeRule) return t("screening.toastMoved", { ...short, count });
-      return existing
+      if (said.later && count > 0) return t("screening.toastCheckingOlder", { ...short, count });
+      return said.existing
         ? t("screening.toastAlreadyRuledRetro", { ...short, count })
         : t("screening.toastPressRuled", { ...short, count });
     },
-    t("screening.toastRoutingUndone"),
-    held ? undefined : (line) => toast(`${line} ${t("session.noUndoHere")}`),
+    t(said.changed ? "screening.toastRoutingUndoneRules" : "screening.toastRoutingUndone"),
+    said.held ? undefined : (line) => toast(`${line} ${t("session.noUndoHere")}`),
   );
 }

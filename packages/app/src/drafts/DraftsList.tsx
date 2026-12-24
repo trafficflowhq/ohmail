@@ -337,18 +337,22 @@ function DraftRow({
   const waits = model.door.waiting.has(d.id);
   const held = isHeld(model.door, d);
   const reply = model.door.repliesHere(d);
+  /* A LETTER THAT DID NOT GO SAYS SO ON ITS ROW: a row with its own Discard shows no second line under a pointer,
+     and after a restart that line is the one place the fact is said. So it is drawn wrapped, as a line to read. */
+  const notSent =
+    local || waits || held
+      ? undefined
+      : (model.door.notSent.get(d.id) ?? (d.sendError ? notSentNote(t, d.sendError) : undefined));
   const state = local
     ? [t("localOnly"), difference].filter(Boolean).join(" ")
     : waits
       ? t("waitingToSend")
       : held
         ? t(heldSentence(d, model.now))
-        : (model.door.notSent.get(d.id) ??
-          (d.sendError
-            ? notSentNote(t, d.sendError)
-            : d.sendFiles && !model.door.filesHere?.(d.id)
-              ? t("filesNotKeptNote", { count: d.sendFiles })
-              : null));
+        : (notSent ??
+          (d.sendFiles && !model.door.filesHere?.(d.id)
+            ? t("filesNotKeptNote", { count: d.sendFiles })
+            : null));
   const refused = model.refusal?.draftId === d.id ? model.refusal : null;
   return (
     <div className="dr-row" data-id={d.id} data-index={index}>
@@ -359,7 +363,7 @@ function DraftRow({
         labels={held ? [t("heldLabel")] : reply ? [t("isReply")] : undefined}
         subject={subject}
         preview={(held ? d.body : (state ?? (difference || d.body))) ?? undefined}
-        previewWrap={local || (difference !== "" && state === null)}
+        previewWrap={local || notSent !== undefined || (difference !== "" && state === null)}
         when={model.stamp(d.updatedAt)}
         open={open}
         own={discard}

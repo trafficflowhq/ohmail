@@ -77,7 +77,7 @@
       "sentence": "Meine Kalender",
       "group": "Kalender",
       "show": "{name} zeigen",
-      "notSaved": "Nicht gesichert.",
+      "notSaved": "Nicht gespeichert.",
       "checking": "Deine Kalender werden gelesen",
       "connected": "Verbunden",
       "finding": "Kalender werden gesucht",
@@ -96,7 +96,7 @@
       "sentence": "Neue Termine kommen in <calendar></calendar>",
       "label": "Neue Termine kommen in",
       "none": "einen Kalender",
-      "notSaved": "Nicht gesichert."
+      "notSaved": "Nicht gespeichert."
     },
     "wait": {
       "counts": "{events, plural, one {# Termin} other {# Termine}} in {calendars, plural, one {# Kalender} other {# Kalendern}}",

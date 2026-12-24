@@ -329,7 +329,7 @@ describe("the invitations' panel", () => {
       events().map((event) => ({ ...event, refusal: "invitees_unsupported", refusedWriteId: "reply" }));
     mount(m, "#/cal/week/2026-11-18/e/a?panel=invitations");
     const content = within(panel());
-    expect(content.getByRole("button", { name: "Let go" })).toBeTruthy();
+    expect(content.getByRole("button", { name: "Discard" })).toBeTruthy();
     expect(content.queryByRole("button", { name: "Try again" })).toBeNull();
     expect(content.queryByRole("button", { name: "Yes" })).toBeNull();
     expect(content.getByText("This calendar cannot send replies to invitations.")).toBeTruthy();
@@ -490,7 +490,7 @@ describe("the invitations' panel", () => {
       const send = content.getByRole("button", { name: "Send reply again" });
       expect(content.getByText("Your reply may not have reached the organizer")).toBeTruthy();
       expect(content.queryByRole("button", { name: "Try again" })).toBeNull();
-      expect(content.queryByRole("button", { name: "Let go" })).toBeNull();
+      expect(content.queryByRole("button", { name: "Discard" })).toBeNull();
       expect(m.pressed).toEqual([]);
 
       fireEvent.click(send);
@@ -530,7 +530,7 @@ describe("the invitations' panel", () => {
       events().map((event) => ({ ...event, refusal: "unreachable", refusedWriteId: "retry" }));
     mount(m, "#/cal/week/2026-11-18/e/a?panel=invitations");
     const content = within(panel());
-    expect(content.getByRole("button", { name: "Let go" })).toBeTruthy();
+    expect(content.getByRole("button", { name: "Discard" })).toBeTruthy();
     expect(content.queryByRole("button", { name: "Send reply again" })).toBeNull();
     fireEvent.click(content.getByRole("button", { name: "Try again" }));
     await settle();

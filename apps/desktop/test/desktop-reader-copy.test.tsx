@@ -76,7 +76,7 @@ const h = React.createElement;
 
 describe("mailboxRowWhy — 'organizes' or 'reads', and never the wrong one", () => {
   it("an install that organizes it keeps the sentence it always had", () => {
-    expect(mailboxRowWhy(null)).toBe("The mailbox this copy of ohmail organizes.");
+    expect(mailboxRowWhy(null)).toBe("The mailbox ohmail organizes on this computer.");
   });
 
   it("a reader says it READS, and names who organizes", () => {
@@ -84,7 +84,7 @@ describe("mailboxRowWhy — 'organizes' or 'reads', and never the wrong one", ()
     expect(said).toContain("reads");
     expect(said).toContain("ohmail Cloud");
     expect(said, "the released sentence claimed work this install never did")
-      .not.toContain("this copy of ohmail organizes");
+      .not.toContain("ohmail organizes on this computer");
   });
 
   it("a holder with no NAME says so without inventing one", () => {

@@ -193,7 +193,7 @@ export function probeLine(probe: AiProbeReport | null): string | null {
     bad_response: "It answered with something this app could not read.",
     request_rejected: "The endpoint rejected the request; its response does not identify why.",
     credential: "No key could be produced for it.",
-    internal: "Something on this side went wrong.",
+    internal: "ohmail had a fault during the test.",
   };
   const head = probe.reason ? why[probe.reason] : "It did not answer as required.";
   return probe.detail ? `${head} ${probe.detail}` : head;

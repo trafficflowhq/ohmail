@@ -189,6 +189,12 @@ const AT_REST_READER = new Proxy(
   {
     get(_, key) {
       if (key === "version" || key === "stampOf") return () => 0;
+      // A letter's menu asks which address the letter's own mailbox has, to say whom Reply all reaches. None here.
+      if (key === "get")
+        return (type: string) => {
+          if (type !== "mailbox") throw new Error(`the frame read the mirror's ${type}`);
+          return null;
+        };
       throw new Error(`the frame read the mirror's ${String(key)}`);
     },
   },

@@ -15,10 +15,8 @@ import {
   type AppLifecycle, type CadenceTimers,
 } from "../src/net/drain-cadence";
 import { appActivity, noteActivity } from "../src/net/activity";
-import { readFoldersEnabled } from "../src/net/consent";
 import { readMailboxes } from "../src/net/mailboxes";
 import type { ConnectedSession } from "../src/net/pairing";
-import { readScreenerQueue } from "../src/net/screener";
 import { dto, listen, mailServer } from "./helpers/mail-server";
 import { sqlWorld } from "./helpers/pair-server";
 

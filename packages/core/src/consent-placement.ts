@@ -37,6 +37,12 @@ export interface ConsentIndex {
   readonly allBySender: ReadonlyMap<string, readonly RuleDTO[]>;
   readonly allByDomain: ReadonlyMap<string, readonly RuleDTO[]>;
   /**
+   * ASKED TO BE ASKED ABOUT AGAIN: the address's own rule to the gate for all its mail, where no other rule for all of
+   * it ranks before. The gate holds their mail, so nobody has decided about them, whatever a rule on a subject or for
+   * their domain says beside it. The queue's `askedAgainSql` is the server's twin.
+   */
+  readonly asked: ReadonlyMap<string, RuleDTO>;
+  /**
    * The index of each mailbox this install only READS, from its `mailbox_profile` entity. A
    * reader's local rule entities are not what the organizer decided, so its mail is judged by the
    * organizer's document; a mailbox absent here is judged by the four maps above.
@@ -75,6 +81,11 @@ export interface ConsentPartition {
    * cutline. Read by `screenerSegments` through `presentationReader` (`RETIRED_DECIDED_TYPE`).
    */
   readonly retiredDecided: ReadonlySet<string>;
+  /**
+   * HELD LETTERS THEIR SENDER'S OWN RULE TO THE GATE KEEPS WAITING ({@link ConsentIndex.asked}), by id. Nothing that
+   * speaks for others answers for them: no offer to release a colleague's mail, no silence of an older queue page.
+   */
+  readonly askedHeld: ReadonlySet<string>;
   /**
    * Own letters in the recorded Sent folder that History holds while they keep their folder place
    * (the lens, folders on). Read by `ohboxView` through `presentationReader` (`SENT_IN_HISTORY_TYPE`).
@@ -171,7 +182,8 @@ function outranks(a: RuleDTO, b: RuleDTO): boolean {
 
 /**
  * Index the rules actually in force. Skipped: disabled rules; `header` rules (about a message,
- * not a person); rules pointing at the SCREENER (the absence of a decision). Two rules for one key
+ * not a person); rules pointing at the SCREENER (the absence of a decision), save that one for an address keeps
+ * the rules it ranks before off it ({@link ConsentIndex.asked}). Two rules for one key
  * are ranked by the ROUTER'S order — deny over allow, then terms, provenance and id; no instant is
  * read, and the input order decides nothing. A subject- or body-narrowed rule counts as a decision
  * about the WHOLE sender: terms narrow placement ({@link placedDestination}, per
@@ -185,9 +197,14 @@ export function indexConsentRules(
   const byDomain = new Map<string, RuleDTO>();
   const allBySender = new Map<string, RuleDTO[]>();
   const allByDomain = new Map<string, RuleDTO[]>();
+  const asked = new Map<string, RuleDTO>();
   for (const r of rules) {
     if (!r.enabled) continue;
-    if (r.destination === "ohmail/Screener") continue;
+    if (r.destination === "ohmail/Screener") {
+      const twin = asked.get(ruleMatchKey(r.match));
+      if (r.kind === "sender" && isBare(r) && (!twin || ranksBefore(r, twin))) asked.set(ruleMatchKey(r.match), r);
+      continue;
+    }
     // An allow rule for everyone at a shared provider decides about nobody: the router's
     // `namesAuthor` declines it, and so does every client's index.
     if (sharedProviderAllowRefusal(r) !== null) continue;
@@ -203,7 +220,11 @@ export function indexConsentRules(
     if (list === undefined) all.set(key, [r]);
     else list.push(r);
   }
-  return { bySender, byDomain, allBySender, allByDomain, byMailbox };
+  for (const [address, r] of asked) {
+    const others = [...(allBySender.get(address) ?? []), ...(allByDomain.get(domainOfAddress(address) ?? "") ?? [])];
+    if (others.some((other) => isBare(other) && ranksBefore(other, r))) asked.delete(address);
+  }
+  return { bySender, byDomain, allBySender, allByDomain, asked, byMailbox };
 }
 
 /** The index a message of `mailboxId` is judged by — its organizer's, where this install reads it. */
@@ -211,14 +232,19 @@ export function scoped(index: ConsentIndex, mailboxId: string | undefined): Cons
   return mailboxId === undefined ? index : index.byMailbox.get(mailboxId) ?? index;
 }
 
-/** The rules naming this address and the rules naming its domain, in `mailboxId`'s index. */
+/**
+ * The rules naming this address and the rules naming its domain, in `mailboxId`'s index: for an address asked to be asked
+ * about again only those the router ranks before that rule, as the gate takes everything else.
+ */
 export function rulesNaming(
   whole: ConsentIndex, address: string, mailboxId?: string, ranksBefore = outranks,
 ): readonly (readonly RuleDTO[])[] {
   const index = scoped(whole, mailboxId);
   const addr = senderKey(address);
   const domain = domainOfAddress(addr);
-  return [index.allBySender.get(addr) ?? [], (domain === null ? undefined : index.allByDomain.get(domain)) ?? []];
+  const asked = index.asked.get(addr);
+  const naming = [index.allBySender.get(addr) ?? [], (domain === null ? undefined : index.allByDomain.get(domain)) ?? []];
+  return asked === undefined ? naming : naming.map((list) => list.filter((r) => ranksBefore(r, asked)));
 }
 
 /** A rule with no term claims every message of the sender that no narrower rule claims. */
@@ -245,11 +271,12 @@ export function decisionForSender(
 ): Folder | null {
   const index = scoped(whole, mailboxId);
   let bare: RuleDTO | undefined;
-  for (const list of rulesNaming(index, address)) {
+  for (const list of rulesNaming(index, address, undefined, ranksBefore)) {
     for (const r of list) if (isBare(r) && (bare === undefined || ranksBefore(r, bare))) bare = r;
   }
   if (bare !== undefined) return bare.destination;
   const addr = senderKey(address);
+  if (index.asked.has(addr)) return null;
   const exact = index.bySender.get(addr);
   const domain = domainOfAddress(addr);
   const wide = domain === null ? undefined : index.byDomain.get(domain);
@@ -483,6 +510,7 @@ export function partitionMail({
   const activeUndecided = new Set<string>();
   const dormantUndecided = new Set<string>();
   const retiredDecided = new Set<string>();
+  const askedHeld = new Set<string>();
   const sentKeptInFolder = new Set<string>();
   /** Outbound mail written before its mailbox's cutline: the backlog the baseline says is finished (see below). */
   const beforeSentCut = (m: EngineMessage): boolean => {
@@ -579,14 +607,16 @@ export function partitionMail({
        for the letter, `notWaiting` says whether a surface shows it. */
     const conversation = screen && standing === null && placed === null && !!m.threadId
       && m.folder !== "ohmail/Screener" && wroteTo.get(m.threadId)?.has(key) === true && !authScreens(m.authVerdict);
+    const asked = screen && m.folder === "ohmail/Screener" && scoped(index, m.mailboxId).asked.has(key);
     const result = decideScreener({
       letter: m, window: cutOf(m.mailboxId), imports: opts.firstImportDoneAt, rulesOnly,
       own: ours, gone: removed, active, standing, placed,
       share: shares.has(m.id), relay: relays.has(key), heldClaim: heldClaim.has(key),
       review: routingReviews?.has(m.id) === true,
       personSkip: screen && isHeldClaim(m) && personSkip(index, m, key),
-      notWaiting: askStore && notWaiting(m, key), heldAhead: heldAhead.has(key), conversation,
+      notWaiting: askStore && notWaiting(m, key), heldAhead: heldAhead.has(key), asked, conversation,
     });
+    if (asked && result.place === "ohmail/Screener") askedHeld.add(m.id);
     placeOf.set(m.id, result.place);
     if (!screen) continue;
     if (result.place === null) {
@@ -682,6 +712,7 @@ export function partitionMail({
     history,
     activity,
     retiredDecided,
+    askedHeld,
     sentInHistory: new Set([...sentKeptInFolder].filter((id) => historyIds.has(id))),
     counts: {
       consentedSenders: consentedSenders.size,

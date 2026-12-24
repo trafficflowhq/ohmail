@@ -200,7 +200,6 @@ const mirrorCalls: Record<string, string[]> = {
     "writeCalendarNotice",
   ],
   "apps/mobile/web/src/calendar-device.ts": ["storage.set"],
-  "apps/webapp/app/components/ComposeAttach.tsx": ["writeImageQualityLevel"],
 };
 function mirrorWrites(source: string) {
   const names = Array.from(

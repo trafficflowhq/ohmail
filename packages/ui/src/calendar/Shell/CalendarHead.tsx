@@ -177,7 +177,7 @@ export function CalendarHead(p: CalendarHeadProps) {
                 aria-label={p.goTo.label}
                 data-shortcut-hint={p.goTo.shortcutHint}
                 aria-current={p.todayNumber ? "date" : undefined}
-                title={p.goTo.label}
+                data-tip={p.goTo.label}
                 onClick={p.goTo.onPress}
               >
                 {words}
@@ -197,7 +197,7 @@ export function CalendarHead(p: CalendarHeadProps) {
               className="oh-control oh-calhead-week"
               data-way=""
               aria-label={p.week.label}
-              title={p.week.label}
+              data-tip={p.week.label}
               onClick={p.week.onPress}
             >
               {weekWords(p.week, p.week.number)}

@@ -117,7 +117,7 @@ function FormPage({
               tight
               title={t("goneTitle")}
               items={[t("gone1"), t("gone2"), t("gone3"), t("gone4")]}
-              fine={t("goneWhen")}
+              fine={t(self ? "goneWhenSelfHost" : "goneWhen")}
             />
             <Facts
               tight

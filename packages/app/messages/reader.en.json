@@ -239,8 +239,8 @@
     "linkAskGone": "That link is no longer waiting. Press it again."
   },
   "bodyText": {
-    "show": "Show history",
-    "hide": "Hide history",
+    "show": "Show quoted text",
+    "hide": "Hide quoted text",
     "linkTitle": "Goes to {host}",
     "more": "Show more ({percent}% shown)"
   },
@@ -340,7 +340,7 @@
   "aiRefusal": {
     "insufficientCredits": "This account has no AI credits left.",
     "aiDisabled": "AI is switched off for this account.",
-    "aiUnavailable": "AI is unavailable right now. Please try again.",
+    "aiUnavailable": "AI is unavailable right now. Try again in a moment.",
     "noModel": "No AI model is set up on this server. Whoever runs the server can add one."
   }
 }

@@ -241,10 +241,10 @@ describe("Tags' own seat, over the mail ground", () => {
     const two = within(rail).getByRole("button", { name: "Invoices 2" });
     const one = within(rail).getByRole("button", { name: "Family 1" });
     expect(
-      two.getAttribute("title"),
+      two.getAttribute("data-tip"),
       "the hover title carries the tag's whole name, not just the count",
     ).toBe("Invoices: 2 messages");
-    expect(one.getAttribute("title")).toBe("Family: 1 message");
+    expect(one.getAttribute("data-tip")).toBe("Family: 1 message");
   });
 
   it.each([false, true])(

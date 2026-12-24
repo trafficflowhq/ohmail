@@ -1,10 +1,11 @@
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
+import { build } from "esbuild";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { launch } from "../../../../test/compare/render.mjs";
 import { ActivityLine } from "../../src/base/Feedback/ActivityLine.js";
-import { Rail, RailFoot } from "../../src/mail/index.js";
+import { Rail, RailEntry, RailFoot } from "../../src/mail/index.js";
 import { SyncTrigger } from "../../src/mail/Shell/SyncTrigger.js";
 import { entryCss, fontsCss } from "../compare/harness.js";
 
@@ -57,7 +58,7 @@ describe("the rail account and its tools", () => {
         expect(before.text!.x + before.text!.width).toBeLessThanOrEqual(before.palette!.x);
         expect(before.palette!.x + before.palette!.width).toBeLessThanOrEqual(before.dark!.x);
         expect(hover).toEqual(before);
-        expect(await account.getAttribute("title")).toBe("Mailboxes");
+        expect(await account.getAttribute("data-tip")).toBe("Mailboxes");
         expect(await text.getAttribute("title")).toBeNull();
         expect(
           await text.evaluate((el) =>
@@ -68,6 +69,146 @@ describe("the rail account and its tools", () => {
         await page.close();
       }
     });
+  }
+});
+
+it("stands a tip above the buttons of the foot, which stand side by side, and beside a place of the rail", async () => {
+  const page = await browser.newPage({ viewport: { width: 1024, height: 700 } });
+  try {
+    const rail = renderToStaticMarkup(
+      <Rail
+        label="Places"
+        groups={[
+          <RailEntry key="news" kind="place" icon="news">
+            News
+          </RailEntry>,
+        ]}
+        foot={
+          <RailFoot
+            pull={{ label: "Pull new mail" }}
+            account={{
+              name: "Mila Brunner",
+              address: "mila@brunner.example",
+              note: "2 mailboxes",
+              title: "Mailboxes",
+            }}
+            tools={[
+              { icon: "command", label: "Command palette" },
+              { icon: "moon", label: "Dark" },
+            ]}
+          />
+        }
+      />,
+    );
+    await page.setContent(
+      `<!doctype html><html data-face="paper" data-scheme="light" data-device="desktop" data-touch="0"><head><style>${await entryCss("mail")}</style></head><body><div class="oh-root"><div style="width:232px">${rail}</div></div></body></html>`,
+    );
+    const side = (name: string) =>
+      page
+        .getByRole("button", { name })
+        .first()
+        .evaluate((el) => getComputedStyle(el).getPropertyValue("--oh-tip-side").trim());
+    expect(await side("News")).toBe("right");
+    for (const name of ["Mila Brunner", "Command palette", "Dark", "Pull new mail"])
+      expect(await side(name), name).not.toBe("right");
+  } finally {
+    await page.close();
+  }
+});
+
+/** The tip's own code, as a page loads it. */
+const tipCode = async () =>
+  (
+    await build({
+      entryPoints: [resolve(import.meta.dirname, "../../src/base/Overlays/tip.ts")],
+      bundle: true,
+      write: false,
+      format: "iife",
+      loader: { ".css": "empty" },
+      logLevel: "silent",
+    })
+  ).outputFiles[0]!.text;
+
+it("hides no other button of the rail's foot under a tip, each with the pointer on it", async () => {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 768 } });
+  try {
+    const rail = renderToStaticMarkup(
+      <Rail
+        label="Places"
+        groups={["Trash", "Spam", "History"].map((place) => (
+          <RailEntry key={place} kind="place" icon="news">
+            {place}
+          </RailEntry>
+        ))}
+        foot={
+          <RailFoot
+            pull={{ label: "Pull new mail" }}
+            account={{
+              name: "Mila Brunner",
+              address: "mila@brunner.example",
+              note: "2 mailboxes",
+              title: "Mailboxes",
+            }}
+            tools={[
+              { icon: "command", label: "Command palette", keyHint: "Ctrl K" },
+              { icon: "moon", label: "Dark" },
+              { icon: "settings", label: "Settings" },
+            ]}
+          />
+        }
+      />,
+    );
+    await page.setContent(
+      `<!doctype html><html data-face="paper" data-scheme="light" data-device="desktop" data-touch="0"><head><style>${await fontsCss()}</style><style>${await entryCss("mail")}</style></head><body><div class="oh-root" style="position:absolute;bottom:0;left:0;width:216px">${rail}</div></body></html>`,
+    );
+    await page.addScriptTag({ content: await tipCode() });
+    await page.evaluate(() => document.fonts.ready);
+    let seen = 0;
+    for (const button of await page.getByRole("button").all()) {
+      await page.mouse.move(900, 100);
+      await page.waitForTimeout(450);
+      await button.hover();
+      const tip = page.locator(".oh-tip[data-on]");
+      await page.waitForTimeout(400);
+      if ((await tip.count()) === 0) continue;
+      seen += 1;
+      const under = await page.evaluate(() => {
+        const tip = document.querySelector(".oh-tip[data-on]")!.getBoundingClientRect();
+        return [...document.querySelectorAll("button")]
+          .filter((b) => {
+            const r = b.getBoundingClientRect();
+            return (
+              r.width > 0 &&
+              r.left < tip.right &&
+              r.right > tip.left &&
+              r.top < tip.bottom &&
+              r.bottom > tip.top
+            );
+          })
+          .map((b) => b.getAttribute("aria-label") ?? b.textContent);
+      });
+      expect(under, `${await button.getAttribute("aria-label")}: ${await tip.innerText()}`).toEqual([]);
+    }
+    expect(seen).toBeGreaterThanOrEqual(3);
+  } finally {
+    await page.close();
+  }
+}, 60_000);
+
+it("keeps a tip narrower than the window at a large text size", async () => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  try {
+    await page.setContent(
+      `<!doctype html><html style="zoom:1.5;--ui-zoom:1.5" data-face="paper"><head><style>${await entryCss("mail")}</style></head><body><div class="oh-root"><div class="oh-tip" data-on><span class="oh-tip-words">${"An available action with a long name ".repeat(4)}</span></div></div></body></html>`,
+    );
+    const tip = await page.locator(".oh-tip").evaluate((el) => ({
+      most: Number.parseFloat(getComputedStyle(el).maxWidth),
+      drawn: el.getBoundingClientRect().width,
+    }));
+    expect(tip.most).toBe(236);
+    expect(tip.drawn).toBeLessThanOrEqual(390);
+  } finally {
+    await page.close();
   }
 });
 
@@ -99,8 +240,8 @@ it("keeps the German count and progress bar beside the download icon while Pull 
     expect(await pull.getAttribute("aria-keyshortcuts")).toBe("p");
     expect(await pull.getAttribute("aria-haspopup")).toBeNull();
     expect(await details.getAttribute("aria-haspopup")).toBe("dialog");
-    expect(await pull.getAttribute("title")).toContain("Mails werden geladen");
-    expect(await pull.getAttribute("title")).toContain("60%");
+    expect(await pull.getAttribute("data-tip")).toContain("Mails werden geladen");
+    expect(await pull.getAttribute("data-tip")).toContain("60%");
     const label = await pull.locator(".oh-railentry-sign").boundingBox();
     const number = await page.getByText("60 von 100", { exact: true }).boundingBox();
     const bar = await page.locator(".oh-sync-meter").boundingBox();

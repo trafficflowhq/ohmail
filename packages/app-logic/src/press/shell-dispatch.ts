@@ -568,6 +568,14 @@ export function useShellDispatch({
            window the rule is on its way and the honest sentence is the plain one. */
           // An Undo stands as a press does: applied, or queued for retry and landing on the next drive.
           if (outs.some(stands)) {
+            /* A letter another device filed on after the press answers its way back STALE: it did not
+               come back, and the plain sentence would claim it did. The refusal tally's own sentence
+               says what did not change, for every door that would say the plain one. */
+            const notBack = outs.filter((out) => !stands(out)).length;
+            if (notBack > 0) {
+              toast(t("ohbox.pressPartlyRefused", { count: notBack }));
+              return;
+            }
             if (held && (cancelled || !held.cancel)) restored();
             else toast(undoneOf(sentence));
             return;

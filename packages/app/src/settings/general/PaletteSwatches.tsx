@@ -58,7 +58,7 @@ export function PaletteSwatches({ label, standard, value, scheme, onChange }: Pa
             role="radio"
             aria-checked={on}
             aria-label={name}
-            title={name}
+            data-tip={name}
             tabIndex={on ? 0 : -1}
             className="palette-swatch"
             style={{ "--swatch-panel": panel, "--swatch-accent": accent } as React.CSSProperties}

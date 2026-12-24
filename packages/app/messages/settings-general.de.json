@@ -2,8 +2,8 @@
   "settingsGeneral": {
     "appearance": "Darstellung",
     "messages": "Nachrichten",
-    "lookChoice": "Aussehen wählen",
-    "lookScope": "Aussehen anwenden auf",
+    "lookChoice": "Stil wählen",
+    "lookScope": "Stil anwenden auf",
     "allDevices": "Alle Geräte",
     "thisDevice": "Dieses Gerät",
     "followsOmarchy": "richtet sich nach Omarchy",
@@ -16,7 +16,7 @@
     "threadOrder": "Reihenfolge in Unterhaltungen",
     "threadOrderBottom": "Neueste unten",
     "threadOrderTop": "Neueste oben",
-    "mailboxChip": "Zeige an, über welches Postfach eine Nachricht eingegangen ist.",
+    "mailboxChip": "Zeigen, über welches Postfach eine Nachricht kam",
     "subjectSample": "Glasurbestellung Nr. 2291",
     "subjectReplySample": "Re: Glasurbestellung Nr. 2291",
     "picture": {

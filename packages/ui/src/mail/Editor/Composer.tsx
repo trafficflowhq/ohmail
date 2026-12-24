@@ -91,6 +91,18 @@ export interface ComposerProps {
 const carriesFiles = (e: DragEvent): boolean => [...e.dataTransfer.types].includes("Files");
 
 /**
+ * Whether what was copied is words. Cells of a sheet or a passage of a document come with a picture of themselves as
+ * a file beside them; a copied picture comes with markup that holds the picture alone.
+ */
+function copiedWords(clipboard: DataTransfer): boolean {
+  const html = clipboard.getData("text/html");
+  if (html === "") return false;
+  const { body } = new DOMParser().parseFromString(html, "text/html");
+  for (const el of body.querySelectorAll("style, script")) el.remove();
+  return body.textContent?.trim() !== "";
+}
+
+/**
  * A letter being written: one sheet in the app's order, the editor a box inside it. The part is the
  * frame; the text is handed in. A file pasted onto or let go over the sheet is handed on.
  */
@@ -119,7 +131,7 @@ export function Composer(props: ComposerProps) {
         onPasteCapture: (e: ClipboardEvent<HTMLElement>) => {
           if (!e.currentTarget.contains(e.target as Node)) return;
           const files = e.clipboardData?.files;
-          if (props.inert || !files?.length) return;
+          if (props.inert || !files?.length || copiedWords(e.clipboardData)) return;
           // A clipboard file is an attachment. Leave text and link pastes to the editor.
           e.preventDefault();
           onFiles([...files]);

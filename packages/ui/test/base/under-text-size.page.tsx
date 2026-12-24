@@ -394,7 +394,7 @@ function PanelNote() {
       <ActionPanel
         label="Aktionen"
         items={[
-          { note: "Dieses Postfach wird von nichts organisiert", keep: true },
+          { note: "Dieses Postfach wird nicht organisiert", keep: true },
           { id: "boxes", label: "Postfächer", icon: "settings", rank: 0, wordOrder: 1 },
         ]}
       />

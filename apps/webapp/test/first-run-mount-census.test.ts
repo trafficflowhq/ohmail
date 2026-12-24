@@ -73,8 +73,9 @@ function revise(source: string, search: string | RegExp, replacement: string): s
 }
 
 function decideMany(source: string): string | null {
-  const sender = sliceOfDeclaration(source, "sender");
-  const handsMany = find(sender, ts.isShorthandPropertyAssignment).some((prop) => prop.name.text === "many");
+  const queue = sliceOfDeclaration(source, "queue");
+  const handsMany = calls(queue, "screenerForMailbox").some((call) =>
+    call.arguments.some((arg) => ts.isIdentifier(arg) && arg.text === "many"));
   if (!handsMany) return null;
   return one(find(source, ts.isVariableDeclaration).filter((decl) => decl.name.getText() === "many"), "mailbox count")
     .initializer?.getText() ?? null;
@@ -139,13 +140,13 @@ describe("AppShell's first-run mount", () => {
     expect(one(calls(changed, "firstRunCounts"), "firstRunCounts call").arguments).toHaveLength(4);
   });
 
-  it("the decide subject says whether the install has several mailboxes, by `firstRunQueue`'s rule (R20-03)", () => {
+  it("the decision queue says whether the install has several mailboxes, by the Screener's own rule (R20-03)", () => {
     expect(decideMany(live)).toBe("(facts?.length ?? 0) > 1");
   });
 
-  it("DOCTORED CONTROL — a subject without `many` is read as without it", () => {
-    const sender = sliceOfDeclaration(live, "sender");
-    const changed = revise(live, sender, revise(sender, /^\s+many,$/m, ""));
+  it("DOCTORED CONTROL — a queue built without `many` is read as without it", () => {
+    const queue = sliceOfDeclaration(live, "queue");
+    const changed = revise(live, queue, revise(queue, /^\s+many,$/m, ""));
     expect(decideMany(changed)).toBeNull();
   });
 });

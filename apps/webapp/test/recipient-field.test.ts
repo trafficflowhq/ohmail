@@ -236,10 +236,13 @@ describe("a field seeded from stored addresses is ALL chips — CMP-F3", () => {
    */
   it("every address-seeding surface goes through formatRecipientChips", () => {
     const shell = readSource("../../packages/app-logic/src/writing/shell-compose.ts");
+    /* A reopened draft seeds through the one helper that ends every line in the chips form —
+       the people it was written to stand with its words — so the last recipient stays a chip. */
     expect(shell, "openDraft seeds To without the chips form — the last recipient un-chips")
-      .toMatch(/to: formatRecipientChips\(d\.to\)/);
-    expect(shell).toMatch(/cc: formatRecipientChips\(d\.cc\)/);
-    expect(shell).toMatch(/bcc: formatRecipientChips\(d\.bcc\)/);
+      .toMatch(/\.\.\.draftRecipientLines\(d, editorMeta\.recipientText\)/);
+    expect(shell).toMatch(/to: formatRecipientChips\(row\.to\)/);
+    expect(shell).toMatch(/cc: formatRecipientChips\(row\.cc\)/);
+    expect(shell).toMatch(/bcc: formatRecipientChips\(row\.bcc\)/);
 
     const reply = readSource("../../packages/app-logic/src/writing/writing-reply.ts");
     expect(reply, "the opened reply audience no longer prefills through the shared chips form")

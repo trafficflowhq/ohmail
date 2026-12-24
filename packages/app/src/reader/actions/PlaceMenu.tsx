@@ -54,7 +54,11 @@ export function usePlaceMenu(
     trigger: {
       icon: at?.icon ?? (current === "spam" ? "spam" : "screener"),
       word,
-      tooltip: sender.from.address,
+      /* The action, with the address whole: the name may shorten it. */
+      tooltip:
+        current === null
+          ? screening("goesTo", { sender: sender.from.address })
+          : screening("goesToPlace", { sender: sender.from.address, place: word }),
       name:
         current === null
           ? screening("goesTo", { sender: name })

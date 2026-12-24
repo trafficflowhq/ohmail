@@ -296,7 +296,7 @@ describe("a draft deleted on another device while it is open here", () => {
     await openThenDeletedElsewhere();
     const editor = within(shell.el).getByRole("region", { name: "New message" });
     const discard = within(editor).getByRole("button", { name: /^Discard/ });
-    expect(discard.getAttribute("title"), "Discard promised to delete a draft that is gone")
+    expect(discard.getAttribute("data-tip"), "Discard promised to delete a draft that is gone")
       .toContain(compose.cancelWhatDeletedElsewhere);
     await press(discard, "Discard");
     await waitFor(() => report().includes(messages.ohbox.undo), "Undo offered after closing the local copy");
@@ -701,9 +701,9 @@ describe("a draft changed on another device while it is open here", () => {
     await sync();
     expect({
       creates: creates(), theirs: shell.store.get<EngineDraft>("draft", D)?.body,
-      says: text().includes(compose.changedElsewhere ?? "\u0000"),
+      says: text().includes(compose.changedElsewhere ?? "\u0000"), review: shell.engine.abandoned().length,
     }, "the other device's words were overwritten, or the typed words were lost in silence").toEqual({
-      creates: [{ row: null, subject: "Plans for Friday, typed here" }], theirs: "Written on the other device.", says: true,
+      creates: [{ row: null, subject: "Plans for Friday, typed here" }], theirs: "Written on the other device.", says: true, review: 0,
     });
   }, 30_000);
 

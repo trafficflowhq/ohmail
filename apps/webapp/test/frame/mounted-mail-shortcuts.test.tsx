@@ -250,8 +250,8 @@ describe("drafting in the mounted mail frame", () => {
     const action = composer.queryByRole("button", { name: en.write.draft.letterVerb });
     if (ai) expect(action?.getAttribute("aria-disabled")).toBeNull();
     else expect(action).toBeNull();
-    expect(composer.queryByText("Ask the administrator of this server to set up an AI model.", { exact: false }) !== null)
-      .toBe(!ai);
+    // The person writing is not asked to have a model set up: without one the letter says nothing about it.
+    expect(composer.queryByText(/set up an AI model|administrator/i)).toBeNull();
     expect(purchases).not.toHaveBeenCalled();
   });
 });

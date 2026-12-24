@@ -161,7 +161,7 @@ it("an expanded News card offers Forward without announcing an inactive shortcut
   const first = newsCards()[0]!;
   await expandNews(first.dataset.streamItem!);
   const forward = within(newsActions()!).getByRole("button", { name: "Forward" });
-  const tooltip = forward.title;
+  const tooltip = forward.getAttribute("data-tip");
   expect(forward.getAttribute("aria-keyshortcuts")).toBeNull();
 
   await act(async () => {

@@ -58,7 +58,7 @@ async function mountRail(
   }
 }
 
-const railNote = () => within(rail).queryByText(/does not mirror it|spiegelt/i)?.textContent ?? null;
+const railNote = () => within(rail).queryByText(/keeps no copy of it|keine Kopie davon/i)?.textContent ?? null;
 
 describe("the rail's folders group says what it does not list", () => {
   it("names the folder at the foot", async () => {
@@ -79,7 +79,7 @@ describe("the rail's folders group says what it does not list", () => {
   it("renders NOTHING for a mailbox with no Junk folder", async () => {
     await mountRail(null);
     expect(railNote()).toBeNull();
-    expect(rail.textContent ?? "").not.toContain("does not mirror it");
+    expect(rail.textContent ?? "").not.toContain("keeps no copy of it");
   });
 
   it("in German it points at the Screener's tab by its German name, and says no English Junk", async () => {

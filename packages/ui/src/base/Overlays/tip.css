@@ -1,0 +1,84 @@
+/* A tip: the words of a control beside it, on the ink a report stands on, with its key as a key. */
+@layer oh {
+  .oh-tip {
+    --oh-tip-max: min(280px, calc(100dvw / var(--ui-zoom, 1) - 2 * var(--s3)));
+    position: fixed;
+    top: 0;
+    left: 0;
+    z-index: var(--oh-layer-top);
+    display: flex;
+    align-items: center;
+    gap: var(--s2);
+    box-sizing: border-box;
+    width: max-content;
+    max-width: var(--oh-tip-max);
+    padding: var(--s1) var(--s3);
+    border-radius: var(--r-row);
+    background: var(--solid);
+    box-shadow: var(--lift);
+    color: var(--on-solid);
+    font-family: var(--f-text);
+    font-size: var(--t-meta);
+    font-weight: var(--w-mid);
+    line-height: var(--oh-lh);
+    letter-spacing: 0;
+    text-align: left;
+    text-wrap: balance;
+    overflow-wrap: anywhere;
+    white-space: normal;
+    pointer-events: none;
+    user-select: none;
+    visibility: hidden;
+  }
+  .oh-tip[data-on] {
+    visibility: visible;
+  }
+  .oh-tip[data-keyed] {
+    padding-right: var(--s1);
+  }
+  .oh-tip-words {
+    min-width: 0;
+  }
+  /* The key stands on the ink, as it does on a report. Over a face's own key, whatever order the sheets load in. */
+  :root .oh-tip > .oh-tip-key {
+    --oh-key-size: 18px;
+    --oh-key-ring: none;
+    display: inline-flex;
+    background: var(--oh-key-on-ink);
+    box-shadow: var(--oh-key-ring);
+    color: var(--on-solid);
+    font-size: var(--t-meta);
+    font-weight: var(--w-mid);
+  }
+  :root .oh-tip > .oh-tip-key[hidden] {
+    display: none;
+  }
+  :root[data-face="mono"] .oh-tip > .oh-tip-key {
+    --oh-key-ring: inset 0 0 0 var(--oh-hair) color-mix(in srgb, currentColor 50%, transparent);
+    background: transparent;
+    color: var(--on-solid);
+  }
+
+  /* What stands over one another takes the tip at its side, clear of the ones over and under it: a place of the rail,
+     a line of a menu, a place of the upright dock. What stands side by side (the tools of the rail's foot, the arrows
+     of a small month) takes it above, as everything else does. */
+  .oh-rail .oh-railentry:not([data-kind="tool"]),
+  .oh-rail .oh-calrow-name,
+  .oh-menu-item,
+  .oh-dock[data-upright] :is(.oh-dock-entry, .oh-dock-write, .oh-switcher-round),
+  :root[data-device="fold"] .oh-dock :is(.oh-dock-entry, .oh-dock-write, .oh-switcher-round) {
+    --oh-tip-side: right;
+  }
+
+  /* It comes with a short fade after a rest, and without one from a neighbour; it goes at once. */
+  @media (prefers-reduced-motion: no-preference) {
+    :root:not([data-rm="1"]) .oh-tip[data-on]:not([data-warm]) {
+      animation: oh-tip-in var(--d-hover) var(--e-std) both;
+    }
+    @keyframes oh-tip-in {
+      from {
+        opacity: 0;
+      }
+    }
+  }
+}

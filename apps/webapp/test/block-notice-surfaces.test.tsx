@@ -209,7 +209,7 @@ describe("the reading pane", () => {
     expect(g!.name).toBe(COPY.pixelCaption);
     expect(g!.words).toBe("");
     // The full sentence is on hover and in the opened card.
-    expect(g!.trigger.getAttribute("title")).toBe(COPY.pixelOnly);
+    expect(g!.trigger.getAttribute("data-tip")).toBe(COPY.pixelOnly);
     expect(screen.queryByText(COPY.pixelOnly), "the sentence is stated while closed").toBeNull();
     expect(sentenceOf(g!, COPY.pixelCaption), "the chip's card does not print the sentence").toBe(COPY.pixelOnly);
     // Fact before controls: notice, then the menu, then the stamp (the order conversation.test holds).
@@ -251,7 +251,7 @@ describe("the reading pane", () => {
     const g = glyphIn(headOf("solo"), DE.pixelCaption)!;
     expect(g.name).toBe(DE.pixelCaption);
     expect(g.words).toBe("");
-    expect(g.trigger.getAttribute("title")).toBe(DE.pixelOnly);
+    expect(g.trigger.getAttribute("data-tip")).toBe(DE.pixelOnly);
     expect(sentenceOf(g, DE.pixelCaption)).toBe(DE.pixelOnly);
   });
 });

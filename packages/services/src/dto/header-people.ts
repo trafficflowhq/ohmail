@@ -21,19 +21,22 @@ export const answersIdOf = (stored: unknown): string | null => normalizeMessageI
 
 /** What a letter's stored headers say about its people beside the columns: see {@link headerFacts}. */
 export interface HeaderFacts { from: unknown; replyTo: unknown; answers: unknown }
-type PeopleFacts = Pick<MessageDTO, "replyTo" | "authors" | "answersId">;
+type PeopleFacts = Pick<MessageDTO, "replyTo" | "replyToUnclear" | "authors" | "answersId">;
 
 /**
  * WHOM TO ANSWER AND WHO WROTE, off the stored headers, so letters stored long ago have it too. `replyTo` is empty where
  * the author named nobody else, and ABSENT where the block is not here to say (a letter gone from its server, a
- * mirror of an older server): a client then asks once and otherwise answers the author. `authors` only for several.
+ * mirror of an older server): a client then asks once and otherwise answers the author. `replyToUnclear` where the line
+ * holds an address and still names nobody for certain. `authors` only for several.
  */
 export function headerFacts(facts: HeaderFacts): PeopleFacts {
   const from = headerPeople(facts.from);
   if (from === null) return {};
   const answersId = answersIdOf(facts.answers);
+  const replyTo = headerPeople(facts.replyTo) ?? [];
+  const unclear = replyTo.length === 0 && linesOf(facts.replyTo).some((line) => line.includes("@"));
   return {
-    replyTo: headerPeople(facts.replyTo) ?? [], ...(from.length > 1 ? { authors: from } : {}), ...(answersId ? { answersId } : {}),
+    replyTo, ...(unclear ? { replyToUnclear: true as const } : {}), ...(from.length > 1 ? { authors: from } : {}), ...(answersId ? { answersId } : {}),
   };
 }
 
@@ -46,9 +49,9 @@ export function openGroups(people: EmailAddress[], stored: unknown): EmailAddres
 
 /** The facts as a paired desktop keeps them, beside the folder its row stands in. */
 export function mirroredPeople(locator: unknown): PeopleFacts {
-  const { replyTo, authors, answersId } = (locator ?? {}) as PeopleFacts;
+  const { replyTo, replyToUnclear, authors, answersId } = (locator ?? {}) as PeopleFacts;
   return {
-    ...(Array.isArray(replyTo) ? { replyTo } : {}), ...(Array.isArray(authors) ? { authors } : {}),
+    ...(Array.isArray(replyTo) ? { replyTo } : {}), ...(replyToUnclear === true ? { replyToUnclear } : {}), ...(Array.isArray(authors) ? { authors } : {}),
     ...(typeof answersId === "string" ? { answersId } : {}),
   };
 }

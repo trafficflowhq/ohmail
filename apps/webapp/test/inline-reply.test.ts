@@ -311,7 +311,7 @@ describe("Reply opens inside the message", () => {
     // banned here for the same reason it was banned then.)
     await mountShell();
     await key("r");
-    expect(host!.textContent).not.toContain("the only message ohmail has on this conversation");
+    expect(host!.textContent).not.toContain("the only message ohmail has in this conversation");
     expect(host!.textContent).not.toContain("Threading is not built yet");
     // And the mail itself is still on screen — an absent note must not be a stood-down pane.
     expect(host!.querySelectorAll(BODY)).toHaveLength(1);
@@ -463,8 +463,9 @@ describe("sending the reply", () => {
     await type("");
     const btn = sendButton();
 
-    expect(btn.getAttribute("title")).not.toBe("Sending is not connected yet.");
-    expect(btn.getAttribute("title")).toBe("Write something or attach a file.");
+    expect(btn.getAttribute("data-tip")).not.toBe("Sending is not connected yet.");
+    expect(btn.getAttribute("data-tip")).toBe("Write something or attach a file.");
+    expect(btn.getAttribute("aria-description"), "the reason reaches a screen reader, not only the pointer").toBe("Write something or attach a file.");
     expect(btn.getAttribute("aria-disabled")).toBe("true");
     // Empty body ⇒ pressable, and the press DOES something: it says what is missing.
     expect(btn.disabled).toBe(false);
@@ -474,7 +475,7 @@ describe("sending the reply", () => {
     await type("Donnerstag passt.");
     expect(sendButton().disabled).toBe(false);
     expect(sendButton().getAttribute("aria-disabled")).toBeNull();
-    expect(sendButton().getAttribute("title")).toBe("Send · Ctrl ↵");
+    expect(sendButton().getAttribute("data-tip")).toBe("Send · Ctrl ↵");
     expect(host!.textContent, "the sentence outlived the words").not.toContain("Write something or attach a file.");
   });
 

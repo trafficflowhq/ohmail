@@ -602,7 +602,7 @@ export const STORED_KEYS = [
   },
   {
     key: "ohmail.deviceCeremony", store: "sessionStorage", owner: "web",
-    at: ["apps/webapp/app/(product)/mailbox/MailboxSection.tsx", "apps/webapp/app/(product)/mailbox/device-sign-in.ts", "apps/webapp/app/sign-out.ts"],
+    at: ["apps/webapp/app/(product)/mailbox/device-sign-in.ts", "apps/webapp/app/sign-out.ts"],
     holds: "the former mailbox pane's device sign-in record, including the display values",
     words: false, erased: "sign-out", mark: "kept",
   },

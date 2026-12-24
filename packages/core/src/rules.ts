@@ -1205,11 +1205,12 @@ export function evaluateRules(input: EvaluateRulesInput): RuleDecision {
   const author = authorAddress(msg);
   /* A RULE ABOUT THE ACCOUNT ITSELF NEVER DECIDES ITS OWN MAIL (the own-mail rulings, HAND BACK 1
      HIGH-2): for authenticated own mail a sender rule naming one of the account's own addresses is
-     read as if it did not exist, so the mail takes the own-mail branch below. A forged own From that
-     fails authentication is not own mail and keeps every rule. */
+     read as if it did not exist, so the mail takes the own-mail branch below. Neither does a rule for
+     everyone at a domain the person writes from themselves: it is about the others there. A forged own
+     From that fails authentication is not own mail and keeps every rule. */
   const ownMail = author !== null && !authScreens(auth) && ownAddresses.has(author.toLowerCase());
   const rules = ownMail
-    ? input.rules.filter((r) => !(r.kind === "sender" && ownAddresses.has(ruleMatchKey(r.match))))
+    ? input.rules.filter((r) => r.kind !== "domain" && !(r.kind === "sender" && ownAddresses.has(ruleMatchKey(r.match))))
     : input.rules;
   const screened: RuleDecision = { destination: "ohmail/Screener", matchedRuleId: null, source: "screener" };
   /* THE IDENTITY FACT HOLDS WHAT ONLY INFERENCE ADMITTED. A name claiming a brand from an address

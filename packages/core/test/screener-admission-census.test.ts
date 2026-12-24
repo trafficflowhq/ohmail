@@ -61,6 +61,14 @@ const HOLD_WRITERS: ReadonlyArray<{
       + "`messages.arrived_at` (the server's INTERNALDATE, mail 0119) and holds what `screenerAdmits` "
       + "admits on it, so a letter stored before that column stays outside every agree window",
   },
+  {
+    file: "packages/db/src/screener-apply.ts",
+    clock: "no-clock",
+    why: "the decision's put-back: a press on a letter the impersonation pass just filed returns "
+      + "that one letter to the gate, marked put back, so the decision moves it with the sender's "
+      + "rest; a person's press over STORED rows — no server receive clock is consulted, and none "
+      + "survives on a stored row",
+  },
 ];
 
 const ROOT = join(import.meta.dirname, "..", "..", "..");

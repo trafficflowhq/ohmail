@@ -464,16 +464,10 @@ describe("the wiring, from source", () => {
     const sources = ["apps/webapp/app", "apps/desktop/src", "apps/paired-page/src", "packages"].flatMap(filesUnder);
     // By its path inside the body, or by the body's entry for it.
     const reaching = sources.filter((f) => /from\s+["'](?:[^"']*\/rendered-links(?:\.js)?|@ohmail\/letter-body\/links)["']/.test(source(f))).sort();
-    /* Today's two, reached by no host's entry since the switch, are on the list while they stand (the deletions
-       take them away with today's shell, or with their place's mount); nothing else may join them. */
-    const todays = [
-      "apps/webapp/app/shell/RichEditor.tsx",
-    ].filter((f) => existsSync(join(REPO, f)));
     expect(reaching).toEqual([
       "apps/desktop/src/DesktopSubscription.tsx",
       "apps/desktop/src/main.tsx",
       "apps/webapp/app/components/InvitationNote.tsx",
-      ...todays,
       // The held-letter unsubscribe panel registers its fallback and refusal links through the same gate.
       "packages/app/src/screener/held/HeldUnsubscribe.tsx",
       // Write's editor on the mail ground uses the body's link reading.

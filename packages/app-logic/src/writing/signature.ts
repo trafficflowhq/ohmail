@@ -16,5 +16,6 @@ export {
   effectiveSignatureHtml,
   signatureHtml,
   withSignature,
+  withoutSignature,
   type SignatureState,
 } from "@ohmail/client-engine";

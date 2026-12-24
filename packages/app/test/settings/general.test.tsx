@@ -62,9 +62,7 @@ describe("General", () => {
     expect(sw(name).getAttribute("aria-checked")).toBe("true");
     cleanup();
     mount(generalState(), "de");
-    expect(
-      sw("Zeige an, über welches Postfach eine Nachricht eingegangen ist.").getAttribute("aria-checked"),
-    ).toBe("false");
+    expect(sw("Zeigen, über welches Postfach eine Nachricht kam").getAttribute("aria-checked")).toBe("false");
   });
 
   it("draws the server's answer: images on, pixels blocked", () => {

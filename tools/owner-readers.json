@@ -49,7 +49,6 @@
         "apps/webapp/app/(product)/login/pending-sign-out.tsx",
         "apps/webapp/app/(product)/login/use-sign-in-door.ts",
         "apps/webapp/app/(product)/mailbox/CloudShell.tsx",
-        "apps/webapp/app/(product)/mailbox/MailboxSection.tsx",
         "apps/webapp/app/(product)/mailbox/lifecycle-notice.ts",
         "apps/webapp/app/(product)/mailbox/oauth-return.ts",
         "apps/webapp/app/(product)/mailbox/reuse-sweep-feed.ts",
