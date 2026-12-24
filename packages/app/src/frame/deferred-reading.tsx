@@ -26,7 +26,7 @@ function canActOnLetter(event: KeyboardEvent): boolean {
     isTypingTarget(event.target)
   )
     return false;
-  const key = event.key.toLowerCase();
+  const key = event.key?.toLowerCase() ?? "";
   return key === "backspace" || key === "delete" || (/^[a-z]$/.test(key) && key !== "j" && key !== "k");
 }
 
