@@ -170,6 +170,8 @@ export class FolderChangeGate {
     this.timer = undefined;
     if (this.closed || !this.pending) return;
     const now = this.now();
+    // A clock that moved back must not widen the refill window; measure from the new time, granting nothing.
+    if (now < this.refilledAt) this.refilledAt = now;
     const earned = Math.floor((now - this.refilledAt) / this.refillMs);
     if (earned > 0) {
       this.tokens = Math.min(this.burst, this.tokens + earned);

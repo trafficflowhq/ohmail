@@ -749,11 +749,17 @@ export class SyncService {
         };
       }
       horizonSeq = maxSeq;
+    } else if (opts.calendarOnly) {
+      // The calendar bootstrap needs BOTH ends: the floor to tag page cursors and the horizon to
+      // acknowledge mail-only progress. `seqBounds` carries the floor as a scalar subquery, so
+      // one read answers both — the pair of helpers read the same row twice.
+      const bounds = await seqBounds(db, accountId);
+      prunedThrough = bounds.prunedThrough;
+      horizonSeq = bounds.max ?? 0n;
     } else {
       // The bootstrap replay pages through the compacted region, so its outgoing cursors need
       // the floor tag from page one — one PK-row read, never the aggregate.
       prunedThrough = await prunedThroughSeq(db, accountId);
-      if (opts.calendarOnly) horizonSeq = await this.highWaterSeq(db, accountId);
     }
 
     const filters = [eq(changeLog.accountId, accountId), gt(changeLog.seq, sinceSeq)];

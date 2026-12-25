@@ -6,7 +6,7 @@ import { calendarOriginalOf, connectedAttendee, oauthIdentityAmbiguous, organize
  * builder does not compile. Every read names the account in the same statement; a record carries
  * no sign-in, token, provider id, version tag or original text, by construction of the selects.
  */
-import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { calAlarms, calAttendees, calCalendars, calConnections, calEvents, calSettings, calSuggestions } from "@trafficflow/db/mail";
 import { readOwnAddresses } from "@trafficflow/db";
 import { CALENDAR_DEFAULT_ALARM, asCalendarSyncFault, isCalendarConnectionStatus, zonesRead } from "@trafficflow/db/calendar";
@@ -443,18 +443,27 @@ export async function buildEvents(db: Db, accountId: string, ids: readonly strin
   return records;
 }
 
-async function buildSuggestions(db: Db, accountId: string, ids: readonly string[]): Promise<Map<string, CalendarSuggestionRecord>> {
-  if (ids.length === 0) return new Map();
-  const rows = await db.select({
+type SuggestionRow = {
+  id: string; messageId: string; mailboxId: string; evidence: string;
+  proposed: unknown; sourceWords: string | null; createdAt: Date;
+};
+
+/** The account's open suggestions, whichever of them the caller named. */
+function suggestionRows(db: Db, accountId: string, ids?: readonly string[]) {
+  return db.select({
     id: calSuggestions.id, messageId: calSuggestions.messageId, mailboxId: calSuggestions.mailboxId,
     evidence: calSuggestions.evidence, proposed: calSuggestions.proposed, sourceWords: calSuggestions.sourceWords,
     createdAt: calSuggestions.createdAt,
   }).from(calSuggestions).where(and(
-    eq(calSuggestions.accountId, accountId), inArray(calSuggestions.id, [...ids]),
+    eq(calSuggestions.accountId, accountId),
+    ...(ids === undefined ? [] : [inArray(calSuggestions.id, [...ids])]),
     // A decided suggestion is no longer served: it drains as its own deletion.
     eq(calSuggestions.state, "open"),
   ));
-  return new Map(rows.map((r) => [r.id, {
+}
+
+function suggestionRecordOf(r: SuggestionRow): CalendarSuggestionRecord {
+  return {
     id: r.id,
     messageId: r.messageId,
     mailboxId: r.mailboxId,
@@ -463,7 +472,20 @@ async function buildSuggestions(db: Db, accountId: string, ids: readonly string[
     sourceWords: r.sourceWords,
     createdAt: r.createdAt.toISOString(),
     updatedAt: r.createdAt.toISOString(),
-  }]));
+  };
+}
+
+async function buildSuggestions(db: Db, accountId: string, ids: readonly string[]): Promise<Map<string, CalendarSuggestionRecord>> {
+  if (ids.length === 0) return new Map();
+  const rows = await suggestionRows(db, accountId, ids);
+  return new Map(rows.map((r) => [r.id, suggestionRecordOf(r)]));
+}
+
+/** The newest open suggestions, in the order the first page leads with them. */
+export async function leadSuggestions(db: Db, accountId: string, limit: number): Promise<CalendarSuggestionRecord[]> {
+  const rows = await suggestionRows(db, accountId)
+    .orderBy(desc(calSuggestions.createdAt), desc(calSuggestions.id)).limit(limit);
+  return rows.map(suggestionRecordOf);
 }
 
 /** Every calendar kind's builder: refused by the compiler while one is missing. */

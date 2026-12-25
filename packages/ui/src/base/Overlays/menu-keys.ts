@@ -90,6 +90,15 @@ export function menuKeys(
       e.stopPropagation();
       return;
     }
+    // Home and End in a text or search field move the caret, not the selection.
+    if (
+      e.target instanceof HTMLInputElement &&
+      (e.key === "Home" || e.key === "End") &&
+      (e.target.type === "text" || e.target.type === "search")
+    ) {
+      e.stopPropagation();
+      return;
+    }
     moveMenuFocus(el, e.key);
     claimKey(e);
   } else if (e.key.length === 1 && e.key !== " " && !e.metaKey && !e.ctrlKey && !e.altKey) {

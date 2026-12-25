@@ -109,8 +109,12 @@ function swipeListeners(scroller: HTMLElement, press: Press, drawn: Drawn, live:
   const down = (event: PointerEvent) => {
     /* A second finger ends the swipe in flight: nothing is pressed and the row goes back. */
     if (press.swiping) {
+      const sameFinger = press.swiping.pointer === event.pointerId;
       press.swiping = null;
       drawn.row(null);
+      press.swallow = false;
+      /* A missed release lets the same finger press again; a second finger arms no row. */
+      if (!sameFinger) return;
     }
     press.swallow = false;
     press.swiping = null;

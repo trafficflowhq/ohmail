@@ -40,7 +40,8 @@ name: ci
 # ready starts its run (ready_for_review below); dco.yml and guard.yml run on a draft as on any pull request.
 #
 # The hosted runners are one pool for the whole organisation, so each matrix bounds how many of its
-# jobs run at once (max-parallel): three suite shards, one alone file, one SQLite shard. On the maintainers'
+# jobs run at once (max-parallel): ten suite shards, three alone files, two SQLite shards, which leaves places for a
+# landing: since a landing starts no suite, only a release and the nightly fill these. On the maintainers'
 # own runners (read from the pool the plan job ran on) each job has a virtual machine and services of its
 # own and the supervisor starts at most six, so there every matrix runs six at a time.
 #
@@ -252,7 +253,7 @@ jobs:
     timeout-minutes: 60
     strategy:
       fail-fast: false
-      max-parallel: ${{ needs.plan.outputs.pool == 'self-hosted' && 6 || 3 }}
+      max-parallel: ${{ needs.plan.outputs.pool == 'self-hosted' && 6 || 10 }}
       # Whole: use baseShard and part for a split cell's assignment. Selected: {shard, files, dovecot, own}.
       matrix:
         include: ${{ fromJSON(needs.plan.outputs.shards) }}
@@ -483,7 +484,7 @@ jobs:
     timeout-minutes: 30
     strategy:
       fail-fast: false
-      max-parallel: ${{ needs.plan.outputs.pool == 'self-hosted' && 6 || 1 }}
+      max-parallel: ${{ needs.plan.outputs.pool == 'self-hosted' && 6 || 3 }}
       matrix:
         file: ${{ fromJSON(needs.plan.outputs.alone) }}
     services:
@@ -563,7 +564,7 @@ jobs:
     timeout-minutes: 60
     strategy:
       fail-fast: false
-      max-parallel: ${{ needs.plan.outputs.pool == 'self-hosted' && 6 || 1 }}
+      max-parallel: ${{ needs.plan.outputs.pool == 'self-hosted' && 6 || 2 }}
       # Whole: {shard} for each map shard. Selected: {shard, files}, the plan's own packing.
       matrix:
         include: ${{ fromJSON(needs.plan.outputs.sqlite) }}

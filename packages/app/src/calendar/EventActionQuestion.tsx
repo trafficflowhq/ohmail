@@ -37,6 +37,16 @@ function oneDayEach(rule: Rule): boolean {
 }
 
 function patternLine(rule: Rule, start: CivilDate, t: Text, locale: string): string | null {
+  // Limits such as a month or a place in the month are not said by the short daily and weekly lines.
+  if (
+    (rule.freq === "DAILY" || rule.freq === "WEEKLY") &&
+    (rule.byMonth.length ||
+      rule.byMonthDay.length ||
+      rule.byYearDay.length ||
+      rule.byWeekNo.length ||
+      rule.bySetPos.length)
+  )
+    return null;
   const weekday = new Intl.DateTimeFormat(locale, { weekday: "long", timeZone: "UTC" });
   const names = rule.byDay.map((part) => weekday.format(Date.UTC(1970, 0, 5 + DAYS.indexOf(part.weekday))));
   if (

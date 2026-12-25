@@ -50,7 +50,8 @@ export function SearchField({
       if (!event.repeat) onEnter();
     } else if (event.key === "Backspace" && person !== null && event.currentTarget.value === "") {
       event.preventDefault();
-      model.setPerson(null);
+      /* A held Backspace drops the person once: its repeats are not new wishes. */
+      if (!event.repeat) model.setPerson(null);
     }
   };
   const ms = model.headMs ?? model.tookMs;

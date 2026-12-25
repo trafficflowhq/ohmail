@@ -1,4 +1,4 @@
-import { useRef, type MouseEventHandler } from "react";
+import { useId, useRef, type MouseEventHandler } from "react";
 import { contextTrigger, type Point } from "../../base/Overlays/menu-place.js";
 import { Dot } from "../../base/Primitives/Dot.js";
 import { Icon, type IconName } from "../../icons/Icon.js";
@@ -35,6 +35,7 @@ export interface CalendarRowProps {
  */
 export function CalendarRow(p: CalendarRowProps) {
   const menuButton = useRef<HTMLButtonElement>(null);
+  const lockWordsId = useId();
   const square = <CalendarSquare tone={p.tone} hollow={!p.shown} />;
   if (p.layerIcon) {
     return (
@@ -90,6 +91,7 @@ export function CalendarRow(p: CalendarRowProps) {
         role="switch"
         aria-checked={p.shown}
         aria-label={p.switchLabel}
+        aria-describedby={p.viewOnlyLabel ? lockWordsId : undefined}
         onClick={() => p.onToggle?.(!p.shown)}
       >
         {square}
@@ -111,6 +113,11 @@ export function CalendarRow(p: CalendarRowProps) {
           {name}
         </span>
       )}
+      {p.viewOnlyLabel ? (
+        <span id={lockWordsId} className="oh-vh">
+          {p.viewOnlyLabel}
+        </span>
+      ) : null}
     </div>
   );
 }

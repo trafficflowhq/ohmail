@@ -10,9 +10,9 @@ import type { CalendarSwitches } from "@ohmail/cal-core";
  * A changed occurrence also carries the same calendar’s series when it is outside the span.
  * Past the default window's row ceiling the events farthest from its starting time are left out first.
  */
-import { and, asc, desc, eq, exists, gt, gte, inArray, isNotNull, isNull, lte, ne, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, eq, exists, gt, gte, inArray, isNotNull, isNull, lte, ne, or, sql, type SQL } from "drizzle-orm";
 import { alias, type AnyPgColumn } from "drizzle-orm/pg-core";
-import { calCalendars, calConnections, calEvents, calSuggestions } from "@trafficflow/db/mail";
+import { calCalendars, calConnections, calEvents } from "@trafficflow/db/mail";
 import type { CalendarRecordKind, CalendarWindow } from "@ohmail/wire";
 import type { Db } from "../context.js";
 import type {
@@ -20,7 +20,7 @@ import type {
 } from "../calendar-port.js";
 import { CALENDAR_RANGE_SLACK_MS } from "./event-range.js";
 import { DAY_MS } from "./time.js";
-import { buildCalendarRecords } from "./feed.js";
+import { buildCalendarRecords, leadSuggestions } from "./feed.js";
 
 /** What a first load serves and a device keeps: a year back, two ahead, at most ten thousand events. */
 export const CALENDAR_WINDOW: CalendarWindow = { daysBack: 366, daysAhead: 731, maxRows: 10_000 };
@@ -108,13 +108,11 @@ async function leadRecords(db: Db, accountId: string, excludeSuggestions: boolea
     .where(eq(calConnections.accountId, accountId)).orderBy(asc(calConnections.createdAt), asc(calConnections.id));
   const calendars = await db.select({ id: calCalendars.id }).from(calCalendars)
     .where(eq(calCalendars.accountId, accountId)).orderBy(asc(calCalendars.connectionId), asc(calCalendars.id));
-  const suggestions = excludeSuggestions ? [] : await db.select({ id: calSuggestions.id }).from(calSuggestions)
-    .where(and(eq(calSuggestions.accountId, accountId), eq(calSuggestions.state, "open")))
-    .orderBy(desc(calSuggestions.createdAt), desc(calSuggestions.id)).limit(CALENDAR_SNAPSHOT_SUGGESTIONS);
+  const suggestions = excludeSuggestions ? [] : await leadSuggestions(db, accountId, CALENDAR_SNAPSHOT_SUGGESTIONS);
   return [
     ...await built(db, accountId, "calendar_connection", connections.map((r) => r.id), false, switches),
     ...await built(db, accountId, "calendar", calendars.map((r) => r.id), false, switches),
-    ...await built(db, accountId, "calendar_suggestion", suggestions.map((r) => r.id)),
+    ...suggestions.map((entity) => ({ kind: "calendar_suggestion" as const, id: entity.id, entity, updatedAt: entity.updatedAt })),
   ];
 }
 

@@ -61,11 +61,17 @@ export function RadioLines<V extends string>({ label, options, value, onChange, 
     if (!step && edge === null) return;
     if (stop === undefined) return;
     e.preventDefault();
-    const at = Math.max(0, enabled.indexOf(stop));
+    const radios = Array.from(group.current?.querySelectorAll<HTMLElement>('[role="radio"]') ?? []);
+    // Step from the radio taking the key, not the value: fast presses move on before a re-render arrives.
+    const taking = e.target instanceof HTMLElement ? e.target.closest<HTMLElement>('[role="radio"]') : null;
+    const at =
+      taking !== null && enabled.indexOf(radios.indexOf(taking)) >= 0
+        ? enabled.indexOf(radios.indexOf(taking))
+        : Math.max(0, enabled.indexOf(stop));
     const index = edge !== null ? (edge === 0 ? enabled[0]! : enabled[enabled.length - 1]!) : null;
     const to = index ?? enabled[(at + step + enabled.length) % enabled.length]!;
     onChange?.(options[to]!.value);
-    group.current?.querySelectorAll<HTMLElement>('[role="radio"]')[to]?.focus();
+    radios[to]?.focus();
   };
   return (
     <div

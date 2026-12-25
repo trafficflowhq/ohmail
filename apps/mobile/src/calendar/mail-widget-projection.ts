@@ -10,7 +10,8 @@ function row(message: EngineMessage, members: readonly EngineMessage[], showDeta
   const mayShowDetails = showDetails && sensitivity?.sensitive === false && sensitivity.category === null;
   const sender = mayShowDetails ? widgetMailLine(message.from.name) : null;
   const subject = mayShowDetails ? widgetMailLine(message.subject) : null;
-  return { id: message.id, squares, at: arrivalMs(message) ?? 0,
+  // Dates before the epoch project negative; the widget reader only knows zero as unknown time.
+  return { id: message.id, squares, at: Math.max(0, arrivalMs(message) ?? 0),
     ...(sender && subject ? { details: { sender, subject } } : {}) };
 }
 

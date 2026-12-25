@@ -8,7 +8,7 @@ import { useCalendarHold, useRowDescription } from "../calendar/row-stop.js";
 import { CalendarList, useMailPatterns } from "../calendar/patterns.js";
 import { useCalendarMenu } from "../calendar/event-menu-trigger.js";
 import { usePendingEvents } from "../calendar/CalendarFirstStep.js";
-import { useMemo, useState, type KeyboardEvent } from "react";
+import { useId, useMemo, useState, type KeyboardEvent } from "react";
 import { Button, Empty, Icon, KeyHint, Tag } from "@ohmail/ui/base";
 import { GroupHeading } from "@ohmail/ui/mail";
 import { AgendaRow } from "@ohmail/ui/calendar";
@@ -57,6 +57,9 @@ export function SearchView({ input, acts, query, onQuery, held }: SearchViewProp
   const found = useFound(query, input);
   const thisYear = yearOf(input.today);
   const { at, setCursor, preview, listing, openDate, keys, firstHit } = useSearchCursor(found, acts);
+  const readAsId = useId();
+  const countId = useId();
+  const describedBy = [found.readAs ? readAsId : null, found.any ? countId : null].filter(Boolean).join(" ");
   const days = groupHits(found.hits);
   let n = firstHit - 1;
   const date = found.date;
@@ -71,6 +74,7 @@ export function SearchView({ input, acts, query, onQuery, held }: SearchViewProp
             value={query}
             placeholder={t("placeholder")}
             aria-label={t("field")}
+            aria-describedby={describedBy || undefined}
             autoComplete="off"
             autoCapitalize="off"
             spellCheck={false}
@@ -82,12 +86,17 @@ export function SearchView({ input, acts, query, onQuery, held }: SearchViewProp
             onKeyDown={keys}
           />
           {found.readAs ? (
-            <span className="cal-sr-read" aria-label={t("readAs", { words: found.readAs })}>
+            <span className="cal-sr-read">
               <Tag>{found.readAs}</Tag>
+              <span hidden id={readAsId}>
+                {t("readAs", { words: found.readAs })}
+              </span>
             </span>
           ) : null}
           {found.any ? (
-            <span className="oh-text cal-sr-count">{t("count", { count: found.hits.length })}</span>
+            <span className="oh-text cal-sr-count" id={countId}>
+              {t("count", { count: found.hits.length })}
+            </span>
           ) : null}
           {query ? (
             <Button

@@ -18,16 +18,16 @@ export interface MailboxLabelFact {
 }
 
 /**
- * The memo key: sorted `[id, label, address]` triples as JSON, `ownAddressKey`'s shape and for its
+ * The memo key: sorted `[id, name, address]` triples as JSON, `ownAddressKey`'s shape and for its
  * reason — a poll that moved a field the label does not depend on must not rebuild the map. The
- * address rides along because the short form reads it. JSON, never a join character: it escapes
- * its own delimiters, so no two distinct lists produce one string.
+ * name slot is the trimmed nonempty displayName or null, never the address: a name becoming its own
+ * address changes the label and the short form, so the key must move with it. The address rides
+ * along because the short form reads it. JSON, never a join character: it escapes its own
+ * delimiters, so no two distinct lists produce one string.
  */
 export function mailboxLabelKey(facts: readonly MailboxLabelFact[] | null): string {
   if (facts === null) return "null";
-  return JSON.stringify(
-    facts.map((m) => [m.id, m.displayName?.trim() || m.address, m.address] as const).sort(),
-  );
+  return JSON.stringify(facts.map((m) => [m.id, m.displayName?.trim() || null, m.address] as const).sort());
 }
 
 /**
@@ -157,9 +157,14 @@ export function mailboxLabelResolver(
     }),
   );
   // One mailbox's local part can be another's domain: both say their whole address then.
-  const said = [...shortById.values()].map((word) => word.trim().toLowerCase());
+  // A removed copy of the same address is the same mailbox to the person, and collides with nothing.
+  const saidBy = new Map<string, Set<string>>();
+  for (const m of facts) {
+    const word = shortById.get(m.id)!.trim().toLowerCase();
+    saidBy.set(word, (saidBy.get(word) ?? new Set()).add(m.address.trim().toLowerCase()));
+  }
   for (const m of facts)
-    if (!nameOf(m) && said.filter((word) => word === shortById.get(m.id)!.trim().toLowerCase()).length > 1)
+    if (!nameOf(m) && saidBy.get(shortById.get(m.id)!.trim().toLowerCase())!.size > 1)
       shortById.set(m.id, m.address);
   const labelById = new Map(facts.map((m) => [m.id, nameOf(m)] as const));
   const chips = mailboxChips(addresses);

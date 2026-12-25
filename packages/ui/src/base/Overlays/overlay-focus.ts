@@ -89,11 +89,14 @@ export function useOverlayFocus(
   }, [open, box, inertBackground]);
 }
 
-/** Tab and Shift+Tab stay inside `box`: past its last stop comes its first. */
+/** Tab and Shift+Tab stay inside `box`: past its last stop comes its first, and with no stop at all Tab is taken and held. */
 export function cycleTab(e: KeyboardEvent<HTMLElement>, box: HTMLElement): void {
   if (e.key !== "Tab") return;
   const stops = reachable(box);
-  if (!stops.length) return;
+  if (!stops.length) {
+    e.preventDefault();
+    return;
+  }
   const at = stops.indexOf(document.activeElement as HTMLElement);
   const to = e.shiftKey ? (at <= 0 ? stops.length - 1 : at - 1) : at === stops.length - 1 ? 0 : at + 1;
   e.preventDefault();

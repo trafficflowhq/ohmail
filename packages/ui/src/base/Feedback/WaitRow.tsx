@@ -1,3 +1,4 @@
+import { useId } from "react";
 import { Icon } from "../../icons/Icon.js";
 import { Button } from "../Primitives/Button.js";
 import "./wait-row.css";
@@ -17,12 +18,24 @@ export interface WaitRowProps {
 
 /** One thing that waits, in the list of what waits: what, about which letter, why, and its own answers. */
 export function WaitRow({ what, about, why, refused, acts }: WaitRowProps) {
+  // Repeated rows say which wait an answer belongs to through these ids on what, about and why.
+  const own = useId();
+  const whatId = `${own}-what`;
+  const aboutId = `${own}-about`;
+  const whyId = `${own}-why`;
+  const said = [whatId, about ? aboutId : undefined, whyId].filter(Boolean).join(" ");
   return (
     <div className="oh-waitrow" role="listitem" data-refused={refused ? "" : undefined}>
       <p className="oh-text oh-waitrow-say">
-        <b className="oh-waitrow-what">{what}</b>
-        {about ? <span className="oh-waitrow-about">{about}</span> : null}
-        <span className="oh-waitrow-why">
+        <b className="oh-waitrow-what" id={whatId}>
+          {what}
+        </b>
+        {about ? (
+          <span className="oh-waitrow-about" id={aboutId}>
+            {about}
+          </span>
+        ) : null}
+        <span className="oh-waitrow-why" id={whyId}>
           {refused ? <Icon name="warn" size={16} /> : null}
           <span>{why}</span>
         </span>
@@ -30,7 +43,14 @@ export function WaitRow({ what, about, why, refused, acts }: WaitRowProps) {
       {acts?.length ? (
         <span className="oh-waitrow-acts">
           {acts.map((act, i) => (
-            <Button key={act.label} size="s" kind={i ? "quiet" : "two"} onPress={act.onPress} busy={act.busy}>
+            <Button
+              key={act.label}
+              size="s"
+              kind={i ? "quiet" : "two"}
+              onPress={act.onPress}
+              busy={act.busy}
+              describedBy={said}
+            >
               {act.label}
             </Button>
           ))}

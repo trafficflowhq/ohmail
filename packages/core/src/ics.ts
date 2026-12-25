@@ -774,6 +774,11 @@ export function unfoldIcs(text: string): string {
   return text.replace(/\r?\n[ \t]/g, "");
 }
 
+/** Old-style CR-only endings (no LF anywhere): fold them to LF so every reader sees one break form. */
+function crOnlyToLf(text: string): string {
+  return text.includes("\r") && !text.includes("\n") ? text.replace(/\r/g, "\n") : text;
+}
+
 export interface ContentLine {
   name: string; // upper-cased
   params: Map<string, string>; // upper-cased keys, unquoted values (first occurrence wins)
@@ -934,10 +939,11 @@ export function canonicalRecurrenceId(line: ContentLine): string | null {
  */
 export function parseIcsEvent(text: string): IcsEventPreview | null {
   if (typeof text !== "string" || text.length === 0 || text.length > ICS_PARSE_MAX_CHARS) return null;
-  if (!/BEGIN:VCALENDAR/i.test(text)) return null;
+  const normalized = crOnlyToLf(text);
+  if (!/BEGIN:VCALENDAR/i.test(normalized)) return null;
 
   // Unfold (CRLF + WSP, tolerating bare LF), then split into lines.
-  const lines = unfoldIcs(text).split(/\r?\n/);
+  const lines = unfoldIcs(normalized).split(/\r?\n/);
 
   let method: IcsMethod | null = null;
   let inEvent = false;
@@ -1142,9 +1148,10 @@ export function parseIcsEvent(text: string): IcsEventPreview | null {
  */
 export function parseIcsEvents(text: string): IcsEventPreview[] {
   if (text.length > ICS_PARSE_MAX_CHARS) return [];
-  const blocks = [...text.matchAll(/BEGIN:VEVENT[\s\S]*?END:VEVENT/gi)].map(([block]) => `BEGIN:VCALENDAR\n${block}\nEND:VCALENDAR`);
+  const normalized = crOnlyToLf(text);
+  const blocks = [...normalized.matchAll(/BEGIN:VEVENT[\s\S]*?END:VEVENT/gi)].map(([block]) => `BEGIN:VCALENDAR\n${block}\nEND:VCALENDAR`);
   if (blocks.length === 0) {
-    const event = parseIcsEvent(text);
+    const event = parseIcsEvent(normalized);
     return event ? [event] : [];
   }
   const events = blocks.map((block) => parseIcsEvent(block));

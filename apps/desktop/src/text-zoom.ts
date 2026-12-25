@@ -15,8 +15,12 @@ export function readTextSize(): TextSize {
   }
 }
 
+let applyCount = 0;
+
 export function applyDesktopTextSize(size: TextSize): Promise<void> {
+  const call = ++applyCount;
   return setNativeTextSize(size).then((took) => {
+    if (call !== applyCount) return; // a newer request is on its way or landed: it stamps
     stampTextSize(document.documentElement, took ? DEFAULT_TEXT_SIZE : size);
   });
 }

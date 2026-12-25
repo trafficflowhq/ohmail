@@ -96,10 +96,19 @@ export function useAddressList(input: AddressInput): AddressModel {
     : { all: all.length, from: from.length, to: to.length };
   const pass = archive?.archive;
   if (pass?.state === "ready") {
-    const device = new Set(messages.map((m) => m.id));
-    const extras = pass.items.filter((m) => !device.has(m.id)).length;
-    counts.all += extras;
-    if (pass.direction !== "any") counts[pass.direction] += extras;
+    /* One walk: the Set holds device ids and ids already counted, so each extra counts once. */
+    const seen = new Set(messages.map((m) => m.id));
+    for (const m of pass.items) {
+      if (seen.has(m.id)) continue;
+      seen.add(m.id);
+      counts.all += 1;
+      if (pass.direction === "any") {
+        if (same(m.from.address, address)) counts.from += 1;
+        if ([...m.to, ...m.cc].some((p) => same(p.address, address))) counts.to += 1;
+      } else {
+        counts[pass.direction] += 1;
+      }
+    }
   }
   const list = usePlaceList({ ...input, rows });
   const none = rows.length === 0;

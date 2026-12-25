@@ -3246,6 +3246,10 @@ export class SearchService {
 
     // The count carries the coverage fact in its own statement: no round trip for it.
     const [total, importing, exact] = await this.count(ctx, d, [sql`select m.id as id ${this.from} where ${where} and ${pred}`]);
+    // Nothing found and the count is the whole story: the page read would only return none.
+    if (exact && total === 0) {
+      return { items: [], total, direction: opts.direction, ...(importing ? { importing: true as const } : {}) };
+    }
     /* THROUGH THE SEAM, AND THE ROWS COME BACK POSITIONAL.
      *
      * `d.exec` answers `unknown[][]` on both stores — its own contract says positional is the shape
@@ -3286,6 +3290,10 @@ export class SearchService {
     if (opts.direction === "any") branches.push({ pred: sql`lower(m.from_address) = lower(${opts.address})`, rank: sql`0` });
     const arm: Arm = { name: "recipient", ranked: false, bounded: true, branches };
     const [total, importing, exact] = await this.count(ctx, d, branches.map((b) => this.unionSql(where, [{ ...arm, branches: [b] }])));
+    // Nothing found and the count is the whole story: the page read would only return none.
+    if (exact && total === 0) {
+      return { items: [], total, direction: opts.direction, ...(importing ? { importing: true as const } : {}) };
+    }
     const hitRows = await d.exec(ctx.db, sql`
       select a.id from (${this.armSql(where, arm, limit, limit)}) a
       order by a.r
