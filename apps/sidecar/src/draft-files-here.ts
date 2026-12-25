@@ -15,6 +15,8 @@ import { filesOnDisk, localDraftFilePieces } from "./local-draft-file-pieces.js"
  */
 export interface DraftFilesHere {
   readonly routes: Route[];
+  /** New files are taken. `false` is the way out: what is here is still named, read, sent, taken off and cleaned up. */
+  readonly takes: boolean;
   /** Only with a durable key: a file sealed under a key of one launch could not be opened by the next. */
   service(keys: KeyProvider): DraftFilesService;
   /** The bytes of every ended file, then its row (`sweepDraftFiles`); and the pieces of files whose row is gone over a day. */
@@ -69,13 +71,14 @@ async function sweepStrays(
   return removed;
 }
 
-export function draftFilesHere(dataDir: string): DraftFilesHere {
+export function draftFilesHere(dataDir: string, takes = true): DraftFilesHere {
   const store = join(dataDir, DRAFT_FILES_DIR);
   const pieces = localDraftFilePieces(store);
   return {
     routes: draftFilesRoutes,
-    // One account, its own disk: whoever reaches this door may put files here.
-    service: (keys) => new DraftFilesService(draftFileStore(keys, pieces), () => true),
+    takes,
+    // One account, its own disk: whoever reaches this door may put files here, unless it is closed.
+    service: (keys) => new DraftFilesService(draftFileStore(keys, pieces), () => takes),
     sweep: async (db, now, onError) => {
       const swept = await sweepDraftFiles(db, pieces, now, { onError });
       return swept.cleared + await sweepStrays(db, store, pieces, now, onError);

@@ -5,6 +5,7 @@ import {
 } from "./census.js";
 import { API_ROLES, API_ROLE } from "./logins.js";
 import { LOCK_READERS, READER_SCHEMA } from "./names.js";
+import { MAP_2_0 } from "../transition/expected-counts.js";
 import { tableClass } from "./policies.js";
 import { ACCOUNT_VIEWS, viewName } from "./views.js";
 
@@ -205,8 +206,11 @@ export function lockVerdict(facts: LockFacts, expect?: { readonly role: string }
       if (serving && differs.every((d) => d.arm === "policies.listed")) continue;
       why.push(`the policy ${p.table}.${p.name} naming ${expect.role} is not as listed: ${differs.map((d) => d.detail).join("; ")}`);
     }
-    const wanted = rows.filter((r) => r.roles.includes(expect.role as never)).map((r) => `${r.table}.${r.name}`).sort();
-    const held = naming.map((p) => `${p.table}.${p.name}`).sort();
+    // A table this version does not know was made by a newer one, whose list its policies follow: this process never asks
+    // it, and a host set back to the release before must start. It stays under the lock above: on, forced, none to PUBLIC.
+    const judged = (table: string) => !serving || Object.hasOwn(MAP_2_0, table);
+    const wanted = rows.filter((r) => r.roles.includes(expect.role as never) && judged(r.table)).map((r) => `${r.table}.${r.name}`).sort();
+    const held = naming.filter((p) => judged(p.table)).map((p) => `${p.table}.${p.name}`).sort();
     const sameNames = wanted.length === held.length && wanted.every((w, i) => w === held[i]);
     if (!sameNames) why.push(`the policies naming ${expect.role} are not the list's`);
     policies = sameNames && asListed ? "equal" : "differ";

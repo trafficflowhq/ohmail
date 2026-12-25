@@ -4753,8 +4753,16 @@ export function useShellCompose({
             openedBy.undoFiles.delete(d.id);
           }
           if (recovered?.draftVersions) draftReply?.keep({ ...recovered.draftVersions, messageId: lane });
-          const names = d.attachmentNames ?? recovered?.missingAttachmentNames;
-          if (names?.length) keepReplyFileNames(lane, [...names]);
+          // What the letter had: the names its last save wrote, and the row's own list of files, whether or not a save
+          // ever wrote those names. One that leaves the letter later without the person's hand is then named.
+          const names = [...(d.attachmentNames ?? recovered?.missingAttachmentNames ?? [])];
+          const written = [...names];
+          for (const file of d.files ?? []) {
+            const at = written.indexOf(file.filename);
+            if (at < 0) names.push(file.filename);
+            else written.splice(at, 1);
+          }
+          if (names.length) keepReplyFileNames(lane, names);
         }
         if (mode === "forward") {
           prepareForward(parent, reader.get("message", parent.id) != null, forwardPress(parent).ask);
