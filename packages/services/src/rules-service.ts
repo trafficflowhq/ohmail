@@ -3,7 +3,8 @@ import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import {
   rules, messages, recordScreenerChoice, reviseScreenerDecision, recordRuleDelta, claimIdempotencyKey, RESTORABLE_PROVENANCE, restoredProvenanceSql, ruleMatchKeySql,
   ruleCreatePayload, reconcileRuleCreate, convergeRuleKey, lockAccountRuleKeys, endGraduationOfRule, endOwedWalk,
-  ruleKeyIsOwnAddress, owesWholeWalk, pendingRefileFrom, clearRuleRemovals, recordRuleRemovals, type FoundRule, type OrganizedBy, type RuleKey, type Tx,
+  ruleKeyIsOwnAddress, owesWholeWalk, pendingRefileFrom, clearRuleRemovals, recordRuleRemovals, rulesTheActWrote,
+  type FoundRule, type OrganizedBy, type RuleKey, type Tx,
 } from "@trafficflow/db";
 import type { Destination } from "@trafficflow/core/mail";
 import { canonicalDestination } from "@trafficflow/core/mail";
@@ -15,7 +16,7 @@ import type { RequestKind } from "@trafficflow/core/adapters/organizer-lease";
 import { dialect } from "@trafficflow/db/dialect";
 import { bridgeTx, bridgeDb, withAccountTx, type Db, type ServiceContext } from "./context.js";
 import { ServiceError, IdempotencyRaceLost } from "./errors.js";
-import { mailboxProfileRowToDTO, mailboxProfileRows, materializeRule } from "./dto/materialize.js";
+import { mailboxProfileRowToDTO, mailboxProfileRows, materializeRule, ruleRowToDTO } from "./dto/materialize.js";
 import {
   lockFanOutTargets, planAccountFanOut, writeReaderRequest, type AccountFanOut, type FanOutRefusal,
 } from "./reader-request.js";
@@ -355,14 +356,12 @@ export function refuseSharedProviderAllowRule(r: { kind: string; match: string; 
 
 export class RulesService {
   async list(ctx: ServiceContext): Promise<RuleDTO[]> {
-    const rows = await ctx.db.select({ id: rules.id }).from(rules)
+    // One read of the whole roster and one reading of which rules ohmail decided — never a
+    // fetch per row; `get` and the writers keep the single-row helper.
+    const rows = await ctx.db.select().from(rules)
       .where(eq(rules.accountId, ctx.accountId)).orderBy(asc(rules.id));
-    const items: RuleDTO[] = [];
-    for (const r of rows) {
-      const dto = await materializeRule(ctx.db, ctx.accountId, r.id);
-      if (dto) items.push(dto);
-    }
-    return items;
+    const act = await rulesTheActWrote(bridgeTx(ctx.db), ctx.accountId, rows);
+    return rows.map((r) => ruleRowToDTO(r, act.has(r.id)));
   }
 
   async get(ctx: ServiceContext, id: string): Promise<RuleDTO> {

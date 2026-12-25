@@ -119,7 +119,9 @@ export function folderUnreadCounts(messages: readonly EngineMessage[]): Map<stri
  * A COLLAPSED parent's badge: its own unread PLUS every hidden descendant's — collapsing must
  * never hide unread truth (spec §15, decided; the rail's counts are the product's honesty
  * surface). Expanded, every folder shows its own count again, so the total is counted exactly
- * once whichever way the branch stands.
+ * once whichever way the branch stands. A descendant whose parent row is missing (IMAP allows
+ * it) renders as its own root beside the branch, so only CONNECTED descendants join the badge —
+ * otherwise the rail would show the same mail twice.
  */
 export function folderUnreadDeep(
   mailboxId: string,
@@ -127,11 +129,19 @@ export function folderUnreadDeep(
   counts: ReadonlyMap<string, number>,
   folders: readonly FolderEntity[],
 ): number {
+  let names: Set<string> | null = null;
+  const connected = (name: string): boolean => {
+    for (let p = folderParentOf(name); p !== null && p !== path; p = folderParentOf(p)) {
+      names ??= new Set(folders.filter((f) => f.mailboxId === mailboxId).map((f) => f.name));
+      if (!names.has(p)) return false;
+    }
+    return true;
+  };
   let n = counts.get(`${mailboxId}|${path}`) ?? 0;
   for (const f of folders) {
-    if (f.mailboxId === mailboxId && isFolderDescendant(f.name, path)) {
-      n += counts.get(`${mailboxId}|${f.name}`) ?? 0;
-    }
+    if (f.mailboxId !== mailboxId || !isFolderDescendant(f.name, path)) continue;
+    const unread = counts.get(`${mailboxId}|${f.name}`) ?? 0;
+    if (unread > 0 && connected(f.name)) n += unread;
   }
   return n;
 }

@@ -120,7 +120,13 @@ function ArchiveScope({ model, t }: { model: AddressModel; t: Text }) {
   }
   if (archive.state !== "ready") return reading;
   const senderOnly = view.coverage === "senders-only";
-  if (senderOnly && model.side === "to") return <ListLine fine>{t("archive.noRecipientsWhy")}</ListLine>;
+  if (senderOnly && model.side === "to")
+    return (
+      <>
+        {reading}
+        <ListLine fine>{t("archive.noRecipientsWhy")}</ListLine>
+      </>
+    );
   return (
     <>
       {reading}

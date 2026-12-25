@@ -1,4 +1,4 @@
-import type { CSSProperties, MouseEventHandler } from "react";
+import { useId, type CSSProperties, type MouseEventHandler } from "react";
 import { Icon, type IconName } from "../../icons/Icon.js";
 import type { CalendarTone } from "../tone.js";
 import { CalendarSquare } from "./CalendarSquare.js";
@@ -40,20 +40,31 @@ function mark(item: OutOfSightItem) {
  * is that way. A press goes to the nearest of them. With nothing out of sight there is no capsule.
  */
 export function OutOfSightCapsule({ side, items, label, onPress, style }: OutOfSightCapsuleProps) {
+  const prefix = useId();
   if (items.length === 0) return null;
+  const shown = items.slice(0, SHOWN);
+  const details = shown
+    .map((item, i) => (item.text ? `${prefix}-${i}` : ""))
+    .filter(Boolean)
+    .join(" ");
   return (
     <button
       type="button"
       className="oh-control oh-oos"
       data-side={side}
       aria-label={label}
+      {...(details ? { "aria-describedby": details } : {})}
       style={style}
       onClick={onPress}
     >
       <Icon name="down" size={16} className="oh-oos-way" />
-      {items.slice(0, SHOWN).map((item, i) => (
+      {shown.map((item, i) => (
         <span className="oh-oos-item" key={i}>
-          {item.text ? <span className="oh-oos-text">{item.text}</span> : null}
+          {item.text ? (
+            <span className="oh-oos-text" id={`${prefix}-${i}`}>
+              {item.text}
+            </span>
+          ) : null}
           {mark(item)}
         </span>
       ))}

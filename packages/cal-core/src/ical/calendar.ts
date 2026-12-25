@@ -135,8 +135,16 @@ export function calendarInfo(calendar: CalObject): CalendarInfo {
   const interval = text("REFRESH-INTERVAL", "X-PUBLISHED-TTL");
   const refresh = interval === null ? null : parseDuration(interval);
   const zone = text("X-WR-TIMEZONE");
+  // A name in the first language is blank or an escaped newline often: the first name with words in it wins.
+  let name: string | null = null;
+  for (const p of calendar.tree.properties) {
+    if (name === null && sameName(p.name, "NAME")) {
+      const value = unescapeText(p.value).trim();
+      if (value !== "") name = value;
+    }
+  }
   return {
-    name: text("NAME", "X-WR-CALNAME"),
+    name: name ?? text("X-WR-CALNAME"),
     description: text("DESCRIPTION", "X-WR-CALDESC"),
     color: text("COLOR"),
     refreshInterval: refresh !== null && !refresh.negative ? refresh : null,

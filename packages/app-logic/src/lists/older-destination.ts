@@ -16,7 +16,7 @@ export function useOlderDestination(
   const derived = useDerivedVersion();
   const cutoff = oldest && storeInstantOf(oldest);
   const local = useMemo(() => {
-    if (destination !== "history" || !cutoff) return false;
+    if (destination !== "history" || cutoff === undefined) return false;
     const rows = atStamp(derived, messagesByDateDesc(engine.read()));
     for (let i = rows.length - 1; i >= 0; i--) {
       const row = rows[i]!;
@@ -28,9 +28,9 @@ export function useOlderDestination(
   // A partial mirror does not establish that this particular view has older mail.
   const available =
     destination === "history" ? engine.storePagesAvailable?.() : engine.listOlderAvailable?.();
-  const probe = !local && !!cutoff && available && engine.storeCoverage?.().state !== "whole";
+  const probe = !local && cutoff !== undefined && available && engine.storeCoverage?.().state !== "whole";
   const request = useMemo(() => {
-    if (!probe || !cutoff) return null;
+    if (!probe || cutoff === undefined) return null;
     const before = { date: new Date(cutoff).toISOString(), id: FIRST_ID };
     return { engine, destination, before };
   }, [engine, destination, cutoff, probe]);
@@ -53,7 +53,7 @@ export function useOlderDestination(
     };
   }, [request]);
   if (local) return true;
-  if (!cutoff || answer?.request !== request) return false;
+  if (cutoff === undefined || answer?.request !== request) return false;
   const row = engine.storePageRow(answer.row);
   return (
     !!row &&

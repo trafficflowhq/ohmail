@@ -37,7 +37,8 @@ const CITIES: Readonly<Record<string, City>> = {
 
 // Only own keys count, so names like "constructor" or a "__proto__" device zone fall back.
 function ownCity(zone: string): City | undefined {
-  return Object.hasOwn(CITIES, zone) ? CITIES[zone] : undefined;
+  const key = zone === "Asia/Calcutta" ? "Asia/Kolkata" : zone;
+  return Object.hasOwn(CITIES, key) ? CITIES[key] : undefined;
 }
 
 export function placeRegion(zone: string | null | undefined, deviceZone: string) {

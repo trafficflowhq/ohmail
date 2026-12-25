@@ -2403,6 +2403,15 @@ function textOfInline(nodes: InlineNode[]): string {
   return s;
 }
 
+/** A picture at ANY depth — a ticket image commonly rides inside a link or a bold run. */
+function holdsImage(nodes: InlineNode[]): boolean {
+  for (const n of nodes) {
+    if (n.kind === "image") return true;
+    if (n.kind !== "text" && n.kind !== "break" && holdsImage(n.children)) return true;
+  }
+  return false;
+}
+
 /**
  * A link's own words: {@link textOfInline} up to a link inside it, where it answers null — such a
  * link is named outright, and the inner one reads its own words, so each run is read once.
@@ -2748,11 +2757,13 @@ function blocksOf(container: Element, depth: number, b: RichBudget, nest: number
     if (drawsNoWords(drawn)) {
       // A wordless run survives only when a person put something in it: a `br` is an empty line
       // the sender wrote (never the whitespace between two of a builder's divs), and an `image`
-      // is a picture standing on its own line — the signature logo's usual shape. Spent from the
-      // budget like any other node, so `"<div><br></div>".repeat(100000)` stays bounded.
+      // is a picture standing on its own line — the signature logo's usual shape, and one a
+      // link or bold run may wrap. Spent from the budget like any other node, so
+      // `"<div><br></div>".repeat(100000)` stays bounded.
       const blankLine = (container.localName === "p" || (container.localName === "div" && !words)) && drawn.includes("\u00a0");
-      if ((blankLine || children.some((n) => n.kind === "break" || n.kind === "image")) && spend(b)) {
-        const blank = !children.some((n) => n.kind === "image");
+      const picture = holdsImage(children);
+      if ((blankLine || picture || children.some((n) => n.kind === "break")) && spend(b)) {
+        const blank = !picture;
         out.push({
           kind: "rich",
           attribution: false,

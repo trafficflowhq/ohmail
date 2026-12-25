@@ -49,7 +49,11 @@ export function treeOrder(folders: readonly FolderEntity[]): FolderEntity[] {
  * The shelf: pinned, the open one, the recent ones, then each mailbox's first level, each once, {@link SHELF_SIZE} at
  * most. The open folder always stands: while one is open the pins take one place less, unless it is one of them.
  */
-export function shelfOf(folders: readonly FolderEntity[], facts: ShelfFacts): FolderEntity[] {
+function shelfFrom(
+  folders: readonly FolderEntity[],
+  facts: ShelfFacts,
+  rows: FolderTreeRow[],
+): FolderEntity[] {
   const byKey = new Map(folders.map((f) => [shelfKeyOf(f), f] as const));
   const open = facts.open === null ? undefined : byKey.get(facts.open);
   const out: FolderEntity[] = [];
@@ -62,8 +66,12 @@ export function shelfOf(folders: readonly FolderEntity[], facts: ShelfFacts): Fo
   for (const key of facts.pinned) if (out.length < pinRoom() || key === facts.open) take(key);
   take(facts.open);
   for (const key of facts.recent) take(key);
-  for (const row of treeRows(folders)) if (row.depth === 0) take(shelfKeyOf(row.folder));
+  for (const row of rows) if (row.depth === 0) take(shelfKeyOf(row.folder));
   return out;
+}
+
+export function shelfOf(folders: readonly FolderEntity[], facts: ShelfFacts): FolderEntity[] {
+  return shelfFrom(folders, facts, treeRows(folders));
 }
 
 /**
@@ -71,10 +79,11 @@ export function shelfOf(folders: readonly FolderEntity[], facts: ShelfFacts): Fo
  * {@link shelfOf} in the tree's order. A folder keeps its place when it is opened or used: it never jumps to the top.
  */
 export function shelfInPlace(folders: readonly FolderEntity[], facts: ShelfFacts): FolderEntity[] {
-  const shelf = shelfOf(folders, facts);
+  const rows = treeRows(folders);
+  const shelf = shelfFrom(folders, facts, rows);
   const pinned = facts.pinned.flatMap((key) => shelf.filter((f) => shelfKeyOf(f) === key));
   const rest = new Set(shelf.filter((f) => !pinned.includes(f)));
-  return [...pinned, ...treeOrder(folders).filter((f) => rest.has(f))];
+  return [...pinned, ...rows.map((row) => row.folder).filter((f) => rest.has(f))];
 }
 
 /**

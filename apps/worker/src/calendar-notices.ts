@@ -45,6 +45,11 @@ export async function calendarNoticeCoverage(deps: CalendarNoticeDeps, input: Ca
   if (deps.origin === null || (provider !== "microsoft" && provider !== "google")) return coverage;
   try {
     const now = deps.clock.now();
+    // Skip the channel read while no calendar can qualify: the refusals alone decide this.
+    const qualifies = provider === "microsoft"
+      ? input.calendars.some((cal) => cal.access === "owner" && (deps.refused.get(input.key.id) ?? 0) <= now)
+      : input.calendars.some((cal) => (deps.refused.get(cal.id) ?? 0) <= now);
+    if (!qualifies) return coverage;
     const channels = await standingChannels(input.db, input.key, provider, false);
     if (channels === "gone") return coverage;
     // Each row is read once: one map of deadlines, then one lookup per calendar.

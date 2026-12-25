@@ -58,6 +58,8 @@ export function Hours({ said, save, step = false }: SettingsRead & { step?: bool
           size="s"
           icon="back"
           label={t("view.hourEarlier")}
+          title={`${label} ${choice(minute).label}`}
+          tip={t("view.hourEarlier")}
           disabled={earlier === minute || !fits(earlier)}
           onPress={() => void write(which, stepEarlier)}
         />
@@ -67,6 +69,8 @@ export function Hours({ said, save, step = false }: SettingsRead & { step?: bool
           size="s"
           icon="fwd"
           label={t("view.hourLater")}
+          title={`${label} ${choice(minute).label}`}
+          tip={t("view.hourLater")}
           disabled={later === minute || !fits(later)}
           onPress={() => void write(which, stepLater)}
         />
