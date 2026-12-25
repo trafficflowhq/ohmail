@@ -117,9 +117,18 @@ const COMPOUND_PART_MAX_CHARS = 63;
 /** A part with a digit past this length is a tracking id or a hash (`a8f3k2l9q0w1e`), no word. */
 const COMPOUND_DIGITS_MAX_CHARS = 12;
 
+/** Cuts the edge characters listed in `chars` off both ends in one pass, no regex backtracking. */
+function trimEdges(value: string, chars: string): string {
+  let left = 0;
+  let right = value.length;
+  while (left < right && chars.includes(value.charAt(left))) left += 1;
+  while (left < right && chars.includes(value.charAt(right - 1))) right -= 1;
+  return value.slice(left, right);
+}
+
 /** A part of a run that is a word: two characters at least, and no key, hash or tracking id. */
 function compoundPart(p: string): boolean {
-  const n = [...p.replace(/^[_-]+|[_-]+$/gu, "")].length;
+  const n = [...trimEdges(p, "_-")].length;
   return n >= 2 && n <= COMPOUND_PART_MAX_CHARS && !(n > COMPOUND_DIGITS_MAX_CHARS && /\p{N}/u.test(p));
 }
 
@@ -136,13 +145,13 @@ function compoundPart(p: string): boolean {
  */
 export function compoundWords(text: string, except = ""): string {
   const runs = /[\p{L}\p{M}\p{N}_+.@-]+/gu;
-  const edges = /^[_+.@-]+|[_+.@-]+$/gu;
-  const seen = new Set((except.match(runs) ?? []).map((run) => run.replace(edges, "")));
+  const edges = "_+.@-";
+  const seen = new Set((except.match(runs) ?? []).map((run) => trimEdges(run, edges)));
   const words = new Set<string>();
   const out: string[] = [];
   let size = 0;
   for (const m of text.matchAll(runs)) {
-    const run = m[0].replace(edges, "");
+    const run = trimEdges(m[0], edges);
     if (!/[.@]/u.test(run) || !/\p{L}/u.test(run)) continue;
     const before = text.slice(Math.max(0, m.index - 2), m.index);
     if (before.endsWith("/") && before !== "//") continue;
