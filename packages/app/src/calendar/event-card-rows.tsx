@@ -35,7 +35,7 @@ function EventLetterHistory({ links }: { links: ReturnType<typeof useEventLetter
     <div className="cal-event-letter-history">
       {links.slice(0, 2).map((letter) => (
         <Button key={letter.id} kind="quiet" size="s" onPress={letter.open}>
-          {letter.subject || t("actions.openLetter")}
+          {letter.subject?.trim() ? letter.subject : t("actions.openLetter")}
         </Button>
       ))}
       {remaining > 0 && (
@@ -46,7 +46,7 @@ function EventLetterHistory({ links }: { links: ReturnType<typeof useEventLetter
       {expanded &&
         links.slice(2).map((letter) => (
           <Button key={letter.id} kind="quiet" size="s" onPress={letter.open}>
-            {letter.subject || t("actions.openLetter")}
+            {letter.subject?.trim() ? letter.subject : t("actions.openLetter")}
           </Button>
         ))}
     </div>

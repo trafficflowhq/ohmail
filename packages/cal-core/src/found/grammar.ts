@@ -640,6 +640,29 @@ function zoneAt(c: FormContext, j: number): number | null {
   return k;
 }
 
+/**
+ * "3:30-4:30am", "9:30-10:30pm": the half the range end names is the half of its start. An unmarked
+ * one-digit colon hour from 1 to 9, with no word naming a half and an end that names one, sits before
+ * the end and not hours past it. The guess flags stay, so confidence reads as before.
+ */
+function tailHalf(
+  c: FormContext,
+  first: Face,
+  start: Settled,
+  range: Range | null,
+  half: HalfWord | null,
+  end: Clock | null,
+): Settled {
+  if (range === null || end === null || half !== null || c.lex.language !== "en") return start;
+  if (first.half !== null || !first.colon || !first.oneDigit || first.hour < 1 || first.hour > 9)
+    return start;
+  if (range.face.half !== "am" && range.face.half !== "pm") return start;
+  const at = settled(c, { ...first, half: range.face.half }, half).at;
+  if (minutesOf(at) >= minutesOf(end)) return start;
+  if (at.hour === start.at.hour && at.minute === start.at.minute) return start;
+  return { ...start, at };
+}
+
 /** A clock time starting at token `i`, with its end when a range gives one, or `null`. */
 export function readClockAt(c: FormContext, i: number): ClockMatch | null {
   // An amount, the minutes of "1.5" or "3:2", and an end with no start ("bis 17 Uhr") start no clock.
@@ -667,8 +690,15 @@ export function readClockAt(c: FormContext, i: number): ClockMatch | null {
     const after = halfAfter(c, range?.next ?? first.next);
     const half = after?.half ?? c.halfBefore;
     if (nightUnsure(first, half)) return null;
+    const start = settled(c, first, half);
     const end = range === null ? null : settled(c, range.face, half).at;
-    return finish(c, i, settled(c, first, half), end, after?.next ?? range?.next ?? first.next);
+    return finish(
+      c,
+      i,
+      tailHalf(c, first, start, range, half, end),
+      end,
+      after?.next ?? range?.next ?? first.next,
+    );
   }
   // `7–9pm`, `10 bis 12 Uhr`: a lone hour takes the half its end names.
   const lone = faceAt(c, i, true);

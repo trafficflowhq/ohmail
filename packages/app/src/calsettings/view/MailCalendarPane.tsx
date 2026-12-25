@@ -60,6 +60,8 @@ function MailOfferChoices({
   const [mailboxes, setMailboxes] = useState<Source[] | null>(null);
   const read = host.reads.mailboxes;
   useEffect(() => {
+    // A new reader answers for itself; what the last one said must not stand while it works.
+    setMailboxes(null);
     if (read === NONE) return;
     let live = true;
     void read().then(

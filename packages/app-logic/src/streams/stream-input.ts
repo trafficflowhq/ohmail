@@ -23,15 +23,25 @@ export function listenToTouch(
   let touchFrom: { x: number; y: number } | null = null;
   const onTouchStart = (e: TouchEvent): void => {
     const t = e.touches[0];
-    touchFrom = t ? cssPoint(t) : null;
+    /* Only a lone finger can carry a card; a second finger on the screen is a pinch, not a hand. */
+    touchFrom = e.touches.length === 1 && t ? cssPoint(t) : null;
     countHand();
     rule.touchDown(now());
   };
   const onTouchMove = (e: TouchEvent): void => {
+    if (e.touches.length !== 1) {
+      touchFrom = null;
+      return;
+    }
     if (e.defaultPrevented) return;
-    rule.hand("touch", now(), true);
     const t = e.touches[0];
-    if (!t || !touchFrom) return;
+    if (!t) return;
+    if (!touchFrom) {
+      // One finger is left of two: the scroll goes on from where it stands now.
+      touchFrom = cssPoint(t);
+      return;
+    }
+    rule.hand("touch", now(), true);
     /* The finger's travel in CSS px, as the slop is: under the Text size a viewport read is off by its zoom. */
     const at = cssPoint(t);
     const dy = Math.abs(at.y - touchFrom.y);
