@@ -691,6 +691,7 @@ export abstract class EngineLifecycle extends EngineTrash {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.draftFilesUp?.stop();
     this.cancelGatheredNotify();
     this.cancelSentReplyCheck?.();
     this.cancelSentReplyCheck = undefined;
@@ -1115,6 +1116,8 @@ export abstract class EngineLifecycle extends EngineTrash {
       // mid-backlog leaves the old stamp standing, so the next drain still reads as a stale
       // resume and freshens again (idempotent: the seq guard absorbs the repeat).
       await this.store.setMeta(LAST_DRAIN_AT_META, this.now().toISOString());
+      // The server answers: a draft's file that waited for the line goes on now, not at its own next try.
+      this.draftFilesUp?.wake();
       // AND THE RETENTION GENERATION, at the same settle and under one condition: that nothing
       // this drain owed the mirror was left unfetched. A cold bootstrap owes nothing (the
       // snapshot walks the tail itself), a `full` mirror owes nothing, an adapter with no

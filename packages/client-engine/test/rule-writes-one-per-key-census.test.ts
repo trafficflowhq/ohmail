@@ -17,6 +17,8 @@ const ROOT = resolve(import.meta.dirname ?? ".", "../../..");
 const ROOTS = ["packages/client-engine/src", "apps/webapp/app", "packages/app-logic/src", "apps/mobile/src", "apps/desktop/src", "apps/paired-page/src"];
 
 const NAMED: Readonly<Record<string, string>> = {
+  "packages/app-logic/src/screener/group-undo.ts:pairSent":
+    "walks the writes one sender's press sent, not a list of rules: that press wrote once per key, and each write is taken back once",
 };
 
 const WRITE_KINDS = new Set(["rule_update", "rule_delete"]);

@@ -36,7 +36,7 @@ describe("the Month", () => {
         <MonthView input={rangeInput()} acts={acts} edge={NO_EDGE} />
       </Words>,
     );
-    fireEvent.click(screen.getByRole("button", { name: "14:30 Poster review" }));
+    fireEvent.click(screen.getByRole("button", { name: "14:30 Poster review, Wednesday 18 November" }));
     fireEvent.click(screen.getByRole("button", { name: "Makersfest" }));
     expect(said).toEqual(["event poster", "event fest"]);
   });
@@ -75,8 +75,12 @@ describe("the Month", () => {
         <MonthView input={rangeInput({ events: crowded, open: "e13" })} acts={acts} edge={NO_EDGE} />
       </Words>,
     );
-    expect(screen.getByRole("button", { name: "13:00 Slot 13" }).getAttribute("aria-expanded")).toBe("true");
-    expect(screen.queryByRole("button", { name: "12:00 Slot 12" })).toBeNull();
+    expect(
+      screen
+        .getByRole("button", { name: "13:00 Slot 13, Wednesday 18 November" })
+        .getAttribute("aria-expanded"),
+    ).toBe("true");
+    expect(screen.queryByRole("button", { name: "12:00 Slot 12, Wednesday 18 November" })).toBeNull();
   });
   it("follows what it is handed, keeping nothing of its own", () => {
     const { acts } = actLog();
@@ -85,7 +89,7 @@ describe("the Month", () => {
         <MonthView input={rangeInput()} acts={acts} edge={NO_EDGE} />
       </Words>,
     );
-    expect(screen.queryByRole("button", { name: "12:00 Lunch" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "12:00 Lunch, Tuesday 17 November" })).toBeNull();
     rerender(
       <Words>
         <MonthView
@@ -97,7 +101,7 @@ describe("the Month", () => {
         />
       </Words>,
     );
-    expect(screen.getByRole("button", { name: "12:00 Lunch" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "12:00 Lunch, Tuesday 17 November" })).toBeTruthy();
     rerender(
       <Words>
         <MonthView
@@ -107,7 +111,7 @@ describe("the Month", () => {
         />
       </Words>,
     );
-    expect(screen.queryByRole("button", { name: "14:30 Poster review" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "14:30 Poster review, Wednesday 18 November" })).toBeNull();
   });
   it("week numbers where the setting is on: week 53 at the end of 2026", () => {
     const { acts, said } = actLog();

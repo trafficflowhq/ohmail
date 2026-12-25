@@ -650,6 +650,9 @@ const ALLOWLIST: Record<string, string> = {
   "packages/services/src/workflows-service.ts insert folderState": LEAVES_WITH_ITS_LETTER,
   "apps/sidecar/src/cloud-mirror.ts insert messageStates": LEAVES_WITH_ITS_LETTER,
   "apps/sidecar/src/cloud-mirror.ts insert messageTags": LOCAL_COPY,
+  "apps/sidecar/src/cloud-mirror.ts insert draftFiles":
+    "the server's list of a draft's files, on the paired install's own store of one account: written only while " +
+    "the draft itself stands there, in the transaction that wrote it, and without a key to any bytes",
   "apps/sidecar/src/cloud-mirror.ts insert routingDecisions": LOCAL_COPY,
   "apps/sidecar/src/cloud-mirror.ts insert messageBodies": LOCAL_COPY,
   "apps/worker/src/ingest-run.ts insert attachments": ON_THE_WORKERS_WRITE,

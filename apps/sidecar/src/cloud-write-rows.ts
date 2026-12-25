@@ -32,6 +32,7 @@ export const WRITE_ROWS: Readonly<Record<string, WriteRoute>> = {
   "DELETE /drafts/:id": verbs("draft_discard"),
   "DELETE /drafts/:id/conditional": verbs("draft_discard"),
   "DELETE /drafts/:id/schedule": verbs("draft_schedule_cancel"),
+  "DELETE /drafts/:id/files/:fileId": direct,
   "DELETE /folders/:id": verbs("folder_delete"),
   "DELETE /folders/:id/op": verbs("folder_op_dismiss"),
   "DELETE /kb/:id": none,
@@ -101,6 +102,8 @@ export const WRITE_ROWS: Readonly<Record<string, WriteRoute>> = {
   "POST /drafts/:id/resolve": verbs("draft_resolve"),
   "POST /drafts/:id/schedule": direct,
   "POST /drafts/:id/schedule-with-files": direct,
+  "POST /drafts/:id/files": direct,
+  "POST /drafts/:id/files/:fileId/pieces": direct,
   "POST /drafts/from-text": direct,
   // The mailbox rows too: a send can record the mailbox's Sent folder (one made after connecting).
   "POST /drafts/:id/send": { rows: "sync+mailboxes", verbs: ["mail_send"] },

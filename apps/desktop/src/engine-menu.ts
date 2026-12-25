@@ -116,7 +116,7 @@ export function shutEnginePageMenu(
   // The letter focus watcher gets first chance in capture, including after focus returns to the page.
   const copy = (event: KeyboardEvent): void => {
     if (event.defaultPrevented || !event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
-    if (event.key.toLowerCase() !== "c") return;
+    if (event.key?.toLowerCase() !== "c") return;
     const field = doc.activeElement;
     if (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) {
       // Email and number fields can have a selection without exposing its bounds.

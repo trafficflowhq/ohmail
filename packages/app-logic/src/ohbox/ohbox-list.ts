@@ -13,7 +13,7 @@ import { useHold } from "./hold.js";
 import { ohboxKeys } from "./keys.js";
 import { useAfterVerbLanding } from "./landing.js";
 import { useMarks } from "./marks.js";
-import { useExtendPick, usePickSet, usePickVerbs, useVisitPicks } from "./picks.js";
+import { useExtendPick, usePickSet, usePickVerbs, useVisitPicks, type PickSet } from "./picks.js";
 import { useSessionPlacement, type SessionPlacement } from "./placement.js";
 import { useOhboxPointer } from "./pointer.js";
 import { useReadWiring } from "./read-wiring.js";
@@ -105,6 +105,7 @@ export function useOhboxList(whole: OhboxListInput): OhboxListModel {
     order,
     open,
     extendPick,
+    chooseAll: chooseEveryRow(navRows, pickSet),
     onAddTag: input.onAddTag,
   });
   const readColRef = input.readColRef;
@@ -165,6 +166,23 @@ export function useOhboxList(whole: OhboxListInput): OhboxListModel {
 
 const NO_RESURFACED: NonNullable<OhboxListInput["resurfacedRows"]> = [];
 const membersOf = (row: NonNullable<OhboxListInput["resurfacedRows"]>[number]) => row.members;
+
+/**
+ * ⌘/Ctrl+A over the picks: the same set a Shift-click from the first row to the last reaches —
+ * every row's members, grouped rows included — and pressed again over the whole set it clears.
+ * One state, the pick set's own.
+ */
+function chooseEveryRow(
+  navRows: readonly { readonly members: readonly { readonly id: string }[] }[],
+  pickSet: PickSet,
+): () => void {
+  return () => {
+    const every = navRows.flatMap((row) => row.members.map((m) => m.id));
+    if (every.length === 0) return;
+    if (every.every((id) => pickSet.picked.has(id))) pickSet.clearPicked();
+    else pickSet.setPicked(new Set(every));
+  };
+}
 
 /** The list's own field narrows the Ohbox: its three groups keep the rows the words find. */
 function useQuickInput(whole: OhboxListInput, placement: SessionPlacement) {

@@ -32,9 +32,11 @@ export async function measurePress(target, perform, effect, timeoutMs, eventType
           return false;
         return getComputedStyle(node).visibility === "visible";
       };
-      const matches = ({ selector, prefix, includes, hidden }) => {
+      const matches = ({ selector, prefix, includes, hidden, value, attribute }) => {
         const shown = [...document.querySelectorAll(selector)].some((node) => {
           if (!visible(node)) return false;
+          if (value !== undefined && node.value !== value) return false;
+          if (attribute && node.getAttribute(attribute[0]) !== attribute[1]) return false;
           if (prefix === undefined && includes === undefined) return true;
           const text = node.textContent.trim();
           return (
@@ -145,6 +147,7 @@ export async function measureScroll(page, scroller, { screens, timeoutMs, direct
     }
     let began = null;
     let lastInputAt = null;
+    let firstMoveMs = null;
     let latestPosition = origin;
     let lastChangeAt = null;
     let distancePx = 0;
@@ -161,6 +164,7 @@ export async function measureScroll(page, scroller, { screens, timeoutMs, direct
         frames.push(time);
         const current = element.scrollTop;
         if (current !== latestPosition) {
+          firstMoveMs ??= performance.now() - began;
           distancePx += Math.abs(current - latestPosition);
           lastChangeAt = time;
         }
@@ -179,6 +183,7 @@ export async function measureScroll(page, scroller, { screens, timeoutMs, direct
         began === null ? null : (frames.find((time) => time > lastActivityAt) ?? frames.at(-1) ?? null);
       return {
         began,
+        firstMoveMs,
         end,
         frames: frames.filter((time) => time >= began && time <= end),
         netPx: latestPosition - origin,
@@ -226,6 +231,7 @@ export async function measureScroll(page, scroller, { screens, timeoutMs, direct
   const reached = !inputFailed && began !== null && end !== null && actualPx >= requestedPx - 1;
   return {
     ms: end === null ? null : end - began,
+    firstMoveMs: data.firstMoveMs,
     reached,
     why: reached
       ? undefined

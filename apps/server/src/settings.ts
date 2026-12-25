@@ -6,7 +6,7 @@ import {
 import { aiProviderEnv, type AiProviderEnv } from "@trafficflow/core/ai-provider-env";
 import { transactionPoolerReason } from "@trafficflow/db";
 import { msOAuthEnv, pgTransportReason, type MsOAuthBootstrap } from "@trafficflow/db/cloud";
-import { makeAuthConfig, type AuthConfig } from "@trafficflow/services";
+import { draftFilesTakenFor, makeAuthConfig, type AuthConfig } from "@trafficflow/services";
 import { DEFAULT_SSE, type BuildIdentitySource, type SseConfig } from "@trafficflow/api";
 import {
   DEFAULT_PORT, SELF_HOST_SSE, bareAddress, buildIdentityError, buildIdentityOf,
@@ -151,6 +151,8 @@ export interface Settings {
   clientReportsPhones?: boolean;
   newDeviceMail?: boolean;
   startVeto?: string[];
+  /** `OHMAIL_DRAFT_FILES`: whose drafts may put files here; `null` where it is unset, and `/hello` then names no such feature. */
+  draftFiles: ((accountId: string) => boolean) | null;
   sse: SseConfig;
   bootstrap?: { off: string[] };
   customerMail: CustomerMail | null;
@@ -660,6 +662,7 @@ export function loadSettings(env: NodeJS.ProcessEnv, door: SettingsDoorInput, pu
     clientReports: rolloutEnabled("TF_CLIENT_REPORTS", env.TF_CLIENT_REPORTS),
     clientReportsPhones: rolloutEnabled("TF_CLIENT_REPORTS_PHONES", env.TF_CLIENT_REPORTS_PHONES),
     newDeviceMail: rolloutEnabled("TF_NEW_DEVICE_MAIL", env.TF_NEW_DEVICE_MAIL),
+    draftFiles: present(env, "OHMAIL_DRAFT_FILES") ? draftFilesTakenFor(trimmed(env, "OHMAIL_DRAFT_FILES")) : null,
     ...startSettings(env),
     ...(present(env, "TF_START_VETO")
       ? { startVeto: trimmed(env, "TF_START_VETO").split(",").map((name) => name.trim()).filter(Boolean) }

@@ -172,12 +172,16 @@ export function useSeedReview({
       return;
     }
     let live = true;
+    /* A read made again that fails leaves the list that stands, and what was ticked on it: only a first one says so. */
+    const failed = (said: SeedSaid): void => {
+      if (offered.current === null) setPhase({ at: "unavailable", said });
+    };
     wire.read().then(
       (answer) => {
         if (!live) return;
         const read = seedReviewOf(answer);
         if (read === null) {
-          setPhase({ at: "unavailable", said: null });
+          failed(null);
           return;
         }
         const review = freshOnly ? freshOf(read) : read;
@@ -196,7 +200,7 @@ export function useSeedReview({
         );
       },
       (thrown: unknown) => {
-        if (live) setPhase({ at: "unavailable", said: saidOf(thrown) });
+        if (live) failed(saidOf(thrown));
       },
     );
     return () => {

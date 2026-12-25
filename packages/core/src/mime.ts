@@ -5,7 +5,7 @@ import type { AddressObject, Attachment, ParsedMail } from "mailparser";
 import { canonicalId } from "./identity.js";
 import { htmlWords } from "./html-text.js";
 import { prepareHtmlForStorage } from "./html-storage.js";
-import { mailDate } from "./mail-date.js";
+import { mailDate, isImpossibleDay } from "./mail-date.js";
 import { ParseDeadlineExceeded, parseBounded, startParseBudget, type ParseSigns } from "./mime-parse.js";
 import type { NormalizedMessage, AttachmentMeta } from "./types.js";
 import type { Logger } from "./log.js";
@@ -513,8 +513,11 @@ function letterOf(parsed: ParsedMail, htmlToTextRefused: boolean): NormalizedMes
   const dateLines = headers["date"];
   const dateLine = dateLines?.[dateLines.length - 1];
   const sent = mailDate(dateLine);
-  const runtimeDate = sent !== null && parsed.date && Number.isFinite(new Date(dateLine!).getTime())
-    && parsed.date.getTime() !== sent.getTime() ? parsed.date : undefined;
+  // A day no calendar has gets no sent date — arrival takes over — but the runtime's own (rolled)
+  // reading stays as runtimeDate, so a row stored under that reading still dedups to one.
+  const rolled = isImpossibleDay(dateLine);
+  const runtimeDate = (sent !== null || rolled) && parsed.date && Number.isFinite(dateLine === undefined ? NaN : new Date(dateLine).getTime())
+    && (sent === null || parsed.date.getTime() !== sent.getTime()) ? parsed.date : undefined;
   return {
     canonical: canonicalId(parsed.messageId ? scrubNul(parsed.messageId) : null, bodyForCanonical),
     subject: scrubNul(parsed.subject ?? ""),
@@ -524,7 +527,7 @@ function letterOf(parsed: ParsedMail, htmlToTextRefused: boolean): NormalizedMes
     // sender chooses, so leaving it out of the logical identity would be the UNSAFE direction: two
     // messages differing only in Cc would be one row and the second would never be shown.
     cc: addrList(parsed.cc),
-    date: sent ?? parsed.date ?? null,
+    date: sent ?? (rolled ? null : parsed.date ?? null),
     ...(runtimeDate ? { runtimeDate } : {}),
     headers,
     ...(words !== "" ? { textBody: words, ownText: text } : { textBody: text }),

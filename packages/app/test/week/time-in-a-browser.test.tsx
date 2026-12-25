@@ -406,7 +406,7 @@ describe("calendar arrival motion", () => {
     try {
       await dayHours(page, "week", undefined, false);
       await page.evaluate(() => document.documentElement.removeAttribute("data-rm"));
-      await page.getByRole("button", { name: /Dentist.*09:30/ }).click();
+      await page.getByRole("button", { name: /^Dentist.*09:30/ }).click();
       const frame = await page.locator(".oh-bridge").evaluate((element) => {
         const effect = element.getAnimations().find((animation) => animation instanceof CSSAnimation)
           ?.effect as KeyframeEffect | undefined;
@@ -471,7 +471,7 @@ describe("calendar arrival motion", () => {
         if (reducedMotion === "no-preference") {
           await page.evaluate(() => document.documentElement.removeAttribute("data-rm"));
         }
-        await page.getByRole("button", { name: /Dentist.*09:30/ }).click();
+        await page.getByRole("button", { name: /^Dentist.*09:30/ }).click();
         const card = page.getByRole("dialog", { name: "Dentist" });
         const arrival = await card.evaluate((element) => {
           const effect = element.getAnimations().find((animation) => animation instanceof CSSAnimation)
@@ -505,7 +505,7 @@ describe("calendar arrival motion", () => {
           await page.evaluate(() => document.documentElement.removeAttribute("data-rm"));
         }
         await page.mouse.click(x, y(812));
-        const draft = day.getByRole("button", { name: /New event, 13:30/ });
+        const draft = day.getByRole("button", { name: /^New event, 13:30/ });
         const arrival = await draft.evaluate((element) => {
           const effect = element.getAnimations().find((animation) => animation instanceof CSSAnimation)
             ?.effect as KeyframeEffect | undefined;
@@ -574,7 +574,7 @@ it.each(["start", "end"] as const)(
     const page = await browser!.newPage({ viewport: { width: 1440, height: 900 } });
     try {
       const { x, y } = await dayHours(page, "week", undefined, true, "&record-times");
-      const event = page.getByRole("button", { name: /Dentist.*09:30/ });
+      const event = page.getByRole("button", { name: /^Dentist.*09:30/ });
       const handle = event.locator(`[data-cal-resize=${edge}]`);
       const grip = (await handle.boundingBox())!;
       const friday = (await page.getByRole("group", { name: /Friday.*13/ }).boundingBox())!;

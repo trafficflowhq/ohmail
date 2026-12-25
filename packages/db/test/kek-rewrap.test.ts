@@ -7,7 +7,7 @@ import { makeTestDb } from "../src/testing.js";
 // Every table either schema module exports, not only the ones the drizzle client is handed: a sealed
 // column on a table outside that list (mail 0180's pieces) must still be found.
 import * as schema from "../src/schema.js";
-import { accounts, users, mailboxes, mailboxCredentials, scheduledSendFiles, calConnections, calCredentials } from "../src/schema-mail.js";
+import { accounts, users, mailboxes, mailboxCredentials, scheduledSendFiles, calConnections, calCredentials, draftFiles } from "../src/schema-mail.js";
 import {
   totpSecrets, staffUsers, mailboxOauthCeremonies,
   mailboxOauthDeviceCeremonies, oauthProviderConfig,
@@ -99,6 +99,8 @@ async function seedAllSites(version: number): Promise<Record<string, string>> {
     "oauth_provider_config.client_secret_enc": `client-secret-${randomUUID()}`,
     // Mail 0180: a server's scheduled-letter piece, whose envelope is the piece's own key.
     "scheduled_send_files.dek_enc": `piece-key-${randomUUID()}`,
+    // Mail 0257: the key of one file of a draft.
+    "draft_files.dek_enc": `file-key-${randomUUID()}`,
     // Mail 0205: a calendar connection's sealed secret.
     "cal_credentials.secret_enc": `calendar-secret-${randomUUID()}`,
   };
@@ -144,6 +146,11 @@ async function seedAllSites(version: number): Promise<Record<string, string>> {
     filename: "a.pdf", contentType: "application/pdf", sizeBytes: 3, contentSha256: "ab".repeat(32), rawB64: "c2Vh",
     dekEnc: sealedAt(version, secrets["scheduled_send_files.dek_enc"]), dekKeyVersion: version,
   });
+  await db.insert(draftFiles).values({
+    accountId, id: randomUUID(), draftId: randomUUID(), filename: "a.pdf", contentType: "application/pdf", sizeBytes: 3,
+    contentSha256: "ab".repeat(32), pieces: 1, expiresAt: new Date(Date.now() + 900_000),
+    dekEnc: sealedAt(version, secrets["draft_files.dek_enc"]), dekKeyVersion: version,
+  });
   const [connection] = await db.insert(calConnections).values({ accountId, provider: "caldav" }).returning();
   await db.insert(calCredentials).values({
     accountId, connectionId: connection!.id, kind: "password",
@@ -162,6 +169,7 @@ async function readAll(): Promise<Record<string, { ct: string | null; kv: number
   const [p] = await db.select().from(oauthProviderConfig);
   const [f] = await db.select().from(scheduledSendFiles);
   const [k] = await db.select().from(calCredentials);
+  const [w] = await db.select().from(draftFiles);
   return {
     "mailbox_credentials.secret_enc": { ct: c?.secretEnc ?? null, kv: c?.keyVersion ?? null },
     "totp_secrets.secret_enc": { ct: t?.secretEnc ?? null, kv: t?.keyVersion ?? null },
@@ -180,6 +188,7 @@ async function readAll(): Promise<Record<string, { ct: string | null; kv: number
       ct: p?.clientSecretEnc ?? null, kv: p?.clientSecretKeyVersion ?? null,
     },
     "scheduled_send_files.dek_enc": { ct: f?.dekEnc ?? null, kv: f?.dekKeyVersion ?? null },
+    "draft_files.dek_enc": { ct: w?.dekEnc ?? null, kv: w?.dekKeyVersion ?? null },
     "cal_credentials.secret_enc": { ct: k?.secretEnc ?? null, kv: k?.keyVersion ?? null },
   };
 }
@@ -270,9 +279,9 @@ describe("CRYPTO-4 — the census answers 'does anything still reference V<n>'",
     // EIGHT since cloud 0046: `staff_users` and `totp_secrets` each carry two sealed sites, the
     // live pair and the pending one an enrolment or a replacement in progress holds. NINE with mail
     // 0180's scheduled-letter pieces, TEN with mail 0205's calendar credential.
-    expect(census.outstanding).toBe(10);
+    expect(census.outstanding).toBe(11);
     for (const s of census.sites) expect(s.outstanding, s.site).toBe(1);
-    expect(formatCensus(census).at(-1)).toContain("10 row(s) still below V" + "2");
+    expect(formatCensus(census).at(-1)).toContain("11 row(s) still below V" + "2");
   });
 
   /**
@@ -361,12 +370,12 @@ describe("CRYPTO-4 — the census answers 'does anything still reference V<n>'",
 });
 
 describe("CRYPTO-4 — the pass moves every site onto the current version", () => {
-  it("re-wraps all ten sites, preserving every plaintext exactly", async () => {
+  it("re-wraps all eleven sites, preserving every plaintext exactly", async () => {
     const secrets = await seedAllSites(1);
     const kp = fakeProvider(2);
     const r = await runKekRewrap({ db: db as unknown as Tx, keyProvider: kp, apply: true });
 
-    expect(r.rewrapped).toBe(10);
+    expect(r.rewrapped).toBe(11);
     expect(r.failed).toBe(0);
     expect(r.raced).toBe(0);
     expect(r.truncated).toBe(false);
@@ -385,10 +394,10 @@ describe("CRYPTO-4 — the pass moves every site onto the current version", () =
     const r = await runKekRewrap({ db: db as unknown as Tx, keyProvider: kp, apply: false });
 
     expect(r.rewrapped).toBe(0);
-    expect(r.census.outstanding).toBe(10);
+    expect(r.census.outstanding).toBe(11);
     expect(kp.encrypts).toBe(0);                       // not one envelope was even built
     expect(await readAll()).toEqual(before);
-    expect(Object.keys(secrets)).toHaveLength(10);
+    expect(Object.keys(secrets)).toHaveLength(11);
   });
 
   /**
@@ -440,7 +449,7 @@ describe("CRYPTO-4 — the pass moves every site onto the current version", () =
       db: db as unknown as Tx, keyProvider: fakeProvider(2), apply: true, batchLimit: 1,
     });
     expect(r.truncated).toBe(true);
-    expect(r.rewrapped).toBe(10);                      // one per site, the eleventh deferred
+    expect(r.rewrapped).toBe(11);                      // one per site, the twelfth deferred
 
     const second = await runKekRewrap({
       db: db as unknown as Tx, keyProvider: fakeProvider(2), apply: true, batchLimit: 1,
@@ -470,7 +479,7 @@ describe("CRYPTO-4 — fail closed: a value that will not decrypt is REPORTED, n
     const r = await runKekRewrap({ db: db as unknown as Tx, keyProvider: kp, apply: true });
 
     expect(r.rewrapped).toBe(0);
-    expect(r.failed).toBe(10);
+    expect(r.failed).toBe(11);
     expect(await readAll()).toEqual(before);
     for (const f of r.failures) {
       expect(f.reason, f.site).toBe("no_kek_for_version");
@@ -507,7 +516,7 @@ describe("CRYPTO-4 — fail closed: a value that will not decrypt is REPORTED, n
     const r = await runKekRewrap({ db: db as unknown as Tx, keyProvider: kp, apply: true });
 
     expect(r.rewrapped).toBe(0);
-    expect(r.failed).toBe(10);
+    expect(r.failed).toBe(11);
     for (const f of r.failures) expect(f.reason, f.site).toBe("roundtrip_mismatch");
     expect(await readAll()).toEqual(before);
   });
@@ -521,7 +530,7 @@ describe("CRYPTO-4 — fail closed: a value that will not decrypt is REPORTED, n
       db: db as unknown as Tx, keyProvider: fakeProvider(2), apply: true,
     });
     expect(r.failed).toBe(1);
-    expect(r.rewrapped).toBe(10);
+    expect(r.rewrapped).toBe(11);
     const census = await kekRewrapCensus(db as unknown as Tx, 2);
     expect(census.outstanding).toBe(1);               // the corrupt row, and only it
   });
@@ -548,7 +557,7 @@ describe("CRYPTO-4 — nothing this pass emits can carry key material", () => {
       expect(emitted, `${site} plaintext`).not.toContain(plaintext);
       expect(emitted, `${site} stored ciphertext`).not.toContain(before[site]!.ct);
     }
-    expect(events).toHaveLength(10);
+    expect(events).toHaveLength(11);
   });
 
   /**
@@ -709,7 +718,7 @@ describe("retiring a version — the step the re-wrap prints last", () => {
     const census = await kekRewrapCensus(db as unknown as Tx, 2);
     const text = formatRetireStep({ census, retiredThrough: 0, failed: 0 }).join("\n");
     expect(text).toContain("Do NOT remove any KEK version yet");
-    expect(text).toContain(`10 row(s) remain below ${v(2)}`);
+    expect(text).toContain(`11 row(s) remain below ${v(2)}`);
     expect(text).not.toContain(KEY_RING_RETIRED);
   });
 

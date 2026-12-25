@@ -146,6 +146,11 @@ export {
 } from "./bound.js";
 // A device store's deleted bytes handed back; a server pool is sent nothing (`reclaim-space.ts`).
 export { reclaimSpace, type ReclaimedTable } from "./reclaim-space.js";
+export {
+  DRAFT_FILE_KEEP_MS, DRAFT_FILE_PIECE_BYTES, DRAFT_FILE_UNFINISHED_MS, draftFileEnded, draftFilePiecePath, draftFilePieces,
+  draftFileToEnd, DRAFT_FILE_UNDO_MS, endDraftFiles, keepDraftFiles, livingDraftFileIds, parkDraftFiles, takeParkedDraftFiles, type DraftFilePieces,
+} from "./draft-files.js";
+export { sweepDraftFiles } from "./draft-files-sweep.js";
 // The relations an account's index-driven reads name, as a shape, and the tables' answer: all a store
 // without the row lock reads (`account-rows.ts`). The views' answer and the catalog read that picks
 // between the two are the hosted database's, on `@trafficflow/db/cloud`: never exported here, where

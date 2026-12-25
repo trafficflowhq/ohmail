@@ -2,7 +2,7 @@
  * THE ACTS THAT WRITE AND SEND A LETTER: members of `EngineMutation` (`acts.ts`).
  */
 import type { EmailAddress, ISODateTime } from "./base.js";
-import type { ComposeAttachment, DraftReplyAlternate, DraftForwardSource } from "./drafts.js";
+import type { ComposeAttachment, DraftFileRef, DraftReplyAlternate, DraftForwardSource } from "./drafts.js";
 
 export type SendAct =
   /**
@@ -108,6 +108,14 @@ export type SendAct =
        */
       attachments?: ComposeAttachment[];
       /**
+       * THE DRAFT'S FILES ON THE ACCOUNT'S SERVER as this press saw them: the ones the server adds, in the letter's order. With
+       * those that ride in `attachments` they are all of them; `[]`: the server adds none. Absent: this letter's files are not kept
+       * there. Frozen at the press, never read again from a later state of the draft, and never matched by a name.
+       */
+      draftFiles?: DraftFileRef[];
+      /** Beside {@link draftFiles}: files that ride in `attachments` although the server took them already (`DraftPressSeen.carried`). */
+      draftFilesCarried?: string[];
+      /**
        * Send later (mail 0077): the instant this message should leave, ISO
        * 8601 with timezone. Present ⇒ the adapter puts an appointment on
        * the draft (`POST /drafts/:id/schedule`) instead of sending — the
@@ -153,6 +161,11 @@ export type DraftAct =
       /** `null` ⇒ create. A server id ⇒ update THAT row. Never a client-minted id. */
       draftId: string | null;
       /**
+       * On a create, by Undo: the discarded draft whose files the server kept for this letter.
+       * Only the create request carries it; the row's own saves never name it again.
+       */
+      filesOf?: string;
+      /**
        * The SENDING mailbox. Required on create; on an update it RE-TARGETS the row — the From
        * pick has to reach the account, or a draft reopened on another device sends from the
        * identity the row froze at its first autosave. The server refuses the move on any row
@@ -197,6 +210,13 @@ export type DraftAct =
       draftId: string;
       /** The version shown when a delayed Discard was pressed. */
       ifContentRevision?: string;
+      /**
+       * The ids of this letter's files as the press saw them, when the discard is Undo's and the
+       * server should keep them for its return. Sent as a digest of the sorted, unique ids, and
+       * only beside {@link ifContentRevision}: a discard that cannot state both is refused rather
+       * than allowed to end the files quietly.
+       */
+      undoFileIds?: readonly string[];
       /** The version stamp for mirrors without a content revision. */
       ifUpdatedAt?: ISODateTime;
     }

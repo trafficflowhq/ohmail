@@ -13,6 +13,7 @@ import { AwsClient } from "aws4fetch";
 import { and, eq, gt, inArray, lte, sql } from "drizzle-orm";
 import { attachmentStaging } from "./schema-cloud.js";
 import { assertLedgerTx, type LedgerTx, type Tx } from "./change-log.js";
+import { DRAFT_FILES_FOLDER } from "./draft-files.js";
 import { fenceErased } from "./erasure-fence.js";
 import { dialect } from "./dialect/index.js";
 
@@ -499,6 +500,11 @@ export interface AttachmentStagingStorage {
    * Optional so every fake storage in a test keeps compiling; every production caller passes it.
    */
   download(objectPath: string, opts?: { maxBytes?: number }): Promise<Uint8Array>;
+  /**
+   * Store an object with the service credential, over one that is there. OPTIONAL as `list` is; both shipped stores have
+   * it. Only what is sealed already goes this way (a draft's files, `draft-files.ts`).
+   */
+  put?(objectPath: string, bytes: Uint8Array): Promise<void>;
   /** Remove objects. Best-effort by contract: a path that is already gone is not an error. */
   remove(objectPaths: readonly string[]): Promise<void>;
   /**
@@ -582,6 +588,18 @@ export function makeSupabaseStagingStorage(
       return opts?.maxBytes === undefined
         ? new Uint8Array(await res.arrayBuffer())
         : await readObjectWithin(res as unknown as Response, opts.maxBytes);
+    },
+
+    async put(objectPath, bytes) {
+      const res = await fetchImpl(`${base}/object/${encodeURIComponent(cfg.bucket)}/${enc(objectPath)}`, {
+        method: "POST",
+        headers: { ...auth, "content-type": "application/octet-stream", "x-upsert": "true" },
+        body: bytes as unknown as BodyInit,
+      });
+      if (!res.ok) {
+        throw new AttachmentStagingStorageError("put", res.status, await res.text().catch(() => ""));
+      }
+      await res.arrayBuffer().catch(() => undefined);
     },
 
     /**
@@ -783,6 +801,17 @@ export function makeS3StagingStorage(
       return opts?.maxBytes === undefined
         ? new Uint8Array(await res.arrayBuffer())
         : await readObjectWithin(res as unknown as Response, opts.maxBytes);
+    },
+
+    async put(objectPath, bytes) {
+      const req = await client.sign(urlFor(objectPath), {
+        method: "PUT", headers: { "content-type": "application/octet-stream" }, body: bytes as unknown as BodyInit,
+      });
+      const res = await fetchImpl(req);
+      if (!res.ok) {
+        throw new AttachmentStagingStorageError("put", res.status, await res.text().catch(() => ""));
+      }
+      await res.arrayBuffer().catch(() => undefined);
     },
 
     /**
@@ -1122,6 +1151,8 @@ export async function reconcileStagingOrphans(deps: {
 
     const candidates: Array<{ path: string; id: string }> = [];
     for (const o of page.objects) {
+      // The files of drafts lie in the same store and have a clean-up of their own (`draft-files-sweep.ts`).
+      if (o.objectPath.startsWith(DRAFT_FILES_FOLDER)) continue;
       const id = stagingTicketIdOf(o.objectPath);
       if (id === null) { unrecognised += 1; continue; }
       // No timestamp is not "old": an object the store cannot date is left where it is.

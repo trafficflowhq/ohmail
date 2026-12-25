@@ -4636,8 +4636,8 @@ it("names both timed resize edges and shows their keyboard focus", async () => {
     </div>,
     { entry: "calendar" },
     async (tab) => {
-      await tab.getByRole("button", { name: "Lunch" }).focus();
-      for (const edge of ["Resize start", "Resize end"]) {
+      await tab.getByRole("button", { name: "Lunch", exact: true }).focus();
+      for (const edge of ["Resize start Lunch", "Resize end Lunch"]) {
         await tab.keyboard.press("Tab");
         const focused = await tab.getByRole("button", { name: edge, exact: true }).evaluate(
           (target) => {
@@ -4656,6 +4656,112 @@ it("names both timed resize edges and shows their keyboard focus", async () => {
       }
     },
   );
+});
+
+it("the start and end resize buttons identify their own appointment", async () => {
+  const tree = await spoken(
+    <div style={{ position: "relative", width: 240, height: 80 }}>
+      <EventChip
+        size="block"
+        tone={243}
+        title="Cedar studio visit"
+        label="Cedar studio visit, 07:00 to 07:30"
+        timeEdges={{ start: "Resize start", end: "Resize end" }}
+        place={{ top: 0, height: 58 }}
+      />
+    </div>,
+    { entry: "calendar" },
+  );
+  const buttons = tree.filter((node) => node.role === "button").map((node) => node.name);
+  expect(buttons).toEqual([
+    "Cedar studio visit, 07:00 to 07:30",
+    "Resize start Cedar studio visit, 07:00 to 07:30",
+    "Resize end Cedar studio visit, 07:00 to 07:30",
+  ]);
+});
+
+it("two appointments at the same time keep their own resize names", async () => {
+  const names = await drawn(
+    <div style={{ position: "relative", width: 240, height: 80 }}>
+      <EventChip
+        size="block"
+        tone={243}
+        title="Standup"
+        label="Standup, 09:00 to 09:30"
+        timeEdges={{ start: "Resize start", end: "Resize end" }}
+        place={{ top: 0, height: 28 }}
+      />
+      <EventChip
+        size="block"
+        tone={243}
+        title="Standup"
+        label="Standup, 09:00 to 09:15"
+        timeEdges={{ start: "Resize start", end: "Resize end" }}
+        place={{ top: 0, height: 28, columns: 2, column: 1 }}
+      />
+    </div>,
+    () =>
+      [...document.querySelectorAll<HTMLButtonElement>(".oh-ev-edges button")].map((edge) =>
+        edge.getAttribute("aria-label"),
+      ),
+    { entry: "calendar" },
+  );
+  expect(names).toEqual([
+    "Resize start Standup, 09:00 to 09:30",
+    "Resize end Standup, 09:00 to 09:30",
+    "Resize start Standup, 09:00 to 09:15",
+    "Resize end Standup, 09:00 to 09:15",
+  ]);
+});
+
+it("the keyboard still reaches the named resize edge and Escape leaves it", async () => {
+  await opened(
+    <div style={{ position: "relative", width: 240, height: 80 }}>
+      <EventChip
+        size="block"
+        tone={243}
+        title="Lunch"
+        timeEdges={{ start: "Resize start", end: "Resize end" }}
+        place={{ top: 0, height: 58 }}
+      />
+    </div>,
+    { entry: "calendar" },
+    async (tab) => {
+      const edge = tab.getByRole("button", { name: "Resize end Lunch", exact: true });
+      await edge.focus();
+      await tab.keyboard.press("ArrowDown");
+      const said = () =>
+        edge.evaluate((target) => ({
+          active: target === document.activeElement,
+          shortcuts: target.getAttribute("aria-keyshortcuts"),
+        }));
+      expect(await said()).toEqual({ active: true, shortcuts: "ArrowUp ArrowDown" });
+      await tab.keyboard.press("Escape");
+      expect(await said()).toEqual({ active: true, shortcuts: "ArrowUp ArrowDown" });
+    },
+  );
+});
+
+it("a view-only appointment offers no resize button", async () => {
+  const count = await drawn(
+    <div style={{ position: "relative", width: 240, height: 80 }}>
+      <EventChip
+        size="block"
+        tone={243}
+        title="Locked lecture"
+        label="Locked lecture, 10:00 to 11:00"
+        viewOnly
+        timeEdges={{ start: "Resize start", end: "Resize end" }}
+        place={{ top: 0, height: 58 }}
+      />
+    </div>,
+    () =>
+      [...document.querySelectorAll("button")].filter((button) =>
+        (button.getAttribute("aria-label") ?? "").startsWith("Resize"),
+      ).length,
+    { entry: "calendar" },
+  );
+  expect(count).toBe(0);
 });
 
 it.each(["paper", "mono"] as const)(
@@ -5826,8 +5932,9 @@ describe("the rail's folders, many of them", () => {
     name: `Folder ${i}`,
     depth: i % 3 === 2 ? 1 : 0,
   }));
+  // As the frame stands it: a cell of a grid, so the rail is as high as its room whatever is in it.
   const rail = (
-    <div style={{ height: 520, display: "flex", flexDirection: "column", width: 248 }}>
+    <div style={{ height: 520, display: "grid", gridTemplateRows: "minmax(0, 1fr)", width: 248 }}>
       <Rail
         label="Places"
         groups={[

@@ -30,8 +30,8 @@ import en from "../../messages/en.json";
 import { SearchFrame } from "./frame";
 
 export const WORDS: Record<"en" | "de", Messages> = {
-  en: { search: en.search, screener: en.screener } as Messages,
-  de: { search: de.search, screener: de.screener } as Messages,
+  en: { search: en.search, screener: en.screener, ohbox: en.ohbox } as Messages,
+  de: { search: de.search, screener: de.screener, ohbox: de.ohbox } as Messages,
 };
 
 /** What jsdom lacks that the kit's parts ask for: a media query that answers, an animation that ends. */
@@ -62,6 +62,7 @@ export interface Plain {
   folder?: string;
   unread?: boolean;
   file?: boolean;
+  to?: readonly { name?: string | null; address: string }[];
 }
 
 export function letter(p: Plain): EngineMessage {
@@ -73,7 +74,7 @@ export function letter(p: Plain): EngineMessage {
     messageIdHeader: null,
     subject: p.subject,
     from: { name: p.from === undefined ? "Giulia Rossi" : p.from, address: p.address ?? "giulia@terra-cotta.example" },
-    to: [],
+    to: (p.to ?? []).map((one) => ({ name: one.name ?? null, address: one.address })),
     cc: [],
     date: "2026-11-10T09:00:00.000Z",
     folder: p.folder ?? "INBOX",

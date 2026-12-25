@@ -30,7 +30,7 @@ export function copyVerb(event: KeyboardEvent): CopyVerb | undefined {
     event.metaKey !== (modGlyph() === "⌘")
   )
     return;
-  const letter = event.key.toLowerCase();
+  const letter = event.key?.toLowerCase() ?? "";
   return Object.hasOwn(verbs, letter) ? verbs[letter as keyof typeof verbs] : undefined;
 }
 

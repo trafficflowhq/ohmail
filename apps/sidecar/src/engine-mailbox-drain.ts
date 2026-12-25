@@ -394,6 +394,8 @@ export function drainSection(scope: EngineScope, box: MailboxScope, config: Side
            Asked before the lane, which would itself read as mail coming in. See `local-retention.ts`. */
         if (cycles > 0 && localRetentionDue(scope.db)) {
           await upkeep(() => runLocalRetention(scope.db as unknown as Tx, scope.world.accountId, scope.now(), scope.log));
+          // The bytes of ended draft files are on the disk, not in the store, so this waits in no lane of the store's.
+          await scope.sweepDraftFiles();
         }
         /* ONE LINE PER DRAIN, WRITTEN AT THE DRAIN'S END — a settled mailbox emits it every poll
            interval, so it stays quiet; a slow or spinning drain is the line that shows it.

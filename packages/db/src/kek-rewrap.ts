@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { and, eq, is, isNotNull, isNull, lt, lte, sql, Column, type SQL } from "drizzle-orm";
 import { type PgColumn, type PgTable } from "drizzle-orm/pg-core";
 import type { Tx, LedgerTx } from "./change-log.js";
-import { calCredentials, mailboxCredentials, scheduledSendFiles } from "./schema-mail.js";
+import { calCredentials, draftFiles, mailboxCredentials, scheduledSendFiles } from "./schema-mail.js";
 import {
   totpSecrets, staffUsers, mailboxOauthCeremonies, mailboxOauthDeviceCeremonies, oauthProviderConfig,
 } from "./schema-cloud.js";
@@ -159,6 +159,14 @@ export const WRAPPED_SECRET_SITES: readonly WrappedSecretSite[] = [
     table: scheduledSendFiles,
     ciphertext: "dekEnc", keyVersion: "dekKeyVersion",
     key: ["accountId", "draftId", "fileNo", "seq"], keyIsSecret: false,
+  },
+  {
+    // The key of one file of a draft (mail 0257): it opens pieces that lie in the file store for up to
+    // ninety days after the draft last changed. An ended file has no key and is outside every query below.
+    site: "draft_files.dek_enc",
+    table: draftFiles,
+    ciphertext: "dekEnc", keyVersion: "dekKeyVersion",
+    key: ["accountId", "id"], keyIsSecret: false,
   },
 ];
 

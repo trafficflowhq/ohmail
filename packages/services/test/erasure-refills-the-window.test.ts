@@ -5,7 +5,7 @@ import { dialect } from "@trafficflow/db/dialect";
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import {
-  PROFILE_FOUND_AUDIT_ACTION, accounts, auditLog, drafts, eraseOwedMailbox, mailboxes, messages, outboundSends, recordChanges,
+  PROFILE_FOUND_AUDIT_ACTION, accounts, auditLog, draftFiles, drafts, eraseOwedMailbox, mailboxes, messages, outboundSends, recordChanges,
   threadNotes, threads, type LedgerTx,
   accountPass, mailboxPass, markPassDone, passProgress,
 } from "@trafficflow/db";
@@ -145,6 +145,13 @@ describe("erasing a mailbox on the hosted door", () => {
       accountId, mailboxId: kept!.id, threadId: own!.id, inReplyToMessageId: goneOwn, subject: "Re: from the other mailbox",
     }).returning();
     const [goneDraft] = await db.insert(drafts).values({ accountId, mailboxId: gone!.id, subject: "gone's own" }).returning();
+    // Each draft with a file the server keeps.
+    const file = (draftId: string, filename: string) => ({
+      accountId, id: randomUUID(), draftId, filename, contentType: "application/pdf", sizeBytes: 4,
+      contentSha256: "ab".repeat(32), pieces: 1, received: 1, readyAt: NOW, dekEnc: "a sealed key", dekKeyVersion: 1,
+      expiresAt: new Date(NOW.getTime() + 86_400_000),
+    });
+    await db.insert(draftFiles).values([file(reply!.id, "kept.pdf"), file(goneDraft!.id, "gone.pdf")]);
     const [keptSend] = await db.insert(outboundSends).values({
       accountId, draftId: reply!.id, idempotencyKey: randomUUID(), mintedMessageId: "<k@y>",
     }).returning();
@@ -176,6 +183,11 @@ describe("erasing a mailbox on the hosted door", () => {
     expect(words?.inReplyToMessageId, "the reply still points at an erased message").toBeNull();
     expect(words?.threadId, "the reply still points at a conversation that is gone").toBeNull();
     expect((await db.select().from(drafts).where(eq(drafts.id, goneDraft!.id))).length).toBe(0);
+    const files = await db.select().from(draftFiles).where(eq(draftFiles.accountId, accountId));
+    expect(files.find((f) => f.draftId === reply!.id), "a file of the other mailbox's draft was ended")
+      .toMatchObject({ filename: "kept.pdf", dekEnc: "a sealed key" });
+    expect(files.filter((f) => f.draftId === goneDraft!.id && (f.filename !== "" || f.dekEnc !== null)),
+      "a file of the erased mailbox's draft can still be read").toEqual([]);
     const sends = (await db.select({ id: outboundSends.id }).from(outboundSends)).map((r) => r.id);
     expect(sends, "the other mailbox's send record was taken").toContain(keptSend!.id);
     expect(sends, "the erased mailbox's send record stayed").not.toContain(goneSend!.id);

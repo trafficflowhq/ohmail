@@ -8,6 +8,7 @@ import { storedFoldersOf, recordSpecialFolders, type DrizzleRepo } from "@traffi
 import { ImapAdapter, type MailboxAdapter, learnSmtpMaxSize, WORKER_NET_TIMEOUTS } from "@trafficflow/core/adapters/imap";
 import type { ImapConfig } from "@trafficflow/core/adapters/imap-types";
 import { FolderWatchSlots, OwnWrites, startFolderWatch } from "./folder-watch.js";
+import { folderSkipPort } from "./folder-skip.js";
 import { DEFAULT_FOLDER_WATCH_MAX, TURN_START_MESSAGES } from "../config.js";
 import { type AttachTicket, AttachAbortedError, AttachDeadlineError } from "../attach-pool.js";
 import { profileProducerVersion } from "../build-version.js";
@@ -176,6 +177,7 @@ export function attachSection(scope: WorkerScope): void {
         // Off (the default) creates nothing and hands the adapter nothing: the dial is unchanged.
         const folderWatch = scope.config.folderWatch ?? "off";
         const ownWrites = folderWatch === "off" ? undefined : new OwnWrites();
+        const folderSkip = scope.config.folderSkip ?? "off";
         meter()?.beginAttach(mb);
         // Both connections use the same checked addresses and plaintext policy.
         const dial = await checkedDial(scope.dialHostGuard, creds.imap.host, creds.imap.port, "imap", creds.imap);
@@ -197,6 +199,7 @@ export function attachSection(scope: WorkerScope): void {
           accountId: mb.accountId, mailboxId: mb.mailboxId,
           onConnectionError: (err) => scope.handleConnectionError(mb.mailboxId, mb.accountId, err, dialled.adapter),
           ...(ownWrites ? { onFolderWrite: ownWrites.note } : {}),
+          ...(folderSkip === "off" ? {} : { folderSkip: folderSkipPort(folderSkip, mb, () => dialled.adapter, scope.log) }),
         });
         dialled.adapter = adapter;
         ticket.bind(adapter);

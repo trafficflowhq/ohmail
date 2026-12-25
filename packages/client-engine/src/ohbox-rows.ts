@@ -246,7 +246,7 @@ export function rowOpenTarget(
 ): EngineMessage {
   // A held message stands in no row (its place is the gate or Quarantine): opened, it is its own
   // target, never one a header another sender wrote would redirect it to.
-  if (isHeldFolder(opened.folder)) return opened;
+  if (opened.threadId === null || isHeldFolder(opened.folder)) return opened;
   const key = conversationKeyOf(opened);
   const rows = ohboxRows(reader, openHeld);
   for (const section of SECTIONS) {
@@ -383,6 +383,7 @@ export function filedOutOfOhbox(reader: EntityReader, m: EngineMutation): Engine
 export function ownFaceOfRow(
   reader: EntityReader, m: EngineMessage, openHeld: string | null = null,
 ): EngineMessage | null {
+  if (m.threadId === null) return null;
   const key = conversationKeyOf(m);
   const rows = ohboxRows(reader, openHeld);
   for (const section of SECTIONS) {

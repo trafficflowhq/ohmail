@@ -96,6 +96,8 @@ export interface HelloAnswer {
     scheduleFiles: boolean;
     /** How many days ahead a server that keeps a scheduled letter's files sealed takes one. Absent: none named. */
     scheduleFilesDays?: number;
+    /** This server keeps the files of drafts, at least for some accounts (`POST /drafts/:id/files` says which). Absent: none. */
+    draftFiles?: true;
     /**
      * This composition sets the account header on every answer. A constant, a fact about the
      * build; its absence on an older server IS the negotiation.

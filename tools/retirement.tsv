@@ -499,6 +499,7 @@ apps/sidecar/test/cloud-mailbox-refresh.test.ts	source-text	reads source as text
 apps/sidecar/test/cloud-mirror-apply-order.test.ts	data	through apps/sidecar/test/_datadir.ts: reads the migrations and a data folder it made	none	desktop-engine	
 apps/sidecar/test/cloud-mirror-auth-verdict.test.ts	data	through apps/sidecar/test/_datadir.ts: reads the migrations and a data folder it made	none	desktop-engine	
 apps/sidecar/test/cloud-mirror-body-search-offline.test.ts	data	through apps/sidecar/test/_datadir.ts: reads the migrations and a data folder it made	none	desktop-engine	
+apps/sidecar/test/cloud-mirror-draft-files.test.ts	data	through apps/sidecar/test/_datadir.ts: reads the migrations and a data folder it made	none	desktop-engine	
 apps/sidecar/test/cloud-mirror-erased-account.test.ts	data	through apps/sidecar/test/_datadir.ts: reads the migrations and a data folder it made	none	desktop-engine	
 apps/sidecar/test/cloud-mirror-erased-mailbox.test.ts	data	through apps/sidecar/test/_datadir.ts: reads the migrations and a data folder it made	none	desktop-engine	
 apps/sidecar/test/cloud-mirror-fence-statements.test.ts	data	reads data files (json)	none	desktop-engine	
@@ -594,6 +595,8 @@ apps/sidecar/test/lease-permit-stand-down-and-renew.test.ts	data	through apps/si
 apps/sidecar/test/list-address-backfill-drain.test.ts	data	through apps/sidecar/test/_datadir.ts: reads the migrations and a data folder it made	none	desktop-engine	
 apps/sidecar/test/local-action-receipt.test.ts	data	through apps/sidecar/test/_datadir.ts: reads the migrations and a data folder it made	none	desktop-engine	
 apps/sidecar/test/local-consent-baseline.test.ts	data	through apps/sidecar/test/_datadir.ts: reads the migrations and a data folder it made	none	desktop-engine	
+apps/sidecar/test/local-draft-file-pieces.test.ts	data	through apps/sidecar/test/_datadir.ts: reads the migrations and a data folder it made	none	desktop-engine	
+apps/sidecar/test/local-draft-files.test.ts	data	through apps/sidecar/test/_datadir.ts: reads the migrations and a data folder it made	none	desktop-engine	
 apps/sidecar/test/local-lease-unreadable-said.test.ts	source-text	reads source as text (ts)	layer 1	desktop-engine	
 apps/sidecar/test/local-meta-undeletable-said.test.ts	data	through apps/sidecar/test/_datadir.ts: reads the migrations and a data folder it made	none	desktop-engine	
 apps/sidecar/test/local-mirror-census.test.ts	source-text	reads source as text (ts)	layer 1	desktop-engine	
@@ -808,6 +811,7 @@ apps/webapp/test/derived-stamp-census-todays-views.test.ts	source-text	reads sou
 apps/webapp/test/derived-stamp-census.test.ts	source-text	reads source as text (ts, tsx)	layer 2	removals	
 apps/webapp/test/desktop-sync-visibility.test.ts	source-text	reads source as text (ts, tsx)	layer 2	removals	
 apps/webapp/test/dispatch-seam-census.test.ts	source-text	reads source as text (ts, tsx)	layer 2	removals	
+apps/webapp/test/draft-files-two-devices.test.tsx	data	through packages/api/test/helpers.ts: reads the migrations of the server it runs against	none	write	
 apps/webapp/test/drafts-delete-held.test.tsx	source-text	reads source as text (ts)	layer 2	write	
 apps/webapp/test/drafts-resolve-held-shell.test.ts	source-text	reads source as text (ts, tsx)	layer 2	write	
 apps/webapp/test/drafts-resolve-held.test.tsx	source-text	reads source as text (ts, tsx)	layer 2	write	

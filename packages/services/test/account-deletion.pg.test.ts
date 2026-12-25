@@ -7,7 +7,7 @@ import { brandDialect } from "@trafficflow/db/dialect";
 import { eq, inArray, sql } from "drizzle-orm";
 import {
   AccountErasedError, MailboxErasedError, claimNeedsActionLetter, settleInvitationBackfill, recordNeedsActionSkip, storeScreenerSuggestion,
-  accounts, drafts, flagState, mailboxes, messageFailures, messageInstances, messages,
+  accounts, draftFiles, drafts, flagState, mailboxes, messageFailures, messageInstances, messages,
   outboundSendFingerprints, outboundSends, pairingTokens, users,
 } from "@trafficflow/db";
 import {
@@ -540,6 +540,10 @@ describe.skipIf(!PG_UP)("Art. 17 erasure — real Postgres, real foreign keys", 
     expect(after!.expiresAt.getTime(), "due now, so the next sweep takes row and object")
       .toBe(NOW.getTime());
     expect(after!.objectPath).toBe(before!.objectPath);
+
+    // A draft's file the same, and what is left of it can be neither opened nor read by name.
+    const [file] = await db.select().from(draftFiles).where(eq(draftFiles.accountId, seeded.accountId));
+    expect(file).toMatchObject({ dekEnc: null, dekKeyVersion: null, filename: "", expiresAt: NOW });
   }, 60_000);
 
   /**

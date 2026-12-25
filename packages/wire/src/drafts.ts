@@ -22,6 +22,66 @@ export interface DraftReplyAlternate {
   html: string;
 }
 
+/** One file a server holds for a draft. It ends at `keptUntil` unless the draft is saved again before. */
+export interface DraftFileDTO {
+  id: string;
+  filename: string;
+  contentType: string;
+  sizeBytes: number;
+  /** Of the whole file, 64 lowercase hex: a device that has the same bytes need not fetch them. */
+  contentSha256: string;
+  pieces: number;
+  /** How many pieces are there. They come in order, so this is the next one's number. */
+  received: number;
+  /** Every piece is there, and the file can be fetched and sent. */
+  ready: boolean;
+  keptUntil: ISODateTime;
+}
+
+/** One file of a draft as a press saw it: which one, and what was in it. */
+export interface DraftFileRef {
+  id: string;
+  contentSha256: string;
+}
+
+/**
+ * What a press saw of a draft whose files the server keeps: its version, and ALL its files in the letter's order, an empty list included.
+ * It stands where a plain version stands (`ifContentRevision`), so a server that knows no files of drafts refuses the press instead of sending without them.
+ */
+export interface DraftPressSeen {
+  revision?: string;
+  files: DraftFileRef[];
+  /** Files of the draft that ride this request themselves although the server already took them: one that ended since ends the press. */
+  carried?: string[];
+}
+
+/** `POST /drafts/:id/files`: names a file before its bytes come. The device makes the id; the same id is the same upload. */
+export interface DraftFileAnnounceBody {
+  id: string;
+  filename: string;
+  contentType: string;
+  sizeBytes: number;
+  contentSha256: string;
+}
+
+export interface DraftFileAnswer {
+  file: DraftFileDTO;
+  /** How long every piece but the last has to be. */
+  pieceBytes: number;
+}
+
+/** `POST /drafts/:id/files/:fileId/pieces`: the next piece, with its own checksum. */
+export interface DraftFilePieceBody {
+  piece: number;
+  contentBase64: string;
+  contentSha256: string;
+}
+
+export interface DraftFilePieceDTO {
+  piece: number;
+  contentBase64: string;
+}
+
 export interface DraftDTO {
   id: string;
   mailboxId: string;
@@ -96,6 +156,11 @@ export interface DraftDTO {
    * attached again. Absent when there are none, which is every server's row.
    */
   sendFiles?: number;
+  /**
+   * The files the server holds for this draft, in the order they were attached, whole or on their way. Absent when it holds
+   * none, which is every server that keeps none. They are no part of {@link contentRevision}.
+   */
+  files?: DraftFileDTO[];
   createdAt: ISODateTime;
   updatedAt: ISODateTime;
   /**
@@ -154,6 +219,8 @@ export interface EngineDraft {
   forwardParts?: string[] | null;
   forwardSources?: DraftForwardSource[];
   attachmentNames?: string[];
+  /** The files the account's server holds for this draft, in the letter's order. Absent: it keeps none, or there are none. */
+  files?: DraftFileDTO[];
   subject: string;
   /**
    * The draft's plain text, or `null` when THIS MIRROR DOES NOT HOLD IT.

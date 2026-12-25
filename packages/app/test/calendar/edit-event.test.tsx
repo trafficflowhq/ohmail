@@ -293,7 +293,7 @@ it("opens the selected event from the Day context menu without writing", () => {
   const press = vi.fn();
   world.port.press = press;
   mountFrame("#/cal/day/2026-11-16", world, NONE);
-  const event = dayGrid().getByRole("button", { name: /Kiln check/ });
+  const event = dayGrid().getByRole("button", { name: /^Kiln check/ });
   fireEvent.contextMenu(event, { clientX: 200, clientY: 180 });
   const menu = within(screen.getByRole("menu", { name: "Event actions" }));
   fireEvent.click(menu.getByRole("menuitem", { name: "Open event" }));
@@ -367,7 +367,7 @@ it.each(["owner", "reader"] as const)("honors focused Day chip Delete on %s acce
   }));
   world.port.holdDelete = hold;
   mountFrame("#/cal/day/2026-11-16", world, NONE);
-  const chip = dayGrid().getByRole("button", { name: /Kiln check/ });
+  const chip = dayGrid().getByRole("button", { name: /^Kiln check/ });
   chip.focus();
   fireEvent.keyDown(chip, { key: "Delete" });
   expect(hold).toHaveBeenCalledTimes(access === "owner" ? 1 : 0);
@@ -377,7 +377,7 @@ it("offers the focused Day event's editor and verified call link, then drops the
   const link = "https://meet.google.com/abc-defg-hij";
   const world = eventWorld(meeting({ callLink: link }));
   const { address } = mountFrame("#/cal/day/2026-11-16", world, NONE);
-  const chip = dayGrid().getByRole("button", { name: /Kiln check/ });
+  const chip = dayGrid().getByRole("button", { name: /^Kiln check/ });
   fireEvent.contextMenu(chip);
   const menu = within(screen.getByRole("menu", { name: "Event actions" }));
   expect(menu.getByRole("menuitem", { name: "Edit" })).toBeTruthy();
@@ -402,7 +402,7 @@ it("clears an open calendar menu when the engine changes on the same route", () 
     words: calendarWords.en,
     wrapper: WithMailState,
   });
-  fireEvent.contextMenu(dayGrid().getByRole("button", { name: /Kiln check/ }));
+  fireEvent.contextMenu(dayGrid().getByRole("button", { name: /^Kiln check/ }));
   expect(screen.getByRole("menu", { name: "Event actions" })).toBeTruthy();
   act(() => mounted.replaceEngine(Object.assign(fakeMail([]).engine, { store: other.engine.store })));
   expect(screen.queryByRole("menu", { name: "Event actions" })).toBeNull();
@@ -428,14 +428,14 @@ it("opens the Day menu for an all-day event", () => {
     }),
   );
   mountFrame("#/cal/day/2026-11-16", world, NONE);
-  fireEvent.contextMenu(dayGrid().getByRole("button", { name: /Kiln check/ }));
+  fireEvent.contextMenu(dayGrid().getByRole("button", { name: /^Kiln check/ }));
   expect(screen.getByRole("menuitem", { name: "Open event" })).toBeTruthy();
 });
 
 it("opens the event selected from the Week context menu", () => {
   const world = eventWorld(meeting());
   mountFrame("#/cal/week/2026-11-16", world, NONE);
-  const event = screen.getByRole("button", { name: /Kiln check/ });
+  const event = screen.getByRole("button", { name: /^Kiln check/ });
   fireEvent.contextMenu(event, { clientX: 200, clientY: 180 });
   const menu = within(screen.getByRole("menu", { name: "Event actions" }));
   fireEvent.click(menu.getByRole("menuitem", { name: "Open event" }));
@@ -445,7 +445,7 @@ it("opens the event selected from the Week context menu", () => {
 it("opens the Week event menu from the keyboard and returns focus to the event on Escape", () => {
   const world = eventWorld(meeting());
   mountFrame("#/cal/week/2026-11-16", world, NONE);
-  const event = screen.getByRole("button", { name: /Kiln check/ });
+  const event = screen.getByRole("button", { name: /^Kiln check/ });
   event.focus();
   fireEvent.keyDown(event, { key: "F10", shiftKey: true });
   const menu = within(screen.getByRole("menu", { name: "Event actions" }));
@@ -459,7 +459,7 @@ it("opens the Week event menu from the keyboard and returns focus to the event o
 it("opens the same editor directly from the Week event context menu", () => {
   const world = eventWorld(meeting());
   mountFrame("#/cal/week/2026-11-16", world, NONE);
-  fireEvent.contextMenu(screen.getByRole("button", { name: /Kiln check/ }));
+  fireEvent.contextMenu(screen.getByRole("button", { name: /^Kiln check/ }));
   fireEvent.click(screen.getByRole("menuitem", { name: "Edit" }));
   const editor = within(screen.getByRole("dialog", { name: "Edit event" }));
   expect(editor.getByRole("textbox", { name: "Event title" })).toHaveProperty("value", "Kiln check");
@@ -470,7 +470,7 @@ it("duplicates the event from its Week context menu without saving the copy", ()
   const press = vi.fn();
   world.port.press = press;
   mountFrame("#/cal/week/2026-11-16", world, NONE);
-  fireEvent.contextMenu(screen.getByRole("button", { name: /Kiln check/ }));
+  fireEvent.contextMenu(screen.getByRole("button", { name: /^Kiln check/ }));
   fireEvent.click(screen.getByRole("menuitem", { name: "Duplicate" }));
   const draft = within(screen.getByRole("dialog", { name: "New event" }));
   expect(draft.getByRole("textbox", { name: "New event" })).toHaveProperty("value", "Kiln check");
@@ -741,8 +741,8 @@ it("shows an iCloud cancellation on the invitee copy and removes the RSVP contro
 });
 
 it.each([
-  ["Europe/Zurich", /Graph workshop, 11:00 to 12:00/, /Named workshop, 10:00 to 11:00/],
-  ["America/New_York", /Graph workshop, 05:00 to 06:00/, /Named workshop, 04:00 to 05:00/],
+  ["Europe/Zurich", /^Graph workshop, 11:00 to 12:00/, /^Named workshop, 10:00 to 11:00/],
+  ["America/New_York", /^Graph workshop, 05:00 to 06:00/, /^Named workshop, 04:00 to 05:00/],
 ] as const)(
   "shows the same Graph fallback instant in %s alongside a named-zone event",
   (timeZone, fallback, named) => {
@@ -1699,7 +1699,7 @@ it.each(["card", "context"])("groups the direct %s move menu by connected accoun
     fireEvent.click(await screen.findByRole("button", { name: "Move to another calendar" }));
   } else {
     mountFrame("#/cal/day/2026-11-16", world, NONE);
-    fireEvent.contextMenu(dayGrid().getByRole("button", { name: /Kiln check/ }));
+    fireEvent.contextMenu(dayGrid().getByRole("button", { name: /^Kiln check/ }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Move to another calendar" }));
   }
 
@@ -2221,7 +2221,7 @@ it.each([
     const press = vi.fn(async () => ({ key: "move" }));
     world.port.press = press;
     mountFrame("#/cal/week/2026-11-16", world, NONE);
-    const chip = await screen.findByRole("button", { name: /Kiln check/ });
+    const chip = await screen.findByRole("button", { name: /^Kiln check/ });
     const nextDay = screen.getByRole("group", { name: /Tue/ });
     const bounds = () => ({ top: 0, height: 1440 }) as DOMRect;
     vi.spyOn(chip.parentElement!, "getBoundingClientRect").mockImplementation(bounds);
@@ -2301,7 +2301,7 @@ it.each(["single", "repeating", "cancelled"] as const)(
     world.port.press = press;
     mountFrame("#/cal/week/2026-03-29", world, NONE, { words: calmail });
     const column = screen.getByRole("group", { name: /Sunday,? 29 March/ });
-    const chip = within(column).getByRole("button", { name: /Kiln check/ });
+    const chip = within(column).getByRole("button", { name: /^Kiln check/ });
     vi.spyOn(column, "getBoundingClientRect").mockReturnValue(DOMRect.fromRect({ width: 140, height: 1440 }));
     const originalHit = Object.getOwnPropertyDescriptor(document, "elementFromPoint");
     Object.defineProperty(document, "elementFromPoint", { configurable: true, value: () => column });
@@ -2742,7 +2742,7 @@ it("previews and saves the same start when dragging an overnight continuation", 
   mountFrame("#/cal/week/2026-11-16", world, NONE);
   const tuesday = screen.getByRole("group", { name: /Tue/ });
   const wednesday = screen.getByRole("group", { name: /Wed/ });
-  const chip = await within(tuesday).findByRole("button", { name: /Kiln check/ });
+  const chip = await within(tuesday).findByRole("button", { name: /^Kiln check/ });
   const bounds = () => ({ top: 0, height: 1440 }) as DOMRect;
   for (const day of [tuesday, wednesday]) {
     vi.spyOn(day, "getBoundingClientRect").mockImplementation(bounds);
@@ -3097,7 +3097,7 @@ it.each(["week", "day"])("resizes a timed event's end by dragging in %s", async 
   const press = vi.fn(async () => ({ key: "resize" }));
   world.port.press = press;
   mountFrame(`#/cal/${view}/2026-11-16`, world, NONE, { words: calmail });
-  const chip = (view === "day" ? dayGrid() : screen).getByRole("button", { name: /Kiln check/ });
+  const chip = (view === "day" ? dayGrid() : screen).getByRole("button", { name: /^Kiln check/ });
   const handle = within(chip).getByTitle("Resize end");
   const column = chip.parentElement!;
   vi.spyOn(column, "getBoundingClientRect").mockReturnValue(DOMRect.fromRect({ width: 120, height: 1440 }));
@@ -3131,7 +3131,7 @@ it("resizes the focused event with the keyboard and gives read-only events no ha
   const press = vi.fn(async () => ({ key: "resize" }));
   world.port.press = press;
   mountFrame("#/cal/week/2026-11-16", world, NONE, { words: calmail });
-  const chip = screen.getByRole("button", { name: /Kiln check/ });
+  const chip = screen.getByRole("button", { name: /^Kiln check/ });
   chip.focus();
   fireEvent.keyDown(chip, { key: "ArrowDown", altKey: true, shiftKey: true });
   await vi.waitFor(() =>
@@ -3186,7 +3186,7 @@ it("never reduces a timed event to zero and can undo an accepted resize", async 
   });
   world.port.press = press;
   mountFrame("#/cal/week/2026-11-16", world, NONE, { words: calmail });
-  const chip = screen.getByRole("button", { name: /Kiln check/ });
+  const chip = screen.getByRole("button", { name: /^Kiln check/ });
   chip.focus();
   fireEvent.keyDown(chip, { key: "ArrowUp", altKey: true });
   expect(press).not.toHaveBeenCalled();
@@ -3226,7 +3226,7 @@ it("Alt+Down extends an end in the second repeated hour by fifteen minutes", asy
   const press = vi.fn(async () => ({ key: "resize" }));
   world.port.press = press;
   mountFrame("#/cal/week/2026-10-25", world, NONE, { words: calmail });
-  const chip = screen.getByRole("button", { name: /Kiln check/ });
+  const chip = screen.getByRole("button", { name: /^Kiln check/ });
   chip.focus();
   fireEvent.keyDown(chip, { key: "ArrowDown", altKey: true });
   await vi.waitFor(() =>
@@ -3324,7 +3324,7 @@ it.each(occurrenceCopies)(
     w.port.press = press;
     mountFrame(timed ? "#/cal/week/2026-11-10" : "#/cal/week/2026-11-30", w, NONE);
     const chip = screen.getByRole("button", {
-      name: timed ? /Kiln check, 09:30 to 10:30/ : /Kiln check, all day/,
+      name: timed ? /^Kiln check, 09:30 to 10:30/ : /Kiln check, all day/,
     });
     if (source === "menu") {
       fireEvent.contextMenu(chip);
@@ -3568,7 +3568,7 @@ it.each(["move", "resize"] as const)(
     world.port.holdProposal = mail;
     world.port.press = write;
     await act(async () => {});
-    const chip = screen.getByRole("button", { name: /Kiln check/ });
+    const chip = screen.getByRole("button", { name: /^Kiln check/ });
     const column = chip.parentElement!;
     vi.spyOn(column, "getBoundingClientRect").mockReturnValue(DOMRect.fromRect({ width: 120, height: 1440 }));
     const prior = Object.getOwnPropertyDescriptor(document, "elementsFromPoint");
@@ -3721,7 +3721,7 @@ it("offers scoped answers and marks the current response in the context menu of 
   const world = openWithMailboxes(record, async () => [mailbox(guest.address)], "#/cal/day/2026-11-16");
   const press = vi.fn(async () => ({ key: "answer" }));
   world.port.press = press;
-  const event = await dayGrid().findByRole("button", { name: /Kiln check/ });
+  const event = await dayGrid().findByRole("button", { name: /^Kiln check/ });
   fireEvent.contextMenu(event, { clientX: 240, clientY: 300 });
   expect((await screen.findByRole("menuitemradio", { name: "Yes" })).getAttribute("aria-checked")).toBe(
     "true",
@@ -3784,9 +3784,9 @@ it("keeps the same free stretches in Day after hiding a busy invitation", () => 
   }
   mountFrame("#/cal/day/2026-11-16", world, NONE, { words: dayEn });
   expect(screen.getAllByText("2 h free")).toHaveLength(2);
-  expect(dayGrid().getByRole("button", { name: /Kiln check/ })).toBeTruthy();
+  expect(dayGrid().getByRole("button", { name: /^Kiln check/ })).toBeTruthy();
   act(() => world.put("calendar_event", busy.id, { ...busy, hiddenOccurrences: [""] }));
-  expect(screen.queryByRole("button", { name: /Kiln check/ })).toBeNull();
+  expect(screen.queryByRole("button", { name: /^Kiln check/ })).toBeNull();
   expect(screen.getAllByText("2 h free")).toHaveLength(2);
   expect(screen.queryByText("5 h free")).toBeNull();
 });
@@ -3988,7 +3988,7 @@ it("hides an active invitation from the Day menu and offers Undo", async () => {
   world.port.holdDelete = hold;
   const press = vi.fn();
   world.port.press = press;
-  fireEvent.contextMenu(dayGrid().getByRole("button", { name: /Kiln check/ }));
+  fireEvent.contextMenu(dayGrid().getByRole("button", { name: /^Kiln check/ }));
   fireEvent.click(await screen.findByRole("menuitem", { name: "Remove from my calendar" }));
   const question = within(screen.getByRole("dialog", { name: "Remove from my calendar" }));
   expect(
@@ -4039,7 +4039,7 @@ it.each(["Only this event", "All events"] as const)(
       undo: async () => true,
     }));
     world.port.holdDelete = hold;
-    fireEvent.contextMenu(dayGrid().getByRole("button", { name: /Kiln check/ }));
+    fireEvent.contextMenu(dayGrid().getByRole("button", { name: /^Kiln check/ }));
     fireEvent.click(await screen.findByRole("menuitem", { name: "Remove from my calendar" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Hide in ohcal" }));
     fireEvent.click(screen.getByRole("menuitem", { name: label }));

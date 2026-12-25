@@ -468,8 +468,9 @@ export function pgDialect(): Dialect {
       await d.exec(db, sql`set local jit = off`);
     },
 
-    // Probe the full subject for each index seed. Only the first thread can nominate its group,
-    // even if the other threads are outside this slice.
+    // Only the first thread of a subject can nominate its group, so the full subject is probed for the first seed of each
+    // alone. The seeds are numbered within their subject in the index's own order: no sort, and no row beyond the page.
+    // Where the group began before this page, its first thread is not the seed, and nothing is nominated.
     threadJoinSeeds: (db, { table, accountId, cursor, seedLimit, threadLimit }) => {
       const own = accountId === undefined ? sql`true` : sql`account_id = ${accountId}`;
       const after = cursor === null ? sql`true` : sql`
@@ -479,7 +480,8 @@ export function pgDialect(): Dialect {
       return d.exec(db, sql`
         with seeds as (
           select account_id, subject, id, left(subject, 64) as prefix, md5(subject) as digest,
-            row_number() over (order by account_id, left(subject, 64), md5(subject), id) as position
+            row_number() over (order by account_id, left(subject, 64), md5(subject), id) as position,
+            row_number() over (partition by account_id, left(subject, 64), md5(subject) order by id) as nth
           from ${table}
           where ${own} and ${after}
           order by account_id, left(subject, 64), md5(subject), id
@@ -488,11 +490,11 @@ export function pgDialect(): Dialect {
         select s.account_id, s.subject, s.id, s.position, g.ids
         from seeds s
         cross join lateral (
-          select array(select t.id from ${table} t
+          select case when s.nth > 1 then '{}'::uuid[] else array(select t.id from ${table} t
             where t.account_id = s.account_id and left(t.subject, 64) = s.prefix
               and md5(t.subject) = s.digest and t.subject = s.subject
             order by t.id
-            limit ${threadLimit}) as ids
+            limit ${threadLimit}) end as ids
           offset 0
         ) g
         where (cardinality(g.ids) > 1 and g.ids[1] = s.id) or s.position = ${seedLimit}

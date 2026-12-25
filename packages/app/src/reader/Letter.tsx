@@ -98,14 +98,15 @@ export function Letter(props: LetterViewProps) {
       refillExpired={content.refillExpired}
     />
   );
-  const files = !pendingSend ? (
-    <LetterFiles
-      messageId={message.id}
-      selection={previewSelection}
-      parts={parts}
-      omit={parts.invitationFile?.(message)}
-    />
-  ) : undefined;
+  const files =
+    !pendingSend || parts.files !== NONE ? (
+      <LetterFiles
+        messageId={message.id}
+        selection={previewSelection}
+        parts={parts}
+        omit={parts.invitationFile?.(message)}
+      />
+    ) : undefined;
   return (
     <div
       className={pendingSend ? "rd-letter write-out" : "rd-letter"}

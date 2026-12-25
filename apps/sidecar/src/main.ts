@@ -12,6 +12,7 @@ import {
   createAdmission, maybeHoldStoodDownPort, maybeStartHostListener, type HostListener,
 } from "./host-listener.js";
 import { maybeStartLanListener, type LanListener } from "./host-lan.js";
+import { draftFilesHere } from "./draft-files-here.js";
 import { createHostPower } from "./host-power.js";
 import { nodeLoopDelay } from "./loop-delay.js";
 import { encodeFrame, PROTOCOL_VERSION } from "./frame.js";
@@ -181,6 +182,9 @@ export function configFromEnv(env: NodeJS.ProcessEnv = process.env): Omit<Sideca
   return {
     dataDir: env.OHMAIL_DATA_DIR ?? required("OHMAIL_DATA_DIR"),
     ...(env.OHMAIL_ATTACHMENT_STAGING_DIR ? { attachmentStagingDir: env.OHMAIL_ATTACHMENT_STAGING_DIR } : {}),
+    // The files of drafts, kept beside the store. `open` alone turns them on, as a server's own variable does for its accounts.
+    ...(env.OHMAIL_DRAFT_FILES === "open"
+      ? { draftFiles: draftFilesHere(env.OHMAIL_DATA_DIR ?? required("OHMAIL_DATA_DIR")) } : {}),
     imap: {
       host: env.OHMAIL_IMAP_HOST ?? required("OHMAIL_IMAP_HOST"),
       port: Number(env.OHMAIL_IMAP_PORT ?? 993),

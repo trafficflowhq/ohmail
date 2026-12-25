@@ -4,7 +4,7 @@ import { rmSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { eq, inArray } from "drizzle-orm";
 import {
-  PROFILE_FOUND_AUDIT_ACTION, auditLog, drafts, mailboxes, messages, outboundSends, threadNotes, threads,
+  PROFILE_FOUND_AUDIT_ACTION, auditLog, draftFiles, drafts, mailboxes, messages, outboundSends, threadNotes, threads,
   accountPass, mailboxPass, passProgress, writePassProgress,
 } from "@trafficflow/db";
 import type {
@@ -265,6 +265,13 @@ describe("removing a mailbox from this computer", () => {
     const [sentDraft] = await s.db.insert(drafts).values({
       accountId, mailboxId: dto.id, subject: "gone's sent", status: "sent",
     }).returning();
+    const file = (draftId: string, filename: string) => ({
+      accountId, id: randomUUID(), draftId, filename, contentType: "application/pdf", sizeBytes: 4,
+      contentSha256: "ab".repeat(32), pieces: 1, received: 1, expiresAt: new Date(Date.now() + 86_400_000),
+    });
+    await s.db.insert(draftFiles).values([
+      file(reply!.id, "kept.pdf"), file(goneDraft!.id, "unsent.pdf"), file(sentDraft!.id, "sent.pdf"),
+    ]);
     const [keptSend] = await s.db.insert(outboundSends).values({
       accountId, draftId: reply!.id, idempotencyKey: randomUUID(), mintedMessageId: "<k@y>",
     }).returning();
@@ -301,6 +308,8 @@ describe("removing a mailbox from this computer", () => {
     expect((await s.db.select().from(drafts).where(eq(drafts.id, goneDraft!.id))).length,
       "the removed mailbox's unsent draft was deleted").toBe(1);
     expect((await s.db.select().from(drafts).where(eq(drafts.id, sentDraft!.id))).length).toBe(0);
+    expect((await s.db.select({ name: draftFiles.filename }).from(draftFiles)).map((f) => f.name).sort(),
+      "only the file of the draft that goes may go").toEqual(["kept.pdf", "unsent.pdf"]);
     const sends = (await s.db.select({ id: outboundSends.id }).from(outboundSends)).map((r) => r.id);
     expect(sends, "the other mailbox's send record was taken").toContain(keptSend!.id);
     expect(sends, "a kept draft's send record was taken").toContain(unsentSend!.id);

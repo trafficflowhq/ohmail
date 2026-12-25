@@ -248,7 +248,18 @@ function Block(p: EventBlockProps) {
       <div className="oh-ev-edges" style={layout.style}>
         {(["start", "end"] as const).map((edge) => {
           const label = p.timeEdges?.[edge];
-          return label && <ResizeEdge key={edge} edge={edge} label={label} onResizeKey={p.onResizeKey} />;
+          /* An edge on its own says nothing of the appointment it changes. */
+          return (
+            label && (
+              <ResizeEdge
+                key={edge}
+                edge={edge}
+                label={label}
+                name={p.label ?? p.title}
+                onResizeKey={p.onResizeKey}
+              />
+            )
+          );
         })}
       </div>
     </>
@@ -273,10 +284,12 @@ function useSlowSave(saving: boolean): boolean {
 function ResizeEdge({
   edge,
   label,
+  name,
   onResizeKey,
 }: {
   edge: "start" | "end";
   label: string;
+  name: string;
   onResizeKey?: EventBlockProps["onResizeKey"];
 }) {
   return (
@@ -284,7 +297,7 @@ function ResizeEdge({
       type="button"
       className="oh-control oh-ev-hd"
       data-edge={edge}
-      aria-label={label}
+      aria-label={`${label} ${name}`}
       aria-keyshortcuts="ArrowUp ArrowDown"
       onKeyDown={(event) => {
         if (event.altKey || event.shiftKey || event.ctrlKey || event.metaKey) return;

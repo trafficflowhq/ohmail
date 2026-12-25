@@ -2,17 +2,19 @@
 
 /** The pending changes card and the review dialog share the same outbox rows. */
 import { Fragment, createContext, useContext, useMemo, useRef, useState, type ReactNode } from "react";
-import type { AbandonedMutation, MutationResult, QueuedChange } from "@ohmail/client-engine";
+import type { AbandonedMutation, MutationResult, OhmailEngine, QueuedChange } from "@ohmail/client-engine";
+import type { EngineMessage } from "@ohmail/wire";
 import { Dialog, WaitRow } from "@ohmail/ui/base";
-import { isMissingOutboxTarget, useEngine } from "@ohmail/app-logic/engine";
+import { isMissingOutboxTarget, useEngine, useEngineOrNull } from "@ohmail/app-logic/engine";
 import { copyRefused } from "@ohmail/app-logic/mail-state/mail-state";
 import { useMailState } from "@ohmail/app-logic/mail-state";
 import { pressVerdict } from "@ohmail/app-logic/press";
 import { useStableCallback } from "@ohmail/app-logic/press/stable-callback";
 import { discardUnsavedChange } from "@ohmail/app-logic/writing/mail-send";
 import { useSendRelease } from "@ohmail/app-logic/writing/send-release";
-import { useLocale, useText } from "../../text/index.js";
+import { useText } from "../../text/index.js";
 import { useUntoldChanges } from "./said-by-draft.js";
+import { recoveryReason, useRecoveryReason } from "./recovery-words.js";
 
 type Translate = (key: string, values?: Record<string, string | number>) => string;
 /** What a press came to, by the row it was about. */
@@ -94,65 +96,26 @@ type ReviewRow = {
   readonly what: string;
   readonly kind: AbandonedMutation["mutation"]["kind"];
   readonly draft?: { subject: string; body: string };
+  /** The letter the row is about, by name, where the mirror still holds it. */
+  readonly about?: string;
   readonly why: string;
   readonly retryable: boolean;
 };
 
-/** Recovery sentences shared by the notice, the review rows and their manual retry results. */
-const recoveryWords = {
-  en: {
-    uncertain: "We couldn’t confirm whether this message was sent. Check Sent before sending it again.",
-    noTrash: "This mailbox has no Trash folder. Delete the message in your provider’s mail app.",
-    thread: "The original conversation could not be found.",
-    forward: "The message you wanted to forward could not be found.",
-    reply: "The message you wanted to reply to could not be found.",
-    draft: "The draft could not be saved. You can copy your text here.",
-  },
-  de: {
-    uncertain:
-      "Es ist unklar, ob diese Nachricht gesendet wurde. Prüfe „Gesendet“, bevor du sie erneut sendest.",
-    noTrash: "Dieses Postfach hat keinen Papierkorb. Lösche die Nachricht in der Mail-App deines Anbieters.",
-    thread: "Die ursprüngliche Unterhaltung wurde nicht gefunden.",
-    forward: "Die Nachricht, die du weiterleiten wolltest, wurde nicht gefunden.",
-    reply: "Die Nachricht, auf die du antworten wolltest, wurde nicht gefunden.",
-    draft: "Der Entwurf konnte nicht gespeichert werden. Du kannst deinen Text hier kopieren.",
-  },
-};
-
-function useRecoveryReason() {
-  const words = recoveryWords[useLocale()];
-  return (kind: ReviewRow["kind"], error: AbandonedMutation["error"], refusedCode?: string | null) => {
-    const key = recoveryReason(kind, error, refusedCode);
-    return key && words[key];
-  };
-}
-
-function recoveryReason(
-  kind: ReviewRow["kind"],
-  error: AbandonedMutation["error"],
-  refusedCode?: string | null,
-) {
-  if (
-    kind === "mail_send" &&
-    (refusedCode === "send_unverified" || error.code === "send_unverified" || error.status === 404)
-  ) {
-    return "uncertain";
-  }
-  if (kind === "message_delete" && (error.code === "no_trash_folder" || refusedCode === "no_trash_folder")) {
-    return "noTrash";
-  }
-  if (kind !== "draft_save" || (error.code !== "not_found" && error.status !== 404)) return;
-  if (error.message === "thread not found") return "thread";
-  if (error.message === "forwarded message not found") return "forward";
-  if (error.message === "reply target not found") return "reply";
-  return "draft";
+/** A delete row refused for want of a Trash names its letter: the subject, else the sender. One the mirror no longer holds stays unnamed. */
+function noTrashName(engine: OhmailEngine | null, m: AbandonedMutation): string | undefined {
+  if (recoveryReason(m.mutation.kind, m.error, m.refusedCode) !== "noTrash") return undefined;
+  if (!("messageId" in m.mutation)) return undefined;
+  const msg = engine?.read().get<EngineMessage>("message", m.mutation.messageId);
+  return (msg && (msg.subject || msg.from.name || msg.from.address)) || undefined;
 }
 
 function groupRows(rows: readonly ReviewRow[]): ReviewRow[][] {
   const groups = new Map<string, ReviewRow[]>();
   for (const row of rows) {
     const key = JSON.stringify([
-      row.draft && row.id,
+      // A row that names its letter answers for that letter alone.
+      (row.draft || row.about !== undefined) && row.id,
       row.what,
       row.why,
       row.retryable,
@@ -214,6 +177,7 @@ export function UnsavedListOf(props: UnsavedListProps) {
   const write = useText("write");
   const { busy, said, setSaid, run, retry, discard } = useReviewActions(props, t);
   const recovery = useRecoveryReason();
+  const engine = useEngineOrNull();
   const sentence = (message: string) => message || t("unsavedNoReason");
   const rows: ReviewRow[] = [
     ...props.abandoned
@@ -223,6 +187,7 @@ export function UnsavedListOf(props: UnsavedListProps) {
         kind: m.mutation.kind,
         what: whatOf(t, m.mutation.kind),
         draft: m.mutation.kind === "draft_save" ? m.mutation : undefined,
+        about: noTrashName(engine, m),
         why: m.superseded
           ? t("unsavedSuperseded")
           : (recovery(m.mutation.kind, m.error, m.refusedCode) ??
@@ -284,7 +249,7 @@ export function UnsavedListOf(props: UnsavedListProps) {
         return (
           <Fragment key={first.id}>
             <WaitRow
-              about={first.draft?.subject}
+              about={first.draft?.subject ?? first.about}
               what={first.what}
               why={why}
               refused={first.queuedKey === undefined}

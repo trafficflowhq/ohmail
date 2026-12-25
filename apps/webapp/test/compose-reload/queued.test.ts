@@ -291,6 +291,8 @@ it.each(["Chromium", "WebKit", "desktop"])(
       });
       await press(page);
       expect(sends).toBe(0);
+      // Typing that took longer than the autosave's two seconds made its draft before the press; what counts is after it.
+      creates = 0;
       if (desktop) await page.evaluate(() => window.dispatchEvent(new Event("pagehide")));
       else {
         expect(await page.evaluate(() => matchMedia("(pointer: coarse)").matches)).toBe(true);

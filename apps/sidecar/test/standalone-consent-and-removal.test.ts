@@ -12,7 +12,8 @@ import type { LeaseIo, LeasePeekIo, RawClaimMessage } from "@trafficflow/core/ad
 import { formatClaim, isMalformed, parseClaim } from "@trafficflow/core/adapters/organizer-lease";
 import { ProfileUnavailableError } from "@trafficflow/core/adapters/organizer-profile";
 import {
-  accountSettings, approvals, attachments, auditLog, awayReplies, changeLog, drafts, flagState, folderOps, folderState,
+  accountSettings, approvals, attachments, auditLog, awayReplies, changeLog, draftFiles, drafts, flagState, folderOps,
+  folderState,
   junkRescues, mailboxCredentials, mailboxFolders, mailboxProfileMirror, mailboxes, messageBodies, messageThreadCitations,
   messageFailures, messageInstances, messageStates, messageTags, messages, organizerRequests,
   outboundSendFingerprints, outboundSentCopies, outboundSends, REMOVED_MAILBOX_SEND_SENTENCE, routingDecisions,
@@ -1748,6 +1749,12 @@ describe("the standalone door reads a mailbox until somebody agrees, and lets go
     }).returning();
     await sidecar.db.insert(outboundSendFingerprints).values({
       accountId, mailboxId, fingerprint: "ef".repeat(32), sendId: sentSend!.id,
+    });
+    // The copy of the server's file list for the SENT draft: it goes with the draft that goes.
+    await sidecar.db.insert(draftFiles).values({
+      accountId, id: randomUUID(), draftId: sentDraft!.id, filename: "gone.pdf",
+      contentType: "application/pdf", sizeBytes: 4, contentSha256: "ab".repeat(32),
+      pieces: 1, received: 1, expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
     });
     await sidecar.db.insert(screenerLearning).values({
       accountId, mailboxId, data: { enabled: true, notice: false, text: "Keep receipts.", lessons: [],

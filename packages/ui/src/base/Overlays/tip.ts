@@ -320,8 +320,8 @@ export function armTips(view: Window): () => void {
   };
   const key = (event: KeyboardEvent) => {
     if (event.key === "Shift") return;
-    /* Walking the controls with the keys keeps the tips coming; every other key acts, and the tip is gone. */
-    walking = event.key === "Tab" || event.key.startsWith("Arrow");
+    /* Walking the controls with the keys keeps the tips coming; every other key acts, and the tip is gone. An autofill names no key. */
+    walking = event.key === "Tab" || event.key?.startsWith("Arrow") === true;
     hide(walking);
   };
   /* A press, a drag, another size, another window: the tip is gone, and a press ends the walk of the keys. */

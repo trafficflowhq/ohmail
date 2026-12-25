@@ -2,7 +2,7 @@ import { and, asc, eq, exists, inArray, isNotNull, isNull, ne, notExists, notInA
 import { dialect, type Dialect } from "./dialect/index.js";
 import {
   ACCOUNT_THREAD_STRUCTURE_LOCK_CLASS,
-  approvals, attachments, auditLog, awayReplies, drafts, flagState, folderOps,
+  approvals, attachments, auditLog, awayReplies, draftFiles, drafts, flagState, folderOps,
   folderState, junkRescues, mailboxCredentials, mailboxFolders, mailboxProfileMirror, mailboxes,
   messageBodies, messageFailures, messageInstances, messageInvitations, messageSearch, messageStates, messageThreadCitations, messageTags,
   messages, needsActionLetters,
@@ -11,6 +11,7 @@ import {
   threadNotes, threads, trackerEvents, unsubscribeExamined, unsubscribeRecords,
 } from "./schema-mail.js";
 import { recordChanges, recordMailboxRemoved, type ChangeInput, type LedgerTx, type Tx } from "./change-log.js";
+import { draftFileEnded, draftFileToEnd, endDraftFiles } from "./draft-files.js";
 import { eraseIdempotentResponses } from "./idempotency.js";
 import { SETTINGS_HASH_KEYS, settingsHashRows } from "./profile-import-ask.js";
 import { readAccountErasedAt } from "./erasure-fence.js";
@@ -234,11 +235,28 @@ async function applyMailboxSweepStep(
       .where(and(eq(outboundSends.accountId, accountId), inArray(outboundSends.draftId, ids))));
     // scoped-by: ids — a page of this mailbox's drafts read just above
     await drop("drafts", tx.delete(drafts).where(inArray(drafts.id, ids)));
+    // Their files are ended, not deleted: the row alone knows where the bytes lie (`draft-files.ts`).
+    await endDraftFiles(tx, accountId, ids, now);
     for (const entityId of ids) {
       removedIds?.add(entityId);
       changes.push({ accountId, entityType: "draft", entityId, op: "delete", meta: null });
     }
     return out({ draftsErased: ids.length, done: false });
+  }
+
+  // A file that waits for the Undo of a discarded draft names no mailbox any more: every one of the account ends now.
+  // Locked in the order an Undo locks them, and asked again once they are ours: an Undo may have been first.
+  const homeless = and(
+    draftFileToEnd(accountId, now),
+    notExists(tx.select({ id: drafts.id }).from(drafts)
+      .where(and(eq(drafts.accountId, accountId), eq(drafts.id, draftFiles.draftId)))),
+  );
+  const waiting = await d.forUpdate(tx.select({ id: draftFiles.id }).from(draftFiles).where(homeless)
+    .orderBy(asc(draftFiles.id)).limit(ERASE_BATCH));
+  if (waiting.length > 0) {
+    await tx.update(draftFiles).set(draftFileEnded(now))
+      .where(and(homeless, inArray(draftFiles.id, waiting.map((r) => r.id))));
+    return out({ done: false });
   }
 
   const page = await tx.select({ id: messages.id, threadId: messages.threadId }).from(messages)

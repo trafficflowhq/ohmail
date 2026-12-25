@@ -9,7 +9,7 @@ import { KeptIdbStore } from "./kept-store";
 import { BROWSER_WINDOW } from "@ohmail/app-logic/session/store-windows";
 import type { ShellConfig } from "../../src/shell/bridge-kinds";
 import { accountGuarded } from "./account-guard";
-import type { Bridge } from "./bridge";
+import { note, type Bridge } from "./bridge";
 import { accountFetch } from "./account-fetch";
 import { bridgeFetch } from "./bridge-fetch";
 
@@ -59,6 +59,8 @@ export function createPhoneEngine(
     // One page per scope: every kept row is this engine's. With the web view's own locks on, a row
     // only the keeper holds (the view's storage emptied) would name a dead owner and never be sent.
     locks: null,
+    // An upload that is under way when the phone is put away finishes in the time the system gives.
+    onFilesWorking: (working) => note(bridge, "fileWork", working ? 1 : 0),
   });
   return { engine, store };
 }
