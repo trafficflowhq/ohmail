@@ -28,7 +28,7 @@ export function dateWindowOf(from: string | null, to: string | null, today: Date
 
 /** `YYYY-MM-DD` as this window's midnight, or null for a day that is not one. */
 function localDay(day: string): Date | null {
-  if (day.length !== 10 || day[4] !== "-" || day[7] !== "-") return null;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return null;
   const y = Number(day.slice(0, 4));
   const m = Number(day.slice(5, 7));
   const d = Number(day.slice(8, 10));

@@ -226,6 +226,26 @@ describe("a person first", () => {
     });
     expect(screen.queryByRole("button", { name: "Remove Ben Arnold" })).toBeNull();
   });
+
+  it("composition keeps the search person", async () => {
+    await search([BEN], { store: page([BEN]), side: people, searchBy: "people" });
+    await type("from:ben ");
+    expect(box()).toHaveProperty("value", "");
+    expect(screen.getByRole("button", { name: "Remove Ben Arnold" })).not.toBeNull();
+    /* The key still belongs to the input method: neither sign of that may drop the person. */
+    await act(async () => {
+      fireEvent.keyDown(box(), { key: "Backspace", isComposing: true });
+    });
+    expect(screen.getByRole("button", { name: "Remove Ben Arnold" })).not.toBeNull();
+    await act(async () => {
+      fireEvent.keyDown(box(), { key: "Backspace", isComposing: false, keyCode: 229 });
+    });
+    expect(screen.getByRole("button", { name: "Remove Ben Arnold" })).not.toBeNull();
+    await act(async () => {
+      fireEvent.keyDown(box(), { key: "Backspace" });
+    });
+    expect(screen.queryByRole("button", { name: "Remove Ben Arnold" })).toBeNull();
+  });
 });
 
 describe("the filters beside the words", () => {

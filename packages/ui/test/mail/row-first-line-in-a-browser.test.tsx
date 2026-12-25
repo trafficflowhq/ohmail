@@ -228,12 +228,15 @@ for (const engine of [chromium, webkit]) {
           const sender = (await row.locator(".oh-row-who").boundingBox())!;
           const buttons = row.locator("button[data-place-verb]");
           expect(await buttons.count()).toBe(3);
-          const edge = (await buttons.first().boundingBox())!.x;
-          expect(sender.x + sender.width).toBeLessThan(edge);
+          const first = (await buttons.first().boundingBox())!;
           const stamp = (await row.locator(".oh-row-when, .oh-row-amount").boundingBox())!;
-          expect(stamp.x + stamp.width).toBeLessThan(edge);
+          // Line one keeps its whole width; the buttons stand under it, and line two ends before them.
+          for (const above of [sender, stamp]) expect(above.y + above.height / 2).toBeLessThan(first.y);
+          const second = (await row.locator(".oh-row-second").boundingBox())!;
+          expect(second.x + second.width).toBeLessThanOrEqual(first.x);
           await page.mouse.click(sender.x + sender.width - 2, sender.y + sender.height / 2);
           expect(await page.locator("body").getAttribute("data-action")).toBe("open");
+          await page.waitForTimeout(400);
           for (const button of await buttons.all()) {
             await button.click({ timeout: 3000 });
             expect(await page.locator("body").getAttribute("data-action")).toBe(
@@ -263,10 +266,10 @@ for (const engine of [chromium, webkit]) {
         subject: "Unser gemeinsamer Ausflug am nächsten Wochenende",
         onOpen: () => record("open")
       };
-      const quick = {label: "Erledigt", icon: "check", onPress: () => record("done")};
+      const turn = {label: "Erledigt", icon: "check", onPress: () => record("done")};
       const place = {word: "Unsicher", choices, choose: {label: "Auswählen"}};
       createRoot(document.querySelector("main")).render(<Rows label="Mail">
-        <Row {...common} listing={{name:"Unread"}} onWhen={() => record("time")} unread places={choices.slice(1)} quick={quick} />
+        <Row {...common} listing={{name:"Unread"}} onWhen={() => record("time")} unread places={choices.slice(1)} turn={turn} />
         <Row {...common} listing={{name:"Read"}} whenExpanded onWhen={() => record("time")} places={choices.slice(1)} />
         <Row {...common} listing={{name:"Waiting"}} place={place} />
       </Rows>);
@@ -327,19 +330,74 @@ for (const engine of [chromium, webkit]) {
             expect.soft(await actions.getAttribute("data-actions")).toBe("openopentime");
           }
           await row.hover();
+          await page.waitForTimeout(400);
           const buttons = row.locator("button.oh-row-verb, button.oh-row-place-option");
           expect(await buttons.count()).toBeGreaterThanOrEqual(4);
+          const line = (await row.locator(".oh-row .oh-row-second").boundingBox())!;
           for (const button of await buttons.all()) {
             await page.evaluate(() => (document.body.dataset.actions = ""));
             const bounds = (await button.boundingBox())!;
-            expect.soft(bounds.y + bounds.height).toBeLessThanOrEqual(subject.y);
+            // Beside the subject at the end of its line, or over it on the sender's line: never on it.
+            expect.soft(bounds.y + bounds.height <= subject.y || bounds.x >= line.x + line.width).toBe(true);
             await button.click({ timeout: 3000 });
-            const done = (await button.textContent()) === "Erledigt";
+            const done = (await button.getAttribute("aria-label")) === "Erledigt";
             expect(await actions.getAttribute("data-actions")).toBe(done ? "done" : "move");
           }
           await page.evaluate(() => (document.body.dataset.actions = ""));
         }
       }
+    } finally {
+      await browser.close();
+    }
+  }, 30000);
+
+  it(`takes a quick press for the row, also where the last one pressed and while picking, in ${engine.name()}`, async () => {
+    const script = await mountList(`
+      import { createRoot } from "react-dom/client";
+      import { Row, Rows } from "./packages/ui/src/mail/index.js";
+      const record = action => document.body.dataset.actions += action;
+      const places = [{ id: "screened", label: "Screen out", icon: "screenout", onPress: () => record("move") }];
+      const turn = { label: "Done", icon: "check", onPress: () => record("done") };
+      const common = { people: [{ name: "Alex", address: "alex@people.test" }], who: "Alex", when: "14:35",
+        subject: "One letter", onOpen: () => record("open"), places, turn };
+      createRoot(document.querySelector("main")).render(<Rows label="Mail">
+        <Row {...common} listing={{ name: "Plain" }} />
+        <Row {...common} listing={{ name: "Picking" }}
+          selection={{ label: "Select", active: true, onPress: (extend) => record(extend ? "extend" : "pick") }} />
+      </Rows>);
+    `);
+    const browser = await engine.launch();
+    try {
+      const page = await browser.newPage();
+      await page.setContent(
+        `<!doctype html><html class="oh-root" data-device="desktop" data-touch="0" data-face="paper" data-scheme="light" data-icons="1"><style>${await entryCss("mail")}</style><body data-actions=""><main style="width:420px"></main></body></html>`,
+      );
+      await page.addScriptTag({ content: script });
+      const rows = page.locator(".oh-row-slot");
+      await rows.first().waitFor();
+      const said = () => page.locator("body").getAttribute("data-actions");
+      const middle = async (row: number, name: string) => {
+        const box = (await rows.nth(row).getByRole("button", { name }).boundingBox())!;
+        return [box.x + box.width / 2, box.y + box.height / 2] as const;
+      };
+      const screen = await middle(0, "Screen out");
+      await page.mouse.move(...screen);
+      await page.waitForTimeout(400);
+      await page.mouse.click(...screen);
+      expect(await said()).toBe("move");
+      // Gone and back at once: the place of the last press says nothing about this one.
+      await page.mouse.move(600, 500);
+      await page.mouse.move(...screen);
+      await page.mouse.click(...screen);
+      expect(await said()).toBe("moveopen");
+      const done = await middle(1, "Done");
+      await page.mouse.move(600, 500);
+      await page.mouse.click(...done);
+      await page.mouse.move(600, 500);
+      await page.keyboard.down("Shift");
+      await page.mouse.click(...done);
+      await page.keyboard.up("Shift");
+      expect(await said()).toBe("moveopenpickextend");
     } finally {
       await browser.close();
     }
@@ -393,6 +451,7 @@ for (const engine of [chromium, webkit]) {
       }
       await page.locator("button[data-own]").first().click();
       await rows.last().hover();
+      await page.waitForTimeout(400);
       await page.locator("button[data-place-verb]").last().click();
       expect(await page.locator("body").getAttribute("data-actions")).toBe("donemove");
       await page.evaluate(() => {

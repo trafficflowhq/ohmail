@@ -37,7 +37,7 @@ describe("the Month", () => {
       </Words>,
     );
     fireEvent.click(screen.getByRole("button", { name: "14:30 Poster review, Wednesday 18 November" }));
-    fireEvent.click(screen.getByRole("button", { name: "Makersfest" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Makersfest, / }));
     expect(said).toEqual(["event poster", "event fest"]);
   });
   it("a press on a cell picks its day, on the picked one opens it; a date and +N open the Day", () => {

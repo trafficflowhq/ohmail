@@ -446,7 +446,6 @@ packages/app-logic/src/lists/column-store.ts	prettier	1	lift-a
 packages/app-logic/src/lists/folder-gone.ts	ohmail/no-inline-config	1	lift-a
 packages/app-logic/src/lists/folder-gone.ts	prettier	1	lift-a
 packages/app-logic/src/lists/folder-gone.ts	react-hooks/exhaustive-deps	1	lift-a
-packages/app-logic/src/lists/folders.ts	prettier	1	lift-a
 packages/app-logic/src/lists/held-window.ts	max-lines-per-function	1	lift-a
 packages/app-logic/src/lists/held-window.ts	no-restricted-globals	2	lift-a
 packages/app-logic/src/lists/list-window.ts	max-lines	1	lift-a

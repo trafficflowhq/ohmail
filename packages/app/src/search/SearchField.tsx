@@ -43,7 +43,8 @@ export function SearchField({
     if (first || request?.select) box?.select();
   }, [boxRef, searchFocus]);
   const keys = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.nativeEvent.isComposing) return;
+    /* keyCode 229: some input methods report neither isComposing, yet still own the key. */
+    if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
     /* A held Enter asks once: its repeats are not new questions. */
     if (event.key === "Enter") {
       if (!event.repeat) onEnter();

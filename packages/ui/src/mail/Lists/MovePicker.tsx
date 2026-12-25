@@ -43,7 +43,7 @@ export function MovePickerFolders({
   onMove,
 }: Pick<MovePickerProps, "find" | "mailbox" | "folders" | "onMove">) {
   const enter = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.key !== "Enter") return;
+    if (event.key !== "Enter" || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
     event.preventDefault();
     const first = folders.find((folder) => !folder.disabled);
     if (first) onMove?.(first.id);

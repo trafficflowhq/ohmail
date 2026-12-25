@@ -1356,16 +1356,18 @@ describe("the built page in a browser", () => {
       const dot = await marked(dateButton(earlierDate));
       const emptyDot = await marked(dateButton(now.getUTCDate() === 16 ? 17 : 16));
       const dock = page.getByRole("navigation", { name: "Calendar" });
+      // The hour beside the time of now gives its place to that time: two hours far from it are read.
+      const [first, second] = now.getUTCHours() < 10 ? ["13:00", "14:00"] : ["07:00", "08:00"];
       const hourPitch = async () => {
-        const axis = page.getByText("07:00", { exact: true }).first();
-        const next = page.getByText("08:00", { exact: true }).first();
+        const axis = page.getByText(first!, { exact: true }).first();
+        const next = page.getByText(second!, { exact: true }).first();
         const top = (label: typeof axis) => label.evaluate((element) => element.getBoundingClientRect().top);
         return Math.round(await top(next) - await top(axis));
       };
       await dock.getByRole("button", { name: "Day", exact: true }).click();
       await browserExpect(page).toHaveURL(/#\/cal\/day/);
       const dayPitch = await hourPitch();
-      const visibleDayHeight = await page.getByText("08:00", { exact: true }).first().evaluate((label) => {
+      const visibleDayHeight = await page.getByText(second!, { exact: true }).first().evaluate((label) => {
         let container = label.parentElement;
         while (container && getComputedStyle(container).overflowY !== "auto") container = container.parentElement;
         return container?.clientHeight ?? Infinity;

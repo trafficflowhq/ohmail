@@ -132,6 +132,66 @@ describe.skipIf(!AVAILABLE)("thread-name heal", () => {
     for (const row of rows) expect(row.subject.startsWith("WG:")).toBe(true);
   });
 
+  /* The longest names a store can hold: a received subject clamps at 2,000 signs
+   * (INGEST_SUBJECT_MAX_CHARS), a draft at 8,192 (DRAFT_SUBJECT_MAX_CHARS). The SQL pre-filter
+   * runs the whole prefix anatomy over every stored name — these pin that Postgres' own engine
+   * chews a long run of whitespace in one go, beside ordinary names that still get healed. */
+  it("passes a thread named 'Re' and a draft-length run of spaces over at once", async () => {
+    const accountId = await seedAccount();
+    const long = "Re" + " ".repeat(8190); // 8,192 signs — the draft ceiling
+    const longId = await seedThread(accountId, long);
+    const renameId = await seedThread(accountId, "Re: plan");
+    await seedThread(accountId, "plan");
+
+    const start = Date.now();
+    await runThreadSubjectHeal({ db: db as unknown as Tx, apply: true, accountId });
+    const elapsed = Date.now() - start;
+    console.info("heal pass over one draft-length space run:", `${elapsed} ms`);
+    expect(elapsed).toBeLessThan(2000);
+
+    const rows = await db.select({ id: threads.id, subject: threads.subject }).from(threads)
+      .where(eq(threads.accountId, accountId));
+    const byId = new Map(rows.map((x) => [x.id, x.subject]));
+    expect(byId.get(renameId)).toBe("plan");
+    expect(byId.get(longId)).toBe(long);
+  });
+
+  it("passes two hundred bracketed-marker names with a run of spaces over within one bound", async () => {
+    const accountId = await seedAccount();
+    const long = "RE[2]" + " ".repeat(1995); // 2,000 signs — the ingest ceiling
+    for (let i = 0; i < 200; i++) await seedThread(accountId, long);
+
+    const start = Date.now();
+    const r = await runThreadSubjectHeal({ db: db as unknown as Tx, apply: true, accountId });
+    const elapsed = Date.now() - start;
+    console.info("heal pass over two hundred bracketed space runs:", `${elapsed} ms`);
+    expect(elapsed).toBeLessThan(2000);
+    expect(r.scanned).toBe(0);
+
+    const rows = await db.select({ subject: threads.subject }).from(threads)
+      .where(eq(threads.accountId, accountId));
+    expect(rows).toHaveLength(200);
+    for (const row of rows) expect(row.subject).toBe(long);
+  });
+
+  it("passes two hundred abbreviated-marker names with a run of tabs over within one bound", async () => {
+    const accountId = await seedAccount();
+    const long = "Antw." + "\t".repeat(1995); // 2,000 signs — the ingest ceiling
+    for (let i = 0; i < 200; i++) await seedThread(accountId, long);
+
+    const start = Date.now();
+    const r = await runThreadSubjectHeal({ db: db as unknown as Tx, apply: true, accountId });
+    const elapsed = Date.now() - start;
+    console.info("heal pass over two hundred tab runs:", `${elapsed} ms`);
+    expect(elapsed).toBeLessThan(2000);
+    expect(r.scanned).toBe(0);
+
+    const rows = await db.select({ subject: threads.subject }).from(threads)
+      .where(eq(threads.accountId, accountId));
+    expect(rows).toHaveLength(200);
+    for (const row of rows) expect(row.subject).toBe(long);
+  });
+
   /**
    * MUTATION LOG — each observed against this file, then restored.
    *

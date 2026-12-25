@@ -686,6 +686,9 @@
     "stateResurfaceBare": "Resurfacing",
     "toastResurfaceNow": "Back at the top",
     "actionDone": "Done",
+    "turnDone": "Mark this message done",
+    "turnDoneAll": "{count, plural, =0 {Mark this conversation done} other {Mark this conversation done ({count} unread)}}",
+    "turnUnread": "Mark this message unread",
     "rowDoneAria": "Done — stops resurfacing and files under Earlier",
     "rowDoneScheduledAria": "Done — cancels the return and files under Earlier",
     "toastResurfaceDone": "{count, plural, other {Your mail is in Earlier.}}",
@@ -4812,6 +4815,12 @@
     "placeKeys": "Send this sender to a place",
     "moveSenderTo": "Move sender to {place}",
     "choosePlace": "Choose a place",
+    "routeTip": {
+      "ohbox": "Send this sender to the Ohbox from now on",
+      "receipts": "File this sender in Receipts from now on",
+      "reads": "File this sender in News from now on",
+      "screened": "Screen out this sender from now on"
+    },
     "toastCheckingOlder": "{count} moved to {place}. Checking older mail.",
     "toastMovePending": "{count} moved to {place}, {pending} pending.",
     "toastMoveWaiting": "{count} moved to {place}, {queued} queued.",

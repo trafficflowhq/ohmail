@@ -1,5 +1,5 @@
-import type { CSSProperties } from "react";
-import { rowButtonKey } from "./row-clicks.js";
+import type { CSSProperties, MouseEvent } from "react";
+import { rowButtonKey, wasAimedAt } from "./row-clicks.js";
 import { Icon } from "../../icons/Icon.js";
 import type { RowProps } from "./Row.js";
 
@@ -11,47 +11,83 @@ const once = (event: { stopPropagation(): void; detail: number }, press: (() => 
   if (event.detail < 2) press?.();
 };
 
+/**
+ * THE VERBS OVER THE SUBJECT'S END COME WITH THE POINTER, so a quick click on the subject finds one of them under it.
+ * That click meant the letter: a verb acts once the pointer has been on the row long enough to have seen it.
+ */
+const aimed = (
+  event: MouseEvent<HTMLElement>,
+  press: () => void,
+  { onOpen, selection }: Pick<RowProps, "onOpen" | "selection">,
+) => {
+  // While picking, the row's own press is a pick, and Shift extends it.
+  const row = selection?.active ? () => selection.onPress(event.shiftKey) : onOpen;
+  once(event, row && !wasAimedAt(event) ? row : press);
+};
+
 /** The row's verbs, beside it: the quick one, and its own button, which travels with a pulled row. */
 export function RowVerbs({
   quick,
   quicks,
   quickAtHead,
   places,
+  turn,
   own,
   when,
   whenExpanded,
   onWhen,
+  onOpen,
+  selection,
   travel,
 }: Pick<
   RowProps,
-  "quick" | "quicks" | "quickAtHead" | "places" | "own" | "when" | "whenExpanded" | "onWhen"
+  | "quick"
+  | "quicks"
+  | "quickAtHead"
+  | "places"
+  | "turn"
+  | "own"
+  | "when"
+  | "whenExpanded"
+  | "onWhen"
+  | "onOpen"
+  | "selection"
 > & { travel?: CSSProperties }) {
   const verbs = [...(quick ? [quick] : []), ...(quicks ?? [])];
-  const overSender = !own && Boolean(places?.length || onWhen);
+  const atEnd = !own && Boolean(places?.length || turn);
+  const overSender = !own && !atEnd && Boolean(onWhen);
   return (
     <>
-      {verbs.length || places?.length ? (
+      {verbs.length || places?.length || turn ? (
         <span
           className="oh-row-quick"
           data-head={quickAtHead || overSender ? "" : undefined}
+          data-end={atEnd ? "" : undefined}
           data-time={overSender && onWhen && !whenExpanded ? when : undefined}
         >
-          <span className="oh-row-quick-fade" aria-hidden="true" />
-          {places?.map((verb) => (
-            <button
-              key={verb.id}
-              type="button"
-              className="oh-control oh-row-verb"
-              data-place-verb=""
-              aria-label={verb.label}
-              data-tip={verb.label}
-              data-shortcut-hint={verb.keyHint}
-              onClick={(event) => once(event, verb.onPress)}
-              onKeyDown={rowButtonKey}
-            >
-              <Icon name={verb.icon} size={16} />
-            </button>
-          ))}
+          {atEnd ? null : <span className="oh-row-quick-fade" aria-hidden="true" />}
+          {places?.length ? (
+            <span className="oh-row-filing">
+              {places.map((verb) => (
+                <button
+                  key={verb.id}
+                  type="button"
+                  className="oh-control oh-row-verb"
+                  data-place-verb=""
+                  data-hot={verb.hot ? "" : undefined}
+                  aria-label={verb.label}
+                  data-tip={verb.tip ?? verb.label}
+                  data-shortcut-hint={verb.keyHint}
+                  onClick={(event) =>
+                    atEnd ? aimed(event, verb.onPress, { onOpen, selection }) : once(event, verb.onPress)
+                  }
+                  onKeyDown={rowButtonKey}
+                >
+                  <Icon name={verb.icon} size={16} />
+                </button>
+              ))}
+            </span>
+          ) : null}
           {verbs.map((verb) => (
             <button
               key={verb.label}
@@ -64,6 +100,19 @@ export function RowVerbs({
               <span>{verb.label}</span>
             </button>
           ))}
+          {atEnd && turn ? (
+            <button
+              type="button"
+              className="oh-control oh-row-verb"
+              data-turn={turn.icon}
+              aria-label={turn.label}
+              data-tip={turn.tip ?? turn.label}
+              onClick={(event) => aimed(event, turn.onPress, { onOpen, selection })}
+              onKeyDown={rowButtonKey}
+            >
+              <Icon key={turn.icon} name={turn.icon} size={16} />
+            </button>
+          ) : null}
           {own ? <OwnRoom own={own} /> : null}
         </span>
       ) : null}

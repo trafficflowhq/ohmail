@@ -12,6 +12,7 @@ export type RowVerbs = Pick<
   OhboxListModel,
   | "doneRow"
   | "markRowRead"
+  | "markRowUnread"
   | "doneOffered"
   | "rowUnread"
   | "rowOpen"
@@ -35,12 +36,22 @@ export interface RowVerbParts {
   clearPicked: () => void;
   setPickPanel: (next: null) => void;
   markConversationRead: (m: EngineMessage) => void;
-  markUnread: (m: EngineMessage) => void;
+  markUnread: OhboxListModel["markUnread"];
   wiring: OhboxListModel["wiring"];
   readSet: string[];
   stepUp: OhboxStep;
   stepDown: OhboxStep;
 }
+
+/** What the last Done on a row read: the same circle, pressed again, takes back that press and no more. */
+let lastDone: readonly string[] = [];
+const wayBack =
+  (markUnread: OhboxListModel["markUnread"]) =>
+  (row: OhboxRowGroup): void => {
+    const back = row.members.filter((m) => lastDone.includes(m.id)).map((m) => m.id);
+    lastDone = [];
+    markUnread(row.openTarget, back);
+  };
 
 export function ohboxRowVerbs(
   input: OhboxListInput,
@@ -71,17 +82,19 @@ export function ohboxRowVerbs(
    * never in the set.
    */
   const doneRow = (g: OhboxRowGroup): void => {
+    lastDone = [];
     // The one answer every device gives (`rowDoneIds`): the pins, never a letter waiting beside them.
     const pinned = rowDoneIds(g);
     if (pinned.length > 0) {
       bulk.run("done", pinned);
       return;
     }
+    const ids = unreadIds(g);
+    lastDone = ids;
     if (selected !== null && g.members.some((m) => m.id === selected.id)) {
       markConversationRead(selected);
       return;
     }
-    const ids = unreadIds(g);
     if (ids.length > 0) bulk.run("read", ids, { rows: 1 });
   };
   /**
@@ -140,6 +153,7 @@ export function ohboxRowVerbs(
   return {
     doneRow,
     markRowRead,
+    markRowUnread: wayBack(markUnread),
     doneOffered,
     rowUnread,
     rowOpen,

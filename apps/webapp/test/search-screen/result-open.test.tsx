@@ -42,8 +42,18 @@ it("pressing the row's open control opens exactly that message", async () => {
 
   const hits = screen.getAllByRole("listitem").filter((item) => item.hasAttribute("data-hit"));
   expect(hits.map((hit) => hit.dataset.hit).sort()).toEqual(["a", "b"]);
+  const numbers = hits.map((hit) => {
+    const number = Number(hit.dataset.index) + 1;
+    const picks = within(hit).getAllByRole("button", { pressed: false, name: `Select the message · ${number}` });
+    expect(picks).toHaveLength(1);
+    return number;
+  });
+  expect(numbers.sort()).toEqual([1, 2]);
   const row = hits.find((item) => item.dataset.hit === "b")!;
-  const circle = within(row).getByRole("button", { pressed: false, name: "Select the message" });
+  const circle = within(row).getByRole("button", {
+    pressed: false,
+    name: `Select the message · ${Number(row.dataset.index) + 1}`,
+  });
   const controls = within(row).getAllByRole("button").filter((button) => button !== circle);
   expect(controls).toHaveLength(1);
   const position = window.history.length;
