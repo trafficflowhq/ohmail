@@ -132,20 +132,42 @@ function weekOfItems<T>(
   const pieces: MonthPiece<T>[] = [];
   const shown = Array.from({ length: 7 }, () => 0);
   const shownSlots: boolean[][] = Array.from({ length: 7 }, () => []);
+  // A hidden open run is lifted to the last visible line on its days; other runs on
+  // that line, overlapping its columns, go to the count instead.
+  let liftRun: (typeof placedRuns)[number] | null = null;
+  let liftTo = -1;
+  if (open !== null) {
+    const found = placedRuns.find((r) => r.x.key === open) ?? null;
+    if (found !== null) {
+      let low = LINES;
+      let hidden = false;
+      for (let k = found.a; k <= found.z; k++) {
+        low = Math.min(low, room[k]!);
+        if (found.row >= room[k]!) hidden = true;
+      }
+      // A day without a line of its own has none to lift to.
+      if (hidden && low > 0) {
+        liftRun = found;
+        liftTo = low - 1;
+      }
+    }
+  }
   for (const r of placedRuns) {
+    const row = r === liftRun ? liftTo : r.row;
+    if (liftRun !== null && r !== liftRun && row === liftTo && r.a <= liftRun.z && r.z >= liftRun.a) continue;
     let hidden = false;
-    for (let k = r.a; k <= r.z; k++) if (r.row >= room[k]!) hidden = true;
+    for (let k = r.a; k <= r.z; k++) if (row >= room[k]!) hidden = true;
     if (hidden) continue;
     for (let k = r.a; k <= r.z; k++) {
       shown[k]!++;
-      shownSlots[k]![r.row] = true;
+      shownSlots[k]![row] = true;
     }
     pieces.push({
       key: r.x.key,
       item: r.x.item,
       from: r.a,
       to: r.z,
-      row: r.row,
+      row,
       run: true,
       goesOnBefore: r.x.first < start,
       goesOnAfter: r.x.last > end,

@@ -38,6 +38,10 @@ export function useGridKeys({
     return events.find((event) => {
       const time = daySpanOf(event, zone, zones);
       if (!time || time.allDay || where.anchor < time.first || where.anchor > time.last) return false;
+      // A point, its start and end the same minute on one day: it meets the hour that holds that minute.
+      if (time.first === time.last && time.startMinute !== null && time.startMinute === time.endMinute) {
+        return time.startMinute >= minute && time.startMinute < minute + 60;
+      }
       const from = where.anchor === time.first ? (time.startMinute ?? 0) : 0;
       const to = where.anchor === time.last ? (time.endMinute ?? 1440) : 1440;
       return from < minute + 60 && to > minute;

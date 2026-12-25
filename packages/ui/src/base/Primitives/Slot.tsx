@@ -17,6 +17,8 @@ export interface SlotProps {
   listed?: boolean;
   /** The id of the sentence that says more of it (a state beside it): said after its name. */
   describedBy?: string;
+  /** Read after the name when it says more than the visible word (the current choice). */
+  description?: string;
   /** It cannot be pressed now (what it would change is held): said so, drawn as an off line's control. */
   disabled?: boolean;
   onPress?: MouseEventHandler<HTMLButtonElement>;
@@ -33,6 +35,7 @@ export function Slot({
   expanded,
   listed,
   describedBy,
+  description,
   disabled,
   onPress,
   ref,
@@ -49,6 +52,7 @@ export function Slot({
       aria-haspopup={popup}
       aria-expanded={expanded ?? false}
       aria-describedby={describedBy}
+      aria-description={description}
       disabled={disabled}
       onClick={onPress}
     >

@@ -118,7 +118,7 @@ export function TimePicker({
       style={style ? { top: style.top, left: style.left } : undefined}
       onMouseDown={(event) => event.stopPropagation()}
     >
-      <div ref={list} className="calendar-time-picker-list" role="listbox">
+      <div ref={list} className="calendar-time-picker-list" role="listbox" aria-label={label}>
         {options.length ? (
           options.map(({ minutes, label: words, note }) => {
             const selected = minutes === current;

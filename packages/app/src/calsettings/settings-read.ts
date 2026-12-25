@@ -60,6 +60,11 @@ function useObservedCalendarSettings(
     };
   }, [port, door]);
 
+  // The waiting belongs to the port that failed; a port opened next starts from the short first delay.
+  useEffect(() => {
+    failures.current = 0;
+  }, [port]);
+
   useEffect(() => {
     if (port === null) {
       lastRead.current = null;

@@ -2582,13 +2582,22 @@ export interface TagGroup {
 }
 
 /** Tags cut ACROSS folders: one group per tag, with every labeled message — newest first via
- *  the shared order (`messagesByDateDesc`), where this used to sort once PER TAG. */
+ *  the shared order (`messagesByDateDesc`). One walk over the order fills every bucket, so a
+ *  message's labels are read once, not once per tag; the catalog may name a tag twice and each
+ *  group still holds its own array of the very same message objects. */
 export function tagsCrossView(reader: EntityReader): TagGroup[] {
-  const messages = messagesByDateDesc(reader);
-  return reader.list<TagDTO>("tag").map((tag) => ({
-    tag,
-    messages: messages.filter((m) => m.labels.includes(tag.id)),
-  }));
+  const tags = reader.list<TagDTO>("tag");
+  const known = new Set(tags.map((t) => t.id));
+  const buckets = new Map<string, EngineMessage[]>();
+  for (const m of messagesByDateDesc(reader)) {
+    for (const id of new Set(m.labels)) {
+      if (!known.has(id)) continue;
+      const bucket = buckets.get(id);
+      if (bucket) bucket.push(m);
+      else buckets.set(id, [m]);
+    }
+  }
+  return tags.map((tag) => ({ tag, messages: [...(buckets.get(tag.id) ?? [])] }));
 }
 
 // ── Rules: the consent gate's memory ───────────────────────────────────────

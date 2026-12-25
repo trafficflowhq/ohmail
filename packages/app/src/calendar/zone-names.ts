@@ -6,7 +6,11 @@ export function knownZones(): readonly string[] {
   if (known) return known;
   const zones = readerZones();
   const listed = typeof Intl.supportedValuesOf === "function" ? Intl.supportedValuesOf("timeZone") : [];
-  known = listed.filter((z) => zones.offsetAt(z, Date.now()) !== null);
+  const usable = listed.filter((z) => zones.offsetAt(z, Date.now()) !== null);
+  // Some platforms leave UTC out of their names; append it once so the lists can still offer it.
+  const withUtc =
+    usable.includes("UTC") || zones.offsetAt("UTC", Date.now()) === null ? usable : [...usable, "UTC"];
+  known = withUtc;
   return known;
 }
 export const zoneName = (zone: string) => zone.replaceAll("_", " ");
