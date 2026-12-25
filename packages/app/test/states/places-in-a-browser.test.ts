@@ -3,8 +3,9 @@
  * screens (each state, and the named state in each of the seven links) opens its place at its reference picture's
  * window, with no error and no catalogue key shown. In German at a Text size of 1.5 (the web door's zoom on <html>),
  * no word is cut or runs past its part where the English one is not and does not, and no control is left unnamed.
- * Nothing leaves the machine: the page is served on a routed origin.
+ * The bilingual walk serves the page on loopback. Other visits keep their routed origin.
  */
+import { statesDoor, type StatesDoor } from "../../../../test/support/states-door.js";
 import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -34,25 +35,33 @@ const NAMESPACES =
   /\b(frame|shared|place|news|reads|stream|receipts|later|parked|resurface|triage|history|tags|tag|folder|address|drafts|trash)\.[a-z][A-Za-z]*(\.[a-z][A-Za-z]*)*\b/;
 
 let browser: Browser | null = null;
+let door: StatesDoor;
 
 beforeAll(async () => {
-  await placesStatesPage();
+  door = await statesDoor(await placesStatesPage());
   browser = await chromium.launch();
 }, 120_000);
 afterAll(async () => {
-  await browser?.close();
+  await Promise.all([browser?.close(), door?.close()]);
 });
 
 /** A fault: where it stands (its kind and the element's place in the document, the same in both languages) and what it says. */
 type Fault = { at: string; said: string };
 
 /** The state at `key` in `lang` at a Text size of 1.5: whether its place stood, and its faults. */
-async function look(key: string, lang: "en" | "de"): Promise<{ stood: boolean; faults: Fault[] }> {
-  const page = await browser!.newPage({ viewport: sizeOf.get(key) ?? { width: 1440, height: 900 } });
+async function look(
+  page: Page,
+  key: string,
+  lang: "en" | "de",
+): Promise<{ stood: boolean; faults: Fault[] }> {
+  await page.setViewportSize(sizeOf.get(key) ?? { width: 1440, height: 900 });
   const errors: string[] = [];
-  page.on("pageerror", (e) => errors.push(String(e)));
+  const capture = (error: Error) => {
+    errors.push(String(error));
+  };
+  page.on("pageerror", capture);
   try {
-    await openPlacesPage(page, `${key}&lang=${lang}`);
+    await openPlacesPage(page, `${key}&lang=${lang}`, door.origin);
     const stood = await page
       .waitForFunction(
         () => document.querySelector("main h1, main h2, main h3, main [role=heading]") !== null,
@@ -111,7 +120,8 @@ async function look(key: string, lang: "en" | "de"): Promise<{ stood: boolean; f
       faults: [...errors.map((e) => ({ at: "error", said: `error: ${e.slice(0, 120)}` })), ...faults],
     };
   } finally {
-    await page.close();
+    page.off("pageerror", capture);
+    await page.goto("about:blank");
   }
 }
 
@@ -199,8 +209,13 @@ describe("the places' states, each drawn", () => {
     const queue = [...KEYS];
     await Promise.all(
       Array.from({ length: 4 }, async () => {
-        for (let key = queue.shift(); key !== undefined; key = queue.shift())
-          out.set(key, { en: await look(key, "en"), de: await look(key, "de") });
+        const page = await door.walk(browser!);
+        try {
+          for (let key = queue.shift(); key !== undefined; key = queue.shift())
+            out.set(key, { en: await look(page, key, "en"), de: await look(page, key, "de") });
+        } finally {
+          await page.close();
+        }
       }),
     );
     return out;

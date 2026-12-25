@@ -75,6 +75,7 @@ function asksTypeof(scope: ts.Node, at: number, needles: string[]): boolean {
 
 /** Every `new` on a constructor Hermes lacks in `source`, with whether its function guards it. */
 export function intlConstructors(source: string, file = "fixture.ts"): IntlHit[] {
+  if (!source.includes("Intl") && !source.includes("\\u")) return [];
   const sf = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, file.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
   const alias = aliasesIn(sf);
   const hits: IntlHit[] = [];

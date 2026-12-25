@@ -72,6 +72,7 @@ function functionName(fn: ts.Node): string {
 
 /** Every body-text write in one source, each with whether its function writes the document. */
 export function writeSitesIn(file: string, text: string): Site[] {
+  if (!text.includes("messageBodies") && !text.includes("insertMessageBody") && !text.includes("\\u")) return [];
   const sf = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, file.endsWith("x") ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
   const sites: Site[] = [];
   const visit = (node: ts.Node, fns: ts.Node[]): void => {

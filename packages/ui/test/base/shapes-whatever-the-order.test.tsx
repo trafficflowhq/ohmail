@@ -102,7 +102,11 @@ const PROPS = [
 ] as const;
 
 /** Every control, line of text and icon the kit starts from nothing: its key, and the values the browser computed. */
+const resting = new Map<string, Record<string, string>[]>();
 async function read(face: Face, kitLast: boolean, focus?: string) {
+  const key = JSON.stringify([face, kitLast]);
+  const cached = resting.get(key);
+  if (!focus && cached) return cached;
   const root = {
     "data-face": face,
     "data-scheme": "light",
@@ -124,7 +128,7 @@ async function read(face: Face, kitLast: boolean, focus?: string) {
       await tab.keyboard.press("Shift");
       await tab.focus(focus);
     }
-    return await tab.evaluate(
+    const result = await tab.evaluate(
       (props) => {
         const seen = [...document.querySelectorAll<Element>(".oh-control, .oh-text, .oh-icon, .oh-key")];
         return seen.map((el, i) => {
@@ -139,6 +143,8 @@ async function read(face: Face, kitLast: boolean, focus?: string) {
       },
       PROPS as unknown as string[],
     );
+    if (!focus) resting.set(key, result);
+    return result;
   } finally {
     await tab.close();
   }

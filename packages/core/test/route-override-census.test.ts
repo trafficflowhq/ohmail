@@ -51,8 +51,8 @@ function tsFiles(dir: string): string[] {
 
 const FILES = ROOTS.flatMap((r) => tsFiles(join(REPO, r)));
 
-function parse(file: string): ts.SourceFile {
-  return ts.createSourceFile(file, readFileSync(file, "utf8"), ts.ScriptTarget.Latest, true);
+function parse(file: string, text = readFileSync(file, "utf8")): ts.SourceFile {
+  return ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
 }
 
 /** The nearest named function/method enclosing a node, or `<module>`. */
@@ -98,7 +98,9 @@ function callsName(node: ts.Node, name: string): boolean {
 function adoptArms(): { arm: ts.CaseClause; sf: ts.SourceFile }[] {
   const arms: { arm: ts.CaseClause; sf: ts.SourceFile }[] = [];
   for (const file of FILES) {
-    const sf = parse(file);
+    const text = readFileSync(file, "utf8");
+    if (!text.includes("adopt_external") && !text.includes("\\")) continue;
+    const sf = parse(file, text);
     const walk = (n: ts.Node): void => {
       if (
         ts.isCaseClause(n) && ts.isStringLiteral(n.expression)
@@ -160,7 +162,9 @@ describe("rule 2 — every auto-apply site consults the graduation predicate", (
   function autoApplySites(): Site[] {
     const out: Site[] = [];
     for (const file of FILES) {
-      const sf = parse(file);
+      const text = readFileSync(file, "utf8");
+      if (!text.includes("AUTO_APPLY_CONFIDENCE_BAR") && !text.includes("\\u")) continue;
+      const sf = parse(file, text);
       const walk = (n: ts.Node): void => {
         // The DECLARATION is not a site; a read of it is.
         const isDecl = ts.isVariableDeclaration(n.parent)
@@ -183,7 +187,9 @@ describe("rule 2 — every auto-apply site consults the graduation predicate", (
   it("each reading function also calls `isGraduated`", () => {
     const bad: Site[] = [];
     for (const file of FILES) {
-      const sf = parse(file);
+      const text = readFileSync(file, "utf8");
+      if (!text.includes("AUTO_APPLY_CONFIDENCE_BAR") && !text.includes("\\u")) continue;
+      const sf = parse(file, text);
       const walk = (n: ts.Node): void => {
         if (
           ts.isIdentifier(n) && n.text === "AUTO_APPLY_CONFIDENCE_BAR"
@@ -221,7 +227,9 @@ describe("rule 3 — the demotion effect has exactly one owner", () => {
   function demotionWrites(): Site[] {
     const out: Site[] = [];
     for (const file of FILES) {
-      const sf = parse(file);
+      const text = readFileSync(file, "utf8");
+      if ((!text.includes("demotions") || !text.includes("enabled")) && !text.includes("\\u")) continue;
+      const sf = parse(file, text);
       const walk = (n: ts.Node): void => {
         if (
           ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression)
