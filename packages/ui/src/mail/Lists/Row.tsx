@@ -144,8 +144,10 @@ export interface RowProps {
    * gives it room.
    */
   ask?: { what: string; due?: string };
-  /** Where else the sender's mail could go, beside the quick verb: one press each, named with its keys. */
+  /** Where else the sender's mail could go: one pill of signs at the end of line two, one press each. */
   places?: readonly RowPlaceVerb[];
+  /** What is done to the letter itself: one circle at the far end, always there, turning with the letter's state. */
+  turn?: RowTurn;
   /** A button of its own that always stands: Discard, Cancel send. */
   own?: { label: string; icon?: IconName; onPress?: () => void };
   /** Where a waiting sender's mail would go, at the end of the last line: accepted by one press, or chosen. */
@@ -180,11 +182,24 @@ export interface RowPlaceVerb {
   /** Its keys as they are printed, where its name ends in them: the tip draws them as keys. */
   readonly keyHint?: string;
   readonly icon: IconName;
+  /** What the press does and to whom, in one line, for its tip. */
+  readonly tip?: string;
+  /** Its press takes the sender out of sight: hot under the pointer. */
+  readonly hot?: boolean;
+  onPress(): void;
+}
+
+/** Done or Mark unread: the one the letter has not, in one place, so that a second press takes the first back. */
+export interface RowTurn {
+  readonly label: string;
+  readonly tip?: string;
+  readonly icon: "check" | "unread";
   onPress(): void;
 }
 
 /** Whether a row offers verbs of its own under the pointer or the keys. */
-const offersVerbs = (p: RowProps): boolean => Boolean(p.quick || p.quicks?.length || p.places?.length);
+const offersVerbs = (p: RowProps): boolean =>
+  Boolean(p.quick || p.quicks?.length || p.places?.length || p.turn);
 
 /** One conversation: who, what about, how far read. */
 export function Row(props: RowProps) {
@@ -299,11 +314,15 @@ export function Row(props: RowProps) {
 }
 
 /** Mirror the row's state on its slot so a cursor move can style the slot directly. */
-function slotMarks({ open, cursor, picked, located, swipe, mark, leaving, stream, places }: RowProps) {
+function slotMarks(props: RowProps) {
+  const { open, cursor, picked, located, swipe, mark, leaving, stream, places, turn, own } = props;
   const on = (flag: unknown) => (flag ? "" : undefined);
-  const style = stream && places ? ({ "--oh-row-places": places.length } as CSSProperties) : undefined;
+  const beside = !own && Boolean(places?.length || turn);
+  const style = beside ? ({ "--oh-row-places": places?.length ?? 0 } as CSSProperties) : undefined;
   return {
     "data-stream": on(stream),
+    "data-verbs": on(beside),
+    "data-turn": on(beside && turn),
     style,
     "data-open": on(open),
     "data-cursor": on(cursor),

@@ -17,6 +17,7 @@ export function RowVerbs({
   quicks,
   quickAtHead,
   places,
+  turn,
   own,
   when,
   whenExpanded,
@@ -24,34 +25,41 @@ export function RowVerbs({
   travel,
 }: Pick<
   RowProps,
-  "quick" | "quicks" | "quickAtHead" | "places" | "own" | "when" | "whenExpanded" | "onWhen"
+  "quick" | "quicks" | "quickAtHead" | "places" | "turn" | "own" | "when" | "whenExpanded" | "onWhen"
 > & { travel?: CSSProperties }) {
   const verbs = [...(quick ? [quick] : []), ...(quicks ?? [])];
-  const overSender = !own && Boolean(places?.length || onWhen);
+  const atEnd = !own && Boolean(places?.length || turn);
+  const overSender = !own && !atEnd && Boolean(onWhen);
   return (
     <>
-      {verbs.length || places?.length ? (
+      {verbs.length || places?.length || turn ? (
         <span
           className="oh-row-quick"
           data-head={quickAtHead || overSender ? "" : undefined}
+          data-end={atEnd ? "" : undefined}
           data-time={overSender && onWhen && !whenExpanded ? when : undefined}
         >
-          <span className="oh-row-quick-fade" aria-hidden="true" />
-          {places?.map((verb) => (
-            <button
-              key={verb.id}
-              type="button"
-              className="oh-control oh-row-verb"
-              data-place-verb=""
-              aria-label={verb.label}
-              data-tip={verb.label}
-              data-shortcut-hint={verb.keyHint}
-              onClick={(event) => once(event, verb.onPress)}
-              onKeyDown={rowButtonKey}
-            >
-              <Icon name={verb.icon} size={16} />
-            </button>
-          ))}
+          {atEnd ? null : <span className="oh-row-quick-fade" aria-hidden="true" />}
+          {places?.length ? (
+            <span className="oh-row-filing">
+              {places.map((verb) => (
+                <button
+                  key={verb.id}
+                  type="button"
+                  className="oh-control oh-row-verb"
+                  data-place-verb=""
+                  data-hot={verb.hot ? "" : undefined}
+                  aria-label={verb.label}
+                  data-tip={verb.tip ?? verb.label}
+                  data-shortcut-hint={verb.keyHint}
+                  onClick={(event) => once(event, verb.onPress)}
+                  onKeyDown={rowButtonKey}
+                >
+                  <Icon name={verb.icon} size={16} />
+                </button>
+              ))}
+            </span>
+          ) : null}
           {verbs.map((verb) => (
             <button
               key={verb.label}
@@ -64,6 +72,19 @@ export function RowVerbs({
               <span>{verb.label}</span>
             </button>
           ))}
+          {atEnd && turn ? (
+            <button
+              type="button"
+              className="oh-control oh-row-verb"
+              data-turn={turn.icon}
+              aria-label={turn.label}
+              data-tip={turn.tip ?? turn.label}
+              onClick={(event) => once(event, turn.onPress)}
+              onKeyDown={rowButtonKey}
+            >
+              <Icon key={turn.icon} name={turn.icon} size={16} />
+            </button>
+          ) : null}
           {own ? <OwnRoom own={own} /> : null}
         </span>
       ) : null}

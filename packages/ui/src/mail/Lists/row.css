@@ -1292,7 +1292,7 @@
     inset: 0 auto 0 0;
     display: grid;
     /* Leave room for the longer fourth label and keep the icons aligned if a word wraps. */
-    grid-template-columns: 1fr 0.85fr 1.1fr 1.35fr 0.85fr;
+    grid-template-columns: 1fr 1.1fr 0.85fr 1.35fr 0.85fr;
     width: min(304px, 92%);
     background: var(--sheet);
   }
@@ -1556,23 +1556,106 @@
     white-space: nowrap;
   }
 
-  /* In News and Receipts give each visible filing button its own width and a gap, leaving the subject at full
-     width. The sender line keeps its whole width until the row is hovered. */
-  :root[data-touch="0"] .oh-row-slot[data-stream] {
-    > .oh-row-quick > .oh-row-quick-fade {
-      display: none;
+  /* THE SENDER'S PLACES AND THE LETTER'S OWN TURN, at the end of line two: one pill of signs, and apart from it at the
+     far end one circle. Line one keeps its name, its time and its marks; the subject ends before them. */
+  .oh-row-slot[data-verbs] {
+    --oh-row-quick-h: 28px;
+    --oh-row-turn-gap: var(--s3);
+    --oh-row-verbs-room: calc(var(--oh-row-places) * var(--oh-row-quick-h) + var(--s4));
+  }
+
+  .oh-row-slot[data-verbs][data-turn] {
+    --oh-row-verbs-room: calc(
+      (var(--oh-row-places) + 1) * var(--oh-row-quick-h) + var(--oh-row-turn-gap) + var(--s4)
+    );
+  }
+
+  .oh-row-quick[data-end] {
+    --oh-tip-side: below;
+
+    bottom: calc(var(--s2) - 1px);
+    gap: var(--oh-row-turn-gap);
+    padding: 0 var(--oh-row-end) 0 0;
+  }
+
+  .oh-row-filing {
+    display: inline-flex;
+    border-radius: var(--r-pill);
+    background: var(--sheet);
+    box-shadow: inset 0 0 0 1px var(--btn-ring);
+  }
+
+  .oh-row-filing > .oh-row-verb[data-place-verb],
+  .oh-row-quick[data-end] > .oh-row-verb[data-turn] {
+    width: var(--oh-row-quick-h);
+    min-width: var(--oh-row-quick-h);
+    height: var(--oh-row-quick-h);
+    padding: 0;
+    box-shadow: none;
+  }
+
+  .oh-row-filing > .oh-row-verb[data-place-verb] {
+    background: transparent;
+  }
+
+  .oh-row-quick[data-end] > .oh-row-verb[data-turn] {
+    box-shadow: inset 0 0 0 1px var(--btn-ring);
+  }
+
+  .oh-row-filing > .oh-row-verb:hover {
+    background: var(--solid);
+    color: var(--on-solid);
+  }
+
+  .oh-row-filing > .oh-row-verb[data-hot]:hover {
+    background: var(--hot);
+    color: var(--on-hot);
+  }
+
+  /* On the open row the hot colour is the ground: there the sign alone turns hot. */
+  .oh-row-slot[data-open] > .oh-row-quick > .oh-row-filing > .oh-row-verb[data-hot]:hover {
+    background: var(--sheet);
+    color: var(--hot-ink);
+  }
+
+  .oh-row-verb[data-turn] > .oh-icon {
+    animation: oh-row-turned var(--d-fade) var(--e-out);
+  }
+
+  @keyframes oh-row-turned {
+    from {
+      opacity: 0;
+      transform: scale(0.7);
     }
+  }
 
-    &:is(
-        :hover,
-        [data-cursor],
-        :has(> .oh-row:focus-visible, > .oh-row > .oh-row-open:focus-visible, > .oh-row-quick:focus-within)
-      )
-      > .oh-row
-      > .oh-row-first {
-      --oh-row-filing-room: calc(var(--oh-row-places, 0) * (var(--oh-row-quick-h) + var(--s1)));
+  [data-rm="1"] .oh-row-verb[data-turn] > .oh-icon {
+    animation: none;
+  }
 
-      margin-inline-end: var(--oh-row-filing-room);
+  @media (prefers-reduced-motion: reduce) {
+    .oh-row-verb[data-turn] > .oh-icon {
+      animation: none;
+    }
+  }
+
+  /* A press beside a sign does nothing: the box itself takes it, never the letter under it. */
+  .oh-row-slot[data-verbs]:hover > .oh-row-quick,
+  .oh-row-slot[data-verbs][data-cursor] > .oh-row-quick,
+  .oh-row-slot[data-verbs] > .oh-row-quick:focus-within,
+  .oh-row-slot[data-verbs] > .oh-row:focus-visible ~ .oh-row-quick,
+  .oh-row-slot[data-verbs] > .oh-row:has(> .oh-row-open:focus-visible) ~ .oh-row-quick {
+    pointer-events: auto;
+  }
+
+  @media (any-hover: hover) {
+    :root:not([data-touch="1"][data-device="phone"]) {
+      .oh-row-slot[data-verbs]:is(:hover, [data-cursor], :has(> .oh-row-quick:focus-within)) > .oh-row,
+      .oh-row-slot[data-verbs] > .oh-row:is(:focus-visible, :has(> .oh-row-open:focus-visible)) {
+        > .oh-row-second {
+          margin-inline-end: var(--oh-row-verbs-room);
+        }
+      }
     }
   }
 

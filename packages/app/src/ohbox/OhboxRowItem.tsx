@@ -195,7 +195,7 @@ export const OhboxRowItem = memo(function OhboxRowItem({
       open={open}
       located={beside.located != null && row.members.some((m) => m.id === beside.located)}
       picked={picked === true}
-      {...rowActions(committedModel, row, model.doneOffered(row), picked, t)}
+      {...rowActions(committedModel, row, model.doneOffered(row), picked, sent === null, t)}
       places={routes?.places}
       onDoubleOpen={windowOf(row.openTarget.id)}
       onMenu={menu}
@@ -230,12 +230,11 @@ function rowActions(
   row: OhboxRow,
   done: boolean,
   picked: boolean | undefined,
+  received: boolean,
   t: OhboxRowItemProps["words"],
-): Pick<Parameters<typeof Row>[0], "quick" | "onOpen" | "onKeyboardOpen" | "selection"> {
+): Pick<Parameters<typeof Row>[0], "turn" | "onOpen" | "onKeyboardOpen" | "selection"> {
   return {
-    quick: done
-      ? { label: t("actionDone"), icon: "check", onPress: () => model.current.doneRow(row) }
-      : undefined,
+    turn: rowTurn(model, row, done, received, t),
     onOpen: () => model.current.pressRow(row),
     onKeyboardOpen: () => model.current.pressRow(row, true),
     selection: {
@@ -246,6 +245,30 @@ function rowActions(
         (extend ? extendPickTo : togglePick)(row.openTarget.id);
       },
     },
+  };
+}
+
+/** Done while the row waits, Mark unread once it is read. One's own sent letter alone was never unread. */
+function rowTurn(
+  model: RefObject<OhboxListModel>,
+  row: OhboxRow,
+  done: boolean,
+  received: boolean,
+  t: OhboxRowItemProps["words"],
+): Parameters<typeof Row>[0]["turn"] {
+  if (done)
+    return {
+      label: t("actionDone"),
+      tip: row.members.length > 1 ? t("turnDoneAll", { count: row.unreadCount }) : t("turnDone"),
+      icon: "check",
+      onPress: () => model.current.doneRow(row),
+    };
+  if (!received) return undefined;
+  return {
+    label: t("actionMarkUnread"),
+    tip: t("turnUnread"),
+    icon: "unread",
+    onPress: () => model.current.markUnread(row.openTarget),
   };
 }
 
