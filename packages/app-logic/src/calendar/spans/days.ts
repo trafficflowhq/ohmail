@@ -84,7 +84,10 @@ export interface DaySpan {
   readonly allDay: boolean;
   /** Minutes after midnight on its first day, on the reader's clock; null for a whole day. */
   readonly startMinute: number | null;
-  /** The end's minutes after midnight on the reader's clock; null for a whole day. */
+  /**
+   * The end's minutes after midnight on the reader's clock; null for a whole day. An end shown as
+   * midnight on the day after the last day is that day's own end: 1440, the day counted whole.
+   */
   readonly endMinute: number | null;
 }
 
@@ -138,7 +141,11 @@ export function daySpanOf(p: Placed, zone: string, zones: ZoneSource = readerZon
     const shown = clockOf(end, zone, zones);
     if (e === null || shown === null) return null;
     z = Math.max(a, dayOfWall(e));
-    endMinute = minutesOf(shown);
+    /* An end shown as midnight on the day after the last day belongs to that last day as its whole end. */
+    endMinute =
+      dayOfWall(shown) === z + 1 && shown.hour === 0 && shown.minute === 0 && shown.second === 0
+        ? 1440
+        : minutesOf(shown);
   }
   return { first: dayIdOf(a), last: dayIdOf(z), allDay: false, startMinute: minutesOf(s), endMinute };
 }

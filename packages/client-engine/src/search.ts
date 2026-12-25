@@ -756,7 +756,14 @@ export function indexingAddressResult(): AddressResult {
 }
 
 function emptyFacets(): SearchFacets {
-  return { folder: {}, sender: [], hasAttachment: { true: 0, false: 0 }, unread: { true: 0, false: 0 } };
+  // Null-prototype record: a folder leaf like `constructor` or `toString`
+  // must read as absent on the first count, not as a prototype function.
+  return {
+    folder: Object.create(null),
+    sender: [],
+    hasAttachment: { true: 0, false: 0 },
+    unread: { true: 0, false: 0 },
+  };
 }
 
 function facetsOf(items: SearchHit[]): SearchFacets {
@@ -767,7 +774,11 @@ function facetsOf(items: SearchHit[]): SearchFacets {
     // LEAF — never the raw path. Views render these keys directly, so a raw
     // path here would put a namespaced string straight on screen for any
     // folder this client has no view for.
-    const view = VIEW_OF_FOLDER[m.folder] ?? folderLeaf(m.folder);
+    // Own properties only: a folder named `constructor` would otherwise
+    // resolve the view through the prototype and take the function as its name.
+    const view = Object.prototype.hasOwnProperty.call(VIEW_OF_FOLDER, m.folder)
+      ? VIEW_OF_FOLDER[m.folder]
+      : folderLeaf(m.folder);
     facets.folder[view] = (facets.folder[view] ?? 0) + 1;
     const s = senders.get(m.from.address) ?? { address: m.from.address, name: m.from.name, count: 0 };
     s.count++;
