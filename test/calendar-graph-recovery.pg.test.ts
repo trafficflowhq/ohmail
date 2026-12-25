@@ -147,8 +147,8 @@ describe.skipIf(!AVAILABLE)("Outlook recovery with a previously synchronized cal
     });
     const published = await loadPublishedCalendar(w, t.accountId);
     for (const [timeZone, fallback, named] of [
-      ["Europe/Zurich", /Workshop, 11:00 to 12:00/, /Named workshop, 10:00 to 11:00/],
-      ["America/New_York", /Workshop, 05:00 to 06:00/, /Named workshop, 04:00 to 05:00/],
+      ["Europe/Zurich", "Workshop, 11:00 to 12:00", "Named workshop, 10:00 to 11:00"],
+      ["America/New_York", "Workshop, 05:00 to 06:00", "Named workshop, 04:00 to 05:00"],
     ] as const) {
       const view = await mountPublishedCalendar(published, { timeZone });
       try {
