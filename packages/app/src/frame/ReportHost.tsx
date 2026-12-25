@@ -189,8 +189,8 @@ function measureRoom(node: HTMLDivElement | null) {
         delete frame.dataset.reportBand;
         walked.disconnect();
       } else {
-        frame.style.setProperty("--fr-report-band", band);
         const ground = listGround(frame);
+        frame.style.setProperty("--fr-report-band", band);
         if (ground) frame.style.setProperty("--fr-report-band-ground", ground);
         frame.dataset.reportBand = "";
         keepCursorClear(frame, band);
