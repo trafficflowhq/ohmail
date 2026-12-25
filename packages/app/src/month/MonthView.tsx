@@ -62,6 +62,22 @@ const offLabel = (
     .filter(Boolean)
     .join(" ") + `, ${t("edit.cancelled")}`;
 
+/**
+ * A day's own timed line, said for the ear: its time and title, then the day it stands on — the cells'
+ * numbers are separate buttons, so without the day a line names no date. The cancellation comes last.
+ */
+const spokenLine = (
+  piece: { readonly item: ViewEvent; readonly startMinute: number | null },
+  day: string,
+  t: ReturnType<typeof useText>,
+  locale: string,
+  thisYear: string,
+): string | undefined => {
+  if (piece.startMinute === null) return piece.item.state === "off" ? offLabel(piece, t, locale) : undefined;
+  const said = `${clockTime(piece.startMinute, locale)} ${piece.item.title}, ${dayLong(day, locale, thisYear)}`;
+  return piece.item.state === "off" ? `${said}, ${t("edit.cancelled")}` : said;
+};
+
 export function MonthView({
   input,
   acts,
@@ -309,7 +325,7 @@ function GridMonth(props: GridMonthProps) {
               size="line"
               compact={phone}
               title={p.item.title}
-              label={p.item.state === "off" ? offLabel(p, calendar, locale) : undefined}
+              label={spokenLine(p, d.id, calendar, locale, thisYear)}
               recordId={p.item.ref.event}
               saveMark={p.item.status?.mark}
               saving={!!p.item.status && !p.item.status.confirmed && !p.item.status.failed}

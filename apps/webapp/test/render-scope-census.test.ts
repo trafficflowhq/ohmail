@@ -76,7 +76,7 @@ const SHELL_FRAMES: readonly string[] = [
   /* WritingMount places the sent letter in the Ohbox. */
   `${GROUND_DIR}/use-sent-letter.ts`,
   /* The list "Show them" opens, which `MailNotices` draws, and its `useQueued`. */
-  `${GROUND_DIR}/UnsavedList.tsx`,
+  `${GROUND_DIR}/UnsavedList.tsx`, `${GROUND_DIR}/recovery-words.ts`,
   /* The changes that did not go through, less the refusals their drafts already say — `UnsavedList`'s one
      call. It keeps no memoized closure, and its one store is the composer's send line, whose line moves
      with the outbox: a sync page or a body does not move it. */

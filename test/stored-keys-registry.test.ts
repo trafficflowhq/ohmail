@@ -131,6 +131,8 @@ const NOT_STORED: Readonly<Record<string, string>> = {
   "ohmail-Unsubscribe/1.0": "a user-agent word",
   "ohmail-Places/1.0": "a user-agent word",
   "ohmail/scheduled-file/1\\n": "the label a scheduled file's seal is taken under",
+  "ohmail/draft-file/1\\n": "the label a draft file's seal is taken under",
+  "ohmail.draft-files": "the name iOS gives the time a draft's files take after the app is left",
   "ohmail_admin": "a database role's name and the brand word of its handle",
   "ohmail_worker": "a database role's name and the brand word of its handle",
   "ohmail_change_log": "the database's notification channel for the feed",

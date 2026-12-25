@@ -292,7 +292,7 @@ it.each([
       locale,
       words: locale === "de" ? calendarDe : undefined,
     });
-    const chip = screen.getByRole("button", { name: /Kiln check/ });
+    const chip = screen.getByRole("button", { name: /^Kiln check/ });
     fireEvent.contextMenu(chip);
     expect(screen.getByRole("menuitem", { name: duplicate })).toBeTruthy();
     fireEvent.click(screen.getByRole("menuitem", { name: series }));
@@ -373,7 +373,7 @@ it("keeps an all-day duplicate on the same date and guards Undo against a later 
 it("can undo a duplicate saved from the event menu", async () => {
   const { world, press } = setup();
   mountFrame(week, world, NONE);
-  fireEvent.contextMenu(screen.getByRole("button", { name: /Kiln check/ }));
+  fireEvent.contextMenu(screen.getByRole("button", { name: /^Kiln check/ }));
   fireEvent.click(screen.getByRole("menuitem", { name: "Duplicate" }));
   await act(async () => {
     fireEvent.click(screen.getByRole("button", { name: "Add" }));
@@ -412,7 +412,7 @@ it.each([
 it("uses the focused chip and the hour picked with the arrow keys", async () => {
   const { world, press } = setup();
   mountFrame(week, world, NONE);
-  const chip = screen.getByRole("button", { name: /Kiln check/ });
+  const chip = screen.getByRole("button", { name: /^Kiln check/ });
   chord("c", false, chip);
   fireEvent.keyDown(document.body, { key: "ArrowDown" });
   fireEvent.keyDown(document.body, { key: "ArrowDown" });
@@ -434,7 +434,7 @@ it.each([
   async (locale, copy, cut, paste) => {
     const { world, press } = setup();
     mountFrame(week, world, NONE, { locale, words: locale === "de" ? calendarDe : undefined });
-    fireEvent.contextMenu(screen.getByRole("button", { name: /Kiln check/ }));
+    fireEvent.contextMenu(screen.getByRole("button", { name: /^Kiln check/ }));
     expect(screen.getByRole("menuitem", { name: cut }).getAttribute("aria-keyshortcuts")).toBe("Control+X");
     const item = screen.getByRole("menuitem", { name: copy });
     expect(item.getAttribute("aria-keyshortcuts")).toBe("Control+C");
@@ -474,7 +474,7 @@ async function createForUndo(
   if (shared) world.put("calendar", record.calendarId, calendarRecord({ access: "writer" }));
   const { address } = mountFrame(series ? week : card, world, NONE);
   if (series) {
-    fireEvent.contextMenu(screen.getByRole("button", { name: /Kiln check/ }));
+    fireEvent.contextMenu(screen.getByRole("button", { name: /^Kiln check/ }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Copy series" }));
     act(() => address.visit("#/cal/day/2026-11-17"));
   }

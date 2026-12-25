@@ -95,7 +95,7 @@ export interface DraftFilesHere {
   /** Every file of this letter is on the server: closing the window loses none. */
   readonly safe: boolean;
   /** One whole file, for a look at it. */
-  fetch(file: ComposeAttachment, signal?: AbortSignal): Promise<Uint8Array>;
+  read(file: ComposeAttachment, signal?: AbortSignal): Promise<Uint8Array>;
   /** Files this window cannot send alone and the server does not have whole: named while the letter waits. */
   readonly waiting: readonly string[];
 }
@@ -298,7 +298,7 @@ export function useDraftFiles(engine: OhmailEngine, letter: DraftLetter): DraftF
   const press = useStableCallback((m: MailSend): MailSend | null =>
     slot === null ? m : withFilesAsPressed(up, slot, m),
   );
-  const fetch = useStableCallback(
+  const read = useStableCallback(
     async (file: ComposeAttachment, signal?: AbortSignal): Promise<Uint8Array> => {
       const it = serverFileOf(file);
       if (it === undefined || it.here) return bytesOf(file);
@@ -315,7 +315,7 @@ export function useDraftFiles(engine: OhmailEngine, letter: DraftLetter): DraftF
     up?.refs(slot) !== null &&
     files.every((file) => serverFileOf(file)?.slot === slot);
   return useMemo(
-    () => ({ press, changed, moved, safe, fetch, waiting }),
-    [press, changed, moved, safe, fetch, waiting],
+    () => ({ press, changed, moved, safe, read, waiting }),
+    [press, changed, moved, safe, read, waiting],
   );
 }

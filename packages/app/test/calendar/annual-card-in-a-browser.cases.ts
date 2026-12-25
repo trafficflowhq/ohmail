@@ -21,7 +21,7 @@ export function annualCardCases(browser: () => Browser) {
           "screen=month&viewport&record-times&day=2027-01-28&device=phone&state=annual-card&lang=" + lang,
         );
         await page
-          .getByRole("button", { name: /Ceramics/ })
+          .getByRole("button", { name: /^(?!Resize).*Ceramics/ })
           .first()
           .click();
         await page.locator(".oh-ecard-when").waitFor();
@@ -62,7 +62,7 @@ export function annualCardCases(browser: () => Browser) {
           "screen=month&viewport&record-times&day=2027-01-28&device=phone&state=annual-reader&lang=" + lang,
         );
         await page
-          .getByRole("button", { name: /Ceramics/ })
+          .getByRole("button", { name: /^(?!Resize).*Ceramics/ })
           .first()
           .click();
         await page.locator(".oh-ecard-value").first().waitFor();

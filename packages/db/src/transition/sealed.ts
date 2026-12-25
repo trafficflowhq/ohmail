@@ -165,9 +165,17 @@ export async function sampleCloudSealed(tx: Executor, opener: SealedOpener): Pro
   const out: SealedCounts[] = [];
   for (const s of SEALED_SITES) {
     // A filtered read could appear empty and certify a ring it never tried.
-    const [scope] = rowsOf<{ filtered: boolean }>(await tx.execute(
-      sql`select pg_catalog.row_security_active(pg_catalog.to_regclass(${`public.${s.table}`})) as filtered`,
+    const [scope] = rowsOf<{ stands: boolean; filtered: boolean }>(await tx.execute(
+      sql`select exists (select 1 from pg_catalog.pg_class c join pg_catalog.pg_namespace n on n.oid = c.relnamespace
+            where n.nspname = 'public' and c.relname = ${s.table}) as stands,
+          pg_catalog.row_security_active(pg_catalog.to_regclass(${`public.${s.table}`})) as filtered`,
     ));
+    // The setup asks before it migrates: a table one of its own migrations is about to make holds no value yet. The
+    // catalog is asked, which every role reads whole, never the table: one that stands and cannot be read refuses.
+    if (scope?.stands === false) {
+      out.push({ site: s.site, rows: 0, opened: 0, failed: 0 });
+      continue;
+    }
     if (scope?.filtered !== false) throw new Error("sealed column is unavailable for verification");
     const rows = rowsOf<Envelope & Record<string, unknown>>(await tx.execute(sql.raw(
       `select distinct on ("${s.keyVersion}") ${envelopeColumns(s)}

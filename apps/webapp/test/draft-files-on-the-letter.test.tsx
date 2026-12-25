@@ -58,29 +58,29 @@ function Page(props: Parameters<typeof Letter>[0]) {
 
 describe("a file that is on the account's server alone", () => {
   it("shows its size and counts toward the letter's limit; its bytes are fetched for a look, once, and not before", async () => {
-    const fetch = vi.fn(async () => new TextEncoder().encode("the plan in words"));
+    const read = vi.fn(async () => new TextEncoder().encode("the plan in words"));
     const seen = vi.fn();
-    render(<Page files={[away("plan.txt", "text/plain", 1_500_000)]} onServer={{ waiting: [], fetch }} seen={seen} />);
+    render(<Page files={[away("plan.txt", "text/plain", 1_500_000)]} onServer={{ waiting: [], read }} seen={seen} />);
     expect(document.body.textContent).toContain("plan.txt");
     expect(document.body.textContent).toContain(formatFileSize(1_500_000, "en"));
     expect(seen).toHaveBeenLastCalledWith([], 1_500_000);
-    expect(fetch).not.toHaveBeenCalled();
+    expect(read).not.toHaveBeenCalled();
     fireEvent.click(look());
     await waitFor(() => expect(document.body.textContent).toContain("the plan in words"));
-    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(read).toHaveBeenCalledTimes(1);
   });
 
   it("a look that is closed gives its fetch up, and one that fails says so", async () => {
     let signal: AbortSignal | undefined;
-    const fetch = vi.fn((_file: ComposeAttachment, s?: AbortSignal) => { signal = s; return new Promise<Uint8Array>(() => {}); });
-    const { unmount } = render(<Page files={[away("plan.txt", "text/plain", 10)]} onServer={{ waiting: [], fetch }} />);
+    const read = vi.fn((_file: ComposeAttachment, s?: AbortSignal) => { signal = s; return new Promise<Uint8Array>(() => {}); });
+    const { unmount } = render(<Page files={[away("plan.txt", "text/plain", 10)]} onServer={{ waiting: [], read }} />);
     fireEvent.click(look());
-    await waitFor(() => expect(fetch).toHaveBeenCalled());
+    await waitFor(() => expect(read).toHaveBeenCalled());
     expect(signal?.aborted).toBe(false);
     unmount();
     expect(signal?.aborted).toBe(true);
 
-    render(<Page files={[away("plan.txt", "text/plain", 10)]} onServer={{ waiting: [], fetch: () => Promise.reject(new Error("no line")) }} />);
+    render(<Page files={[away("plan.txt", "text/plain", 10)]} onServer={{ waiting: [], read: () => Promise.reject(new Error("no line")) }} />);
     const before = document.body.textContent;
     await act(async () => { fireEvent.click(look()); });
     await waitFor(() => expect(document.body.textContent).not.toBe(before));
@@ -89,7 +89,7 @@ describe("a file that is on the account's server alone", () => {
 
   it("one that is still coming from the other device is said, and the letter waits for it as for one still being read", () => {
     const seen = vi.fn();
-    render(<Page files={[away("plan.pdf", "application/pdf", 10)]} onServer={{ waiting: ["plan.pdf"], fetch: vi.fn() }} seen={seen} />);
+    render(<Page files={[away("plan.pdf", "application/pdf", 10)]} onServer={{ waiting: ["plan.pdf"], read: vi.fn() }} seen={seen} />);
     expect(seen).toHaveBeenLastCalledWith(["plan.pdf"], 10);
     expect(document.body.textContent).toContain("Still attaching plan.pdf.");
   });
