@@ -82,8 +82,21 @@ export function foundOf(input: FoundInput): FoundRow[] {
     const fields = fieldsOf(s, input.zones);
     const when = times === null ? null : daySpanOf(times, input.zone, input.zones);
     if (times === null || fields === null || when === null || when.first < input.todayKey) continue;
+    // A clock time without a zone, and a whole day, are weighed on the reader's own clock and not as UTC, so the
+    // order is the one the reader sees. Only the sort stamp is made; the row keeps the time as it was written.
+    const { start } = times;
+    const wall =
+      start.kind === "floating"
+        ? start.wall
+        : start.kind === "date"
+          ? { year: start.year, month: start.month, day: start.day, hour: 0, minute: 0, second: 0 }
+          : null;
+    const sortAt = momentOrUtc(
+      wall === null ? start : { kind: "zoned", tzid: input.zone, wall },
+      input.zones,
+    );
     rows.push({
-      at: momentOrUtc(times.start, input.zones),
+      at: sortAt,
       row: {
         id: s.id,
         messageId: s.messageId,

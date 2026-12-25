@@ -72,6 +72,18 @@ function ContactEventsOn({ person, onClose }: Props) {
         keyOf(source.from.address) !== address
       )
         continue;
+      const span = row.when;
+      const end = span.endMinute ?? 0;
+      /* As the rest of today weighs it: over when its end is today and not after this minute. */
+      const over =
+        span.last < today ||
+        (span.last === today &&
+          !span.allDay &&
+          span.endMinute !== null &&
+          (span.first === today && span.startMinute === span.endMinute
+            ? end < around.now.minute
+            : end <= around.now.minute));
+      if (over) continue;
       rows.push({
         day: row.day,
         minute: row.when.startMinute ?? -1,

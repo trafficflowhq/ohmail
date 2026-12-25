@@ -492,7 +492,9 @@ export class SearchIndex {
     const pattern = new RegExp(`(^|[^\\p{L}\\p{N}])(${literal})`, "iu");
     for (const id of this.literalHits(prefix.first).keys()) {
       const m = this.messages.get(id)!;
-      const people = [m.from, ...m.to, ...m.cc].map((person) => `${person.name ?? ""} ${person.address}`).join(" ");
+      const people = [m.from, ...(m.to ?? []), ...(m.cc ?? [])]
+        .map((person) => `${person.name ?? ""} ${person.address}`)
+        .join(" ");
       for (const [value, weight] of [[m.subject, FIELD_WEIGHT.subject], [people, FIELD_WEIGHT.from], [m.snippet, FIELD_WEIGHT.text]] as const) {
         if (!pattern.test(value)) continue;
         hits.set(id, { score: weight * 0.7, match: { token: prefix.text, term: prefix.text, fuzzy: false } });

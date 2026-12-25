@@ -46,7 +46,7 @@ export function useCalendarConnectionNotice(
   const t = useText("calsettings");
   const tf = useText("frame");
   const [hidden, setHidden] = useState<ReadonlySet<string>>(() => new Set());
-  const [, tick] = useState(0);
+  const [tick, arm] = useState(0);
   const connections = enabled ? [...sources.connections.values()] : [];
   const now = Date.now();
   const next = Math.min(
@@ -54,9 +54,11 @@ export function useCalendarConnectionNotice(
   );
   useEffect(() => {
     if (!Number.isFinite(next)) return;
-    const timer = setTimeout(() => tick((n) => n + 1), Math.max(0, next - Date.now()));
+    // The counter in the dependencies: a timer that fired before the deadline (the clock moved
+    // back) still re-arms for the remainder. The cap keeps the delay inside the timer's safe range.
+    const timer = setTimeout(() => arm((n) => n + 1), Math.min(2147483647, Math.max(0, next - Date.now())));
     return () => clearTimeout(timer);
-  }, [next]);
+  }, [next, tick]);
   /* Every account that has something to say, the most pressing first. A hidden notice lets the next one through. */
   const issues = [
     ...connections

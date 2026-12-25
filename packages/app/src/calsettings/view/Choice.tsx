@@ -22,11 +22,22 @@ export interface ChoiceProps {
   readonly find?: { readonly label: string; readonly most: number };
 }
 
-export function Choice({ label, value, items, onPick, find }: ChoiceProps) {
+interface AvailableChoiceProps {
+  readonly label: string;
+  readonly value: ChoiceItem;
+  readonly items: readonly ChoiceItem[];
+  readonly onPick: (key: string) => void;
+  readonly find?: ChoiceProps["find"];
+}
+
+/**
+ * The line and its menu while a value stands and a pick can be saved. A private child on its own, so that a value
+ * going away unmounts it and its state: the menu comes back closed, not still open with old search words.
+ */
+function AvailableChoice({ label, value, items, onPick, find }: AvailableChoiceProps) {
   const anchor = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const [words, setWords] = useState("");
-  if (onPick === undefined || value === null) return <SettingLine label={label} value={value?.label} />;
   const typed = words.trim().toLowerCase();
   const shown = find
     ? items.filter((item) => typed === "" || item.label.toLowerCase().includes(typed)).slice(0, find.most)
@@ -63,4 +74,9 @@ export function Choice({ label, value, items, onPick, find }: ChoiceProps) {
       </Menu>
     </SettingLine>
   );
+}
+
+export function Choice({ label, value, items, onPick, find }: ChoiceProps) {
+  if (onPick === undefined || value === null) return <SettingLine label={label} value={value?.label} />;
+  return <AvailableChoice label={label} value={value} items={items} onPick={onPick} find={find} />;
 }

@@ -275,7 +275,9 @@ export function useOlderMail(
     const shown = (items: readonly EngineMessage[]): boolean => {
       const open = items.filter((m) => (suppressRef.current?.(m.id) ?? "show") === "show" && !p.banned.has(m.id));
       const belong = open.length > 0 ? belongsRef.current?.(open) : undefined;
-      return open.some((m) => belong === undefined || belong.has(m.id));
+      const reader = engine.read();
+      const kept = open.filter((m) => belong === undefined || belong.has(m.id));
+      return kept.some((m) => reader.get<EngineMessage>("message", m.id) !== undefined || engine.storePageRow(m) !== null);
     };
     const ask = (cursor: string | null, hop: number, got: EngineMessage[]): Promise<ListOlderOutcome> => engine
       .listOlder(view, {

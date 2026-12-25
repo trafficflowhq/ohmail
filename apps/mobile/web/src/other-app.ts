@@ -20,6 +20,8 @@ export interface OtherAppDoor {
 
 export function otherAppDoor(bridge: Bridge, config: Pick<ShellConfig, "app" | "other">): OtherAppDoor {
   let value = config.other;
+  // Every reading of the app moves the revision, so a press's stale answer cannot undo a fresh one.
+  let revision = 0;
   const listeners = new Set<() => void>();
   const set = (next: OtherAppState) => {
     if (next === value) return;
@@ -27,7 +29,10 @@ export function otherAppDoor(bridge: Bridge, config: Pick<ShellConfig, "app" | "
     for (const l of listeners) l();
   };
   bridge.on((e) => {
-    if (e.type === "other") set(e.state);
+    if (e.type === "other") {
+      revision += 1;
+      set(e.state);
+    }
   });
   return {
     product: config.app === "ohmail" ? "ohcal" : "ohmail",
@@ -39,9 +44,10 @@ export function otherAppDoor(bridge: Bridge, config: Pick<ShellConfig, "app" | "
       },
     },
     async open(place) {
+      const atRevision = revision;
       const { went } = await bridge.request("switch.open", { to: place });
       // A press the system took no app for says the other app is not here, until native reads it again.
-      if (went === "absent") set("absent");
+      if (went === "absent" && revision === atRevision) set("absent");
       return went;
     },
     async get() {

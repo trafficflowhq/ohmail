@@ -294,9 +294,9 @@ const editable = (t: EventTarget | null): boolean =>
 
 const NOTHING: ReadonlySet<string> = new Set();
 
-/** A verb, not reading: the bar, the reply dock, a menu, any button or field. */
+/** A verb or a link, not reading: the bar, the reply dock, a menu, any button, field or hyperlink. */
 const pressControl = (names: ThreadDomNames): string =>
-  `${names.stops}, [role='menu'], button, [role='button'], [role='menuitem'], input, textarea, select, [contenteditable]`;
+  `${names.stops}, [role='menu'], button, [role='button'], [role='menuitem'], input, textarea, select, [contenteditable], a[href], a.msg-link`;
 const PRESS_CONTROL = pressControl(THREAD_DOM);
 
 /** Does a press here enter the visit: on a message's own panel (not a control in it), or on the scroller's own box (its scrollbar)? */

@@ -91,7 +91,7 @@ export function EventInvitees({
     const count = guestRows.filter(({ answer }) => answer && groupOf(answer) === group).length;
     return count ? [`${count} ${t("edit.guestAnswer", { answer: group })}`] : [];
   });
-  const optional = guests.filter(({ role }) => role === "optional").length;
+  const optional = guestRows.filter(({ person }) => person.role === "optional").length;
   if (optional) compactCounts.push(`${optional} ${t("edit.optional")}`);
   const people = organizer
     ? [

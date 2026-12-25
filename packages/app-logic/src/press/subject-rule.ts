@@ -36,7 +36,8 @@ export const subjectOrganizerMissing = "subjectOrgNobody";
  * (`TR:`, `RE:`) are here because the measured corpus has them; the list is a prefix loop rather than
  * one regex so `Re: Fwd: Re:` collapses in full.
  */
-const REPLY_PREFIX = /^\s*(re|aw|fwd|fw|wg|tr|antw)\s*(\[\d+\])?\s*:\s*/i;
+// The dotted spelling "Antw.:" gets its one optional period here; no other token grows one.
+const REPLY_PREFIX = /^\s*(re|aw|fwd|fw|wg|tr|antw\.?)\s*(\[\d+\])?\s*:\s*/i;
 
 /** Strip every leading reply/forward decoration. Bounded, so a hostile subject cannot spin here. */
 export function stripReplyPrefixes(subject: string): string {

@@ -180,7 +180,7 @@ export function facetGroupsOf(
     return groups;
   }
   // Each chip counts the conversations a press would list: one row per conversation, a member deciding.
-  const senders = new Map<string, Set<string>>();
+  const senders = new Map<string, { raw: string; name: string | null; keys: Set<string> }>();
   const folders = new Map<string, Set<string>>();
   const attached = new Set<string>();
   const add = (into: Map<string, Set<string>>, at: string, key: string): void => {
@@ -190,19 +190,34 @@ export function facetGroupsOf(
   };
   for (const m of rows()) {
     const key = searchConversationKeyOf(m);
-    add(senders, m.from.name ?? displayAddress(m.from.address), key);
+    const at = m.from.address.toLowerCase();
+    const held = senders.get(at);
+    if (held) held.keys.add(key);
+    else senders.set(at, { raw: m.from.address, name: m.from.name, keys: new Set([key]) });
     add(folders, folderKeyOf(m.folder), key);
     if (m.hasAttachments) attached.add(key);
   }
   const attachments = attached.size;
   if (senders.size) {
+    // One display name over different addresses would press into a single choice matching both; the shared labels
+    // are counted here, and each such pick wears the address itself, so its filter sends one sender only.
+    const named = [...senders.values()].map(({ raw, name, keys }) => ({
+      raw,
+      label: name?.trim() ? name : displayAddress(raw),
+      keys,
+    }));
+    const shared = new Map<string, number>();
+    for (const one of named) shared.set(one.label, (shared.get(one.label) ?? 0) + 1);
     groups.push({
       group: "from",
-      items: [...senders.entries()]
-        .map(([label, keys]) => [label, keys.size] as const)
-        .sort((a, b) => b[1] - a[1])
+      items: named
+        .map((one) => ({
+          ...one,
+          label: (shared.get(one.label) ?? 0) > 1 ? displayAddress(one.raw) : one.label,
+        }))
+        .sort((a, b) => b.keys.size - a.keys.size)
         .slice(0, 5)
-        .map(([label, count]) => item({ group: "from", key: label, raw: null }, label, count)),
+        .map(({ raw, label, keys }) => item({ group: "from", key: label, raw }, label, keys.size)),
     });
   }
   if (folders.size) {

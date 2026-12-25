@@ -26,6 +26,8 @@ export function timePickerHandlers(
     );
   const openTime = (field: "from" | "to", anchor: HTMLElement) => setMenu({ kind: "time", field, anchor });
   const timeKey = (field: "from" | "to", event: KeyboardEvent<HTMLInputElement>) => {
+    // While the input method builds a candidate, its keys belong to it alone.
+    if (event.nativeEvent?.isComposing) return;
     const active = menu?.kind === "time" && menu.field === field;
     if (active && event.key === "Tab") setMenu(null);
     if (event.key === "Escape" && active) {
