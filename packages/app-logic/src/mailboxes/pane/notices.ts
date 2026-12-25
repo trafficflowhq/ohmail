@@ -158,53 +158,70 @@ type GapSaid = "gapChanged" | "gapOffline" | "gapFailed";
 
 export function useGapNotices(input: GapNoticesInput): PaneNotice[] {
   const [answered, setAnswered] = useState<ReadonlySet<string>>(() => new Set());
-  const [said, setSaid] = useState<GapSaid | null>(null);
+  // By mailbox, not by the counts: what changed in the meantime is the reason for the word.
+  const [said, setSaid] = useState<ReadonlyMap<string, GapSaid>>(() => new Map());
   const { answer } = input;
   const offers = gapOffers(input.facts);
   if (answer === NONE || offers.length === 0) return [];
   const key = (o: GapOffer): string => `${o.id}@${o.count}+${o.strangers}`;
   const reply = (o: GapOffer, file: boolean): void => {
+    const k = key(o);
     void answer(o.id, { file, count: o.count, strangers: o.strangers })
       .then(
         () => {
-          setSaid(null);
-          setAnswered((s) => new Set([...s, key(o)]));
+          setSaid((m) => {
+            const next = new Map(m);
+            next.delete(o.id);
+            return next;
+          });
+          setAnswered((s) => new Set([...s, k]));
         },
-        (err: unknown) =>
-          setSaid(
+        (err: unknown) => {
+          const word: GapSaid =
             (err as { status?: unknown } | null)?.status === 409
               ? "gapChanged"
               : noticeRefusalOf(err) === "noticeDismissOffline"
                 ? "gapOffline"
-                : "gapFailed",
-          ),
+                : "gapFailed";
+          setSaid((m) => {
+            const next = new Map(m);
+            next.set(o.id, word);
+            return next;
+          });
+        },
       )
       .finally(() => input.refresh());
   };
   return offers
     .filter((o) => !answered.has(key(o)))
-    .map((o): PaneNotice => ({
-      kind: "gap",
-      id: o.id,
-      title:
-        o.strangers === 0
-          ? { key: "gapLetters", values: { count: o.count, address: o.address } }
-          : o.count === 0
-            ? { key: "gapStrangers", values: { count: o.strangers, address: o.address } }
-            : { key: "gapBoth", values: { letters: o.count, strangers: o.strangers, address: o.address } },
-      ...(said ? { line: { key: said } } : {}),
-      acts: [
-        {
-          label:
-            o.count === 0
-              ? { key: "gapScreen", values: { count: o.strangers } }
-              : { key: "gapFile", values: { count: o.count + o.strangers } },
-          press: () => reply(o, true),
-        },
-        {
-          label: { key: "gapLeave", values: { count: o.count + o.strangers } },
-          press: () => reply(o, false),
-        },
-      ],
-    }));
+    .map((o): PaneNotice => {
+      const why = said.get(o.id);
+      return {
+        kind: "gap",
+        id: o.id,
+        title:
+          o.strangers === 0
+            ? { key: "gapLetters", values: { count: o.count, address: o.address } }
+            : o.count === 0
+              ? { key: "gapStrangers", values: { count: o.strangers, address: o.address } }
+              : {
+                  key: "gapBoth",
+                  values: { letters: o.count, strangers: o.strangers, address: o.address },
+                },
+        ...(why ? { line: { key: why } } : {}),
+        acts: [
+          {
+            label:
+              o.count === 0
+                ? { key: "gapScreen", values: { count: o.strangers } }
+                : { key: "gapFile", values: { count: o.count + o.strangers } },
+            press: () => reply(o, true),
+          },
+          {
+            label: { key: "gapLeave", values: { count: o.count + o.strangers } },
+            press: () => reply(o, false),
+          },
+        ],
+      };
+    });
 }

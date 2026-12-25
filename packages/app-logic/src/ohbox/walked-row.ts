@@ -10,7 +10,7 @@
  * the walk's. Only the walked row reads anything here: every other row's answer is null and stays null on a step.
  */
 import type { EngineMessage } from "@ohmail/wire";
-import { useMemo, useState, useSyncExternalStore } from "react";
+import { useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { threadMarkOf, type ThreadMark } from "@ohmail/client-engine";
 import type { ThreadWalkChannel, ThreadWalkSnapshot } from "../reading/thread-walk-channel.js";
 
@@ -40,9 +40,21 @@ export function useWalkedSquares(
   newestFirst = false,
 ): WalkedSquares | null {
   const { walk, stripOpen, conversationOf } = model;
+  /* The row's own member ids as a set, kept while the members array stays the same array: an unrelated walk
+     asks a few hundred id comparisons, never one scan of the row per message of the walk. */
+  const ids = useRef<{ members: readonly EngineMessage[]; set: Set<string> } | null>(null);
   const mine = (): ThreadWalkSnapshot | null => {
     const s = walk.get();
-    return s !== null && s.messages.some((m) => row.members.some((r) => r.id === m.id)) ? s : null;
+    if (s === null) return null;
+    if (row.members.length === 1) {
+      const only = row.members[0]!;
+      return s.messages.some((m) => m.id === only.id) ? s : null;
+    }
+    if (ids.current === null || ids.current.members !== row.members) {
+      ids.current = { members: row.members, set: new Set(row.members.map((r) => r.id)) };
+    }
+    const set = ids.current.set;
+    return s.messages.some((m) => set.has(m.id)) ? s : null;
   };
   const snap = useSyncExternalStore(walk.subscribe, mine, mine);
   /* The snapshot the squares are drawn from, held until what they draw changes (the conversation the walk is

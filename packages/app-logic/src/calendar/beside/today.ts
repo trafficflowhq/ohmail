@@ -14,9 +14,9 @@ interface Placed {
   readonly span: DaySpan;
 }
 
-/** Placed on the reader's days, neither cancelled nor declined; null where the zone cannot be read here. */
+/** Placed on the reader's days, neither cancelled nor declined, mailed one too; null where the zone cannot be read. */
 function placed(o: ShownOccurrence, now: ReaderNow): Placed | null {
-  if (o.record.status === "cancelled" || o.record.myAnswer === "declined") return null;
+  if (o.record.status === "cancelled" || shownAnswerOf(o.record) === "declined") return null;
   const span = daySpanOf(o.occurrence, now.zone, now.zones);
   return span === null ? null : { o, span };
 }

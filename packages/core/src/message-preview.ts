@@ -2,8 +2,11 @@ import { MESSAGE_PREVIEW_LIMIT } from "./ai-credential-redaction.js";
 import { htmlWords } from "./html-text.js";
 
 // A document or a leading HTML block, never an angle bracket in prose or source code.
+// Italic markup counts only with its closing tag: a lone <em> in prose stays as written.
+const ITALIC_PAIR = /^\s*<(em|i)(?=[\s/>])[\s\S]*?<\/\1\s*>/i;
+
 export function looksLikeHtmlPreview(text: string): boolean {
-  return /^\s*<(?:!doctype\s+html\b|!--|\?xml\b|(?:html|head|body|meta|link|title|style|script|table|tr|td|o:p|h[1-6]|div|p|center|section|article|span|font|br|img|a|strong|b|ul|ol|blockquote)(?=[\s/>]))/i.test(text);
+  return /^\s*<(?:!doctype\s+html\b|!--|\?xml\b|(?:html|head|body|meta|link|title|style|script|table|tr|td|o:p|h[1-6]|div|p|center|section|article|span|font|br|img|a|strong|b|ul|ol|blockquote)(?=[\s/>]))/i.test(text) || ITALIC_PAIR.test(text);
 }
 
 /** Extract words before truncation. The head alone can fill the entire preview. */

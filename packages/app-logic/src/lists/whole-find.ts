@@ -89,8 +89,14 @@ export function useWholeFind<Row extends { readonly id: string }>(
         setWalk({ asked: q, rows: [], cursor: null, loading: false, done: true, local: true });
         return;
       }
+      /* A repeat within the page is no new match either: each accepted id joins seen as it is taken. */
       const seen = new Set(rows.map((r) => r.id));
-      const fresh = out.items.filter((r) => !seen.has(r.id));
+      const fresh: Row[] = [];
+      for (const r of out.items) {
+        if (seen.has(r.id)) continue;
+        seen.add(r.id);
+        fresh.push(r);
+      }
       const next = [...rows, ...fresh];
       const total = gathered + fresh.length;
       const ended = out.nextCursor === null;
