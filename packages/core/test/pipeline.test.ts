@@ -618,4 +618,21 @@ describe("a letter stored under the runtime's Date reading keeps its row", () =>
     expect(d.repo.rows.size).toBe(1);
     expect((await d.repo.findByDedupKey("mb-1", now))?.id).toBe(first.messageId);
   });
+
+  it("a letter dated on a day no calendar has keeps the key it always had, and another hour of that day is another letter", async () => {
+    const d = makeDeps();
+    d.repo.senders.add("anna@example.com");
+    // No Message-ID to tell them apart: the date alone does.
+    const at = (hour: string) => Buffer.from([
+      `Date: Fri, 31 Feb 2023 ${hour}:00:00 +0000`, "From: anna@example.com", "To: me@example.com", "Subject: Alert", "", "The door is open.",
+    ].join("\r\n"));
+    const n = await normalizeMime(at("10"));
+    expect(n.date).toBeNull();
+    expect(fingerprintDedupKey(messageFingerprint(n)))
+      .toBe(fingerprintDedupKey(messageFingerprint({ ...n, date: new Date("Fri, 31 Feb 2023 10:00:00 +0000"), runtimeDate: undefined })));
+    const one = await processChange(createChange("INBOX", at("10")), d);
+    const two = await processChange(createChange("INBOX", at("11")), d);
+    expect(two.messageId).not.toBe(one.messageId);
+    expect(d.repo.rows.size).toBe(2);
+  });
 });
