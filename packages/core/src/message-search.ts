@@ -476,15 +476,44 @@ function markerOwed(db: unknown, shape: Date): SQL {
 /** The pass whose done mark is the marker: one row of `pass_progress` per account (mail 0203). */
 const BACKFILL = "search_index_backfill" as const;
 
+/** Does this account hold at least one living letter? The question both store backfills' lists ask. */
+export async function accountHasLivingMail(db: Tx, accountId: string): Promise<boolean> {
+  const [letter] = await db.select({ id: messages.id }).from(messages)
+    .where(and(eq(messages.accountId, accountId), isNull(messages.deletedAt))).limit(1);
+  return letter !== undefined;
+}
+
+/**
+ * The same answer for every account one tail turn asks: the html-words and the search lists ask
+ * identically, and the worker hands both the same lookup, so an empty account is asked once per
+ * turn. A failed read is never remembered, so the next ask tries again; a new turn builds a new
+ * lookup, so a yield or an end never carries an old answer over.
+ */
+export function livingMailTurn(forAccount: (accountId: string) => Tx): (accountId: string) => Promise<boolean> {
+  const answers = new Map<string, boolean>();
+  return async (accountId) => {
+    const remembered = answers.get(accountId);
+    if (remembered !== undefined) return remembered;
+    const has = await accountHasLivingMail(forAccount(accountId), accountId);
+    answers.set(accountId, has);
+    return has;
+  };
+}
+
 /**
  * The accounts the backfill still owes: living mail and no marker, or a marker older than the
  * shape it is current in ({@link markerShape}). The tail walks this list, not its snapshot of enabled
  * mailboxes, so an account whose only mailbox is disabled, or whose account is parked, is still indexed
  * from the store. An account being erased is owed nothing: its letters are on their way out, and a new
- * document would only bring their words back. `shard` is the caller's predicate over `accounts.id`.
+ * document would only bring their words back. `shard` is the caller's predicate over `accounts.id`;
+ * `hasLivingMail` is a caller's shared lookup for the living-mail question ({@link livingMailTurn}).
  */
 export async function searchIndexOwedAccounts(
-  db: Tx, opts: { limit: number; shard?: SQL; forAccount?: (accountId: string) => Tx; refillParts?: boolean },
+  db: Tx,
+  opts: {
+    limit: number; shard?: SQL; forAccount?: (accountId: string) => Tx; refillParts?: boolean;
+    hasLivingMail?: (accountId: string) => Promise<boolean>;
+  },
 ): Promise<string[]> {
   if (opts.limit === 0) return [];
   const query = db.select({ id: accounts.id }).from(accounts)
@@ -498,11 +527,11 @@ export async function searchIndexOwedAccounts(
     .orderBy(accounts.id);
   if (opts.forAccount === undefined) return (await query.limit(opts.limit)).map((row) => row.id);
 
+  const accountDb = opts.forAccount;
+  const livingMail = opts.hasLivingMail ?? ((id: string) => accountHasLivingMail(accountDb(id), id));
   const owed: string[] = [];
   for (const { id } of await query) {
-    const [letter] = await opts.forAccount(id).select({ id: messages.id }).from(messages)
-      .where(and(eq(messages.accountId, id), isNull(messages.deletedAt))).limit(1);
-    if (letter) owed.push(id);
+    if (await livingMail(id)) owed.push(id);
     if (owed.length === opts.limit) break;
   }
   return owed;
