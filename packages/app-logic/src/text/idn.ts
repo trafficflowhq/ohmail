@@ -188,7 +188,9 @@ export function displayAddress(address: string): string {
  * hand; centralised so the decode cannot be forgotten at the next one.
  */
 export function displayAddressee(name: string | null | undefined, address: string): string {
-  return name || displayAddress(address);
+  // The trim is only a presence check: a whitespace-only name shows as a gap in a sentence,
+  // but a real name is returned verbatim, spaces included.
+  return name?.trim() ? name : displayAddress(address);
 }
 
 /**

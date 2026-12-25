@@ -20,6 +20,8 @@ import {
   blockChip,
   clockOf,
   dayHead,
+  dayOfIso,
+  daySpanOf,
   monthName,
   monthOfDay,
   hourLabels,
@@ -145,7 +147,7 @@ export function WeekView(props: CalendarViewProps) {
     )),
   }));
 
-  const lane = weekPills(model.lane.pills, crease, props, t, calendar, context.eventProps);
+  const lane = weekPills(model.lane.pills, crease, props, t, calendar, context.eventProps, locale);
 
   return (
     <section className="cw-week" aria-label={t("hours")}>
@@ -214,6 +216,20 @@ function capsule(
   );
 }
 
+/** What a pill says of its own days: one day, or its first and last joined as the form joins a span. */
+function pillDescription(
+  item: CalendarEventView,
+  props: CalendarViewProps,
+  calendar: ReturnType<typeof useText>,
+  locale: string,
+): string | undefined {
+  const span = daySpanOf(item, props.clock.zone, props.clock.zones);
+  if (span === null || !span.allDay) return undefined;
+  const first = dayHead(dayOfIso(span.first)!, locale).label;
+  if (span.first === span.last) return first;
+  return `${first} ${calendar("create.toWord")} ${dayHead(dayOfIso(span.last)!, locale).label}`;
+}
+
 function weekPills(
   pills: ReturnType<typeof useTimeGrid<CalendarEventView>>["lane"]["pills"],
   crease: number,
@@ -221,6 +237,7 @@ function weekPills(
   t: ReturnType<typeof useText>,
   calendar: ReturnType<typeof useText>,
   contextChip: ReturnType<typeof useCalendarMenu>["eventProps"],
+  locale: string,
 ) {
   return pills.map((p) => {
     const chip = pillChip(p, p.item.id === props.openId);
@@ -229,6 +246,7 @@ function weekPills(
         key={p.item.id}
         size="pill"
         {...chip}
+        description={pillDescription(p.item, props, calendar, locale)}
         dayEdges={
           props.onDrag &&
           (props.openId === null || props.openId === p.item.id || p.item.state === "draft") &&

@@ -84,31 +84,32 @@ export function PickedDay({
             const parts = [r.item.title, words, r.item.second, ...r.item.people, suffix];
             const label = suffix === undefined ? undefined : parts.filter(Boolean).join(" · ");
             return (
-              <HeldRow
-                key={r.key}
-                eventId={r.item.id}
-                day={input.anchor}
-                mark={{ kind: "calendar", tone: r.item.tone }}
-                title={r.item.title}
-                label={label}
-                recordId={r.item.ref.event}
-                saveMark={r.item.status?.mark}
-                saving={!!r.item.status && !r.item.status.confirmed && !r.item.status.failed}
-                time={words}
-                second={[r.item.second, ...r.item.people].filter(Boolean).join(" · ") || undefined}
-                now={now}
-                off={r.item.state === "off"}
-                quiet={r.item.state === "maybe"}
-                waits={r.item.waits}
-                open={r.key === input.open}
-                dayEdges={
-                  trip
-                    ? { start: calendar("actions.resizeStart"), end: calendar("actions.resizeEnd") }
-                    : undefined
-                }
-                onPointerDown={trip ? (event) => onDrag?.(r.item.id, event, input.anchor) : undefined}
-                onOpen={() => acts.event(r.item)}
-              />
+              <div key={r.key} role="listitem">
+                <HeldRow
+                  eventId={r.item.id}
+                  day={input.anchor}
+                  mark={{ kind: "calendar", tone: r.item.tone }}
+                  title={r.item.title}
+                  label={label}
+                  recordId={r.item.ref.event}
+                  saveMark={r.item.status?.mark}
+                  saving={!!r.item.status && !r.item.status.confirmed && !r.item.status.failed}
+                  time={words}
+                  second={[r.item.second, ...r.item.people].filter(Boolean).join(" · ") || undefined}
+                  now={now}
+                  off={r.item.state === "off"}
+                  quiet={r.item.state === "maybe"}
+                  waits={r.item.waits}
+                  open={r.key === input.open}
+                  dayEdges={
+                    trip
+                      ? { start: calendar("actions.resizeStart"), end: calendar("actions.resizeEnd") }
+                      : undefined
+                  }
+                  onPointerDown={trip ? (event) => onDrag?.(r.item.id, event, input.anchor) : undefined}
+                  onOpen={() => acts.event(r.item)}
+                />
+              </div>
             );
           })}
         </div>

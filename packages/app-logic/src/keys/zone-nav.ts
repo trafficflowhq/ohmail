@@ -272,9 +272,11 @@ function railItems(): HTMLElement[] {
   return Array.from(document.querySelectorAll<HTMLElement>(`:is(${RAIL()}) button:not([disabled])`));
 }
 
-function tryFocus(el: HTMLElement | null | undefined): boolean {
+/* `preventScroll` false lets the page scroll the element into sight — the rail's walk uses it,
+   a row far down a long sidebar is otherwise focused below the fold. */
+function tryFocus(el: HTMLElement | null | undefined, preventScroll = true): boolean {
   if (!el) return false;
-  el.focus({ preventScroll: true });
+  el.focus({ preventScroll });
   return document.activeElement === el;
 }
 
@@ -292,10 +294,10 @@ function focusRailWhenOpen(tries = 12): void {
   const attempt = (): void => {
     const open = queryVisible<HTMLElement>(RAIL_UP());
     if (open) {
-      if (tryFocus(open.querySelector<HTMLElement>(RAIL_CURRENT()))) return;
+      if (tryFocus(open.querySelector<HTMLElement>(RAIL_CURRENT()), false)) return;
       const buttons = open.querySelectorAll<HTMLElement>("button:not([disabled])");
       for (let index = 0; index < buttons.length; index++) {
-        if (tryFocus(buttons[index])) return;
+        if (tryFocus(buttons[index], false)) return;
       }
       return;
     }
@@ -315,8 +317,8 @@ function enterRail(): void {
     return;
   }
   const active = document.querySelector<HTMLElement>(`:is(${RAIL()}) ${RAIL_CURRENT()}`);
-  if (tryFocus(active)) return;
-  for (const el of railItems()) if (tryFocus(el)) return;
+  if (tryFocus(active, false)) return;
+  for (const el of railItems()) if (tryFocus(el, false)) return;
 }
 
 /**
@@ -358,7 +360,7 @@ function railStep(dir: 1 | -1): void {
     return;
   }
   for (let i = at + dir; i >= 0 && i < items.length; i += dir) {
-    if (tryFocus(items[i]!)) return;
+    if (tryFocus(items[i]!, false)) return;
   }
 }
 

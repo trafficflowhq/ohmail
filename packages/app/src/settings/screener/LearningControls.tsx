@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { Button, Dialog, EndDot, Menu, MenuItem, Slot } from "@ohmail/ui/base";
 import { SettingActs, SettingLine, SettingNote } from "@ohmail/ui/mail";
 import type { ScreenerLearningEdit, ScreenerLearningView } from "@ohmail/wire";
@@ -196,21 +196,29 @@ export function LearningControls({ learning }: { readonly learning: ScreenerLear
       active = false;
     };
   }, [id, learning.read]);
+  // A late acknowledgement from an earlier mailbox must not touch this selection.
+  const generation = useRef(0);
+  useLayoutEffect(() => {
+    setBusy(false);
+    return () => void (generation.current += 1);
+  }, [id, learning.read]);
   const state = loaded?.id === id && loaded?.read === learning.read ? loaded?.view : undefined;
   const unavailable = state?.aiUnavailable ?? (state?.aiEnabled === false ? "disabled" : null);
   const active = state?.enabled === true && unavailable === null;
   const change = (edit: ScreenerLearningEdit) => {
     if (!id || !state || busy) return;
+    const at = generation.current;
+    const keep = (apply: () => void) => generation.current === at && apply();
     setBusy(true);
     setFailed(false);
     const read = learning.read;
     void learning
       .change(id, edit)
       .then(
-        (view) => setLoaded({ id, read, view }),
-        () => setFailed(true),
+        (view) => keep(() => setLoaded({ id, read, view })),
+        () => keep(() => setFailed(true)),
       )
-      .finally(() => setBusy(false));
+      .finally(() => keep(() => setBusy(false)));
   };
   if (!id || !mailbox) return null;
   return (

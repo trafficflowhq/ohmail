@@ -75,9 +75,14 @@ export function useNow(active = true): number {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     if (!active) return;
-    setNow(Date.now());
-    const tick = setInterval(() => setNow(Date.now()), MINUTE_MS);
-    return () => clearInterval(tick);
+    let next: ReturnType<typeof setTimeout> | undefined;
+    const tick = () => {
+      const stamp = Date.now();
+      setNow(stamp);
+      next = setTimeout(tick, MINUTE_MS - (stamp % MINUTE_MS));
+    };
+    tick();
+    return () => clearTimeout(next);
   }, [active]);
   return now;
 }

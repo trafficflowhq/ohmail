@@ -34,7 +34,7 @@ const UNSAFE = /[\u0000-\u001f\u007f-\u009f؜‎‏‪-‮⁦-⁩]/g;
  */
 export function cleanFileName(raw: string): string {
   const last = raw.split(/[\\/]/).pop() ?? "";
-  let name = last.replace(UNSAFE, "").replace(/\s+/g, " ").trim().replace(/^\.+/, "").trim();
+  let name = last.replace(UNSAFE, "").replace(/\s+/g, " ").trim().replace(/^[. ]+/, "").trim();
   if (name === "" || name === "." || name === "..") return FALLBACK;
   if (name.length > NAME_MAX) {
     const dot = name.lastIndexOf(".");

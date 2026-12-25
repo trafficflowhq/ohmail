@@ -957,13 +957,16 @@ export class MessageService {
    */
   private async zonedMonths(ctx: ServiceContext, utc: readonly TimelineMonth[], zone: string): Promise<TimelineMonth[]> {
     const d = dialect(ctx.db);
-    const windows = new Map<string, ZonedMonth>();
+    // Consecutive UTC months share their edge windows; keying by the instant each window starts at
+    // builds every window once. Insertion order keeps the values list ordered by month.
+    const windows = new Map<number, ZonedMonth>();
     for (const m of utc) {
       const [y, mo] = [Number(m.month.slice(0, 4)), Number(m.month.slice(5, 7))];
       for (const k of [-1, 0, 1]) {
         const at = new Date(Date.UTC(y, mo - 1 + k, 1));
+        if (windows.has(at.getTime())) continue;
         const w = zonedMonth(at.getUTCFullYear(), at.getUTCMonth() + 1, zone);
-        windows.set(w.month, w);
+        windows.set(at.getTime(), w);
       }
     }
     const values = sql.join([...windows.values()].map((w) => sql`(${d.ts(w.start)}, ${d.ts(w.end)})`), sql`, `);

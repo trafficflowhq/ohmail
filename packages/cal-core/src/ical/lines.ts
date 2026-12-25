@@ -260,8 +260,43 @@ export function formatContentLine(p: Property): string {
 /** Names are compared without regard to case (RFC 5545 section 3.1), and kept as written. */
 export const sameName = (a: string, b: string): boolean => a === b || a.toUpperCase() === b.toUpperCase();
 
-/** The first value of a property's parameter, or `null`. */
+/**
+ * The first value of a property's parameter, or `null`.
+ *
+ * For TZID with one value and outer spaces or tabs in the raw spelling, trims those outside characters
+ * before parsing, preserving spaces inside quotes.
+ */
 export function paramOf(p: Property, name: string): string | null {
-  for (const param of p.params) if (sameName(param.name.trim(), name)) return param.values[0] ?? null;
+  for (const param of p.params) {
+    if (!sameName(param.name.trim(), name)) continue;
+
+    // Special handling for TZID with padding
+    if (sameName(name, "TZID") && param.values.length === 1 && !param.bare && param.raw.length > 0) {
+      const raw = param.raw;
+      let first = 0;
+      let last = raw.length - 1;
+
+      // Skip leading spaces and tabs
+      while (first <= last && (raw.charCodeAt(first) === 0x20 || raw.charCodeAt(first) === 0x09)) {
+        first++;
+      }
+
+      // Skip trailing spaces and tabs
+      while (last >= first && (raw.charCodeAt(last) === 0x20 || raw.charCodeAt(last) === 0x09)) {
+        last--;
+      }
+
+      // If we trimmed something, reparse the trimmed version
+      if (first > 0 || last < raw.length - 1) {
+        const trimmed = raw.slice(first, last + 1);
+        if (trimmed.length > 0 && trimmed.length <= MAX_PARAM_VALUE_CHARS) {
+          const reparsed = paramValues(trimmed);
+          if (reparsed.length === 1) return reparsed[0]!;
+        }
+      }
+    }
+
+    return param.values[0] ?? null;
+  }
   return null;
 }

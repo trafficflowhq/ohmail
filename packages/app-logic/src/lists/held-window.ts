@@ -224,8 +224,9 @@ export function useHeldWindow({
       el.scrollTop = heldKeepTop(before, k.top, cssRect(k.card).top - cssRect(el).top);
       followAnchor(anchoredAt, before, el.scrollTop);
     }
+    // `ready` too: bodies landing can leave the column with room, and then older letters fit.
     schedule.current();
-  }, [from, resetKey, count, anchoredAt]);
+  }, [from, resetKey, count, anchoredAt, ready]);
 
   /* The step is over once its commit has painted. */
   useEffect(() => {

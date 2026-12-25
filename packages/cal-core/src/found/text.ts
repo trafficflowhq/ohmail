@@ -108,16 +108,21 @@ const beganHead = (line: string): boolean => {
   return lead.startsWith("On ") || lead.startsWith("Am ");
 };
 
+/**
+ * Every shape of a line break to one, so that a quote stops at the first of them however the letter
+ * arrived: CRLF as a unit, a bare CR, U+2028 and U+2029. Only the reading is changed, never the mail.
+ */
+const oneBreak = (text: string): string => text.replace(/\r\n/g, "\n").replace(/[\r\u2028\u2029]/g, "\n");
+
 /** The one text a letter is read in, rules and model alike. Offsets of a reading index this text. */
 export function foundLetterText(letter: FoundLetter, limits: FoundLimits = DEFAULT_FOUND_LIMITS): string {
   const subject = letter.subject.slice(0, MAX_FOUND_SUBJECT_CHARS);
   const kept: string[] = [isReplySubject(subject) ? "" : subject.trim()];
-  const body = letter.body.slice(0, limits.maxTextChars);
+  const body = oneBreak(letter.body.slice(0, limits.maxTextChars));
   const lineAt = (from: number): { line: string; next: number } => {
     const cut = body.indexOf("\n", from);
     const end = cut === -1 ? body.length : cut;
-    const line = body.charCodeAt(end - 1) === 13 ? body.slice(from, end - 1) : body.slice(from, end);
-    return { line, next: end + 1 };
+    return { line: body.slice(from, end), next: end + 1 };
   };
   let at: { line: string; next: number } | null = lineAt(0);
   while (at !== null) {

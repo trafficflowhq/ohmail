@@ -12,7 +12,10 @@ export interface ListTailProps {
 export function ListTail({ children, way }: ListTailProps) {
   return (
     <p className="oh-text oh-listtail">
-      {children} · <Slot onPress={way.onPress}>{way.label}</Slot>
+      {children} ·{" "}
+      <Slot onPress={way.onPress} popup={null}>
+        {way.label}
+      </Slot>
     </p>
   );
 }

@@ -20,6 +20,8 @@ export interface SegProps<V extends string> {
   value: V;
   onChange?: (value: V) => void;
   disabled?: boolean;
+  /** A write is under way: the group says busy and takes no more presses. */
+  busy?: boolean;
   /** How close the segments stand on touch. Left out: measured, closer while the row is wider than its line. */
   fit?: SegFit;
   /** A quiet text-only choice, with no selected fill. */
@@ -61,6 +63,7 @@ export function Seg<V extends string>({
   value,
   onChange,
   disabled,
+  busy,
   fit,
   quiet = false,
 }: SegProps<V>) {
@@ -71,6 +74,8 @@ export function Seg<V extends string>({
       className="oh-seg"
       role="group"
       aria-label={label}
+      aria-busy={busy || undefined}
+      aria-disabled={busy || undefined}
       data-fit={fits}
       data-quiet={quiet ? "" : undefined}
     >
@@ -84,7 +89,7 @@ export function Seg<V extends string>({
           data-tip={option.title}
           aria-pressed={option.value === value}
           disabled={disabled}
-          onClick={() => onChange?.(option.value)}
+          onClick={() => !busy && onChange?.(option.value)}
         >
           {option.label}
           <Count>{option.count}</Count>

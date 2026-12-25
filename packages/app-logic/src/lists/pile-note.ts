@@ -132,7 +132,11 @@ export function usePileNote(
       setHeld(still);
       if (now === word && (still || !waits)) { waits = still; return; }
       // The count read while a decision was on its way is not this one's: nothing until the new answer.
-      if (waits && !still) setAnswer(null);
+      if (waits && !still) {
+        // The wait ended before the read landed: retire it too, so it cannot answer over the gap.
+        reading.current += 1;
+        setAnswer(null);
+      }
       word = now;
       waits = still;
       if (timer !== null) clearTimeout(timer);
