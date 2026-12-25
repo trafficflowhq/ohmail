@@ -1,8 +1,10 @@
 import { useId, type MouseEventHandler, type ReactNode } from "react";
 import { Button } from "../Primitives/Button.js";
 import { EndDot } from "../Primitives/EndDot.js";
+import type { IconName } from "../../icons/Icon.js";
 import { useSaidOnArrival } from "../said-on-arrival.js";
 import { ActivityLine } from "./ActivityLine.js";
+import { NoticeSplit } from "./NoticeSplit.js";
 import "./notice.css";
 
 export interface NoticeAct {
@@ -35,8 +37,11 @@ export interface NoticeProps {
   /**
    * The small card for a short status and its answers. Its title is a line of small text, so no dot ends it.
    * `inline`: one line, the answers at its end.
+   * `split`: two columns, the quiet answer under the title and the other one a round press with `icon` alone.
    */
-  compact?: boolean | "inline";
+  compact?: boolean | "inline" | "split";
+  /** The sign of the round press, or of what is waited for. */
+  icon?: IconName;
   /** A download meter. Null lets it run without a known total. */
   progressPercent?: number | null;
   /** At most one line of detail or a progress count. */
@@ -50,7 +55,11 @@ export interface NoticeProps {
 }
 
 /** Something needs you. It stands in the one slot, one at a time. */
-export function Notice({
+export function Notice(props: NoticeProps) {
+  return props.compact === "split" ? <NoticeSplit {...props} /> : <NoticeCard {...props} />;
+}
+
+function NoticeCard({
   place,
   title,
   hot,
