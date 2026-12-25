@@ -754,6 +754,12 @@ export interface WorkerRepo extends RepoPort, RoutingPort {
    */
   fillMailboxSentFolder?(accountId: string, mailboxId: string, path: string): Promise<void>;
   /**
+   * Record a Trash folder found after the attach (made later in another app) — only while
+   * `trash_folder` is empty, and never INBOX. The attach's three-column write stays the one path
+   * that moves or clears a role. OPTIONAL, as above.
+   */
+  fillMailboxTrashFolder?(accountId: string, mailboxId: string, path: string): Promise<void>;
+  /**
    * Empty one stored body the way the storage cap does — real headers kept, `text=''`,
    * `html=NULL`, the closed marker, bytes released — for the two 0065 reasons. A row already
    * withheld keeps its first reason (see the column's doc). `'expunged'`, on a tombstoned row, also
@@ -2070,6 +2076,14 @@ export class DrizzleRepo implements WorkerRepo, RoutingPort {
     await this.db.update(mailboxes)
       .set({ sentFolder: path })
       .where(and(eq(mailboxes.id, mailboxId), eq(mailboxes.accountId, accountId), isNull(mailboxes.sentFolder)));
+  }
+
+  /** See the interface doc: fills an EMPTY `trash_folder` only, scoped to the account. */
+  async fillMailboxTrashFolder(accountId: string, mailboxId: string, path: string): Promise<void> {
+    if (path === "" || path.toUpperCase() === "INBOX") return;
+    await this.db.update(mailboxes)
+      .set({ trashFolder: path })
+      .where(and(eq(mailboxes.id, mailboxId), eq(mailboxes.accountId, accountId), isNull(mailboxes.trashFolder)));
   }
 
   /**
@@ -4873,6 +4887,7 @@ export async function recordSpecialFolders(
   const sentFolder = resolvedSentOf(caps);
   await repo.setMailboxSpecialFolders(mailboxId, { junkFolder: found.junk, trashFolder: found.trash, sentFolder });
   recordedSent.set(adapter, sentFolder);
+  recordedTrash.set(adapter, { trash: found.trash, askedAt: Date.now() });
   return true;
 }
 
@@ -4902,6 +4917,31 @@ export async function recordAppearedSentFolder(
   if (sent === null || recordedSent.get(adapter) === sent) return;
   await repo.fillMailboxSentFolder(accountId, mailboxId, sent);
   recordedSent.set(adapter, sent);
+}
+
+/** What is known of this adapter's Trash: the folder once written down, else when it was last asked for. */
+const recordedTrash = new WeakMap<object, { trash: string | null; askedAt: number }>();
+/** A mailbox without a Trash folder is asked for one again no sooner than this. */
+const TRASH_ASK_EVERY_MS = 10 * 60_000;
+
+/**
+ * A TRASH FOLDER THAT APPEARED AFTER THE ATTACH, written down from the same discovery the attach uses, only where the
+ * column is still empty. While there is none the server is asked every ten minutes, an ask it refused included.
+ */
+export async function recordAppearedTrashFolder(
+  adapter: Pick<MailboxAdapter, "findSpecialFolders">,
+  repo: Pick<WorkerRepo, "fillMailboxTrashFolder">,
+  accountId: string,
+  mailboxId: string,
+): Promise<void> {
+  if (typeof adapter.findSpecialFolders !== "function" || typeof repo.fillMailboxTrashFolder !== "function") return;
+  const seen = recordedTrash.get(adapter);
+  if (seen !== undefined && (seen.trash !== null || Date.now() - seen.askedAt < TRASH_ASK_EVERY_MS)) return;
+  recordedTrash.set(adapter, { trash: null, askedAt: Date.now() });
+  const { trash } = await adapter.findSpecialFolders();
+  if (trash === null) return;
+  await repo.fillMailboxTrashFolder(accountId, mailboxId, trash);
+  recordedTrash.set(adapter, { trash, askedAt: Date.now() });
 }
 
 /**

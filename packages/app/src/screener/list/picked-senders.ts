@@ -42,13 +42,41 @@ export function usePickedSenders({
   words: ScreenerKeyWords;
 }) {
   const t = useText("screener");
-  const label = useText("ohbox")("keyPick");
+  const ohboxWords = useText("ohbox");
+  const label = ohboxWords("keyPick");
   const current = phone ? null : view.openId;
   const selection = useRowSelection(view.rows.map(viewSender), segment, current);
   const pick = current === null ? undefined : selection.rowProps(current).selection;
+  /* ⇧↓ / ⇧↑ — the Ohbox's extend chords, on this list's own walk: move to the next or previous
+     sender and drag the ticked range with it, through the very press a Shift-click makes. */
+  const extend = (dir: 1 | -1): void => {
+    const ids = view.rows.map(viewSender).map(({ id }) => id);
+    const at = view.openId === null ? -1 : ids.indexOf(view.openId);
+    const next = at < 0 ? ids[dir === 1 ? 0 : ids.length - 1] : ids[at + dir];
+    if (next === undefined) return;
+    selection.rowProps(next).selection?.onPress(true);
+    const step = dir === 1 ? view.step.down : view.step.up;
+    step?.();
+  };
   useOptionalKeyBindings(
     keysHere && !view.full
-      ? [{ chord: "x", group: "screener", label, disabled: !pick, run: () => pick?.onPress(false) }]
+      ? [
+          { chord: "x", group: "screener", label, disabled: !pick, run: () => pick?.onPress(false) },
+          {
+            chord: "shift+ArrowDown",
+            group: "screener",
+            label: ohboxWords("keyExtendDown"),
+            disabled: view.rows.length === 0,
+            run: () => extend(1),
+          },
+          {
+            chord: "shift+ArrowUp",
+            group: "screener",
+            label: ohboxWords("keyExtendUp"),
+            disabled: view.rows.length === 0,
+            run: () => extend(-1),
+          },
+        ]
       : [],
   );
   const { decidePicked } = view;

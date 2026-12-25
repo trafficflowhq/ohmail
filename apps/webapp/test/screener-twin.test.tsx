@@ -81,4 +81,24 @@ describe("the old Screener and the new screen", () => {
     key("Enter");
     expect(decided).toEqual([{ id: "cleo", dest: "reads", read: false, scope: "sender" }]);
   });
+
+  it("Shift and Down ticks the next sender, Shift and Up takes it back", () => {
+    mount();
+    const ticked = () =>
+      [...document.querySelectorAll<HTMLElement>(".oh-row[data-picked]")].map((row) => row.dataset.id);
+    const arrow = (name: string): void => {
+      act(() => { fireEvent.keyDown(document.body, { key: name, shiftKey: true }); });
+    };
+    expect(ticked()).toEqual([]);
+    // The walk down with Shift ticked the pair the gesture spans — the open row and the one
+    // it lands on — exactly as the Ohbox's extend chords do, on the very same pick set.
+    arrow("ArrowDown");
+    expect(selected().textContent, "the cursor did not walk down").toMatch(/^Where should Ben go/);
+    expect(ticked()).toEqual(["ada", "ben"]);
+    // Shift-up walks the cursor back and ADDS the row it lands on: the Ohbox's range never
+    // removes what it walks back over, and this is that range, not a second way to keep picks.
+    arrow("ArrowUp");
+    expect(selected().textContent, "the cursor did not come back").toMatch(/^Ada goes to/);
+    expect(ticked(), "the ticks did not survive the way back").toEqual(["ada", "ben"]);
+  });
 });

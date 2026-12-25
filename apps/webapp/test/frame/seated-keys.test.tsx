@@ -337,6 +337,9 @@ function seatedTable(original: readonly string[], narrowOpen: boolean, picked: b
   // A desktop place can open its mail in another window; the phone cannot.
   if (window.innerWidth !== 390) expected.push("mod+shift+.|Open in new window|on");
   if (picked) expected.push("q|Ask me again for the selection's senders|on");
+  /* Newer than the snapshot: the choose-all chord stands with the extend chords above, which the list binds
+     wherever it binds them, and every state here has rows, so it stands on in each. */
+  expected.push("mod+a|Choose all|on");
   if (narrowOpen) expected.push("Escape|Close what is open|off"); // The beside-the-list fallback rests under the sheet.
   if (picked && !narrowOpen) {
     // The selected rows clear before the frame can close the letter beside them.
