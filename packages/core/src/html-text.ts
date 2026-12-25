@@ -386,7 +386,7 @@ const VOID = new Set(["area", "base", "br", "col", "embed", "hr", "img", "input"
 export const HTML_WORDS_READ_MAX = 262_144;
 /** The words {@link htmlWords} returns, in characters. */
 export const HTML_WORDS_MAX = 65_536;
-const HIDDEN_STYLE = /(?:^|;)\s*display\s*:\s*none\s*(?:!important\s*)?(?:;|$)/i;
+const HIDDEN_STYLE = /(?:^|;)\s*display\s*:\s*none\s*(?:!\s*important\s*)?(?:;|$)/i;
 /** A token of preheader filler: only U+034F and format characters (ZWNJ, ZWSP, soft hyphen…). */
 const FILLER = /^[\u034f\p{Cf}]+$/u;
 const BLANK = /^>*$/;
