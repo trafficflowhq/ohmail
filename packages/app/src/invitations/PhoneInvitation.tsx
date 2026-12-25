@@ -10,7 +10,7 @@ import type {
   InvitationRow,
 } from "@ohmail/app-logic/calendar/invitations";
 import { useLocale, useText } from "../text/index.js";
-import { AnswerChoices } from "./AnswerChoices.js";
+import { AnswerChoices, isAnswer } from "./AnswerChoices.js";
 import { InvitationRefusal, type InvitationItemProps } from "./InvitationItem.js";
 import { GROUPS } from "./use-invitations.js";
 import { whenOf } from "./words.js";
@@ -164,9 +164,16 @@ function InvitationContent({
   const event = useText("event");
   const actions = useText("calendar");
   const locale = useLocale();
+  // A view-only or letter invitation has no answer buttons, so its heading names the recorded answer.
+  const spoken =
+    !row.cancelled && (row.viewOnly || row.letter) && isAnswer(row.answer)
+      ? `${t("answer.label")} · ${t(`answer.${row.answer}`)}`
+      : undefined;
   return (
     <div className="cal-invitation-content">
-      <h2 className="cal-invitation-title">{row.title}</h2>
+      <h2 className="cal-invitation-title" aria-description={spoken}>
+        {row.title}
+      </h2>
       <p className="cal-invitation-detail">{whenOf(row.when, row.day, today, locale, t)}</p>
       {row.organizer || row.place ? (
         <p className="cal-invitation-detail">{[row.organizer, row.place].filter(Boolean).join(" · ")}</p>

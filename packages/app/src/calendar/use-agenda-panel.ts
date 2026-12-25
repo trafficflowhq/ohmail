@@ -34,11 +34,17 @@ export function useAgendaPanel(route: Route, plan: LayoutPlan) {
   const toggle = () => {
     if (visible && wideDay) setClosed(true);
     else if (!visible && closed) setClosed(false);
+    // An unanswered invitation must survive both destinations, so the word rides along when it names the open letter.
+    const carry =
+      route.place === "day" && route.words.invitation !== "" && route.words.invitation === route.open;
     commands.go({
       place: isView(route.place) ? route.place : "week",
       sub: route.sub,
       open: route.open,
-      words: visible ? {} : { panel: "agenda" },
+      words: {
+        ...(visible ? {} : { panel: "agenda" }),
+        ...(carry ? { invitation: route.words.invitation } : {}),
+      },
     });
   };
   return { visible, compact: compact && posture === "flat", toggle };

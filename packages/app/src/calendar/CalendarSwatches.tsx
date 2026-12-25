@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Menu, MenuGroup, MenuItem } from "@ohmail/ui/base";
 import { CalendarSquare, type CalendarRailProps } from "@ohmail/ui/calendar";
 import { useText } from "../text/index.js";
@@ -14,7 +14,12 @@ export function CalendarSwatches({
   const t = useText("calendar");
   const anchor = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
-  if (!rows.some(({ calendars }) => calendars.length > 0)) return null;
+  const hasCalendars = rows.some(({ calendars }) => calendars.length > 0);
+  /* Losing the last calendar closes the menu, so a returning row does not re-mount an open button. */
+  useEffect(() => {
+    if (!hasCalendars) setOpen(false);
+  }, [hasCalendars]);
+  if (!hasCalendars) return null;
   const label = t("calendars");
   return (
     <>
