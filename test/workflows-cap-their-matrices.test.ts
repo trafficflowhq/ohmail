@@ -11,7 +11,7 @@ import { evalIf, evalValue } from "./support/workflow-if.js";
  * The hosted runners are one pool for the whole organisation, and a single pull request's suite used to
  * take all of it: every shard of every matrix started at once. So each matrix in a workflow that runs on
  * a pull request, a merge group or a push to main says how many of its jobs run at a time
- * (`max-parallel`), and ci.yml's bounds are pinned: three suite shards, one file that runs alone, one
+ * (`max-parallel`), and ci.yml's bounds are pinned: ten suite shards, three files that run alone, two
  * SQLite shard. Each bound follows the pool its plan job ran on (`runner.environment`): six on the
  * maintainers' own runners, where a job has a VM and services of its own and the supervisor starts at most
  * six, and the hosted share on GitHub's and on any pool it cannot read. (One at a time on the own runners,
