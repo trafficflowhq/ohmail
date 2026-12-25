@@ -83,7 +83,7 @@ export function MailGround({
                           <MailNotices />
                           <MailConnection />
                           <MailRail />
-                          <MailBadge />
+                          {host.device.badge !== NONE ? <MailBadge /> : null}
                           <MailSystemNotices />
                           <ProfileImportGround>
                             <StreamGround>

@@ -278,6 +278,7 @@ export function FrameParts({
       <div
         ref={frame}
         className="fr-frame"
+        data-calendar={inCalendar ? "" : undefined}
         data-rail={plan.rail}
         data-size={plan.size}
         data-drawer-edge={drawerGesture ? "" : undefined}
