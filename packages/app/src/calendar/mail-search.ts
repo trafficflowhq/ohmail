@@ -1,12 +1,16 @@
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import { isoOfDay, nowIn, readerZones } from "@ohmail/app-logic/calendar";
+import { scheduleFirstDerivation } from "@ohmail/app-logic/session/first-paint";
 import { useSharedCalendarSettings } from "../calsettings/settings-read.js";
 import { findCalendarEvents } from "../calsearch/find.js";
 import { useFrame } from "../frame/commands.js";
 import { NONE } from "../host/index.js";
 import type { SearchBeside } from "../search/beside.js";
 import { useTimeZone } from "../text/index.js";
-import { calendarSearchSpan, useFaces, useNow, useSources } from "./where.js";
+import { calendarSearchSpan, useFacesLater, useNow, useSources } from "./where.js";
+
+/** The field is drawn and has the caret before the calendar is read. */
+const AFTER_OPENING_MS = 300;
 
 /** Mail Search reads the same local occurrences as Calendar Search. */
 export function useCalendarMatches(): SearchBeside["events"] {
@@ -20,12 +24,25 @@ export function useCalendarMatches(): SearchBeside["events"] {
   const sources = useSources(port);
   const span =
     port === NONE || today === null ? null : calendarSearchSpan(today, port.held().window.daysBack);
-  const faces = useFaces(port, sources, span, today, zone, zones);
+  const faces = useFacesLater(port, sources, span, today, zone, zones);
+  const reads = span !== null;
+  // Opening Search works no event out: the calendar is read a moment later, while nobody types, or by the first word.
+  useEffect(() => {
+    if (!reads) return;
+    let stop = (): void => undefined;
+    const timer = setTimeout(() => (stop = scheduleFirstDerivation(() => void faces())), AFTER_OPENING_MS);
+    return () => {
+      clearTimeout(timer);
+      stop();
+    };
+  }, [reads, faces]);
 
   return useMemo(() => {
-    if (faces === null || today === null) return NONE;
+    if (!reads || today === null) return NONE;
     return (text: string) => {
-      const count = findCalendarEvents(text, faces.events, today, zone, zones).hits.length;
+      const found = text.trim() === "" ? null : faces();
+      const count =
+        found === null ? 0 : findCalendarEvents(text, found.events, today, zone, zones).hits.length;
       return count === 0
         ? null
         : {
@@ -33,5 +50,5 @@ export function useCalendarMatches(): SearchBeside["events"] {
             open: () => commands.go({ place: "calsearch", words: { q: text } }),
           };
     };
-  }, [commands, faces, today, zone, zones]);
+  }, [commands, faces, reads, today, zone, zones]);
 }
