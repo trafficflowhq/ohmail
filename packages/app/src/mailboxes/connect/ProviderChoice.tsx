@@ -6,7 +6,7 @@ import type { Drawn } from "./drawn.js";
 import type { ConnectFormProps } from "./contract.js";
 import { DeviceSignIn } from "./DeviceSignIn.js";
 import { WaysOut } from "./Lines.js";
-import { ProviderTiles, otherTileName } from "./ProviderTiles.js";
+import { matchesProvider, ProviderTiles, otherTileName } from "./ProviderTiles.js";
 
 export function ProviderChoice({
   drawn,
@@ -28,7 +28,7 @@ export function ProviderChoice({
   const address = query.includes("@");
   const matching = address
     ? form.preset
-    : form.presets.find((preset) => preset.label.toLowerCase().includes(query));
+    : form.presets.find((preset) => matchesProvider(preset, query, picker));
   const tiles = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     if (!returning.current) return;

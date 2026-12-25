@@ -80,6 +80,8 @@ export interface EventBlockProps extends EventChipCommon {
 export interface EventPillProps extends EventChipCommon {
   /** A pill of the all-day lane: a whole day, or a run across days. */
   size: "pill";
+  /** The days it stands on, spoken for the ear where same-named pills share one name. */
+  description?: string;
   /** Where it stands on the lane's own grid, and how wide a lone one is. */
   style?: Pick<CSSProperties, "gridColumn" | "gridRow" | "width">;
 }
@@ -357,7 +359,7 @@ function Chip(p: EventChipProps) {
   if (p.size === "block") return <Block {...p} />;
   if (p.size === "pill") {
     return (
-      <button {...shared(p, p.style)}>
+      <button {...shared(p, p.style)} aria-description={p.description}>
         {lead(p)}
         <ChipTitle title={p.title} state={p.state} lines={1} />
         {tail(p)}

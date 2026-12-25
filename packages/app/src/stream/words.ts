@@ -25,7 +25,7 @@ export function useStreamText(place: StreamPlace): Text {
 }
 
 const RECEIPT_TOTAL =
-  /^[ \t]*(?:grand total|order total|total(?: paid)?|amount paid|gesamtbetrag|endbetrag|totalbetrag|betrag bezahlt)[ \t]*:?[ \t]*((?:CHF|EUR|USD|GBP)[ \u00a0]+(?:\d{1,3}(?:[ '’.,]\d{3})+|\d+)[.,]\d{2})[ \t]*$/gim;
+  /^[ \t]*(?:grand total|order total|total(?: paid)?|amount paid|gesamtbetrag|endbetrag|totalbetrag|betrag bezahlt)[ \t]*:?[ \t]*((?:CHF|EUR|USD|GBP)[ \u00a0\u202f]+(?:\d{1,3}(?:[ '’.,\u00a0\u202f]\d{3})+|\d+)[.,]\d{2})[ \t]*$/gim;
 
 /** Show one explicitly stated total from the receipt text already available to the preview. */
 export function receiptAmount(message: EngineMessage, text: string | null): string | undefined {

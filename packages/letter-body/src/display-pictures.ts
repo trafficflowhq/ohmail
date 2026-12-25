@@ -197,6 +197,11 @@ export function displayPictures(root: Element, attachment: (src: string) => Blob
     });
   };
   const refresh = () => images.forEach(update);
+  // One finished picture must not rescan the whole letter. The receiver keeps it working
+  // when the picture lives in a sandboxed frame's own document.
+  function loaded(this: HTMLImageElement) {
+    update(this);
+  }
   let timer: ReturnType<typeof setTimeout>;
   const settle = () => {
     clearTimeout(timer);
@@ -211,7 +216,7 @@ export function displayPictures(root: Element, attachment: (src: string) => Blob
   observer.observe(root);
   for (const img of images) {
     // Prose pictures load lazily, possibly long after the letter opens.
-    if (img.loading === "lazy") img.addEventListener("load", refresh);
+    if (img.loading === "lazy") img.addEventListener("load", loaded);
     observer.observe(img);
     changes.observe(img, { attributes: true, attributeFilter: ["src"] });
     update(img);
@@ -227,7 +232,7 @@ export function displayPictures(root: Element, attachment: (src: string) => Blob
     window.removeEventListener("resize", settle);
     viewport?.removeEventListener("resize", zoom);
     for (const img of images) {
-      img.removeEventListener("load", refresh);
+      img.removeEventListener("load", loaded);
       clear(img);
     }
   };

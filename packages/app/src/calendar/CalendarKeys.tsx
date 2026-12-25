@@ -1,5 +1,5 @@
 import { useKeyBindings, type KeyBinding } from "@ohmail/app-logic/keys";
-import { addDays, dayOfIso } from "@ohmail/app-logic/calendar";
+import { addDays, dayOfIso, weekdayOfDay } from "@ohmail/app-logic/calendar";
 import { isCalendarPlace } from "../frame/product.js";
 import { useFrame } from "../frame/commands.js";
 import type { CalendarPlaceId, Route, RouteTarget } from "../frame/contract.js";
@@ -107,6 +107,8 @@ type Navigation = {
   step: (n: number) => void;
   toDate: (day: string | null) => void;
   selectDay: (day: string) => void;
+  /** The week shows only weekdays: the day keys skip the hidden weekend columns. */
+  weekdaysOnly?: boolean;
 };
 
 function navigationKeys(
@@ -125,12 +127,24 @@ function navigationKeys(
     step,
     toDate,
     selectDay,
+    weekdaysOnly,
   }: Omit<Navigation, "enabled">,
 ): KeyBinding[] {
   const bind = (chord: string, label: string, run: () => void) => ({
     ...calendarKey(chord, label, run),
     when: eventOpen ? fromCalendarReadCard : undefined,
   });
+  /** One day in a direction; with the weekend columns hidden, up to two weekend days step aside. */
+  const dayStep = (direction: 1 | -1): string => {
+    const next = shifted("day", anchor, direction, false);
+    const skip = (day: string): string => {
+      const when = dayOfIso(day);
+      return when !== null && weekdayOfDay(when) >= 5 ? shifted("day", day, direction, false) : day;
+    };
+    if (next === anchor || !weekdaysOnly) return next;
+    const after = skip(next);
+    return after === next ? next : skip(after);
+  };
   return [
     ...views.map(({ shortcut, label, value }) => bind(shortcut, label, () => select(value))),
     bind(CALENDAR_KEYS.today, t("today"), todayNow),
@@ -141,10 +155,10 @@ function navigationKeys(
           bind(CALENDAR_KEYS.date, t("goToDate"), openDate),
           bind(CALENDAR_KEYS.before, t("before"), () => step(-1)),
           bind(CALENDAR_KEYS.after, t("after"), () => step(1)),
-          bind("ArrowLeft", t("previousDay"), () => toDate(shifted("day", anchor, -1, false))),
-          bind("h", t("previousDay"), () => toDate(shifted("day", anchor, -1, false))),
-          bind("ArrowRight", t("nextDay"), () => toDate(shifted("day", anchor, 1, false))),
-          bind("l", t("nextDay"), () => toDate(shifted("day", anchor, 1, false))),
+          bind("ArrowLeft", t("previousDay"), () => toDate(dayStep(-1))),
+          bind("h", t("previousDay"), () => toDate(dayStep(-1))),
+          bind("ArrowRight", t("nextDay"), () => toDate(dayStep(1))),
+          bind("l", t("nextDay"), () => toDate(dayStep(1))),
           ...(place === "month" || place === "year"
             ? [
                 bind("ArrowUp", t("previousWeek"), () => toDate(addDays(anchor, -7))),

@@ -46,8 +46,8 @@ export function RailField({
     field.current?.select();
   }, []);
   const keys = (event: KeyboardEvent<HTMLInputElement>) => {
-    /* Enter that ends a word being composed is the input method's. */
-    if (event.nativeEvent.isComposing) return;
+    /* Enter that ends a word being composed is the input method's; so is any key while a word is open (keyCode 229). */
+    if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
     if (event.key === "Enter") {
       event.preventDefault();
       const name = event.currentTarget.value.trim();
