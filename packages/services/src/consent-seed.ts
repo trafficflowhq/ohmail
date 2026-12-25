@@ -242,6 +242,9 @@ export function decodeEncodedWords(input: string): string {
   let prevWasWord = false;
   let m: RegExpExecArray | null;
   while ((m = WORD.exec(input)) !== null) {
+    // A B-word whose payload is not decodable base64 stays literal: Buffer decodes junk
+    // silently, so the piece of the name it stands for would otherwise vanish from the screen.
+    if (m[2]!.toUpperCase() === "B" && !wellFormedBase64(m[3]!)) continue;
     const between = input.slice(last, m.index);
     // Whitespace between two encoded-words is a fold, not part of the name (RFC 2047 §6.2).
     if (!(prevWasWord && /^\s*$/.test(between))) out += between;
@@ -251,6 +254,15 @@ export function decodeEncodedWords(input: string): string {
   }
   out += input.slice(last);
   return out;
+}
+
+/** Whether a B-word payload is base64 this decoder can honestly decode. */
+function wellFormedBase64(text: string): boolean {
+  const m = /^([A-Za-z0-9+/]+)(={0,2})$/.exec(text);
+  if (!m) return false;
+  if (m[1]!.length % 4 === 1) return false;
+  if (m[2]!.length > 0 && m[0].length % 4 !== 0) return false;
+  return true;
 }
 
 function decodeWord(charset: string, enc: string, text: string): string {

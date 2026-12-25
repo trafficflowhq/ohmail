@@ -633,6 +633,9 @@ describe("worker dependency boundary", () => {
       // serve them, and moved and deleted by their own doors: a re-typed query would test a copy.
       "too-large-message-is-listed.e2e.test.ts",
       "trash-restore.e2e.test.ts",
+      // Two devices press through `MessageService` itself while another mail program moves the same
+      // letters: hand-written rows would prove a copy of the doors. The import boundary still holds.
+      "two-devices-and-another-mailer.imap.pg.test.ts",
       "two-world-reader-decides.test.ts",
       "uidvalidity-reset.e2e.test.ts",
       // The import's progress is read where a person reads it, the mailbox card's counts from

@@ -17,7 +17,8 @@ export function ZoneMenu({
   const t = useText("calendar");
   const [query, setQuery] = useState("");
   const zones = [...new Set([zone, "UTC", ...knownZones()])];
-  const term = query.trim().toLowerCase();
+  // Spacing like the names, so a pasted id matches too.
+  const term = zoneName(query.trim()).toLowerCase();
   const city = term && zoneForCity(term);
   const matches = zones
     .filter((name) => name === city || zoneName(name).toLowerCase().includes(term))
