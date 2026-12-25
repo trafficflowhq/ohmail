@@ -38,7 +38,11 @@ export function Palette({ open, onClose }: OverProps) {
         label: keysWords("palette"),
         inInput: true,
         inModal: true,
-        run: () => commands.over(over === "palette" ? null : "palette"),
+        /* A held key must not toggle it shut: only a fresh press acts, the registry still swallows the rest. */
+        run: (e) => {
+          if (e.repeat) return;
+          commands.over(over === "palette" ? null : "palette");
+        },
       },
     ],
     "global",
@@ -54,7 +58,7 @@ export function Palette({ open, onClose }: OverProps) {
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
     if (!chordMatches(PALETTE_CHORD, e.nativeEvent)) return false;
     e.preventDefault();
-    onClose();
+    if (!e.nativeEvent.repeat) onClose();
     return true;
   };
   const own = keysOf(PALETTE_CHORD, bindings, mod);

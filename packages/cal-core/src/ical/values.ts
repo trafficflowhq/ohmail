@@ -77,9 +77,9 @@ export function parseDate(value: string): PlainDate | null {
   return isValidDate(year, month, day) ? { kind: "date", year, month, day } : null;
 }
 
-/** A clock reading and whether it carries the trailing Z. Seconds may be left out; a leap second reads as :59. */
+/** A clock reading and whether it carries the trailing Z. Seconds may be left out; a leap second reads as :59. The T and Z may be lower case. */
 export function parseDateTime(value: string): { wall: Wall; utc: boolean } | null {
-  const m = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})?(Z)?$/.exec(value);
+  const m = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})?(Z)?$/i.exec(value);
   if (!m) return null;
   const [year, month, day, hour, minute] = [
     Number(m[1]),
@@ -90,7 +90,7 @@ export function parseDateTime(value: string): { wall: Wall; utc: boolean } | nul
   ];
   const second = Math.min(Number(m[6] ?? 0), 59);
   if (!isValidDate(year, month, day) || hour > 23 || minute > 59 || Number(m[6] ?? 0) > 60) return null;
-  return { wall: { year, month, day, hour, minute, second }, utc: m[7] === "Z" };
+  return { wall: { year, month, day, hour, minute, second }, utc: m[7] !== undefined };
 }
 
 /** What a line's parameters say about the times it holds: that they are dates whatever they look like (`VALUE=DATE`), and the zone they are in. */

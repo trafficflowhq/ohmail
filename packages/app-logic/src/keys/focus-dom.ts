@@ -17,7 +17,7 @@ export function showing(el: HTMLElement): boolean {
 export function tabbables(root: HTMLElement): HTMLElement[] {
   // `:disabled` applies the fieldset and legend semantics too, whatever the tabindex says.
   return [...root.querySelectorAll<HTMLElement>(TABBABLE)].filter(
-    (el) => el.tabIndex >= 0 && !el.matches(":disabled") && showing(el),
+    (el) => el.tabIndex >= 0 && !el.matches(":disabled") && !el.closest("[inert]") && showing(el),
   );
 }
 

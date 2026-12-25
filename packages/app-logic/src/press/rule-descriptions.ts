@@ -18,6 +18,8 @@ export function useRuleDescriptions(
   const { shown: rules, copies, others } = useMemo(() => actingRules(allRules), [allRules]);
   const { onRow, apart } = useMemo(() => waitingByRow(waiting, rules, allRules), [waiting, rules, allRules]);
   const queuedOn = useMemo(() => new Map(queued.map((q) => [q.ruleId, q])), [queued]);
+  // The rank reads domain rows only: same answer, a thousandth of the candidates on a large list.
+  const domainRows = useMemo(() => allRules.filter((r) => r.kind === "domain"), [allRules]);
   const whatOf = (rule: RuleDTO) => ruleSentence(rule, t);
   /** The holder's name, or the words for an unnamed one. */
   const holderOf = (w: WaitingOnOrganizerView): string => w.holder.name ?? t("theOrganizer");
@@ -69,7 +71,7 @@ export function useRuleDescriptions(
                 ? "queuedRetargetFailing"
                 : "queuedRetargetUnsent",
           );
-    const rank = outrankOf(rule, allRules);
+    const rank = outrankOf(rule, domainRows);
     const twins = copies.get(rule.id) ?? 0;
     const behind = others.get(rule.id) ?? [];
     const inert = sharedProviderInert(rule);

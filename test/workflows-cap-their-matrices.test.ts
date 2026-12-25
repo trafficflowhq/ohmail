@@ -11,7 +11,7 @@ import { evalIf, evalValue } from "./support/workflow-if.js";
  * The hosted runners are one pool for the whole organisation, and a single pull request's suite used to
  * take all of it: every shard of every matrix started at once. So each matrix in a workflow that runs on
  * a pull request, a merge group or a push to main says how many of its jobs run at a time
- * (`max-parallel`), and ci.yml's bounds are pinned: three suite shards, one file that runs alone, one
+ * (`max-parallel`), and ci.yml's bounds are pinned: ten suite shards, three files that run alone, two
  * SQLite shard. Each bound follows the pool its plan job ran on (`runner.environment`): six on the
  * maintainers' own runners, where a job has a VM and services of its own and the supervisor starts at most
  * six, and the hosted share on GitHub's and on any pool it cannot read. (One at a time on the own runners,
@@ -80,16 +80,16 @@ describe("the matrices share the hosted runners", () => {
     expect(matricesOf(images).map((m) => m.job)).toEqual(["build-push", "gate-boot"]);
   });
 
-  it("ci.yml runs six of each matrix at a time on its own runners; on GitHub's three suite shards, one alone file and one SQLite shard", () => {
+  it("ci.yml runs six of each matrix at a time on its own runners; on GitHub's ten suite shards, three alone files and two SQLite shards", () => {
     const [suite, alone, sqlite] = matricesOf(ci);
     expect([suite!.job, alone!.job, sqlite!.job]).toEqual(["suite", "alone", "sqlite"]);
-    expect([suite, alone, sqlite].map((m) => boundPerPool(m!.bound))).toEqual([[6, 3, 3], [6, 1, 1], [6, 1, 1]]);
+    expect([suite, alone, sqlite].map((m) => boundPerPool(m!.bound))).toEqual([[6, 10, 10], [6, 3, 3], [6, 2, 2]]);
     /* The pool is the plan job's own, as the runner reports it. */
     expect((yaml.load(ci) as Workflow).jobs?.plan?.outputs?.pool).toBe("${{ runner.environment }}");
   });
 
   it("each reading is watched failing", () => {
-    const dropped = ci.replace("\n      max-parallel: ${{ needs.plan.outputs.pool == 'self-hosted' && 6 || 1 }}\n", "\n"); // the first of the two: alone's
+    const dropped = ci.replace("\n      max-parallel: ${{ needs.plan.outputs.pool == 'self-hosted' && 6 || 3 }}\n", "\n"); // alone's
     expect(dropped).not.toBe(ci);
     expect(unbounded("ci.yml", dropped)).toEqual(["ci.yml: alone starts its whole matrix at once"]);
     /* An expression bound is read for every pool: one that leaves a pool unbounded, or reads a context it is not given. */
@@ -98,7 +98,7 @@ describe("the matrices share the hosted runners", () => {
     expect(unbounded("ci.yml", ci.replace(suiteBound!, "${{ needs.plan.outputs.pool == 'self-hosted' && 6 || 0 }}"))).toEqual(["ci.yml: suite starts its whole matrix at once"]);
     expect(unbounded("ci.yml", ci.replace(suiteBound!, "${{ vars.X == 'zorin' && 6 || 3 }}"))).toEqual(["ci.yml: suite starts its whole matrix at once"]);
     expect(unbounded("ci.yml", ci.replace(suiteBound!, "0"))).toEqual(["ci.yml: suite starts its whole matrix at once"]);
-    expect(boundPerPool(suiteBound!.replace("'self-hosted'", "'github-hosted'"))).toEqual([3, 6, 3]);
+    expect(boundPerPool(suiteBound!.replace("'self-hosted'", "'github-hosted'"))).toEqual([10, 6, 10]);
     /* ghcr-images.yml on a pull request is held to the same bound. */
     const onPr = images.replace("\non:\n  push:\n", "\non:\n  pull_request:\n  push:\n").replace(/\n {6}max-parallel: \d+\n/g, "\n"); // its own bounds dropped
     expect(onPr).not.toBe(images);
@@ -398,7 +398,7 @@ describe("the judged search budget", () => {
     expect(cronOf(budget)).toEqual(cronOf(WFS["ci.yml"]));
     /* ci.yml's dispatch asks nothing of the budget any more. */
     const { inputs } = (WFS["ci.yml"] as { on: { workflow_dispatch: { inputs: Record<string, unknown> } } }).on.workflow_dispatch;
-    expect(Object.keys(inputs).sort()).toEqual(["base_sha"]);
+    expect(Object.keys(inputs).sort()).toEqual(["base_sha", "set"]);
     expect(inputs.base_sha).toMatchObject({ type: "string", required: false });
   });
 

@@ -638,10 +638,13 @@ export abstract class EngineHydration extends EnginePastEnd {
   waitingOnOrganizer(): WaitingOnOrganizerView[] {
     if (!this.waitingAsked) this.refreshWaitingOnOrganizer();
     const now = this.now().getTime();
-    const rules = rulesList(this.read());
-    const ruleIdOf = (k: { kind: string; match: string; subjectContains: string | null; bodyContains: string | null }): string | null =>
-      rules.find((r) => r.kind === k.kind && ruleMatchKey(r.match) === ruleMatchKey(k.match)
+    // The rule list is read only when a listed row actually names a rule; an empty or over list sorts nothing.
+    let rules: ReturnType<typeof rulesList> | null = null;
+    const ruleIdOf = (k: { kind: string; match: string; subjectContains: string | null; bodyContains: string | null }): string | null => {
+      rules ??= rulesList(this.read());
+      return rules.find((r) => r.kind === k.kind && ruleMatchKey(r.match) === ruleMatchKey(k.match)
         && (r.subjectContains ?? null) === k.subjectContains && (r.bodyContains ?? null) === k.bodyContains)?.id ?? null;
+    };
     const out: WaitingOnOrganizerView[] = [];
     const listed = new Set<string>();
     for (const w of this.waitingServer ?? []) {

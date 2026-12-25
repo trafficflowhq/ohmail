@@ -117,10 +117,15 @@ function dueReason(live: LiveMailbox[], rows: StatsRow[], now: Date): StorageSta
   return live.some((m) => isDue(m, byId.get(m.id), now)) ? "stale" : null;
 }
 
+/** The account's sync-state row: committed seq and prune floor. */
+async function syncStateOf(db: Tx, accountId: string) {
+  return (await db.select({ nextSeq: accountSyncState.nextSeq, pruned: accountSyncState.prunedThroughSeq })
+    .from(accountSyncState).where(eq(accountSyncState.accountId, accountId)))[0];
+}
+
 /** The account's committed seq, prune floor and last trim: two primary-key reads. */
 async function marksOf(db: Tx, accountId: string): Promise<Marks> {
-  const [s] = await db.select({ nextSeq: accountSyncState.nextSeq, pruned: accountSyncState.prunedThroughSeq })
-    .from(accountSyncState).where(eq(accountSyncState.accountId, accountId));
+  const s = await syncStateOf(db, accountId);
   const [c] = await db.select({ at: accountStorage.lastHuskedAt }).from(accountStorage).where(eq(accountStorage.accountId, accountId));
   return { nextSeq: BigInt(s?.nextSeq ?? 0), pruned: BigInt(s?.pruned ?? 0), huskedAt: c?.at ?? null };
 }
@@ -261,8 +266,9 @@ async function advance(
       scan.lo = hi;
       if (until()) return { written, more: true };
     }
-    // Rows the retention pass deleted while the window was read raised the floor first.
-    changedNow((await marksOf(db, accountId)).pruned);
+    // Rows the retention pass deleted while the window was read raised the floor first. Only the floor
+    // moved is asked again; the trim stamp it carries is unchanged, so the storage stamp is not read twice.
+    changedNow(BigInt((await syncStateOf(db, accountId))?.pruned ?? 0));
     const folders = await folderCountsOf(db, accountId);
     for (const c of round.checks.filter((x) => !scan.changed.has(x.mailboxId))) {
       const f = folders.get(c.mailboxId);

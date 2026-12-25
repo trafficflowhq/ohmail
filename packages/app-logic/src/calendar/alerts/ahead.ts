@@ -73,9 +73,17 @@ export function startMsOf(start: EventTime, zone: string, zones: ZoneSource): nu
  * The alerts the calendar wants from `nowMs` less what may ring late to `nowMs` and eight days, unsorted: `aheadSet`
  * sorts, bounds and dedupes them for a surface. The occurrences are read from the reader's yesterday as far as an
  * alarm four weeks ahead of the window's last day reaches back into it. An expansion that stopped at its ceiling still
- * answers what it found.
+ * answers what it found. A calendar in which no event holds an alarm and no day waits for a change can never ring:
+ * the expansion is skipped for it.
  */
 export function alertsAhead(input: AheadInput): NoticeAhead[] {
+  const silent = input.events.every(
+    (event) =>
+      Array.isArray(event.record.alarms) &&
+      event.record.alarms.length === 0 &&
+      !event.occurrenceEdits?.length,
+  );
+  if (silent) return [];
   const today = nowIn(input.nowMs, input.zone, input.zones);
   if (today === null) return [];
   const { shown } = occurrencesIn({

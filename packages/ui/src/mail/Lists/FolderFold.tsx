@@ -96,6 +96,10 @@ export function FolderFold({ label, narrow, find, groups, none, onOpen, onBranch
               <Fragment key={folder.id}>
                 <div
                   className="oh-folderfold-row"
+                  role="treeitem"
+                  aria-level={(folder.depth ?? 0) + 1}
+                  aria-expanded={folder.branch ? folder.branch.expanded : undefined}
+                  aria-label={folder.label ?? hintedName(folder) ?? folder.name}
                   {...folderTargetOf(folder.target)}
                   style={
                     folder.depth

@@ -898,9 +898,13 @@ export class ScreenerReadService extends WaitingReader {
      */
     const preference = await getScreeningPreference(ctx);
     // EACH MAILBOX BY ITS ORGANIZER'S WINDOW (RULING-026): the one resolver `GET /consent` reads too.
-    const cutline = cutlinesOf(await effectiveScreeningWindows(ctx), ctx.now());
-    // A removed mailbox's mail asks nothing, but only a client that says so presents it itself.
-    const gone = opts.live === true ? await readGoneMailboxIds(asTx(ctx), ctx.accountId) : [];
+    // A removed mailbox's mail asks nothing, but only a client that says so presents it itself —
+    // the resolver's own rows answer that, so the page reads the mailboxes once, not twice.
+    const gone: string[] = [];
+    const cutline = cutlinesOf(
+      await effectiveScreeningWindows(ctx, ctx.db, opts.live === true ? gone : undefined), ctx.now(),
+    );
+    gone.sort();
     // The whole queue's size, stated where the keyset starts, from the same statement; an onward page states none.
     const { rows: windowed, total } = await this.heldSenderPage(ctx, { after, limit: limit + 1, cutline, withTotal: after === null, gone });
     const unfiltered = windowed.slice(0, limit);

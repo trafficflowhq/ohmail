@@ -1,4 +1,12 @@
-import { useContext, type KeyboardEvent, type ReactNode, type SyntheticEvent } from "react";
+import {
+  useContext,
+  useLayoutEffect,
+  useRef,
+  type FocusEvent,
+  type KeyboardEvent,
+  type ReactNode,
+  type SyntheticEvent,
+} from "react";
 import { portalRenderer } from "../../base/Overlays/portal-renderer.js";
 import { Button, KeyHint, Overlay } from "../../base/index.js";
 import type { IconName } from "../../icons/Icon.js";
@@ -47,6 +55,32 @@ const round = (side: "prev" | "next", way: Way, icon: IconName) => (
 export function QuickLook(props: QuickLookProps) {
   const renderPortal = useContext(portalRenderer);
   const { open, onClose, label, kind, prev, next, pages, hints, children } = props;
+  const stage = useRef<HTMLDivElement | null>(null);
+  // The arrow wrapper that held the keys, so their loss can be told from a shift inside the stage.
+  const side = useRef<HTMLElement | null>(null);
+  const watchSide = (event: FocusEvent<HTMLDivElement>) => {
+    const wrapper = (event.target as HTMLElement).closest("[data-side]");
+    if (wrapper instanceof HTMLElement) {
+      side.current = wrapper;
+    } else if (event.target !== document.body) {
+      side.current = null;
+    }
+  };
+  // When a file change takes the arrow away, the keys would fall to the page; give them the dialog once.
+  useLayoutEffect(() => {
+    if (!open) {
+      side.current = null;
+      return;
+    }
+    const wrapper = side.current;
+    if (!wrapper || wrapper.isConnected) return;
+    const active = document.activeElement;
+    if (active && active !== document.body && active.isConnected) return;
+    const dialog = stage.current?.closest('[role="dialog"]');
+    if (!(dialog instanceof HTMLElement)) return;
+    dialog.focus({ preventScroll: true });
+    side.current = null;
+  });
   const keys = (event: KeyboardEvent<HTMLDivElement>): boolean => {
     // Alt+arrow is the browser's own back and forward, not a step to another file.
     if (event.altKey && (event.key === "ArrowLeft" || event.key === "ArrowRight")) return false;
@@ -85,7 +119,7 @@ export function QuickLook(props: QuickLookProps) {
       onKey={keys}
     >
       {quickLookHead(props)}
-      <div className="oh-quicklook-stage">
+      <div className="oh-quicklook-stage" ref={stage} onFocusCapture={watchSide}>
         {prev ? round("prev", prev, "back") : null}
         <div className="oh-quicklook-look" data-kind={kind}>
           {children}

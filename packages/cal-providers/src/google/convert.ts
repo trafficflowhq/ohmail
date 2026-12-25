@@ -203,7 +203,11 @@ function linkOf(e: Json): string | undefined {
   const own = callLinkOf(e.hangoutLink);
   if (own !== undefined) return own;
   const entries = isRecord(e.conferenceData) && Array.isArray(e.conferenceData.entryPoints) ? e.conferenceData.entryPoints : [];
-  for (const entry of entries) if (isRecord(entry) && entry.entryPointType === "video") return callLinkOf(entry.uri);
+  for (const entry of entries) {
+    if (!isRecord(entry) || entry.entryPointType !== "video") continue;
+    const link = callLinkOf(entry.uri);
+    if (link !== undefined) return link;
+  }
   return undefined;
 }
 

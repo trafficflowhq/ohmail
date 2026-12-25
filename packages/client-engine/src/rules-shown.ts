@@ -133,10 +133,13 @@ function heldKeys(
     if (since > Date.parse(p.resolvedAt ?? p.decidedAt)) continue;
     seen.add(k);
     const ids = doc.applied;
+    if (Array.isArray(ids)) {
+      // The list branch needs no twins: the request id alone decides.
+      if (ids.length < PROFILE_APPLIED_MAX && !ids.includes(p.requestId)) out.set(k, p);
+      continue;
+    }
     const theirs = doc.rules.filter((r) => ruleKeyOf(r) === k);
-    const missing = Array.isArray(ids)
-      ? ids.length < PROFILE_APPLIED_MAX && !ids.includes(p.requestId)
-      : mine !== undefined ? disagrees(theirs, mine) : !asked(theirs, p);
+    const missing = mine !== undefined ? disagrees(theirs, mine) : !asked(theirs, p);
     if (missing) out.set(k, p);
   }
   return out;

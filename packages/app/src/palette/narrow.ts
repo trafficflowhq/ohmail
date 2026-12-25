@@ -9,8 +9,11 @@ export function narrow<T extends { readonly label: string }>(
     .split(/\s+/)
     .filter((word) => word !== "");
   if (words.length === 0) return rows;
+  /* Pasted umlauts may carry a combining mark: also compare the NFC spellings. */
+  const wordForms = words.map((word) => ({ plain: word, nfc: word.normalize("NFC") }));
   return rows.filter((row) => {
     const label = row.label.toLowerCase();
-    return words.every((word) => label.includes(word));
+    const labelNfc = label.normalize("NFC");
+    return wordForms.every((word) => label.includes(word.plain) || labelNfc.includes(word.nfc));
   });
 }

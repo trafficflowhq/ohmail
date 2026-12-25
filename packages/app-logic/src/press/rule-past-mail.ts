@@ -80,9 +80,9 @@ export function rulePastMail(
   let n = 0;
   for (const m of messages) {
     if (walked !== null && !walked.has(m.mailboxId)) continue;
-    if (routedRule(enabled, m)?.id !== rule.id) continue;
+    // Movement first, router second: a mail the pass cannot move is never asked of the router.
     const movable = destination === null ? PLACES.some((p) => would(m, p)) : would(m, destination);
-    if (movable) n += 1;
+    if (movable && routedRule(enabled, m)?.id === rule.id) n += 1;
   }
   return n;
 }

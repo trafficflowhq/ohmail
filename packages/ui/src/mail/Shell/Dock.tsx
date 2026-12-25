@@ -247,7 +247,7 @@ export function Dock({
             aria-current={more.current || foldedCurrent ? "page" : undefined}
             data-drawer-toggle={more.drawer ? "" : undefined}
             aria-haspopup={more.drawer ? "dialog" : "menu"}
-            aria-expanded={more.drawer ? undefined : more.expanded}
+            aria-expanded={more.expanded}
             aria-label={more.count ? `${more.label}, ${more.count}` : more.label}
             data-tip={more.label}
             {...morePress}

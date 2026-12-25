@@ -201,9 +201,11 @@ export function ownFolderOf(p: ScreeningPlace): { mailboxId: string; path: strin
 
 /**
  * A folder place's name: its leaf, or its last two segments when another place shown beside it has
- * the same leaf under a different path ("Work/Fixture", "Home/Fixture"). When a place in ANOTHER
- * mailbox still reads the same, `inMailbox` adds this one's mailbox label ("Fixture (Work)"); it
- * returns the name unchanged for a mailbox with no label, and the address is never used.
+ * the same leaf under a different path ("Work/Fixture", "Home/Fixture"). Two DIFFERENT paths in ONE
+ * mailbox that still read the same at two segments ("North/Work/Fixture", "South/Work/Fixture")
+ * show their full path. When a place in ANOTHER mailbox still reads the same, `inMailbox` adds
+ * this one's mailbox label ("Fixture (Work)"); it returns the name unchanged for a mailbox with no
+ * label, and the address is never used.
  */
 export function ownFolderName(
   place: { mailboxId: string; path: string },
@@ -211,13 +213,19 @@ export function ownFolderName(
   inMailbox?: (name: string, mailboxId: string) => string,
 ): string {
   const folders = among.map(ownFolderOf).filter((o): o is { mailboxId: string; path: string } => o !== null);
-  const base = (path: string) => {
-    const leaf = folderLeaf(path);
-    const clash = folders.some((o) => o.path !== path && folderLeaf(o.path) === leaf);
-    return clash ? path.split("/").filter(Boolean).slice(-2).join("/") : leaf;
+  const twoOf = (path: string) => path.split("/").filter(Boolean).slice(-2).join("/");
+  const nameOf = (o: { mailboxId: string; path: string }): string => {
+    const leaf = folderLeaf(o.path);
+    const others = folders.filter((f) => f.path !== o.path && folderLeaf(f.path) === leaf);
+    if (others.length === 0) return leaf;
+    const two = twoOf(o.path);
+    return others.some((f) => f.mailboxId === o.mailboxId && twoOf(f.path) === two) ? o.path : two;
   };
-  const name = base(place.path);
-  const twin = folders.some((o) => o.mailboxId !== place.mailboxId && base(o.path) === name);
+  const name = nameOf(place);
+  const leaf = folderLeaf(place.path);
+  const twin = folders.some(
+    (o) => o.mailboxId !== place.mailboxId && folderLeaf(o.path) === leaf && nameOf(o) === name,
+  );
   return twin && inMailbox ? inMailbox(name, place.mailboxId) : name;
 }
 
