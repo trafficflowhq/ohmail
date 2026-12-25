@@ -229,6 +229,7 @@ function classify(file: string, sf: ts.SourceFile, e: ts.Expression, depth = 0):
 
 /** Every `evaluateRules` call in a source, with what its `ownAddresses` reads. */
 export function routerCalls(file: string, text: string): Array<{ at: string; verdict: Verdict }> {
+  if (!text.includes("evaluateRules") && !text.includes("\\u")) return [];
   const sf = parse(file, text);
   const out: Array<{ at: string; verdict: Verdict }> = [];
   const visit = (x: ts.Node) => {
@@ -249,6 +250,7 @@ export function routerCalls(file: string, text: string): Array<{ at: string; ver
 /** Every variable named for an own set whose value traces to mailbox rows read here, as `file#function`. */
 export function ownSetBuilders(file: string, text: string): string[] {
   if (file === ONE_SET_HOME) return [];
+  if (!/own|self/i.test(text) && !text.includes("\\u")) return [];
   const sf = parse(file, text);
   const out = new Set<string>();
   const visit = (x: ts.Node) => {
@@ -283,6 +285,7 @@ describe("the router reads one own-address set", () => {
     // No other caller hands the plan its own set: a planChange call naming ownAddresses is the feeder's.
     const feeders = new Set(Object.values(FED_ACROSS).map((v) => v.file));
     const passing = files.flatMap(({ f, text }) => {
+      if (!text.includes("planChange") && !text.includes("\\u")) return [];
       const sf = parse(f, text);
       const hits: string[] = [];
       const visit = (x: ts.Node) => {

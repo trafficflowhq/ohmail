@@ -2,17 +2,25 @@ import { chromium, type Browser, type Page } from "@playwright/test";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { clippedShadows } from "./shadow-clearance";
 import { readerStatesPage } from "../../../packages/app/test/states/reader-states.mjs";
+import { statesDoor, type StatesDoor } from "../../../test/support/states-door.js";
 
 let browser: Browser;
 const WIDTH = 1440;
 const ORIGIN = "https://stream-paint.states.invalid";
-let html: string;
+let door: StatesDoor;
 
 beforeAll(async () => {
-  html = await readerStatesPage("apps/webapp/test/stream-edge-page.tsx");
+  door = await statesDoor(await readerStatesPage("apps/webapp/test/stream-edge-page.tsx"));
   browser = await chromium.launch();
 }, 120_000);
-afterAll(async () => { await browser?.close(); });
+afterAll(async () => { await Promise.all([browser?.close(), door?.close()]); });
+
+async function loadPaint(page: Page, query: string) {
+  await page.route("**/*", (route) =>
+    new URL(route.request().url()).origin === door.origin ? route.continue() : route.abort(),
+  );
+  await page.goto(door.origin + query);
+}
 
 async function greenAcross(page: Page, y: number, x = 0, width = page.viewportSize()!.width): Promise<number> {
   const b64 = (await page.screenshot({ clip: { x, y, width, height: 1 } })).toString("base64");
@@ -34,8 +42,7 @@ async function streamPaint(face: "paper" | "mono") {
   try {
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(error.message));
-    await page.route(`${ORIGIN}/**`, (route) => route.fulfill({ contentType: "text/html", body: html }));
-    await page.goto(`${ORIGIN}/?face=${face}`);
+    await loadPaint(page, `/?face=${face}`);
     const reading = page.getByRole("region", { name: "News stream", exact: true });
     try {
       await reading.waitFor({ timeout: 6000 });
@@ -83,8 +90,7 @@ for (const width of [390, WIDTH]) for (const [face, scheme] of [["paper", "light
   it.each([["reads", "News"], ["receipts", "Receipts"]])(`%s scrolls ${relation} the ${face} action bar at ${width}px`, async (place, name) => {
     const page = await browser.newPage({ viewport: { width, height: 900 }, hasTouch: touch, reducedMotion: "reduce" });
     try {
-      await page.route(`${ORIGIN}/**`, (route) => route.fulfill({ contentType: "text/html", body: html }));
-      await page.goto(`${ORIGIN}/?face=${face}&scheme=${scheme}&geometry=${place}`);
+      await loadPaint(page, `/?face=${face}&scheme=${scheme}&geometry=${place}`);
       const reading = page.getByRole("region", { name: `${name} stream`, exact: true });
       if (touch) await reading.getByRole("heading", { name: "Short letter", exact: true }).click();
       const bar = (touch ? page : reading).getByRole("toolbar", { name: "Actions", exact: true });
@@ -136,8 +142,7 @@ describe("inline conversation geometry", () => {
     it(`${width}px in ${scheme} aligns a single letter with its neighbors and keeps the conversation squares inside the stream`, async () => {
       const page = await browser.newPage({ viewport: { width, height: 900 }, reducedMotion: "reduce" });
       try {
-        await page.route(`${ORIGIN}/**`, (route) => route.fulfill({ contentType: "text/html", body: html }));
-        await page.goto(`${ORIGIN}/?face=mono&scheme=${scheme}`);
+        await loadPaint(page, `/?face=mono&scheme=${scheme}`);
         const stream = page.getByRole("region", { name: "News stream", exact: true });
         const first = stream.locator('[data-stream-item="news-0"]');
         const neighbor = stream.locator('[data-stream-item="news-1"]');
@@ -174,8 +179,7 @@ describe("inline conversation geometry", () => {
 it("keeps a directly opened card expanded when the person addresses an earlier card", async () => {
   const page = await browser.newPage({ viewport: { width: WIDTH, height: 900 }, reducedMotion: "reduce" });
   try {
-    await page.route(`${ORIGIN}/**`, (route) => route.fulfill({ contentType: "text/html", body: html }));
-    await page.goto(`${ORIGIN}/?face=paper&linked`);
+    await loadPaint(page, `/?face=paper&linked`);
     const stream = page.getByRole("region", { name: "News stream", exact: true });
     const first = stream.locator('[data-stream-item="news-0"]');
     const second = stream.locator('[data-stream-item="news-1"]');
@@ -192,8 +196,7 @@ it("keeps a directly opened card expanded when the person addresses an earlier c
 it("folds one more recipient when the German disclosure has less room", async () => {
   const page = await browser.newPage({ viewport: { width: WIDTH, height: 900 }, reducedMotion: "reduce" });
   try {
-    await page.route(`${ORIGIN}/**`, (route) => route.fulfill({ contentType: "text/html", body: html }));
-    await page.goto(`${ORIGIN}/?face=paper&recipients`);
+    await loadPaint(page, `/?face=paper&recipients`);
     const card = page.locator('[data-stream-item="news-0"]');
     const second = card.getByRole("button", { name: "Theodor Maximilian Mühlenberg", exact: true });
     await second.waitFor();
@@ -215,8 +218,7 @@ it("shows fitting letters whole and clips long letters at six fading lines in bo
   for (const place of ["News", "Receipts"] as const) {
     const page = await browser.newPage({ viewport: { width: WIDTH, height: 900 }, reducedMotion: "reduce" });
     try {
-      await page.route(`${ORIGIN}/**`, (route) => route.fulfill({ contentType: "text/html", body: html }));
-      await page.goto(`${ORIGIN}/?geometry=${place === "Receipts" ? "receipts" : "reads"}`);
+      await loadPaint(page, `/?geometry=${place === "Receipts" ? "receipts" : "reads"}`);
       const stream = page.getByRole("region", { name: `${place} stream`, exact: true });
       const short = stream.getByRole("article").filter({ has: page.getByRole("heading", { name: "Short letter" }) });
       const long = stream.getByRole("article").filter({ has: page.getByRole("heading", { name: "Long letter" }) });
@@ -264,8 +266,7 @@ for (const width of [390, 358, 386, 620]) {
       reducedMotion: "reduce",
     });
     try {
-      await page.route(`${ORIGIN}/**`, (route) => route.fulfill({ contentType: "text/html", body: html }));
-      await page.goto(`${ORIGIN}/?geometry=receipts`);
+      await loadPaint(page, `/?geometry=receipts`);
       const stream = page.getByRole("region", { name: "Receipts stream", exact: true });
       const card = stream.getByRole("article").filter({ has: page.getByRole("heading", { name: "Short letter" }) });
       await card.waitFor();
@@ -342,8 +343,7 @@ for (const width of [390, 358, 386, 620]) {
 it("keeps a narrow News list free of filing copy and controls", async () => {
   const page = await browser.newPage({ viewport: { width: 1024, height: 900 }, reducedMotion: "reduce" });
   try {
-    await page.route(`${ORIGIN}/**`, (route) => route.fulfill({ contentType: "text/html", body: html }));
-    await page.goto(`${ORIGIN}/?filing`);
+    await loadPaint(page, `/?filing`);
     const list = page.getByRole("region", { name: "News", exact: true });
     const approve = list.getByRole("button", { name: "Approve", exact: true });
     const correct = list.getByRole("button", { name: "Correct", exact: true });
@@ -363,8 +363,7 @@ it("puts the delivered-to badge on a wide receipt and moves it to the opened nar
   for (const width of [620, 386]) {
     const page = await browser.newPage({ viewport: { width: WIDTH, height: 900 }, reducedMotion: "reduce" });
     try {
-      await page.route(`${ORIGIN}/**`, (route) => route.fulfill({ contentType: "text/html", body: html }));
-      await page.goto(`${ORIGIN}/?geometry=receipts&delivery`);
+      await loadPaint(page, `/?geometry=receipts&delivery`);
       await page.addStyleTag({ content: `[data-receipts] [data-stream-window-item] { inline-size: ${width}px }` });
       const stream = page.getByRole("region", { name: "Receipts stream", exact: true });
       const subject = page.getByRole("heading", { name: "Short letter" });
@@ -389,10 +388,9 @@ it("puts the delivered-to badge on a wide receipt and moves it to the opened nar
 it("a waiting letter reserves room for its own body below the clip ceiling", async () => {
   const page = await browser.newPage({ viewport: { width: WIDTH, height: 900 }, reducedMotion: "reduce" });
   try {
-    await page.route(`${ORIGIN}/**`, (route) => route.fulfill({ contentType: "text/html", body: html }));
     // A folded receipt draws its snippet until it is opened: nothing is fetched for it,
     // so the waiting body lives in the News stream, and the reserve stands there.
-    await page.goto(`${ORIGIN}/?geometry=reads&waiting`);
+    await loadPaint(page, `/?geometry=reads&waiting`);
     const stream = page.getByRole("region", { name: "News stream", exact: true });
     const card = (name: string) => stream.getByRole("article").filter({ has: page.getByRole("heading", { name }) });
     const clip = (name: string) => card(name).locator(".oh-message-clip");
@@ -410,8 +408,7 @@ it("a waiting letter reserves room for its own body below the clip ceiling", asy
 async function newsLayoutPage(reducedMotion: "reduce" | "no-preference" = "no-preference") {
   const page = await browser.newPage({ viewport: { width: 1600, height: 960 }, reducedMotion });
   page.setDefaultTimeout(5000);
-  await page.route(`${ORIGIN}/**`, (route) => route.fulfill({ contentType: "text/html", body: html }));
-  await page.goto(`${ORIGIN}/?layout&scheme=light`);
+  await loadPaint(page, `/?layout&scheme=light`);
   const stream = page.getByRole("region", { name: "News stream", exact: true });
   const scroll = stream.locator("[data-reading-scroll]");
   const card = (index: number) => stream.locator(`[data-stream-item="news-${index}"]`);
@@ -588,8 +585,7 @@ it("leaves shadow room around the stream and softens the scroll edges", async ()
 it("brings the latest reply into view when following a link to a long News thread", async () => {
   const page = await browser.newPage({ viewport: { width: 1440, height: 960 }, reducedMotion: "reduce" });
   try {
-    await page.route(`${ORIGIN}/**`, (route) => route.fulfill({ contentType: "text/html", body: html }));
-    await page.goto(`${ORIGIN}/?layout&long-thread&scheme=light`);
+    await loadPaint(page, `/?layout&long-thread&scheme=light`);
     const stream = page.getByRole("region", { name: "News stream", exact: true });
     const reply = stream.locator('[data-conv-id="thread-reply"]');
     await reply.waitFor({ timeout: 5000 });
@@ -605,8 +601,7 @@ it("brings the latest reply into view when following a link to a long News threa
 it("keeps the narrow Mono stream in place when a thread opens", async () => {
   const page = await browser.newPage({ viewport: { width: 1024, height: 960 }, reducedMotion: "reduce" });
   try {
-    await page.route(`${ORIGIN}/**`, (route) => route.fulfill({ contentType: "text/html", body: html }));
-    await page.goto(`${ORIGIN}/?layout&scheme=light&face=mono`);
+    await loadPaint(page, `/?layout&scheme=light&face=mono`);
     const stream = page.getByRole("region", { name: "News stream", exact: true });
     const card = (index: number) => stream.locator(`[data-stream-item="news-${index}"]`);
     const edges = (index: number) => card(index).evaluate((node) => {

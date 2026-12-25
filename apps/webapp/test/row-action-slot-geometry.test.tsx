@@ -132,6 +132,7 @@ afterAll(async () => {
   await browser?.close();
 });
 
+const measurements = new Map<string, Reading>();
 /**
  * One reading: the row painted at `width`, put into `state`, every drawn text/glyph box inside
  * the row button and every control box in the slot measured off the live layout.
@@ -143,12 +144,16 @@ async function read(
   extra = "",
   extraProps: Record<string, unknown> = {},
 ): Promise<Reading> {
+  const body = markup(actions, extraProps);
+  const key = JSON.stringify([body, width, state, extra]);
+  const cached = measurements.get(key);
+  if (cached) return cached;
   const page = await browser!.newPage({ viewport: { width: 1280, height: 900 } });
   try {
-    await page.setContent(page_(markup(actions, extraProps), width, extra));
+    await page.setContent(page_(body, width, extra));
     if (state === "hover") await page.hover(".row");
     if (state === "focus") await page.focus(".row");
-    return await page.evaluate(() => {
+    const result = await page.evaluate(() => {
       /* THE BOX A READER SEES, not the box the layout gives. The badge strip is `overflow:hidden`
          and the give-way order clips its tail members, whose layout rects keep running past the
          clip — measuring those would report a collision with a glyph that is not drawn. So each
@@ -196,6 +201,8 @@ async function read(
         overflow: Math.round(row.scrollWidth - row.clientWidth),
       };
     });
+    measurements.set(key, result);
+    return result;
   } finally {
     await page.close();
   }
