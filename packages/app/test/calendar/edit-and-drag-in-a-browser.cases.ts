@@ -36,7 +36,7 @@ function dateCases(calendar: OpenCalendar) {
     async (view, width, input) => {
       const page = await calendar(view, width, "day=2026-11-12");
       try {
-        await page.getByRole("button", { name: /Dentist/ }).click();
+        await page.getByRole("button", { name: /^(?!Resize).*Dentist/ }).click();
         await page.getByRole("button", { name: "Edit", exact: true }).click();
         const editor = page.getByRole("dialog", { name: "Edit event" });
         const date = editor.getByRole("button", { name: "Event date" });
@@ -103,7 +103,7 @@ function dateCases(calendar: OpenCalendar) {
     try {
       const undo = page.getByRole("button", { name: "Undo", exact: true });
       await expect(undo).toBeVisible();
-      const event = page.getByRole("button", { name: /Dentist, 09:30/ });
+      const event = page.getByRole("button", { name: /^(?!Resize).*Dentist, 09:30/ });
       await expect(event).toBeVisible();
       const hours = page.locator(".oh-tg-scroll").first();
       await hours.evaluate((node) => {
@@ -161,7 +161,7 @@ function dateCases(calendar: OpenCalendar) {
     try {
       const undo = page.getByRole("button", { name: "Undo", exact: true });
       await expect(undo).toBeVisible();
-      await page.getByRole("button", { name: /Dentist/ }).click();
+      await page.getByRole("button", { name: /^(?!Resize).*Dentist/ }).click();
       await page.getByRole("button", { name: "Edit", exact: true }).click();
       const editor = page.getByRole("dialog", { name: "Edit event" });
       await editor.getByRole("textbox", { name: "Event title" }).fill("Dentist follow-up");
@@ -199,7 +199,7 @@ function dateCases(calendar: OpenCalendar) {
   it("says who sets the time on an invitation", async () => {
     const page = await calendar("week", 1440, "day=2026-11-20");
     try {
-      await page.getByRole("button", { name: /Tech check, main hall/ }).click();
+      await page.getByRole("button", { name: /^(?!Resize).*Tech check, main hall/ }).click();
       const card = page.getByRole("dialog", { name: "Tech check, main hall" });
       await expect(card.getByText("The organizer sets the time")).toBeVisible();
       await expect(card.getByRole("button", { name: "Event date" })).toHaveCount(0);
@@ -216,7 +216,7 @@ function reducedMotionDateCases(calendar: OpenCalendar) {
       const page = await calendar("week", 1440, "day=2026-11-12&motion=reduce");
       try {
         if (kind === "existing") {
-          await page.getByRole("button", { name: /Dentist/ }).click();
+          await page.getByRole("button", { name: /^(?!Resize).*Dentist/ }).click();
           await page.getByRole("button", { name: "Edit", exact: true }).click();
         } else {
           await page.getByRole("button", { name: "New event", exact: true }).click();
@@ -264,7 +264,7 @@ async function lift(page: Page, handle: Locator) {
 }
 
 async function monthDrag(page: Page) {
-  const event = page.getByRole("button", { name: /Dentist/ });
+  const event = page.getByRole("button", { name: /^(?!Resize).*Dentist/ });
   const day = page.locator('[data-cal-drop-day="2026-11-13"][data-cal-drop-kind=month]');
   await lift(page, event);
   const box = (await day.boundingBox())!;
@@ -339,7 +339,7 @@ function monthEdgeCases(calendar: OpenCalendar) {
     const page = await calendar("month", 1440, "day=2026-11-12");
     try {
       await page.setViewportSize({ width: 1440, height: 660 });
-      const event = page.getByRole("button", { name: /Dentist/ });
+      const event = page.getByRole("button", { name: /^(?!Resize).*Dentist/ });
       await event.scrollIntoViewIfNeeded();
       const scroll = page.locator(".oh-mo-weeks");
       const targetDay = "2026-11-05";
@@ -381,7 +381,7 @@ function timeDragCases(calendar: OpenCalendar) {
     async (view, later, start, end) => {
       const page = await calendar(view, 1440, "day=2026-11-12");
       try {
-        const event = page.getByRole("button", { name: /Dentist, 09:30/ });
+        const event = page.getByRole("button", { name: /^(?!Resize).*Dentist, 09:30/ });
         const source = await lift(page, event);
         const day = page.getByRole("group", { name: later ? /Friday.*13/ : /Thursday.*12/ });
         const target = (await day.boundingBox())!;
@@ -404,7 +404,7 @@ function timeDragCases(calendar: OpenCalendar) {
   it("shows the resized Day end and commits the time it showed", async () => {
     const page = await calendar("day", 1440, "day=2026-11-12");
     try {
-      const event = page.getByRole("button", { name: /Dentist, 09:30/ });
+      const event = page.getByRole("button", { name: /^(?!Resize).*Dentist, 09:30/ });
       const grip = await lift(page, event.locator("[data-cal-resize=end]"));
       const day = (await page.getByRole("group", { name: /Thursday.*12/ }).boundingBox())!;
       await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2 + day.height / 24);
@@ -420,7 +420,7 @@ function timeDragCases(calendar: OpenCalendar) {
   it("shows the day of a moved all-day chip and keeps it all day", async () => {
     const page = await calendar("week", 1440, "state=all");
     try {
-      const event = page.getByRole("button", { name: /Glaze order/ });
+      const event = page.getByRole("button", { name: /^(?!Resize).*Glaze order/ });
       const source = await lift(page, event);
       const day = (await page.getByRole("group", { name: /Friday.*13/ }).boundingBox())!;
       await page.mouse.move(day.x + day.width / 2, source.y + source.height / 2);

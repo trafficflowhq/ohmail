@@ -22,6 +22,7 @@ import {
   useEffect,
   useLayoutEffect,
   useMemo,
+  useReducer,
   useRef,
   useState,
   useSyncExternalStore,
@@ -83,6 +84,7 @@ import {
   signatureOf,
   prepareDraftRecovery,
   parkLocalLetter,
+  keepSwitchCopy,
   closedLetters,
   type ClosedLetter,
   takeReloadedComposeRow,
@@ -156,7 +158,9 @@ import {
   withForwardFiles,
 } from "./forward-selection.js";
 import { forwardEnvelopePlan, forwardSend } from "./forward-send.js";
-import { attachmentBytes, useForwardFiles, type ForwardFilesPlan } from "./forward-files.js";
+import { forwardPartsOf, useForwardFiles, type ForwardFilesPlan } from "./forward-files.js";
+import { filesOfRow, useDraftFiles } from "./draft-files.js";
+import { serverFileOf, totalBytes } from "../write/file-rules.js";
 import {
   adoptLegacyReplyLanes,
   clearReplyLane,
@@ -248,7 +252,7 @@ import {
 import { useStableCallback } from "../press/stable-callback.js";
 import type { ShellDispatch } from "../press/shell-dispatch.js";
 import { UNDO_MS } from "../press/index.js";
-import { DraftUpdates } from "./draft-updates.js";
+import { DraftUpdates, fileDiscard, type FileDiscard } from "./draft-updates.js";
 import {
   draftChanged,
   draftWasSent,
@@ -321,17 +325,24 @@ export async function openDraftDecision(
 
 /** No queued edit kept as a new draft, as one stable value. */
 const NO_KEPT: readonly KeptAsNewDraft[] = [];
+type DiscardPress = string | NonNullable<FileDiscard>;
+
 function discardTarget(
   engine: OhmailEngine,
   updates: DraftUpdates,
   draftId: string,
   row: EngineDraft | undefined,
   shown: DraftDiscardTarget | undefined,
+  files?: FileDiscard,
 ) {
   // A first save can land during Undo. Its original revision belongs to the press, even if
   // a later save now owns the server row.
   const stored = engine.confirmedDraft?.(draftId);
   const confirmedRow = stored && updates.latestRow(stored);
+  if (files) {
+    if (files.id !== draftId || !files.revision) return null;
+    return { confirmedRow, revision: files.revision, version: { ifContentRevision: files.revision } };
+  }
   const revision =
     shown?.pendingCreate === undefined
       ? (shown?.contentRevision ?? (shown ? undefined : confirmedRow?.contentRevision))
@@ -400,10 +411,32 @@ function laneWordsAfterRow(
 /** How long a delivered message says "Sent" in the thread before the conversation's own copy takes its place. */
 export const SENT_CARD_MS = 2_400;
 
+export function outgoingFiles(engine: OhmailEngine, m: MailSendMutation) {
+  const forwarded = m.forwardOf
+    ? forwardPartsOf(engine, m.forwardOf)
+        .parts.filter((part) => !m.forwardParts || m.forwardParts.includes(part.id))
+        .map(({ filename, mimeType, sizeBytes, inline, blob }) => ({
+          filename,
+          mimeType,
+          sizeBytes,
+          inline,
+          blob,
+        }))
+    : undefined;
+  if (!m.draftFiles?.length || !m.draftId) return { attachments: m.attachments, forwarded };
+  const draft = engine.read().get<EngineDraft>("draft", m.draftId);
+  const files = m.draftFiles.flatMap(
+    (ref) =>
+      draft?.files?.filter((file) => file.id === ref.id && file.contentSha256 === ref.contentSha256) ?? [],
+  );
+  const named = draft && filesOfRow({ ...draft, files });
+  return { attachments: [...(m.attachments ?? []), ...(named ?? [])], forwarded };
+}
+
 /**
  * A send as it was pressed, with the sealed body and its envelope.
  */
-export interface OutgoingPress {
+export interface OutgoingPress extends Partial<ReturnType<typeof outgoingFiles>> {
   /** `Date.now()` at the press. */
   readonly at: number;
   readonly body: string;
@@ -762,6 +795,7 @@ export function useShellCompose({
         parent ?? (m.forwardOf ? engine.read().get<EngineMessage>("message", m.forwardOf) : null);
       const history = original ? outgoingHistory(engine, m, original, to) : undefined;
       const press: OutgoingPress = {
+        ...outgoingFiles(engine, m),
         at: Date.now(),
         body: m.body,
         html: m.html || (history ? escapeAsParagraphs(m.body) : null),
@@ -871,6 +905,8 @@ export function useShellCompose({
    */
   const [replyFromId, setReplyFromId] = useState<string | null>(null);
   const [replyAttachments, setReplyAttachments] = useState<ComposeAttachment[]>([]);
+  /** The reply {@link replyAttachments} belong to. */
+  const [replyFilesOf, setReplyFilesOf] = useState<string | null>(null);
   const [replyFilesInMemory, setReplyFilesInMemory] = useState<{
     lane: string;
     names: readonly string[];
@@ -918,6 +954,7 @@ export function useShellCompose({
       keepReplyFileNames(replyFileLane, [...missing, ...next.map((file) => file.filename)]);
     }
     setReplyAttachments(next);
+    replyFiles.changed(replyAttachments, next);
   });
   const removeMissingReplyFiles = useStableCallback(() => {
     if (replyFileLane === null) return;
@@ -957,6 +994,7 @@ export function useShellCompose({
     setReplyFromId(
       back !== null ? back.fromId : lane !== null && adopted?.lane === lane ? adopted.fromId : null,
     );
+    setReplyFilesOf(lane);
     setReplyAttachments(
       back?.attachments ?? (adopted?.lane === lane ? adopted.attachments : undefined) ?? [],
     );
@@ -3302,6 +3340,8 @@ export function useShellCompose({
     } else if (meta.row?.id === row) writeReplyMeta(lane, { ...meta, row: undefined }, scope);
     replyAutosave.rebind(lane);
   });
+  /** The row a lane's save took is known by reference alone; the reply's files follow it. */
+  const [, followReplyRow] = useReducer((turn: number) => turn + 1, 0);
   const replyAutosave = useReplyAutosave(
     engine,
     replyForm ?? forwardForm,
@@ -3344,6 +3384,7 @@ export function useShellCompose({
               ? meta.row.rev
               : undefined;
         replyRows.current.set(lane, { row, seen: true, ...(rev ? { rev } : {}) });
+        if (was?.row !== row) followReplyRow();
         const at = engine.read().get<EngineDraft>("draft", row)?.updatedAt;
         const mine = made || (meta.row?.id === row && meta.row.made === true);
         // A queued write is not known to land: the row holds what it last confirmed, the write is pending.
@@ -3371,6 +3412,33 @@ export function useShellCompose({
     },
     scope,
   );
+  const replyFiles = useDraftFiles(engine, {
+    restoring: replyFileLane !== null && replyAutosave.restoringFiles(replyFileLane),
+    slot: replyFileLane === null ? null : `reply:${replyFileLane}`,
+    draftId:
+      replyFileLane === null
+        ? null
+        : (replyRows.current.get(replyFileLane)?.row ??
+          replySeedDrafts.current.get(replyFileLane) ??
+          readReplyMeta(replyFileLane, scope).row?.id ??
+          null),
+    // Another reply opens one render before its own files are read in: until then the ones in hand are the last reply's.
+    attachments: replyFilesOf === replyFileLane ? replyAttachments : undefined,
+    open:
+      replyFileLane !== null &&
+      replyFilesOf === replyFileLane &&
+      !SEND_IN_FLIGHT_PHASES.has(mailSend.stateOf(replyFileLane).phase),
+    add: (files) => onReplyAttachments([...replyAttachments, ...files]),
+    drop: (files, missing) => {
+      const next = replyAttachments.filter((file) => !files.includes(file));
+      if (missing) setReplyAttachments(next);
+      else onReplyAttachments(next);
+    },
+    keptAfterAll: (file) => {
+      onReplyAttachments([...replyAttachments, file]);
+      toast(t("compose.fileNotRemoved", { filename: file.filename }));
+    },
+  });
   /* EVERY LANE'S STORED CREATES ARE JUDGED FROM THE MOUNT, shown or not: a reload's replayed create
      is not left standing beside the reply's row until Reply is pressed. This mount's lanes only. */
   useEffect(
@@ -3495,7 +3563,7 @@ export function useShellCompose({
   /* THE INLINE FORWARD'S FILES — the lane meta's list, else the lane row's (`forward-files.ts`). */
   const replyForward = useForwardFiles(engine, forwardParent?.id ?? null, {
     kept: fwdKept,
-    addedBytes: attachmentBytes(replyAttachments),
+    addedBytes: totalBytes(replyAttachments),
     maxMessageBytes:
       forwardParent !== null
         ? resolveReplyFrom(fromOptions, forwardParent.mailboxId, replyFromId).maxMessageBytes
@@ -3679,8 +3747,10 @@ export function useShellCompose({
           sigHtml,
         ),
       );
+      const fwdLeaves = replyFiles.press(fwdPressed);
+      if (fwdLeaves === null) return unsealFwd();
       const went = mailSend.send(
-        fwdPressed,
+        fwdLeaves,
         withDone({
           surface: "inline" as const,
           // The row this lane holds or last wrote: one sent elsewhere refuses the press.
@@ -3759,8 +3829,10 @@ export function useShellCompose({
       sigText,
       sigHtml,
     );
+    const replyLeaves = replyFiles.press(replyPressed);
+    if (replyLeaves === null) return unseal();
     const went = mailSend.send(
-      replyPressed,
+      replyLeaves,
       withDone({
         heldRow:
           heldReplyRow(messageId) ??
@@ -4556,7 +4628,7 @@ export function useShellCompose({
           bindLandedUndoCopies(engine, scope);
           const recovery = recoverUndoCopyFor(engine, row, scope, current);
           const open = () => {
-            if (current()) openDraftWithBody(row, body, files, current, under);
+            if (current()) void openDraftWithBody(row, body, files, current, under);
           };
           if (recovery)
             void recovery.then(open, (error: unknown) => {
@@ -4586,7 +4658,7 @@ export function useShellCompose({
    * left this row, when the door holds that press ({@link openNotSent}); no row stores them.
    */
   const openDraftWithBody = useStableCallback(
-    (
+    async (
       d: EngineDraft,
       body: string,
       pressed?: ComposeAttachment[],
@@ -4633,8 +4705,21 @@ export function useShellCompose({
       if (under && parked) return;
       if (parent && !parked) {
         const mode = d.inReplyToMessageId == null ? "forward" : "reply";
-        draftOriginal.current = under && reader.get("message", parent.id) == null ? parent : null;
         const lane = replyDraftKey(mode, parent.id);
+        // A different draft in the same editor skips the save on close.
+        const own =
+          handle.kind === "create"
+            ? replyAutosave.owns(lane, handle.key)
+            : laneRowOf(lane) === handle.id || replyAutosave.ownsRow(lane, handle.id);
+        if (!under && !own && replyAutosave.needsSave(lane)) {
+          await replyAutosave.flush();
+          if (draftFrame.current !== openedBy || stillCurrent?.() === false) return;
+          if (replyAutosave.needsSave(lane)) {
+            toast(t("drafts.reopenBlockedUnsaved"));
+            return;
+          }
+        }
+        draftOriginal.current = under && reader.get("message", parent.id) == null ? parent : null;
         leaveThread(lane);
         const scratch = under ? readReplyDraft(lane, scope) : null;
         const adoption = adoptReplyRow(lane, d, body, {
@@ -4653,7 +4738,7 @@ export function useShellCompose({
             adoptedEdits.current = {
               ...adopted,
               envelope: recipientText ? draftRecipientLines(d, recipientText) : adopted.envelope,
-              attachments: undoFiles ?? engine.recoveredDraftFiles?.(d.id),
+              attachments: undoFiles ?? engine.recoveredDraftFiles?.(d.id) ?? filesOfRow(d),
             };
             openedBy.undoFiles.delete(d.id);
           }
@@ -4707,7 +4792,13 @@ export function useShellCompose({
       const storedFiles = parked ? undefined : engine.recoveredDraftFiles?.(d.id);
       const files = parked
         ? []
-        : (owedFiles?.[1].m.attachments ?? pressed ?? live?.attachments ?? undoFiles ?? storedFiles ?? []);
+        : (owedFiles?.[1].m.attachments ??
+          pressed ??
+          live?.attachments ??
+          undoFiles ??
+          storedFiles ??
+          filesOfRow(d) ??
+          []);
       // `formatRecipientChips`, never a bare join: the seeded string must end in a separator
       // or the LAST stored recipient reopens as raw text in the input — no ×, typing appends
       // to the address — while the others are chips.
@@ -5192,16 +5283,18 @@ export function useShellCompose({
 
   /** The same final check and delete for an editor's immediate Discard and a list's expiring Undo. */
   const discardDraftRow = useStableCallback(
-    async (listed: string, original?: DraftDiscardTarget, guardRevision = false): Promise<DiscardResult> => {
+    async (press: DiscardPress, original?: DraftDiscardTarget, check = false): Promise<DiscardResult> => {
+      const files = typeof press === "string" ? undefined : press;
+      const listed = typeof press === "string" ? press : press.id;
       if (listed.startsWith("local-compose:")) return discardLocalLetter(listed);
-      if (guardRevision && !original) return { kind: "refused", refusal: undefined };
+      if (check && !original) return { kind: "refused", refusal: undefined };
       const discardingBy = draftFrame.current;
       const saving = updates.get(listed);
       if (saving) await saving.done;
       if (draftFrame.current !== discardingBy) return { kind: "silent" };
       const mirror = engine.read().get<EngineDraft>("draft", listed);
       const current = mirror && updates.latestRow(mirror);
-      const shown = guardRevision ? (updates.afterSave(listed, original?.saveTicket) ?? original) : undefined;
+      const shown = check ? (updates.afterSave(listed, original?.saveTicket) ?? original) : undefined;
       if (shown && draftWasSent(current)) return { kind: "settled" };
       if (shown && current && draftChanged(shown, current)) return { kind: "changed" };
       const listedRow = current ?? original;
@@ -5219,8 +5312,7 @@ export function useShellCompose({
           if (!shown || draftFrame.current === discardingBy) clearCreateEditors(true);
           return { kind: "applied" };
         }
-        // The optimistic ID never goes on the wire. A first save already in flight owns
-        // the server ID, even if no local editor still owns the save.
+        // Only the server ID can go on the wire.
         const made =
           answer === "on_the_wire"
             ? await engine.settledDraftCreate(handle.key)
@@ -5230,7 +5322,7 @@ export function useShellCompose({
       }
       if (shown && draftFrame.current !== discardingBy) return { kind: "silent" };
       const row = engine.read().get<EngineDraft>("draft", draftId);
-      const target = discardTarget(engine, updates, draftId, row, shown);
+      const target = discardTarget(engine, updates, draftId, row, shown, files);
       if (!target) return { kind: "changed" };
       const { version, revision, confirmedRow } = target;
       // A send may have started while a create was finishing. Check the actual row at deletion.
@@ -5242,7 +5334,6 @@ export function useShellCompose({
       const { clearAll, clearCompose } = discardEditorsOf(draftId, heldRow, row);
       const composeAtPress = composeRef.current;
       const releaseRefusedCompose = () => {
-        // A send still owns this draft. Close the copy the user discarded if it has not since changed.
         if (shown && draftFrame.current === discardingBy && composeRef.current === composeAtPress)
           clearCompose();
       };
@@ -5270,7 +5361,6 @@ export function useShellCompose({
           version,
           async (version, onSettled) => {
             const res = await engine.mutate({ kind: "draft_discard", draftId, ...version }, { onSettled });
-            // Only this client's retry holds the press open for a later callback.
             queued = res.status !== "awaiting_organizer" && pressVerdict(res).kind === "queued";
             return res;
           },
@@ -5279,6 +5369,7 @@ export function useShellCompose({
             decideDraftDiscard(draftId).kind === "go" &&
             !waitingForDiscard(draftId).length,
           (result) => {
+            files?.answer(result);
             ownDraftDiscard(draftId, false);
             if (result.status === "confirmed") confirmed();
             if (!shown) return;
@@ -5286,7 +5377,9 @@ export function useShellCompose({
             reportQueuedDiscard(draftId, result, discardingBy);
           },
           original?.saveTicket,
+          files,
         );
+        files?.answer(res);
         if (res.status === "rolled_back" && res.error?.code === "send_recorded") {
           releaseRefusedCompose();
           return { kind: "blocked", why: "still-sending" };
@@ -5309,13 +5402,14 @@ export function useShellCompose({
     },
   );
 
-  const discardDraft = useStableCallback(async (listed: string) => {
+  const discardDraft = useStableCallback(async (listed: DiscardPress) => {
+    const id = typeof listed === "string" ? listed : listed.id;
     // With no waiting send the editors must empty during this press, before discardReply checks the binding.
     try {
-      const withdrawn = waitingForDiscard(listed).length ? await withdrawDraftWaiting(listed) : "none";
+      const withdrawn = waitingForDiscard(id).length ? await withdrawDraftWaiting(id) : "none";
       if (withdrawn === "already_sent" || withdrawn === "unknown") {
         setDiscardRefusal({
-          draftId: listed,
+          draftId: id,
           why: withdrawn === "already_sent" ? "still-sending" : "cancel-unknown",
           at: Date.now(),
         });
@@ -5328,7 +5422,7 @@ export function useShellCompose({
       const v = await discardDraftRow(listed);
       switch (v.kind) {
         case "blocked":
-          setDiscardRefusal({ draftId: listed, why: v.why, at: Date.now() });
+          setDiscardRefusal({ draftId: id, why: v.why, at: Date.now() });
           return;
         case "settled":
           toast(t("drafts.discardSettled"));
@@ -5366,7 +5460,7 @@ export function useShellCompose({
     autosave.draftId !== null ? (drafts.find((x) => x.id === autosave.draftId)?.forwardParts ?? null) : null;
   const composeForward = useForwardFiles(engine, compose.forwardOf ?? null, {
     kept: compose.forwardParts ?? composeRowParts,
-    addedBytes: attachmentBytes(compose.attachments ?? []),
+    addedBytes: totalBytes(compose.attachments ?? []),
     maxMessageBytes: composeFrom.maxMessageBytes,
     refusedCode: mailSend.stateOf(COMPOSE_SEND_KEY).code ?? null,
   });
@@ -5441,7 +5535,9 @@ export function useShellCompose({
       next.attachments !== prev.attachments &&
       engine.recoveredDraftFiles?.(draftId) !== undefined
     ) {
-      void engine.updateRecoveredDraftFiles(draftId, next.attachments ?? []).catch(() => {
+      // A file whose bytes this window has not is no copy to keep: the server has it.
+      const kept = (next.attachments ?? []).filter((file) => serverFileOf(file)?.here !== false);
+      void engine.updateRecoveredDraftFiles(draftId, kept).catch(() => {
         /* storage reports refusal */
       });
     }
@@ -5449,6 +5545,7 @@ export function useShellCompose({
     composeRef.current = next;
     setCompose(next);
     writeComposeDraft(next, scope);
+    if (next.attachments !== prev.attachments) composeFiles.changed(prev.attachments, next.attachments);
     if (
       next.holdMissingAttachments &&
       (next.attachments !== prev.attachments || next.missingAttachmentNames !== prev.missingAttachmentNames)
@@ -5456,6 +5553,39 @@ export function useShellCompose({
       keepDraftRecovery(next);
     // The close's refusal was about the text as it stood; an edit makes it a stale sentence.
     setComposeCloseRefusal(null);
+  });
+  /** The letter's files on the account's server: one letter of this editor is one slot. */
+  const composeFiles = useDraftFiles(engine, {
+    slot: `compose:${autosave.editorEpochNow()}`,
+    draftId: autosave.draftId,
+    attachments: compose.attachments,
+    restoring: autosave.restoringFiles,
+    open: composerReady && !sendCarriesThis,
+    add: (files) => {
+      const current = composeRef.current;
+      onComposeFields({ ...current, attachments: [...(current.attachments ?? []), ...files] });
+    },
+    drop: (files, missing) => {
+      const current = composeRef.current;
+      onComposeFields({
+        ...current,
+        ...(missing
+          ? {
+              missingAttachmentNames: [
+                ...(current.missingAttachmentNames ?? []),
+                ...files.map((file) => file.filename),
+              ],
+              holdMissingAttachments: true,
+            }
+          : {}),
+        attachments: (current.attachments ?? []).filter((file) => !files.includes(file)),
+      });
+    },
+    keptAfterAll: (file) => {
+      const current = composeRef.current;
+      onComposeFields({ ...current, attachments: [...(current.attachments ?? []), file] });
+      toast(t("compose.fileNotRemoved", { filename: file.filename }));
+    },
   });
   const forwardSources = compose.forwardSources;
   const pendingSources = useMemo(() => {
@@ -5468,7 +5598,7 @@ export function useShellCompose({
     size: boolean;
   } | null>(null);
   const forwardCap = letterCap(composeFrom.maxMessageBytes, attachmentLimit?.surface ?? "strict").bytes;
-  const forwardBytes = forwardSources?.length ? attachmentBytes(compose.attachments ?? []) : 0;
+  const forwardBytes = forwardSources?.length ? totalBytes(compose.attachments ?? []) : 0;
   const allowance = forwardCap - forwardBytes;
   const sourceError =
     sourceFailure?.pending === pendingSources && sourceFailure.allowance === allowance ? sourceFailure : null;
@@ -5627,7 +5757,10 @@ export function useShellCompose({
       ...(undoSendMs !== undefined ? { undoMs: undoSendMs, undoAfterPaint: true } : {}),
     };
     const composePressed = withWhen(withSignature(pressed, sigText, sigHtml));
-    if (mailSend.send(composePressed, pressOpts)) {
+    // The files as this press may take them; one of them only on another device still: the letter says so and waits.
+    const composeLeaves = composeFiles.press(composePressed);
+    if (composeLeaves === null) return;
+    if (mailSend.send(composeLeaves, pressOpts)) {
       takeBack.leaves(row);
       noteOutgoing(COMPOSE_SEND_KEY, composePressed, null);
       lastComposePress.current = pressed;
@@ -5664,6 +5797,11 @@ export function useShellCompose({
    */
   const abandonCompose = useStableCallback((undo: boolean) => {
     const snapshot = composeRef.current;
+    const guard = undo
+      ? fileDiscard(engine, autosave.rowNow(), snapshot.attachments, autosave.baseNow())
+      : undefined;
+    const binding = autosave.epochNow();
+    const saved = guard && autosave.holdsOnScreen();
     const closesSentLetter = autosave.elsewhere?.why === "sent" && !autosave.elsewhere.typedSince;
     void (async () => {
       /**
@@ -5698,30 +5836,60 @@ export function useShellCompose({
       /* A HELD ROW IS KEPT, AND THE PRESS SAYS SO — `discard` releases it rather than deleting it,
          and closing in silence after a question that promised a delete left the person thinking it
          was gone. Asked before the discard, which spends the binding it reads. */
+      if (
+        guard &&
+        (binding !== autosave.epochNow() || snapshot !== composeRef.current || guard.id !== autosave.rowNow())
+      )
+        return;
       const keeps = discardKeepsCompose();
       // A discard retires its proposal. Undo can still restore a purchase that has yet to answer.
       draftReply?.forget(NEW_LETTER);
       // This message's own press, withdrawn or thrown away with it, owes no door anything.
       if (own) handedPress.current.delete(COMPOSE_SEND_KEY);
       takeBack.leaves(autosave.rowNow());
-      const discarding = autosave.discard();
+      const discarding = guard ? autosave.discard(guard) : autosave.discard();
       if (keeps !== null) toast(t(keeps === "held" ? "compose.discardHeld" : "compose.discardUnknown"));
       else if (undo && (worthSaving(snapshot) || (snapshot.attachments?.length ?? 0) > 0)) {
         const frame = draftFrame.current;
         const back = (): void => {
+          if (draftFrame.current !== frame) return;
+          // Until the editor takes over, a reload can recover the words without the discarded row.
+          const copy = guard ? keepSwitchCopy(scope, null, snapshot, null) : null;
           const open = async (): Promise<void> => {
             const withdraw = await discarding.catch(() => undefined);
-            if (draftFrame.current !== frame || !(await mayReplace(snapshot))) return;
+            if (draftFrame.current !== frame || (!guard && !(await mayReplace(snapshot)))) return;
             const before = composeRef.current;
             const restore = await withdraw?.();
             if (draftFrame.current !== frame) return;
-            if (composeRef.current !== before && !(await mayReplace(snapshot))) return;
-            replaceComposer(snapshot);
+            if (guard && !restore && saved) {
+              copy?.remove();
+              return;
+            }
+            const fields: ComposeFields =
+              guard && !restore
+                ? {
+                    ...snapshot,
+                    attachments: snapshot.attachments?.filter((file) => forwardSourceOf(file) !== undefined),
+                    missingAttachmentNames: missingComposeFiles(snapshot),
+                    holdMissingAttachments: true,
+                  }
+                : snapshot;
+            const current = composeRef.current;
+            const epoch = autosave.epochNow();
+            if ((guard || current !== before) && !(await mayReplace(fields))) return;
+            if (draftFrame.current !== frame) return;
+            if (guard && (epoch !== autosave.epochNow() || current !== composeRef.current)) {
+              toast(t("compose.discardUndoUnsaved"), { action: t("compose.restoreDraft"), onAction: back });
+              return;
+            }
+            if (guard && restore?.draftId && (!guard.unchanged() || discardKeepsCompose(restore.draftId)))
+              return;
+            if (replaceComposer(fields)) copy?.remove();
             if (restore && discardKeepsCompose(restore.draftId) === null) restore.bind(snapshot);
             draftReply?.restore(NEW_LETTER);
             go("compose");
           };
-          void open();
+          void open().finally(copy?.release);
         };
         if (!closesSentLetter) {
           toast(t("compose.toastDiscard"), {
@@ -5795,6 +5963,7 @@ export function useShellCompose({
     mode: "reply" | "forward",
     snapshot: ReturnType<typeof replyDiscardSnapshot>,
     kept: OwnText | undefined,
+    withFiles: boolean,
   ): void => {
     // The discard forgot this reply's versions, so they are written back with its words.
     setReplyBody(snapshot.body);
@@ -5805,7 +5974,7 @@ export function useShellCompose({
     setReplyFromId(snapshot.from);
     onReplySig(snapshot.sig);
     if (snapshot.subject !== null) onReplySubject(snapshot.subject);
-    if (mode === "reply")
+    if (mode === "reply" || withFiles)
       keepReplyFileNames(lane, [...snapshot.missing, ...snapshot.files.map((file) => file.filename)]);
     setReplyAttachments(snapshot.files);
     if (mode === "forward" && snapshot.parts !== null) {
@@ -5813,6 +5982,61 @@ export function useShellCompose({
       writeReplyMeta(lane, { ...readReplyMeta(lane, scope), forwardParts: snapshot.parts }, scope);
     }
     if (mode === "reply") draftReply?.restore(id);
+  };
+
+  const keepReplyCopy = (
+    frame: typeof draftFrame.current,
+    form: ReplyDraftForm | null,
+    snapshot: ReturnType<typeof replyDiscardSnapshot>,
+    kept: OwnText | undefined,
+    back: () => void,
+    source?: string,
+  ): void => {
+    if (draftFrame.current !== frame) return;
+    const retry = () =>
+      toast(t("compose.discardUndoUnsaved"), { action: t("compose.restoreDraft"), onAction: back });
+    if (form === null) {
+      retry();
+      return;
+    }
+    const key = crypto.randomUUID();
+    const names = [...snapshot.missing, ...snapshot.files.map((file) => file.filename)];
+    const draftVersions = kept === undefined ? undefined : { ...kept, [kept.shown]: snapshot.body };
+    const meta: ReplyEditorMeta = {
+      sig: snapshot.sig.kind === "following" ? undefined : snapshot.sig,
+      recipientText: unfinishedRecipients(snapshot.envelope),
+      recovery:
+        draftVersions || names.length
+          ? {
+              draftVersions,
+              ...(names.length ? { missingAttachmentNames: names, holdMissingAttachments: true } : {}),
+            }
+          : undefined,
+    };
+    const keepCreateReceipt = keepUndoCopy(key, meta, scope);
+    void engine.mutate(saveReplyDraft(form, null, undefined, source), {
+      key,
+      keepCreateReceipt,
+      onSettled: (result) => {
+        if (draftFrame.current !== frame) return;
+        if (result.status !== "confirmed" || !result.entityId) {
+          forgetUndoCopy(key, scope);
+          if (result.status !== "superseded") retry();
+          return;
+        }
+        const row = engine.confirmedDraft?.(result.entityId);
+        const files =
+          source && row
+            ? snapshot.files.filter((file) => {
+                const mark = serverFileOf(file);
+                return mark?.here !== false || row.files?.some((other) => other.id === mark.id);
+              })
+            : snapshot.files;
+        if (files.length) frame?.undoFiles.set(result.entityId, files);
+        finishUndoCopy(engine, key, result.entityId, scope, meta);
+        toast(t("compose.discardUndoKept"));
+      },
+    });
   };
 
   const discardReply = useStableCallback(() => {
@@ -5830,8 +6054,11 @@ export function useShellCompose({
       replySeedDrafts.current.get(lane) ??
       readReplyMeta(lane, scope).row?.id ??
       null;
+    const guard = fileDiscard(engine, row, snapshot.files, row && replyBaseOf(lane, row));
+    const saved = guard && form && replyAutosave.saved(form);
+    let discarding: Promise<void> | undefined;
     if (row !== null) {
-      discardDraft(row);
+      discarding = discardDraft(guard ?? row);
       // Refused at once: the lane still holds its row, the refusal stands in `discardRefusal`, nothing comes back.
       if (replyRows.current.get(lane)?.row === row || replySeedDrafts.current.get(lane) === row) return;
     } else {
@@ -5854,48 +6081,18 @@ export function useShellCompose({
       !alternateOf(kept)
     )
       return;
-    const keepCopy = (): void => {
+    const binding = replyAutosave.bindingOf(lane);
+    const restore = (outcome?: "deleted" | "withdrawn" | "refused"): void => {
       if (draftFrame.current !== frame) return;
-      const retry = () =>
-        toast(t("compose.discardUndoUnsaved"), { action: t("compose.restoreDraft"), onAction: back });
-      if (form === null) {
-        retry();
-        return;
-      }
-      const key = crypto.randomUUID();
-      const names = [...snapshot.missing, ...snapshot.files.map((file) => file.filename)];
-      const draftVersions = kept === undefined ? undefined : { ...kept, [kept.shown]: snapshot.body };
-      const meta: ReplyEditorMeta = {
-        sig: snapshot.sig.kind === "following" ? undefined : snapshot.sig,
-        recipientText: unfinishedRecipients(snapshot.envelope),
-        recovery:
-          draftVersions || names.length
-            ? {
-                draftVersions,
-                ...(names.length ? { missingAttachmentNames: names, holdMissingAttachments: true } : {}),
-              }
-            : undefined,
+      const open = guard
+        ? replyToRef.current !== null || binding !== replyAutosave.bindingOf(lane)
+        : replyToRef.current === id && replyModeRef.current === mode;
+      const source = outcome === "deleted" ? guard?.id : undefined;
+      const keepCopy = () => keepReplyCopy(frame, form, snapshot, kept, back, source);
+      const keepWords = () => {
+        if (!saved) keepReplyCopy(frame, form, { ...snapshot, files: [] }, kept, back);
       };
-      const keepCreateReceipt = keepUndoCopy(key, meta, scope);
-      void engine.mutate(saveReplyDraft(form, null), {
-        key,
-        keepCreateReceipt,
-        onSettled: (result) => {
-          if (draftFrame.current !== frame) return;
-          if (result.status !== "confirmed" || !result.entityId) {
-            forgetUndoCopy(key, scope);
-            if (result.status !== "superseded") retry();
-            return;
-          }
-          if (snapshot.files.length) frame?.undoFiles.set(result.entityId, snapshot.files);
-          finishUndoCopy(engine, key, result.entityId, scope, meta);
-          toast(t("compose.discardUndoKept"));
-        },
-      });
-    };
-    const back = (): void => {
-      if (draftFrame.current !== frame) return;
-      const open = replyToRef.current === id && replyModeRef.current === mode;
+      if (outcome === "refused") return keepWords();
       const stored = readReplyMeta(lane, scope);
       const accountDraft = accountReplyRow(lane);
       if (
@@ -5909,13 +6106,31 @@ export function useShellCompose({
         stored.subject !== undefined ||
         stored.sig?.kind === "edited"
       ) {
-        keepCopy();
+        if (outcome === "withdrawn") keepWords();
+        else keepCopy();
         return;
       }
-      const apply = () => restoreDiscardedReply(id, lane, mode, snapshot, kept);
+      if (outcome === "withdrawn" && guard) {
+        if (!guard.unchanged() || decideDraftDiscard(guard.id).kind !== "go") return keepWords();
+        replyRows.current.set(lane, { row: guard.id, rev: guard.revision, seen: false });
+      }
+      const apply = () => {
+        if (draftFrame.current !== frame) return;
+        if (guard && (binding !== replyAutosave.bindingOf(lane) || (source && laneRowOf(lane)))) {
+          if (source) keepCopy();
+          else keepWords();
+          return;
+        }
+        if (source) replyAutosave.restoreFiles(lane, source);
+        restoreDiscardedReply(id, lane, mode, snapshot, kept, !!guard);
+      };
       undoneReply.current = { lane, apply };
       if (mode === "forward") openForward(id);
       else openReply(id, snapshot.all);
+    };
+    const back = (): void => {
+      if (!guard || !discarding) return restore();
+      void discarding.then(() => guard.undo(() => ownDraftDiscard(guard.id, false))).then(restore);
     };
     toast(t("compose.toastDiscard"), {
       action: t("ohbox.undo"),
@@ -5957,13 +6172,14 @@ export function useShellCompose({
    * takes the hook's belt, which cannot stay open and does not need to.
    */
   /* A RESTART FROM THE UPDATE LINE OR SETTINGS writes what the open composer, inline reply or
-     forward holds first, as a close does (`app-update.ts`). Files live in memory only, so while the
-     form or an open reply holds any, the restart waits for them instead. */
+     forward holds first, as a close does (`app-update.ts`). Files the account's server does not hold live in
+     memory only, so while the form or an open reply holds any, the restart waits for them instead. */
   const composeOpen = route.view === "compose";
   useEffect(() => (composeOpen ? holdForRestart(autosave.flush) : undefined), [composeOpen, autosave.flush]);
   useEffect(() => holdForRestart(replyAutosave.flush), [replyAutosave.flush]);
   const holdsFiles =
-    (compose.attachments?.length ?? 0) > 0 || (replyTo !== null && replyAttachments.length > 0);
+    ((compose.attachments?.length ?? 0) > 0 && !composeFiles.safe) ||
+    (replyTo !== null && replyAttachments.length > 0 && !replyFiles.safe);
   useEffect(() => (holdsFiles ? holdFilesForRestart() : undefined), [holdsFiles]);
 
   const closing = useRef(false);
@@ -6021,7 +6237,8 @@ export function useShellCompose({
         const source = composerId();
         const fields = composeRef.current;
         const files = fields.attachments?.filter((file) => forwardSourceOf(file) === undefined) ?? [];
-        const transfer = files.length ? offerComposeWindowFiles(scope, id, files) : null;
+        const whole = (file: string) => engine.draftFilesUp?.wholeAs(file) ?? null;
+        const transfer = files.length ? offerComposeWindowFiles(scope, id, files, whole) : null;
         if (files.length && !transfer) return false;
         let moved = false;
         let opened = false;
@@ -6033,6 +6250,7 @@ export function useShellCompose({
           transfer?.cancel();
           if (moved && !opened) moveComposeWindow(scope, id, source);
         }
+        if (opened) composeFiles.moved();
         if (!opened) return false;
         // The destination already has the binding and words. Release only this editor.
         if (draftFrame.current === frame && autosave.epochNow() === epoch) {
@@ -6208,6 +6426,8 @@ export function useShellCompose({
     outgoingOf,
     compose,
     composeEpochNow: autosave.editorEpochNow,
+    composeFiles,
+    replyFiles,
     composeHeldBySend,
     composeReopenedSending: composeHandedOff.current && pressedHere,
     composeResumed,

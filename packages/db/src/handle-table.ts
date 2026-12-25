@@ -130,6 +130,9 @@ export const POOLED_FAULT_MAX_CONNECTIONS = 1;
  */
 export const POOLED_IDLE_TIMEOUT_S = 1;
 
+/** The same for an API that runs on: nothing suspends it, and the first request after a pause need not dial again. */
+export const PROCESS_IDLE_TIMEOUT_S = 60;
+
 /** Seconds a pooled dial may take before it is refused: the platform answers sooner than the driver's 30. */
 export const POOLED_CONNECT_TIMEOUT_S = 10;
 

@@ -978,4 +978,20 @@ describe("mailDate reads what the runtime read, and the zone names it refuses", 
     expect((await normalizeMime(raw("Sat, 24 Oct 2026 06:29:09 +0200"))).runtimeDate).toBeUndefined();
     expect((await normalizeMime(raw("Sat, 24 Oct 2026 06:29:09 CEST"))).runtimeDate).toBeUndefined();
   });
+
+  it("an impossible civil day is not silently rolled into the following month", async () => {
+    // No calendar holds these days: the reader must not hand back the runtime's next month.
+    expect(mailDate("Fri, 31 Feb 2023 10:00:00 +0000")).toBe(null);
+    expect(mailDate("Wed, 29 Feb 2023 10:00:00 +0000")).toBe(null);
+    expect(mailDate("Wed, 31 Apr 2026 10:00:00 +0000")).toBe(null);
+    // Controls: real days, and a 23:30 in a negative zone whose UTC day is already the next one.
+    expect(mailDate("Thu, 29 Feb 2024 10:00:00 +0000")?.getTime()).toBe(Date.UTC(2024, 1, 29, 10));
+    expect(mailDate("Thu, 30 Apr 2026 10:00:00 +0000")?.getTime()).toBe(Date.UTC(2026, 3, 30, 10));
+    expect(mailDate("Fri, 31 Dec 2026 23:30:00 -0500")?.getTime()).toBe(Date.UTC(2027, 0, 1, 4, 30));
+    // Through the reader: no sent instant, and the runtime's own (rolled) reading kept so a row
+    // stored under it still dedups to one.
+    const m = await normalizeMime(raw("Fri, 31 Feb 2023 10:00:00 +0000"));
+    expect(m.date).toBe(null);
+    expect(m.runtimeDate?.getTime()).toBe(new Date("Fri, 31 Feb 2023 10:00:00 +0000").getTime());
+  });
 });

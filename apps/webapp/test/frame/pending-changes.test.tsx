@@ -90,6 +90,7 @@ async function setup(
     </TextProvider>,
   );
   return {
+    adapter,
     engine,
     mutate,
     store,
@@ -347,7 +348,7 @@ it("explains a missing Trash folder in German without asking to delete again", a
   expect(dialog.textContent).toMatch(/Papierkorb/);
   expect(dialog.textContent).not.toContain(reason);
   expect(dialog.textContent).not.toContain("Lösche die Mail erneut");
-  expect(within(dialog).queryByRole("button", { name: frameDe.sync.unsavedRetry })).toBeNull();
+  expect(within(dialog).getByRole("button", { name: frameDe.sync.unsavedRetry })).toBeTruthy();
 });
 
 for (const locale of ["en", "de"] as const) {
@@ -364,6 +365,78 @@ for (const locale of ["en", "de"] as const) {
     const dialog = screen.getByRole("dialog");
     expect(dialog.textContent).toMatch(guidance);
     expect(within(dialog).getByRole("button", { name: words.unsavedDiscard })).toBeTruthy();
-    expect(within(dialog).queryByRole("button", { name: words.unsavedRetry })).toBeNull();
+    expect(within(dialog).getByRole("button", { name: words.unsavedRetry })).toBeTruthy();
   });
 }
+
+const noTrashRefusal = () =>
+  new MutationRejectedError("Missing folder", { status: 422, code: "no_trash_folder", retryable: false });
+
+it("a delete refused for want of a Trash names its letter and offers to try again", async () => {
+  const { engine, mutate } = await setup();
+  mutate.mockRejectedValueOnce(noTrashRefusal());
+  await act(async () => engine.mutate({ kind: "message_delete", messageId: "giulia" }));
+  fireEvent.click(screen.getByRole("button", { name: frameEn.sync.unsavedReview }));
+  const dialog = within(screen.getByRole("dialog"));
+  expect(dialog.getByText(/Re: Glaze order/)).toBeTruthy();
+  expect(dialog.getByRole("button", { name: frameEn.sync.unsavedRetry })).toBeTruthy();
+  expect(dialog.getByRole("button", { name: frameEn.sync.unsavedDiscard })).toBeTruthy();
+});
+
+it("tried again once the mailbox has a Trash, the row goes and the letter is in the Trash", async () => {
+  const { adapter, engine, mutate } = await setup();
+  mutate.mockRejectedValueOnce(noTrashRefusal());
+  await act(async () => engine.mutate({ kind: "message_delete", messageId: "giulia" }));
+  fireEvent.click(screen.getByRole("button", { name: frameEn.sync.unsavedReview }));
+  const dialog = screen.getByRole("dialog");
+  await act(async () => {
+    fireEvent.click(within(dialog).getByRole("button", { name: frameEn.sync.unsavedRetry }));
+  });
+  expect(engine.abandoned()).toHaveLength(0);
+  expect(screen.queryByRole("dialog")).toBeNull();
+  const trash = await adapter.listTrash();
+  expect(trash.items.map((row) => row.id)).toContain("giulia");
+});
+
+it("tried again while there is still none, the row stays and says so", async () => {
+  const { engine, mutate } = await setup();
+  mutate.mockRejectedValueOnce(noTrashRefusal());
+  await act(async () => engine.mutate({ kind: "message_delete", messageId: "giulia" }));
+  fireEvent.click(screen.getByRole("button", { name: frameEn.sync.unsavedReview }));
+  mutate.mockRejectedValueOnce(noTrashRefusal());
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: frameEn.sync.unsavedRetry }));
+  });
+  expect(engine.abandoned()).toHaveLength(1);
+  const dialog = within(screen.getByRole("dialog"));
+  expect(dialog.getAllByRole("listitem")).toHaveLength(1);
+  expect(screen.getByRole("dialog").textContent).toMatch(/no Trash folder/);
+  expect(mutate.mock.calls[1]?.[1].idempotencyKey).toBe(mutate.mock.calls[0]?.[1].idempotencyKey);
+});
+
+it("two refused deletes stand in two rows, and each is tried again alone", async () => {
+  const { engine, mutate } = await setup();
+  for (const messageId of ["giulia", "petra"]) {
+    mutate.mockRejectedValueOnce(noTrashRefusal());
+    await act(async () => engine.mutate({ kind: "message_delete", messageId }));
+  }
+  fireEvent.click(screen.getByRole("button", { name: frameEn.sync.unsavedReview }));
+  const rows = within(screen.getByRole("dialog")).getAllByRole("listitem");
+  expect(rows).toHaveLength(2);
+  const mine = rows.find((row) => /Re: Glaze order/.test(row.textContent ?? ""))!;
+  await act(async () => {
+    fireEvent.click(within(mine).getByRole("button", { name: frameEn.sync.unsavedRetry }));
+  });
+  expect(engine.abandoned().map((m) => "messageId" in m.mutation && m.mutation.messageId)).toEqual(["petra"]);
+});
+
+it("a refusal the version before wrote down can be tried again as well", async () => {
+  const { engine, mutate, store } = await setup();
+  mutate.mockRejectedValueOnce(noTrashRefusal());
+  await act(async () => engine.mutate({ kind: "message_delete", messageId: "giulia" }));
+  const [row] = store.entries(OUTBOX_ABANDONED_TYPE);
+  await act(async () => store.commitLocal([
+    { type: OUTBOX_ABANDONED_TYPE, id: row!.id, entity: { ...(row!.entity as object), retryRefused: "no_trash_folder" } },
+  ], []));
+  expect(engine.abandoned().map((m) => m.retryable)).toEqual([true]);
+});

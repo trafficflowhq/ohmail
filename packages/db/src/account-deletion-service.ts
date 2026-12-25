@@ -56,6 +56,7 @@ import {
   routingDecisions,
   ruleRemovals,
   scheduledSendFiles,
+  draftFiles,
   rules,
   sessions,
   snippets,
@@ -72,6 +73,7 @@ import {
   workflowRuns,
   workflows,
 } from "./schema-mail.js";
+import { draftFileEnded, draftFileToEnd } from "./draft-files.js";
 import {
   accountLifecycleNotices,
   accountStorageHolds,
@@ -981,6 +983,11 @@ async function sweepAccount(
     } finally {
       if (checkpoint) checkpoint.stagingTicketsExpired = expired.attachment_staging;
     }
+
+    // The files of its drafts (mail 0257), for the same reason: ended and emptied of key and name, never deleted here. Its
+    // page is taken as every delete's is, so whatever asks those tables again asks this one.
+    const files = tx.update(draftFiles).set(draftFileEnded(expiry)).where(page(draftFiles, draftFileToEnd(accountId, expiry)));
+    await step("draft_files", redacted, () => files);
 
     // WHAT WE STILL OWE THIS ACCOUNT (cloud 0036). `accounts` is kept, so the FK cascade never
     // fires here. A SETTLED row is only a reminder and goes. A PENDING one is money owed to the

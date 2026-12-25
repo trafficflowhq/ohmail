@@ -23,7 +23,7 @@ import { LeaseUnavailableError } from "@trafficflow/core/adapters/organizer-leas
 import { MailboxErasedError, OWN_MAIL_RELEASE_BATCH } from "@trafficflow/db";
 import type { FilingRefusalClass, OrganizerRole, RefundObligationPort } from "@trafficflow/db";
 import type { WorkerRepo, DrizzleRepo, PendingFolderState, PendingFlagState, IngestRunContext, IngestRunResult } from "@trafficflow/core/adapters/drizzle-repo";
-import { recordAppearedSentFolder } from "@trafficflow/core/adapters/drizzle-repo";
+import { recordAppearedSentFolder, recordAppearedTrashFolder } from "@trafficflow/core/adapters/drizzle-repo";
 import { ClassifierFaultError } from "./classifier-fault.js";
 import {
   DeadLetterLedger, classifyIngestFault, isStoreStatementFault, nextAttemptAfter,
@@ -543,6 +543,13 @@ export async function buildCursor(
             throw err;
           }
         },
+        ...(repo.countKnownLocators ? {
+          async held(folder: string, epoch: string) {
+            const counts = await memo.heldCounts(async () => new Map((await repo.countKnownLocators!(mailboxId))
+              .map((row) => [`${row.folder}\u0000${row.uidValidity}`, row.letters])));
+            return counts.get(`${folder}\u0000${epoch}`) ?? 0;
+          },
+        } : {}),
       };
     }
     const known = within === null ? []
@@ -1572,6 +1579,15 @@ async function syncCycleWithin(
       rethrowRefusal(err);
       log?.warn("sent_folder_record_failed", { mailboxId, accountId, err });
     }
+    // A Trash made after the attach: the organizer's to find, a reader deletes nothing.
+    if (!readerMode) {
+      try {
+        await recordAppearedTrashFolder(adapter, repo, accountId, mailboxId);
+      } catch (err) {
+        rethrowRefusal(err);
+        log?.warn("trash_folder_record_failed", { mailboxId, accountId, err });
+      }
+    }
   }
   for (const folder of batch.incompleteFolders ?? []) {
     log?.warn("sync_folder_read_incomplete", {
@@ -2132,6 +2148,7 @@ async function syncCycleWithin(
         if (deps.fence === undefined) await assertMailboxStillHere(txRepo, mailboxId);
         const outcome = await txRepo.applyExternalFlag(mailboxId, ch.locator, ch.seen ?? false);
         if (!outcome?.changed) return;
+        batch.flagApplied?.(ch.locator.folder);
         await txRepo.recordChange({
           accountId, entityType: "message", entityId: outcome.messageId, op: "update", meta: null,
         });

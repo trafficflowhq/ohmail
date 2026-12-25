@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { draftFilesRoutes } from "@trafficflow/api/desktop-host";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { localRoutes, matchRoute } from "@trafficflow/api/local";
@@ -227,6 +228,11 @@ const FORWARDED_IN_CLOUD_MODE = [
   /* THOSE FILES READ BACK, before the letter is taken back to edit: a read that joined on purpose. The hosted account
      keeps them sealed and the mirror has none. Its answer names no sequence number. */
   "GET /drafts/x/schedule/files",
+  /* THE FILES OF A DRAFT (mail 0257): the account's server keeps them, and the mirror holds only their names. */
+  "POST /drafts/x/files",
+  "POST /drafts/x/files/x/pieces",
+  "GET /drafts/x/files/x",
+  "DELETE /drafts/x/files/x",
   /* THE FOLDER VERBS (FOLDERS-SPEC.md §18) — four mutations on the active account. Cloud records
      the command for its hosted worker, while the standalone engine records it for its own IMAP
      worker. The same client calls are valid on both doors. */
@@ -379,6 +385,8 @@ describe("the client's route list against the local engine", () => {
   const { exempt: stagingOnly } = stagingIsHostedOnly();
   const { exempt: calendarOnly } = calendarIsHostedOnly();
   const calls = allCalls;
+  // What a desktop serves: the table, and the files of drafts its entry hands in (`draft-files-here.ts`, `local-draft-files.test.ts`).
+  const servedHere = [...localRoutes, ...draftFilesRoutes];
   const named = allCalls.map((c) => `${c.method} ${c.pattern}`);
 
   it("reads every call site in the wire client", () => {
@@ -429,6 +437,12 @@ describe("the client's route list against the local engine", () => {
     }
   });
 
+  it("mounts the files of drafts beside the table, never in it: a phone's engine is built from the table and keeps none", () => {
+    for (const { method, pattern } of draftFilesRoutes) {
+      expect(matchRoute(localRoutes, method, pattern.replace(/:\w+/g, "x")).matched, `${method} ${pattern}`).toBe(false);
+    }
+  });
+
   it("serves every one of them in LOCAL mode", () => {
     // Staging and calendar remain the only hosted-only route groups.
     const hostedOnly = new Set<string>();
@@ -436,7 +450,7 @@ describe("the client's route list against the local engine", () => {
       .filter((c) => !hostedOnly.has(`${c.method} ${c.pattern}`))
       .filter((c) => !stagingOnly.has(`${c.method} ${c.pattern}`))
       .filter((c) => !calendarOnly.has(`${c.method} ${c.pattern}`))
-      .filter((c) => !matchRoute(localRoutes, c.method, c.pattern).matched);
+      .filter((c) => !matchRoute(servedHere, c.method, c.pattern).matched);
     expect(missing.map((c) => `${c.method} ${c.pattern}`)).toEqual([]);
   });
 

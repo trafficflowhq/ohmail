@@ -40,7 +40,7 @@ export function calendarDeleteCases() {
                   .tap({ position: { x: 6, y: 8 } });
                 await check(page.locator(".cal-mo-day")).toBeVisible();
               }
-              const chips = page.getByRole("button", { name: /Ceramics/ });
+              const chips = page.getByRole("button", { name: /^(?!Resize).*Ceramics/ });
               await check(chips).toHaveCount(phone ? 1 : 4);
               const open = async () => {
                 await chips.nth(phone ? 0 : 1).click();

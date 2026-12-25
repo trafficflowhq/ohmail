@@ -14,6 +14,24 @@ enum ShellRuntime {
   static func live() -> [ShellView] { lock.lock(); defer { lock.unlock() }; return views.allObjects }
 }
 
+/** The one background task an upload holds. On the main queue only. */
+final class FileWork {
+  static let shared = FileWork()
+  private var task = UIBackgroundTaskIdentifier.invalid
+
+  func hold(_ on: Bool) {
+    if !on { return end() }
+    guard task == .invalid else { return }
+    task = UIApplication.shared.beginBackgroundTask(withName: "ohmail.draft-files") { [weak self] in self?.end() }
+  }
+
+  private func end() {
+    guard task != .invalid else { return }
+    UIApplication.shared.endBackgroundTask(task)
+    task = .invalid
+  }
+}
+
 /** The shell's module (iOS). Written, not compiled here. */
 public final class ShellModule: Module {
   private weak var approval: ApprovalBrowserController?
@@ -92,6 +110,10 @@ public final class ShellModule: Module {
     Function("webViewCheck") { ["installed": true, "major": nil, "listener": true, "sealed": true] as [String: Any?] }
 
     Function("stats") { ShellRuntime.snapshot() }
+
+    /* A draft's file is on its way to the server: the system's time to finish once the app is put away, given back as
+       soon as nothing is. Told when the time is over, it ends here, and the upload goes on at the next opening. */
+    Function("holdForFiles") { (on: Bool) in DispatchQueue.main.async { FileWork.shared.hold(on) } }
 
     /* Where a scope's keeper and the web view's data live: what the backup claim measures (Library/WebKit). */
     Function("storagePaths") { (scope: String) -> [String: String] in

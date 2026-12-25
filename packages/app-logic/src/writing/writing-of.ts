@@ -152,6 +152,8 @@ export function writingOf(compose: ShellCompose, ctx: WritingContext) {
   return {
     compose: compose.compose,
     composeEpochNow: compose.composeEpochNow,
+    composeFiles: compose.composeFiles,
+    replyFiles: compose.replyFiles,
     onComposeFields: compose.onComposeFields,
     onComposeFilesAccepted: compose.onComposeFilesAccepted,
     offeredDraft: offeredDraft?.inReplyToMessageId == null ? offeredDraft : undefined,

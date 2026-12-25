@@ -154,7 +154,7 @@ describe.skipIf(!pgUp)("worker maintenance under the runtime account policies", 
       await expect(acceptAccountErasure(ctx, {})).resolves.toBe("accepted");
       receipt = await resumeAccountErasure(erasureCtx(a.accountId, forAccount(a.accountId)));
     }
-    expect(receipt?.redacted).toEqual({ invites: 2, waitlist: 1 });
+    expect(receipt?.redacted).toEqual({ draft_files: 0, invites: 2, waitlist: 1 });
     const addresses = (rows: { id: string; email: string }[]) => new Map(rows.map((row) => [row.id, row.email]));
     const actualInvites = addresses(await db.select().from(invites)
       .where(inArray(invites.id, [matching!.id, consumed!.id, other!.id])));

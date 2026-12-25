@@ -17,6 +17,7 @@ import { useLocale, useText, useTimeZone } from "../../text/index.js";
 import { useWriteBeside, useWriting } from "../above.js";
 import type { OutgoingSend } from "../ports.js";
 import { Status } from "../status/Status.js";
+import { useOutgoingFiles } from "./outgoing-files.js";
 import { captureComposeUndo } from "./morph.js";
 import "./outgoing.css";
 
@@ -132,6 +133,7 @@ function OutgoingMessage(props: {
   const { lane, send } = out;
   const card = useRef<HTMLDivElement | null>(null);
   const said = useSaid(out);
+  const files = useOutgoingFiles(out, card);
   /* While it stands, this is where the send's ending is said: not in the sidebar, and not in a report. */
   const { showSend } = w;
   const compose = lane === COMPOSE_SEND_KEY;
@@ -174,10 +176,10 @@ function OutgoingMessage(props: {
     out,
     host.session.scope ?? "",
     own?.address ?? null,
-    0,
+    (out.attachments?.length ?? 0) + (out.forwarded?.length ?? 0),
   );
   return (
-    <PartsContext.Provider value={{ ...readerParts, files: NONE, pictures: NONE }}>
+    <PartsContext.Provider value={{ ...readerParts, ...files, pictures: NONE, invitationFile: undefined }}>
       <Letter
         message={{ ...message, from: { ...message.from, name: own?.displayName ?? null } }}
         offMirrorBody={outgoingBody(out)}

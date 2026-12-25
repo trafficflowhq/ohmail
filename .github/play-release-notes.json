@@ -1,10 +1,10 @@
 [
   {
     "language": "en-US",
-    "text": "A mailbox that needs its password again is seen at once.\nLong notices are shown whole.\nA cancelled day can be removed."
+    "text": "Opening, moving and marking mail as read is faster.\nSearch opens faster, and Month scrolls more smoothly.\nYour files stay in view while a message is being sent.\nAn attachment that stops loading says so, and you can try again.\nThe calendar's arrows are back on narrow phones."
   },
   {
     "language": "de-DE",
-    "text": "Das sind die 3 Änderungen in ohmail 2.2.21.\nDie englische Überschrift lautet „A mailbox that needs its password again is seen at once“.\nDie englische Überschrift lautet „Long notices are shown whole“.\nDie englische Überschrift lautet „A cancelled day can be removed“."
+    "text": "Mails öffnen, verschieben und als gelesen markieren geht schneller.\nDie Suche öffnet schneller, und der Monat scrollt flüssiger.\nDeine Dateien bleiben sichtbar, während eine Nachricht gesendet wird.\nBleibt ein Anhang beim Laden stehen, siehst du das und kannst es erneut versuchen.\nDie Pfeile im Kalender sind auf schmalen Handys wieder da."
   }
 ]

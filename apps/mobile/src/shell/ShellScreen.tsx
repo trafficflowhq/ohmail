@@ -349,7 +349,7 @@ export function ShellScreen({ session, top = 0 }: { session: ShellSession; top?:
         if (arrived !== null) bridge.send({ type: "linkIn", target: arrived });
       },
       place: (fragment) => { lastPlace.current = fragment; },
-      note: () => {},
+      note: (what, n) => { if (what === "fileWork") native?.holdForFiles?.(n > 0); },
       vitals: logUiVitals,
       /* The live scope's old copy only, and its removal only under the verdict that stamped this install. */
       oldCopy: {

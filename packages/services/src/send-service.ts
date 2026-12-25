@@ -1,11 +1,11 @@
 import { cleanDisplayName } from "@trafficflow/core/mailbox-address";
 import type { DraftForwardSource, EmailAddress } from "@ohmail/wire";
-import { FORWARD_MAX_RAW_BYTES } from "@trafficflow/core/attachment-limits";
+import { FORWARD_MAX_RAW_BYTES, SEND_MAX_ATTACHMENT_PARTS } from "@trafficflow/core/attachment-limits";
 import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, lte, ne, notExists, or, sql } from "drizzle-orm";
 import { createHash } from "node:crypto";
 import {
   checkBackgroundWrite,
-  accountSettings, accountSyncState, attachments, CERT_CODES, contacts, drafts, isSafeMailboxErrorDetail, mailboxes, messageBodies, messages, outboundSends,
+  accountSettings, accountSyncState, attachments, CERT_CODES, contacts, drafts, endDraftFiles, isSafeMailboxErrorDetail, mailboxes, messageBodies, messages, outboundSends,
   outboundSendFingerprints, outboundSentCopies, readAccountErasedAt, reclaimSpace, recordChange,
   SERVER_UNAVAILABLE_RESPONSE_CODES, threads, type LedgerTx, type Tx,
 } from "@trafficflow/db";
@@ -24,6 +24,9 @@ import type { WorkerRepo } from "@trafficflow/core/adapters/drizzle-repo";
 type SentTxRepo = RepoPort & RoutingPort & Pick<WorkerRepo, "completeFolderState" | "adoptFolderState" | "applyExternalFlag">;
 import { bridgeTx, withAccountTx, type ServiceContext } from "./context.js";
 import { requireDraftContentRevision } from "./draft-revision.js";
+import {
+  draftFilesChanged, namedDraftFiles, refuseUncarried, type DraftFilesSeen, type DraftFileSource, type HeldDraftFile,
+} from "./draft-files-of-letter.js";
 import { publishSentReaderChanges } from "./sent-reader-audience.js";
 import { requireDraftForwardAttachments } from "./forward-draft-sources.js";
 import { scheduledFilesMeta, type ScheduledFileMeta } from "./scheduled-send-files.js";
@@ -205,6 +208,8 @@ export interface SendDeps {
    * absence, instead of a rule somebody has to keep obeying.
    */
   stagedAttachments?: StagedAttachmentSource;
+  /** Where the bytes of a draft's files come from (mail 0257); absent on a host that keeps none, and a send naming some is refused. */
+  draftFiles?: DraftFileSource;
   /**
    * Where a RECORD-AT-SEND failure is reported. Absent ⇒ {@link defaultLog}, i.e. stdout, which is
    * the drain an operator reads on both hosts.
@@ -489,7 +494,7 @@ export interface StagedAttachmentSource {
    */
   declare(
     accountId: string, ids: readonly string[],
-  ): Promise<Array<{ id: string; sizeBytes: number; expiresAt: Date; filename: string; contentType: string }>>;
+  ): Promise<Array<{ id: string; sizeBytes: number; expiresAt: Date; filename: string; contentType: string; contentSha256?: string | null }>>;
   /**
    * The bytes, in the order `ids` names them, ONE ENTRY PER DISTINCT ID. A repeated id is one
    * file and one download — see `resolveStagedAttachments`, which holds that invariant for every
@@ -529,6 +534,11 @@ export interface SendInput {
    * lifetime in object storage.
    */
   stagedAttachmentIds?: string[];
+  /**
+   * THE DRAFT'S FILES ON THE SERVER, as this press saw them: ALL of them, each by id and checksum ({@link namedDraftFiles}). An empty list says
+   * there were none. Absent: the client predates them, and is refused while the draft has one that does not ride with it.
+   */
+  seenFiles?: DraftFilesSeen;
   /**
    * FORWARD THIS ORIGINAL — the id of the message being forwarded, or absent for a normal send.
    *
@@ -1040,6 +1050,11 @@ export function sendContentFingerprint(input: {
   return createHash("sha256").update(canonical, "utf8").digest("hex");
 }
 
+const inlineFilesOf = (input: SendInput): ScheduledFileMeta[] => (input.attachments ?? []).map((a) => ({
+  filename: a.filename, contentType: a.contentType, sizeBytes: a.content.byteLength,
+  contentSha256: createHash("sha256").update(a.content).digest("hex"),
+}));
+
 /**
  * THE CLAIM'S DIGEST FOR THIS DRAFT AND THIS REQUEST — one computation for the claim a fresh
  * reservation takes and the proof a re-arm reads, so the two cannot disagree about what "the same
@@ -1048,11 +1063,8 @@ export function sendContentFingerprint(input: {
  */
 function contentFingerprintOf(
   d: typeof drafts.$inferSelect, input: SendInput,
-  /** The files as stored for an appointment (mail 0179), when the bytes are not in hand. */
-  files: readonly ScheduledFileMeta[] = (input.attachments ?? []).map((a) => ({
-    filename: a.filename, contentType: a.contentType, sizeBytes: a.content.byteLength,
-    contentSha256: createHash("sha256").update(a.content).digest("hex"),
-  })),
+  /** The files as stored, when the bytes are not in hand: an appointment's (mail 0179), or a draft's own beside the request's. */
+  files: readonly ScheduledFileMeta[],
 ): string {
   const forwardParts = forwardPartsOf(d, input);
   return sendContentFingerprint({
@@ -1720,6 +1732,8 @@ type Reservation =
       again?: { heldAt: Date };
       /** The uploads this letter carries, in the order they go on it, and the earliest one's expiry. */
       staged?: { ids: readonly string[]; until: Date };
+      /** The draft's own files on the server, compared with the press under the draft's lock. */
+      draftFiles: readonly HeldDraftFile[];
     }
   | { kind: "existing"; row: typeof outboundSends.$inferSelect; mailboxId: string };
 
@@ -3010,6 +3024,10 @@ export class SendService {
       // appears at all.
       msg.attachments = [...(msg.attachments ?? []), ...staged];
     }
+    // THE DRAFT'S OWN FILES, by the same rules: read here, after the reservation and before anything is offered.
+    for (const file of reservation.draftFiles) {
+      msg.attachments = [...(msg.attachments ?? []), await deps.draftFiles!.read(file)];
+    }
 
     if (reservation.forwardSources?.length) {
       requireDraftForwardAttachments(reservation.forwardSources, msg.attachments ?? []);
@@ -3209,7 +3227,7 @@ export class SendService {
      * re-reads it. Metadata only: see {@link StagedAttachmentSource.declare} for why the ticket ID
      * cannot be the identity and why the bytes are not reachable from inside the reserve tx.
      */
-    const stagedManifest: Array<{ filename: string; contentType: string; sizeBytes: number }> = [];
+    const stagedManifest: Array<{ filename: string; contentType: string; sizeBytes: number; contentSha256: string | null }> = [];
     /**
      * A STAGED-REFERENCE PROBLEM, HELD RATHER THAN THROWN — an idempotent REPLAY must not be
      * turned into an error by it. The refusals are about the tickets a client named, and a
@@ -3252,7 +3270,7 @@ export class SendService {
             break;
           }
           stagedTotal += f.sizeBytes;
-          stagedManifest.push({ filename: f.filename, contentType: f.contentType, sizeBytes: f.sizeBytes });
+          stagedManifest.push({ filename: f.filename, contentType: f.contentType, sizeBytes: f.sizeBytes, contentSha256: f.contentSha256 ?? null });
         }
         // Both are cleared together: a held fault means this list is INCOMPLETE, and an incomplete
         // manifest must never become a fingerprint. It cannot anyway — `stagedFault` is thrown
@@ -3277,6 +3295,22 @@ export class SendService {
         .where(and(eq(drafts.id, draftId), eq(drafts.accountId, ctx.accountId)))
         .limit(1));
       if (!d) throw new ServiceError("not_found", 404, "draft not found");
+
+      // THE DRAFT'S FILES ON THE SERVER, against the ones the press saw. A problem is HELD like a staged one above, so that
+      // the replay of a send that went is answered with that send: its files are gone by then.
+      let draftFilesFault: ServiceError | null = null;
+      let serverFiles: HeldDraftFile[] = [];
+      if (input.seenFiles !== undefined) {
+        const named = await namedDraftFiles(
+          tx, ctx.accountId, draftId, input.seenFiles, ctx.now(), [...inlineFilesOf(input), ...stagedManifest],
+        );
+        if (named === null) draftFilesFault = draftFilesChanged();
+        else if (named.length > 0 && !deps.draftFiles) {
+          draftFilesFault = new ServiceError("validation_failed", 400, "this server keeps no files of drafts");
+        } else serverFiles = named;
+      } else {
+        draftFilesFault = await refuseUncarried(tx, ctx.accountId, draftId, ctx.now(), () => [...inlineFilesOf(input), ...stagedManifest]);
+      }
 
       const [mb] = await tx.select({
         address: mailboxes.address, status: mailboxes.status, displayName: mailboxes.displayName,
@@ -3303,6 +3337,17 @@ export class SendService {
           `attachments total ${attachTotal} bytes; the limit is ${cap}`,
         );
       }
+      // The draft's own files rode no request, so the host's limit says nothing about them: together with the rest they are
+      // held to what the mailbox takes.
+      if (serverFiles.length > 0) {
+        const all = attachTotal + serverFiles.reduce((n, f) => n + f.sizeBytes, 0);
+        const letter = effectiveAttachmentCap(null, mb?.smtpMaxSizeBytes ?? null);
+        const count = serverFiles.length + (input.attachments?.length ?? 0) + stagedIds.length;
+        if (all > letter || count > SEND_MAX_ATTACHMENT_PARTS) {
+          throw new ServiceError("payload_too_large", 413, `${count} attachments total ${all} bytes; the limit is ${SEND_MAX_ATTACHMENT_PARTS} and ${letter}`);
+        }
+      }
+      const fingerprintOf = (): string => contentFingerprintOf(d, input, [...inlineFilesOf(input), ...serverFiles]);
 
       let mintedMessageId = held ? held.mintedMessageId : mintMessageId(domainOf(mb?.address));
       let reservedAt = ctx.now();
@@ -3331,7 +3376,7 @@ export class SendService {
           .where(and(eq(outboundSends.accountId, ctx.accountId), eq(outboundSends.idempotencyKey, idempotencyKey)))
           .limit(1));
         if (!existing) throw new ServiceError("internal", 500, "reservation vanished");
-        const rearmed = held ? null : await this.rearm(tx, ctx, existing, d, draftId, input, stagedIds);
+        const rearmed = held ? null : await this.rearm(tx, ctx, existing, d, draftId, stagedIds, fingerprintOf);
         if (rearmed === null) return { kind: "existing", row: existing, mailboxId: d.mailboxId };
         sendId = existing.id;
         mintedMessageId = existing.mintedMessageId;
@@ -3352,6 +3397,7 @@ export class SendService {
       // `'error'` is the worker's IMAP verdict, SMTP a different transport. THE HELD STAGED FAULT
       // is raised here for the identical reason.
       if (stagedFault) throw stagedFault;
+      if (draftFilesFault) throw draftFilesFault;
 
       /**
        * THE ROW IS STILL THE ONE THIS PRESS WAS COMPOSED AGAINST. A second window's delayed
@@ -3655,6 +3701,7 @@ export class SendService {
           seq: Number(seq), ...(forward ? { forward } : {}), attempt, reservedAt, claimed,
           ...(d.forwardSources?.length ? { forwardSources: d.forwardSources } : {}),
           ...(stagedUntil !== null ? { staged: { ids: stagedIds, until: stagedUntil } } : {}),
+          draftFiles: serverFiles,
         };
       };
       if (held) {
@@ -3666,7 +3713,7 @@ export class SendService {
         }).from(outboundSendFingerprints)
           .where(and(
             eq(outboundSendFingerprints.accountId, ctx.accountId), eq(outboundSendFingerprints.mailboxId, d.mailboxId),
-            eq(outboundSendFingerprints.fingerprint, contentFingerprintOf(d, input)),
+            eq(outboundSendFingerprints.fingerprint, fingerprintOf()),
           ))
           .limit(1));
         if (claim?.sendId !== held.id) throw sendAgainChanged();
@@ -3687,7 +3734,7 @@ export class SendService {
       // row — so only a fresh reservation takes one.
       if (attempt > 1) return flip(true);
 
-      const fingerprint = contentFingerprintOf(d, input);
+      const fingerprint = fingerprintOf();
       const claimNow = ctx.now();
       const claimed = await tx.insert(outboundSendFingerprints).values({
         accountId: ctx.accountId, mailboxId: d.mailboxId, fingerprint,
@@ -3808,7 +3855,7 @@ export class SendService {
   /** Re-arms the key's failed attempt for its same-key replay: the new attempt number, or `null`. */
   private async rearm(
     tx: LedgerTx, ctx: ServiceContext, existing: typeof outboundSends.$inferSelect,
-    d: typeof drafts.$inferSelect, draftId: string, input: SendInput, stagedIds: readonly string[],
+    d: typeof drafts.$inferSelect, draftId: string, stagedIds: readonly string[], fingerprintOf: () => string,
   ): Promise<number | null> {
     // Only a row the window recorded re-armable (`retry_until` ahead, attempts left), about this
     // draft, still a draft, with no staged files, and whose content claim the replay's own words
@@ -3825,7 +3872,7 @@ export class SendService {
       .from(outboundSendFingerprints)
       .where(and(
         eq(outboundSendFingerprints.accountId, ctx.accountId), eq(outboundSendFingerprints.mailboxId, d.mailboxId),
-        eq(outboundSendFingerprints.fingerprint, contentFingerprintOf(d, input)),
+        eq(outboundSendFingerprints.fingerprint, fingerprintOf()),
       ))
       .limit(1));
     if (claim?.sendId !== existing.id) return null;
@@ -4387,6 +4434,8 @@ export class SendService {
         .where(and(
           eq(drafts.id, draftId), eq(drafts.accountId, ctx.accountId), eq(drafts.status, "unverified"),
         )).returning({ one: sql`1` }), Number(status === "unverified"));
+      // The letter is gone, and its files with it: their bytes are the clean-up's now.
+      if (status === "unverified") await endDraftFiles(tx, ctx.accountId, [draftId], now);
       // The doorbell, as `finalizeSent` rings it: the Sent copy exists, so the mirror should show it soon.
       // scoped-by: mailboxId came off the reservation's own draft in the claim
       await tx.update(mailboxes).set({ syncRequestedAt: now }).where(sql`${mailboxes.id} in (
@@ -4538,6 +4587,8 @@ export class SendService {
           eq(drafts.id, draftId), eq(drafts.accountId, ctx.accountId),
           or(eq(drafts.status, "sending"), accepted ? eq(drafts.status, "unverified") : undefined),
         )).returning({ one: sql`1` }), Number(draftMatchesAttempt));
+      // The letter is gone, and its files with it: their bytes are the clean-up's now.
+      if (draftMatchesAttempt) await endDraftFiles(tx, ctx.accountId, [draftId], now);
       /* SOMEBODY YOU HAVE WRITTEN TO IS NOT A STRANGER. `contacts` is what routing reads as
          "senders this account knows", and nothing kept it current. Here, not in the Sent
          projection, which is best-effort and skipped for an adapter that cannot say what it

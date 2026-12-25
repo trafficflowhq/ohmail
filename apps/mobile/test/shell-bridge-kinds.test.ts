@@ -44,6 +44,7 @@ describe("the bridge's guard", () => {
     for (const report of [{ openP95Ms: "a subject" }, { "anna@post.example": 1 }, [1], null]) {
       expect(readRequest({ ...head, kind: "vitals", report }), JSON.stringify(report)).toEqual({ refused: "malformed" });
     }
+    expect(readRequest({ ...head, kind: "note", what: "fileWork", n: 0 })).toMatchObject({ kind: "note", n: 0 });
     expect(readRequest({ ...head, kind: "answer", askId: 1, what: "back", took: "yes" })).toEqual({ refused: "malformed" });
     expect(readRequest({ ...head, kind: "keep", key: "k", value: 3 })).toEqual({ refused: "malformed" });
     expect(readRequest({ ...head, kind: "keep", key: "k", value: null })).toMatchObject({ kind: "keep" });

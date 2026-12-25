@@ -283,7 +283,9 @@ export interface KeptRow {
 /** What the page may note to native: a member of a closed set, and numbers. Never free text. */
 export type NoteWhat =
   | "mounted" | "durabilityLost" | "keeperRefused" | "pieceDropped" | "foreignEpoch" | "deadlinePassed"
-  | "consoleError" | "consoleWarn" | "copyFilled" | "copyHandedAcross" | "copyNotTaken";
+  | "consoleError" | "consoleWarn" | "copyFilled" | "copyHandedAcross" | "copyNotTaken"
+  /** No count: 1 while a draft's file is on its way to the server, 0 once none is. */
+  | "fileWork";
 
 /** How fast the page's views were since its last report (`ui-vitals.ts`): short names of the views' own, and numbers. */
 export type ViewVitals = Readonly<Record<string, number | null>>;
@@ -515,6 +517,7 @@ const ACTS: Record<ShellAct["act"], true> = {
 const NOTES: Record<NoteWhat, true> = {
   mounted: true, durabilityLost: true, keeperRefused: true, pieceDropped: true, foreignEpoch: true, deadlinePassed: true,
   consoleError: true, consoleWarn: true, copyFilled: true, copyHandedAcross: true, copyNotTaken: true,
+  fileWork: true,
 };
 const member = (set: object, v: unknown): boolean => typeof v === "string" && Object.prototype.hasOwnProperty.call(set, v);
 

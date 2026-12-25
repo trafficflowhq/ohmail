@@ -36,7 +36,7 @@ import {
   syncService, makePushService, rulesService, messageService, threadService, triageService,
   searchService, SearchService, contactsService, snippetsService, notifyRulesService, awayResponderService,
   attachmentsService, kbService, tagsService, draftsService, makeDraftingService, sendService,
-  FolderOpsService, scheduleService, keepScheduledFilesSealed,
+  FolderOpsService, scheduleService, keepScheduledFilesSealed, DraftFilesService, draftFileStore,
   workflowsService, proposalsService, redeemInviteGrant,
   makeAttachmentStagingPort, MailService, SmtpMailer, ResendMailer, mailAlertSink, dbFreeMailAlertSink,
   dbRecipientLimiter, makeWaitlistService, throttleKeysFor, liveBodyAdmitter,
@@ -156,17 +156,18 @@ const freshProbes = new Map<string, () => Promise<FreshConnectReading>>();
 /**
  * Managed reads and writes have separate pools on the same URL and runtime role.
  * The session ceiling applies to whichever pool the request uses.
+ * `processApi`: this server runs on, so its idle connections may stay a minute.
  */
-export function pooledDbPort(url: string): DbPort {
+export function pooledDbPort(url: string, processApi = false): DbPort {
   let probe = freshProbes.get(url);
   if (!probe) {
     probe = freshConnectProbe(url);
     freshProbes.set(url, probe);
   }
   return {
-    request: (write) => makePooledDb(url, write ? { purpose: "write" } : {}),
+    request: (write) => makePooledDb(url, { ...(write ? { purpose: "write" } : {}), processApi }),
     session: (write) => makePooledDb(url, {
-      ...(write ? { purpose: "write" } : {}), acquireTimeoutMs: SESSION_ACQUIRE_TIMEOUT_MS,
+      ...(write ? { purpose: "write" } : {}), acquireTimeoutMs: SESSION_ACQUIRE_TIMEOUT_MS, processApi,
     }),
     // A FRESH, one-connection fault pool with a short ceiling: the branch answering `503 db_busy`
     // is the one whose request pool just refused an acquire, so its row must have a connection of
@@ -536,6 +537,11 @@ export function buildServices(cfg: Wiring, door: DoorInput, parts: BagParts): Ap
     schedules: scheduleService,
     // A scheduled letter's files, sealed under this program's key ring until the letter goes (mail 0180).
     scheduledFiles: keepScheduledFilesSealed(keyProvider),
+    // The files of a draft (mail 0257). With a store the bag holds them whatever the switch says: what is kept already stays
+    // readable and removable once it is off, and the announce alone asks it.
+    ...(stagingStorage
+      ? { draftFiles: new DraftFilesService(draftFileStore(keyProvider, stagingStorage), cfg.draftFiles ?? (() => false)) }
+      : {}),
     /* The drafting call is cut before its host's kill, so a charge that bought nothing is returned
        by the request that took it (`draftWindow`); the ceiling is the door's own. */
     drafting: makeDraftingService({
@@ -1186,6 +1192,7 @@ export function depsFor(req: Request, rt: Runtime): ApiDeps {
         remoteImages: true,
         // False for clients that predate the horizon; `/hello` adds `scheduleFilesDays` from `scheduledFiles`.
         scheduleFiles: false,
+        ...(rt.services.draftFiles !== undefined && cfg.draftFiles !== null ? { draftFiles: true } : {}),
         // Reads the BAG: the routes are mounted and the feed is handed the port from the same member.
         ...(rt.services.calendar !== undefined ? { calendar: true } : {}),
         ...(rt.services.places !== undefined ? { placeSuggestions: true } : {}),

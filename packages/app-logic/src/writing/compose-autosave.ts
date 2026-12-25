@@ -13,7 +13,7 @@
 
 import type { DraftForwardSource, DraftReplyAlternate, EmailAddress, EngineDraft } from "@ohmail/wire";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { afterDraftSwitch, DraftUpdates } from "./draft-updates.js";
+import { afterDraftSwitch, DraftUpdates, type FileDiscard } from "./draft-updates.js";
 import { subscribeBrowserNetwork } from "../session/browser-online.js";
 import { usePinnedScope, type StorageScope } from "../storage/scope.js";
 import { localStorageDoor } from "../storage/durable.js";
@@ -452,7 +452,7 @@ export type ComposeFlush =
   | { kind: "failed"; reason: string | null };
 
 interface RestoreDiscardedCompose {
-  draftId: string;
+  draftId: string | null;
   bind: (fields: ComposeFields) => void;
 }
 
@@ -484,8 +484,9 @@ export interface ComposeAutosave {
    * The next compose starts a new one.
    */
   release: () => void;
+  restoringFiles: boolean;
   /** Delete the row. A queued delete can be withdrawn and its row rebound after the editor is restored. */
-  discard: () => Promise<(() => Promise<RestoreDiscardedCompose | null>) | undefined>;
+  discard: (guard?: FileDiscard) => Promise<(() => Promise<RestoreDiscardedCompose | null>) | undefined>;
   /**
    * M's fate became known — invariant T's one function. Every ending of a bound compose comes
    * through here, because three endings did not, each arriving at the same wrong state: fate
@@ -713,9 +714,11 @@ export function useComposeAutosave(opts: {
    */
   const epoch = useRef(0);
   const editorEpoch = useRef(0);
+  const restoreFiles = useRef<{ id: string; key?: string } | null>(null);
   const createdHere = useRef<string | null>(null);
   const moveBinding = useCallback((keepEditor = false) => {
     createdHere.current = null;
+    restoreFiles.current = null;
     epoch.current += 1;
     if (!keepEditor) editorEpoch.current = epoch.current;
   }, []);
@@ -1330,99 +1333,124 @@ export function useComposeAutosave(opts: {
     [engine, moveBinding, release, restorePass],
   );
 
-  const discard = useCallback(async () => {
-    const baseAtPress = base.current;
-    const id = draftIdRef.current ?? readComposeRow(owner.current);
-    const session = readComposeSession(owner.current);
-    // The message ends here: its creates are taken back, and one already on the wire is dropped when it lands.
-    ended.current.add(epoch.current);
-    for (const [key, c] of [...claims.current])
-      if (c.binding === epoch.current) {
-        c.held = false;
-        takeBack(key, false);
-      }
-    /**
-     * A held row is released, never deleted — invariant S(2). The guard is here, in the primitive,
-     * rather than at each door: `cancelCompose` calls this, so does {@link
-     * ComposeAutosave.settled}'s phantom-copy branch, and a later door would too. A row whose send
-     * may already have gone is the only surviving copy of that message and the account's only
-     * record the send happened — deleting it on an abandoned compose is how a delivered message
-     * stops being findable (the client half of the server's `send_recorded` 409). `unknown` is
-     * refused: a browser that cannot read its own record has no evidence the row is free, and a
-     * delete that has reached the server cannot be taken back.
-     */
-    const hold = holdOf(
-      engine,
-      {
-        lane: COMPOSE_SEND_KEY,
-        draftId: id ?? readComposeRow(owner.current),
-        session: composeSessionId(owner.current),
-      },
-      owner.current,
-    );
-    if (hold.kind !== "free") {
-      // Let go of it without deleting: the form is being abandoned, the row is not.
-      release();
-      return;
-    }
-    const kept: SavedCompose = {
-      signature: saved.current,
-      hash: savedHash.current,
-      mailbox: savedMailbox.current,
-    };
-    release();
-    clearEndedComposeCopies({ draftId: id, session }, owner.current);
-    if (!id) return;
-    const pending = updates.get(id);
-    const before = baseAtPress ?? engine.confirmedDraft?.(id)?.contentRevision;
-    updates.hide(id, true);
-    let row: EngineDraft | undefined;
-    let revision: string | undefined;
-    let result: MutationResult;
-    try {
-      if (pending) await pending.done;
-      const observed = engine.confirmedDraft?.(id);
-      row = observed && updates.latestRow(observed);
-      const own = updates.afterSave(id, pending?.ticket);
-      revision = own?.contentRevision ?? before;
-      const report = (answer: MutationResult) => {
-        if (answer.status === "confirmed") {
-          if (row) clearSavedComposeCopies(row, owner.current);
-          writeReplyMeta(`draft:${id}`, {}, owner.current);
-        } else if (answer.status === "rolled_back" && !composerGone.current)
-          onDiscardRefused.current?.(id, answer);
-      };
-      result = await updates.discard(
-        id,
-        revision ? { ifContentRevision: revision } : {},
-        (version, onSettled) =>
-          engine.mutate({ kind: "draft_discard", draftId: id, ...version }, { onSettled }),
-        () =>
-          !sendRecordNames(COMPOSE_SEND_KEY, id, session, owner.current) &&
-          !sendNamesRow(engine, COMPOSE_SEND_KEY, id),
-        report,
-        pending?.ticket,
+  const discard = useCallback(
+    async (guard?: FileDiscard) => {
+      const baseAtPress = base.current;
+      const id = draftIdRef.current ?? readComposeRow(owner.current);
+      const session = readComposeSession(owner.current);
+      // The message ends here: its creates are taken back, and one already on the wire is dropped when it lands.
+      ended.current.add(epoch.current);
+      for (const [key, c] of [...claims.current])
+        if (c.binding === epoch.current) {
+          c.held = false;
+          takeBack(key, false);
+        }
+      /**
+       * A held row is released, never deleted — invariant S(2). The guard is here, in the primitive,
+       * rather than at each door: `cancelCompose` calls this, so does {@link
+       * ComposeAutosave.settled}'s phantom-copy branch, and a later door would too. A row whose send
+       * may already have gone is the only surviving copy of that message and the account's only
+       * record the send happened — deleting it on an abandoned compose is how a delivered message
+       * stops being findable (the client half of the server's `send_recorded` 409). `unknown` is
+       * refused: a browser that cannot read its own record has no evidence the row is free, and a
+       * delete that has reached the server cannot be taken back.
+       */
+      const hold = holdOf(
+        engine,
+        {
+          lane: COMPOSE_SEND_KEY,
+          draftId: id ?? readComposeRow(owner.current),
+          session: composeSessionId(owner.current),
+        },
+        owner.current,
       );
-      if (result.status !== "queued") {
-        report(result);
+      if (hold.kind !== "free") {
+        // Let go of it without deleting: the form is being abandoned, the row is not.
+        release();
         return;
       }
-    } finally {
-      updates.hide(id, false);
-    }
-    return async (): Promise<RestoreDiscardedCompose | null> => {
-      if ((await engine.withdrawQueued?.(result.key).catch(() => "unknown")) !== "withdrawn") return null;
-      return {
-        draftId: id,
-        bind: (fields) => {
-          const current = engine.confirmedDraft?.(id);
-          if (row && current && current.contentRevision === revision && current.updatedAt === row.updatedAt) {
-            adopt(id, fields, revision, kept);
-          }
-        },
+      const kept: SavedCompose = {
+        signature: saved.current,
+        hash: savedHash.current,
+        mailbox: savedMailbox.current,
       };
-    };
-  }, [adopt, engine, release, takeBack, updates]);
+      release();
+      clearEndedComposeCopies({ draftId: id, session }, owner.current);
+      if (!id) return;
+      const pending = updates.get(id);
+      const before = guard ? guard.revision : (baseAtPress ?? engine.confirmedDraft?.(id)?.contentRevision);
+      updates.hide(id, true);
+      let row: EngineDraft | undefined;
+      let revision: string | undefined;
+      let result: MutationResult;
+      try {
+        if (pending) await pending.done;
+        const observed = engine.confirmedDraft?.(id);
+        row = observed && updates.latestRow(observed);
+        const own = updates.afterSave(id, pending?.ticket);
+        revision = own?.contentRevision ?? before;
+        const report = (answer: MutationResult) => {
+          guard?.answer(answer);
+          if (answer.status === "confirmed") {
+            if (row) clearSavedComposeCopies(row, owner.current);
+            writeReplyMeta(`draft:${id}`, {}, owner.current);
+          } else if (answer.status === "rolled_back" && !composerGone.current)
+            onDiscardRefused.current?.(id, answer);
+        };
+        result = await updates.discard(
+          id,
+          revision ? { ifContentRevision: revision } : {},
+          (version, onSettled) =>
+            engine.mutate({ kind: "draft_discard", draftId: id, ...version }, { onSettled }),
+          () =>
+            !sendRecordNames(COMPOSE_SEND_KEY, id, session, owner.current) &&
+            !sendNamesRow(engine, COMPOSE_SEND_KEY, id),
+          report,
+          pending?.ticket,
+          guard,
+        );
+        if (guard) {
+          if (result.status === "queued") guard.answer(result);
+          else report(result);
+          return async (): Promise<RestoreDiscardedCompose | null> => {
+            const outcome = await guard.undo();
+            if (outcome === "refused") return null;
+            return {
+              draftId: outcome === "deleted" ? null : id,
+              bind: (fields) => {
+                if (outcome === "deleted") restoreFiles.current = { id };
+                else if (guard.unchanged()) adopt(id, fields, revision, kept);
+              },
+            };
+          };
+        }
+        if (result.status !== "queued") {
+          report(result);
+          return;
+        }
+      } finally {
+        updates.hide(id, false);
+      }
+      return async (): Promise<RestoreDiscardedCompose | null> => {
+        if ((await engine.withdrawQueued?.(result.key).catch(() => "unknown")) !== "withdrawn") return null;
+        return {
+          draftId: id,
+          bind: (fields) => {
+            const current = engine.confirmedDraft?.(id);
+            if (
+              row &&
+              current &&
+              current.contentRevision === revision &&
+              current.updatedAt === row.updatedAt
+            ) {
+              adopt(id, fields, revision, kept);
+            }
+          },
+        };
+      };
+    },
+    [adopt, engine, release, takeBack, updates],
+  );
 
   /**
    * ── INVARIANT T's ONE FUNCTION ──────────────────────────────────────────────────────────────
@@ -1663,6 +1691,9 @@ export function useComposeAutosave(opts: {
       const seq = ++writeSeq.current;
       // A create's key is minted here and claimed before the await: a door asks for it while it waits.
       const key = row === null ? (first?.key ?? crypto.randomUUID()) : undefined;
+      const source = restoreFiles.current;
+      if (key !== undefined && source) source.key ??= key;
+      const filesOf = key !== undefined && source?.key === key ? source.id : undefined;
       if (key !== undefined) {
         claims.current.set(key, {
           sig: signature,
@@ -1713,6 +1744,7 @@ export function useComposeAutosave(opts: {
             {
               kind: "draft_save",
               draftId: row,
+              ...(filesOf ? { filesOf } : {}),
               // The version these words were written on: a row moved off it refuses them.
               ...(stated ? { ifContentRevision: stated } : {}),
               // The mailbox rides CREATE and UPDATE alike: on an update it re-homes the row to
@@ -2609,6 +2641,7 @@ export function useComposeAutosave(opts: {
     draftId,
     adopt,
     release,
+    restoringFiles: restoreFiles.current !== null,
     discard,
     flush,
     switchAway,

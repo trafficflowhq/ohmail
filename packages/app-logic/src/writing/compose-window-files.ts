@@ -1,5 +1,32 @@
 import type { ComposeAttachment } from "@ohmail/wire";
 import { scopeSuffix, type StorageScope } from "../storage/scope.js";
+import { isOnServer, serverFileOf, type ServerFile } from "../write/server-file.js";
+
+/** An attachment between two windows. What it is on the server is known by the object, which a message copies: it travels beside. */
+type MovedFile = ComposeAttachment & { onServer?: Omit<ServerFile, "slot"> };
+
+function toMove(file: ComposeAttachment, whole: (id: string) => string | null): MovedFile {
+  const it = serverFileOf(file);
+  if (it === undefined) return file;
+  // What the window it came from knew stands too: this one may be offline and not have asked the server yet.
+  const sum = whole(it.id) ?? it.contentSha256 ?? null;
+  // One still on its way is taken over by its bytes: the window it leaves takes its upload back.
+  if (it.here && sum === null) return file;
+  return {
+    ...file,
+    onServer: {
+      id: it.id,
+      sizeBytes: it.sizeBytes,
+      here: it.here,
+      ...(sum !== null ? { contentSha256: sum } : {}),
+    },
+  };
+}
+
+function moved({ onServer, ...file }: MovedFile): ComposeAttachment {
+  if (onServer !== undefined) isOnServer(file, { slot: "", ...onServer });
+  return file;
+}
 
 const RECEIVE_MS = 30_000;
 
@@ -16,7 +43,13 @@ function openChannel(owner: StorageScope, id: string): BroadcastChannel | null {
 }
 
 /** A picked file stays in memory. The source keeps its editor until the destination accepts it. */
-export function offerComposeWindowFiles(owner: StorageScope, id: string, files: ComposeAttachment[]) {
+export function offerComposeWindowFiles(
+  owner: StorageScope,
+  id: string,
+  files: ComposeAttachment[],
+  /** The checksum of the file the server has whole, or null. */
+  whole: (id: string) => string | null = () => null,
+) {
   const channel = openChannel(owner, id);
   if (!channel) return null;
   let complete: (received: boolean) => void = () => {};
@@ -32,7 +65,7 @@ export function offerComposeWindowFiles(owner: StorageScope, id: string, files: 
   channel.onmessage = ({ data }) => {
     if (data === "ready") {
       try {
-        channel.postMessage(files);
+        channel.postMessage(files.map((file) => toMove(file, whole)));
       } catch {
         end(false);
       }
@@ -65,7 +98,7 @@ export function receiveComposeWindowFiles(
   }, RECEIVE_MS);
   channel.onmessage = ({ data }) => {
     if (!Array.isArray(data) || data.length === 0 || !data.every(isAttachment)) return;
-    incoming = { owner, id, files: data };
+    incoming = { owner, id, files: data.map(moved) };
     channel.postMessage("received");
     cancel();
     done(true);

@@ -50,7 +50,7 @@ const COLUMNS = new Map<string, Set<string>>(
 const bare = (arm: string): string => arm.replace(/::text$/, "");
 
 describe("every table of a server is in exactly one class, and the classes agree with the map", () => {
-  it("a server holds 117 tables: 86 of the account, 14 read before sign-in, 5 of the staff, 12 of operations", () => {
+  it("a server holds 118 tables: 87 of the account, 14 read before sign-in, 5 of the staff, 12 of operations", () => {
     const counts: Record<string, number> = {};
     for (const t of serverTables()) {
       const c = tableClass(t);
@@ -58,9 +58,9 @@ describe("every table of a server is in exactly one class, and the classes agree
       counts[c!] = (counts[c!] ?? 0) + 1;
     }
     expect(tableClass("worker_topology")).toBe("operations");
-    expect(serverTables()).toHaveLength(117);
-    expect(counts).toEqual({ account: 86, keyed: 14, staff: 5, operations: 12 });
-    expect(lockedTables()).toHaveLength(105);
+    expect(serverTables()).toHaveLength(118);
+    expect(counts).toEqual({ account: 87, keyed: 14, staff: 5, operations: 12 });
+    expect(lockedTables()).toHaveLength(106);
   });
 
   it("keeps the mailbox learning note and log inside the account", () => {
@@ -117,9 +117,9 @@ describe("each locked table's policies", () => {
     }
   });
 
-  it("the account's policy on the 98 tables that name an account, for both logins and every verb", () => {
+  it("the account's policy on the 99 tables that name an account, for both logins and every verb", () => {
     const own = rows.filter((r) => r.name === "lock_account");
-    expect(own).toHaveLength(98);
+    expect(own).toHaveLength(99);
     for (const r of own) {
       expect(r.verb).toBe("ALL");
       expect([...r.roles]).toEqual([API_ROLE, WORKER_ROLE]);
@@ -200,7 +200,7 @@ describe("each locked table's policies", () => {
     for (const r of rows.filter((x) => x.name === "lock_worker_past_lock")) expect(r.check).toBe("false");
     expect(rows.filter((r) => r.name === "lock_worker_roster").map((r) => r.table))
       .toEqual(["devices", "outbound_send_fingerprints", "sessions"]);
-    expect(rows.filter((r) => r.name === "lock_worker_past_delete")).toHaveLength(16);
+    expect(rows.filter((r) => r.name === "lock_worker_past_delete")).toHaveLength(17);
     const staff = rows.find((r) => r.table === "staff_sessions" && r.name === "lock_worker_past_read")!;
     expect(staff.using).toBe(`ohmail.current_account() IS NULL AND (expires_at < pg_catalog.now() - interval '30 days')`);
     // The owed notices: read alone, the claim runs bound.
@@ -251,7 +251,7 @@ describe("each locked table's policies", () => {
     const present = new Set([API_ROLE, WORKER_ROLE]);
     expect(policiesFor(rows, present).some((r) => r.roles.includes(STAFF_ROLE) || r.roles.includes(PLANE_ROLE))).toBe(false);
     const worker = policiesNaming(WORKER_ROLE);
-    expect(worker).toHaveLength(150);
+    expect(worker).toHaveLength(153);
     expect(worker[0]).toBe("public.account_closures.lock_account");
     expect([...worker].sort()).toEqual(worker);
   });
@@ -539,6 +539,7 @@ describe("the horizons", () => {
     idempotency_keys: {},
     erased_bearers: {},
     attachment_staging: {},
+    draft_files: {},
     outbound_send_fingerprints: { SEND_FINGERPRINT_RETENTION_MS },
     account_lifecycle_notices: { ERASED_NOTICE_KEEP_YEARS },
     account_counters: { AUTH_THROTTLE_RETENTION_MS },
@@ -656,7 +657,7 @@ describe("the check's verdict over the catalog's facts", () => {
     ];
     for (const role of [API_ROLE, WORKER_ROLE]) {
       expect(lockVerdict({ ...parted, connected: { ...parted.connected, name: role } }, { role }))
-        .toMatchObject({ verdict: "broken", why: lines, listed: 105, role: { policies: "equal" } });
+        .toMatchObject({ verdict: "broken", why: lines, listed: 106, role: { policies: "equal" } });
     }
     expect(lockVerdict(parted)).toMatchObject({ verdict: "broken", why: lines });
     expect(lockDrift(parted)).toEqual([
@@ -693,7 +694,7 @@ describe("the check's verdict over the catalog's facts", () => {
     const why = what.map(([table, w]) => `on ${table}, ${w}`);
     for (const role of [API_ROLE, WORKER_ROLE]) {
       expect(lockVerdict({ ...withCode, connected: { ...withCode.connected, name: role } }, { role }))
-        .toMatchObject({ verdict: "broken", why, listed: 105, role: { policies: "equal" } });
+        .toMatchObject({ verdict: "broken", why, listed: 106, role: { policies: "equal" } });
     }
     expect(lockVerdict(withCode)).toMatchObject({ verdict: "broken", why, role: { policies: "not-judged" } });
     expect(lockDrift(withCode)).toEqual(what.map(([table, w]) => `LOCK_DRIFT tables.code ${table}: ${w}`));

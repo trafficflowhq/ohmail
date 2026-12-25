@@ -285,7 +285,7 @@ function FrameBody({ host }: { host: FrameHost }) {
   }, [host.device.build.surface, write]);
   const CalendarAbove = calendar?.Above;
   const parts = detached ? (
-    <main className="fr-frame fr-secondary">
+    <main className="fr-frame fr-secondary" data-calendar={product === "cal" ? "" : undefined}>
       <ConnectionHost host={host} feed={inner.connection} notices={inner.notices} commands={commands} />
       {panes.reading}
       <div className="fr-report">

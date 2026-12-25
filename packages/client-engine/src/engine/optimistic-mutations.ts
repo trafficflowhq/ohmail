@@ -1173,7 +1173,7 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
         error: e.lastError ?? { message: "the server did not accept this change", code: null, status: null },
         superseded: e.superseded === true,
         retryable: !parked && e.superseded !== true
-          && e.retryRefused === undefined
+          && (e.retryRefused === undefined || (e.retryRefused === "no_trash_folder" && e.mutation.kind === "message_delete"))
           && !this.refusedLocally.has(row.id),
         refusedCode: parked ? "send_unverified" : e.retryRefused
           ?? this.refusedLocally.get(row.id)
@@ -2911,6 +2911,9 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
       if (missingSend || p.restored === true || (p.told && m.kind === "draft_save") || reportExplicit || (this.retainRefusedLetterChanges && letterChange)) {
         this.sayEnded(p, "refused");
         const code = rejection.code;
+        // A delete refused for want of a Trash stays triable by hand: the person may add one.
+        const retryableByHand = (code === "send_unverified" && !missingSend)
+          || (code === "no_trash_folder" && m.kind === "message_delete");
         const record: PersistedOutboxEntry = {
           v: OUTBOX_ENTRY_VERSION, id: p.id, ...letterRecord(p), n: p.n, at: p.at,
           attempts: p.attempts ?? 0,
@@ -2921,7 +2924,7 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
           ...(p.scheduleAsked === true ? { scheduleAsked: true } : {}),
           ...(p.keepCreateReceipt === true ? { keepCreateReceipt: true } : {}),
           ...andDoneOf(p),
-          ...(code === "send_unverified" && !missingSend ? {} : { retryRefused: code ?? "refused" }),
+          ...(retryableByHand ? {} : { retryRefused: code ?? "refused" }),
         };
         try {
           await this.store.commitLocal(
@@ -3013,6 +3016,8 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
     if (outcome.earlierWordsKept === true) return false;
     // No copy is in Sent and none will be: a painted row would vanish at its expiry.
     if (outcome.sentCopy === "missing") return false;
+    // The bytes of the draft's files are on the server alone: a painted copy would show a letter without them.
+    if (m.draftFiles?.length) return false;
     const header = outcome.providerMessageId;
     if (!header) return false;
     // One copy per message: a re-press under the key confirms the same delivery again.

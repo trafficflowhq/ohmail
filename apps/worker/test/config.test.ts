@@ -490,3 +490,15 @@ describe("the folder watch switch, TF_FOLDER_WATCH", () => {
     }
   });
 });
+
+describe("the folder skip switch, TF_FOLDER_SKIP", () => {
+  it.each([undefined, "", "   ", "0", "off", " off "])("reads %s as off, the same as unset", (value) => {
+    expect(loadConfig({ ...BASE, TF_FOLDER_SKIP: value }).folderSkip).toBe("off");
+  });
+  it.each(["shadow", "on", " on "])("reads %s", (value) => {
+    expect(loadConfig({ ...BASE, TF_FOLDER_SKIP: value }).folderSkip).toBe(value.trim());
+  });
+  it.each(["1", "yes", "ON", "invalid"])("refuses %s by name", (value) => {
+    expect(refusal({ TF_FOLDER_SKIP: value }).configVar).toBe("TF_FOLDER_SKIP");
+  });
+});

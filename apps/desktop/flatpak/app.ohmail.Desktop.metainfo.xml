@@ -78,6 +78,32 @@
   </screenshots>
 
   <releases>
+    <release version="2.2.23" date="2026-12-25">
+      <description>
+        <ul>
+          <li>An attachment that stops loading says so</li>
+          <li>The calendar's arrows are back on narrow phones</li>
+          <li>Ctrl+A chooses every message in the list</li>
+          <li>Large mailboxes can be checked faster</li>
+          <li>A letter with an impossible date keeps the day it arrived</li>
+          <li>Opening and moving mail is faster</li>
+          <li>Month tells a screen reader which day an appointment is on</li>
+          <li>Month opens and scrolls faster</li>
+          <li>The notice about a missing Trash folder names its message</li>
+          <li>Every open window says that a letter was not sent</li>
+          <li>Moving mail without a connection says where it went</li>
+          <li>The phone apps start with less</li>
+          <li>Opening a restored reply keeps your newer words</li>
+          <li>Changing an appointment's length by keyboard says which one</li>
+          <li>Search opens faster</li>
+          <li>Search results show what the lists show</li>
+          <li>Your files stay in view while a letter is sent</li>
+          <li>Setup keeps the people you ticked</li>
+          <li>A Trash folder you add later is found</li>
+          <li>Faster after a short pause</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.2.21" date="2026-12-24">
       <description>
         <ul>
@@ -189,25 +215,6 @@
           <li>The page says when your server does not answer</li>
           <li>The mail after a trial says the trial ended, within the hour</li>
           <li>The desktop and phone apps say when a trial has ended</li>
-        </ul>
-      </description>
-    </release>
-    <release version="2.2.17" date="2026-12-23">
-      <description>
-        <ul>
-          <li>Back shows the letter at once</li>
-          <li>Single added dates and surviving days of a cancelled series can be changed</li>
-          <li>An invitation says when it was changed or cancelled, and that it repeats</li>
-          <li>Large calendars open faster</li>
-          <li>Making an event on the phone is easier</li>
-          <li>The phone calendar stays readable at a large text size</li>
-          <li>Screen readers hear cancelled events and the hour the clocks repeat</li>
-          <li>The calendar app opens again as soon as the account does</li>
-          <li>Every appointment stands in the calendar, whatever its time zone is called</li>
-          <li>Dates in the settings put the day first</li>
-          <li>A letter's files and invitation are there after a reload</li>
-          <li>Attached files stand in the order they were sent</li>
-          <li>Letters from people you know stay in the Ohbox after a reload</li>
         </ul>
       </description>
     </release>

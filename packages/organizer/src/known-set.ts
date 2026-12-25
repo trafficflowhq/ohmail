@@ -142,6 +142,8 @@ const INDEX_SLOT_BYTES = 24;
 const WORKING_LOCATOR_ROW_BYTES = 8192;
 export const KNOWN_WORKING_PAGE_ROWS = 512;
 export const KNOWN_COLD_PROJECTION_ROWS = 4096;
+/** How long {@link KnownSetCache.heldCounts} may answer without a read, for a write this process did not make. */
+const HELD_COUNTS_MS = 10 * 60_000;
 
 export function estimateRetainedBytes(rows: ReadonlyArray<KnownLocator>): number {
   let total = 0;
@@ -317,6 +319,7 @@ export const KNOWN_SET_NEUTRAL: ReadonlySet<string> = new Set([
      `messages` column the memo reads. */
   "markAwayReplyUndeliverable",
   "isGraduated", "getMailbox", "listScreenerBacklog", "getMailboxFolders", "listKnownLocators", "listKnownLocatorsWithin", "listKnownLocatorRange", "listPriorKnownLocators",
+  "countKnownLocators",
   "hasPlacelessLetters", "listWronglyGone", "goneWithoutPress", "placesOf", "anyDeletedAt",
   /* `mailboxes.status` and the erasure stamp beside it, locked for the transaction — the ingest's
      own "is this mailbox still here". A read of a table this projection does not join at all. */
@@ -494,6 +497,8 @@ export class KnownSetCache {
   /** Bumped by every drop and every insert or move the memo is told of, warm or cold: a read the
       count moved under predates a write, so it is handed back and never kept. */
   private writes = 0;
+  /** The store's letter counts, good while `writes` stands — see {@link heldCounts}. */
+  private held: { writes: number; until: number; counts: ReadonlyMap<string, number> } | null = null;
   private cycleReads = 0;
   private cycleHits = 0;
   /** Writes through the watched repo that may have removed an instance — see {@link removals}. */
@@ -526,6 +531,19 @@ export class KnownSetCache {
   }
 
   reserveWorking(rows: number): Promise<() => void> { return this.budget.reserveWorking(rows); }
+
+  /**
+   * How many letters the store holds per `folder\u0000epoch`, for a mailbox too large to remember.
+   * Read again after any write that may have moved one, so a quiet mailbox asks once in ten minutes.
+   */
+  async heldCounts(read: () => Promise<ReadonlyMap<string, number>>): Promise<ReadonlyMap<string, number>> {
+    if (this.held !== null && this.held.writes === this.writes && Date.now() < this.held.until)
+      return this.held.counts;
+    const writes = this.writes;
+    const counts = await read();
+    this.held = { writes, until: Date.now() + HELD_COUNTS_MS, counts };
+    return counts;
+  }
 
   /** Called once at the top of every cycle, so the census below is per cycle. */
   beginCycle(): void {

@@ -2511,6 +2511,28 @@ export const scheduledSendFiles = sqliteTable("scheduled_send_files", {
   dekKeyVersion: integer("dek_key_version"),
 }, (t) => ({ pk: primaryKey({ columns: [t.accountId, t.draftId, t.fileNo, t.seq] }) }));
 
+/** Mail 0257: the files of a draft — the pg table's twin. */
+export const draftFiles = sqliteTable("draft_files", {
+  accountId: text("account_id").notNull(),
+  id: text("id").notNull(),
+  draftId: text("draft_id").notNull(),
+  filename: text("filename").notNull(),
+  contentType: text("content_type").notNull(),
+  sizeBytes: integer("size_bytes").notNull(),
+  contentSha256: text("content_sha256").notNull(),
+  pieces: integer("pieces").notNull(),
+  received: integer("received").notNull().default(0),
+  dekEnc: text("dek_enc"),
+  dekKeyVersion: integer("dek_key_version"),
+  readyAt: integer("ready_at", { mode: "timestamp_ms" }),
+  expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).default(NOW_MS).notNull(),
+}, (t) => ({
+  pk: primaryKey({ columns: [t.accountId, t.id] }),
+  ixDraft: index("draft_files_account_draft_idx").on(t.accountId, t.draftId),
+  ixExpires: index("draft_files_expires_idx").on(t.expiresAt),
+}));
+
 /**
  * The mail-domain half as one object, for `drizzle(client, { schema })`.
  *

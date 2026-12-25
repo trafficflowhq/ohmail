@@ -100,6 +100,7 @@ export const HORIZONS: readonly Horizon[] = [
   h("idempotency_keys", [], "expires_at <= pg_catalog.now()"),
   h("erased_bearers", [], "expires_at <= pg_catalog.now()"),
   h("attachment_staging", [], "expires_at <= pg_catalog.now()"),
+  h("draft_files", [], "expires_at <= pg_catalog.now()"),
   h("outbound_send_fingerprints", [ms("SEND_FINGERPRINT_RETENTION_MS", SEND_FINGERPRINT_RETENTION_MS)],
     ago("created_at", ms("SEND_FINGERPRINT_RETENTION_MS", SEND_FINGERPRINT_RETENTION_MS)),
     { runs: "bound", guards: [{ table: "outbound_sends", what: "the send a claim points at, still held" }] }),

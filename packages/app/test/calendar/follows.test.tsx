@@ -522,7 +522,7 @@ describe("the calendar's body", () => {
     put("calendar", studio.id, studio);
     put("calendar_event", "ev-1", event("ev-1", "Kiln check", "20261116", { notes: "Inspect the glaze" }));
     const made = mount(engine, port, "#/cal/week/2026-11-16");
-    fireEvent.click(screen.getByRole("button", { name: /Kiln check/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Kiln check/ }));
     const details = screen.getByRole("dialog", { name: "Kiln check" });
     expect(within(details).getByText("Inspect the glaze")).toBeTruthy();
     expect(document.documentElement.dataset.product).toBe("cal");
@@ -545,7 +545,7 @@ describe("the calendar's body", () => {
       }),
     );
     mount(engine, port, "#/cal/week/2026-11-16");
-    fireEvent.click(screen.getByRole("button", { name: /Kiln check/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Kiln check/ }));
     expect(screen.getByRole("dialog", { name: "Kiln check" })).toBeTruthy();
     act(() => put("calendar", studio.id, { ...studio, access: "busy" }));
     expect(screen.getByRole("dialog", { name: "Busy" })).toBeTruthy();
@@ -689,7 +689,7 @@ describe("the calendar's body", () => {
     put("calendar_event", "ev-2", event("ev-2", "Glaze firing", "20261118", long("20261118")));
     mount(engine, port, "#/cal/week/2026-11-16");
     const chips = ["Kiln check", "Glaze firing"].map((title) =>
-      screen.getByRole("button", { name: new RegExp(title) }),
+      screen.getByRole("button", { name: new RegExp(`^${title}`) }),
     );
     for (const chip of chips) {
       expect(chip.getAttribute("aria-busy")).toBe("true");
@@ -725,7 +725,9 @@ describe("the calendar's body", () => {
       }),
     );
     mount(engine, port, `#/cal/week/2026-11-16/e/${encodeURIComponent(`standup@${stored}`)}`);
-    expect(screen.getByRole("button", { name: /Standup, moved/ }).getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByRole("button", { name: /^Standup, moved/ }).getAttribute("aria-expanded")).toBe(
+      "true",
+    );
   });
 
   it("says in one line that the calendar cannot be read where the host hands in no port", () => {
@@ -939,12 +941,12 @@ describe("the calendar frame", () => {
     );
     const menu = screen.getByRole("menu", { name: "Calendars" });
     const toggle = within(menu).getByRole("menuitemcheckbox", { name: "Show Studio", checked: true });
-    expect(screen.getByRole("button", { name: /Kiln check/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Kiln check/ })).toBeTruthy();
     await act(async () => fireEvent.click(toggle));
     expect(within(menu).getByRole("menuitemcheckbox", { name: "Show Studio", checked: false })).toBe(toggle);
-    expect(screen.queryByRole("button", { name: /Kiln check/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Kiln check/ })).toBeNull();
     await act(async () => fireEvent.click(toggle));
-    expect(screen.getByRole("button", { name: /Kiln check/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Kiln check/ })).toBeTruthy();
     expect(host.device.address.read()).toBe("#/cal/week/2026-11-16");
   });
 
@@ -1736,7 +1738,7 @@ it("opens the exact refusal from the activity list", async () => {
 it.each([
   ["agenda/2026-11-16", ".cal-ag-list", "a412cd57b5eb65ee5d048c543e14056666bdd31da54c77fbc81ca594454a9a92"],
   ["find?q=Workshop", ".cal-sr-list", "38cfed4198b3ec8e0cd2820332ccea9830d65d5bbf81e73acb0df6c9a098aa2c"],
-  ["month/2026-11-16", ".cal-mo", "b5304bd91bb2dbe95ef0d7dda43ee1b91b6ce5582424b6fef9b449b42e2de7ad"],
+  ["month/2026-11-16", ".cal-mo", "83a3914852dc2e865de389950c284fbe683f8031e946e03086a5f21d172d13dc"],
   ["agenda/2026-11-16/e/0", ".oh-ecard", "c8566af3ce2f43b190f42b0dd88915efb220db7513fad3ff5dc7044f32b0f878"],
 ])("keeps the original calendar markup at %s", async (view, selector, expected) => {
   vi.useFakeTimers({ toFake: ["Date"] });
@@ -1752,8 +1754,8 @@ it.each([
 });
 
 it.each([
-  ["day/2026-11-16", "1d2ee58e03ee81206e819b11b885fbe0e1f15a20f2c8af1f1763be9ded27665b"],
-  ["week/2026-11-16", "2c7c1bcbf9e3808f7019c799c9d0ec0fd42396d8038e6ec1855c45d00fdff0ab"],
+  ["day/2026-11-16", "ccd7c8bec03e5c3a97bb73381752e9d4566e3d98425569a5372bc39d774c33b9"],
+  ["week/2026-11-16", "3ea56dbc7c2a241e06d49294673e811a1db2ad232158b78cfcc0e9abf5ea3ab6"],
   ["year/2026-11-16", "2b450e778c6130ad0046d28bd318d49cce961b19b52d3bee9b0cd98c6b5d3128"],
   ["agenda/2026-11-16", "aa2c81be6d8209ef65afae54a7462432ee5359d32cba2f622f1a98a02582ea9f"],
   ["find?q=Workshop", "e3a403da50f393e0b0d91459d8bcfc1462e1cb6158b12ee626fd1e25a437a37b"],

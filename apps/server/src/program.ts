@@ -53,7 +53,7 @@ export function buildProgram(settings: Settings, door: DoorInput, waitShutdown?:
   let owned: OwnedDb | null = null;
   const db = cfg.database.kind === "owned"
     ? ownedDbPort((owned = makeOwnedDb(cfg.database.url, { role: "api" })).db)
-    : pooledDbPort(cfg.database.url);
+    : pooledDbPort(cfg.database.url, settings.door === "process");
 
   // ONE customer mailer for the program: auth's ceremonies, the funnel and the lifecycle mails share it.
   let mail: { value: MailService | null } | null = null;

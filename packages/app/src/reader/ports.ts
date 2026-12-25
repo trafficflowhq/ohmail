@@ -120,6 +120,7 @@ export interface ReaderFile {
   readonly inline: boolean;
   readonly calendarBody?: boolean;
   readonly objectUrl?: string;
+  readonly metadataOnly?: boolean;
   readonly previewTooLarge?: boolean;
   readonly saving?: boolean;
   readonly code?: string | null;
@@ -225,7 +226,7 @@ export interface ReaderParts {
    * The shell's one look at a file's bytes; `none`: a press saves. A function is the host's own viewer (the phone
    * app's: the system's); where it says which types it `shows`, a file of another type is saved.
    */
-  readonly look: HostLook | { readonly usePdf: PdfLook } | "none";
+  readonly look: HostLook | { readonly usePdf: PdfLook | null } | "none";
   /**
    * What the shell says of the copy in Sent of a letter the account sent, where that copy is missing or still owed:
    * its sentence in `write`'s words, drawn as a note under the letter's recipients; null where there is nothing to

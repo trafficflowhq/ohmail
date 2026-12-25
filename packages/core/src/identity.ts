@@ -142,7 +142,7 @@ function field(out: Buffer[], label: string, value: string | null): void {
 /** Everything the fingerprint reads. A subset of {@link NormalizedMessage}, named so it is auditable. */
 export type FingerprintInput = Pick<
   NormalizedMessage,
-  "canonical" | "subject" | "from" | "to" | "cc" | "date" | "textBody" | "ownText" | "htmlBody" | "attachments" | "firstReading"
+  "canonical" | "subject" | "from" | "to" | "cc" | "date" | "textBody" | "ownText" | "htmlBody" | "attachments" | "firstReading" | "runtimeDate"
 >;
 
 /**
@@ -156,7 +156,7 @@ export type FingerprintInput = Pick<
  * OUT of {@link verifiesLegacyIdentity}, where it would meet a Postgres `timestamptz`.
  */
 export function messageFingerprint(m: FingerprintInput): string {
-  if (m.firstReading) return messageFingerprint({ ...m.firstReading, date: m.date });
+  if (m.firstReading) return messageFingerprint({ ...m.firstReading, date: m.date, runtimeDate: m.runtimeDate });
   // The version tag is INSIDE the hashed bytes as well as on the key. A future `fp2` that reads
   // one more field must not be able to produce an `fp1` digest for any input.
   const parts: Buffer[] = [
@@ -167,7 +167,9 @@ export function messageFingerprint(m: FingerprintInput): string {
   for (const a of m.to) field(parts, LABEL.to, a.address);
   for (const a of m.cc) field(parts, LABEL.cc, a.address);
   field(parts, LABEL.subject, m.subject);
-  field(parts, LABEL.date, m.date === null ? null : String(m.date.getTime()));
+  // A day no calendar has gives a letter no date to show, but two such letters are still told apart by what they state.
+  const date = m.date ?? m.runtimeDate ?? null;
+  field(parts, LABEL.date, date === null ? null : String(date.getTime()));
   field(parts, LABEL.textHash, bodyHash(m.ownText ?? m.textBody));
   field(parts, LABEL.htmlHash, m.htmlBody === null ? null : bodyHash(m.htmlBody));
   for (const a of m.attachments) {

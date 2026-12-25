@@ -1,3 +1,6 @@
+/** The window's document; `null` where there is none (a server render, a test environment without one). */
+const here = (): Document | null => (typeof document === "undefined" ? null : document);
+
 /**
  * Is nobody looking? — the one guard every standing poll asks.
  *
@@ -7,5 +10,13 @@
  * environment without one — because a poll that cannot see a window must keep working.
  */
 export function documentHidden(): boolean {
-  return typeof document !== "undefined" && document.visibilityState === "hidden";
+  return here()?.visibilityState === "hidden";
+}
+
+/**
+ * Is the person looking at THIS window? A window behind another one is still "visible"; only the one in front has the
+ * focus. For what is said once and then counts as seen.
+ */
+export function windowLookedAt(): boolean {
+  return !documentHidden() && (here()?.hasFocus() ?? true);
 }

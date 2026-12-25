@@ -73,6 +73,12 @@ function useFilePreview(look: Preview | null, id: string) {
   return { failed, busy, start, trigger };
 }
 
+/** A file this device knows by name and size only: nothing of it can be opened or saved here. */
+function NamedFile({ item }: { item: ReaderFile }) {
+  const locale = useLocale();
+  return <FileTile kind={kindOf(item)} name={item.filename} size={sizeOf(item.sizeBytes, locale)} />;
+}
+
 function Tile({
   messageId,
   item,
@@ -257,6 +263,7 @@ export function LetterFiles({
   const hostViewer = typeof viewer === "function";
   const look = hostViewer ? { usePdf: null } : viewer;
   const many = items.length > 1;
+  const complete = !items.some((item) => item.metadataOnly);
   return (
     <KitFiles
       summary={
@@ -271,7 +278,7 @@ export function LetterFiles({
           : undefined
       }
       all={
-        many
+        many && complete
           ? {
               label: t("downloadAll"),
               busy: files.downloadingAll(messageId),
@@ -281,16 +288,20 @@ export function LetterFiles({
           : undefined
       }
     >
-      {items.map((item) => (
-        <Tile
-          key={JSON.stringify([messageId, item.id])}
-          messageId={messageId}
-          item={item}
-          files={files}
-          preview={hostViewer && isLinkList(item) ? select : preview}
-          shows={isLinkList(item) ? undefined : shows}
-        />
-      ))}
+      {items.map((item) =>
+        item.metadataOnly ? (
+          <NamedFile key={JSON.stringify([messageId, item.id])} item={item} />
+        ) : (
+          <Tile
+            key={JSON.stringify([messageId, item.id])}
+            messageId={messageId}
+            item={item}
+            files={files}
+            preview={hostViewer && isLinkList(item) ? select : preview}
+            shows={isLinkList(item) ? undefined : shows}
+          />
+        ),
+      )}
       {active && typeof look === "object" && items.some((item) => item.id === active.id) ? (
         <LetterPreview
           messageId={messageId}
@@ -310,7 +321,7 @@ export function LetterFiles({
 
 export function LetterPreview({
   messageId,
-  items,
+  items: listed,
   activeId,
   select,
   close,
@@ -332,6 +343,8 @@ export function LetterPreview({
   const t = useText("attachmentPreview");
   const attachments = useText("attachments");
   const locale = useLocale();
+  // The file in view stays, so its place never points at nothing.
+  const items = listed.filter((item) => !item.metadataOnly || item.id === activeId);
   const index = items.findIndex((item) => item.id === activeId);
   const item = items[index]!;
   const { releasePreviews, ensure } = files;
@@ -360,7 +373,7 @@ export function LetterPreview({
       retry={() => ensure(messageId, activeId, { retry: true })}
       download={{ label: t("download"), busy: item.saving, onPress: () => files.open(messageId, activeId) }}
       all={
-        items.length > 1
+        items.length > 1 && items.length === listed.length
           ? {
               label: attachments("downloadAll"),
               busy: files.downloadingAll(messageId),

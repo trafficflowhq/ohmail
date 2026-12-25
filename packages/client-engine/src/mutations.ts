@@ -179,8 +179,9 @@ export function sentOverlayMessage(
     snippet: m.body.slice(0, 200),
     body: m.body,
     unread: false,
-    hasAttachments: (m.attachments?.length ?? 0) > 0,
-    attachmentCount: m.attachments?.length ?? 0,
+    // The files of this letter: what the request carried itself, plus the draft's files it named.
+    hasAttachments: (m.attachments?.length ?? 0) > 0 || (m.draftFiles?.length ?? 0) > 0,
+    attachmentCount: (m.attachments?.length ?? 0) + (m.draftFiles?.length ?? 0),
     sensitivity: { sensitive: false, category: null, no_ai: false, no_forward: false, no_kb: false, priority: false },
     triage: null,
     labels: [],

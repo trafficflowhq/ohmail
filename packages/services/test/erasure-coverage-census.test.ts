@@ -290,6 +290,10 @@ const SHARED_WRITES: Record<string, SharedWrite> = {
     keeps: "a reply drafted in another mailbox keeps its words and loses only its anchor",
     hosted: HOSTED_CASE, device: DEVICE_CASE,
   },
+  draftFiles: {
+    keeps: "only the files of the drafts that go; another mailbox's draft keeps its own",
+    hosted: HOSTED_CASE, device: DEVICE_CASE,
+  },
   outboundSends: {
     keeps: "only the sends of the removed mailbox's drafts or of its own content claims go",
     hosted: HOSTED_CASE, device: DEVICE_CASE,

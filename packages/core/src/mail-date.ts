@@ -25,12 +25,25 @@ const MAX_READ = 300;
 export function mailDate(v: unknown): Date | null {
   if (v instanceof Date) return twoDigitYear(v);
   if (typeof v !== "string") return null;
-  const s = v.length > MAX_READ ? null : uncomment(v);
-  const m = s === null ? null : FORM.exec(s.replace(/\s+/g, " ").trim());
-  const read = m === null ? null : fromParts(m);
-  if (read !== null) return read;
+  const read = readLine(v);
+  if (read === "impossible") return null; // a day no calendar has; the runtime would roll it into the next month
+  if (read !== "unknown") return read;
   const t = new Date(v).getTime();
   return Number.isFinite(t) ? twoDigitYear(new Date(t)) : null;
+}
+
+/** True when a Date header names a civil day no calendar has (31 Feb) — not mere syntax this does not read. */
+export function isImpossibleDay(v: unknown): boolean {
+  return typeof v === "string" && readLine(v) === "impossible";
+}
+
+/** What one header line gives: a date, "impossible" (a day no calendar has), or "unknown" (the runtime's turn). */
+function readLine(v: string): Date | "impossible" | "unknown" {
+  const s = v.length > MAX_READ ? null : uncomment(v);
+  const m = s === null ? null : FORM.exec(s.replace(/\s+/g, " ").trim());
+  if (m === null) return "unknown";
+  const read = fromParts(m);
+  return read === null ? "unknown" : read;
 }
 
 /** The string with its (nested) comments as spaces, in one pass; null when they do not balance. */
@@ -60,7 +73,7 @@ function twoDigitYear(d: Date): Date | null {
   return out;
 }
 
-function fromParts(m: RegExpExecArray): Date | null {
+function fromParts(m: RegExpExecArray): Date | null | "impossible" {
   const name = m[2]!.toLowerCase();
   const month = MONTHS.findIndex((full) => full === name || full.slice(0, 3) === name);
   if (month < 0) return null;
@@ -72,12 +85,19 @@ function fromParts(m: RegExpExecArray): Date | null {
   if (year < 100) year += year < 50 ? 2000 : 1900;
   else if (m[3]!.length === 3) year += 1900;
   const [day, hh, mm, ss] = [m[1], m[4], m[5], m[6] ?? "0"].map(Number) as [number, number, number, number];
-  if (day < 1 || hh > 23 || mm > 59 || ss > 60) return null;
+  // A recognized header names its civil day before any zone is applied: 31 Feb is no date, and the
+  // runtime's overflow into the next month is another day, not this one.
+  if (day < 1 || day > daysInMonth(year, month)) return "impossible";
+  if (hh > 23 || mm > 59 || ss > 60) return null;
   const ms = m[7] === undefined ? 0 : Number(m[7].slice(0, 3).padEnd(3, "0"));
   // An offset wins over a name.
   const zone = m[9] !== undefined ? (m[9] === "-" ? -1 : 1) * (Number(m[10]) * 60 + Number(m[11])) : ZONES[word!]!;
   if (Math.abs(zone) > 24 * 60 || Number(m[11] ?? 0) > 59) return null;
   const local = Date.UTC(year, month, day, hh, mm, Math.min(ss, 59), ms);
-  if (new Date(local).getUTCDate() !== day) return null; // 31 Feb is no date
   return new Date(local - zone * 60_000);
+}
+
+/** The civil length of a month, leap years and the 1900 exception included. */
+function daysInMonth(year: number, month: number): number {
+  return new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
 }

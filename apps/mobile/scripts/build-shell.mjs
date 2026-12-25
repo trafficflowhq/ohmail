@@ -24,6 +24,7 @@
  * network, run inline script or frame another page, and a page whose markup carries inline script.
  * A build without --bench refuses a bundle that carries the bench's marker.
  */
+import { createRequire } from "node:module";
 import { build } from "esbuild";
 import { fillOver } from "../../../packages/app/src/text/fill.ts";
 import { createHash } from "node:crypto";
@@ -198,6 +199,20 @@ function filesUnder(dir) {
 }
 
 /**
+ * ONE TABLE OF HTML CHARACTERS A PAGE. The parser brings its own version of `entities`, our two readers of a stored line another,
+ * and each carries the whole table: some 38 KB twice at every start. Both decode a text the same (`shell-page-build.test.ts`), so
+ * the page takes the parser's for all.
+ */
+const oneEntityTable = {
+  name: "one-entity-table",
+  setup(build) {
+    const parser = dirname(createRequire(import.meta.url).resolve("parse5"));
+    build.onResolve({ filter: /^entities\/decode$/ }, (args) =>
+      args.pluginData === oneEntityTable ? undefined : build.resolve(args.path, { kind: args.kind, resolveDir: parser, pluginData: oneEntityTable }));
+  },
+};
+
+/**
  * One page: its bundle (a chunk of its own, never shared with the other page's), its stylesheet when it imports
  * styles, and its markup with no inline script. Answers what went into the bundle, by path from the repository's root.
  */
@@ -221,7 +236,7 @@ async function page({ out, name, entry, template, define, plugins, splitting = f
     sourcemap: false,
     metafile: true,
     logLevel: "warning",
-    plugins,
+    plugins: [oneEntityTable, ...plugins],
   });
   const styled = Object.keys(result.metafile.outputs).some((f) => f.endsWith(`${name}.css`));
   const html = template.markup.replace("<!--styles-->", styled ? `<link rel="stylesheet" href="./${name}.css">` : "");

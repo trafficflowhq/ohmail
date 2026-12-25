@@ -150,18 +150,20 @@ describe("the idempotency census over everything that spends", () => {
     }
     expect(withDisposition("counted").map(key)).toEqual(["POST /reports/client"]);
     // 91 -> 90: the rename of a conversation, `state`, left the tables.
-    expect(otherSpenders(spenders)).toHaveLength(90);
+    // 90 -> 93 with a file of a draft announced, handed over and removed, all `state`: the device makes the id, a piece
+    // that is there already is answered as taken, and a second removal finds nothing to end.
+    expect(otherSpenders(spenders)).toHaveLength(93);
     // 19 -> 25 with the six creates that mint a durable row per call and now claim their key:
     // snippets, kb, notify-rules, the two notes and workflows.
     // 25 -> 26 with the tag create, which claims its key: a retry whose answer was lost met the
     // name rule over the tag it had made.
     // 26 -> 27 with a draft from the person's own words, keyed like Draft reply.
     expect(keyedByMiddleware).toHaveLength(26);
-    expect(otherSpenders(declared)).toHaveLength(90 - 26);
+    expect(otherSpenders(declared)).toHaveLength(93 - 26);
     // Per disposition, so a route that CHANGES its answer moves two numbers rather than none.
     expect(withDisposition("handler").map(key))
       .toEqual(["DELETE /rules/:id", "POST /attachments/staging"]);
-    expect(otherSpenders(withDisposition("state"))).toHaveLength(42);
+    expect(otherSpenders(withDisposition("state"))).toHaveLength(45);
     expect(withDisposition("guarded")).toHaveLength(13);
     expect(withDisposition("ephemeral").map(key)).toEqual([
       "POST /account/checkout/confirm",

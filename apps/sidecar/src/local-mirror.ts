@@ -10,11 +10,11 @@
  * this door the UNSENT DRAFTS, with their sends: their words are on no server.
  */
 
-import { and, asc, eq, exists, inArray, isNotNull, isNull, ne, notExists, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, eq, exists, gt, inArray, isNotNull, isNull, ne, notExists, or, sql, type SQL } from "drizzle-orm";
 import { dialect } from "@trafficflow/db/dialect";
 import {
   approvals, attachments, auditLog, awayReplies, screenerLearning,
-  drafts, flagState, folderOps, folderState, junkRescues, mailboxCredentials, mailboxFolders, passProgress,
+  draftFileEnded, draftFiles, drafts, flagState, folderOps, folderState, junkRescues, mailboxCredentials, mailboxes, mailboxFolders, passProgress,
   mailboxProfileMirror, messageBodies, messageSearch, messageFailures, messageInstances, messageInvitations, messageStates, needsActionLetters,
   messageThreadCitations, messageTags, messages, organizerRequests, outboundSendFingerprints, outboundSentCopies, outboundSends,
   orphanedSettingsHashRows, recordChanges, recordMailboxRemoved, routingDecisions, scheduledSendFiles, settingsHashRows,
@@ -37,6 +37,7 @@ import type { LocalDb } from "./db.js";
  */
 export const WIPED_TABLES: readonly string[] = [
   "scheduled_send_files",
+  "draft_files",
   "outbound_sent_copies",
   "outbound_send_fingerprints",
   "outbound_sends",
@@ -183,6 +184,22 @@ export async function deleteMailboxRows(
   await db.delete(outboundSentCopies).where(eq(outboundSentCopies.mailboxId, mailboxId));
   // A scheduled letter's files: a removed mailbox sends nothing, and a kept draft keeps its count as the mark.
   await db.delete(scheduledSendFiles).where(eq(scheduledSendFiles.mailboxId, mailboxId));
+  /* The files of the drafts that go; a kept draft keeps them, as it keeps its words. On the Cloud door these rows only name what
+     the server holds. On this computer's own store a row knows where its bytes lie: it is ended, and the clean-up takes both. */
+  const now = new Date();
+  if (opts.unsentDrafts === "keep") {
+    await db.update(draftFiles).set(draftFileEnded(now)).where(and(inArray(draftFiles.draftId, goneDrafts), isNotNull(draftFiles.dekEnc)));
+    // One that waits for the Undo of a discarded draft names no mailbox any more: every one of the account ends too.
+    await db.update(draftFiles).set(draftFileEnded(now)).where(and(
+      inArray(draftFiles.accountId, db.select({ id: mailboxes.accountId }).from(mailboxes).where(eq(mailboxes.id, mailboxId))),
+      isNotNull(draftFiles.dekEnc),
+      notExists(db.select({ id: drafts.id }).from(drafts).where(eq(drafts.id, draftFiles.draftId))),
+    ));
+  }
+  await db.delete(draftFiles).where(and(
+    inArray(draftFiles.draftId, goneDrafts),
+    opts.unsentDrafts === "keep" ? and(isNull(draftFiles.dekEnc), gt(draftFiles.expiresAt, now)) : undefined,
+  ));
   if (opts.unsentDrafts === "delete") {
     await db.delete(outboundSends).where(inArray(outboundSends.id, claimed));
     await db.delete(outboundSendFingerprints).where(eq(outboundSendFingerprints.mailboxId, mailboxId));

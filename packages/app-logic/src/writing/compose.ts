@@ -665,15 +665,15 @@ export interface SwitchCopy {
  * The receipt may retire only its own copy, even after another switch to the same row. */
 export function keepSwitchCopy(
   scope: StorageScope,
-  id: string,
+  id: string | null,
   fields: ComposeFields,
   revision: string | null,
 ): SwitchCopy | null {
-  const suffix = composerId() + ":switch:" + id;
+  const suffix = composerId() + ":switch:" + (id ?? crypto.randomUUID());
   const key = handoffPrefix(scopeSuffix(scope)) + suffix;
   const buffer = JSON.stringify({
     ...storedFields(fields),
-    holds: { row: id, rev: revision, sig: "" },
+    ...(id && { holds: { row: id, rev: revision, sig: "" } }),
   });
   const raw = JSON.stringify([crypto.randomUUID(), id, buffer]);
   if (handoffs.set(key, raw) !== "stored") return null;

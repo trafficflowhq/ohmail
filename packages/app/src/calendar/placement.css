@@ -111,18 +111,22 @@
   inset-block-end: 0;
 }
 
-:root[data-product="cal"]:not([data-device="phone"]) .fr-frame:has(.cal-event-panel) .fr-report {
+:root[data-product="cal"]:not([data-device="phone"])
+  .fr-frame[data-calendar]:has(.cal-event-panel)
+  .fr-report {
   bottom: calc(var(--edge) + var(--s4) + var(--h-xl) + var(--s3));
 }
 
 /* In scrolling Month, leave Today in place and stack the report above it. */
-:root[data-product="cal"][data-device="phone"] .fr-frame:has([data-floating-today]) .fr-report {
+:root[data-product="cal"][data-device="phone"]
+  .fr-frame[data-calendar]:has([data-floating-today])
+  .fr-report {
   bottom: calc(var(--cal-phone-sheet-foot) - var(--s4) + var(--h-m) + var(--s3));
 }
 
 /* Keep the previous report clear of the event sheet’s Edit and Save controls, and of the new event’s Cancel and Add. */
 :root[data-product="cal"][data-device="phone"]
-  .fr-frame:is(:has([data-frame="sheet"]), :has([data-quick-add]))
+  .fr-frame[data-calendar]:is(:has([data-frame="sheet"]), :has([data-quick-add]))
   .fr-report {
   top: var(--s2);
   bottom: auto;

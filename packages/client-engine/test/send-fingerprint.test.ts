@@ -21,6 +21,7 @@ const MOVED: { [K in keyof Required<MailSend>]: MailSend[K] | null } = {
   mailboxId: "mb-2", threadId: "th-2", subject: "Re: something else",
   to: [{ name: null, address: "someone@atelier.example" }], cc: [], bcc: [],
   attachments: [{ filename: "b.pdf", contentType: "application/pdf", contentBase64: "AAAABBBB" }],
+  draftFiles: [{ id: "f-1", contentSha256: "ab" }],
   sendAt: "2026-09-09T09:00:00.000Z",
 };
 
@@ -89,6 +90,17 @@ describe("sendFingerprint", () => {
     const file = (contentBase64: string) => ({ filename: "glaze.jpg", contentType: "image/jpeg", contentBase64 });
     expect(file("AAAA").contentBase64.length).toBe(file("BBBB").contentBase64.length);
     expect(fp({ attachments: [file("AAAA")] })).not.toBe(fp({ attachments: [file("BBBB")] }));
+  });
+
+  it("a replacement of the same name and size changes the press, and a letter without the field keeps its mark", () => {
+    // The mark of a letter WITHOUT the field, computed before the field existed: it keeps it.
+    expect(fp({})).toBe("m6lyzz");
+    const ref = (contentSha256: string) => ({ id: "f1", contentSha256 });
+    // A file replaced on the server keeps its id — and its name and size — but not its bytes:
+    // the press that saw the replacement is a different press.
+    expect(fp({ draftFiles: [ref("aa")] })).not.toBe(fp({ draftFiles: [ref("bb")] }));
+    // An empty list names nothing: the mark is the mark of the letter without the field.
+    expect(fp({ draftFiles: [] })).toBe(fp({}));
   });
 
   it("a recipient's display name moves it, on To, Cc and Bcc alike", () => {

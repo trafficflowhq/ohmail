@@ -48,6 +48,11 @@ export interface ShellNative {
    * shell's origin afterwards (`take-back.ts` judges it): polled until it reads empty, or for three seconds.
    */
   clearWebData(): Promise<{ readonly listed: boolean; readonly usage: number | null }>;
+  /**
+   * A draft's file is on its way: iOS gives the app the time it has to finish once it is put away. Android goes on by itself
+   * for as long as it lets an app; absent there, and from an older build.
+   */
+  holdForFiles?(on: boolean): void;
   /** Where a scope's keeper and the web view's data live, as paths: what the backup claim measures. */
   storagePaths(scope: string): { readonly keeper: string; readonly webData: string };
   /**

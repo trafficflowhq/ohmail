@@ -4,7 +4,9 @@
  * it. FNV-1a over the fields that say what is sent, attachments BY CONTENT; not a security control.
  * Three keys stay out, named in `send-fingerprint.test.ts`: `draftId` (the container), `forwardClock`
  * (stamped at every press) and `forwardConfirmed` (an answer, not content). Shipped locks were hashed
- * without them, so adding any one strands every stored lock.
+ * without them, so adding any one strands every stored lock. The draft's files ride only when the
+ * press names at least one, prefixed `draftFiles:` so the list can never stand for `forwardParts`;
+ * a letter without the field hashes exactly as it always did.
  */
 import type { EngineMutation } from "@ohmail/wire";
 
@@ -39,6 +41,11 @@ export function sendFingerprint(m: MailSend): string {
     ])),
     // Only when named, so every lock stored before the field existed still resumes.
     ...(m.forwardParts !== undefined ? [JSON.stringify([...new Set(m.forwardParts)].sort())] : []),
+    // The draft's files the press named, by checksum — appended last and prefixed, so the list can
+    // never be read as the forward's parts. Absent or empty, the mark is the mark without them.
+    ...(m.draftFiles !== undefined && m.draftFiles.length > 0
+      ? [`draftFiles:${JSON.stringify(m.draftFiles.map((f) => f.contentSha256))}`]
+      : []),
   ].join("\u0000");
   return fnv1a(parts);
 }

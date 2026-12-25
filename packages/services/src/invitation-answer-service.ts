@@ -1,6 +1,6 @@
 import { and, desc, eq, isNull, like, ne } from "drizzle-orm";
 import {
-  accountSettings, drafts, invitationStanding, readOwnAddresses, mailboxes, messageInvitations, messages, outboundSends, recordChanges, recordInvitationAnswer,
+  accountSettings, drafts, endDraftFiles, invitationStanding, readOwnAddresses, mailboxes, messageInvitations, messages, outboundSends, recordChanges, recordInvitationAnswer,
   sameAddress, type ChangeInput, type Tx,
 } from "@trafficflow/db";
 import { dialect } from "@trafficflow/db/dialect";
@@ -203,6 +203,7 @@ async function recorded(
       eq(drafts.accountId, ctx.accountId), eq(drafts.inReplyToMessageId, row.messageId), isNull(drafts.forwardOfMessageId),
       eq(drafts.status, "draft"), isNull(drafts.sendKey), ne(drafts.id, draft.id), like(drafts.workflowDedupKey, `${INVITATION_ANSWER_MARK}%`),
     )).returning({ id: drafts.id });
+    await endDraftFiles(tx, ctx.accountId, stale.map((d) => d.id), ctx.now());
     const seqs = await recordChanges(tx, [
       ...touched.map((id) => ({ accountId: ctx.accountId, entityType: "message" as const, entityId: id, op: "update" as const, meta: null })),
       ...(calendarChange ? [calendarChange] : []),
