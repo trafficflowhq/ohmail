@@ -541,7 +541,15 @@ export abstract class EngineAttachments extends EngineHydration {
   async loadInlineImages(messageId: string, contentIds: readonly string[], opts: { first?: boolean } = {}): Promise<void> {
     if (!this.attachmentsAvailable() || contentIds.length === 0) return;
     const asked = this.inlineImageAsks.get(messageId);
-    this.inlineImageAsks.set(messageId, { cids: [...contentIds], reasks: asked?.reasks ?? new Map(), again: asked?.again ?? false });
+    // A pass in flight fetches only the list it started with: a cid the new ask names for the
+    // first time must owe another pass, or the picture is fetched by nobody. Repeats and shrink
+    // owe nothing.
+    let unfolds = false;
+    if (this.inlineImageRequests.has(messageId)) {
+      const seen = new Set(asked?.cids ?? []);
+      unfolds = contentIds.some((cid) => !seen.has(cid));
+    }
+    this.inlineImageAsks.set(messageId, { cids: [...contentIds], reasks: asked?.reasks ?? new Map(), again: unfolds || (asked?.again ?? false) });
     if (opts.first === true) this.partLane.show(messageId);
     return this.runInlineImages(messageId, contentIds, NO_RETRY);
   }

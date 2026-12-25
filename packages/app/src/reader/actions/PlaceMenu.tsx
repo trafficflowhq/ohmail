@@ -189,7 +189,7 @@ export function PlaceMenu({
           icon={p.icon}
           checked={p.dest === place.current}
           keyHint={p.key}
-          shortcut={`s ${p.key}`}
+          shortcut={p.key}
           onPress={() => choose(p.dest)}
         >
           {p.label}

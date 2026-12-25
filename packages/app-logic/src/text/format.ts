@@ -38,6 +38,7 @@ export {
   dateTimeStamp,
   longDateStamp,
   shortCivilDateStamp,
+  shownDateOf,
   weekdayDateClock,
 } from "@ohmail/client-engine";
 

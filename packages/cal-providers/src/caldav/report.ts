@@ -180,7 +180,7 @@ export async function calendarsOf(s: Session, home: string, principal: string): 
     if (!subscribed && childOf(type, CALDAV, "calendar") === null) continue;
     // A calendar that says what it takes and does not take events is a list of tasks. One that does not say takes everything.
     const takes = propOf(response, CALDAV, "supported-calendar-component-set");
-    if (takes !== null && !childrenOf(takes, CALDAV, "comp").some((c) => c.attributes.get("name")?.toUpperCase() === "VEVENT")) continue;
+    if (takes !== null && !childrenOf(takes, CALDAV, "comp").some((c) => c.attributes.get("name")?.trim().toUpperCase() === "VEVENT")) continue;
     const name = textOf(response, DAV, "displayname");
     const colour = textOf(response, APPLE_ICAL, "calendar-color");
     const ownerUrl = ownerOf(response, asked.url);

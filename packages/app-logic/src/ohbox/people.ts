@@ -51,9 +51,14 @@ export const groupPeople = (
   const ms = (m: EngineMessage): number => arrivalMs(m) ?? Number.NEGATIVE_INFINITY;
   const threaded = g.members.length > 1 || g.face.threadId != null;
   const convo = threaded ? (conversationOf?.(g.openTarget.id) ?? []) : [];
-  const pool = (convo.length > 0 ? convo : g.members)
-    .slice()
-    .sort((a, b) => (ms(a) === ms(b) ? 0 : ms(b) - ms(a)));
+  const pool = (convo.length > 0 ? convo : g.members).slice().sort((a, b) => {
+    const ta = ms(a);
+    const tb = ms(b);
+    if (ta !== tb) return tb - ta;
+    // Arrived together: the engine's list order picks by id, so the newest name wins here too.
+    if (convo.length > 0 && Number.isFinite(ta)) return a.id < b.id ? 1 : a.id > b.id ? -1 : 0;
+    return 0;
+  });
   const out: OhboxPerson[] = [];
   const seen = new Set<string>();
   const add = (m: EngineMessage): void => {

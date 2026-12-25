@@ -38,6 +38,7 @@ export function PickedFoot({ selection, verbs: otherVerbs, children }: Selection
   const [more, setMore] = useState(false);
   const [folded, setFolded] = useState<readonly string[]>([]);
   const foot = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLElement | null>(null);
   const count = pickedRows.length;
   const forward = useForwardSelection(selection.ids, clear);
   const verbs = forward ? [forward, ...otherVerbs] : otherVerbs;
@@ -59,7 +60,10 @@ export function PickedFoot({ selection, verbs: otherVerbs, children }: Selection
           label: t("actionMore"),
           behind: false,
           expanded: more,
-          onPress: () => setMore((was) => !was),
+          onPress: (at) => {
+            trigger.current = at;
+            setMore((was) => !was);
+          },
         }}
       />
       <Menu
@@ -67,6 +71,7 @@ export function PickedFoot({ selection, verbs: otherVerbs, children }: Selection
         open={more}
         onClose={() => setMore(false)}
         anchor={foot}
+        returnFocus={trigger}
         up
         right
         label={t("actionMore")}

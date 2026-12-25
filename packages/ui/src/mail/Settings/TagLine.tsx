@@ -101,8 +101,8 @@ export function TagLine(props: TagLineProps) {
     }
   };
   return (
-    /* A refusal that appears while the keys stay in the field is said then (polite): the field alone says it only when the keys come to it. */
-    <div className="oh-tagline" aria-live="polite" data-refused={refusal ? "" : undefined} onKeyDown={keys}>
+    /* The field is itself a polite live region and says the refusal when it appears while the keys stay in the field; the wrapper stays out of it so the words are said once. */
+    <div className="oh-tagline" data-refused={refusal ? "" : undefined} onKeyDown={keys}>
       <span className="oh-tagline-hue" aria-hidden="true">
         <TagDot hue={hue} />
       </span>
