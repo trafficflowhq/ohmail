@@ -1123,7 +1123,8 @@ describe("the files of a reply on the account's server", () => {
   }, 60_000);
 
   it("Discard, then Undo: the file this window holds is on the letter again, and goes up for it", async () => {
-    const A = await account("acc-a");
+    // A server that keeps the files of drafts gives every draft a version: the guard of the discard needs it.
+    const A = await account("acc-a", { versions: true });
     const server = keepsFiles(A.engine);
     await stand(A.host);
     await act(async () => now().composer.openReply("m1"));

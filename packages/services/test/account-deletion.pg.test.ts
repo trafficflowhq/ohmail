@@ -7,12 +7,12 @@ import { brandDialect } from "@trafficflow/db/dialect";
 import { eq, inArray, sql } from "drizzle-orm";
 import {
   AccountErasedError, MailboxErasedError, claimNeedsActionLetter, settleInvitationBackfill, recordNeedsActionSkip, storeScreenerSuggestion,
-  accounts, draftFiles, drafts, flagState, mailboxes, messageFailures, messageInstances, messages,
+  accounts, draftFilePiecePath, draftFiles, drafts, flagState, mailboxes, messageFailures, messageInstances, messages,
   outboundSendFingerprints, outboundSends, pairingTokens, users,
 } from "@trafficflow/db";
 import {
   accountLifecycleNotices, attachmentStaging, claimRefundObligations, creditRefundObligations,
-  authEvents, googleMailSignInsUsed, makeOwnedDb, pruneErasedNotices, schema,
+  authEvents, googleMailSignInsUsed, makeOwnedDb, pruneErasedNotices, schema, DRAFT_FILE_GRACE_MS, sweepDraftFiles,
 } from "@trafficflow/db/cloud";
 import type { Tx } from "@trafficflow/db";
 import { ERASED_REFRESH_KEEP_DAYS } from "../../db/src/erased-bearers.js";
@@ -544,6 +544,13 @@ describe.skipIf(!PG_UP)("Art. 17 erasure — real Postgres, real foreign keys", 
     // A draft's file the same, and what is left of it can be neither opened nor read by name.
     const [file] = await db.select().from(draftFiles).where(eq(draftFiles.accountId, seeded.accountId));
     expect(file).toMatchObject({ dekEnc: null, dekKeyVersion: null, filename: "", expiresAt: NOW });
+    // And the clean-up after the erasure takes its bytes, then its row: nothing of the file outlives the account.
+    const removed: string[] = [];
+    const swept = await sweepDraftFiles(db as never, { remove: async (paths) => void removed.push(...paths) }, new Date(NOW.getTime() + DRAFT_FILE_GRACE_MS));
+    // The clean-up is every account's: of what it removed, this account's own folder is looked at.
+    const own = removed.filter((path) => path.startsWith(draftFilePiecePath(seeded.accountId, "", 0).split("//")[0]!));
+    expect([swept.failed, own]).toEqual([0, [draftFilePiecePath(seeded.accountId, file!.id, 0)]]);
+    expect(await db.select().from(draftFiles).where(eq(draftFiles.accountId, seeded.accountId))).toEqual([]);
   }, 60_000);
 
   /**

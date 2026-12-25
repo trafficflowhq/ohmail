@@ -852,6 +852,8 @@ jobs:
       # The web app's own program, over every .ts it can see, its tests included: the root's type
       # packages cover the drivers its tests reach. No test directory is dropped here.
       - name: The web app and its tests
+        env:
+          NODE_OPTIONS: --max-old-space-size=8192
         run: ./node_modules/.bin/tsc --noEmit -p apps/webapp/tsconfig.json
 
       # The desktop window's sources, which neither program above holds. Without its vite config:
