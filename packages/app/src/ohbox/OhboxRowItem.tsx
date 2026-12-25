@@ -33,6 +33,8 @@ export interface OhboxRowItemProps {
   row: OhboxRow;
   index: number | undefined;
   place?: { at: number; of: number };
+  /** The group's name and this row's one-based place, spoken after the pick verb so alike rows tell apart. */
+  pickPosition: string;
   /** A row's menu asked for, the same function for every row. */
   onMenu: (row: OhboxRow, ...at: Parameters<NonNullable<Parameters<typeof Row>[0]["onMenu"]>>) => void;
   onContact?: (letter: EngineMessage, anchor: HTMLElement) => void;
@@ -114,6 +116,7 @@ export const OhboxRowItem = memo(function OhboxRowItem({
   row,
   index,
   place,
+  pickPosition,
   onMenu,
   onContact,
   routes: { routesOf },
@@ -195,7 +198,7 @@ export const OhboxRowItem = memo(function OhboxRowItem({
       open={open}
       located={beside.located != null && row.members.some((m) => m.id === beside.located)}
       picked={picked === true}
-      {...rowActions(committedModel, row, model.doneOffered(row), picked, t)}
+      {...rowActions(committedModel, row, model.doneOffered(row), picked, sent === null, t, pickPosition)}
       places={routes?.places}
       onDoubleOpen={windowOf(row.openTarget.id)}
       onMenu={menu}
@@ -230,22 +233,46 @@ function rowActions(
   row: OhboxRow,
   done: boolean,
   picked: boolean | undefined,
+  received: boolean,
   t: OhboxRowItemProps["words"],
-): Pick<Parameters<typeof Row>[0], "quick" | "onOpen" | "onKeyboardOpen" | "selection"> {
+  pickPosition: string,
+): Pick<Parameters<typeof Row>[0], "turn" | "onOpen" | "onKeyboardOpen" | "selection"> {
   return {
-    quick: done
-      ? { label: t("actionDone"), icon: "check", onPress: () => model.current.doneRow(row) }
-      : undefined,
+    turn: rowTurn(model, row, done, received, t),
     onOpen: () => model.current.pressRow(row),
     onKeyboardOpen: () => model.current.pressRow(row, true),
     selection: {
-      label: t("keyPick"),
+      label: t("keyPick") + " · " + pickPosition,
       active: picked !== undefined,
       onPress: (extend) => {
         const { extendPickTo, togglePick } = model.current;
         (extend ? extendPickTo : togglePick)(row.openTarget.id);
       },
     },
+  };
+}
+
+/** Done while the row waits, Mark unread once it is read. One's own sent letter alone was never unread. */
+function rowTurn(
+  model: RefObject<OhboxListModel>,
+  row: OhboxRow,
+  done: boolean,
+  received: boolean,
+  t: OhboxRowItemProps["words"],
+): Parameters<typeof Row>[0]["turn"] {
+  if (done)
+    return {
+      label: t("actionDone"),
+      tip: row.members.length > 1 ? t("turnDoneAll", { count: row.unreadCount }) : t("turnDone"),
+      icon: "check",
+      onPress: () => model.current.doneRow(row),
+    };
+  if (!received) return undefined;
+  return {
+    label: t("actionMarkUnread"),
+    tip: t("turnUnread"),
+    icon: "unread",
+    onPress: () => model.current.markRowUnread(row),
   };
 }
 
@@ -278,6 +305,7 @@ function sameRow(a: OhboxRowItemProps, b: OhboxRowItemProps): boolean {
     a.row === b.row &&
     a.committedModel === b.committedModel &&
     a.index === b.index &&
+    a.pickPosition === b.pickPosition &&
     a.newestFirst === b.newestFirst &&
     a.look.squaresBelow === b.look.squaresBelow &&
     a.look.mailboxChip === b.look.mailboxChip &&

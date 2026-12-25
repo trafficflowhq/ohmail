@@ -744,6 +744,12 @@
     "placeKeys": "Absender einordnen",
     "moveSenderTo": "Absender in den Ordner „{place}“ verschieben",
     "choosePlace": "Ort wählen",
+    "routeTip": {
+      "ohbox": "Diesen Absender ab jetzt in die Ohbox",
+      "receipts": "Diesen Absender ab jetzt in Belege",
+      "reads": "Diesen Absender ab jetzt in News",
+      "screened": "Diesen Absender ab jetzt aussortieren"
+    },
     "toastCheckingOlder": "{count} in den Ordner „{place}“ verschoben. Prüfe ältere Mails.",
     "toastMovePending": "{count} in den Ordner „{place}“ verschoben, {pending} offen.",
     "toastMoveWaiting": "{count} in den Ordner „{place}“ verschoben, {queued} vorgemerkt.",

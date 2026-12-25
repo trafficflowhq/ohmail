@@ -61,6 +61,22 @@ describe("Search", () => {
     fireEvent.keyDown(field, { key: "Enter" });
     expect(log.said).toEqual(["reveal old", "reveal tech"]);
   });
+  it.each([
+    { label: "composing key events", flags: { isComposing: true } },
+    { label: "legacy composition codes", flags: { isComposing: false, keyCode: 229 } },
+  ])("calendar composition: $label do not open an event", ({ flags }) => {
+    const log = actLog();
+    render(<Held log={log} first="tech" />);
+    const field = screen.getByRole("searchbox", { name: "Search" });
+    expect(fireEvent.keyDown(field, { key: "ArrowDown", ...flags })).toBe(true);
+    expect(fireEvent.keyDown(field, { key: "Enter", ...flags })).toBe(true);
+    expect(log.said).toEqual([]);
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect(log.said).toEqual(["reveal tech"]);
+    fireEvent.keyDown(field, { key: "ArrowDown" });
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect(log.said).toEqual(["reveal tech", "reveal old"]);
+  });
   it("lists the events on a typed date and opens that day from the first row", () => {
     const log = actLog();
     render(<Held log={log} first="20 nov" />);

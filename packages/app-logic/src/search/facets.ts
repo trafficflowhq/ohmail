@@ -98,6 +98,9 @@ function pressedBy(pressed: Pressed, pick: SearchFacetPick): boolean {
   return pressed.some((f) => {
     if (f.group !== pick.group) return false;
     if (pick.group === "refine") return true;
+    // A restored filter can spell the label differently from the menu; the raw address decides, as matchesFacet does.
+    if (pick.group === "from" && f.raw !== undefined && pick.raw !== null)
+      return f.raw.toLowerCase() === pick.raw.toLowerCase();
     if ((pick.group === "folder" || pick.group === "tag") && f.raw !== undefined && pick.raw !== null) {
       return f.raw === pick.raw;
     }

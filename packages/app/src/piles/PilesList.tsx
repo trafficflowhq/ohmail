@@ -1,6 +1,6 @@
 import { RowPlaceMenu } from "../reader/actions/RowPlaceMenu.js";
 import { useRowRoutes } from "../reader/contact/route-sender.js";
-import { readSide, useRowSwipe } from "../touch/index.js";
+import { readSide, readTurn, useRowSwipe } from "../touch/index.js";
 import { MailRow } from "../place-list/MailRowMenu.js";
 /**
  * THE PILES' LIST: Later, Parked and Resurface, each its own list under its own name, headed as the Ohbox and the
@@ -57,18 +57,12 @@ function PileItem({
   const pick = selection.rowProps(row.key);
   const route = useRowRoutes(null)(selection.active ? null : m, m ? contact.screen(m) : undefined);
   const reader = useText("reader");
-  const swipe = useRowSwipe(
-    row.key,
-    route && m
-      ? {
-          ...route,
-          left: readSide(m.unread, reader, (to) => model.verbs?.bulkVerbs.run(to, [m.id])),
-        }
-      : {},
-  );
+  const read = m && readSide(m.unread, reader, (to) => model.verbs?.bulkVerbs.run(to, [m.id]));
+  const swipe = useRowSwipe(row.key, route && read ? { ...route, left: read } : {});
   return (
     <MailRow
       places={route?.places}
+      turn={route && read ? readTurn(read) : undefined}
       swipe={route ? swipe : undefined}
       {...pick}
       who={name}

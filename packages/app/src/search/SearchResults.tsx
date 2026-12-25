@@ -63,6 +63,7 @@ export function SearchResults({
       >
         <SearchHitRow
           hit={hit}
+          position={i + 1}
           beside={beside}
           cursor={i === model.cursor}
           open={open}
@@ -140,6 +141,7 @@ export function SearchResults({
 /** One result on the kit's row: who, the address under the name, the subject with its match marked, where and when. */
 export function SearchHitRow({
   hit,
+  position,
   beside,
   cursor,
   open,
@@ -148,6 +150,8 @@ export function SearchHitRow({
   contact,
 }: {
   hit: SearchHit;
+  /** The result's own number in the list, so its pick stays a distinct name while the window scrolls. */
+  position: number;
   beside: SearchBeside;
   cursor: boolean;
   open: boolean;
@@ -180,9 +184,13 @@ export function SearchHitRow({
       )}
     </>
   );
+  const pick = selection?.rowProps(m.id);
   return (
     <MailRow
-      {...selection?.rowProps(m.id)}
+      {...pick}
+      selection={
+        pick?.selection ? { ...pick.selection, label: pick.selection.label + " · " + position } : undefined
+      }
       who={who.who}
       address={who.address}
       people={who.people}
