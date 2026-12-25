@@ -92,6 +92,25 @@ it("every ordinary action reaches its own visible destination", async () => {
     const { metrics } = await session.send("Performance.getMetrics");
     return metrics.find((metric) => metric.name === "ThreadTime")?.value ?? 0;
   }
+  async function snapshot() {
+    if (!ticks) return null;
+    const { metrics } = await session.send("Performance.getMetrics");
+    const map: Record<string, number> = {};
+    for (const metric of metrics) map[metric.name] = metric.value ?? 0;
+    return map;
+  }
+  // How the action's processor time divides, on its own line so ab.sh still reads the one above.
+  function partsLine(before: Record<string, number> | null, after: Record<string, number> | null) {
+    if (!before || !after) return "";
+    const ms = (name: string) => ((after[name] ?? 0) - (before[name] ?? 0)) * 1000;
+    const script = Math.round(ms("ScriptDuration"));
+    const layout = Math.round(ms("LayoutDuration"));
+    const style = Math.round(ms("RecalcStyleDuration"));
+    const other = Math.round(Math.max(0, ms("TaskDuration") - script - layout - style));
+    const layouts = Math.round((after.LayoutCount ?? 0) - (before.LayoutCount ?? 0));
+    const recalcs = Math.round((after.RecalcStyleCount ?? 0) - (before.RecalcStyleCount ?? 0));
+    return `  script ${script} layout ${layout} style ${style} other ${other} ms, ${layouts} layouts ${recalcs} recalcs`;
+  }
   const nav = (name: RegExp) =>
     page
       .getByRole("button", { name })
@@ -103,6 +122,7 @@ it("every ordinary action reaches its own visible destination", async () => {
   async function press(name: string, target: Locator, effect: Match[][], key?: string) {
     await target.waitFor();
     const before = await cpu();
+    const beforeParts = await snapshot();
     const result = await measurePress(
       target,
       () => (key ? page.keyboard.press(key) : target.click()),
@@ -111,6 +131,7 @@ it("every ordinary action reaches its own visible destination", async () => {
       key ? "keydown" : "pointerdown",
     );
     const work = ((await cpu()) - before) * 1000;
+    const afterParts = await snapshot();
     if (!result.ms || result.ms <= 0) throw new Error(name + " " + result.why);
     const counts = await page.evaluate(() => ({
       rows: document.querySelectorAll(".oh-row[data-listing]").length,
@@ -128,6 +149,7 @@ it("every ordinary action reaches its own visible destination", async () => {
       counts.events,
       "events",
     );
+    console.log(partsLine(beforeParts, afterParts));
     if (limit !== undefined) {
       expect.soft(counts.events, name).toBeGreaterThan(0);
       expect.soft(counts.events, name).toBeLessThanOrEqual(limit);
