@@ -145,6 +145,7 @@
     "keySelDelete": "Move the selection to Trash",
     "keyExtendDown": "Extend the selection down",
     "keyExtendUp": "Extend the selection up",
+    "keySelectAll": "Choose all",
     "actionLater": "Later",
     "actionRead": "Read",
     "actionMarkRead": "Mark read",

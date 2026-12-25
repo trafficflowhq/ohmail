@@ -37,14 +37,20 @@ export function reportFiling(
 ): { sentence: string; line?: string } {
   const { applied, queued, refused, holder } = tallyVerdicts(outcomes);
   const organizer = outcomes.filter((out) => out.kind === "queued" && out.wait === "organizer").length;
-  const retrying = queued - organizer;
+  /* Nobody has answered yet (no connection): the letter stands in its new place here and goes out by itself, so it
+     counts as moved. A retry the server has already answered keeps its sentence. */
+  const retrying = outcomes.filter(
+    (out) => out.kind === "queued" && out.wait === "retry" && out.failed !== true,
+  ).length;
+  const answered = queued - organizer - retrying;
+  const moved = applied + retrying;
   const place = PLACE_LABEL[view] ?? view;
   if (confirmed) {
-    if (applied === outcomes.length) {
+    if (moved === outcomes.length) {
       const line = applied > 0 ? futureLine(cx, ruled) : undefined;
       return line === undefined
-        ? { sentence: confirmed(applied) }
-        : { sentence: cx.t("ohbox.toastBulkMovedSenders", { count: rows ?? applied, place }), line };
+        ? { sentence: confirmed(moved) }
+        : { sentence: cx.t("ohbox.toastBulkMovedSenders", { count: rows ?? moved, place }), line };
     }
     const first = outcomes[0];
     if (outcomes.length === 1 && first?.kind === "refused") {
@@ -68,13 +74,16 @@ export function reportFiling(
   const details = [
     refused > 0 ? cx.t("ohbox.pressPartlyRefused", { count: refused }) : "",
     organizer > 0 ? cx.t("ohbox.pressPartlyQueued", { count: organizer }) : "",
-    retrying > 0 ? cx.t("ohbox.pressPartlyRetrying", { count: retrying }) : "",
+    answered > 0 ? cx.t("ohbox.pressPartlyRetrying", { count: answered }) : "",
   ]
     .filter(Boolean)
     .join(" ");
   const filed =
-    applied > 0 || outcomes.length === 0
-      ? cx.t("ohbox.toastBulkMovedSenders", { count: details ? applied : (rows ?? applied), place })
+    moved > 0 || outcomes.length === 0
+      ? cx.t("ohbox.toastBulkMovedSenders", {
+          count: moved === outcomes.length ? (rows ?? moved) : moved,
+          place,
+        })
       : null;
   if (filed === null && organizer === queued && refused === 0)
     return { sentence: cx.press.queuedSentence(holder) };

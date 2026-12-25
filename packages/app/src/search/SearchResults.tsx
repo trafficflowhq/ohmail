@@ -10,6 +10,8 @@ import { MailRow } from "../place-list/MailRowMenu.js";
 import { Fragment, type ReactNode } from "react";
 import type { SearchHit } from "@ohmail/client-engine";
 import { searchConversationKeyOf, type SearchListModel } from "@ohmail/app-logic/search";
+import { sentRowRecipient } from "@ohmail/app-logic/text/format";
+import { useSentLabel } from "@ohmail/app-logic/text/row-copy";
 import { GroupHeading, ListLine, Row, Rows } from "@ohmail/ui/mail";
 import { useText } from "../text/index.js";
 import type { SearchBeside } from "./beside.js";
@@ -154,7 +156,15 @@ export function SearchHitRow({
   contact?: RowContact;
 }) {
   const m = hit.message;
-  const who = hitWho(hit, beside.words);
+  /* The clip's word and an own letter's label are read from the lists' own catalogue, as their rows read them. */
+  const ohbox = useText("ohbox");
+  const sent = useSentLabel(ohbox)(m);
+  const to = sent === null ? null : sentRowRecipient(m);
+  const who = hitWho(
+    hit,
+    beside.words,
+    sent !== null && to !== null ? { label: sent.label, recipient: to } : null,
+  );
   const cut = markedSubject(m.subject, hit);
   const marks = beside.marks?.(m);
   const subject = (
@@ -180,6 +190,7 @@ export function SearchHitRow({
       preview={m.snippet || undefined}
       when={beside.words.stamp(m)}
       where={beside.words.place(m)}
+      file={m.hasAttachments ? ohbox("row.file") : undefined}
       squares={marks ? <ConversationSquares marks={marks} /> : undefined}
       unread={m.unread}
       cursor={cursor}

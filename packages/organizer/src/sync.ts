@@ -23,7 +23,7 @@ import { LeaseUnavailableError } from "@trafficflow/core/adapters/organizer-leas
 import { MailboxErasedError, OWN_MAIL_RELEASE_BATCH } from "@trafficflow/db";
 import type { FilingRefusalClass, OrganizerRole, RefundObligationPort } from "@trafficflow/db";
 import type { WorkerRepo, DrizzleRepo, PendingFolderState, PendingFlagState, IngestRunContext, IngestRunResult } from "@trafficflow/core/adapters/drizzle-repo";
-import { recordAppearedSentFolder } from "@trafficflow/core/adapters/drizzle-repo";
+import { recordAppearedSentFolder, recordAppearedTrashFolder } from "@trafficflow/core/adapters/drizzle-repo";
 import { ClassifierFaultError } from "./classifier-fault.js";
 import {
   DeadLetterLedger, classifyIngestFault, isStoreStatementFault, nextAttemptAfter,
@@ -1578,6 +1578,15 @@ async function syncCycleWithin(
     } catch (err) {
       rethrowRefusal(err);
       log?.warn("sent_folder_record_failed", { mailboxId, accountId, err });
+    }
+    // A Trash made after the attach: the organizer's to find, a reader deletes nothing.
+    if (!readerMode) {
+      try {
+        await recordAppearedTrashFolder(adapter, repo, accountId, mailboxId);
+      } catch (err) {
+        rethrowRefusal(err);
+        log?.warn("trash_folder_record_failed", { mailboxId, accountId, err });
+      }
     }
   }
   for (const folder of batch.incompleteFolders ?? []) {

@@ -113,7 +113,8 @@ function inReaderSheet(sheet: Element, element: Element): boolean {
   return dialog !== null && element.closest(LAYER) === dialog;
 }
 
-function computeZone(): Zone {
+/** Where the keys are at this moment, read from the focus. */
+export function computeZone(): Zone {
   if (typeof document === "undefined") return "list";
   const el = document.activeElement;
   const sheet = queryVisible(READER_OVERLAY());

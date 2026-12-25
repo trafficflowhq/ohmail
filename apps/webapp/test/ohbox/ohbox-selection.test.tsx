@@ -1161,3 +1161,85 @@ describe("the selection's delete keys are gated on the DOM, not on a list", () =
     }
   });
 });
+
+/* ══ ⌘/Ctrl+A chooses the rows, not the page ═══════════════════════════════════════════════ */
+
+describe("the choose-all chord", () => {
+  /** The press, kept so the test can read whether the browser's own answer was taken. */
+  const pressA = async (init: KeyboardEventInit, at: EventTarget = document): Promise<KeyboardEvent> => {
+    const event = new KeyboardEvent("keydown", { key: "a", bubbles: true, cancelable: true, ...init });
+    await act(async () => { at.dispatchEvent(event); });
+    await hearAddress();
+    return event;
+  };
+
+  it("Ctrl+A chooses every row and leaves the page's text alone", async () => {
+    vi.useFakeTimers();
+    await mountShell();
+    const event = await pressA({ ctrlKey: true });
+    expect(event.defaultPrevented, "the browser's own select-all ran").toBe(true);
+    expect(rows().length, "the list drew no rows at all").toBeGreaterThan(0);
+    expect(pickedRows()).toHaveLength(rows().length);
+  });
+
+  it("Command+A does the same on a Mac", async () => {
+    vi.useFakeTimers();
+    await mountShell();
+    const event = await pressA({ metaKey: true });
+    expect(event.defaultPrevented, "the browser's own select-all ran").toBe(true);
+    expect(pickedRows()).toHaveLength(rows().length);
+  });
+
+  it("Ctrl+A in a field keeps the browser's own", async () => {
+    vi.useFakeTimers();
+    await mountShell();
+    const field = document.createElement("input");
+    document.body.appendChild(field);
+    try {
+      const event = await pressA({ ctrlKey: true }, field);
+      expect(event.defaultPrevented, "a press in a field was taken from the field").toBe(false);
+      expect(pickedRows(), "a press in a field picked rows of the list").toHaveLength(0);
+    } finally {
+      field.remove();
+    }
+  });
+
+  it("Ctrl+A with the keys in the letter chooses no row", async () => {
+    vi.useFakeTimers();
+    await mountShell();
+    await act(async () => { rows()[0]!.click(); });
+    await hearAddress();
+    const reader = document.querySelector(".fr-reading, .reader, .reading");
+    expect(reader, "no reading column stands").not.toBeNull();
+    const inside = document.createElement("button");
+    reader!.appendChild(inside);
+    try {
+      inside.focus();
+      const event = await pressA({ ctrlKey: true }, inside);
+      expect(event.defaultPrevented, "the press was taken from the letter").toBe(false);
+      expect(pickedRows(), "a press in the letter picked rows of the list").toHaveLength(0);
+    } finally {
+      inside.remove();
+    }
+  });
+
+  it("pressed again it clears the pick", async () => {
+    vi.useFakeTimers();
+    await mountShell();
+    await pressA({ ctrlKey: true });
+    expect(pickedRows()).toHaveLength(rows().length);
+    await pressA({ ctrlKey: true });
+    expect(pickedRows(), "the second press left rows picked").toHaveLength(0);
+    expect(pill(), "the bar stayed over an emptied selection").toBeNull();
+  });
+
+  it("the chord is declared beside the other pick keys, with a label in both languages", () => {
+    /* The sheet is generated from the same table: a chord declared beside the extend chords
+       stands in the group the other pick keys are listed in. */
+    const view = readFileSync("packages/app-logic/src/ohbox/keys.ts", "utf8");
+    expect(view, "the choose-all chord is not declared").toContain('chord: "mod+a"');
+    expect(en.ohbox.keySelectAll, "en.ohbox.keySelectAll").toBeTruthy();
+    expect(de.ohbox.keySelectAll, "de.ohbox.keySelectAll").toBeTruthy();
+    expect(de.ohbox.keySelectAll, "the German one is the English one").not.toBe(en.ohbox.keySelectAll);
+  });
+});

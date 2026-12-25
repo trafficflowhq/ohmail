@@ -17,11 +17,14 @@ import {
   PROVEN_REPEATS, makeCalendarProviders, proofPlaceOf, type CalendarProvider, type CalendarWriter, type ProvenRepeats,
   type RepeatShape,
 } from "@ohmail/cal-providers";
+import type { CalendarEventAct, CalendarEventRecord } from "@ohmail/wire";
 import type { HostResolver } from "@trafficflow/core/net";
 import { calCalendars, calConnections, calEvents, calWrites, changeLog, mailboxes } from "@trafficflow/db";
 import { CALENDAR_WRITE_FAULTS, type CalendarWritePayload } from "@trafficflow/db/calendar";
 import { ServiceError, dbFor, type Db as ServicesDb, type ServiceContext } from "@trafficflow/services";
 import { CALENDAR_BUILDERS, dismissCalendarWrite, recordCalendarWrite, retryCalendarWrite } from "@trafficflow/services/calendar";
+import { CalendarWriteQueue, type CalendarWriteTransport } from "../packages/client-engine/src/calendar-writes.js";
+import { MemoryMirrorStore } from "../packages/client-engine/src/index.js";
 import { calendarSyncPass } from "../packages/organizer/src/calendar/sync-pass.js";
 import { CalendarTurnOverdue, WORD_PLAN } from "../packages/organizer/src/calendar/words.js";
 import { calendarWriteDrain } from "../packages/organizer/src/calendar/write-drain.js";
@@ -263,6 +266,8 @@ describe.skipIf(!AVAILABLE)("a press on a series, from the door to the server", 
           throw err;
         }
       },
+      /** The door as a device's queue takes a press: the receipt whole, and the seq of the change it rang. */
+      transport: async (key: string, act: unknown) => recordCalendarWrite(ctx(), key, act, { proven }),
       /** The retry route on the write of this key: its receipt's state, or the route's refusal. */
       retry: async (key: string): Promise<string> => {
         const [row] = await w.db.select({ id: calWrites.id }).from(calWrites).where(and(eq(calWrites.accountId, t.accountId), eq(calWrites.idempotencyKey, key)));
@@ -316,6 +321,448 @@ describe.skipIf(!AVAILABLE)("a press on a series, from the door to the server", 
       )))[0]!.id,
     };
   }
+
+  /**
+   * Two devices with queues of their own, one week. A move, a held deletion, its Undo or its deadline,
+   * a clock that moves and a stale press are drawn from the seed between the turns; after every action
+   * the server must still tell the week the person chose, and at the end the feed and both views must
+   * tell it too. One seed takes the deletion back before the deadline; one lets it stand.
+   */
+  it.each([17, 18, 1003, 1028, 3014])("two device queues preserve the chosen week across Undo and the clock change, seed %i", async (seed) => {
+    const b = await bench({}, { currentQueue: true });
+    // The week, written by hand: four Mondays at 09:00 in Zurich. The spring change is on 28 March
+    // 2027, so 09:00 is 08:00Z before it and 07:00Z after; a move to 14:00 keeps the wall time and
+    // lands five hours later at either offset.
+    const week = [
+      { name: "first Monday", day: "20270315", at: Date.UTC(2027, 2, 15, 8) },
+      { name: "second Monday", day: "20270322", at: Date.UTC(2027, 2, 22, 8) },
+      { name: "third Monday", day: "20270329", at: Date.UTC(2027, 2, 29, 7) },
+      { name: "fourth Monday", day: "20270405", at: Date.UTC(2027, 3, 5, 7) },
+    ];
+    const TITLE = "Kiln check";
+    const TITLES = ["Kiln check, early", "Kiln check, late", "Kiln check, again"];
+    const STALE_TITLE = "Kiln check, from the stale device";
+    const HOUR = 3_600_000;
+    const iso = (ms: number): string => new Date(ms).toISOString();
+    const zt = (value: string): { kind: "zoned"; value: string; zone: string } => ({ kind: "zoned", value, zone: ZH });
+
+    let x = (seed * 2654435761) >>> 0;
+    const below = (n: number): number => {
+      x ^= x << 13;
+      x >>>= 0;
+      x ^= x >>> 17;
+      x ^= x << 5;
+      x >>>= 0;
+      return x % n;
+    };
+    const pick = <T>(from: readonly T[]): T => from[below(from.length)]!;
+
+    const device = (name: "A" | "B") => {
+      const store = new MemoryMirrorStore();
+      const clock = { ms: Date.UTC(2027, 0, 1) };
+      let seq = 0;
+      let keys = 0;
+      const transport: CalendarWriteTransport = {
+        async writeCalendar(act, key) {
+          const done = await b.transport(key, act);
+          return { answer: done.answer, seq: done.seq === null ? null : ++seq };
+        },
+        async retryCalendarWrite() { throw new Error("not asked"); },
+        async dismissCalendarWrite() { throw new Error("not asked"); },
+      };
+      const queue = new CalendarWriteQueue(store, transport, { uuid: () => `${name}-${++keys}`, now: () => clock.ms });
+      const readBack = async (record: CalendarEventRecord) => {
+        await store.applyChanges([{ type: "calendar_event", op: "update", id: record.id, entity: record, seq: ++seq, updatedAt: record.updatedAt }]);
+      };
+      return { name, store, queue, clock, readBack };
+    };
+    const devices = { A: device("A"), B: device("B") };
+    type Device = typeof devices.A;
+    type Handle = { key: string; deadline: number; remainingMs: () => number; undo: () => Promise<boolean> };
+
+    const serverRows = () => w.db.select({ id: calEvents.id, updatedAt: calEvents.updatedAt, recurrenceId: calEvents.recurrenceId })
+      .from(calEvents).where(eq(calEvents.accountId, b.t.accountId)).orderBy(asc(calEvents.recurrenceId));
+
+    const refresh = async (list: readonly Device[]) => {
+      const rows = await serverRows();
+      const feed = await b.feed(rows.map((r) => r.id));
+      for (const d of list) for (const record of feed.values()) await d.readBack(record);
+    };
+
+    /** The server's week as the calendar core reads it: each occurrence's instant, title and key. */
+    const serverWeek = async () => {
+      const members = b.held();
+      if (members.size !== 1) throw new Error(`the server holds ${members.size} members, the test one`);
+      const read = readCalendar([...members.values()][0]!, DEFAULT_LIMITS);
+      if (!read.ok) throw new Error("the core does not read the server's text");
+      const zones = zonesOf(read.calendar, ZONES);
+      const found = seriesOf(read.calendar.events, zones).flatMap((s) => {
+        const out = expandSeries(s, { startMs: Date.UTC(2027, 0, 1), endMs: Date.UTC(2027, 4, 1), viewerZone: "Etc/UTC" }, zones);
+        if (out.capped) throw new Error("the series did not expand whole");
+        return out.occurrences;
+      });
+      return found.map((o) => ({ at: new Date(momentOrUtc(o.start, zones)).toISOString(), title: o.event.summary, key: JSON.stringify(o.key) }));
+    };
+
+    // The model: what every drawn action added up to, and what the server showed at the last turn.
+    const model = { title: TITLE, days: new Map<string, number | null>(week.map((m) => [m.name, m.at] as const)) };
+    // A series edit reaches the series' own component only; the moved day keeps the title the series
+    // carried when the move was made, so that day is told by its own title.
+    let exceptionTitle = TITLE;
+    let atTurn: { title: string; days: Map<string, number | null> } = { title: TITLE, days: new Map(model.days) };
+    let moveTarget: (typeof week)[number] | null = null;
+    let holdTarget: (typeof week)[number] | null = null;
+    let moveDrawn = false;
+    let holdDrawn = false;
+    let moveLanded = false;
+    let arc: "undo" | "stood" | null = null;
+    let active: { device: "A" | "B"; target: (typeof week)[number]; handle: Handle } | null = null;
+    let sent: { key: string; device: "A" | "B"; undo: () => Promise<boolean> } | null = null;
+    // How the deletion past its deadline ends: a press taken since the hold (or one already waiting
+    // at the door when it was made) is applied first at the drain, the copy moves on, and the
+    // deletion is then refused as stale — the day stands. Without one, the deletion lands.
+    let holdFate: string | null = null;
+    let pendingAtHold = false;
+    let sinceHold = 0;
+    let holdKey = "";
+    let masterId = "";
+    let step = 0;
+    const log: string[] = [];
+    const staleKeys = new Set<string>();
+
+    const fail = (when: string, expected: string, actual: string): never => {
+      throw new Error(`two device queues preserve the chosen week, seed ${seed} step ${step}: ${when}\n${log.join("\n")}\nExpected ${expected}\nActual ${actual}`);
+    };
+    const brief = (m: { title: string; days: Map<string, number | null> }): string =>
+      week.map((d) => `${d.name} ${m.days.get(d.name) === null ? "gone" : iso(m.days.get(d.name)!)}`).join(", ") + ` "${m.title}"`;
+    const writeState = async (key: string): Promise<string | null> =>
+      (await b.writes()).find((r) => r.startsWith(`${key} `)) ?? null;
+    const taken = (state: string | null): boolean => state !== null && !state.includes(" refused ");
+
+    /** The title the model gives one day: the moved day keeps the title the series carried at the move,
+     * and only once the move is in what the server showed at the last turn. */
+    const titleOf = (name: string): string =>
+      (moveLanded && moveTarget?.name === name && atTurn.days.get(name) === moveTarget.at + 5 * HOUR ? exceptionTitle : atTurn.title);
+
+    /** The server must show what it showed at the last turn: one occurrence per standing day, at its hour. */
+    const checkServer = async (when: string): Promise<void> => {
+      const found = await serverWeek();
+      const want = week.flatMap((m) => (atTurn.days.get(m.name) === null ? [] : [{ name: m.name, at: atTurn.days.get(m.name)! }]));
+      if (found.length !== want.length) fail(`${when}: the server holds another number of occurrences`, brief(atTurn), found.map((o) => `${o.at} "${o.title}"`).join(", "));
+      for (const m of want) {
+        const hit = found.filter((o) => o.at === iso(m.at));
+        if (hit.length !== 1) fail(`${when}: ${m.name} does not stand once`, `${m.name} at ${iso(m.at)}`, `${hit.length} occurrences at ${iso(m.at)}`);
+        if (hit[0]?.title !== titleOf(m.name)) fail(`${when}: ${m.name} is not titled as the model says`, titleOf(m.name), String(hit[0]?.title));
+      }
+      if (new Set(found.map((o) => o.key)).size !== found.length) fail(`${when}: a recurrence key stands twice`, "every key once", "a key twice");
+      if (active !== null) {
+        const state = await writeState(active.handle.key);
+        if (state !== null) fail(`${when}: the held deletion reached the door before its deadline`, "nothing at the door", state);
+      }
+    };
+
+    const copyOf = (d: Device): CalendarEventRecord => {
+      const rec = d.store.get<CalendarEventRecord>("calendar_event", masterId);
+      if (rec === undefined) fail("the device holds no copy of the series", "a record", "nothing");
+      return rec!;
+    };
+
+    /** The devices whose copy is at the server's version: a press on an older copy is stale and is refused. */
+    const freshDevices = async (): Promise<("A" | "B")[]> => {
+      const version = (await serverRows())[0]!.updatedAt.toISOString();
+      return (["A", "B"] as const).filter((name) => devices[name].store.get<CalendarEventRecord>("calendar_event", masterId)?.updatedAt === version);
+    };
+
+    /** The devices whose queue holds no deferred deletion: a press made beside one waits for it. */
+    const freeDevices = (): ("A" | "B")[] => (["A", "B"] as const).filter((name) => active === null || active.device !== name);
+
+    /** The devices that can carry a press now: at the server's version, and not holding a deletion. */
+    const writableDevices = async (): Promise<("A" | "B")[]> => {
+      const fresh = await freshDevices();
+      return fresh.filter((name) => freeDevices().includes(name));
+    };
+
+    const drawRetitle = async (): Promise<void> => {
+      const name = pick(freeDevices());
+      const text = pick(TITLES);
+      const rec = copyOf(devices[name]);
+      step += 1;
+      log.push(`${name} retitle ${text}`);
+      const behind = rec.updatedAt !== (await serverRows())[0]!.updatedAt.toISOString();
+      const act: CalendarEventAct = { kind: "calendar_event_update", eventId: rec.id, base: rec.updatedAt, scope: { kind: "record" }, change: { title: text } };
+      const { key } = await devices[name].queue.press(act);
+      await devices[name].queue.flush();
+      const state = await writeState(key);
+      if (state === null) fail("the press never reached the door", "a write at the door", "nothing");
+      log[log.length - 1] += ` -> ${state}`;
+      if (taken(state)) {
+        model.title = text;
+        if (active !== null) sinceHold += 1;
+      } else {
+        if (!behind) fail("an edit on the newest copy was refused", "a write taken", state);
+        staleKeys.add(key);
+      }
+    };
+
+    const drawMove = async (): Promise<void> => {
+      const target = pick(week.filter((m) => holdTarget?.name !== m.name));
+      const writable = await writableDevices();
+      if (writable.length === 0) fail("no device holds the current week", "a fresh device", "none");
+      const name = pick(writable);
+      moveDrawn = true;
+      moveTarget = target;
+      step += 1;
+      log.push(`${name} move ${target.name} to 14:00`);
+      const rec = copyOf(devices[name]);
+      const act: CalendarEventAct = {
+        kind: "calendar_event_update", eventId: rec.id, base: rec.updatedAt, scope: { kind: "occurrence", at: String(target.at) },
+        change: { start: zt(`${target.day}T140000`), end: zt(`${target.day}T150000`) },
+      };
+      const { key } = await devices[name].queue.press(act);
+      await devices[name].queue.flush();
+      const state = await writeState(key);
+      if (state === null) fail("the press never reached the door", "a write at the door", "nothing");
+      log[log.length - 1] += ` -> ${state}`;
+      if (taken(state)) {
+        moveLanded = true;
+        exceptionTitle = model.title;
+        model.days.set(target.name, target.at + 5 * HOUR);
+        if (active !== null) sinceHold += 1;
+      }
+    };
+
+    const drawHold = async (): Promise<void> => {
+      const target = pick(week.filter((m) => moveTarget?.name !== m.name && model.days.get(m.name) !== null));
+      const fresh = await freshDevices();
+      if (fresh.length === 0) fail("no device holds the current week", "a fresh device", "none");
+      const name = pick(fresh);
+      holdDrawn = true;
+      holdTarget = target;
+      step += 1;
+      log.push(`${name} hold the delete of ${target.name}`);
+      const rec = copyOf(devices[name]);
+      // A write waiting at the door is applied before this deletion at the drain and moves the copy on.
+      pendingAtHold = (await b.writes()).some((r) => r.endsWith(" pending"));
+      const act: Extract<CalendarEventAct, { kind: "calendar_event_delete" }> = {
+        kind: "calendar_event_delete", eventId: rec.id, base: rec.updatedAt, scope: { kind: "occurrence", at: String(target.at) },
+      };
+      const handle = await devices[name].queue.holdDelete(act, 8000);
+      holdKey = handle.key;
+      active = { device: name, target, handle };
+      const state = await writeState(handle.key);
+      if (state !== null) fail("the held deletion reached the door before its deadline", "nothing at the door", state);
+    };
+
+    const drawUndo = async (): Promise<void> => {
+      const h = active!;
+      step += 1;
+      log.push(`${h.device} undo the delete of ${h.target.name} before the deadline`);
+      const undone = await h.handle.undo();
+      if (!undone) fail("the Undo inside the window was refused", "the deletion taken back", "the Undo refused");
+      active = null;
+      arc = "undo";
+      if (!devices[h.device].queue.events().map((v) => v.record.id).includes(masterId)) fail("after the Undo the series is gone from the device", "the series on the device", "nothing");
+    };
+
+    const drawDeadline = async (): Promise<void> => {
+      const h = active!;
+      const d = devices[h.device];
+      step += 1;
+      log.push(`${h.device} let the deadline pass for ${h.target.name} and try Undo again`);
+      d.clock.ms = Math.max(d.clock.ms, h.handle.deadline + 1);
+      const reopened = await h.handle.undo();
+      if (reopened) fail("the expired deletion was reopened", "the Undo refused", "the deletion came back");
+      await d.queue.flush();
+      const state = await writeState(h.handle.key);
+      log[log.length - 1] += ` -> ${state ?? "(nothing at the door)"}`;
+      if (state === null) fail("the device never sent the deletion past its deadline", "a write at the door", "nothing");
+      // An edit made since the hold is applied first at the drain and the copy moves on, so the
+      // deletion is refused as stale and its day stands; with the copy untouched, it lands.
+      const atDoor = state.includes(" refused ");
+      const movedOn = atDoor || pendingAtHold || sinceHold > 0;
+      if (atDoor) holdFate = state;
+      else if (movedOn) holdFate = `${h.handle.key} refused version_stale`;
+      else holdFate = `${h.handle.key} applied`;
+      if (!movedOn) model.days.set(h.target.name, null);
+      active = null;
+      arc = "stood";
+      sent = { key: h.handle.key, device: h.device, undo: h.handle.undo };
+    };
+
+    const drawClock = async (): Promise<void> => {
+      const name = pick(["A", "B"] as const);
+      const back = pick([true, false]);
+      step += 1;
+      log.push(`${name} clock ${back ? "back" : "forward"} one hour`);
+      devices[name].clock.ms += back ? -HOUR : HOUR;
+      if (arc === "stood" && sent !== null && sent.device === name) {
+        const reopened = await sent.undo();
+        if (reopened) fail("the sent deletion was reopened by winding the clock back", "the Undo refused", "the deletion came back");
+      }
+    };
+
+    const drawTurn = async (): Promise<void> => {
+      const who = pick(["A", "B", "A,B"] as const);
+      step += 1;
+      log.push(`turn, read the feed into ${who}`);
+      const kind = await b.turn();
+      if (kind !== "synced") fail("the turn did not settle", "synced", kind);
+      await refresh(who === "A,B" ? [devices.A, devices.B] : who === "A" ? [devices.A] : [devices.B]);
+      atTurn = { title: model.title, days: new Map(model.days) };
+      await checkServer("after the turn");
+    };
+
+    /**
+     * A device whose copy is behind the server's, with nothing pending at the door: its next edit is stale. The one
+     * whose own change was carried out last is not: the server lets it build on that change.
+     */
+    const staleDevice = async (): Promise<"A" | "B" | null> => {
+      const writes = await b.writes();
+      if (writes.some((r) => r.endsWith(" pending"))) return null;
+      const last = writes.filter((r) => r.endsWith(" applied")).at(-1) ?? "";
+      const version = (await serverRows())[0]!.updatedAt.toISOString();
+      for (const name of ["A", "B"] as const) {
+        // The device holding a deferred deletion cannot carry a press: the queue holds it back.
+        if ((active !== null && active.device === name) || last.startsWith(`${name}-`)) continue;
+        const rec = devices[name].store.get<CalendarEventRecord>("calendar_event", masterId);
+        if (rec !== undefined && rec.updatedAt !== version) return name;
+      }
+      return null;
+    };
+
+    const drawStale = async (): Promise<void> => {
+      const name = await staleDevice();
+      const d = name === null ? null : devices[name];
+      if (d === null) fail("no device was stale for a stale press", "a stale device", "none");
+      const rec = copyOf(d);
+      step += 1;
+      log.push(`${name} retitle from its stale copy`);
+      const act: CalendarEventAct = { kind: "calendar_event_update", eventId: rec.id, base: rec.updatedAt, scope: { kind: "record" }, change: { title: STALE_TITLE } };
+      const { key } = await d.queue.press(act);
+      await d.queue.flush();
+      staleKeys.add(key);
+      const state = await writeState(key);
+      log[log.length - 1] += ` -> ${state ?? "(nothing at the door)"}`;
+      if (taken(state)) fail("the stale edit was taken at the door", "a refusal", state ?? "(nothing at the door)");
+      const rows = await serverRows();
+      const title = (await b.feed([rows[0]!.id])).get(rows[0]!.id)?.title;
+      if (title !== atTurn.title) fail("the stale edit replaced the newer event", atTurn.title, String(title));
+    };
+
+    type Kind = { name: string; legal: () => Promise<boolean>; run: () => Promise<void> };
+    const kinds: Kind[] = [
+      { name: "retitle", legal: async () => true, run: drawRetitle },
+      { name: "move", legal: async () => !moveDrawn && (await writableDevices()).length > 0, run: drawMove },
+      { name: "hold", legal: async () => !holdDrawn, run: drawHold },
+      { name: "undo", legal: async () => active !== null && active.handle.remainingMs() > 0, run: drawUndo },
+      { name: "deadline", legal: async () => active !== null, run: drawDeadline },
+      { name: "clock", legal: async () => true, run: drawClock },
+      { name: "turn-feed", legal: async () => true, run: drawTurn },
+      { name: "stale", legal: async () => (await staleDevice()) !== null, run: drawStale },
+    ];
+
+    // Create and confirm the series: device A presses it, the worker carries it out, both devices read it.
+    const { key: createKey } = await devices.A.queue.press({
+      kind: "calendar_event_create", eventId: randomUUID(), calendarId: await b.calendarId(),
+      event: {
+        title: TITLE, start: zt("20270315T090000"), end: zt("20270315T100000"),
+        notes: null, place: null, callLink: null, repeat: "FREQ=WEEKLY;BYDAY=MO;COUNT=4", invitees: [], alarms: [],
+        busy: true, private: false,
+      },
+    });
+    await devices.A.queue.flush();
+    const createState = await writeState(createKey);
+    if (!taken(createState)) fail("the create was not taken at the door", "pending", createState ?? "(nothing at the door)");
+    if ((await b.turn()) !== "synced") fail("the worker did not carry the create", "synced", "not synced");
+    const rows0 = await serverRows();
+    if (rows0.length !== 1) fail("the server holds not one row for the series", "1", String(rows0.length));
+    masterId = rows0[0]!.id;
+    await refresh([devices.A, devices.B]);
+    if (devices.A.queue.events().length !== 1) fail("device A holds not one record", "1", String(devices.A.queue.events().length));
+    if (devices.B.queue.events().length !== 1) fail("device B holds not one record", "1", String(devices.B.queue.events().length));
+    await checkServer("after the create");
+
+    for (let n = 0; n < 8; n += 1) {
+      const legal: Kind[] = [];
+      for (const k of kinds) if (await k.legal()) legal.push(k);
+      if (legal.length === 0) fail(`step ${n + 1}: no legal action among the eight`, "a legal action", "none");
+      await pick(legal).run();
+      await checkServer(`step ${n + 1}: ${log[log.length - 1]}`);
+    }
+
+    // The draw decides the order of the eight; the week must still end with a move and with the
+    // deletion resolved as the seed says. What the draw left open the closing actions take care of.
+    if ((await writableDevices()).length === 0) {
+      // A device beside the hold fell behind the server; reading the feed brings both copies level.
+      await refresh([devices.A, devices.B]);
+    }
+    if (!moveDrawn) {
+      await drawMove();
+      await checkServer("the closing move");
+    }
+    if (!holdDrawn) {
+      await drawHold();
+      await checkServer("the closing hold");
+    }
+    if (arc === null && active !== null) {
+      // Undo needs a window still open; once the clock has passed the deadline the deletion stands.
+      if (seed === 17 && active.handle.remainingMs() > 0) await drawUndo();
+      else await drawDeadline();
+      await checkServer("the closing resolution");
+    }
+
+    // Drain both queues and the worker, then refresh both mirrors.
+    for (let round = 0; round < 6; round += 1) {
+      await devices.A.queue.flush();
+      await devices.B.queue.flush();
+      if ((await b.turn()) !== "synced") fail("the drain turn did not settle", "synced", "not synced");
+      const waiting = (await b.writes()).filter((r) => r.endsWith(" pending"));
+      if (waiting.length === 0) break;
+      if (round === 5) fail("writes still pending after the drain", "nothing pending", waiting.join(", "));
+    }
+    await refresh([devices.A, devices.B]);
+    atTurn = { title: model.title, days: new Map(model.days) };
+    await checkServer("the final week");
+
+    // The feed and both queue views tell the same week as the server.
+    const rows = await serverRows();
+    const feed = await b.feed(rows.map((r) => r.id));
+    const master = feed.get(rows[0]!.id)!;
+    if (master.title !== model.title) fail("the feed's series is not titled as the model says", model.title, String(master.title));
+    if (master.startsAt !== iso(week[0]!.at)) fail("the series' head moved", iso(week[0]!.at), master.startsAt);
+    if (moveLanded && moveTarget !== null) {
+      const at = moveTarget.at + 5 * HOUR;
+      const shown = rows.map((r) => feed.get(r.id)!).filter((r) => r.startsAt === iso(at));
+      if (shown.length !== 1) fail("the moved hour is not in the feed once", `one record at ${iso(at)}`, String(shown.length));
+    }
+    for (const d of [devices.A, devices.B]) {
+      const owed = d.queue.owed();
+      if (owed.length !== 0) fail(`${d.name} still owes writes`, "nothing", owed.map((r) => r.key).join(", "));
+      const view = d.queue.events();
+      if (view.map((v) => v.record.id).sort().join(",") !== rows.map((r) => r.id).sort().join(",")) {
+        fail(`${d.name}'s view holds another set of records`, rows.map((r) => r.id).sort().join(","), view.map((v) => v.record.id).sort().join(","));
+      }
+      for (const v of view) {
+        if (v.stage !== undefined) fail(`${d.name}'s view still shows a mark`, "no mark", JSON.stringify(v.stage));
+        const fed = feed.get(v.record.id);
+        if (fed === undefined || v.record.title !== fed.title || v.record.startsAt !== fed.startsAt || v.record.recurrenceId !== fed.recurrenceId) {
+          fail(`${d.name}'s view does not tell the feed's record`, JSON.stringify({ title: fed?.title, startsAt: fed?.startsAt }), JSON.stringify({ title: v.record.title, startsAt: v.record.startsAt }));
+        }
+      }
+    }
+    const writes = await b.writes();
+    const pending = writes.filter((r) => r.endsWith(" pending"));
+    if (pending.length !== 0) fail("unexplained pending writes remain", "nothing pending", pending.join(", "));
+    for (const r of writes) {
+      if (r.startsWith(`${holdKey} `)) continue;
+      if (r.includes(" refused ") && !staleKeys.has(r.split(" ")[0]!)) fail("a refusal no stale press earned", "only stale presses refused", r);
+    }
+    if (arc === "undo") {
+      if (writes.some((r) => r.startsWith(`${holdKey} `))) fail("the taken-back deletion reached the door", "nothing", holdKey);
+    } else if (holdFate === null || !writes.includes(holdFate)) {
+      fail("the standing deletion did not end as the model says", holdFate ?? "(no fate recorded)", writes.join(", "));
+    }
+  }, 120_000);
 
   it("deletes one date when its own edit settles during the undo window", async () => {
     const b = await bench({ "daily.ics": memberText({

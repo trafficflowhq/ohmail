@@ -13,15 +13,28 @@ import { MessageService, RulesService, ScreenerService, dbFor } from "@trafficfl
 export const PG_UP = await realPgAvailable();
 export const sender = "writer@example.test";
 
-async function world(owned: OwnedDb) {
+/** A walk over TWO mailboxes of one account: an account-wide rule has to be read in both of them. */
+export interface WorldOptions {
+  secondMailbox?: boolean;
+}
+
+async function world(owned: OwnedDb, options: WorldOptions = {}) {
   const accountId = randomUUID();
   await owned.db.insert(accounts).values({ id: accountId, name: "Screener filing test" });
   const [mailbox] = await owned.db.insert(mailboxes).values({
     accountId, provider: "imap", address: "reader@example.test", organizerRole: "organizer", status: "connected",
   }).returning({ id: mailboxes.id });
-  const db = dbFor(owned.db, accountId);
   const mailboxId = mailbox!.id;
-  let uid = 0;
+  const addresses = new Map([[mailboxId, "reader@example.test"]]);
+  const mailboxTwo = options.secondMailbox
+    ? (await owned.db.insert(mailboxes).values({
+      accountId, provider: "imap", address: "reader-two@example.test", organizerRole: "organizer", status: "connected",
+    }).returning({ id: mailboxes.id }))[0]!.id
+    : undefined;
+  if (mailboxTwo) addresses.set(mailboxTwo, "reader-two@example.test");
+  const db = dbFor(owned.db, accountId);
+  /* One locator counter per mailbox: the two INBOXes of one account are not one numbering. */
+  const uids = new Map<string, number>();
   let now = new Date("2026-10-22T10:00:00.000Z");
 
   const press = (pattern: string, method: string, id: string, body: unknown, key = randomUUID()) => {
@@ -46,19 +59,21 @@ async function world(owned: OwnedDb) {
     return row!.folder;
   };
 
-  const ingest = async (address = sender) => {
+  const ingest = async (address = sender, targetMailboxId = mailboxId) => {
+    const uid = (uids.get(targetMailboxId) ?? 0) + 1;
+    uids.set(targetMailboxId, uid);
     const change: Change = {
-      type: "create", locator: { folder: "INBOX", ref: `1:${++uid}` }, internalDate: now,
+      type: "create", locator: { folder: "INBOX", ref: `1:${uid}` }, internalDate: now,
       raw: Buffer.from([
         `Message-ID: <${randomUUID()}@example.test>`,
         `From: ${address}`,
-        "To: reader@example.test",
+        `To: ${addresses.get(targetMailboxId) ?? "reader@example.test"}`,
         "Subject: A letter",
         "",
         "A note from the sender.",
       ].join("\r\n")),
     };
-    const scope = { accountId, mailboxId };
+    const scope = { accountId, mailboxId: targetMailboxId };
     const plan = await planChange(change, { ...scope, repo: makeDrizzleRepo(db) });
     const written = await db.transaction((tx) => commitChange(plan, {
       ...scope, repo: makeDrizzleRepo(tx as never), storageCap: UNMETERED_STORAGE_CAP,
@@ -66,7 +81,8 @@ async function world(owned: OwnedDb) {
     return { id: written.messageId, folder: await placed(written.messageId) };
   };
 
-  return { db, accountId, mailboxId, press, placed, ingest };
+  /* The unbound handle: a caller that stands an API up over this account seeds its own session on it. */
+  return { db, accountId, mailboxId, mailboxTwo, owned: owned.db, press, placed, ingest };
 }
 
 export function releaseWorlds() {
@@ -78,5 +94,5 @@ export function releaseWorlds() {
 
   afterAll(async () => { await owned?.close(); });
 
-  return () => world(owned);
+  return (options?: WorldOptions) => world(owned, options);
 }

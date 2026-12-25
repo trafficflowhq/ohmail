@@ -2,12 +2,10 @@
  * The Ohbox's key table: the walk's keys, the selection layer that is there only while a selection exists, and the
  * cursor's keys. Declaration order is precedence inside the layer.
  */
-import type { EngineMessage } from "@ohmail/wire";
 import type { KeyBinding } from "../keys/index.js";
-import type { BulkAction } from "../press/actions.js";
+import { computeZone } from "../keys/zone-nav.js";
 import { isModalOpen } from "../session/modal-gate.js";
-import type { Translator } from "../text/translator.js";
-import type { BulkVerbs, OhboxListInput, OhboxStep, PickPanel } from "./types.js";
+import type { KeyParts, NoCursor } from "./key-parts.js";
 
 /**
  * The document the press landed in — `e.view` first, so a press inside a portal or a second
@@ -22,35 +20,6 @@ const deleteDoc = (e: KeyboardEvent): Document =>
 /** The modal and repeat checks run on the press so these shortcuts stay listed in key help. */
 const canDeleteByKey = (e: KeyboardEvent): boolean => !e.repeat && !isModalOpen(deleteDoc(e));
 
-/** What the key table reads. */
-export interface KeyParts {
-  t: Translator;
-  input: OhboxListInput;
-  selected: EngineMessage | null;
-  order: string[];
-  stepDown: OhboxStep;
-  stepUp: OhboxStep;
-  open: (m: EngineMessage) => void;
-  extendPick: (dir: 1 | -1) => void;
-  bulk: BulkVerbs;
-  picked: ReadonlySet<string>;
-  pickedIds: string[];
-  pickPanel: PickPanel | null;
-  setPickPanel: (next: PickPanel | null) => void;
-  runBulk: (action: BulkAction) => void;
-  deletePicked: () => void;
-  requestDeletePicked: () => void;
-  onAddTag: OhboxListInput["onAddTag"];
-  togglePick: (id: string) => void;
-  markUnread: (m: EngineMessage) => void;
-  markConversationRead: (m: EngineMessage) => void;
-  markPicked: () => void;
-  clearPicked: () => void;
-}
-
-/** What a cursor's key carries when there is no cursor: its own reason. */
-type NoCursor = { disabledReason?: "no_cursor" };
-
 function walkKeys({
   t,
   stepDown,
@@ -59,6 +28,7 @@ function walkKeys({
   open,
   order,
   extendPick,
+  chooseAll,
   noCursor,
 }: KeyParts & { noCursor: NoCursor }): KeyBinding[] {
   return [
@@ -133,6 +103,19 @@ function walkKeys({
       label: t("keyExtendUp"),
       disabled: order.length === 0,
       run: () => extendPick(-1),
+    },
+    {
+      /* Choose every row the list shows — the same set a Shift-click from the first row to the
+         last reaches — and press again over the whole set to let it go. Like the extend chords
+         above this is how a pick STARTS, so it is declared outside the selection's spread; in a
+         field the typing guard leaves the browser's own select-all where it is, and so does a press made
+         in the letter or the rail: one key later the whole list would go. */
+      chord: "mod+a",
+      group: "message",
+      label: t("keySelectAll"),
+      disabled: order.length === 0,
+      when: (e) => computeZone() === "list" && (e.target as Element | null)?.closest?.(".fr-reading") == null,
+      run: () => chooseAll(),
     },
   ];
 }
