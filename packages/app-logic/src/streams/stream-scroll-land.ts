@@ -62,9 +62,8 @@ export function landOn(
   /** Is the card already laid out near the fold: measured on the card, never on an offset. */
   const near = offset > -el.clientHeight && offset < el.clientHeight * 2;
   const reduced =
-    align === "center" &&
-    (el.closest('[data-rm="1"]') !== null ||
-      el.ownerDocument.defaultView?.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true);
+    el.closest('[data-rm="1"]') !== null ||
+    el.ownerDocument.defaultView?.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
   const smooth = !reduced && (near || (align === "center" && el.clientHeight > 0));
   // A far jump ends the tracked run; the next one starts where the landing rests.
   if (!near) {

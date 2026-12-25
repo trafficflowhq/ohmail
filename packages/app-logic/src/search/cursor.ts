@@ -39,9 +39,11 @@ export function useSearchCursor(
     for (let k = 0; k < count; k++) if (idAt(k) === wanted) return k;
     return i;
   })();
-  // An empty list, still being read, keeps the hit the cursor holds, as a resumed hit not listed yet does.
-  const waiting = held.resume === true && held.id !== null && (at < 0 || idAt(at) !== held.id);
-  const atId = at < 0 || waiting ? held.id : (idAt(at) ?? held.id);
+  // An empty list, still being read, keeps the hit the cursor holds, unless the row a person opened is the one listed.
+  const listed = at < 0 ? null : idAt(at);
+  const waiting =
+    held.resume === true && held.id !== null && listed !== held.id && !(openId !== null && listed === openId);
+  const atId = waiting ? held.id : (listed ?? held.id);
   const atSlot = Math.max(at, 0);
   useEffect(() => {
     if (openId !== null && atId === openId) {

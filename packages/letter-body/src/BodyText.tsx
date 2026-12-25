@@ -149,7 +149,7 @@ export const MAX_QUOTE_DEPTH = 6;
  * both sides keeps invisible trailing whitespace from voting. The BLOCK decides, not the line: two
  * gap-carrying lines and half the block, leaning conservative; no cross-line alignment detection.
  */
-const COLUMN_GAP = /\S(?: {3,}|\t)(?=\S)/;
+const COLUMN_GAP = /\S(?: {3,}| *\t[ \t]*)(?=\S)/;
 
 function isColumnar(block: Block): boolean {
   if (block.attribution) return false;

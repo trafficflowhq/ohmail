@@ -2721,12 +2721,14 @@ export function rulesList(reader: EntityReader): RuleDTO[] {
 }
 
 function newestFirst(rows: readonly RuleDTO[]): RuleDTO[] {
-  return rows.map(atItsPlace).sort((a, b) => {
-    const ta = a.createdAt ? Date.parse(a.createdAt) : 0;
-    const tb = b.createdAt ? Date.parse(b.createdAt) : 0;
-    if (ta !== tb) return tb - ta;
-    return a.id < b.id ? 1 : a.id > b.id ? -1 : 0;
+  // One date parse per row instead of one per comparison: the comparator used to re-parse both
+  // sides on every swap, which on a long list multiplied the work by the whole sort.
+  const dated = rows.map((row) => ({ rule: atItsPlace(row), stamp: row.createdAt ? Date.parse(row.createdAt) : 0 }));
+  dated.sort((a, b) => {
+    if (a.stamp !== b.stamp) return b.stamp - a.stamp;
+    return a.rule.id < b.rule.id ? 1 : a.rule.id > b.rule.id ? -1 : 0;
   });
+  return dated.map((pair) => pair.rule);
 }
 
 /**

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@ohmail/ui/base";
 import { SettingLine, SettingNote, SettingsSheet } from "@ohmail/ui/mail";
+import { placeOfFolder } from "@ohmail/app-logic/reader";
 import { useText } from "../../text/index.js";
 import type { ScreenerFiled } from "./model.js";
 
@@ -61,21 +62,25 @@ export function FiledSheet({ filed }: { readonly filed: ScreenerFiled }) {
       </SettingLine>
       {open ? (
         <>
-          {filed.letters.map((letter) => (
-            <SettingLine
-              key={letter.id}
-              label={t("screening.autoFiledRow", {
-                from: letter.from ?? "",
-                subject: letter.subject ?? "",
-                place: place.has(letter.to) ? place(letter.to) : letter.to,
-              })}
-              narrow="detail"
-            >
-              <Button kind="quiet" size="s" disabled={busy} onPress={() => putBack([letter.id])}>
-                {t("screening.autoFiledPutBack")}
-              </Button>
-            </SettingLine>
-          ))}
+          {filed.letters.map((letter) => {
+            const mapped = placeOfFolder(letter.to);
+            const key = typeof mapped === "string" ? mapped : letter.to;
+            return (
+              <SettingLine
+                key={letter.id}
+                label={t("screening.autoFiledRow", {
+                  from: letter.from ?? "",
+                  subject: letter.subject ?? "",
+                  place: place.has(key) ? place(key) : letter.to,
+                })}
+                narrow="detail"
+              >
+                <Button kind="quiet" size="s" disabled={busy} onPress={() => putBack([letter.id])}>
+                  {t("screening.autoFiledPutBack")}
+                </Button>
+              </SettingLine>
+            );
+          })}
           <Button kind="two" size="s" disabled={busy} onPress={() => putBack(filed.letters.map((l) => l.id))}>
             {t("screening.autoFiledPutBackAll", { count })}
           </Button>

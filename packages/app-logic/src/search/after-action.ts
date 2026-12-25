@@ -29,10 +29,12 @@ export function useSearchAfterAction(list: SearchAfterAction): (message: EngineM
   useEffect(() => {
     const last = acted.current;
     if (last === null) return;
+    // A clock correction can move "now" before the action; retire the marker on a negative age.
+    const age = Date.now() - last.at;
     if (
       last.message.id !== list.openId ||
       last.question !== list.question ||
-      (!last.departed && Date.now() - last.at > ACTED_FRESH_MS)
+      (!last.departed && (age < 0 || age > ACTED_FRESH_MS))
     ) {
       acted.current = null;
       return;

@@ -19,6 +19,16 @@ export interface WiringParts {
   unreadHold: UnreadHold;
 }
 
+/** True when a press made with no reader on screen leads a letter of this very conversation. */
+const pressLeads = (
+  conversationOf: ((id: string) => readonly EngineMessage[]) | undefined,
+  pending: string | null,
+  selectedId: string | null,
+): boolean =>
+  pending !== null &&
+  selectedId !== null &&
+  (conversationOf?.(selectedId) ?? []).some((m) => m.id === pending);
+
 export function useReadWiring(
   input: OhboxListInput,
   { selectedIdRef, allRef, markSeenRef, visit, landedOn, stayedOn, setStayedOn }: Hold,
@@ -34,7 +44,7 @@ export function useReadWiring(
     unreadHold,
   }: WiringParts,
 ): Pick<OhboxListModel, "wiring" | "walk" | "stripOpen"> {
-  const { selectedId, onThreadRead } = input;
+  const { selectedId, onThreadRead, conversationOf } = input;
   /**
    * THE VISIT'S WIRING for the open message — the record of its conversation and the report-ups,
    * handed to the reading column's pane here and to the shell's sheet (`onThreadRead`). The
@@ -82,8 +92,10 @@ export function useReadWiring(
   });
   useEffect(() => {
     const s = walk.get();
-    if (selectedId !== null && s !== null && !s.messages.some((m) => m.id === selectedId)) walk.clear();
-  }, [selectedId, walk]);
+    const leads = pressLeads(conversationOf, walk.pending, selectedId);
+    if (selectedId !== null && s !== null && !s.messages.some((m) => m.id === selectedId) && !leads)
+      walk.clear();
+  }, [selectedId, walk, conversationOf]);
   /** A press on the strip with no reader on screen: the row's own open (its target), the press then pending. */
   const stripOpen = (target: EngineMessage): void => {
     if (input.columnHidden()) {

@@ -21,6 +21,7 @@
  */
 import { letterBand, type LetterBreak, type OhmailEngine, type QuotedHint } from "@ohmail/client-engine";
 import { syncMayRead } from "@ohmail/app-logic/session/sync-scheduler";
+import { bodyFormatLocale } from "./words";
 
 /** Entries kept per engine, least recently used first out. */
 export const MAIL_DOC_ENTRIES_MAX = 24;
@@ -116,6 +117,7 @@ function keyOf(i: CacheInputs): string {
   if ("locale" in i) return JSON.stringify([i.messageId, i.locale]);
   return [
     "body",
+    bodyFormatLocale(),
     i.messageId,
     i.proxied ? "p" : "-",
     i.imgSource ?? "",

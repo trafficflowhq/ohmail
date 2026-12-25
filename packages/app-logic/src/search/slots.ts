@@ -6,6 +6,7 @@ import type { EngineMessage } from "@ohmail/wire";
 import { useMemo } from "react";
 import {
   searchConversationKeyOf,
+  shownDateOf,
   type LocalSearchResult,
   type SearchHit,
   type ServerSearchSort,
@@ -128,7 +129,10 @@ export function useResultSlots(
   const present = (message: EngineMessage): EngineMessage | null => {
     if (holds?.held.has(message.id) || (message.id !== openId && narrowing.unread && !message.unread))
       return null;
-    if (before !== null && (message.date === null || !(Date.parse(message.date) < before))) return null;
+    if (before !== null) {
+      const date = shownDateOf(message);
+      if (date === null || !(Date.parse(date) < before)) return null;
+    }
     const folder = holds?.places.get(message.id);
     const shown = folder !== undefined && folder !== message.folder ? { ...message, folder } : message;
     if (tag && !matchesFacet(shown, tag)) return null;

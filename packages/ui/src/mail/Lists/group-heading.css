@@ -111,7 +111,7 @@
     transition: transform var(--d-pop) var(--e-std);
   }
 
-  .oh-groupheading-fold[aria-expanded="false"] > .oh-groupheading-chevron {
+  .oh-groupheading-fold[aria-expanded="false"]:not([aria-haspopup="menu"]) > .oh-groupheading-chevron {
     transform: rotate(-90deg);
   }
 

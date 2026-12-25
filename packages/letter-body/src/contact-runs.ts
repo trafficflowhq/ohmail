@@ -127,7 +127,7 @@ function phoneRuns(text: string, lead: string, tail: string): ContactRun[] {
 
 /** The street's name with its number, by the words streets are called by. */
 const STREET = [
-  String.raw`(?:\p{Lu}[\p{L}'’-]{0,40}(?:strasse|straße|str\.|weg|gasse|platz|allee|ufer|damm|graben|steig|halde|rain)|\p{Lu}[\p{L}'’-]{1,40} (?:Strasse|Straße|Weg|Gasse|Platz|Allee|Ring|Ufer|Damm)) \d{1,4} ?[a-z]?`,
+  String.raw`(?:\p{Lu}[\p{L}'’-]{0,40}(?:strasse|straße|str\.|weg|gasse|platz|allee|ufer|damm|graben|steig|halde|rain)|\p{Lu}[\p{L}'’-]{1,40} (?:Strasse|Straße|Weg|Gasse|Platz|Allee|Ring|Ufer|Damm))[ \u00A0\u202F]\d{1,4} ?[a-z]?`,
   String.raw`\d{1,4}(?: ?bis)?,? (?:[Rr]ue|[Aa]venue|[Cc]hemin|[Rr]oute|[Bb]oulevard|[Pp]lace|[Qq]uai) (?:[\p{L}.'’-]{1,20} ){0,4}[\p{L}'’-]{1,30}`,
   String.raw`(?:[Rr]ue|[Aa]venue|[Cc]hemin|[Rr]oute|[Bb]oulevard|[Pp]lace|[Qq]uai|[Vv]iale?|[Pp]iazza|[Cc]orso) (?:[\p{L}.'’-]{1,20} ){1,4}\d{1,4}`,
 ].join("|");

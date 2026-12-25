@@ -1,6 +1,6 @@
 /** What a dragged row stands for, and where it may land. */
 import type { EngineMessage } from "@ohmail/wire";
-import { FOLDER_OF_VIEW } from "@ohmail/client-engine";
+import { FOLDER_OF_VIEW, VIEW_OF_FOLDER } from "@ohmail/client-engine";
 import type { MoveTarget } from "../press/actions.js";
 
 /**
@@ -59,8 +59,11 @@ export function dropLegal(
   }
   const action = target.action;
   if (action.startsWith("move:")) {
-    const folder = FOLDER_OF_VIEW[action.slice("move:".length) as MoveTarget];
-    return folder != null && messages.some((m) => m.folder !== folder);
+    /* Same pile as the reader's move menu: legacy folder spellings count as already there. */
+    const targetView = action.slice("move:".length) as MoveTarget;
+    return (
+      FOLDER_OF_VIEW[targetView] != null && messages.some((m) => VIEW_OF_FOLDER[m.folder] !== targetView)
+    );
   }
   const state = TRIAGE_STATE_OF_ACTION[action as "later" | "aside" | "resurface"];
   return messages.some((m) => (m.triage?.state ?? null) !== state);

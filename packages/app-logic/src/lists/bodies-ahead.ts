@@ -31,12 +31,21 @@ type Idle = {
 /** Reads ahead the rows beside `cursor` in `order`, the list's own rows in the order it draws them. */
 export function useBodiesAhead(order: readonly string[], cursor: string | null): void {
   const engine = useEngineOrNull();
-  const was = useRef(-1);
+  const way = useRef<{ cursor: string | null; at: number; dir: 1 | -1 }>({ cursor: null, at: -1, dir: 1 });
   useEffect(() => {
     const at = cursor === null ? -1 : order.indexOf(cursor);
-    const way = was.current >= 0 && at < was.current ? -1 : 1;
-    was.current = at;
-    const rows = rowsAhead(order, at, way);
+    // A list refresh keeps the same cursor: it walks the way it walked, not the way the new array suggests.
+    // A cursor that is missing or gone resets to the forward way, as before.
+    const dir: 1 | -1 =
+      at < 0
+        ? 1
+        : way.current.cursor === cursor
+          ? way.current.dir
+          : way.current.at >= 0 && at < way.current.at
+            ? -1
+            : 1;
+    way.current = { cursor, at, dir };
+    const rows = rowsAhead(order, at, dir);
     /* An engine that cannot read ahead (a test's hand-made one) is left to read on demand. */
     if (!engine || rows.length === 0 || typeof engine.bodiesAhead !== "function") return undefined;
     const host = globalThis as Idle;

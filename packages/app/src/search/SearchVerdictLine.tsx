@@ -13,7 +13,7 @@ export function SearchVerdictLine({ model, lines }: { model: SearchListModel; li
           key={line.say}
           warn={line.warn}
           busy={line.busy}
-          said={line.said}
+          said={line.said || line.further}
           act={
             line.again
               ? { label: t("saidAgain"), quiet: !line.warn, onPress: model.retry }
