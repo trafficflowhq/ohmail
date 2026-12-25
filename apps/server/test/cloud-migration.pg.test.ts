@@ -149,6 +149,28 @@ describe.skipIf(!pgUp)("the server migration command", () => {
     });
   }, 25_000);
 
+  it("moves a running Cloud store to a release whose own migration makes a sealed table", async () => {
+    await withFixture("cloud_migration_new_sealed_table", async (sql, url) => {
+      expect(migrate(url, key, ["--store", "cloud"]).status).toBe(0);
+      // The store as the release before left it: the newest sealed table and its journal entry are not there yet.
+      const entry = readJournalOf(MAIL_JOURNAL).find(({ tag }) => tag === "0257_draft_files");
+      await sql`drop table public.draft_files`;
+      expect(await sql`delete from ${sql(MAIL_JOURNAL.migrationsSchema)}.__drizzle_migrations
+        where created_at >= ${entry!.when} returning 1`).not.toHaveLength(0);
+
+      const wrong = migrate(url, randomBytes(32), ["--store", "cloud"]);
+      expect(wrong.status).toBe(1);
+      expect(wrong.out).toContain("the configured ring could not open the store's sealed values");
+      expect((await sql`select to_regclass('public.draft_files') as t`)[0]?.t).toBeNull();
+
+      const right = migrate(url, key, ["--store", "cloud"]);
+      expect(right.out).toContain("draft_files.dek_enc: 0 sampled, 0 opened, 0 failed");
+      expect(right.out).toContain("SEALED_VALUES_OK");
+      expect(right.status).toBe(0);
+      expect((await sql`select to_regclass('public.draft_files') as t`)[0]?.t).not.toBeNull();
+    });
+  }, 25_000);
+
   it.skipIf(!own)("a locked Cloud retry requires a ring that opens the stored values", async () => {
     const database = "ground";
     const g = await startLockGround(17, "migration_retry", database);

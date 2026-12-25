@@ -144,7 +144,7 @@ export function useFiles({
           </Files>
           {active ? (
             <DraftPreview
-              fetch={onServer?.fetch}
+              read={onServer?.read}
               file={active}
               facts={[
                 kindOf(active.filename, active.contentType),
@@ -326,9 +326,9 @@ function DraftPreview({
   usePdf,
   close,
   step,
-  fetch,
+  read,
 }: {
-  fetch: NonNullable<Writing["composeFiles"]>["fetch"] | undefined;
+  read: NonNullable<Writing["composeFiles"]>["read"] | undefined;
   file: ComposeAttachment;
   facts: string;
   usePdf: React.ContextType<typeof PdfLookContext>;
@@ -336,7 +336,7 @@ function DraftPreview({
   step?: (delta: number) => void;
 }) {
   const kind = fileLookOf(file.contentType);
-  const blob = useFileBlob(file, kind !== "other", fetch);
+  const blob = useFileBlob(file, kind !== "other", read);
   const src = useFileImage(blob ?? undefined, kind === "image");
   const coming = kind !== "other" && blob === undefined && serverFileOf(file)?.here === false;
   return (

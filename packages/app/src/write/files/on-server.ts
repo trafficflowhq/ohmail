@@ -25,15 +25,15 @@ export function attachmentBlob(file: ComposeAttachment, type = file.contentType)
 export function useFileBlob(
   file: ComposeAttachment,
   wanted: boolean,
-  fetch: NonNullable<Writing["composeFiles"]>["fetch"] | undefined,
+  read: NonNullable<Writing["composeFiles"]>["read"] | undefined,
 ): Blob | null | undefined {
   const away = serverFileOf(file)?.here === false;
   const here = useMemo(() => (wanted && !away ? attachmentBlob(file) : undefined), [file, wanted, away]);
   const [got, setGot] = useState<{ file: ComposeAttachment; blob: Blob | null } | null>(null);
   useEffect(() => {
-    if (!wanted || !away || fetch === undefined) return;
+    if (!wanted || !away || read === undefined) return;
     const stop = new AbortController();
-    fetch(file, stop.signal).then(
+    read(file, stop.signal).then(
       (bytes) => {
         if (!stop.signal.aborted)
           setGot({
@@ -48,6 +48,6 @@ export function useFileBlob(
       },
     );
     return () => stop.abort();
-  }, [file, wanted, away, fetch]);
+  }, [file, wanted, away, read]);
   return away ? (got?.file === file ? got.blob : undefined) : here;
 }

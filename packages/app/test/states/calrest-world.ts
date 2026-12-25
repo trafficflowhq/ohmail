@@ -575,7 +575,16 @@ export function worldOf(at: WorldState): World {
     newEventsCalendarId: "mila",
   };
   const port: CalendarPort = {
-    newId: () => "new",
+    /* The first created event keeps the id the cases know; each further one a distinct id, so two
+       stand side by side instead of merging into one series. */
+    newId: (() => {
+      let n = 1;
+      return () => {
+        const id = n === 1 ? "new" : `new-${n}`;
+        n += 1;
+        return id;
+      };
+    })(),
     press: at.recordWrites
       ? async (act) => {
           const fields =

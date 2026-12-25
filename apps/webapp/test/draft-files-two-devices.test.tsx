@@ -413,7 +413,7 @@ describe("a letter's files on every device", () => {
     await waitFor(() => expect(a.now().here.safe).toBe(true), { timeout: 20_000 });
     await b.sync();
     await waitFor(() => expect(b.names()).toHaveLength(1));
-    expect(hex(await b.now().here.fetch(b.now().files[0]!))).toBe(hex(bytes));
+    expect(hex(await b.now().here.read(b.now().files[0]!))).toBe(hex(bytes));
   }, 60_000);
 });
 

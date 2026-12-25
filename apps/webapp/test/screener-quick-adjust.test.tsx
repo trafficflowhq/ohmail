@@ -279,7 +279,7 @@ describe("a reader: the report counts the senders whose requests are owed", () =
     await mount(queue, { pending: true, locale: "de" });
     await pressTwo();
     expect(report()).toBe(
-      "Die Anfragen für 2 Absender werden gesendet, sobald Rückgängig nicht mehr möglich ist",
+      "Die Anfragen für 2 Absender werden nach Ablauf von Rückgängig gesendet",
     );
   });
 });

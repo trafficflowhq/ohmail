@@ -90,7 +90,7 @@ export function calendarChoiceCases(browser: () => Browser) {
     });
     try {
       await openCalRestPage(page, "screen=week&viewport&record-times&state=calendar-choices&day=2026-11-12");
-      await page.getByRole("button", { name: /Dentist/ }).click({ timeout: 4000 });
+      await page.getByRole("button", { name: /^(?!Resize).*Dentist/ }).click({ timeout: 4000 });
       await page.getByRole("button", { name: "Edit", exact: true }).click({ timeout: 4000 });
       await page
         .getByRole("dialog", { name: "Edit event" })

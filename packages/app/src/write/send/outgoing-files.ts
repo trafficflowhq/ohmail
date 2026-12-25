@@ -56,7 +56,7 @@ export function useOutgoingFiles(
     }
     setUrls(next);
     return () => {
-      for (const url of next.values()) URL.revokeObjectURL(url);
+      for (const url of next.values()) URL.revokeObjectURL?.(url);
     };
   }, [items]);
   const save = (item: LocalFile) => {

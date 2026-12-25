@@ -1,4 +1,4 @@
-import { chromium, webkit, expect as browserExpect, type Locator } from "@playwright/test";
+import { chromium, webkit, expect as browserExpect, type Locator, type Page } from "@playwright/test";
 import { expect, it } from "vitest";
 import { openCalRestPage } from "../states/calrest-page-open.js";
 
@@ -86,6 +86,45 @@ function weeksStayWhole(weeks: RunWeeks, label: string) {
   expect(weeks.rows.length, label).toBeLessThanOrEqual(seen.length + 6);
   expect(seen[0]!.at - weeks.rows[0]!.at, label).toBeGreaterThanOrEqual(2);
   expect(weeks.rows.at(-1)!.at - seen.at(-1)!.at, label).toBeGreaterThanOrEqual(2);
+}
+
+/** Writes an appointment through the Month's own New event panel: a title, a day in the picker, and Add. */
+async function addAppointment(
+  page: Page,
+  title: string,
+  cell: RegExp,
+  step?: "Previous month" | "Next month",
+) {
+  await page.getByRole("button", { name: "New event", exact: true }).click();
+  const editor = page.getByRole("dialog", { name: "New event" });
+  await editor.getByRole("textbox", { name: "New event" }).fill(title);
+  await editor.getByRole("button", { name: "Event date" }).click();
+  const picker = page.getByRole("dialog", { name: "Event date" });
+  if (step) await picker.getByRole("button", { name: step }).click();
+  await picker.getByRole("gridcell", { name: cell }).click();
+  await browserExpect(picker).toHaveCount(0);
+  await editor.getByRole("button", { name: "Add", exact: true }).click();
+}
+
+/** Scrolls the Month run until the week that starts on `day` stands in the DOM, and hands back its row. */
+async function weekRowFor(month: Locator, day: string): Promise<Locator> {
+  for (let step = 0; step < 8; step += 1) {
+    const weeks = await settledRunWeeks(month);
+    const at = weeks.rows.findIndex((row) => row.day === day);
+    if (at >= 0) return month.locator(".oh-mo-week").nth(at);
+    const first = weeks.rows[0]!;
+    const last = weeks.rows.at(-1)!;
+    const delta = Date.parse(day) > Date.parse(last.day) ? first.height : -first.height;
+    await month.evaluate((element, amount) => {
+      element.scrollTop += amount;
+    }, delta);
+  }
+  throw new Error(`The Month never drew the week of ${day}`);
+}
+
+/** The name the browser gives a button: what it says to the ear. */
+async function saidOf(button: Locator): Promise<string> {
+  return (await button.getAttribute("aria-label")) ?? (await button.innerText()).replace(/\s+/gu, " ").trim();
 }
 
 export function calendarMonthRangeCases() {
@@ -231,4 +270,105 @@ export function calendarMonthRangeCases() {
       await browser.close();
     }
   });
+
+  it("two Month appointments with the same title and time say different dates", async () => {
+    const browser = await chromium.launch();
+    try {
+      const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+      const month = page.getByRole("region", { name: "Month", exact: true });
+      await openCalRestPage(page, "screen=month&viewport&record-times&day=2026-11-12&state=all");
+      await browserExpect(month).toBeVisible();
+      await addAppointment(page, "Market stall", /Wednesday,? 11 November/);
+      await addAppointment(page, "Market stall", /Wednesday,? 25 November/);
+      // Each appointment is read in the week that draws it, before the run scrolls on.
+      const earlyRow = await weekRowFor(month, "2026-11-09");
+      const early = earlyRow.getByRole("button", { name: /Market stall/ });
+      await browserExpect(early).toHaveCount(1);
+      const names = [await saidOf(early)];
+      const drawn = [await early.innerText()];
+      const lateRow = await weekRowFor(month, "2026-11-23");
+      const late = lateRow.getByRole("button", { name: /Market stall/ });
+      await browserExpect(late).toHaveCount(1);
+      names.push(await saidOf(late));
+      drawn.push(await late.innerText());
+      expect(names[0], "the first appointment says its own day").toContain("Wednesday 11 November");
+      expect(names[1], "the second says the other").toContain("Wednesday 25 November");
+      const times = names.map((name) => /^(\d{2}:\d{2})/.exec(name)?.[1]);
+      expect(times[0], `both names start with their time: ${names.join(" | ")}`).not.toBeUndefined();
+      expect(times[0]).toBe(times[1]);
+      // The drawing stays the chip's own: its time and its title, and no date added to the cells.
+      for (let i = 0; i < 2; i += 1) {
+        expect(drawn[i]).toContain(times[i]!);
+        expect(drawn[i]).toContain("Market stall");
+        expect(drawn[i]).not.toContain("November");
+      }
+    } finally {
+      await browser.close();
+    }
+  }, 60_000);
+
+  it("a Month appointment in the neighbouring month says its own month", async () => {
+    const browser = await chromium.launch();
+    try {
+      const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+      const month = page.getByRole("region", { name: "Month", exact: true });
+      await openCalRestPage(page, "screen=month&viewport&record-times&day=2026-11-12&state=all");
+      await browserExpect(month).toBeVisible();
+      // The Month drawn is November; this appointment stands on October's last Thursday, in its lead row.
+      await addAppointment(page, "Market stall", /Thursday,? 29 October/, "Previous month");
+      const dentist = month.getByRole("button", { name: /Dentist/ });
+      await browserExpect(dentist).toHaveCount(1);
+      expect(await saidOf(dentist)).toContain("Thursday 12 November");
+      const row = await weekRowFor(month, "2026-10-26");
+      const stall = row.getByRole("button", { name: /Market stall/ });
+      await browserExpect(stall).toHaveCount(1);
+      expect(await saidOf(stall)).toContain("Thursday 29 October");
+    } finally {
+      await browser.close();
+    }
+  }, 60_000);
+
+  it("a cancelled Month appointment still says cancelled", async () => {
+    const browser = await chromium.launch();
+    try {
+      const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+      const month = page.getByRole("region", { name: "Month", exact: true });
+      await openCalRestPage(page, "screen=month&viewport&record-times&day=2026-11-17&state=all");
+      await browserExpect(month).toBeVisible();
+      const cancelled = month.getByRole("button", { name: /Catalogue weekly/ });
+      await browserExpect(cancelled).toHaveCount(1);
+      const name = await saidOf(cancelled);
+      expect(name, "the day comes with the time and the title").toContain("Tuesday 17 November");
+      expect(name).toContain("14:00");
+      expect(name).toContain("Catalogue weekly");
+      expect(name).toContain("cancelled");
+      // The strike is drawn; the word belongs to the ear alone.
+      expect(await cancelled.innerText()).not.toContain("cancelled");
+    } finally {
+      await browser.close();
+    }
+  }, 30_000);
+
+  it("the spoken date changes when the same weekday is reached by scrolling the Month", async () => {
+    const browser = await chromium.launch();
+    try {
+      const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+      const month = page.getByRole("region", { name: "Month", exact: true });
+      await openCalRestPage(page, "screen=month&viewport&record-times&day=2026-11-12&state=all");
+      await browserExpect(month).toBeVisible();
+      const dentist = month.getByRole("button", { name: /Dentist/ });
+      await browserExpect(dentist).toHaveCount(1);
+      const first = await saidOf(dentist);
+      expect(first).toContain("Thursday 12 November");
+      // One week on, the same column is another Thursday.
+      const row = await weekRowFor(month, "2026-11-16");
+      const later = row.getByRole("button", { name: /Catalogue shoot, day 2/ });
+      await browserExpect(later).toHaveCount(1);
+      const second = await saidOf(later);
+      expect(second).toContain("Thursday 19 November");
+      expect(second).not.toBe(first);
+    } finally {
+      await browser.close();
+    }
+  }, 60_000);
 }

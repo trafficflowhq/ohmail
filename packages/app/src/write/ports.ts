@@ -235,11 +235,11 @@ export interface Writing {
   /** The files of the new letter, and of the open reply, on the account's server; absent where no composition holds any. */
   readonly composeFiles?: Pick<
     import("@ohmail/app-logic/writing/draft-files").DraftFilesHere,
-    "waiting" | "fetch"
+    "waiting" | "read"
   >;
   readonly replyFiles?: Pick<
     import("@ohmail/app-logic/writing/draft-files").DraftFilesHere,
-    "waiting" | "fetch"
+    "waiting" | "read"
   >;
   readonly onComposeFields: (next: ComposeFields) => void;
   /** A file pick was accepted into the letter, before its bytes are read: the person's change, as `onComposeFields`. */
