@@ -95,3 +95,34 @@ export function rowEvents(props: RowProps, press: RowProps["onOpen"]) {
   };
   return { menu, key, openKeyMenu, captureSelection };
 }
+
+/** How long the pointer is on a row before its verbs, which came with it, can have been seen and aimed at. */
+const SEEN_MS = 350;
+/** After a press the next row comes under the resting pointer: whoever goes down a list so means the verb again. */
+const RESTING = 4;
+let pressed: { x: number; y: number } | null = null;
+const entered = new WeakMap<Element, number>();
+
+/** On a row's slot: when the pointer came. */
+export const noteRowEntered = (event: { currentTarget: Element }): void => {
+  entered.set(event.currentTarget, performance.now());
+};
+
+/** Whether a click on a row's verb was meant for it: by the keys, on a row whose verbs stood already, or after a look. */
+export function wasAimedAt(event: {
+  currentTarget: Element;
+  detail: number;
+  clientX: number;
+  clientY: number;
+}): boolean {
+  const now = performance.now();
+  const slot = event.currentTarget.closest(".oh-row-slot");
+  const at = slot ? entered.get(slot) : undefined;
+  const seen = at === undefined || slot!.hasAttribute("data-cursor") || now - at >= SEEN_MS;
+  const here = { x: event.clientX, y: event.clientY };
+  const rested =
+    pressed !== null && Math.abs(pressed.x - here.x) <= RESTING && Math.abs(pressed.y - here.y) <= RESTING;
+  const aimed = event.detail === 0 || seen || rested;
+  pressed = aimed ? here : null;
+  return aimed;
+}

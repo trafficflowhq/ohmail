@@ -1,5 +1,5 @@
-import type { CSSProperties } from "react";
-import { rowButtonKey } from "./row-clicks.js";
+import type { CSSProperties, MouseEvent } from "react";
+import { rowButtonKey, wasAimedAt } from "./row-clicks.js";
 import { Icon } from "../../icons/Icon.js";
 import type { RowProps } from "./Row.js";
 
@@ -10,6 +10,13 @@ const once = (event: { stopPropagation(): void; detail: number }, press: (() => 
   stop(event);
   if (event.detail < 2) press?.();
 };
+
+/**
+ * THE VERBS OVER THE SUBJECT'S END COME WITH THE POINTER, so a quick click on the subject finds one of them under it.
+ * That click meant the letter: a verb acts once the pointer has been on the row long enough to have seen it.
+ */
+const aimed = (event: MouseEvent<HTMLElement>, press: () => void, open: (() => void) | undefined) =>
+  once(event, open && !wasAimedAt(event) ? open : press);
 
 /** The row's verbs, beside it: the quick one, and its own button, which travels with a pulled row. */
 export function RowVerbs({
@@ -22,10 +29,20 @@ export function RowVerbs({
   when,
   whenExpanded,
   onWhen,
+  onOpen,
   travel,
 }: Pick<
   RowProps,
-  "quick" | "quicks" | "quickAtHead" | "places" | "turn" | "own" | "when" | "whenExpanded" | "onWhen"
+  | "quick"
+  | "quicks"
+  | "quickAtHead"
+  | "places"
+  | "turn"
+  | "own"
+  | "when"
+  | "whenExpanded"
+  | "onWhen"
+  | "onOpen"
 > & { travel?: CSSProperties }) {
   const verbs = [...(quick ? [quick] : []), ...(quicks ?? [])];
   const atEnd = !own && Boolean(places?.length || turn);
@@ -52,7 +69,7 @@ export function RowVerbs({
                   aria-label={verb.label}
                   data-tip={verb.tip ?? verb.label}
                   data-shortcut-hint={verb.keyHint}
-                  onClick={(event) => once(event, verb.onPress)}
+                  onClick={(event) => aimed(event, verb.onPress, atEnd ? onOpen : undefined)}
                   onKeyDown={rowButtonKey}
                 >
                   <Icon name={verb.icon} size={16} />
@@ -79,7 +96,7 @@ export function RowVerbs({
               data-turn={turn.icon}
               aria-label={turn.label}
               data-tip={turn.tip ?? turn.label}
-              onClick={(event) => once(event, turn.onPress)}
+              onClick={(event) => aimed(event, turn.onPress, onOpen)}
               onKeyDown={rowButtonKey}
             >
               <Icon key={turn.icon} name={turn.icon} size={16} />

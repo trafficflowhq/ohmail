@@ -228,12 +228,15 @@ for (const engine of [chromium, webkit]) {
           const sender = (await row.locator(".oh-row-who").boundingBox())!;
           const buttons = row.locator("button[data-place-verb]");
           expect(await buttons.count()).toBe(3);
-          const edge = (await buttons.first().boundingBox())!.x;
-          expect(sender.x + sender.width).toBeLessThan(edge);
+          const first = (await buttons.first().boundingBox())!;
           const stamp = (await row.locator(".oh-row-when, .oh-row-amount").boundingBox())!;
-          expect(stamp.x + stamp.width).toBeLessThan(edge);
+          // Line one keeps its whole width; the buttons stand under it, and line two ends before them.
+          for (const above of [sender, stamp]) expect(above.y + above.height / 2).toBeLessThan(first.y);
+          const second = (await row.locator(".oh-row-second").boundingBox())!;
+          expect(second.x + second.width).toBeLessThanOrEqual(first.x);
           await page.mouse.click(sender.x + sender.width - 2, sender.y + sender.height / 2);
           expect(await page.locator("body").getAttribute("data-action")).toBe("open");
+          await page.waitForTimeout(400);
           for (const button of await buttons.all()) {
             await button.click({ timeout: 3000 });
             expect(await page.locator("body").getAttribute("data-action")).toBe(
@@ -263,10 +266,10 @@ for (const engine of [chromium, webkit]) {
         subject: "Unser gemeinsamer Ausflug am nächsten Wochenende",
         onOpen: () => record("open")
       };
-      const quick = {label: "Erledigt", icon: "check", onPress: () => record("done")};
+      const turn = {label: "Erledigt", icon: "check", onPress: () => record("done")};
       const place = {word: "Unsicher", choices, choose: {label: "Auswählen"}};
       createRoot(document.querySelector("main")).render(<Rows label="Mail">
-        <Row {...common} listing={{name:"Unread"}} onWhen={() => record("time")} unread places={choices.slice(1)} quick={quick} />
+        <Row {...common} listing={{name:"Unread"}} onWhen={() => record("time")} unread places={choices.slice(1)} turn={turn} />
         <Row {...common} listing={{name:"Read"}} whenExpanded onWhen={() => record("time")} places={choices.slice(1)} />
         <Row {...common} listing={{name:"Waiting"}} place={place} />
       </Rows>);
@@ -327,14 +330,17 @@ for (const engine of [chromium, webkit]) {
             expect.soft(await actions.getAttribute("data-actions")).toBe("openopentime");
           }
           await row.hover();
+          await page.waitForTimeout(400);
           const buttons = row.locator("button.oh-row-verb, button.oh-row-place-option");
           expect(await buttons.count()).toBeGreaterThanOrEqual(4);
+          const line = (await row.locator(".oh-row .oh-row-second").boundingBox())!;
           for (const button of await buttons.all()) {
             await page.evaluate(() => (document.body.dataset.actions = ""));
             const bounds = (await button.boundingBox())!;
-            expect.soft(bounds.y + bounds.height).toBeLessThanOrEqual(subject.y);
+            // Beside the subject at the end of its line, or over it on the sender's line: never on it.
+            expect.soft(bounds.y + bounds.height <= subject.y || bounds.x >= line.x + line.width).toBe(true);
             await button.click({ timeout: 3000 });
-            const done = (await button.textContent()) === "Erledigt";
+            const done = (await button.getAttribute("aria-label")) === "Erledigt";
             expect(await actions.getAttribute("data-actions")).toBe(done ? "done" : "move");
           }
           await page.evaluate(() => (document.body.dataset.actions = ""));
@@ -393,6 +399,7 @@ for (const engine of [chromium, webkit]) {
       }
       await page.locator("button[data-own]").first().click();
       await rows.last().hover();
+      await page.waitForTimeout(400);
       await page.locator("button[data-place-verb]").last().click();
       expect(await page.locator("body").getAttribute("data-actions")).toBe("donemove");
       await page.evaluate(() => {

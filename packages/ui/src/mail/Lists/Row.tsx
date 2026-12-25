@@ -1,4 +1,4 @@
-import { rowClickProps, rowEvents, type RowHoldProps } from "./row-clicks.js";
+import { noteRowEntered, rowClickProps, rowEvents, type RowHoldProps } from "./row-clicks.js";
 import { useId, type CSSProperties, type ReactNode } from "react";
 import { Avatar, Sign } from "../../base/index.js";
 import { Icon, type IconName } from "../../icons/Icon.js";
@@ -299,6 +299,7 @@ export function Row(props: RowProps) {
       {...item}
       {...slotMarks(props)}
       inert={leaving !== undefined}
+      onPointerEnter={noteRowEntered}
       onMouseDownCapture={captureSelection}
       onContextMenu={menu}
       onKeyDown={openKeyMenu}
