@@ -343,15 +343,25 @@ function discardTarget(
     if (files.id !== draftId || !files.revision) return null;
     return { confirmedRow, revision: files.revision, version: { ifContentRevision: files.revision } };
   }
+  const waiting =
+    stored?.savedBy &&
+    engine
+      .pendingMutations?.()
+      .some(({ mutation }) => mutation.kind === "draft_save" && mutation.draftId === draftId);
   const revision =
     shown?.pendingCreate === undefined
-      ? (shown?.contentRevision ?? (shown ? undefined : confirmedRow?.contentRevision))
+      ? (shown ?? (waiting && row ? updates.latestRow(row) : confirmedRow))?.contentRevision
       : landedOf(engine, shown.pendingCreate)?.revision;
   if (shown?.pendingCreate !== undefined && (!revision || row?.contentRevision !== revision)) {
     return null;
   }
-  // Resolving a held send changes the row's timestamp even when its content revision stays the same.
-  const updatedAt = shown?.pendingCreate === undefined ? shown?.updatedAt : row?.updatedAt;
+  // A waiting edit shows the typing time. Only the server stamp can guard the delete.
+  const updatedAt =
+    waiting && revision
+      ? stored.updatedAt
+      : shown?.pendingCreate === undefined
+        ? shown?.updatedAt
+        : row?.updatedAt;
   const version = {
     ...(revision ? { ifContentRevision: revision } : {}),
     ...(updatedAt ? { ifUpdatedAt: updatedAt } : {}),

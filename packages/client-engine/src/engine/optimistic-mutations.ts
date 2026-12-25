@@ -1,3 +1,4 @@
+import { draftSavedBy } from "@trafficflow/core/outbound-text";
 import type {
   ComposeAttachment,
   EngineDraft,
@@ -39,7 +40,7 @@ import { EngineAttachments } from "./attachments.js";
 import { OPTIMISTIC_SENT_TTL_MS, QUEUE_VERBS, SENT_FORWARD_MAX_PARTS, TRAVELLING_VERBS } from "./ceilings.js";
 import {
   type DraftSave, firstSaveOf, inPlaceOf, letterKeyOf, type LetterLedger, letterRecord, onItsRow, opened, restoredLedger,
-  rowMayStand, saveReceipt, settled, wireKeyOf,
+  closed, rowMayStand, saveReceipt, settled, wireKeyOf,
 } from "./letter-save.js";
 import {
   type AbandonedMark, type KeptAsNewDraft, type MutationResult, type PendingMutation, type QueuedRuleWrite,
@@ -305,8 +306,13 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
   }
 
   /** A verb's paint: a `draft_save` create's row carries its key ({@link EngineDraft.pendingCreate}). */
-  protected paintOf(m: EngineMutation, key: string, now: () => Date, row?: string): MutationEffect[] {
-    return mutationEffects(this.verbView, m, { now, uuid: this.uuid, key, ...(row !== undefined ? { row } : {}) });
+  protected paintOf(m: EngineMutation, key: string, now: () => Date, row?: string, letter?: LetterLedger): MutationEffect[] {
+    const effects = mutationEffects(this.verbView, m, { now, uuid: this.uuid, key, ...(row !== undefined ? { row } : {}) });
+    if (m.kind === "draft_save" && m.draftId && effects[0]?.entity) {
+      const revision = this.draftBase(m, letter ? { mutation: m, key, letter } : undefined)?.revision;
+      if (revision) (effects[0].entity as EngineDraft).contentRevision = revision;
+    }
+    return effects;
   }
 
   protected async mutateOnce(
@@ -1294,7 +1300,7 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
     try {
       // The cast is the point: the signature promises an array because the switch is exhaustive
       // over the KNOWN union, and a persisted row's kind is a plain string that need not be in it.
-      built = this.paintOf(e.mutation, e.key, () => new Date(e.at)) as MutationEffect[] | undefined;
+      built = this.paintOf(e.mutation, e.key, () => new Date(e.at), e.made?.id, p.letter) as MutationEffect[] | undefined;
     } catch {
       return refuse(e, "outbox_unknown_kind", "This change cannot be retried by this version.");
     }
@@ -2101,6 +2107,10 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
       while (this.sentHere.size > 64) this.sentHere.delete(this.sentHere.values().next().value!);
     }
     const key = p.mutation.kind === "mail_send" ? p.mutation.draftCreateKey : undefined;
+    this.retireDraftSaves(p, row, key);
+  }
+
+  private retireDraftSaves(p: PendingMutation, row: string | null | undefined, key?: string): void {
     const spent = this.queue.filter((q) => q.mutation.kind === "draft_save" && byAtN(q, p) < 0
       && ((row && (q.mutation.draftId === row || q.letter?.made?.id === row)) || (key !== undefined && q.key === key)));
     for (const q of spent) {
@@ -2137,7 +2147,9 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
     const own = this.ownVersions(id);
     if (from.length > 0 && revision !== null && (p.told === true || p.restored === true || own.revision !== null)) {
       const was = [...new Set([...own.was, ...(own.revision !== null ? [own.revision] : []), ...from])].filter((v) => v !== revision).slice(-8);
-      await this.store.commitLocal([{ type: DRAFT_CREATE_RECEIPT_TYPE, id, entity: { id, revision, was } }], []).catch(() => undefined);
+      // The name the row carries for that version: the save's, or the create's. It tells this device's own version past a restart.
+      const by = [draftSavedBy(saveReceipt(key)), draftSavedBy(key)];
+      await this.store.commitLocal([{ type: DRAFT_CREATE_RECEIPT_TYPE, id, entity: { id, revision, was, by } }], []).catch(() => undefined);
       await this.sweepReceipts();
     }
   }
@@ -2170,10 +2182,11 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
   }
 
   /** The version this device's own late-answered saves left a row at, and the versions they took it from. */
-  private ownVersions(row: string): { revision: string | null; was: string[] } {
-    const kept = this.store.get<{ revision?: unknown; was?: unknown }>(DRAFT_CREATE_RECEIPT_TYPE, row);
+  private ownVersions(row: string): { revision: string | null; was: string[]; by: string[] } {
+    const kept = this.store.get<{ revision?: unknown; was?: unknown; by?: unknown }>(DRAFT_CREATE_RECEIPT_TYPE, row);
     return typeof kept?.revision === "string" && Array.isArray(kept.was)
-      ? { revision: kept.revision, was: kept.was.filter((v): v is string => typeof v === "string") } : { revision: null, was: [] };
+      ? { revision: kept.revision, was: kept.was.filter((v): v is string => typeof v === "string"), by: Array.isArray(kept.by) ? kept.by.filter((v): v is string => typeof v === "string") : [] }
+      : { revision: null, was: [], by: [] };
   }
 
   /** The receipts of drafts this mirror neither holds nor knows as ended name nothing any more; swept past 64 of them. */
@@ -2190,6 +2203,70 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
   private async forgetOwnVersions(rows: readonly string[]): Promise<void> {
     const held = rows.filter((id) => this.ownVersions(id).revision !== null);
     if (held.length > 0) await this.store.pruneSerialized(held.map((id) => ({ type: DRAFT_CREATE_RECEIPT_TYPE, id }))).catch(() => undefined);
+  }
+
+  /**
+   * WHOSE VERSION A WAITING LETTER MEETS after a sync, where the row says which save wrote it. `foreign`: somebody
+   * else's; the letter stands on the version it was written on, and no receipt moves it. Else the row is at a save of
+   * this letter, and stands there until a receipt names a later one. Undefined: nothing said, or nothing moved.
+   */
+  private draftBase(
+    m: Extract<EngineMutation, { kind: "draft_save" | "draft_discard" | "mail_send" }>,
+    source?: Pick<PendingMutation, "mutation" | "key" | "letter">,
+  ): { revision: string; foreign: boolean } | undefined {
+    if ((m.kind === "mail_send" && m.again) || (m.kind !== "draft_save" && !m.ifContentRevision)) return;
+    const id = m.draftId ?? source?.letter?.made?.id;
+    if (!id) return;
+    const row = this.confirmedDraft(id);
+    if (!row?.savedBy || !row.contentRevision) return;
+    const waiting = source ?? this.queue.find((q) => q.mutation.kind === "draft_save" && q.mutation.draftId === id);
+    const save = waiting?.mutation ?? m;
+    if (save.kind !== "draft_save") return;
+    const letter = waiting?.letter;
+    const made = letter?.made?.revision ?? undefined;
+    const base = save.ifContentRevision ?? made;
+    if (!base || base === row.contentRevision) return;
+    // The words prove nothing, the key does: another device may have typed this letter's own earlier words again.
+    const open = [...(letter?.past ?? []), ...(letter?.edits ?? [])];
+    const own = this.ownVersions(id);
+    if (open.some((key) => draftSavedBy(saveReceipt(key)) === row.savedBy)
+      || ((letter === undefined || own.by.includes(row.savedBy)) && own.revision === row.contentRevision && own.was.includes(base))) {
+      return { revision: row.contentRevision, foreign: false };
+    }
+    if (waiting && (letter?.create || letter?.made) && draftSavedBy(letter.wireKey ?? waiting.key) === row.savedBy) {
+      return { revision: made ?? row.contentRevision, foreign: false };
+    }
+    // An older save of this letter or window, answered or told since: the synced row is behind it, and nobody else's.
+    if (this.savedHere.get(id)?.has(row.savedBy) || letter?.done?.some((key) => draftSavedBy(saveReceipt(key)) === row.savedBy)) {
+      return { revision: made ?? row.contentRevision, foreign: false };
+    }
+    // A version this device's own saves took the row from: the synced row is behind them. Its own latest is named, never this row's.
+    if (own.revision !== null && own.was.includes(row.contentRevision)) return { revision: made ?? own.revision, foreign: false };
+    // A version is a digest of the words: this letter's own one, typed again by another, would let it write over them.
+    return { revision: made && made !== row.contentRevision ? made : base, foreign: true };
+  }
+
+  /** The names of this engine's own saves by their draft: an editor may still state a version from before them. */
+  private readonly savedHere = new Map<string, Set<string>>();
+  private noteSavedHere(row: string, name: string): void {
+    const names = this.savedHere.get(row) ?? new Set<string>();
+    this.savedHere.delete(row);
+    this.savedHere.set(row, names.add(name));
+    if (names.size > 64) names.delete(names.values().next().value!);
+    if (this.savedHere.size > 64) this.savedHere.delete(this.savedHere.keys().next().value!);
+  }
+
+  protected refreshDraftBases(): void {
+    for (const p of this.queue) {
+      if (p.mutation.kind !== "draft_save" || !p.mutation.draftId) continue;
+      const revision = this.draftBase(p.mutation, p)?.revision;
+      if (!revision) continue;
+      const effect = this.overlays.get(p.id)?.[0];
+      const shown = effect?.entity as EngineDraft | undefined;
+      if (!effect || !shown || shown.contentRevision === revision) continue;
+      this.overlays.set(p.id, [{ ...effect, entity: { ...shown, contentRevision: revision } }]);
+      this.overlayRev++;
+    }
   }
 
   /** An edit whose editor still names a version this device's own saves have moved the row off, on the one they left. */
@@ -2271,8 +2348,9 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
    */
   private async saveLetter(p: PendingMutation, signal?: AbortSignal): Promise<MutationAnswer & { copyEcho?: number }> {
     const l: LetterLedger = (p.letter ??= {});
-    const send = async (save: DraftSave, key: string) => {
+    const send = async (save: DraftSave, key: string, exact = false) => {
       const got = await this.adapter.mutate(save, {
+        ...(exact ? { exactDraftRevision: true } : {}),
         idempotencyKey: key,
         ...(p.createAttempted === true ? { createAttempted: true } : {}),
         ...(signal !== undefined ? { signal } : {}),
@@ -2288,14 +2366,19 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
     if (l.made === undefined && l.create !== undefined && this.now().getTime() - l.create.at > OUTBOX_UNKEYED_CREATE_TTL_MS) {
       if ((await this.madeUnder(wireKeyOf(p, p.mutation as DraftSave))) === null) await this.underNewKey(p, l);
     }
+    // A receipt has named the version since: the synced row is older than that.
+    let told = false;
     for (let renewed = false; ;) {
       const newest = p.mutation as DraftSave;
-      const save = l.made === undefined ? this.onOwnVersion(newest) : onItsRow(newest, l.made);
+      const base = told ? undefined : this.draftBase(newest, p);
+      const save = base ? { ...onItsRow(newest, l.made), ifContentRevision: base.revision }
+        : l.made === undefined ? this.onOwnVersion(newest) : onItsRow(newest, l.made);
       const key = wireKeyOf(p, save);
       opened(l, save, key, this.now().getTime(), this.uuid);
+      if (save.draftId !== null) this.noteSavedHere(save.draftId, draftSavedBy(saveReceipt(key)));
       let refused: MutationRejectedError;
       try {
-        const got = await send(save, key);
+        const got = await send(save, key, base?.foreign);
         const id = got.settlement === "queued" ? null : got.entityId ?? save.draftId;
         if (got.settlement !== "queued") await this.heldNow(p, l, key, id, id ? this.draftCreateReceipt(id, got.revision, got.changes).revision : null);
         return got;
@@ -2318,14 +2401,14 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
         continue;
       }
       // The row moved off the version named: by one of this letter's own saves, or by another device's.
-      const left = refused.code === "draft_changed" || refused.code === "draft_sent" ? await this.editLeft(l, save.draftId) : null;
+      const left = !base?.foreign && (refused.code === "draft_changed" || refused.code === "draft_sent") ? await this.editLeft(l, save.draftId) : null;
       if (left?.key === key) {
         // These very words arrived, and another device went on from them or sent them: nothing of them is owed.
         await this.heldNow(p, l, key, save.draftId, left.revision);
         return { changes: [], seq: null, entityId: save.draftId, revision: left.revision };
       }
       if (left !== null && refused.code === "draft_changed" && left.revision !== save.ifContentRevision) {
-        delete l.edits;
+        closed(l); told = true;
         await this.heldNow(p, l, left.key, save.draftId, left.revision);
         continue;
       }
@@ -2356,7 +2439,7 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
   /** The letter's create starts over under a key of its own, on disk before it leaves: a restart must not mint another. */
   private async underNewKey(p: PendingMutation, l: LetterLedger): Promise<void> {
     l.wireKey = this.uuid();
-    delete l.made; delete l.create; delete l.edits; delete l.spare; delete p.createAttempted;
+    delete l.made; delete l.create; delete l.edits; delete l.past; delete l.done; delete l.spare; delete p.createAttempted;
     if (!(await this.putOutbox(p))) {
       throw new MutationRejectedError("the draft could not be recorded before it was saved", { code: "network", retryable: true });
     }
@@ -2454,12 +2537,18 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
          not send it beside a newer change, or after a Discard. A send is never ended and carries
          no signal: only its barrier goes, and this attempt settles on its own request's answer. */
       const stop = p.mutation.kind === "mail_send" ? null : abortControllerOrNull();
+      let base: ReturnType<typeof this.draftBase>;
+      if (p.mutation.kind === "draft_discard" || p.mutation.kind === "mail_send") {
+        base = this.draftBase(p.mutation);
+        if (base) p.mutation = { ...p.mutation, ifContentRevision: base.revision };
+      }
       const dispatch = () => {
         const filing = filingMutation(p.mutation);
         const request = filing.kind === "screener_decide" && opts.unsubscribeIds?.length
           ? { ...filing, unsubscribeIds: opts.unsubscribeIds } : filing;
         return this.adapter.mutate(request, {
           idempotencyKey: p.key,
+          ...(base?.foreign ? { exactDraftRevision: true } : {}),
           ...pressAgeOf(p.mutation, p.at, this.now().getTime()),
           ...(p.createAttempted === true ? { createAttempted: true } : {}),
           ...(p.mutation.kind === "mail_send" ? {
@@ -2476,7 +2565,7 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
       const call = p.mutation.kind === "mail_send" && p.mutation.draftCreateKey !== undefined && p.mutation.draftId === undefined
         ? this.bindFirstDraft(p).then(dispatch)
         : p.mutation.kind === "draft_save" ? this.saveLetter(p, stop?.signal)
-          : p.mutation.kind === "mail_send" && this.openSaveUnder(p.mutation) ? this.onSettledRow(p).then(dispatch) : dispatch();
+          : !base?.foreign && p.mutation.kind === "mail_send" && this.openSaveUnder(p.mutation) ? this.onSettledRow(p).then(dispatch) : dispatch();
       call.catch(() => { /* the loser of the ceiling's race has no reader */ });
       let ended = false;
       let end: () => void = () => {};
@@ -2542,6 +2631,7 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
         ? outcome.sentDraftId ?? p.createdRow?.id ?? sentMutation.draftId
         : sentMutation.kind === "draft_discard" ? sentMutation.draftId : null;
       if (sentMutation.kind === "mail_send") this.letterSent(p, finishedDraft);
+      if (base && sentMutation.kind === "draft_discard") this.retireDraftSaves(p, finishedDraft);
       if (finishedDraft && this.recoveredDraftFiles(finishedDraft) !== undefined) {
         await this.updateRecoveredDraftFiles(finishedDraft, []).catch(() => { /* this draft is already settled */ });
       }
