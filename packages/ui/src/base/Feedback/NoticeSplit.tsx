@@ -41,7 +41,9 @@ export function NoticeSplit({ place, title, icon, progressPercent, acts }: Notic
           <button
             type="button"
             className="oh-control oh-split-quiet"
-            onClick={quiet.onPress}
+            onClick={quiet.busy ? undefined : quiet.onPress}
+            aria-busy={quiet.busy || undefined}
+            aria-disabled={quiet.busy || undefined}
             disabled={quiet.disabled}
           >
             {quiet.label}
@@ -78,7 +80,9 @@ export function NoticeSplit({ place, title, icon, progressPercent, acts }: Notic
           className="oh-control oh-split-press"
           aria-label={main.label}
           data-tip={main.label}
-          onClick={main.onPress}
+          onClick={main.busy ? undefined : main.onPress}
+          aria-busy={main.busy || undefined}
+          aria-disabled={main.busy || undefined}
           disabled={main.disabled}
         >
           {icon ? <Icon name={icon} size={18} /> : null}

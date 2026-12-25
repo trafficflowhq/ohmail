@@ -23,6 +23,9 @@ export function retryAfterMsOf(res: Response): number | null {
   if (raw === null) return null;
   const trimmed = raw.trim();
   if (trimmed === "") return null;
+  // Digits-dot-digits before the date parser: `Date.parse` would read "1.5" as a year.
+  const seconds = /^\d+\.\d+$/.test(trimmed) ? Number(trimmed) : null;
+  if (seconds !== null) return Math.ceil(Number((seconds * 1000).toFixed(3)));
   if (/^\d+$/.test(trimmed)) return Number(trimmed) * 1000;
   const when = Date.parse(trimmed);
   if (Number.isNaN(when)) return null;

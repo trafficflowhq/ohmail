@@ -39,8 +39,8 @@ export function foldMemberOf(m: MessageDTO, recordedSent: string | null): FoldMe
 /**
  * THE MEMBERS OF A RESURFACED CONVERSATION AMONG `items` — what "New for you" holds out, by the
  * fold the Ohbox builds its resurfaced rows with (`@trafficflow/core/conversation-fold`). One read
- * of the page's conversations and one of the account's recorded Sent folders; a page with no
- * thread reads nothing.
+ * of the page's conversations, and of the account's recorded Sent folders only when a member carries
+ * a pin; a page with no thread reads nothing.
  */
 export async function heldOutByResurfacedFolds(
   db: Db, accountId: string, items: readonly MessageDTO[],
@@ -53,6 +53,8 @@ export async function heldOutByResurfacedFolds(
     .orderBy(desc(messages.date), desc(messages.id))
     .limit(FOLD_MEMBERS_MAX);
   const members = await materializeMessagesInOrder(db, accountId, rows.map((r) => r.id));
+  // No pin among the members: the fold can hold nothing out, so the folder read is not owed.
+  if (!members.some((m) => m.triage?.state === "resurfaced" || m.triage?.state === "bubbled_up")) return new Set();
   // scoped-by: eq(mailboxes.accountId, accountId)
   const sent = new Map((await db.select({ id: mailboxes.id, sentFolder: mailboxes.sentFolder }).from(mailboxes)
     .where(eq(mailboxes.accountId, accountId))).map((r) => [r.id, r.sentFolder]));

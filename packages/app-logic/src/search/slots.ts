@@ -32,12 +32,13 @@ function useSlots(
   similarOn: boolean,
   present: (message: EngineMessage) => EngineMessage | null,
 ): Slots {
-  /** The device's hits by id. */
+  /** The device's hits by id — read only once the archive walk answers, else the paint alone is drawn. */
   const deviceHits = useMemo(() => {
     const byId = new Map<string, SearchHit>();
+    if (!storeReady) return byId;
     for (const hit of [...(result?.items ?? []), ...(result?.similar ?? [])]) byId.set(hit.message.id, hit);
     return byId;
-  }, [result]);
+  }, [result, storeReady]);
   const hitAt = (i: number): SearchHit | "gone" | null => {
     if (!storeReady) {
       const hit = paint.shown[i];

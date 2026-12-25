@@ -19,7 +19,13 @@ export function useKeysFollowStop(at: boolean | undefined): RefObject<HTMLDivEle
     /* A row of the list that is no longer its stop: a row, never another part's option (a palette's command). */
     const leftBehind =
       held.matches(".oh-row, .oh-row-open, .oh-erow[data-stop]") && held.getAttribute("tabindex") === "-1";
-    if (leftBehind || (moved && held.contains(el))) el.focus({ preventScroll: true });
+    /* The keys hand over only inside one region: a stop in another region leaves them where they stand. */
+    const BOUNDS = '[role="region"], [role="main"], [role="dialog"], main, dialog';
+    if (leftBehind) {
+      if (el.closest(BOUNDS) === held.closest(BOUNDS)) el.focus({ preventScroll: true });
+    } else if (moved && held.contains(el)) {
+      el.focus({ preventScroll: true });
+    }
   }, [at]);
   return row;
 }

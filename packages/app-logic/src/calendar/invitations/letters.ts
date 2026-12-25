@@ -22,14 +22,18 @@ export interface InvitationStanding {
   readonly replacedBy: string | null;
 }
 
-export function invitationStandingOf(letter: Letter, letters: readonly Letter[]): InvitationStanding {
+/** The letters a standing check may read: the whole list, or letters already bucketed by uid. */
+type InvitationPeers = readonly Letter[] | ReadonlyMap<string, readonly Letter[]>;
+
+export function invitationStandingOf(letter: Letter, letters: InvitationPeers): InvitationStanding {
   const asked = letter.invitation;
   let cancelled = false;
   let cancelledBy: { id: string; sequence: number } | null = null;
   let newest: { id: string; sequence: number } | null = null;
   if (!asked?.organizer || asked.method !== "REQUEST")
     return { cancelled: false, cancelledBy: null, replacedBy: null };
-  for (const { id, mailboxId, invitation: other } of letters) {
+  const peers: readonly Letter[] = "get" in letters ? (letters.get(asked.uid) ?? []) : letters;
+  for (const { id, mailboxId, invitation: other } of peers) {
     if (!other || other.uid !== asked.uid || id === letter.id || mailboxId !== letter.mailboxId) continue;
     if (folded(other.organizer) !== folded(asked.organizer)) continue;
     const sameDay = other.recurrenceId === asked.recurrenceId;
@@ -86,6 +90,14 @@ export function letterInvitations(input: LetterInvitationsInput): InvitationRow[
   for (const { record } of input.events)
     if (record.myAnswer !== null) held.set(record.uid, [...(held.get(record.uid) ?? []), record]);
   const invited = input.letters.filter((letter) => letter.invitation);
+  const peers = new Map<string, Letter[]>();
+  for (const letter of invited) {
+    const uid = letter.invitation?.uid;
+    if (!uid) continue;
+    const bucket = peers.get(uid);
+    if (bucket) bucket.push(letter);
+    else peers.set(uid, [letter]);
+  }
   const rows = new Map<string, InvitationRow>();
   for (const letter of invited) {
     const { invitation, mailboxId } = letter;
@@ -99,7 +111,7 @@ export function letterInvitations(input: LetterInvitationsInput): InvitationRow[
     const at = start && eventTimeOf(start);
     const when = at && daySpanOf({ start: at, end: at }, input.zone, input.zones);
     if (rows.has(key) || !when || when.first < input.todayKey) continue;
-    const { cancelled, replacedBy } = invitationStandingOf(letter, invited);
+    const { cancelled, replacedBy } = invitationStandingOf(letter, peers);
     if (cancelled || replacedBy) continue;
     rows.set(key, {
       ref: { event: `letter-${letter.id}`, occurrence: null, day: when.first },

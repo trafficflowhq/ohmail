@@ -21,7 +21,14 @@ export function useArrivalPress() {
     },
     /** Is a close now still part of the press that opened the event? */
     pressing() {
-      return at.current !== null && Date.now() - at.current < ARRIVAL_PRESS_MS;
+      if (at.current === null) return false;
+      const elapsed = Date.now() - at.current;
+      /* A clock that moved back, or a window past, disarms the press for good. */
+      if (elapsed < 0 || elapsed >= ARRIVAL_PRESS_MS) {
+        at.current = null;
+        return false;
+      }
+      return true;
     },
   }).current;
 }
