@@ -22,11 +22,18 @@ function listLength(value: string): number {
   return count;
 }
 
+/** One offset line of a block, as seconds east of UTC: a whole signed `HH:MM` (some servers spell it with a colon) is normalized to the compact form, every other spelling goes to the shared parser. */
+function fileOffsetOf(line: Property | null): number | null {
+  const value = line?.value ?? "";
+  const colon = /^([+-])([01]\d|2[0-3]):([0-5]\d)$/.exec(value.trim());
+  return colon === null ? parseUtcOffset(value) : (colon[1] === "-" ? -1 : 1) * (Number(colon[2]) * 3600 + Number(colon[3]) * 60);
+}
+
 /** One STANDARD or DAYLIGHT block; `null` without its three required lines; `"too_many"` when it lists more dates than `room` is left for. */
 function observanceOf(c: Component, room: number): Observance | null | "too_many" {
   const start = parseDateTime(propertyOf(c, "DTSTART")?.value.trim() ?? "");
-  const from = parseUtcOffset(propertyOf(c, "TZOFFSETFROM")?.value ?? "");
-  const to = parseUtcOffset(propertyOf(c, "TZOFFSETTO")?.value ?? "");
+  const from = fileOffsetOf(propertyOf(c, "TZOFFSETFROM"));
+  const to = fileOffsetOf(propertyOf(c, "TZOFFSETTO"));
   if (start === null || from === null || to === null) return null;
   const rule = propertyOf(c, "RRULE");
   const lists = propertiesOf(c, "RDATE");

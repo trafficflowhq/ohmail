@@ -40,10 +40,12 @@ export function companionSwitch(
       setFailed(false);
       pressing.current = true;
       try {
-        setAsk(absent || await door.open({ to: "last" }) === "absent");
+        const missing = absent || (await door.open({ to: "last" }) === "absent");
+        if (!missing) setAsk(false);
+        else if (!ask) setAsk(true);
       } catch {
         setFailed(true);
-        setAsk(true);
+        if (!ask) setAsk(true);
       } finally {
         pressing.current = false;
       }

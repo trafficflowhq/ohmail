@@ -40,14 +40,22 @@ export function parseOperators(text: string): TypedText {
   const words: string[] = [];
   const done: TypedOperator[] = [];
   let open: TypedOperator | null = null;
+  /* One double-quote flag kept across the whitespace tokens: inside a span, nothing is a filter. */
+  let quoted = false;
   let i = 0;
   while (i < text.length) {
     while (i < text.length && isSpace(text[i]!)) i++;
     if (i >= text.length) break;
     const at = i;
-    while (i < text.length && !isSpace(text[i]!)) i++;
+    const startsQuoted = quoted;
+    while (i < text.length && !isSpace(text[i]!)) {
+      // A mark opens a phrase only where a word begins: the inch in 5" and a value like from:"Anna" open none.
+      if (text[i] === '"') quoted = quoted ? false : i === at || (i === at + 1 && text[at] === "-");
+      i++;
+    }
     const token = text.slice(at, i);
-    const op = operatorOf(token, at);
+    /* A token inside a phrase, or the one that opens it, stays words, whatever it looks like. */
+    const op = startsQuoted || /^-?"/.test(token) ? null : operatorOf(token, at);
     if (op === null) words.push(token);
     else if (i >= text.length) open = op;
     else if (op.value !== "") done.push(op);
@@ -58,7 +66,8 @@ export function parseOperators(text: string): TypedText {
 
 /**
  * THE OPERATOR A SPACE HAS JUST FINISHED: the token right before the one space that ends the text, where it is an
- * operator with a value; else null. Reads that token alone, back from the end.
+ * operator with a value; else null. Reads that token alone, back from the end; only when the text holds a double
+ * quote does it ask the whole line, since inside a quoted span no token is a filter.
  */
 export function justFinished(text: string): TypedOperator | null {
   const end = text.length - 1;
@@ -66,7 +75,10 @@ export function justFinished(text: string): TypedOperator | null {
   let at = end;
   while (at > 0 && !isSpace(text[at - 1]!)) at--;
   const op = operatorOf(text.slice(at, end), at);
-  return op !== null && op.value !== "" ? op : null;
+  if (op === null || op.value === "") return null;
+  if (!text.includes('"')) return op;
+  /* Inside a quote the token is words: the whole line must have a done entry at that same place. */
+  return parseOperators(text).done.some((o) => o.at === at && o.end === end) ? op : null;
 }
 
 /** The text with one operator's token taken out, the spaces around it closed up. */

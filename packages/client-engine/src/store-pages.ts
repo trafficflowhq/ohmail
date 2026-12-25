@@ -319,10 +319,23 @@ export function mirrorCoverage(
 ): { whole: true } | { whole: false; below: StoreKeyset } {
   const perMonth = new Map<string, number>();
   let undated = 0;
+  // The last UTC month seen, as its [first, next) milliseconds: a row inside those bounds skips
+  // the formatting entirely; only a row outside it pays for one. Zero means "not seen yet".
+  let month = "";
+  let first = 0;
+  let next = 0;
   for (const m of held) {
     // Undated as the store counts it: no header date AND no recorded arrival.
     if (!m.sortAt && !m.date) { undated += 1; continue; }
-    const month = new Date(storeInstantOf(m)).toISOString().slice(0, 7);
+    const at = storeInstantOf(m);
+    if (at < first || at >= next) {
+      const d = new Date(at);
+      month = d.toISOString().slice(0, 7);
+      d.setUTCHours(0, 0, 0, 0);
+      first = d.setUTCDate(1);
+      next = d.setUTCMonth(d.getUTCMonth() + 1);
+      if (!Number.isFinite(first) || !Number.isFinite(next)) { first = 0; next = 0; }
+    }
     perMonth.set(month, (perMonth.get(month) ?? 0) + 1);
   }
   for (const s of timelineSegments(t)) {

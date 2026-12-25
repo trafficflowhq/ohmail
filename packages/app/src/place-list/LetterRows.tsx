@@ -8,7 +8,7 @@ import type { ListMenuItem } from "./ListMenu.js";
 import type { MenuTarget } from "./MailRowMenu.js";
 import type { ListVerbs } from "@ohmail/app-logic/place-list";
 import { useSentLabel } from "@ohmail/app-logic/text/row-copy";
-import { sentRowRecipient } from "@ohmail/app-logic/text/format";
+import { sentRowRecipient, shownDateOf } from "@ohmail/app-logic/text/format";
 import type { EngineMessage } from "@ohmail/wire";
 import type { ReactNode } from "react";
 import type { RowSelection } from "./use-row-selection.js";
@@ -106,6 +106,8 @@ export function LetterRows({
             />
           );
         const { name, address, lead } = lineOf(m);
+        /* The header while it is at or before the arrival, else the arrival itself; null when there is neither. */
+        const shown = shownDateOf(m);
         const open = m.id === cursor;
         const pick = selection?.rowProps(m.id);
         return (
@@ -117,7 +119,7 @@ export function LetterRows({
             {...rowPeople(m, lead)}
             subject={m.subject}
             preview={m.snippet ?? undefined}
-            when={m.date === null ? undefined : stamp(m.date)}
+            when={shown === null ? undefined : stamp(shown)}
             where={where?.(m)}
             tag={tag?.(m)}
             squares={squares?.(m)}

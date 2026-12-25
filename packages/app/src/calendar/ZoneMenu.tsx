@@ -31,18 +31,22 @@ export function ZoneMenu({
           {t("create.noZoneMatch")}
         </p>
       )}
-      {matches.map((name) => (
-        <MenuItem
-          key={name}
-          checked={name === zone}
-          onPress={() => {
-            if (name !== zone) pick(name);
-            close();
-          }}
-        >
-          {zoneName(name)}
-        </MenuItem>
-      ))}
+      {matches.length > 0 && (
+        <div role="menu" aria-label={t("create.timeZone")}>
+          {matches.map((name) => (
+            <MenuItem
+              key={name}
+              checked={name === zone}
+              onPress={() => {
+                if (name !== zone) pick(name);
+                close();
+              }}
+            >
+              {zoneName(name)}
+            </MenuItem>
+          ))}
+        </div>
+      )}
     </Menu>
   );
 }
