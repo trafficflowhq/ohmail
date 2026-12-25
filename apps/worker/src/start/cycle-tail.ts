@@ -37,7 +37,7 @@ import { throttleKeysFor } from "@trafficflow/db/auth-throttle-keys";
 import { accountErasureBacklog, accountErasurePass, erasureMemory, startAccountErasures, type ErasureBacklog } from "../account-erasure-pass.js";
 import { mailboxErasurePass } from "../mailbox-erasure-pass.js";
 import {
-  searchIndexOwedAccounts, SEARCH_INDEX_ACCOUNTS_PER_TAIL, searchIndexBackfillPass,
+  searchIndexOwedAccounts, SEARCH_INDEX_ACCOUNTS_PER_TAIL, searchIndexBackfillPass, livingMailTurn,
 } from "@trafficflow/core/mail";
 import {
   htmlWordsOwedAccounts, HTML_WORDS_ACCOUNTS_PER_TAIL, htmlWordsBackfillPass,
@@ -121,6 +121,8 @@ export function cycleTailSection(scope: WorkerScope): void {
 
     /** The identity backfill's per-account retirement, for this process's life. */
     const forAccount = (accountId: string): Tx => scope.forAccount(accountId).db as unknown as Tx;
+    // The two backfills' lists ask identically about living mail; one turn shares the answers.
+    let livingMail = livingMailTurn(forAccount);
     // Share the serial account turns of the roster across shards. A busy slot
     // costs no wait or extra connection, and the next cycle retries the same page.
     const anchorsReady = Date.now() + Math.random() * 1000;
@@ -922,6 +924,7 @@ export function cycleTailSection(scope: WorkerScope): void {
           await scope.runTailStage("cycle.htmlWordsOwedAccounts", "database", async () => {
             owed = await htmlWordsOwedAccounts(scope.roster as unknown as Tx, {
               limit: HTML_WORDS_ACCOUNTS_PER_TAIL, shard: accountShardFilter(scope.selection, accounts.id), forAccount,
+              hasLivingMail: livingMail,
             });
           }, (err) => {
             scope.log.warn("html_words_owed_read_failed", {
@@ -960,6 +963,7 @@ export function cycleTailSection(scope: WorkerScope): void {
             owed = await searchIndexOwedAccounts(scope.roster as unknown as Tx, {
               limit: SEARCH_INDEX_ACCOUNTS_PER_TAIL, shard: accountShardFilter(scope.selection, accounts.id), forAccount,
               refillParts: scope.config.searchPartsRefill === true,
+              hasLivingMail: livingMail,
             });
           }, (err) => {
             scope.log.warn("search_index_owed_read_failed", {
@@ -1154,6 +1158,7 @@ export function cycleTailSection(scope: WorkerScope): void {
             await scope.runTailStage("cycle.sweepDraftFiles", "mixed", async () => {
               const sweep = await sweepDraftFiles(scope.roster as unknown as Tx, stagingStorage, new Date(), {
                 onError: (err) => { scope.log.warn("draft_files_sweep_row_failed", { err }); },
+                forAccount: (id) => scope.forAccount(id).db as unknown as Tx,
               });
               if (sweep.cleared > 0 || !sweep.drained) scope.log.info("draft_files_swept", { ...sweep });
             }, (err) => {
@@ -1244,6 +1249,8 @@ export function cycleTailSection(scope: WorkerScope): void {
     /** One turn of the walk. Never throws past a slice: a failed slice is logged and passed. */
     async function cycleTail(): Promise<void> {
       if (scope.stopped) return;
+      // Fresh answers each turn: a yield or an end must not carry an old empty answer over.
+      livingMail = livingMailTurn(forAccount);
       const turnStarted = Date.now();
       if (scope.tailWalk === null) {
         const mailboxesNow = await tailSnapshot();

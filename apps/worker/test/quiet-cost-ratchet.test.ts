@@ -157,7 +157,8 @@ async function cycle(accountsCount: number, width: number, control = false, cand
       await vi.waitFor(() => expect(walks).toBeGreaterThan(before), { timeout: 10000, interval: 10 });
     }
     if (control) {
-      expect({ statements, commands }).toEqual({ statements: 179, commands: 14 });
+      // The repairs' question for living mail and the workflows' two reads are each asked once.
+      expect({ statements, commands }).toEqual({ statements: 171, commands: 14 });
       return statements;
     }
     const counts = meter()!.window();

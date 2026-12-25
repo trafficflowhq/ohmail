@@ -31,7 +31,11 @@ export interface DraftFilesSweep {
 
 export async function sweepDraftFiles(
   db: Tx, storage: Pick<AttachmentStagingStorage, "remove">, now: Date,
-  opts: { clock?: () => number; onError?: (err: unknown) => void; maxRows?: number } = {},
+  opts: {
+    clock?: () => number; onError?: (err: unknown) => void; maxRows?: number;
+    /** The handle of one account, where rows are locked to their account: the lists' own handle may read and delete past the date, and ends nothing. */
+    forAccount?: (accountId: string) => Tx;
+  } = {},
 ): Promise<DraftFilesSweep> {
   const clock = opts.clock ?? Date.now;
   const until = clock() + DEADLINE_MS;
@@ -56,7 +60,7 @@ export async function sweepDraftFiles(
       if (clock() >= until) return out;
       try {
         // scoped-by: the row's own (account_id, id), read above
-        const [mine] = await db.update(draftFiles).set(draftFileEnded(now)).where(and(
+        const [mine] = await (opts.forAccount?.(row.accountId) ?? db).update(draftFiles).set(draftFileEnded(now)).where(and(
           eq(draftFiles.accountId, row.accountId), eq(draftFiles.id, row.id), lte(draftFiles.expiresAt, now),
         )).returning({ id: draftFiles.id });
         if (mine === undefined) continue;
