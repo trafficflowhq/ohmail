@@ -13,7 +13,7 @@ import { pgTestUrl, throwawayDb } from "@trafficflow/db/testing";
 import { searchIndexBackfillPass, searchIndexProgress } from "@trafficflow/core/mail";
 import { SearchService, dbFor } from "@trafficflow/services";
 import type { SearchFilters, ServiceContext } from "@trafficflow/services";
-import { CALIBRATED_REF_MS, LOADED_CEILING, QUIET_RATIO, clockOf, isQuiet, judgedClockOf, judgedVerdicts, mustJudge, outcomeOf, scaleOf, verdicts, windowOf, type Round, type Verdict, type Window } from "./_budget-clock.js";
+import { CALIBRATED_REF_MS, LOADED_CEILING, QUIET_RATIO, clockOf, isQuiet, judgedClockOf, judgedVerdicts, mustJudge, outcomeOf, scaleOf, stealShare, ticksNow, verdicts, windowOf, type Round, type Verdict, type Window } from "./_budget-clock.js";
 import {
   D, D_SALT, MATRIX_DELETED, MATRIX_REST, NOISE, NOISE_SALT, autovacuum, coldReads, draw, idOf, isExplain, isSession, matrixCells, matrixOldest,
   matrixFolderBounds, matrixOver, matrixWalk, matrixWhole, matrixWork, planNodes, plantMatrix, recording, seedDocumented, vocabWord, type BudgetHandle,
@@ -457,10 +457,11 @@ async function bestOfRounds(label: string, round: (tick: () => Promise<void>) =>
   for (let i = 1; i <= ROUNDS; i++) {
     const before = await quietClock();
     const loadBefore = loadavg()[0]!;
+    const ticksBefore = ticksNow();
     const inside: number[] = [];
     const figures = await round(async () => { inside.push(await refSample()); });
     const after = await referenceMs();
-    const r: Round = { before: before.ref, after, during: noted(inside), load: Math.max(loadBefore, loadavg()[0]!), figures };
+    const r: Round = { before: before.ref, after, during: noted(inside), load: Math.max(loadBefore, loadavg()[0]!), figures, steal: stealShare(ticksBefore, ticksNow()) };
     rounds.push(r);
     const clock = clockNow();
     console.log(`search-budget ${label} round ${i}/${ROUNDS} ${isQuiet(r, clock) ? "quiet" : "loaded"} ref ${fixed(before.ref)}/${fixed(after)} ms, `

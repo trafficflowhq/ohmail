@@ -6,7 +6,7 @@ import { tick as tickWeb } from "./fixtures/screening-web.js";
 import { reportSays } from "./ohbox/_finders.js";
 import { UNDO_MS } from "@ohmail/app-logic/press/routing-undo";
 import type { EngineMessage, EngineMutation, Folder, MessageBodyWire } from "@ohmail/wire";
-import { beforeAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { within } from "@testing-library/react";
 import { createTranslator } from "next-intl";
 import {
@@ -25,10 +25,6 @@ import { screeningReadBack, screeningShown } from "@ohmail/app-logic/press/press
 import { dispatchScreeningChange, planScreeningChange, senderScreening } from "@ohmail/app-logic/press/sender-screening";
 import { planBulkScreening, screenBulk } from "../../../packages/app-logic/src/press/selection-screening.js";
 import type { VerbContext } from "../../../packages/app-logic/src/press/verb-context.js";
-
-beforeAll(async () => {
-  await import("./_mail-shell.js");
-});
 
 /**
  * THE COUNT IS WHAT YOU GAIN. Accepting a waiting sender said "Ohbox — 1 message
@@ -359,3 +355,6 @@ describe("the sender sheet's count is the same reading", () => {
     }
   }, 30_000);
 });
+
+/* Loaded while the file is read, after all it sets up above: a hook's ten seconds are not this load's measure. */
+await import("./_mail-shell.js");

@@ -3,11 +3,7 @@ import { CALENDAR_EVENT_DRAFT_PREFIX, ORGANIZING_NOTICE_PREFIX } from "@ohmail/a
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-
-beforeAll(async () => {
-  await import("../../../packages/api/test/helpers.js");
-});
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { START_VETO_PREFIX } from "@ohmail/app-logic/session";
 import { hintKey } from "../app/bootstrap-script";
@@ -747,3 +743,6 @@ describe("sign-out clears the durable decision stores", () => {
     ).toEqual([]);
   });
 });
+
+/* Loaded while the file is read, after all it sets up above: a hook's ten seconds are not this load's measure. */
+await import("../../../packages/api/test/helpers.js");

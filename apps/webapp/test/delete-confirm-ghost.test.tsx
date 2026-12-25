@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import type { EngineMessage, EngineMutation } from "@ohmail/wire";
-import { beforeAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { NextIntlClientProvider } from "next-intl";
@@ -14,10 +14,6 @@ import {
 import messages from "../messages/en.json";
 import type { MailboxFacts } from "@ohmail/app-logic/mail-state/mail-state";
 import { menuItem, moreButton, ohboxRows, openLetter } from "./ohbox/_finders.js";
-
-beforeAll(async () => {
-  await import("./_mail-shell.js");
-});
 
 /**
  * ═══ THE FOLDERS FLAG IS NOT A GATE ON THE DELETE CONFIRM ══════════════════════════════════
@@ -454,3 +450,6 @@ describe("the delete confirm and the folders flag going off under it", () => {
     expect(sent.filter((m) => m.kind === "message_delete")).toEqual([]);
   });
 });
+
+/* Loaded while the file is read, after all it sets up above: a hook's ten seconds are not this load's measure. */
+await import("./_mail-shell.js");

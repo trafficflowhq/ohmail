@@ -12,7 +12,7 @@
  * arms beside the journeys.
  */
 import type { EngineMessage, EngineMutation } from "@ohmail/wire";
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { NextIntlClientProvider } from "next-intl";
@@ -47,10 +47,6 @@ let pending: SyncChange[] = [];
 
 /* The account the shell is mounted for, named before it mounts: its views read the choice kept beside it. */
 const SHELL_OWNER = "acc-after-verb";
-
-beforeAll(async () => {
-  await import("./_mail-shell.js");
-});
 
 beforeEach(() => {
   window.sessionStorage.clear();
@@ -612,3 +608,6 @@ describe("the keyboard ring stays on the row the verbs act on", () => {
     expect(rowIds(container)).toContain(first);
   });
 });
+
+/* Loaded while the file is read, after all it sets up above: a hook's ten seconds are not this load's measure. */
+await import("./_mail-shell.js");

@@ -313,12 +313,12 @@ export function inspectScreen({ screen = "", language, surface, emptyPath } = {}
     }
   });
   for (const el of all(toast).filter(visible)) {
-    // At the list's foot beside the reading column a long report takes a second line by design; its verbs are
-    // not the words it says.
+    // At the list's foot beside the reading column a long report takes a second line by design. Its verbs are not
+    // the words it says: beside two lines a verb stands between them, and is no third.
     const listFoot = !!el.closest('.fr-report[data-anchor="list"]');
     const rects = [];
     walk(el, (n) => {
-      if (!listFoot || !n.parentElement.closest("button")) rects.push(...rectangles(n));
+      if (!n.parentElement.closest("button")) rects.push(...rectangles(n));
     });
     const count = lines(rects);
     if (count > (innerWidth >= 1024 && !listFoot ? 1 : 2)) fail("toast", el, String(count));

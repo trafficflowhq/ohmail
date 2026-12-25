@@ -1,16 +1,12 @@
 /** @vitest-environment jsdom */
 import { settleFirstPaint } from "./_first-paint.js";
-import { beforeAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installShellEnv, mailbox, mountShell, teardownShellEnv, tick } from "./fixtures/live-walk-shell";
 import { act } from "react";
 import { within } from "@testing-library/react";
 import messages from "../messages/en.json";
 import type { FirstRunHost } from "@ohmail/app-logic/doors/first-run-host";
 import type { MailboxFacts } from "@ohmail/app-logic/mail-state/mail-state";
-
-beforeAll(async () => {
-  await import("./_mail-shell.js");
-});
 
 // The first mount pays the shell's cold import.
 vi.setConfig({ testTimeout: 30_000 });
@@ -84,3 +80,6 @@ describe("an Ohbox with no mailbox", () => {
     expect(pane.textContent).toContain(t.empty.nothing);
   });
 });
+
+/* Loaded while the file is read, after all it sets up above: a hook's ten seconds are not this load's measure. */
+await import("./_mail-shell.js");

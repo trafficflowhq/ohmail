@@ -37,7 +37,8 @@ import { TextProvider } from "@ohmail/app/text";
 import { WriteAbove, type WriteBeside } from "@ohmail/app/write";
 import { ActionPanel } from "@ohmail/ui/mail";
 import { ReplySheet } from "../../../packages/app/src/write/reply-views.js";
-import { WRITE } from "../../../packages/app/src/write/rich-entry.js";
+import { preloadLetter } from "../../../packages/app/src/write/entry.js";
+import { MailRichEditor, WRITE } from "../../../packages/app/src/write/rich-entry.js";
 import { COMPOSER_WORDS, GROUND_CATALOGUE } from "./_write-1-send-text.js";
 import { act, engineOver, NOW, ROSTER, storeWith, type DraftShell } from "./_draft-shell.js";
 
@@ -259,6 +260,9 @@ export async function mountWriting(
   } = {},
 ): Promise<WritingWorld> {
   if (o.sheet) await ReplySheet.preload();
+  /* The new letter and its editor are split code, warmed at the Write button before a press reaches them
+     (`listenForWriting`): loaded here the same way, so no case waits on their load with a matcher's second. */
+  if (o.view) await Promise.all([preloadLetter(), MailRichEditor.preload()]);
   window.location.hash = o.hash ?? "#/compose";
   const store = o.account?.engine.store ?? o.store ?? (await storeWith(o.messages ?? [], o.drafts ?? [], new MemoryMirrorStore()));
   const sent: EngineMutation[] = [];

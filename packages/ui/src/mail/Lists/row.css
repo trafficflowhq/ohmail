@@ -421,13 +421,6 @@
     }
   }
 
-  /* Leave room for both the place and the sender when text is enlarged. */
-  .oh-row-first:has(> .oh-where) {
-    --oh-row-place-gap: max(0px, calc(var(--s1) - 0.15em));
-
-    column-gap: var(--oh-row-place-gap);
-  }
-
   .oh-row .oh-where {
     color: var(--oh-row-second);
   }
@@ -441,10 +434,18 @@
   }
 
   .oh-row-first > .oh-where {
+    display: flex;
     flex: 0 1000 auto;
+    flex-wrap: wrap;
     overflow: clip;
+    height: 1lh;
     min-width: 0;
-    text-overflow: ellipsis;
+  }
+
+  /* As with the address, a word that cannot fit wraps whole below the visible line. */
+  .oh-row-first > .oh-where::before {
+    content: "";
+    height: 1lh;
   }
 
   /* A tag is whole or not there: it gives way before the name does. */

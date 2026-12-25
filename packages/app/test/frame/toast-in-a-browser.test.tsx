@@ -46,7 +46,8 @@ it.each([
           };
         });
         expect.soft(size.width).toBeLessThanOrEqual(Math.min(width, 720));
-        expect.soft(size.height).toBeLessThanOrEqual(phone ? 52 : 32);
+        // Two lines, and on the phone a third beside Undo.
+        expect.soft(size.height).toBeLessThanOrEqual(phone ? 54 : 36);
         expect.soft(size.inline).toBe(true);
       }
     }

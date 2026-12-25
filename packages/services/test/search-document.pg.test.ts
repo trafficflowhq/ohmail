@@ -368,6 +368,11 @@ describe("search reads the search document (real Postgres, pg_trgm)", () => {
              lower(m.subject || ' ' || m.from_name || ' ' || m.from_address), 'text'
       from messages m where m.account_id = ${J} and m.dedup_key like 'j:%'`);
     await writePassProgress(db, accountPass("search_index_backfill", J), { doneAt: NOW });
+    // The planner's figures for the 1,553 letters just written, as a store at rest has them from autovacuum. Read
+    // with the figures of before the seed (an account of no letters), the page and the estimate were planned for an
+    // empty account and stopped at the search's own time limit on a busy host: "cut" by time, never by the cap.
+    await db.execute(sql`analyze messages`);
+    await db.execute(sql`analyze message_search`);
     const q = "kai survey -samples";
     const page = await svc.search(ctx(J), { q, limit: 50, parts: "page" });
     const estimate = await svc.search(ctx(J), { q, limit: 50, parts: "estimate" });
