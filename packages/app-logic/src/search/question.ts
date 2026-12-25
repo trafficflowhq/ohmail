@@ -31,7 +31,8 @@ export function upperDate(n: SearchNarrowing): string | null {
   const last = n.date?.to ? (dayBounds(n.date.to)?.last ?? null) : null;
   if (n.before === undefined) return last;
   const earlier = new Date(Date.parse(n.before) - 1);
-  return Number.isFinite(earlier.getTime()) ? earlier.toISOString() : last;
+  if (!Number.isFinite(earlier.getTime())) return last;
+  return last !== null && Date.parse(last) < earlier.getTime() ? last : earlier.toISOString();
 }
 
 export function filtersOf(n: SearchNarrowing, searchBy: SearchBy): ServerSearchFilters {
