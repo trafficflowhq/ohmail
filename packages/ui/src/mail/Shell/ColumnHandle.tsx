@@ -53,6 +53,8 @@ export function ColumnHandle({
   useLayoutEffect(() => () => from.current?.release(), []);
 
   const key = (event: KeyboardEvent<HTMLDivElement>) => {
+    /* Alt with an arrow belongs to the browser or window manager (Back, Forward), never to this column. */
+    if (event.altKey && (event.key === "ArrowLeft" || event.key === "ArrowRight")) return;
     const to = { ArrowLeft: value - STEP, ArrowRight: value + STEP, Home: min, End: max }[event.key];
     if (to === undefined) return;
     event.preventDefault();

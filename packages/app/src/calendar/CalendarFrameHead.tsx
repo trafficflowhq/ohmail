@@ -315,6 +315,7 @@ function calendarHeadBar(
               label: t("dateHeading", { date: title }),
               ref: anchors.date,
               onPress: menu === "date" ? close : openDate,
+              open: menu === "date",
             },
             before: { label: t("before"), shortcut: CALENDAR_KEYS.before, onPress: () => step(-1) },
             after: { label: t("after"), shortcut: CALENDAR_KEYS.after, onPress: () => step(1) },

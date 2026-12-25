@@ -115,59 +115,13 @@ export function MiniMonth({
           {weeks.map((week, r) => (
             <div key={r} className="oh-mini-days" role="row">
               {week.map((d) => (
-                <span key={d.id} className="oh-mini-days" role="gridcell">
-                  <button
-                    type="button"
-                    className="oh-control oh-mini-day"
-                    data-out={d.outside ? "" : undefined}
-                    data-off={d.disabled ? "" : undefined}
-                    disabled={d.disabled}
-                    data-today={d.today ? "" : undefined}
-                    data-weekend={d.weekend ? "" : undefined}
-                    data-picked={d.picked && !d.today ? "" : undefined}
-                    data-busy={d.busy ? "" : undefined}
-                    data-band={
-                      d.band ??
-                      (d.run
-                        ? d.run.first
-                          ? d.run.last
-                            ? "only"
-                            : "start"
-                          : d.run.last
-                            ? "end"
-                            : "in"
-                        : undefined)
-                    }
-                    aria-label={d.label}
-                    aria-current={d.today ? "date" : undefined}
-                    tabIndex={d.id === stopId ? 0 : -1}
-                    onFocus={() => hold(d.id)}
-                    data-cal-drop-day={onDayPointerDown ? d.id : undefined}
-                    data-cal-drop-kind={onDayPointerDown ? "month" : undefined}
-                    onPointerDown={onDayPointerDown ? (e) => onDayPointerDown(d.id, e) : undefined}
-                    onClick={onDayPress ? () => onDayPress(d.id) : undefined}
-                  >
-                    {d.run ? (
-                      <span
-                        aria-hidden
-                        className={cx("oh-mini-run", toneOf(d.run.tone).className)}
-                        data-tone={toneOf(d.run.tone)["data-tone"]}
-                        data-first={d.run.first || undefined}
-                        data-last={d.run.last || undefined}
-                        style={toneStyle(d.run.tone)}
-                      />
-                    ) : null}
-                    <span className="oh-mini-disc" data-today-pulse-target={d.today ? "badge" : undefined}>
-                      {d.number}
-                    </span>
-                    {d.marks?.length ? (
-                      <span className="oh-mini-marks" aria-hidden>
-                        {d.marks.map((tone, index) => (
-                          <CalendarSquare key={index} size={6} tone={tone} eventMark="grid" />
-                        ))}
-                      </span>
-                    ) : null}
-                  </button>
+                <span
+                  key={d.id}
+                  className="oh-mini-days"
+                  role="gridcell"
+                  aria-selected={d.picked ? true : undefined}
+                >
+                  {miniDay(d, stopId, hold, onDayPress, onDayPointerDown)}
                 </span>
               ))}
             </div>
@@ -186,6 +140,62 @@ export function MiniMonth({
         )}
       </div>
     </div>
+  );
+}
+
+/** One day's button, with its run, its disc and its marks. */
+function miniDay(
+  d: MiniMonthDay,
+  stopId: string | undefined,
+  hold: (id: string) => void,
+  onDayPress: MiniMonthProps["onDayPress"],
+  onDayPointerDown: MiniMonthProps["onDayPointerDown"],
+) {
+  return (
+    <button
+      type="button"
+      className="oh-control oh-mini-day"
+      data-out={d.outside ? "" : undefined}
+      data-off={d.disabled ? "" : undefined}
+      disabled={d.disabled}
+      data-today={d.today ? "" : undefined}
+      data-weekend={d.weekend ? "" : undefined}
+      data-picked={d.picked && !d.today ? "" : undefined}
+      data-busy={d.busy ? "" : undefined}
+      data-band={
+        d.band ??
+        (d.run ? (d.run.first ? (d.run.last ? "only" : "start") : d.run.last ? "end" : "in") : undefined)
+      }
+      aria-label={d.label}
+      aria-current={d.today ? "date" : undefined}
+      tabIndex={d.id === stopId ? 0 : -1}
+      onFocus={() => hold(d.id)}
+      data-cal-drop-day={onDayPointerDown ? d.id : undefined}
+      data-cal-drop-kind={onDayPointerDown ? "month" : undefined}
+      onPointerDown={onDayPointerDown ? (e) => onDayPointerDown(d.id, e) : undefined}
+      onClick={onDayPress ? () => onDayPress(d.id) : undefined}
+    >
+      {d.run ? (
+        <span
+          aria-hidden
+          className={cx("oh-mini-run", toneOf(d.run.tone).className)}
+          data-tone={toneOf(d.run.tone)["data-tone"]}
+          data-first={d.run.first || undefined}
+          data-last={d.run.last || undefined}
+          style={toneStyle(d.run.tone)}
+        />
+      ) : null}
+      <span className="oh-mini-disc" data-today-pulse-target={d.today ? "badge" : undefined}>
+        {d.number}
+      </span>
+      {d.marks?.length ? (
+        <span className="oh-mini-marks" aria-hidden>
+          {d.marks.map((tone, index) => (
+            <CalendarSquare key={index} size={6} tone={tone} eventMark="grid" />
+          ))}
+        </span>
+      ) : null}
+    </button>
   );
 }
 

@@ -12,7 +12,9 @@ type InventoryScope = string | null | false;
 
 /** The store's facet for a folder path: a view id, or the leaf. */
 export const folderKeyOf = (folder: string): string =>
-  (VIEW_OF_FOLDER as Record<string, string | undefined>)[folder] ?? folderLeaf(folder);
+  Object.prototype.hasOwnProperty.call(VIEW_OF_FOLDER, folder)
+    ? VIEW_OF_FOLDER[folder as keyof typeof VIEW_OF_FOLDER]
+    : folderLeaf(folder);
 
 /** The Place picker reads one inventory per engine and account, with the device mirror offline. */
 export function useSearchPlaceInventory(
