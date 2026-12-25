@@ -54,7 +54,7 @@ export interface Plan {
   sqlite: { shard: number; files: string; own?: true }[] | null;
   /** A plan into next alone carries this (FAST is "direct"), and its summary the merge's base, the floor, the never-cut
    *  and filled counts and the measured seconds. */
-  mode?: "direct" | "capped";
+  mode?: "direct" | "capped" | "release";
   /** A capped plan's reasons (none when the cost alone capped it) and what the cap left, each with its rule. */
   capped?: Capped[];
   left?: Left[];
@@ -63,6 +63,8 @@ export interface Plan {
   harness?: Harness[];
   summary?: {
     changed: number; rules: Record<string, number>; main: number; alone: number; sqlite: number | "whole"; share: number; costsMeasuredAt: string;
+    run?: number; minutes?: number; night?: number; nightMinutes?: number;
+    wholeMinutes?: number; breakdown?: Record<string, { files: number; minutes: number; uniqueMinutes: number; jobs: number }>;
     base?: string; harness?: string[];
     baseSha?: string; floor?: number; neverCut?: number; filled?: number; measuredS?: number; overCapS?: number; left?: number; leftS?: number; reason?: string;
   };
@@ -73,7 +75,7 @@ export interface Outputs {
   alone: string[]; sqlite: { shard: number; files?: string }[];
   summary: Plan["summary"] | null;
   /** A capped plan's, for its summary. */
-  mode?: "capped";
+  mode?: "capped" | "release";
 }
 
 export function stripComments(src: string): string;

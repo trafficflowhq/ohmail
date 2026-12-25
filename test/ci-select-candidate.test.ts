@@ -1,10 +1,11 @@
 // @services: none — compares test plans without starting jobs
 import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
-import { expect, it } from "vitest";
-import { decideScope, select, MAIL_SMOKE, type Ctx, type Plan } from "../.github/scripts/ci-select.mjs";
+import { dirname, join } from "node:path";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, rmSync } from "node:fs";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { composeOutputs, decideScope, select, summaryText, MAIL_SMOKE, CORE, SAFETY, type Ctx, type Plan } from "../.github/scripts/ci-select.mjs";
+import { testFiles } from "./support/ci-shards.mjs";
 import { publicPath } from "./support/public-root.mjs";
 
 const ROOT = publicPath(".");
@@ -124,4 +125,159 @@ it("starts no suite for a landing batch or a release into main, and keeps every 
   expect(scope({ ...land, event_name: "schedule", event: {} })).toBe("whole");
   // Any other pull request of a maintainer into next runs what its change can reach.
   expect(scope(into({ head: { ...head, ref: "pr/one-change" } }))).toBe("selected");
+});
+
+describe("the release set", () => {
+  const list = "test/support/ci-ever-red.json";
+  const dispatch = (base_sha: string): Ctx => ({
+    ...candidate,
+    event_name: "workflow_dispatch", ref: "refs/heads/pr/release-example", candidateMode: "land",
+    event: { inputs: { set: "release", base_sha } },
+  });
+
+  let dir: string;
+  let time: number;
+  beforeEach(() => { dir = mkdtempSync(join(tmpdir(), "ci-release-")); });
+  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+  const git = (...args: string[]) => execFileSync("git",
+    ["-c", "user.name=test", "-c", "user.email=test", "-c", "commit.gpgsign=false", ...args],
+    { cwd: dir, encoding: "utf8", env: { ...process.env, GIT_COMMITTER_DATE: String(time) } }).trim();
+  const plant = (files: Record<string, string>) => {
+    time = 1_000_000_000;
+    git("init", "-q");
+    for (const [path, text] of Object.entries(files)) {
+      mkdirSync(dirname(join(dir, path)), { recursive: true });
+      writeFileSync(join(dir, path), text);
+    }
+    git("add", ".");
+    git("commit", "-q", "-m", "base");
+    time += 15 * 86400;
+    return git("rev-parse", "HEAD");
+  };
+
+  it("keeps the core, safety, direct tests, past failures and the last two days, even beyond the cap", async () => {
+    const path = (name: string) => `packages/mail/test/${name}.test.ts`;
+    const own = path("send"), near = path("uses"), far = path("distant"), reader = path("reader");
+    const red = path("alone"), recent = path("recent"), safety = path("safe"), core = "test/core.test.ts";
+    const source = "packages/mail/src/send.ts";
+    const base = plant({
+      [CORE]: JSON.stringify({ mail: [core] }), [core]: "", [own]: "", [near]: 'import "../src/send.js";', [far]: 'import "./uses.test.js";', [safety]: "", [red]: `// ${["@postpush", "alone"].join(": ")}\n`,
+      [reader]: `readFileSync("${source}");`, [list]: JSON.stringify([red]),
+      [SAFETY]: JSON.stringify({ mail: { code: "other", tests: [safety] } }),
+    });
+    writeFileSync(join(dir, recent), "");
+    git("add", ".");
+    git("commit", "-q", "-m", "test");
+    time += 86400;
+    mkdirSync(dirname(join(dir, source)), { recursive: true });
+    writeFileSync(join(dir, source), "export const send = true;");
+    git("add", ".");
+    git("commit", "-q", "-m", "change");
+    const headSha = git("rev-parse", "HEAD");
+    const graph = async () => ({ all: [core, red, far, recent], related: [near, far], far: { [near]: 1, [far]: 2 } });
+    const suite = Object.fromEntries(testFiles(dir).map(f => [f, 600_000]));
+    const plan = await select({ root: dir, ctx: dispatch(base), graph, costs: { suite } }) as Plan;
+    expect(plan.scope).toBe("selected");
+    expect(plan.shards.flatMap(s => s.files.split("\n")).sort()).toEqual([core, safety, own, near, recent].sort());
+    expect(plan.alone).toEqual([red]);
+    expect(plan.sqlite?.flatMap(s => s.files.split("\n")).sort()).toEqual([core, red, recent].sort());
+    const out = composeOutputs({ indexes: [0], sqliteIndexes: [0], alone: [red], scope: "selected", selectOutcome: "success", plan });
+    expect(summaryText(out)).toMatch(/6 files.*60 min.*2 files.*20 min.*nightly/);
+    expect(summaryText(out)).toMatch(/75%/);
+    expect(summaryText(out)).toContain("ever-red");
+    const unchanged = await select({ root: dir, ctx: dispatch(headSha), graph: async () => ({ all: [], related: [] }) }) as Plan;
+    expect(unchanged.shards.flatMap(s => s.files.split("\n")).sort()).toEqual([core, safety, recent].sort());
+    for (const bad of ["{", "[false]"]) {
+      writeFileSync(join(dir, list), bad);
+      expect((await select({ root: dir, ctx: dispatch(base), graph })).scope).toBe("whole");
+    }
+  });
+
+  it("counts each importing file once and keeps named tests of widely shared code", async () => {
+    const core = "test/core.test.ts", own = "packages/mail/test/shared.test.ts";
+    const tests = Array.from({ length: 26 }, (_, i) => `packages/mail/test/use-${i}.test.ts`);
+    const files = Object.fromEntries(tests.map((f, i) => [f, 'import "../src/shared.js";\n'
+      + (i < 25 ? 'import "../src/send.js";\nimport("../src/send.js");' : "")]));
+    plant({
+      [CORE]: JSON.stringify({ mail: [core] }), [core]: "", [own]: "", ...files,
+      [SAFETY]: JSON.stringify({ mail: { tests: [core] } }), [list]: JSON.stringify([core]),
+      "packages/mail/src/shared.ts": "", "packages/mail/src/send.ts": "",
+    });
+    git("commit", "--allow-empty", "-qm", "head");
+    const plan = await select({ root: dir, ctx: dispatch(git("rev-parse", "HEAD")),
+      changes: ["shared", "send"].map(name => ({ s: "M", p: `packages/mail/src/${name}.ts` })),
+      graph: async () => ({ all: [], related: tests }),
+      costs: { suite: Object.fromEntries(tests.map(f => [f, 50000])) },
+    }) as Plan;
+    expect(plan.shards.flatMap(s => s.files.split("\n")).sort()).toEqual([core, own, ...tests.slice(0, 25)].sort());
+    expect(plan.shards).toHaveLength(1);
+  });
+
+  it("starts at the common base, ignores stale paths and separates the last two days from the range", async () => {
+    const core = "test/core.test.ts", old = "test/old.test.ts", changed = "test/changed.test.ts";
+    const harness = "test/ci-select.test.ts", recent = "test/recent.test.ts";
+    plant({
+      [CORE]: JSON.stringify({ mail: [core] }), [core]: "", [harness]: "",
+      [SAFETY]: JSON.stringify({ mail: { tests: [core] } }), [list]: JSON.stringify(["test/gone.test.ts"]),
+    });
+    const add = (file: string) => {
+      writeFileSync(join(dir, file), "");
+      git("add", ".");
+      git("commit", "-qm", "change");
+    };
+    add(old);
+    const tag = git("commit-tree", "HEAD^1^{tree}", "-p", "HEAD", "-m", "tag");
+    add(changed);
+    time += 3 * 86400;
+    add(recent);
+    const graph = async () => ({ all: [], related: [] });
+    const ctx = dispatch(tag);
+    const plan = await select({ root: dir, ctx, graph }) as Plan;
+    expect(plan.shards.flatMap(s => s.files.split("\n")).sort()).toEqual([changed, core, recent].sort());
+    for (const p of [".github/workflows/ci.yml", "test/setup/start.ts", "package-lock.json"]) {
+      const run = await select({ root: dir, ctx, graph, changes: [{ s: "M", p }] }) as Plan;
+      expect(run.shards.flatMap(s => s.files.split("\n")).sort()).toEqual([core, harness, recent].sort());
+    }
+  });
+
+  it("requires a trusted dispatch, a common base, and refuses data changes", () => {
+    const sql = "packages/db/drizzle/change.sql";
+    const headSha = plant({ "test/core.test.ts": "", [sql]: "ALTER TABLE mail ADD COLUMN subject text;" });
+    const ctx = dispatch(headSha);
+    const scope = (event: Ctx, changes?: { s: string; p: string }[]) => decideScope({ root: dir, ctx: event, changes }).scope;
+    expect(scope(ctx)).toBe("selected");
+    const unrelated = git("commit-tree", "HEAD^{tree}", "-m", "other");
+    for (const event of [dispatch(""), dispatch(unrelated), dispatch("a".repeat(40)), { ...ctx, actor: "app[bot]" },
+      { ...ctx, triggering_actor: "app[bot]" }, { ...ctx, repository: "other/fork" }, { ...ctx, ref: "refs/heads/next" }]) {
+      expect(scope(event)).toBe("whole");
+    }
+    for (const file of [list, "test/setup/start.ts", "test/vitest.sqlite.config.ts", "package-lock.json"]) {
+      expect(scope(ctx, [{ s: "M", p: file }]), file).toBe("selected");
+    }
+    const migration = [{ s: "A", p: sql }];
+    expect(scope(ctx, migration)).toBe("selected");
+    writeFileSync(join(dir, sql), "ALTER TABLE mail ADD COLUMN subject text; UPDATE mail SET subject = '';");
+    expect(scope(ctx, migration)).toBe("whole");
+  });
+
+  it("lists existing tests once in path order", () => {
+    const paths = JSON.parse(readFileSync(join(ROOT, list), "utf8")) as string[];
+    const files = new Set(testFiles(ROOT));
+    expect(paths.length).toBeGreaterThan(0);
+    expect(paths).toEqual([...new Set(paths)].sort());
+    expect(paths.filter(f => !files.has(f))).toEqual([]);
+  });
+
+  it("shows that nothing waits for the nightly when a release runs whole", () => {
+    plant({
+      "test/sample.test.ts": "",
+      "test/support/ci-costs.json": JSON.stringify({ suite: { "test/sample.test.ts": 120_000 } }),
+    });
+    const summary = join(dir, "summary");
+    const event = { event_name: "workflow_dispatch", event: { inputs: { set: "release" } } };
+    execFileSync(process.execPath, [publicPath("github/scripts/ci-select.mjs"), "outputs", "--root", dir, "--event", JSON.stringify(event),
+      "--scope", "whole", "--indexes", "[0]", "--sqlite-indexes", "[0]", "--alone", "[]"],
+    { env: { ...process.env, GITHUB_STEP_SUMMARY: summary } });
+    expect(readFileSync(summary, "utf8")).toMatch(/1 file.*2 min.*0 files.*nightly/);
+  });
 });
