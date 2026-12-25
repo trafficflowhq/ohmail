@@ -103,7 +103,7 @@ const RESTING = 4;
 let pressed: { x: number; y: number } | null = null;
 /** The pointer went: where it pressed is no place it rests at, wherever it comes back to. */
 const goes = (event: PointerEvent): void => {
-  if (pressed && near(pressed, { x: event.clientX, y: event.clientY })) return;
+  if (pressed && near(pressed, cssPoint(event))) return;
   pressed = null;
   window.removeEventListener("pointermove", goes, true);
 };
@@ -117,17 +117,14 @@ export const noteRowEntered = (event: { currentTarget: Element }): void => {
 };
 
 /** Whether a click on a row's verb was meant for it: by the keys, on a row whose verbs stood already, or after a look. */
-export function wasAimedAt(event: {
-  currentTarget: Element;
-  detail: number;
-  clientX: number;
-  clientY: number;
-}): boolean {
+export function wasAimedAt(
+  event: { currentTarget: Element; detail: number } & Parameters<typeof cssPoint>[0],
+): boolean {
   const now = performance.now();
   const slot = event.currentTarget.closest(".oh-row-slot");
   const at = slot ? entered.get(slot) : undefined;
   const seen = at === undefined || slot!.hasAttribute("data-cursor") || now - at >= SEEN_MS;
-  const here = { x: event.clientX, y: event.clientY };
+  const here = cssPoint(event);
   const rested = pressed !== null && near(pressed, here);
   const aimed = event.detail === 0 || seen || rested;
   pressed = aimed ? here : null;

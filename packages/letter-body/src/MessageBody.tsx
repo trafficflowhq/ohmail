@@ -204,7 +204,7 @@ function ownImagesOf(map: ReadonlyMap<string, string> | null | undefined): Reado
 
 /** The Content-ID an `<img src="cid:…">` names — brackets and the scheme stripped — or null. */
 function cidOfSrc(src: string): string | null {
-  const raw = src.slice(4).replace(/^</, "").replace(/>$/, "").trim();
+  const raw = src.slice(4).trim().replace(/^</, "").replace(/>$/, "").trim();
   return raw === "" ? null : raw;
 }
 

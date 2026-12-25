@@ -20,7 +20,11 @@ export function forgetListVisits(window: Window): string[] {
 
 function pendingIn(storage: Storage): Record<string, ListEntryPosition> {
   const raw = storage.getItem(TRAVERSED_LISTS);
-  return raw === null ? {} : (JSON.parse(raw) as Record<string, ListEntryPosition>);
+  if (raw === null) return {};
+  const parsed: unknown = JSON.parse(raw);
+  // A damaged record (an array, a number) must not swallow the visits beside it.
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return {};
+  return parsed as Record<string, ListEntryPosition>;
 }
 
 /** Popstate reaches the old list after the browser has selected the next entry. */

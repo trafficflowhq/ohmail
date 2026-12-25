@@ -3,9 +3,10 @@ export function narrow<T extends { readonly label: string }>(
   rows: readonly T[],
   query: string,
 ): readonly T[] {
+  /* Pasted text brings tabs and nonbreaking spaces: split on any run of whitespace. */
   const words = query
     .toLowerCase()
-    .split(" ")
+    .split(/\s+/)
     .filter((word) => word !== "");
   if (words.length === 0) return rows;
   return rows.filter((row) => {

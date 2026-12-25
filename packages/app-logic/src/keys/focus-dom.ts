@@ -15,7 +15,10 @@ export function showing(el: HTMLElement): boolean {
 }
 
 export function tabbables(root: HTMLElement): HTMLElement[] {
-  return [...root.querySelectorAll<HTMLElement>(TABBABLE)].filter((el) => el.tabIndex >= 0 && showing(el));
+  // `:disabled` applies the fieldset and legend semantics too, whatever the tabindex says.
+  return [...root.querySelectorAll<HTMLElement>(TABBABLE)].filter(
+    (el) => el.tabIndex >= 0 && !el.matches(":disabled") && showing(el),
+  );
 }
 
 /* An app focus move never scrolls: a scroll it caused would read as the person's in the reader. */

@@ -35,8 +35,13 @@ const CITIES: Readonly<Record<string, City>> = {
   "Pacific/Auckland": ["NZ", -36.8, 174.8],
 };
 
+// Only own keys count, so names like "constructor" or a "__proto__" device zone fall back.
+function ownCity(zone: string): City | undefined {
+  return Object.hasOwn(CITIES, zone) ? CITIES[zone] : undefined;
+}
+
 export function placeRegion(zone: string | null | undefined, deviceZone: string) {
-  const city = CITIES[zone ?? ""] ?? CITIES[deviceZone];
+  const city = ownCity(zone ?? "") ?? ownCity(deviceZone);
   if (city) {
     const [home, lat, lon] = city;
     return { home, near: { lat, lon } };

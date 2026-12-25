@@ -261,7 +261,7 @@ export function useFocusFollows(ref: RefObject<HTMLElement | null>, opts: FocusF
       });
     }
     const onTab = (e: KeyboardEvent): void => {
-      if (e.key !== "Tab" || (!trap && root.getAttribute("aria-modal") !== "true")) return;
+      if (e.key !== "Tab" || e.defaultPrevented || !(trap || root.matches('[aria-modal="true"]'))) return;
       e.preventDefault();
       const stops = tabbables(root);
       if (stops.length === 0) {

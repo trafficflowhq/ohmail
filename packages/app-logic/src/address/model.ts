@@ -62,9 +62,17 @@ export function useAddressList(input: AddressInput): AddressModel {
   const { archive } = input;
   const { from, to, all } = useMemo(() => {
     const sorted = [...messages].sort(newestFirst);
-    const fromThem = sorted.filter((m) => same(m.from.address, address));
-    const toThem = sorted.filter((m) => [...m.to, ...m.cc].some((p) => same(p.address, address)));
-    const both = sorted.filter((m) => fromThem.includes(m) || toThem.includes(m));
+    /* One pass: each side's membership is decided once per message, so a thousand letters scan once, not quadratically. */
+    const fromThem: EngineMessage[] = [];
+    const toThem: EngineMessage[] = [];
+    const both: EngineMessage[] = [];
+    for (const m of sorted) {
+      const mine = same(m.from.address, address);
+      const named = [...m.to, ...m.cc].some((p) => same(p.address, address));
+      if (mine) fromThem.push(m);
+      if (named) toThem.push(m);
+      if (mine || named) both.push(m);
+    }
     return { from: fromThem, to: toThem, all: both };
   }, [messages, address]);
   const letters = archive?.rows ?? (side === "from" ? from : side === "to" ? to : all);
