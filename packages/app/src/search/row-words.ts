@@ -20,8 +20,26 @@ export function markedSubject(subject: string, hit: Pick<SearchHit, "matches">):
   if (!match) return null;
   const at = lower.indexOf(match.term.toLowerCase());
   if (at < 0) return null;
-  const end = at + match.term.length;
-  return { before: subject.slice(0, at), marked: subject.slice(at, end), after: subject.slice(end) };
+  const limit = at + match.term.toLowerCase().length;
+  let start = at;
+  let end = limit;
+  /* Lowering can add code units (İ becomes i with a dot), so the lowered positions drift past the original;
+     walk the code points once to map the lowered span back onto the subject. */
+  if (lower.length !== subject.length) {
+    let original = 0;
+    let folded = 0;
+    for (const ch of subject) {
+      const next = folded + ch.toLowerCase().length;
+      if (folded <= at && at < next) start = original;
+      original += ch.length;
+      if (next >= limit) {
+        end = original;
+        break;
+      }
+      folded = next;
+    }
+  }
+  return { before: subject.slice(0, start), marked: subject.slice(start, end), after: subject.slice(end) };
 }
 
 export interface HitWho {

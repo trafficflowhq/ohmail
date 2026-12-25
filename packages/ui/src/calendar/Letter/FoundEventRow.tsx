@@ -1,3 +1,4 @@
+import { useId } from "react";
 import { Button } from "../../base/Primitives/Button.js";
 import { Icon } from "../../icons/Icon.js";
 import { CalendarSquare } from "../Grids/CalendarSquare.js";
@@ -29,6 +30,8 @@ export interface FoundEventRowProps {
  * press. Found, it is dashed; on a calendar, it is solid and wears that calendar's square.
  */
 export function FoundEventRow({ when, title, second, tag, add, dismiss, on }: FoundEventRowProps) {
+  // Repeated rows say which appointment a button belongs to through this one description.
+  const wordsId = useId();
   return (
     <div className="oh-found" data-on={on ? "" : undefined}>
       {on ? (
@@ -36,7 +39,7 @@ export function FoundEventRow({ when, title, second, tag, add, dismiss, on }: Fo
       ) : (
         <Icon name="frommail" size={20} className="oh-found-ico" />
       )}
-      <span className="oh-found-words">
+      <span className="oh-found-words" id={wordsId}>
         <b className="oh-found-when">{when}</b>
         {title}
         {tag ? <span className="oh-tag oh-found-tag">{tag}</span> : null}
@@ -44,19 +47,32 @@ export function FoundEventRow({ when, title, second, tag, add, dismiss, on }: Fo
       </span>
       {on ? (
         on.show ? (
-          <Button kind="quiet" size="s" onPress={on.show.onPress}>
+          <Button kind="quiet" size="s" onPress={on.show.onPress} describedBy={wordsId}>
             {on.show.label}
           </Button>
         ) : null
       ) : (
         <span className="oh-found-acts">
           {add ? (
-            <button type="button" className="oh-control oh-slot" data-kind="fill" onClick={add.onPress}>
+            <button
+              type="button"
+              className="oh-control oh-slot"
+              data-kind="fill"
+              aria-describedby={wordsId}
+              onClick={add.onPress}
+            >
               {add.label}
             </button>
           ) : null}
           {dismiss ? (
-            <Button kind="quiet" size="s" icon="x" label={dismiss.label} onPress={dismiss.onPress} />
+            <Button
+              kind="quiet"
+              size="s"
+              icon="x"
+              label={dismiss.label}
+              onPress={dismiss.onPress}
+              describedBy={wordsId}
+            />
           ) : null}
         </span>
       )}

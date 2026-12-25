@@ -109,10 +109,11 @@ export function createQuickStore() {
   }
   /** Every list's words go, as when the account changes. */
   function forgetQuick(): void {
+    /* Held ids go too, so a list with untouched words does not keep an old set. */
+    shown.clear();
     if (states.size === 0 && typedWords.size === 0) return;
     states.clear();
     typedWords.clear();
-    shown.clear();
     tell();
     tellFields();
   }

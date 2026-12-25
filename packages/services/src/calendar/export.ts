@@ -121,6 +121,20 @@ export async function calendarExport(db: Db, accountId: string): Promise<Calenda
   const [suggestions] = await db.select({ n: countOf }).from(calSuggestions)
     .where(and(eq(calSuggestions.accountId, accountId), eq(calSuggestions.state, "open")));
 
+  // Grouped once per row: a per-connection filter would read the same keys again and again.
+  const byConnection = new Map<string | null, typeof calendars>();
+  for (const k of calendars) {
+    const bucket = byConnection.get(k.connectionId);
+    if (bucket === undefined) byConnection.set(k.connectionId, [k]);
+    else bucket.push(k);
+  }
+  const byCalendar = new Map<string | null, typeof alerts>();
+  for (const a of alerts) {
+    const bucket = byCalendar.get(a.calendarId);
+    if (bucket === undefined) byCalendar.set(a.calendarId, [a]);
+    else bucket.push(a);
+  }
+
   return {
     enabled: (s?.enabledAt ?? null) !== null,
     secondZone: s?.secondZone ?? null,
@@ -134,11 +148,11 @@ export async function calendarExport(db: Db, accountId: string): Promise<Calenda
       server: c.provider === "ics" ? c.sourceHost : c.serverUrl ?? c.sourceHost,
       principal: c.provider === "ics" ? null : c.principal,
       mailbox: c.mailboxId === null ? null : addresses.get(c.mailboxId) ?? null,
-      calendars: calendars.filter((k) => k.connectionId === c.id).map((k) => ({
+      calendars: (byConnection.get(c.id) ?? []).map((k) => ({
         name: k.name, color: k.color, access: k.access === "subscribed" ? "reader" : k.access, shown: k.shown,
         timeZone: k.access === "busy" && k.timeZone !== null ? zoneForAvailability(k.timeZone, k.availabilityKey) : k.timeZone,
         newEvents: s?.newEventsCalendarId === k.id,
-        defaultAlerts: exportedAlerts(alerts.filter((a) => a.calendarId === k.id)),
+        defaultAlerts: exportedAlerts(byCalendar.get(k.id) ?? []),
       })),
     })),
     notCarried: { events: events?.n ?? 0, pendingWrites: writes?.n ?? 0, suggestions: suggestions?.n ?? 0 },

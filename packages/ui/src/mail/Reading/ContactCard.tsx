@@ -227,6 +227,10 @@ export function ContactDestinations({
 }) {
   const group = useRef<HTMLDivElement | null>(null);
   const walk = (event: KeyboardEvent<HTMLDivElement>) => {
+    /* Alt plus a horizontal arrow is the browser's back or forward: leave it to the browser. */
+    if (event.altKey && (event.key === "ArrowLeft" || event.key === "ArrowRight")) {
+      return;
+    }
     const step =
       event.key === "ArrowRight" || event.key === "ArrowDown"
         ? 1

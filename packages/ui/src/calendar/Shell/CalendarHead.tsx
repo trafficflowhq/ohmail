@@ -27,7 +27,7 @@ export interface CalendarHeadProps {
   /** The span holds today, or something in the place waits: the title ends in the hot dot. */
   hot: boolean;
   /** A span of days is the way to a date: what the title's press does, said in full. */
-  goTo?: Way;
+  goTo?: Way & { open?: boolean };
   /** A second, smaller word after the title. */
   sub?: string;
   /** The week's number beside the date. With `onPress` it is the way to its week; without, it says where you are. */
@@ -175,6 +175,8 @@ export function CalendarHead(p: CalendarHeadProps) {
                 type="button"
                 className="oh-control oh-calhead-goto"
                 aria-label={p.goTo.label}
+                aria-haspopup="dialog"
+                aria-expanded={p.goTo.open ?? false}
                 data-shortcut-hint={p.goTo.shortcutHint}
                 aria-current={p.todayNumber ? "date" : undefined}
                 data-tip={p.goTo.label}

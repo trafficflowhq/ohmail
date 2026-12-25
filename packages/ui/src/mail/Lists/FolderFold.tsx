@@ -58,6 +58,8 @@ export interface FolderFoldProps {
 export function FolderFold({ label, narrow, find, groups, none, onOpen, onBranch, onMenu }: FolderFoldProps) {
   const first = groups.flatMap((group) => group.folders)[0];
   const keys = (event: KeyboardEvent<HTMLInputElement>) => {
+    // A composition's confirmation keys belong to the name being typed, not the find line.
+    if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
     if (event.key === "Enter") {
       event.preventDefault();
       if (first) onOpen?.(first.id);

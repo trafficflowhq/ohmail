@@ -58,8 +58,14 @@ export function sightOf(
 ): string {
   return days
     .map(({ blocks }) => {
-      const { above, below } = outOfSight(blocks, view, shortest);
-      return `${above.length}:${below.length}`;
+      let above = 0;
+      let below = 0;
+      for (const block of blocks) {
+        const from = block.from;
+        if (Math.max(block.to, from + shortest) <= view.from) above++;
+        if (from >= view.to) below++;
+      }
+      return `${above}:${below}`;
     })
     .join(" ");
 }

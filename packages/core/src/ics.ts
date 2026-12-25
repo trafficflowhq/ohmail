@@ -950,6 +950,7 @@ export function parseIcsEvent(text: string): IcsEventPreview | null {
   let start: IcsTime | null = null;
   let end: IcsTime | null = null;
   let durationMs: number | null = null;
+  let wholeDayDuration = false; // the duration token counts whole days or weeks, not clock time
   let organizer: IcsPerson | null = null;
   const attendees: IcsPerson[] = [];
   let attendeeCount = 0;
@@ -1015,7 +1016,13 @@ export function parseIcsEvent(text: string): IcsEventPreview | null {
         if (end === null) end = parseIcsDate(line.value, line.params.get("TZID") ?? null, line.params.get("VALUE") ?? null);
         break;
       case "DURATION":
-        if (durationMs === null) durationMs = parseIcsDuration(line.value);
+        if (durationMs === null) {
+          const parsed = parseIcsDuration(line.value);
+          if (parsed !== null) {
+            durationMs = parsed;
+            wholeDayDuration = /^\+?P\d+[DW]$/.test(line.value.trim());
+          }
+        }
         break;
       case "ORGANIZER":
         if (organizer === null) organizer = parsePerson(line);
@@ -1072,6 +1079,17 @@ export function parseIcsEvent(text: string): IcsEventPreview | null {
   }
 
   if (!start) return null;
+
+  // An all-day start with a whole-day or whole-week duration: the end is the calendar day the
+  // last day falls on, exclusive as DTEND always is. Pasted back through parseIcsDate so the
+  // end carries the same all-day shape as a written DTEND.
+  if (!end && start.allDay && wholeDayDuration && durationMs !== null && durationMs > 0 && start.wall.year >= 100 && start.epochMs !== null) {
+    const candidate = new Date(start.epochMs + durationMs);
+    const year = candidate.getUTCFullYear();
+    if (Number.isFinite(candidate.getTime()) && year >= 100 && year <= 9999) {
+      end = parseIcsDate(candidate.toISOString().slice(0, 10).replace(/-/g, ""), null, "DATE");
+    }
+  }
 
   // DTEND absent + DURATION present: derive the end where an instant exists to add to. The
   // wall fields get plain calendar addition, which Date.UTC normalizes across day/month ends.
