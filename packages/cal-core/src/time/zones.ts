@@ -36,8 +36,10 @@ import { WINDOWS_ZONES } from "./windows-zones.js";
 const VENDOR_PREFIX = /^\/(?:freeassociation\.sourceforge\.net\/(?:Tzfile\/)?|mozilla\.org\/[^/]+\/|softwarestudio\.org\/Olson_[^/]+\/)/;
 /** No name the platform has is this long (the longest IANA name has 32 characters); a longer one is never asked of it. */
 const PLATFORM_NAME_MAX = 64;
-/** The Windows names by themselves: a name is looked up among the table's own rows, and a word every object has (`constructor`) is none of them. */
-const WINDOWS_NAMES: ReadonlyMap<string, string> = new Map(Object.entries(WINDOWS_ZONES));
+/** The Windows names by themselves, under their lower-case spelling: a name is looked up among the table's rows whatever case it arrives in, and a word every object has (`constructor`) is none of them. */
+const WINDOWS_NAMES: ReadonlyMap<string, string> = new Map(
+  Object.entries(WINDOWS_ZONES).map(([name, tzid]) => [name.toLowerCase(), tzid] as const),
+);
 const OUTSIDE_ASCII = /[^\u0000-\u007f]/;
 
 /** Every name a calendar gives a zone begins with a letter. */
@@ -55,7 +57,8 @@ export function platformZoneName(tzid: string): string | null {
   if (tzid.length > MAX_ZONE_NAME_CHARS) return null;
   const bare = tzid.replace(VENDOR_PREFIX, "");
   if (bare.length > PLATFORM_NAME_MAX || !BEGINS_AS_A_NAME.test(bare)) return null;
-  return WINDOWS_NAMES.get(bare) ?? bare;
+  // Only an ASCII name folds onto the table's lower-case keys; anything else is looked up as asked and a miss keeps its spelling.
+  return WINDOWS_NAMES.get(OUTSIDE_ASCII.test(bare) ? bare : bare.toLowerCase()) ?? bare;
 }
 
 /* ── the platform ───────────────────────────────────────────────────────────────────────────────── */

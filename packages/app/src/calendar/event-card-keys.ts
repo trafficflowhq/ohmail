@@ -28,6 +28,8 @@ export function cardKeys({
     const target = key.target as HTMLElement;
     if (
       blocked ||
+      key.nativeEvent.isComposing ||
+      key.nativeEvent.keyCode === 229 ||
       (key.ctrlKey && !key.altKey) ||
       key.metaKey ||
       key.repeat ||

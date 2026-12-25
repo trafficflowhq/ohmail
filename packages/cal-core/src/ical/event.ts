@@ -171,7 +171,9 @@ function alarmOf(c: Component): Alarm {
   if (p !== null) {
     const at = timeOf(p);
     const duration = parseDuration(p.value);
-    if (duration !== null) trigger = { kind: "relative", duration, to: upper(p, "RELATED") === "END" ? "END" : "START" };
+    // The word may arrive with spaces around it; the line itself stays as written.
+    const related = (upper(p, "RELATED") ?? "").trim();
+    if (duration !== null) trigger = { kind: "relative", duration, to: related === "END" ? "END" : "START" };
     else if (at !== null && at.kind === "instant") trigger = { kind: "absolute", at };
   }
   return { action: word(propertyOf(c, "ACTION")), trigger, component: c };

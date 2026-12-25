@@ -57,13 +57,13 @@ function marked(value: string, found: readonly (readonly [number, number])[]): R
 export function QuickAdd({ label, tone, line, close, onAdd, children, still, busy, ref }: QuickAddProps) {
   const own = toneOf(tone);
   const keys = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.defaultPrevented) return;
     if (event.key === "Escape") {
       event.stopPropagation();
       close.onPress?.(event as never);
       return;
     }
     if (
-      event.defaultPrevented ||
       event.key !== "Enter" ||
       event.shiftKey ||
       event.altKey ||

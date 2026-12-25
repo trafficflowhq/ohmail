@@ -46,4 +46,12 @@ describe("forgetQuick releases the held set", () => {
     expect(onList).toHaveBeenCalledTimes(1);
     expect(onField).toHaveBeenCalledTimes(1);
   });
+
+  test("lists that hold nothing answer with one and the same set", () => {
+    const store = createQuickStore();
+    const none = store.quickHeld("ohbox");
+    expect(none.size).toBe(0);
+    expect(store.quickHeld("ohbox")).toBe(none);
+    expect(store.quickHeld("news")).toBe(none);
+  });
 });

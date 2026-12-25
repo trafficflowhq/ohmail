@@ -126,6 +126,39 @@ describe("createSessionBodyDoor — single-flight and the session cache", () => 
     expect(changes.length).toBe(0);
   });
 
+  it("a retry started from inside the ask is the newer attempt, and the older answer never wins", async () => {
+    const { door, changes } = rig();
+    const { ask, pending } = askRig<string>();
+    const outer = (): Promise<string> => {
+      const first = ask();
+      expect(door.open("k", ask, { retry: true })).toBe(true);
+      return first;
+    };
+    expect(door.open("k", outer)).toBe(true);
+    expect(pending).toHaveLength(2);
+    expect(door.held("k")).toEqual({ phase: "loading", attempt: 2 });
+    expect(changes).toHaveLength(1);
+    pending[1]!.resolve("newer");
+    await tick();
+    pending[0]!.resolve("older");
+    await tick();
+    expect(door.held("k")).toEqual({ phase: "settled", outcome: "newer" });
+  });
+
+  it("an ask that throws leaves the numbering as it was", () => {
+    const { door } = rig();
+    const { ask } = askRig<string>();
+    const refuse = (): Promise<string> => {
+      throw new Error("sync refusal");
+    };
+    expect(() => door.open("k", refuse)).toThrow("sync refusal");
+    door.open("k", ask);
+    expect(door.held("k")).toEqual({ phase: "loading", attempt: 1 });
+    expect(() => door.open("k", refuse, { retry: true })).toThrow("sync refusal");
+    door.open("k", ask, { retry: true });
+    expect(door.held("k")).toEqual({ phase: "loading", attempt: 2 });
+  });
+
   it("every transition publishes a NEW immutable snapshot — safe to hand to React state", async () => {
     const { door, changes } = rig();
     const { ask, pending } = askRig<string>();

@@ -40,6 +40,9 @@ export type QuickPlace = (typeof QUICK_PLACES)[number];
 export const isQuickPlace = (place: string): place is QuickPlace =>
   (QUICK_PLACES as readonly string[]).includes(place);
 
+/** One empty set for every list without a letter: who reads it each time it draws is answered the same. */
+const NONE_HELD: ReadonlySet<string> = new Set();
+
 export interface QuickState {
   readonly words: string;
   /** Enter was pressed on these words: the rest of the mail stands under the list's own matches. */
@@ -124,7 +127,7 @@ export function createQuickStore() {
   }
   /** The letters a list holds under its words, which the rest of the mail is said without. */
   function quickHeld(place: string): ReadonlySet<string> {
-    return shown.get(place) ?? new Set();
+    return shown.get(place) ?? NONE_HELD;
   }
   /** The list a place's words were typed in (a folder's id): another list of the place starts with an empty field. */
   const lists = new Map<string, string>();

@@ -15,9 +15,11 @@ export function usePlaceKey(): (event: KeyboardEvent) => Place | "first" | undef
     armed.current = null;
     if (event.altKey || event.ctrlKey || event.metaKey || event.repeat) return undefined;
     if (event.nativeEvent.isComposing || event.keyCode === 229) return undefined;
-    const second = since !== null && Date.now() - since < SEQUENCE_MS;
+    const now = Date.now();
+    // A clock that went backwards is not in time; the letter stays on its own.
+    const second = since !== null && now - since >= 0 && now - since < SEQUENCE_MS;
     const pressed = second ? `s ${event.key}` : event.key;
-    if (pressed === "s") armed.current = Date.now();
+    if (pressed === "s") armed.current = now;
     const place = pressed === "s" ? "first" : PLACES.find(({ key }) => key === pressed);
     if (place !== undefined) event.preventDefault();
     return place;

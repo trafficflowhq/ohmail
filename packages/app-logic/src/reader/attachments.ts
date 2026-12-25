@@ -826,9 +826,13 @@ export function useMessageAttachments(
           // Same `opts` as the enumerate above: a re-read that widened the list would save a file
           // this press never fetched, and one that narrowed it would drop one it did.
           const after = engine.attachmentsOf(id, opts);
+          // The reread can hold ids this press never chose: an earlier preview or press
+          // left one `ready`, and taking every `ready` part would download it too — even when
+          // this press omitted it. Only the ids the enumerate chose may be delivered.
+          const chosen = new Set(wanted.map((item) => item.id));
           const files: DeliverableFile[] = desktop
             ? wanted.map((item) => ({ messageId: id, attachmentId: item.id, filename: item.filename, retry: item.state === "failed" }))
-            : (after.state === "ready" ? withoutCalendarBodies(engine, id, after.items).filter((i) => i.state === "ready" && i.objectUrl) : [])
+            : (after.state === "ready" ? withoutCalendarBodies(engine, id, after.items).filter((i) => i.state === "ready" && i.objectUrl && chosen.has(i.id)) : [])
               .map((item) => ({ messageId: id, attachmentId: item.id, filename: item.filename, url: item.objectUrl! }));
 
           const refusals: SaveRefusal[] = [];
