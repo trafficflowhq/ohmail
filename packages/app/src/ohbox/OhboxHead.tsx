@@ -68,7 +68,6 @@ export function OhboxHead({
         title={t("title")}
         hot={model.mayState && unread > 0}
         lead={plan.rail === "dock" ? <ProductSwitch kind="round" /> : undefined}
-        below={showSync && plan.device === "fold" && !menuSync ? <PhoneActivity /> : null}
         search={
           displayOnly ? undefined : (
             <QuickFind place="ohbox" matched={model.navRows.length} phone={phone} elsewhere={elsewhere} />
@@ -86,7 +85,7 @@ export function OhboxHead({
                 toggle={() => setMenuOpen((open) => !open)}
               />
             ) : (
-              <WindowActions model={model} pull={pull} onMarkAllRead={onMarkAllRead} />
+              <WindowActions model={model} pull={pull} sync={showSync} onMarkAllRead={onMarkAllRead} />
             )}
           </>
         }
@@ -166,13 +165,19 @@ function useOhboxPull(source: OhboxBeside["pull"]): ListPull | null {
 function WindowActions({
   model,
   pull,
+  sync,
   onMarkAllRead,
-}: Pick<Parameters<typeof OhboxHead>[0], "model" | "onMarkAllRead"> & { pull: ListPull | null }) {
+}: Pick<Parameters<typeof OhboxHead>[0], "model" | "onMarkAllRead"> & {
+  pull: ListPull | null;
+  sync: boolean;
+}) {
+  // Beside a rail of signs alone, the one way to pull also opens what was checked and when.
+  const split = useFrame().plan.device === "fold" && sync;
   const t = useText("markAll");
   const unread = model.unreadIds.length;
-  return (
+  const actions = (
     <ListActions
-      pull={pull}
+      pull={split ? null : pull}
       markAll={
         onMarkAllRead && {
           spoken: model.mayState && unread > 0 ? t("aria", { count: unread }) : undefined,
@@ -183,6 +188,13 @@ function WindowActions({
         }
       }
     />
+  );
+  if (!split) return actions;
+  return (
+    <>
+      <PhoneActivity iconOnly />
+      {actions}
+    </>
   );
 }
 

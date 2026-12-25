@@ -109,6 +109,16 @@
     margin-block: 0 var(--s4);
     padding: var(--s2) var(--s3);
   }
+  /* The day as a leaf before the words, so the kind of letter is seen before it is read. */
+  .oh-invcard-dated {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--s4);
+  }
+  .oh-invcard-said {
+    flex: 1;
+    min-width: 0;
+  }
   .oh-invcard-date {
     display: flex;
     flex: none;
@@ -132,6 +142,15 @@
     font-size: var(--t-title);
     line-height: 1.1;
     font-variant-numeric: tabular-nums;
+  }
+  /* On the card the leaf is a figure of its own: a wider page, its month in the warm tone. */
+  .oh-invcard-dated > .oh-invcard-date {
+    min-width: 44px;
+  }
+  .oh-invcard-dated > .oh-invcard-date > .oh-invcard-month {
+    color: var(--hot-ink);
+    background: color-mix(in srgb, var(--hot) 14%, var(--sheet));
+    font-weight: var(--w-bold);
   }
   .oh-invcard-compact-main {
     display: flex;

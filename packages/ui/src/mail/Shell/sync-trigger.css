@@ -44,6 +44,44 @@
   .oh-sync-phone .oh-railentry {
     min-height: var(--h-l);
   }
+  /* Among the signs of a list's head it is one sign. The arrow to what was checked comes close beside it under the
+     pointer or the keyboard, in the room between two signs: nothing moves for it. */
+  .oh-listhead-aside > .oh-sync-phone {
+    --oh-sync-layer: 1;
+    position: relative;
+    flex: none;
+    inline-size: var(--h-m);
+    container-type: normal;
+  }
+  .oh-listhead-aside > .oh-sync-phone .oh-railentry {
+    justify-content: center;
+    inline-size: 100%;
+    min-height: var(--h-m);
+    padding-inline: 0;
+  }
+  .oh-listhead-aside > .oh-sync-phone > .oh-button {
+    --oh-sync-arrow: 16px;
+    position: absolute;
+    inset-block: 0;
+    inset-inline-end: calc(var(--s1) * -1);
+    z-index: var(--oh-sync-layer);
+    inline-size: var(--oh-sync-arrow);
+    min-inline-size: 0;
+    height: auto;
+    padding: 0;
+    justify-content: flex-start;
+    background: transparent;
+    opacity: 0;
+    transition: opacity var(--d-hover) var(--e-std);
+  }
+  .oh-listhead-aside > .oh-sync-phone > .oh-button .oh-icon {
+    inline-size: 10px;
+    block-size: 10px;
+  }
+  .oh-listhead-aside > .oh-sync-phone:is(:hover, :focus-within) > .oh-button,
+  .oh-listhead-aside > .oh-sync-phone > .oh-button[aria-expanded="true"] {
+    opacity: 1;
+  }
   .oh-sync-meter,
   .oh-sync-track {
     display: block;
