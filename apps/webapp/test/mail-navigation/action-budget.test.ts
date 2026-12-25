@@ -99,7 +99,7 @@ it("every ordinary action reaches its own visible destination", async () => {
       .first();
   const root = page.locator("body");
   const row = (n: number) => `.ob-scroll .oh-row[data-id="inbox-${n}"]`;
-  const limits: Record<string, number> = { Month: 420, Day: 610, Week: 70, After: 70, Event: 70 };
+  const limits: Record<string, number> = { Month: 252, Day: 610, Week: 70, After: 70, Event: 70 };
   async function press(name: string, target: Locator, effect: Match[][], key?: string) {
     await target.waitFor();
     const before = await cpu();
