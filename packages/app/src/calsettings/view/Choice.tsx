@@ -38,7 +38,10 @@ export function Choice({ label, value, items, onPick, find }: ChoiceProps) {
       </Slot>
       <Menu
         open={open}
-        onClose={() => setOpen(false)}
+        onClose={() => {
+          setOpen(false);
+          setWords("");
+        }}
         anchor={anchor}
         label={label}
         kind={find ? "card" : undefined}

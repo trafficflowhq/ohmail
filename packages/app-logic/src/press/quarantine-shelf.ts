@@ -25,10 +25,11 @@ export function shelfRowMatches(row: SpamRow, query: string): boolean {
 
 /** The same rule over a Screener sender of any section: name, address, held subjects. */
 export function senderMatches(sender: Pick<SpamRow["sender"], "from" | "held">, query: string): boolean {
-  const q = query.trim().toLowerCase();
+  // One spelling on both sides: a name can come with its umlaut as two characters.
+  const q = query.trim().toLowerCase().normalize("NFC");
   if (q.length === 0) return true;
   const { from, held } = sender;
-  return from.address.toLowerCase().includes(q)
-    || (from.name?.toLowerCase().includes(q) ?? false)
-    || held.some((m) => m.subject.toLowerCase().includes(q));
+  return from.address.toLowerCase().normalize("NFC").includes(q)
+    || (from.name?.toLowerCase().normalize("NFC").includes(q) ?? false)
+    || held.some((m) => m.subject.toLowerCase().normalize("NFC").includes(q));
 }

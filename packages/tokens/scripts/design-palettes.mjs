@@ -60,7 +60,27 @@ export function loadMonoPaletteSets(): Promise<typeof import("./mono-palette-set
 `;
 }
 
+/** The token names once, in the light set's order; a scheme that lacks one says so with null. */
+function namesOf(sets) {
+  const names = Object.keys(Object.values(sets)[0].light);
+  for (const [slug, set] of Object.entries(sets))
+    for (const scheme of ["light", "dark"])
+      if (Object.keys(set[scheme]).join() !== names.filter((name) => name in set[scheme]).join())
+        refuse(`${slug}: its ${scheme} tokens are not the ones, in the order, of the first palette`);
+  return names;
+}
+
 export function monoPaletteSetsTs({ sets }, header) {
+  const names = namesOf(sets);
+  const first = Object.values(sets)[0];
+  const line = (slug, set) => {
+    const values = ["light", "dark"].map((scheme) =>
+      names.map((name) =>
+        set !== first && set[scheme][name] === first[scheme][name] ? 0 : (set[scheme][name] ?? null),
+      ),
+    );
+    return `  \`${JSON.stringify([slug, set.mode, ...values])}\`,\n`;
+  };
   return `${header}
 export interface MonoPaletteSet {
   readonly mode: "light" | "dark";
@@ -68,17 +88,35 @@ export interface MonoPaletteSet {
   readonly dark: Readonly<Record<string, string>>;
 }
 
-/* One line of JSON per palette: the file stays a short list however many tokens a set carries. */
+/** A value, 0 for the first palette's own, null for a token the scheme does not have. */
+type Value = string | 0 | null;
+
+/* The names stand once and each palette is one line of JSON with its values: the phone reads this file at every start. */
+const NAMES =
+  "${names.join(" ")}".split(
+    " ",
+  );
 const SETS: readonly string[] = [
 ${Object.entries(sets)
-  .map(([slug, set]) => `  \`${JSON.stringify({ slug, ...set })}\`,\n`)
+  .map(([slug, set]) => line(slug, set))
   .join("")}];
 
+const read = SETS.map((line) => JSON.parse(line) as [string, MonoPaletteSet["mode"], Value[], Value[]]);
+
+function tokens(values: readonly Value[], first: readonly Value[]): Readonly<Record<string, string>> {
+  const out: Record<string, string> = {};
+  NAMES.forEach((name, i) => {
+    const value = values[i] === 0 ? first[i] : values[i];
+    if (typeof value === "string") out[name] = value;
+  });
+  return out;
+}
+
 export const MONO_PALETTE_SETS: Readonly<Record<string, MonoPaletteSet>> = Object.fromEntries(
-  SETS.map((line) => {
-    const { slug, ...set } = JSON.parse(line) as MonoPaletteSet & { slug: string };
-    return [slug, set];
-  }),
+  read.map(([slug, mode, light, dark]) => [
+    slug,
+    { mode, light: tokens(light, read[0]![2]), dark: tokens(dark, read[0]![3]) },
+  ]),
 );
 `;
 }
