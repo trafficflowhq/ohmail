@@ -2397,7 +2397,7 @@ it("screens eligible Ohbox letters from the selected sender and leaves other sen
   const chosen = screen.getByRole("button", { name: /Issue 13/ });
   fireEvent.click(
     within(chosen.closest<HTMLElement>("[role=listitem]")!).getByRole("button", {
-      name: "Select the message",
+      name: /^Select the message/,
     }),
   );
   fireEvent.click(
