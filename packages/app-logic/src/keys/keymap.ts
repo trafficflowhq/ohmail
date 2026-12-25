@@ -588,8 +588,20 @@ export function useKeymapStore(): Store {
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => dispatch(event);
+    /* Leaving the window ends a half-typed sequence: the first key was typed in THIS window, so
+       after a blur and return the next key is a fresh keypress, not the end of `g o`. A child's
+       blur does not bubble and does not reach here, so it changes nothing. */
+    const onBlur = () => {
+      pending.current = null;
+    };
+    /* By the global object, as the package's other window-level listeners do — the shared tree
+       names no web global. In a browser globalThis IS the window the blur fires on. */
     document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
+    globalThis.addEventListener("blur", onBlur);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      globalThis.removeEventListener("blur", onBlur);
+    };
   }, [dispatch]);
 
   /**

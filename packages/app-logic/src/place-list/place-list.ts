@@ -19,8 +19,17 @@ import { useReaderVisit, type ReaderMarkSeen } from "../reading/reader-seen.js";
 import { useTakeEntered } from "./entered.js";
 import { useListWalk, type ListArrival, type ListWalk, type ListWalkSeat } from "./walk.js";
 
-/** Newest first by when it arrived; a letter with no date last; equal instants by id, so the order never wavers. */
+/** Newest first by when it arrived — the clamped arrival where there is one, else the date; a row with neither last; equal instants by id, so the order never wavers. */
 export function newestFirst(a: EngineMessage, b: EngineMessage): number {
+  const at = (m: EngineMessage): number => {
+    const iso = m.sortAt ?? m.date;
+    return iso === null ? Number.NEGATIVE_INFINITY : Date.parse(iso) || 0;
+  };
+  return at(b) - at(a) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+}
+
+/** Newest first by the letter's own date, as the server pages a folder: rows of a later page never stand above the earlier ones. */
+export function newestDated(a: EngineMessage, b: EngineMessage): number {
   const at = (m: EngineMessage): number =>
     m.date === null ? Number.NEGATIVE_INFINITY : Date.parse(m.date) || 0;
   return at(b) - at(a) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);

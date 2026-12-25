@@ -90,7 +90,9 @@ function toBody(bytes: Uint8Array): ArrayBuffer {
 function contentDisposition(filename: string | null): string {
   const name = filename ?? "attachment";
   const ascii = name.replace(/[^\x20-\x7e]/g, "_").replace(/["\\]/g, "_");
-  const encoded = encodeURIComponent(name);
+  // encodeURIComponent leaves ' ( ) * unescaped, but none is an RFC 5987 attr-char, so clients
+  // may split the name on them — escape each to its uppercase percent byte after encoding.
+  const encoded = encodeURIComponent(name).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
   return `attachment; filename="${ascii}"; filename*=UTF-8''${encoded}`;
 }
 

@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { filterOf, NONE_PRESSED, type Pressed } from "./facets.js";
 import { folderKeyOf } from "./place-inventory.js";
-import { dayBounds, type SearchNarrowing } from "./question.js";
+import { dayBounds, narrowed, type SearchNarrowing } from "./question.js";
 import type { Translator } from "../text/translator.js";
 import type { SearchListInput } from "./types.js";
 
@@ -91,7 +91,7 @@ export function useSearchFilterLink(
     previous.current = { pressed, narrowing, linkedTag };
     // A tag read from a new address already has a link.
     if (prior.linkedTag !== linkedTag || (prior.pressed === pressed && prior.narrowing === narrowing)) return;
-    if (narrowing.date || query.trim() || openId != null || Object.keys(linkWords ?? {}).length > 0) {
+    if (narrowed(narrowing) || query.trim() || openId != null || Object.keys(linkWords ?? {}).length > 0) {
       onRefine?.(searchLink(query, pressed, narrowing));
     }
   }, [pressed, narrowing, query, openId, linkWords, linkedTag, onRefine]);

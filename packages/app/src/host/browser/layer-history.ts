@@ -31,7 +31,7 @@ function entryOf({ history, location }: Window) {
 /** Forward stands on an entry a layer closed by hand left: on by one, and back to the page's own entry where nothing
  * lies ahead. A browser says nothing about a step it cannot make, and a page read anew does not remember what lies
  * ahead, so a step that does not arrive is taken for one that leads nowhere. */
-function forwardOver(history: History) {
+function forwardOver(history: History, ours: () => boolean) {
   let trying: ReturnType<typeof setTimeout> | null = null;
   /** The way back this made itself: how far, from which place, and whether the step on arrived after all. */
   let back: { depth: number; from: number; late: boolean } | null = null;
@@ -53,6 +53,8 @@ function forwardOver(history: History) {
       if (!known)
         trying = setTimeout(() => {
           trying = null;
+          // Another list hears the window by now: the way it goes on is its own.
+          if (!ours()) return;
           back = { depth, from, late: false };
           history.go(-depth);
         }, NOTHING_AHEAD_MS);
@@ -73,7 +75,7 @@ export function layerHistory(
   // The place of the entry that stands, and the highest seen: ways through the history are told from these.
   let stood: EntryPosition | null = null;
   let top = -1;
-  const onward = forwardOver(history);
+  const onward = forwardOver(history, () => hearing.get(window) === token);
   let due: ReturnType<typeof setTimeout> | null = null;
   // This list's turn to hear the window: taken when a layer is kept, and kept when the layers are dropped.
   const token = Symbol("layer-list");
@@ -89,6 +91,8 @@ export function layerHistory(
 
   /** One entry for each open layer: asked after the paint that opened it, when a menu's next step stands. */
   function settle() {
+    // An earlier list on this window keeps its timer but pushes nothing: the last one to stand answers.
+    if (hearing.get(window) !== token) return;
     if (stack === null || travelling()) return;
     for (let { page, depth } = entryOf(window); depth < stack.open(); depth++) {
       const previous = position.current();
