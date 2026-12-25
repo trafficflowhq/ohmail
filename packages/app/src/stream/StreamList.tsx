@@ -80,7 +80,7 @@ function ItemRow({
   const pick = selection.rowProps(m.id);
   const { selected, press } = useStagedRow(m.id, (model.openId ?? model.standingId) === m.id);
   const route = useRowRoutes(model.place === "news" ? "reads" : "receipts")(
-    sent || selection.active ? null : m,
+    selection.active ? null : m,
     contact.screen(m),
   );
   const reader = useText("reader");
