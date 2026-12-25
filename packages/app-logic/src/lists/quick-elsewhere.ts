@@ -25,14 +25,12 @@ export function useQuickElsewhere(place: QuickPlace, enabled = true): readonly E
   const asking = engine !== null && asked !== "" ? engine : null;
   const follow = useCallback((tell: () => void) => asking?.subscribe(tell) ?? (() => undefined), [asking]);
   const indexRev = useSyncExternalStore(follow, () => asking?.searchIndexRevision() ?? 0, idle);
-  const local = useMemo(
-    () => deviceRows(engine, asked, quickHeld(place), indexRev),
-    [engine, asked, place, indexRev, quickHeld],
-  );
+  /* One read of the held set per render: both memos below take it as input, so a new set asks again. */
+  const held = quickHeld(place);
+  const local = useMemo(() => deviceRows(engine, asked, held, indexRev), [engine, asked, indexRev, held]);
   const stored = useStoreRows(walker, asked, place);
   return useMemo(() => {
     if (asked === "") return NOTHING;
-    const held = quickHeld(place);
     const seen = new Set<string>();
     const rest: EngineMessage[] = [];
     for (const m of [...local, ...stored]) {
@@ -41,7 +39,7 @@ export function useQuickElsewhere(place: QuickPlace, enabled = true): readonly E
       rest.push(m);
     }
     return rest.sort(newestFirst).slice(0, ELSEWHERE_MAX);
-  }, [asked, local, stored, place, quickHeld]);
+  }, [asked, local, stored, held]);
 }
 
 /** Newest first, as the lists above it: the letter's arrival, then its id. */

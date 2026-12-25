@@ -116,7 +116,13 @@ export function ownStreamScroll(el: HTMLElement) {
       ownHeard = false;
       try {
         scroll();
-        ownTop = !ownHeard && el.scrollTop !== before ? el.scrollTop : Number.NaN;
+        if (el.scrollTop !== before) {
+          ownTop = !ownHeard ? el.scrollTop : Number.NaN;
+        } else if (!ownHeard && el.scrollTop !== ownTop) {
+          // a no-op at another offset: the outstanding one no longer matches the scroller
+          ownTop = Number.NaN;
+        }
+        // a no-op at the outstanding offset with no event heard keeps it
       } finally {
         owning = false;
       }

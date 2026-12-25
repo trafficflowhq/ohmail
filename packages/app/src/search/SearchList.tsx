@@ -68,11 +68,13 @@ function actOf(op: TypedOperator, model: SearchListModel, beside: SearchBeside):
       };
     }
     case "in": {
-      const place = model.facets
-        .find((g) => g.group === "folder")
-        ?.items.find(
-          (it) => it.pick.group === "folder" && spelled(beside.words.placeOfFolder(it.pick.key)) === value,
-        );
+      const items = model.facets.find((g) => g.group === "folder")?.items ?? [];
+      const shown = (it: (typeof items)[number]): string =>
+        it.pick.group === "folder" ? beside.words.placeOfFolder(it.pick.key) : "";
+      /* The exact spelling of a name wins over one whose spaces collapse to the same word. */
+      const place =
+        items.find((it) => it.pick.group === "folder" && shown(it).toLowerCase() === value) ??
+        items.find((it) => it.pick.group === "folder" && spelled(shown(it)) === value);
       if (!place) return null;
       return () => {
         if (!place.pressed) model.pick(place.pick);
