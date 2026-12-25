@@ -170,6 +170,7 @@ describe.skipIf(!AVAILABLE)("thread-name heal", () => {
 
     const rows = await db.select({ subject: threads.subject }).from(threads)
       .where(eq(threads.accountId, accountId));
+    expect(rows).toHaveLength(200);
     for (const row of rows) expect(row.subject).toBe(long);
   });
 
@@ -187,6 +188,7 @@ describe.skipIf(!AVAILABLE)("thread-name heal", () => {
 
     const rows = await db.select({ subject: threads.subject }).from(threads)
       .where(eq(threads.accountId, accountId));
+    expect(rows).toHaveLength(200);
     for (const row of rows) expect(row.subject).toBe(long);
   });
 
