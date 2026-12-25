@@ -4,11 +4,11 @@ import postgres from "postgres";
 import { sql, TransactionRollbackError } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import { bindDb, doorKeyDb, rebindTx, type BindTo } from "@trafficflow/db";
-import { brandDialect } from "@trafficflow/db/dialect";
+import { brandDialect, dialect } from "@trafficflow/db/dialect";
 import {
   makeOwnedDb, schema, accountColumnOf, lockedTables, policyList, readLock, lockHealthLine, WORKER_WIDE_READ, KEY_SETTING, STAFF_DOOR_KEY, STAFF_TABLES, type OwnedDb,
   pruneSignInRecords, pruneAuthEvents, pruneConnectAttempts, pruneAuditLog, pruneErasedBearers, pruneErasedNotices,
-  sweepExpiredStagingFor, horizonOf, SIGN_IN_RECORD_RETENTION_MS, AUTH_EVENTS_RETENTION_MS, CONNECT_ATTEMPTS_RETENTION_MS,
+  sweepExpiredStagingFor, sweepDraftFiles, horizonOf, SIGN_IN_RECORD_RETENTION_MS, AUTH_EVENTS_RETENTION_MS, CONNECT_ATTEMPTS_RETENTION_MS,
   AUDIT_LOG_RETENTION_MS, WEBAUTHN_CHALLENGE_RETENTION_MS, OAUTH_CEREMONY_RETENTION_MS, DEVICE_CEREMONY_RETENTION_MS,
   ERASED_NOTICE_KEEP_YEARS, ERASED_REFRESH_KEEP_DAYS, AUTH_THROTTLE_RETENTION_MS, resyncMailbox,
   pruneSendFingerprints, SEND_FINGERPRINT_RETENTION_MS,
@@ -22,6 +22,7 @@ import {
 import { UNWRITTEN_TABLES } from "../../db/test/_unwritten-tables.js";
 import { generateToken, hashToken, makeAuthService, makeTestAuthDeps, mintAppHandoff, mintPairingToken, redeemAppHandoff, redeemDevicePair, type ServiceContext } from "@trafficflow/services";
 import { reapStaleWebSessions } from "../src/auth/session-reaper.js";
+import { sweepMailboxData } from "../src/mailbox-erasure.js";
 import { seedFullAccount, type Db, type SeededAccount } from "./helpers/erasure-fixture.js";
 
 /**
@@ -120,6 +121,7 @@ const PAST: Record<string, string> = {
   idempotency_keys: "expires_at <= now()",
   erased_bearers: "expires_at <= now()",
   attachment_staging: "expires_at <= now()",
+  draft_files: "expires_at <= now()",
   outbound_send_fingerprints: `created_at < ${before(SEND_FINGERPRINT_RETENTION_MS)}`,
   devices: `ip <> '' and last_seen_at < ${before(SIGN_IN_RECORD_RETENTION_MS)}`,
   account_counters: `window_started_at < ${before(AUTH_THROTTLE_RETENTION_MS)} and (locked_until is null or locked_until <= now())`,
@@ -177,6 +179,8 @@ async function plantEdges(m: postgres.Sql, a: SeededAccount, staffUserId: string
     await plant("erased_bearers", side, `insert into erased_bearers (token_hash, account_id, expires_at) values ($1, $2, ${nowEdge(side)})`, [k, a.accountId]);
     await plant("attachment_staging", side, `insert into attachment_staging (id, account_id, object_path, filename, content_type, size_bytes, expires_at)
       values (gen_random_uuid(), $1, $2, $3, 'text/plain', 1, ${nowEdge(side)})`, [a.accountId, `staging/${k}`, k]);
+    await plant("draft_files", side, `insert into draft_files (account_id, id, draft_id, filename, content_type, size_bytes, content_sha256, pieces, dek_enc, dek_key_version, expires_at)
+      values ($1, gen_random_uuid(), gen_random_uuid(), $2, 'text/plain', 1, repeat('a', 64), 1, 'enc:f', 1, ${nowEdge(side)})`, [a.accountId, k]);
     await plant("devices", side, `insert into devices (account_id, user_id, kind, label, ip, last_seen_at) values ($1, $2, 'macos', $3, '192.0.2.9', ${edge(S, side)})`, [a.accountId, a.userId, k]);
     // The claim of a send that went: nothing guards it.
     await plant("outbound_send_fingerprints", side, `with sent as (insert into outbound_sends (account_id, draft_id, idempotency_key, minted_message_id, status)
@@ -287,7 +291,7 @@ for (const major of PG_MAJORS) {
       String((await mig.unsafe(`select md5(coalesce(string_agg(t::text, '|' order by t::text), '')) as d from ${q(table)} t where "${col}" = $1`, [account]))[0]!.d);
 
     it("every table that names an account holds rows of both accounts, before anything is read", async () => {
-      expect(owned).toHaveLength(98);
+      expect(owned).toHaveLength(99);
       expect(owned.map(({ table }) => table)).toEqual(
         expect.arrayContaining(["needs_action_letters", "needs_action_exclusions", "message_thread_citations"]),
       );
@@ -747,6 +751,9 @@ async function plantHorizons(m: postgres.Sql, a: SeededAccount, staffUserId: str
     [`insert into erased_bearers (token_hash, account_id, expires_at) values ('dead', $1, ${nowDead}), ('live', $1, ${nowLive})`, [A]],
     [`insert into attachment_staging (id, account_id, object_path, filename, content_type, size_bytes, expires_at)
       values (gen_random_uuid(), $1, 'staging/dead', 'dead', 'text/plain', 1, ${nowDead}), (gen_random_uuid(), $1, 'staging/live', 'live', 'text/plain', 1, ${nowLive})`, [A]],
+    [`insert into draft_files (account_id, id, draft_id, filename, content_type, size_bytes, content_sha256, pieces, dek_enc, dek_key_version, expires_at)
+      values ($1, gen_random_uuid(), gen_random_uuid(), 'dead', 'text/plain', 1, repeat('a', 64), 1, 'enc:f', 1, ${nowDead}),
+             ($1, gen_random_uuid(), gen_random_uuid(), 'live', 'text/plain', 1, repeat('a', 64), 1, 'enc:f', 1, ${nowLive})`, [A]],
     [`insert into account_counters (account_id, key, failures, window_started_at)
       values ($1, 'factor-day:dead', 1, ${edge(AUTH_THROTTLE_RETENTION_MS, "past")}), ($1, 'factor-day:live', 1, ${edge(AUTH_THROTTLE_RETENTION_MS, "inside")})`, [A]],
     [`insert into staff_sessions (staff_user_id, token_hash, expires_at, last_twofa_at) values ($1, 'dead', ${sDead}, now()), ($1, 'live', ${sLive}, now())`, [staffUserId]],
@@ -816,6 +823,7 @@ for (const major of PG_MAJORS) {
         idempotency_keys: await q1(`select key as v from idempotency_keys where key in ('dead', 'live')`),
         erased_bearers: await q1(`select token_hash as v from erased_bearers where token_hash in ('dead', 'live')`),
         attachment_staging: await q1(`select filename as v from attachment_staging where filename in ('dead', 'live')`),
+        draft_files: await q1(`select filename as v from draft_files where filename in ('dead', 'live')`),
         staff_sessions: await q1(`select token_hash as v from staff_sessions where token_hash in ('dead', 'live')`),
         account_counters: await q1(`select substr(key, 12) as v from account_counters where key in ('factor-day:dead', 'factor-day:live')`),
         connect_attempts: await q1(`select reason as v from connect_attempts where reason in ('dead', 'live')`),
@@ -837,6 +845,7 @@ for (const major of PG_MAJORS) {
       await pruneErasedBearers(tx, now());
       await pruneErasedNotices(tx, now());
       await sweepExpiredStagingFor(tx, { remove: async () => {} } as never, now());
+      await sweepDraftFiles(tx, { remove: async () => {} } as never, now());
       await db.execute(sql.raw(`delete from account_counters where (account_id, key) in (select account_id, key from account_counters
         where window_started_at < ${before(AUTH_THROTTLE_RETENTION_MS)} and (locked_until is null or locked_until <= now()) limit 100 for update skip locked)`));
     }
@@ -921,6 +930,23 @@ for (const major of PG_MAJORS) {
         }
       });
       expect(await addresses()).toBe(0);
+    }, CASE_MS);
+
+    it("as the API's role: another account's file of a draft is not found by its id, and the erasure of a mailbox ends its own", async () => {
+      const B = await seedFullAccount(brandDialect(drizzle(mig, { schema }), "pg") as unknown as Db, "Account B");
+      const file = async (account: string): Promise<string> => String((await mig.unsafe(`insert into draft_files
+        (account_id, id, draft_id, filename, content_type, size_bytes, content_sha256, pieces, dek_enc, dek_key_version, expires_at)
+        select $1::uuid, gen_random_uuid(), id, 'a.txt', 'text/plain', 1, repeat('a', 64), 1, 'enc:f', 1, ${nowEdge("inside")} from drafts where account_id = $1::uuid limit 1
+        returning id`, [account]))[0]!.id);
+      const [mine, theirs] = [await file(A.accountId), await file(B.accountId)];
+      const a = bindDb(api.db, { account: A.accountId }) as unknown as Txable;
+      const byId = async (id: string): Promise<number> => rows(await a.execute(sql`select id from draft_files where id = ${id}::uuid`)).length;
+      expect([await byId(mine), await byId(theirs)]).toEqual([1, 0]);
+
+      await a.transaction((tx) => sweepMailboxData(tx as never, dialect(tx as never), { accountId: A.accountId, mailboxId: A.mailboxId, now: now() }) as never);
+      const state = async (id: string) => ({ ...(await mig.unsafe(`select dek_enc, filename, expires_at <= now() as over from draft_files where id = $1`, [id]))[0] });
+      expect(await state(mine)).toEqual({ dek_enc: null, filename: "", over: true });
+      expect(await state(theirs)).toEqual({ dek_enc: "enc:f", filename: "a.txt", over: false });
     }, CASE_MS);
   });
 }

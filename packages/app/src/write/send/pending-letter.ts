@@ -1,6 +1,6 @@
-import type { WaitingSend, FromOption } from "@ohmail/client-engine";
+import type { WaitingSend, FromOption, OhmailEngine } from "@ohmail/client-engine";
 import { COMPOSE_SEND_KEY } from "@ohmail/app-logic/writing/mail-send";
-import type { OutgoingSend } from "@ohmail/app-logic/writing/shell-compose";
+import { outgoingFiles, type OutgoingSend } from "@ohmail/app-logic/writing/shell-compose";
 import { composeLandingMessage } from "@ohmail/app-logic/writing/writing-of";
 import { useEffect } from "react";
 import { useFrame } from "../../frame/index.js";
@@ -17,9 +17,15 @@ export function restoredId(send: WaitingSend): string {
 }
 
 /** Rebuild the card from the queued envelope without pressing Send again. */
-export function restoredLetter(send: WaitingSend, scope: string, choices: readonly FromOption[]) {
+export function restoredLetter(
+  send: WaitingSend,
+  scope: string,
+  choices: readonly FromOption[],
+  engine: OhmailEngine,
+) {
   const m = send.mutation;
   const out: OutgoingSend = {
+    ...outgoingFiles(engine, m),
     lane: COMPOSE_SEND_KEY,
     at: send.at,
     body: m.body,
@@ -31,7 +37,7 @@ export function restoredLetter(send: WaitingSend, scope: string, choices: readon
     send: { phase: "queued" },
   };
   const from = choices.find((choice) => choice.id === out.mailboxId)?.address ?? null;
-  const pending = composeLandingMessage(restoredId(send), out, scope, from, m.attachments?.length ?? 0);
+  const pending = composeLandingMessage(restoredId(send), out, scope, from, out.attachments?.length ?? 0);
   return { pending, out, filed: false, press: null };
 }
 

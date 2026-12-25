@@ -15,6 +15,10 @@ import { deviceRoutes } from "./devices.js";
 // standalone server (and, on a desktop, to the window's own door). See `pair.ts`.
 import { pairHandoffRoutes, pairRedeemRoutes, pairStateRoutes } from "./pair.js";
 
+// A desktop that keeps the files of drafts mounts them beside this table and beside its window's own; never a part of either,
+// because a phone's engine is built from the window's table and keeps none.
+export { draftFilesRoutes } from "./draft-files.js";
+
 /**
  * The desktop-host route table — what a desktop install serves to its owner's other devices: a
  * paired phone is a viewer of the one engine, with a bearer pair from the device-pair redeem. A

@@ -21,6 +21,73 @@ release gathers those files into its own section below.
 Signed installers — a real Apple Developer ID and an Authenticode certificate. See
 [Roadmap](README.md#roadmap).
 
+## [2.2.22] — 2026-12-25
+
+### An attachment that stops loading says so
+
+When the connection broke in the middle of an attachment, ohmail waited
+forever. It now stops after a while, and you can try again.
+
+### The calendar's arrows are back on narrow phones
+
+On a very narrow phone screen, or a folded one, the arrows to the day before
+and after were missing in 2.2.21. They are back.
+
+### Large mailboxes can be checked faster
+
+A mailbox with many letters and folders can now skip the folders where
+nothing changed, so new mail arrives sooner. Every folder is still read in
+full several times an hour. It is off for now; a server of your own can turn
+it on with the setting TF_FOLDER_SKIP.
+
+### A letter with an impossible date keeps the day it arrived
+
+A letter dated on a day that does not exist, such as 31 February, was shown
+three days later. It now shows when it arrived.
+
+### Opening and moving mail is faster
+
+Opening, moving, undoing and marking mail as read respond up to a quarter
+faster on a full mailbox.
+
+### Month opens and scrolls faster
+
+With many appointments, Month opens faster and scrolls with shorter stops.
+
+### Every open window says that a letter was not sent
+
+When a letter could not be sent, a second window that was already open stayed silent until you loaded it again. It now
+shows the note at once, and takes it away when you send or discard the letter in the other window.
+
+### The phone apps start with less
+
+ohmail and ohcal on a phone load about 38 KB less at every start.
+
+### Opening a restored reply keeps your newer words
+
+If you undo a discard and open the old reply, your new reply is saved first.
+If it can’t be saved, it stays open and the old reply stays in Drafts.
+
+### Search opens faster
+
+With a full calendar, opening Search took a noticeable moment. It is about
+twice as fast now.
+
+### Your files stay in view while a letter is sent
+
+A letter that waits for a connection or is being sent now shows its files.
+You can open or save the ones on this device.
+
+### Setup keeps the people you ticked
+
+While ohmail reads your mail for the first time, setup shows the people you wrote to. When one of those readings failed,
+the list and your ticks were gone. They stay now.
+
+### Faster after a short pause
+
+After a few quiet seconds, opening mail or searching no longer waits for the
+server to connect to its database again.
+
 ## [2.2.21] — 2026-12-24
 
 ### A mailbox that needs its password again is seen at once
@@ -25766,7 +25833,8 @@ no network in any of them.
   Gatekeeper, SmartScreen and the AppImage's executable bit all need a manual
   step, and that is a real cost of a preview rather than something to gloss over.
 
-[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.21...HEAD
+[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.22...HEAD
+[2.2.22]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.22
 [2.2.21]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.21
 [2.2.20]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.20
 [2.2.19]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.19

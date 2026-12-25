@@ -124,6 +124,7 @@ import {
   IMAP_READ_DEADLINE_MS, IMAP_CYCLE_DEADLINE_MS,
 } from "./imap-bounds.js";
 import type { MetaIdentity } from "./meta-memo.js";
+import { FOLDER_SWEEP_MS, FolderSkip, folderKeysOf } from "./folder-skip.js";
 // THE EPOCH REPRESENTATION. A UIDVALIDITY is a named epoch or nothing; `0`, an absent field and
 // `String(undefined)` are all the same state, and this module is the only place that says so.
 import {
@@ -1874,6 +1875,9 @@ function provesLetter(p: LetterProof | null, a: LetterAsk): boolean {
   return p.legacy === a.dedupKey && verifiesLegacyIdentity(a.legacy, p.n);
 }
 
+/** Where a folder stands: the next UID alone is the same again in a folder deleted and made anew. */
+const placeOf = (keys: { uidValidity?: unknown; uidNext?: number }): string => `${String(keys.uidValidity)}:${keys.uidNext}`;
+
 export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
   private client!: ImapFlow;
   private transporter: Transporter | null = null;
@@ -1970,6 +1974,8 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
   private listedOwnFolders = new Set<string>();
   /** `changesSince` passes since the folder inventory was LISTed. See `PASSIVE_RELIST_CYCLES`. */
   private passiveCycle = 0;
+  /** When the folder inventory was last learned, on the folder skip's clock: its passes are too few to count by. */
+  private passiveListedAt = 0;
 
   /**
    * Whether {@link watch} has registered a wake callback that is still wanted. Read by
@@ -2116,6 +2122,8 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
   private genericHistoryGrant?: { startedAt: number; reserved: number; spent: number };
   private historyRetryAt = 0;
   private historyWake: ReturnType<typeof setTimeout> | undefined;
+  /** Only the hosted worker hands one over ({@link ImapAdapterOpts.folderSkip}). */
+  private readonly folderSkip?: FolderSkip;
   private readonly gmail: boolean;
   private pace?: HistoryPace;
   private historyTurnStarted = 0;
@@ -2446,6 +2454,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
   constructor(private readonly config: ImapConfig, private readonly opts: ImapAdapterOpts = {}) {
     this.gmail = historyPolicy(config.host, false)?.provider === "gmail";
     this.historyStore = opts.historyStore;
+    if (opts.folderSkip) this.folderSkip = new FolderSkip(opts.folderSkip);
   }
 
   /** Bind stores supplied by the sync host even when it did not construct the adapter. */
@@ -4156,6 +4165,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
    * authority.
    */
   private learnPassiveFolders(list: ListResponse[]): void {
+    this.passiveListedAt = this.folderSkip?.now() ?? 0;
     // First, before any path below is turned back into the server's: which listed names hold `/`.
     const delimiter = this.learnedDelimiter();
     const literal = new Map<string, string>();
@@ -5755,6 +5765,8 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
     status: ReadonlyMap<string, FolderStatus>;
     /** What the last answered LIST named; `null` when none has, or when this pass's own refresh failed. */
     listed: ReadonlySet<string> | null;
+    /** The server path selected while the LIST ran: its STATUS may be of an older view (RFC 3501 §6.3.10). */
+    selected: string | null;
   }> {
     const resolved = await this.findSentForScan();
     const watched = new Set<string>(WATCHED_FOLDERS);
@@ -5775,11 +5787,14 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
     // exactly and would go red on the difference, which is the right thing for them to do — a
     // per-cycle LIST on every connection in the fleet is what the memoisation exists to avoid.
     const stale = afresh || (this.passiveCycle > 0
-      && this.passiveCycle % ImapAdapter.PASSIVE_RELIST_CYCLES === 0);
+      && (this.passiveCycle % ImapAdapter.PASSIVE_RELIST_CYCLES === 0
+        || (this.folderSkip !== undefined
+          && this.folderSkip.now() - this.passiveListedAt >= FOLDER_SWEEP_MS)));
     this.passiveCycle++;
     // A refresh this pass asked for and did not get: the cached inventory still drives the scan,
     // but no absence is read from it — a LIST that errors retires nothing.
     let refreshFailed = false;
+    const selected = this.client.mailbox ? this.client.mailbox.path : null;
     if (this.passiveFolders === null || wantStatus || stale) {
       try {
         this.learnPassiveFolders(await this.listBounded(
@@ -5827,6 +5842,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
       passive: new Set(passive),
       status: this.passiveStatusPass === this.passiveCycle ? this.passiveStatus : new Map(),
       listed: refreshFailed ? null : this.listedPaths,
+      selected,
     };
   }
 
@@ -6428,10 +6444,34 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
     let unchangedFolders = 0;
     /** Folders left closed on the LIST's word, or with new letters left over: {@link ChangeBatch.notSeen}. */
     let notSeen = 0;
-    /** While a missing letter is looked for: each folder opened so far, and its UIDNEXT then. */
-    const openedSoFar = new Map<string, number>();
+    /** While a missing letter is looked for: each folder opened so far, and its epoch and UIDNEXT then. */
+    const openedSoFar = new Map<string, string>();
     /** Of those, the ones opened before a folder that a letter came to and left again unseen, if one did. */
-    let openedBeforePassing: Map<string, number> | undefined;
+    let openedBeforePassing: Map<string, string> | undefined;
+    /* THE LARGE MAILBOX'S SKIP (`folder-skip.ts`): only where the letters come in windows, on a host
+       that tells a poll from a wake, and never while an import or a ranked read is under way. */
+    const folderSkip = cursor.knownWindows && asked?.startHistorySweep !== undefined && caps.condstore
+      && !ranked && !initialImport ? this.folderSkip : undefined;
+    folderSkip?.begins();
+    /** Folders judged by the LIST in this pass; the others were judged by their own SELECT. */
+    const judgedByList = new Set<string>();
+    const staysClosed = async (folder: string, keys: ReturnType<typeof folderKeysOf>): Promise<boolean> => {
+      const prev = stored.get(folder);
+      const closed = await folderSkip!.skips(folder, keys, prev, async () => {
+        const letters = await cursor.knownWindows?.held?.(folder, prev!.uidValidity);
+        const aside = asideByFolder.get(folder) ?? [];
+        return letters === undefined || aside.some((a) => !sameEpoch(epochOf(a.uidValidity), epochOf(prev!.uidValidity)))
+          ? null : letters + aside.length;
+      }, asked?.startHistorySweep === true);
+      if (!closed) return false;
+      notSeen++;
+      newFolders[folder] = {
+        uidValidity: prev!.uidValidity, uidNext: prev!.uidNext, highestModseq: prev!.highestModseq,
+        serverExists: keys!.messages, scanNextUid: 0,
+      };
+      unchangedFolders++;
+      return true;
+    };
     let gmailHistoryFolder: string | undefined;
     // A zero position means this folder has completed the current historical sweep.
     const cleanupUntil = this.now() + IMAP_CYCLE_DEADLINE_MS / 4;
@@ -6513,6 +6553,14 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
         notSeen++;
         continue;
       }
+      // INBOX is selected all the time and answers a LIST from that view, so its own SELECT judges it.
+      const mayClose = folderSkip !== undefined && asked?.lookAgain === undefined && !this.flagDrain.has(folder);
+      const listed = mayClose && status && folder !== "INBOX" && scan.selected !== this.toServerPath(folder)
+        ? folderKeysOf(status, status.messages) : undefined;
+      if (listed) {
+        judgedByList.add(folder);
+        if (await staysClosed(folder, listed)) continue;
+      }
       let lock: { release(): void };
       let freshKeys: boolean;
       try {
@@ -6564,13 +6612,24 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
         const selected = {
           uidValidity: mb.uidValidity, uidNext: mb.uidNext, exists: mb.exists, highestModseq: mb.highestModseq,
         };
-        if (asked?.lookAgain && typeof selected.uidNext === "number") openedSoFar.set(folder, selected.uidNext);
+        if (asked?.lookAgain && typeof selected.uidNext === "number") openedSoFar.set(folder, placeOf(selected));
         // PROVED QUIET: this SELECT repeats the keys of a full read that found nothing, so the UID
         // enumeration is skipped. With CONDSTORE (or in Sent, which takes no flag read) the folder
         // is done; without it the flag read still runs this pass, against the known-set.
         const windows = cursor.knownWindows;
         const liveEpoch = epochOf(curUidValidity);
         if (this.turn?.providerRefusal) throw this.historyCooldownError();
+        if (mayClose && !listed && freshKeys) {
+          readingLocators = true;
+          const closed = await staysClosed(folder, folderKeysOf(selected, selected.exists));
+          readingLocators = false;
+          if (closed) {
+            if (folder === "INBOX") {
+              this.lastInboxWalk = this.lastInboxSeen = { uidValidity: String(curUidValidity), uidNext: selected.uidNext };
+            }
+            continue;
+          }
+        }
         const sameWindowEpoch = prev !== undefined && sameEpoch(epochOf(prev.uidValidity), liveEpoch);
         const gmail = this.gmail;
         let windowed = ranked !== undefined || windows !== undefined || prev?.scanResetAfter !== undefined
@@ -6669,6 +6728,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
         const chainedGmail = windowed && gmailHistory && fromUid < historyHigh && !historyPaused && !descending;
         if (chainedGmail) gmailHistoryFolder ??= folder;
         const providerHistory = meteredHistory && !historyPaused;
+        const sweepBegins = windowed && !historyDone && !historyPaused && !scanUid;
         if (providerHistory && policy && this.turn) {
           this.turn.history = true;
           this.historyDeadline = this.historyTurnStarted + (exchangeSliceMs ?? HISTORY_TURN_MS);
@@ -7371,6 +7431,10 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
           hasBacklog = true;
           createsOwed = true;
         }
+        // For the folder skip the row keeps the value of the SELECT that BEGAN the sweep. A later one
+        // would cover a flag changed in a window already read, and the folder would look unchanged.
+        const sweptFrom = this.folderSkip === undefined || !windowed || !caps.condstore ? undefined
+          : sweepBegins ? String(selected.highestModseq ?? 0n) : sameWindowEpoch ? prev.highestModseq : "0";
         const advanceTo = drain && !flagsTruncated
           ? drain.advanceTo
           : String(mb.highestModseq ?? 0n);
@@ -7396,9 +7460,9 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
           // is the value `canFastPath` asks `changedSince` for — so it goes cold with the epoch
           // exactly where `prev` would otherwise be carried. A value read from the SERVER THIS
           // PASS is fine and is published unchanged.
-          highestModseq: flagsTruncated || !caps.condstore
+          highestModseq: sweptFrom ?? (flagsTruncated || !caps.condstore
             ? (uidValidityChanged ? "0" : (prev?.highestModseq ?? "0"))
-            : advanceTo,
+            : advanceTo),
           // THE SERVER'S OWN COUNT, which this SELECT already answered and which was discarded
           // here for the whole life of the adapter . It is deliberately NOT held back
           // under truncation the way the three cursors above are: a cursor that advances past
@@ -7407,6 +7471,13 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
           // visibly growing is the one thing a progress strip must not do.
           ...(typeof mb.exists === "number" ? { serverExists: mb.exists } : {}),
         };
+        if (folderSkip) {
+          if (sweepBegins) folderSkip.began(folder);
+          if (asked?.lookAgain === undefined) folderSkip.found(folder, {
+            arrived: creates.length > before.creates, gone: deletes.length > before.deletes,
+            flagged: flagChanges.length > before.flags,
+          });
+        }
         // What the SERVER said about INBOX at the moment this scan read it — NOT the cursor value
         // above, which deliberately holds back under truncation. {@link rearmWatch} compares the
         // re-arm SELECT's uidNext against this to close the scan→re-arm blind window: a message
@@ -7506,7 +7577,45 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
     // Did anything arrive, while this pass went on, in a folder opened before one a letter passed through?
     // A pass cut short has not seen everything as it is, and its connection may be gone.
     const cutShort = stoppedAt !== undefined || scanFailure !== undefined || overrun !== undefined;
-    if (openedBeforePassing && !cutShort && notSeen === 0 && await this.arrivedSince(openedBeforePassing, listedPaths)) notSeen++;
+    // Where folders may stay closed, a LIST with an old STATUS has kept one closed before: each is opened and asked itself.
+    const askItself = folderSkip === undefined ? undefined : async (folder: string) => {
+      const { lock } = await select(folder);
+      try {
+        return placeOf(this.client.mailbox as MailboxObject);
+      } finally {
+        lock.release();
+      }
+    };
+    if (openedBeforePassing && !cutShort && notSeen === 0
+      && await this.arrivedSince(openedBeforePassing, listedPaths, askItself)) notSeen++;
+
+    // THE FOLDER SKIP'S CHECK ON ITSELF: does the server state NOW what was just found in a folder it
+    // called unchanged? Asked the way the folder was judged, and of no folder while it is selected.
+    const suspects = folderSkip?.suspects ?? [];
+    if (folderSkip && suspects.length > 0) {
+      let restated: ReadonlyMap<string, FolderStatus> = new Map();
+      try {
+        if (suspects.some((folder) => judgedByList.has(folder))) {
+          if (this.client.mailbox && this.client.mailbox.path !== this.toServerPath("INBOX")) (await select("INBOX")).lock.release();
+          restated = new Map((await this.listBounded({
+            statusQuery: { messages: true, uidNext: true, highestModseq: true, uidValidity: true },
+          })).flatMap((entry) => (entry.status ? [[this.toCanonical(entry.path), entry.status] as const] : [])));
+        }
+      } catch { /* no answer: the question stays unresolved */ }
+      for (const folder of suspects) {
+        const status = judgedByList.has(folder) ? restated.get(folder) : undefined;
+        let keys = status && folderKeysOf(status, status.messages);
+        if (!judgedByList.has(folder)) {
+          try {
+            const { lock } = await select(folder);
+            const mb = this.client.mailbox as MailboxObject;
+            keys = folderKeysOf(mb, mb.exists);
+            lock.release();
+          } catch { /* as above */ }
+        }
+        folderSkip.settle(folder, keys);
+      }
+    }
 
     // Hosts that distinguish polls from wakes retain the completed sweep across both and across restarts.
     // So does a pass that missed a letter for the first time, for the one that looks for it: else that
@@ -7572,6 +7681,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
       ...(setAsideStale.length > 0 ? { setAsideStale } : {}),
       ...(initialImport || ranked ? {}
         : { notSeen: notSeen + Number(cutShort) }),
+      ...(folderSkip ? { flagApplied: (folder: string) => folderSkip.applied(folder) } : {}),
       ...(unchangedFolders === scanOrder.length && creates.length === 0 && deletes.length === 0
         && flagChanges.length === 0 && setAsideStale.length === 0 && !hasBacklog
         && stoppedAt === undefined && overrun === undefined && unreadableCursors.length === 0
@@ -7580,19 +7690,26 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
   }
 
   /**
-   * Has one of these folders, none of them selected, given out a UID since, or has a folder been made
+   * Has one of these folders, none of them selected, given out a UID or been made anew since, or has a folder been made
    * that `listed` does not know? No answer reads as yes.
    */
-  private async arrivedSince(opened: ReadonlyMap<string, number>, listed: ReadonlySet<string> | null): Promise<boolean> {
+  private async arrivedSince(
+    opened: ReadonlyMap<string, string>, listed: ReadonlySet<string> | null,
+    askItself?: (folder: string) => Promise<string>,
+  ): Promise<boolean> {
     try {
       const withStatus = this.client.capabilities?.has?.("LIST-STATUS") ?? false;
       const now = new Map((await this.listBounded(withStatus ? {
         statusQuery: { messages: true, uidNext: true, highestModseq: true, uidValidity: true },
-      } : undefined)).map((entry) => [this.toCanonical(entry.path), entry.status?.uidNext] as const));
+      } : undefined)).map((entry) => [this.toCanonical(entry.path), entry.status && placeOf(entry.status)] as const));
       if ([...now.keys()].some((folder) => !listed?.has(folder))) return true;
-      for (const [folder, uidNext] of opened) {
+      for (const [folder, place] of opened) {
+        if (askItself) {
+          if (await askItself(folder) !== place) return true;
+          continue;
+        }
         const answer = withStatus ? undefined : await this.folderKeys(folder, { fresh: true });
-        if ((answer?.k === "keys" ? answer.keys.uidNext : now.get(folder)) !== uidNext) return true;
+        if ((answer?.k === "keys" ? placeOf(answer.keys) : now.get(folder)) !== place) return true;
       }
       return false;
     } catch {

@@ -10,6 +10,8 @@ import { chromium, pageOf } from "../support/browser-page.js";
 import { ROOMS } from "../support/fake-window.js";
 
 const ROWS = 300;
+/** The web app loads the calendar's rules in mail too: none of them may ask below the mail's frame. */
+const CALENDAR = "packages/app/src/calendar/placement.css";
 
 function row(i: number): string {
   return (
@@ -52,7 +54,7 @@ async function restyled(): Promise<{ total: number; letter: number; keys: number
     viewport: { width: ROOMS.desktop.width, height: ROOMS.desktop.height },
   });
   try {
-    await page.setContent(pageOf(frame));
+    await page.setContent(pageOf(frame, "", [CALENDAR]));
     /* A key pressed first, so the row the keys are moved to is focused as by the keys. */
     await page.keyboard.press("Shift");
     await page.evaluate(() => {
@@ -122,7 +124,7 @@ async function footRestyled(): Promise<{ total: number; dock: number; report: nu
     viewport: { width: ROOMS.phone.width, height: ROOMS.phone.height },
   });
   try {
-    await page.setContent(pageOf(phone, "", ["packages/app/src/frame/foot.css"]));
+    await page.setContent(pageOf(phone, "", ["packages/app/src/frame/foot.css", CALENDAR]));
     const total = await page.evaluate(() => document.querySelectorAll("*").length);
     const steps = {
       dock: () => {

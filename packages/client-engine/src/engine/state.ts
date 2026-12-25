@@ -4,6 +4,8 @@
 // use AND re-exported below, so this engine's public surface is unchanged while there is
 // exactly one definition of each.
 import type { EngineMutation, WaitingRequestWire, WithdrawSendOutcome } from "@ohmail/wire";
+import { DraftFilesUp } from "../draft-files-up.js";
+import { knownOffline } from "../known-offline.js";
 import { type MirrorFreshness, STALE_RESUME_MS } from "@trafficflow/core/drain-policy";
 import type { CreatedDraftRow, EngineAdapter } from "../adapters/adapter.js";
 import type { KeptDecision } from "../kept-decisions.js";
@@ -43,6 +45,9 @@ import {
 } from "./server-wire.js";
 
 export abstract class EngineState {
+  /** The files of the letters being written, on their way to and from the account's server; `null` where nothing can carry them. */
+  readonly draftFilesUp: DraftFilesUp | null;
+  protected abstract notify(): void;
   readonly store: MirrorStore;
   protected readonly adapter: EngineAdapter;
   protected readonly calendarOnly: boolean;
@@ -727,6 +732,11 @@ export abstract class EngineState {
     this.storeTruth = oneSourceReader(this.store);
     this.verbView = new PageFallbackReader(this.resolvedView, this.readerView, this.store, this.storePages);
     this.shadowTruth = new PageFallbackReader(this.storeTruth, null, this.store, this.storePages);
+    const files = this.adapter.draftFiles;
+    this.draftFilesUp = files === undefined || this.calendarOnly ? null : new DraftFilesUp(files, {
+      uuid: this.uuid, offline: knownOffline, changed: () => { this.overlayRev++; this.notify(); },
+      ...(opts.onFilesWorking ? { onWorking: opts.onFilesWorking } : {}),
+    });
   }
 
   /**

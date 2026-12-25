@@ -22,6 +22,12 @@
       "node": "./dist/mail.js",
       "default": "./src/mail.ts"
     },
+    "./draft-files": {
+      "types": "./src/draft-files.ts",
+      "ohmail-source": "./src/draft-files.ts",
+      "node": "./dist/draft-files.js",
+      "default": "./src/draft-files.ts"
+    },
     "./calendar": {
       "types": "./src/calendar/index.ts",
       "ohmail-source": "./src/calendar/index.ts",

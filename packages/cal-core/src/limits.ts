@@ -210,6 +210,14 @@ export const PLATFORM_ZONES_HELD = 1_024;
 export const UNKNOWN_ZONE_NAMES_HELD = 256;
 
 /**
+ * Offset answers one platform source holds, each under its zone's validated name and the exact
+ * second asked: a view laying out its days and events asks the same seconds over and over, and the
+ * answer is a number beside its key. Past the ceiling the answer used longest ago is worked out
+ * again when next asked, at the cost it had before it was held.
+ */
+export const PLATFORM_OFFSETS_HELD = 4_096;
+
+/**
  * Onsets one source of a file's zones holds, over every definition it has read and every year it
  * has looked at: sixteen definitions as full as a definition may be, or some four hundred as a real
  * one is (two yearly rules looked at over eight years are about seventy). Past it the zone asked

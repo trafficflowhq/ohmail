@@ -26,13 +26,21 @@ export interface ForwardFilesRead { state: "loading" | "ready" | "failed"; parts
  * included, sorted by id, the first `SENT_FORWARD_MAX_PARTS`. Never the reader's display list, which
  * hides calendar bodies: a hidden part would drop out of the kept list on any removal.
  */
-export function forwardFilesOf(engine: OhmailEngine, messageId: string): ForwardFilesRead {
+export function forwardPartsOf(
+  engine: OhmailEngine,
+  messageId: string,
+): { state: ForwardFilesRead["state"]; parts: (ForwardPart & { mimeType: string; blob?: Blob })[] } {
   const list = engine.attachmentsOf(messageId, { includeInlineParts: true });
   if (list.state === "failed" || list.state === "unavailable") return { state: "failed", parts: [] };
   if (list.state !== "ready") return { state: "loading", parts: [] };
   const parts = [...list.items].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)).slice(0, SENT_FORWARD_MAX_PARTS);
+  return { state: "ready", parts };
+}
+
+export function forwardFilesOf(engine: OhmailEngine, messageId: string): ForwardFilesRead {
+  const { state, parts } = forwardPartsOf(engine, messageId);
   return {
-    state: "ready",
+    state,
     parts: parts.map((i) => ({ id: i.id, filename: i.filename, sizeBytes: i.sizeBytes, inline: i.inline })),
   };
 }

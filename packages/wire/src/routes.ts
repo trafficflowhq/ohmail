@@ -31,7 +31,10 @@ import type {
 } from "./screener-answers.js";
 import type { AddressSearchResult, SearchPlacesResult, SearchResult } from "./search.js";
 import type { AwayResponderBody, AwayResponderRead, AwayResponderSaveAnswer } from "./rest-only.js";
-import type { AttachmentWire, DraftDTO, DraftProposalAnswer, DraftWrittenAnswer, ScheduledFilesPage } from "./drafts.js";
+import type {
+  AttachmentWire, DraftDTO, DraftFileAnnounceBody, DraftFileAnswer, DraftFileDTO, DraftFilePieceBody, DraftFilePieceDTO, DraftPressSeen, DraftProposalAnswer,
+  DraftWrittenAnswer, ScheduledFilesPage,
+} from "./drafts.js";
 import type { InvitationAnswerBody, InvitationAnswerResult } from "./invitations.js";
 import type { QueuedAnswer, RuleQueuedAnswer, RuleTravel, WithdrawSendOutcome } from "./act-answers.js";
 import type { UnboundCall } from "./unbound-calls.js";
@@ -45,6 +48,7 @@ import type {
 type None = {};
 /** The one path parameter nearly every route has. */
 type Id = { id: string };
+type DraftFileAt = { id: string; fileId: string };
 
 /**
  * A 2xx answered with bytes and not JSON: a file, a zip. The server builds that response itself;
@@ -80,11 +84,16 @@ export interface SendRequestBody {
   forwardLocale?: string;
   /**
    * WHICH VERSION OF THE DRAFT THIS PRESS WAS COMPOSED AGAINST — the `DraftDTO.contentRevision`
-   * the client last saw. The send refuses a row that has moved off it (`draft_changed`, 409) and
-   * delivers nothing. Absent is UNSTATED, which a client predating the field is: it sends as it
-   * always did.
+   * the client last saw — and, where the server keeps the draft's files (`DraftDTO.files`), what
+   * the press saw of them: `{ revision?, files }` naming ALL of them in the letter's order, an
+   * empty list included, each by id and checksum. The server compares both ways and sends nothing
+   * when the row has moved off the version (`draft_changed`, 409) or the files differ
+   * (`draft_files_changed`, 409), so a server that knows no files of drafts refuses the whole
+   * press rather than sending without them. Absent is UNSTATED, which a client predating the
+   * field is: it is refused (`draft_files_unseen`, 409) while the draft has a file that does not
+   * ride with the request, and admitted otherwise.
    */
-  ifContentRevision?: string;
+  ifContentRevision?: string | DraftPressSeen;
   /**
    * SEND THE HELD MESSAGE AGAIN under its own Message-ID, Sent checked first. Only `true` counts;
    * with staged files or a forward field it is refused, since the held row names its own original.
@@ -385,15 +394,22 @@ export interface Routes {
   /** A draft written from the person's own words, stored and never sent; 202 with the stored row's id. */
   "POST /drafts/from-text": { params: None; body: DraftFromTextBody; answer: DraftWrittenAnswer | DraftProposalAnswer };
   "POST /drafts/:id/resolve": { params: Id; body: { outcome: SendResolution; ifUpdatedAt?: string }; answer: DraftDTO };
-  "POST /drafts/:id/schedule": { params: Id; body: { sendAt: ISODateTime; schedulePress?: string; ifContentRevision?: string }; answer: DraftDTO };
+  "POST /drafts/:id/schedule": { params: Id; body: { sendAt: ISODateTime; schedulePress?: string; ifContentRevision?: string | DraftPressSeen }; answer: DraftDTO };
   "DELETE /drafts/:id/schedule": { params: Id; body: never; answer: DraftDTO };
   /** The files the appointment keeps, a page at a time (`?after=<next>`), for the person taking it back to edit. */
   "GET /drafts/:id/schedule/files": { params: Id; body: never; answer: ScheduledFilesPage };
   "POST /drafts/:id/schedule-with-files": {
     params: Id;
-    body: { sendAt: ISODateTime; schedulePress?: string; ifContentRevision?: string; attachments?: SendAttachmentWire[]; stagedAttachmentIds?: string[] };
+    body: { sendAt: ISODateTime; schedulePress?: string; ifContentRevision?: string | DraftPressSeen; attachments?: SendAttachmentWire[]; stagedAttachmentIds?: string[] };
     answer: DraftDTO;
   };
+  // The files of a draft, where the server keeps them (`/hello` says `draftFiles`): announced, then piece by piece in order.
+  /** 201 for a new file, 200 for one this server knows already, with how much of it is there. */
+  "POST /drafts/:id/files": { params: Id; body: DraftFileAnnounceBody; answer: DraftFileAnswer };
+  "POST /drafts/:id/files/:fileId/pieces": { params: DraftFileAt; body: DraftFilePieceBody; answer: DraftFileDTO };
+  /** One piece of a whole file, `?piece=<n>` from 0. */
+  "GET /drafts/:id/files/:fileId": { params: DraftFileAt; body: never; answer: DraftFilePieceDTO };
+  "DELETE /drafts/:id/files/:fileId": { params: DraftFileAt; body: never; answer: null };
   "POST /drafts/:id/send": { params: Id; body: SendRequestBody; answer: SendAnswer };
   /** What happened under this key, asked before a staged retry re-uploads anything. */
   "GET /drafts/:id/send-attempt": {

@@ -8,7 +8,7 @@ import type { EngineMessage } from "@ohmail/wire";
 import { calendar } from "@ohmail/app/calendar";
 import { paletteOver } from "@ohmail/app/palette";
 import { Frame } from "@ohmail/app/frame";
-import { MailGround, mailPlaces, mailReader } from "@ohmail/app/mail";
+import { mailSettings, NO_PANE_PARTS, MailGround, mailPlaces, mailReader } from "@ohmail/app/mail";
 import { fragmentAddress } from "@ohmail/app/host/browser";
 import { TextProvider, type Messages } from "@ohmail/app/text";
 import { letterBody } from "@ohmail/app/reader/body";
@@ -17,14 +17,19 @@ import { letter } from "../../../../packages/app/test/reader/support/fake-mail.j
 import { writeMailboxChip } from "../../../../packages/app/src/ohbox/mailbox-chip.js";
 import { fakeHost } from "../../../../packages/app/test/support/fake-host.js";
 import { fakeWindow } from "../../../../packages/app/test/support/fake-window.js";
+import { busyCalendar, worldOf } from "../../../../packages/app/test/states/calrest-world.js";
+import { GeneralPane } from "../../../../packages/app/src/settings/general/GeneralPane.js";
+import { generalState } from "../../../../packages/app/src/settings/general/states.js";
+import calendarWords from "../../../../packages/app/messages/calendar.en.json";
 
 const options = new URLSearchParams(location.search);
-const single = options.has("single");
+const budget = options.has("budget");
+const single = budget || options.has("single");
 const longSender = options.has("long-sender");
 const date = new Date(Date.UTC(2026, 10, 20, 19)).toISOString();
 const mailboxId = (n: number) => (single || n % 2 === 0 ? "primary" : "secondary");
 const letters = [
-  ...Array.from({ length: 85 }, (_, n) =>
+  ...Array.from({ length: budget ? 4975 : 85 }, (_, n) =>
     letter(`inbox-${n}`, {
       ...(longSender
         ? {
@@ -46,7 +51,7 @@ const letters = [
               : `Workshop note ${n}`,
       threadId: n === 7 || n === 8 ? "daily" : null,
       labels: n === 2 || n === 3 ? ["workshop", "studio"] : [],
-      unread: false,
+      unread: budget && n === 4,
     }),
   ),
   ...Array.from({ length: 24 }, (_, n) =>
@@ -66,10 +71,30 @@ const letters = [
   }),
 ];
 const sender = letters[0]!.from.address;
-const mirror = new MemoryMirrorStore();
+const requests: string[] = [];
+let loads = 0;
+let seeds = 0;
+class TestMirror extends MemoryMirrorStore {
+  override async load() {
+    loads++;
+    await super.load();
+  }
+  override async applyChanges(changes: Parameters<MemoryMirrorStore["applyChanges"]>[0]) {
+    if (changes.length >= 5000) seeds++;
+    await super.applyChanges(changes);
+  }
+}
+const mirror = budget ? new TestMirror() : new MemoryMirrorStore();
 await mirror.load();
 let seq = 0;
+const records = budget ? busyCalendar() : null;
+const calendarEnabledAt = new Date(Date.UTC(2026, 10, 10, 8)).toISOString();
 await mirror.applyChanges([
+  ...(budget ? [{ type: "settings", op: "create" as const, id: "acct-1", seq: ++seq,
+    entity: { accountId: "acct-1", calendarEnabledAt }, updatedAt: date }] : []),
+  ...(records ? (["calendar_connection", "calendar", "calendar_event"] as const).flatMap(type =>
+    records[type].map(entity => ({ type, op: "create" as const, seq: ++seq, id: entity.id, entity, updatedAt: date })),
+  ) : []),
   {
     type: "rule",
     op: "create",
@@ -109,6 +134,7 @@ await mirror.applyChanges([
     updatedAt: date,
   })),
 ]);
+if (budget) await mirror.setMeta("calendarReadFor", calendarEnabledAt);
 const archivedReceipt = letter("archive", {
   date: new Date(Date.UTC(2026, 10, 18)).toISOString(),
   subject: "Workshop receipt",
@@ -128,6 +154,22 @@ const adapter: EngineAdapter & { listMessages: ListOlderFn } = {
     serverTime: date,
   }),
   mutate: async (mutation) => {
+    if (budget && (mutation.kind === "move" || mutation.kind === "mark_seen" || mutation.kind === "screener_decide")) {
+      if (mutation.kind === "screener_decide" && (mutation.decision !== "yes" || mutation.dest !== "ohbox"))
+        throw new Error("Expected a decision for Ohbox");
+      requests.push(mutation.kind);
+      const ids = mutation.kind === "mark_seen" ? mutation.messageIds
+        : [mutation.kind === "move" ? mutation.messageId : mutation.senderId];
+      const changes = ids.map(id => {
+        const message = mirror.get<EngineMessage>("message", id)!;
+        const patch = mutation.kind === "mark_seen" ? { unread: mutation.unread }
+          : mutation.kind === "move" ? { folder: mutation.folder }
+          : { folder: "INBOX", unread: !mutation.read };
+        return { type: "message" as const, op: "update" as const, seq: ++seq, id,
+          entity: { ...message, ...patch }, updatedAt: date };
+      });
+      return { changes, seq };
+    }
     if (mutation.kind !== "tag_assign") return { changes: [], seq };
     const m = mirror.get<EngineMessage>("message", mutation.messageId);
     if (!m) return { changes: [], seq };
@@ -148,8 +190,8 @@ const adapter: EngineAdapter & { listMessages: ListOlderFn } = {
       seq,
     };
   },
-  fetchBody: async () => ({
-    text: "A note from the workshop.",
+  fetchBody: async (id) => ({
+    text: budget ? `The text of ${id}.` : "A note from the workshop.",
     html: null,
     loadedRemoteContent: false,
     unsubscribe: "no_header",
@@ -181,6 +223,29 @@ const roster = [
     createdAt: date,
     organizedBy: null,
   }));
+type Visit = ReturnType<typeof busyCalendar>["calendar_event"][number];
+const events = () => mirror.list<Visit>("calendar_event");
+function readBudget() {
+  const at = Date.UTC(2026, 10, 10, 11);
+  return {
+    ready: {
+      letters: mirror.list("message").length, events: events().length, accounts: roster.length,
+      calendars: mirror.list("calendar").length,
+      overlaps: events().filter(e => Date.parse(e.startsAt) <= at && Date.parse(e.endsAt) > at).length,
+    },
+    requests,
+    get index() { return engine.searchIndexRevision(); },
+    get loads() { return loads; },
+    get seeds() { return seeds; },
+    folder: (id: string) => mirror.get<EngineMessage>("message", id)?.folder,
+    get unread() { return mirror.get<EngineMessage>("message", "inbox-4")?.unread; },
+  };
+}
+declare global {
+  interface Window { budget: ReturnType<typeof readBudget> }
+}
+if (budget) window.budget = readBudget();
+const settings = budget ? mailSettings({ ...NO_PANE_PARTS, general: () => <GeneralPane model={generalState()} /> }) : "none";
 writeMailboxChip("acct-1", true);
 const { host } = fakeHost({
   engine,
@@ -189,14 +254,18 @@ const { host } = fakeHost({
   window: viewport,
   above: MailGround,
   overs: { palette: paletteOver },
-  places: mailPlaces(),
+  places: settings === "none" ? mailPlaces() : { ...mailPlaces(), settings },
+  wires: budget ? { calendar: {
+    ...worldOf({ state: null, signedOut: false, secondZone: false, refused: false }).port,
+    events: () => events().map(record => ({ record, waiting: null, refusal: null, refusedWriteId: null })),
+  } } : {},
   reader: mailReader({ body: letterBody, look: "none" }),
   products: "both",
   mailboxes: async () => roster,
   calendar: { ...calendar, useSwitchOffered: () => true, useSwitchHome: () => undefined },
 });
 createRoot(document.getElementById("root")!).render(
-  <TextProvider locale="en" messages={words as unknown as Messages} timeZone="UTC">
+  <TextProvider locale="en" messages={(budget ? { ...words, ...calendarWords } : words) as unknown as Messages} timeZone="UTC">
     <Frame
       host={{
         ...host,

@@ -201,6 +201,8 @@ const CLASSIFIED: Record<string, { how: "paired" | "paired-by-caller" | "no-new-
     { how: "no-new-pin", why: "settles a send's outcome; the reply target is not written" },
   "packages/services/src/drafts-service.ts  DraftsService.remove":
     { how: "no-new-pin", why: "a delete takes a pin away" },
+  "packages/services/src/draft-files-service.ts  DraftFilesService.told":
+    { how: "no-new-pin", why: "a file of the draft came or went; the draft's row is not written" },
   "packages/services/src/schedule-send-pass.ts  (module).closeAppointment":
     { how: "no-new-pin", why: "an appointment's status; the reply target is not written" },
   "packages/services/src/schedule-send-pass.ts  (module).tidyKeptFiles":

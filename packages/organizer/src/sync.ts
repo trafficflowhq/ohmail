@@ -543,6 +543,13 @@ export async function buildCursor(
             throw err;
           }
         },
+        ...(repo.countKnownLocators ? {
+          async held(folder: string, epoch: string) {
+            const counts = await memo.heldCounts(async () => new Map((await repo.countKnownLocators!(mailboxId))
+              .map((row) => [`${row.folder}\u0000${row.uidValidity}`, row.letters])));
+            return counts.get(`${folder}\u0000${epoch}`) ?? 0;
+          },
+        } : {}),
       };
     }
     const known = within === null ? []
@@ -2132,6 +2139,7 @@ async function syncCycleWithin(
         if (deps.fence === undefined) await assertMailboxStillHere(txRepo, mailboxId);
         const outcome = await txRepo.applyExternalFlag(mailboxId, ch.locator, ch.seen ?? false);
         if (!outcome?.changed) return;
+        batch.flagApplied?.(ch.locator.folder);
         await txRepo.recordChange({
           accountId, entityType: "message", entityId: outcome.messageId, op: "update", meta: null,
         });

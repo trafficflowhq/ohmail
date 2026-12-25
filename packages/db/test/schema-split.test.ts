@@ -149,7 +149,8 @@ describe("the schema split matches the journal split", () => {
     // 72 → 74 for mail 0249's `needs_action_letters` and `needs_action_exclusions`, MAIL.
     // 74 → 75 for mail 0254's `message_thread_citations` — the ids a letter cites, which every
     // install that stores the letter threads by, MAIL.
-    expect(declaredTables("schema-mail.ts").size).toBe(75);
+    // 75 → 76 for mail 0257's `draft_files` — the files of a draft on a server, MAIL.
+    expect(declaredTables("schema-mail.ts").size).toBe(76);
     // 25 since cloud 0009 put `mailbox_oauth_ceremonies` and `oauth_provider_config` on the
     // private half — the OAuth ceremony store and the one Entra registration this deployment
     // signs with. Both are Cloud-only by construction: the ceremony is a ninety-second row in

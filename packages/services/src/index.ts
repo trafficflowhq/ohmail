@@ -305,6 +305,8 @@ export {
 } from "./scheduled-send-files.js";
 // The server's seal on those files (mail 0180): on this barrel only, never on the mail leaf an engine bundles.
 export { scheduledFileSealer, keepScheduledFilesSealed } from "./scheduled-files-seal.js";
+export { DRAFT_FILE_LIMITS, DRAFT_FILES_QUOTA_LOCK_CLASS, DraftFilesService, draftFilesTakenFor, type DraftFileLimits } from "./draft-files-service.js";
+export { draftFileStore, DraftFileLostError, type DraftFileStore, type FilePlace, type WrappedFileKey } from "./draft-file-store.js";
 export {
   runSendReconcilePass, SEND_RECONCILE_BATCH, SEND_RECONCILE_CALL_CEILING_MS,
   SEND_RECONCILE_CLOSE_CEILING_MS, SEND_RECONCILE_NET_TIMEOUTS,

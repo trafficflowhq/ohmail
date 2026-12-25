@@ -1047,6 +1047,18 @@ export function createSyncGate(mirrorOwner: string | null): SyncGate {
               ),
             }
           : {}),
+        /* The files of drafts on the account's server: the same rule, each of its calls behind the same gate. */
+        ...(adapter.draftFiles
+          ? {
+              draftFiles: {
+                kept: gatedRead(adapter.draftFiles.kept, "whether your server keeps the files of drafts"),
+                announce: gatedRead(adapter.draftFiles.announce, "a draft's file"),
+                piece: gatedRead(adapter.draftFiles.piece, "a draft's file"),
+                read: gatedRead(adapter.draftFiles.read, "a draft's file"),
+                remove: gatedRead(adapter.draftFiles.remove, "a draft's file"),
+              },
+            }
+          : {}),
         /* Whether a forward's Remove is offered: forwarded, bound and spread on the same rule, or the
            live web never offers it while the bare-adapter suites stay green. */
         ...(adapter.forwardPartsAnnounced

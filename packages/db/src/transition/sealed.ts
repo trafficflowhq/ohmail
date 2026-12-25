@@ -41,6 +41,7 @@ export const SEALED_SITES: readonly SealedSite[] = [
   { site: "mailbox_oauth_device_ceremonies.device_code_enc", journal: "cloud", table: "mailbox_oauth_device_ceremonies", ciphertext: "device_code_enc", keyVersion: "device_code_key_version", key: ["state"] },
   { site: "oauth_provider_config.client_secret_enc", journal: "cloud", table: "oauth_provider_config", ciphertext: "client_secret_enc", keyVersion: "client_secret_key_version", key: ["provider"] },
   { site: "scheduled_send_files.dek_enc", journal: "mail", table: "scheduled_send_files", ciphertext: "dek_enc", keyVersion: "dek_key_version", key: ["account_id", "draft_id", "file_no", "seq"] },
+  { site: "draft_files.dek_enc", journal: "mail", table: "draft_files", ciphertext: "dek_enc", keyVersion: "dek_key_version", key: ["account_id", "id"] },
 ];
 
 /** How one envelope fared under the ring. A closed set: the opener's own error never travels. */

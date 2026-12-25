@@ -36,6 +36,7 @@ export function useSentLetter(
     inThread && !detached && !liveLetter,
     scope,
     writing.composeFrom.choices,
+    engine,
   );
   const letter = liveLetter ?? restored;
   const requested = useRef<{ id: string; previous: number | undefined; press: number } | null>(null);
@@ -73,7 +74,8 @@ export function useSentLetter(
   // Keep the delivery stamp if the machine's Sent beat ends before the provider files the copy.
   const sent = out?.send.phase === "sent" ? out : null;
   useLayoutEffect(() => {
-    if (liveLetter && sent && liveLetter.out.send.phase !== "sent") setLetter({ ...liveLetter, out: sent });
+    if (liveLetter && !liveLetter.filed && sent && liveLetter.out.send.phase !== "sent")
+      setLetter({ ...liveLetter, out: sent });
   }, [liveLetter, sent]);
   /* Made anew at every render; held while it says the same (`useRecordWhileAlike`), over what its functions close on. */
   return useRecordWhileAlike(
@@ -133,15 +135,20 @@ export function useSentLetter(
   );
 }
 
-function useRestoredLetter(showRestored: boolean, scope: string, choices: Writing["composeFrom"]["choices"]) {
+function useRestoredLetter(
+  showRestored: boolean,
+  scope: string,
+  choices: Writing["composeFrom"]["choices"],
+  engine: OhmailEngine,
+) {
   const { mailSend, editAsking } = useComposer();
   useSyncExternalStore(mailSend.subscribeLine, mailSend.lineVersion, mailSend.lineVersion);
   const waiting = showRestored
     ? mailSend.line(true).find((item) => item.key === COMPOSE_SEND_KEY && item.restored)?.restored
     : undefined;
   const restored = useMemo(
-    () => (waiting ? restoredLetter(waiting, scope, choices) : null),
-    [waiting, scope, choices],
+    () => (waiting ? restoredLetter(waiting, scope, choices, engine) : null),
+    [waiting, scope, choices, engine],
   );
   return { waiting, restored, editAsking };
 }
@@ -219,7 +226,8 @@ function useLanding(
   const stored = landing && !landing.message.local ? landing.message.id : null;
   useLayoutEffect(() => {
     if (!letter || !stored || letter.filed) return;
-    setLetter({ ...letter, filed: true });
+    const { attachments: _picked, forwarded: _parts, ...out } = letter.out;
+    setLetter({ ...letter, out, filed: true });
   }, [letter, stored, setLetter]);
   return landing;
 }

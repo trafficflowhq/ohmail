@@ -662,6 +662,8 @@ const EXPECTED_LEVEL: Record<string, "info" | "error"> = {
   // compacted (`pruned`) and audit rows it aged out (`removed`), written only when it took any.
   local_retention_pruned: "info",
   local_retention_failed: "error",
+  // engine.ts — with that pass, the bytes of ended draft files (`draft-files-here.ts`): one that could not go, tried again next hour.
+  draft_files_sweep_failed: "error",
   // db.ts — a data-directory lock whose recorded owner is provably gone (a crash or power loss)
   // is reclaimed on start, with this one sentence and none for the person. `kind` says which
   // evidence decided (owner-gone / owner-replaced / hold-released); no pid, no path. `info`, not

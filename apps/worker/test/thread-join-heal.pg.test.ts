@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import postgres from "postgres";
 import { drizzle } from "drizzle-orm/postgres-js";
 import { PgDialect } from "drizzle-orm/pg-core";
-import { brandDialect } from "@trafficflow/db/dialect";
+import { brandDialect, dialect } from "@trafficflow/db/dialect";
 import { and, asc, eq, sql as dsql } from "drizzle-orm";
 import { ensureMaintenanceIndexes, runMigrations } from "@trafficflow/db/admin";
 import { cleanupThreadSources, PG_TEST_URL, realPgAvailable } from "@trafficflow/db/testing";
@@ -372,6 +372,127 @@ describe.skipIf(!AVAILABLE)("thread-join heal", () => {
       expect(scanned).toBe(shared ? 2 : 1);
     }, 120_000,
   );
+
+  it("one subject lookup per distinct exact subject on a seed page", async () => {
+    const big = await seedAccount();
+    const twin = await seedAccount();
+    await ensureMaintenanceIndexes(db as never, { concurrently: false });
+    // The digit-led subject sorts before every letter-led one under any collation, so the
+    // first seed page holds the two thousand identical subjects and nothing else.
+    const shared = "0 Massensendung";
+    await sql`
+      insert into threads (account_id, subject, last_message_at, root_message_id_header, participants)
+      select ${big.accountId}::uuid, ${shared}, now(),
+        ${big.accountId} || '-massen-' || n || '@seed.example', '[]'::jsonb
+      from generate_series(1, ${THREAD_JOIN_HEAL_MAX_SEEDS}) n`;
+    // Two long subjects sharing their first 64 characters: only the full subject tells them apart.
+    const longRun = "Quartalsbericht ".repeat(4);
+    for (const tail of ["Erste Hälfte", "Zweite Hälfte"]) {
+      await seedThread(big, longRun + tail, new Date(t0));
+      await seedThread(big, longRun + tail, new Date(t0 + DAY));
+    }
+    await seedThread(big, "Winterangebot", new Date(t0));
+    await seedThread(big, "Winterangebot", new Date(t0 + DAY));
+    // The second account holds the same subject: its group must not see the first account's threads.
+    const twinThreads = [
+      await seedThread(twin, shared, new Date(t0)),
+      await seedThread(twin, shared, new Date(t0 + DAY)),
+    ];
+    await sql`analyze threads`;
+    const statements: unknown[] = [];
+    const recording = new Proxy(db, {
+      get(target, prop, receiver) {
+        if (prop !== "execute") return Reflect.get(target, prop, receiver);
+        return (statement: unknown) => { statements.push(statement); return target.execute(statement as never); };
+      },
+    });
+    const first = await threadJoinHealPass({
+      db: recording as unknown as Tx, apply: false, accountId: big.accountId, maxGroups: 50,
+    });
+    const page = statements.find((st) => /with seeds as|having count\(\*\) > 1/
+      .test(new PgDialect().sqlToQuery(st as ReturnType<typeof dsql>).sql));
+    expect(page).toBeDefined();
+    const plan = await db.transaction(async (tx) => {
+      await tx.execute(dsql`set local work_mem = '64kB'`);
+      return tx.execute(dsql`explain (analyze, buffers, format json) ${page as ReturnType<typeof dsql>}`);
+    }) as unknown as Array<{ "QUERY PLAN": Array<{ Plan: Record<string, unknown> }> }>;
+    const root = plan[0]!["QUERY PLAN"][0]!.Plan;
+    const nodes = (node: Record<string, unknown>): Record<string, unknown>[] =>
+      [node, ...((node.Plans as Record<string, unknown>[] | undefined) ?? []).flatMap(nodes)];
+    const all = nodes(root);
+    expect(JSON.stringify(root)).not.toMatch(/"Disk"|external/i);
+    expect(root["Temp Read Blocks"]).toBe(0);
+    expect(root["Temp Written Blocks"]).toBe(0);
+    const scans = all.filter((n) => n["Relation Name"] === "threads");
+    expect(scans.length).toBeGreaterThanOrEqual(2);
+    for (const scan of scans) {
+      expect(scan["Index Name"]).toBe("threads_account_subject_key_idx");
+      expect(Number(scan["Actual Rows"])).toBeLessThanOrEqual(THREAD_JOIN_HEAL_MAX_SEEDS);
+      if (Number(scan["Actual Loops"]) > 1) {
+        expect(Number(scan["Actual Rows"])).toBeLessThanOrEqual(THREAD_JOIN_HEAL_MAX_THREADS_PER_GROUP + 1);
+        expect(Number(scan["Actual Loops"])).toBeLessThanOrEqual(THREAD_JOIN_HEAL_MAX_SEEDS);
+      }
+    }
+    // The repeated subject is probed once for the page, not once per seed.
+    const probes = scans.filter((n) => {
+      const size = Number(n["Actual Rows"]);
+      return size >= 2 && size <= THREAD_JOIN_HEAL_MAX_THREADS_PER_GROUP + 1;
+    });
+    expect(probes.reduce((sum, n) => sum + Number(n["Actual Loops"]), 0)).toBeLessThanOrEqual(2);
+
+    // The page still answers with the same rows: the group of the first seed, and the original
+    // cursor after the two thousandth seed.
+    const rows = (await db.execute(page as ReturnType<typeof dsql>)) as unknown as Array<Record<string, unknown>>;
+    const [lastSeed] = await sql`
+      select id from threads where account_id = ${big.accountId}::uuid and subject = ${shared}
+      order by id desc limit 1`;
+    const cursorRow = rows.find((r) => Number(r["position"]) === THREAD_JOIN_HEAL_MAX_SEEDS);
+    expect(cursorRow).toBeDefined();
+    expect(cursorRow!["account_id"]).toBe(big.accountId);
+    expect(cursorRow!["subject"]).toBe(shared);
+    expect(cursorRow!["id"]).toBe(lastSeed!.id);
+    expect(first.cursor).toEqual({ accountId: big.accountId, subject: shared, threadId: lastSeed!.id });
+    const groups = rows.filter((r) => {
+      const ids = r["ids"] as string[];
+      return ids.length > 1 && ids[0] === r["id"];
+    });
+    expect(groups).toHaveLength(1);
+    expect(groups[0]!["subject"]).toBe(shared);
+    const bigIds = await sql`
+      select id from threads where account_id = ${big.accountId}::uuid and subject = ${shared} order by id`;
+    expect(groups[0]!["ids"]).toEqual(
+      bigIds.slice(0, THREAD_JOIN_HEAL_MAX_THREADS_PER_GROUP + 1).map((r) => r.id),
+    );
+    const twinIdSet = new Set(twinThreads);
+    for (const row of rows) {
+      for (const id of row["ids"] as string[]) expect(twinIdSet.has(id)).toBe(false);
+    }
+
+    // The walk still refuses the over-bound group once and scans each small group exactly once.
+    expect(first.capped).toBe(true);
+    expect(first.groupsScanned).toBe(1);
+    expect(first.skipped).toBe(1);
+    let result = first;
+    let scanned = first.groupsScanned;
+    for (let pass = 1; result.capped && pass <= 4; pass++) {
+      result = await threadJoinHealPass({
+        db: db as unknown as Tx, apply: false, accountId: big.accountId, maxGroups: 50, cursor: result.cursor!,
+      });
+      scanned += result.groupsScanned;
+    }
+    expect(result.capped).toBe(false);
+    expect(scanned).toBe(4);
+
+    // Asked for the twin account alone, the group answers with the twin's own threads only.
+    const twinRows = await dialect(db).threadJoinSeeds(db, {
+      table: dsql`${threads}`, accountId: twin.accountId, cursor: null,
+      seedLimit: THREAD_JOIN_HEAL_MAX_SEEDS, threadLimit: THREAD_JOIN_HEAL_MAX_THREADS_PER_GROUP + 1,
+    });
+    expect(twinRows).toHaveLength(1);
+    expect(twinRows![0]![0]).toBe(twin.accountId);
+    expect(twinRows![0]![1]).toBe(shared);
+    expect((twinRows![0]![4] as string[]).map(String).sort()).toEqual([...twinThreads].sort());
+  }, 120_000);
 
   it("a widespread set handed in is used instead of read; a call fills it for its own account only", async () => {
     const marked = await seedProductionSplit();

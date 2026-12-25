@@ -54,6 +54,7 @@
       "@trafficflow/core": ["../../packages/core/src/index.ts"],
       "@trafficflow/services/mail": ["../../packages/services/src/mail.ts"],
       "@trafficflow/services/auth": ["../../packages/services/src/auth.ts"],
+      "@trafficflow/services/draft-files": ["../../packages/services/src/draft-files.ts"],
       "@trafficflow/services": ["../../packages/services/src/index.ts"],
       "@trafficflow/api/local": ["../../packages/api/src/local.ts"],
       "@trafficflow/api/relay-allowlist": ["../../packages/api/src/relay-allowlist.ts"],

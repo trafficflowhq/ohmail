@@ -1005,5 +1005,13 @@ export const SQLITE_JOURNAL: readonly SqliteJournalEntry[] = [
       "ALTER TABLE \"account_settings\" ADD COLUMN \"fault_reports_at\" integer;",
       "ALTER TABLE \"account_settings\" ADD COLUMN \"fault_reports_asked_at\" integer;"
     ]
+  },
+  {
+    "name": "0257_draft_files.sql",
+    "statements": [
+      "CREATE TABLE IF NOT EXISTS \"draft_files\" (\n  \"account_id\" text NOT NULL,\n  \"id\" text NOT NULL,\n  \"draft_id\" text NOT NULL,\n  \"filename\" text NOT NULL,\n  \"content_type\" text NOT NULL,\n  \"size_bytes\" integer NOT NULL,\n  \"content_sha256\" text NOT NULL,\n  \"pieces\" integer NOT NULL,\n  \"received\" integer NOT NULL DEFAULT 0,\n  \"dek_enc\" text,\n  \"dek_key_version\" integer,\n  \"ready_at\" integer,\n  \"expires_at\" integer NOT NULL,\n  \"created_at\" integer NOT NULL DEFAULT (CAST(unixepoch('subsec') * 1000 AS INTEGER)),\n  CONSTRAINT \"draft_files_account_id_id_pk\" PRIMARY KEY (\"account_id\", \"id\"),\n  CONSTRAINT \"draft_files_sha256_hex\" CHECK (length(\"content_sha256\") = 64 AND \"content_sha256\" NOT GLOB '*[^0-9a-f]*'),\n  CONSTRAINT \"draft_files_received_in_order\" CHECK (\"received\" >= 0 AND \"received\" <= \"pieces\"),\n  CONSTRAINT \"draft_files_key_together\" CHECK ((\"dek_enc\" IS NULL) = (\"dek_key_version\" IS NULL))\n);",
+      "CREATE INDEX IF NOT EXISTS \"draft_files_account_draft_idx\" ON \"draft_files\" (\"account_id\", \"draft_id\");",
+      "CREATE INDEX IF NOT EXISTS \"draft_files_expires_idx\" ON \"draft_files\" (\"expires_at\");"
+    ]
   }
 ] as const;

@@ -81,6 +81,7 @@ export const helloRoutes: Route[] = [
           remoteImages: hello.features.remoteImages,
           scheduleFiles: hello.features.scheduleFiles,
           ...(scheduleFilesDays !== null ? { scheduleFilesDays } : {}),
+          ...(hello.features.draftFiles === true ? { draftFiles: true as const } : {}),
           // Not `hello.features.accountHeader` — see the header. This composition sets the
           // account header because `createApp.handle` does, and that is not the host's to choose.
           accountHeader: true,

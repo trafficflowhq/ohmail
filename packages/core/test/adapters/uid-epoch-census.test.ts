@@ -134,6 +134,8 @@ const PINS: Record<string, { kind: Kind; with?: string; why: string }> = {
     { kind: "epoch-beside-it", with: "uidValidity", why: "the folder watch reads both fields from the same STATUS notice" },
   "adapters/imap-types.ts FolderKeys.uidNext":
     { kind: "epoch-beside-it", with: "uidValidity", why: "the Junk check's proof keys, compared only under their own epoch" },
+  "adapters/imap-types.ts FolderSkipMemory.uidNext":
+    { kind: "epoch-beside-it", with: "uidValidity", why: "the keys of a folder's last complete read, compared whole: another epoch is another folder" },
   "adapters/imap-types.ts PersistedFolderCursor.scanNextUid":
     { kind: "epoch-beside-it", with: "uidValidity", why: "the bounded scan can only resume under the same folder epoch" },
   "adapters/imap-types.ts PersistedFolderCursor.uidNext":

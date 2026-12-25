@@ -8,7 +8,7 @@ import { brandDialect } from "./dialect/index.js";
 import { withPgSocket } from "./pg-socket.js";
 import { pgTlsOptions } from "./pg-tls.js";
 import { ReadDeadlineError, registerReadFlight } from "./read-flight.js";
-import { HANDLE_TABLE, POOLED_FAULT_MAX_CONNECTIONS, POOLED_WRITE_MAX_CONNECTIONS, type HandleCell, type HandleRole } from "./handle-table.js";
+import { PROCESS_IDLE_TIMEOUT_S, HANDLE_TABLE, POOLED_FAULT_MAX_CONNECTIONS, POOLED_WRITE_MAX_CONNECTIONS, type HandleCell, type HandleRole } from "./handle-table.js";
 import {
   BINDER_SQL, BindingFailedError, bindingOf, refuseBinding, registerBindingDoor, registerTxDoor,
   type BindingValues,
@@ -17,7 +17,7 @@ import {
 // The handle's numbers live in its one table; their names are this module's exports as before.
 export {
   WORKER_POOL_MAX, WORKER_TIMEOUTS, POOLED_TIMEOUTS, API_MAX_DURATION_MS, ROLE_DEFAULT_TIMEOUTS,
-  POOLED_ACQUIRE_TIMEOUT_MS, SESSION_ACQUIRE_TIMEOUT_MS, POOLED_MAX_CONNECTIONS, POOLED_IDLE_TIMEOUT_S,
+  POOLED_ACQUIRE_TIMEOUT_MS, SESSION_ACQUIRE_TIMEOUT_MS, POOLED_MAX_CONNECTIONS, POOLED_IDLE_TIMEOUT_S, PROCESS_IDLE_TIMEOUT_S,
 } from "./handle-table.js";
 
 type Sql = ReturnType<typeof postgres>;
@@ -1315,13 +1315,19 @@ export function makePooledDb(
    * The ceiling is a property of the HANDLE, not of the pool, so two callers may hold different
    * ones over the same module-cached connection. `max` narrows the pool for a guard that needs
    * one connection. Managed write requests use their own pool on the same URL and role.
+   * `processApi`: the caller is an API that runs on, so no suspended instance can hold its idle
+   * connections open at the pooler: they stay {@link PROCESS_IDLE_TIMEOUT_S}. The fault pool never does.
    */
-  opts: { role?: Exclude<HandleRole, "worker">; acquireTimeoutMs?: number; max?: number; purpose?: "write" | "fault" } = {},
+  opts: {
+    role?: Exclude<HandleRole, "worker">; acquireTimeoutMs?: number; max?: number;
+    purpose?: "write" | "fault"; processApi?: boolean;
+  } = {},
 ): PostgresJsDatabase<typeof schema> {
   const role = opts.role ?? "api";
-  const cell = HANDLE_TABLE[role].pooler;
+  const warm = opts.processApi === true && role === "api" && opts.purpose !== "fault";
+  const cell = warm ? { ...HANDLE_TABLE[role].pooler, idleTimeoutS: PROCESS_IDLE_TIMEOUT_S } : HANDLE_TABLE[role].pooler;
   const ceiling = opts.acquireTimeoutMs ?? cell.waitMs;
-  const poolKey = JSON.stringify([url, opts.purpose]);
+  const poolKey = JSON.stringify([url, opts.purpose, warm]);
   const key = JSON.stringify([poolKey, ceiling, role]);
   const known = handles.get(key);
   if (known) return known;

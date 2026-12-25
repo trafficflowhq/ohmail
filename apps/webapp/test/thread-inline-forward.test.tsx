@@ -659,6 +659,10 @@ describe("the forward dock lists the original's files", () => {
     expect(fwdDock().querySelector("h3")!.textContent).toContain("2 attachments");
     const m = await fwdSend();
     expect(m?.forwardParts, "the send did not name the kept files").toEqual([PART_A, PART_B]);
+    const files = host!.querySelector("[data-outgoing] .oh-files");
+    const names = [...(files?.querySelectorAll(".oh-file-title") ?? [])].map((el) => el.textContent);
+    expect(names).toEqual(["plan.pdf", "logo.png"]);
+    expect(files!.querySelector("button")).toBeNull();
     const copy = fwdEngine!.read().list<EngineMessage>("message").find((x) => x.id !== "m1");
     expect(copy, "no Sent copy").toBeDefined();
     await fwdEngine!.loadAttachments(copy!.id);

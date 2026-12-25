@@ -1,6 +1,7 @@
 import type { ServerAddressOpts, ServerAddressWire, ServerSearchInit, ServerSearchOpts, ServerSearchWire } from "../engine.js";
 import type { WindowSyncFailure } from "../window-sync-failure.js";
 import type { WindowSearchPhases } from "../search-phases.js";
+import type { DraftFilesDoor } from "../draft-files-door.js";
 import type {
   SyncChange, SyncResponse,
 } from "../types.js";
@@ -242,6 +243,9 @@ export interface EngineAdapter {
   /** The first autosave's receipt, null for a vacant key, or undefined when the server cannot attest either. */
   draftFromCreate?(key: string): Promise<CreatedDraftRow | null | undefined>;
   draftUndoCreateFor?(draftId: string, keys: readonly string[]): Promise<{ key: string; revision: string } | null>;
+
+  /** The files of drafts on the account's server. Absent: this adapter has none. */
+  readonly draftFiles?: DraftFilesDoor;
 
   /**
    * Fetch one message's body text, or `null` when this adapter serves no

@@ -636,3 +636,29 @@ export function worldOf(at: WorldState): World {
   };
   return { engine, port, setup };
 }
+
+export function busyCalendar() {
+  const events = Array.from({ length: 5000 }, (_, index) => {
+    const offset = Math.floor(index / 10) - 250;
+    const hour = offset === 0 ? 11 : 7 + (index % 10);
+    const start = new Date(Date.UTC(2026, 10, 10 + offset, hour));
+    const startsAt = start.toISOString();
+    const day = startsAt.slice(0, 10).replaceAll("-", "");
+    const from = startsAt.slice(11, 16);
+    const endsAt = new Date(start.getTime() + 30 * 60000).toISOString();
+    const to = endsAt.slice(11, 16);
+    const id = `visit-${index}`;
+    return {
+      ...event({ id, cal: "mila", title: `Visit ${index}`, day, from, to }),
+      start: { ...zoned(day, from), zone: "UTC" },
+      end: { ...zoned(day, to), zone: "UTC" },
+      startsAt,
+      endsAt,
+    };
+  });
+  return {
+    calendar_connection: [connection("google", "google", "Workshop", null)],
+    calendar: [calendar("mila", "google", "Mila", "#039BE5", { timeZone: "UTC" })],
+    calendar_event: events,
+  };
+}

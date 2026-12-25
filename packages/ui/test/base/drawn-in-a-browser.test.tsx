@@ -5826,8 +5826,9 @@ describe("the rail's folders, many of them", () => {
     name: `Folder ${i}`,
     depth: i % 3 === 2 ? 1 : 0,
   }));
+  // As the frame stands it: a cell of a grid, so the rail is as high as its room whatever is in it.
   const rail = (
-    <div style={{ height: 520, display: "flex", flexDirection: "column", width: 248 }}>
+    <div style={{ height: 520, display: "grid", gridTemplateRows: "minmax(0, 1fr)", width: 248 }}>
       <Rail
         label="Places"
         groups={[

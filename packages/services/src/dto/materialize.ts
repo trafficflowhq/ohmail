@@ -18,6 +18,7 @@ import {
   rulesTheActWrote, pendingRefileFrom, refileOwed, SCREENER_REVIEW_STATUS, SCREENER_SUGGESTION_PROVENANCE,
   needsActionLetters, needsActionExclusions,
 } from "@trafficflow/db";
+import { withDraftFiles } from "./draft-files.js";
 import { dialect } from "@trafficflow/db/dialect";
 import type {
   ApprovalDTO,
@@ -865,7 +866,7 @@ export async function materializeDrafts(
   if (ids.length === 0) return out;
   const rows = await db.select().from(drafts)
     .where(and(inArray(drafts.id, [...new Set(ids)]), eq(drafts.accountId, accountId)));
-  for (const r of rows) out.set(r.id, draftRowToDTO(r));
+  for (const dto of await withDraftFiles(db, accountId, rows.map(draftRowToDTO))) out.set(dto.id, dto);
   return out;
 }
 
@@ -1013,7 +1014,7 @@ export async function materializeRule(db: Db, accountId: string, id: string): Pr
 export async function materializeDraft(db: Db, accountId: string, id: string): Promise<DraftDTO | null> {
   const [d] = await db.select().from(drafts)
     .where(and(eq(drafts.id, id), eq(drafts.accountId, accountId))).limit(1);
-  return d ? draftRowToDTO(d) : null;
+  return d ? (await withDraftFiles(db, accountId, [draftRowToDTO(d)]))[0]! : null;
 }
 
 /**

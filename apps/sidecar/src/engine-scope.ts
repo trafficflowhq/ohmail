@@ -2,7 +2,7 @@ import type { KeyProvider, KekEnvIdentity, OpenSendAdapter } from "@trafficflow/
 import type { ImapConfig, NetTimeouts } from "@trafficflow/core/adapters/imap";
 import type { DrizzleRepo } from "@trafficflow/core/adapters/drizzle-repo";
 import type { SignatureCheck } from "@trafficflow/core/adapters/dkim";
-import type { AuthConfig, UnsubscribeService, SearchSupersede, PassContext } from "@trafficflow/services/mail";
+import type { AuthConfig, DraftFilesService, UnsubscribeService, SearchSupersede, PassContext } from "@trafficflow/services/mail";
 import type { App, ProbeDialer, SmtpProbeOptions, ApiDeps } from "@trafficflow/api/local";
 import type { SignOutFence } from "./signout-fence.js";
 import type { ResolvedHostConfig } from "./host-listener.js";
@@ -72,6 +72,10 @@ export interface EngineScope {
   authConfig: AuthConfig;
   durableKey: boolean;
   keyProvider: KeyProvider;
+  /* The files of drafts kept here (`draft-files-here.ts`); undefined where this engine keeps none. */
+  draftFiles: DraftFilesService | undefined;
+  /* The bytes and rows of ended files, with the hourly retention; never throws. */
+  sweepDraftFiles: () => Promise<void>;
   kekIdentity: KekEnvIdentity | null;
   ai: LocalAi;
   hostConfig: ResolvedHostConfig;

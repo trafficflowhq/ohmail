@@ -341,7 +341,8 @@ it("reopens a refused letter after reload and delivers it once on reconnect", as
   const first = new OhmailEngine({ store, adapter });
   const source = openTab(first);
   await act(async () => { await first.start(); });
-  await act(async () => { expect(source.send()).toBe(true); });
+  const attachments = [{ filename: "notes.txt", contentType: "text/plain", contentBase64: btoa(BODY) }];
+  await act(async () => { expect(source.send({ ...letter, attachments })).toBe(true); });
   await waitFor(() => expect(first.waitingSends()).toHaveLength(1));
   source.unmount();
   const engine = new OhmailEngine({ store, adapter });
@@ -373,6 +374,7 @@ it("reopens a refused letter after reload and delivers it once on reconnect", as
   card.rerender();
   expect(card.result.current.composeLanding?.id).toBe(route.open);
   expect(card.result.current.outgoing(COMPOSE_SEND_KEY)).toMatchObject({ body: BODY, send: { phase: "queued" } });
+  expect(card.result.current.outgoing(COMPOSE_SEND_KEY)?.attachments).toEqual(attachments);
   expect(engine.pendingMutations()).toHaveLength(1);
   offline = false;
   await act(async () => { window.dispatchEvent(new Event("online")); });

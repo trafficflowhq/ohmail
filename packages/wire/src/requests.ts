@@ -237,6 +237,8 @@ export interface CreateDraftBody {
   replyAlternate?: DraftReplyAlternate | null;
   /** Picked filenames for recovery. Omit on update to retain them, or send an empty list to clear them. */
   attachmentNames?: string[];
+  /** On create, by Undo: the discarded draft whose files the server still has for this letter. */
+  filesOf?: string;
   subject?: string;
   /**
    * The text/plain body.
@@ -273,7 +275,7 @@ export interface CreateDraftBody {
  * the moment the row has left `draft` — a send in flight keeps the identity it was reserved
  * under.
  */
-export type PatchDraftBody = Partial<CreateDraftBody>;
+export type PatchDraftBody = Partial<Omit<CreateDraftBody, "filesOf">>;
 
 /**
  * DraftsService â MANUAL compose CRUD for `/drafts`. A draft is STORED and never

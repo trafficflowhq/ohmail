@@ -30,12 +30,18 @@
   flex-wrap: wrap;
 }
 
-:root[data-touch="1"] .away-piles-hint .gloss-t {
+/* The 14px glyph is too small for a mouse: the trigger carries a transparent pad five pixels
+   out on every side (a 24px hit area); touch keeps the wider inset. */
+.away-piles-hint .gloss-t {
   position: relative;
 }
 
-:root[data-touch="1"] .away-piles-hint .gloss-t::after {
+.away-piles-hint .gloss-t::after {
   content: "";
   position: absolute;
+  inset: -5px;
+}
+
+:root[data-touch="1"] .away-piles-hint .gloss-t::after {
   inset: calc(-1 * var(--s2));
 }

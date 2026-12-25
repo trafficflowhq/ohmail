@@ -8,7 +8,13 @@ import { useContext, useEffect, useMemo, useState, type ReactNode, type Ref } fr
 import { MailRowMenu, type MenuTarget } from "../../place-list/MailRowMenu.js";
 import { Attach, AttachRoom, Files, FileTile, SendStatus, type ComposerProps } from "@ohmail/ui/mail";
 import { Button } from "@ohmail/ui/base";
-import { base64Bytes, useLetterFiles, type LetterCap, type LetterFiles } from "@ohmail/app-logic/write/files";
+import {
+  serverFileOf,
+  sizeOfFile,
+  useLetterFiles,
+  type LetterCap,
+  type LetterFiles,
+} from "@ohmail/app-logic/write/files";
 import { forwardSourceOf } from "@ohmail/app-logic/writing";
 import { fileLookOf } from "@ohmail/app-logic/reader";
 import { FilePreview, PdfLookContext } from "../../reader/look/FilePreview.js";
@@ -17,6 +23,7 @@ import type { Writing } from "../ports.js";
 import { useWriteBeside } from "../above.js";
 import { kindOf } from "./kind.js";
 import { usePickedFile, useRemovalFocus } from "./file-focus.js";
+import { useFileBlob, useWithWaiting } from "./on-server.js";
 import { Quality } from "./Quality.js";
 
 export interface FilesView {
@@ -45,6 +52,8 @@ interface UseFilesOptions {
   messageSelection?: Writing["composeForwardSelection"];
   letterEpochNow?: () => number;
   focusEditor?: () => void;
+  /** The letter's files on the account's server: what another device is still handing over, and the bytes of one for a look. */
+  onServer?: Writing["composeFiles"];
 }
 
 // Different files can share a name. Keep each tile with its attachment as the list shrinks.
@@ -67,6 +76,7 @@ export function useFiles({
   messageSelection,
   letterEpochNow,
   focusEditor,
+  onServer,
 }: UseFilesOptions): FilesView {
   const t = useText("write");
   const beside = useWriteBeside();
@@ -75,8 +85,7 @@ export function useFiles({
   const previewWords = useText("attachmentPreview");
   const { active, setPicked, restore, close } = usePickedFile(list);
   const letterFiles = { list, onList, onStart, cap: cap.bytes, pictures: beside.pictures, letterEpochNow };
-  const model = useLetterFiles(letterFiles);
-  const total = beside.size(cap.bytes);
+  const model = useWithWaiting(useLetterFiles(letterFiles), onServer?.waiting);
   const said = fileNotes(model, (bytes) => beside.size(bytes), t);
   const hasPending = Boolean(messageSelection?.pending.length);
   const pickingLocked = locked || hasPending;
@@ -92,7 +101,7 @@ export function useFiles({
       <Attach
         buttonRef={removalFocus.attachButton}
         key={letterEpochNow?.()}
-        label={forward ? t("files.attachForward", { size: total }) : t("files.attach", { size: total })}
+        label={t(forward ? "files.attachForward" : "files.attach", { size: beside.size(cap.bytes) })}
         disabled={pickingLocked}
         onFiles={pick}
       />
@@ -106,7 +115,7 @@ export function useFiles({
               <DraftTile
                 key={identity(file)}
                 file={file}
-                size={beside.size(base64Bytes(file.contentBase64))}
+                size={beside.size(sizeOfFile(file))}
                 buttonRef={(button) => removalFocus.track(at, button)}
                 off={
                   locked
@@ -135,10 +144,11 @@ export function useFiles({
           </Files>
           {active ? (
             <DraftPreview
+              fetch={onServer?.fetch}
               file={active}
               facts={[
                 kindOf(active.filename, active.contentType),
-                beside.size(base64Bytes(active.contentBase64)),
+                beside.size(sizeOfFile(active)),
                 ...(list.length > 1
                   ? [previewWords("count", { index: list.indexOf(active) + 1, total: list.length })]
                   : []),
@@ -158,7 +168,7 @@ export function useFiles({
             </Button>
           ) : null}
           {list.length > 0 ? (
-            <AttachmentUsage list={list} model={model} total={total} locked={locked} />
+            <AttachmentUsage list={list} model={model} total={beside.size(cap.bytes)} locked={locked} />
           ) : null}
         </>
       ),
@@ -231,15 +241,6 @@ function AttachmentUsage({
   );
 }
 
-function attachmentBlob(file: ComposeAttachment): Blob | undefined {
-  try {
-    const bytes = Uint8Array.from(atob(file.contentBase64), (char) => char.charCodeAt(0));
-    return new Blob([bytes], { type: file.contentType.split(";")[0]?.trim().toLowerCase() });
-  } catch {
-    return undefined;
-  }
-}
-
 function useFileImage(blob: Blob | undefined, image: boolean): string | undefined {
   const [url, setUrl] = useState<{ blob: Blob; value: string } | null>(null);
   useEffect(() => {
@@ -269,8 +270,9 @@ function DraftTile({
   const preview = t("preview", { name: file.filename });
   const source = forwardSourceOf(file);
   const image = fileLookOf(file.contentType) === "image";
-  const blob = useMemo(() => (image ? attachmentBlob(file) : undefined), [file, image]);
-  const src = useFileImage(blob, image);
+  // The small picture of one that is on the server alone is not worth its bytes: the look at it fetches them.
+  const blob = useFileBlob(file, image && serverFileOf(file)?.here !== false, undefined);
+  const src = useFileImage(blob ?? undefined, image);
   return (
     <>
       <FileTile
@@ -324,7 +326,9 @@ function DraftPreview({
   usePdf,
   close,
   step,
+  fetch,
 }: {
+  fetch: NonNullable<Writing["composeFiles"]>["fetch"] | undefined;
   file: ComposeAttachment;
   facts: string;
   usePdf: React.ContextType<typeof PdfLookContext>;
@@ -332,21 +336,22 @@ function DraftPreview({
   step?: (delta: number) => void;
 }) {
   const kind = fileLookOf(file.contentType);
-  const blob = useMemo(() => (kind === "other" ? undefined : attachmentBlob(file)), [file, kind]);
-  const src = useFileImage(blob, kind === "image");
+  const blob = useFileBlob(file, kind !== "other", fetch);
+  const src = useFileImage(blob ?? undefined, kind === "image");
+  const coming = kind !== "other" && blob === undefined && serverFileOf(file)?.here === false;
   return (
     <FilePreview
       item={{
         id: file.filename,
         filename: file.filename,
         mimeType: file.contentType,
-        sizeBytes: base64Bytes(file.contentBase64),
-        state: "ready",
+        sizeBytes: sizeOfFile(file),
+        state: coming ? "loading" : blob === null ? "failed" : "ready",
         inline: false,
         objectUrl: src,
       }}
       facts={facts}
-      blob={blob}
+      blob={blob ?? undefined}
       usePdf={usePdf}
       onClose={close}
       step={step}

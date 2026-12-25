@@ -81,6 +81,7 @@ import {
   ruleRemovals,
   rules,
   scheduledSendFiles,
+  draftFiles,
   SCREENER_SUGGESTION_PROVENANCE,
   SCREENER_SUGGESTION_STATUS,
   sessions,
@@ -201,7 +202,7 @@ export const RETAINED = new Set([
 ]);
 
 /**
- * The one table erasure EXPIRES rather than deletes, so its rows are still here afterwards.
+ * The tables erasure EXPIRES rather than deletes, so their rows are still here afterwards.
  *
  * A staging row is the only key to bytes in the object store, and the worker's sweep removes row
  * and object as a pair keyed on `expires_at <= now()`. Deleting the row here would orphan the
@@ -209,8 +210,11 @@ export const RETAINED = new Set([
  * actual file behind and unreachable — so erasure brings the expiry forward instead. Asserted
  * directly by the "brings staged attachment tickets forward to expire NOW" case in both suites,
  * which is what stops this exemption from being a hole in the sweep.
+ *
+ * `draft_files` (mail 0257) is the same, and its row loses the file's key and name in the erasure's own statement:
+ * `draft-files.test.ts` asserts both, and that the clean-up then leaves no bytes.
  */
-export const EXPIRED_NOT_DELETED = new Set(["attachment_staging"]);
+export const EXPIRED_NOT_DELETED = new Set(["attachment_staging", "draft_files"]);
 
 /** PGlite returns `{ rows }`; postgres-js returns the array itself. */
 export function rowsOf<T>(r: unknown): T[] {
@@ -607,6 +611,11 @@ export async function seedFullAccount(db: Db, name = "Mila Brunner"): Promise<Se
     accountId, mailboxId, draftId: draft!.id, sendKey: `sk-${u}`, fileNo: 1, filename: "b.pdf",
     contentType: "application/pdf", sizeBytes: 4, contentSha256: "cd".repeat(32), rawB64: "c2VhbGVk", dekEnc: `dek-${u}`, dekKeyVersion: 1,
   }]);
+  await db.insert(draftFiles).values({
+    accountId, id: randomUUID(), draftId: draft!.id, filename: "glaze-table.pdf", contentType: "application/pdf",
+    sizeBytes: 4, contentSha256: "ef".repeat(32), pieces: 1, received: 1, dekEnc: `file-key-${u}`, dekKeyVersion: 1,
+    readyAt: NOW, expiresAt: LATER,
+  });
   const [unsubRecord] = await db.insert(unsubscribeRecords).values({
     accountId, mailboxId, listKey: `list-${u}`, state: "sent", httpStatus: 202, messageId,
   }).returning();
