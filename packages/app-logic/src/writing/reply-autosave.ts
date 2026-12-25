@@ -129,6 +129,7 @@ export interface ReplyAutosave {
   waitedOf: (lane: string) => ReadonlySet<string>;
   /** The editor shows the row's words again: the lane's earlier waiting saves are not these words. */
   opened: (lane: string) => void;
+  needsSave: (lane: string) => boolean;
   /** Before a restart: the open editor's words are written now, as its pause would write them. */
   flush: () => Promise<void>;
   waitForWrite: (lane: string) => Promise<void>;
@@ -761,6 +762,11 @@ export function useReplyAutosave(
   const settleWrites = useCallback(async (): Promise<void> => {
     for (let i = 0; i < 8 && writes.current.size > 0; i++) await Promise.allSettled([...writes.current.values()]);
   }, []);
+  const needsSave = useCallback((lane: string): boolean => {
+    const current = formRef.current;
+    return current?.lane === lane && replyWorthCreating(current) &&
+      (writes.current.has(lane) || signatureOf(current) !== saved.current.get(lane));
+  }, []);
   const flush = useCallback(async (): Promise<void> => {
     // A write on the wire carries older words: waited out, not deduped against.
     await settleWrites();
@@ -770,7 +776,7 @@ export function useReplyAutosave(
   }, [settleWrites, writeNow]);
   return {
     seal, sending, cancelled, baseline, forget, asSaved, rebind, owns, bindingOf, ownsRow, restore, awaits, settled, notSent, takeOwn, fork,
-    waitedOf, opened, flush, waitForWrite: wireClear,
+    waitedOf, opened, needsSave, flush, waitForWrite: wireClear,
     saveRefused: lane !== null && refused?.lane === lane && refused.binding === bindingOf(lane),
   };
 }

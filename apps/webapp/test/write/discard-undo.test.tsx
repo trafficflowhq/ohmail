@@ -4,9 +4,10 @@
  * Cancel does after its question, and Undo puts the words back through the new-letter door, as a new row. Today's Cancel
  * (the old view's question, then the press) offers nothing back.
  */
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EMPTY_COMPOSE, readComposeDraft, resetComposerForTest } from "@ohmail/app-logic/writing/compose";
 import { UNDO_MS } from "@ohmail/app-logic/press";
+import type { EngineDraft } from "@ohmail/wire";
 import en from "../../messages/en.json";
 import { act, message, stubDom } from "../_draft-shell.js";
 import { letter } from "../_handoff-steps.js";
@@ -100,6 +101,32 @@ describe("a reply's discard", () => {
     await rounds(6);
     expect(w.replyTo()).toBe("m1");
     expect(w.now().replyBody.text).toBe("Noon works.");
+  });
+
+  it.each([true, false])("keeps both replies when opening the restored draft (save succeeds: %s)", async (save) => {
+    const w = await mountWriting({ messages: [message("m1")], hash: "#/ohbox" });
+    await act(async () => w.now().openReply("m1"));
+    await act(async () => w.now().onReplyBody({ text: "Noon works.", html: "" }));
+    await act(async () => w.now().discardReply());
+    await rounds(6);
+    const undo = w.reports.find((r) => r.message === en.compose.toastDiscard)!.options!.onAction!;
+    await act(async () => w.now().openReply("m1"));
+    await act(async () => w.now().onReplyBody({ text: "How about one?", html: "" }));
+    await act(async () => undo());
+    await rounds(6);
+    const drafts = () => w.engine.read().list<EngineDraft>("draft");
+    expect(drafts().map((d) => d.body)).toEqual(["Noon works."]);
+    if (!save) vi.spyOn(w.engine, "mutate").mockRejectedValueOnce(new Error("save failed"));
+    await act(async () => w.now().openDraft(drafts()[0]!));
+    await rounds(8);
+    if (save) {
+      expect(w.now().replyBody.text).toBe("Noon works.");
+      expect(drafts().map((d) => d.body).sort()).toEqual(["How about one?", "Noon works."]);
+    } else {
+      expect(w.now().replyBody.text).toBe("How about one?");
+      expect(drafts().map((d) => d.body)).toEqual(["Noon works."]);
+      expect(w.reports.map((r) => r.message)).toContain(en.drafts.reopenBlockedUnsaved);
+    }
   });
 
   it("offers nothing back for a reply with no words", async () => {

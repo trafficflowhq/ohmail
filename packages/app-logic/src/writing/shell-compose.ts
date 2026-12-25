@@ -4592,7 +4592,7 @@ export function useShellCompose({
           bindLandedUndoCopies(engine, scope);
           const recovery = recoverUndoCopyFor(engine, row, scope, current);
           const open = () => {
-            if (current()) openDraftWithBody(row, body, files, current, under);
+            if (current()) void openDraftWithBody(row, body, files, current, under);
           };
           if (recovery)
             void recovery.then(open, (error: unknown) => {
@@ -4622,7 +4622,7 @@ export function useShellCompose({
    * left this row, when the door holds that press ({@link openNotSent}); no row stores them.
    */
   const openDraftWithBody = useStableCallback(
-    (
+    async (
       d: EngineDraft,
       body: string,
       pressed?: ComposeAttachment[],
@@ -4669,8 +4669,21 @@ export function useShellCompose({
       if (under && parked) return;
       if (parent && !parked) {
         const mode = d.inReplyToMessageId == null ? "forward" : "reply";
-        draftOriginal.current = under && reader.get("message", parent.id) == null ? parent : null;
         const lane = replyDraftKey(mode, parent.id);
+        // A different draft in the same editor skips the save on close.
+        const own =
+          handle.kind === "create"
+            ? replyAutosave.owns(lane, handle.key)
+            : laneRowOf(lane) === handle.id || replyAutosave.ownsRow(lane, handle.id);
+        if (!under && !own && replyAutosave.needsSave(lane)) {
+          await replyAutosave.flush();
+          if (draftFrame.current !== openedBy || stillCurrent?.() === false) return;
+          if (replyAutosave.needsSave(lane)) {
+            toast(t("drafts.reopenBlockedUnsaved"));
+            return;
+          }
+        }
+        draftOriginal.current = under && reader.get("message", parent.id) == null ? parent : null;
         leaveThread(lane);
         const scratch = under ? readReplyDraft(lane, scope) : null;
         const adoption = adoptReplyRow(lane, d, body, {
