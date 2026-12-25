@@ -94,6 +94,15 @@
     margin: var(--oh-groupheading-out);
     padding: var(--oh-groupheading-in);
     border-radius: var(--r-row);
+    /* The name is only a line high; the press may be wider than the line, so its band is anchored here. */
+    position: relative;
+  }
+
+  /* A band over the line's own pixels and the small margins beside it: the same target for every pointer. */
+  .oh-groupheading-fold::after {
+    content: "";
+    position: absolute;
+    inset: -2px 0;
   }
 
   .oh-groupheading-chevron {
@@ -106,13 +115,8 @@
     transform: rotate(-90deg);
   }
 
-  :root[data-touch="1"] .oh-groupheading-fold {
-    position: relative;
-  }
-
+  /* Touch keeps its own, larger reach. */
   :root[data-touch="1"] .oh-groupheading-fold::after {
-    content: "";
-    position: absolute;
     inset: var(--oh-groupheading-reach);
   }
 
