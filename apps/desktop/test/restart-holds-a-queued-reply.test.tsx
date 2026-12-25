@@ -42,7 +42,7 @@ async function expectRestartHeld(): Promise<void> {
   const restart = vi.fn();
   await act(async () => announceUpdate({ kind: "ready", key: "ready:2.0.1", version: "2.0.1", act: restart }));
   const notices = screen.getAllByRole("status").map((notice) => notice.textContent);
-  expect(notices).toEqual(expect.arrayContaining([expect.stringContaining(en.update.lineWaitForSend)]));
+  expect(notices).toEqual(expect.arrayContaining([expect.stringContaining(en.update.cardWaitsSend)]));
   expect(screen.queryByRole("button", { name: en.update.lineRestartToUpdate })).toBeNull();
   expect(restart).not.toHaveBeenCalled();
 }
