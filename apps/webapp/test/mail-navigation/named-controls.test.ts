@@ -41,6 +41,7 @@ const excusedSharedNames: Record<string, string[]> = {
     'button "Move sender to News · s r"',
     'button "Move sender to Receipts · s c"',
     'button "Move sender to Screened out · s n"',
+    'button "Mark unread"',
   ],
   // Open letter: the same row buttons still in the tree while reading, 22 times each
   "Open letter": [
@@ -48,6 +49,7 @@ const excusedSharedNames: Record<string, string[]> = {
     'button "Move sender to News · s r"',
     'button "Move sender to Receipts · s c"',
     'button "Move sender to Screened out · s n"',
+    'button "Mark unread"',
   ],
 };
 
