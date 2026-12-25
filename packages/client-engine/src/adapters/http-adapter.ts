@@ -349,6 +349,12 @@ export const SCHEDULED_FILES_PAGE_TIMEOUT_MS = 90_000;
 export const ATTACHMENT_HEADERS_TIMEOUT_MS = IMAP_ADMISSION_WINDOW_MS + 15_000;
 
 /**
+ * Silence this long in the middle of an attachment ends its read as one to try again. Longer than the wait for the answer
+ * itself: the server may have to ask the mail server for the next piece.
+ */
+export const ATTACHMENT_IDLE_MS = ATTACHMENT_HEADERS_TIMEOUT_MS + 30_000;
+
+/**
  * How long the client waits for `GET /messages/:id/attachments`. `fetch`
  * has no default deadline, so a request the server accepts and never
  * answers (a dead proxy, a half-open connection) left `loadAttachments` in
@@ -2075,7 +2081,38 @@ export class HttpAdapter implements EngineAdapter {
       }),
     );
     if (!res.ok) throw await this.rejectionOf(res, "read");
-    return responseBlob(res);
+    return this.idleBodyBlob(res);
+  }
+
+  /**
+   * An attachment's body under an idle deadline: the deadline of the answer ends with its headers, and a connection that
+   * died after them hung the read for good. The bound is on silence, not on the whole: a file that keeps coming takes the
+   * time it needs. The runtime still makes the Blob, so a large file is not held twice.
+   */
+  private async idleBodyBlob(res: Response): Promise<Blob> {
+    const body = res.body;
+    // React Native has no stream to watch: read as ever.
+    if (!body || typeof body.pipeThrough !== "function" || typeof TransformStream !== "function") return responseBlob(res);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let stalled!: (err: MutationRejectedError) => void;
+    const silence = new Promise<never>((_, reject) => { stalled = reject; });
+    const wait = (stream: TransformStreamDefaultController<Uint8Array>) => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        const err = new MutationRejectedError(`the attachment body stopped coming for ${ATTACHMENT_IDLE_MS} ms`, { code: "timeout", retryable: true });
+        stalled(err);
+        stream.error(err);
+      }, ATTACHMENT_IDLE_MS);
+    };
+    const watched = body.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
+      start: wait, transform: (piece, stream) => { wait(stream); stream.enqueue(piece); },
+    }));
+    const type = res.headers.get("content-type");
+    try {
+      return await Promise.race([responseBlob(new Response(watched, type === null ? {} : { headers: { "content-type": type } })), silence]);
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   fetchForwardSource(messageId: string, maxBytes: number): Promise<Blob> {

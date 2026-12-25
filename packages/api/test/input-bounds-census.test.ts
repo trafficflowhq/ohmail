@@ -1348,6 +1348,7 @@ const QUERY_PARAMS: Readonly<Record<string, ParamBound>> = {
   "routes/events.ts#stream": "identifier",
   "routes/drafts.ts#ifContentRevision": "length-capped",
   "routes/drafts.ts#ifUpdatedAt": "length-capped",
+  "routes/drafts.ts#undoFiles": "length-capped",
   // The storage refusal's scheduling question: a total instant (`readInstant`, whose anchored
   // pattern refuses any other shape), hashed and matched by one equality against the scheduling
   // receipt — nothing of it as written reaches a query.
@@ -1876,6 +1877,10 @@ const IN_SINKS: Readonly<Record<string, { origin: ArrayOrigin; count: number }>>
   },
   "idempotency.ts :: keys.slice(i, i + ID_CHUNK)": {
     origin: { bounded: "one `ID_CHUNK` (500) slice of the account's live idempotency keys" },
+    count: 1,
+  },
+  "mailbox-erasure.ts :: waiting.map((r) => r.id)": {
+    origin: { bounded: "one step's page of files that wait for an Undo — at most `ERASE_BATCH`, read by a `limit` on the step's own select" },
     count: 1,
   },
   "mailbox-erasure.ts :: touched": {
