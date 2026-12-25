@@ -297,7 +297,7 @@ async function freshFrame(page: Page, name: string) {
 
 /** The composer's autosave pause (`compose-autosave.ts`). */
 const AUTOSAVE_PAUSE_MS = 2_000;
-async function sendFresh(page: Page, frames = false, body = NEW_BODY, lang: "en" | "de" = "en") {
+async function sendFresh(page: Page, frames = false, body = NEW_BODY, lang: "en" | "de" = "en", attach = false) {
   const w = WORDS[lang].write;
   const frame = lang === "de" ? frameDe : frameEn;
   await page.getByRole("button", { name: frame.frame.dock.write }).first().click();
@@ -306,6 +306,12 @@ async function sendFresh(page: Page, frames = false, body = NEW_BODY, lang: "en"
   await to.press("Enter");
   await page.getByRole("textbox", { name: w.subject, exact: true }).fill(NEW_SUBJECT);
   await page.locator('.oh-composer [contenteditable="true"][role="textbox"]').fill(body);
+  if (attach) {
+    await page.locator('.oh-composer input[type="file"]').setInputFiles({
+      name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("Meeting notes"),
+    });
+    await page.locator(".oh-composer .oh-file").waitFor();
+  }
   if (frames) await freshFrame(page, "01-write");
   await page.getByRole("button", { name: w.send, exact: true }).first().click();
 }
@@ -345,6 +351,26 @@ it.each([390, 1024, 1280])("keeps the first line and tools clear when editing a 
 }, 20_000);
 
 describe("fresh letter landing", () => {
+  it("shows a picked file under the outgoing text and opens its contents", async () => {
+    const page = await open(1440, 840);
+    try {
+      await sendFresh(page, false, NEW_BODY, "en", true);
+      const card = page.locator("[data-outgoing] [data-reader-card]");
+      await card.locator("[data-read-body]").waitFor();
+      const tile = card.locator(":scope > .oh-files .oh-file");
+      expect(await tile.count()).toBe(1);
+      expect((await tile.boundingBox())!.y).toBeGreaterThan((await card.locator("[data-read-body]").boundingBox())!.y);
+      expect(await tile.innerText()).toContain("13 B");
+      const download = page.waitForEvent("download");
+      await tile.getByRole("button", { name: "Download notes.txt" }).click();
+      expect(readFileSync(await (await download).path(), "utf8")).toBe("Meeting notes");
+      await tile.getByRole("button", { name: "Preview notes.txt" }).click();
+      await page.getByText("Meeting notes", { exact: true }).waitFor();
+    } finally {
+      await page.context().close();
+    }
+  }, 20_000);
+
   it.each([{ width: 1440, lang: "en" }, { width: 360, lang: "de" }] as const)(
     "keeps Details open through filing at width $width",
     async ({ width, lang }) => {

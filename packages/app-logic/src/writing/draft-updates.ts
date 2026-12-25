@@ -1,4 +1,4 @@
-import type { EngineDraft } from "@ohmail/wire";
+import type { ComposeAttachment, EngineDraft } from "@ohmail/wire";
 import type { MutationResult, OhmailEngine } from "@ohmail/client-engine";
 import type { StorageScope } from "../storage/scope.js";
 import {
@@ -9,6 +9,7 @@ import {
   type SwitchCopy,
 } from "./compose.js";
 
+import { serverFileOf } from "../write/server-file.js";
 import { DraftReceipts } from "./draft-receipts.js";
 
 export function afterDraftSwitch(): Promise<void> {
@@ -24,6 +25,66 @@ export function afterDraftSwitch(): Promise<void> {
     });
   });
 }
+
+/** Only the files visible at Discard may follow the letter. A later save may change the revision alone. */
+export function fileDiscard(
+  engine: OhmailEngine,
+  id: string | null,
+  files: readonly ComposeAttachment[] | undefined,
+  base: string | null,
+) {
+  if (!id) return;
+  const row = engine.confirmedDraft?.(id);
+  const up = engine.draftFilesUp;
+  if (up?.keptNow() !== true && !row?.files?.length) return;
+  const undoFileIds: string[] = [];
+  for (const file of files ?? []) {
+    const mark = serverFileOf(file);
+    if (!mark) continue;
+    const held = up?.files(mark.slot).find((f) => f.id === mark.id);
+    if (!mark.here || held?.pieces != null || row?.files?.some((f) => f.id === mark.id))
+      undoFileIds.push(mark.id);
+  }
+  const revision = base ?? row?.contentRevision;
+  let queued: string | undefined;
+  let finish!: (deleted: boolean) => void;
+  const settled = new Promise<boolean>((resolve) => {
+    finish = resolve;
+  });
+  const unchanged = () => {
+    const current = engine.confirmedDraft?.(id);
+    return (
+      !!row &&
+      !!revision &&
+      current?.status === "draft" &&
+      current.contentRevision === revision &&
+      current.updatedAt === row.updatedAt &&
+      (current.files?.length ?? 0) === undoFileIds.length &&
+      (current.files ?? []).every((file) => undoFileIds.includes(file.id))
+    );
+  };
+  return {
+    id,
+    revision,
+    undoFileIds,
+    unchanged,
+    answer(result: MutationResult) {
+      if (result.status === "queued") queued = result.key;
+      else finish(result.status === "confirmed");
+    },
+    async undo(withdrawn?: () => void): Promise<"withdrawn" | "refused" | "deleted"> {
+      if (queued && (await engine.withdrawQueued?.(queued).catch(() => "unknown")) === "withdrawn") {
+        withdrawn?.();
+        // A lost DELETE response can leave a retry queued after sync has confirmed the deletion.
+        if (!engine.confirmedDraft?.(id) && engine.store.isTombstoned("draft", id)) return "deleted";
+        return unchanged() ? "withdrawn" : "refused";
+      }
+      return (await settled) ? "deleted" : "refused";
+    },
+  } as const;
+}
+
+export type FileDiscard = ReturnType<typeof fileDiscard>;
 
 interface Update {
   edited: number;
@@ -130,11 +191,12 @@ export class DraftUpdates {
    * revision. A later edit by any other writer stays on the account. */
   async discard(
     id: string,
-    initial: { ifContentRevision?: string; ifUpdatedAt?: string },
+    initial: { ifContentRevision?: string; ifUpdatedAt?: string; undoFileIds?: readonly string[] },
     issue: (version: typeof initial, onSettled: (result: MutationResult) => void) => Promise<MutationResult>,
     allowed: () => boolean,
     onSettled: (result: MutationResult) => void,
     saveTicket?: string,
+    guard?: FileDiscard,
   ) {
     const attempt = async (version: typeof initial, retry: boolean): Promise<MutationResult> => {
       let queued = false;
@@ -167,7 +229,8 @@ export class DraftUpdates {
         await this.engine.discardAbandoned?.(result.id).catch(() => undefined);
         return answer;
       };
-      const result = await issue(version, (receipt) => {
+      const guarded = guard ? { ...version, undoFileIds: guard.undoFileIds } : version;
+      const result = await issue(guarded, (receipt) => {
         if (queued)
           void settle(receipt)
             .then((answer) => {

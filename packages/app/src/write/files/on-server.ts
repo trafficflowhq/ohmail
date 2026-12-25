@@ -12,10 +12,10 @@ export function useWithWaiting(picked: LetterFiles, waiting: readonly string[] |
   );
 }
 
-function attachmentBlob(file: ComposeAttachment): Blob | undefined {
+export function attachmentBlob(file: ComposeAttachment, type = file.contentType): Blob | undefined {
   try {
     const bytes = Uint8Array.from(atob(file.contentBase64), (char) => char.charCodeAt(0));
-    return new Blob([bytes], { type: file.contentType.split(";")[0]?.trim().toLowerCase() });
+    return new Blob([bytes], { type: type.split(";")[0]?.trim().toLowerCase() });
   } catch {
     return undefined;
   }

@@ -235,6 +235,70 @@ describe("the places' states, each drawn", () => {
   }, 1_200_000);
 });
 
+it.each(["light", "dark"] as const)(
+  "a group heading accepts a press across 24 pixels without taking its neighbour ($scheme)",
+  async (scheme) => {
+    const page = await browser!.newPage({ viewport: { width: 1440, height: 900 } });
+    try {
+      await openPlacesPage(page, `screen=tags&lang=en&scheme=${scheme}`);
+      const fold = page.locator(".oh-groupheading-fold").locator("visible=true").first();
+      await fold.waitFor();
+      /* The band a person with an unsteady pointer aims at: the button's centre and 11 pixels each side of it. */
+      const band = await fold.evaluate((button) => {
+        const box = button.getBoundingClientRect();
+        const x = box.x + box.width / 2;
+        const cy = box.y + box.height / 2;
+        const reaches = (y: number) => {
+          const el = document.elementFromPoint(x, y);
+          return el === button || button.contains(el);
+        };
+        return { height: box.height, centre: reaches(cy), above: reaches(cy - 11), below: reaches(cy + 11) };
+      });
+      expect(band.height).toBeGreaterThan(0);
+      expect(band.centre, "the centre of the fold reaches it").toBe(true);
+      expect(band.above, "11 pixels above the centre reach the fold").toBe(true);
+      expect(band.below, "11 pixels below the centre reach the fold").toBe(true);
+
+      const before = await fold.getAttribute("aria-expanded");
+      await fold.press("Enter");
+      await expect.poll(() => fold.getAttribute("aria-expanded")).not.toBe(before);
+      await fold.press("Enter");
+      await expect.poll(() => fold.getAttribute("aria-expanded")).toBe(before);
+
+      /* The row beside the heading stays its own: a point inside it does not belong to the fold. */
+      const neighbour = await fold.evaluate((button) => {
+        const line = button.closest(".oh-groupheading-line")!;
+        const rows = [...document.querySelectorAll<HTMLElement>(".oh-row")].filter((row) =>
+          row.checkVisibility(),
+        );
+        const head = line.getBoundingClientRect();
+        let best: { row: HTMLElement; edge: number } | null = null;
+        for (const row of rows) {
+          const box = row.getBoundingClientRect();
+          const distance = box.top >= head.bottom ? box.top - head.bottom : head.top - box.bottom;
+          if (distance < 0) continue;
+          if (!best || distance < best.edge) best = { row, edge: distance };
+        }
+        if (!best) return { found: false };
+        const box = best.row.getBoundingClientRect();
+        const below = box.top >= head.bottom;
+        const el = document.elementFromPoint(box.x + box.width / 2, below ? box.top + 6 : box.bottom - 6);
+        return {
+          found: true,
+          reaches: el === best.row || best.row.contains(el),
+          steals: el === button || button.contains(el),
+        };
+      });
+      expect(neighbour.found, "a row stands beside the heading").toBe(true);
+      expect(neighbour.reaches, "the row beside it takes a press of its own").toBe(true);
+      expect(neighbour.steals, "the press beside it is not the fold's").toBe(false);
+    } finally {
+      await page.close();
+    }
+  },
+  60_000,
+);
+
 describe.each([
   { face: "paper", scheme: "light" },
   { face: "paper", scheme: "dark" },

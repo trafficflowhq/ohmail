@@ -2,12 +2,13 @@
 import { Blob as NodeBlob } from "node:buffer";
 import { createHash, randomBytes } from "node:crypto";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { useState } from "react";
 import type { ComposeAttachment, EngineDraft, EngineMutation } from "@ohmail/wire";
 import { apiRoutes, createApp, type ApiDeps } from "@trafficflow/api";
 import type { OpenSendAdapter, OutboundMessage } from "@trafficflow/core";
 import { type FetchLike, HttpAdapter, MemoryMirrorStore, OhmailEngine } from "@ohmail/client-engine";
+import { handOffComposer, readComposeRow, resetComposerForTest } from "@ohmail/app-logic/writing/compose";
 import { useDraftFiles } from "@ohmail/app-logic/writing/draft-files";
 import { sizeOfFile, serverFileOf } from "@ohmail/app-logic/write/files";
 import {
@@ -15,6 +16,9 @@ import {
   receiveComposeWindowFiles,
   takeComposeWindowFiles,
 } from "../../../packages/app-logic/src/writing/compose-window-files.js";
+import { mountWriting, rounds, unmountWritings } from "./_write-1-writing.js";
+import { stubDom } from "./_draft-shell.js";
+import en from "../messages/en.json";
 import { world } from "../../../packages/api/test/_draft-files-world.js";
 
 /** ONE PERSON, TWO DEVICES, THE REAL ROUTES: a file attached on one stands on the letter of the other, and leaves with it. */
@@ -52,7 +56,7 @@ async function person(keeps = true) {
     },
   } as ApiDeps;
   const draftId = await p.draft();
-  const device = async () => {
+  const device = async (after?: (call: string, response: Response) => void) => {
     const calls: string[] = [];
     let before: (call: string) => Promise<void> = async () => {};
     const fetch: FetchLike = async (url, init) => {
@@ -61,9 +65,11 @@ async function person(keeps = true) {
       await before(call);
       const headers = new Headers(init?.headers as HeadersInit | undefined);
       headers.set("authorization", `Bearer ${p.token}`);
-      return app.handle(new Request(url, { method: init?.method ?? "GET", headers, ...(init?.body === undefined ? {} : { body: init.body as string }) }), {
+      const response = await app.handle(new Request(url, { method: init?.method ?? "GET", headers, ...(init?.body === undefined ? {} : { body: init.body as string }) }), {
         ...deps, session: null, idempotency: null,
       });
+      after?.(call, response);
+      return response;
     };
     const engine = new OhmailEngine({
       adapter: new HttpAdapter({ baseUrl: "http://localhost", getCookie: () => null, fetch }), store: new MemoryMirrorStore(), now: () => w.clock.now(),
@@ -87,7 +93,7 @@ async function person(keeps = true) {
     });
     const now = () => editor.result.current;
     return {
-      engine, calls, now,
+      engine, calls, now, unmount: editor.unmount,
       on: (f: (call: string) => Promise<void>) => { before = f; },
       sync: () => act(async () => { await engine.syncOnce(); }),
       attach: (...more: ComposeAttachment[]) => act(async () => now().setFiles((files) => [...files, ...more])),
@@ -408,5 +414,140 @@ describe("a letter's files on every device", () => {
     await b.sync();
     await waitFor(() => expect(b.names()).toHaveLength(1));
     expect(hex(await b.now().here.fetch(b.now().files[0]!))).toBe(hex(bytes));
+  }, 60_000);
+});
+
+async function writing(after?: (call: string, response: Response) => void) {
+  stubDom();
+  const one = await person();
+  const remote = await one.p.whole(one.draftId);
+  const a = await one.device(after);
+  a.unmount();
+  const w = await mountWriting({ account: { engine: a.engine, mailboxId: one.p.mailboxId }, scope: one.draftId });
+  await act(async () => w.now().openDraft(a.row()!));
+  await waitFor(() => expect(w.now().composeFiles.safe).toBe(true));
+  const undo = async () => {
+    await act(async () => w.now().discardCompose());
+    await rounds(2);
+    await act(async () => w.reports.find(r => r.message === en.compose.toastDiscard)!.options!.onAction!());
+    await rounds(2);
+  };
+  return { ...one, a, w, remote, undo };
+}
+
+describe("Undo with files on the account", () => {
+  afterEach(unmountWritings);
+
+  it("Undo keeps the remote ID and never uploads a second copy", async () => {
+    const { p, a, w, remote, draftId, undo } = await writing();
+    const local = attached(randomBytes(30));
+    const half = attached(randomBytes(40));
+    const attach = (file: ComposeAttachment) => act(async () => {
+      const fields = w.now().compose;
+      w.now().onComposeFields({ ...fields, attachments: [...fields.attachments!, file] });
+    });
+    await attach(local);
+    await waitFor(() => expect(w.now().composeFiles.safe).toBe(true));
+    const whole = serverFileOf(local)!.id;
+    const pieces = Promise.withResolvers<void>();
+    const answer = Promise.withResolvers<void>();
+    a.on(async call => {
+      if (call.endsWith("/pieces")) await pieces.promise;
+      if (call === "POST /drafts") await answer.promise;
+    });
+    await p.announce(draftId, crypto.randomUUID(), 15);
+    await attach(half);
+    await waitFor(async () => expect(await p.named(draftId)).toHaveLength(4));
+    await a.sync();
+    await waitFor(() => expect(w.now().compose.attachments).toHaveLength(4));
+    const old = serverFileOf(half)!.id;
+    a.calls.length = 0;
+    await undo();
+    await waitFor(() => expect(a.calls).toContain("POST /drafts"), { timeout: 5000 });
+    expect(a.calls.filter(c => c.endsWith("/files"))).toEqual([]);
+    expect(w.now().compose.attachments).toHaveLength(4);
+    await act(async () => { answer.resolve(); pieces.resolve(); });
+    await waitFor(() => expect(w.now().composeFiles.safe).toBe(true), { timeout: 5000 });
+    const ids = w.now().compose.attachments!.map(f => serverFileOf(f)!.id);
+    expect(ids).toHaveLength(3);
+    expect(ids).toEqual(expect.arrayContaining([remote, whole]));
+    expect(ids).not.toContain(old);
+    expect(w.now().compose.missingAttachmentNames).toEqual(["plan.pdf"]);
+    expect(a.calls.filter(c => c.endsWith("/files"))).toHaveLength(1);
+    const [back] = a.engine.read().list<EngineDraft>("draft");
+    expect((await p.named(back!.id)).sort()).toEqual(ids.sort());
+  }, 60_000);
+
+  it("a file removed while Undo waits for a row stays off beside a new file of the same name", async () => {
+    const { p, a, w, draftId, undo } = await writing();
+    const answer = Promise.withResolvers<void>();
+    a.on(async call => { if (call === "POST /drafts") await answer.promise; });
+    await undo();
+    await waitFor(() => expect(a.calls).toContain("POST /drafts"), { timeout: 5000 });
+    const replacement = attached(randomBytes(33));
+    await act(async () => w.now().onComposeFields({ ...w.now().compose, attachments: [] }));
+    await act(async () => w.now().onComposeFields({ ...w.now().compose, attachments: [replacement] }));
+    await act(async () => answer.resolve());
+    await waitFor(() => expect(w.now().composeFiles.safe).toBe(true), { timeout: 5000 });
+    expect(w.now().compose.attachments?.map(sizeOfFile)).toEqual([33]);
+    expect(a.calls.filter(c => c === "DELETE /drafts/:id/files/:id")).toHaveLength(1);
+    expect(await p.named(readComposeRow(draftId)!)).toEqual([serverFileOf(replacement)!.id]);
+  }, 60_000);
+
+  it("Undo after a lost DELETE answer restores the deleted draft and its file", async () => {
+    const { a, p, w, remote, draftId, undo } = await writing((call, response) => {
+      if (call === "DELETE /drafts/:id/conditional" && response.status === 204) throw new TypeError("offline");
+    });
+    const withdraw = a.engine.withdrawQueued.bind(a.engine);
+    const withdrawn = vi.spyOn(a.engine, "withdrawQueued").mockImplementationOnce(async key => {
+      const outcome = await withdraw(key);
+      await a.engine.syncOnce();
+      return outcome;
+    });
+    await undo();
+    await waitFor(() => expect(a.engine.store.isTombstoned("draft", draftId)).toBe(true));
+    expect(await withdrawn.mock.results[0]!.value).toBe("withdrawn");
+    await waitFor(() => expect(w.now().compose.body).toBe("b"));
+    await waitFor(() => expect(w.now().composeFiles.safe).toBe(true), { timeout: 5000 });
+    expect(await p.named(readComposeRow(draftId)!)).toEqual([remote]);
+  }, 60_000);
+
+  it("closing while Undo waits for DELETE keeps the words and names the missing file on reload", async () => {
+    const { a, p, w, draftId, undo } = await writing();
+    const answer = Promise.withResolvers<void>();
+    a.on(async call => { if (call === "DELETE /drafts/:id/conditional") await answer.promise; });
+    await undo();
+    expect(a.calls).toContain("DELETE /drafts/:id/conditional");
+    handOffComposer();
+    await w.unmount();
+    answer.resolve();
+    await waitFor(() => expect(a.engine.store.isTombstoned("draft", draftId)).toBe(true));
+    await a.sync();
+    resetComposerForTest();
+    const back = await mountWriting({ account: { engine: a.engine, mailboxId: p.mailboxId }, scope: draftId });
+    await waitFor(() => expect(back.now().compose.body).toBe("b"));
+    expect(readComposeRow(draftId)).toBeNull();
+    expect(back.now().compose.missingAttachmentNames).toEqual(["plan.pdf"]);
+    expect(back.now().compose.holdMissingAttachments).toBe(true);
+  }, 60_000);
+
+  it("a refused or unanswered discard never transfers files to another letter", async () => {
+    const { p, a, w, remote, draftId, undo } = await writing();
+    const other = await p.draft();
+    await a.sync();
+    const joined = await p.whole(draftId);
+    const answer = Promise.withResolvers<void>();
+    a.on(async call => { if (call.startsWith("DELETE")) await answer.promise; });
+    await undo();
+    await act(async () => w.now().openDraft(a.engine.read().get<EngineDraft>("draft", other)!));
+    await rounds(4);
+    await act(async () => answer.resolve());
+    await waitFor(() => expect(a.calls.some(c => c.startsWith("DELETE"))).toBe(true));
+    await rounds(15);
+    expect((await p.named(draftId)).sort()).toEqual([remote, joined].sort());
+    expect(await p.named(other)).toEqual([]);
+    expect(readComposeRow(draftId)).toBe(other);
+    expect(w.now().compose.attachments ?? []).toEqual([]);
+    expect(a.calls.filter(c => c === "POST /drafts")).toEqual([]);
   }, 60_000);
 });

@@ -63,10 +63,15 @@ export interface ReplyRowDoors {
 
 /** The same draft fields are kept when the editor updates its row or saves a separate copy. */
 export function saveReplyDraft(
-  f: ReplyDraftForm, draftId: string | null, revision?: string | null,
+  f: ReplyDraftForm,
+  draftId: string | null,
+  revision?: string | null,
+  filesOf?: string,
 ): Extract<EngineMutation, { kind: "draft_save" }> {
   return {
-    kind: "draft_save", draftId,
+    kind: "draft_save",
+    draftId,
+    ...(draftId === null && filesOf ? { filesOf } : {}),
     ...(revision ? { ifContentRevision: revision } : {}),
     ...(f.mailboxId ? { mailboxId: f.mailboxId } : {}),
     threadId: f.threadId,
@@ -74,8 +79,12 @@ export function saveReplyDraft(
       ? { forwardOfMessageId: f.forwardOf, ...(f.forwardParts ? { forwardParts: [...f.forwardParts] } : {}) }
       : { inReplyToMessageId: f.lane }),
     ...(f.attachmentNames?.length ? { attachmentNames: [...f.attachmentNames] } : {}),
-    subject: f.subject, body: f.body, html: f.html || null,
-    to: f.to, cc: f.cc, bcc: f.bcc,
+    subject: f.subject,
+    body: f.body,
+    html: f.html || null,
+    to: f.to,
+    cc: f.cc,
+    bcc: f.bcc,
     ...(f.replyAlternate !== undefined ? { replyAlternate: f.replyAlternate } : {}),
   };
 }
@@ -85,6 +94,9 @@ export type ReplyRowFields = Pick<ReplyDraftForm, "mailboxId" | "subject" | "bod
 
 export interface ReplyAutosave {
   readonly saveRefused: boolean;
+  restoreFiles(lane: string, id: string): void;
+  restoringFiles(lane: string): boolean;
+  saved(form: ReplyDraftForm): boolean;
   /**
    * The Send press: the text sent is not saved again, and a create still in the air is undone. It
    * answers the undo for a press the door refused: nothing went, so nothing was sealed.
@@ -232,6 +244,7 @@ export function useReplyAutosave(
   const era = useRef(new Map<string, number>());
   /** Per lane: the binding, moved when a door binds a row the lane did not create (`rebind`). */
   const bound = useRef(new Map<string, number>());
+  const sources = useRef(new Map<string, { id: string; binding: number; key?: string }>());
   /** Per lane: bindings a Discard or a confirmed send ended. */
   const ended = useRef(new Map<string, Set<number>>());
   /** Per lane: the row its confirmed send went from — never a copy to delete. */
@@ -339,7 +352,12 @@ export function useReplyAutosave(
     if (doorsRef.current.refuses(f.lane)) return false;
     const row = doorsRef.current.rowOf(f.lane);
     if (row !== null) return true;
-    return allowCreate && f.mailboxId !== null && replyWorthCreating(f);
+    const restore = sources.current.get(f.lane)?.binding === bindingOf(f.lane);
+    return (
+      allowCreate &&
+      f.mailboxId !== null &&
+      (replyWorthCreating(f) || (restore && !!f.attachmentNames?.length))
+    );
   }, []);
 
   const write = useCallback(async (f: ReplyDraftForm): Promise<boolean> => {
@@ -359,6 +377,9 @@ export function useReplyAutosave(
     seqs.current.set(lane, seq);
     // A create's key is the lane's before it leaves: a door asks `owns` while it is in the air.
     const key = row === null ? first?.key ?? crypto.randomUUID() : undefined;
+    const source = sources.current.get(lane);
+    if (key && source?.binding === on) source.key ??= key;
+    const filesOf = key && source?.binding === on && source.key === key ? source.id : undefined;
     // Not taken: a first save it would have replaced still waits, with the words it holds.
     const refusedKey = (k: string): void => {
       if (replaced !== undefined && createLive(engine, k)) claim(lane, k, replaced);
@@ -373,10 +394,15 @@ export function useReplyAutosave(
       }
       const stated = row !== null ? doorsRef.current.baseOf(lane, row) : null;
       const hadFiles = row !== null && engine.read().get<EngineDraft>("draft", row)?.attachmentNames?.length;
-      const result = await engine.mutate({
-        ...saveReplyDraft(f, row, stated),
-        ...(f.attachmentNames?.length || hadFiles ? { attachmentNames: [...(f.attachmentNames ?? [])] } : {}),
-      }, key !== undefined ? { key } : {});
+      const result = await engine.mutate(
+        {
+          ...saveReplyDraft(f, row, stated, filesOf),
+          ...(f.attachmentNames?.length || hadFiles
+            ? { attachmentNames: [...(f.attachmentNames ?? [])] }
+            : {}),
+        },
+        key !== undefined ? { key } : {},
+      );
       // Read before the claim is let go: a create's claim stands in the lane's meta, and its release can take the meta.
       const unit = laneStands(lane);
       inAir.current.delete(lane);
@@ -776,8 +802,30 @@ export function useReplyAutosave(
     await settleWrites(); // a fork or carry the write started
   }, [settleWrites, writeNow]);
   return {
-    seal, sending, cancelled, baseline, forget, asSaved, rebind, owns, bindingOf, ownsRow, restore, awaits, settled, notSent, takeOwn, fork,
-    waitedOf, opened, needsSave, flush, waitForWrite: wireClear,
+    restoreFiles: (lane, id) => sources.current.set(lane, { id, binding: bindingOf(lane) }),
+    restoringFiles: (lane) => sources.current.get(lane)?.binding === bindingOf(lane),
+    saved: (form) => saved.current.get(form.lane) === signatureOf(form),
+    seal,
+    sending,
+    cancelled,
+    baseline,
+    forget,
+    asSaved,
+    rebind,
+    owns,
+    bindingOf,
+    ownsRow,
+    restore,
+    awaits,
+    settled,
+    notSent,
+    takeOwn,
+    fork,
+    waitedOf,
+    opened,
+    needsSave,
+    flush,
+    waitForWrite: wireClear,
     saveRefused: lane !== null && refused?.lane === lane && refused.binding === bindingOf(lane),
   };
 }

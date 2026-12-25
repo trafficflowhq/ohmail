@@ -17,7 +17,14 @@
  */
 import { walkRule } from "../recur/expand.js";
 import type { RRule } from "../recur/rrule.js";
-import { MAX_ZONE_NAME_CHARS, MAX_ZONE_ONSETS, PLATFORM_ZONES_HELD, UNKNOWN_ZONE_NAMES_HELD, ZONE_ONSETS_HELD } from "../limits.js";
+import {
+  MAX_ZONE_NAME_CHARS,
+  MAX_ZONE_ONSETS,
+  PLATFORM_OFFSETS_HELD,
+  PLATFORM_ZONES_HELD,
+  UNKNOWN_ZONE_NAMES_HELD,
+  ZONE_ONSETS_HELD,
+} from "../limits.js";
 import { civilFromDays, MS_PER_SECOND, wallFromSeconds, wallSeconds } from "./arith.js";
 import { heldUpTo } from "./held.js";
 import type { StepsLeft, Wall, ZoneSource } from "./types.js";
@@ -65,6 +72,11 @@ export function platformZoneName(tzid: string): string | null {
  *     name is one formatter. No more than `PLATFORM_ZONES_HELD`, which is more than the platform
  *     has names: a formatter is made once and kept, because one that is let go is not given back at
  *     once (`limits`). Past the ceiling the one used longest ago goes first.
+ *   - an offset answer, under the zone's validated name and the exact second asked: a view that
+ *     lays out its days and events asks the same seconds over and over. A held answer goes back
+ *     without a conversion, a zero answer included. No more than `PLATFORM_OFFSETS_HELD`; past it
+ *     the answer used longest ago is worked out again when next asked. What ends in a refusal is
+ *     not held.
  *   - a name the platform does not know, as it was asked. A zone only its file defines is asked for
  *     here first, at every question, and the platform's "no" is a thrown error each time it is not
  *     remembered. No more than `UNKNOWN_ZONE_NAMES_HELD`, in the same order, and in a memory of
@@ -76,6 +88,7 @@ export function platformZoneName(tzid: string): string | null {
  */
 export function intlZones(): ZoneSource {
   const formatters = heldUpTo<Intl.DateTimeFormat>(PLATFORM_ZONES_HELD);
+  const offsets = heldUpTo<number>(PLATFORM_OFFSETS_HELD);
   const unknown = heldUpTo<true>(UNKNOWN_ZONE_NAMES_HELD);
   const formatterOf = (zone: string): Intl.DateTimeFormat | null => {
     // Lower case is the one spelling. A name with a character outside ASCII is no name of the platform's, and is not folded onto one.
@@ -93,18 +106,26 @@ export function intlZones(): ZoneSource {
       return null;
     }
   };
-  let last: { readonly tzid: string; readonly formatter: Intl.DateTimeFormat | null } | null = null;
+  let last: {
+    readonly tzid: string;
+    readonly zone: string;
+    readonly formatter: Intl.DateTimeFormat | null;
+  } | null = null;
   return {
     offsetAt(tzid, epochMs) {
       if (last === null || last.tzid !== tzid) {
         const zone = platformZoneName(tzid);
         // A name past the ceiling is answered and not kept: nothing here holds a string longer than a zone's name may be.
         if (zone === null) return null;
-        last = { tzid, formatter: formatterOf(zone) };
+        last = { tzid, zone, formatter: formatterOf(zone) };
       }
       const formatter = last.formatter;
       if (formatter === null || !Number.isFinite(epochMs)) return null;
       const whole = Math.floor(epochMs / MS_PER_SECOND) * MS_PER_SECOND;
+      // A name with a formatter is the platform's own, and holds no colon: no two keys can meet.
+      const key = last.zone + ":" + whole;
+      const held = offsets.get(key);
+      if (held !== undefined) return held;
       const f: Record<string, number> = {};
       try {
         for (const part of formatter.formatToParts(whole)) if (part.type !== "literal") f[part.type] = Number(part.value);
@@ -113,7 +134,9 @@ export function intlZones(): ZoneSource {
       }
       const shown: Wall = { year: f.year!, month: f.month!, day: f.day!, hour: f.hour!, minute: f.minute!, second: f.second! };
       if (!Object.values(shown).every(Number.isFinite)) return null;
-      return wallSeconds(shown) * MS_PER_SECOND - whole;
+      const answer = wallSeconds(shown) * MS_PER_SECOND - whole;
+      offsets.set(key, answer);
+      return answer;
     },
   };
 }

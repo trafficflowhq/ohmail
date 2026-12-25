@@ -271,9 +271,9 @@ export function useSources(port: CalendarPort | typeof NONE) {
 
 /**
  * A span's occurrences as faces, worked out from the mirror on this version and kept by nobody: again whenever the
- * records or the span move. No span, nothing worked out.
+ * records or the span move. No span, nothing worked out. `useFacesLater` works them out when they are first asked for.
  */
-export function useFaces(
+export function useFacesLater(
   port: CalendarPort | typeof NONE,
   sources: ReturnType<typeof useSources>,
   span: Span | null,
@@ -286,34 +286,43 @@ export function useFaces(
   const first = span?.first ?? null;
   const last = span?.last ?? null;
   return useMemo(() => {
-    const from = dayOfIso(first);
-    const to = dayOfIso(last);
-    const at = dayOfIso(today);
-    if (port === NONE || from === null || to === null || at === null) return null;
-    const occurrences = occurrencesIn({ ...sources, query: { from, to }, zone, zones });
-    return {
-      capped: occurrences.capped,
-      hiddenBusy: occurrences.hiddenBusy,
-      events: occurrences.shown
-        .filter(
-          (o) =>
-            showDeclined ||
-            o.writes.replyUnconfirmed ||
-            o.writes.refusal === "answer_unconfirmed" ||
-            shownAnswerOf(o.record) !== "declined",
-        )
-        .map((o): CalendarEventFace =>
-          faceOf(
-            o,
-            sources.connections,
-            sources.faceWords,
-            sources.tones.get(o.calendar.id) ?? "neutral",
-            own,
-            !!port.holdProposal,
+    const work = () => {
+      const from = dayOfIso(first);
+      const to = dayOfIso(last);
+      const at = dayOfIso(today);
+      if (port === NONE || from === null || to === null || at === null) return null;
+      const occurrences = occurrencesIn({ ...sources, query: { from, to }, zone, zones });
+      return {
+        capped: occurrences.capped,
+        hiddenBusy: occurrences.hiddenBusy,
+        events: occurrences.shown
+          .filter(
+            (o) =>
+              showDeclined ||
+              o.writes.replyUnconfirmed ||
+              o.writes.refusal === "answer_unconfirmed" ||
+              shownAnswerOf(o.record) !== "declined",
+          )
+          .map((o): CalendarEventFace =>
+            faceOf(
+              o,
+              sources.connections,
+              sources.faceWords,
+              sources.tones.get(o.calendar.id) ?? "neutral",
+              own,
+              !!port.holdProposal,
+            ),
           ),
-        ),
-      /* The held window moves with the version, as the records do. */
-      edge: edgeOf({ from, to }, port.held(), at),
+        /* The held window moves with the version, as the records do. */
+        edge: edgeOf({ from, to }, port.held(), at),
+      };
     };
+    let made: { readonly faces: ReturnType<typeof work> } | null = null;
+    return () => (made ??= { faces: work() }).faces;
   }, [sources, first, last, today, zone, zones, port, own, showDeclined]);
+}
+
+export function useFaces(...span: Parameters<typeof useFacesLater>) {
+  const later = useFacesLater(...span);
+  return useMemo(() => later(), [later]);
 }

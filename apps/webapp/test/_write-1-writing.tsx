@@ -236,6 +236,7 @@ export async function mountWriting(
     scope?: string;
     hash?: string;
     store?: MirrorStore;
+    account?: { engine: OhmailEngine; mailboxId: string };
     /** Draw the new letter over the composition (`write`'s Letter). */
     view?: boolean;
     signatures?: Readonly<Record<string, string>>;
@@ -259,12 +260,12 @@ export async function mountWriting(
 ): Promise<WritingWorld> {
   if (o.sheet) await ReplySheet.preload();
   window.location.hash = o.hash ?? "#/compose";
-  const store = o.store ?? (await storeWith(o.messages ?? [], o.drafts ?? [], new MemoryMirrorStore()));
+  const store = o.account?.engine.store ?? o.store ?? (await storeWith(o.messages ?? [], o.drafts ?? [], new MemoryMirrorStore()));
   const sent: EngineMutation[] = [];
   const refuseSend: DraftShell["refuseSend"] = { on: false };
   const offline: DraftShell["offline"] = { on: false };
   const sendGate: DraftShell["sendGate"] = { wait: null };
-  const engine = engineOver(store, sent, refuseSend, { wait: null }, [], offline, sendGate);
+  const engine = o.account?.engine ?? engineOver(store, sent, refuseSend, { wait: null }, [], offline, sendGate);
   const reports: Report[] = [];
   const seen: { current: ShellCompose | null; replyTo: string | null; asked: string[]; resolved: string[] } = {
     current: null, replyTo: null, asked: [], resolved: [],
@@ -298,7 +299,7 @@ export async function mountWriting(
                   ? KNOWN
                   : { ...KNOWN, signatures: o.signatures, signaturesHtml: o.signaturesHtml ?? {} },
               pictures: o.pictures,
-              roster: o.secondMailbox === true ? TWO : ROSTER,
+              roster: o.account ? [{ ...ROSTER[0]!, id: o.account.mailboxId }] : o.secondMailbox === true ? TWO : ROSTER,
               send: o.send,
               replySend: o.replySend,
               heldReply: o.heldReply,

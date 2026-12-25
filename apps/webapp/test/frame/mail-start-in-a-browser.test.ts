@@ -235,3 +235,54 @@ for (const engine of [chromium, webkit]) {
     30000,
   );
 }
+
+it("the Away piles explanation has a 24 pixel hit area and gives focus back", async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    page.setDefaultTimeout(6000);
+    await open(page);
+    const settings = page.getByRole("button", { name: "Settings", exact: true }).first();
+    await settings.waitFor({ timeout: 8000 });
+    await settings.focus();
+    await page.keyboard.press("Enter");
+    const away = page.getByRole("button", { name: en.settings.away, exact: true });
+    await away.waitFor();
+    await away.focus();
+    await page.keyboard.press("Enter");
+    const trigger = page.locator(".away-piles-hint .gloss-t");
+    await trigger.scrollIntoViewIfNeeded();
+    await trigger.waitFor();
+    const box = await trigger.boundingBox();
+    expect(box).not.toBeNull();
+    const cx = box!.x + box!.width / 2;
+    const cy = box!.y + box!.height / 2;
+    const hits = async (dx: number, dy: number) =>
+      page.evaluate(
+        ([x, y]) => {
+          const button = document.querySelector(".away-piles-hint .gloss-t");
+          const hit = document.elementFromPoint(x, y);
+          return button !== null && hit !== null && button.contains(hit);
+        },
+        [cx + dx, cy + dy] as const,
+      );
+    expect(await hits(0, 0), "the centre").toBe(true);
+    expect(await hits(0, -11), "above").toBe(true);
+    expect(await hits(0, 11), "below").toBe(true);
+    expect(await hits(-11, 0), "left").toBe(true);
+    expect(await hits(11, 0), "right").toBe(true);
+    await trigger.focus();
+    await page.keyboard.press("Enter");
+    expect(await trigger.getAttribute("aria-expanded")).toBe("true");
+    await page.keyboard.press("Escape");
+    expect(await trigger.getAttribute("aria-expanded")).toBe("false");
+    expect(
+      await page.evaluate(() => document.querySelector(".away-piles-hint .gloss-t") === document.activeElement),
+    ).toBe(true);
+    const news = page.locator(".away-piles").getByRole("button", { name: en.away.pileReads, exact: true });
+    await news.click();
+    expect(await news.getAttribute("aria-pressed")).toBe("true");
+  } finally {
+    await browser.close();
+  }
+}, 60000);

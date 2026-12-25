@@ -113,15 +113,18 @@ function usePickedGoUp(
   open: boolean,
   files: readonly ComposeAttachment[],
   named: readonly DraftFileDTO[] | undefined,
+  restoring: boolean,
 ): void {
   useEffect(() => {
     if (up === null || slot === null || !open) return;
     for (const file of files) {
       const marker = serverFileOf(file);
       if (marker?.slot === slot) continue;
-      if (marker !== undefined && named?.some((other) => other.id === marker.id))
+      const match = marker && named?.find((other) => other.id === marker.id);
+      if (marker && match) {
+        if (restoring && match.ready) up.take(slot, match);
         isOnServer(file, { ...marker, slot });
-      else if (marker !== undefined && marker.slot === "" && marker.contentSha256 !== undefined) {
+      } else if (!restoring && marker?.slot === "" && marker.contentSha256 !== undefined) {
         // A file from another window keeps its number: the server refuses the press if it ended.
         up.take(slot, {
           id: marker.id,
@@ -137,7 +140,7 @@ function usePickedGoUp(
         isOnServer(file, { slot, id, sizeBytes: bytes.length, here: true });
       }
     }
-  }, [up, slot, open, files, named]);
+  }, [up, slot, open, files, named, restoring]);
 }
 
 /** Files this window cannot send alone and the server does not have whole, by name. */
@@ -182,24 +185,24 @@ function useAsked(up: DraftFilesUp | null, some: boolean): void {
   }, [ask, up]);
 }
 
-export function useDraftFiles(
-  engine: OhmailEngine,
-  letter: {
-    /** The editor's own key for the letter on screen; another key is another letter. `null`: no letter. */
-    readonly slot: string | null;
-    /** Its row on the server, once it has one. */
-    readonly draftId: string | null;
-    readonly attachments: readonly ComposeAttachment[] | undefined;
-    /** On screen, and no send carries it: files may join and leave. */
-    readonly open: boolean;
-    add(files: ComposeAttachment[]): void;
-    /** Taken off on another device. */
-    drop(files: readonly ComposeAttachment[]): void;
-    /** The server did not take a file off: it stands on the letter again. */
-    keptAfterAll(file: ComposeAttachment): void;
-  },
-): DraftFilesHere {
-  const { draftId, attachments, open } = letter;
+interface DraftLetter {
+  /** The editor's own key for the letter on screen; another key is another letter. `null`: no letter. */
+  readonly slot: string | null;
+  /** Its row on the server, once it has one. */
+  readonly draftId: string | null;
+  readonly attachments: readonly ComposeAttachment[] | undefined;
+  /** On screen, and no send carries it: files may join and leave. */
+  readonly open: boolean;
+  readonly restoring?: boolean;
+  add(files: ComposeAttachment[]): void;
+  /** Taken off on another device. */
+  drop(files: readonly ComposeAttachment[], missing: boolean): void;
+  /** The server did not take a file off: it stands on the letter again. */
+  keptAfterAll(file: ComposeAttachment): void;
+}
+
+export function useDraftFiles(engine: OhmailEngine, letter: DraftLetter): DraftFilesHere {
+  const { draftId, attachments, restoring = false } = letter;
   const slot = useSlot(letter.slot, draftId);
   const slotNow = useRef(slot);
   slotNow.current = slot;
@@ -212,43 +215,57 @@ export function useDraftFiles(
   const draft = row?.entity as EngineDraft | null | undefined;
   const named: readonly DraftFileDTO[] | undefined = draft?.files;
   const on = up?.keptNow() === true;
+  // A create in the outbox says nothing about which files came back.
+  const waitingForRow = restoring && (draft?.status !== "draft" || !!draft.pendingCreate);
+  const open = letter.open && !waitingForRow;
 
   useAsked(up, files.length > 0 || (named?.length ?? 0) > 0);
 
+  const removed = useRef(new Map<string, ComposeAttachment>());
   // Another letter in this editor: what is on its way for the last one still arrives.
   useEffect(() => {
     if (up === null || slot === null) return;
-    return () => up.letGo(slot);
+    const pending = removed.current;
+    return () => {
+      pending.clear();
+      up.letGo(slot);
+    };
   }, [up, slot]);
 
   useEffect(() => {
     if (up !== null && on && slot !== null && draftId !== null) up.bind(slot, draftId);
   }, [up, on, slot, draftId]);
 
-  usePickedGoUp(up, on ? slot : null, open, files, named);
+  usePickedGoUp(up, on ? slot : null, open, files, named, restoring);
 
   /* ONLY THE PERSON'S OWN CHANGE takes a file off on the server: the editor says it, with the list before and after. An editor that
      is emptied (sent, closed, another draft) says nothing, and the files stay with their draft. */
+  const remove = useStableCallback((file: ComposeAttachment, id: string) => {
+    if (up === null || slot === null || !up.files(slot).some((held) => held.id === id)) return;
+    void up.remove(slot, id).catch(() => {
+      if (slotNow.current === slot) keptAfterAll(file);
+    });
+  });
   const changed = useStableCallback(
     (before: readonly ComposeAttachment[] | undefined, after: readonly ComposeAttachment[] | undefined) => {
       if (up === null || !on || slot === null) return;
       for (const file of own(before)) {
         const it = after?.includes(file) ? undefined : serverFileOf(file);
-        if (it?.slot === slot && up.files(slot).some((held) => held.id === it.id)) {
-          void up.remove(slot, it.id).catch(() => {
-            // Refused after the editor turned to another letter: it stands on its own draft, and is seen there.
-            if (slotNow.current === slot) keptAfterAll(file);
-          });
-        }
+        if (!it) continue;
+        if (waitingForRow) removed.current.set(it.id, file);
+        else if (it.slot === slot) remove(file, it.id);
       }
     },
   );
 
-  // What the row says about the files, then the letter follows: joined ones appear, lost ones go.
+  // Apply removals to the restored row before its files can join the editor again.
   const seq = row?.seq ?? null;
   useEffect(() => {
-    if (up !== null && on && slot !== null && draft?.status === "draft") up.told(slot, named ?? [], seq);
-  }, [up, on, slot, draft?.status, named, seq]);
+    if (up === null || !on || slot === null || draft?.status !== "draft" || waitingForRow) return;
+    up.told(slot, named ?? [], seq);
+    for (const [id, file] of removed.current) remove(file, id);
+    removed.current.clear();
+  }, [up, on, slot, draft?.status, named, seq, waitingForRow, remove]);
   const held = up === null || slot === null ? null : up.files(slot);
   useEffect(() => {
     if (up === null || slot === null || !on || !open) return;
@@ -264,11 +281,15 @@ export function useDraftFiles(
       const id = serverFileOf(file)?.id;
       return id !== undefined && !ids.has(id);
     });
-    if (gone.length > 0) drop(gone);
+    if (gone.length > 0) drop(gone, restoring && gone.some((file) => serverFileOf(file)?.slot !== slot));
     if (come.length > 0) add(come.map((file) => joined(slot, file)));
-  }, [up, slot, held, on, open, files, add, drop]);
+  }, [up, slot, held, on, open, files, add, drop, restoring]);
 
-  const waiting = useMemo(() => (!on || held === null ? NONE : waitingFor(held, files)), [on, held, files]);
+  const waiting = useMemo(() => {
+    if (waitingForRow)
+      return files.filter((file) => serverFileOf(file)?.here === false).map((file) => file.filename);
+    return !on || held === null ? NONE : waitingFor(held, files);
+  }, [on, held, files, waitingForRow]);
   const moved = useStableCallback(() => {
     if (up === null || slot === null) return;
     for (const file of up.files(slot))

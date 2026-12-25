@@ -11,10 +11,12 @@ import { OhmailEngine, type EngineAdapter } from "@ohmail/client-engine";
 import messages from "../messages/en.json";
 import { useComposeAutosave, AUTOSAVE_DELAY_MS } from "@ohmail/app-logic/writing/compose-autosave";
 import {
-  composeDraftKey, clearComposeDraft, readComposeDraft, writeComposeDraft,
+  composeDraftKey, clearComposeDraft, readComposeDraft, readComposeRow, writeComposeDraft,
   EMPTY_COMPOSE, LEGACY_COMPOSE_DRAFT_KEY, type ComposeFields,
 } from "@ohmail/app-logic/writing/compose";
 import { resetStorageOwnerForTest, storageOwner } from "@ohmail/app-logic/storage/storage-owner";
+import { mountWriting, rounds, unmountWritings } from "./_write-1-writing.js";
+import { letter as savedLetter } from "./_handoff-steps.js";
 import { settleFirstPaint } from "./_first-paint.js";
 
 /**
@@ -792,4 +794,33 @@ describe("the compose scratch buffer is scoped to the signed-in account", () => 
     clearComposeDraft(storageOwner());
     expect(window.localStorage.getItem(LEGACY_COMPOSE_DRAFT_KEY)).toBeNull();
   });
+});
+
+it("Undo of a queued discard binds the surviving original", async () => {
+  const row = {
+    ...savedLetter("original", "Friday", "Still here"), contentRevision: "before",
+    files: [{ id: "file", filename: "notes", contentType: "text/plain", sizeBytes: 3,
+      contentSha256: "a".repeat(64), pieces: 1, received: 1, ready: true, keptUntil: new Date().toISOString() }],
+  };
+  const w = await mountWriting({ drafts: [row], scope: "withdraw" });
+  try {
+    await act(async () => w.now().openDraft(row));
+    await rounds(4);
+    const mutations = vi.spyOn(w.engine, "mutate");
+    w.offline.on = true;
+    await act(async () => w.now().discardCompose());
+    await rounds(4);
+    await act(async () => w.reports.find(r => r.message === messages.compose.toastDiscard)!.options!.onAction!());
+    await rounds(4);
+    w.offline.on = false;
+    await act(async () => { await w.engine.flushPending(); });
+    expect(w.now().compose.body).toBe(row.body);
+    expect(readComposeRow("withdraw")).toBe(row.id);
+    expect(w.now().compose.attachments?.map(f => f.filename)).toEqual(["notes"]);
+    expect(w.engine.read().list<{ id: string }>("draft").map(d => d.id)).toEqual([row.id]);
+    expect(w.sent).toEqual([]);
+    expect(mutations.mock.calls[0]?.[0]).toMatchObject({ kind: "draft_discard", undoFileIds: ["file"] });
+  } finally {
+    await unmountWritings();
+  }
 });
