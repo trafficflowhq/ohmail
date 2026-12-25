@@ -1,7 +1,7 @@
 import { chromium, type Browser, type Locator, type Page } from "@playwright/test";
 import { build } from "esbuild";
 import { join } from "node:path";
-import { afterAll, afterEach, beforeAll, expect, it } from "vitest";
+import { afterAll, afterEach, expect, it } from "vitest";
 
 const ORIGIN = "https://mail.browser.test";
 const batchSummary = "3 decisions applied (1 to Ohbox · 1 to News · 1 screened out)";
@@ -11,7 +11,8 @@ let page: Page | undefined;
 let js: string;
 let css: string;
 
-beforeAll(async () => {
+/* Built while the file is read: the page's bundle is seconds of work on a busy host, and a hook has ten. */
+{
   const bundle = await build({
     entryPoints: [join(__dirname, "demo-page/entry.tsx")],
     bundle: true,
@@ -33,7 +34,7 @@ beforeAll(async () => {
   js = bundle.outputFiles.find((file) => file.path.endsWith(".js"))!.text;
   css = bundle.outputFiles.find((file) => file.path.endsWith(".css"))!.text;
   browser = await chromium.launch();
-});
+}
 
 afterEach(async () => {
   await page?.context().close();

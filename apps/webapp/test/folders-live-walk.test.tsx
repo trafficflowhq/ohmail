@@ -1,15 +1,11 @@
 /** @vitest-environment jsdom */
 import { getByRole, getByTitle, queryByRole, within } from "@testing-library/dom";
-import { beforeAll, afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { fullRailWindow } from "./fixtures/full-rail-window.js";
 import {
   ISO, act, answerConsentWith, answerSyncWith, installShellEnv, mailbox, mountShell,
   teardownShellEnv, textOf, tick,
 } from "./fixtures/live-walk-shell";
-
-beforeAll(async () => {
-  await import("./_mail-shell.js");
-});
 
 /**
  * FOLDERS, WALKED THROUGH THE SHIPPED SHELL — the foundation stage end to end
@@ -150,3 +146,6 @@ describe("flag on — the rail group, the view, the lens", () => {
     expect(read.querySelector(".oh-row-open")?.getAttribute("aria-description")).toBe("read · Screening in the menu");
   });
 });
+
+/* Loaded while the file is read, after all it sets up above: a hook's ten seconds are not this load's measure. */
+await import("./_mail-shell.js");

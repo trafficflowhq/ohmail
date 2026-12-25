@@ -1,6 +1,6 @@
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
-import { afterAll, beforeAll, expect, it } from "vitest";
+import { afterAll, expect, it } from "vitest";
 
 const require_ = createRequire(resolve("package.json"));
 const { chromium, webkit } = require_("@playwright/test") as typeof import("@playwright/test");
@@ -9,7 +9,8 @@ const origin = "https://app.ohmail.test";
 let script: string;
 let css: string;
 
-beforeAll(async () => {
+/* Built while the file is read: the page's bundle is seconds of work on a busy host, and a hook has ten. */
+{
   const { build } = await import("esbuild");
   const { outputFiles } = await build({
     entryPoints: ["apps/webapp/test/frame/pull-activity-page/entry.tsx"],
@@ -28,7 +29,7 @@ beforeAll(async () => {
   script = outputFiles.find(({ path }) => path.endsWith(".js"))!.text;
   css = outputFiles.find(({ path }) => path.endsWith(".css"))!.text;
   browser = await chromium.launch();
-});
+}
 afterAll(async () => {
   await browser?.close();
 });

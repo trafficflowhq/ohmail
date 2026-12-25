@@ -139,20 +139,19 @@ it.each([719, 800, 820, 1280])(
   },
 );
 
-it("preserves the fold header activity markup for a fine pointer", async () => {
+it("shows one way to pull in a fold's head, with the arrow to what was checked", () => {
   const laptop = fakeWindow("fold");
   laptop.resize(820, 1180, "fine");
   seat(true, laptop);
   const button = screen.getByRole("button", { name: "Sync activity" });
-  const header = button.closest(".oh-sync-phone")!;
-  const { createHash } = await import("node:crypto");
-  const stable = header.outerHTML.replace(/«r[0-9a-z]+»/g, "id").replace(/_r_[a-z0-9]+_/g, "id");
-  expect(createHash("sha256").update(stable).digest("hex")).toBe(
-    "1239efa1922565fbf5629ee59224cb72c1a611347724ac7d70e99beba1667728",
-  );
+  expect(button.closest(".oh-listhead-aside")).toBeTruthy();
+  const pulls = screen.getAllByRole("button", { name: new RegExp(O.pull) });
+  expect(pulls).toHaveLength(1);
   fireEvent.click(button);
   expect(screen.getByRole("dialog", { name: "Sync activity" }).hasAttribute("data-sheet")).toBe(false);
   expect(rings).toBe(0);
+  fireEvent.click(pulls[0]!);
+  expect(rings).toBe(1);
 });
 
 function openActivity() {

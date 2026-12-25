@@ -62,6 +62,13 @@ it("counts lines on a phone, including breaks inside one text node", async () =>
   ).toContain("toast");
 });
 
+it("counts the words of a notice and not the verb that stands between two lines of them", async () => {
+  const notice = (words: string) =>
+    `<div class="oh-report" style="display:flex;align-items:center;width:220px"><span style="width:120px">${words}</span><button type="button">Undo</button></div>`;
+  expect(await inspect(notice("Moved to<br>the archive"), 390)).not.toContain("toast");
+  expect(await inspect(notice("Moved<br>to the<br>archive"), 390)).toContain("toast");
+});
+
 it("accepts intentional ellipses, scrollable content, named icons, and two phone lines", async () => {
   expect(
     await inspect(

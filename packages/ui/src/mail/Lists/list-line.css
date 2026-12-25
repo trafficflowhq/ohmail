@@ -86,7 +86,7 @@
   }
 
   /* Under an empty place the line stands in the middle, as the place's words do. */
-  .oh-empty + .oh-listline {
+  .oh-empty ~ .oh-listline {
     justify-content: center;
     text-align: center;
   }

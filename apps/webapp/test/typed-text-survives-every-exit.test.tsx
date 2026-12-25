@@ -1,10 +1,6 @@
 /** @vitest-environment jsdom */
 import type { EngineMessage, EngineMutation } from "@ohmail/wire";
-import { beforeAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
-beforeAll(async () => {
-  await import("./_mail-shell.js");
-});
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.setConfig({ testTimeout: 20_000 });
 import * as React from "react";
@@ -803,3 +799,6 @@ describe("a reply whose send was under way when its parent was deleted elsewhere
     expect(drafts(), "a delivered reply became a draft as well").toHaveLength(0);
   });
 });
+
+/* Loaded while the file is read, after all it sets up above: a hook's ten seconds are not this load's measure. */
+await import("./_mail-shell.js");

@@ -1,15 +1,11 @@
 /** @vitest-environment jsdom */
 import { within } from "@testing-library/react";
 import type { EngineMessage, Folder } from "@ohmail/wire";
-import { afterEach, beforeEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { OhmailEngine, MemoryMirrorStore, mutationEffects, type SyncChange } from "@ohmail/client-engine";
 import {
   ISO, act, installShellEnv, mailbox, mountShell, teardownShellEnv, tick,
 } from "./fixtures/live-walk-shell.js";
-
-beforeAll(async () => {
-  await import("./_mail-shell.js");
-});
 
 /**
  * The mounted Screener opens its newest letter while bodies are snippets, then keeps the reader's
@@ -338,3 +334,6 @@ describe("the read column holds its letter while the letters around it change", 
     expect([heldAnchored(186, 187.5), heldAnchored(186, 200), heldAnchored(null, 0)]).toEqual([true, false, false]);
   });
 });
+
+/* Loaded while the file is read, after all it sets up above: a hook's ten seconds are not this load's measure. */
+await import("./_mail-shell.js");

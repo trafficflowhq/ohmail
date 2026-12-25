@@ -2,7 +2,7 @@
 import type { EngineMessage, EngineMutation, RuleEntity as RuleDTO } from "@ohmail/wire";
 import { readFileSync } from "node:fs";
 import { screen, within } from "@testing-library/react";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { MemoryMirrorStore, OhmailEngine, type MutationStatus, type StayVerdict, type SyncChange } from "@ohmail/client-engine";
 import * as readBack from "@ohmail/app-logic/press/press-verdict";
 import { confirmSyncOwner, createSyncGate, registerSyncGate } from "@ohmail/app-logic/session/sync-scheduler";
@@ -12,10 +12,6 @@ import en from "../messages/en.json";
 import { withoutComments } from "../../../scripts/lib/source-scan.mjs";
 import { moveInBatches, verdictAction, verdictKeyOf } from "@ohmail/app-logic/press/press-verdict";
 import { sliceOfDeclaration } from "./source-anchor";
-
-beforeAll(async () => {
-  await import("./_mail-shell.js");
-});
 
 /**
  * WHAT A SCREENING PRESS'S READ-BACK SENTENCE MAY OFFER. "Remove that rule" deletes only a subject
@@ -291,3 +287,6 @@ describe("Move them moves every row it counted, fifty at a time", () => {
   });
 
 });
+
+/* Loaded while the file is read, after all it sets up above: a hook's ten seconds are not this load's measure. */
+await import("./_mail-shell.js");

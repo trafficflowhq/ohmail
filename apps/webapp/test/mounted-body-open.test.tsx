@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { fireEvent, within } from "@testing-library/react";
-import { beforeAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { HELD_BODY_STALL_MS } from "@ohmail/app-logic/screener";
 import { MemoryMirrorStore, OhmailEngine, type SyncChange } from "@ohmail/client-engine";
 import type { EngineMessage, EngineMutation, MessageBodyWire } from "@ohmail/wire";
@@ -8,10 +8,6 @@ import { message } from "./_draft-shell.js";
 import {
   ISO, act, answerConsentWith, installShellEnv, mailbox, mountShell, teardownShellEnv, tick,
 } from "./fixtures/live-walk-shell.js";
-
-beforeAll(async () => {
-  await import("./_mail-shell.js");
-});
 
 const accountId = "acct_live_1";
 const mailboxId = "mb_1";
@@ -398,3 +394,6 @@ describe("Screener — every held message, in full, for the sender being decided
     expect(article.textContent).toContain("FULL BODY of p1");
   });
 });
+
+/* Loaded while the file is read, after all it sets up above: a hook's ten seconds are not this load's measure. */
+await import("./_mail-shell.js");

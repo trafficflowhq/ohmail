@@ -1,16 +1,12 @@
 /** @vitest-environment jsdom */
 import { fireEvent, within } from "@testing-library/react";
-import { beforeAll, afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { OhmailEngine } from "@ohmail/client-engine";
 import { FIXTURE_NOW, idOf, storeFixture, storeMessage, storeRows, type Fixture } from "./_store-fixture";
 import {
   ISO, act, answerStoreWith, answerSyncWith, goTo, installShellEnv, mailbox, mountShell, page, teardownShellEnv, tick,
 } from "./fixtures/live-walk-shell";
 import { readingColumn, seatedList } from "./ohbox/_finders";
-
-beforeAll(async () => {
-  await import("./_mail-shell.js");
-});
 
 /**
  * AN OPEN HISTORY SHOWS MAIL THAT REACHES THE STORE WHILE IT IS OPEN.
@@ -203,3 +199,6 @@ describe("an open History shows mail that reaches the store while it is open", (
   });
 
 });
+
+/* Loaded while the file is read, after all it sets up above: a hook's ten seconds are not this load's measure. */
+await import("./_mail-shell.js");

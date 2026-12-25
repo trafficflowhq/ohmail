@@ -224,7 +224,17 @@ export function IcsEventCard({ event, action, compactTarget, fallbackTitle, stat
     />,
     compactTarget,
   );
-  const card = (
+  const card = event.method === "REPLY" ? (
+    <InvitationCard
+      kind={COPY[k.key]}
+      title={event.summary || fallbackTitle || COPY[k.key]}
+      when={when}
+      was={previously ?? undefined}
+      lines={[repeat, event.location, people].filter(Boolean)}
+      date={glyph}
+      answers={action}
+    />
+  ) : (
     <section className="ics-card" data-cancelled={event.cancelled || undefined}>
       <span className="ics-date" aria-hidden="true">
         <span className="ics-date-mo">{glyph.month}</span>

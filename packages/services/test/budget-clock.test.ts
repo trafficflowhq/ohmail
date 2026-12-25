@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clockOf, judgedClockOf, judgedVerdicts, mustJudge, outcomeOf, verdicts, windowOf, type Round } from "./_budget-clock.js";
+import { clockOf, judgedClockOf, judgedVerdicts, mustJudge, outcomeOf, stealShare, ticksOf, verdicts, windowOf, type Round } from "./_budget-clock.js";
 
 /** A round whose reference read `before`/`after` at its ends and `during` (median, p95) inside it, on a host at `load`. */
 const round = (before: number, after: number, ms: number, during = { median: Math.min(before, after), p95: Math.max(before, after) }, load = 1.5): Round =>
@@ -114,6 +114,25 @@ describe("the search budget's clock", () => {
       expect(judgedVerdicts(rs, 100, 12, 32)).toEqual(verdicts(rs, 100, clockOf(12, 32)));
     expect(judgedClockOf(12, 32)).toEqual(clockOf(12, 32));
     expect(judgedClockOf(24, 4)).toMatchObject({ limit: 30, load: 2 });
+  });
+
+  it("a round in which the host took the guest's processor is loaded, though load and reference read quiet", () => {
+    // A runner's round: reference 9.7/8.1 ms, load 1.06 on 4 CPUs, one query at 103.9 ms.
+    const taken = { ...round(9.7, 8.1, 103.9, { median: 8.9, p95: 11.7 }, 1.06), steal: 0.12 };
+    expect(verdicts([taken], 100, clockOf(8.1, 4)).page).toEqual({ kind: "unjudged", ms: 103.9 });
+    expect(verdicts([{ ...taken, steal: 0.01 }], 100, clockOf(8.1, 4)).page.kind).toBe("over");
+    // Past twice the budget it is over on any clock, and a round within the budget passes whatever the host took.
+    expect(verdicts([{ ...taken, figures: { page: 230 } }], 100, clockOf(8.1, 4)).page.kind).toBe("over");
+    expect(verdicts([{ ...taken, figures: { page: 96 } }], 100, clockOf(8.1, 4)).page).toEqual({ kind: "within", ms: 96 });
+  });
+
+  it("the host's share is read from the kernel's first line: of the time asked for, what was taken", () => {
+    const from = ticksOf("cpu  1000 10 500 90000 40 5 15 100 0 0\ncpu0 1 1 1 1 1 1 1 1 0 0\n");
+    const to = ticksOf("cpu  1300 10 600 94000 45 5 20 160 0 0\ncpu0 1 1 1 1 1 1 1 1 0 0\n");
+    expect(from).toEqual({ asked: 1630, taken: 100 });
+    expect(stealShare(from, to)).toBeCloseTo(60 / 465, 6);
+    expect(stealShare(to, to)).toBe(0);
+    expect(ticksOf("")).toEqual({ asked: 0, taken: 0 });
   });
 
   it("a window of reference readings gives its median and p95", () => {

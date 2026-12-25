@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 import { screen, within } from "@testing-library/react";
 import type { EngineMessage, EngineMutation } from "@ohmail/wire";
-import { beforeAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { NextIntlClientProvider } from "next-intl";
@@ -16,10 +16,6 @@ import messages from "../messages/en.json";
 import type { MailboxFacts } from "@ohmail/app-logic/mail-state/mail-state";
 import { CURSOR_HINT_MS } from "@ohmail/app-logic/keys";
 import { reportPress, reportSays } from "./ohbox/_finders.js";
-
-beforeAll(async () => {
-  await import("./_mail-shell.js");
-});
 
 /**
  * ══════════════════════════════════════════════════════════════════════════════════════════════
@@ -301,3 +297,6 @@ describe("the `?` sheet says WHY a message row is grey", () => {
     expect(del!.getAttribute("title"), "the sentence outlived the state it describes").toBeNull();
   }, 30000);
 });
+
+/* Loaded while the file is read, after all it sets up above: a hook's ten seconds are not this load's measure. */
+await import("./_mail-shell.js");

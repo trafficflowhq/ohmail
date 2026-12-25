@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import type { EngineMessage, Folder, MessageBodyWire } from "@ohmail/wire";
-import { beforeAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { within } from "@testing-library/react";
 import {
@@ -15,10 +15,6 @@ import {
 import DOMPurify from "dompurify";
 import messages from "../messages/en.json";
 import { HELD_BODY_STALL_MS } from "@ohmail/app-logic/screener";
-
-beforeAll(async () => {
-  await import("./_mail-shell.js");
-});
 
 /**
  * THE HELD PREVIEW DRAWS ITS BODY THROUGH THE READER'S DOOR.
@@ -615,3 +611,6 @@ describe("the held preview and the reader call one door", () => {
     expect([...wire.batches.flat(), ...asked]).toEqual(["shared-letter"]);
   });
 });
+
+/* Loaded while the file is read, after all it sets up above: a hook's ten seconds are not this load's measure. */
+await import("./_mail-shell.js");

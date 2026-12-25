@@ -5,15 +5,11 @@ import { drafts, outboundSends } from "@trafficflow/db";
 import { eq } from "drizzle-orm";
 import { FIXED_NOW, makeDeps, seedMailbox, seedSession } from "../../../../packages/api/test/helpers.js";
 import { fireEvent, within } from "@testing-library/react";
-import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import en from "../../messages/en.json";
 import { withNodeBlobs } from "../fixtures/node-blobs.js";
 import { settleEditor } from "../_first-paint.js";
 import { act, DraftServer, message, mountShell, press, replyDraft, stubDom, unmountAll, waitFor } from "../_draft-shell.js";
-
-beforeAll(async () => {
-  await import("../_mail-shell.js");
-});
 
 beforeEach(() => {
   window.localStorage.clear();
@@ -193,3 +189,6 @@ it("offers Mailboxes when the sending mailbox is not signed in", async () => {
     window.removeEventListener("hashchange", readRoute);
   }
 });
+
+/* Loaded while the file is read, after all it sets up above: a hook's ten seconds are not this load's measure. */
+await import("../_mail-shell.js");
