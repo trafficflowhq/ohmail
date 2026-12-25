@@ -8,6 +8,7 @@
  */
 import { useEffect, useRef } from "react";
 import { isTypingTarget } from "@ohmail/app-logic/keys";
+import { modalIsOpen, pageModal } from "@ohmail/app-logic/session/modal-gate";
 import type { StagedCursor } from "@ohmail/app-logic/ohbox";
 import type { StreamModel } from "@ohmail/app-logic/streams";
 
@@ -54,6 +55,8 @@ export function useStreamKeys(
       }
       const by = STEPS.get(e.key);
       if (by === undefined) return;
+      // A dialog over the stream owns the key: read the gate at every step, not at render.
+      if (modalIsOpen() || pageModal(win.document)) return;
       const row =
         e.target instanceof HTMLElement ? e.target.closest<HTMLElement>(".fr-list .oh-row[data-id]") : null;
       const to = stepOf(latest.current, by, staged?.read() ?? row?.dataset.id ?? null);

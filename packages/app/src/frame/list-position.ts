@@ -7,6 +7,14 @@ import { FrameContext } from "./commands.js";
 const rowsIn = (list: HTMLElement, selector: string) =>
   Array.from(list.querySelectorAll<HTMLElement>(selector));
 const rowId = (row: HTMLElement) => row.dataset.id ?? row.dataset.streamItem ?? null;
+const gestures = ["pointerdown", "wheel", "touchstart", "keydown"];
+function holdGestures(list: HTMLElement, hold: () => void): () => void {
+  const doc = list.ownerDocument;
+  for (const event of gestures) doc.addEventListener(event, hold, true);
+  return () => {
+    for (const event of gestures) doc.removeEventListener(event, hold, true);
+  };
+}
 
 /** A virtual list can ask to mount a saved row before measuring its offset. */
 export function useListPosition({
@@ -53,10 +61,12 @@ export function useListPosition({
           );
     const first = anchor();
     if (!first && id !== null) {
-      if (requested.current === id) return;
-      if (seek(id)) {
-        requested.current = id;
-        return;
+      if (requested.current !== id && seek(id)) requested.current = id;
+      if (requested.current === id) {
+        /* A gesture while waiting for the row means the person took the place: keep it, do not jump. */
+        return holdGestures(list, () => {
+          restored.current = true;
+        });
       }
     }
     const restore = (row: HTMLElement | undefined) => {
@@ -73,7 +83,6 @@ export function useListPosition({
     restore(first);
     restored.current = true;
     // The first landing can remeasure the virtual window. Hold the same row through that paint.
-    const gestures = ["pointerdown", "wheel", "touchstart", "keydown"];
     const stop = () => {
       finish.current?.();
       finish.current = null;

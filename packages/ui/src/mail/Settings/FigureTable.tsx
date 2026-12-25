@@ -1,4 +1,4 @@
-import type { CSSProperties } from "react";
+import { useId, type CSSProperties } from "react";
 import { TagDot } from "../../base/index.js";
 import "./figure-table.css";
 
@@ -27,9 +27,16 @@ export interface FigureTableProps {
  */
 export function FigureTable({ label, columns, rows, sum }: FigureTableProps) {
   const [first, ...rest] = columns;
-  const figures = (values: readonly string[]) =>
+  const base = useId();
+  const figures = (values: readonly string[], nameId: string) =>
     values.map((value, at) => (
-      <span key={at} className="oh-figuretable-figure" role="cell" data-column={rest[at]}>
+      <span
+        key={at}
+        className="oh-figuretable-figure"
+        role="cell"
+        data-column={rest[at]}
+        aria-describedby={nameId}
+      >
         {value}
       </span>
     ));
@@ -50,21 +57,24 @@ export function FigureTable({ label, columns, rows, sum }: FigureTableProps) {
           </span>
         ))}
       </div>
-      {rows.map((row) => (
-        <div key={row.id} className="oh-figuretable-row" role="row">
-          <span className="oh-figuretable-name" role="cell">
-            {row.hue === undefined ? null : <TagDot hue={row.hue} />}
-            <span className="oh-figuretable-word">{row.name}</span>
-          </span>
-          {figures(row.figures)}
-        </div>
-      ))}
+      {rows.map((row, at) => {
+        const nameId = `${base}-name-${at}`;
+        return (
+          <div key={row.id} className="oh-figuretable-row" role="row">
+            <span id={nameId} className="oh-figuretable-name" role="cell">
+              {row.hue === undefined ? null : <TagDot hue={row.hue} />}
+              <span className="oh-figuretable-word">{row.name}</span>
+            </span>
+            {figures(row.figures, nameId)}
+          </div>
+        );
+      })}
       {sum ? (
         <div className="oh-figuretable-row" role="row" data-sum="">
-          <span className="oh-figuretable-name" role="cell">
+          <span id={`${base}-name-sum`} className="oh-figuretable-name" role="cell">
             <span className="oh-figuretable-word">{sum.name}</span>
           </span>
-          {figures(sum.figures)}
+          {figures(sum.figures, `${base}-name-sum`)}
         </div>
       ) : null}
     </div>
