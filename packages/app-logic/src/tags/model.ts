@@ -40,9 +40,8 @@ export function judgeTagName(tags: readonly TagDTO[], tagId: string, draft: stri
   const now = tags.find((tag) => tag.id === tagId)?.name;
   // An imported name may hold two spaces: a draft nobody changed is still the name it has.
   if (now === name || now === draft) return { kind: "same" };
-  const other = tags.find(
-    (tag) => tag.id !== tagId && tag.name.toLocaleLowerCase() === name.toLocaleLowerCase(),
-  );
+  // Lower-case without the locale: a Turkish-default device would spell "I" as a dotless ı and miss the duplicate.
+  const other = tags.find((tag) => tag.id !== tagId && tag.name.toLowerCase() === name.toLowerCase());
   return other ? { kind: "taken", name: other.name } : { kind: "save", name };
 }
 

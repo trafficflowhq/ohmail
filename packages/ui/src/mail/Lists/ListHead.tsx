@@ -120,16 +120,30 @@ export function ListHead({
               {way.parts.map((part, index) => (
                 <WayStep key={index} part={part} first={index === 0} />
               ))}
-              <button
-                type="button"
-                className="oh-control oh-listhead-step"
-                data-more=""
-                hidden
-                aria-label={way.more.label}
-                onClick={way.more.onPress}
-              >
-                …
-              </button>
+              {/* Where nothing opens, the mark only stands for the parts given up: it says the whole way, and takes
+                  no press, so it is a mark and not a button. */}
+              {way.more.onPress ? (
+                <button
+                  type="button"
+                  className="oh-control oh-listhead-step"
+                  data-more=""
+                  hidden
+                  aria-label={way.more.label}
+                  onClick={way.more.onPress}
+                >
+                  …
+                </button>
+              ) : (
+                <span
+                  className="oh-control oh-listhead-step"
+                  data-more=""
+                  hidden
+                  role="img"
+                  aria-label={way.title}
+                >
+                  …
+                </span>
+              )}
             </p>
           ) : null}
           {below ? <Run>{below}</Run> : null}

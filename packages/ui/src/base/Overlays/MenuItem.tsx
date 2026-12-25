@@ -65,6 +65,8 @@ export function MenuItem({
   onPress,
 }: MenuItemProps) {
   const descriptionId = useId();
+  // A note under a plainly named row has no other spoken place: let it be the description.
+  const noteSpoken = Boolean(note) && !description && label === children;
   return (
     <button
       ref={ref}
@@ -76,7 +78,7 @@ export function MenuItem({
       aria-keyshortcuts={shortcut}
       data-shortcut-hint={shortcut ? (shortcutHint ?? keyHint) : undefined}
       aria-label={label ?? (description ? children : undefined)}
-      aria-describedby={description ? descriptionId : undefined}
+      aria-describedby={description || noteSpoken ? descriptionId : undefined}
       disabled={disabled}
       data-sub={hue === undefined ? undefined : ""}
       data-stacked={stacked ? "" : undefined}
@@ -98,7 +100,11 @@ export function MenuItem({
           </small>
         ) : null}
       </span>
-      {note ? <small className="oh-menu-item-note">{note}</small> : null}
+      {note ? (
+        <small id={noteSpoken ? descriptionId : undefined} className="oh-menu-item-note">
+          {note}
+        </small>
+      ) : null}
       {keyHint ? <KeyHint unsaid>{keyHint}</KeyHint> : null}
     </button>
   );

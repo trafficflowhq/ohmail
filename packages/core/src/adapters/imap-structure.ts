@@ -16,6 +16,15 @@ function paramsOf(v: unknown): Record<string, string> {
     .map(([k, val]) => [k.toLowerCase(), val]));
 }
 
+/** A server may pad the charset parameter key with spaces or tabs; adopt it only when charset is absent. */
+function charsetOf(params: Record<string, string>): Record<string, string> {
+  if (params.charset !== undefined) return params;
+  const padded = Object.entries(params)
+    .find(([k]) => k.replace(/^[ \t]+|[ \t]+$/g, "") === "charset");
+  if (padded === undefined) return params;
+  return { ...params, charset: padded[1] };
+}
+
 /** A server may pad a token with spaces or tabs; trim, lowercase, and blank means absent. */
 function tokenOf(v: unknown): string | null {
   if (typeof v !== "string") return null;
@@ -41,7 +50,7 @@ export function structureOf(node: unknown): MimeStructure | undefined {
     return {
       type: typeof o.type === "string" ? (tokenOf(o.type) ?? "") : "",
       encoding: tokenOf(o.encoding),
-      params: paramsOf(o.parameters),
+      params: charsetOf(paramsOf(o.parameters)),
       id: typeof o.id === "string" ? o.id : null,
       disposition: (() => {
         const t = tokenOf(o.disposition);

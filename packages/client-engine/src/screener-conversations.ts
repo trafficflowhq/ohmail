@@ -69,7 +69,10 @@ export function foldConversations(
     // A member's letters outside the conversation stay on a row of their own: nothing held is hidden.
     const key = taken.get(index);
     const rest = key ? row.held.filter((h) => !(key.letters[row.id] ?? []).includes(h.id)) : [];
-    if (key && rest.length > 0) out.push({ ...row, id: rest.at(-1)!.id, held: rest, conversationRest: key.key });
+    if (key && rest.length > 0) {
+      const last = rest.at(-1)!;
+      out.push({ ...row, id: last.id, time: last.time, held: rest, conversationRest: key.key });
+    }
   });
   return out;
 }
@@ -93,7 +96,8 @@ function conversationRow(threadId: string, members: readonly ScreenerSenderDTO[]
     letters,
   };
   // The row's id is a letter it holds: the newest of the conversation, never a member's other mail.
-  return { ...newest, id: held.at(-1)!.id, held, conversation };
+  const last = held.at(-1)!;
+  return { ...newest, id: last.id, time: last.time, held, conversation };
 }
 
 /**

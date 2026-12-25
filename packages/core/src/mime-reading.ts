@@ -51,14 +51,40 @@ function cutBefore(bytes: Buffer): number {
 }
 
 /**
+ * Where the tag ends: the first `>` outside a value's quotes. Only a quote that stands right after
+ * `=` and spaces opens a value, so a `>` inside one is no end. Unbalanced input keeps the old first `>`.
+ */
+function tagEnd(head: string, from: number): number {
+  let quote = "";
+  for (let i = from; i < head.length; i++) {
+    const ch = head[i]!;
+    if (quote !== "") {
+      if (ch === quote) quote = "";
+      continue;
+    }
+    if (ch === ">") return i;
+    if (ch === '"' || ch === "'") {
+      let back = i - 1;
+      while (back >= from && /\s/.test(head[back]!)) back--;
+      if (head[back] === "=") quote = ch;
+    }
+  }
+  return head.indexOf(">", from);
+}
+
+/**
  * The charset an html part declares in its first tag: a meta's own charset, or the one in the content
  * of its Content-Type. Words that only look like it, in another attribute, declare nothing.
  */
 function metaCharset(bytes: Buffer): string | undefined {
-  const first = /^\s*<meta\s([^>]*)>/i.exec(bytes.toString("latin1", 0, 1024));
+  const head = bytes.toString("latin1", 0, 1024);
+  const first = /^\s*<meta\s/i.exec(head);
   if (first === null) return undefined;
+  const from = first.index + first[0].length;
+  const end = tagEnd(head, from);
+  if (end < 0) return undefined;
   const said = new Map<string, string>();
-  for (const [, name, double, single, bare] of first[1]!.matchAll(
+  for (const [, name, double, single, bare] of head.slice(from, end).matchAll(
     /([^\s"'=/]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"']+))/g,
   )) {
     const key = name!.toLowerCase();

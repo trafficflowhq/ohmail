@@ -91,6 +91,30 @@ function weekWords(week: NonNullable<CalendarHeadProps["week"]>, number: number)
   );
 }
 
+/** The week's number: with a press it is a button to its week; without, one named badge. */
+function WeekBadge({ week }: { week: NonNullable<CalendarHeadProps["week"]> }) {
+  if (week.onPress) {
+    return (
+      <button
+        type="button"
+        className="oh-control oh-calhead-week"
+        data-way=""
+        aria-label={week.label}
+        data-tip={week.label}
+        onClick={week.onPress}
+      >
+        {weekWords(week, week.number)}
+      </button>
+    );
+  }
+  // The role names the whole badge once the narrow rule hides the long word.
+  return (
+    <span className="oh-calhead-week" role="img" aria-label={week.label}>
+      {weekWords(week, week.number)}
+    </span>
+  );
+}
+
 function DateMeasure({
   samples,
   week,
@@ -193,22 +217,7 @@ export function CalendarHead(p: CalendarHeadProps) {
             )}
             {p.sub ? <small className="oh-calhead-sub">{p.sub}</small> : null}
           </h1>
-          {p.week && p.week.onPress ? (
-            <button
-              type="button"
-              className="oh-control oh-calhead-week"
-              data-way=""
-              aria-label={p.week.label}
-              data-tip={p.week.label}
-              onClick={p.week.onPress}
-            >
-              {weekWords(p.week, p.week.number)}
-            </button>
-          ) : p.week ? (
-            <span className="oh-calhead-week" aria-label={p.week.label}>
-              {weekWords(p.week, p.week.number)}
-            </span>
-          ) : null}
+          {p.week ? <WeekBadge week={p.week} /> : null}
         </div>
       </div>
       <div className="oh-calhead-tools">

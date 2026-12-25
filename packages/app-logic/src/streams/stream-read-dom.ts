@@ -324,7 +324,8 @@ function bindReadScroller(
     pending.entered();
   };
   const onWheel = (e: WheelEvent): void => {
-    if (e.deltaY === 0) return;
+    // A Ctrl wheel is a zoom in the browser's own hands: it reads nothing and stays uncancelled.
+    if (e.ctrlKey || e.deltaY === 0) return;
     hand();
     rule.hand("wheel", now());
     still("wheel");

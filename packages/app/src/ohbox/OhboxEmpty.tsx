@@ -24,11 +24,9 @@ export function OhboxEmpty({ model, beside }: { model: OhboxListModel; beside: O
   if (owed) {
     return (
       <>
-        {speak ? (
-          <Empty label={t("empty.loading")} />
-        ) : (
-          <div className="ob-wait" role="status" aria-busy="true" />
-        )}
+        <div className="ob-wait" role="status" aria-busy={!speak}>
+          {speak ? <Empty label={t("empty.loading")} /> : null}
+        </div>
         {beside.shape ?? shape ?? (beside.mail.quietPull ? <RowsShape within /> : null)}
       </>
     );

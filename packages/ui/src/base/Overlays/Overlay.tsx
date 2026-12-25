@@ -73,6 +73,8 @@ export function Overlay({
 
   const keys = (e: KeyboardEvent<HTMLDivElement>) => {
     e.stopPropagation();
+    // An Escape mid-composition finishes the candidate, not the overlay: leave it to the browser.
+    if (e.key === "Escape" && (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229)) return;
     if (onKey?.(e)) return;
     if (e.key === "Escape") {
       e.preventDefault();

@@ -62,6 +62,10 @@ export const FAULT_KEY: Readonly<Record<AttachmentFaultClass, string>> = {
  */
 export function faultOf(item: FileOfList): { key: string; way: "retry" | "signIn" | null } {
   const cls = attachmentFaultClass(item.code ?? null, item.status ?? null);
+  // A retryable temporary answer (408 or 429) with no named code: our own sentence, manual retry.
+  if (cls === "refused" && item.retryable === true && (item.status === 408 || item.status === 429)) {
+    return { key: FAULT_KEY.ohmail, way: "retry" };
+  }
   const way =
     cls === "signed_out"
       ? "signIn"

@@ -102,6 +102,9 @@ function timeEditableOf(
   );
 }
 
+// A name of only spaces leaves the person unfindable, so the address stands in its place.
+const named = (p: { name?: string | null; address: string }) => (p.name?.trim() ? p.name : p.address);
+
 export function faceOf(
   o: ShownOccurrence,
   connections: ReadonlyMap<string, CalendarConnectionRecord>,
@@ -187,8 +190,8 @@ export function faceOf(
   const letter = words.later?.(o);
   const status = statusOf(o, words, id, !!refusal, replyUnconfirmed || checkingReply || replyUnverified);
   const people = [
-    ...(o.record.organizer ? [o.record.organizer.name ?? o.record.organizer.address] : []),
-    ...o.record.invitees.map((i) => i.name ?? i.address),
+    ...(o.record.organizer ? [named(o.record.organizer)] : []),
+    ...o.record.invitees.map(named),
   ];
   return {
     ...time,

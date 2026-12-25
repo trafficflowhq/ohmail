@@ -24,12 +24,26 @@ export function pageEnd(
   size: number = BODY_PAGE_CHARS,
   lines: number = BODY_PAGE_LINES,
 ): number {
+  // One forward scan, bounded by the text and the character bound: parsePlain renders a bare CR
+  // and CRLF as breaks too, so all three count once each. A CRLF whose LF lands past the bound
+  // straddles it: end before the CR when there is room to move, else take the pair.
+  const limit = start + size;
   let at = start;
-  for (let k = 0; k < lines && at !== -1; k++) {
-    const nl = text.indexOf("\n", at);
-    at = nl === -1 || nl >= start + size ? -1 : nl + 1;
+  let count = 0;
+  while (count < lines && at < limit && at < text.length) {
+    const ch = text.charCodeAt(at);
+    if (ch === 13 && text.charCodeAt(at + 1) === 10 && at + 1 >= limit) {
+      if (at > start) return at;
+      count += 1;
+      at += 2;
+    } else if (ch === 13 || ch === 10) {
+      count += 1;
+      at += ch === 13 && text.charCodeAt(at + 1) === 10 ? 2 : 1;
+    } else {
+      at += 1;
+    }
   }
-  if (at !== -1 && at < text.length) return at;
+  if (count === lines) return at;
   const hard = start + size;
   if (hard >= text.length) return text.length;
   const floor = hard - Math.max(1, size >> 3);

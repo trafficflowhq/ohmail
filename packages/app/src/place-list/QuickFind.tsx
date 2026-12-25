@@ -164,6 +164,10 @@ function useQuickSaid(place: QuickPlace, matched: number | null, elsewhere: numb
   return said;
 }
 
+/** A plain Down: a held key belongs to the browser or to the person's own keys, not to this field. */
+const plainDown = (event: KeyboardEvent<HTMLInputElement>) =>
+  event.key === "ArrowDown" && !event.shiftKey && !event.metaKey && !event.ctrlKey && !event.altKey;
+
 export function QuickFind({
   place,
   matched,
@@ -227,7 +231,7 @@ export function QuickFind({
           preventScroll: true,
         });
       }
-    } else if (event.key === "ArrowDown") {
+    } else if (plainDown(event)) {
       const first = list()?.querySelector<HTMLElement>(".oh-row-open, [data-quick-row] button");
       if (first) {
         event.preventDefault();

@@ -21,10 +21,24 @@ function stampOf(m: EngineMessage): number | null {
   return Number.isFinite(t) ? t : null;
 }
 
+/** Resolves `stampOf` once per message per ordering; `null` is cached too, not re-parsed. */
+function stampsResolver(): (m: EngineMessage) => number | null {
+  const cache = new Map<EngineMessage, number | null>();
+  return (m: EngineMessage) => {
+    if (!cache.has(m)) cache.set(m, stampOf(m));
+    return cache.get(m) as number | null;
+  };
+}
+
 /** `a` before `b` by date, `dir` 1 for ascending. Undated always last, never first. */
-function byDate(a: EngineMessage, b: EngineMessage, dir: 1 | -1): number {
-  const ta = stampOf(a);
-  const tb = stampOf(b);
+function byDate(
+  a: EngineMessage,
+  b: EngineMessage,
+  dir: 1 | -1,
+  resolve: (m: EngineMessage) => number | null,
+): number {
+  const ta = resolve(a);
+  const tb = resolve(b);
   if (ta === null && tb === null) return 0;
   if (ta === null) return 1;
   if (tb === null) return -1;
@@ -38,6 +52,8 @@ export function orderHits(
   mailboxRank: SortRank = NO_RANK,
 ): readonly SearchHit[] {
   if (sort === "relevance") return items;
+  // One date resolution per message per ordering: the sort compares the same letters repeatedly.
+  const resolve = stampsResolver();
   // `toSorted` is not available on every target this bundle supports; copy first so the memo
   // input is never mutated in place (React would not see the change, and the next render would
   // sort an already-sorted array — stable, but only by luck).
@@ -45,18 +61,18 @@ export function orderHits(
   out.sort((x, y) => {
     const a = x.message;
     const b = y.message;
-    if (sort === "date_desc") return byDate(a, b, -1) || b.id.localeCompare(a.id);
-    if (sort === "date_asc") return byDate(a, b, 1) || a.id.localeCompare(b.id);
+    if (sort === "date_desc") return byDate(a, b, -1, resolve) || b.id.localeCompare(a.id);
+    if (sort === "date_asc") return byDate(a, b, 1, resolve) || a.id.localeCompare(b.id);
     if (sort === "sender") {
       const cmp = a.from.address.toLowerCase().localeCompare(b.from.address.toLowerCase());
       // Newest-first WITHIN a sender: address-major with arbitrary dates inside a block is not
       // a list anybody reads. Matches the server arm's own tiebreak.
-      return cmp || byDate(a, b, -1) || b.id.localeCompare(a.id);
+      return cmp || byDate(a, b, -1, resolve) || b.id.localeCompare(a.id);
     }
     // mailbox — see the note above on why this is a rank and not a comparison of addresses.
     const ra = mailboxRank.get(a.mailboxId) ?? Number.MAX_SAFE_INTEGER;
     const rb = mailboxRank.get(b.mailboxId) ?? Number.MAX_SAFE_INTEGER;
-    return ra - rb || byDate(a, b, -1) || b.id.localeCompare(a.id);
+    return ra - rb || byDate(a, b, -1, resolve) || b.id.localeCompare(a.id);
   });
   return out;
 }

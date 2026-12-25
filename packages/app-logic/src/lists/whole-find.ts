@@ -85,6 +85,13 @@ export function useWholeFind<Row extends { readonly id: string }>(
         out = { state: "failed" };
       }
       if (question.current !== n) return;
+      if (out.state === "failed" || out.state === "unavailable") {
+        /* A lost later page keeps what the earlier ones found; the person asks for more. */
+        if (cursor !== null && rows.length > 0) {
+          setWalk({ asked: q, rows, cursor, loading: false, done: false, local: false });
+          return;
+        }
+      }
       if (out.state !== "ready" || out.found !== true) {
         setWalk({ asked: q, rows: [], cursor: null, loading: false, done: true, local: true });
         return;

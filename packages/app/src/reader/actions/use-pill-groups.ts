@@ -38,7 +38,7 @@ function restingPointer(event: { clientX: number; clientY: number; currentTarget
 function focusGroup(trigger: HTMLElement) {
   const popup = trigger.ownerDocument.querySelector("[data-toolbar-menu] .oh-menu");
   const first =
-    popup?.querySelector<HTMLElement>('[aria-checked="true"]') ??
+    popup?.querySelector<HTMLElement>('[role^="menuitem"][aria-checked="true"]:not(:disabled)') ??
     popup?.querySelector<HTMLElement>('[role^="menuitem"]:not(:disabled)');
   first?.focus({ preventScroll: true });
 }

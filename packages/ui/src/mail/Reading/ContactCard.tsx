@@ -1,4 +1,4 @@
-import { Fragment, useRef, type KeyboardEvent, type ReactNode, type RefObject } from "react";
+import { Fragment, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import {
   Avatar,
   Button,
@@ -226,6 +226,8 @@ export function ContactDestinations({
   note?: string;
 }) {
   const group = useRef<HTMLDivElement | null>(null);
+  /* The place the keys rest on, so Tab and Shift+Tab leave it and not the checked one. */
+  const [focusValue, setFocusValue] = useState<string | null>(null);
   const walk = (event: KeyboardEvent<HTMLDivElement>) => {
     /* Alt plus a horizontal arrow is the browser's back or forward: leave it to the browser. */
     if (event.altKey && (event.key === "ArrowLeft" || event.key === "ArrowRight")) {
@@ -249,6 +251,10 @@ export function ContactDestinations({
     radios[(at + step + n) % n]!.focus({ preventScroll: true });
   };
   const taken = goes.places.some((p) => p.value === goes.value);
+  /* While the keys rest on a place, that one holds the group's only stop, checked or not. */
+  const held = focusValue !== null && goes.places.some((p) => p.value === focusValue);
+  const isStop = (value: string, checked: boolean, i: number): boolean =>
+    held ? focusValue === value : checked || (!taken && i === 0);
   return (
     <>
       <h4 className="oh-text oh-contactcard-title">
@@ -261,6 +267,12 @@ export function ContactDestinations({
         role="radiogroup"
         aria-label={goes.label}
         onKeyDown={walk}
+        onBlur={(event) => {
+          /* Keep the stop while the keys stay inside; let go once they leave the group. */
+          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+            setFocusValue(null);
+          }
+        }}
       >
         {goes.places.map((place, i) => {
           const checked = place.value === goes.value;
@@ -274,7 +286,8 @@ export function ContactDestinations({
               aria-checked={checked}
               aria-description={goes.description}
               data-tip={goes.description}
-              tabIndex={checked || (!taken && i === 0) ? 0 : -1}
+              tabIndex={isStop(place.value, checked, i) ? 0 : -1}
+              onFocus={() => setFocusValue(place.value)}
               onClick={() => goes.onChange?.(place.value)}
             >
               {place.label}

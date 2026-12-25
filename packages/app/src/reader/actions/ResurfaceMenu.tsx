@@ -21,6 +21,7 @@ import {
   type ResurfaceHorizon,
 } from "@ohmail/app-logic/reader";
 import type { MessageAction } from "@ohmail/app-logic/press/actions";
+import { clockTimeAt } from "@ohmail/app-logic/calendar";
 import { useLocale, useText } from "../../text/index.js";
 
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -62,6 +63,8 @@ export function ResurfaceMenu({ phone, open, onClose, anchor, act, stored, store
   const locale = useLocale();
   const [at, setAt] = useState(() => hhmm(stored ?? DEFAULT_RESURFACE_TIME));
   const [picking, setPicking] = useState(false);
+  /* Bumped when a lapsed hour is proposed as itself, so the floor re-reads the clock even without a new hour. */
+  const [, setTick] = useState(0);
   const zone = readerZone();
   const now = new Date();
   const floor = dayValueIn(firstDayAtIn(now, at, zone).iso, zone);
@@ -99,7 +102,18 @@ export function ResurfaceMenu({ phone, open, onClose, anchor, act, stored, store
         onChangeTime={setAt}
         floor={floor}
         today={today}
-        onPick={(id) => dated(() => dayAtIn(id, at, zone))}
+        onPick={(id) => {
+          const horizon = dayAtIn(id, at, zone);
+          /* Only a moment still ahead is an answer. A lapsed hour keeps the picker open and proposes the next
+             whole one; the floor re-reads the clock on the next draw, and the person presses again. */
+          if (Date.parse(horizon.iso) > Date.now()) {
+            dated(() => horizon);
+            return;
+          }
+          const hour = `${pad((parseInt(clockTimeAt(Date.now(), zone), 10) + 1) % 24)}:00`;
+          if (hour === at) setTick((n) => n + 1);
+          else setAt(hour);
+        }}
         onBack={() => setPicking(false)}
       />
     );

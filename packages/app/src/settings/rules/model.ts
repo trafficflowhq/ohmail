@@ -88,7 +88,13 @@ export function rulesShown(
 ): readonly RuleItem[] {
   const q = query.trim().toLowerCase();
   const at = facet !== "all" && model.facets.some((f) => f.folder === facet) ? facet : "all";
-  return model.rules.filter((r) => (at === "all" || r.folder === at) && (q === "" || r.finds.includes(q)));
+  // A name pasted from another device may carry its accents in the other writing, so compare precomposed too.
+  const nq = q.normalize("NFC");
+  return model.rules.filter(
+    (r) =>
+      (at === "all" || r.folder === at) &&
+      (q === "" || r.finds.includes(q) || r.finds.toLowerCase().normalize("NFC").includes(nq)),
+  );
 }
 
 /** The person's own rules first, then the ones a confident suggestion decided, each kept in order. */
