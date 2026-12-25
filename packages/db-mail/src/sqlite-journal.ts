@@ -1013,5 +1013,11 @@ export const SQLITE_JOURNAL: readonly SqliteJournalEntry[] = [
       "CREATE INDEX IF NOT EXISTS \"draft_files_account_draft_idx\" ON \"draft_files\" (\"account_id\", \"draft_id\");",
       "CREATE INDEX IF NOT EXISTS \"draft_files_expires_idx\" ON \"draft_files\" (\"expires_at\");"
     ]
+  },
+  {
+    "name": "0258_draft_saved_by.sql",
+    "statements": [
+      "ALTER TABLE \"drafts\" ADD COLUMN \"saved_by\" text;"
+    ]
   }
 ] as const;

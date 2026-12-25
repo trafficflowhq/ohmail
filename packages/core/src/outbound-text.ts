@@ -9,6 +9,8 @@
  * shows. In `core` because both generated-draft writers live in different packages.
  */
 
+import { sha256Hex } from "./diagnostics/sha256.js";
+
 /** Paragraph presentation shared by the draft serializer and phone editor. */
 export const AUTHORED_PARAGRAPH_STYLE = "margin:0";
 
@@ -31,6 +33,13 @@ export function draftForwardSourceTuples(sources: readonly DraftForwardSource[])
 }
 
 /** The authored fields covered by a draft revision, in their stable order. */
+/**
+ * WHICH SAVE A DRAFT'S CONTENT CAME FROM, as the row says it: a digest of the key that save (`save:` and its
+ * Idempotency-Key) or create (its Idempotency-Key) was made under. The writer knows its own key; nobody can make a
+ * request from the digest.
+ */
+export const draftSavedBy = (key: string): string => sha256Hex(`draft-saved-by/1\n${key}`).slice(0, 32);
+
 export function draftRevisionInput(row: {
   mailboxId: string;
   inReplyToMessageId: string | null;

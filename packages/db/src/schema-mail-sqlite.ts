@@ -1894,6 +1894,8 @@ export const drafts = sqliteTable("drafts", {
   forwardSources: text("forward_sources", { mode: "json" }).$type<DraftForwardSource[]>(),
   replyAlternate: text("reply_alternate", { mode: "json" }).$type<DraftReplyAlternate>(),
   attachmentNames: text("attachment_names", { mode: "json" }).$type<string[]>(),
+  // Mail 0258: whose save the content is, `<version>.<digest of the save's key>` (`draftSavedAs`); NULL where no key was given.
+  savedBy: text("saved_by"),
 }, (t) => ({
   ixAccount: index("drafts_account_updated_idx").on(t.accountId, t.updatedAt),
   uqWfDedup: unique("drafts_workflow_dedup_key_unique").on(t.workflowDedupKey),   // per-step idempotency

@@ -9,10 +9,8 @@ import type { EngineDraft, EngineMutation } from "@ohmail/wire";
  *  · OPEN is a save that left and was not answered. It is remembered by its KEY and never sent again. When the
  *    newest words are refused, the server is asked by that key whether the save arrived and which version it left.
  *
- * ONLY THAT RECEIPT MAKES A DRAFT, OR A VERSION OF IT, THIS LETTER'S. Words that match prove nothing: another
- * device may have typed them. Without a receipt (a day later, or from an older server) the refusal is somebody
- * else's change, and the letter goes on as a new draft (`wireKey`), under the key its editor knows. A second draft
- * is the price; no draft is written over or thrown away on a guess.
+ * A synced row says whose save it is (`savedBy`): one of this letter's, or somebody else's, which is never written
+ * over. For its own the receipts are asked as well: a later save may have arrived since that sync.
  */
 export type DraftSave = Extract<EngineMutation, { kind: "draft_save" }>;
 
@@ -21,8 +19,12 @@ export interface MadeRow { id: string; revision: string | null }
 export interface LetterLedger {
   /** Its create left and was not answered: since when, with which words first, and whether with others after them. */
   create?: { at: number; words: DraftSave; more?: true };
-  /** The keys of its edits that left and were not answered, oldest first. */
+  /** The keys of its edits that left and were not answered, oldest first: the ones the server is asked about. */
   edits?: string[];
+  /** Keys of more such edits than are asked about: a version is still known as this letter's by them (`savedBy`). */
+  past?: string[];
+  /** Keys of its saves that are open no more: a synced row one of them wrote is this letter's, and behind `made`. */
+  done?: string[];
   made?: MadeRow;
   /** The Idempotency-Key of its create once it went on as a draft of its own. */
   wireKey?: string;
@@ -43,6 +45,10 @@ const unset = (f: LeftField, v: unknown): boolean =>
   v === undefined || v === null || (f !== "forwardParts" && Array.isArray(v) && v.length === 0);
 /** Edits asked for; past it the first and the latest stay. The first is the last one that left with a connection. */
 const EDITS_KEPT = 8;
+/** Edits a version is recognised by, a long time without a connection included. */
+const PAST_KEPT = 200;
+/** Saves answered or told since that a synced row may still stand at. */
+const DONE_KEPT = 32;
 
 /** The save of a letter that has no row on the account yet. */
 export const firstSaveOf = (m: EngineMutation): m is DraftSave => m.kind === "draft_save" && m.draftId === null;
@@ -84,14 +90,25 @@ export function opened(l: LetterLedger, save: DraftSave, key: string, at: number
   }
   const edits = (l.edits ??= []);
   if (!edits.includes(key)) edits.push(key);
-  if (edits.length > EDITS_KEPT) edits.splice(1, 1);
+  if (edits.length > EDITS_KEPT) l.past = [...(l.past ?? []), ...edits.splice(1, 1)].slice(-PAST_KEPT);
 }
 /** The save under `key` was answered: neither it nor anything before it is open any more. */
 export function settled(l: LetterLedger, key: string): void {
   delete l.create;
-  const later = l.edits?.slice(l.edits.indexOf(key) + 1) ?? [];
+  const at = l.edits?.indexOf(key) ?? -1;
+  // The past ones left after the first and before the others.
+  const over = [...(l.edits?.[0] !== key ? l.past ?? [] : []), ...(l.edits?.slice(0, at + 1) ?? [])];
+  if (over.length > 0) l.done = [...(l.done ?? []), ...over].slice(-DONE_KEPT);
+  if (l.edits?.[0] !== key) delete l.past;
+  const later = l.edits?.slice(at + 1) ?? [];
   if (later.length > 0) l.edits = later;
   else delete l.edits;
+}
+/** A receipt named the version its saves left: none of them is open any more, and each stays known as its own. */
+export function closed(l: LetterLedger): void {
+  const over = [...(l.past ?? []), ...(l.edits ?? [])];
+  if (over.length > 0) l.done = [...(l.done ?? []), ...over].slice(-DONE_KEPT);
+  delete l.edits; delete l.past;
 }
 
 /**
@@ -109,7 +126,7 @@ export const rowMayStand = (p: { mutation: EngineMutation; letter?: LetterLedger
   firstSaveOf(p.mutation) && (p.letter?.create !== undefined || p.letter?.made !== undefined);
 
 /** The ledger's fields on a disk row, beside the letter's own key and form where the row carries others. */
-export interface StoredLedger extends Pick<LetterLedger, "create" | "edits" | "made" | "wireKey" | "spare"> {
+export interface StoredLedger extends Pick<LetterLedger, "create" | "edits" | "past" | "done" | "made" | "wireKey" | "spare"> {
   letterKey?: string;
   /** The row carries the update of a letter that is still a first save to its editor. */
   first?: true;
@@ -120,6 +137,8 @@ export function ledgerOf(l: LetterLedger | undefined): StoredLedger {
   return {
     ...(l?.create !== undefined ? { create: l.create } : {}),
     ...(l?.edits !== undefined ? { edits: [...l.edits] } : {}),
+    ...(l?.past !== undefined ? { past: [...l.past] } : {}),
+    ...(l?.done !== undefined ? { done: [...l.done] } : {}),
     ...(l?.made !== undefined ? { made: l.made } : {}),
     ...(l?.wireKey !== undefined ? { wireKey: l.wireKey } : {}),
     ...(l?.spare !== undefined ? { spare: l.spare } : {}),
@@ -159,11 +178,13 @@ export const wireKeyOf = (p: { id: string; key: string; letter?: LetterLedger },
 /** Its ledger: nothing says whether the words on the row left before the app ended, so they count as open. */
 export function restoredLedger(e: StoredLetter): LetterLedger | undefined {
   if (e.mutation.kind !== "draft_save") return undefined;
-  const { create, made, edits, wireKey, spare } = e;
+  const { create, made, edits, past, done, wireKey, spare } = e;
   const l: LetterLedger = {
     ...(typeof create?.at === "number" && create.words?.kind === "draft_save" ? { create: { ...create } } : {}),
     ...(made !== undefined && typeof made.id === "string" ? { made } : {}),
     ...(Array.isArray(edits) ? { edits: edits.filter((k) => typeof k === "string") } : {}),
+    ...(Array.isArray(past) ? { past: past.filter((k) => typeof k === "string") } : {}),
+    ...(Array.isArray(done) ? { done: done.filter((k) => typeof k === "string") } : {}),
     ...(wireKey !== undefined ? { wireKey } : {}), ...(spare !== undefined ? { spare } : {}),
   };
   const save = onItsRow(e.mutation, l.made);
