@@ -53,7 +53,11 @@ export function ListMenu({
     ...(markAll ? [markAll] : []),
     ...items,
   ];
-  if (all.length === 0 && !shortcuts.item) return null;
+  // Nothing stands: the menu is gone, so it must not come back open.
+  if (all.length === 0 && !shortcuts.item) {
+    if (open) setOpen(false);
+    return null;
+  }
   return (
     <>
       <Button

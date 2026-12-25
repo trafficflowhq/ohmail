@@ -194,6 +194,10 @@ function useUnseen(self: string | null, answers: readonly unknown[]): () => bool
   return () => Date.now() - put.current.at < SEEN;
 }
 
+/** The key belongs to an input method: it composes, or the browser reports the method's own Enter (keyCode 229). */
+const midKey = (event: KeyboardEvent<HTMLElement>): boolean =>
+  event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229;
+
 /** The row an arrow goes to. `null`: the typed text, a stop of its own where it is an answer. */
 function stepped<R extends SuggestionRow>(
   rows: readonly R[],
@@ -273,7 +277,7 @@ export function useSuggestions<R extends SuggestionRow = SuggestionRow>(
     onTake(row, via);
   };
   const keys = (event: KeyboardEvent<HTMLElement>): boolean => {
-    if (event.nativeEvent.isComposing || event.altKey || event.ctrlKey || event.metaKey) return false;
+    if (midKey(event) || event.altKey || event.ctrlKey || event.metaKey) return false;
     const { key } = event;
     if (key === "ArrowDown" || key === "ArrowUp") {
       if (shown) setAt(stepped(rows, active, key === "ArrowDown", free));

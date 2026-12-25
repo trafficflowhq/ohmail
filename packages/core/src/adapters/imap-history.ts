@@ -100,7 +100,7 @@ export function historyPolicy(host: string, condstore: boolean) {
 }
 
 export const MAX_PROVIDER_WAIT_MS = 15 * 60 * 1000;
-const QUOTA_ALERT = /exceeded (?:command|bandwidth)|bandwidth limits|too many (?:simultaneous )?connections/i;
+const QUOTA_ALERT = /exceeded[ \t]+(?:command|bandwidth)|bandwidth[ \t]+limits|too[ \t]+many[ \t]+(?:simultaneous[ \t]+)?connections/i;
 
 export function providerRefusal(error: unknown): { wait: number; alert?: true } | undefined {
   for (let hops = 0; error && hops < 8; hops++) {

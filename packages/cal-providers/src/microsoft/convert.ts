@@ -416,6 +416,19 @@ export function previewWhereTooLong<T>(raw: T): T {
     : raw;
 }
 
+/** Where the meeting is: the singular displayName as it stands, else the first usable name in the array of alternatives. */
+function locationOf(raw: Json): string | undefined {
+  const singular = isRecord(raw.location) ? filled(raw.location.displayName) : undefined;
+  if (singular !== undefined || !Array.isArray(raw.locations)) return singular;
+  for (const alternative of raw.locations) {
+    if (!isRecord(alternative)) continue;
+    const name = alternative.displayName;
+    if (typeof name !== "string" || name.trim() === "" || name.length > MAX_LINE_CHARS) continue;
+    return name;
+  }
+  return undefined;
+}
+
 /** The event a record's fields make, in the shape its kind gives it. `nowMs` stands in for a stamp the record does not carry. */
 function upsertOf(raw: Json, id: string, shape: Shape, nowMs: number): Upsert | LeftReason {
   const body = isRecord(raw.body) ? raw.body : null;
@@ -423,10 +436,7 @@ function upsertOf(raw: Json, id: string, shape: Shape, nowMs: number): Upsert | 
   const description =
     (body !== null && body.contentType === "text" ? filled(body.content) : undefined) ??
     filled(raw.bodyPreview);
-  const [summary, location] = [
-    filled(raw.subject),
-    isRecord(raw.location) ? filled(raw.location.displayName) : undefined,
-  ];
+  const [summary, location] = [filled(raw.subject), locationOf(raw)];
   for (const value of [summary, description, location])
     if (value !== undefined && value.length > MAX_LINE_CHARS) return "line_too_long";
   const changed =

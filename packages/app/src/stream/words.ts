@@ -2,10 +2,11 @@
 import type { EngineMessage } from "@ohmail/wire";
 import { headStamp, readerZone } from "@ohmail/app-logic/reader";
 import type { StreamPlace } from "@ohmail/app-logic/streams";
+import { senderName } from "@ohmail/app-logic/text/format";
 import { useText, type Text } from "../text/index.js";
 
 export function senderOf(m: EngineMessage): { name: string; address: string } {
-  return { name: m.from.name?.trim() || m.from.address, address: m.from.address };
+  return { name: senderName(m), address: m.from.address };
 }
 
 /** The stamp on the reader's own calendar: the clock today, "yesterday" and the clock, then the day. */
