@@ -30,6 +30,9 @@ const walk = (d: string): string[] => readdirSync(d).flatMap((n) => {
 
 /** Every statement on an outer handle inside a transaction callback, and how many callbacks were read. */
 function outerHandleStatements(file: string, text: string): { callbacks: number; hits: string[] } {
+  if (!text.includes("\\u") && !Array.from(TX_CALLEES).some((name) => text.includes(name))) {
+    return { callbacks: 0, hits: [] };
+  }
   const src = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
   let callbacks = 0;
   const hits: string[] = [];

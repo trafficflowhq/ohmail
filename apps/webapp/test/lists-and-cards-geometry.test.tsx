@@ -48,14 +48,17 @@ const NAME = "Greta Lindqvist";
 const ADDR = "greta@lindqvist-textile.invalid";
 
 let browser: Awaited<ReturnType<typeof chromium.launch>> | null = null;
+let staticPage: Page;
 /** The face paper's text renders in here; the arms measured in Inter read it (`_measured-font.ts`). */
 let uiFont: string | undefined;
 beforeAll(async () => {
   browser = await chromium.launch();
+  staticPage = await browser.newPage({ viewport: { width: 1280, height: 900 } });
   // Only Chromium can identify the platform font. Run both measurements unconditionally elsewhere.
   if (browser.browserType().name() === "chromium") uiFont = await renderedUiFont(browser);
 }, 120_000);
 afterAll(async () => {
+  await staticPage?.close();
   await browser?.close();
 });
 
@@ -63,14 +66,9 @@ const doc = (body: string, extra = ""): string =>
   `<!doctype html><html><head><meta charset="utf-8"><style>${SHEETS}${extra}</style>
    <style>body{margin:0;font-family:system-ui,sans-serif}</style></head><body class="mo-canvas">${body}</body></html>`;
 
-async function onPage<T>(html: string, fn: () => T, viewport = { width: 1280, height: 900 }): Promise<T> {
-  const page = await browser!.newPage({ viewport });
-  try {
-    await page.setContent(html);
-    return (await page.evaluate(fn)) as T;
-  } finally {
-    await page.close();
-  }
+async function onPage<T>(html: string, fn: () => T): Promise<T> {
+  await staticPage.setContent(html);
+  return (await staticPage.evaluate(fn)) as T;
 }
 
 type LineReading = {
@@ -215,7 +213,7 @@ describe("one sacrifice order: the time whole, the name whole on one line, the a
       if (r.line < 420) expect(r.addrShown, `an address in a ${r.line}px header`).toBe(false);
       if (r.addrShown) expect(r.addrW).toBeGreaterThanOrEqual(r.floor14 - 1);
       // HAND BACK H2: wherever the header drops the address, its own line states it; never both.
-      const line = await onPage(doc(header(width)), fromLineShown);
+      const line = await staticPage.evaluate(fromLineShown);
       expect(line, "the address is on screen neither in the header nor on its own line").toBe(!r.addrShown);
     }, 60_000);
   }
@@ -453,10 +451,11 @@ describe("in a 300px list column (the two-pane band) the rows keep their text", 
   }, 60_000);
 });
 
+let shortHtml: string | undefined;
 async function shortStream() {
   const page = await browser!.newPage({ viewport: { width: 1440, height: 900 } });
   const origin = "https://short-stream.states.invalid";
-  const html = await readerStatesPage("packages/app/test/states/streams-page.tsx");
+  const html = shortHtml ??= await readerStatesPage("packages/app/test/states/streams-page.tsx");
   await page.route(`${origin}/**`, (route) =>
     route.fulfill({ contentType: "text/html; charset=utf-8", body: html }),
   );

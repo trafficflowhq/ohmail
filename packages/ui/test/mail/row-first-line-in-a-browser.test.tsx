@@ -20,6 +20,7 @@ beforeAll(async () => {
   browser = await launch(chromium);
 }, 120_000);
 afterAll(async () => {
+  await Promise.all([...staticTabs.values()].map((tab) => tab.close()));
   await browser?.close();
 });
 
@@ -74,26 +75,27 @@ const seen = (): Seen => {
   };
 };
 
+const staticTabs = new Map<Device, import("@playwright/test").Page>();
 async function drawn(props: RowProps, width: number, device: Device): Promise<Seen> {
   const root = { "data-face": "paper", "data-scheme": "light", ...DEVICES[device].root, "data-icons": "1" };
   const attrs = Object.entries(root)
     .map(([k, v]) => ` ${k}="${v}"`)
     .join("");
   const [w, h] = DEVICES[device].window;
-  const tab = await browser!.newPage({ viewport: { width: w, height: h } });
-  try {
-    await tab.setContent(`<!doctype html><html lang="en" class="oh-root"${attrs}><head><meta charset="utf-8">
+  let tab = staticTabs.get(device);
+  if (!tab) {
+    tab = await browser!.newPage({ viewport: { width: w, height: h } });
+    staticTabs.set(device, tab);
+  }
+  await tab.setContent(`<!doctype html><html lang="en" class="oh-root"${attrs}><head><meta charset="utf-8">
 <style>${await fontsCss()}</style><style>${await entryCss("mail")}</style><style>html,body{margin:0}</style></head>
 <body><div style="width:${width}px">${renderToStaticMarkup(
-      <Rows label="Mail">
-        <Row {...props} />
-      </Rows>,
-    )}</div></body></html>`);
-    await tab.evaluate(() => document.fonts.ready);
-    return (await tab.evaluate(seen)) as Seen;
-  } finally {
-    await tab.close();
-  }
+    <Rows label="Mail">
+      <Row {...props} />
+    </Rows>,
+  )}</div></body></html>`);
+  await tab.evaluate(() => document.fonts.ready);
+  return (await tab.evaluate(seen)) as Seen;
 }
 
 const squares = (count: number) => (
@@ -179,7 +181,10 @@ describe("a row's first line at every width", () => {
   }, 120_000);
 });
 
+const bundles = new Map<string, string>();
 async function mountList(contents: string) {
+  const found = bundles.get(contents);
+  if (found !== undefined) return found;
   const bundle = await build({
     stdin: { resolveDir: process.cwd(), loader: "tsx", contents },
     loader: { ".woff2": "dataurl" },
@@ -190,8 +195,23 @@ async function mountList(contents: string) {
     conditions: ["ohmail-source"],
     define: { "process.env.NODE_ENV": '"production"' },
   });
-  return bundle.outputFiles[0]!.text;
+  const script = bundle.outputFiles[0]!.text;
+  bundles.set(contents, script);
+  return script;
 }
+
+type InteractiveBrowser = Awaited<ReturnType<typeof chromium.launch>>;
+const engines = new Map<typeof chromium, InteractiveBrowser>();
+async function interactive(engine: typeof chromium) {
+  const existing = engines.get(engine);
+  if (existing) return existing;
+  const instance = await engine.launch();
+  engines.set(engine, instance);
+  return instance;
+}
+afterAll(async () => {
+  await Promise.all([...engines.values()].map((instance) => instance.close()));
+});
 
 for (const engine of [chromium, webkit]) {
   it(`keeps the sender and filing buttons separate in News and Receipts in ${engine.name()}`, async () => {
@@ -210,9 +230,9 @@ for (const engine of [chromium, webkit]) {
             subject="Open this letter" onOpen={() => record("open")} />)}
       </Rows>);
     `);
-    const browser = await engine.launch();
+    const instance = await interactive(engine);
+    const page = await instance.newPage();
     try {
-      const page = await browser.newPage();
       await page.setContent(
         `<!doctype html><html class="oh-root" data-device="desktop" data-touch="0" data-face="paper" data-scheme="light" data-icons="1"><style>${await entryCss("mail")}</style><body><main style="width:408px"></main></body></html>`,
       );
@@ -248,7 +268,7 @@ for (const engine of [chromium, webkit]) {
         }
       }
     } finally {
-      await browser.close();
+      await page.close();
     }
   }, 30000);
 
@@ -274,9 +294,9 @@ for (const engine of [chromium, webkit]) {
         <Row {...common} listing={{name:"Waiting"}} place={place} />
       </Rows>);
     `);
-    const browser = await engine.launch();
+    const instance = await interactive(engine);
+    const page = await instance.newPage({ viewport: { width: 1440, height: 900 } });
     try {
-      const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
       await page.setContent(
         `<!doctype html><html lang="de" class="oh-root" data-device="desktop" data-touch="0" data-face="paper" data-scheme="light" data-icons="1"><style>${await entryCss("mail")}</style><body data-actions=""><main style="width:420px"></main></body></html>`,
       );
@@ -347,7 +367,7 @@ for (const engine of [chromium, webkit]) {
         }
       }
     } finally {
-      await browser.close();
+      await page.close();
     }
   }, 30000);
 
@@ -424,9 +444,9 @@ for (const engine of [chromium, webkit]) {
             onOpen={()=>record("open")} />
           </>);
         `);
-    const browser = await engine.launch();
+    const instance = await interactive(engine);
+    const page = await instance.newPage({ hasTouch: true, viewport: { width: 1440, height: 900 } });
     try {
-      const page = await browser.newPage({ hasTouch: true, viewport: { width: 1440, height: 900 } });
       await page.setContent(
         `<!doctype html><html class="oh-root" data-device="desktop" data-touch="0" data-face="paper" data-scheme="light" data-icons="1"><style>${await entryCss("mail")}</style><body data-actions=""><main style="width:420px"></main></body></html>`,
       );
@@ -465,7 +485,7 @@ for (const engine of [chromium, webkit]) {
       await chip.tap();
       expect(await page.locator("body").getAttribute("data-actions")).toBe("donemoveopenaccept");
     } finally {
-      await browser.close();
+      await page.close();
     }
   }, 30000);
 }
@@ -487,9 +507,9 @@ for (const engine of [chromium, webkit]) {
           flushSync(()=>createRoot(document.querySelector("main")).render(<ListHead title="Mail" below={tabs}/>));
           document.body.dataset.duringMount = document.body.dataset.measured ?? "no";
         `);
-    const browser = await engine.launch();
+    const instance = await interactive(engine);
+    const page = await instance.newPage({ viewport: { width: 390, height: 844 } });
     try {
-      const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
       await page.setContent(
         `<!doctype html><html class="oh-root" data-device="phone" data-touch="1" data-face="paper" data-scheme="light"><style>${await entryCss("mail")}</style><body><main></main></body></html>`,
       );
@@ -507,7 +527,7 @@ for (const engine of [chromium, webkit]) {
       await run.evaluate((el) => (el.scrollLeft = 0));
       await page.locator(".oh-listhead-run[data-more]:not([data-less])").waitFor({ timeout: 3000 });
     } finally {
-      await browser.close();
+      await page.close();
     }
   }, 30000);
 }

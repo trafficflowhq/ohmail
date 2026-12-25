@@ -16,6 +16,7 @@ import { randomUUID } from "node:crypto";
 import { IDBFactory } from "fake-indexeddb";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, createElement, useEffect, useState } from "react";
+import { withNodeBlobs } from "../apps/webapp/test/fixtures/node-blobs.js";
 import { render } from "@testing-library/react";
 import { HttpAdapter, IndexedDbMirrorStore, MARK_SEEN_CHUNK, OhmailEngine, type FetchLike } from "@ohmail/client-engine";
 import { placeLabel } from "@ohmail/app-logic/text/format";
@@ -66,14 +67,6 @@ const numbers = (seed: number) => () => {
 };
 const [seedFrom, seedTo] = (process.env.STORY_SEEDS ?? "31-31").split("-").map(Number);
 const seeds = Array.from({ length: seedTo! - seedFrom! + 1 }, (_, i) => seedFrom! + i);
-/** PGlite's template dance: every makeDeps call in this file runs with the template off. */
-const withoutTemplate = async <T,>(work: () => Promise<T>): Promise<T> => {
-  const flag = process.env.OHMAIL_PGLITE_TEMPLATE;
-  process.env.OHMAIL_PGLITE_TEMPLATE = "0";
-  try { return await work(); }
-  finally { if (flag === undefined) delete process.env.OHMAIL_PGLITE_TEMPLATE; else process.env.OHMAIL_PGLITE_TEMPLATE = flag; }
-};
-
 type Rec = { method: string; ids: string[] | null; unread: boolean | null; age: string | null; status: number | null; chunk: number };
 type Hold = { rec: Rec; url: string; init: RequestInit | undefined; headers: Headers; settled: boolean; resolve: (r: Response) => void };
 type Opts = { undoBefore: boolean; refuse: boolean; age: boolean };
@@ -113,7 +106,7 @@ async function round(seed: number, opts: Opts): Promise<void> {
   try {
     if (dbStore === null || onStore >= ROTATE) { dbStore = null; onStore = 0; }
     const riding = dbStore;
-    const { db, deps, clock } = await withoutTemplate(() => makeDeps(FIXED_NOW, {}, riding === null ? {} : { db: riding }));
+    const { db, deps, clock } = await withNodeBlobs(() => makeDeps(FIXED_NOW, {}, riding === null ? {} : { db: riding }));
     dbStore = db; onStore += 1;
     /* The API binds a request's handle as it runs: every request takes its own copy of the deps. */
     const apiDeps = (): ApiDeps => ({ ...(deps as ApiDeps), session: null, idempotency: null });
