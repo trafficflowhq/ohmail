@@ -421,6 +421,13 @@
     }
   }
 
+  /* Leave room for both the place and the sender when text is enlarged. */
+  .oh-row-first:has(> .oh-where) {
+    --oh-row-place-gap: max(0px, calc(var(--s1) - 0.15em));
+
+    column-gap: var(--oh-row-place-gap);
+  }
+
   .oh-row .oh-where {
     color: var(--oh-row-second);
   }

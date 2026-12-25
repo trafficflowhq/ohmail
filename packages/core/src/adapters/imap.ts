@@ -24,8 +24,17 @@ export const INGEST_SUBJECT_MAX_CHARS = 2000;
 
 /** A received subject, clamped. See {@link INGEST_SUBJECT_MAX_CHARS}. */
 export function ingestSubject(v: string | null | undefined): string {
-  const s = v ?? "";
-  return s.length > INGEST_SUBJECT_MAX_CHARS ? s.slice(0, INGEST_SUBJECT_MAX_CHARS) : s;
+  return cut(v ?? "", INGEST_SUBJECT_MAX_CHARS);
+}
+
+// Clamping must not split an emoji pair: when the cut falls between the two
+// halves, drop both so the result ends on a complete character.
+function cut(value: string, limit: number): string {
+  if (value.length <= limit) return value;
+  const high = value.charCodeAt(limit - 1);
+  const low = value.charCodeAt(limit);
+  const splitsPair = high >= 0xd800 && high <= 0xdbff && low >= 0xdc00 && low <= 0xdfff;
+  return value.slice(0, splitsPair ? limit - 1 : limit);
 }
 
 /**
@@ -42,7 +51,7 @@ export const INGEST_DISPLAY_NAME_MAX_CHARS = 100;
 /** A received display name, clamped. `null` stays `null` — absent is not the same as empty. */
 export function ingestDisplayName(v: string | null | undefined): string | null {
   if (v === null || v === undefined) return null;
-  return cleanDisplayName(v).slice(0, INGEST_DISPLAY_NAME_MAX_CHARS);
+  return cut(cleanDisplayName(v), INGEST_DISPLAY_NAME_MAX_CHARS);
 }
 // The connection class `SMTPTransport.verify()` drives internally. Imported directly for the one
 // thing `verify()` cannot do — see {@link verifySmtpLogin}.

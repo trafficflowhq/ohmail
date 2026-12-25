@@ -42,7 +42,12 @@ export function unescapeText(value: string): string {
   return pieces.join("");
 }
 
-export const escapeText = (text: string): string => text.replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r\n?|\n/g, "\\n");
+export const escapeText = (text: string): string =>
+  text
+    .replace(/\\/g, "\\\\")
+    .replace(/;/g, "\\;")
+    .replace(/,/g, "\\,")
+    .replace(/\r\n?|\n/g, "\\n");
 
 /** A list of texts (CATEGORIES): cut at commas that are not escaped, each member a slice of the value, unescaped. */
 export function splitTextList(value: string): string[] {
@@ -76,7 +81,13 @@ export function parseDate(value: string): PlainDate | null {
 export function parseDateTime(value: string): { wall: Wall; utc: boolean } | null {
   const m = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})?(Z)?$/.exec(value);
   if (!m) return null;
-  const [year, month, day, hour, minute] = [Number(m[1]), Number(m[2]), Number(m[3]), Number(m[4]), Number(m[5])];
+  const [year, month, day, hour, minute] = [
+    Number(m[1]),
+    Number(m[2]),
+    Number(m[3]),
+    Number(m[4]),
+    Number(m[5]),
+  ];
   const second = Math.min(Number(m[6] ?? 0), 59);
   if (!isValidDate(year, month, day) || hour > 23 || minute > 59 || Number(m[6] ?? 0) > 60) return null;
   return { wall: { year, month, day, hour, minute, second }, utc: m[7] === "Z" };
@@ -87,7 +98,10 @@ interface TimeForm {
   readonly date: boolean;
   readonly tzid: string | null;
 }
-const formOf = (p: Property): TimeForm => ({ date: (paramOf(p, "VALUE") ?? "").toUpperCase() === "DATE", tzid: paramOf(p, "TZID") });
+const formOf = (p: Property): TimeForm => ({
+  date: (paramOf(p, "VALUE") ?? "").toUpperCase() === "DATE",
+  tzid: paramOf(p, "TZID"),
+});
 
 function timeIn(text: string, form: TimeForm): EventTime | null {
   const value = text.trim();
@@ -95,7 +109,9 @@ function timeIn(text: string, form: TimeForm): EventTime | null {
   const parsed = parseDateTime(value);
   if (parsed === null) return null;
   if (parsed.utc) return { kind: "instant", epochMs: wallSeconds(parsed.wall) * MS_PER_SECOND };
-  return form.tzid ? { kind: "zoned", wall: parsed.wall, tzid: form.tzid } : { kind: "floating", wall: parsed.wall };
+  return form.tzid
+    ? { kind: "zoned", wall: parsed.wall, tzid: form.tzid }
+    : { kind: "floating", wall: parsed.wall };
 }
 
 /**
@@ -119,10 +135,13 @@ export function timesOf(p: Property): EventTime[] {
   return times;
 }
 
-export const formatDate = (d: { year: number; month: number; day: number }): string => `${pad(d.year, 4)}${pad(d.month)}${pad(d.day)}`;
-export const formatWall = (w: Wall): string => `${formatDate(w)}T${pad(w.hour)}${pad(w.minute)}${pad(w.second)}`;
+export const formatDate = (d: { year: number; month: number; day: number }): string =>
+  `${pad(d.year, 4)}${pad(d.month)}${pad(d.day)}`;
+export const formatWall = (w: Wall): string =>
+  `${formatDate(w)}T${pad(w.hour)}${pad(w.minute)}${pad(w.second)}`;
 /** An instant in the trailing-Z form, to the second. */
-export const formatInstant = (epochMs: number): string => `${formatWall(wallFromSeconds(Math.floor(epochMs / MS_PER_SECOND)))}Z`;
+export const formatInstant = (epochMs: number): string =>
+  `${formatWall(wallFromSeconds(Math.floor(epochMs / MS_PER_SECOND)))}Z`;
 
 /** A property holding this time, in the form its kind is written in. Other parameters come first, as given. */
 export function timeProperty(name: string, t: EventTime, others: readonly Param[] = []): Property {
@@ -142,11 +161,21 @@ export function timeProperty(name: string, t: EventTime, others: readonly Param[
 /* ── DURATION (section 3.3.6) ───────────────────────────────────────────────────────────────────── */
 
 export function parseDuration(value: string): Duration | null {
-  const m = /^([+-])?P(?:(\d{1,9})W)?(?:(\d{1,9})D)?(?:T(?:(\d{1,9})H)?(?:(\d{1,9})M)?(?:(\d{1,9})S)?)?$/.exec(value.trim());
+  const m =
+    /^([+-])?P(?:(\d{1,9})W)?(?:(\d{1,9})D)?(?:T(?:(\d{1,9})H)?(?:(\d{1,9})M)?(?:(\d{1,9})S)?)?$/.exec(
+      value.trim(),
+    );
   if (!m) return null;
   const [, sign, w, d, h, mi, s] = m;
   if (!w && !d && !h && !mi && !s) return null;
-  return { negative: sign === "-", weeks: Number(w ?? 0), days: Number(d ?? 0), hours: Number(h ?? 0), minutes: Number(mi ?? 0), seconds: Number(s ?? 0) };
+  return {
+    negative: sign === "-",
+    weeks: Number(w ?? 0),
+    days: Number(d ?? 0),
+    hours: Number(h ?? 0),
+    minutes: Number(mi ?? 0),
+    seconds: Number(s ?? 0),
+  };
 }
 
 export function formatDuration(d: Duration): string {
@@ -185,7 +214,7 @@ export function parseUtcOffset(value: string): number | null {
   const m = /^([+-])(\d{2})(\d{2})(\d{2})?$/.exec(value.trim());
   if (!m) return null;
   const [hours, minutes, seconds] = [Number(m[2]), Number(m[3]), Number(m[4] ?? 0)];
-  if (minutes > 59 || seconds > 59) return null;
+  if (hours > 23 || minutes > 59 || seconds > 59) return null;
   return (m[1] === "-" ? -1 : 1) * (hours * 3600 + minutes * 60 + seconds);
 }
 
