@@ -4,7 +4,8 @@ import { motionReduced } from "@ohmail/ui/base";
 
 const DAYS = 7;
 const FIT = 6;
-const BUFFER = 4;
+/** One notch of a fast wheel passes almost two weeks: they stand ready on either side. */
+const BUFFER = 2;
 const HALF_RUN = 520;
 
 export interface MonthRun {
