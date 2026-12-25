@@ -99,7 +99,7 @@ export function monthsOf(rows: readonly EngineMessage[], zone: string): HistoryM
   const out: HistoryMonth[] = [];
   const at = new Map<string | null, number>();
   for (const [start, m] of rows.entries()) {
-    const month = monthIn(m.date, zone);
+    const month = monthIn(m.sortAt ?? m.date, zone);
     const was = at.get(month);
     if (was === undefined) {
       at.set(month, out.length);

@@ -168,6 +168,11 @@ export function PlaceMenu({
           return true;
         }
         if (key !== "s") return false;
+        /* A held s is one press: keep consuming the repeats, never open again. */
+        if (e.repeat) {
+          e.preventDefault();
+          return true;
+        }
         e.preventDefault();
         const at = anchor.current;
         close();

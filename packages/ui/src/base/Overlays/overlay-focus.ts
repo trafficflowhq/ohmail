@@ -7,10 +7,28 @@ import { useLayoutEffect, useRef, type KeyboardEvent, type RefObject } from "rea
 
 const CAN_FOCUS = ':is(a[href],button,input,textarea,select,[tabindex]):not(:disabled,input[type="hidden"])';
 
+/**
+ * No one sees a control that is hidden, or that lies in something hidden or closed. The browser says so itself, a closed
+ * `<details>` and hidden contents included; an engine without that answer is asked for the styles up to `box`.
+ */
+const shown = (el: HTMLElement, box: Element): boolean => {
+  if (typeof el.checkVisibility === "function")
+    return el.checkVisibility({ visibilityProperty: true, checkVisibilityCSS: true });
+  const win = el.ownerDocument.defaultView;
+  if (!win) return true;
+  const self = win.getComputedStyle(el);
+  if (self.visibility === "hidden" || self.visibility === "collapse") return false;
+  for (let at: HTMLElement | null = el; at; at = at.parentElement) {
+    if (win.getComputedStyle(at).display === "none") return false;
+    if (at === box) return true;
+  }
+  return true;
+};
+
 /** Everything in `box` the keys can reach, in order. */
 export const reachable = (box: Element): HTMLElement[] =>
   [...box.querySelectorAll<HTMLElement>(CAN_FOCUS)].filter(
-    (el) => el.tabIndex >= 0 && !el.closest("[hidden], [inert]"),
+    (el) => el.tabIndex >= 0 && !el.closest("[hidden], [inert]") && shown(el, box),
   );
 
 /** True where the page says a finger is used: the kit's own stylesheet answers, not the host. */

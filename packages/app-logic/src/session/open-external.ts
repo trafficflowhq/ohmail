@@ -179,6 +179,15 @@ export function writeMailto(doc: Document, href: string): void {
   if (draft) write(draft);
 }
 
+/** Opening marks paired with the closer that ends them; a URL may sit inside one of these. */
+const QUOTE_PAIRS: ReadonlyArray<[string, string]> = [
+  ["'", "'"],
+  ["„", "“"],
+  ["“", "”"],
+  ["«", "»"],
+  ["»", "«"],
+];
+
 /** Peel sentence punctuation from prose while retaining balanced delimiters in paths and hosts. */
 export function proseDestination(raw: string, before?: string): string {
   const pairs = [
@@ -196,12 +205,14 @@ export function proseDestination(raw: string, before?: string): string {
     excess.set(right, count);
   }
   let end = raw.length;
-  let quoted = before === "'";
+  // Only when `before` is an opener: peel its own closer, at most once.
+  const pair = QUOTE_PAIRS.find(([opener]) => opener === before);
+  let quoted: string | null = pair ? pair[1] : null;
   while (end) {
     const char = raw[end - 1]!;
     const extra = excess.get(char) ?? 0;
     if (extra > 0) excess.set(char, extra - 1);
-    else if (quoted && char === "'") quoted = false;
+    else if (quoted !== null && char === quoted) quoted = null;
     else if (!".,;:!?".includes(char)) break;
     end--;
   }

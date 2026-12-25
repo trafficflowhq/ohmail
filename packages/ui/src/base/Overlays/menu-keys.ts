@@ -22,8 +22,13 @@ function moveMenuFocus(box: HTMLElement, key: string): void {
   const items = menuItems(box).filter(visible);
   const at = items.indexOf(box.ownerDocument.activeElement as HTMLElement);
   const move = key === "ArrowDown" ? 1 : -1;
+  // From no focused row (say, the filter field) up means the last choice, like End.
   const to =
-    key === "Home" ? 0 : key === "End" ? items.length - 1 : (at + move + items.length) % items.length;
+    key === "Home"
+      ? 0
+      : key === "End" || (at < 0 && key === "ArrowUp")
+        ? items.length - 1
+        : (at + move + items.length) % items.length;
   focusMenuRow(box, items[to]);
 }
 

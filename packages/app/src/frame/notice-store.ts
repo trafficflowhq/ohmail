@@ -63,14 +63,18 @@ export function createNoticeStore(): NoticeStore {
   const faces = new Map<string, string>();
   const told = new Set<() => void>();
   let snapshot: readonly FedNotice[] = [];
-  /* The notice whose more is open, by its name in the slot, and what the dialog draws of it now. */
-  let moreOf: string | null = null;
+  /* The feed whose more is open and that notice's name in the slot, with what the dialog draws of it now. */
+  let openFeed: { feed: string; id: string } | null = null;
   let more: ShownMore | null = null;
   const tell = () => {
     for (const changed of [...told]) changed();
   };
-  /* What the dialog draws: the open notice as it stands now; a notice that left closes it. */
-  const opened = () => [...latest.values()].flat().find((n) => noticeId(n) === moreOf);
+  /* What the dialog draws: the open notice in its own feed as it stands now; that feed gone closes it. */
+  const opened = () => {
+    if (!openFeed) return undefined;
+    const { feed, id } = openFeed;
+    return latest.get(feed)?.find((n) => noticeId(n) === id);
+  };
   const readOpen = (): ShownMore | null => {
     const notice = opened();
     if (!notice?.more) return null;
@@ -82,15 +86,15 @@ export function createNoticeStore(): NoticeStore {
     };
     return more !== null && JSON.stringify(more) === JSON.stringify(next) ? more : next;
   };
-  const openMore = (id: string) => () => {
-    moreOf = id;
+  const openMore = (feed: string, id: string) => () => {
+    openFeed = { feed, id };
     more = readOpen();
     tell();
   };
 
   const closeMore = () => {
-    if (moreOf === null) return;
-    moreOf = null;
+    if (openFeed === null) return;
+    openFeed = null;
     more = null;
     tell();
   };
@@ -132,7 +136,7 @@ export function createNoticeStore(): NoticeStore {
       ...act,
       onPress: press(feed, notice, i, act.label),
     }));
-    if (notice.more) acts.push({ label: notice.more.label, onPress: openMore(noticeId(notice)) });
+    if (notice.more) acts.push({ label: notice.more.label, onPress: openMore(feed, noticeId(notice)) });
     return acts.length ? (acts as unknown as SlotNotice["acts"]) : undefined;
   };
 
@@ -146,7 +150,7 @@ export function createNoticeStore(): NoticeStore {
       else faces.delete(feed);
       snapshot = [...latest].flatMap(([name, list]) => list.map((notice) => slotted(name, notice)));
       more = readOpen();
-      if (more === null) moreOf = null;
+      if (more === null) openFeed = null;
       tell();
     },
     read: () => snapshot,

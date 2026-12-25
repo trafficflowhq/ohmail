@@ -133,8 +133,10 @@ const STREET = [
 ].join("|");
 /** A street, after a comma or on the line before, right up to the postcode. */
 const UP_TO_POSTCODE = new RegExp(String.raw`(?<![\p{L}\p{N}])(?:${STREET})(?:, ?|,?\n)(?:[A-Z]{1,2}-)?$`, "u");
+/** The one space a letter may carry after the digits: plain, unbreakable or narrow unbreakable. */
+const POSTCODE_SPACE = String.raw`[  \u00A0\u202F]`;
 /** The postcode with its town. What may be a year is no postcode here. */
-const POSTCODE = /(?<!\d)(?!(?:19|20)\d\d )\d{4,5} (?=\p{Lu})/gu;
+const POSTCODE = new RegExp(String.raw`(?<!\d)(?!(?:19|20)\d\d${POSTCODE_SPACE})\d{4,5}${POSTCODE_SPACE}(?=\p{Lu})`, "gu");
 const TOWN = /^(?:\p{Lu}[\p{L}'’]{1,3}\.? )?\p{Lu}[\p{L}'’-]{1,40}/u;
 
 const MAPS = "https://www.openstreetmap.org/search";

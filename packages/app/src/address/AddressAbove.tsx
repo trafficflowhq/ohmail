@@ -6,8 +6,13 @@ import { useText } from "../text/index.js";
 
 export function AddressAbove({ model, children }: { model: AddressModel; children: ReactNode }) {
   const t = useText("address");
+  const search = useText("search");
   const count = model.counts[model.side];
-  const label = model.empty ? t(`empty.${model.side}`) : t("count", { count });
+  const label = model.empty
+    ? model.query.trim()
+      ? search("nothingMatched")
+      : t(`empty.${model.side}`)
+    : t("count", { count });
   return (
     <AddressModelContext.Provider value={model}>
       <PlaceMeeting

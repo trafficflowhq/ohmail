@@ -84,8 +84,10 @@ export function threadWalk(g: WalkGeometry): Walk {
     if (pin && pin.index >= 0 && pin.index < n) return pin.index;
     if (max === 0) return opened;
     // a scroll within a pixel of either end is that end: under CSS zoom a scroll to the end stops a
-    // fraction short of max, and near the end the line runs faster than the scroll
-    const c = max > 1 && scroll >= max - 1 ? max : scroll <= 0.5 ? 0 : clamp(scroll, 0, max);
+    // fraction short of max, and near the end the line runs faster than the scroll; the exact end
+    // counts even when the whole range is a fraction (max below a pixel)
+    const end = scroll >= max || (max > 1 && scroll >= max - 1);
+    const c = end ? max : scroll <= 0.5 ? 0 : clamp(scroll, 0, max);
     const line = L(c);
     let i = 0;
     for (let k = 1; k < n; k++) {

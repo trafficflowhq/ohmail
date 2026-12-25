@@ -10,9 +10,11 @@ import { dayBounds, narrowed, upperDate, type SearchNarrowing } from "./question
 const same = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
 
 function onSide(m: EngineMessage, address: string, dir: "any" | "from" | "to"): boolean {
-  const from = same(m.from.address, address);
-  const to = [...m.to, ...m.cc].some((p) => same(p.address, address));
-  return dir === "from" ? from : dir === "to" ? to : from || to;
+  // Only the side asked for is read: the sender alone answers a sender question, and a recipient hit answers
+  // without opening a second list.
+  if (dir === "from") return same(m.from.address, address);
+  if (dir === "any" && same(m.from.address, address)) return true;
+  return m.to.some((p) => same(p.address, address)) || m.cc.some((p) => same(p.address, address));
 }
 
 export function applyNarrowing(

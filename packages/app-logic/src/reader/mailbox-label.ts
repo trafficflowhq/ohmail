@@ -36,7 +36,8 @@ export function mailboxLabelKey(facts: readonly MailboxLabelFact[] | null): stri
  * "me" chip keeps it. `"label"` is the label alone, `null` where there is none, never the address:
  * for a sentence naming a mailbox beside one of its folders. `"short"` is the phone chip's form:
  * the label, else the half of the address that tells this account's mailboxes apart (the local
- * part, the domain when two share a local part, the address only when both halves collide).
+ * part, the domain when two share a local part, the address only when both halves collide or a
+ * telling name reads like the half).
  * `"chip"` is a list row's form, see {@link mailboxChips}.
  */
 /**
@@ -138,16 +139,28 @@ export function mailboxLabelResolver(
   const addresses = [...new Set(facts.map((m) => m.address.trim().toLowerCase()))];
   const seen = (i: 0 | 1, v: string): number =>
     addresses.filter((a) => halves(a)[i] === v.toLowerCase()).length;
+  // A telling name is not handed back as another mailbox's short form.
+  const taken = new Set<string>();
+  for (const m of facts) {
+    const name = nameOf(m);
+    if (name) taken.add(name.trim().toLowerCase());
+  }
+  const free = (word: string) => !taken.has(word.trim().toLowerCase());
   const shortById = new Map(
     facts.map((m) => {
       const named = nameOf(m);
       if (named) return [m.id, named] as const;
       const [local, domain] = halves(m.address);
-      if (local && seen(0, local) === 1) return [m.id, local] as const;
-      if (domain && seen(1, domain) === 1) return [m.id, domain] as const;
+      if (local && seen(0, local) === 1 && free(local)) return [m.id, local] as const;
+      if (domain && seen(1, domain) === 1 && free(domain)) return [m.id, domain] as const;
       return [m.id, m.address] as const;
     }),
   );
+  // One mailbox's local part can be another's domain: both say their whole address then.
+  const said = [...shortById.values()].map((word) => word.trim().toLowerCase());
+  for (const m of facts)
+    if (!nameOf(m) && said.filter((word) => word === shortById.get(m.id)!.trim().toLowerCase()).length > 1)
+      shortById.set(m.id, m.address);
   const labelById = new Map(facts.map((m) => [m.id, nameOf(m)] as const));
   const chips = mailboxChips(addresses);
   const chipById = new Map(

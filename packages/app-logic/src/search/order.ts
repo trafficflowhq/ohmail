@@ -45,18 +45,18 @@ export function orderHits(
   out.sort((x, y) => {
     const a = x.message;
     const b = y.message;
-    if (sort === "date_desc") return byDate(a, b, -1) || a.id.localeCompare(b.id);
+    if (sort === "date_desc") return byDate(a, b, -1) || b.id.localeCompare(a.id);
     if (sort === "date_asc") return byDate(a, b, 1) || a.id.localeCompare(b.id);
     if (sort === "sender") {
       const cmp = a.from.address.toLowerCase().localeCompare(b.from.address.toLowerCase());
       // Newest-first WITHIN a sender: address-major with arbitrary dates inside a block is not
       // a list anybody reads. Matches the server arm's own tiebreak.
-      return cmp || byDate(a, b, -1) || a.id.localeCompare(b.id);
+      return cmp || byDate(a, b, -1) || b.id.localeCompare(a.id);
     }
     // mailbox — see the note above on why this is a rank and not a comparison of addresses.
     const ra = mailboxRank.get(a.mailboxId) ?? Number.MAX_SAFE_INTEGER;
     const rb = mailboxRank.get(b.mailboxId) ?? Number.MAX_SAFE_INTEGER;
-    return ra - rb || byDate(a, b, -1) || a.id.localeCompare(b.id);
+    return ra - rb || byDate(a, b, -1) || b.id.localeCompare(a.id);
   });
   return out;
 }

@@ -84,14 +84,19 @@ export function subjectCandidates(subject: string): string[] {
 
   // Bracketed runs, in order of appearance. The inner class excludes the openers so a nested or
   // unclosed bracket cannot make one token swallow the rest of the line.
+  // Where each bracketed tag sits, so a separator INSIDE one cannot cut a label out of it.
+  const tagSpans: Array<[number, number]> = [];
   for (const m of line.matchAll(/\[([^[\]]{1,80})\]|\(([^()]{1,80})\)|\{([^{}]{1,80})\}/g)) {
+    tagSpans.push([m.index!, m[0]!.length]);
     const token = m[0]!.trim();
     if (token.length >= MIN_SUBJECT_TOKEN_CHARS) out.push({ token, rank: 0 });
   }
 
-  // The leading label, if the line opens with one.
+  // The leading label, if the line opens with one — but never a fragment cut inside a bracketed
+  // tag: `[Order-123]` would otherwise offer `[Order`, matching every order of the sender.
   const sep = line.search(/[:–—|»-]/);
-  if (sep > 0) {
+  const sepInsideTag = tagSpans.some(([start, len]) => sep >= start && sep < start + len);
+  if (sep > 0 && !sepInsideTag) {
     const label = line.slice(0, sep).trim();
     if (label.length >= MIN_SUBJECT_TOKEN_CHARS && label.length <= 80) {
       out.push({ token: label, rank: 1 });

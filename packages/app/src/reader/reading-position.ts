@@ -6,12 +6,20 @@ export function useFilterPosition(scroller: HTMLElement | null, top: number | un
   useLayoutEffect(() => {
     if (!scroller || applied.current || top === undefined) return;
     // The letter's body can arrive after its sheet. Stop as soon as the offset fits or the person moves.
-    const stop = () => {
-      applied.current = true;
+    let disposed = false;
+    // A replaced sheet only detaches: the pending offset belongs to the sheet that follows, not this end.
+    const dispose = () => {
+      disposed = true;
       observer?.disconnect();
       for (const event of gestures) scroller.removeEventListener(event, stop);
     };
+    const stop = () => {
+      if (disposed) return;
+      applied.current = true;
+      dispose();
+    };
     const restore = () => {
+      if (disposed) return;
       scrollProgrammatically(scroller, top);
       if (Math.abs(scroller.scrollTop - top) < 1) stop();
     };
@@ -20,6 +28,6 @@ export function useFilterPosition(scroller: HTMLElement | null, top: number | un
     if (scroller.lastElementChild) observer?.observe(scroller.lastElementChild);
     for (const event of gestures) scroller.addEventListener(event, stop, { passive: true });
     restore();
-    return stop;
+    return dispose;
   }, [top, scroller]);
 }

@@ -44,7 +44,10 @@ export interface PullSample {
  * millisecond are one observation, and keeping both puts a zero-length span in the window.
  */
 export function pullSampleStep(prev: PullSample[], count: number, now: number): PullSample[] {
-  const kept = prev.filter((s) => now - s.at <= RATE_WINDOW_MS && s.at !== now);
+  // A clock that moved back (now before the latest sample) starts a fresh window: keeping the
+  // stale future sample would head the window with a negative span and hide the rate forever.
+  const last = prev[prev.length - 1];
+  const kept = last && now < last.at ? [] : prev.filter((s) => now - s.at <= RATE_WINDOW_MS && s.at !== now);
   kept.push({ at: now, count });
   return kept;
 }

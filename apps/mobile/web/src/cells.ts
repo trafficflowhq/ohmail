@@ -27,9 +27,11 @@ export function backHandlers(): BackSignal & { took(): boolean } {
   const backs: (() => boolean)[] = [];
   return {
     subscribe(handle) {
-      backs.push(handle);
+      // A fresh wrapper per subscription: the same function subscribed twice removes only its own registration.
+      const wrapper = () => handle();
+      backs.push(wrapper);
       return () => {
-        const at = backs.lastIndexOf(handle);
+        const at = backs.lastIndexOf(wrapper);
         if (at >= 0) backs.splice(at, 1);
       };
     },

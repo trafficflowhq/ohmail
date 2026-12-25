@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useEffect, useState } from "react";
 import { dayValueIn } from "../reader/resurface-times.js";
+import { documentHidden } from "./document-hidden.js";
 
 /**
  * How often the shell asks whether the calendar day has turned. A day change moves every
@@ -40,12 +41,25 @@ export function useDayClock(given: Date | null, zone: string): Date {
   const [now, setNow] = useState<Date>(() => fixed ?? new Date());
   useEffect(() => {
     if (fixed !== null) return undefined;
-    const id = setInterval(() => {
+    const refresh = () => {
       setNow((prev) => (dayValueIn(prev.toISOString(), zone) === dayValueIn(new Date().toISOString(), zone)
         ? prev
         : new Date()));
-    }, DAY_WATCH_MS);
-    return () => clearInterval(id);
+    };
+    const id = setInterval(refresh, DAY_WATCH_MS);
+    /* A sleeping tab has its timers suspended: coming back must refresh without waiting for the next tick.
+       The globals stay behind the host: listeners on the global object, the looking read shared. */
+    if (typeof globalThis.addEventListener !== "function") return () => clearInterval(id);
+    const onReturn = () => {
+      if (!documentHidden()) refresh();
+    };
+    globalThis.addEventListener("focus", refresh);
+    globalThis.addEventListener("visibilitychange", onReturn);
+    return () => {
+      clearInterval(id);
+      globalThis.removeEventListener("focus", refresh);
+      globalThis.removeEventListener("visibilitychange", onReturn);
+    };
   }, [fixed, zone]);
   return fixed ?? now;
 }

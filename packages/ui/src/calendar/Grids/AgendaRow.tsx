@@ -86,10 +86,11 @@ export function AgendaRow(p: AgendaRowProps) {
   const own = toneOf(tone);
   const key = (event: KeyboardEvent<HTMLDivElement>) => {
     p.onKeyDown?.(event);
+    // Shift+Space scrolls the list, it does not open the row.
     if (
       event.defaultPrevented ||
       event.target !== event.currentTarget ||
-      (event.key !== "Enter" && event.key !== " ")
+      (event.key !== "Enter" && (event.key !== " " || event.shiftKey))
     )
       return;
     event.preventDefault();

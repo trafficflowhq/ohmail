@@ -245,7 +245,10 @@ export function DatePicker({
        cell has `tabIndex=0` at all and Tab skips the whole calendar. */
     setCursor((cur) => {
       const moved = addMonths(cur, n);
-      return moved.y === first.y && moved.m === first.m ? moved : first;
+      const candidate = moved.y === first.y && moved.m === first.m ? moved : first;
+      /* Stepping back can land on the same day-of-month BEFORE the floor — an undatable cell.
+         Return the first day the floor allows. */
+      return minDay && compareDays(candidate, minDay) < 0 ? minDay : candidate;
     });
   };
 

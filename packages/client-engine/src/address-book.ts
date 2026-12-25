@@ -318,7 +318,7 @@ export function addressBook(
       evidence: evidence.get(entry.address) ?? "sender_named",
       ...(nameTier !== NONE && nameTier <= WEAK ? { nameUnchecked: true as const } : {}),
     }))
-    .sort(byRank);
+    .sort((a, b) => byRank(a, b, now));
 }
 
 /**
@@ -339,8 +339,7 @@ export function rankOf(entry: Pick<AddressBookEntry, "lastAt" | "count">, now: n
   return entry.count + bonus;
 }
 
-function byRank(a: AddressBookEntry, b: AddressBookEntry): number {
-  const now = Date.now();
+function byRank(a: AddressBookEntry, b: AddressBookEntry, now: number): number {
   const tier = EVIDENCE_ORDER[a.evidence] - EVIDENCE_ORDER[b.evidence];
   if (tier !== 0) return tier;
   const d = rankOf(b, now) - rankOf(a, now);

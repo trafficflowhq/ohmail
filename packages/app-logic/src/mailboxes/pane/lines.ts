@@ -25,9 +25,9 @@ export interface Lines {
   clear(): void;
 }
 
-/** The server's sentence of a refusal, or the pane's own when none came. */
+/** The server's sentence of a refusal, or the pane's own when none came. A sentence of only spaces is none. */
 export function lineOf(refusal: Refusal): PaneLine {
-  return refusal.message !== "" ? { server: refusal.message } : { said: { key: "probe_unknown" } };
+  return refusal.message.trim() !== "" ? { server: refusal.message } : { said: { key: "probe_unknown" } };
 }
 
 export function useLines(): Lines {

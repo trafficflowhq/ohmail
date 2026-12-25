@@ -121,7 +121,10 @@ export function scheduleNoticeWake(
   reader: EntityReader,
 ): () => void {
   let timer: ReturnType<typeof setTimeout> | null = null;
+  // A wake that stops the schedule from inside its own callback must not arm a new timer.
+  let stopped = false;
   const arm = (): void => {
+    if (stopped) return;
     const at = caller.nextAtMs();
     if (at === null) return;
     timer = setTimeout(
@@ -135,6 +138,7 @@ export function scheduleNoticeWake(
   };
   arm();
   return () => {
+    stopped = true;
     if (timer !== null) clearTimeout(timer);
   };
 }

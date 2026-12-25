@@ -39,7 +39,10 @@ export function cleanFileName(raw: string): string {
   if (name.length > NAME_MAX) {
     const dot = name.lastIndexOf(".");
     const ext = dot > 0 && name.length - dot <= 16 ? name.slice(dot) : "";
-    name = name.slice(0, NAME_MAX - ext.length).trimEnd() + ext;
+    let cut = NAME_MAX - ext.length;
+    // a cut between the two halves of a pair: drop the pair, not its half
+    if (/[\uD800-\uDBFF]/.test(name.charAt(cut - 1)) && /[\uDC00-\uDFFF]/.test(name.charAt(cut))) cut -= 1;
+    name = name.slice(0, cut).trimEnd() + ext;
   }
   return name;
 }

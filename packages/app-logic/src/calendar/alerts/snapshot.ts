@@ -161,6 +161,8 @@ export function calendarSnapshotOf(input: SnapshotInput): CalendarSnapshot | nul
 
   // Each listed day: all day first, then by start.
   const agendas: SummaryEvent[][] = [];
+  // The day's first timed start, kept before the cut, so the summary can still name a meeting the list hides.
+  const firstTimedStarts: (number | null)[] = [];
   const days: SnapshotDay[] = shownDays.map((day) => {
     const n = dayNumber(day);
     const ordered = listed
@@ -169,6 +171,7 @@ export function calendarSnapshotOf(input: SnapshotInput): CalendarSnapshot | nul
         ({ event: a }, { event: b }) =>
           Number(b.allDay) - Number(a.allDay) || a.startMs - b.startMs || (a.eventId < b.eventId ? -1 : 1),
       );
+    firstTimedStarts.push(ordered.find((l) => !l.event.allDay)?.event.startMs ?? null);
     const visible = ordered.slice(0, SNAPSHOT_DAY_EVENTS_MAX);
     agendas.push(
       visible.map(({ event, summaryLabel }) => ({
@@ -201,7 +204,9 @@ export function calendarSnapshotOf(input: SnapshotInput): CalendarSnapshot | nul
     days,
     month: { year, month, ...monthMarks(listed, monthFrom, monthTo) },
     toAnswer,
-    summary: input.summaryOn ? summaryOf(input, shownDays, today.minutes, days, agendas, toAnswer) : null,
+    summary: input.summaryOn
+      ? summaryOf(input, shownDays, today.minutes, days, agendas, toAnswer, firstTimedStarts)
+      : null,
     ...(week ? { week: weekMarks(listed, firstWeekDay, lastWeekDay) } : {}),
   });
 }
@@ -252,6 +257,7 @@ function summaryOf(
   days: readonly SnapshotDay[],
   agendas: readonly SummaryEvent[][],
   toAnswer: number,
+  firstTimedStarts: readonly (number | null)[],
 ): SnapshotSummary | null {
   const at =
     Number.isInteger(input.summaryAt) && input.summaryAt >= 0 && input.summaryAt <= 1439
@@ -266,8 +272,8 @@ function summaryOf(
   );
   if (atMs === null) return null;
   const listed = days[which]!;
-  const timed = listed.events.filter((e) => !e.allDay);
-  const first = timed.length === 0 ? null : noticeClockOf(timed[0]!.startMs, atMs, input.zone, input.zones);
+  const firstMs = firstTimedStarts[which] ?? null;
+  const first = firstMs === null ? null : noticeClockOf(firstMs, atMs, input.zone, input.zones);
   return {
     atMs,
     events: listed.events.length + listed.more,

@@ -9,6 +9,11 @@ export function useCalendarSwipe(step?: (direction: -1 | 1) => void, fold?: (fol
     "data-calendar-swipe": "",
     onPointerDown(event: PointerEvent<HTMLElement>) {
       consumed.current = false;
+      if (event.pointerType === "touch" && !event.isPrimary) {
+        // A second finger joins: the gesture is a pinch, not a swipe.
+        start.current = null;
+        return;
+      }
       if (event.pointerType !== "touch" || !event.isPrimary) return;
       start.current = { id: event.pointerId, x: event.clientX, y: event.clientY };
     },

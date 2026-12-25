@@ -29,7 +29,19 @@ export function mailDate(v: unknown): Date | null {
   if (read === "impossible") return null; // a day no calendar has; the runtime would roll it into the next month
   if (read !== "unknown") return read;
   const t = new Date(v).getTime();
-  return Number.isFinite(t) ? twoDigitYear(new Date(t)) : null;
+  if (Number.isFinite(t)) return twoDigitYear(new Date(t));
+  return retryClock(v);
+}
+
+/** A second pass for times split by a comment across the clock colon; only a clean Date counts. */
+function retryClock(v: string): Date | null {
+  if (v.length > MAX_READ) return null;
+  const s = uncomment(v);
+  if (s === null) return null;
+  const m = FORM.exec(s.replace(/\s+/g, " ").trim().replace(/(\d)\s*:\s*(\d)/g, "$1:$2"));
+  if (m === null) return null;
+  const read = fromParts(m);
+  return read instanceof Date ? read : null;
 }
 
 /** True when a Date header names a civil day no calendar has (31 Feb) — not mere syntax this does not read. */

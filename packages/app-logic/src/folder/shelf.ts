@@ -11,8 +11,6 @@ import {
   folderLeafOf,
   folderMatches,
   folderTree,
-  isFolderDescendant,
-  visibleFolderRows,
   type FolderTreeRow,
 } from "../lists/folders.js";
 
@@ -147,14 +145,21 @@ export function foldOf(
   for (const id of mailboxes) {
     const own = folders.filter((f) => f.mailboxId === id);
     const tree = folderTree(own);
-    const branch = (path: string): boolean => own.some((f) => isFolderDescendant(f.name, path));
     let rows: FoldRow[];
     if (looked === "") {
-      rows = visibleFolderRows(tree, (path) => opened.has(`${id}|${path}`), branch).map((row) => ({
-        folder: row.folder,
-        depth: row.depth,
-        branch: branch(row.folder.name),
-      }));
+      // The tree is ordered, so a closed folder's rows are the run deeper than it, up to the
+      // next row back at its depth; a row whose next tree row is deeper is the branch.
+      rows = [];
+      let hideAtDepth: number | null = null;
+      for (const [at, row] of tree.entries()) {
+        if (hideAtDepth !== null) {
+          if (row.depth > hideAtDepth) continue;
+          hideAtDepth = null;
+        }
+        const branch = (tree[at + 1]?.depth ?? -1) > row.depth;
+        rows.push({ folder: row.folder, depth: row.depth, branch });
+        if (branch && !opened.has(shelfKeyOf(row.folder))) hideAtDepth = row.depth;
+      }
     } else {
       const hits = tree.filter((row) => folderMatches(row.folder.name, looked));
       const first = (f: FolderEntity) => (folderLeafOf(f.name).toLowerCase().startsWith(looked) ? 0 : 1);

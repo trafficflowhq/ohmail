@@ -61,7 +61,7 @@ export function AddressList({ plan }: PaneProps) {
           press={model.list.press}
           stamp={model.stamp}
           who={(m) =>
-            m.from.address.toLowerCase() === model.address.toLowerCase()
+            m.from.address.trim().toLowerCase() === model.address.trim().toLowerCase()
               ? (m.from.name ?? m.from.address)
               : t("row.to", { name: model.name })
           }

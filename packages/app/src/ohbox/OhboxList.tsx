@@ -307,8 +307,10 @@ function OhboxPresentation({
           to="top"
           shown={far}
           lifted={model.picked.size > 0}
-          onPress={() => {
+          onPress={(event) => {
             if (scroller.current) scroller.current.scrollTop = 0;
+            // A keyboard jump would leave the focus on a button that has just gone; the list takes it instead.
+            if (event.detail === 0) scroller.current?.focus({ preventScroll: true });
           }}
         />
       )}

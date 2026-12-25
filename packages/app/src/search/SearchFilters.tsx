@@ -6,7 +6,7 @@
 import { useRef, useState, type ReactNode } from "react";
 import type { SearchFacetGroup, SearchFacetItem, SearchListModel } from "@ohmail/app-logic/search";
 import { Button, Menu, MenuItem } from "@ohmail/ui/base";
-import { useText } from "../text/index.js";
+import { useLocale, useText } from "../text/index.js";
 import type { SearchBeside } from "./beside.js";
 
 export function SearchFilters({
@@ -104,6 +104,8 @@ function FacetMenu({
   pick: SearchListModel["pick"];
 }) {
   const [openedWith, setOpenedWith] = useState<readonly string[] | null>(null);
+  const locale = useLocale();
+  const number = new Intl.NumberFormat(locale);
   const open = openedWith !== null;
   const opener = useRef<HTMLButtonElement>(null);
   const set = items.find((it) => it.pressed);
@@ -149,7 +151,7 @@ function FacetMenu({
         {ordered.map((it) => (
           <MenuItem
             key={itemKey(it)}
-            note={it.count === null ? undefined : String(it.count)}
+            note={it.count === null ? undefined : number.format(it.count)}
             onPress={() => {
               setOpenedWith(null);
               pick(it.pick);

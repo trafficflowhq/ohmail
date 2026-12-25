@@ -1,6 +1,7 @@
 /**
  * WHAT A PULL REQUEST'S ci.yml RUN TESTS. A maintainer's pull request runs the files its diff can reach, and so do
- * a batch into next and a dispatch pinned to its parent. Other dispatches, the nightly, a fork's or a bot's pull
+ * a batch into next and a dispatch pinned to its parent. A release dispatch runs the direct tests, the core,
+ * safety examples, the last two weeks' failures and tests changed in the last two days (a nightly lies between). Other dispatches, the nightly, a fork's or a bot's pull
  * request, pull requests into any branch but main and next, and changes to the test harness run whole (into next,
  * only what decides which files run: THE JUDGE below). Verbs:
  *
@@ -91,6 +92,7 @@ export const WIDE_PATHS = 50;
  *  alone files. The kit's cut-stale-ci.py holds the same number. */
 export const WAIT_JOBS = 8;
 export const COSTS = "test/support/ci-costs.json";
+const EVER_RED = "test/support/ci-ever-red.json";
 /** THE CORE: the test files every change into next runs, by why each is there. */
 export const CORE = "test/support/ci-core.json";
 /** THE SAFETY EXAMPLES: for mail loss, sending, erasure, isolation, sign-in, money and migrations, the direct tests of
@@ -170,8 +172,9 @@ export function ciContext(env = process.env) {
   return { candidateMode: env.CI_CANDIDATE_MODE, ref: env.GITHUB_REF, event_name: env.GITHUB_EVENT_NAME ?? "", actor: env.GITHUB_ACTOR ?? "", triggering_actor: env.GITHUB_TRIGGERING_ACTOR ?? "", repository: env.GITHUB_REPOSITORY ?? "", event };
 }
 
-// A dispatch compares one joined commit with its pinned parent. Unpinned runs
-// (including the nightly and release checks) retain the complete matrices.
+const releaseSet = (ctx) => ctx.event_name === "workflow_dispatch" && ctx.event?.inputs?.set === "release";
+
+// A pinned dispatch compares one commit with its parent or a release with its base.
 function candidate(ctx) {
   if (!["shadow", "reach", "land"].includes(ctx.candidateMode) || ctx.repository !== "trafficflowhq/ohmail") return false;
   if ([ctx.actor, ctx.triggering_actor].some((a) => !a || a.endsWith("[bot]"))) return false;
@@ -181,6 +184,7 @@ function candidate(ctx) {
       && pr.head.repo?.full_name === ctx.repository && pr.user?.type === "User" && MAINTAINER.includes(pr.author_association);
   }
   return ctx.event_name === "workflow_dispatch" && ctx.ref?.startsWith("refs/heads/pr/")
+    && (!ctx.event?.inputs?.set || releaseSet(ctx))
     && /^[a-f0-9]{40}$/.test(ctx.event?.inputs?.base_sha);
 }
 
@@ -249,6 +253,12 @@ export function parseNameStatus(text) {
 /** The pull request's changes: the merge commit against its first parent, its second parent the head. */
 export function readDiff(root, ctx) {
   if (candidate(ctx) && ctx.event_name === "workflow_dispatch") {
+    if (releaseSet(ctx)) {
+      const base = ctx.event.inputs.base_sha;
+      if (git(root, ["rev-parse", "--is-shallow-repository"]).trim() !== "false") throw new Error("incomplete release history");
+      const start = git(root, ["merge-base", base, "HEAD"]).trim();
+      return parseNameStatus(git(root, ["diff", "--name-status", "--no-renames", "-z", start, "HEAD"]));
+    }
     if (baseOf(root) !== ctx.event.inputs.base_sha || git(root, ["rev-list", "--parents", "-1", "HEAD"]).trim().split(" ").length !== 2)
       throw new Error("the candidate needs one pinned parent");
     return parseNameStatus(git(root, ["diff", "--name-status", "--no-renames", "-z", "HEAD^1", "HEAD"]));
@@ -857,6 +867,19 @@ export function pathTriggers(root, changes, { direct = false, base = null, head 
   return { whole: [], sqliteWhole, dovecotAll, deferred, ...(capped.length ? { capped } : {}) };
 }
 
+// Only new, plainly schema-only statements can keep a release on its set.
+function schemaOnly(changes, head) {
+  const migrations = changes.filter(({ p }) => MIGRATION.test(p));
+  return migrations.some(({ p }) => p.endsWith(".sql")) && migrations.every(({ s, p }) => {
+    if (p.endsWith("/meta/_journal.json")) return s === "M";
+    if (s !== "A" || !p.endsWith(".sql")) return false;
+    const sql = head.read(p)?.replace(/^\s*--.*$/gm, "");
+    if (!sql || /\$\$|\b(?:SELECT|INSERT|UPDATE|DELETE|COPY|MERGE|TRUNCATE)\b/i.test(sql)) return false;
+    const statements = sql.split(";").map(x => x.trim()).filter(Boolean);
+    return statements.length > 0 && statements.every(x => /^(?:ALTER (?:TABLE|TYPE)|CREATE (?:TABLE|TYPE|(?:UNIQUE )?INDEX)|DROP INDEX)\b/i.test(x));
+  });
+}
+
 /** What a capped plan names first: its first reason, and how many more. */
 const capReason = (capped) => `${capped[0].p}: ${capped[0].what}${capped.length > 1 ? ` (and ${capped.length - 1} more)` : ""}`;
 
@@ -884,6 +907,13 @@ export function decideScope({ root = ROOT, ctx, changes = null, base = null, hea
   let list = changes;
   if (!list) {
     try { list = readDiff(root, ctx); } catch { return { scope: "whole", why: "the diff cannot be read" }; }
+  }
+  if (releaseSet(ctx)) {
+    if (list.some(({ p, s }) => !TREE_PATH_OK.test(p) || !["A", "M", "D"].includes(s))
+      || (list.some(({ p }) => MIGRATION.test(p)) && !schemaOnly(list, head ?? headSide(root)))) {
+      return { scope: "whole", why: "unsafe release diff" };
+    }
+    return { scope: "selected", why: "release set", changes: list };
   }
   if (candidate(ctx)) {
     // The shared engine and service entry points reach clients across process
@@ -1492,13 +1522,13 @@ export function coreFiles(root) {
 }
 /** The safety examples a change calls for by its path, whatever its size or distance. A list that names a file this
  *  tree does not hold fails the plan, and the run is whole. */
-function safetyOf(root, files, changes) {
-  if (!existsSync(join(root, SAFETY))) return [];
+function safetyOf(root, files, changes, all = false) {
+  if (!all && !existsSync(join(root, SAFETY))) return [];
   const held = new Set(files);
   const out = new Set();
   for (const [hazard, { code, tests }] of Object.entries(JSON.parse(readFileSync(join(root, SAFETY), "utf8")))) {
     for (const f of tests) if (!held.has(f)) throw new Error(`${SAFETY} names a file this tree does not hold: ${f} (${hazard})`);
-    if (changes.some((c) => !inTestDir(c.p) && new RegExp(code).test(c.p))) for (const f of tests) out.add(f);
+    if (all || changes.some((c) => !inTestDir(c.p) && new RegExp(code).test(c.p))) for (const f of tests) out.add(f);
   }
   return [...out].sort();
 }
@@ -1508,6 +1538,96 @@ function floorOf(root, files, changes = []) {
   for (const f of out) if (!held.has(f)) throw new Error(`${CORE} names a file this tree does not hold: ${f}`);
   if (changes.some((c) => MIGRATION.test(c.p))) for (const f of files) if (JOURNALED.includes(areaOf(f))) out.add(f);
   return [...out].sort();
+}
+
+// Count each test once per module, including type imports, without walking helpers.
+async function directTests(root, files, paths) {
+  const modules = paths.filter(p => areaOf(p) && !inTestDir(p) && MODULE.test(p));
+  const byModule = new Map(modules.map(p => [p, new Set()]));
+  const name = p => areaOf(p) + "/" + posix.basename(p).split(".")[0];
+  const names = new Set(modules.map(name));
+  const direct = new Set(files.filter(f => names.has(name(f))));
+  if (!modules.length) return direct;
+  const { preProcessFile } = await import("typescript");
+  const { createVitest } = await import("vitest/node");
+  const config = join(root, "vitest.config.ts");
+  const ctx = await createVitest("test", { root, watch: false, run: true, config: existsSync(config) ? config : false });
+  try {
+    const resolver = ctx.getCoreWorkspaceProject().server.config.createResolver();
+    for (const f of files) {
+      const { importedFiles } = preProcessFile(readFileSync(join(root, f), "utf8"), true, true);
+      for (const { fileName } of importedFiles) {
+        const id = await resolver(fileName, join(root, f));
+        if (id) byModule.get(relative(root, id).split("\\").join("/"))?.add(f);
+      }
+    }
+  } finally {
+    await ctx.close();
+  }
+  for (const tests of byModule.values()) if (tests.size <= 25) for (const f of tests) direct.add(f);
+  return direct;
+}
+
+const recorded = (xs, costs) => xs.reduce((sum, f) => sum + (costs.suite?.[f] ?? 0), 0);
+function releaseCounts(files, costs, run = new Set(files)) {
+  const total = recorded(files, costs), selected = recorded([...run], costs);
+  return { run: run.size, minutes: Math.round(selected / 60000), night: files.length - run.size,
+    nightMinutes: Math.round((total - selected) / 60000), wholeMinutes: Math.round(total / 60000),
+    share: total ? Math.round(selected * 1000 / total) / 10 : 0 };
+}
+
+async function releasePlan(root, changes, files, alone, desktop, costs, graph, cs) {
+  const held = new Set(files);
+  let parts;
+  try {
+    const core = floorOf(root, files), safety = safetyOf(root, files, [], true);
+    const red = JSON.parse(readFileSync(join(root, EVER_RED), "utf8"));
+    if (!core.length || !safety.length || !Array.isArray(red) || !red.length || red.some(f => typeof f !== "string"))
+      throw new Error("invalid release list");
+    // The window ends at the commit being tested, even on a later dispatch.
+    const end = Number(git(root, ["log", "-1", "--format=%ct", "HEAD"]));
+    const recent = git(root, ["log", `--since=@${end - 2 * 86400}`, `--until=@${end}`, "--diff-merges=first-parent",
+      "--no-renames", "--format=", "--name-only", "-z", "HEAD", "--", "*.test.*"]);
+    parts = { core, safety, "ever-red": red.filter(f => held.has(f)), recent: [...new Set(recent.split("\0").filter(f => held.has(f)))] };
+  } catch {
+    return { scope: "whole", why: "the release lists or history cannot be read" };
+  }
+  const paths = changes.map(({ p }) => p);
+  parts.changed = paths.filter(p => held.has(p));
+  parts.direct = [...await directTests(root, files, paths)];
+  const judge = judgeOf(new Set(setupClosure(root)));
+  const harness = paths.some(p => judge(p) || MANIFEST.test(p) || TRIGGERS.some(([re]) => re !== MIGRATION && re.test(p))
+    || /^(?:\.github\/workflows\/|test\/support\/|test\/vitest\.)|(?:^|\/)\w+\.lock$/.test(p));
+  parts.harness = harness ? files.filter(f => /^test\/(?:ci-|workflows?-|service-needs\.)/.test(f)) : [];
+  parts.desktop = [...desktop];
+  const run = new Set(), shared = new Set();
+  for (const part of Object.values(parts)) for (const f of new Set(part)) {
+    if (run.has(f)) shared.add(f);
+    run.add(f);
+  }
+  const picked = files.filter(f => run.has(f));
+  const main = picked.filter(f => !alone.has(f) && !desktop.has(f));
+  const isolated = picked.filter(f => alone.has(f));
+  const { all } = await graph(root, [], { config: "test/vitest.sqlite.config.ts" });
+  const second = all.filter(f => run.has(f) || SQLITE_SMOKE.includes(f));
+  const dovecot = f => cs.dovecotPinned(root, f) ? "dovecot" : null;
+  const pack = (xs, times, max, group) => packFiles(xs, f => times?.[f] ?? UNMEASURED_MS, max, group, 25 * 60)
+    .map((fs, shard) => ({ shard, files: fs.join("\n"), ...(group ? { dovecot: fs.some(group) ? "yes" : "no" } : {}) }));
+  const plan = { scope: "selected", why: "release set", mode: "release", alone: isolated,
+    shards: pack(main, costs.suite, MAX_SHARDS, dovecot), sqlite: pack(second, costs.sqlite, MAX_SQLITE) };
+  const problems = planProblems(plan, { files, alone, desktop, sqliteAll: all });
+  if (problems.length) return { scope: "whole", why: `the plan is refused: ${problems[0]}` };
+  const rules = {}, breakdown = {};
+  const jobs = [...plan.shards, ...plan.sqlite].map(s => s.files.split("\n")).concat(isolated.map(f => [f]));
+  for (const [key, paths] of Object.entries(parts)) {
+    const set = new Set(paths);
+    rules[key] = set.size;
+    breakdown[key] = { files: set.size, minutes: Math.round(recorded([...set], costs) / 60000),
+      uniqueMinutes: Math.round(recorded([...set].filter(f => !shared.has(f)), costs) / 60000),
+      jobs: jobs.filter(job => job.some(f => set.has(f))).length };
+  }
+  return { ...plan, summary: { changed: changes.length, rules, main: main.length, alone: isolated.length,
+    sqlite: second.length, costsMeasuredAt: costs.measuredAt ?? "none", breakdown, ...releaseCounts(files, costs, run) } };
 }
 
 /** The base the job's merge commit was made on (its first parent), or "?". */
@@ -1537,6 +1657,7 @@ export async function select({ root = ROOT, ctx, changes = null, graph = vitestG
   const alone = new Set(cs.aloneFiles(root, files));
   const desktop = new Set(cs.desktopFiles(root, files));
   const c = costs ?? readCosts(root);
+  if (releaseSet(ctx)) return releasePlan(root, scope.changes, files, alone, desktop, c, graph, cs);
   const rule = new Map();
   const add = (f, r) => { if (fileSet.has(f) && !rule.has(f)) rule.set(f, r); };
 
@@ -1769,7 +1890,7 @@ export function composeOutputs({ indexes, sqliteIndexes, alone, scope = "", scop
     scope: "selected", why: plan.why, shards: plan.shards, alone: plan.alone,
     sqlite: plan.sqlite ?? sqliteIndexes.map((shard) => ({ shard })), summary: plan.summary ?? null,
     // The summary says a capped run is no whole one.
-    ...(plan.mode === "capped" ? { mode: "capped" } : {}),
+    ...(["capped", "release"].includes(plan.mode) ? { mode: plan.mode } : {}),
   };
 }
 
@@ -1778,6 +1899,15 @@ const cappedCounts = (s, jobs, alone) => `runs ${s.main + alone} file(s) (${s.me
   + `in ${jobs} suite job(s) + ${alone} alone, leaves ${s.left} (${s.leftS} s) to the whole run on ${oneLine(s.base)}`;
 
 export function summaryText(out) {
+  if (out.mode === "release" && out.summary) {
+    const s = out.summary;
+    const title = out.scope === "whole" ? `Whole suite — ${oneLine(out.why)}` : "Release set";
+    const rows = Object.entries(s.breakdown ?? {}).map(([part, x]) => `| ${part} | ${x.files} | ${x.minutes} | ${x.uniqueMinutes} | ${x.jobs} |`);
+    return `### ${title}\n\nRuns ${s.run} ${count(s.run, "file", "files")} (${s.minutes} min recorded), leaves ${s.night} ${count(s.night, "file", "files")} (${s.nightMinutes} min) for the nightly.\n`
+      + `\n${s.share}% of ${s.wholeMinutes} recorded minutes.\n`
+      + (rows.length ? `\nParts overlap. Jobs count matrix jobs containing each part.\n\n| Part | Files | Minutes | Minutes only here | Jobs |\n| --- | ---: | ---: | ---: | ---: |\n${rows.join("\n")}\n` : "")
+      + `\n${out.shards.length} suite jobs, ${out.alone.length} alone, ${out.sqlite.length} SQLite jobs.\n`;
+  }
   const capped = out.scope === "selected" && out.mode === "capped";
   const lines = [`### suite plan: ${out.scope}${capped ? " (CAPPED, not a whole run)" : ""}`, "", oneLine(out.why), ""];
   if (out.scope === "selected") {
@@ -1868,6 +1998,7 @@ async function main(argv) {
     const plan = await select({ root, ctx: event, changes: changes() });
     writeFileSync(out, `${JSON.stringify(plan)}\n`);
     await say(`SELECT ${plan.scope}: ${oneLine(plan.why)}${plan.scope === "selected" ? `; ${plan.shards.length} suite job(s), ${plan.alone.length} alone, ${plan.sqlite === null ? "whole" : plan.sqlite.length} sqlite` : ""}\n`);
+    if (plan.mode === "release") await say(summaryText(plan));
     await say(deferredLog(plan, event));
     return 0;
   }
@@ -1905,7 +2036,15 @@ async function main(argv) {
       `scope=${out.scope}`, `why=${oneLine(out.why)}`,
       `shards=${JSON.stringify(out.shards)}`, `alone=${JSON.stringify(out.alone)}`, `sqlite=${JSON.stringify(out.sqlite)}`,
     ].join("\n") + "\n");
-    if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, summaryText(out));
+    if (process.env.GITHUB_STEP_SUMMARY) {
+      if (releaseSet(event) && out.scope === "whole") {
+        try {
+          const { testFiles } = await import("../../test/support/ci-shards.mjs");
+          out = { ...out, mode: "release", summary: releaseCounts(testFiles(root), readCosts(root)) };
+        } catch { /* Keep the whole matrices even without costs. */ }
+      }
+      appendFileSync(process.env.GITHUB_STEP_SUMMARY, summaryText(out));
+    }
     return 0;
   }
   if (verb === "floor") {

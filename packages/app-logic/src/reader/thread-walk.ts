@@ -37,7 +37,7 @@ export interface ThreadWalkInput {
   readonly names?: ThreadDomNames;
   /**
    * Hold the chosen message while bodies land, without entering the visit. Let go at the person's first gesture,
-   * a hand scroll, a square's press, or after {@link ANCHOR_CEILING_MS}.
+   * a hand scroll, a square's press, or after {@link ANCHOR_CEILING_MS}, or a shared stream's fifteen seconds.
    */
   readonly anchor?: boolean;
   /** Letter boxes to reserve on a return from Calendar. */
@@ -94,6 +94,7 @@ export function useThreadWalk(input: ThreadWalkInput): ThreadWalk {
   /* The open's anchor, live from the open until it is let go. */
   const anchored = useRef(anchor);
   const keepLanding = scope === scroller;
+  const ceiling = keepLanding ? ANCHOR_CEILING_MS : 15_000; // a proxied picture's slot never runs longer
   const landingTop = useRef<number | null>(null);
   const releaseOpening = useOpeningRelease(scroller, keepLanding, anchored, landingTop);
   const manual = keepLanding && ids.length > 1;
@@ -185,7 +186,7 @@ export function useThreadWalk(input: ThreadWalkInput): ThreadWalk {
   owedTo.current = channel;
   const landOwed = useCallback(() => landPending(owedTo.current, list.current, land), [land]);
 
-  useAnchorRelease(scroller, anchored, anchor, pin, initialId, measure, landingTop, releaseOpening);
+  useAnchorRelease(scroller, anchored, anchor, pin, initialId, measure, landingTop, releaseOpening, ceiling);
   useLayoutWatch(scroller, scope, ids.join(" "), measure, look, landOwed, position);
 
   const shown = here !== null && ids.includes(here) ? here : null;
@@ -247,9 +248,7 @@ function useOpeningRelease(
 ): () => void {
   useLayoutEffect(() => {
     if (!keepLanding || !scroller) return;
-    return () => {
-      scroller.style.removeProperty(LANDING_ROOM);
-    };
+    return () => void scroller.style.removeProperty(LANDING_ROOM);
   }, [scroller, keepLanding]);
 
   return useCallback(() => {
@@ -345,6 +344,7 @@ function useAnchorRelease(
   measure: () => void,
   landingTop: { current: number | null },
   release: () => void,
+  ceiling: number,
 ): void {
   const prior = useRef(requested);
   useLayoutEffect(() => {
@@ -362,13 +362,13 @@ function useAnchorRelease(
     if (!win || !requested || (!anchored.current && landingTop.current === null)) return;
     const timer = win.setTimeout(() => {
       anchored.current = false;
-    }, ANCHOR_CEILING_MS);
+    }, ceiling);
     for (const ev of HANDOVER) win.addEventListener(ev, release, true);
     return () => {
       win.clearTimeout(timer);
       for (const ev of HANDOVER) win.removeEventListener(ev, release, true);
     };
-  }, [scroller, anchored, requested, landingTop, release]);
+  }, [scroller, anchored, requested, landingTop, release, ceiling]);
 }
 
 /**

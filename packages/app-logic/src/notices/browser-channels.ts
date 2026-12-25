@@ -99,18 +99,23 @@ export function storedCalendarChoices(scope: string | null, ohcalPhone = false):
   return calendarChoicesOf(readCalendarNotices(scope), { ohcalPhone });
 }
 
+/** One record write for a set of changed members, so a viewer never sees half the choices moved. */
+function patchCalendarNotices(patch: Record<string, unknown>, scope: string | null): DurableWrite {
+  const storageKey = preferenceKey(CALENDAR_NOTICES_KEY, scope);
+  if (storageKey === null) return "lost";
+  const held = readCalendarNotices(scope);
+  const record = typeof held === "object" && held !== null && !Array.isArray(held) ? held : {};
+  const written = preferences.set(storageKey, JSON.stringify({ ...record, ...patch }));
+  choicesWritten();
+  return written;
+}
+
 export function writeCalendarNotice<K extends keyof CalendarNoticeChoices>(
   key: K,
   value: CalendarNoticeChoices[K],
   scope: string | null,
 ): DurableWrite {
-  const storageKey = preferenceKey(CALENDAR_NOTICES_KEY, scope);
-  if (storageKey === null) return "lost";
-  const held = readCalendarNotices(scope);
-  const record = typeof held === "object" && held !== null && !Array.isArray(held) ? held : {};
-  const written = preferences.set(storageKey, JSON.stringify({ ...record, [key]: value }));
-  choicesWritten();
-  return written;
+  return patchCalendarNotices({ [key]: value }, scope);
 }
 
 /** Forget the signed-out account's private choices while retaining its older device switches. */
@@ -287,6 +292,7 @@ export function adoptNoticeChoices(
   if (changed && writeChannels(channels, scope) !== "lost" && previous !== channels.ohbox) reconcile?.();
   if (mailOnly) return;
   const current = storedCalendarChoices(scope, phone);
+  const patch: Record<string, unknown> = {};
   for (const name of [
     "cal_alert",
     "cal_invitation",
@@ -296,8 +302,9 @@ export function adoptNoticeChoices(
     "cal_summary",
   ] as const) {
     const value = values[name];
-    if (typeof value === "boolean" && current[name] !== value) writeCalendarNotice(name, value, scope);
+    if (typeof value === "boolean" && current[name] !== value) patch[name] = value;
   }
   if (typeof values.summaryMinute === "number" && current.summaryAt !== values.summaryMinute)
-    writeCalendarNotice("summaryAt", values.summaryMinute, scope);
+    patch.summaryAt = values.summaryMinute;
+  if (Object.keys(patch).length > 0) patchCalendarNotices(patch, scope);
 }

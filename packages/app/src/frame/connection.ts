@@ -122,11 +122,11 @@ export interface ConnectionActs {
 
 /** The first sync's sentence is spoken at most once a poll and once a twentieth of the way: a sentence, not a stutter. */
 export const ANNOUNCE_MS = 8_000;
-const ANNOUNCE_STEP = 0.05;
+const ANNOUNCE_STEPS = 20;
 
 export function useGatedWords(say: string | null, progress: number | null): string | null {
   const [last, setLast] = useState<{ words: string; at: number; step: number } | null>(null);
-  const step = progress === null ? -1 : Math.floor(progress / ANNOUNCE_STEP);
+  const step = progress === null ? -1 : Math.floor(progress * ANNOUNCE_STEPS);
   const changed =
     say !== null &&
     (last === null || ((step === -1 || step !== last.step) && (say !== last.words || step !== last.step)));

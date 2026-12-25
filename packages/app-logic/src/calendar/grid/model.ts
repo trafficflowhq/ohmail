@@ -9,7 +9,7 @@ import { allDayLane, type AllDayLane } from "./all-day.js";
 import { isoOfDay, nowIn, sameDay } from "./days.js";
 import { freeStretches, outOfSight, type FreeStretch } from "./edges.js";
 import { laneLimits, lanesOf, type Laned, type LaneLimits } from "./lanes.js";
-import { placeDays, type GridItem, type Segment } from "./place.js";
+import { placeDays, type GridItem, type PlacedDays, type Segment } from "./place.js";
 
 export interface TimeGridInput<T extends GridItem> {
   readonly events: readonly T[];
@@ -62,10 +62,9 @@ export interface TimeGridModel<T extends GridItem = GridItem> {
 
 const px = (minutes: number, hourPx: number): number => (minutes * hourPx) / 60;
 
-export function timeGridModel<T extends GridItem>(input: TimeGridInput<T>): TimeGridModel<T> {
+function gridFrom<T extends GridItem>(input: TimeGridInput<T>, placed: PlacedDays<T>): TimeGridModel<T> {
   const { days, hourPx } = input;
   const limits = laneLimits(hourPx);
-  const placed = placeDays(input.events, days, input.zone, input.zones);
   const hidden =
     input.free && input.hiddenBusy?.length
       ? placeDays(input.hiddenBusy, days, input.zone, input.zones).timed
@@ -104,25 +103,34 @@ export function timeGridModel<T extends GridItem>(input: TimeGridInput<T>): Time
   };
 }
 
-/** The model for a view, worked out again only when one of its inputs is another value. */
+/** The whole model: placement, then the view's shape on top of it. */
+export function timeGridModel<T extends GridItem>(input: TimeGridInput<T>): TimeGridModel<T> {
+  return gridFrom(input, placeDays(input.events, input.days, input.zone, input.zones));
+}
+
+/** The model for a view. Scrolling changes only the shape: the placement waits for new events, days, zone or rules. */
 export function useTimeGrid<T extends GridItem>(input: TimeGridInput<T>): TimeGridModel<T> {
   const { events, hiddenBusy, days, zone, zones, nowMs, hourPx, inView, picked, free } = input;
   const from = inView?.from ?? null;
   const to = inView?.to ?? null;
+  const placed = useMemo(() => placeDays(events, days, zone, zones), [events, days, zone, zones]);
   return useMemo(
     () =>
-      timeGridModel({
-        events,
-        hiddenBusy,
-        days,
-        zone,
-        zones,
-        nowMs,
-        hourPx,
-        inView: from === null || to === null ? null : { from, to },
-        picked,
-        free,
-      }),
-    [events, hiddenBusy, days, zone, zones, nowMs, hourPx, from, to, picked, free],
+      gridFrom(
+        {
+          events,
+          hiddenBusy,
+          days,
+          zone,
+          zones,
+          nowMs,
+          hourPx,
+          inView: from === null || to === null ? null : { from, to },
+          picked,
+          free,
+        },
+        placed,
+      ),
+    [events, hiddenBusy, days, zone, zones, nowMs, hourPx, from, to, picked, free, placed],
   );
 }

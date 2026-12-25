@@ -80,7 +80,8 @@ export function pickerChoices(
     const label = clockOf(minutes);
     if (!end || start === null) return [{ minutes, label, note: "" }];
     const length = draftTimes({ ...draft, ...endTimeEdit(draft, clockValue(minutes)) }, zone).minutes;
-    if (length === undefined || length === 1440) return [];
+    // A chosen end day makes a full day a real event; only the implicit rollover drops it.
+    if (length === undefined || (length === 1440 && !fixedDay)) return [];
     const day = dayOffset === 1 ? tomorrow : dayOffset && fixedDay ? dayShort(fixedDay, locale) : "";
     const duration = elapsedShortWords(length, locale, dayWords);
     return [{ minutes, label, note: day ? `${day} · ${duration}` : duration }];

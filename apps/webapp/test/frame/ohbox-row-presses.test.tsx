@@ -185,3 +185,41 @@ describe("the senders printed on a grouped Ohbox row", () => {
     }, { messagesInBox: grouped(false), hash: "#/ohbox/m/earlier" });
   }, 30_000);
 });
+
+describe("the buttons of an Ohbox row", () => {
+  const reader = ["reader", "mailbox.example"].join("@");
+  const from = (name: string, address: string) => ({ name, address });
+  const mine = {
+    ...letter, folder: "Sent" as EngineMessage["folder"], unread: false, from: { name: null, address: reader },
+    to: [from("Bea Moss", bea)],
+  };
+  const day = (n: number) => new Date(Date.UTC(2026, 8, n, 12, 40)).toISOString();
+
+  it("stand on every row that holds a received letter, read or new, answered or not", async () => {
+    await mount(1440, async (shell) => {
+      const slotOf = (words: string) =>
+        [...shell.querySelectorAll<HTMLElement>(".oh-row-slot")].find((slot) =>
+          slot.querySelector(".oh-row-open")!.getAttribute("aria-label")!.includes(words))!;
+      const turnOf = (words: string) => slotOf(words).querySelector<HTMLElement>(".oh-row-verb[data-turn]");
+      for (const [words, turn] of [
+        ["A new one", messages.ohbox.actionDone],
+        ["A read one", messages.ohbox.actionMarkUnread],
+        ["A read talk", messages.ohbox.actionMarkUnread],
+        ["An answered talk", messages.ohbox.actionMarkUnread],
+      ] as const) {
+        expect(slotOf(words).querySelectorAll("[data-place-verb]"), words).toHaveLength(3);
+        expect(turnOf(words)?.getAttribute("aria-label"), words).toBe(turn);
+      }
+      await click(turnOf("An answered talk")!);
+      await tick(500);
+      expect(turnOf("An answered talk")?.getAttribute("aria-label")).toBe(messages.ohbox.actionDone);
+    }, { messagesInBox: [
+      { ...letter, id: "new", from: from("Ada Vale", ada), subject: "A new one", date: day(9) },
+      { ...letter, id: "read", unread: false, from: from("Ada Vale", ada), subject: "A read one", date: day(8) },
+      { ...letter, id: "talk-a", unread: false, threadId: "talk", from: from("Ada Vale", ada), subject: "A read talk", date: day(6) },
+      { ...letter, id: "talk-b", unread: false, threadId: "talk", from: from("Bea Moss", bea), subject: "A read talk", date: day(7) },
+      { ...letter, id: "asked", unread: false, threadId: "answered", from: from("Bea Moss", bea), subject: "An answered talk", date: day(4) },
+      { ...mine, id: "answer", threadId: "answered", subject: "Re: An answered talk", date: day(5) },
+    ] });
+  }, 30_000);
+});

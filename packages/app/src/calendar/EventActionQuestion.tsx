@@ -24,6 +24,18 @@ function ordinalName(ordinal: number, t: Text): string {
   return t("actions.repeat.ordinal", { order, count: Math.abs(ordinal) });
 }
 
+/** Whether a monthly or yearly rule names one day each time: only then does one "on the Nth" sentence say all of it. */
+function oneDayEach(rule: Rule): boolean {
+  const { byDay, byMonth, byMonthDay, bySetPos, byWeekNo, byYearDay } = rule;
+  if (byWeekNo.length || byYearDay.length || byMonth.length > (rule.freq === "YEARLY" ? 1 : 0)) return false;
+  if (!byDay.length) return !bySetPos.length && byMonthDay.length <= 1 && !byMonthDay.some((d) => d < 0);
+  // A weekday is one day only with its place in the month; without a month a year counts it from January on.
+  const placed = byDay[0]!.ordinal ? !bySetPos.length : bySetPos.length === 1;
+  return (
+    byDay.length === 1 && placed && !byMonthDay.length && (rule.freq === "MONTHLY" || byMonth.length === 1)
+  );
+}
+
 function patternLine(rule: Rule, start: CivilDate, t: Text, locale: string): string | null {
   const weekday = new Intl.DateTimeFormat(locale, { weekday: "long", timeZone: "UTC" });
   const names = rule.byDay.map((part) => weekday.format(Date.UTC(1970, 0, 5 + DAYS.indexOf(part.weekday))));
@@ -35,6 +47,8 @@ function patternLine(rule: Rule, start: CivilDate, t: Text, locale: string): str
   ) {
     return t("actions.repeat.weekdays");
   }
+  // A daily rule with chosen days says more than "Every day"; the full rule is honest about both.
+  if (rule.freq === "DAILY" && rule.byDay.length) return null;
   if (rule.freq === "DAILY" && rule.interval === 1 && rule.count === null && rule.until === null)
     return t("repeat.everyDay");
   if (rule.freq === "DAILY") return t("actions.repeat.daily", { count: rule.interval });
@@ -45,6 +59,7 @@ function patternLine(rule: Rule, start: CivilDate, t: Text, locale: string): str
       days: new Intl.ListFormat(locale).format(days),
     });
   }
+  if (!oneDayEach(rule)) return null;
   const day = rule.byMonthDay[0] ?? start.day;
   // "The first Tuesday" is said either way a rule can write it: 1TU, or TU with its position apart (BYSETPOS=1).
   const ordinal =

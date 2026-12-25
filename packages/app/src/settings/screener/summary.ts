@@ -19,8 +19,10 @@ export function useScreenerSummary(): PaneSummary | null {
     : undefined;
   const details = copied
     ? [
-        t("screenerScreened", { count: model.screenedOut.length }),
-        ...(beside.junk === NONE ? [t("screenerSpam", { count: model.spam.length })] : []),
+        t("screenerScreened", { count: model.screenedOut.length + (model.pendingCounts?.screened ?? 0) }),
+        ...(beside.junk === NONE
+          ? [t("screenerSpam", { count: model.spam.length + (model.pendingCounts?.spam ?? 0) })]
+          : []),
       ]
     : [];
   return {

@@ -30,14 +30,11 @@ export interface ChoiceTilesProps<V extends string> {
 export function ChoiceTiles<V extends string>(props: ChoiceTilesProps<V>) {
   const { label, options, value, enter, onChange } = props;
   const group = useRef<HTMLDivElement | null>(null);
-  /* The tile the keys are on while they are in the group: Tab leaves the group from there. */
-  const [on, setOn] = useState<number | null>(null);
-  const stop =
-    on ??
-    Math.max(
-      0,
-      options.findIndex((option) => option.value === value),
-    );
+  /* The tile the keys are on while they are in the group, by its value: Tab leaves the group from there. */
+  const [on, setOn] = useState<V | null>(null);
+  /* The value gone from the options (or never set): the stop is the taken tile, then the first. */
+  const focused = on === null ? -1 : options.findIndex((option) => option.value === on);
+  const stop = Math.max(0, focused >= 0 ? focused : options.findIndex((option) => option.value === value));
   const tiles = () => [...(group.current?.querySelectorAll<HTMLElement>("button") ?? [])];
   const move = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.altKey || e.ctrlKey || e.metaKey) return;
@@ -54,7 +51,7 @@ export function ChoiceTiles<V extends string>(props: ChoiceTilesProps<V>) {
   };
   const entered = (e: FocusEvent<HTMLDivElement>) => {
     const at = tiles().indexOf(e.target);
-    if (at >= 0) setOn(at);
+    if (at >= 0) setOn(options[at]!.value);
   };
   const left = (e: FocusEvent<HTMLDivElement>) => {
     if (!group.current?.contains(e.relatedTarget)) setOn(null);

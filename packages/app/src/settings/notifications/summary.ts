@@ -25,6 +25,7 @@ export function useNotificationSummary(): PaneSummary | null {
     ["cal_change", "shortChanges"],
     ["cal_answer", "shortAnswers"],
     ["cal_found", "shortFound"],
+    ["cal_summary", "dailySummary"],
   ] as const;
   const detail = [
     ...mail.filter(([kind]) => model.carries.includes(kind) && model.channels[kind]).map(([, key]) => t(key)),

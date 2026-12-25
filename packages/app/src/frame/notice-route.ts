@@ -9,10 +9,12 @@ export function calendarNoticeFragment(
   zone: string,
   startMs?: number,
 ): string | null {
-  const event = port.events().find(({ record }) => record.id === id)?.record;
+  // One snapshot per call: the reminder must resolve against the same events the find saw.
+  const events = port.events();
+  const event = events.find(({ record }) => record.id === id)?.record;
   if (!event) return null;
   if (startMs !== undefined) {
-    const occurrence = reminderOccurrence(port.events(), id, startMs, zone, readerZones());
+    const occurrence = reminderOccurrence(events, id, startMs, zone, readerZones());
     return occurrence
       ? fragmentOf({ place: "week", sub: occurrence.day, open: occurrence.open, words: {}, stage: null })
       : null;

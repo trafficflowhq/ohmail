@@ -12,7 +12,17 @@
  */
 export function hostLabelOf(baseUrl: string | null | undefined): string | null {
   if (!baseUrl) return null;
-  const m = /^https?:\/\/([^/?#\s:]+)/i.exec(baseUrl.trim());
+  const trimmed = baseUrl.trim();
+  /* A bracketed host is an IPv6 literal; the ordinary shape would cut it at its first colon. */
+  if (/^https?:\/\/\[/i.test(trimmed)) {
+    try {
+      const host = new URL(trimmed).hostname.toLowerCase();
+      return host || null;
+    } catch {
+      return null;
+    }
+  }
+  const m = /^https?:\/\/([^/?#\s:]+)/i.exec(trimmed);
   const host = m?.[1]?.toLowerCase();
   if (!host) return null;
   return host.endsWith(".ts.net") ? (host.split(".")[0] ?? host) : host;

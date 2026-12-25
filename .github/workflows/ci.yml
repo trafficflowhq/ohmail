@@ -62,7 +62,11 @@ on:
     inputs:
       base_sha:
         type: string
-        description: Parent commit for a single-commit pr/ branch
+        description: Parent commit, or the release tag commit
+        required: false
+      set:
+        type: string
+        description: Use release on a pr/ branch to leave the other tests to the nightly
         required: false
   schedule:
     - cron: "23 2 * * *"
@@ -83,7 +87,7 @@ jobs:
     env:
       CI_CANDIDATE_MODE: land
     # `land`: a batch into next and a release into main start no suite: they land on their build and the type check, and
-    # the merge cancelled every suite they started. The whole suite runs at a release's commit and at night on next.
+    # the merge cancelled every suite they started. A release can request its own set. The nightly on next stays whole.
     # `reach`: a batch into next, and a pr/ dispatch pinned to its parent, run their selection (a dispatch under `land`
     # too). `shadow` runs the whole suite there and logs the selection beside it.
     # A boolean comparison: the field is null on a dispatch and a schedule, which run. Marking the PR ready starts them.
@@ -100,8 +104,15 @@ jobs:
     steps:
       # The merge commit and both its parents: a maintainer's pull request runs what its diff can reach.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        if: inputs.set != 'release'
         with:
           fetch-depth: 2
+          persist-credentials: false
+      # The release range and the days before its head need the history.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        if: inputs.set == 'release'
+        with:
+          fetch-depth: 0
           persist-credentials: false
 
       # NO SECRET IN WHAT A PULL REQUEST ADDS. A path the base's ignore rules match is refused (the base's,

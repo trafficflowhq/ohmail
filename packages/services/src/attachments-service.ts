@@ -634,7 +634,10 @@ export class AttachmentsService {
     }
 
     const zip = new JSZip();
-    const used = new Set<string>();
+    // The report's own entry name is reserved up front, whether or not there will be errors:
+    // a part the sender named "_errors.txt" must land at "_errors (2).txt", not collide with
+    // (or be overwritten by) the failure report written at the end.
+    const used = new Set<string>(["_errors.txt"]);
     const errors: string[] = [];
     let fetchedBytes = 0;
     const budget: RepairBudget = { rows: REPAIRS_PER_REQUEST };

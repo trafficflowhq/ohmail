@@ -80,6 +80,7 @@ export function scrollDrag(
   let frame = 0;
   let latest: PointerEvent | null = null;
   let nextStep = 0;
+  let armed: -1 | 0 | 1 = 0;
   const tick = (now: number) => {
     frame = 0;
     const scroller = dragScrollArea(view, kind);
@@ -88,6 +89,7 @@ export function scrollDrag(
     const { top, bottom, left, right } = scroller.getBoundingClientRect();
     if (x < left || x >= right || y < top || y >= bottom) {
       nextStep = 0;
+      armed = 0;
       return;
     }
     const before = scroller.scrollTop;
@@ -101,8 +103,13 @@ export function scrollDrag(
         : last && x < last.right && x >= last.right - 20
           ? 1
           : 0;
-    if (!side) nextStep = 0;
-    else if (!nextStep) nextStep = now + 550;
+    if (!side) {
+      nextStep = 0;
+      armed = 0;
+    } else if (side !== armed) {
+      armed = side;
+      nextStep = now + 550;
+    } else if (!nextStep) nextStep = now + 550;
     else if (now >= nextStep) {
       nextStep = now + 550;
       const offset = scroller.scrollTop;
