@@ -17,6 +17,7 @@ export function useWhen(): (iso: string | null) => string | null {
     const today = nowIn(Date.now(), zone, zones);
     if (at === null || today === null) return null;
     const day = isoOfDay(at.day);
-    return day === isoOfDay(today.day) ? clockTime(at.minutes, locale) : dayShort(day, locale);
+    const todayDay = isoOfDay(today.day);
+    return day === todayDay ? clockTime(at.minutes, locale) : dayShort(day, locale, todayDay.slice(0, 4));
   };
 }

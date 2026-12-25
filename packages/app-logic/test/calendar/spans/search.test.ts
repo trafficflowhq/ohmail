@@ -122,3 +122,32 @@ describe("search over what the device holds", () => {
     expect(find("poster").hits[0]!.day).toBe("2026-11-18");
   });
 });
+
+describe("one slip over long words", () => {
+  it("answers a long near-match within a tenth of a second", () => {
+    const long = "a".repeat(6000);
+    const start = performance.now();
+    const n = slips(`${long}b`, `${long}c`, 1);
+    const ms = performance.now() - start;
+    expect(n).toBe(1);
+    expect(ms).toBeLessThan(100);
+  });
+  it("agrees with the two-slip count on every pair of short words", () => {
+    let layer = [""];
+    const words = [...layer];
+    for (let depth = 1; depth <= 4; depth++) {
+      layer = layer.flatMap((w) => [`${w}a`, `${w}b`]);
+      words.push(...layer);
+    }
+    for (const a of words) {
+      for (const b of words) {
+        expect(slips(a, b, 1)).toBe(Math.min(2, slips(a, b, 2)));
+      }
+    }
+  });
+  it("counts a swap as one, a changed pair as two and equals as none", () => {
+    expect(slips("tehc", "tech", 1)).toBe(1);
+    expect(slips("ab", "cd", 1)).toBe(2);
+    expect(slips("abc", "abc", 1)).toBe(0);
+  });
+});

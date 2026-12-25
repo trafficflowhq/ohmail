@@ -112,6 +112,12 @@ describe("configFromEnv", () => {
     OHMAIL_IMAP_PASS: "app-password",
   };
 
+  it("OHMAIL_DRAFT_FILES: `open` keeps the files of drafts, `closed` takes no new one and keeps what is here, any other word keeps none", () => {
+    const of = (word?: string) => configFromEnv({ ...base, ...(word === undefined ? {} : { OHMAIL_DRAFT_FILES: word }) } as NodeJS.ProcessEnv).draftFiles;
+    expect([of(), of(""), of("all")]).toEqual([undefined, undefined, undefined]);
+    expect([of("open")?.takes, of("closed")?.takes]).toEqual([true, false]);
+  });
+
   it("defaults to TLS on 993 and takes the mailbox address from the IMAP user", () => {
     const cfg = configFromEnv(base as NodeJS.ProcessEnv);
     expect(cfg.imap).toMatchObject({ host: "imap.fastmail.com", port: 993, secure: true });

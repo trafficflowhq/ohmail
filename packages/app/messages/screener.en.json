@@ -744,6 +744,12 @@
     "placeKeys": "Send this sender to a place",
     "moveSenderTo": "Move sender to {place}",
     "choosePlace": "Choose a place",
+    "routeTip": {
+      "ohbox": "Send this sender to the Ohbox from now on",
+      "receipts": "File this sender in Receipts from now on",
+      "reads": "File this sender in News from now on",
+      "screened": "Screen out this sender from now on"
+    },
     "toastCheckingOlder": "{count} moved to {place}. Checking older mail.",
     "toastMovePending": "{count} moved to {place}, {pending} pending.",
     "toastMoveWaiting": "{count} moved to {place}, {queued} queued.",

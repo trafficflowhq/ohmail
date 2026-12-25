@@ -230,7 +230,8 @@ export interface OhboxListModel {
   staged: StagedCursor;
   /** A press on a row: a pick while picking on a phone, the open where there is no column or on a second press, else select and enter. */
   pressRow: (row: OhboxRowGroup, keyboard?: true) => void;
-  markUnread: (m: EngineMessage) => void;
+  /** The letter waits again, and with it the letters of its row named beside it. */
+  markUnread: (m: EngineMessage, beside?: readonly string[]) => void;
   markConversationRead: (m: EngineMessage) => void;
   readSet: string[];
   wiring: ThreadReadWiring | null;
@@ -255,6 +256,8 @@ export interface OhboxListModel {
   /** Done on a row: its pins released, the open row read as the reader reads it, else its waiting letters read. */
   doneRow: (row: OhboxRowGroup) => void;
   markRowRead: (row: OhboxRowGroup) => void;
+  /** The way back from Done: the letters the last Done on this row read wait again, else the one it opens on. */
+  markRowUnread: (row: OhboxRowGroup) => void;
   /** Does the row wait for anything Done would answer: an unread letter somebody else wrote, or a pin? */
   doneOffered: (row: OhboxRowGroup) => boolean;
   /** The row as it is presented: unread when a member is, a pinned one included. */

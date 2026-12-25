@@ -265,8 +265,16 @@ it.each([["desktop", false], ["phone", true]] as const)(
     try {
       const first = page.getByRole("button", { name: ROW }).locator("xpath=parent::*[@data-listing]");
       const other = page.getByRole("button", { name: /Re: Glaze order/ }).locator("xpath=parent::*[@data-listing]");
-      const circleFor = (row: ReturnType<Page["getByRole"]>) =>
-        row.locator("..").getByRole("button", { name: "Select the message", exact: true });
+      const circleFor = async (row: ReturnType<Page["getByRole"]>) => {
+        const [group, number] = await row.evaluate((el) => [
+          el.closest('[role="list"]')?.getAttribute("aria-label"),
+          el.closest('[role="listitem"]')?.getAttribute("aria-posinset"),
+        ]);
+        return row.locator("..").getByRole("button", {
+          name: "Select the message · " + group + " " + number,
+          exact: true,
+        });
+      };
       const avatar = other.getByText("G", { exact: true });
       const draw = () => avatar.evaluate((el) => {
         const { backgroundColor, color, boxShadow, visibility } = getComputedStyle(el);
@@ -274,12 +282,18 @@ it.each([["desktop", false], ["phone", true]] as const)(
       }, undefined, { timeout: 2000 });
       const before = await draw();
       expect(before.visibility).toBe("visible");
-      await circleFor(first).press("Enter");
+      const names = await page.locator(".oh-selection-circle").evaluateAll((buttons) =>
+        buttons.map((button) => button.getAttribute("aria-label")),
+      );
+      expect(names.length, "the Ohbox's circles are mounted").toBeGreaterThan(0);
+      expect(new Set(names).size, "no two circles share a name").toBe(names.length);
+      for (const name of names) expect(name).toMatch(/ · .+ [1-9][0-9]*$/);
+      await (await circleFor(first)).press("Enter");
       await expect.poll(() => picked(page)).toBe(1);
       expect(await first.getByText("P", { exact: true }).count()).toBe(0);
       expect(await draw()).toEqual(before);
 
-      const otherCircle = circleFor(other);
+      const otherCircle = await circleFor(other);
       if (!phone) {
         await otherCircle.hover();
         await expect.poll(async () => (await draw()).boxShadow).not.toBe(before.boxShadow);

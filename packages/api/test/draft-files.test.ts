@@ -309,4 +309,22 @@ describe("the files of a discarded draft wait for its Undo", () => {
     expect(await w.row(kept)).toMatchObject({ dekEnc: null, filename: "", expiresAt: w.clock.now() });
     expect((await p.call("DELETE", `/drafts/${plain}/conditional?ifUpdatedAt=${w.clock.now().toISOString()}&undoFiles=${saw([])}`)).status, "it stands beside the revision").toBe(400);
   });
+
+  it("a removed mailbox: the file of a standing draft and the one that waits for an Undo both end, no Undo brings one back, and the clean-up takes their bytes", async () => {
+    const w = await world();
+    const p = await w.person();
+    const [stands, thrown] = [await p.draft(), await p.draft()];
+    const [kept, waits] = [await p.whole(stands), await p.whole(thrown)];
+    expect((await discard(p, thrown, [waits])).status).toBe(204);
+    expect([w.held.size, (await w.row(waits)).dekEnc !== null]).toEqual([2, true]);
+    // The mailbox's data goes page by page: its drafts first, then the files that wait and name no mailbox any more.
+    for (let page = 0; page < 6; page += 1) {
+      await w.db.transaction((tx) => sweepMailboxData(tx as unknown as LedgerTx, dialect(tx), { accountId: p.accountId, mailboxId: p.mailboxId, now: w.clock.now() }) as never);
+    }
+    for (const id of [kept, waits]) expect(await w.row(id)).toMatchObject({ dekEnc: null, dekKeyVersion: null, filename: "" });
+    expect((await p.call("GET", `/drafts/${stands}/files/${kept}?piece=0`)).body.error.code).toBe("draft_file_gone");
+    expect((await again(p, thrown)).body.files).toBeUndefined();
+    await sweepDraftFiles(w.db as never, w.storage, new Date(w.clock.now().getTime() + DRAFT_FILE_GRACE_MS));
+    expect([w.held.size, (await w.db.select().from(draftFiles).where(eq(draftFiles.accountId, p.accountId))).length]).toEqual([0, 0]);
+  });
 });

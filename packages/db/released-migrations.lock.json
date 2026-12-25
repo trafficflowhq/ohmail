@@ -1,6 +1,6 @@
 {
-  "release": "2.2.23",
-  "tag": "8919f82532e3482e668c424d69ac1b536c53f209",
+  "release": "2.2.24",
+  "tag": "44c7dc0edc4c9d081a56be0c733e0b582cd29d49",
   "note": "Every migration file the three journals (mail, Cloud, device store) named at this commit, with the sha256 drizzle records when it applies one. A released migration is immutable: edit it and released-migrations-are-frozen.test.ts reddens. Write a new migration instead. A device store knows an applied entry by its file name alone, so a device-store file is also never renamed or removed, no allowance admits an edit of one, and no new entry sorts below the highest one pinned here. scripts/pin-released-migrations.mjs writes this file.",
   "files": {
     "packages/db-mail/drizzle-sqlite/0001_baseline.sql": "cfb0daa1bf793284760283078d736564bb5fcdca3472a2ef3df03bde2be7d53d",
@@ -114,6 +114,7 @@
     "packages/db-mail/drizzle-sqlite/0255_inbox_checked_at.sql": "90cda9ae5b8522d9893d776405181b1574033db93e939aca3fe0e690bfdb27a8",
     "packages/db-mail/drizzle-sqlite/0256_fault_reports.sql": "eb1736d19e6b72e0108e2ab7db0a752d2b97b199ec7469aac2fa1be74373d372",
     "packages/db-mail/drizzle-sqlite/0257_draft_files.sql": "79f731a1a8791ab13c447d65310f5041797700f1c14bd733cbfbceef617e67af",
+    "packages/db-mail/drizzle-sqlite/0258_draft_saved_by.sql": "b7c3cda0766275a5c7ad091014d6b7213ba4d224587307a6fe05b4cd8297e68b",
     "packages/db-mail/drizzle/0000_wealthy_miek.sql": "bb077fcc074af0d0cff0f564e654fba4cf5c5823fac91a3e84a05e7a67de6932",
     "packages/db-mail/drizzle/0001_cute_black_queen.sql": "e9cbae26db1b5c960430befefecdd68aa67aa8241ebb1ca81191baf60efe7793",
     "packages/db-mail/drizzle/0002_wet_thunderball.sql": "59f23f14da224f7981bfc674e3ff6cc627197ef1de4a669a96f752572b270092",
@@ -352,6 +353,7 @@
     "packages/db-mail/drizzle/0255_inbox_checked_at.sql": "9e5d3a44df759a469d669703087b18a56c6d807bd99d84b9c5dddf7d74e6641d",
     "packages/db-mail/drizzle/0256_fault_reports.sql": "11fb67be2e5a809076122f2a848fdcf3e7f9a2f98c67bdb02c370fe5e4f694ce",
     "packages/db-mail/drizzle/0257_draft_files.sql": "495251cee44e65efd3b043598be0f60b25fb4f43d24c728ee43dfe98ebf8e8c0",
+    "packages/db-mail/drizzle/0258_draft_saved_by.sql": "223d25556de88756b8019c75d5d70b93b6d14eee49a928b04c84d5a71ac89acb",
     "packages/db/drizzle-cloud/0000_auth_ceremony.sql": "9ae287196e7c98bf9f65636ff5170870e0909031de2554b6c83102b2dcc9bbff",
     "packages/db/drizzle-cloud/0001_push_subscriptions.sql": "c0b8c6d0eea109d92ac77933166c45a63f91e9770fcbbe9c8ef4cd2d3b9a2fdb",
     "packages/db/drizzle-cloud/0003_observability.sql": "6089221de92c7452b69a0178cf74ba43838575fd07760263ec1cc70d1e0dda5b",

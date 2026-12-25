@@ -30,7 +30,12 @@ const DIRECTION = /[\u202A-\u202E\u2066-\u2069]/g;
 /** A feature's value as text: a string, its controls and direction marks out, its spaces folded, cut at the bound. */
 function text(value: unknown): string {
   if (typeof value !== "string") return "";
-  return value.replace(CONTROL, " ").replace(DIRECTION, "").replace(/\s+/g, " ").trim().slice(0, VALUE_MAX);
+  const cleaned = value.replace(CONTROL, " ").replace(DIRECTION, "").replace(/\s+/g, " ").trim();
+  // At the bound, never cut a pair in half: one unit earlier leaves the character whole.
+  const high = cleaned.charCodeAt(VALUE_MAX - 1);
+  const low = cleaned.charCodeAt(VALUE_MAX);
+  const cut = high >= 0xd800 && high <= 0xdbff && low >= 0xdc00 && low <= 0xdfff ? VALUE_MAX - 1 : VALUE_MAX;
+  return cleaned.slice(0, cut);
 }
 
 /** The non-empty parts, each once, in order, without the one the first line already says. */

@@ -229,11 +229,12 @@ export interface JunkHeldControl { ids: ReadonlySet<string>; truncated: boolean 
 
 /** Case-folded substring over subject, sender name and address — the local filter's whole rule. */
 export function junkRowMatches(item: JunkItemWire, query: string): boolean {
-  const q = query.trim().toLowerCase();
+  // One spelling on both sides: a name can come with its umlaut as two characters.
+  const q = query.trim().toLowerCase().normalize("NFC");
   if (q.length === 0) return true;
-  return item.subject.toLowerCase().includes(q)
-    || item.from.address.toLowerCase().includes(q)
-    || (item.from.name?.toLowerCase().includes(q) ?? false);
+  return item.subject.toLowerCase().normalize("NFC").includes(q)
+    || item.from.address.toLowerCase().normalize("NFC").includes(q)
+    || (item.from.name?.toLowerCase().normalize("NFC").includes(q) ?? false);
 }
 
 /**

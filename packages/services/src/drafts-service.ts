@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { requireActiveThread } from "./active-thread.js";
-import { hasEditedQuotedHistory } from "@trafficflow/core/outbound-text";
+import { draftSavedBy, hasEditedQuotedHistory } from "@trafficflow/core/outbound-text";
 import { SEND_MAX_ATTACHMENT_PARTS } from "@trafficflow/core/attachment-limits";
 import { and, eq, inArray, isNull, ne } from "drizzle-orm";
 import {
@@ -16,7 +16,7 @@ import { IdempotencyRaceLost, ServiceError } from "./errors.js";
 import { materializeDraft } from "./dto/materialize.js";
 import type { CreateDraftBody, DraftDTO, DraftForwardSource, DraftReplyAlternate, EmailAddress, PatchDraftBody, SendResolution } from "@ohmail/wire";
 import { readDraftForwardSources } from "./forward-draft-sources.js";
-import { draftContentRevision } from "./draft-revision.js";
+import { draftContentRevision, draftSavedAs } from "./draft-revision.js";
 import { DRAFT_HTML_CAP_BYTES, htmlByteLength, serializeDraftBody } from "./outbound-html.js";
 
 // The per-MESSAGE ceiling, imported rather than restated: two ceilings on one list that can
@@ -310,10 +310,11 @@ export class DraftsService {
       await this.requireOwnedTargets(tx, ctx, v);
       const { rich, alternate } = await this.removeUnavailableHistory(tx, ctx.accountId,
         { text: v.body, html: v.html }, v.replyAlternate);
+      const content = { ...v, body: rich?.text ?? v.body, html: rich ? rich.html : v.html, replyAlternate: alternate ?? null };
       const [row] = await tx.insert(drafts).values({
-        accountId: ctx.accountId, ...v,
-        body: rich?.text ?? v.body, html: rich ? rich.html : v.html, replyAlternate: alternate ?? null,
+        accountId: ctx.accountId, ...content,
         status: "draft",
+        savedBy: opts.idempotency ? draftSavedAs(content, draftSavedBy(opts.idempotency.key)) : null,
         createdAt: now, updatedAt: now,
       }).returning({ id: drafts.id });
       if (opts.filesOf !== undefined) {
@@ -388,7 +389,9 @@ export class DraftsService {
   ): Promise<DraftUpdate> {
     // An edit answers a scheduled-send failure â the sentence must not outlive the words it was
     // about, so any edit clears it. A `scheduled` row itself refuses edits below.
-    const set: Record<string, unknown> = { updatedAt: ctx.now(), sendError: null };
+    const set: Record<string, unknown> = {
+      updatedAt: ctx.now(), sendError: null,
+    };
     // THE SENDING MAILBOX MOVES WITH THE PICK â validated exactly as create validates it
     // (owned, not disabled), and only while the row is still a draft: the status predicate
     // is on the UPDATE itself (below), so a row that a concurrent send has already flipped
@@ -551,6 +554,12 @@ export class DraftsService {
       // let a stale client PUT win the row lock ahead of the reservation. The key covers every phase
       // of an appointment's life; an ordinary draft never carries one. Cancel → edit → schedule again
       // re-mints the key, so "an edited message sends only its final content" is structural.
+      // Words that do not change keep saying whose they are.
+      const content = locked && { ...locked, ...set } as typeof locked;
+      if (content && draftContentRevision(content) !== draftContentRevision(locked)) {
+        set.savedBy = opts.receiptKey !== undefined
+          ? draftSavedAs(content, draftSavedBy(draftSaveReceipt(opts.receiptKey))) : null;
+      }
       const updated = await tx.update(drafts).set(set)
         .where(and(
           eq(drafts.id, id), eq(drafts.accountId, ctx.accountId),

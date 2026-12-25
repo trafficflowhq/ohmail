@@ -18,7 +18,12 @@ export const BODY_PAGE_LINES = 2_048;
  * break, else the last line break, else the last space, inside the page's final eighth, and hard at
  * the bound when the text offers none. Always past `start`, so a caller's loop always advances.
  */
-export function pageEnd(text: string, start: number, size: number = BODY_PAGE_CHARS, lines: number = BODY_PAGE_LINES): number {
+export function pageEnd(
+  text: string,
+  start: number,
+  size: number = BODY_PAGE_CHARS,
+  lines: number = BODY_PAGE_LINES,
+): number {
   let at = start;
   for (let k = 0; k < lines && at !== -1; k++) {
     const nl = text.indexOf("\n", at);
@@ -31,6 +36,13 @@ export function pageEnd(text: string, start: number, size: number = BODY_PAGE_CH
   for (const sep of ["\n\n", "\n", " "]) {
     const at = text.lastIndexOf(sep, hard - sep.length);
     if (at >= floor && at > start) return at + sep.length;
+  }
+  const before = text.charCodeAt(hard - 1);
+  const after = text.charCodeAt(hard);
+  // Never end between the halves of an emoji pair: give the high half back so the pair stays whole.
+  // A page of size one that begins on the pair instead carries the whole pair, or it could not move.
+  if (before >= 0xd800 && before <= 0xdbff && after >= 0xdc00 && after <= 0xdfff) {
+    return hard - 1 > start ? hard - 1 : hard + 1;
   }
   return hard;
 }

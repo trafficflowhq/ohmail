@@ -446,7 +446,6 @@ packages/app-logic/src/lists/column-store.ts	prettier	1	lift-a
 packages/app-logic/src/lists/folder-gone.ts	ohmail/no-inline-config	1	lift-a
 packages/app-logic/src/lists/folder-gone.ts	prettier	1	lift-a
 packages/app-logic/src/lists/folder-gone.ts	react-hooks/exhaustive-deps	1	lift-a
-packages/app-logic/src/lists/folders.ts	prettier	1	lift-a
 packages/app-logic/src/lists/held-window.ts	max-lines-per-function	1	lift-a
 packages/app-logic/src/lists/held-window.ts	no-restricted-globals	2	lift-a
 packages/app-logic/src/lists/list-window.ts	max-lines	1	lift-a
@@ -646,7 +645,6 @@ packages/cal-core/src/ical/calendar.ts	prettier	1	cal-core
 packages/cal-core/src/ical/component.ts	prettier	1	cal-core
 packages/cal-core/src/ical/event.ts	prettier	1	cal-core
 packages/cal-core/src/ical/lines.ts	prettier	1	cal-core
-packages/cal-core/src/ical/values.ts	prettier	1	cal-core
 packages/cal-core/src/ical/vtimezone.ts	prettier	1	cal-core
 packages/cal-core/src/itip/match.ts	prettier	1	cal-core
 packages/cal-core/src/itip/methods.ts	prettier	1	cal-core
@@ -659,7 +657,6 @@ packages/cal-core/src/recur/rrule.ts	prettier	1	cal-core
 packages/cal-core/src/recur/series.ts	prettier	1	cal-core
 packages/cal-core/src/recur/span.ts	prettier	1	cal-core
 packages/cal-core/src/time/arith.ts	prettier	1	cal-core
-packages/cal-core/src/time/duration.ts	prettier	1	cal-core
 packages/cal-core/src/time/held.ts	prettier	1	cal-core
 packages/cal-core/src/time/types.ts	prettier	1	cal-core
 packages/cal-core/src/time/zones.ts	prettier	1	cal-core
@@ -1312,7 +1309,6 @@ packages/ui/src/composites/stream.css	stylelint:declaration-property-unit-disall
 packages/ui/src/composites/stream.css	stylelint:declaration-property-value-allowed-list	44	kit
 packages/ui/src/composites/stream.css	stylelint:selector-class-pattern	141	kit
 packages/ui/src/composites/stream.css	stylelint:selector-max-type	7	kit
-packages/ui/src/format/long-text.ts	prettier	1	kit
 packages/ui/src/hooks/useCommandPalette.ts	prettier	1	kit
 packages/ui/src/hooks/useSeenOnScroll.ts	max-lines	1	kit
 packages/ui/src/hooks/useSeenOnScroll.ts	max-lines-per-function	2	kit

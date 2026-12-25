@@ -10,8 +10,8 @@ import {
 import { dialect } from "@trafficflow/db/dialect";
 import { makeTestDb } from "@trafficflow/db/testing";
 import {
-  HTML_WORDS_MAX, normalizeMime, searchInputsFromStore, silentLogger, snippetOfText, UNMETERED_STORAGE_CAP,
-  upsertMessageSearchRows,
+  HTML_WORDS_MAX, livingMailTurn, normalizeMime, searchIndexOwedAccounts, searchInputsFromStore, silentLogger,
+  snippetOfText, UNMETERED_STORAGE_CAP, upsertMessageSearchRows,
 } from "@trafficflow/core/mail";
 import { makeDrizzleRepo } from "@trafficflow/core/adapters/drizzle-repo";
 import { runSyncCycle } from "@ohmail/organizer/sync";
@@ -322,5 +322,79 @@ describe("an erased account", () => {
     expect(await w.source(id)).toBe("html");
     expect(await w.settings()).toEqual({ at: null, cursor: null });
     expect((await w.deltas()).length).toBe(changes);
+  }, 120_000);
+});
+
+/**
+ * THE TWO STORE BACKFILLS ASK THE SAME QUESTION: does this account hold a living letter? Each list
+ * used to ask through its own account-bound handle, so an empty account was asked twice per turn.
+ * The worker hands both lists one lookup per turn; these cases hold the shape of that lookup.
+ */
+describe("the two backfills share one answer about living mail", () => {
+  it("two unfinished repairs ask once about one empty account", async () => {
+    const w = await world();
+    let reads = 0;
+    const forAccount = (): Tx => { reads += 1; return w.db; };
+    const shared = livingMailTurn(forAccount);
+    expect(await htmlWordsOwedAccounts(w.db, { limit: 10, forAccount, hasLivingMail: shared })).toEqual([]);
+    expect(await searchIndexOwedAccounts(w.db, { limit: 10, forAccount, hasLivingMail: shared })).toEqual([]);
+    expect(reads).toBe(1);
+  }, 120_000);
+
+  it("the next turn finds the first arriving letter", async () => {
+    const w = await world();
+    let reads = 0;
+    const forAccount = (): Tx => { reads += 1; return w.db; };
+    const firstTurn = livingMailTurn(forAccount);
+    expect(await htmlWordsOwedAccounts(w.db, { limit: 10, forAccount, hasLivingMail: firstTurn })).toEqual([]);
+    expect(await searchIndexOwedAccounts(w.db, { limit: 10, forAccount, hasLivingMail: firstTurn })).toEqual([]);
+    expect(reads).toBe(1);
+    await w.deliver([["arriving", related("arriving", "<p>Words of the arriving letter</p>")]]);
+    const nextTurn = livingMailTurn(forAccount);
+    expect(await htmlWordsOwedAccounts(w.db, { limit: 10, forAccount, hasLivingMail: nextTurn })).toEqual([w.accountId]);
+    expect(await searchIndexOwedAccounts(w.db, { limit: 10, forAccount, hasLivingMail: nextTurn })).toEqual([w.accountId]);
+    expect(reads).toBe(2);
+  }, 120_000);
+
+  it("an account marked complete for one repair still enters the other", async () => {
+    const w = await world();
+    await w.deliver([["kept", related("kept", "<p>Words the letter keeps</p>")]]);
+    await w.pass();
+    expect((await w.settings()).at, "the html-words marker is written").not.toBeNull();
+    let reads = 0;
+    const forAccount = (): Tx => { reads += 1; return w.db; };
+    const shared = livingMailTurn(forAccount);
+    expect(await htmlWordsOwedAccounts(w.db, { limit: 10, forAccount, hasLivingMail: shared })).toEqual([]);
+    expect(await searchIndexOwedAccounts(w.db, { limit: 10, forAccount, hasLivingMail: shared })).toEqual([w.accountId]);
+    expect(reads).toBe(1);
+  }, 120_000);
+
+  it("a failed existence read is tried again", async () => {
+    const w = await world();
+    await w.deliver([["readable", related("readable", "<p>Words behind a refused read</p>")]]);
+    const refused = { select: () => { throw new Error("the account's connection refused the read"); } } as unknown as Tx;
+    let reads = 0;
+    let first = true;
+    const forAccount = (): Tx => {
+      reads += 1;
+      if (first) { first = false; return refused; }
+      return w.db;
+    };
+    const shared = livingMailTurn(forAccount);
+    await expect(htmlWordsOwedAccounts(w.db, { limit: 10, forAccount, hasLivingMail: shared })).rejects.toThrow();
+    expect(await searchIndexOwedAccounts(w.db, { limit: 10, forAccount, hasLivingMail: shared })).toEqual([w.accountId]);
+    expect(reads).toBe(2);
+  }, 120_000);
+
+  it("a yielded walk does not reuse its old empty answer", async () => {
+    const w = await world();
+    let reads = 0;
+    const forAccount = (): Tx => { reads += 1; return w.db; };
+    const turn = livingMailTurn(forAccount);
+    expect(await htmlWordsOwedAccounts(w.db, { limit: 10, forAccount, hasLivingMail: turn })).toEqual([]);
+    await w.deliver([["landed", related("landed", "<p>Words that landed during the yield</p>")]]);
+    const afterYield = livingMailTurn(forAccount);
+    expect(await searchIndexOwedAccounts(w.db, { limit: 10, forAccount, hasLivingMail: afterYield })).toEqual([w.accountId]);
+    expect(reads).toBe(2);
   }, 120_000);
 });

@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import type { EngineMessage } from "@ohmail/wire";
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, message, mountShell, stubDom, unmountAll, type DraftShell } from "../_draft-shell.js";
 
 /**
@@ -64,10 +64,6 @@ async function mount(rows: EngineMessage[]): Promise<void> {
   for (let i = 0; i < 60 && host!.querySelectorAll('.oh-row[data-id]').length !== rows.length; i++)
     await act(async () => { await new Promise((r) => setTimeout(r, 10)); });
 }
-
-beforeAll(async () => {
-  await import("../_mail-shell.js");
-});
 
 beforeEach(() => {
   try { window.localStorage.clear(); window.sessionStorage.clear(); } catch { /* storage blocked */ }
@@ -203,3 +199,6 @@ describe("the seated Ohbox keeps the keyboard in its list", () => {
     expect(now!.closest("section")?.contains(row("b")), "the keyboard is in the list's section").toBe(true);
   });
 });
+
+/* Loaded while the file is read, after all it sets up above: a hook's ten seconds are not this load's measure. */
+await import("../_mail-shell.js");

@@ -236,7 +236,8 @@ describe("a folder deleted on the mail server leaves every folder list within on
       await w.drain(second);
       await w.pull();
       expect(w.listsFailed(), "the precondition: the pass's LIST failed").toBeGreaterThan(0);
-      expect(w.statusAsked, "a pass whose LIST failed asked about an absence").toEqual([]);
+      // The search for a Trash made since the attach asks for that name itself; it is no question about an absence.
+      expect(w.statusAsked.filter((folder) => folder !== "Trash"), "a pass whose LIST failed asked about an absence").toEqual([]);
       expect(await w.rows(), "a failed LIST retired a folder").toContain(EMPTY);
       expect(await w.folderDeletes()).toEqual([]);
       expect(w.listedInMirror()).toContain(EMPTY);

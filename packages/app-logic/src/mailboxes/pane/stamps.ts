@@ -3,7 +3,7 @@
  * time for a tooltip), the day something became true, and the stamp of when a check last ran. An unparseable instant
  * is said as it came, or as a dash: a sentence with a wrong time would be a claim.
  */
-import { appointmentStamp, dateStamp, dateTimeStamp } from "@ohmail/client-engine";
+import { appointmentStamp, dateStamp, dateTimeStamp, zonedDayNumber } from "@ohmail/client-engine";
 
 export interface Stamps {
   /** The catalogue's words for an age too young for a unit. */
@@ -29,7 +29,9 @@ export function stampsOf(locale: string, timeZone: string, justNow: string): Sta
       const rtf = new Intl.RelativeTimeFormat(locale, { numeric: "auto" });
       if (secs < 3600) return { rel: rtf.format(-Math.round(secs / 60), "minute"), abs };
       if (secs < 86400) return { rel: rtf.format(-Math.round(secs / 3600), "hour"), abs };
-      return { rel: rtf.format(-Math.round(secs / 86400), "day"), abs };
+      // Local days, not whole 24h: a check near midnight is "yesterday" though more than a day passed.
+      const days = zonedDayNumber(new Date(now), timeZone) - zonedDayNumber(d, timeZone);
+      return { rel: rtf.format(-days, "day"), abs };
     },
     day: (iso) => {
       if (!iso) return "—";

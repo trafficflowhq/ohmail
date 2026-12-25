@@ -37,13 +37,14 @@ export function newTagName(
   tags: readonly Pick<TagsModelTag, "name">[],
   draft: string,
 ): { name: string; taken: boolean } | null {
-  const name = draft.trim();
+  const name = draft.trim().replace(/\s+/g, " ");
   if (name === "") return null;
   return { name, taken: tags.some((tag) => tag.name.toLowerCase() === name.toLowerCase()) };
 }
 
 /** A rename saves only a name that is there and is not the one it has: a Save that does nothing would say it acted. */
 export function renamed(tag: TagsModelTag, draft: string): string | null {
-  const next = draft.trim();
-  return next.length > 0 && next !== tag.name ? next : null;
+  const next = draft.trim().replace(/\s+/g, " ");
+  // An imported name may hold two spaces: a draft nobody changed renames nothing.
+  return next.length > 0 && next !== tag.name && draft !== tag.name ? next : null;
 }

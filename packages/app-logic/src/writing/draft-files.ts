@@ -143,6 +143,14 @@ function usePickedGoUp(
   }, [up, slot, open, files, named, restoring]);
 }
 
+function filesNoLongerHeld(held: ReturnType<DraftFilesUp["files"]>, files: readonly ComposeAttachment[]) {
+  const ids = new Set(held.map((file) => file.id));
+  return files.filter((file) => {
+    const id = serverFileOf(file)?.id;
+    return id !== undefined && !ids.has(id);
+  });
+}
+
 /** Files this window cannot send alone and the server does not have whole, by name. */
 function waitingFor(
   held: ReturnType<DraftFilesUp["files"]>,
@@ -276,12 +284,14 @@ export function useDraftFiles(engine: OhmailEngine, letter: DraftLetter): DraftF
     const come = beside.filter((file) => file.told);
     // One picked here that the letter shows no more, and nobody took off: its editor was emptied. It joins no other letter.
     for (const file of beside) if (!file.told) up.forget(slot, file.id);
-    const ids = new Set(current.map((file) => file.id));
-    const gone = files.filter((file) => {
-      const id = serverFileOf(file)?.id;
-      return id !== undefined && !ids.has(id);
+    const gone = filesNoLongerHeld(current, files);
+    /* One that stood on this letter under its row before, and whose bytes this window has not: nothing here can put it
+       on the new row, so it is named like one an Undo did not bring back. One that only just joined has no slot yet. */
+    const lost = gone.some((file) => {
+      const it = serverFileOf(file);
+      return it !== undefined && it.slot !== slot && (restoring || (it.slot !== "" && !it.here));
     });
-    if (gone.length > 0) drop(gone, restoring && gone.some((file) => serverFileOf(file)?.slot !== slot));
+    if (gone.length > 0) drop(gone, lost);
     if (come.length > 0) add(come.map((file) => joined(slot, file)));
   }, [up, slot, held, on, open, files, add, drop, restoring]);
 

@@ -208,3 +208,6 @@ export async function probeCondstore(
   }
   return { ok: true };
 }
+
+/** The mail client itself, for a test beside another package that plays a second mail program. */
+export { ImapFlow };

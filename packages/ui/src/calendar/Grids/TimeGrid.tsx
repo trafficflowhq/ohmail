@@ -179,6 +179,11 @@ function Column({
         data-cal-drop-kind="time"
         role="group"
         aria-label={day.label}
+        aria-description={
+          day.cursor
+            ? `${String(Math.floor(day.cursor.minutes / 60)).padStart(2, "0")}:${String(day.cursor.minutes % 60).padStart(2, "0")}`
+            : undefined
+        }
         tabIndex={onDayContextMenu ? (day.cursor ? 0 : -1) : undefined}
         onKeyDown={
           day.cursor && onDayMenuKey ? (e) => onDayMenuKey(day.id, day.cursor!.minutes, e) : undefined

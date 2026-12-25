@@ -21,7 +21,8 @@ const SECONDS_PER_DAY = 86_400;
 /** The nominal part in days, signed. */
 export const nominalDays = (d: Duration): number => (d.negative ? -1 : 1) * (d.weeks * 7 + d.days);
 /** The exact part in seconds, signed. */
-export const exactSeconds = (d: Duration): number => (d.negative ? -1 : 1) * (d.hours * 3600 + d.minutes * 60 + d.seconds);
+export const exactSeconds = (d: Duration): number =>
+  (d.negative ? -1 : 1) * (d.hours * 3600 + d.minutes * 60 + d.seconds);
 
 const inRange = (w: Wall): boolean => w.year >= 1 && w.year <= 9999;
 
@@ -41,7 +42,10 @@ export function addDuration(t: EventTime, d: Duration, zones: ZoneSource): Event
   if (!Number.isFinite(days) || !Number.isFinite(seconds)) return null;
   if (t.kind === "instant") {
     const epochMs = t.epochMs + (days * SECONDS_PER_DAY + seconds) * MS_PER_SECOND;
-    return Math.abs(epochMs) <= 8.64e15 ? { kind: "instant", epochMs } : null;
+    if (!(Math.abs(epochMs) <= 8.64e15)) return null;
+    return inRange(wallFromSeconds(Math.floor(epochMs / MS_PER_SECOND)))
+      ? { kind: "instant", epochMs }
+      : null;
   }
   if (t.kind === "date") {
     const moved = addDays(t, days + Math.trunc(seconds / SECONDS_PER_DAY));
@@ -49,7 +53,8 @@ export function addDuration(t: EventTime, d: Duration, zones: ZoneSource): Event
   }
   const byDays = shiftWall(t.wall, days, 0);
   if (!inRange(byDays)) return null;
-  if (t.kind === "floating" || seconds === 0) return finish(t, t.kind === "floating" ? shiftWall(byDays, 0, seconds) : byDays);
+  if (t.kind === "floating" || seconds === 0)
+    return finish(t, t.kind === "floating" ? shiftWall(byDays, 0, seconds) : byDays);
   const at = resolveWall(byDays, t.tzid, zones);
   const shown = at === null ? null : wallIn(at + seconds * MS_PER_SECOND, t.tzid, zones);
   return finish(t, shown ?? shiftWall(byDays, 0, seconds));

@@ -73,6 +73,8 @@ export function Palette(props: PaletteProps) {
   }, [at, commands]);
 
   const keys = (e: KeyboardEvent<HTMLDivElement>) => {
+    /* Mid-composition the browser owns the key: leave it alone, no preventDefault. */
+    if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return true;
     if (onKey?.(e)) return true;
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();

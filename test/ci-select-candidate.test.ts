@@ -102,3 +102,26 @@ it("publishes whole matrices in shadow and rejects incomplete reach plans", () =
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+it("starts no suite for a landing batch or a release into main, and keeps every other run as it was", () => {
+  const land = { ...candidate, candidateMode: "land" } as const;
+  // Whatever the batch changes: the suite it started was cancelled by its merge.
+  for (const p of ["packages/api/test/message-bodies.pg.test.ts", "packages/db/drizzle/0001_change.sql", ".github/scripts/ci-select.mjs"]) {
+    expect(decideScope({ ctx: land, changes: [{ s: "M", p }] }).scope, p).toBe("build-only");
+  }
+  const into = (over: object) => ({ ...land, event: { pull_request: { ...pr, ...over } } });
+  const release = { base: { ref: "main" }, head: { ...head, ref: "pr/release-example" } };
+  expect(scope(into(release))).toBe("build-only");
+  // A batch into main, a fork, a stranger and a bot are proven whole, as before.
+  for (const over of [{ base: { ref: "main" } }, { head: { ...head, repo: { full_name: "a/fork" } } }, { author_association: "NONE" },
+    { ...release, head: { ...release.head, repo: { full_name: "a/fork" } } }, { ...release, author_association: "NONE" }]) {
+    expect(scope(into(over))).toBe("whole");
+  }
+  expect(scope({ ...land, actor: "someone[bot]" })).toBe("whole");
+  // The release's own run and the nightly are dispatches and a schedule: whole.
+  expect(scope({ ...land, event_name: "workflow_dispatch", ref: "refs/heads/pr/whole-example", event: {} })).toBe("whole");
+  expect(scope({ ...land, event_name: "workflow_dispatch", ref: "refs/heads/next", event: {} })).toBe("whole");
+  expect(scope({ ...land, event_name: "schedule", event: {} })).toBe("whole");
+  // Any other pull request of a maintainer into next runs what its change can reach.
+  expect(scope(into({ head: { ...head, ref: "pr/one-change" } }))).toBe("selected");
+});

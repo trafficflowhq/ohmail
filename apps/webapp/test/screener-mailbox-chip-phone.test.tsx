@@ -21,7 +21,7 @@ afterAll(async () => {
 const row = (page: Page) => page.getByRole("button", { name: "Casey Sender: The Screener's test letter" }).locator("xpath=parent::*[@data-listing]");
 const badge = (page: Page) => row(page).locator(".sc-mailbox-badge");
 
-async function visit(width: number, check: (page: Page) => Promise<void>, screened = false) {
+async function openRow(width: number, screened: boolean) {
   const page = await browser.newPage({ viewport: { width, height: screened ? 844 : 900 }, hasTouch: true });
   const url = `${origin}${screened ? "/screened" : "/"}`;
   try {
@@ -34,6 +34,16 @@ async function visit(width: number, check: (page: Page) => Promise<void>, screen
     await page.goto(url);
     await row(page).waitFor({ timeout: 5000 });
     await page.evaluate(() => document.fonts.ready);
+    return page;
+  } catch (error) {
+    await page.close();
+    throw error;
+  }
+}
+
+async function visit(width: number, check: (page: Page) => Promise<void>, screened = false) {
+  const page = await openRow(width, screened);
+  try {
     await check(page);
   } finally {
     await page.close();
@@ -203,24 +213,31 @@ describe("a named sender on a Screener row on a phone", () => {
     ["invoices", "harbourline-co.example"],
     ["billing", "cinderl0ck-secure.example"],
   ] as const;
+  let sample: Page | undefined;
+  afterAll(async () => { await sample?.close(); });
+  async function atWidth(width: number) {
+    if (sample && !sample.isClosed() && sample.viewportSize()?.width === width) return sample;
+    await sample?.close();
+    sample = await openRow(width, false);
+    return sample;
+  }
   for (const width of [300, 306, 312, 330, 342, 354, 366, 378])
     for (const name of senders)
       for (const [local, domain] of addresses) {
         const length = local.length + 1 + domain.length;
         it(`${name}, a ${length}-character address, ${width} wide: the name first and the address beside it`, async () => {
-          await visit(width, async (page) => {
-            await row(page).evaluate(
-              (option, [name, local, domain]) => {
-                const who = option.querySelector<HTMLElement>(".oh-row-who")!;
-                const holder = who.querySelector<HTMLElement>("button, a") ?? who.querySelector<HTMLElement>(".oh-row-who-words");
-                (holder ?? who).textContent = name;
-                option.querySelector<HTMLElement>(".oh-row-address .oh-address-local")!.textContent = local;
-                option.querySelector<HTMLElement>(".oh-row-address .oh-address-domain")!.textContent = `@${domain}`;
-              },
-              [name, local, domain] as const,
-            );
-            await senderLine(page);
-          });
+          const page = await atWidth(width);
+          await row(page).evaluate(
+            (option, [name, local, domain]) => {
+              const who = option.querySelector<HTMLElement>(".oh-row-who")!;
+              const holder = who.querySelector<HTMLElement>("button, a") ?? who.querySelector<HTMLElement>(".oh-row-who-words");
+              (holder ?? who).textContent = name;
+              option.querySelector<HTMLElement>(".oh-row-address .oh-address-local")!.textContent = local;
+              option.querySelector<HTMLElement>(".oh-row-address .oh-address-domain")!.textContent = `@${domain}`;
+            },
+            [name, local, domain] as const,
+          );
+          await senderLine(page);
         }, 30_000);
       }
 });

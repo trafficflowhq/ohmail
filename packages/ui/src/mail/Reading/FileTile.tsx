@@ -1,3 +1,4 @@
+import { useId } from "react";
 import type { MouseEventHandler, ReactNode, Ref } from "react";
 import { Button, mailContextTrigger, type Point } from "../../base/index.js";
 import "./file-tile.css";
@@ -31,12 +32,17 @@ export interface FileTileProps {
 
 /** A file on a message, a draft or a waiting sender's letter. */
 export function FileTile({ kind, name, wrapName, size, look, main, save, off, onMenu }: FileTileProps) {
+  const sizeId = useId();
   const face = (
     <>
       {look ? <i className="oh-file-kind oh-file-look">{look}</i> : <i className="oh-file-kind">{kind}</i>}
       <span className="oh-file-name" data-wrap={wrapName ? "" : undefined}>
         <b className="oh-file-title">{name}</b>
-        {size ? <span className="oh-file-size">{size}</span> : null}
+        {size ? (
+          <span id={sizeId} className="oh-file-size">
+            {size}
+          </span>
+        ) : null}
       </span>
     </>
   );
@@ -48,6 +54,7 @@ export function FileTile({ kind, name, wrapName, size, look, main, save, off, on
           type="button"
           className="oh-control oh-file-main"
           aria-label={main.label}
+          aria-describedby={size ? sizeId : undefined}
           aria-busy={main.busy || save?.busy || undefined}
           onMouseDown={main.onMouseDown}
           onClick={main.onPress}

@@ -299,10 +299,17 @@ function base64DecodeChunks(chunks: readonly Buffer[]): Buffer {
   return Buffer.concat(out);
 }
 
-/** libqp 2.1.2's `decode`, verbatim — its `Decoder` concatenates every chunk and decodes once. */
+/**
+ * libqp 2.1.2's `decode`, with equivalent trailing-space handling: each whitespace run is judged
+ * once (end of text or before a line break), so a long interior run is not rescanned per space.
+ * Its `Decoder` concatenates every chunk and decodes once.
+ */
 function quotedPrintableDecode(input: Buffer): Buffer {
   const str = input.toString("binary")
-    .replace(/[\t ]+$/gm, "")
+    .replace(/[\t ]+/g, (run, at: number, text: string) => {
+      const end = at + run.length;
+      return end === text.length || text[end] === "\r" || text[end] === "\n" ? "" : run;
+    })
     .replace(/=(?:\r?\n|$)/g, "");
   const encodedBytesCount = (str.match(/=[\da-fA-F]{2}/g) || []).length;
   const buffer = Buffer.alloc(str.length - encodedBytesCount * 2);

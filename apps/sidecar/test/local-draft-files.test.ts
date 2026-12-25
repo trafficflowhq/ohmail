@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import type { DraftFileAnswer, DraftFileDTO, DraftFilePieceDTO } from "@ohmail/wire";
+import type { OutboundMessage } from "@trafficflow/core";
 import type { ChangeBatch, ImapCapabilities, ImapConfig, MailboxAdapter } from "@trafficflow/core/adapters/imap";
 import type { LeaseIo } from "@trafficflow/core/adapters/organizer-lease";
 import { DRAFT_FILE_PIECE_BYTES, draftFiles, drafts } from "@trafficflow/db";
@@ -25,7 +26,7 @@ const lease: LeaseIo = {
   async removeClaims() {},
   uidValidity: () => 1,
 };
-const quiet = (_cfg: ImapConfig) => ({
+const quiet = (sent: OutboundMessage[]) => (_cfg: ImapConfig) => ({
   leaseIo: () => lease,
   async connect() {},
   async close() {},
@@ -40,23 +41,29 @@ const quiet = (_cfg: ImapConfig) => ({
   async setFlags() {},
   async scanSentRecipients() { return []; },
   async watch() { return async () => {}; },
-  async send() { throw new Error("this mailbox cannot send"); },
+  async send(message: OutboundMessage, options?: { beforeRelease?: () => Promise<void> }) {
+    await options?.beforeRelease?.();
+    sent.push(message);
+    return { providerMessageId: message.messageId!, sentLocator: null };
+  },
   async fetchPart() { throw new Error("this mailbox cannot fetchPart"); },
 }) as unknown as MailboxAdapter & { leaseIo(): LeaseIo };
 
 const cleanups: Array<() => Promise<void>> = [];
 afterEach(async () => { for (const c of cleanups.splice(0).reverse()) await c(); });
 
-async function computer(o: { files?: boolean; key?: boolean; dataDir?: string } = {}) {
+async function computer(o: { files?: boolean; key?: boolean; dataDir?: string; closed?: boolean } = {}) {
   const dataDir = o.dataDir ?? await freshDataDir("ohmail-draft-files-");
   const clock = { at: Date.now() };
+  const sent: OutboundMessage[] = [];
+  const here = draftFilesHere(dataDir, o.closed !== true);
   const sidecar: Sidecar = await createSidecar({
     dataDir,
     imap: { host: "imap.invalid", port: 993, secure: true, auth: { user: "writer@people.test", pass: "pw" } },
-    address: "writer@people.test", pollIntervalMs: 60 * 60 * 1000, leaseStaleAfterMs: 60_000, adapterFactory: quiet, log: () => {},
+    address: "writer@people.test", pollIntervalMs: 60 * 60 * 1000, leaseStaleAfterMs: 60_000, adapterFactory: quiet(sent), log: () => {},
     now: () => new Date(clock.at),
     ...(o.key === false ? {} : { keks: { 1: KEK } }),
-    ...(o.files === false ? {} : { draftFiles: draftFilesHere(dataDir) }),
+    ...(o.files === false ? {} : { draftFiles: here }),
   } as Parameters<typeof createSidecar>[0]);
   const stop = async () => { await sidecar.stop(); };
   cleanups.push(async () => { await stop().catch(() => undefined); rmSync(dataDir, { recursive: true, force: true }); });
@@ -96,13 +103,12 @@ async function computer(o: { files?: boolean; key?: boolean; dataDir?: string } 
     .map((name) => join(folder, name)).filter((path) => statSync(path).isFile());
   /** Two of the hourly clean-ups, the second beyond the time a piece may still be on its way. */
   const cleaned = async () => {
-    const here = draftFilesHere(dataDir);
     for (let i = 0; i < 2; i += 1) {
       clock.at += 60 * 60 * 1000;
       await here.sweep(sidecar.db as never, new Date(clock.at), (err) => { throw err; });
     }
   };
-  return { sidecar, dataDir, call, draft, give, onDisk, cleaned, mailboxId, stop };
+  return { sidecar, sent, dataDir, call, draft, give, onDisk, cleaned, mailboxId, stop };
 }
 const KEK = randomBytes(32);
 
@@ -178,6 +184,37 @@ describe("this computer keeps the files of its drafts", () => {
     await later.cleaned();
     expect(later.onDisk().some((path) => path.includes(goes.id))).toBe(false);
     expect(later.onDisk().some((path) => path.includes(stays.id))).toBe(true);
+  });
+
+  it("closed: no new file is taken, and what is here is still named, read, taken off and cleaned up", async () => {
+    const c = await computer();
+    const draftId = await c.draft();
+    const bytes = randomBytes(30);
+    const [stays, goes] = [await c.give(draftId, bytes), await c.give(draftId, randomBytes(30))];
+    await c.stop();
+
+    const closed = await computer({ dataDir: c.dataDir, closed: true });
+    expect((await closed.call<{ features: { draftFiles?: boolean } }>("GET", "/hello")).body.features.draftFiles).toBe(true);
+    const told = await closed.call<{ error: { code: string } }>("POST", `/drafts/${draftId}/files`, {
+      id: randomUUID(), filename: "a", contentType: "text/plain", sizeBytes: 3, contentSha256: sha(randomBytes(3)),
+    });
+    expect([told.status, told.body.error.code]).toEqual([404, "draft_files_off"]);
+    expect((await closed.call<{ files?: { id: string }[] }>("GET", `/drafts/${draftId}`)).body.files?.map((f) => f.id).sort()).toEqual([stays.id, goes.id].sort());
+    expect((await closed.call<DraftFilePieceDTO>("GET", `/drafts/${draftId}/files/${stays.id}?piece=0`)).status).toBe(200);
+    expect((await closed.call("DELETE", `/drafts/${draftId}/files/${goes.id}`)).status).toBe(204);
+    await closed.cleaned();
+    expect(closed.onDisk().map((path) => path.includes(stays.id))).toEqual([true]);
+
+    await closed.stop();
+    const again = await computer({ dataDir: c.dataDir, closed: true });
+    const back = await again.call<{ files: DraftFileDTO[] }>("GET", `/drafts/${draftId}`);
+    expect(back.body.files.map(file => file.id)).toEqual([stays.id]);
+    expect((await again.call("PUT", `/drafts/${draftId}`, { to: [{ name: null, address: "you@people.test" }] })).status).toBe(200);
+    const { id, contentSha256 } = back.body.files[0]!;
+    expect(await again.call("POST", `/drafts/${draftId}/send`, {
+      ifContentRevision: { files: [{ id, contentSha256 }] },
+    })).toMatchObject({ status: 200, body: { status: "sent" } });
+    expect(again.sent.map(message => message.attachments?.map(file => [file.filename, sha(file.content)]))).toEqual([[["plan.pdf", sha(bytes)]]]);
   });
 
   it.each([

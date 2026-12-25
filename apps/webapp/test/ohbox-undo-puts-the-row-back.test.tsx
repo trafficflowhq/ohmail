@@ -3,7 +3,7 @@ import "../../../test/support/skipped-waits.js";
 import "./_mail-shell.js"; // loaded before the first case, so no case's limit pays for a cold load
 import { within } from "@testing-library/react";
 import type { EngineMessage, EngineMutation } from "@ohmail/wire";
-import { beforeAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { NextIntlClientProvider } from "next-intl";
@@ -22,10 +22,6 @@ import { UNDO_MS } from "@ohmail/app-logic/press/delete-undo";
 import { LANDING_REST_MS } from "@ohmail/app-logic/reading/reader-seen";
 import { stubThreadLayout, type ThreadLayout } from "./fixtures/thread-layout.js";
 import { cursorRow, reportPress, reportSays } from "./ohbox/_finders.js";
-
-beforeAll(async () => {
-  await import("./_mail-shell.js");
-});
 
 /**
  * UNDO PUTS THE LIST BACK AS IT STOOD AT THE PRESS — the row's place in New, the cursor on it.
@@ -626,7 +622,7 @@ describe("Undo restores the cursor only for a row its verb took and whose revers
     await sleep(2300);
     await key("x");
     const n1 = c.querySelector<HTMLElement>('.oh-row[data-id="n1"]')!;
-    const circle = within(n1.closest<HTMLElement>(".oh-row-slot")!).getByRole("button", { name: messages.ohbox.keyPick });
+    const circle = within(n1.closest<HTMLElement>(".oh-row-slot")!).getByRole("button", { name: new RegExp(`^${messages.ohbox.keyPick}`) });
     await act(async () => { circle.click(); });
     expect(selectedRow(c), "the premise: the cursor is on w8").toBe("w8");
     expect(heldRow(), "the premise: w8 is read and held").toBe("w8");
@@ -731,3 +727,5 @@ describe("an unread letter shown by an Undo's answer or a link is not held: its 
   }
 });
 
+/* Loaded while the file is read, after all it sets up above: a hook's ten seconds are not this load's measure. */
+await import("./_mail-shell.js");

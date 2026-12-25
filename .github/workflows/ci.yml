@@ -81,11 +81,11 @@ jobs:
   plan:
     name: suite · plan
     env:
-      CI_CANDIDATE_MODE: shadow
-    # `reach`: a batch into next, and a pr/ dispatch pinned to its parent, run their selection. `shadow` runs the whole
-    # suite there and logs the selection beside it. It is `shadow` while next itself has red tests: a landing that waits
-    # for its selection would wait for reds it did not cause. Once a whole run of next is green, `reach` lands on its
-    # own, and a planted fault then proves that a landing is refused.
+      CI_CANDIDATE_MODE: land
+    # `land`: a batch into next and a release into main start no suite: they land on their build and the type check, and
+    # the merge cancelled every suite they started. The whole suite runs at a release's commit and at night on next.
+    # `reach`: a batch into next, and a pr/ dispatch pinned to its parent, run their selection (a dispatch under `land`
+    # too). `shadow` runs the whole suite there and logs the selection beside it.
     # A boolean comparison: the field is null on a dispatch and a schedule, which run. Marking the PR ready starts them.
     if: github.event.pull_request.draft != true
     runs-on: ${{ vars.OHMAIL_LINUX_RUNNER == 'zorin' && github.repository == 'trafficflowhq/ohmail' && !endsWith(github.actor, '[bot]') && !endsWith(github.triggering_actor, '[bot]') && (github.event_name == 'schedule' || github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/next') || github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/next' || startsWith(github.ref, 'refs/heads/pr/')) || github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'pr/') && github.event.pull_request.user.type == 'User' && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association)) && fromJSON('["self-hosted","ohmail-zorin"]') || 'ubuntu-24.04' }}
@@ -852,6 +852,8 @@ jobs:
       # The web app's own program, over every .ts it can see, its tests included: the root's type
       # packages cover the drivers its tests reach. No test directory is dropped here.
       - name: The web app and its tests
+        env:
+          NODE_OPTIONS: --max-old-space-size=8192
         run: ./node_modules/.bin/tsc --noEmit -p apps/webapp/tsconfig.json
 
       # The desktop window's sources, which neither program above holds. Without its vite config:

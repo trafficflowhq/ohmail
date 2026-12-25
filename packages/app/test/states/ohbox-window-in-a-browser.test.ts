@@ -797,12 +797,27 @@ it("shows the other three places as circles on hover", async () => {
     expect(await circles.count()).toBe(3);
     for (const button of await circles.all()) {
       const box = (await button.boundingBox())!;
-      expect(box.width).toBe(26);
-      expect(box.height).toBe(26);
+      expect(box.width).toBe(28);
+      expect(box.height).toBe(28);
       expect(
         await button.evaluate((el) => parseFloat(getComputedStyle(el).borderRadius)),
       ).toBeGreaterThanOrEqual(13);
     }
+    // The sender's three in their order, and apart from them at the end the letter's own circle.
+    expect(await circles.evaluateAll((all) => all.map((b) => b.getAttribute("data-shortcut-hint")))).toEqual([
+      "s c",
+      "s r",
+      "s n",
+    ]);
+    const turn = row.locator("..").locator("button[data-turn]");
+    const last = (await circles.last().boundingBox())!;
+    const own = (await turn.boundingBox())!;
+    expect(own.x - last.x - last.width).toBeGreaterThanOrEqual(12);
+    // Line one keeps its time, and the subject ends before the buttons.
+    const time = (await row.locator(".oh-row-when").boundingBox())!;
+    expect(time.y + time.height).toBeLessThanOrEqual(own.y + 1);
+    const second = (await row.locator(".oh-row-second").boundingBox())!;
+    expect(second.x + second.width).toBeLessThanOrEqual((await circles.first().boundingBox())!.x);
   } finally {
     await page.close();
   }
@@ -836,8 +851,8 @@ it("opens the four-place tray on a long swipe and restores the reader from its p
     await tray.waitFor();
     expect(await tray.getByRole("button").allTextContents()).toEqual([
       "Ohbox",
-      "News",
       "Receipts",
+      "News",
       "Screen out",
       "More",
     ]);

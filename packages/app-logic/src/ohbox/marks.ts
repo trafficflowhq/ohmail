@@ -23,11 +23,12 @@ export function useMarks(
    * it back), let go of its own hold, and return it to New at its arrival place (`returnToNew`).
    */
   const markUnread = useCallback(
-    (m: EngineMessage) => {
-      recordIn(visit, m).keepUnread(m.id);
-      if (heldRead.current === m.id) hold(null);
-      returnToNew([m.id]);
-      onMarkSeen([m.id], true);
+    (m: EngineMessage, beside: readonly string[] = []) => {
+      const ids = [m.id, ...beside.filter((id) => id !== m.id)];
+      for (const id of ids) recordIn(visit, m).keepUnread(id);
+      if (heldRead.current !== null && ids.includes(heldRead.current)) hold(null);
+      returnToNew(ids);
+      onMarkSeen(ids, true);
     },
     [onMarkSeen, returnToNew, hold, heldRead, visit],
   );

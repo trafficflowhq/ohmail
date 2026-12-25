@@ -23,3 +23,13 @@ export function requireDraftContentRevision(row: DraftContent, ifContentRevision
     throw new ServiceError("draft_changed", 409, "This draft changed in another window. Review it before sending.");
   }
 }
+
+/**
+ * WHOSE SAVE THE CONTENT IS (`drafts.saved_by`): the version it left and the digest of its key. A writer that knows
+ * nothing of the name (an older server, an erasure, an appointment's files) moves the version, and the name ends.
+ */
+export const draftSavedAs = (row: DraftContent, savedBy: string): string => `${draftContentRevision(row)}.${savedBy}`;
+export function draftSavedByOf(row: DraftContent & { savedBy: string | null }): string | undefined {
+  const at = row.savedBy?.lastIndexOf(".") ?? -1;
+  return at > 0 && row.savedBy!.slice(0, at) === draftContentRevision(row) ? row.savedBy!.slice(at + 1) : undefined;
+}

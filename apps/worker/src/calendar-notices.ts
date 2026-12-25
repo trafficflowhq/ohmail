@@ -47,16 +47,19 @@ export async function calendarNoticeCoverage(deps: CalendarNoticeDeps, input: Ca
     const now = deps.clock.now();
     const channels = await standingChannels(input.db, input.key, provider, false);
     if (channels === "gone") return coverage;
+    // Each row is read once: one map of deadlines, then one lookup per calendar.
+    const renewByCalendar = new Map<string | null, number>();
+    for (const row of channels) {
+      if (row.resourceId === null) continue;
+      const rowCalendarId = row.calendarId;
+      if (rowCalendarId === null && row.resourceId !== MICROSOFT_MAILBOX_NOTICE_RESOURCE) continue;
+      const deadline = row.expiresAtMs - NOTICE_RENEW_BEFORE_MS;
+      renewByCalendar.set(rowCalendarId, Math.max(renewByCalendar.get(rowCalendarId) ?? now, deadline));
+    }
     for (const cal of input.calendars) {
       const id = provider === "microsoft" ? null : cal.id;
       if ((id === null && cal.access !== "owner") || (deps.refused.get(id ?? input.key.id) ?? 0) > now) continue;
-      let renewAt = now;
-      for (const row of channels) {
-        if (row.calendarId === id && row.resourceId !== null &&
-          (id !== null || row.resourceId === MICROSOFT_MAILBOX_NOTICE_RESOURCE)) {
-          renewAt = Math.max(renewAt, row.expiresAtMs - NOTICE_RENEW_BEFORE_MS);
-        }
-      }
+      const renewAt = renewByCalendar.get(id) ?? now;
       if (renewAt > now) coverage.set(cal.id, renewAt);
     }
   } catch (err) {

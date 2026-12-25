@@ -169,6 +169,7 @@ export function mergeWindowLanes(
     boxId,
     uidValidity: page.uidValidity,
     rows: page.items, // already newest-first by seq
+    headDate: undefined as number | undefined,
     at: 0,
     tookAny: false,
     lowestTakenSeq: 0,
@@ -180,11 +181,14 @@ export function mergeWindowLanes(
     let best: (typeof lanes)[number] | null = null;
     for (const lane of lanes) {
       if (lane.at >= lane.rows.length) continue;
-      if (best === null || dateOf(lane.rows[lane.at]!) > dateOf(best.rows[best.at]!)) best = lane;
+      // Read once per head: it changes only when its lane is taken from.
+      lane.headDate ??= dateOf(lane.rows[lane.at]!);
+      if (best === null || lane.headDate > best.headDate!) best = lane;
     }
     if (best === null) break;
     const row = best.rows[best.at]!;
     best.at += 1;
+    best.headDate = undefined;
     best.tookAny = true;
     best.lowestTakenSeq = row.seq;
     taken.push({ lane: best, row });

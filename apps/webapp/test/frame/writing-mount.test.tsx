@@ -976,7 +976,7 @@ describe("the reply's open letter is the mount's own", () => {
     const restart = (): HTMLElement | null => document.querySelector<HTMLElement>(`button[aria-label="${en.update.lineRestartToUpdate}"]`)
       ?? [...document.querySelectorAll<HTMLElement>("button")].find((b) => (b.textContent ?? "").trim() === en.update.lineRestartToUpdate) ?? null;
     expect(restart(), "Restart offered while the letter waits").toBeNull();
-    expect(document.body.textContent, "the update notice says it waits for the letter").toContain(en.update.lineWaitForSend);
+    expect(document.body.textContent, "the update notice says it waits for the letter").toContain(en.update.cardWaitsSend);
     /* The signal is back: the letter leaves, and the hold with it. */
     A.offline.on = false;
     await act(async () => void window.dispatchEvent(new Event("online")));
@@ -1123,7 +1123,8 @@ describe("the files of a reply on the account's server", () => {
   }, 60_000);
 
   it("Discard, then Undo: the file this window holds is on the letter again, and goes up for it", async () => {
-    const A = await account("acc-a");
+    // A server that keeps the files of drafts gives every draft a version: the guard of the discard needs it.
+    const A = await account("acc-a", { versions: true });
     const server = keepsFiles(A.engine);
     await stand(A.host);
     await act(async () => now().composer.openReply("m1"));

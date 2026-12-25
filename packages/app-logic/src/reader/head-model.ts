@@ -30,7 +30,6 @@ export function readerZone(): string {
   return platformZone() ?? "UTC";
 }
 
-const DAY = 86_400_000;
 /** The weekday a stamp of the rule leads with. */
 const weekdayOf = (at: Date, zone: string, locale: string): string =>
   weekdayClock(at, zone, locale).split(" ")[0] ?? "";
@@ -68,13 +67,8 @@ export function headStamp(
   const near = appointmentStamp(at, now, zone, locale);
   if (near === time) return { when: time, full, short: time };
   const short = dayMonthOf(at, zone, locale, time);
-  /* Inside the week the rule names the weekday alone: the one it shares with the day before today is yesterday. */
-  const inWeek = near === weekdayClock(at, zone, locale);
-  if (
-    inWeek &&
-    at < now &&
-    weekdayOf(at, zone, locale) === weekdayOf(new Date(now.getTime() - DAY), zone, locale)
-  )
+  // A day counted on the calendar, not by hours: a clock change makes 24 hours the wrong day.
+  if (zonedDayNumber(now, zone) - zonedDayNumber(at, zone) === 1)
     return { when: words.yesterday(time), full, short: words.yesterday(time) };
   const year = yearOf(at, zone, locale);
   const day = `${weekdayOf(at, zone, locale)} ${short}`;

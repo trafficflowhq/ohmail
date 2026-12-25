@@ -48,7 +48,8 @@ function TextPreview({ blob, download, list }: { blob: Blob; download: boolean; 
         (text) => {
           if (live)
             setResult({
-              text: text.slice(0, MAX_TEXT_CHARS),
+              // Drop a lone high surrogate so the cut never ends in half a character.
+              text: text.slice(0, MAX_TEXT_CHARS).replace(/[\uD800-\uDBFF]$/, ""),
               truncated: text.length > MAX_TEXT_CHARS || blob.size > MAX_TEXT_CHARS * 4,
             });
         },

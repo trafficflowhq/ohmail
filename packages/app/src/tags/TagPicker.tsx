@@ -68,7 +68,7 @@ export function TagPicker({
         value={query}
         onChange={setQuery}
         onEnter={() => {
-          const first = shown[0];
+          const first = shown.find(({ name }) => name.toLowerCase() === sought) ?? shown[0];
           if (first) toggle(first.id);
           else if (create) onCreate?.(create);
         }}

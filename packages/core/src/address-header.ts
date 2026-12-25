@@ -41,14 +41,34 @@ function withoutQuotes(line: string): string | null {
   return quoted || depth > 0 ? null : out;
 }
 
+/** The quote signs taken off each end of a held address; the expression that restarts at every sign costs seconds on long runs. */
+const stripQuotes = (held: string): string => {
+  let from = 0;
+  while (from < held.length && "'`\u2018\u201c".includes(held[from]!)) from++;
+  let to = held.length;
+  while (to > from && "'`\u2019\u201d".includes(held[to - 1]!)) to--;
+  return held.slice(from, to);
+};
+
 /**
  * Does a name without quotes hold another address than the one in its brackets? Then readers differ about which is
  * meant. The same address again (`'vera@home.example' <vera@home.example>`) and an @ that is part of no address
  * (`Desk @ Shop`) leave no doubt.
  */
 function namesAnother(phrase: string, address: string): boolean {
-  return (phrase.match(/[^\s@]+@[^\s@]+/gu) ?? [])
-    .some((held) => held.replace(/^['`\u2018\u201c]+|['`\u2019\u201d]+$/gu, "").toLowerCase() !== address.toLowerCase());
+  const strip = (held: string) => stripQuotes(held).toLowerCase();
+  // One pass, no expression: a match that can restart at every letter costs seconds on a name of one long word.
+  for (const word of phrase.split(/\s+/u)) {
+    const pieces = word.split("@");
+    for (let i = 0; i + 1 < pieces.length; ) {
+      // Two pieces side by side, both held, are one held address; the walk goes on behind it.
+      if (pieces[i] !== "" && pieces[i + 1] !== "") {
+        if (strip(`${pieces[i]}@${pieces[i + 1]}`) !== address.toLowerCase()) return true;
+        i += 2;
+      } else i += 1;
+    }
+  }
+  return false;
 }
 
 /** The addresses of one line by the grammar of mail (RFC 5322), or `null` for a line that does not follow it. */

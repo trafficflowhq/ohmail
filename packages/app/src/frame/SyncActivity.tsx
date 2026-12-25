@@ -29,17 +29,17 @@ import { SyncStatus } from "./SyncStatus.js";
 import { ActivityCard, type ActivitySource } from "./ActivityCard.js";
 import "./sync-activity.css";
 
-type PhoneMenu = { menu?: ReturnType<typeof useActivityTrigger> };
+type PhoneMenu = { menu?: ReturnType<typeof useActivityTrigger>; iconOnly?: boolean };
 
-export function PhoneActivity({ menu }: PhoneMenu) {
+export function PhoneActivity(form: PhoneMenu) {
   const pull = usePull();
   const frame = useContext(FrameContext);
-  return pull && frame ? <PhoneTrigger menu={menu} pull={pull} feed={frame.foot} /> : null;
+  return pull && frame ? <PhoneTrigger {...form} pull={pull} feed={frame.foot} /> : null;
 }
 
-function PhoneTrigger({ pull, feed, menu }: PhoneMenu & { pull: PullBinding; feed: FrameInner["foot"] }) {
+function PhoneTrigger({ pull, feed, ...form }: PhoneMenu & { pull: PullBinding; feed: FrameInner["foot"] }) {
   const foot = useSyncExternalStore(feed.subscribe, feed.read, feed.read);
-  return <MailActivity header menu={menu} pull={pull} syncing={foot?.pull?.syncing} />;
+  return <MailActivity header {...form} pull={pull} syncing={foot?.pull?.syncing} />;
 }
 
 type MailProps = { pull: PullBinding; syncing?: boolean; header?: boolean };
@@ -71,7 +71,7 @@ function SourceActivity({ source, header = false }: { source: ActivitySource; he
   );
 }
 
-function MailActivity({ pull, syncing, header = false, menu }: MailProps & PhoneMenu) {
+function MailActivity({ pull, syncing, header = false, menu, iconOnly }: MailProps & PhoneMenu) {
   const { host, plan } = useFrame();
   const sheet = header && (plan.device === "phone" || plan.pointer === "coarse");
   const { state, mailboxes, importOver, rosterFailed } = useMailState();
@@ -135,6 +135,7 @@ function MailActivity({ pull, syncing, header = false, menu }: MailProps & Phone
         counter,
         done: !!feedback && (!!pull.arrived || pull.result?.key === "pullCurrent"),
         loading: loading && !feedback && !issue,
+        iconOnly,
         action: { label: t("pull"), shortcut: PULL_KEY, run, feedback },
         busy: pull.pulling,
         syncing: moving,

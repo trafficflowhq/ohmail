@@ -2,7 +2,7 @@
 import { within } from "@testing-library/react";
 import type { TrashLiveWire } from "@ohmail/app-logic/trash";
 import type { EngineMessage, EngineMutation } from "@ohmail/wire";
-import { beforeAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { NextIntlClientProvider } from "next-intl";
@@ -22,10 +22,6 @@ import { settleEditor } from "./_first-paint.js";
 import { promoteOrphanedReplyLane, replyDraftKey, replyMetaKey } from "@ohmail/app-logic/writing/mail-send";
 import { sendLocksKey } from "@ohmail/app-logic/writing/send-lock";
 import { resetStorageOwnerForTest, setStorageOwner } from "@ohmail/app-logic/storage/storage-owner";
-
-beforeAll(async () => {
-  await import("./_mail-shell.js");
-});
 
 /** Whose keys the shell keeps and this file reads: one account, named before the shell mounts. The cases under a
  *  storage owner of their own (below) name theirs. */
@@ -979,3 +975,6 @@ describe("a message another mail client took away SAYS SO", () => {
     expect(paneText(container, COLUMN)).toContain("All read");
   });
 });
+
+/* Loaded while the file is read, after all it sets up above: a hook's ten seconds are not this load's measure. */
+await import("./_mail-shell.js");

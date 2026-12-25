@@ -1,16 +1,22 @@
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
-import { expect, it } from "vitest";
+import { afterAll, beforeAll, expect, it } from "vitest";
 import { readerStatesPage } from "../../../packages/app/test/states/reader-states.mjs";
 
 const requireFromRoot = createRequire(resolve(process.cwd(), "package.json"));
 const { chromium } = requireFromRoot("@playwright/test") as typeof import("@playwright/test");
 
+let body: string;
+let browser: Awaited<ReturnType<typeof chromium.launch>>;
+beforeAll(async () => {
+  body = await readerStatesPage("apps/webapp/test/screener-geometry-page.tsx");
+  browser = await chromium.launch();
+}, 90_000);
+afterAll(async () => { await browser?.close(); });
+
 it("keeps the German release actions accessible without splitting the introductory word", async () => {
-  const body = await readerStatesPage("apps/webapp/test/screener-geometry-page.tsx");
-  const browser = await chromium.launch();
+  const page = await browser.newPage({ viewport: { width: 1024, height: 760 } });
   try {
-    const page = await browser.newPage({ viewport: { width: 1024, height: 760 } });
     await page.route("**/*", (route) => route.fulfill({ contentType: "text/html", body }));
     await page.goto("https://screener.states.invalid/?lang=de");
     const panel = page.getByRole("toolbar").filter({ hasText: "Zulassen" });
@@ -29,7 +35,7 @@ it("keeps the German release actions accessible without splitting the introducto
     await more.click();
     await page.getByRole("menuitem", { name: "Noch einmal fragen", exact: true }).waitFor();
   } finally {
-    await browser.close();
+    await page.close();
   }
 }, 90000);
 
@@ -44,10 +50,8 @@ async function pressSubject(page: import("@playwright/test").Page, how: "click" 
 }
 
 it("keeps Receipts reachable from a screened sender on a phone", async () => {
-  const body = await readerStatesPage("apps/webapp/test/screener-geometry-page.tsx");
-  const browser = await chromium.launch();
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
   try {
-    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
     await page.route("**/*", (route) => route.fulfill({ contentType: "text/html", body }));
     await page.goto("https://screener.states.invalid/?lang=de");
     await pressSubject(page, "click");
@@ -62,7 +66,7 @@ it("keeps Receipts reachable from a screened sender on a phone", async () => {
     expect(box!.x).toBeGreaterThanOrEqual(0);
     expect(box!.x + box!.width).toBeLessThanOrEqual(390);
   } finally {
-    await browser.close();
+    await page.close();
   }
 }, 90000);
 
@@ -72,10 +76,8 @@ async function onPhone(
   width: number,
   check: (page: import("@playwright/test").Page) => Promise<void>,
 ) {
-  const body = await readerStatesPage("apps/webapp/test/screener-geometry-page.tsx");
-  const browser = await chromium.launch();
+  const page = await browser.newPage({ viewport: { width, height: 844 }, hasTouch: true });
   try {
-    const page = await browser.newPage({ viewport: { width, height: 844 }, hasTouch: true });
     page.setDefaultTimeout(5000);
     await page.route("**/*", (route) => route.fulfill({ contentType: "text/html", body }));
     await page.goto(`https://screener.states.invalid/?lang=${lang}&section=${section}`);
@@ -83,7 +85,7 @@ async function onPhone(
     await page.evaluate(() => document.fonts.ready);
     await check(page);
   } finally {
-    await browser.close();
+    await page.close();
   }
 }
 

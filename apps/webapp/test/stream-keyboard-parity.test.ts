@@ -2,15 +2,15 @@ import { chromium, type Browser, type Locator } from "@playwright/test";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { readerStatesPage } from "../../../packages/app/test/states/reader-states.mjs";
 
-const origin = "https://stream-keys.states.invalid";
+import { statesDoor, type StatesDoor } from "../../../test/support/states-door.js";
 let browser: Browser;
-let html: string;
+let door: StatesDoor;
 
 beforeAll(async () => {
-  html = await readerStatesPage("apps/webapp/test/stream-keyboard-page.tsx");
+  door = await statesDoor(await readerStatesPage("apps/webapp/test/stream-keyboard-page.tsx"));
   browser = await chromium.launch();
 }, 120_000);
-afterAll(async () => { await browser?.close(); });
+afterAll(async () => { await Promise.all([browser?.close(), door?.close()]); });
 
 async function waitForSettledScroll(scroller: Locator): Promise<void> {
   await scroller.evaluate(async (el) => {
@@ -34,8 +34,10 @@ it.each([
 ])("$label at $width in $face opens and closes a keyboard reply in its own card", async ({ width, place, label, face }) => {
   const page = await browser.newPage({ viewport: { width, height: 900 }, reducedMotion: "reduce" });
   try {
-    await page.route(`${origin}/**`, (route) => route.fulfill({ contentType: "text/html", body: html }));
-    await page.goto(`${origin}/?place=${place}&face=${face}`);
+    await page.route("**/*", (route) =>
+      new URL(route.request().url()).origin === door.origin ? route.continue() : route.abort(),
+    );
+    await page.goto(`${door.origin}/?place=${place}&face=${face}`);
     const stream = page.getByRole("region", { name: label, exact: true });
     const scroller = stream.locator("[data-reading-scroll]");
     await stream.getByRole("heading", { name: "Short letter" }).waitFor({ timeout: 5000 });
@@ -126,8 +128,10 @@ it.each([
 ])("$key at $width in $face waits until the addressed card is visible", async ({ width, key, body, face }) => {
   const page = await browser.newPage({ viewport: { width, height: 660 }, reducedMotion: "reduce" });
   try {
-    await page.route(`${origin}/**`, (route) => route.fulfill({ contentType: "text/html", body: html }));
-    await page.goto(`${origin}/?place=news&older=1&face=${face}`);
+    await page.route("**/*", (route) =>
+      new URL(route.request().url()).origin === door.origin ? route.continue() : route.abort(),
+    );
+    await page.goto(`${door.origin}/?place=news&older=1&face=${face}`);
     const stream = page.getByRole("region", { name: "News stream", exact: true });
     const scroller = stream.locator("[data-reading-scroll]");
     const short = stream.getByRole("heading", { name: "Short letter", exact: true });

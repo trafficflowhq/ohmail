@@ -181,6 +181,8 @@ export interface EngineAdapter {
     opts: {
       idempotencyKey: string;
       createAttempted?: boolean;
+      /** The engine already resolved the waiting save against the synced row. */
+      exactDraftRevision?: boolean;
       schedulePress?: { id: string; replay: boolean; asked: boolean };
       createdRow?: CreatedDraftRow;
       onDraftRow?: (row: CreatedDraftRow) => Promise<void>;

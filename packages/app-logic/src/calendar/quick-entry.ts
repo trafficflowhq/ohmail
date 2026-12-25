@@ -136,7 +136,7 @@ function dateAt(words: Word[], at: number, today: string, absoluteBase = today):
   if (word === "in") {
     const amount = keyAt(words, at + 1);
     const unit = keyAt(words, at + 2);
-    if (/^\d{1,3}$/.test(amount) && /^(?:days?|tag(?:en?)?|weeks?|wochen)$/.test(unit))
+    if (/^\d{1,3}$/.test(amount) && /^(?:days?|tag(?:en?)?|weeks?|wochen?)$/.test(unit))
       return found(3, { day: addDays(today, Number(amount) * (unit.startsWith("w") ? 7 : 1)) });
   }
   const prefixed = ["on", "am", "den", "vom", "von", "from"].includes(word);

@@ -73,7 +73,7 @@ describe.each([1440, 390])("Ohbox row controls at %i pixels wide", (width) => {
     await mount(width, async (shell) => {
       const [first, middle, last] = within(shell).getAllByRole("button").filter((button) => button.matches(".oh-row-open")).map((button) => button.parentElement!);
       const circle = (row: HTMLElement) => within(row.closest<HTMLElement>(".oh-row-slot")!).getByRole("button", {
-        name: messages.ohbox.keyPick,
+        name: new RegExp(`^${messages.ohbox.keyPick}`),
       });
       const count = (size: number) => within(shell).getByRole("button", { name: new RegExp(`^${size} selected`) });
       const selected = () => within(shell).getAllByRole("button", { pressed: true }).filter((button) => button.matches(".oh-row-open")).map((button) => button.parentElement!);

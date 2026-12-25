@@ -4,7 +4,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useState } from "react";
-import type { ComposeAttachment, EngineDraft, EngineMutation } from "@ohmail/wire";
+import type { ComposeAttachment, EngineDraft, EngineMessage, EngineMutation } from "@ohmail/wire";
 import { apiRoutes, createApp, type ApiDeps } from "@trafficflow/api";
 import type { OpenSendAdapter, OutboundMessage } from "@trafficflow/core";
 import { type FetchLike, HttpAdapter, MemoryMirrorStore, OhmailEngine } from "@ohmail/client-engine";
@@ -20,6 +20,7 @@ import { mountWriting, rounds, unmountWritings } from "./_write-1-writing.js";
 import { stubDom } from "./_draft-shell.js";
 import en from "../messages/en.json";
 import { world } from "../../../packages/api/test/_draft-files-world.js";
+import { seedBody, seedMessage, seedThread } from "../../../packages/api/test/helpers.js";
 
 /** ONE PERSON, TWO DEVICES, THE REAL ROUTES: a file attached on one stands on the letter of the other, and leaves with it. */
 type MailSend = Extract<EngineMutation, { kind: "mail_send" }>;
@@ -550,4 +551,178 @@ describe("Undo with files on the account", () => {
     expect(w.now().compose.attachments ?? []).toEqual([]);
     expect(a.calls.filter(c => c === "POST /drafts")).toEqual([]);
   }, 60_000);
+});
+
+describe("a letter that gets another row while a file of it is on the account alone", () => {
+  afterEach(unmountWritings);
+
+  async function forwardFromDrafts() {
+    const { p, a, w, write, sent } = await replying();
+    const draftId = await write("forward", "With the plan.");
+    handOffComposer();
+    await w.unmount();
+    const remote = await p.whole(draftId);
+    await a.sync();
+    resetComposerForTest();
+    const back = await mountWriting({ account: { engine: a.engine, mailboxId: p.mailboxId }, scope: draftId });
+    await act(async () => back.now().openDraft(a.engine.read().get<EngineDraft>("draft", draftId)!));
+    return { p, a, w: back, remote, draftId, sent };
+  }
+
+  it.each(["new letter", "forward"])("the other device saved, this %s is written on: its words become a new draft, and the file is named, never left out in silence", async (mode) => {
+    const { p, a, w, remote, draftId, sent } = mode === "forward" ? await forwardFromDrafts() : await writing();
+    await waitFor(() => expect(w.now().compose.attachments?.map(file => file.filename)).toEqual(["plan.pdf"]));
+    expect((await p.call("PUT", `/drafts/${draftId}`, { body: "words of the other device" })).status).toBe(200);
+    await act(async () => w.now().onComposeFields({ ...w.now().compose, to: "you@people.test", body: "written here on the older words" }));
+    await waitFor(() => expect(readComposeRow(draftId)).not.toBe(draftId), { timeout: 15_000 });
+    await waitFor(() => expect(w.now().compose.attachments ?? []).toEqual([]));
+    expect(w.now().compose.missingAttachmentNames, "the letter says which file it has no more").toEqual(["plan.pdf"]);
+    expect(w.now().compose.holdMissingAttachments, "and does not leave before the person has seen that").toBe(true);
+    expect(await p.named(draftId), "the first draft keeps its file").toEqual([remote]);
+    await act(async () => w.now().sendCompose());
+    await rounds(20);
+    expect(a.calls.filter(call => call.endsWith("/send"))).toEqual([]);
+    expect(sent).toHaveLength(0);
+    handOffComposer();
+    await w.unmount();
+    await a.sync();
+    resetComposerForTest();
+    const back = await mountWriting({ account: { engine: a.engine, mailboxId: p.mailboxId }, scope: draftId });
+    await waitFor(() => expect(back.now().compose.missingAttachmentNames).toEqual(["plan.pdf"]));
+    await act(async () => back.now().sendCompose());
+    await rounds(20);
+    expect(a.calls.filter(call => call.endsWith("/send"))).toEqual([]);
+    await act(async () => back.now().onComposeFields({ ...back.now().compose, missingAttachmentNames: [] }));
+    await act(async () => back.now().sendCompose());
+    await waitFor(() => expect(sent).toHaveLength(1), { timeout: 8_000 });
+  }, 60_000);
+});
+
+/** A letter that arrived, and the real editor over the real routes, for a reply or a forward of it. */
+async function replying() {
+  stubDom();
+  const one = await person();
+  const threadId = await seedThread(one.w.db, { accountId: one.p.accountId, subject: "the plan" });
+  const { id: letter } = await seedMessage(one.w.db, {
+    accountId: one.p.accountId, mailboxId: one.p.mailboxId, threadId, subject: "the plan", folder: "INBOX", date: new Date(), arrivedAt: new Date(),
+  });
+  await seedBody(one.w.db, { messageId: letter });
+  const a = await one.device();
+  a.unmount();
+  const w = await mountWriting({ account: { engine: a.engine, mailboxId: one.p.mailboxId }, scope: one.p.accountId });
+  /** The drafts this editor made. */
+  const rows = () => a.engine.read().list<EngineDraft>("draft").filter((d) => d.id !== one.draftId);
+  const write = async (mode: "reply" | "forward", words: string): Promise<string> => {
+    await act(async () => (mode === "reply" ? w.now().openReply(letter) : w.now().openForward(letter)));
+    await rounds(4);
+    if (mode === "forward") await act(async () => w.now().setReplyEnvelope({ to: "you@people.test", cc: "", bcc: "" }));
+    await act(async () => w.now().onReplyBody({ text: words, html: "" }));
+    await waitFor(() => expect(rows()).toHaveLength(1), { timeout: 15_000 });
+    return rows()[0]!.id;
+  };
+  return { ...one, server: one.w, a, w, letter, rows, write };
+}
+
+describe("a reply with a file on the account, on a real server", () => {
+  afterEach(unmountWritings);
+
+  it("its draft has a version: Discard puts the reply away, the file waits, and Undo brings it back", async () => {
+    const { a, p, w: writing, server, rows, write } = await replying();
+    const row = await write("reply", "With the plan.");
+    const file = attached(randomBytes(30));
+    await act(async () => writing.now().setReplyAttachments([file]));
+    await waitFor(async () => expect(await p.named(row)).toHaveLength(1), { timeout: 15_000 });
+    await waitFor(() => expect(writing.now().replyFiles.safe).toBe(true));
+    const kept = serverFileOf(file)!.id;
+    expect(a.engine.confirmedDraft?.(row)?.contentRevision, "the guard of a discard has its version").toMatch(/^[0-9a-f]{64}$/);
+    await act(async () => writing.now().discardReply());
+    await waitFor(() => expect(writing.replyTo()).toBeNull());
+    await waitFor(() => expect(a.calls).toContain("DELETE /drafts/:id/conditional"));
+    await waitFor(async () => expect((await p.call("GET", `/drafts/${row}`)).status).toBe(404));
+    expect(writing.reports.map((r) => r.message)).toEqual([en.compose.toastDiscard]);
+    const waits = await server.row(kept);
+    expect([waits.draftId, waits.dekEnc !== null], "the file waits for the Undo").toEqual([row, true]);
+    await act(async () => writing.reports[0]!.options!.onAction!());
+    await waitFor(() => expect(writing.now().replyAttachments.map((f) => f.filename)).toEqual(["plan.pdf"]), { timeout: 8_000 });
+    expect(writing.now().missingReplyFiles).toEqual([]);
+    await waitFor(() => expect(rows()).toHaveLength(1), { timeout: 15_000 });
+    await waitFor(async () => expect(await p.named(rows()[0]!.id)).toHaveLength(1), { timeout: 15_000 });
+  }, 90_000);
+
+  it.each(["with a file", "without one"])("its first save is still on the line, %s: Discard puts it away all the same, and the draft goes when it lands", async (how) => {
+    const { a, w, letter, rows } = await replying();
+    // This session knows that the server keeps files: a letter with one was open before.
+    await a.engine.draftFilesUp!.kept();
+    const line = Promise.withResolvers<void>();
+    a.on(async (call) => { if (call === "POST /drafts") await line.promise; });
+    await act(async () => w.now().openReply(letter));
+    await rounds(4);
+    await act(async () => w.now().onReplyBody({ text: "With the plan.", html: "" }));
+    if (how === "with a file") await act(async () => w.now().setReplyAttachments([attached(randomBytes(30))]));
+    await waitFor(() => expect(a.calls).toContain("POST /drafts"), { timeout: 15_000 });
+    expect(rows().map((d) => d.contentRevision), "no version yet").toEqual([undefined]);
+    await act(async () => w.now().discardReply());
+    await waitFor(() => expect(w.replyTo()).toBeNull());
+    expect(w.reports.map((r) => r.message)).toEqual([en.compose.toastDiscard]);
+    await act(async () => line.resolve());
+    await waitFor(() => expect(a.calls).toContain("DELETE /drafts/:id"), { timeout: 15_000 });
+    await waitFor(() => expect(rows()).toEqual([]));
+  }, 90_000);
+});
+
+describe("a reply or a forward that gets another row while a file of it is on the account alone", () => {
+  afterEach(unmountWritings);
+
+  it.each(["reply", "forward"] as const)("the other device saved, this %s is written on: the file is named and Send waits", async (mode) => {
+    const { a, w, p, letter, rows, write, sent } = await replying();
+    const row = await write(mode, "With the plan.");
+    const remote = await p.whole(row);
+    await a.sync();
+    await waitFor(() => expect(w.now().replyAttachments.map((f) => serverFileOf(f)?.here)).toEqual([false]), { timeout: 8_000 });
+    expect((await p.call("PUT", `/drafts/${row}`, { body: "words of the other device" })).status).toBe(200);
+    await act(async () => w.now().onReplyBody({ text: "With the plan, written on here.", html: "" }));
+    await waitFor(() => expect(rows()).toHaveLength(2), { timeout: 15_000 });
+    await waitFor(() => expect(w.now().replyAttachments).toEqual([]));
+    expect(w.now().missingReplyFiles, "the letter says which file it has no more").toEqual(["plan.pdf"]);
+    a.calls.length = 0;
+    await act(async () => w.now().sendReply(letter));
+    await rounds(20);
+    expect([a.calls.filter((c) => c.endsWith("/send")), sent.length], "and does not leave without it").toEqual([[], 0]);
+    expect(await p.named(row), "the first draft keeps its file").toEqual([remote]);
+  }, 90_000);
+
+  it.each(["reply", "forward"] as const)("reopened with a file whose name the draft never held: the other device saved, the %s is written on, and the file is named", async (mode) => {
+    const { a, w, p, letter, rows, write, sent } = await replying();
+    const row = await write(mode, "With the plan.");
+    handOffComposer();
+    await w.unmount();
+    // The file reached the server, and no save of this editor ever wrote its name into the draft.
+    const remote = await p.whole(row);
+    await a.sync();
+    resetComposerForTest();
+    const back = await mountWriting({ account: { engine: a.engine, mailboxId: p.mailboxId }, scope: p.accountId });
+    if (mode === "forward") {
+      const original = a.engine.read().get<EngineMessage>("message", letter)!;
+      await act(async () => back.now().restoreMessageDraft(original, [], {
+        current: () => true, tryDraft: draft => draft.id === row, opened: () => {},
+      }));
+    } else {
+      await act(async () => back.now().openDraft(a.engine.read().get<EngineDraft>("draft", row)!));
+    }
+    await waitFor(() => expect(back.replyTo()).toBe(letter));
+    await waitFor(() => expect(back.now().replyAttachments.map((f) => serverFileOf(f)?.here)).toEqual([false]), { timeout: 8_000 });
+    expect((await p.call("PUT", `/drafts/${row}`, { body: "words of the other device" })).status).toBe(200);
+    await act(async () => back.now().onReplyBody({ text: "With the plan, written on here.", html: "" }));
+    await waitFor(() => expect(rows()).toHaveLength(2), { timeout: 15_000 });
+    await waitFor(() => expect(back.now().replyAttachments).toEqual([]));
+    expect(back.now().missingReplyFiles, "the letter says which file it has no more").toEqual(["plan.pdf"]);
+    expect(await p.named(row), "the first draft keeps its file").toEqual([remote]);
+    await act(async () => back.now().sendReply(letter));
+    await rounds(20);
+    expect(a.calls.filter(call => call.endsWith("/send"))).toEqual([]);
+    expect(sent).toHaveLength(0);
+    await act(async () => back.now().removeMissingReplyFiles());
+    await act(async () => back.now().sendReply(letter));
+    await waitFor(() => expect(sent).toHaveLength(1), { timeout: 8_000 });
+  }, 90_000);
 });

@@ -48,7 +48,7 @@ describe("TRI-F11 — `b` matches the picker and is reversible", () => {
         for (const name of [/First letter/, /Second letter/]) {
           const row = (await within(host).findByRole("button", { name })).parentElement!;
           const slot = row.closest<HTMLElement>(".oh-row-slot")!;
-          await click(within(slot).getByRole("button", { name: messages.ohbox.keyPick }), "select the letter");
+          await click(within(slot).getByRole("button", { name: new RegExp(`^${messages.ohbox.keyPick}`) }), "select the letter");
         }
         const picked = within(host).getAllByRole("button", { pressed: true }).filter((button) => button.matches(".oh-row-open")).map((button) => button.parentElement!);
         expect(picked.map((row) => row.dataset.id).sort()).toEqual([first.id, second.id]);
