@@ -13,6 +13,7 @@ import {
   dayAndMonth,
   dayLong,
   dayShort,
+  daySpanOf,
   monthOfDay,
   monthWeeks,
   shiftMonth,
@@ -28,6 +29,7 @@ import {
 import type { CalendarEventDrag, CalendarViewProps } from "../calendar/view.js";
 import { useCalendarMenu } from "../calendar/event-menu-trigger.js";
 import { monthSelection } from "./month-selection.js";
+import { offLabel, spokenRun } from "./spoken-run.js";
 import { useCalendarSwipe } from "../calendar/use-calendar-swipe.js";
 import { HeldNotice } from "../calendar/HeldNotice.js";
 import { useLocale, useText, type Text } from "../text/index.js";
@@ -51,16 +53,6 @@ export interface MonthViewProps {
 }
 
 const keyOf = (e: ViewEvent): string => e.id;
-
-/** A cancelled event is struck for the eye; its name says it for the ear. */
-const offLabel = (
-  piece: { readonly item: ViewEvent; readonly startMinute: number | null },
-  t: ReturnType<typeof useText>,
-  locale: string,
-) =>
-  [piece.startMinute === null ? "" : clockTime(piece.startMinute, locale), piece.item.title]
-    .filter(Boolean)
-    .join(" ") + `, ${t("edit.cancelled")}`;
 
 /**
  * A day's own timed line, said for the ear: its time and title, then the day it stands on — the cells'
@@ -281,7 +273,7 @@ function GridMonth(props: GridMonthProps) {
           run
           time={p.startMinute === null ? undefined : clockTime(p.startMinute, locale)}
           title={p.item.title}
-          label={p.item.state === "off" ? offLabel(p, calendar, locale) : undefined}
+          label={spokenRun(p, daySpanOf(p.item, input.zone, input.zones), calendar, locale, thisYear)}
           recordId={p.item.ref.event}
           saveMark={p.item.status?.mark}
           saving={!!p.item.status && !p.item.status.confirmed && !p.item.status.failed}

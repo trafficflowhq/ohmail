@@ -106,6 +106,25 @@ async function addAppointment(
   await editor.getByRole("button", { name: "Add", exact: true }).click();
 }
 
+/** Writes an all-day appointment through the same panel: the title, the All day switch, its days in the pickers. */
+async function addAllDayAppointment(page: Page, title: string, cell: RegExp, end?: RegExp) {
+  await page.getByRole("button", { name: "New event", exact: true }).click();
+  const editor = page.getByRole("dialog", { name: "New event" });
+  await editor.getByRole("textbox", { name: "New event" }).fill(title);
+  await editor.getByRole("switch", { name: "All day" }).click();
+  await editor.getByRole("button", { name: "Event date" }).click();
+  const picker = page.getByRole("dialog", { name: "Event date" });
+  await picker.getByRole("gridcell", { name: cell }).click();
+  await browserExpect(picker).toHaveCount(0);
+  if (end) {
+    await editor.getByRole("button", { name: "End date" }).click();
+    const until = page.getByRole("dialog", { name: "End date" });
+    await until.getByRole("gridcell", { name: end }).click();
+    await browserExpect(until).toHaveCount(0);
+  }
+  await editor.getByRole("button", { name: "Add", exact: true }).click();
+}
+
 /** Scrolls the Month run until the week that starts on `day` stands in the DOM, and hands back its row. */
 async function weekRowFor(month: Locator, day: string): Promise<Locator> {
   for (let step = 0; step < 8; step += 1) {
@@ -367,6 +386,63 @@ export function calendarMonthRangeCases() {
       const second = await saidOf(later);
       expect(second).toContain("Thursday 19 November");
       expect(second).not.toBe(first);
+    } finally {
+      await browser.close();
+    }
+  }, 60_000);
+
+  it("two all-day Month appointments with the same title say different dates", async () => {
+    const browser = await chromium.launch();
+    try {
+      const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+      const month = page.getByRole("region", { name: "Month", exact: true });
+      await openCalRestPage(page, "screen=month&viewport&record-times&day=2026-11-12&state=all");
+      await browserExpect(month).toBeVisible();
+      await addAllDayAppointment(page, "Market stall", /Wednesday,? 11 November/);
+      await addAllDayAppointment(page, "Market stall", /Wednesday,? 25 November/);
+      // Each appointment is read in the week that draws it, before the run scrolls on.
+      const earlyRow = await weekRowFor(month, "2026-11-09");
+      const early = earlyRow.getByRole("button", { name: /Market stall/ });
+      await browserExpect(early).toHaveCount(1);
+      const names = [await saidOf(early)];
+      const lateRow = await weekRowFor(month, "2026-11-23");
+      const late = lateRow.getByRole("button", { name: /Market stall/ });
+      await browserExpect(late).toHaveCount(1);
+      names.push(await saidOf(late));
+      expect(names[0], "the first appointment says its own day").toContain("Wednesday 11 November");
+      expect(names[1], "the second says the other").toContain("Wednesday 25 November");
+      expect(names[0], "the two names differ").not.toBe(names[1]);
+      // The drawing stays the chip's own: its title, and no date added to the cells.
+      for (const chip of [early, late]) {
+        const drawn = await chip.innerText();
+        expect(drawn).toContain("Market stall");
+        expect(drawn).not.toContain("November");
+      }
+    } finally {
+      await browser.close();
+    }
+  }, 60_000);
+
+  it("a Month appointment over three days says its first and its last day in every week it is drawn in", async () => {
+    const browser = await chromium.launch();
+    try {
+      const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+      const month = page.getByRole("region", { name: "Month", exact: true });
+      await openCalRestPage(page, "screen=month&viewport&record-times&day=2026-11-12&state=all");
+      await browserExpect(month).toBeVisible();
+      // Saturday to Monday: three days that no single week holds whole.
+      await addAllDayAppointment(page, "Market stall", /Saturday,? 28 November/, /Monday,? 30 November/);
+      const names: string[] = [];
+      for (const start of ["2026-11-23", "2026-11-30"]) {
+        const row = await weekRowFor(month, start);
+        const chip = row.getByRole("button", { name: /Market stall/ });
+        await browserExpect(chip).toHaveCount(1);
+        names.push(await saidOf(chip));
+      }
+      for (const name of names) {
+        expect(name, "the appointment's own first day").toContain("Saturday 28 November");
+        expect(name, "the appointment's own last day").toContain("Monday 30 November");
+      }
     } finally {
       await browser.close();
     }
