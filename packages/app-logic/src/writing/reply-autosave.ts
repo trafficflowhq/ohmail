@@ -764,7 +764,8 @@ export function useReplyAutosave(
   }, []);
   const needsSave = useCallback((lane: string): boolean => {
     const current = formRef.current;
-    return current?.lane === lane && replyWorthCreating(current) &&
+    // Words taken out of a saved draft are an edit too; only an empty reply without a row has nothing to lose.
+    return current?.lane === lane && (replyWorthCreating(current) || doorsRef.current.rowOf(lane) !== null) &&
       (writes.current.has(lane) || signatureOf(current) !== saved.current.get(lane));
   }, []);
   const flush = useCallback(async (): Promise<void> => {

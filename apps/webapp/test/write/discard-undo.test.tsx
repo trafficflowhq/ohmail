@@ -4,6 +4,7 @@
  * Cancel does after its question, and Undo puts the words back through the new-letter door, as a new row. Today's Cancel
  * (the old view's question, then the press) offers nothing back.
  */
+import { waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EMPTY_COMPOSE, readComposeDraft, resetComposerForTest } from "@ohmail/app-logic/writing/compose";
 import { UNDO_MS } from "@ohmail/app-logic/press";
@@ -128,6 +129,27 @@ describe("a reply's discard", () => {
       expect(w.reports.map((r) => r.message)).toContain(en.drafts.reopenBlockedUnsaved);
     }
   });
+
+  it("words taken out of a saved reply stay out when the restored one is opened at once", async () => {
+    const w = await mountWriting({ messages: [message("m1")], hash: "#/ohbox" });
+    await act(async () => w.now().openReply("m1"));
+    await act(async () => w.now().onReplyBody({ text: "Noon works.", html: "" }));
+    await act(async () => w.now().discardReply());
+    await rounds(6);
+    const undo = w.reports.find((r) => r.message === en.compose.toastDiscard)!.options!.onAction!;
+    await act(async () => w.now().openReply("m1"));
+    await act(async () => w.now().onReplyBody({ text: "How about one?", html: "" }));
+    await act(async () => undo());
+    await rounds(6);
+    const drafts = () => w.engine.read().list<EngineDraft>("draft");
+    const restored = drafts().find((d) => d.body === "Noon works.")!;
+    await waitFor(() => expect(drafts().some((d) => d.body === "How about one?")).toBe(true), { timeout: 8_000 });
+    await act(async () => w.now().onReplyBody({ text: "", html: "" }));
+    await act(async () => w.now().openDraft(restored));
+    await rounds(8);
+    expect(w.now().replyBody.text).toBe("Noon works.");
+    expect(drafts().map((d) => d.body).sort()).toEqual(["", "Noon works."]);
+  }, 20_000);
 
   it("offers nothing back for a reply with no words", async () => {
     const w = await mountWriting({ messages: [message("m1")], hash: "#/ohbox" });
