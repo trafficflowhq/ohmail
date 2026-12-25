@@ -175,9 +175,23 @@ describe("the update notice on the ground", () => {
     const drop = holdFilesForRestart();
     await announce(offer("ready", () => undefined));
     expect(verb("Restart to update")).toBeNull();
-    expect(screen.getByRole("status").textContent).toContain("Restart waits for your draft");
+    expect(screen.getByRole("status").textContent).toContain("Restart waits for your draft's files");
     await act(async () => drop());
     expect(verb("Restart to update")).not.toBeNull();
+  });
+
+  it("a second try at a failed install waits for the same files, and a second download does not", async () => {
+    mount();
+    const drop = holdFilesForRestart();
+    const again = vi.fn();
+    await announce({ ...offer("failed", again), failed: "install" });
+    expect(verb("Retry")).toBeNull();
+    expect(screen.getByRole("status").textContent).toContain("Restart waits for your draft's files");
+    await announce({ ...offer("failed", again), failed: "download" });
+    await act(async () => void fireEvent.click(verb("Retry")!));
+    await turn();
+    expect(again).toHaveBeenCalledTimes(1);
+    await act(async () => drop());
   });
 
   it("Later puts the offer away", async () => {

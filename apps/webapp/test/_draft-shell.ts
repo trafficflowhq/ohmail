@@ -655,7 +655,7 @@ export async function pressRestart<T>(s: DraftShell, seen: () => T): Promise<() 
   await act(async () => announceUpdate({ kind: "ready", version: "0.30.9", act: () => { at = { v: seen() }; }, key: "ready:0.30.9" }));
   /* The update line is the frame's update notice: its Restart, pressed. */
   const restart = [...s.el.querySelectorAll<HTMLButtonElement>("[role='status'][data-place] button")]
-    .find((b) => (b.textContent ?? "").trim() === messages.update.lineRestartToUpdate) ?? null;
+    .find((b) => b.getAttribute("aria-label") === messages.update.lineRestartToUpdate) ?? null;
   await act(async () => { restart!.click(); });
   return async () => {
     await waitFor(() => at !== null, "the restart", 200);

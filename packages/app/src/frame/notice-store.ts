@@ -49,6 +49,7 @@ function face(notices: readonly FrameNotice[]): string {
       n.collapsible,
       n.line,
       n.compact,
+      n.icon,
       n.progressPercent === null ? "indeterminate" : (n.progressPercent ?? "none"),
       n.acts?.map(({ label, busy, disabled, kind }) => [label, busy, disabled, kind]),
       n.more,
@@ -112,6 +113,7 @@ export function createNoticeStore(): NoticeStore {
     hot: notice.hot,
     line: notice.line,
     compact: notice.compact,
+    icon: notice.icon,
     progressPercent: notice.progressPercent,
     ...(notice.onPresented
       ? {

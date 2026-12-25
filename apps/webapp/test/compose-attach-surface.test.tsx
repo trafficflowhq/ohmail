@@ -490,10 +490,10 @@ describe("a draft's files hold a restart", () => {
   /** The update notice: the ready version or the hold while a draft has files. */
   const updateSaid = (): HTMLElement | null =>
     [...host!.querySelectorAll<HTMLElement>("[role='status'][data-place]")]
-      .find((n) => (n.textContent ?? "").includes("0.30.6") || n.textContent?.includes(messages.update.lineWaitForFiles)) ?? null;
+      .find((n) => (n.textContent ?? "").includes("0.30.6") || n.textContent?.includes(messages.update.cardWaitsFiles)) ?? null;
   const restart = (): HTMLButtonElement | null =>
     [...(updateSaid()?.querySelectorAll<HTMLButtonElement>("button") ?? [])]
-      .find((b) => b.textContent === messages.update.lineRestartToUpdate) ?? null;
+      .find((b) => b.getAttribute("aria-label") === messages.update.lineRestartToUpdate) ?? null;
 
   /* The frame draws no Restart while a draft's file holds it (the line says why), rather than a greyed one. */
   it("in the compose: a file being read, then attached, holds the notice's Restart until it is removed", async () => {
@@ -509,7 +509,7 @@ describe("a draft's files hold a restart", () => {
     expect(removeButton(LETTER, "notes.txt"), "the file never attached").not.toBeNull();
     expect(restartHold(), "an attached file did not hold the restart").toBe("files");
     expect(restart(), "Restart stood pressable while the draft held a file").toBeNull();
-    expect(updateSaid()!.textContent).toContain(messages.update.lineWaitForFiles);
+    expect(updateSaid()!.textContent).toContain(messages.update.cardWaitsFiles);
     for (const b of updateSaid()!.querySelectorAll<HTMLButtonElement>("button")) {
       if (b.textContent !== messages.update.lineDesktopLater) await act(async () => { b.click(); });
     }
@@ -519,7 +519,7 @@ describe("a draft's files hold a restart", () => {
     await remove(LETTER);
     expect(restartHold()).toBeNull();
     expect(restart(), "Restart did not come back once the file was removed").not.toBeNull();
-    expect(updateSaid()!.textContent).not.toContain(messages.update.lineWaitForFiles);
+    expect(updateSaid()!.textContent).not.toContain(messages.update.cardWaitsFiles);
     await act(async () => { restart()!.click(); });
     await drain();
     expect(pressed, "the control: Restart with nothing held restarts").toHaveBeenCalledTimes(1);
