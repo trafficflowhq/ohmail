@@ -9,7 +9,7 @@
  * shows. In `core` because both generated-draft writers live in different packages.
  */
 
-import { sha256Hex } from "./diagnostics/sha256.js";
+import { sha256Hex } from "./sha256.js";
 
 /** Paragraph presentation shared by the draft serializer and phone editor. */
 export const AUTHORED_PARAGRAPH_STYLE = "margin:0";

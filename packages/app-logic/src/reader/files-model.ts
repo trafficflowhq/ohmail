@@ -13,7 +13,8 @@ export function fileLookOf(mimeType: string): FileLook {
   const m = (mimeType.split(";")[0] ?? "").trim().toLowerCase();
   if (IMAGE_MIME.has(m)) return "image";
   if (m === "application/pdf") return "pdf";
-  if (m.startsWith("text/")) return "text";
+  // text/ with an empty subtype is malformed: it saves, it is no preview.
+  if (m.startsWith("text/") && m.length > 5) return "text";
   return "other";
 }
 

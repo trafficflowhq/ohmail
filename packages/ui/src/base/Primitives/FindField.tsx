@@ -107,7 +107,7 @@ export function FindField(props: FindFieldProps) {
         {...(onKeyDown ? { onKeyDown } : null)}
         enterKeyHint={enterKeyHint}
         aria-keyshortcuts={keyShortcuts}
-        aria-controls={controls}
+        aria-controls={suggests?.["aria-controls"] ?? controls}
         {...(onFocusChange
           ? { onFocus: () => onFocusChange(true), onBlur: () => onFocusChange(false) }
           : null)}

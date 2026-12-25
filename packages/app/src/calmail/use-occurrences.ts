@@ -47,24 +47,30 @@ export function useOccurrencesAhead(days: number): Around | null {
   );
   const zone = useTimeZone();
   const nowMs = useMinute();
-  return useMemo(() => {
+  const zones = readerZones();
+  const at = nowIn(nowMs, zone, zones);
+  const day = at === null ? null : isoOfDay(at.day);
+  /* The list is worked out by the day, not by the minute: a passing minute moves `now` but leaves the span,
+     the zone and the port's version as they were, and the occurrences stand. */
+  const shown = useMemo(() => {
     void version;
-    if (port === null) return null;
-    const zones = readerZones();
-    const at = nowIn(nowMs, zone, zones);
-    if (at === null) return null;
-    const day = isoOfDay(at.day);
+    if (port === null || day === null) return null;
     const calendars = host.engine.store
       .entries<CalendarRecord | null>("calendar")
       .map((e) => e.entity)
       .filter((c): c is CalendarRecord => c !== null);
-    const { shown } = occurrencesIn({
+    return occurrencesIn({
       events: port.events(),
       calendars,
-      query: { from: at.day, to: dayOfIso(addDays(day, days))! },
+      query: { from: dayOfIso(day)!, to: dayOfIso(addDays(day, days))! },
       zone,
       zones,
-    });
-    return { now: { day, minute: at.minutes, zone, zones }, shown };
-  }, [host.engine, port, version, zone, nowMs, days]);
+    }).shown;
+  }, [host.engine, port, version, zone, zones, day, days]);
+  const minute = at?.minutes ?? null;
+  return useMemo(
+    () =>
+      shown === null || day === null || minute === null ? null : { now: { day, minute, zone, zones }, shown },
+    [shown, day, minute, zone, zones],
+  );
 }

@@ -242,8 +242,10 @@ export function cycleSection(scope: WorkerScope): void {
         // Wake revisits past the cap and import continuations must drain once the
         // regular visits and scheduled polls have finished.
         const canImport = [...inFlight.keys()].some((id) => !importLanes.has(id) && !overCapLanes.has(id));
+        // One index per call, not a scan of `pending` per candidate.
+        const queued = new Set(pending);
         return [...scope.runtimes.values()]
-          .filter((rt) => !scope.laneBusy.has(rt.mailboxId) && !pending.includes(rt) && !owedAfterThePass(rt)
+          .filter((rt) => !scope.laneBusy.has(rt.mailboxId) && !queued.has(rt) && !owedAfterThePass(rt)
             && (rt.nextImportAt !== null
               ? canImport
               : canPoll && rt.wokenAt === null && rt.lastVisitEndedAt !== null && !rt.longTurns))

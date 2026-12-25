@@ -26,7 +26,12 @@ export function useCursorWindow(
   /* Only a cursor that went to another row is followed: rows taken above it change its index, not its letter. */
   const shown = useRef<string | null>(null);
   useLayoutEffect(() => {
-    if (cursor === null || cursorIndex < 0 || shown.current === cursor) return;
+    if (cursor === null) {
+      /* A cleared selection lets the same row be revealed again when it is chosen anew. */
+      shown.current = null;
+      return;
+    }
+    if (cursorIndex < 0 || shown.current === cursor) return;
     shown.current = cursor;
     reveal(cursorIndex);
   }, [cursor, cursorIndex, reveal]);

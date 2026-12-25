@@ -48,13 +48,15 @@ export function foldConversations(
   const candidates = [...byThread].filter(([, members]) => members.length >= 2).sort((a, b) => a[1][0]! - b[1][0]!);
   if (candidates.length === 0) return [...rows];
 
-  const taken = new Set<number>();
+  // Each free index maps straight to its conversation, so the rest lookup below is one map hit, not a scan.
+  const taken = new Map<number, ScreenerConversation>();
   const at = new Map<number, ScreenerSenderDTO>();
   for (const [threadId, indices] of candidates) {
     const free = indices.filter((i) => !taken.has(i));
     if (free.length < 2) continue;
-    for (const i of free) taken.add(i);
-    at.set(free[0]!, conversationRow(threadId, free.map((i) => rows[i]!)));
+    const row = conversationRow(threadId, free.map((i) => rows[i]!));
+    at.set(free[0]!, row);
+    for (const i of free) taken.set(i, row.conversation!);
   }
   const out: ScreenerSenderDTO[] = [];
   rows.forEach((row, index) => {
@@ -65,7 +67,7 @@ export function foldConversations(
       return;
     }
     // A member's letters outside the conversation stay on a row of their own: nothing held is hidden.
-    const key = [...at.values()].find((c) => c.conversation!.members.some((m) => m.id === row.id))?.conversation;
+    const key = taken.get(index);
     const rest = key ? row.held.filter((h) => !(key.letters[row.id] ?? []).includes(h.id)) : [];
     if (key && rest.length > 0) out.push({ ...row, id: rest.at(-1)!.id, held: rest, conversationRest: key.key });
   });

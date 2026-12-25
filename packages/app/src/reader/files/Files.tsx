@@ -4,6 +4,7 @@
  * and offers what helps, on its tile, or nothing where nothing helps.
  */
 import { useEffect, useRef, useState } from "react";
+import { formatFileSize as sizeOf } from "@ohmail/ui/file-size";
 import { FileNotArrived, FileTile, Files as KitFiles } from "@ohmail/ui/mail";
 import {
   faultOf,
@@ -37,17 +38,6 @@ function kindOf(item: ReaderFile): string {
   if (look !== "other") return KIND[look];
   const dot = item.filename.lastIndexOf(".");
   return dot > 0 && dot < item.filename.length - 1 ? item.filename.slice(dot + 1).toUpperCase() : KIND.other;
-}
-
-function sizeOf(bytes: number, locale: string): string {
-  const units = ["B", "KB", "MB", "GB"];
-  let n = bytes;
-  let u = 0;
-  while (n >= 1000 && u < units.length - 1) {
-    n /= 1000;
-    u += 1;
-  }
-  return `${new Intl.NumberFormat(locale, { maximumFractionDigits: n < 10 && u > 0 ? 1 : 0 }).format(n)} ${units[u]}`;
 }
 
 type Preview = (id: string, returnFocus: () => HTMLElement | null) => void | Promise<boolean>;

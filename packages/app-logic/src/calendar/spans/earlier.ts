@@ -3,7 +3,7 @@
  * earlier. The edge is the held window's own, never today: a view of days the device holds says nothing.
  * Where the host cannot read a span (`load: "none"`), it says so and offers no press.
  */
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { addDays, type DayId } from "./days.js";
 import type { HeldEdge } from "./view.js";
 
@@ -33,8 +33,19 @@ export function useEarlier(edge: HeldEdge, viewFirst: DayId, later = false): Ear
   const [failed, setFailed] = useState(false);
   const earlier = later ? edge.later : edge.earlier;
   const { load } = edge;
+  /** Bumped whenever a press loses its place: the inputs moved or this hook is gone. */
+  const request = useRef(0);
+  // Only the direction, the edge and the view's first day reset busy and failed; a new callback identity does not.
+  useEffect(() => {
+    setBusy(false);
+    setFailed(false);
+    return () => {
+      request.current += 1;
+    };
+  }, [later, earlier, viewFirst]);
   const press = useCallback(() => {
     if (earlier === null || load === "none") return;
+    const mine = ++request.current;
     setBusy(true);
     setFailed(false);
     const end = addDays(earlier, EARLIER_DAYS);
@@ -44,10 +55,12 @@ export function useEarlier(edge: HeldEdge, viewFirst: DayId, later = false): Ear
         : earlierSpan(earlier, viewFirst),
     ).then(
       (ok) => {
+        if (mine !== request.current) return;
         setBusy(false);
         setFailed(!ok);
       },
       () => {
+        if (mine !== request.current) return;
         setBusy(false);
         setFailed(true);
       },

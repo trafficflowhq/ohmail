@@ -15,8 +15,10 @@ export function useAccountsSummary(): PaneSummary | null {
   if (said?.enabledAt === null && !said.unconfigured) return { value: t("view.off") };
   const accounts = accountsOf(mirror.connections, mirror.calendars);
   const out = accounts.some((a) => a.state === "signedOut");
+  const failing = accounts.some((a) => a.state === "failing");
   const now = Date.now();
   const overdue = accounts.some((a) => a.state === "inStep" && calendarCheckDeadline(a.connection) <= now);
+  const removing = accounts.some((a) => a.state === "removing");
   const ways = [...new Set(accounts.map(({ way }) => t(`way.${way}`)))];
   return {
     count: accounts.length ? new Intl.NumberFormat(locale).format(accounts.length) : undefined,
@@ -26,11 +28,15 @@ export function useAccountsSummary(): PaneSummary | null {
     value: t(
       out
         ? "accounts.state.signedOut"
-        : overdue
-          ? "accounts.state.overdue"
-          : accounts.length
-            ? "accounts.state.inStep"
-            : "accounts.noneShort",
+        : failing
+          ? "accounts.state.failing"
+          : overdue
+            ? "accounts.state.overdue"
+            : removing
+              ? "accounts.state.removing"
+              : accounts.length
+                ? "accounts.state.inStep"
+                : "accounts.noneShort",
     ),
     hot: out,
   };

@@ -42,7 +42,16 @@ export function useStreamKeys(
     const win = root?.ownerDocument.defaultView;
     if (!on || !win) return;
     const onKey = (e: KeyboardEvent): void => {
-      if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || isTypingTarget(e.target)) return;
+      if (
+        e.defaultPrevented ||
+        e.ctrlKey ||
+        e.metaKey ||
+        e.altKey ||
+        e.shiftKey ||
+        isTypingTarget(e.target)
+      ) {
+        return;
+      }
       const by = STEPS.get(e.key);
       if (by === undefined) return;
       const row =

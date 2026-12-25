@@ -57,21 +57,30 @@ export function useFilings(calls: FilingCalls | None, m: MailboxRow, refreshMail
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<FilingsNote>(null);
   const alive = useRef(false);
+  /** Rises with every load; only the newest load may publish its answer. */
+  const latest = useRef(0);
   useEffect(() => {
     alive.current = true;
     return () => {
       alive.current = false;
+      latest.current += 1;
     };
   }, []);
   const load = useCallback(async (): Promise<void> => {
     if (wire === NONE) return;
+    const ticket = ++latest.current;
     const answer = await wire.read(m.id);
     const groups = answer.ok ? filingGroupsOf(answer.value, m.id) : null;
-    if (alive.current) setRead(groups === null ? { k: "unread" } : { k: "read", groups });
+    if (alive.current && ticket === latest.current)
+      setRead(groups === null ? { k: "unread" } : { k: "read", groups });
   }, [m.id, wire]);
   const f = m.filing;
   useEffect(() => {
     void load();
+    return () => {
+      /* A trigger that moved (or a wire gone to NONE) strands any read still in flight. */
+      latest.current += 1;
+    };
   }, [load, f?.stuck, f?.deferred, m.pendingMoves]);
 
   const pressed = (act: () => Promise<FilingsNote>): void => {

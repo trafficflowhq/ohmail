@@ -110,19 +110,36 @@ export function isRealFile(a: AttachmentMeta): boolean {
   return !a.inline;
 }
 
+/** A quote or a closing bracket written as an entity: what may end an id in a style's `url(…)`. */
+const CLOSING_ENTITY = /^&(?:quot|apos|gt|#0*(?:34|39|62)|#x0*(?:22|27|3e));/i;
+
 /**
- * Does this html body reference the part carrying this `Content-ID`, as a `cid:` URL? A SUBSTRING
- * check, exact and case-sensitive, on purpose: `cid:<contentId>` is the literal token a renderer
- * resolves, so the substring IS the reference. Case-sensitive because RFC 5322 makes `id-left`
- * case-significant and the two error directions are not symmetric: a missed match leaves a logo
- * listed as a file beside a blank box — cosmetic, the long-standing status quo; a false match
- * reclassifies a REAL file as inline, dropping it from the Files list and download-all — data
- * loss. The comparison only ever errs toward the cosmetic direction. `contentId` arrives with its
- * angle brackets already stripped.
+ * Does this html body reference the part carrying this `Content-ID`, as a `cid:` URL? A literal,
+ * case-sensitive scan for `cid:<contentId>` where the id runs to a boundary — end of input or one
+ * of whitespace, quote, `>`, `<`, `)` or the entity of a quote or of `>` (`&quot;` in a style). Without the boundary a longer id whose letters merely START
+ * with this one (`logo` inside `cid:logo2`) would count as a reference, and a false match
+ * reclassifies a REAL file as inline — data loss; a missed match only leaves a logo listed as a
+ * file beside a blank box — cosmetic. Case-sensitive because RFC 5322 makes `id-left`
+ * case-significant and the two error directions are not symmetric. No regular expression: ids are
+ * attacker-controlled and `contentId` arrives with its angle brackets already stripped.
  */
 export function referencesCid(html: string | null, contentId: string | null): boolean {
   if (!html || !contentId) return false;
-  return html.includes(`cid:${contentId}`);
+  const token = `cid:${contentId}`;
+  let at = html.indexOf(token);
+  while (at !== -1) {
+    const next = html[at + token.length];
+    if (
+      next === undefined
+      || next === " " || next === "\t" || next === "\n" || next === "\r"
+      || next === '"' || next === "'" || next === ">" || next === ")"
+      || next === "<" || (next === "&" && CLOSING_ENTITY.test(html.slice(at + token.length, at + token.length + 10)))
+    ) {
+      return true;
+    }
+    at = html.indexOf(token, at + token.length);
+  }
+  return false;
 }
 
 /** How many of `attachments` the user could download. See {@link isRealFile}. */

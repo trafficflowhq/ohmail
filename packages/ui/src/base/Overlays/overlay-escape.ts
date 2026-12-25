@@ -38,7 +38,7 @@ export function closeLayers(left: number): void {
 }
 
 function outside(event: KeyboardEvent): void {
-  if (event.key !== "Escape" || !opened.at(-1)?.box) return;
+  if (event.key !== "Escape" || event.isComposing || !opened.at(-1)?.box) return;
   const at = event.target instanceof Node ? event.target : null;
   if (at && opened.some((o) => o.box?.current?.contains(at))) return;
   event.preventDefault();

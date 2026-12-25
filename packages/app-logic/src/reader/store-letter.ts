@@ -48,7 +48,10 @@ export function useStoreLetter(
     (reference === "trash" || !engine.messageIsGone(openId));
   const [answer, setAnswer] = useState<{ readonly id: string; readonly letter: StoreLetter } | null>(null);
   useEffect(() => {
-    if (!ask || engine === null) return undefined;
+    if (!ask || engine === null) {
+      setAnswer(null);
+      return undefined;
+    }
     let here = true;
     setAnswer({ id: openId, letter: ASKING });
     const pageRow = known.current?.id === openId ? known.current : engine.storePageRowById(openId);

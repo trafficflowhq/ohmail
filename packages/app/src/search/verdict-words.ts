@@ -23,7 +23,7 @@ export interface Said {
   readonly lines: readonly SaidLine[];
 }
 
-function verdictLines(model: SearchListModel, t: Text, locale: string): SaidLine[] {
+function verdictLines(model: SearchListModel, t: Text, total: string): SaidLine[] {
   const v = model.verdict;
   const reading: SaidLine[] = model.indexing ? [{ say: t("saidReading"), busy: true }] : [];
   switch (v.kind) {
@@ -42,7 +42,6 @@ function verdictLines(model: SearchListModel, t: Text, locale: string): SaidLine
       if (v.scope === "synced") return [...reading, { say: t("saidSynced"), said: true }];
       if (v.scope === "mirror") return [...reading, { say: t("saidMirror"), warn: true, again: true }];
       if (v.near || v.count.kind === "exact") return reading;
-      const total = new Intl.NumberFormat(locale).format(v.count.n);
       return [...reading, { say: t(v.count.kind === "about" ? "saidAbout" : "saidAtLeast", { total }) }];
     }
     default:
@@ -51,7 +50,9 @@ function verdictLines(model: SearchListModel, t: Text, locale: string): SaidLine
 }
 
 export function saidOf(model: SearchListModel, t: Text, locale: string): Said {
-  const lines = verdictLines(model, t, locale);
+  const v = model.verdict;
+  const total = new Intl.NumberFormat(locale).format(v.kind === "matched" ? v.count.n : model.found);
+  const lines = verdictLines(model, t, total);
   if (model.storeIndexing !== null)
     lines.push({ say: t("saidIndexing", { percent: model.storeIndexing }), busy: true });
   if (model.bounded !== null) {
@@ -62,11 +63,9 @@ export function saidOf(model: SearchListModel, t: Text, locale: string): Said {
         : { say: t("saidBounded", { count: model.bounded.toLocaleString(locale) }) },
     );
   }
-  const v = model.verdict;
   if (v.kind === "matched") {
-    const total = new Intl.NumberFormat(locale).format(v.count.n);
     const count = v.count.kind === "atLeast" ? t("saidCountAtLeast", { total }) : total;
     return { count, lines };
   }
-  return { count: new Intl.NumberFormat(locale).format(model.found), lines };
+  return { count: total, lines };
 }

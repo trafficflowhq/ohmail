@@ -201,6 +201,7 @@ function item(it: EventFormItem, key: number): ReactNode {
           popup={it.popup}
           expanded={it.expanded}
           disabled={it.disabled}
+          description={it.value && it.value !== it.label ? it.value : undefined}
           onPress={it.onPress}
         >
           {it.value}

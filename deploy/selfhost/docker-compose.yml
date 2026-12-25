@@ -136,7 +136,7 @@ services:
       - caddy_config:/config
 
   web:
-    image: ghcr.io/trafficflowhq/ohmail-web:${OHMAIL_IMAGE_TAG:-2.2.24}
+    image: ghcr.io/trafficflowhq/ohmail-web:${OHMAIL_IMAGE_TAG:-2.2.25}
     logging: *logging
     restart: unless-stopped
     environment:
@@ -154,7 +154,7 @@ services:
       start_period: 30s
 
   api:
-    image: ghcr.io/trafficflowhq/ohmail-server:${OHMAIL_IMAGE_TAG:-2.2.24}
+    image: ghcr.io/trafficflowhq/ohmail-server:${OHMAIL_IMAGE_TAG:-2.2.25}
     logging: *logging
     restart: unless-stopped
     depends_on:
@@ -304,7 +304,7 @@ services:
       start_period: 5m
 
   organizer:
-    image: ghcr.io/trafficflowhq/ohmail-worker:${OHMAIL_IMAGE_TAG:-2.2.24}
+    image: ghcr.io/trafficflowhq/ohmail-worker:${OHMAIL_IMAGE_TAG:-2.2.25}
     logging: *logging
     restart: unless-stopped
     depends_on:

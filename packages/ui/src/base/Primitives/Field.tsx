@@ -134,10 +134,11 @@ export function Field({
   const enter = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "Enter" && !e.nativeEvent.isComposing && e.nativeEvent.keyCode !== 229) onEnter?.();
   };
+  const urgent = Boolean(refusal && refusalAlert);
   return (
     <div
       className="oh-field"
-      aria-live="polite"
+      aria-live={urgent ? undefined : "polite"}
       data-refused={refusal ? "" : undefined}
       data-row={row ? "" : undefined}
       data-sign={sign ? "" : undefined}

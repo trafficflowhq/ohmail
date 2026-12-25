@@ -4,12 +4,12 @@
  * routing press, so the reader runs it on the list's path only (`visit.act`).
  */
 import type { EngineMessage } from "@ohmail/wire";
-import { FOLDER_OF_VIEW } from "@ohmail/client-engine";
+import { VIEW_OF_FOLDER } from "@ohmail/client-engine";
 import { MOVE_TARGETS, type MoveTarget } from "../press/actions.js";
 
 export function moveTargetsOf(
   m: Pick<EngineMessage, "folder">,
   actionOrigin?: MoveTarget | null,
 ): MoveTarget[] {
-  return MOVE_TARGETS.filter((v) => v === actionOrigin || FOLDER_OF_VIEW[v] !== m.folder);
+  return MOVE_TARGETS.filter((v) => v === actionOrigin || VIEW_OF_FOLDER[m.folder] !== v);
 }

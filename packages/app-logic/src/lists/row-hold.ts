@@ -48,16 +48,21 @@ export function useRowHold(
         x: e.clientX,
         y: e.clientY,
         timer: setTimeout(() => {
-          holdRef.current = null;
           heldRef.current = true;
-          if (fireOnRelease) releaseAction.current = fire;
-          else fire();
+          if (fireOnRelease) {
+            // Keep the origin: a later scroll may still turn the hold into a drag.
+            releaseAction.current = fire;
+          } else {
+            holdRef.current = null;
+            fire();
+          }
         }, LONG_PRESS_MS),
       };
     },
     onPointerMoveCapture: (e: PointerEvent<HTMLElement>) => {
       const h = holdRef.current;
       if (h && h.pointer === e.pointerId && Math.hypot(e.clientX - h.x, e.clientY - h.y) >= DRAG_SLOP_PX) {
+        releaseAction.current = null;
         cancelHold();
       }
     },

@@ -209,7 +209,7 @@ function LetterCard({ compactTarget, ...props }: LetterCardProps) {
     ) : !cancelled && !record && actions.canFile && target && answer !== "declined" ? (
       <>
         {text.rich("goes", {
-          title: title.split(",")[0]!,
+          title,
           calendar: () => <InvitationCalendarSlot view={view} />,
         })}
         <Dot kind="hot" />

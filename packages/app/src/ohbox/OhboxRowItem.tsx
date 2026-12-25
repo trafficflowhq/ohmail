@@ -107,6 +107,9 @@ function useDelivery(
   return { delivery, mailbox };
 }
 
+/** An answered conversation still holds the letter it answers: its sender and its turn stay the row's to press. */
+const receives = (words: OhboxBeside["words"], row: OhboxRow): boolean => !words.sentTo(row.openTarget);
+
 export const OhboxRowItem = memo(function OhboxRowItem({
   model,
   committedModel,
@@ -165,7 +168,7 @@ export const OhboxRowItem = memo(function OhboxRowItem({
   const picked = model.pickState(row.members.every((m) => model.picked.has(m.id)));
   const open = useStagedOpen(model, row) ?? model.rowOpen(row);
   const routes = routesOf(
-    sent === null && !model.picked.size ? row.openTarget : null,
+    receives(w, row) && !model.picked.size ? row.openTarget : null,
     onContact ? (at) => onContact(row.openTarget, at) : undefined,
   );
   const swipe = useRowSwipe(row.openTarget.id, {
@@ -198,11 +201,11 @@ export const OhboxRowItem = memo(function OhboxRowItem({
       open={open}
       located={beside.located != null && row.members.some((m) => m.id === beside.located)}
       picked={picked === true}
-      {...rowActions(committedModel, row, model.doneOffered(row), picked, sent === null, t, pickPosition)}
+      {...rowActions(committedModel, row, model.doneOffered(row), picked, receives(w, row), t, pickPosition)}
       places={routes?.places}
       onDoubleOpen={windowOf(row.openTarget.id)}
       onMenu={menu}
-      menuHint={onContact && !w.sentTo(row.openTarget) ? screening("rowMenuHint") : undefined}
+      menuHint={onContact && receives(w, row) ? screening("rowMenuHint") : undefined}
       hold={hold}
       swipe={swipe}
       listing={{

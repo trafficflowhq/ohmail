@@ -8,7 +8,7 @@ import type { EngineMessage, FolderEntity } from "@ohmail/wire";
 import { createContext, useContext, useMemo, useRef } from "react";
 import type { OlderMail } from "../lists/older-mail.js";
 import { folderLeafOf } from "../lists/folders.js";
-import { newestFirst, usePlaceList, type PlaceList, type PlaceListInput } from "../place-list/place-list.js";
+import { newestDated, usePlaceList, type PlaceList, type PlaceListInput } from "../place-list/place-list.js";
 import type { FolderToMoveInto } from "./move.js";
 
 /**
@@ -77,7 +77,7 @@ export interface FolderModel {
 
 export function useFolderList(input: FolderInput): FolderModel {
   const { folder, folderId, messages, settled, owed } = input;
-  const sorted = useMemo(() => [...messages].sort(newestFirst), [messages]);
+  const sorted = useMemo(() => [...messages].sort(newestDated), [messages]);
   /* The open letter keeps the group it stood in while it stays open: read in place, it files under what came
      before once it is left, and the row under the cursor never moves while it is read. */
   const keptNew = useRef<string | null>(null);

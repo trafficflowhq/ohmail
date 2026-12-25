@@ -193,7 +193,9 @@ export function Squares({
       const when = squareStamp(message, now, zone, locale, words);
       const snippet = message.snippet?.trim().replace(/\s+/g, " ") ?? "";
       const cut = snippet.slice(0, 64);
-      const line = snippet.length > cut.length ? `${cut.replace(/\s+\S*$/, "") || cut}…` : cut;
+      // A cut landing inside a surrogate pair would strand half a symbol; give that unit back.
+      const whole = /[\uD800-\uDBFF]$/.test(cut) ? cut.slice(0, -1) : cut;
+      const line = snippet.length > cut.length ? `${whole.replace(/\s+\S*$/, "") || cut}…` : cut;
       const position = { position: index + 1, count: messages.length };
       const name = own
         ? tm("markMine", position)

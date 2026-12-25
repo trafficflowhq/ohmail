@@ -29,6 +29,7 @@ export function useLocalAiStatus(
     let landed = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const ask = (retry: number | null): void => {
+      if (over || landed) return;
       const again = () => {
         if (over || landed || retry === null || retry >= AI_STATUS_RETRY_MS.length) return;
         timer = setTimeout(() => ask(retry + 1), AI_STATUS_RETRY_MS[retry]);
@@ -37,6 +38,7 @@ export function useLocalAiStatus(
         if (over || landed) return;
         if (next === null) return again();
         landed = true;
+        clearTimeout(timer);
         setAi(next);
       }, again);
     };

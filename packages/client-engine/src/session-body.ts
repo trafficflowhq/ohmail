@@ -73,12 +73,23 @@ export function createSessionBodyDoor<Outcome>(
       if (have !== undefined && openOpts.retry !== true && !(have.phase === "failed" && reopenFailed)) {
         return false;
       }
-      const mine = (gen.get(key) ?? 0) + 1;
+      // The attempt is numbered before it is sent, so that a retry started from inside `ask` is the
+      // newer one. A sync throw from `ask` leaves the counter AND the session unchanged. Everything
+      // from the admission check to here is synchronous — the single-flight is this map, and a map
+      // consulted after an await is not one.
+      const before = gen.get(key);
+      const mine = (before ?? 0) + 1;
       gen.set(key, mine);
-      // Dispatch BEFORE publishing `loading` (a sync throw leaves the session unchanged);
-      // everything from the admission check to here is synchronous — the single-flight is
-      // this map, and a map consulted after an await is not one.
-      const answer = ask();
+      let answer: Promise<Outcome>;
+      try {
+        answer = ask();
+      } catch (refused) {
+        if (gen.get(key) === mine) {
+          if (before === undefined) gen.delete(key);
+          else gen.set(key, before);
+        }
+        throw refused;
+      }
       void answer.then(
         (outcome) => {
           if (gen.get(key) === mine) publish(key, { phase: "settled", outcome });
@@ -87,7 +98,8 @@ export function createSessionBodyDoor<Outcome>(
           if (gen.get(key) === mine) publish(key, { phase: "failed" });
         },
       );
-      publish(key, { phase: "loading", attempt: mine });
+      // A newer attempt already says where the letter stands.
+      if (gen.get(key) === mine) publish(key, { phase: "loading", attempt: mine });
       return true;
     },
   };

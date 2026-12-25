@@ -92,6 +92,10 @@ export function usePillGroups(
     [],
   );
   const endHold = () => clearTimeout(hold.current);
+  /* A hold that outlives the bar would still open the contact: retire it the moment the bar goes. */
+  useEffect(() => {
+    if (!enabled) endHold();
+  }, [enabled]);
   if (!enabled) return {};
   return {
     onMouseOver(event) {

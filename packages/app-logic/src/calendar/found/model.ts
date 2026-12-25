@@ -31,18 +31,25 @@ export interface FoundInput {
 const titleKey = (title: string) => title.trim().toLowerCase();
 const isDay = (t: EventTime) => t.kind === "date";
 
-/** The same event on a shown calendar: the same title and the same start, both whole days or both timed. */
+/**
+ * The same event on a shown calendar: the same title and the same start, both whole days or both timed. Only the
+ * records of the offer's own title are scanned, and each record's start is read at most once across all offers.
+ */
 function alreadyOnOf(
   start: EventTime,
-  title: string,
   day: string,
-  events: readonly CalendarEventRecord[],
+  sameTitle: readonly CalendarEventRecord[],
   zones: ZoneSource,
+  seen: Map<CalendarEventRecord, EventTime | null>,
 ): ListedRef | null {
   const at = momentOrUtc(start, zones);
-  for (const record of events) {
-    const own = eventTimeOf(record.start);
-    if (own === null || isDay(own) !== isDay(start) || titleKey(record.title) !== titleKey(title)) continue;
+  for (const record of sameTitle) {
+    let own = seen.get(record);
+    if (own === undefined) {
+      own = eventTimeOf(record.start);
+      seen.set(record, own);
+    }
+    if (own === null || isDay(own) !== isDay(start)) continue;
     if (momentOrUtc(own, zones) === at) return { event: record.id, occurrence: null, day };
   }
   return null;
@@ -53,6 +60,21 @@ export function foundOf(input: FoundInput): FoundRow[] {
   const standing = input.events
     .map((e) => e.record)
     .filter((r) => shown.has(r.calendarId) && !r.heldBack && r.status !== "cancelled");
+  // Grouped on the first offer, so a record of another title never has its start read.
+  let byTitle: Map<string, CalendarEventRecord[]> | null = null;
+  const seen = new Map<CalendarEventRecord, EventTime | null>();
+  const groupByTitle = (): Map<string, CalendarEventRecord[]> => {
+    if (byTitle !== null) return byTitle;
+    const built = new Map<string, CalendarEventRecord[]>();
+    for (const record of standing) {
+      const key = titleKey(record.title);
+      const group = built.get(key);
+      if (group === undefined) built.set(key, [record]);
+      else group.push(record);
+    }
+    byTitle = built;
+    return built;
+  };
   const rows: { row: FoundRow; at: number }[] = [];
   for (const s of input.suggestions) {
     if (!mayOffer(s)) continue;
@@ -72,7 +94,13 @@ export function foundOf(input: FoundInput): FoundRow[] {
         place: s.proposed.place,
         sourceWords: s.sourceWords,
         fields,
-        alreadyOn: alreadyOnOf(times.start, s.proposed.title, when.first, standing, input.zones),
+        alreadyOn: alreadyOnOf(
+          times.start,
+          when.first,
+          groupByTitle().get(titleKey(s.proposed.title)) ?? [],
+          input.zones,
+          seen,
+        ),
       },
     });
   }

@@ -72,6 +72,8 @@ export function listenToKeys(
       )
     )
       return;
+    /* Space on a button is its press, not a scroll gesture: the event stays for the button. */
+    if (e.key === " " && (e.target as Element | null)?.closest?.("button")) return;
     if (jumpsToAnEnd(e)) {
       /* A scroll key drives the leave, and its scroll is no hand's: nothing it carries past is read. */
       countHand();

@@ -16,6 +16,13 @@ function paramsOf(v: unknown): Record<string, string> {
     .map(([k, val]) => [k.toLowerCase(), val]));
 }
 
+/** A server may pad a token with spaces or tabs; trim, lowercase, and blank means absent. */
+function tokenOf(v: unknown): string | null {
+  if (typeof v !== "string") return null;
+  const t = v.replace(/^[ \t]+|[ \t]+$/g, "").toLowerCase();
+  return t === "" ? null : t;
+}
+
 /**
  * imapflow's parsed BODYSTRUCTURE node → {@link MimeStructure}, keeping what the server said and
  * dropping what imapflow derived: its `part` label is NOT the server's section for an rfc822's
@@ -32,13 +39,14 @@ export function structureOf(node: unknown): MimeStructure | undefined {
     const o = n as Record<string, unknown>;
     const kids = Array.isArray(o.childNodes) ? o.childNodes : [];
     return {
-      type: typeof o.type === "string" ? o.type.toLowerCase() : "",
-      encoding: typeof o.encoding === "string" && o.encoding !== "" ? o.encoding.toLowerCase() : null,
+      type: typeof o.type === "string" ? (tokenOf(o.type) ?? "") : "",
+      encoding: tokenOf(o.encoding),
       params: paramsOf(o.parameters),
       id: typeof o.id === "string" ? o.id : null,
-      disposition: typeof o.disposition === "string" && o.disposition !== ""
-        ? { type: o.disposition.toLowerCase(), params: paramsOf(o.dispositionParameters) }
-        : null,
+      disposition: (() => {
+        const t = tokenOf(o.disposition);
+        return t === null ? null : { type: t, params: paramsOf(o.dispositionParameters) };
+      })(),
       size: typeof o.size === "number" && Number.isFinite(o.size) ? o.size : null,
       children: kids.map((k) => walk(k, depth + 1)),
     };

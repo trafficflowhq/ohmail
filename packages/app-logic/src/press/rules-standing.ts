@@ -113,7 +113,7 @@ export function outrankOf(rule: RuleDTO, rules: readonly RuleDTO[]): Outrank | n
         ruleMatchKey(r.match) === domain &&
         canonicalDestination(r.destination) !== mine,
     )
-    .sort((a, b) => b.priority - a.priority);
+    .sort((a, b) => compareTwins(ordered(a), ordered(b)));
   const top = covering[0];
   if (!top) return null;
   const need = addressPriorityOver(

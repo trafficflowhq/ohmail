@@ -16,9 +16,16 @@ export function LanguageSwitch({ language }: { language: HostLanguage | None | n
     if (changing || next === language.locale) return;
     setFailed(false);
     setBusy(true);
-    void language.setLocale!(next)
-      .catch(() => setFailed(true))
-      .finally(() => setBusy(false));
+    // The setter may throw before it returns a promise; catch covers both.
+    void (async () => {
+      try {
+        await language.setLocale!(next);
+      } catch {
+        setFailed(true);
+      } finally {
+        setBusy(false);
+      }
+    })();
   };
   const nameOf = (locale: AppLocale): string => (locale === "de" ? "Deutsch" : "English");
   return (

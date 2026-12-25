@@ -21,6 +21,12 @@ release gathers those files into its own section below.
 Signed installers — a real Apple Developer ID and an Authenticode certificate. See
 [Roadmap](README.md#roadmap).
 
+## [2.2.25] — 2026-12-25
+
+### Buttons on every row
+
+A conversation you answered last keeps its buttons in the Ohbox, News and Receipts: Receipts, News and Screen out for the sender, and Mark unread. Before, they stood only while a new message waited in it.
+
 ## [2.2.24] — 2026-12-25
 
 ### Reading and searching mail
@@ -25911,7 +25917,8 @@ no network in any of them.
   Gatekeeper, SmartScreen and the AppImage's executable bit all need a manual
   step, and that is a real cost of a preview rather than something to gloss over.
 
-[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.24...HEAD
+[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.25...HEAD
+[2.2.25]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.25
 [2.2.24]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.24
 [2.2.23]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.23
 [2.2.21]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.21

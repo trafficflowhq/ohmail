@@ -177,6 +177,25 @@ function useSquareDrag(props: ReadSquaresProps, cancelTip: () => void) {
 }
 
 /**
+ * Where a held square's tip stands in the list as it is now. A letter arriving before a held square moves its
+ * index in the DOM only at the next commit, so a square that carries an id names its tip by that id; a square
+ * without one falls to its index. An id or an index no longer in the list has no place, and no tip.
+ */
+function tipPlace(anchor: HTMLElement, ids: readonly string[] | undefined): number {
+  const id = anchor.dataset.messageId;
+  return id && ids ? ids.indexOf(id) : Number(anchor.dataset.square);
+}
+
+function HeldTip({
+  anchor,
+  ids,
+  tips,
+}: Pick<ReadSquaresProps, "ids" | "tips"> & { anchor: HTMLElement | null }) {
+  const said = anchor && tips?.[tipPlace(anchor, ids)];
+  return said ? <SquareTip anchor={anchor}>{said}</SquareTip> : null;
+}
+
+/**
  * How far a conversation is read, and where the reader is in it. Longer than its room, a run of the
  * squares stands and each edge that hides more says how many; nothing is ever cut.
  */
@@ -291,9 +310,7 @@ export function ReadSquares(props: ReadSquaresProps) {
           </i>
         );
       })}
-      {tip.anchor && props.tips ? (
-        <SquareTip anchor={tip.anchor}>{props.tips[Number(tip.anchor.dataset.square)]}</SquareTip>
-      ) : null}
+      <HeldTip anchor={tip.anchor} ids={props.ids} tips={props.tips} />
       <i className="oh-readsquares-more" data-on={after ? "" : undefined} data-end="" aria-hidden="true">
         {after ? `+${after}` : null}
       </i>

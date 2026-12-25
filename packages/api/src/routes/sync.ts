@@ -64,7 +64,8 @@ type _SyncTypesComplete = Assert<Complete<RecordKind, typeof VALID_TYPE_LIST>>;
 function parseTypes(raw: string | null): EntityType[] | undefined {
   if (!raw) return undefined;
   const types = raw.split(",").map((t) => t.trim()).filter((t): t is EntityType => VALID_TYPES.has(t as EntityType));
-  return types.length > 0 ? types : undefined;
+  // A kind named twice would reach the service twice in the same query; keep the first order.
+  return types.length > 0 ? [...new Set(types)] : undefined;
 }
 
 /**

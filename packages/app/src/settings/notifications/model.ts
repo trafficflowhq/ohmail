@@ -30,7 +30,7 @@ export interface NotificationsModel {
   readonly calendarChoices?: Pick<
     NoticeChoices,
     "cal_alert" | "cal_invitation" | "cal_change" | "cal_answer" | "cal_found"
-  >;
+  > & { readonly cal_summary?: boolean };
   /** The platform, not this window, holds the permission (the desktop): the switch only decides whether ohmail asks. */
   readonly osHolds: boolean;
   /** What the last reconcile said, when it said something a person can act on. */

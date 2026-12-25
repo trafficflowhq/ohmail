@@ -6,9 +6,13 @@ export const whole = (p: { name: string | null; address: string }): string =>
 export function firstNames(names: readonly (string | null)[]): (name: string | null) => string | null {
   const firstOf = (name: string | null) => name?.split(/\s+/, 1)[0] ?? null;
   // One person in To and in Cc is one person, so a whole name counts once.
-  const firsts = [...new Set(names)].map(firstOf);
+  const countOf = new Map<string, number>();
+  for (const name of new Set(names)) {
+    const first = firstOf(name);
+    if (first !== null) countOf.set(first, (countOf.get(first) ?? 0) + 1);
+  }
   return (name) => {
     const first = firstOf(name);
-    return first !== null && firsts.filter((other) => other === first).length > 1 ? name : first;
+    return first !== null && (countOf.get(first) ?? 0) > 1 ? name : first;
   };
 }

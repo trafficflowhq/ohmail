@@ -68,7 +68,8 @@ function metaCharset(bytes: Buffer): string | undefined {
   const own = said.get("charset")?.trim();
   if (own !== undefined) return /^[\w.:-]+$/.test(own) ? own : undefined;
   if (said.get("http-equiv")?.trim().toLowerCase() !== "content-type") return undefined;
-  return /;\s*charset\s*=\s*([\w.:-]+)\s*(?:;|$)/i.exec(said.get("content") ?? "")?.[1];
+  const inContent = /;\s*charset\s*=\s*(?:"([\w.:-]+)"|([\w.:-]+))\s*(?:;|$)/i.exec(said.get("content") ?? "");
+  return inContent === null ? undefined : (inContent[1] ?? inContent[2]);
 }
 
 /** A line whose own bytes hold replacement signs is a sender's, not ours to decode. */
