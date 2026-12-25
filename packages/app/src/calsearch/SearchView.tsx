@@ -263,6 +263,8 @@ function useSearchCursor(found: ReturnType<typeof useFound>, acts: RangeActs) {
   const openDate = (day: DayId) => acts.view("day", day);
 
   const keys = (e: KeyboardEvent<HTMLInputElement>) => {
+    // While an input method composes, its arrows belong to it, not to the cursor.
+    if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
       setCursor(Math.max(0, Math.min(lastRow, at + (e.key === "ArrowDown" ? 1 : -1))));

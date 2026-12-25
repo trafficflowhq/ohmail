@@ -46,6 +46,24 @@ describe("Done on a row", () => {
     expect(ohbox.calls.marked).toEqual([]);
   });
 
+  it("the circle pressed again takes back the whole press, and a later one only the letter it opens on", async () => {
+    ohbox = await mount({
+      newForYou: [
+        msg({ id: "c3", threadId: "t", date: at(11) }),
+        msg({ id: "c2", threadId: "t", date: at(10) }),
+      ],
+      previouslySeen: [msg({ id: "c1", threadId: "t", date: at(9), unread: false })],
+    });
+    const row = ohbox.model.groupedNew[0]!;
+    await ohbox.run(() => ohbox!.model.doneRow(row));
+    await ohbox.run(() => ohbox!.model.markRowUnread(row));
+    expect(ohbox.calls.marked).toEqual([
+      { ids: [row.openTarget.id, ...["c3", "c2"].filter((id) => id !== row.openTarget.id)], unread: true },
+    ]);
+    await ohbox.run(() => ohbox!.model.markRowUnread(row));
+    expect(ohbox.calls.marked.at(-1)).toEqual({ ids: [row.openTarget.id], unread: true });
+  });
+
   it("the open row's Done is the reader's Mark as read", async () => {
     ohbox = await mount({
       newForYou: [

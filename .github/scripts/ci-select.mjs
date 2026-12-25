@@ -173,7 +173,7 @@ export function ciContext(env = process.env) {
 // A dispatch compares one joined commit with its pinned parent. Unpinned runs
 // (including the nightly and release checks) retain the complete matrices.
 function candidate(ctx) {
-  if (!["shadow", "reach"].includes(ctx.candidateMode) || ctx.repository !== "trafficflowhq/ohmail") return false;
+  if (!["shadow", "reach", "land"].includes(ctx.candidateMode) || ctx.repository !== "trafficflowhq/ohmail") return false;
   if ([ctx.actor, ctx.triggering_actor].some((a) => !a || a.endsWith("[bot]"))) return false;
   const pr = ctx.event?.pull_request;
   if (ctx.event_name === "pull_request") {
@@ -871,6 +871,14 @@ export function decideScope({ root = ROOT, ctx, changes = null, base = null, hea
   const pr = ctx.event.pull_request;
   if (pr?.base.ref === "next" && String(pr.head.ref).startsWith("pr/round-")) {
     return { scope: "build-only", why: "The round lands on the batch build. The whole suite runs after landing." };
+  }
+  /* `land`: a batch lands on its build and its type check, and the merge cancels what else it started. The release's own
+     run at its commit and the nightly on next are whole. */
+  if (ctx.candidateMode === "land" && ctx.event_name === "pull_request" && candidate(ctx)) {
+    return { scope: "build-only", why: "The batch lands on its build. The release's run and the nightly are whole." };
+  }
+  if (ctx.candidateMode === "land" && pr?.base.ref === "main" && String(pr.head.ref).startsWith("pr/release-")) {
+    return { scope: "build-only", why: "The release's suite ran whole at its commit." };
   }
   const startup = [];
   let list = changes;

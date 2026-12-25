@@ -59,7 +59,7 @@ it.each(folderCases)("%s enters and leaves selection with a single circle", asyn
   if (name === "Search") {
     fireEvent.change(view.getByRole("textbox", { name: en.search.aria }), { target: { value: "workshop" } });
   }
-  const circles = () => view.queryAllByRole("button", { name: en.ohbox.keyPick });
+  const circles = () => view.queryAllByRole("button", { name: new RegExp(`^${en.ohbox.keyPick}`) });
   const bar = () => view.queryByRole("toolbar", { name: en.ohbox.bar.label });
   await waitFor(() => circles().length === 2, "both selection circles are available");
   // The phone can mount a new card when the selection toolbar takes the reader's place.
@@ -112,7 +112,7 @@ it("a focused Ohbox row opens on Enter while a pointer press picks it", async ()
   const view = within(el);
   const row = view.getByRole("button", { name: /Subject second/ }).parentElement!;
   const first = view.getByRole("button", { name: /Subject first/ }).parentElement!;
-  fireEvent.click(within(first.parentElement!).getByRole("button", { name: en.ohbox.keyPick }));
+  fireEvent.click(within(first.parentElement!).getByRole("button", { name: new RegExp(`^${en.ohbox.keyPick}`) }));
   fireEvent.click(view.getByText("Subject second"));
   expect(view.getByRole("button", { name: /^2 selected\b/ })).toBeTruthy();
   expect(view.queryByRole("toolbar", { name: en.message.actions })).toBeNull();
@@ -128,7 +128,7 @@ it("a phone News card still opens by its body when a circle is selected", async 
   const letters = ["first", "second"].map((id) => message(id, { folder: "ohmail/News" }));
   const { el, address } = await mountMailFrame("#/reads", letters, { phone: true });
   const view = within(el);
-  fireEvent.click(view.getAllByRole("button", { name: en.ohbox.keyPick })[0]!);
+  fireEvent.click(view.getAllByRole("button", { name: new RegExp(`^${en.ohbox.keyPick}`) })[0]!);
   fireEvent.click(view.getByText("Subject second"));
   expect(address.read()).toBe("#/reads/m/second");
 });
@@ -136,7 +136,7 @@ it("a phone News card still opens by its body when a circle is selected", async 
 it("exposes a separate selection button and announces the first count in an existing region", async () => {
   const { el } = await mountMailFrame("#/ohbox", [message("first")]);
   const view = within(el);
-  const circle = view.getByRole("button", { name: en.ohbox.keyPick });
+  const circle = view.getByRole("button", { name: new RegExp(`^${en.ohbox.keyPick}`) });
   const liveSelector = '[aria-live="polite"][aria-atomic="true"]';
   const announcement = el.querySelector(liveSelector);
   expect.soft(circle.parentElement?.closest('.oh-row[data-listing], [role="button"], button')).toBeNull();

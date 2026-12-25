@@ -622,7 +622,7 @@ describe("Undo restores the cursor only for a row its verb took and whose revers
     await sleep(2300);
     await key("x");
     const n1 = c.querySelector<HTMLElement>('.oh-row[data-id="n1"]')!;
-    const circle = within(n1.closest<HTMLElement>(".oh-row-slot")!).getByRole("button", { name: messages.ohbox.keyPick });
+    const circle = within(n1.closest<HTMLElement>(".oh-row-slot")!).getByRole("button", { name: new RegExp(`^${messages.ohbox.keyPick}`) });
     await act(async () => { circle.click(); });
     expect(selectedRow(c), "the premise: the cursor is on w8").toBe("w8");
     expect(heldRow(), "the premise: w8 is read and held").toBe("w8");
