@@ -1,3 +1,5 @@
+import { existsSync, readFileSync } from "node:fs";
+
 /**
  * THE BUDGET'S CLOCK: which rounds of a timed figure may fail the budget. A fixed CPU-bound reference
  * statement is read before and after a round and once beside every sample inside it. The round is quiet
@@ -24,8 +26,31 @@ export const LOADED_CEILING = 2;
 export const QUIET_LOAD_SHARE = 0.25;
 export const QUIET_LOAD_FLOOR = 2;
 
+/**
+ * THE HOST'S TAKING. On a virtual machine the load average and the reference show the guest's own work: a host that
+ * takes the processor away slows a figure while the guest reads itself as idle (a runner at load 1.06 with a quiet
+ * reference read a query at 104 ms). The kernel counts that time (`steal`, the eighth figure of /proc/stat's first
+ * line, in ticks): a round is quiet only when the host took at most this share of the processor time the guest
+ * asked for in it. A round of a few seconds is some hundred ticks, so the share is past rounding from a few ticks on.
+ */
+export const QUIET_STEAL_SHARE = 0.02;
+export interface Ticks { asked: number; taken: number }
+/** The processor time the guest asked for so far (worked or taken from it) and the part the host took, in ticks. */
+export function ticksOf(stat: string): Ticks {
+  const n = (stat.split("\n")[0] ?? "").trim().split(/\s+/).slice(1).map(Number);
+  const at = (i: number): number => (Number.isFinite(n[i]) ? n[i]! : 0);
+  // user, nice, system, (idle, iowait,) irq, softirq, steal: the guest's own figures follow and are in user and nice.
+  const taken = at(7);
+  return { asked: at(0) + at(1) + at(2) + at(5) + at(6) + taken, taken };
+}
+/** This machine's ticks now; none where the kernel keeps no such file. */
+export const ticksNow = (): Ticks => (existsSync("/proc/stat") ? ticksOf(readFileSync("/proc/stat", "utf8")) : { asked: 0, taken: 0 });
+/** The share of the processor time asked for between two readings that the host took; 0 where none was asked. */
+export const stealShare = (from: Ticks, to: Ticks): number => (to.asked > from.asked ? (to.taken - from.taken) / (to.asked - from.asked) : 0);
+
 export interface Window { median: number; p95: number }
-export interface Round { before: number; after: number; during: Window; load: number; figures: Record<string, number> }
+/** `steal`: the host's share of the round's processor time ({@link stealShare}); absent where it was not read. */
+export interface Round { before: number; after: number; during: Window; load: number; figures: Record<string, number>; steal?: number }
 export interface Clock { limit: number; spike: number; load: number }
 
 export type Verdict =
@@ -44,7 +69,8 @@ export const clockOf = (quietest: number, cpus: number): Clock => ({
   load: Math.max(QUIET_LOAD_FLOOR, QUIET_LOAD_SHARE * cpus),
 });
 export const isQuiet = (r: Round, c: Clock): boolean =>
-  r.before <= c.limit && r.after <= c.limit && r.during.median <= c.limit && r.during.p95 <= c.spike && r.load <= c.load;
+  r.before <= c.limit && r.after <= c.limit && r.during.median <= c.limit && r.during.p95 <= c.spike && r.load <= c.load
+  && (r.steal ?? 0) <= QUIET_STEAL_SHARE;
 
 /**
  * OHMAIL_BUDGET_MUST_JUDGE=1 marks a host where the budget is always judged: search-budget.yml's nightly job "suite · search

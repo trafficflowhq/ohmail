@@ -8,6 +8,7 @@
  * own result, and at the end both mirrors and the database are compared against the model, letter
  * by letter, including the fields no operation touched.
  */
+import { Blob as NodeBlob } from "node:buffer";
 import type { EngineMessage, EngineMutation } from "@ohmail/wire";
 import type { ToastOptions } from "@ohmail/ui";
 import { IDBFactory } from "fake-indexeddb";
@@ -83,17 +84,13 @@ describe("undo between devices", () => {
 async function round(seed: number): Promise<void> {
   const fold = seed === 17 ? "ohmail/News" : "ohmail/Receipts";
   const other = seed === 17 ? "ohmail/Receipts" : "ohmail/News";
-  /* The shared template tarball goes through Blob and Response, which jsdom replaces with
-     objects that have no arrayBuffer; this file asks for the migration replay itself instead.
-     Scoped to this run and restored, so no other file inherits it. */
-  const templateFlag = process.env.OHMAIL_PGLITE_TEMPLATE;
-  process.env.OHMAIL_PGLITE_TEMPLATE = "0";
+  /* The database's template is read through a Blob, and jsdom's has no arrayBuffer: node's own stands in meanwhile. */
+  vi.stubGlobal("Blob", NodeBlob);
   let made: Awaited<ReturnType<typeof makeDeps>>;
   try {
     made = await makeDeps(FIXED_NOW, {});
   } finally {
-    if (templateFlag === undefined) delete process.env.OHMAIL_PGLITE_TEMPLATE;
-    else process.env.OHMAIL_PGLITE_TEMPLATE = templateFlag;
+    vi.unstubAllGlobals();
   }
   const { db, deps, clock } = made;
   const session = await seedSession(db, { now: FIXED_NOW });

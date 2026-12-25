@@ -65,7 +65,7 @@ it("clears the cloned Ohbox selection only in a newly opened Mail window", async
       close: vi.fn(),
     };
     await openMailbox();
-    fireEvent.click(screen.getByRole("button", { name: "Select the message" }));
+    fireEvent.click(screen.getByRole("button", { name: "Select the message · Earlier 1" }));
     expect(sessionStorage.getItem(picks)).toBe('["m1"]');
     sessionStorage.setItem(other, "kept");
     requestWindow.mockImplementationOnce(() => {

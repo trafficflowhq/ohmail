@@ -8,7 +8,7 @@ import { dialect } from "@trafficflow/db/dialect";
 import { searchIndexBackfillPass } from "@trafficflow/core/mail";
 import { SearchService } from "../src/index.js";
 import { makeCtx, otherAccount, seedMessage, seedSearchDocuments } from "./helpers.js";
-import { LOADED_CEILING, QUIET_RATIO, clockOf, isQuiet, verdicts, windowOf, type Round, type Verdict } from "./_budget-clock.js";
+import { LOADED_CEILING, QUIET_RATIO, clockOf, isQuiet, stealShare, ticksNow, verdicts, windowOf, type Round, type Verdict } from "./_budget-clock.js";
 
 /**
  * SEARCH IS MILLISECONDS ON THE PHONE'S OWN STORE (SQLite, its FTS5 tables), through the phone's service
@@ -195,6 +195,7 @@ describe.runIf(process.env.OHMAIL_TEST_DIALECT === "sqlite")(`the phone's search
           before = await referenceMs();
         }
         const loadBefore = loadavg()[0]!;
+        const ticksBefore = ticksNow();
         const inside: number[] = [];
         const passes = new Map<string, number[]>();
         for (let p = 0; p < PASSES; p++) {
@@ -204,12 +205,12 @@ describe.runIf(process.env.OHMAIL_TEST_DIALECT === "sqlite")(`the phone's search
           }
         }
         const figures = Object.fromEntries(queries.map((q) => [q, Math.round(median(passes.get(q)!) * 10) / 10]));
-        const round: Round = { before, after: await referenceMs(), during: noted(inside), load: Math.max(loadBefore, loadavg()[0]!), figures };
+        const round: Round = { before, after: await referenceMs(), during: noted(inside), load: Math.max(loadBefore, loadavg()[0]!), figures, steal: stealShare(ticksBefore, ticksNow()) };
         rounds.push(round);
         const clock = clockOf(quietest, CPUS);
         console.log(`search-budget-phone ${label} round ${i}/${judge ? ROUNDS : 1} ${isQuiet(round, clock) ? "quiet" : "loaded"} ref ${before.toFixed(1)}/${round.after.toFixed(1)} ms, `
           + `inside median ${round.during.median.toFixed(1)} p95 ${round.during.p95.toFixed(1)} (limit ${clock.limit.toFixed(1)}, spike ${clock.spike.toFixed(1)}), `
-          + `load ${round.load.toFixed(2)} (limit ${clock.load} on ${CPUS} CPUs): ${queries.map((q) => `${q} ${figures[q]} ms`).join(", ")}`);
+          + `load ${round.load.toFixed(2)} (limit ${clock.load} on ${CPUS} CPUs), host took ${(100 * round.steal!).toFixed(1)} percent: ${queries.map((q) => `${q} ${figures[q]} ms`).join(", ")}`);
         if (Object.values(verdicts(rounds, BUDGET_MS, clock)).every((v) => v.kind === "within")) break;
       }
       return verdicts(rounds, BUDGET_MS, clockOf(quietest, CPUS));

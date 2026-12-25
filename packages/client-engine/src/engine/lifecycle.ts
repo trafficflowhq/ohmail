@@ -607,12 +607,13 @@ export abstract class EngineLifecycle extends EngineTrash {
       void this.retireAtRestore(e);
       return false;
     }
+    const letter = restoredLedger(e);
     try {
       // The verb's OWN moment, not the restart's: a leave-commit restored the next morning
       // must not stamp its waterline (or any optimistic `updatedAt`) with boot time — the
       // effects are rebuilt under the clock the verb was expressed at.
       const asExpressed = () => new Date(e.at);
-      const effects = this.paintOf(e.mutation, e.key, asExpressed, e.made?.id);
+      const effects = this.paintOf(e.mutation, e.key, asExpressed, e.made?.id, letter);
       if (effects.length > 0) this.overlays.set(e.id, effects);
       else this.unpaintedRestored.add(e.id);
     } catch { /* a malformed or out-of-vocabulary mutation paints nothing; the wire decides */ }
@@ -638,7 +639,7 @@ export abstract class EngineLifecycle extends EngineTrash {
       ...(e.createAttempted === true ? { createAttempted: true } : {}),
       ...(e.mutation.kind === "mail_send" && isCreatedRow(e.createdRow) ? { createdRow: e.createdRow } : {}),
       ...(e.scheduleAsked === true ? { scheduleAsked: true as const } : {}),
-      ...(e.mutation.kind === "draft_save" ? { letter: restoredLedger(e) } : {}),
+      ...(letter ? { letter } : {}),
       // A released intent stays on the row as a record and never rides a replay's confirmation.
       ...(e.released === true ? { released: true as const } : andDoneOf(e)),
       ...(e.confirmed === true ? { confirmed: true as const } : {}),
@@ -1111,6 +1112,7 @@ export abstract class EngineLifecycle extends EngineTrash {
       this.reconcileOptimisticSent();
       if (this.optimisticSent.size !== before) this.overlayRev++;
       if (this.repaintRestored()) this.overlayRev++;
+      this.refreshDraftBases();
       // THE DRAIN'S LAST WORD: this mirror was fully caught up at this moment, on this device's
       // own clock. Written at COMPLETION and nowhere earlier — a drain that fails or aborts
       // mid-backlog leaves the old stamp standing, so the next drain still reads as a stale

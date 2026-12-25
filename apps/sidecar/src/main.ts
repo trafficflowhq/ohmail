@@ -182,9 +182,10 @@ export function configFromEnv(env: NodeJS.ProcessEnv = process.env): Omit<Sideca
   return {
     dataDir: env.OHMAIL_DATA_DIR ?? required("OHMAIL_DATA_DIR"),
     ...(env.OHMAIL_ATTACHMENT_STAGING_DIR ? { attachmentStagingDir: env.OHMAIL_ATTACHMENT_STAGING_DIR } : {}),
-    // The files of drafts, kept beside the store. `open` alone turns them on, as a server's own variable does for its accounts.
-    ...(env.OHMAIL_DRAFT_FILES === "open"
-      ? { draftFiles: draftFilesHere(env.OHMAIL_DATA_DIR ?? required("OHMAIL_DATA_DIR")) } : {}),
+    // The files of drafts, kept beside the store. `open` turns them on, as a server's own variable does for its accounts;
+    // `closed` is the way out of it, as there: no new file, and what is here is still sent, read, taken off and cleaned up.
+    ...(env.OHMAIL_DRAFT_FILES === "open" || env.OHMAIL_DRAFT_FILES === "closed"
+      ? { draftFiles: draftFilesHere(env.OHMAIL_DATA_DIR ?? required("OHMAIL_DATA_DIR"), env.OHMAIL_DRAFT_FILES === "open") } : {}),
     imap: {
       host: env.OHMAIL_IMAP_HOST ?? required("OHMAIL_IMAP_HOST"),
       port: Number(env.OHMAIL_IMAP_PORT ?? 993),

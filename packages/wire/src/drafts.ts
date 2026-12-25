@@ -173,6 +173,11 @@ export interface DraftDTO {
    */
   contentRevision: string;
   /**
+   * The save (or create) this content came from: a digest of its key (`draftSavedBy`). A device whose answer was lost
+   * reads here whether the version it sees is its own. Absent: an older server, an older row, a writer without a key.
+   */
+  savedBy?: string;
+  /**
    * Present when the read asked by keys (`?undoCreate=`): the first of them that wrote this draft, and the version it
    * left. A create is asked for by its Idempotency-Key, a save made on a stated version by `save:` and its key.
    */
@@ -271,6 +276,8 @@ export interface EngineDraft {
   accepted?: boolean;
   /** The server's version of the row's words; absent from an older server or an overlay. */
   contentRevision?: string;
+  /** The save this content came from, as {@link DraftDTO.savedBy}. */
+  savedBy?: string;
   /**
    * Client-local, never on a server row or the wire: the Idempotency-Key of the `draft_save` create
    * that painted this row and has not settled. Its id is local until then; a door binds the key.

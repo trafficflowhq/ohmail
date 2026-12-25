@@ -12,7 +12,12 @@ import type { SQL } from "drizzle-orm";
 import { dialect } from "@trafficflow/db/dialect";
 /* The mail leaf, never the barrel: the local engines bundle this pass. */
 import {
-  HTML_WORDS_READ_MAX, searchInputsFromStore, snippetOfText, textFromHtml, upsertMessageSearchRows,
+  accountHasLivingMail,
+  HTML_WORDS_READ_MAX,
+  searchInputsFromStore,
+  snippetOfText,
+  textFromHtml,
+  upsertMessageSearchRows,
 } from "@trafficflow/core/mail";
 
 /**
@@ -65,8 +70,19 @@ export interface HtmlWordsBackfillResult {
   readonly marked: boolean;
 }
 
-/** The accounts still owed the walk: not erased, living mail, no stamp. `shard` is a predicate over `accounts.id`. */
-export async function htmlWordsOwedAccounts(db: Tx, opts: { limit: number; shard?: SQL; forAccount?: (accountId: string) => Tx }): Promise<string[]> {
+/**
+ * The accounts still owed the walk: not erased, living mail, no stamp. `shard` is a predicate over
+ * `accounts.id`; `hasLivingMail` is a caller's shared lookup for the living-mail question.
+ */
+export async function htmlWordsOwedAccounts(
+  db: Tx,
+  opts: {
+    limit: number;
+    shard?: SQL;
+    forAccount?: (accountId: string) => Tx;
+    hasLivingMail?: (accountId: string) => Promise<boolean>;
+  },
+): Promise<string[]> {
   if (opts.limit === 0) return [];
   const query = db.select({ id: accounts.id }).from(accounts)
     .leftJoin(passProgress, onPass(JOB, accounts.id))
@@ -79,11 +95,11 @@ export async function htmlWordsOwedAccounts(db: Tx, opts: { limit: number; shard
     .orderBy(accounts.id);
   if (opts.forAccount === undefined) return (await query.limit(opts.limit)).map((row) => row.id);
 
+  const accountDb = opts.forAccount;
+  const livingMail = opts.hasLivingMail ?? ((id: string) => accountHasLivingMail(accountDb(id), id));
   const owed: string[] = [];
   for (const { id } of await query) {
-    const [letter] = await opts.forAccount(id).select({ id: messages.id }).from(messages)
-      .where(and(eq(messages.accountId, id), isNull(messages.deletedAt))).limit(1);
-    if (letter) owed.push(id);
+    if (await livingMail(id)) owed.push(id);
     if (owed.length === opts.limit) break;
   }
   return owed;

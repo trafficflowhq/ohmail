@@ -149,8 +149,14 @@ describe("a swipe on an Ohbox row", () => {
   it("starts on the sender's picture too, and does not move toward a state the letter has", () => {
     const world = touchWorld(letters());
     const picture = within(rowOf("a: Kiln").parentElement!).getByRole("button", {
-      name: "Select the message",
+      name: "Select the message · New 1",
     });
+    expect(
+      within(rowOf("r: Glaze").parentElement!).queryByRole("button", {
+        name: "Select the message · Earlier 1",
+      }),
+      "the older row's circle names its own group and place",
+    ).toBeTruthy();
     finger(picture).move(-20, 0).move(-90, 0).up();
     expect(world.said.bulk).toEqual([{ action: "read", ids: ["a"] }]);
     const f = finger(rowOf("r: Glaze")).move(-20, 0).move(-90, 0);

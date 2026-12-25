@@ -28,7 +28,9 @@ const wordsOf = (key, words) => (messages.update[key] = words);
 const locale = document.documentElement.lang;
 const messages = locale === "de" ? de : en;
 const t = (key, vars = {}) => messages.update[key].replace(/\\{(\\w+)\\}/g, (_, name) => vars[name]);
-const post = (offer) => store.post("mail", offer ? [updateNotice(t, offer, null)] : []);
+let hold = null;
+const post = (offer) => store.post("mail", offer ? [updateNotice(t, offer, hold)] : []);
+window.hold = (next) => ((hold = next), post(currentUpdateOffer()));
 subscribeUpdateOffer(post);
 post(currentUpdateOffer());
 
@@ -154,13 +156,7 @@ it("downloads an available update with byte progress, then restarts on request",
   await expect.poll(() => bar.getAttribute("aria-valuenow")).toBe("25");
   await report({ state: "downloading", downloaded: 36, total: 48 });
   await expect.poll(() => bar.getAttribute("aria-valuenow")).toBe("75");
-  expect(
-    await bar
-      .locator("span")
-      .evaluate(
-        (fill) => fill.getBoundingClientRect().width / fill.parentElement!.getBoundingClientRect().width,
-      ),
-  ).toBeCloseTo(0.75);
+  expect(await bar.locator("circle").last().getAttribute("stroke-dasharray")).toBe("75 100");
   await page.getByText("75%", { exact: true }).waitFor();
   await capture("progress");
 
@@ -186,25 +182,12 @@ it("shows a plain download failure and retries from the card", async () => {
     error: "Network stack detail",
   });
   const card = page.getByRole("status");
-  expect(await card.innerText()).toContain("The download failed");
+  expect(await card.innerText()).toContain("Download failed");
   expect(await card.innerText()).not.toContain("Network stack detail");
   await card.getByRole("button", { name: "Retry" }).click();
   await expect.poll(actionCount).toBe(1);
   await report({ state: "downloading", downloaded: 4, total: 8 });
   await expect.poll(() => bar.getAttribute("aria-valuenow")).toBe("50");
-});
-
-it("keeps the ready card within two compact rows at the default sidebar width", async () => {
-  await open("de");
-  await report({ state: "ready", canInstall: true });
-  const card = page.getByRole("status");
-  await card.waitFor();
-  await capture(process.env.DESKTOP_UPDATE_CARD_CAPTURE_PHASE ?? "after");
-  expect((await page.locator("#root").boundingBox())?.width).toBe(224);
-  expect((await card.boundingBox())?.height).toBeLessThanOrEqual(54);
-  expect(await card.evaluate((element) => element.scrollWidth)).toBe(
-    await card.evaluate((element) => element.clientWidth),
-  );
 });
 
 it("keeps a stale Update click from restarting and saves the draft on explicit Restart", async () => {
@@ -226,167 +209,97 @@ it("keeps a stale Update click from restarting and saves the draft on explicit R
   await expect.poll(restarts).toEqual(["saved", "restart"]);
 });
 
-/** The card as the eye reads it: the room at its four edges, the edges its words stand on, and what does not fit. */
+/** The card as the eye reads it: its words, the quiet answer under them and the one round press. */
 async function measure() {
   return page.getByRole("status").evaluate((card) => {
-    const box = card.getBoundingClientRect();
+    const at = (element: Element) => element.getBoundingClientRect();
     const words = (element: Element) => {
       const range = document.createRange();
       range.selectNodeContents(element);
-      return range.getBoundingClientRect();
+      return range;
     };
-    const title = card.querySelector("b")!;
-    /* The sentence takes the lines it wraps to and no more: a long German failure sentence stands
-       two lines high at a narrow rail, and the card grows by exactly that line. The title is a
-       block with a single rect, so its lines are counted on the words inside it. */
-    const titleWords = document.createRange();
-    titleWords.selectNodeContents(title);
-    const titleLines = titleWords.getClientRects().length;
-    const titleLine = title.getBoundingClientRect().height / titleLines;
-    const buttons = [...card.querySelectorAll("button")];
-    const quiet = (button: Element) => button.getAttribute("data-kind") === "quiet";
-    /* A filled answer ends where its fill ends, a quiet one where its word does. */
-    const edges = buttons.map((button) => (quiet(button) ? words(button) : button.getBoundingClientRect()));
-    const tops = [title, ...buttons].map((part) => part.getBoundingClientRect().top - box.top);
-    const bottoms = [title, ...buttons].map((part) => box.bottom - part.getBoundingClientRect().bottom);
+    const box = at(card);
+    const [later, press] = [...card.querySelectorAll("button")];
+    const title = words(card.querySelector("b")!);
+    const inside = [title.getBoundingClientRect(), at(later!), at(press!)].every(
+      (part) => part.left >= box.left && part.right <= box.right && part.top >= box.top && part.bottom <= box.bottom,
+    );
     return {
       height: box.height,
-      titleLines,
-      titleLine,
-      top: Math.min(...tops),
-      bottom: Math.min(...bottoms),
-      left: words(title).left - box.left,
-      right: Math.min(...edges.map((edge) => box.right - edge.right)),
-      under: edges[0]!.top > title.getBoundingClientRect().bottom,
-      firstAnswer: edges[0]!.left - box.left,
-      fits:
-        card.scrollWidth <= card.clientWidth &&
-        buttons.every((button) => {
-          const drawn = button.getBoundingClientRect();
-          const word = words(button);
-          return (
-            button.scrollWidth <= button.clientWidth &&
-            word.left >= drawn.left &&
-            word.right <= drawn.right &&
-            word.top >= drawn.top &&
-            word.bottom <= drawn.bottom &&
-            drawn.left >= box.left &&
-            drawn.right <= box.right &&
-            drawn.bottom <= box.bottom
-          );
-        }),
+      lines: title.getClientRects().length,
+      inside: inside && card.scrollWidth <= card.clientWidth,
+      laterUnderTitle: at(later!).top >= title.getBoundingClientRect().bottom - 2,
+      sameEdge: Math.abs(words(later!).getBoundingClientRect().left - title.getBoundingClientRect().left),
+      press: [at(press!).width, at(press!).height],
+      pressClearOfWords: at(press!).left - Math.max(title.getBoundingClientRect().right, at(later!).right),
+      pressToEdge: box.right - at(press!).right,
+      pressOffMiddle: Math.abs(at(press!).top + at(press!).height / 2 - box.top - box.height / 2),
     };
   });
 }
 
-const cards = [
-  { face: "oh", locale: "en", room: 8, height: 60 },
-  { face: "oh", locale: "de", room: 8, height: 60 },
-  { face: "mono", locale: "en", room: 6, height: 54 },
-  { face: "mono", locale: "de", room: 6, height: 54 },
-];
-
-it.each(cards)(
-  "stands evenly in its edges with no answer cut, at every rail width, in $face and $locale",
-  async ({ face, locale, room, height }) => {
-    await open(locale, face, "light", "200px");
-    const words = locale === "de" ? "Zum Aktualisieren neu starten" : "Restart and update now";
-    const failed = { state: "failed", canCheck: true, lastResult: "failed", pressedAt: 5, downloadFailed: true };
-    for (const [name, shape, tall] of [
-      ["available", { state: "available", canCheck: true }, false],
-      ["ready", { state: "ready", canInstall: true }, false],
-      ["failed", failed, false],
-      ["long version", { state: "ready", canInstall: true, offered: "2.1.12-preview.20261223" }, true],
-      ["long answer", { state: "ready", canInstall: true, offered: "2.1.13" }, true],
-    ] as const) {
-      if (name === "long answer")
-        await page.evaluate((value) => {
-          const shell = window as unknown as { wordsOf(key: string, words: string): void };
-          shell.wordsOf("lineRestartToUpdate", value);
-        }, words);
-      await report(shape);
-      for (const width of ["200px", "var(--rail)", "360px"]) {
-        await page.locator("#root").evaluate((root, value) => (root.style.width = value), width);
-        const where = `${name} at ${width}`;
-        const card = await measure();
-        await capture(["even", face, locale, width.replace(/\W/g, ""), name.replace(" ", "-")].join("-"));
-        expect.soft(card.fits, where).toBe(true);
-        expect.soft(card.left, where).toBeCloseTo(room, 0);
-        expect.soft(card.right, where).toBeCloseTo(room, 0);
-        expect.soft(card.top, where).toBeCloseTo(room, 0);
-        expect.soft(card.bottom, where).toBeCloseTo(room, 0);
-        if (card.under) expect.soft(card.firstAnswer, where).toBeCloseTo(card.left, 0);
-        /* The budget is one sentence line plus the answer row; a sentence that wraps stands on
-           its own lines and nothing may be added beyond them. */
-        if (!tall)
-          expect
-            .soft(card.height, where)
-            .toBeLessThanOrEqual(height + (card.titleLines - 1) * card.titleLine);
-      }
+it.each([
+  ["oh", "en"],
+  ["oh", "de"],
+  ["mono", "en"],
+  ["mono", "de"],
+])("shows Later at once under the words and one round press beside them, in %s and %s", async (face, locale) => {
+  await open(locale, face, "light", "200px");
+  const failed = { state: "failed", canCheck: true, lastResult: "failed", pressedAt: 5, downloadFailed: true };
+  for (const [name, shape] of [
+    ["available", { state: "available", canCheck: true }],
+    ["ready", { state: "ready", canInstall: true }],
+    ["failed", failed],
+    ["long version", { state: "ready", canInstall: true, offered: "2.1.12-preview.20261223" }],
+  ] as const) {
+    await report(shape);
+    for (const width of ["200px", "var(--rail)", "360px"]) {
+      await page.locator("#root").evaluate((root, value) => (root.style.width = value), width);
+      const where = `${name} at ${width}`;
+      const card = await measure();
+      await capture(["split", face, locale, width.replace(/\W/g, ""), name.replace(" ", "-")].join("-"));
+      expect.soft(card.inside, where).toBe(true);
+      expect.soft(card.laterUnderTitle, where).toBe(true);
+      expect.soft(card.sameEdge, where).toBeLessThanOrEqual(1);
+      expect.soft(card.press, where).toEqual([36, 36]);
+      expect.soft(card.pressClearOfWords, where).toBeGreaterThanOrEqual(8);
+      expect.soft(card.pressToEdge, where).toBeCloseTo(8, 0);
+      expect.soft(card.pressOffMiddle, where).toBeLessThanOrEqual(1);
+      if (card.lines === 1) expect.soft(card.height, where).toBeLessThanOrEqual(62);
     }
-  },
-  30000,
-);
+  }
+}, 30000);
 
-it("stands as one line, as high as a row of the rail, where the rail is wide enough", async () => {
-  await open("en", "oh", "light", "360px");
-  await report({ state: "ready", canInstall: true });
-  const row = (await page.getByRole("button", { name: "Pull new mail" }).boundingBox())!;
-  expect((await measure()).height).toBe(row.height);
-});
-
-it("names the card by its sentence, which no dot ends", async () => {
+it("says what the round press does, to the pointer and to a screen reader, and waits without one", async () => {
   await open();
   await report({ state: "ready", canInstall: true });
-  const card = page.getByRole("status", { name: "ohmail 2.1.12 is ready", exact: true });
-  await card.waitFor({ timeout: 2000 });
-  expect(await card.locator(".oh-dot").count()).toBe(0);
+  const press = page.getByRole("button", { name: "Restart to update", exact: true });
+  expect(await press.getAttribute("data-tip")).toBe("Restart to update");
+  // The sign is its own: the refresh arrow under the card means new mail.
+  const drawing = (button: string) => page.getByRole("button", { name: button }).first().locator("svg").innerHTML();
+  expect(await drawing("Restart to update")).not.toBe(await drawing("Pull new mail"));
 });
 
-for (const engine of [chromium, webkit]) {
-  it(`keeps both ready actions together in keyboard order in the narrowest rail in ${engine.name()}`, async () => {
-    const target = engine === chromium ? browser : await engine.launch();
-    try {
-      for (const locale of ["en", "de"]) {
-        for (const face of ["oh", "mono"]) {
-          for (const scheme of ["light", "dark"]) {
-            await page.close();
-            page = await target.newPage();
-            await open(locale, face, scheme, "200px");
-            await report({ state: "ready", canInstall: true });
-            const card = page.getByRole("status");
-            const restart = card.getByRole("button", {
-              name: locale === "en" ? "Restart to update" : "Neu starten",
-            });
-            const later = card.getByRole("button", { name: locale === "en" ? "Later" : "Später" });
-            await restart.waitFor({ timeout: 2000 });
-            await page.evaluate(() => document.fonts.ready.then(() => undefined));
-            await capture([engine.name(), locale, face, scheme].join("-"));
-            const first = (await restart.boundingBox())!;
-            const second = (await later.boundingBox())!;
-            const box = (await card.boundingBox())!;
-            const title = card.locator("b");
-            const rail = (await page.locator(".oh-rail").boundingBox())!;
-            expect(rail.width).toBe(200);
-            expect(box.x).toBeGreaterThan(rail.x);
-            expect(box.x + box.width).toBeLessThan(rail.x + rail.width);
-            expect(first.y).toBe(second.y);
-            expect(first.x + first.width).toBeLessThan(second.x);
-            expect(second.x + second.width).toBeLessThan(box.x + box.width);
-            expect(first.x).toBeGreaterThan(box.x);
-            expect(await title.evaluate((el) => el.getClientRects().length)).toBe(1);
-            const heading = (await title.boundingBox())!;
-            expect(heading.y + heading.height).toBeLessThan(first.y);
-            expect(await card.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
-            expect(await later.getAttribute("data-kind")).toBe("quiet");
-            await restart.focus();
-            await page.keyboard.press("Tab");
-            expect(await later.evaluate((el) => document.activeElement === el)).toBe(true);
-          }
-        }
-      }
-    } finally {
-      if (target !== browser) await target.close();
-    }
-  }, 60000);
-}
+it("keeps the keys in the notice when the press under them goes", async () => {
+  await open();
+  await report({ state: "ready", canInstall: true });
+  await page.getByRole("button", { name: "Restart to update", exact: true }).focus();
+  const hold = (next: string | null) =>
+    page.evaluate((value) => (window as unknown as { hold(next: string | null): void }).hold(value), next);
+  await hold("send");
+  await page.getByText("Restart waits for your letter").waitFor();
+  const focused = () =>
+    page.evaluate(() => {
+      const at = document.activeElement!;
+      return at.closest("[role=status]") ? (at.textContent ?? "") : "outside";
+    });
+  expect(await focused()).toBe("Later");
+  await hold(null);
+  await page.getByRole("button", { name: "Restart to update", exact: true }).focus();
+  await report({ state: "downloading", downloaded: 1 });
+  await expect.poll(focused).toBe("Downloading");
+  // No size known: the quarter goes round.
+  expect(await page.getByRole("progressbar").locator("svg").evaluate((svg) => svg.getAnimations().length)).toBe(1);
+  await report({ state: "downloading", downloaded: 1, total: 4 });
+  await expect.poll(() => page.getByRole("progressbar").locator("svg").evaluate((svg) => svg.getAnimations().length)).toBe(0);
+});

@@ -128,19 +128,22 @@ export function bodyTermOf(rule: RuleDTO): string {
  * for. An empty or whitespace query matches everything, and `"all"` is every destination.
  */
 export function filterRules(rules: readonly RuleDTO[], query: string, facet: Folder | "all"): RuleDTO[] {
-  const q = query.trim().toLowerCase();
+  // Search text compares as NFC, so a decomposed name in a rule and a composed query — either
+  // way round — still meet.
+  const fold = (text: string) => text.toLowerCase().normalize("NFC");
+  const q = fold(query.trim());
   return rules.filter(
     (r) =>
       (facet === "all" || r.destination === facet) &&
       (q === "" ||
-        r.match.toLowerCase().includes(q) ||
+        fold(r.match).includes(q) ||
         // …and over the form the ROW SHOWS. On an internationalized domain the row reads
         // `müller.example` and the stored match is `xn--mller-kva.example`, so searching only the
         // stored one loses the rule to the very characters the reader can see (`shell/idn.ts`).
-        displayRuleMatch(r.match).toLowerCase().includes(q) ||
-        subjectTermOf(r).toLowerCase().includes(q) ||
+        fold(displayRuleMatch(r.match)).includes(q) ||
+        fold(subjectTermOf(r)).includes(q) ||
         // The body term, for the subject term's reason: it is what defines the rule.
-        bodyTermOf(r).toLowerCase().includes(q)),
+        fold(bodyTermOf(r)).includes(q)),
   );
 }
 

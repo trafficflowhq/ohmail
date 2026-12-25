@@ -164,6 +164,9 @@ export function useHeldRowRoutes(here: ScreeningDest | null) {
   return { routable: routing !== null, routesOf: useStableCallback(of) };
 }
 
+/** A row's order: the two everyday places first, the one that puts a sender out of sight last. */
+const ROW_ORDER: readonly ScreeningDest[] = ["ohbox", "receipts", "reads", "screened"];
+
 /** Stands for no routing in the held record: never read, as `routable` is false. */
 const NO_ROUTE = {} as SenderRoute;
 
@@ -174,7 +177,7 @@ function useRoutesOf(here: ScreeningDest | null, routing: SenderRoute | null) {
   return (letter: EngineMessage | null, card?: (at: HTMLElement) => void) => {
     if (!routing || !letter || !routing.can(letter)) return undefined;
     const current = here ?? routing.placeOf(letter);
-    const choices = ROUTE_PLACES.map((p) => ({
+    const choices = ROW_ORDER.map((dest) => ROUTE_PLACES.find((p) => p.dest === dest)!).map((p) => ({
       id: p.dest,
       label: s(PILE_VERB_KEY[p.dest]),
       icon: p.icon,
@@ -189,7 +192,9 @@ function useRoutesOf(here: ScreeningDest | null, routing: SenderRoute | null) {
         .filter((p) => p.id !== current)
         .map((p) => ({
           id: p.id,
-          icon: p.icon,
+          icon: p.id === "screened" ? ("screenout" as const) : p.icon,
+          tip: t(`routeTip.${p.id}`),
+          hot: p.id === "screened",
           label: `${t("moveSenderTo", { place: routing.word(p.id) })} · s ${p.key}`,
           keyHint: `s ${p.key}`,
           onPress: p.press,

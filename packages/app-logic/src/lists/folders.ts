@@ -51,14 +51,22 @@ export interface FolderTreeRow {
  */
 export function folderTree(folders: readonly FolderEntity[]): FolderTreeRow[] {
   const all = [...folders].sort((a, b) =>
-    a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }));
+    a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }),
+  );
   const names = new Set(all.map((f) => f.name));
+  // Bucketed once up front: the walk asks the map instead of every folder about every parent.
+  const children = new Map<string, FolderEntity[]>();
+  for (const f of all) {
+    const p = folderParentOf(f.name);
+    if (p === null) continue;
+    const bucket = children.get(p);
+    if (bucket) bucket.push(f);
+    else children.set(p, [f]);
+  }
   const out: FolderTreeRow[] = [];
   const walk = (f: FolderEntity, depth: number): void => {
     out.push({ folder: f, depth });
-    for (const c of all) {
-      if (folderParentOf(c.name) === f.name) walk(c, depth + 1);
-    }
+    for (const c of children.get(f.name) ?? []) walk(c, depth + 1);
   };
   for (const f of all) {
     const p = folderParentOf(f.name);
@@ -194,9 +202,7 @@ export interface JunkBearingRow {
  * somebody and a list is not a sentence. `null` covers every absence alike — no Junk folder, no
  * attach yet, an API older than the field — because all three mean there is nothing to assert.
  */
-export function junkFolderSaid(
-  mailboxes: readonly JunkBearingRow[],
-): { named: string } | "unnamed" | null {
+export function junkFolderSaid(mailboxes: readonly JunkBearingRow[]): { named: string } | "unnamed" | null {
   const leaves = new Set<string>();
   for (const m of mailboxes) {
     // A stood-down mailbox is another install's; the Junk window does not read it either

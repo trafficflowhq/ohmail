@@ -451,6 +451,42 @@ for (const major of PG_MAJORS) {
       await check("broken");
     }, CASE_MS);
 
+    it("a service set back to the release before a new table starts beside that table's own policies", async () => {
+      const db = await ground.clone("ground", "newer_table");
+      const check = async (verdict: string) => {
+        for (const role of ["ohmail_api", "ohmail_worker"] as const) {
+          const client = ground.connectAs(db, role);
+          try {
+            expect((await runtimeLock({ $client: client }, role)).verdict, role).toBe(verdict);
+          } finally {
+            await client.end({ timeout: 5 });
+          }
+        }
+      };
+      // As the newer release leaves it: locked by its setup, with the prune's two policies this list does not hold.
+      await plantAndCensus(db, ["create table public.newer_files (id int, account_id uuid not null, expires_at timestamptz)"]);
+      await ground.setup(db, MIGRATOR_ROLE);
+      const past = (name: string, verb: string, to: string) =>
+        `create policy ${name} on public.newer_files for ${verb} to ${to} using (expires_at <= pg_catalog.now())`;
+      await plantAndCensus(db, [past("lock_worker_past_read", "select", "ohmail_worker"), past("lock_worker_past_delete", "delete", "ohmail_worker")]);
+      await check("locked");
+      // What the lock itself asks of every table stays asked of this one.
+      await plantAndCensus(db, [past("open_to_all", "select", "public")]);
+      await check("broken");
+      await plantAndCensus(db, ["drop policy open_to_all on public.newer_files", "alter table public.newer_files no force row level security"]);
+      await check("broken");
+      await plantAndCensus(db, ["alter table public.newer_files force row level security"]);
+      await check("locked");
+      // A table this release does hold keeps to its list.
+      await plantAndCensus(db, ["create policy lock_worker_past_read on public.messages for select to ohmail_worker using (false)"]);
+      const worker = ground.connectAs(db, "ohmail_worker");
+      try {
+        expect((await runtimeLock({ $client: worker }, "ohmail_worker")).verdict).toBe("broken");
+      } finally {
+        await worker.end({ timeout: 5 });
+      }
+    }, CASE_MS);
+
     it("a table in no class is red, and the setup refuses with nothing written", async () => {
       const db = await ground.clone("ground", "drift_unclassed");
       expect(await plantAndCensus(db, ["create table public.planted_free (id int)"]))

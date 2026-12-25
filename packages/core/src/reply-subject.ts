@@ -80,9 +80,14 @@ export const SUBJECT_PREFIX_TOKENS: readonly string[] = SUBJECT_PREFIXES.map((p)
  * the anatomy has a second, non-JS consumer: the thread-name heal pre-filters candidate rows in
  * SQL (`subject ~* …`), and Postgres AREs understand this exact syntax — `(?:…)`, `\s`, `\d`
  * and the bracket expression included. One definition, two engines; they cannot drift apart.
+ * The spaces after the bracketed count sit INSIDE the optional group, not beside a second
+ * `\s*`: two adjacent space runs let a long run with no colon be shared out between them, and
+ * the work then grows with the square of the run's length.
  */
+const PREFIX_TAIL = `\\.?\\s*(?:\\[\\d+\\]\\s*)?[:：]`;
+
 export const SUBJECT_PREFIX_PATTERN =
-  `^(?:${SUBJECT_PREFIX_TOKENS.join("|")})\\.?\\s*(?:\\[\\d+\\])?\\s*[:：]`;
+  `^(?:${SUBJECT_PREFIX_TOKENS.join("|")})${PREFIX_TAIL}`;
 
 const SUBJECT_PREFIX_RE = new RegExp(`${SUBJECT_PREFIX_PATTERN}\\s*`, "i");
 
@@ -104,9 +109,7 @@ export function baseSubject(subject: string): string {
   }
 }
 
-const LEADING_PREFIX_RE = new RegExp(
-  `^(${SUBJECT_PREFIX_TOKENS.join("|")})\\.?\\s*(?:\\[\\d+\\])?\\s*[:：]`, "i",
-);
+const LEADING_PREFIX_RE = new RegExp(`^(${SUBJECT_PREFIX_TOKENS.join("|")})${PREFIX_TAIL}`, "i");
 const FORWARD_TOKENS = new Set(SUBJECT_PREFIXES.filter((p) => p.kind === "forward").map((p) => p.token));
 
 /**

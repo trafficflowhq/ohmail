@@ -32,7 +32,12 @@ export interface RadioLinesProps<V extends string> {
 /** Two answers with consequences. The choice takes effect at once; the arrows move it. */
 export function RadioLines<V extends string>({ label, options, value, onChange, kind }: RadioLinesProps<V>) {
   const group = useRef<HTMLDivElement | null>(null);
+  // The arrows and the tab stop walk the enabled choices only: a disabled button cannot take the focus.
+  const enabled = options.flatMap((option, i) => (option.disabled ? [] : [i]));
+  const stop = enabled.find((i) => options[i]!.value === value) ?? enabled[0];
   const move = (e: KeyboardEvent<HTMLDivElement>) => {
+    // Alt with an arrow is the browser's back and forward.
+    if (e.altKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")) return;
     if (e.key === "Enter") {
       const form = e.currentTarget.closest("form");
       if (form === null || e.defaultPrevented) return;
@@ -54,16 +59,14 @@ export function RadioLines<V extends string>({ label, options, value, onChange, 
           : 0;
     const edge = e.key === "Home" ? 0 : e.key === "End" ? options.length - 1 : null;
     if (!step && edge === null) return;
+    if (stop === undefined) return;
     e.preventDefault();
-    const at = Math.max(
-      0,
-      options.findIndex((o) => o.value === value),
-    );
-    const to = edge ?? (at + step + options.length) % options.length;
+    const at = Math.max(0, enabled.indexOf(stop));
+    const index = edge !== null ? (edge === 0 ? enabled[0]! : enabled[enabled.length - 1]!) : null;
+    const to = index ?? enabled[(at + step + enabled.length) % enabled.length]!;
     onChange?.(options[to]!.value);
     group.current?.querySelectorAll<HTMLElement>('[role="radio"]')[to]?.focus();
   };
-  const taken = options.some((o) => o.value === value);
   return (
     <div
       ref={group}
@@ -83,7 +86,7 @@ export function RadioLines<V extends string>({ label, options, value, onChange, 
             role="radio"
             aria-checked={checked}
             disabled={option.disabled}
-            tabIndex={checked || (!taken && i === 0) ? 0 : -1}
+            tabIndex={i === stop ? 0 : -1}
             onClick={() => onChange?.(option.value)}
           >
             {kind === "sheet" ? <i className="oh-radioline-mark" aria-hidden="true" /> : null}

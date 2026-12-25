@@ -2222,6 +2222,8 @@ export const drafts = pgTable("drafts", {
   forwardSources: jsonb("forward_sources").$type<DraftForwardSource[]>(),
   replyAlternate: jsonb("reply_alternate").$type<DraftReplyAlternate>(),
   attachmentNames: jsonb("attachment_names").$type<string[]>(),
+  // Mail 0258: whose save the content is, `<version>.<digest of the save's key>` (`draftSavedAs`); NULL where no key was given.
+  savedBy: text("saved_by"),
 }, (t) => ({
   ixIdAccount: uniqueIndex("drafts_id_account_uq").on(t.id, t.accountId),
   ixAccount: index("drafts_account_updated_idx").on(t.accountId, t.updatedAt),

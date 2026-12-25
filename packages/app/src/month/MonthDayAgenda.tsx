@@ -72,6 +72,17 @@ export function PickedDay({
               !r.item.viewOnly &&
               "timeEditable" in r.item &&
               r.item.timeEditable === true;
+            // The waiting dot is silent to a screen reader; a letter's word stands on the second line already.
+            const suffix =
+              "letter" in r.item && r.item.letter
+                ? undefined
+                : r.item.state === "off"
+                  ? calendar("edit.cancelled")
+                  : r.item.waits
+                    ? calendar("toAnswer")
+                    : undefined;
+            const parts = [r.item.title, words, r.item.second, ...r.item.people, suffix];
+            const label = suffix === undefined ? undefined : parts.filter(Boolean).join(" · ");
             return (
               <HeldRow
                 key={r.key}
@@ -79,6 +90,7 @@ export function PickedDay({
                 day={input.anchor}
                 mark={{ kind: "calendar", tone: r.item.tone }}
                 title={r.item.title}
+                label={label}
                 recordId={r.item.ref.event}
                 saveMark={r.item.status?.mark}
                 saving={!!r.item.status && !r.item.status.confirmed && !r.item.status.failed}

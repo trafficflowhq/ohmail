@@ -25,6 +25,7 @@ export interface InvitationCardProps {
   show?: { label: string; onPress?: () => void };
   /** A one-line summary placed above a long letter. It keeps the same answer controls as the full card. */
   compact?: boolean;
+  /** Its day as a calendar leaf beside the words. */
   date?: { month: string; day: string };
 }
 
@@ -47,15 +48,16 @@ export function InvitationCard({
   compact = false,
   date,
 }: InvitationCardProps) {
+  const leaf = date ? (
+    <span className="oh-invcard-date" aria-hidden="true">
+      <small className="oh-invcard-month">{date.month}</small>
+      <b className="oh-invcard-day">{date.day}</b>
+    </span>
+  ) : null;
   if (compact) {
     return (
       <div className="oh-invcard oh-invcard-compact" role="group" aria-label={kind}>
-        {date ? (
-          <span className="oh-invcard-date" aria-hidden="true">
-            <small className="oh-invcard-month">{date.month}</small>
-            <b className="oh-invcard-day">{date.day}</b>
-          </span>
-        ) : null}
+        {leaf}
         <span className="oh-invcard-compact-main">
           <span className="oh-invcard-heading">
             <b className="oh-text oh-display oh-invcard-title" title={title}>
@@ -90,8 +92,8 @@ export function InvitationCard({
       </div>
     );
   }
-  return (
-    <div className="oh-invcard">
+  const said = (
+    <>
       <p className="oh-text oh-invcard-kind">{kind}</p>
       <h3 className="oh-text oh-display oh-invcard-title">{title}</h3>
       {when || was ? (
@@ -124,6 +126,13 @@ export function InvitationCard({
           ) : null}
         </div>
       ) : null}
+    </>
+  );
+  if (!leaf) return <div className="oh-invcard">{said}</div>;
+  return (
+    <div className="oh-invcard oh-invcard-dated">
+      {leaf}
+      <div className="oh-invcard-said">{said}</div>
     </div>
   );
 }

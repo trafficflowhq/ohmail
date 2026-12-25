@@ -723,6 +723,9 @@ const nextConfig = {
 
   // The one linter of this tree is `node tools/check.mjs`, with its baseline; the build checks the types only.
   eslint: { ignoreDuringBuilds: true },
+  // The app without its tests, which the host never gets. With them the program is three times as large and stops at the
+  // heap a builder gives Node; the typecheck job checks them.
+  typescript: { tsconfigPath: "tsconfig.build.json" },
 
   // `NEXT_PUBLIC_API_BASE` is DERIVED, never set by hand. The topology wants the browser to call
   // `/api`, which is only true when the rewrite that backs `/api` exists; two independent

@@ -3,26 +3,27 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { readerStatesPage } from "../../../packages/app/test/states/reader-states.mjs";
 import en from "../messages/en.json";
 
-const origin = "https://screener-rules.states.invalid";
+import { statesDoor, type StatesDoor } from "../../../test/support/states-door.js";
 let browser: Browser;
-let html: string;
+let door: StatesDoor;
 
 beforeAll(async () => {
-  html = await readerStatesPage("apps/webapp/test/phone-width-screener-page.tsx");
+  door = await statesDoor(await readerStatesPage("apps/webapp/test/phone-width-screener-page.tsx"));
   browser = await chromium.launch();
 }, 120_000);
-afterAll(async () => { await browser?.close(); });
+afterAll(async () => { await Promise.all([browser?.close(), door?.close()]); });
 
 async function visit(width: number, coarse: boolean, check: (page: Page) => Promise<void>, mono = false) {
   const page = await browser.newPage({ viewport: { width, height: width === 375 ? 812 : 900 }, hasTouch: coarse });
   try {
-    await page.route("**/*", (route) => (
-      route.request().url() === `${origin}/`
-        ? route.fulfill({ contentType: "text/html", body: html })
-        : route.abort()
-    ));
+    await page.route("**/*", (route) => {
+      const url = new URL(route.request().url());
+      return url.origin === door.origin && (url.pathname === "/" || /^\/block-\d+\.(css|js)$/.test(url.pathname))
+        ? route.continue()
+        : route.abort();
+    });
     await page.addInitScript("window.process = { env: {} };");
-    await page.goto(mono ? `${origin}/#mono` : origin);
+    await page.goto(door.origin + (mono ? "/#mono" : "/"));
     await row(page).waitFor({ timeout: 5000 });
     expect(await page.evaluate(() => matchMedia("(pointer: coarse)").matches)).toBe(coarse);
     await check(page);

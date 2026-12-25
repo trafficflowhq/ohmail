@@ -4,12 +4,13 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { chromium, webkit, type Browser, type Page } from "@playwright/test";
 import { build } from "esbuild";
-import { beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
 const origin = "https://mail.browser.test";
 let assets: { js: string; css: string };
 
-beforeAll(async () => {
+/* Built while the file is read: the page's bundle is seconds of work on a busy host, and a hook has ten. */
+{
   const bundle = await build({
     logLevel: "silent",
     entryPoints: [join(__dirname, "demo-page/classic-scrollbars.tsx")],
@@ -33,7 +34,7 @@ beforeAll(async () => {
     js: bundle.outputFiles.find((file) => file.path.endsWith(".js"))!.text,
     css: bundle.outputFiles.find((file) => file.path.endsWith(".css"))!.text,
   };
-});
+}
 
 async function openMail(browser: Browser, width: number, face: string, css = assets.css) {
   const page = await browser.newPage({

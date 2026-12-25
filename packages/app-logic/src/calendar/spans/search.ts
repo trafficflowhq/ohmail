@@ -16,9 +16,28 @@ export const wordsOf = (s: string): string[] =>
     .split(/[^\p{L}\p{N}]+/u)
     .filter(Boolean);
 
+/**
+ * One slip, decided without a table: equal words are 0; with a length difference of one, dropping the
+ * first mismatched unit from the longer leaves equal suffixes for 1, else 2; with equal lengths, one
+ * substitution at the mismatch, or two neighbours swapped. Anything further is 2.
+ */
+function oneSlip(a: string, b: string): number {
+  let i = 0;
+  while (i < a.length && i < b.length && a[i] === b[i]) i++;
+  if (i === a.length && i === b.length) return 0;
+  if (a.length !== b.length) {
+    const [short, long] = a.length < b.length ? [a, b] : [b, a];
+    return long.slice(i + 1) === short.slice(i) ? 1 : 2;
+  }
+  if (a.slice(i + 1) === b.slice(i + 1)) return 1;
+  if (a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2)) return 1;
+  return 2;
+}
+
 /** How many slips lie between two words, a swap of neighbours counted as one; anything over `max` is `max + 1`. */
 export function slips(a: string, b: string, max: number): number {
   if (Math.abs(a.length - b.length) > max) return max + 1;
+  if (max === 1) return oneSlip(a, b);
   let p2: number[] | null = null;
   let p1 = Array.from({ length: b.length + 1 }, (_, j) => j);
   for (let i = 1; i <= a.length; i++) {

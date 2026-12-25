@@ -1564,6 +1564,7 @@ packages/services/test/auth-fenced-openers.test.ts	source-text	reads source as t
 packages/services/test/away-responder-pass-hosts.test.ts	source-text	an import census: reads source as text (ts)	ohmail/package-borders	tools	
 packages/services/test/away-send-sites-census.test.ts	source-text	reads source as text (ts)	layer 1	services-proof	
 packages/services/test/brand-surfaces.test.ts	source-text	reads source as text (ts)	layer 1	services-proof	
+packages/services/test/budget-clock.test.ts	data	through packages/services/test/_budget-clock.ts: reads the kernel's processor counters (what the host took)	none	services-proof	
 packages/services/test/credential-report-commit-side.test.ts	source-text	reads source as text (ts)	layer 1	services-proof	
 packages/services/test/dialect-bridge-census.test.ts	source-text	walks source files: the services' use of the dialect bridge	layer 1	services-proof	
 packages/services/test/dto-away-replied-at.pg.test.ts	data	through apps/worker/test/_isolateddb-name.ts: reads the workspace's manifest	none	services-proof	
@@ -1605,6 +1606,8 @@ packages/services/test/screener-suggest-refund-obligation.test.ts	data	through p
 packages/services/test/screener-suggest-usage.test.ts	data	through packages/services/test/helpers/plane-pricing.ts: reads a recorded answer	none	services-proof	
 packages/services/test/screener-suggest.concurrency.pg.test.ts	data	through packages/services/test/helpers/plane-pricing.ts: reads a recorded answer	none	services-proof	
 packages/services/test/search-address.pg.test.ts	data	reads data files (execute, id, json)	none	services-proof	
+packages/services/test/search-budget-phone.test.ts	data	through packages/services/test/_budget-clock.ts: reads the kernel's processor counters (what the host took)	none	services-proof	
+packages/services/test/search-budget.pg.test.ts	data	through packages/services/test/_budget-clock.ts: reads the kernel's processor counters (what the host took)	none	services-proof	
 packages/services/test/search-index-backfill.pg.test.ts	source-text	an import census: reads source as text (ts)	ohmail/package-borders	tools	
 packages/services/test/sender-unverified.test.ts	data	through packages/services/test/helpers/plane-pricing.ts: reads a recorded answer	none	services-proof	
 packages/services/test/sensitive-rescreen.no-imap.test.ts	source-text	reads source as text (ts)	layer 1	services-proof	

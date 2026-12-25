@@ -35,9 +35,11 @@ export type RenameAnswer =
   { kind: "save"; name: string } | { kind: "same" } | { kind: "empty" } | { kind: "taken"; name: string };
 
 export function judgeTagName(tags: readonly TagDTO[], tagId: string, draft: string): RenameAnswer {
-  const name = draft.trim();
+  const name = draft.trim().replace(/\s+/g, " ");
   if (!name) return { kind: "empty" };
-  if (tags.find((tag) => tag.id === tagId)?.name === name) return { kind: "same" };
+  const now = tags.find((tag) => tag.id === tagId)?.name;
+  // An imported name may hold two spaces: a draft nobody changed is still the name it has.
+  if (now === name || now === draft) return { kind: "same" };
   const other = tags.find(
     (tag) => tag.id !== tagId && tag.name.toLocaleLowerCase() === name.toLocaleLowerCase(),
   );

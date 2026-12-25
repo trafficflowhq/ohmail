@@ -292,6 +292,23 @@ describe("a list's own field", () => {
     expect(names()).toHaveLength(3);
   });
 
+  it("composition keeps Ohbox words", () => {
+    ohbox(rows());
+    type("petra");
+    expect((field() as HTMLInputElement).value).toBe("petra");
+    expect(names()).toHaveLength(1);
+    /* Escape that ends an input method's turn is not a clear: the words stay. */
+    expect(fireEvent.keyDown(field(), { key: "Escape", isComposing: true })).toBe(true);
+    expect((field() as HTMLInputElement).value).toBe("petra");
+    expect(names()).toHaveLength(1);
+    expect(fireEvent.keyDown(field(), { key: "Escape", keyCode: 229 })).toBe(true);
+    expect((field() as HTMLInputElement).value).toBe("petra");
+    expect(names()).toHaveLength(1);
+    expect(fireEvent.keyDown(field(), { key: "Escape" })).toBe(false);
+    expect((field() as HTMLInputElement).value).toBe("");
+    expect(names()).toHaveLength(3);
+  });
+
   it("ArrowDown goes from the field to the first result", () => {
     ohbox(rows());
     field().focus();

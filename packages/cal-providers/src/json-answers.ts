@@ -73,10 +73,12 @@ const RFC3339_MAX_CHARS = 35;
 export function instantOfRfc3339(value: string): number | null {
   if (value.length > RFC3339_MAX_CHARS) return null;
   const m = RFC3339.exec(value);
-  if (m === null) return null;
+  if (m === null || Number(m[6]) > 60) return null;
   const wall = { year: Number(m[1]), month: Number(m[2]), day: Number(m[3]), hour: Number(m[4]), minute: Number(m[5]), second: Math.min(Number(m[6]), 59) };
   if (!isValidWall(wall)) return null;
   const offset = m[7]!;
+  // Past 23 hours or 59 minutes an offset names no zone, and no provider writes one.
+  if (offset.length === 6 && (Number(offset.slice(1, 3)) > 23 || Number(offset.slice(4, 6)) > 59)) return null;
   const east = offset === "Z" || offset === "z" ? 0 : (offset.startsWith("-") ? -1 : 1) * (Number(offset.slice(1, 3)) * 3600 + Number(offset.slice(4, 6)) * 60);
   return (wallSeconds(wall) - east) * MS_PER_SECOND;
 }

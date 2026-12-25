@@ -11,9 +11,13 @@ const MARK = /^\p{M}/u;
 
 /** How many of `word`'s own characters spell `count` folded ones: an accent rides with its letter. */
 function reach(word: string, count: number): number {
-  let end = 1;
-  while (end < word.length && fold(word.slice(0, end)).length < count) end++;
-  while (end < word.length && MARK.test(word.slice(end))) end++;
+  let end = 0;
+  let consumed = 0;
+  for (const ch of word) {
+    if (consumed >= count && !MARK.test(ch)) break;
+    end += ch.length;
+    consumed += fold(ch).length;
+  }
   return end;
 }
 

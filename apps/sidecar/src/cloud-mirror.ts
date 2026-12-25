@@ -43,7 +43,7 @@ import {
   organizerRequests, outboundSends, routingDecisions, rules, screenerLearning, tags, threadNotes, threads,
   trackerEvents, unsubscribeExamined, unsubscribeRecords,
 } from "@trafficflow/db/mail";
-import { BODIES_IDS_MAX, syncService } from "@trafficflow/services/mail";
+import { BODIES_IDS_MAX, draftSavedAs, syncService } from "@trafficflow/services/mail";
 import { createLiveArrivalPeek } from "./cloud-live-arrivals.js";
 import { DAMAGED, StoreStatementFaultError, needsActionSenderKey, searchInputsFromStore, upsertMessageSearchRows } from "@trafficflow/core/mail";
 // THE SHARED DRAIN POLICY — the ONE definition of "is this mirror behind", of the three
@@ -2224,7 +2224,7 @@ async function applyUpsert(
       const pageWithheld = d.bodyOmitted === "over_page_budget";
       const htmlCarried = !pageWithheld && d.bodyOmitted !== "sent";
       if (!bodyCarried && !(await draftPresent(tx, d.id))) return false;
-      const body = {
+      const copied = {
         accountId: world.accountId,
         // The draft's OWN sending mailbox — see the message branch. A draft written against the
         // synthetic id could never be sent: the hosted `PUT /drafts` refuses a mailbox that does
@@ -2252,6 +2252,10 @@ async function applyUpsert(
         sendError: d.sendError ?? null,
         updatedAt: asDate(d.updatedAt) ?? now,
       };
+      // The name of the save stands over this copy's own content, and over a whole one alone.
+      const savedBy = d.savedBy && bodyCarried && htmlCarried
+        ? draftSavedAs({ ...copied, body: d.body as string, html: d.html ?? null, replyAlternate: d.replyAlternate ?? null }, d.savedBy) : null;
+      const body = { ...copied, savedBy };
       if (bodyCarried) {
         await tx.insert(drafts).values({ id: d.id, ...body, body: d.body as string })
           .onConflictDoUpdate({ target: drafts.id, set: body });

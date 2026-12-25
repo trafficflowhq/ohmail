@@ -823,7 +823,7 @@ for (const major of PG_MAJORS) {
         idempotency_keys: await q1(`select key as v from idempotency_keys where key in ('dead', 'live')`),
         erased_bearers: await q1(`select token_hash as v from erased_bearers where token_hash in ('dead', 'live')`),
         attachment_staging: await q1(`select filename as v from attachment_staging where filename in ('dead', 'live')`),
-        draft_files: await q1(`select filename as v from draft_files where filename in ('dead', 'live')`),
+        draft_files: await q1(`select case filename when '' then 'ended, not deleted' else filename end as v from draft_files where filename in ('dead', 'live', '')`),
         staff_sessions: await q1(`select token_hash as v from staff_sessions where token_hash in ('dead', 'live')`),
         account_counters: await q1(`select substr(key, 12) as v from account_counters where key in ('factor-day:dead', 'factor-day:live')`),
         connect_attempts: await q1(`select reason as v from connect_attempts where reason in ('dead', 'live')`),
@@ -845,7 +845,9 @@ for (const major of PG_MAJORS) {
       await pruneErasedBearers(tx, now());
       await pruneErasedNotices(tx, now());
       await sweepExpiredStagingFor(tx, { remove: async () => {} } as never, now());
-      await sweepDraftFiles(tx, { remove: async () => {} } as never, now());
+      await sweepDraftFiles(tx, { remove: async () => {} } as never, now(), {
+        forAccount: (account) => bindDb(worker.db, { account }) as never,
+      });
       await db.execute(sql.raw(`delete from account_counters where (account_id, key) in (select account_id, key from account_counters
         where window_started_at < ${before(AUTH_THROTTLE_RETENTION_MS)} and (locked_until is null or locked_until <= now()) limit 100 for update skip locked)`));
     }

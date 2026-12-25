@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import type { EngineMessage, EngineMutation } from "@ohmail/wire";
-import { beforeAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { screen, within } from "@testing-library/react";
@@ -15,10 +15,6 @@ import {
 import messages from "../messages/en.json";
 import type { MailboxFacts } from "@ohmail/app-logic/mail-state/mail-state";
 import { stubThreadLayout, type ThreadLayout } from "./fixtures/thread-layout";
-
-beforeAll(async () => {
-  await import("./_mail-shell.js");
-});
 
 /**
  * ═══ THE OPEN LETTER, THE LIST CURSOR AND THE LIST ARE ONE STATE ACROSS A RESIZE ════════════
@@ -443,3 +439,6 @@ describe("Enter opens what the list cursor is on after a digit go-to", () => {
     await waitFor(newsIsOpen, "↵ on the focused rail row opening News");
   });
 });
+
+/* Loaded while the file is read, after all it sets up above: a hook's ten seconds are not this load's measure. */
+await import("./_mail-shell.js");

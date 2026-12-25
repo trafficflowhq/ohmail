@@ -10,7 +10,7 @@ import { ThemeProvider, ToastHost } from "@ohmail/ui";
 import messages from "../messages/en.json";
 import writeEn from "../../../packages/app/messages/write.en.json";
 import { headCount, openMarkAll } from "./ohbox/_list-actions.js";
-import { cursorRow, menuItem, openRow, reportPress, reportSays, seatedList } from "./ohbox/_finders.js";
+import { cursorRow, menuItem, openRow, pickedRows, reportPress, reportSays, seatedList } from "./ohbox/_finders.js";
 
 /**
  * A KEY THE SHEET LISTS DOES IN THAT VIEW WHAT ITS BUTTON DOES.
@@ -677,6 +677,12 @@ describe("the sheet's own table in News, Receipts, Trash and Spam", () => {
       for (const row of table.filter((r) => r.live && !r.helpOnly && r.label !== messages.shortcuts.undo && r.label !== v.here)) {
         for (const chord of row.chords) {
           await openOn(v);
+          const extendUp = v.name === "Spam" && row.label === messages.ohbox.keyExtendUp;
+          if (extendUp) {
+            expect(cursorRow(host!)?.dataset.id).toBe(screenerRows()[0]);
+            await key("j");
+            expect(cursorRow(host!)?.dataset.id).toBe(screenerRows()[1]);
+          }
           const goesToTop = row.label === "Back to top" && (v.name === "News" || v.name === "Receipts");
           if (goesToTop) {
             const stream = getByRole(host!, "region", { name: `${v.name} stream` });
@@ -688,6 +694,10 @@ describe("the sheet's own table in News, Receipts, Trash and Spam", () => {
           for (const s of await strokesOf(chord)) await key(s.key, s.init);
           await tick(50);
           const after = effect();
+          if (extendUp) {
+            expect(cursorRow(host!)?.dataset.id).toBe(screenerRows()[0]);
+            expect(pickedRows(host!).map((item) => item.dataset.id)).toEqual(screenerRows().slice(0, 2));
+          }
           if (goesToTop) expect([before.scroll, after.scroll]).toEqual([200, 0]);
           if (!moved(before, after)) dead.push(`${chord.join("")} ${row.label}`);
         }

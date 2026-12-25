@@ -232,7 +232,12 @@ export function useCheckClock(rows: ActivityRow[], open: boolean, now: number) {
   let next = Infinity;
   for (const { live, age, issue, loading, due } of rows) {
     if (!live && (!open || issue || loading || due)) continue;
-    if (age === null || !Number.isFinite(age) || age < 0) continue;
+    if (age === null || !Number.isFinite(age)) continue;
+    if (age < 0) {
+      // The server's check sits ahead of the device clock. Re-check once the clock may have caught up.
+      next = Math.min(next, now + Math.min(60_000, Math.max(1, -age - CLOCK_SKEW_MS)));
+      continue;
+    }
     next = Math.min(next, now + 60_000 - (age % 60_000));
   }
   useEffect(() => {

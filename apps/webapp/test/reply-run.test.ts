@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import type { EngineMutation } from "@ohmail/wire";
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { NextIntlClientProvider } from "next-intl";
@@ -73,10 +73,6 @@ let dispatched: EngineMutation[] = [];
 let sendFails = false;
 
 const REAL_MUTATE = OhmailEngine.prototype.mutate;
-
-beforeAll(async () => {
-  await import("../app/(product)/demo/DemoShell");
-});
 
 beforeEach(() => {
   window.location.hash = "#/triage";
@@ -438,3 +434,6 @@ describe("a Reply Run step is discharged by a DELIVERED reply, or not at all", (
     expect(kindsOf("triage_set"), "walking away discharged the item").toEqual([]);
   });
 });
+
+/* Loaded while the file is read, after all it sets up above: a hook's ten seconds are not this load's measure. */
+await import("../app/(product)/demo/DemoShell");

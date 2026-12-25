@@ -386,7 +386,24 @@ const VOID = new Set(["area", "base", "br", "col", "embed", "hr", "img", "input"
 export const HTML_WORDS_READ_MAX = 262_144;
 /** The words {@link htmlWords} returns, in characters. */
 export const HTML_WORDS_MAX = 65_536;
-const HIDDEN_STYLE = /(?:^|;)\s*display\s*:\s*none\s*(?:!important\s*)?(?:;|$)/i;
+const DISPLAY = /(?:^|;)[ \t\r\n\f]*display[ \t\r\n\f]*:([^;]*)/gi;
+/** The values a browser takes; anything else it drops, and the setting before it holds. */
+const DISPLAY_VALUE =
+  /^((?:block|inline|run-in|flow|flow-root|table|flex|grid|ruby|math|list-item|contents|none|inline-(?:block|table|flex|grid)|table-(?:row-group|header-group|footer-group|row|cell|column-group|column|caption)|-webkit-(?:inline-)?(?:box|flex)|initial|inherit|unset|revert|revert-layer)(?: (?:block|inline|flow|flow-root|table|flex|grid|ruby|math|list-item)){0,2}) ?(! ?important)?$/i;
+
+/** Whether a style hides its element: the last `display` it sets decides, and an important one before the others. */
+function hiddenStyle(style: string | undefined): boolean {
+  if (!style) return false;
+  let value = "";
+  let important = false;
+  for (const set of style.matchAll(DISPLAY)) {
+    const said = DISPLAY_VALUE.exec(set[1]!.replace(/[ \t\r\n\f]+/g, " ").replace(/^ | $/g, ""));
+    if (!said || (important && !said[2])) continue;
+    value = said[1]!.toLowerCase();
+    important = said[2] !== undefined;
+  }
+  return value === "none";
+}
 /** A token of preheader filler: only U+034F and format characters (ZWNJ, ZWSP, soft hyphen…). */
 const FILLER = /^[\u034f\p{Cf}]+$/u;
 const BLANK = /^>*$/;
@@ -471,7 +488,7 @@ export function htmlWords(html: string): string {
   const parser = new Parser({
     onopentag(name, attribs) {
       if (skip > 0) { if (!VOID.has(name)) skip += 1; return; }
-      if (UNDRAWN.has(name) || HIDDEN_STYLE.test(attribs.style ?? "")) { if (!VOID.has(name)) skip = 1; return; }
+      if (UNDRAWN.has(name) || hiddenStyle(attribs.style)) { if (!VOID.has(name)) skip = 1; return; }
       if (name === "br") {
         if (size > HTML_WORDS_MAX) return;
         if (line === "" && gap === 0) push(">".repeat(Math.min(quote, QUOTE_MAX)));

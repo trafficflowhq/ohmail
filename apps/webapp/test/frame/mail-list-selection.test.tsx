@@ -232,7 +232,7 @@ describe.each([1440, 390])("mail lists at %i pixels wide", (width) => {
       };
       const circle = (id: string) => {
         const row = rowFor(id);
-        return within(row.closest<HTMLElement>(".oh-row-slot") ?? row.parentElement!).getByRole("button", { name: words.ohbox.keyPick });
+        return within(row.closest<HTMLElement>(".oh-row-slot") ?? row.parentElement!).getByRole("button", { name: new RegExp(`^${words.ohbox.keyPick}`) });
       };
       const secondRow = () => within(rowFor(ids[1]!));
       const initial = place.list === "Screener" ? "S" : "A";

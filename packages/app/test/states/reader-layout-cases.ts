@@ -65,14 +65,23 @@ export function readerLayoutCases() {
             const page = await context.newPage();
             const below = Promise.withResolvers<void>();
             const above = Promise.withResolvers<void>();
+            /* Each late picture's request, as the page makes it: the event the case waits for before it reads the
+               pictures as in flight. A browser under load opens its first letter in more than a matcher's second. */
+            const asked = { below: Promise.withResolvers<void>(), above: Promise.withResolvers<void>() };
             try {
               await page.route("**/*", async (route) => {
                 const url = new URL(route.request().url());
                 if (url.origin !== ORIGIN) return route.abort();
                 if (url.pathname !== "/img") return route.fulfill({ contentType: "text/html", body: html });
                 const name = url.searchParams.get("name");
-                if (name === "below.png") await below.promise;
-                if (name === "above.png") await above.promise;
+                if (name === "below.png") {
+                  asked.below.resolve();
+                  await below.promise;
+                }
+                if (name === "above.png") {
+                  asked.above.resolve();
+                  await above.promise;
+                }
                 return route.fulfill({
                   contentType: "image/png",
                   body: name === "below.png" && picture === "short" ? SHORT_PHOTO : PHOTO,
@@ -88,8 +97,46 @@ export function readerLayoutCases() {
                 letter.frameLocator("iframe").getByRole("img", { name: "Project photo" });
               const inFlight = (image: ReturnType<typeof photo>) =>
                 image.evaluate((el: HTMLImageElement) => !el.complete && el.src.includes("/img?"));
-              await expect.poll(() => inFlight(photo(opened))).toBe(true);
-              await expect.poll(() => inFlight(photo(older))).toBe(true);
+              /** The picture's bytes were read (its `load`) or refused: the event a reading of its size waits for. */
+              const arrived = (image: ReturnType<typeof photo>) =>
+                image.evaluate(
+                  (el: HTMLImageElement) =>
+                    el.complete ||
+                    new Promise<boolean>((done) => {
+                      el.addEventListener("load", () => done(true), { once: true });
+                      el.addEventListener("error", () => done(true), { once: true });
+                    }),
+                );
+              /**
+               * Armed before the act that scrolls: the reading column's own scroll events, read until it stands at
+               * `target` (its end, or a place within one pixel). The answer waits for that event, however long a busy
+               * browser takes to it; where the column stands is then read once more by the case, with no round to wait.
+               */
+              const scrolledTo = async (port: ReturnType<typeof page.locator>, target: number | "end") => {
+                await port.evaluate((el: HTMLElement, target) => {
+                  const off = () =>
+                    target === "end"
+                      ? el.scrollHeight - el.clientHeight - el.scrollTop
+                      : Math.abs(el.scrollTop - target);
+                  Object.assign(window, {
+                    readerScrolled: new Promise<void>((done) => {
+                      const read = () => {
+                        if (off() > (target === "end" ? 2 : 1)) return;
+                        el.removeEventListener("scroll", read);
+                        requestAnimationFrame(() => requestAnimationFrame(() => done()));
+                      };
+                      el.addEventListener("scroll", read);
+                      read();
+                    }),
+                  });
+                }, target);
+                return () =>
+                  page.evaluate(() => (window as Window & { readerScrolled?: Promise<void> }).readerScrolled);
+              };
+              await Promise.all([asked.below.promise, asked.above.promise]);
+              /* Both asked and neither answered: each is in flight at the first reading, with no round to wait. */
+              expect(await inFlight(photo(opened))).toBe(true);
+              expect(await inFlight(photo(older))).toBe(true);
               await page.evaluate(() => document.fonts.ready);
               /* A letter shorter than the column rests on the panel: its end is what stays put. */
               const resting = picture === "short";
@@ -160,9 +207,10 @@ export function readerLayoutCases() {
                 await page.screenshot({ path: join(captures, `${browserName}-${device}-waiting.png`) });
               }
               below.resolve();
-              await expect
-                .poll(() => photo(opened).evaluate((el: HTMLImageElement) => el.naturalHeight))
-                .toBe(picture === "short" ? 40 : 280);
+              await arrived(photo(opened));
+              expect(await photo(opened).evaluate((el: HTMLImageElement) => el.naturalHeight)).toBe(
+                picture === "short" ? 40 : 280,
+              );
               // On desktop the upper picture arrives after the reader's opening window has ended.
               await page.waitForTimeout(device === "desktop" ? 6100 : 200);
               if (device === "desktop" || picture === "short") {
@@ -176,9 +224,8 @@ export function readerLayoutCases() {
               }
               const beforeAbove = await opened.evaluate(position, resting);
               above.resolve();
-              await expect
-                .poll(() => photo(older).evaluate((el: HTMLImageElement) => el.naturalHeight))
-                .toBe(280);
+              await arrived(photo(older));
+              expect(await photo(older).evaluate((el: HTMLImageElement) => el.naturalHeight)).toBe(280);
               await page.waitForTimeout(200);
               if (captures)
                 await page.screenshot({ path: join(captures, `${browserName}-${device}-loaded.png`) });
@@ -212,10 +259,10 @@ export function readerLayoutCases() {
                 const scroll = () => port.evaluate((el) => el.scrollTop);
                 const beforeWheel = await scroll();
                 await page.mouse.move(box.x + box.width / 2, box.y + 120);
+                const wheeled = await scrolledTo(port, beforeWheel - 240);
                 await page.mouse.wheel(0, -240);
-                await expect
-                  .poll(async () => Math.abs((await scroll()) - (beforeWheel - 240)))
-                  .toBeLessThanOrEqual(1);
+                await wheeled();
+                expect(Math.abs((await scroll()) - (beforeWheel - 240))).toBeLessThanOrEqual(1);
                 const earlier = page.locator('[data-conv-id="w4"]');
                 const beforeBody = await earlier.evaluate(readingGap);
                 await page.evaluate(() =>
@@ -231,13 +278,13 @@ export function readerLayoutCases() {
                 ).toBeLessThanOrEqual(2);
               }
               if (picture === "short") {
-                await page.keyboard.press("End");
                 const port = page.locator("[data-reading-scroll]");
-                await expect
-                  .poll(() =>
-                    port.evaluate((el: HTMLElement) => el.scrollHeight - el.clientHeight - el.scrollTop),
-                  )
-                  .toBeLessThanOrEqual(2);
+                const ended = await scrolledTo(port, "end");
+                await page.keyboard.press("End");
+                await ended();
+                expect(
+                  await port.evaluate((el: HTMLElement) => el.scrollHeight - el.clientHeight - el.scrollTop),
+                ).toBeLessThanOrEqual(2);
               }
             } finally {
               above.resolve();

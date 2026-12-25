@@ -2,6 +2,7 @@ import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { readerStatesPage } from "../../../packages/app/test/states/reader-states.mjs";
+import { statesDoor, type StatesDoor } from "../../../test/support/states-door.js";
 
 /**
  * A LETTER ANSWERED IN ITS READING STREAM, MEASURED IN A REAL ENGINE: the squares beside a conversation that opened in
@@ -16,7 +17,10 @@ type Box = { left: number; right: number; top: number; bottom: number };
 let browser: Awaited<ReturnType<typeof chromium.launch>> | null = null;
 type Page = Awaited<ReturnType<Awaited<ReturnType<typeof chromium.launch>>["newPage"]>>;
 beforeAll(async () => { browser = await chromium.launch(); }, 120_000);
-afterAll(async () => { await browser?.close(); });
+let geometryDoor: StatesDoor | undefined;
+afterAll(async () => {
+  await Promise.all([browser?.close(), geometryDoor?.close()]);
+});
 
 const overlap = (a: Box, b: Box): boolean =>
   a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5;
@@ -117,7 +121,13 @@ const STREAM_CASES = [1440, 1024, 390] as const;
 async function streamRead(viewport: number, theme: "light" | "dark", panels: number, placed = true, extra = "") {
   const page = await browser!.newPage({ viewport: { width: viewport, height: 800 }, reducedMotion: "reduce" });
   try {
-    await show(page, streamHtml ??= readerStatesPage("apps/webapp/test/stream-edge-page.tsx"), `?geometry=news&face=mono&scheme=${theme}`);
+    const door = geometryDoor ??= await statesDoor(
+      await (streamHtml ??= readerStatesPage("apps/webapp/test/stream-edge-page.tsx")),
+    );
+    await page.route("**/*", (route) =>
+      new URL(route.request().url()).origin === door.origin ? route.continue() : route.abort(),
+    );
+    await page.goto(`${door.origin}/?geometry=news&face=mono&scheme=${theme}`);
     const stream = page.getByRole("region", { name: "News stream" });
     const phone = viewport < 700;
     const card = stream.locator('[data-stream-item="news-0"]');
@@ -178,11 +188,16 @@ async function streamRead(viewport: number, theme: "light" | "dark", panels: num
   }
 }
 
+let desktop: Awaited<ReturnType<typeof streamRead>> | undefined;
+async function lightDesktop() {
+  return desktop ??= await streamRead(1440, "light", 2);
+}
+
 describe("a letter answered in its reading stream", () => {
   for (const viewport of STREAM_CASES)
     for (const theme of ["light", "dark"] as const)
       it(`${viewport}px, ${theme}: the squares beside the panels, the ring whole and the lone letter aligned with its neighbors`, async () => {
-        const two = await streamRead(viewport, theme, 2);
+        const two = viewport === 1440 && theme === "light" ? await lightDesktop() : await streamRead(viewport, theme, 2);
         const one = await streamRead(viewport, theme, 1);
         const rest = await streamRead(viewport, theme, 1, false);
         expect(one.panels, "the reader before the reply").toHaveLength(1);
@@ -223,7 +238,7 @@ describe("a letter answered in its reading stream", () => {
   // Keep the original case name for the test ledger. These exact positions are the Ohbox reader's in Mono at 1440: a
   // conversation's letter beside its squares, and a single letter at the column's edge.
   it("at 1440 the paper stands where the Ohbox's does (x692, 736 wide), the cards where they stood (x736)", async () => {
-    const r = await streamRead(1440, "light", 2);
+    const r = await lightDesktop();
     expect([r.panels[0]!.left, r.panels[0]!.right - r.panels[0]!.left], "the Ohbox's paper box").toEqual([726, 692]);
     expect([r.resting.left, r.resting.right], "a resting card stands where a single letter does").toEqual([684, 1418]);
   }, 60_000);

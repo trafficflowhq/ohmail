@@ -280,6 +280,7 @@ function Row({
   onOpen: () => void;
 }) {
   const t = useText("agenda");
+  const calendar = useText("calendar");
   const locale = useLocale();
   const { time, now } = rowTime({ ...row, day }, input.today, input.nowMinute);
   const words =
@@ -293,6 +294,8 @@ function Row({
             ? clockTime(time.from, locale)
             : t("span", { from: clockTime(time.from, locale), to: clockTime(time.to, locale) });
   const e = row.item;
+  // A letter of the organizer says it on the second line already.
+  const cancelled = e.state === "off" && !("letter" in e && e.letter);
   const context = useCalendarMenu();
   const description = useRowDescription(e.waits && !("letter" in e), e.status);
   const open = row.first && e.id === input.open;
@@ -303,6 +306,11 @@ function Row({
       ref={open ? openRow : undefined}
       mark={{ kind: "calendar", tone: e.tone }}
       title={e.title}
+      label={
+        cancelled
+          ? [e.title, words, e.second, ...e.people, calendar("edit.cancelled")].filter(Boolean).join(" · ")
+          : undefined
+      }
       recordId={e.ref.event}
       saveMark={e.status?.mark}
       saving={!!e.status && !e.status.confirmed && !e.status.failed}

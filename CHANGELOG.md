@@ -21,6 +21,49 @@ release gathers those files into its own section below.
 Signed installers — a real Apple Developer ID and an Authenticode certificate. See
 [Roadmap](README.md#roadmap).
 
+## [2.2.24] — 2026-12-25
+
+### Reading and searching mail
+
+Search underlines matching words in subjects. Place names in message lists stay whole
+or give way, and the counts in the sidebar line up. The Ohbox shows one refresh control.
+
+Long notices can use a second line. Undo leaves the text at its usual size.
+Replies to an invitation use the same card as the invitation, with the day beside it.
+
+### Buttons on a row
+
+Under the pointer a row now keeps its sender, time and marks in view. At its end stand
+Receipts, News and Screen out for the sender, and apart from them one circle for the
+message: Done while it is new, Mark unread once it is read. Pressing the circle again
+takes the first press back. Each button says in a line what it does and to whom.
+
+### Keys, invitations and whole characters
+
+Alt with an arrow goes back in the browser from a contact card, a column's edge and the colours in Settings. An invitation that gives its length as three days keeps its last day. Long subjects, names, pages and text previews end in a whole character, never in half an emoji. The calendar says its hour, its chosen day and what its heading opens, and the arrows walk only the choices a person can take.
+
+### Search filters and previews
+
+A sender filter opened from a link can be released again, the earlier of two end dates holds, and a search word pasted with an unusual space is understood. Hidden newsletter text stays out of previews. An all-day appointment over several days says its days in Month.
+
+### Typing, screen readers and large folder trees
+
+Keys an input method owns, as in Japanese or Chinese, no longer move a message, run a command or open a calendar result. Files say their size, selection circles say which message they take, and the button for more invitees says whether they are shown. A tree of thousands of folders opens at once, and quick entry understands "in 1 Woche".
+
+### An update that has to be taken back
+
+A server set back to the release before now starts on a database the newer release has already extended.
+
+### A calmer update notice
+
+The notice that a new version is there says it in a few words, with Later right under them and one round button beside them. Restarting has a sign of its own, so it no longer looks like fetching new mail.
+
+### A reopened draft no longer writes over another device's words
+
+You wrote in a draft without a connection, and another device saved it
+meanwhile. Reopened after the reconnect, sending, saving or discarding it
+could replace the other device's words. Both versions are kept now.
+
 ## [2.2.23] — 2026-12-25
 
 ### An attachment that stops loading says so
@@ -25868,7 +25911,8 @@ no network in any of them.
   Gatekeeper, SmartScreen and the AppImage's executable bit all need a manual
   step, and that is a real cost of a preview rather than something to gloss over.
 
-[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.23...HEAD
+[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.24...HEAD
+[2.2.24]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.24
 [2.2.23]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.23
 [2.2.21]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.21
 [2.2.20]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.20

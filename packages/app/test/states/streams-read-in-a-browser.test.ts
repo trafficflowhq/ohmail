@@ -13,6 +13,7 @@ import { MENU_KEY_CHORD } from "../../../ui/src/base/Overlays/menu-place.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { filterScenarios } from "./filter-scenarios.js";
 import type { TimedStreamRead } from "./streams-page.js";
+import { statesDoor, type StatesDoor } from "../../../../test/support/states-door.js";
 
 const require_ = createRequire(resolve(process.cwd(), "package.json"));
 const { chromium } = require_("@playwright/test") as typeof import("@playwright/test");
@@ -22,6 +23,7 @@ const ORIGIN = "https://streams.states.invalid";
 let browser: Awaited<ReturnType<typeof chromium.launch>> | null = null;
 let html = "";
 let menuReaderHtml = "";
+let news: StatesDoor;
 
 beforeAll(async () => {
   const states = (await import("./reader-states.mjs")) as {
@@ -29,20 +31,21 @@ beforeAll(async () => {
   };
   html = await states.readerStatesPage("packages/app/test/states/streams-page.tsx");
   menuReaderHtml = await states.readerStatesPage();
+  news = await statesDoor(html);
   browser = await chromium.launch();
 }, 120_000);
 afterAll(async () => {
-  await browser?.close();
+  await Promise.all([browser?.close(), news?.close()]);
 });
 
 async function open(touch = false): Promise<{ page: Page; errors: string[] }> {
   const page = await browser!.newPage({ viewport: { width: 1440, height: 900 }, hasTouch: touch });
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(String(e)));
-  await page.route(`${ORIGIN}/**`, (route) =>
-    route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: html }),
+  await page.route("**/*", (route) =>
+    new URL(route.request().url()).origin === news.origin ? route.continue() : route.abort(),
   );
-  await page.goto(`${ORIGIN}/?place=news`);
+  await page.goto(`${news.origin}/?place=news`);
   await page.waitForSelector('[data-stream-item="n3"]', { timeout: 15_000 });
   return { page, errors };
 }
@@ -107,10 +110,10 @@ describe("the stream's read rule in a real browser", () => {
   it("draws the News letter in dark mode both folded and expanded, with the folded fade", async () => {
     const page = await browser!.newPage({ viewport: { width: 1440, height: 900 } });
     try {
-      await page.route(`${ORIGIN}/**`, (route) =>
-        route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: html }),
+      await page.route("**/*", (route) =>
+        new URL(route.request().url()).origin === news.origin ? route.continue() : route.abort(),
       );
-      await page.goto(`${ORIGIN}/?place=news&body=designed&scheme=dark`);
+      await page.goto(`${news.origin}/?place=news&body=designed&scheme=dark`);
       const card = page.locator("[data-stream-item]").first();
       const clip = card.locator(".oh-message-clip");
       const frame = card.frameLocator(".mb-frame");

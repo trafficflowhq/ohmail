@@ -110,6 +110,7 @@ export function OhboxGroup({
               row={row}
               index={rowBase === undefined ? undefined : rowBase + from + k}
               place={counts ? { at: from + k + 1, of: rows.length } : undefined}
+              pickPosition={name + " " + (from + k + 1)}
               onMenu={onMenu}
               routes={routes}
               windowOf={windowOf}

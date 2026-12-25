@@ -42,7 +42,7 @@ import type {
   TriageState,
 } from "@ohmail/wire";
 import { isInvitationAnswerDraft } from "../invitation-answer-draft.js";
-import { draftContentRevision } from "../draft-revision.js";
+import { draftContentRevision, draftSavedByOf } from "../draft-revision.js";
 import { deviceNumbers } from "../device-numbers.js";
 import { bridgeTx, type Db } from "../context.js";
 
@@ -127,6 +127,7 @@ export function ruleRowToDTO(r: typeof rules.$inferSelect, byOhmail = false): Ru
 }
 
 export function draftRowToDTO(d: typeof drafts.$inferSelect): DraftDTO {
+  const savedBy = draftSavedByOf(d);
   return {
     id: d.id,
     mailboxId: d.mailboxId,
@@ -161,6 +162,7 @@ export function draftRowToDTO(d: typeof drafts.$inferSelect): DraftDTO {
     // delivered. Derived from the WHOLE row, which is why the bounded page below keeps it while
     // dropping the body: the client vouches for the row, never for the projection.
     contentRevision: draftContentRevision(d),
+    ...(savedBy !== undefined ? { savedBy } : {}),
   };
 }
 

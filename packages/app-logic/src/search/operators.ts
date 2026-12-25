@@ -26,7 +26,7 @@ export interface TypedText {
   readonly open: TypedOperator | null;
 }
 
-const isSpace = (c: string): boolean => c === " " || c === "\t" || c === "\n" || c === "\r" || c === " ";
+const isSpace = (c: string): boolean => c.trim() === "";
 
 function operatorOf(token: string, at: number): TypedOperator | null {
   const colon = token.indexOf(":");

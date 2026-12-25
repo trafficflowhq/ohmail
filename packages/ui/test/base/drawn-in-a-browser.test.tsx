@@ -1990,7 +1990,7 @@ describe("a row's verbs, beside its option", () => {
     { device: "desktop", scheme: "light", keys: ["Tab"], located: true, detail: "after a search jump" },
     { device: "desktop", scheme: "dark", keys: ["Tab"], located: true, detail: "after a search jump" },
   ] as const)(
-    "softens the row behind its quick controls on $device in $scheme $detail",
+    "ends the subject before its buttons and leaves the sender's line alone on $device in $scheme $detail",
     async (state) => {
       const parts = listed({
         unread: true,
@@ -2004,7 +2004,7 @@ describe("a row's verbs, beside its option", () => {
           { id: "receipts", label: "Receipts", icon: "ohbox", onPress: () => {} },
           { id: "screened", label: "Screen out", icon: "ohbox", onPress: () => {} },
         ],
-        quick: { label: "Done", icon: "check" },
+        turn: { label: "Done", icon: "check", onPress: () => {} },
       });
       const measure = () => {
         const row = document.querySelector(".oh-row")!;
@@ -2049,33 +2049,22 @@ describe("a row's verbs, beside its option", () => {
       expect(rest.shown).toBe(false);
       expect(active.shown).toBe(true);
       expect(active.backdrop).toBe("none");
-      expect(active.fade?.paint).toContain(active.rowPaint);
-      expect(active.fade?.mask).toContain("linear-gradient");
-      expect(active.fade?.radius).toBe(active.rowRadius);
-      // The sender and subject sit centred as one group, as in 2.1.27: the fade may reach into the subject's leading
-      // by about a pixel on the fold, never into its letters.
-      expect(active.fade!.bottom, "fade clears the subject").toBeLessThanOrEqual(active.subject.top + 1.5);
-      expect(active.sender.width).toBeGreaterThan(0);
-      // The name stays clear; the address beside it may give way under the controls on hover, as in 2.1.27.
-      expect(active.controls[0].left, "controls clear the sender's name").toBeGreaterThan(
-        active.sender.right,
-      );
-      expect(active.controls[0].left - active.fade!.start).toBeGreaterThanOrEqual(24);
-      expect(active.controls[0].width).toBe(26);
-      expect(active.controls[0].height).toBe(26);
-      expect(active.controls[1].left - active.controls[0].right).toBe(4);
+      expect(active.fade, "nothing is painted over the letter").toBeNull();
+      expect(active.controls).toHaveLength(4);
+      for (const control of active.controls) {
+        expect([control.width, control.height]).toEqual([28, 28]);
+        expect(control.top, "clear of the sender").toBeGreaterThanOrEqual(active.sender.bottom - 1.5);
+        expect(control.top).toBeLessThan((active.subject.top + active.subject.bottom) / 2);
+        expect(control.bottom).toBeGreaterThan((active.subject.top + active.subject.bottom) / 2);
+      }
+      // The sender's three in one pill, and the letter's own circle apart from them.
+      expect(active.controls[1].left - active.controls[0].right).toBe(0);
+      expect(active.controls[3].left - active.controls[2].right).toBeGreaterThanOrEqual(12);
+      expect(active.subject.right, "the subject ends before them").toBeLessThan(active.controls[0].left);
       expect(active.firstHit).toBe(true);
       expect(active.besideRow).toBe(true);
-      expect(active.gapRow).toBe(true);
-      const senderMiddle = (active.sender.top + active.sender.bottom) / 2;
-      for (const control of active.controls) {
-        expect(control.top).toBeLessThanOrEqual(senderMiddle);
-        expect(control.bottom).toBeGreaterThanOrEqual(senderMiddle);
-        expect(control.bottom).toBeLessThanOrEqual(active.subject.top + 1.5);
-      }
       expect(active.sender).toEqual(rest.sender);
-      expect(active.subject).toEqual(rest.subject);
-      expect(active.controls).toEqual(rest.controls);
+      expect(active.subject.top).toBe(rest.subject.top);
     },
     60_000,
   );

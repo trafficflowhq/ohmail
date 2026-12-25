@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import type { EngineMessage, EngineMutation } from "@ohmail/wire";
-import { beforeAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { screen, within } from "@testing-library/react";
@@ -17,10 +17,6 @@ import messages from "../messages/en.json";
 import type { MailboxFacts } from "@ohmail/app-logic/mail-state/mail-state";
 import { UNDO_MS } from "@ohmail/app-logic/press/delete-undo";
 import { cursorRow, openLetter, reportPress, reportSays } from "./ohbox/_finders.js";
-
-beforeAll(async () => {
-  await import("./_mail-shell.js");
-});
 
 /**
  * BACKSPACE AND DELETE, ON THE SHIPPED SHELL, THROUGH BOTH DOORS.
@@ -772,3 +768,6 @@ describe("a refused press changes nothing on screen", () => {
     expect(deletes()).toEqual([]);
   });
 });
+
+/* Loaded while the file is read, after all it sets up above: a hook's ten seconds are not this load's measure. */
+await import("./_mail-shell.js");

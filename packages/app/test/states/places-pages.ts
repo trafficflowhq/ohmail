@@ -21,12 +21,14 @@ export function placesStatesPage(): Promise<string> {
 }
 
 /** Open the page at `query` (a registry key, with `&lang=de` for German). */
-export async function openPlacesPage(page: Page, query: string): Promise<void> {
-  const body = await placesStatesPage();
-  await page.route(`${PLACES_ORIGIN}/**`, (r) =>
-    r.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body }),
-  );
-  await page.goto(`${PLACES_ORIGIN}/?${query}`);
+export async function openPlacesPage(page: Page, query: string, origin?: string): Promise<void> {
+  if (origin === undefined) {
+    const body = await placesStatesPage();
+    await page.route(`${PLACES_ORIGIN}/**`, (r) =>
+      r.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body }),
+    );
+  }
+  await page.goto(`${origin ?? PLACES_ORIGIN}/?${query}`);
   if (/(^|&)show=rename(&|$)/.test(query)) {
     const de = /(^|&)lang=de(&|$)/.test(query);
     await page

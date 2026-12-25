@@ -51,12 +51,10 @@ export const HTML_TRUNCATION_MARKER =
  * a body with inlined attachments reaches tens of megabytes; the throw would propagate out of
  * `normalizeMime` into a sync cycle with no per-message catch and quarantine the mailbox. A plain
  * `+` compiles as a loop (~11 ms); the minimum is enforced on the matched string, where it costs
- * nothing.
+ * nothing. The scheme and the `;base64` marker are matched case-insensitively: real mail sends
+ * them in any case; the payload alphabet stays strict.
  */
-const DATA_URI = /data:[a-zA-Z0-9!#$&^_.+-]+\/[a-zA-Z0-9!#$&^_.+-]+;base64,[A-Za-z0-9+/=]+/g;
-
-/** The literal that separates a `data:` URI's declared type from its payload. */
-const BASE64_SEP = ";base64,";
+const DATA_URI = /data:[a-zA-Z0-9!#$&^_.+-]+\/[a-zA-Z0-9!#$&^_.+-]+;base64,[A-Za-z0-9+/=]+/gi;
 
 /**
  * Replace every OVERSIZED base64 `data:` payload with {@link STRIPPED_DATA_URI}, leaving small
@@ -67,7 +65,7 @@ const BASE64_SEP = ";base64,";
  */
 export function stripInlineDataUris(html: string): string {
   return html.replace(DATA_URI, (match) => {
-    const payloadStart = match.indexOf(BASE64_SEP) + BASE64_SEP.length;
+    const payloadStart = match.indexOf(",") + 1;
     return match.length - payloadStart >= STRIP_DATA_URI_MIN_CHARS ? STRIPPED_DATA_URI : match;
   });
 }

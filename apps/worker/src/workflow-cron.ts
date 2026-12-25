@@ -87,20 +87,47 @@ export const WORKFLOW_DRAIN_PASS_DEADLINE_MS = 60_000;
 export async function workflowDrainPass(
   db: Tx, deps: WorkflowDrainDeps, now: Date = new Date(),
 ): Promise<{ drained: number; reaped: number }> {
-  const reaped = await reapStaleClaims(db, deps, now);
+  const staleBefore = new Date(now.getTime() - STALE_CLAIM_MS);
+  const staleFilters = [
+    eq(workflowRuns.status, "running"),
+    // `COALESCE(claimed_at, created_at) < staleBefore`, spelled as two drizzle predicates rather
+    // than one raw-SQL expression. Not a style choice: a raw-SQL left side gives drizzle no
+    // column type to infer from, so the JS `Date` binds UNTYPED and postgres.js throws
+    // `ERR_INVALID_ARG_TYPE` — which PGlite accepts happily and real Postgres does not. That is
+    // the regression `workflowTimeScanPass` documents further below, and it killed the drain
+    // that followed it. Both comparisons here have a real column on the left.
+    or(
+      lt(workflowRuns.claimedAt, staleBefore),
+      and(isNull(workflowRuns.claimedAt), lt(workflowRuns.createdAt, staleBefore)),
+    )!,
+  ];
+  // Scoped exactly like the pending half. An unscoped pass under a shard-specific leader lock
+  // would let shard 0 requeue shard 1's runs — and hand them to shard 0's executor.
+  if (deps.accountId) staleFilters.push(eq(workflowRuns.accountId, deps.accountId));
 
-  const pendingFilter = deps.accountId
-    ? and(eq(workflowRuns.status, "pending"), eq(workflowRuns.accountId, deps.accountId))
-    : eq(workflowRuns.status, "pending");
-  /* BOUNDED AT THE READ, not after it: the ceiling is on the rows the driver transfers, and the
-   * order is what makes deferral fair — an unordered `LIMIT` can hand back the same rows every
-   * pass while the oldest never move. See {@link WORKFLOW_DRAIN_MAX_PER_PASS}. */
-  const pending = await db.select({
+  /* ONE STATEMENT for both kinds of candidate: an account with no workflow runs used to pay a
+   * separate stale-claim select AND a pending select per worker turn, each with its own account
+   * binding. Each half of the union keeps its own order and its own ceiling, so the two batches
+   * stay independent. */
+  const candidates = await db.select({
+    kind: sql<string>`'stale'`.as("kind"),
     id: workflowRuns.id, accountId: workflowRuns.accountId,
     workflowId: workflowRuns.workflowId, stepCursor: workflowRuns.stepCursor,
-  }).from(workflowRuns).where(pendingFilter)
+    claimedAt: workflowRuns.claimedAt,
+  }).from(workflowRuns).where(and(...staleFilters))
     .orderBy(workflowRuns.createdAt, workflowRuns.id)
-    .limit(WORKFLOW_DRAIN_MAX_PER_PASS);
+    .limit(WORKFLOW_DRAIN_MAX_PER_PASS)
+    .unionAll(pendingCandidates(db, deps));
+
+  const stale = candidates.filter((r) => r.kind === "stale");
+  let pending = candidates.filter((r) => r.kind === "pending");
+  let reaped = 0;
+  if (stale.length > 0) {
+    reaped = await requeueStaleClaims(db, stale);
+    /* The combined read ran BEFORE the requeue, so a requeued row cannot be in it — the pass
+     * that reaped must read pending again to be eligible to drain what it just requeued. */
+    pending = await pendingCandidates(db, deps);
+  }
 
   /* THE REAL CLOCK, not `now`. `now` is the pass's STAMP — injected, fixed for every row the pass
    * writes, and in a test a date years from today; a budget measured against it would be spent or
@@ -134,7 +161,28 @@ export async function workflowDrainPass(
 }
 
 /**
- * THE REAPER. Requeue runs whose `running` claim went unrefreshed, rather than FAILING them (which throws
+ * The pending half of the candidate read — built once and used BOTH as the union's right side and
+ * for the pass's re-read after a requeue. BOUNDED AT THE READ, not after it: the ceiling is on
+ * the rows the driver transfers, and the order is what makes deferral fair — an unordered `LIMIT`
+ * can hand back the same rows every pass while the oldest never move. See {@link
+ * WORKFLOW_DRAIN_MAX_PER_PASS}.
+ */
+function pendingCandidates(db: Tx, deps: WorkflowDrainDeps) {
+  const pendingFilter = deps.accountId
+    ? and(eq(workflowRuns.status, "pending"), eq(workflowRuns.accountId, deps.accountId))
+    : eq(workflowRuns.status, "pending");
+  return db.select({
+    kind: sql<string>`'pending'`.as("kind"),
+    id: workflowRuns.id, accountId: workflowRuns.accountId,
+    workflowId: workflowRuns.workflowId, stepCursor: workflowRuns.stepCursor,
+    claimedAt: workflowRuns.claimedAt,
+  }).from(workflowRuns).where(pendingFilter)
+    .orderBy(workflowRuns.createdAt, workflowRuns.id)
+    .limit(WORKFLOW_DRAIN_MAX_PER_PASS);
+}
+
+/**
+ * THE REAPER'S WRITE. Requeue the stale candidates the combined read returned, rather than FAILING them (which throws
  * away everything a resumption needs, including a paid `prepare` charge). Resumption is safe by
  * CONSTRUCTION: nothing in the step registry sends (`file_message`, `draft_reply`, `add_kb_entry` in
  * `executor.ts`); a step's commit marker is its `audit_log` row keyed `(runId, stepIndex)`, checked by
@@ -143,33 +191,9 @@ export async function workflowDrainPass(
  * source)`, source `workflow_run:<runId>:<stepIndex>`, no `retryWindowMs`, so a resumed step answers
  * `duplicate` charged NOTHING). Two accepted residuals (a duplicate model call on a crash between prepare
  * and commit; a resumed `prepare`'s failed refund being a no-op). `failed` is untouched (terminal). The GUARD re-asserts `status='running'` AND the observed `claimed_at` (like `workflowTimeScanPass`'s `nextRunAt`); `claimed_at` is a JS `Date` (microseconds break the equality — migration `0033`), NULL falls back to `created_at`. */
-async function reapStaleClaims(db: Tx, deps: WorkflowDrainDeps, now: Date): Promise<number> {
-  const staleBefore = new Date(now.getTime() - STALE_CLAIM_MS);
-  const filters = [
-    eq(workflowRuns.status, "running"),
-    // `COALESCE(claimed_at, created_at) < staleBefore`, spelled as two drizzle predicates rather
-    // than one raw-SQL expression. Not a style choice: a raw-SQL left side gives drizzle no
-    // column type to infer from, so the JS `Date` binds UNTYPED and postgres.js throws
-    // `ERR_INVALID_ARG_TYPE` — which PGlite accepts happily and real Postgres does not. That is
-    // the regression `workflowTimeScanPass` documents thirty lines below, and it killed the drain
-    // that followed it. Both comparisons here have a real column on the left.
-    or(
-      lt(workflowRuns.claimedAt, staleBefore),
-      and(isNull(workflowRuns.claimedAt), lt(workflowRuns.createdAt, staleBefore)),
-    )!,
-  ];
-  // Scoped exactly like the drain below. An unscoped pass under a shard-specific leader lock
-  // would let shard 0 requeue shard 1's runs — and hand them to shard 0's executor.
-  if (deps.accountId) filters.push(eq(workflowRuns.accountId, deps.accountId));
-
-  /* The drain's ceiling, on the reaper's read for the drain's reason: `running` rows a dead
-   * worker left behind accumulate exactly as `pending` ones do, and requeueing is cheap but not
-   * free. Oldest claim first, so a deferred row is taken by the next pass and not re-deferred. */
-  const stale = await db.select({ id: workflowRuns.id, claimedAt: workflowRuns.claimedAt })
-    .from(workflowRuns).where(and(...filters))
-    .orderBy(workflowRuns.createdAt, workflowRuns.id)
-    .limit(WORKFLOW_DRAIN_MAX_PER_PASS);
-
+async function requeueStaleClaims(
+  db: Tx, stale: Array<{ id: string; claimedAt: Date | null }>,
+): Promise<number> {
   let reaped = 0;
   for (const row of stale) {
     const requeued = await db.update(workflowRuns)

@@ -2250,7 +2250,7 @@ export class HttpAdapter implements EngineAdapter {
   async mutate(
     m: EngineMutation,
     opts: {
-      idempotencyKey: string; createAttempted?: boolean;
+      idempotencyKey: string; createAttempted?: boolean; exactDraftRevision?: boolean;
       schedulePress?: { id: string; replay: boolean; asked: boolean };
       createdRow?: CreatedDraftRow; onDraftRow?: (row: CreatedDraftRow) => Promise<void>;
       onScheduleAsk?: () => Promise<void>;
@@ -2478,7 +2478,7 @@ export class HttpAdapter implements EngineAdapter {
       }
 
       case "mail_send":
-        return this.mailSend(m, opts.idempotencyKey, opts.createAttempted === true, opts.createdRow, opts.onDraftRow, opts.onScheduleAsk, opts.schedulePress);
+        return this.mailSend(m, opts.idempotencyKey, opts.createAttempted === true, opts.createdRow, opts.onDraftRow, opts.onScheduleAsk, opts.schedulePress, opts.exactDraftRevision);
 
       /**
        * THIS CASE IS WHERE TAGS REACH THE WIRE. It threw `UnsupportedMutationError` until it existed, which made a
@@ -2904,7 +2904,7 @@ export class HttpAdapter implements EngineAdapter {
           };
         }
         // The version the editor's words are based on, past this client's own later saves.
-        const stated = this.ownVersion(m.draftId, m.ifContentRevision);
+        const stated = opts.exactDraftRevision ? m.ifContentRevision : this.ownVersion(m.draftId, m.ifContentRevision);
         const res = await this.call("PUT /drafts/:id", {
           params: { id: m.draftId },
           // `mailboxId` rides the update too: the sending identity follows the From pick for
@@ -3086,6 +3086,7 @@ export class HttpAdapter implements EngineAdapter {
     onDraftRow?: (row: CreatedDraftRow) => Promise<void>,
     onScheduleAsk?: () => Promise<void>,
     schedulePress?: { id: string; replay: boolean; asked: boolean },
+    exactDraftRevision = false,
   ): Promise<MutationOutcome> {
     // Ask before another save, a changed file policy or a second upload.
     const scheduledRow = createdRow?.id ?? this.draftForKey.get(idempotencyKey) ?? m.draftId;
@@ -3296,7 +3297,7 @@ export class HttpAdapter implements EngineAdapter {
       const writeTheRow = async (): Promise<PutEcho | null> => {
         ended = "unanswered";
         refusal = null;
-        stated = this.ownVersion(row, m.ifContentRevision);
+        stated = exactDraftRevision ? m.ifContentRevision : this.ownVersion(row, m.ifContentRevision);
         try {
           const put = await this.call("PUT /drafts/:id", {
             params: { id: row },

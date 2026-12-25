@@ -66,7 +66,7 @@ const CLOCK_ONLY = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d{1,9}
  */
 function clockOnly(v: unknown, zone: string | undefined, zones: ZoneSource): EventTime | null {
   const m = typeof v === "string" && v.length <= 29 ? CLOCK_ONLY.exec(v) : null;
-  if (m === null) return null;
+  if (m === null || Number(m[6]) > 60) return null;
   const clock = { year: Number(m[1]), month: Number(m[2]), day: Number(m[3]), hour: Number(m[4]), minute: Number(m[5]), second: Math.min(Number(m[6]), 59) };
   if (!isValidWall(clock)) return null;
   if (zone === undefined) return floating(clock);
