@@ -14,6 +14,8 @@
  * open and folds only the hops below it. One linear pass, bounded by {@link QUOTED_HISTORY_LIMITS}.
  */
 
+import { opensWithForwardPrefix } from "@trafficflow/core/reply-subject";
+
 export type QuotedAt = "trailing" | "leading";
 
 /** Lines `[start, end)` of the text part are the history. */
@@ -75,8 +77,6 @@ const SEPARATOR = /^-{2,}\s*(?:original message|urspr[üu]ngliche nachricht|orig
 /** A forward's own introducer (never a reply's "Original Message"): what follows is the forward's content. */
 const FORWARD_SEPARATOR = /^-{2,}\s*(?:forwarded message|weitergeleitete nachricht|message transf[ée]r[ée]|messaggio inoltrato|mensaje reenviado|doorgestuurd bericht)\s*-{2,}$/i;
 const FORWARD = /^(?:begin forwarded message|anfang der weitergeleiteten nachricht|d[ée]but du message r[ée]exp[ée]di[ée]|inizio messaggio inoltrato|comienzo del mensaje reenviado|begin doorgestuurd bericht)\s?:$/i;
-/** A subject's outermost prefix is a forward's (Fwd, FW, WG, TR, I, RV, Doorst), after any bracketed tag. */
-const FORWARD_SUBJECT = /^\s*(?:\[[^\]]{0,40}\]\s*)*(?:fwd?|wg|tr|i|rv|doorst)\s?:/i;
 const UNDERSCORE_RULE = /^_{10,}$/;
 const FOOTER_RULE = /^(?:_{20,}|={20,})$/;
 const SIG_DASHES = /^--$/;
@@ -817,7 +817,8 @@ function leadOf(L: Line[], s: number): string {
 
 /** The message is a forward by its subject: what its history opens with is the content it delivers. */
 export function isForwardSubject(subject: string | null | undefined): boolean {
-  return typeof subject === "string" && FORWARD_SUBJECT.test(subject.slice(0, MAX_LINE));
+  if (typeof subject !== "string") return false;
+  return opensWithForwardPrefix(subject.slice(0, MAX_LINE).replace(/^\s*(?:\[[^\]]{0,40}\]\s*)+/, ""));
 }
 
 /** The Subject value of the header block starting at line `h`, or null. */

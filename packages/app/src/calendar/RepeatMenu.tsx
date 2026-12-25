@@ -15,7 +15,7 @@ import { useLocale, useText, useTimeZone } from "../text/index.js";
 import { repeatLine } from "./EventActionQuestion.js";
 import type { EventDraft } from "./event-draft.js";
 import { draftTimes } from "./event-draft.js";
-import { repeatFits, repeatPresets, untilForDay, WEEK } from "./repeat.js";
+import { repeatFits, repeatPresets, untilForDay, normalizedRule, WEEK } from "./repeat.js";
 import "./repeat.css";
 
 const frequencies = ["DAILY", "WEEKLY", "MONTHLY", "YEARLY"] as const;
@@ -77,7 +77,7 @@ export function RepeatMenu({
           {presets.map((rule) => (
             <MenuItem
               key={rule ?? "none"}
-              checked={rule === (draft.repeat ?? null)}
+              checked={normalizedRule(rule) === normalizedRule(draft.repeat ?? null)}
               onPress={() => save(rule)}
             >
               {words(rule)}

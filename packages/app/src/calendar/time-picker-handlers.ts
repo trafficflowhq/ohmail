@@ -52,7 +52,12 @@ export function timePickerHandlers(
     const current = parseTimeInput(field === "from" ? draft.from : draft.to) ?? 0;
     const step = event.key === "ArrowDown" ? TIME_PICKER_STEP : -TIME_PICKER_STEP;
     let next = (current + step + 1440) % 1440;
-    if (field === "to" && next === parseTimeInput(draft.from) && !draft.endDay)
+    // An endDay equal to the start day carries no extra day, like a missing one.
+    if (
+      field === "to" &&
+      next === parseTimeInput(draft.from) &&
+      (!draft.endDay || draft.endDay === draft.day)
+    )
       next = (next + step + 1440) % 1440;
     if (field === "from") changeStart(clockValue(next), true);
     else change(endTimeEdit(draft, clockValue(next)));
