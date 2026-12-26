@@ -28,7 +28,7 @@ export const spokenRun = (
   thisYear: string,
 ): string | undefined => {
   if (span === null) return piece.item.state === "off" ? offLabel(piece, t, locale) : undefined;
-  const words = [piece.startMinute === null ? "" : clockTime(piece.startMinute, locale), piece.item.title]
+  const words = [span.startMinute === null ? "" : clockTime(span.startMinute, locale), piece.item.title]
     .filter(Boolean)
     .join(" ");
   const said = `${words}, ${spokenDays(span, t, locale, thisYear)}`;

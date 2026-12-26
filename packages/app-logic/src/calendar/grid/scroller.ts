@@ -3,14 +3,22 @@
  * The hours in view fill the sheet's height where they are fitted; the whole day is always there, a
  * scroll away. Only a new span, new hours or a newly opened event move the hours: the person's own scroll stands.
  */
-import { useLayoutEffect, useRef, useState, type RefObject, type UIEvent } from "react";
+import {
+  useLayoutEffect,
+  useRef,
+  useState,
+  type Dispatch,
+  type RefObject,
+  type SetStateAction,
+  type UIEvent,
+} from "react";
 
 const HOUR_LEAST = 28;
 
 export interface HoursScroller {
   readonly ref: RefObject<HTMLDivElement | null>;
   readonly hourPx: number;
-  /** The minutes of the day in view; `null` until the first scroll has been read. */
+  /** The minutes of the day in view; `null` until a scroll or a measurement has been read. */
   readonly inView: { readonly from: number; readonly to: number } | null;
   readonly onScroll: (e: UIEvent<HTMLDivElement>) => void;
   /** Brings a block that is out of sight into view, from the edge it left by. */
@@ -154,6 +162,7 @@ export function useHoursScroller(input: HoursScrollerInput): HoursScroller {
   useLayoutEffect(() => {
     roomOf.current = null;
   });
+  useFixedHourRoom(ref, hourPx, !!fixedHourHeight, room, inView, roomOf, draw);
 
   useLayoutEffect(() => {
     const el = ref.current;
@@ -198,4 +207,37 @@ export function useHoursScroller(input: HoursScrollerInput): HoursScroller {
       pressed.current = id;
     },
   };
+}
+
+/* With a fixed hour height nothing measures the sheet into the hours, so a growth without a scroll would leave the
+   hours below counted as out of sight. Read the room the same way a scroll does: once after the placement, and on
+   every resize. Only bounds that differ move the hours and ask for a draw; the scroll itself is never written. */
+function useFixedHourRoom(
+  el: RefObject<HTMLDivElement | null>,
+  hourPx: number,
+  fixed: boolean,
+  room: unknown,
+  inView: RefObject<{ from: number; to: number } | null>,
+  roomOf: RefObject<{ height: number; view: number } | null>,
+  draw: Dispatch<SetStateAction<number>>,
+): void {
+  useLayoutEffect(() => {
+    const node = el.current;
+    if (node === null || !fixed) return;
+    const measure = () => {
+      const view = gridRoom(node).view;
+      if (view <= 0) return;
+      const next = { from: (node.scrollTop / hourPx) * 60, to: ((node.scrollTop + view) / hourPx) * 60 };
+      if (inView.current !== null && inView.current.from === next.from && inView.current.to === next.to)
+        return;
+      if (inView.current !== null) roomOf.current = null;
+      inView.current = next;
+      draw((n) => n + 1);
+    };
+    measure();
+    if (typeof ResizeObserver !== "function") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [el, hourPx, fixed, room, inView, roomOf, draw]);
 }

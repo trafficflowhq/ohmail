@@ -6220,9 +6220,10 @@ function relayDomainSql(fromAddress: SQL, d?: ReturnType<typeof dialect>): SQL {
  * The queue and release offer use the same relay names and notification patterns as the gate.
  * Guarded by {@link relayDomainSql}: 2.1.28 evaluated the word tests (thirteen nested `replace`s
  * per field, one copy per phrase) for every held letter, a third of the queue statement's time.
+ * With the dialect named, Postgres turns an unrelated address away by its last letters alone.
  */
-export function relayShareSql(cols: RelayColumns = OWN_COLUMNS()): SQL {
-  return sql`(case when ${relayDomainSql(cols.fromAddress)} then ${relayShareWordsSql(cols)} else false end)`;
+export function relayShareSql(cols: RelayColumns = OWN_COLUMNS(), d?: ReturnType<typeof dialect>): SQL {
+  return sql`(case when ${relayDomainSql(cols.fromAddress, d)} then ${relayShareWordsSql(cols)} else false end)`;
 }
 
 /**

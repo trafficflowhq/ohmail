@@ -7,6 +7,7 @@ import { useFrame } from "../frame/commands.js";
 import { NONE } from "../host/index.js";
 import type { SearchBeside } from "../search/beside.js";
 import { useTimeZone } from "../text/index.js";
+import { asLetterSays } from "./later-letters.js";
 import { calendarSearchSpan, useFacesLater, useNow, useSources } from "./where.js";
 
 /** The field is drawn and has the caret before the calendar is read. */
@@ -41,8 +42,11 @@ export function useCalendarMatches(): SearchBeside["events"] {
     if (!reads || today === null) return NONE;
     return (text: string) => {
       const found = text.trim() === "" ? null : faces();
+      // Count the events as the calendar's views draw them, so the count is what opening shows.
       const count =
-        found === null ? 0 : findCalendarEvents(text, found.events, today, zone, zones).hits.length;
+        found === null
+          ? 0
+          : findCalendarEvents(text, found.events.map(asLetterSays), today, zone, zones).hits.length;
       return count === 0
         ? null
         : {

@@ -243,10 +243,19 @@ export async function shareActions(ctx: ServiceContext, mailboxId: string) {
   const one = await seed("Plans", "Alex shared a folder with you.");
   const two = await seed("Alex shared a file with you", "Plans");
   const more = await seed("Alex shared a file with you", "Design");
+  // Addresses at the edge of a relay's name: a subdomain, a longer name with the same end, a dot after it, no address.
+  const words = ["Alex shared a file with you", "Plans"] as const;
+  for (const sender of ["mail.dropbox.com", "notdropbox.com", "dropbox.com.", "dropbox.com.example", "DROPBOX.COM"])
+    await seed(...words, ["no-reply", sender].join("@"));
+  await seed(...words, " ");
+  const { dialect } = await import("@trafficflow/db/dialect");
   const offered = await db
-    .select({ id: messages.id, relay: relayShareSql() })
+    .select({ id: messages.id, relay: relayShareSql(), quick: relayShareSql(undefined, dialect(ctx.db)) })
     .from(messages)
     .where(eq(messages.accountId, accountId));
+  // Naming the store changes how an address is turned away, never the answer.
+  expect(offered.filter((r) => Boolean(r.relay) !== Boolean(r.quick))).toEqual([]);
+  expect(offered.filter((r) => Boolean(r.quick)).length).toBeGreaterThan(3);
   const relay = (id: string) => Boolean(offered.find((r) => r.id === id)?.relay);
   expect.soft(relay(plain)).toBe(false);
   expect.soft(relay(activity)).toBe(false);

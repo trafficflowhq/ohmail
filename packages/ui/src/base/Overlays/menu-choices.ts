@@ -72,6 +72,8 @@ export function revealMenuRow(pane: HTMLElement, row: HTMLElement): void {
   if (!scale) return;
   const top = (cssRect(row).top - viewport.top) / scale - pane.clientTop;
   const bottom = top + row.offsetHeight;
-  if (top < 0) pane.scrollTop += top;
+  // A row taller than the pane always aligns to its top; nearest-edge would alternate.
+  if (row.offsetHeight > pane.clientHeight) pane.scrollTop += top;
+  else if (top < 0) pane.scrollTop += top;
   else if (bottom > pane.clientHeight) pane.scrollTop += bottom - pane.clientHeight;
 }

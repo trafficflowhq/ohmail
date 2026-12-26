@@ -90,6 +90,9 @@ export function AgendaRow(p: AgendaRowProps) {
     if (
       event.defaultPrevented ||
       event.target !== event.currentTarget ||
+      event.altKey ||
+      event.ctrlKey ||
+      event.metaKey ||
       (event.key !== "Enter" && (event.key !== " " || event.shiftKey))
     )
       return;

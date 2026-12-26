@@ -487,6 +487,15 @@ export function candidateSections(structure: MimeStructure, row: CandidateRow): 
       const t = baseTypeOf(s.node.type);
       if (t === base || t === "application/octet-stream") add(s.section);
     }
+    // A disposition filename present but blank must not hide the file: fall back to the part's
+    // own params.name, appended after every ordinary candidate so the cap cannot drop it.
+    for (const s of sections) {
+      if (s.kind === "multipart" || nameOf(s.node) === name) continue;
+      const blank = s.node.disposition?.params.filename;
+      if (blank === undefined || blank.trim() !== "" || (s.node.params.name ?? "").trim() !== name) continue;
+      const t = baseTypeOf(s.node.type);
+      if (t === base || t === "application/octet-stream") add(s.section);
+    }
   }
   return out;
 }
