@@ -83,6 +83,8 @@ export function Palette(props: PaletteProps) {
     if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return true;
     if (onKey?.(e)) return true;
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      /* Shifted, the arrows extend the selection in the line: leave them to the browser. */
+      if (e.shiftKey && e.target instanceof HTMLInputElement) return false;
       e.preventDefault();
       if (commands.length)
         setMarked((at + (e.key === "ArrowDown" ? 1 : commands.length - 1)) % commands.length);

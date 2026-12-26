@@ -85,7 +85,8 @@ function patternLine(rule: Rule, start: CivilDate, t: Text, locale: string): str
   }
   if (rule.freq === "YEARLY") {
     const month = rule.byMonth[0] ?? start.month;
-    const stamp = dateOf({ year: 2000, month, day });
+    // The weekday sentence needs only the month; a start day such as 31 would roll a short month over.
+    const stamp = dateOf({ year: 2000, month, day: ordinal && names[0] ? 1 : day });
     const format = (part: "month" | "date") =>
       new Intl.DateTimeFormat(dateLocale(locale), {
         month: "long",

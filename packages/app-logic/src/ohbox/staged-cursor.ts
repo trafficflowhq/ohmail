@@ -101,12 +101,17 @@ export function stagedCursor(staging: () => CursorStaging | null): StagedCursor 
       emit();
     },
     key(step, repeat) {
+      const wasHeld = held;
       held = repeat && step !== 0;
       if (commit === null) return;
       if (step === 0 || step !== staged) {
         const host = staging();
         if (host) host.now(complete);
         else complete();
+      } else if (wasHeld && !held) {
+        /* Let go of a held key: a step of the same way rides a frame, not the rest timer. */
+        const host = staging();
+        if (host) schedule(host);
       }
     },
     rest() {

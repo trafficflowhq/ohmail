@@ -198,7 +198,10 @@ function useSquareDrag(props: ReadSquaresProps, cancelTip: () => void) {
         onPointerCancel: end,
         onLostPointerCapture: lost,
       }
-    : undefined;
+    : // A fresh press must clear the swipe flag even after the run is gone, so a tap can land again.
+      onJump
+      ? { onPointerDown: start }
+      : undefined;
   return { handlers, suppressClick: () => swiped.current };
 }
 

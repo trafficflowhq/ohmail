@@ -80,7 +80,7 @@ function isDisplayable(decoded: string): boolean {
     sawNonAscii = true;
     if (cp === 0x3002 || cp === 0xff0e || cp === 0xff61) return false; // ideographic / fullwidth / halfwidth stop
     if (cp <= 0x9f) return false; // the U+0080–U+009F control block
-    if (cp === 0x00a0 || cp === 0x1680 || (cp >= 0x2000 && cp <= 0x200a)) return false; // spaces
+    if (cp === 0x00a0 || cp === 0x1680 || cp === 0x202f || (cp >= 0x2000 && cp <= 0x200a)) return false; // spaces
     if (cp >= 0x200b && cp <= 0x200f) return false; // zero-width and LRM/RLM
     if (cp >= 0x2028 && cp <= 0x202e) return false; // line/para separators and bidi overrides
     if (cp >= 0x205f && cp <= 0x2064) return false; // math space and invisible operators

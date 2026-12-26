@@ -82,7 +82,8 @@ export function SettingLine(props: SettingLineProps) {
   } = props;
   const labelId = useId();
   const descriptionId = description ? `${labelId}-description` : undefined;
-  const notes = [describedBy, descriptionId].filter(Boolean).join(" ") || undefined;
+  const tagId = toggle && tag && tag !== label && tag !== description ? `${labelId}-tag` : undefined;
+  const notes = [describedBy, descriptionId, tagId].filter(Boolean).join(" ") || undefined;
   const labelPress = activateLabel && !toggle ? onPress : undefined;
   const pressable = Boolean(toggle || onPress);
   const press = pressable
@@ -131,7 +132,7 @@ export function SettingLine(props: SettingLineProps) {
             {label}
           </span>
         )}
-        {tag ? <Tag>{tag}</Tag> : null}
+        {tag ? <Tag id={tagId}>{tag}</Tag> : null}
         {info}
       </span>
       <span className="oh-settingline-value">

@@ -120,17 +120,20 @@ export function mailboxChips(addresses: readonly string[]): Map<string, string> 
  */
 function tellingNames(facts: readonly MailboxLabelFact[]): (m: MailboxLabelFact) => string | null {
   const addresses = new Set(facts.map((m) => m.address.trim().toLowerCase()));
+  // NFC is the key: two spellings that read alike are one name, and tell no mailbox apart.
+  const key = (name: string) => name.normalize("NFC");
   const holders = new Map<string, Set<string>>();
   for (const m of facts) {
     const name = m.displayName?.trim();
-    if (name) holders.set(name, (holders.get(name) ?? new Set()).add(m.address.trim().toLowerCase()));
+    if (name)
+      holders.set(key(name), (holders.get(key(name)) ?? new Set()).add(m.address.trim().toLowerCase()));
   }
   return (m) => {
     const name = m.displayName?.trim();
-    if (!name || holders.get(name)!.size !== 1) return null;
+    if (!name || holders.get(key(name))!.size !== 1) return null;
     // A name that reads as another address names the wrong mailbox; fall back to the address.
     const own = m.address.trim().toLowerCase();
-    return name.toLowerCase() === own || !addresses.has(name.toLowerCase()) ? name : null;
+    return key(name).toLowerCase() === own || !addresses.has(key(name).toLowerCase()) ? name : null;
   };
 }
 
