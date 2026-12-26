@@ -12,7 +12,7 @@ import type { CalendarSwitches } from "@ohmail/cal-core";
  */
 import { and, asc, eq, exists, gt, gte, inArray, isNotNull, isNull, lte, ne, or, sql, type SQL } from "drizzle-orm";
 import { alias, type AnyPgColumn } from "drizzle-orm/pg-core";
-import { calCalendars, calConnections, calEvents } from "@trafficflow/db/mail";
+import { calCalendars, calEvents } from "@trafficflow/db/mail";
 import type { CalendarRecordKind, CalendarWindow } from "@ohmail/wire";
 import type { Db } from "../context.js";
 import type {
@@ -20,7 +20,7 @@ import type {
 } from "../calendar-port.js";
 import { CALENDAR_RANGE_SLACK_MS } from "./event-range.js";
 import { DAY_MS } from "./time.js";
-import { buildCalendarRecords, leadSuggestions } from "./feed.js";
+import { buildCalendarRecords, buildConnections, leadSuggestions } from "./feed.js";
 
 /** What a first load serves and a device keeps: a year back, two ahead, at most ten thousand events. */
 export const CALENDAR_WINDOW: CalendarWindow = { daysBack: 366, daysAhead: 731, maxRows: 10_000 };
@@ -104,13 +104,12 @@ async function built<K extends CalendarRecordKind>(db: Db, accountId: string, ki
 
 /** The phase's first page leads with the account's small calendar state: connections, calendars, open suggestions. */
 async function leadRecords(db: Db, accountId: string, excludeSuggestions: boolean, switches: CalendarSwitches): Promise<CalendarSnapshotRecord[]> {
-  const connections = await db.select({ id: calConnections.id }).from(calConnections)
-    .where(eq(calConnections.accountId, accountId)).orderBy(asc(calConnections.createdAt), asc(calConnections.id));
+  const connections = await buildConnections(db, accountId, null, switches.capabilities);
   const calendars = await db.select({ id: calCalendars.id }).from(calCalendars)
     .where(eq(calCalendars.accountId, accountId)).orderBy(asc(calCalendars.connectionId), asc(calCalendars.id));
   const suggestions = excludeSuggestions ? [] : await leadSuggestions(db, accountId, CALENDAR_SNAPSHOT_SUGGESTIONS);
   return [
-    ...await built(db, accountId, "calendar_connection", connections.map((r) => r.id), false, switches),
+    ...[...connections.values()].map((entity) => ({ kind: "calendar_connection" as const, id: entity.id, entity, updatedAt: entity.updatedAt })),
     ...await built(db, accountId, "calendar", calendars.map((r) => r.id), false, switches),
     ...suggestions.map((entity) => ({ kind: "calendar_suggestion" as const, id: entity.id, entity, updatedAt: entity.updatedAt })),
   ];

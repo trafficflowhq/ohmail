@@ -50,6 +50,7 @@ import { PresentedMount } from "./ground/PresentedMount.js";
 import { PullMount } from "./ground/PullMount.js";
 import { ScreenerMount } from "./ground/ScreenerMount.js";
 import { SendWaitsHold } from "./ground/SendWaitsRelay.js";
+import { TrashInSidebar } from "../mail-state/trash-in-sidebar.js";
 import { TagsPreference } from "../tags/preference.js";
 import { StreamGround } from "./ground/StreamGround.js";
 import { WritingMount } from "./ground/WritingMount.js";
@@ -72,33 +73,35 @@ export function MailGround({
         <MailStateMount>
           <ConsentMount>
             <TagsPreference key={host.session.scope} scope={host.session.scope}>
-              <PresentedMount>
-                <DoorsMount>
-                  <MailBoot>
-                    <ScreenerMount subjectRule={subjectRule}>
-                      <WritingMount>
-                        <PullMount>
-                          <SendWaitsHold />
-                          <MailKeys />
-                          <MailNotices />
-                          <MailConnection />
-                          <MailRail />
-                          {host.device.badge !== NONE ? <MailBadge /> : null}
-                          <MailSystemNotices />
-                          <ProfileImportGround>
-                            <StreamGround>
-                              <RestingRestore />
-                              <ActionGround>
-                                <ReplyRunShortcut>{children}</ReplyRunShortcut>
-                              </ActionGround>
-                            </StreamGround>
-                          </ProfileImportGround>
-                        </PullMount>
-                      </WritingMount>
-                    </ScreenerMount>
-                  </MailBoot>
-                </DoorsMount>
-              </PresentedMount>
+              <TrashInSidebar scope={host.session.scope}>
+                <PresentedMount>
+                  <DoorsMount>
+                    <MailBoot>
+                      <ScreenerMount subjectRule={subjectRule}>
+                        <WritingMount>
+                          <PullMount>
+                            <SendWaitsHold />
+                            <MailKeys />
+                            <MailNotices />
+                            <MailConnection />
+                            <MailRail />
+                            {host.device.badge !== NONE ? <MailBadge /> : null}
+                            <MailSystemNotices />
+                            <ProfileImportGround>
+                              <StreamGround>
+                                <RestingRestore />
+                                <ActionGround>
+                                  <ReplyRunShortcut>{children}</ReplyRunShortcut>
+                                </ActionGround>
+                              </StreamGround>
+                            </ProfileImportGround>
+                          </PullMount>
+                        </WritingMount>
+                      </ScreenerMount>
+                    </MailBoot>
+                  </DoorsMount>
+                </PresentedMount>
+              </TrashInSidebar>
             </TagsPreference>
           </ConsentMount>
         </MailStateMount>

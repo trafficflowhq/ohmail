@@ -1,24 +1,19 @@
 /**
  * THE WAITING QUEUE, PARTITIONED BY ITS SUGGESTION: the filter's groups and counts, and the decision a row's accept
- * files to. `hasRealSuggestion` is the one spelling of "there is a suggestion here": the filter, the apply count, the
+ * files to. `acceptDestOf` is the one spelling of "there is something to accept here": the filter, the apply count, the
  * row's accept and Enter all read it, so they cannot disagree.
  */
 import type { ScreenerSenderDTO } from "@ohmail/wire";
 import type { DecisionDestination } from "./decision.js";
-import { APPLY_PILE_ORDER, hasRealSuggestion } from "./screener-state.js";
+import { acceptDestOf, APPLY_PILE_ORDER } from "./screener-state.js";
 
 export type ScreenerFilterId = DecisionDestination | "none";
 export const FILTER_ORDER: readonly ScreenerFilterId[] = [...APPLY_PILE_ORDER, "none"];
 export type FilterCounts = Readonly<Record<ScreenerFilterId, number>>;
 
-/** A hold, a run that could not answer and a sender nobody asked about are one group: they wait on a person. */
+/** A plain hold, a run that could not answer and a sender nobody asked about are one group: they wait on a person. */
 export function filterGroupOf(w: ScreenerSenderDTO): ScreenerFilterId {
-  return hasRealSuggestion(w) ? (w.ai!.dest as DecisionDestination) : "none";
-}
-
-/** Where a one-press accept files this sender; null where there is nothing to accept. */
-export function acceptDestOf(w: ScreenerSenderDTO): DecisionDestination | null {
-  return hasRealSuggestion(w) ? (w.ai!.dest as DecisionDestination) : null;
+  return acceptDestOf(w) ?? "none";
 }
 
 /** The six counts, over the rows still on the queue (a row sliding away is not counted). */

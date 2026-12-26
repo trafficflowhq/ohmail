@@ -25,8 +25,8 @@ const SQUARE: Record<ThreadMark, SquareKind> = { read: "seen", unread: "unseen",
 
 export interface OhboxRowItemProps {
   newestFirst: boolean;
-  /** How the list draws its rows: the squares beside the preview, and the receiving mailbox named. */
-  look: { squaresBelow: boolean; mailboxChip: boolean };
+  /** How the list draws its rows: the receiving mailbox named. */
+  look: { mailboxChip: boolean };
   model: OhboxListModel;
   committedModel: RefObject<OhboxListModel>;
   beside: OhboxBeside;
@@ -204,7 +204,6 @@ export const OhboxRowItem = memo(function OhboxRowItem({
       {...{ when: stamp.when, whenTitle: stamp.title, whenExpanded: stamp.expanded }}
       onWhen={beside.flipTime}
       file={file ?? undefined}
-      squaresBelow={look.squaresBelow}
       squares={squaresOnRow(marks, run, walked, marksWords)}
       tag={tag ? <Tag hue={tag.hue}>{tag.name}</Tag> : undefined}
       unread={unread}
@@ -320,7 +319,6 @@ function sameRow(a: OhboxRowItemProps, b: OhboxRowItemProps): boolean {
     a.index === b.index &&
     a.pickPosition === b.pickPosition &&
     a.newestFirst === b.newestFirst &&
-    a.look.squaresBelow === b.look.squaresBelow &&
     a.look.mailboxChip === b.look.mailboxChip &&
     a.place?.at === b.place?.at &&
     a.place?.of === b.place?.of &&

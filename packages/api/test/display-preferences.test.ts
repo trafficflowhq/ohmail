@@ -10,6 +10,7 @@ import {
 export const examples = {
   subjectHeading: "each",
   mailboxChip: true,
+  trashInSidebar: true,
   afterVerb: "close",
   searchSort: "sender",
   imageQuality: "original",

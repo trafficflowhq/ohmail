@@ -11,6 +11,11 @@
   }
 }
 
+/* A middle-wide window's list is as calm as the narrow one beside a full rail, whatever its width. */
+:root[data-device="fold"] :is(.ob-scroll, .pl-scroll) {
+  --sq-slots: 4;
+}
+
 @media screen {
   :root[data-device]
     :is(.ob-scroll, .pl-scroll, .sc-scroll, .sr-scroll, .sr-person-list, .settings-menu-scroll, .fr-stage) {

@@ -63,6 +63,8 @@ export interface GeneralModel {
   readonly subject: { readonly value: SubjectDisplay; set(next: SubjectDisplay): void };
   /** List rows name the mailbox a message came in through. */
   readonly mailboxChip: { readonly value: boolean; set(next: boolean): void };
+  /** Trash stands in the sidebar while it is not open. */
+  readonly trashInSidebar: { readonly value: boolean; set(next: boolean): void };
   /**
    * Load images in messages. Withheld until the server's consent row has answered, and where no proxy fetches a
    * picture: it rests on "ask first", and a switch drawn before the answer would show an account the wrong state.

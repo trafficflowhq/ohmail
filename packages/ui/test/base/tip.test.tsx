@@ -116,6 +116,44 @@ it("prints the key beside the words as a key, once", () => {
   expect(tip()?.querySelector("kbd")?.textContent).toBe("R");
 });
 
+it("says one to three words: the first short part, else the name, and never a sentence beside a word", () => {
+  render(
+    <>
+      <Button
+        kind="quiet"
+        icon="read"
+        label="Mark all read"
+        tip="Mark all read · Everything here is already read"
+      />
+      <Button
+        kind="quiet"
+        icon="shield"
+        label="Images blocked"
+        title="The images of this letter were not loaded"
+      />
+      <Button kind="two" title="Only an admin of this account may do that">
+        Delete
+      </Button>
+      <button type="button" data-tip="Tue 10 Nov 2026, 10:00">
+        10:00
+      </button>
+    </>,
+  );
+  const said = (name: string) => {
+    const control = at(screen.getByRole("button", { name }), 100);
+    fireEvent.pointerOver(control);
+    rest();
+    const words = tip()?.querySelector(".oh-tip-words")?.textContent ?? null;
+    fireEvent.pointerOut(control, { relatedTarget: document.body });
+    rest(TIP_REST_MS * 3);
+    return words;
+  };
+  expect(said("Mark all read")).toBe("Mark all read");
+  expect(said("Images blocked")).toBe("Images blocked");
+  expect(said("Delete")).toBeNull();
+  expect(said("10:00")).toBe("Tue 10 Nov 2026, 10:00");
+});
+
 it("does not come up by itself when a key hands the focus on or back", () => {
   const { read } = head();
   fireEvent.keyDown(document.body, { key: "Escape" });

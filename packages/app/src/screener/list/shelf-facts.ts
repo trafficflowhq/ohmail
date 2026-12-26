@@ -76,10 +76,9 @@ export function rowPlace(
         };
       });
     const accept = choices.find((choice) => choice.suggested);
-    const review = waiting && sender.ai?.dest === "screener" && !sender.ai.noAnswer;
-    const spam = review && sender.ai?.modelSpam;
+    const review = waiting && !accept && sender.ai?.dest === "screener" && !sender.ai.noAnswer;
     const choose = {
-      label: t(spam ? "aiSpamChip" : review ? "place.reviewAi" : "place.choose"),
+      label: t(review ? "place.reviewAi" : "place.choose"),
       expanded: view.shown === "row" && view.openId === viewRowId(row),
       onPress: (at: HTMLElement) => {
         setMenuAt({ current: at });
@@ -89,13 +88,11 @@ export function rowPlace(
     const said =
       view.segment !== "waiting"
         ? PILE_KEY[view.segment]
-        : spam
-          ? "place.confirmSpam"
-          : review
-            ? "place.reviewAi"
-            : advised
-              ? "place.chooseWord"
-              : null;
+        : review
+          ? "place.reviewAi"
+          : advised
+            ? "place.chooseWord"
+            : null;
     const word = accept?.word ?? (said === null ? "" : t(said));
     return { word, accept, choose, choices };
   };

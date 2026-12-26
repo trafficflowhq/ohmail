@@ -21,7 +21,7 @@ import {
   type CalendarSetupPort,
 } from "@ohmail/app-logic/calendar/setup";
 import { useCalendarCheck } from "../../calendar/check.js";
-import { calendarCheckDeadline, connectionName } from "../../calendar/connection-notice.js";
+import { calendarCheckDeadline, connectionName, useCalendarWake } from "../../calendar/connection-notice.js";
 import { useFrame, useReport } from "../../frame/commands.js";
 import { NONE } from "../../host/index.js";
 import type { PaneBodyProps } from "../../settings/contract.js";
@@ -125,14 +125,12 @@ export function AccountsPane({ sheet }: PaneBodyProps) {
       if (!next.delete(id)) next.add(id);
       return next;
     });
-  const now = Date.now();
   const content = (
     <>
       <>{useCalendar}</>
       <AccountRows
         accounts={accounts}
         named={named}
-        now={now}
         tones={mirror.tones}
         doors={doors}
         newEvents={newEvents}
@@ -166,7 +164,6 @@ export function AccountsPane({ sheet }: PaneBodyProps) {
 function AccountRows({
   accounts,
   named,
-  now,
   tones,
   doors,
   newEvents,
@@ -181,7 +178,6 @@ function AccountRows({
 }: {
   accounts: readonly CalendarAccount[];
   named: string | undefined;
-  now: number;
   tones: Parameters<typeof accountMarks>[1];
   doors: CalendarSetupPort;
   newEvents: string | null;
@@ -194,6 +190,17 @@ function AccountRows({
   wayWord: (a: CalendarAccount) => string;
   saveNewEvents: "none" | ((id: string) => void);
 }) {
+  const now = Date.now();
+  // The earliest check still in the future among the accounts in step wakes the rows; one past due drops out so the
+  // next deadline still gets its wake.
+  const wake = accounts.reduce(
+    (earliest, a) =>
+      a.state === "inStep" && calendarCheckDeadline(a.connection) > now
+        ? Math.min(earliest, calendarCheckDeadline(a.connection))
+        : earliest,
+    Infinity,
+  );
+  useCalendarWake(wake);
   return (
     <>
       {accounts.map((a) => (

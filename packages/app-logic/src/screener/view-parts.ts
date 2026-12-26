@@ -14,7 +14,8 @@ import type { DecisionDestination, DecisionScope } from "./decision.js";
 import type { KeySegment } from "./keys.js";
 import { nextAfterDecision } from "./next-sender.js";
 import type { ConfirmedBulkDecision, ConfirmedSenders, ScreenerState } from "./screener-state.js";
-import { acceptDestOf, filterGroupOf, type ScreenerFilterId } from "./filter.js";
+import { filterGroupOf, type ScreenerFilterId } from "./filter.js";
+import { acceptDestOf } from "./screener-state.js";
 import type { ScreenerAsk, ScreenerShown } from "./view.js";
 import { decideOne, rowChoices } from "./view-conversation.js";
 

@@ -18,6 +18,7 @@ import { act, cleanup, createEvent, fireEvent, render, screen, within } from "@t
 import type { ReactNode } from "react";
 import ts from "typescript";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { trashInSidebarKey } from "@ohmail/app-logic/storage/persisted-ui";
 import type { OhmailEngine, TrashRowWire } from "@ohmail/client-engine";
 import type { EngineMutation } from "@ohmail/wire";
 import { readingScroller } from "@ohmail/ui/mail";
@@ -392,6 +393,27 @@ describe("the transient rail entry and the two chords", () => {
     expect(emptyGroups(returned)).toBe(emptyOffRoute);
     expectNoWrite(bin);
   });
+
+  it.each([
+    ["words", {}],
+    ["icons", { room: "fold" }],
+  ] as const)(
+    "asked for in Settings, it stands in the %s rail while another place is open",
+    async (_rail, at) => {
+      localStorage.setItem(trashInSidebarKey("acct-1"), "on");
+      const bin = seat({ ...at, first: "#/ohbox", rows: [] });
+      await settled();
+      const places = () => screen.getAllByRole("navigation", { name: "Places" })[0]!;
+      const trash = () => within(places()).getAllByRole("button", { name: /^Trash/ });
+      expect(trash()).toHaveLength(1);
+      expect(trash()[0]!.getAttribute("aria-current")).toBeNull();
+      fireEvent.click(trash()[0]!);
+      await settled();
+      expect(bin.address.read()).toBe("#/trash");
+      expect(trash()).toHaveLength(1);
+      expectNoWrite(bin);
+    },
+  );
 
   it("the upright rail only shows Trash while it is open", async () => {
     const bin = seat({ room: "fold", first: "#/ohbox", rows: [] });

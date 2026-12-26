@@ -261,7 +261,7 @@
     "noSuggestionRefused": "KI-Vorschläge sind gerade nicht verfügbar.",
     "aiSuggests": "KI schlägt vor",
     "aiActRefused": "Dieser Absender wartet noch. Wähle {accept}, um die Mails einzusortieren.",
-    "aiSpamChip": "Die KI sagt Spam. Bestätige es.",
+    "aiSpamChip": "Die KI sagt Spam",
     "aiHoldChip": "Braucht dich",
     "aiReviewLine": "Der Screener überlässt dir die Entscheidung über diese Nachricht.",
     "conversationPeople": "{count} Personen warten in dieser Unterhaltung.",
@@ -461,7 +461,6 @@
       "checkFailedTitle": "Die Absenderprüfung ist fehlgeschlagen",
       "choose": "Ort wählen",
       "chooseWord": "Kein Vorschlag",
-      "confirmSpam": "KI: Spam? Bestätigen",
       "reviewAi": "KI: unsicher",
       "decides": "{name} entscheidet",
       "decidesUnknown": "Wer dieses Postfach organisiert, entscheidet",
@@ -745,10 +744,10 @@
     "moveSenderTo": "Absender in den Ordner „{place}“ verschieben",
     "choosePlace": "Ort wählen",
     "routeTip": {
-      "ohbox": "Diesen Absender ab jetzt in die Ohbox",
-      "receipts": "Diesen Absender ab jetzt in Belege",
-      "reads": "Diesen Absender ab jetzt in News",
-      "screened": "Diesen Absender ab jetzt aussortieren"
+      "ohbox": "In die Ohbox",
+      "receipts": "In Belege",
+      "reads": "In News",
+      "screened": "Aussortieren"
     },
     "toastCheckingOlder": "{count} in den Ordner „{place}“ verschoben. Prüfe ältere Mails.",
     "toastMovePending": "{count} in den Ordner „{place}“ verschoben, {pending} offen.",

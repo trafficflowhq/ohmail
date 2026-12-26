@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { closeMailPage, inboxPage, mountMailPage, prepareMailPage, tick } from "../fixtures/mounted-mail-page";
 import { json } from "../account/account-harness";
 
-const command = "Open in new window";
+const command = "Open new window";
 const requestWindow = vi.fn();
 
 beforeEach(() => {

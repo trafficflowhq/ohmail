@@ -1,5 +1,5 @@
 import { CALENDAR_EVENT_DRAFT_PREFIX } from "./calendar-draft-keys.js";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { durableSet } from "./durable.js";
 import { scopeSuffix, type StorageScope } from "./scope.js";
 
@@ -140,7 +140,8 @@ export function usePersistedChoice<T extends string>(
   // Key and value stay together: a value read under one key must never answer for another.
   const [held, setHeld] = useState<{ key: string | null; value: T }>({ key, value: fallback });
 
-  useEffect(() => {
+  // Before the first paint: a saved choice never shows its default first.
+  useLayoutEffect(() => {
     // A new key starts at the fallback even when storage is null, invalid or blocked — the pair is
     // committed anyway, so the previous key's value cannot reappear.
     setHeld({ key, value: fallback });
@@ -273,6 +274,11 @@ export function mailboxChipKey(owner: StorageScope): string {
 /** Whether the account uses tags on this device. */
 export function tagsEnabledKey(owner: StorageScope): string {
   return `${subjectDisplayKey(owner)}:tags-enabled`;
+}
+
+/** Whether Trash stands in the sidebar on a device that has no account to ask: absent means no. */
+export function trashInSidebarKey(owner: StorageScope): string {
+  return `${subjectDisplayKey(owner)}:trash-in-sidebar`;
 }
 
 /** Ids the reader chose to view in their ORIGINAL (light) rendering despite a dark theme; per account, as above. */
