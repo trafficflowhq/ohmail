@@ -1,6 +1,7 @@
 import type { KeyboardEvent } from "react";
 import { revealMenuRow } from "./menu-choices.js";
 import { closeTopmost } from "./overlay-escape.js";
+import { isComposingKey } from "./composing-key.js";
 import { cycleTab } from "./overlay-focus.js";
 import type { MenuProps } from "./Menu.js";
 
@@ -58,13 +59,17 @@ export function menuKeys(
   toolbarMenu?: boolean,
 ): void {
   const el = e.currentTarget;
+  // A key that finishes a composition belongs to the input method: no menu dispatch, no onKey, no claim.
+  if (isComposingKey(e.nativeEvent)) {
+    e.stopPropagation();
+    return;
+  }
   if (dialog || onKey) e.stopPropagation();
   if (onKey?.(e)) return;
   if (
     toolbarMenu &&
     /^[a-z]$/i.test(e.key) &&
     !e.repeat &&
-    !e.nativeEvent.isComposing &&
     !e.altKey &&
     !e.metaKey &&
     !e.ctrlKey &&
@@ -86,14 +91,6 @@ export function menuKeys(
     if (dialog) cycleTab(e, el);
     else onClose();
   } else if (e.key === "ArrowDown" || e.key === "ArrowUp" || e.key === "Home" || e.key === "End") {
-    // An open word belongs to the input method: it keeps the arrows, so nothing here moves or claims.
-    if (
-      e.target instanceof HTMLInputElement &&
-      (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229)
-    ) {
-      e.stopPropagation();
-      return;
-    }
     if (e.target instanceof HTMLInputElement && (e.target.type === "date" || e.target.type === "time")) {
       e.stopPropagation();
       return;

@@ -3,6 +3,46 @@ import { endTimeEdit, clockValue, parseTimeInput, TIME_PICKER_STEP } from "./tim
 import { moveDraftStart, draftTimes, type EventDraft } from "./event-draft.js";
 import type { MenuAnchor } from "./when-rows.js";
 
+interface TimeKeys {
+  /** The text in the field. */
+  readonly value: string;
+  /** Whether the list of times stands open under it. */
+  readonly active: boolean;
+  readonly show: (anchor: HTMLElement) => void;
+  readonly close: () => void;
+  readonly commit: (clock: string) => void;
+  /** A time the arrows step over. */
+  readonly skips?: (minutes: number) => boolean;
+}
+
+/**
+ * The keys of a field a time is typed in: the arrows step it, Enter takes it from the list, Escape puts the list away.
+ * A text that is no time has no next one: the arrows leave it as it stands.
+ */
+export function timeKeys(
+  event: KeyboardEvent<HTMLInputElement>,
+  { value, active, show, close, commit, skips }: TimeKeys,
+): void {
+  // While the input method builds a candidate, its keys belong to it alone; a chord belongs to what holds the field.
+  if (event.nativeEvent?.isComposing || event.ctrlKey || event.metaKey || event.altKey) return;
+  if (active && event.key === "Tab") close();
+  const step = event.key === "ArrowDown" ? TIME_PICKER_STEP : event.key === "ArrowUp" ? -TIME_PICKER_STEP : 0;
+  const typed = parseTimeInput(value);
+  if (!step && !(active && (event.key === "Escape" || (event.key === "Enter" && typed !== null)))) return;
+  event.preventDefault();
+  event.stopPropagation();
+  if (!step) {
+    if (event.key === "Enter" && typed !== null) commit(clockValue(typed));
+    close();
+    return;
+  }
+  if (typed === null) return;
+  let next = (typed + step + 1440) % 1440;
+  if (skips?.(next)) next = (next + step + 1440) % 1440;
+  commit(clockValue(next));
+  if (!active) show(event.currentTarget);
+}
+
 type Change = (edit: Partial<EventDraft>) => void;
 
 type SetMenu = (menu: MenuAnchor | null) => void;
@@ -25,45 +65,18 @@ export function timePickerHandlers(
       ),
     );
   const openTime = (field: "from" | "to", anchor: HTMLElement) => setMenu({ kind: "time", field, anchor });
-  const timeKey = (field: "from" | "to", event: KeyboardEvent<HTMLInputElement>) => {
-    // While the input method builds a candidate, its keys belong to it alone.
-    if (event.nativeEvent?.isComposing) return;
-    const active = menu?.kind === "time" && menu.field === field;
-    if (active && event.key === "Tab") setMenu(null);
-    if (event.key === "Escape" && active) {
-      event.preventDefault();
-      event.stopPropagation();
-      setMenu(null);
-      return;
-    }
-    if (event.key !== "ArrowUp" && event.key !== "ArrowDown") {
-      if (event.key === "Enter" && active) {
-        const parsed = parseTimeInput(field === "from" ? draft.from : draft.to);
-        if (parsed !== null) {
-          event.preventDefault();
-          event.stopPropagation();
-          if (field === "from") changeStart(clockValue(parsed), true);
-          else change(endTimeEdit(draft, clockValue(parsed)));
-          setMenu(null);
-        }
-      }
-      return;
-    }
-    event.preventDefault();
-    event.stopPropagation();
-    const current = parseTimeInput(field === "from" ? draft.from : draft.to) ?? 0;
-    const step = event.key === "ArrowDown" ? TIME_PICKER_STEP : -TIME_PICKER_STEP;
-    let next = (current + step + 1440) % 1440;
-    // An endDay equal to the start day carries no extra day, like a missing one.
-    if (
-      field === "to" &&
-      next === parseTimeInput(draft.from) &&
-      (!draft.endDay || draft.endDay === draft.day)
-    )
-      next = (next + step + 1440) % 1440;
-    if (field === "from") changeStart(clockValue(next), true);
-    else change(endTimeEdit(draft, clockValue(next)));
-    if (!active) setMenu({ kind: "time", field, anchor: event.currentTarget });
-  };
+  const timeKey = (field: "from" | "to", event: KeyboardEvent<HTMLInputElement>) =>
+    timeKeys(event, {
+      value: field === "from" ? draft.from : draft.to,
+      active: menu?.kind === "time" && menu.field === field,
+      show: (anchor) => openTime(field, anchor),
+      close: () => setMenu(null),
+      commit: (clock) => (field === "from" ? changeStart(clock, true) : change(endTimeEdit(draft, clock))),
+      // An endDay equal to the start day carries no extra day, like a missing one.
+      skips: (minutes) =>
+        field === "to" &&
+        minutes === parseTimeInput(draft.from) &&
+        (!draft.endDay || draft.endDay === draft.day),
+    });
   return { changeStart, openTime, timeKey };
 }

@@ -8,6 +8,7 @@ import { portalRenderer } from "@ohmail/ui/portal-renderer";
 import "../../../../packages/app/src/reader/column.css";
 import "../../../../packages/app/src/frame/placement.css";
 import frame from "../../../../packages/app/messages/frame.en.json";
+import shared from "../../../../packages/app/messages/shared.en.json";
 import write from "../../../../packages/app/messages/write.en.json";
 import { Columns } from "../../../../packages/app/src/frame/Columns.js";
 import { layoutPlan } from "../../../../packages/app/src/frame/layout-plan.js";
@@ -131,6 +132,7 @@ function Reply() {
         forward={false}
         hasFiles={false}
         attaching={[]}
+        narrow={document.documentElement.dataset.device === "phone"}
       />
       {scheduled ? (
         <output aria-label="Schedule result" data-at={scheduled}>
@@ -200,7 +202,7 @@ function Frame() {
 }
 
 createRoot(document.getElementById("root")!).render(
-  <TextProvider locale="en" messages={{ ...frame, ...write }} timeZone="UTC">
+  <TextProvider locale="en" messages={{ ...frame, ...shared, ...write }} timeZone="UTC">
     <portalRenderer.Provider value={createPortal}>
       <WriteAbove writing={{} as Writing} beside={{ later } as WriteBeside}>
         {scene.has("write") ? <MessageEditor /> : <Frame />}

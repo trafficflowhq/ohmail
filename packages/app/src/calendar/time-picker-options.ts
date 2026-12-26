@@ -71,6 +71,19 @@ export function endTimeEdit(draft: EventDraft, to: string): Partial<EventDraft> 
   };
 }
 
+/** A time offered, with what it would mean where that is worth saying (an event's length). */
+export interface TimeChoice {
+  readonly minutes: number;
+  readonly label: string;
+  readonly note?: string;
+}
+
+/** Every time of a day, for a clock that ends nothing. */
+export const DAY_CHOICES: readonly TimeChoice[] = MINUTES.map((minutes) => ({
+  minutes,
+  label: clockOf(minutes),
+}));
+
 export function pickerChoices(
   draft: EventDraft,
   zone: string,

@@ -40,11 +40,11 @@
       "node": "./dist/primitives/toast-context.js",
       "default": "./src/primitives/toast-context.ts"
     },
-    "./date-picker-view": {
-      "types": "./src/primitives/DatePicker.tsx",
-      "ohmail-source": "./src/primitives/DatePicker.tsx",
-      "node": "./dist/primitives/DatePicker.js",
-      "default": "./src/primitives/DatePicker.tsx"
+    "./place-by-anchor": {
+      "types": "./src/primitives/place-by-anchor.ts",
+      "ohmail-source": "./src/primitives/place-by-anchor.ts",
+      "node": "./dist/primitives/place-by-anchor.js",
+      "default": "./src/primitives/place-by-anchor.ts"
     },
     "./sync-trigger": {
       "types": "./src/mail/Shell/SyncTrigger.tsx",

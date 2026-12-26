@@ -37,6 +37,7 @@ import type { PaneProps, PlaceEntry } from "../../../packages/app/src/frame/cont
 import { readerEntry, type ContactScreeningProps, type LetterProps } from "../../../packages/app/src/reader/index.js";
 import { TextProvider, useText, type Messages } from "../../../packages/app/src/text/index.js";
 import readerEn from "../../../packages/app/messages/reader.en.json" with { type: "json" };
+import sharedEn from "../../../packages/app/messages/shared.en.json" with { type: "json" };
 import tagsEn from "../../../packages/app/messages/tags.en.json" with { type: "json" };
 import { fakeMail, letter } from "../../../packages/app/test/reader/support/fake-mail.js";
 import { fakeHost } from "../../../packages/app/test/support/fake-host.js";
@@ -44,7 +45,7 @@ import { fakeAddress, fakeWindow } from "../../../packages/app/test/support/fake
 import { FRAME_WORDS } from "../../../packages/app/test/support/frame-words.js";
 
 /** The reader's words over the frame's, as the reader's own cases compose them. */
-const WORDS = { ...FRAME_WORDS.en, ...readerEn, ...tagsEn } as Messages;
+const WORDS = { ...FRAME_WORDS.en, ...readerEn, ...sharedEn, ...tagsEn } as Messages;
 
 /** The body: its text and the end the read rule reads. */
 function Body(props: LetterProps) {

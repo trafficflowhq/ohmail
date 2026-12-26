@@ -18,13 +18,15 @@ import dayEn from "../../messages/day.en.json" with { type: "json" };
 import weekDe from "../../messages/week.de.json" with { type: "json" };
 import weekEn from "../../messages/week.en.json" with { type: "json" };
 import calendarDe from "../../messages/calendar.de.json" with { type: "json" };
+import sharedDe from "../../messages/shared.de.json" with { type: "json" };
 import calendarEn from "../../messages/calendar.en.json" with { type: "json" };
+import sharedEn from "../../messages/shared.en.json" with { type: "json" };
 
 export const ZURICH = "Europe/Zurich";
 export const zones = intlZones();
 export const TIME_WORDS: Readonly<Record<"en" | "de", Messages>> = {
-  en: { ...weekEn, ...dayEn, ...calendarEn },
-  de: { ...weekDe, ...dayDe, ...calendarDe },
+  en: { ...weekEn, ...dayEn, ...calendarEn, ...sharedEn },
+  de: { ...weekDe, ...dayDe, ...calendarDe, ...sharedDe },
 };
 
 export const at = (year: number, month: number, day: number, hour: number, minute = 0): EventTime => ({

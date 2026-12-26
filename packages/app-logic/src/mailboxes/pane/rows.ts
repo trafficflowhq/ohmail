@@ -6,6 +6,7 @@
 import { useCallback, useRef } from "react";
 import { mailboxCheckedAt, type CheckedRow } from "@ohmail/client-engine";
 import { addressKey } from "../../mail-state/address-key.js";
+import { hasMailboxFailure } from "../../mail-state/mail-state.js";
 import type { MailboxRow } from "./types.js";
 
 export { mailboxCheckedAt };
@@ -56,8 +57,13 @@ export const WRITE_SETTLE_MS = 4_000;
  * describes the mailbox, and the desktop stamp describes the copy's progress.
  */
 export function statusKey(
-  m: Pick<CheckedRow, "lastSyncAt" | "hostedLastSyncAt"> & { readonly status: string },
+  m: Pick<CheckedRow, "lastSyncAt" | "hostedLastSyncAt"> & {
+    readonly status: string;
+    readonly unreachableSince?: string | null | undefined;
+  },
 ): string {
+  /* A mailbox whose server went unreachable is not connected and not connecting, whatever its check stamps say. */
+  if (m.status === "connected" && hasMailboxFailure(m)) return "status_error";
   return m.status === "connected" && mailboxCheckedAt(m) === null
     ? "status_connecting"
     : `status_${m.status}`;

@@ -153,5 +153,6 @@ export { SettingsHead } from "./Settings/SettingsHead.js";
 export type { SettingsHeadProps } from "./Settings/SettingsHead.js";
 export { SettingsSheet } from "./Settings/SettingsSheet.js";
 export type { SettingsSheetProps } from "./Settings/SettingsSheet.js";
+export { AddPanel, type AddPanelProps } from "./Settings/AddPanel.js";
 export { TagLine } from "./Settings/TagLine.js";
 export type { TagLineField, TagLineProps } from "./Settings/TagLine.js";

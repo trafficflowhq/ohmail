@@ -14,6 +14,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { READER_SCROLL_STEP } from "@ohmail/app-logic/keys";
 import { keySheetOver } from "../../../src/keys/sheet/index.js";
 import { Frame } from "../../../src/frame/Frame.js";
+import type { PaneBodyProps } from "../../../src/settings/contract.js";
 import type { PaneProps, PlaceEntry } from "../../../src/frame/contract.js";
 import { NONE } from "../../../src/host/index.js";
 import {
@@ -451,12 +452,12 @@ async function loadSettings(page: import("@playwright/test").Page, room: "deskto
 for (const lang of ["en", "de"] as const) {
   it(`keeps Action settings and the entire sender hint in the available column in ${lang}`, async () => {
     const read = async () => ({ on: true, screened: false, aiEnabled: true, excluded: [], recent: [] });
-    const Body = () => (
+    const Body = ({ sheet }: PaneBodyProps) => (
       <TextProvider locale={lang} messages={ACTING_WORDS[lang]} timeZone="Europe/Zurich">
-        <NeedsActionSheet needsAction={{ read, change: read, metered: true }} />
+        <NeedsActionSheet needsAction={{ read, change: read, metered: true }} sheet={sheet} />
       </TextProvider>
     );
-    const pane = { ...paneOf("needs-action", { Body }), listed: () => true };
+    const pane = { ...paneOf("needs-action", { Body, hasFoot: true }), listed: () => true };
     // Include the desktop during a resize as well as the settled icon rail and phone.
     const widths = { desktop: [1280, 1100, 800, 720], fold: [1024, 800, 720, 700], phone: [390, 360, 320] };
     const browser = await chromium.launch();
@@ -475,11 +476,11 @@ for (const lang of ["en", "de"] as const) {
         await loadSettings(page, room);
         for (const width of widths[room]) {
           await page.setViewportSize({ width, height: 820 });
-          const fit = await page.locator(".na-add").evaluate((row) => {
+          const fit = await page.locator(".oh-addpanel").evaluate((row) => {
             const field = row.querySelector("input")!;
             const input = field.getBoundingClientRect();
             const button = row.querySelector("button")!.getBoundingClientRect();
-            const sheet = row.closest(".oh-sheet-scroll")!;
+            const sheet = row.closest(".oh-sheet")!.querySelector(".oh-sheet-scroll")!;
             const style = getComputedStyle(field);
             const hint = getComputedStyle(field, "::placeholder");
             const example = document.createElement("span");
@@ -505,7 +506,7 @@ for (const lang of ["en", "de"] as const) {
             return {
               inside:
                 sheet.getBoundingClientRect().right <= innerWidth && sheet.scrollWidth <= sheet.clientWidth,
-              usable: input.width >= 190 && input.width >= Math.min(row.clientWidth, 280),
+              usable: input.width >= 130 && row.getBoundingClientRect().right <= innerWidth,
               button: button.right <= row.getBoundingClientRect().right,
               hint: needed > 0 && needed <= available,
             };

@@ -30,8 +30,8 @@ import en from "../../messages/en.json";
 import { SearchFrame } from "./frame";
 
 export const WORDS: Record<"en" | "de", Messages> = {
-  en: { search: en.search, screener: en.screener, ohbox: en.ohbox } as Messages,
-  de: { search: de.search, screener: de.screener, ohbox: de.ohbox } as Messages,
+  en: { search: en.search, screener: en.screener, ohbox: en.ohbox, dayPicker: en.dayPicker, quickFind: en.quickFind } as Messages,
+  de: { search: de.search, screener: de.screener, ohbox: de.ohbox, dayPicker: de.dayPicker, quickFind: de.quickFind } as Messages,
 };
 
 /** What jsdom lacks that the kit's parts ask for: a media query that answers, an animation that ends. */

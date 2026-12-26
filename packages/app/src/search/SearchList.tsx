@@ -51,12 +51,7 @@ import "./search.css";
 import { MailSelectionFoot } from "../place-list/MailSelectionFoot.js";
 import { useRowContact } from "../place-list/use-row-contact.js";
 import { listHasKeys, useRowSelection } from "../place-list/use-row-selection.js";
-
-/** A place as an operator spells it: its name in lower case, its spaces dropped. */
-const spelled = (name: string): string => name.toLowerCase().split(" ").join("");
-
-/** Likewise with every kind of gap dropped, so a name holding a nonbreaking space matches too. */
-const squished = (name: string): string => name.toLowerCase().replace(/\s+/gu, "");
+import { distanceOf } from "./folder-word.js";
 
 /** What a finished operator does as its filter, or null where it names none (it is then searched as words). */
 function actOf(op: TypedOperator, model: SearchListModel, beside: SearchBeside): (() => void) | null {
@@ -73,13 +68,17 @@ function actOf(op: TypedOperator, model: SearchListModel, beside: SearchBeside):
     }
     case "in": {
       const items = model.facets.find((g) => g.group === "folder")?.items ?? [];
-      const shown = (it: (typeof items)[number]): string =>
-        it.pick.group === "folder" ? beside.words.placeOfFolder(it.pick.key) : "";
-      /* The exact spelling of a name wins over one whose spaces collapse to the same word. */
-      const place =
-        items.find((it) => it.pick.group === "folder" && shown(it).toLowerCase() === value) ??
-        items.find((it) => it.pick.group === "folder" && spelled(shown(it)) === value) ??
-        items.find((it) => it.pick.group === "folder" && squished(shown(it)) === value);
+      /* The nearest spelling wins; among equally near ones, the first in the inventory keeps its place. */
+      let place: (typeof items)[number] | null = null;
+      let nearest = 5;
+      for (const it of items) {
+        if (it.pick.group !== "folder") continue;
+        const far = distanceOf(beside.words.placeOfFolder(it.pick.key), op.value);
+        if (far < nearest) {
+          nearest = far;
+          place = it;
+        }
+      }
       if (!place) return null;
       return () => {
         if (!place.pressed) model.pick(place.pick);

@@ -291,7 +291,7 @@
     "superseded": "An earlier entry for this address is no longer in use.",
     "desktopModeLocal": "Local mailboxes on this computer",
     "desktopLoading": "Reading your mailboxes…",
-    "desktopNoneLocal": "No mailbox on this computer yet. Choose “Add mailbox” to connect one.",
+    "desktopNoneLocal": "No mailbox on this computer yet. Choose “Add a mailbox” to connect one.",
     "desktopNoneCloud": "Connect your first mailbox in ohmail on the web.",
     "desktopOpenSetup": "Open setup in browser",
     "desktopNoneServer": "Connect your first mailbox in the web app on {host}.",
@@ -473,9 +473,6 @@
     "setupAgain": "Run setup again",
     "setupAgainWhy": "Review filing, screening and AI before confirming.",
     "setupAgainAction": "Run setup",
-    "desktopAdd": "Add a mailbox",
-    "desktopAddWhy": "Choose how far back to screen before filing starts.",
-    "desktopAddAction": "Add mailbox",
     "desktopRoleOrganizer": "Organized on this computer",
     "removeLastDoor": "This is the only mailbox on this computer, so ohmail returns to its setup screen afterwards.",
     "sendingUnsettled": "Receiving works. Sending is not set up: {reason} — fix the outgoing server in Settings.",
@@ -570,8 +567,7 @@
     "checkInStepAt": "In step · {time}",
     "limitTitle": "{count, number} of {limit, number} mailboxes",
     "limitLine": "Plus holds five and Pro holds ten.",
-    "plans": "Plans",
-    "moreActions": "More actions"
+    "plans": "Plans"
   },
   "onboarding": {
     "resumeCheckingTitle": "One moment",

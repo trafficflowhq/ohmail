@@ -121,24 +121,37 @@ export function scheduleNoticeWake(
   reader: EntityReader,
 ): () => void {
   let timer: ReturnType<typeof setTimeout> | null = null;
+  let dueAtMs: number | null = null;
   // A wake that stops the schedule from inside its own callback must not arm a new timer.
   let stopped = false;
+  const fire = (): void => {
+    if (timer !== null) {
+      clearTimeout(timer);
+      timer = null;
+    }
+    dueAtMs = null;
+    caller.wake(scope, reader);
+    arm();
+  };
   const arm = (): void => {
     if (stopped) return;
     const at = caller.nextAtMs();
     if (at === null) return;
-    timer = setTimeout(
-      () => {
-        timer = null;
-        caller.wake(scope, reader);
-        arm();
-      },
-      Math.min(Math.max(at - Date.now(), 0), 2_147_483_647),
-    );
+    dueAtMs = at;
+    timer = setTimeout(fire, Math.min(Math.max(at - Date.now(), 0), 2_147_483_647));
   };
+  // A frozen page: the timer does not run while it is suspended, but the deadline still passed.
+  const thaw = (): void => {
+    if (stopped || timer === null || dueAtMs === null || Date.now() < dueAtMs) return;
+    fire();
+  };
+  globalThis.addEventListener?.("pageshow", thaw);
+  globalThis.addEventListener?.("focus", thaw);
   arm();
   return () => {
     stopped = true;
+    globalThis.removeEventListener?.("pageshow", thaw);
+    globalThis.removeEventListener?.("focus", thaw);
     if (timer !== null) clearTimeout(timer);
   };
 }

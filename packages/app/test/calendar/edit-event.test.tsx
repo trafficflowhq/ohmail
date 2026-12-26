@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { dayIn, pickDay } from "./pick-day.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 import { MailStateContext, type MailStateBinding } from "@ohmail/app-logic/mail-state";
@@ -587,15 +588,18 @@ it("the event date opens the current calendar picker and accepts a day with the 
   const date = edit.getByRole("button", { name: "Event date" });
   fireEvent.click(date);
   const grid = within(screen.getByRole("dialog", { name: "Event date" })).getByRole("grid");
-  expect(grid.closest(".calendar-date-picker")).not.toBeNull();
-  const current = grid.querySelector<HTMLButtonElement>('[data-day="2026-11-16"]')!;
-  const next = grid.querySelector<HTMLButtonElement>('[data-day="2026-11-17"]')!;
+  /* The month every other day is chosen in: its days are the ones the small month draws. */
+  expect(grid.closest(".oh-mini")).not.toBeNull();
+  const day = (name: string) => within(grid).getByRole("button", { name });
+  const current = day("Monday 16 November");
+  const next = day("Tuesday 17 November");
   expect(document.activeElement).toBe(current);
   fireEvent.keyDown(current, { key: "ArrowRight" });
   expect(document.activeElement).toBe(next);
   fireEvent.keyDown(next, { key: "Enter" });
   expect(screen.queryByRole("dialog", { name: "Event date" })).toBeNull();
   expect(date.textContent).toBe(dayShort("2026-11-17", "en", "2026"));
+  expect(document.activeElement).toBe(date);
 });
 
 it("withdraws the editor and its unsent words when the calendar becomes busy-only", async () => {
@@ -4701,9 +4705,8 @@ it("changes only the ending in Custom on a read-back last-Friday rule", async ()
   fireEvent.click(screen.getByRole("menuitem", { name: "Custom…" }));
   const custom = within(screen.getByRole("dialog", { name: "Custom…" }));
   expect(custom.getByRole("group", { name: "Repeat" })).toBeTruthy();
-  const onDate = custom.getByLabelText("On date");
-  expect(onDate.classList.contains("oh-field-input")).toBe(true);
-  fireEvent.change(onDate, { target: { value: "2027-04-30" } });
+  fireEvent.click(custom.getByRole("button", { name: "On date" }));
+  pickDay(screen.getByRole("dialog", { name: "Custom…" }), "2027-04-30");
   const done = screen.getByRole<HTMLButtonElement>("button", { name: "Done" });
   expect(done.disabled).toBe(false);
   fireEvent.click(done);
@@ -4847,7 +4850,8 @@ it("changes only the ending in Custom on a read-back last-Friday rule", async ()
   const form = within(screen.getByRole("dialog", { name: "Edit event" }));
   fireEvent.click(form.getByRole("button", { name: "Repeat" }));
   fireEvent.click(screen.getByRole("menuitem", { name: "Custom…" }));
-  fireEvent.change(screen.getByLabelText("On date"), { target: { value: "2027-04-30" } });
+  fireEvent.click(screen.getByRole("button", { name: "On date" }));
+  pickDay(screen.getByRole("dialog", { name: "Custom…" }), "2027-04-30");
   const done = screen.getByRole<HTMLButtonElement>("button", { name: "Done" });
   expect(done.disabled).toBe(false);
   fireEvent.click(done);
@@ -4967,7 +4971,7 @@ it("leaves an exact saved end untouched when its displayed date is chosen again"
   expect(save.disabled).toBe(true);
   fireEvent.click(form.getByRole("button", { name: "End date" }));
   const picker = screen.getByRole("dialog", { name: "End date" });
-  fireEvent.click(picker.querySelector<HTMLButtonElement>('[data-day="2026-10-25"]')!);
+  fireEvent.click(dayIn(picker, "2026-10-25"));
   expect(form.getByText("5 hours")).toBeTruthy();
   expect(save.disabled).toBe(true);
 });

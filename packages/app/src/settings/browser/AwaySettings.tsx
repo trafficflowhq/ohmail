@@ -3,8 +3,8 @@ import { refusalOf, watchAwayApplied, type AwayResponderWire } from "../away/wat
 import { useStableCallback } from "@ohmail/app-logic/press/stable-callback";
 import { useSettingsStamp } from "@ohmail/app-logic/consent";
 import { useEffect, useRef, useState } from "react";
-import { useLocale, useText } from "../../text/index.js";
-import { DatePicker } from "../../calendar/DatePicker.js";
+import { useLocale } from "../../text/index.js";
+import { AwayEndPicker } from "../away/AwayEndPicker.js";
 import {
   AWAY_START,
   awayPileChoices,
@@ -19,7 +19,7 @@ import {
 } from "../away/index.js";
 import { useFrame } from "../../frame/index.js";
 import type { HostWires, None } from "../../host/index.js";
-import { dayEnd, dayStamp, dayValue, tomorrowNine } from "@ohmail/app-logic/text/format";
+import { dayStamp } from "@ohmail/app-logic/text/format";
 import { noteOf } from "@ohmail/app-logic/consent/travelled-change";
 
 type AwayTransport = Exclude<HostWires["away"], None>;
@@ -47,9 +47,6 @@ export interface AwaySettingsProps {
 export function AwaySettings({ wire, runsOn, rules, piles }: AwaySettingsProps) {
   const { host } = useFrame();
   const owner = host.session.scope;
-  const t = useText("away");
-  const tOhbox = useText("ohbox");
-  const tScreener = useText("screener");
   const locale = useLocale();
   const { state, saved, draft, step, anchor, setAnchor, leave, save } = useAwayControls(
     wire,
@@ -57,28 +54,6 @@ export function AwaySettings({ wire, runsOn, rules, piles }: AwaySettingsProps) 
     rules,
     host.device.address,
   );
-  const endsAt = draft?.endsAt ?? null;
-  const picker = anchor ? (
-    <DatePicker
-      locale={locale}
-      today={dayValue(new Date().toISOString())}
-      min={dayValue(tomorrowNine(new Date()))}
-      value={endsAt === null ? null : dayValue(endsAt)}
-      anchor={anchor}
-      labels={{
-        dialog: t("untilPick"),
-        prevMonth: tOhbox("datePrevMonth"),
-        nextMonth: tOhbox("dateNextMonth"),
-        today: tScreener("today"),
-      }}
-      onPick={(day) => {
-        setAnchor(null);
-        step({ kind: "edit", patch: { endsAt: dayEnd(day) } });
-      }}
-      onClose={() => setAnchor(null)}
-    />
-  ) : null;
-
   const model: AwayModel = {
     state,
     piles: draft ? awayPileChoices(piles, draft, rules) : [],
@@ -100,7 +75,14 @@ export function AwaySettings({ wire, runsOn, rules, piles }: AwaySettingsProps) 
   return (
     <>
       <AwayPane model={model} rules={rules} />
-      {picker}
+      {anchor ? (
+        <AwayEndPicker
+          anchor={anchor}
+          endsAt={draft?.endsAt ?? null}
+          onPick={(endsAt) => step({ kind: "edit", patch: { endsAt } })}
+          onClose={() => setAnchor(null)}
+        />
+      ) : null}
     </>
   );
 }

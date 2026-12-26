@@ -878,7 +878,6 @@ packages/db/test/staff-role.pg.test.ts	ohmail/package-borders:services	1	service
 packages/db/test/stand-down-sends-census.test.ts	ohmail/package-borders:apps/worker	1	services-proof
 packages/db/test/twin-order-is-the-routers.test.ts	ohmail/package-borders:core	1	services-proof
 packages/letter-body/src/MessageBody.tsx	eslint:unused-directive	2	removals
-packages/letter-body/src/link-ask.ts	eslint:unused-directive	1	removals
 packages/organizer/src/act-admission-retire.ts	prettier	1	ruling:organizer-cut
 packages/organizer/src/ai-usage-line.ts	prettier	1	ruling:organizer-cut
 packages/organizer/src/blank-repair.ts	prettier	1	ruling:organizer-cut
@@ -1319,8 +1318,6 @@ packages/ui/src/primitives/AddressText.tsx	prettier	1	kit
 packages/ui/src/primitives/Button.tsx	prettier	1	kit
 packages/ui/src/primitives/Card.tsx	prettier	1	kit
 packages/ui/src/primitives/Chip.tsx	prettier	1	kit
-packages/ui/src/primitives/DatePicker.tsx	max-lines-per-function	1	kit
-packages/ui/src/primitives/DatePicker.tsx	prettier	1	kit
 packages/ui/src/primitives/Gloss.tsx	prettier	1	kit
 packages/ui/src/primitives/Kbd.tsx	prettier	1	kit
 packages/ui/src/primitives/SegmentedControl.tsx	max-lines-per-function	1	kit
@@ -1352,11 +1349,6 @@ packages/ui/src/primitives/chip.css	prettier	1	kit
 packages/ui/src/primitives/chip.css	stylelint:declaration-property-value-allowed-list	25	kit
 packages/ui/src/primitives/chip.css	stylelint:selector-class-pattern	73	kit
 packages/ui/src/primitives/chip.css	stylelint:selector-max-type	4	kit
-packages/ui/src/primitives/date-picker.css	prettier	1	kit
-packages/ui/src/primitives/date-picker.css	stylelint:declaration-property-unit-disallowed-list	5	kit
-packages/ui/src/primitives/date-picker.css	stylelint:declaration-property-value-allowed-list	13	kit
-packages/ui/src/primitives/date-picker.css	stylelint:selector-class-pattern	22	kit
-packages/ui/src/primitives/date-picker.css	stylelint:selector-max-type	2	kit
 packages/ui/src/primitives/gloss.css	prettier	1	kit
 packages/ui/src/primitives/gloss.css	stylelint:declaration-property-unit-disallowed-list	3	kit
 packages/ui/src/primitives/gloss.css	stylelint:declaration-property-value-allowed-list	4	kit
@@ -1405,7 +1397,6 @@ packages/ui/src/ui-zoom.ts	prettier	1	kit
 packages/ui/test/avatar-theme.test.ts	prettier	1	kit
 packages/ui/test/banner-form.test.ts	prettier	1	kit
 packages/ui/test/bulk-strip.test.tsx	prettier	1	kit
-packages/ui/test/date-picker.test.tsx	prettier	1	kit
 packages/ui/test/decision-bar.test.tsx	ohmail/declared-dependency	1	kit
 packages/ui/test/decision-bar.test.tsx	prettier	1	kit
 packages/ui/test/decision-copy.ts	prettier	1	kit

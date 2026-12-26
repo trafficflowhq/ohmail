@@ -100,23 +100,18 @@
 
 /* The Resurface menu's time: one line, the word and the field, before the answers it qualifies. */
 .rd-resurface-at {
+  --oh-timefield-h: var(--h-s);
+  --oh-timefield-r: var(--r-row);
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--s3);
   padding: var(--s1) var(--s3) var(--s2);
+}
+.rd-resurface-word {
   color: var(--ink2);
   font-size: var(--t-meta);
-}
-.rd-resurface-time {
-  height: var(--h-s);
-  padding: 0 var(--s3);
-  border: 0;
-  border-radius: var(--r-row);
-  background: var(--soft-sheet);
-  color: var(--ink);
-  font: inherit;
-  font-variant-numeric: tabular-nums;
 }
 /* Reply Run's count stays with the subject at the top of the reading column. */
 .rd-reply-run {

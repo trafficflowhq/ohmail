@@ -668,8 +668,6 @@
     "resurfacePick": "Pick a date",
     "resurfaceTime": "Time",
     "resurfaceSkipNote": "{horizon} lands at {booked} — the clocks skip {asked} that night.",
-    "datePrevMonth": "Previous month",
-    "dateNextMonth": "Next month",
     "actionMove": "Move",
     "actionDraftReply": "Draft reply",
     "toastQueued": "Queued in Later",
@@ -2222,6 +2220,7 @@
     "hue_iris": "Iris",
     "hue_mulberry": "Mulberry",
     "hue_heather": "Heather",
+    "moreActions": "More actions",
     "tagNew": "New tag",
     "tagNewPlaceholder": "Name a new tag…",
     "tagAdd": "Add",
@@ -2538,11 +2537,7 @@
       "time": "Time",
       "pick": "Pick a date",
       "cancel": "Cancel",
-      "back": "Back",
-      "prevMonth": "Previous month",
-      "nextMonth": "Next month",
-      "month": "{month, date, ::MMMMyyyy}",
-      "weekday": "{day, date, ::EEEEE}"
+      "back": "Back"
     },
     "toast": {
       "queued": "Later",
@@ -3733,7 +3728,7 @@
     "superseded": "An earlier entry for this address is no longer in use.",
     "desktopModeLocal": "Local mailboxes on this computer",
     "desktopLoading": "Reading your mailboxes…",
-    "desktopNoneLocal": "No mailbox on this computer yet. Choose “Add mailbox” to connect one.",
+    "desktopNoneLocal": "No mailbox on this computer yet. Choose “Add a mailbox” to connect one.",
     "desktopNoneCloud": "Connect your first mailbox in ohmail on the web.",
     "desktopOpenSetup": "Open setup in browser",
     "desktopNoneServer": "Connect your first mailbox in the web app on {host}.",
@@ -3915,9 +3910,6 @@
     "setupAgain": "Run setup again",
     "setupAgainWhy": "Review filing, screening and AI before confirming.",
     "setupAgainAction": "Run setup",
-    "desktopAdd": "Add a mailbox",
-    "desktopAddWhy": "Choose how far back to screen before filing starts.",
-    "desktopAddAction": "Add mailbox",
     "desktopRoleOrganizer": "Organized on this computer",
     "removeLastDoor": "This is the only mailbox on this computer, so ohmail returns to its setup screen afterwards.",
     "sendingUnsettled": "Receiving works. Sending is not set up: {reason} — fix the outgoing server in Settings.",
@@ -4012,8 +4004,7 @@
     "checkInStepAt": "In step · {time}",
     "limitTitle": "{count, number} of {limit, number} mailboxes",
     "limitLine": "Plus holds five and Pro holds ten.",
-    "plans": "Plans",
-    "moreActions": "More actions"
+    "plans": "Plans"
   },
   "onboarding": {
     "resumeCheckingTitle": "One moment",
@@ -7700,10 +7691,6 @@
     "weekShort": "W",
     "weekNumber": "Week {number}",
     "waiting": "{count} to answer, Invitations",
-    "mini": {
-      "before": "Previous month",
-      "after": "Next month"
-    },
     "closeAgenda": "Close Agenda",
     "toAnswer": "to answer",
     "stepBefore": "The {unit, select, month {month} year {year} week {week} other {day}} before",
@@ -8353,6 +8340,7 @@
       "earliest": "Earliest send time is {when}.",
       "skipped": "That will send at {booked} — the clocks skip {asked} that night.",
       "zone": "{zone}",
+      "zoneCity": "{city} time",
       "filesTooFar": "A message with files can be scheduled at most {days, plural, one {# day} other {# days}} ahead. Pick a closer time.",
       "unavailable": "Send later isn't available for messages with attachments or forwards yet.",
       "filesNotHere": "This server can't keep files for a later send, so this message can't be scheduled with them. Send it now, or remove the files to schedule it."
@@ -8577,5 +8565,10 @@
       "down": "Older"
     },
     "unavailable": "Action is not available here."
+  },
+  "dayPicker": {
+    "before": "Previous month",
+    "after": "Next month",
+    "badTime": "Type a time like 14:30."
   }
 }

@@ -1,14 +1,15 @@
 import { useState, type ReactNode } from "react";
 import { Button, Tag } from "@ohmail/ui/base";
-import { SettingLine, SettingsSheet } from "@ohmail/ui/mail";
+import { SettingLine, SettingsSheet, type PanelVerb } from "@ohmail/ui/mail";
 import { useText } from "../../text/index.js";
 import { CreditLines } from "../../settings/ai/credit-words.js";
 import type { PaneSheet } from "../../settings/contract.js";
+import { inSheet, PageVerbs } from "../../settings/PageFoot.js";
 import type { StorageModel } from "../storage/model.js";
 import { useStorageChangeFeedback } from "../storage/StoragePlans.js";
 import { StorageInfo } from "../storage/StoragePane.js";
 import type { PlanName, Standing, SubscriptionModel } from "./model.js";
-import { readPlansOf, SubscriptionPayment, SubscriptionPlans } from "./SubscriptionPlans.js";
+import { readPlansOf, SubscriptionPlans, usePayment } from "./SubscriptionPlans.js";
 import { TrialProgress } from "./TrialProgress.js";
 
 export interface SubscriptionPaneProps {
@@ -80,17 +81,7 @@ export function SubscriptionPane({
             tag={t("storageTagAddon")}
             value={addStorage.unit}
             description={addStorage.price ?? undefined}
-          >
-            <Button
-              kind="two"
-              size="s"
-              icon="plus"
-              disabled={addStorage.busy || model.opening}
-              onPress={addStorage.press}
-            >
-              {t("storageAddStorage")}
-            </Button>
-          </SettingLine>
+          />
         </SettingsSheet>
       ) : null}
       {change?.factor}
@@ -105,15 +96,41 @@ export function SubscriptionPane({
       </SettingsSheet>
     </>
   );
-  const foot = <SubscriptionPayment model={model} selection={selection} />;
-  return sheet ? (
-    sheet(body, foot)
-  ) : (
-    <>
-      {body}
-      {foot}
-    </>
-  );
+  const payment = usePayment({ model, selection });
+  /* An add-on is offered whether or not there is something to pay; its price stands on its line and in its name. */
+  const addOn = (
+    id: string,
+    label: string,
+    price: string | null | undefined,
+    offer: { press: () => void; busy: boolean },
+  ): PanelVerb => ({
+    id,
+    label,
+    name: price ? `${label}, ${price}` : undefined,
+    tooltip: label,
+    icon: "plus",
+    kind: "soft",
+    rank: 1,
+    disabled: offer.busy || model.opening,
+    onPress: offer.press,
+  });
+  const verbs = [
+    ...(payment ? [payment] : []),
+    ...(addMailbox && !addMailbox.atLimit
+      ? [addOn("add-mailbox", own("addMailbox"), addMailbox.price, addMailbox)]
+      : []),
+    ...(addStorage
+      ? [
+          addOn(
+            "add-storage",
+            t("storageAddStorage"),
+            [addStorage.unit, addStorage.price].filter(Boolean).join(", "),
+            addStorage,
+          ),
+        ]
+      : []),
+  ];
+  return inSheet(sheet, body, <PageVerbs label={t("subscription")} verbs={verbs} />);
 }
 
 /** The word a standing is said by, beside the plan's name. */
@@ -233,19 +250,7 @@ function StandingSheet({
                   ? undefined
                   : own("mailboxAddonOffer", { price: addMailbox.price })
           }
-        >
-          {addMailbox && !addMailbox.atLimit ? (
-            <Button
-              kind="quiet"
-              size="s"
-              icon="plus"
-              disabled={addMailbox.busy || model.opening}
-              onPress={addMailbox.press}
-            >
-              {own("addMailbox")}
-            </Button>
-          ) : null}
-        </SettingLine>
+        />
       )}
       {status?.aiCredits ? <CreditLines credits={status.aiCredits} /> : null}
       {stored === null ? null : (

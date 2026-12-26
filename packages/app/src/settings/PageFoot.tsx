@@ -1,35 +1,33 @@
 import { useRef, useState, type ReactNode } from "react";
 import { Menu, MenuItem } from "@ohmail/ui/base";
 import { ActionPanel, type PanelVerb } from "@ohmail/ui/mail";
-import { useText } from "../../text/index.js";
+import { useText } from "../text/index.js";
+import type { PaneSheet } from "./contract.js";
 
-export function OutlookConnect({ add, again }: { add(): void; again?(): void }): ReactNode {
-  return <MailboxActions add={add} again={again} />;
-}
+/** A section and its foot in their column; one under the other where the section is drawn without a column. */
+export const inSheet = (sheet: PaneSheet | undefined, body: ReactNode, foot?: ReactNode): ReactNode =>
+  sheet ? (
+    sheet(body, foot)
+  ) : (
+    <>
+      {body}
+      {foot}
+    </>
+  );
 
-function MailboxActions({ add, again }: { readonly add: () => void; readonly again?: () => void }) {
-  const words = useText("mailboxes");
+/** What a section can add or do, at its page's foot. A verb without room stands behind More. */
+export function PageVerbs({ label, verbs }: { label: string; verbs: readonly PanelVerb[] }) {
+  const t = useText("settings");
   const [folded, setFolded] = useState<readonly string[]>([]);
   const [moreAt, setMoreAt] = useState<HTMLElement | null>(null);
   const anchor = useRef<HTMLElement | null>(null);
   anchor.current = moreAt;
-  const verbs: PanelVerb[] = [
-    { id: "add", label: words("connect"), icon: "plus", kind: "ink", rank: 0, onPress: add },
-  ];
-  if (again)
-    verbs.push({
-      id: "setup-again",
-      label: words("setupAgain"),
-      icon: "pull",
-      kind: "soft",
-      rank: 1,
-      onPress: again,
-    });
-  const more = words("moreActions");
+  if (!verbs.length) return null;
+  const more = t("moreActions");
   return (
     <>
       <ActionPanel
-        label={words("connect")}
+        label={label}
         items={verbs}
         onFold={setFolded}
         folded={folded}
@@ -41,7 +39,9 @@ function MailboxActions({ add, again }: { readonly add: () => void; readonly aga
           .map((verb) => (
             <MenuItem
               key={verb.id}
+              label={verb.name}
               icon={verb.icon}
+              disabled={verb.disabled}
               onPress={() => {
                 if (moreAt) verb.onPress?.(moreAt);
                 setMoreAt(null);

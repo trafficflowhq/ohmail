@@ -36,12 +36,12 @@ describe("Resurface's day picker, by the keys", () => {
   it("opens with the keys on the first day that can be booked, walks by the arrows, and Enter books that day", async () => {
     const { mail } = mountReader({ letters: [letter("m1")], open: "m1" });
     openPicker();
-    expect(keys()).toMatch(/^Wed 11 Nov 2026/);
+    expect(keys()).toBe("Wednesday 11 November, 09:00");
     /* The days before it are not offered: the keys do not go back onto them. */
     press("ArrowLeft", "ArrowUp");
-    expect(keys()).toMatch(/^Wed 11 Nov 2026/);
+    expect(keys()).toBe("Wednesday 11 November, 09:00");
     press("ArrowRight", "ArrowDown");
-    expect(keys()).toMatch(/^Thu 19 Nov 2026/);
+    expect(keys()).toBe("Thursday 19 November, 09:00");
     await act(async () => press("Enter"));
     expect(booked(mail)).toEqual([dayAtIn("2026-11-19", "09:00", readerZone()).iso]);
     expect(screen.queryByRole("menu", { name: "Pick a date" })).toBeNull();
@@ -51,9 +51,9 @@ describe("Resurface's day picker, by the keys", () => {
     const { mail } = mountReader({ letters: [letter("m1")], open: "m1" });
     openPicker();
     press("ArrowDown", "ArrowDown", "ArrowDown");
-    expect(keys()).toMatch(/^Wed 2 Dec 2026/);
+    expect(keys()).toBe("Wednesday 2 December, 09:00");
     press("PageUp");
-    expect(keys()).toMatch(/^Wed 11 Nov 2026/);
+    expect(keys()).toBe("Wednesday 11 November, 09:00");
     press("Escape");
     expect(mail.mutations).toEqual([]);
   });

@@ -28,7 +28,9 @@ import agendaDe from "../../messages/agenda.de.json" with { type: "json" };
 import searchEn from "../../messages/calsearch.en.json" with { type: "json" };
 import searchDe from "../../messages/calsearch.de.json" with { type: "json" };
 import calendarEn from "../../messages/calendar.en.json" with { type: "json" };
+import sharedEn from "../../messages/shared.en.json" with { type: "json" };
 import calendarDe from "../../messages/calendar.de.json" with { type: "json" };
+import sharedDe from "../../messages/shared.de.json" with { type: "json" };
 
 type EventTime = ViewEvent["start"];
 const ZONE = "Europe/Zurich";
@@ -188,8 +190,8 @@ document.documentElement.setAttribute("data-product", "cal");
 document.documentElement.setAttribute("lang", lang);
 
 const WORDS: Record<"en" | "de", Messages> = {
-  en: { ...monthEn, ...yearEn, ...agendaEn, ...searchEn, ...calendarEn },
-  de: { ...monthDe, ...yearDe, ...agendaDe, ...searchDe, ...calendarDe },
+  en: { ...monthEn, ...yearEn, ...agendaEn, ...searchEn, ...calendarEn, ...sharedEn },
+  de: { ...monthDe, ...yearDe, ...agendaDe, ...searchDe, ...calendarDe, ...sharedDe },
 };
 const input: RangeInput = {
   events: state === "empty" ? [] : WORLD,

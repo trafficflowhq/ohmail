@@ -56,6 +56,7 @@ import { scrollProgrammatically } from "@ohmail/app-logic/session/programmatic-s
 import { useEngineOrNull } from "@ohmail/app-logic/engine";
 import { cachedMailPreview, mailDocCacheFor, type MailDocCache, type MailDocInputs } from "./mail-doc-cache";
 import { foldSanitized, type SanitizedFold } from "./quoted-fold";
+import { fitNarrow, unfit } from "./narrow-fit";
 import { fitDarkPaint, releaseDarkPaint } from "./dark-paint";
 import { armLetterFocus, holdLetterFocusWatch } from "./letter-focus";
 
@@ -4225,10 +4226,10 @@ export const MAX_FRAME_TEXT_CHARS = 2 * BODY_PAGE_CHARS;
  */
 export const MAX_PARSE_ELEMENTS = MAX_RICH_NODES;
 
-/** The generic sheet limits shrinking. The reader fits the full canvas and permits touch zoom. */
+/** The generic sheet limits shrinking. The reader fits a wide column's canvas whole and a narrow one by its layout ({@link fitNarrow}). */
 export const MIN_FIT_SCALE = 0.6;
 
-/** Below this width the generic sheet tries reflow first. */
+/** Below this width a letter is laid out in its column before anything is shrunk. */
 export const REFLOW_BELOW_PX = 480;
 
 /** The frame's width before this tab measured one: the `.msg` column's content box (640 − 2 × 34). */
@@ -5208,19 +5209,20 @@ export function MessageBody({
       else root.removeAttribute("data-ohmail-reflow");
     }
     root.removeAttribute("data-ohmail-breaks");
-    if (fitCanvas) {
-      // One long word must not decide the size of the whole letter: it breaks before anything is fitted.
-      if (column > 0 && root.scrollWidth > column) {
-        markLongWords(doc);
-        root.setAttribute("data-ohmail-breaks", "");
-      }
-      fitTableColumns(doc);
-      if (root.scrollWidth > Math.max(column, FIT_MAX_PX)) root.setAttribute("data-ohmail-reflow", "wide");
+    unfit(doc);
+    const narrow = fitDesign && column > 0 && column < REFLOW_BELOW_PX;
+    // One long word must not decide the size of the whole letter: it breaks before anything is fitted.
+    if ((fitCanvas || narrow) && column > 0 && root.scrollWidth > column) {
+      markLongWords(doc);
+      root.setAttribute("data-ohmail-breaks", "");
     }
+    if (fitCanvas) fitTableColumns(doc);
+    const narrowed = narrow && root.scrollWidth > column ? fitNarrow(doc, column) : null;
+    if (fitCanvas && !narrow && root.scrollWidth > Math.max(column, FIT_MAX_PX)) root.setAttribute("data-ohmail-reflow", "wide");
     const natural = root.scrollWidth;
     const reflow = root.getAttribute("data-ohmail-reflow");
     // WebKit can leave a fixed table wider than its column even in the generic sheet's reflow.
-    const scale = fitScale(column, natural, simple || reflow === "wide", fitCanvas || reflow === "column");
+    const scale = narrowed ?? fitScale(column, natural, simple || reflow === "wide", fitCanvas || reflow === "column");
     const sideways = column > 0 && Math.ceil(natural * scale) > column;
     // Measured BEFORE the transform is applied, then scaled by the same factor — a transform is
     // a paint-time operation and never changes `offsetHeight`, so the frame would otherwise be

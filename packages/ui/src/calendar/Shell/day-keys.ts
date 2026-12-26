@@ -42,7 +42,7 @@ export function useDayKeys(
   onDayPress: MiniMonthProps["onDayPress"],
 ) {
   /* A day the keys can rest on: one that can be pressed, and is shown (a small month hides the months beside it). */
-  const hidesOutside = size === "widget" || size === "year";
+  const hidesOutside = size === "widget" || size === "year" || size === "picker";
   const rests = (d: MiniMonthDay | undefined) => !!d && !d.disabled && !(hidesOutside && d.outside);
   const [held, setHeld] = useState<string | null>(null);
   const grid = useRef<HTMLDivElement | null>(null);

@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { AddressBookEntry } from "@ohmail/client-engine";
+import { pickDay } from "../../../../packages/app/test/calendar/pick-day.js";
 import { DESKTOP, letter, page, search, settle, type Asked, type ServerSearchWire, type StoreFn, wideWindow } from "./search-world.js";
 
 /**
@@ -417,8 +418,13 @@ describe("the filters beside the words", () => {
       fireEvent.change(screen.getByRole("textbox", { name: german ? "Suche" : "Search" }), { target: { value: "kiln" } });
       await settle();
       await press(german ? "Datum" : "Date");
-      fireEvent.change(screen.getByLabelText(german ? "Seit" : "Since"), { target: { value: `2023-12-${day}` } });
-      fireEvent.change(screen.getByLabelText(german ? "Bis" : "Until"), { target: { value: "2026-12-14" } });
+      const menu = screen.getByRole("dialog", { name: german ? "Datum" : "Date" });
+      const pick = async (field: string, day: string) => {
+        await press(field);
+        pickDay(menu, day, { locale: lang, thisYear: String(new Date().getFullYear()) });
+      };
+      await pick(german ? "Seit" : "Since", `2023-12-${day}`);
+      await pick(german ? "Bis" : "Until", "2026-12-14");
       await act(async () => fireEvent.click(screen.getByRole("menuitem", { name: german ? /^Anwenden/ : /^Apply/ })));
       const name = german ? `${day}. Dez. 2023 – 14. Dez. 2026` : `${day} Dec 2023 – 14 Dec 2026`;
       expect(screen.queryByRole("button", { name, pressed: true })).toBeTruthy();
@@ -430,11 +436,12 @@ describe("the filters beside the words", () => {
     await type("kiln");
     await settle();
     await press("Date");
-    const date = within(screen.getByRole("dialog", { name: "Date" }));
-    await act(async () => {
-      fireEvent.change(date.getByLabelText("Since"), { target: { value: "2026-11-10" } });
-      fireEvent.change(date.getByLabelText("Until"), { target: { value: "2026-11-01" } });
-    });
+    const menu = screen.getByRole("dialog", { name: "Date" });
+    const date = within(menu);
+    for (const [field, day] of [["Since", "2026-11-10"], ["Until", "2026-11-01"]] as const) {
+      await press(field);
+      pickDay(menu, day, { thisYear: String(new Date().getFullYear()) });
+    }
     expect(pages(world.asked).at(-1)?.opts.filters).toBeUndefined();
     await act(async () => fireEvent.click(date.getByRole("menuitem", { name: /^Apply/ })));
     await settle(100);

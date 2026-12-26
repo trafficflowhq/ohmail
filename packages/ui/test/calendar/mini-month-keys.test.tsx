@@ -153,6 +153,37 @@ describe("a month to find a day in, by the keys", () => {
     expect(keys()).toBe("Nov 26");
   });
 
+  it("leaves Alt with an arrow to the browser, which goes back and forward with it", () => {
+    render(<MiniMonth weekdays={WEEKDAYS} days={month("Nov")} onDayPress={() => {}} />);
+    tabIn();
+    expect(fireEvent.keyDown(document.activeElement!, { key: "ArrowRight", altKey: true })).toBe(true);
+    expect(keys()).toBe("Nov 1");
+    expect(fireEvent.keyDown(document.activeElement!, { key: "ArrowRight" })).toBe(false);
+    expect(keys()).toBe("Nov 2");
+  });
+
+  it("a way on that leads nowhere is off, and the keys do not take it", () => {
+    render(
+      <MiniMonth
+        size="picker"
+        head={{
+          title: "Nov",
+          hot: false,
+          before: { label: "The month before" },
+          after: { label: "The month after", onPress: () => {} },
+        }}
+        weekdays={WEEKDAYS}
+        days={month("Nov")}
+        onDayPress={() => {}}
+      />,
+    );
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "The month before" }).disabled).toBe(true);
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "The month after" }).disabled).toBe(false);
+    tabIn();
+    press("PageUp", "ArrowLeft");
+    expect(keys()).toBe("Nov 1");
+  });
+
   it("a picker that takes the keys puts them on its day as it is drawn", () => {
     render(
       <MiniMonth

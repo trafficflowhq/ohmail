@@ -191,8 +191,7 @@
   }
 }
 
-/* Older controls mounted in the current kit use its surface and type tokens. */
-:root .oh-root .oh-datepicker,
+/* An older control mounted in the current kit uses its surface and type tokens. */
 :root .oh-root .oh-gloss-pop {
   background: var(--sheet);
   border-radius: var(--r-sheet);
@@ -219,21 +218,6 @@
   color: var(--on-solid);
   font-size: var(--t-ui);
   font-weight: var(--w-bold);
-}
-
-:root .oh-root .oh-datepicker-month {
-  font-size: var(--t-ui);
-  font-weight: var(--w-bold);
-}
-
-:root .oh-root .oh-datepicker-weekday {
-  font-size: var(--t-meta);
-  font-weight: var(--w-bold);
-}
-
-:root .oh-root .oh-datepicker-day {
-  font-size: var(--t-ui);
-  font-weight: var(--w-mid);
 }
 
 :root[data-face="mono"] .oh-toast {

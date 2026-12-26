@@ -15,7 +15,7 @@ export interface MiniMonthDay {
   label: string;
   today?: boolean;
   weekend?: boolean;
-  /** The day you picked, where it is not today. */
+  /** The day you picked. Today keeps its own colour and is said to be picked too. */
   picked?: boolean;
   /** A day of the month before or after. */
   outside?: boolean;
@@ -34,6 +34,7 @@ export interface MiniMonthHead {
   title: string;
   /** The month holds today: its dot is hot. */
   hot: boolean;
+  /** Without a press: there is nothing to find that way, and the way on is off. */
   before: { label: string; onPress?: MouseEventHandler<HTMLButtonElement> };
   after: { label: string; onPress?: MouseEventHandler<HTMLButtonElement> };
   /** A press on the month's name goes to that month: its name where the title is not its whole name. */
@@ -47,7 +48,8 @@ export interface MiniMonthProps {
   weekdays: string[];
   /** Six weeks of days. */
   days: MiniMonthDay[];
-  size?: "rail" | "phone" | "widget" | "strip" | "year";
+  /** `picker`: where a day is chosen, the days of its own month alone. */
+  size?: "rail" | "phone" | "widget" | "strip" | "year" | "picker";
   label?: string;
   /** The marked days of the phone month view use tighter rows than the Agenda picker. */
   compactDays?: boolean;
@@ -57,6 +59,8 @@ export interface MiniMonthProps {
   weekNumbers?: (Pick<WeekNumberProps, "number" | "label" | "description"> | null)[];
   onDayPointerDown?: (id: string, event: React.PointerEvent<HTMLButtonElement>) => void;
   onDayPress?: (id: string) => void;
+  /** The keys came to rest on a day: for a month whose chosen day is the one that holds them. */
+  onDayRest?: (id: string) => void;
   /** A press on a week's number, by its row from 0. */
   onWeekPress?: (row: number) => void;
   /** The keys go to the day that holds them as it is drawn: a picker in a menu. Not where a finger is used. */
@@ -76,6 +80,7 @@ export function MiniMonth({
   label,
   weekNumbers,
   onDayPress,
+  onDayRest,
   onDayPointerDown,
   onWeekPress,
   takesKeys,
@@ -83,6 +88,10 @@ export function MiniMonth({
   busyDots,
 }: MiniMonthProps) {
   const { grid, before, after, stopId, hold, keys } = useDayKeys(days, size, takesKeys, onDayPress);
+  const rest = (id: string) => {
+    hold(id);
+    onDayRest?.(id);
+  };
   const columns = size === "strip" && weekdays.length === 5 ? 5 : 7;
   const weeks = Array.from({ length: Math.ceil(days.length / columns) }, (_, r) =>
     days.slice(r * columns, (r + 1) * columns),
@@ -123,7 +132,7 @@ export function MiniMonth({
                   role="gridcell"
                   aria-selected={d.picked ? true : undefined}
                 >
-                  {miniDay(d, stopId, hold, onDayPress, onDayPointerDown)}
+                  {miniDay(d, stopId, rest, onDayPress, onDayPointerDown)}
                 </span>
               ))}
             </div>
@@ -159,7 +168,7 @@ function rangeLabel(days: MiniMonthDay[]): string | undefined {
 function miniDay(
   d: MiniMonthDay,
   stopId: string | undefined,
-  hold: (id: string) => void,
+  rest: (id: string) => void,
   onDayPress: MiniMonthProps["onDayPress"],
   onDayPointerDown: MiniMonthProps["onDayPointerDown"],
 ) {
@@ -181,7 +190,7 @@ function miniDay(
       aria-label={d.label}
       aria-current={d.today ? "date" : undefined}
       tabIndex={d.id === stopId ? 0 : -1}
-      onFocus={() => hold(d.id)}
+      onFocus={() => rest(d.id)}
       data-cal-drop-day={onDayPointerDown ? d.id : undefined}
       data-cal-drop-kind={onDayPointerDown ? "month" : undefined}
       onPointerDown={onDayPointerDown ? (e) => onDayPointerDown(d.id, e) : undefined}
@@ -239,6 +248,7 @@ function miniMonthHead(
         size="s"
         icon="back"
         label={head.before.label}
+        disabled={!head.before.onPress}
         onPress={head.before.onPress}
       />
       <Button
@@ -247,6 +257,7 @@ function miniMonthHead(
         size="s"
         icon="fwd"
         label={head.after.label}
+        disabled={!head.after.onPress}
         onPress={head.after.onPress}
       />
     </div>

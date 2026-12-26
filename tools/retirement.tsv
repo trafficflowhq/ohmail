@@ -1641,7 +1641,8 @@ packages/ui/test/base/suggestions-in-a-browser.test.tsx	artifact	through the com
 packages/ui/test/base/under-text-size.test.tsx	artifact	through the comparison's harness and the bundler: reads what the bundler builds from its page of the kit's parts and from the kit's stylesheets, and the typefaces, and drives the parts in Chromium under the web door's Text size	layer 5	kit	
 packages/ui/test/base/under-todays-sheets.test.ts	artifact	through the comparison's harness: reads what the bundler builds from the kit's and today's stylesheets, and draws every state in Chromium beside them	layer 5	kit	
 packages/ui/test/bulk-strip.test.tsx	source-text	reads source as text (css)	stylelint:declaration-property-value-allowed-list	kit	
-packages/ui/test/date-picker.test.tsx	source-text	reads source as text (css)	stylelint:declaration-property-value-allowed-list	kit	
+packages/ui/test/date-history-keys.test.tsx	behaviour	Alt with an arrow stays the browser's in the old day grid	none	kit	gone:packages/ui/src/primitives/DatePicker.tsx
+packages/ui/test/date-picker.test.tsx	source-text	reads source as text (css)	none	kit	gone:packages/ui/src/primitives/DatePicker.tsx
 packages/ui/test/doorbell-stack.test.ts	source-text	reads source as text (css, mjs)	layer 2	kit	
 packages/ui/test/interactions.test.tsx	source-text	reads source as text (css)	stylelint:declaration-property-value-allowed-list	kit	
 packages/ui/test/mail/group-heading-inset-in-a-browser.test.tsx	artifact	the bundled kit styles and fonts, drawn in Chromium	none	kit	
@@ -1654,6 +1655,8 @@ packages/ui/test/mail/sender-domain-in-a-browser.test.tsx	artifact	through the c
 packages/ui/test/motion.test.ts	source-text	reads source as text (css)	stylelint:declaration-property-value-allowed-list	kit	
 packages/ui/test/old-new-apart.test.ts	source-text	an import census: reads source as text (css, ts, tsx)	lint rule: the kit's new folders import only what stands below them, and today's folders none of them	kit	
 packages/ui/test/phone-type-census.test.ts	source-text	reads source as text (css)	layer 2	kit	
+packages/ui/test/pickable-return.test.tsx	behaviour	the old day grid's way back lands on a day that can be picked	none	kit	gone:packages/ui/src/primitives/DatePicker.tsx
+packages/ui/test/primitives/pageup-pickable.test.tsx	behaviour	Page Up in the old day grid lands on a day that can be picked	none	kit	gone:packages/ui/src/primitives/DatePicker.tsx
 packages/ui/test/reader-close.test.tsx	source-text	reads source as text (css)	stylelint:declaration-property-value-allowed-list	kit	
 packages/ui/test/reference/count.test.ts	data	reads data files (json): the kit's reference lists, manifests and picture data	none	kit	
 packages/ui/test/segmented-control.test.tsx	source-text	reads source as text (css, tsx)	layer 2	kit	

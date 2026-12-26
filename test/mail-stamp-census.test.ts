@@ -171,11 +171,6 @@ const PINNED: Record<string, { calls: number; why: string }> = {
     why: "The phone's `dayStamp` labels account dates with their weekday, with a fallback on runtimes that "
       + "refuse the locale. `monthStamp` labels the month text is kept from.",
   },
-  "packages/ui/src/primitives/DatePicker.tsx": {
-    calls: 3,
-    why: "The picker's own month and weekday NAMES for a calendar grid — a date being chosen, "
-      + "never a date being reported.",
-  },
   "packages/app-logic/src/calendar/grid/words.ts": {
     calls: 2,
     why: "The calendar's weekday heads, short and full, for the Week and Day grid: a calendar day's name, "

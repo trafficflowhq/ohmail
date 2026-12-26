@@ -9,8 +9,9 @@ import { dayAtIn, readerZone } from "@ohmail/app-logic/reader";
 import { ResurfaceMenu } from "../../src/reader/actions/ResurfaceMenu.js";
 import { TextProvider, type Messages } from "../../src/text/index.js";
 import readerEn from "../../messages/reader.en.json" with { type: "json" };
+import sharedEn from "../../messages/shared.en.json" with { type: "json" };
 
-const EN: Messages = { ...readerEn };
+const EN: Messages = { ...readerEn, ...sharedEn };
 
 beforeEach(() => {
   localStorage.clear();
@@ -66,7 +67,7 @@ describe("the picker when the hour lapsed while it was open", () => {
     fireEvent.click(today());
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(act).toHaveBeenCalledTimes(1);
-    expect(act).toHaveBeenCalledWith(`resurface:${dayAtIn("2026-11-10", "10:00", readerZone()).iso}`);
+    expect(act).toHaveBeenCalledWith(dayAtIn("2026-11-10", "10:00", readerZone()).iso);
     expect(store).toHaveBeenCalledTimes(1);
     expect(store).toHaveBeenCalledWith("10:00");
     await expect(store.mock.results[0]?.value).resolves.toBeUndefined();

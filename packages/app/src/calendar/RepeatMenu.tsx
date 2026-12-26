@@ -10,6 +10,7 @@ import {
   formatRRule,
   normalizeRepeatPosition,
 } from "@ohmail/app-logic/calendar";
+import { DayField } from "./DayField.js";
 import { Button, Field, Menu, MenuItem, NativeSelect, Seg } from "@ohmail/ui/base";
 import { useLocale, useText, useTimeZone } from "../text/index.js";
 import { repeatLine } from "./EventActionQuestion.js";
@@ -22,12 +23,14 @@ const frequencies = ["DAILY", "WEEKLY", "MONTHLY", "YEARLY"] as const;
 
 export function RepeatMenu({
   draft,
+  today,
   anchor,
   repeatShapes,
   choose,
   close,
 }: {
   draft: EventDraft;
+  today: string;
   anchor: HTMLElement;
   repeatShapes?: readonly string[];
   choose: (value: string | null) => void;
@@ -71,7 +74,7 @@ export function RepeatMenu({
           {draft.repeat && <MenuItem onPress={() => save(null)}>{words(null)}</MenuItem>}
         </>
       ) : custom ? (
-        <CustomRepeat {...{ draft, presets, zone, words, save, start, supports }} />
+        <CustomRepeat {...{ draft, today, presets, zone, words, save, start, supports }} />
       ) : (
         <>
           {presets.map((rule) => (
@@ -132,6 +135,7 @@ function Weekdays({ locale, days, day, toggle }: WeekdayProps) {
 
 interface CustomProps {
   draft: EventDraft;
+  today: string;
   presets: (string | null)[];
   zone: string;
   words: (rule: string) => string;
@@ -216,7 +220,7 @@ function useRepeatFields({ draft, zone, presets, start, supports }: CustomProps)
 function CustomRepeat(props: CustomProps) {
   const t = useText("calendar");
   const locale = useLocale();
-  const { draft, words, save } = props;
+  const { draft, today, words, save } = props;
   const {
     freq,
     interval,
@@ -306,7 +310,7 @@ function CustomRepeat(props: CustomProps) {
           </NativeSelect>
         </label>
         {ending === "onDate" && (
-          <Field bare label={t("repeat.onDate")} type="date" value={end} min={draft.day} onChange={setEnd} />
+          <DayField label={t("repeat.onDate")} today={today} min={draft.day} value={end} onPick={setEnd} />
         )}
         {ending === "after" && (
           <div className="cal-repeat-count">

@@ -1,5 +1,6 @@
 import type { ChangeEvent, ReactNode } from "react";
 import type { EventFormItem } from "./EventForm.js";
+import { TimeField } from "./TimeField.js";
 
 export function eventField(
   it: Extract<EventFormItem, { kind: "time" | "text" | "notes" }>,
@@ -7,39 +8,8 @@ export function eventField(
 ): ReactNode {
   switch (it.kind) {
     case "time": {
-      const input = (
-        <input
-          key={key}
-          className="oh-control oh-evform-field"
-          data-kind="time"
-          type="text"
-          inputMode="numeric"
-          autoComplete="off"
-          value={it.value}
-          aria-label={it.label}
-          aria-haspopup={it.onPress ? "dialog" : undefined}
-          aria-expanded={it.onPress ? it.expanded : undefined}
-          onChange={(e) => it.onChange?.(e.target.value)}
-          onClick={it.onPress}
-          onKeyDown={it.onKeyDown}
-        />
-      );
-      return (
-        <div key={key} className="oh-evform-timed" data-open={it.expanded ? "" : undefined}>
-          {input}
-          {it.cue && (
-            <button
-              type="button"
-              className="oh-control oh-evform-cue"
-              aria-haspopup="dialog"
-              aria-expanded={it.cue.expanded}
-              onClick={it.cue.onPress}
-            >
-              {it.cue.word}
-            </button>
-          )}
-        </div>
-      );
+      const { kind: _kind, ...field } = it;
+      return <TimeField key={key} {...field} />;
     }
     case "text":
       return (

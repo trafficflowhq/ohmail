@@ -34,7 +34,9 @@ import { withWeeklyOutbox } from "../../../../test/support/weekly-outbox.js";
 import agendaDe from "../../messages/agenda.de.json" with { type: "json" };
 import agendaEn from "../../messages/agenda.en.json" with { type: "json" };
 import calendarDe from "../../messages/calendar.de.json" with { type: "json" };
+import sharedDe from "../../messages/shared.de.json" with { type: "json" };
 import calendarEn from "../../messages/calendar.en.json" with { type: "json" };
+import sharedEn from "../../messages/shared.en.json" with { type: "json" };
 import calsettingsDe from "../../messages/calsettings.de.json" with { type: "json" };
 import calsettingsEn from "../../messages/calsettings.en.json" with { type: "json" };
 import calsetupDe from "../../messages/calsetup.de.json" with { type: "json" };
@@ -78,6 +80,7 @@ const WORDS: Record<"en" | "de", Messages> = {
     ...({ settings: settingsEn.settings } as unknown as Messages),
     ...settingsMenuEn,
     ...(calendarEn as unknown as Messages),
+    ...(sharedEn as unknown as Messages),
     ...(eventEn as unknown as Messages),
     ...(weekEn as unknown as Messages),
     ...(dayEn as unknown as Messages),
@@ -93,6 +96,7 @@ const WORDS: Record<"en" | "de", Messages> = {
     ...({ settings: settingsDe.settings } as unknown as Messages),
     ...settingsMenuDe,
     ...(calendarDe as unknown as Messages),
+    ...(sharedDe as unknown as Messages),
     ...(eventDe as unknown as Messages),
     ...(weekDe as unknown as Messages),
     ...(dayDe as unknown as Messages),

@@ -1,7 +1,7 @@
-import { useState, type MouseEvent } from "react";
+import { useMemo, useState, type MouseEvent } from "react";
 import { RepeatMenu } from "./RepeatMenu.js";
 import { repeatLine } from "./EventActionQuestion.js";
-import { endTimeEdit } from "./time-picker-options.js";
+import { endTimeEdit, pickerChoices } from "./time-picker-options.js";
 import { DatePicker } from "./DatePicker.js";
 import { EventForm, type CalendarTone, type EventFormProps, type EventFormRow } from "@ohmail/ui/calendar";
 import type { CalendarRecord } from "@ohmail/app-logic/calendar";
@@ -12,7 +12,7 @@ import { ZoneMenu } from "./ZoneMenu.js";
 import { useEditorRows, type EditorRows } from "./use-editor-rows.js";
 import { useDraftPlace } from "./DraftPlace.js";
 import { whenRows, type MenuAnchor } from "./when-rows.js";
-import { TimePicker } from "./TimePicker.js";
+import { TimePicker, type TimePickerProps } from "./TimePicker.js";
 import { timePickerHandlers } from "./time-picker-handlers.js";
 import { draftTimes, endDayOf, moveDraftStart, pickDraftEnd, type EventDraft } from "./event-draft.js";
 
@@ -196,6 +196,23 @@ export function DraftFields({
   );
 }
 
+/** An event's times: the end's say how long the event would be, and that it ends on another day. */
+function DraftTimes({
+  draft,
+  zone,
+  end,
+  ...picker
+}: Omit<TimePickerProps, "choices"> & { draft: EventDraft; zone: string; end: boolean }) {
+  const locale = useLocale();
+  const day = useText("day");
+  const tomorrow = useText("calendar")("create.nextDay");
+  const choices = useMemo(
+    () => pickerChoices(draft, zone, end, locale, day, tomorrow),
+    [draft, zone, end, locale, day, tomorrow],
+  );
+  return <TimePicker {...picker} choices={choices} />;
+}
+
 function DraftMenus({
   draft,
   today,
@@ -218,16 +235,10 @@ function DraftMenus({
     <>
       {(menu?.kind === "date" || menu?.kind === "end") && (
         <DatePicker
-          locale={locale}
+          label={t(menu.kind === "end" ? "create.endDate" : "create.date")}
           today={today}
           value={menu.kind === "end" ? endDayOf(draft) : draft.day}
           anchor={menu.anchor}
-          labels={{
-            dialog: t(menu.kind === "end" ? "create.endDate" : "create.date"),
-            prevMonth: t("mini.before"),
-            nextMonth: t("mini.after"),
-            today: t("today"),
-          }}
           onPick={(day) => {
             if (menu.kind === "end") {
               const picked = pickDraftEnd(draft, day, zone);
@@ -242,7 +253,7 @@ function DraftMenus({
       )}
       {menu.kind === "repeat" && (
         <RepeatMenu
-          {...{ draft, repeatShapes }}
+          {...{ draft, today, repeatShapes }}
           anchor={menu.anchor}
           choose={(repeat) => change({ repeat })}
           close={() => setMenu(null)}
@@ -265,13 +276,12 @@ function DraftMenus({
         />
       )}
       {menu.kind === "time" && (
-        <TimePicker
+        <DraftTimes
           anchor={menu.anchor}
           value={menu.field === "from" ? draft.from : draft.to}
           end={menu.field === "to"}
           draft={draft}
           zone={zone}
-          locale={locale}
           label={t(menu.field === "from" ? "create.from" : "create.to")}
           onPick={(value) => {
             if (menu.field === "from")

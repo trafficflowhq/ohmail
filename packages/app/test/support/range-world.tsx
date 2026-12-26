@@ -25,7 +25,9 @@ import searchDe from "../../messages/calsearch.de.json" with { type: "json" };
 import calsettingsEn from "../../messages/calsettings.en.json" with { type: "json" };
 import calsettingsDe from "../../messages/calsettings.de.json" with { type: "json" };
 import calendarEn from "../../messages/calendar.en.json" with { type: "json" };
+import sharedEn from "../../messages/shared.en.json" with { type: "json" };
 import calendarDe from "../../messages/calendar.de.json" with { type: "json" };
+import sharedDe from "../../messages/shared.de.json" with { type: "json" };
 
 export const ZONE = "Europe/Zurich";
 const wall = (y: number, mo: number, d: number, h: number, mi: number) => ({
@@ -130,8 +132,8 @@ export const NO_EDGE: HeldEdge = { earlier: null, later: null, load: "none" };
 export const FIRST_REACH = { days: AGENDA_DAYS, onMore: () => undefined } as const;
 
 const WORDS: Record<"en" | "de", Messages> = {
-  en: { ...monthEn, ...yearEn, ...agendaEn, ...searchEn, ...calendarEn, ...calsettingsEn },
-  de: { ...monthDe, ...yearDe, ...agendaDe, ...searchDe, ...calendarDe, ...calsettingsDe },
+  en: { ...monthEn, ...yearEn, ...agendaEn, ...searchEn, ...calendarEn, ...sharedEn, ...calsettingsEn },
+  de: { ...monthDe, ...yearDe, ...agendaDe, ...searchDe, ...calendarDe, ...sharedDe, ...calsettingsDe },
 };
 
 export function Words({ lang = "en", children }: { lang?: "en" | "de"; children: ReactNode }) {

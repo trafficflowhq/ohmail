@@ -5,10 +5,10 @@ import { createRoot, type Root } from "react-dom/client";
 import { cleanup, fireEvent, screen } from "@testing-library/react";
 import { setActiveFormatZone } from "../app/shell/locale";
 import { useDayClock } from "@ohmail/app-logic/session/day-clock";
-import { bookedIn, mountResurface, openResurface, zoneIs, type ResurfaceWorld } from "./_reader-2-resurface.js";
+import { bookedIn, mountResurface, openResurface, resurfaceTime, zoneIs, type ResurfaceWorld } from "./_reader-2-resurface.js";
 
 /**
- * ═══ "TOMORROW" IS TOMORROW AT THE PRESS, NEVER AT THE MOUNT ════════════════════════════════
+ * ═══ "TOMORROW" BOOKS THE MOMENT IT NAMES, NEVER ONE THAT HAS PASSED ════════════════════════
  *
  * ── THE DEFECT ──────────────────────────────────────────────────────────────────────────────
  *
@@ -20,9 +20,13 @@ import { bookedIn, mountResurface, openResurface, zoneIs, type ResurfaceWorld } 
  *
  * ── WHAT IS PINNED HERE ─────────────────────────────────────────────────────────────────────
  *
- *  1. The strip mounted at 23:59 and pressed at 00:01 books the NEW tomorrow — read off the
- *     dispatched instant in the reader's own zone, never off the ISO string's digits.
- *  2. "Next week" moves with it.
+ *  1. The strip opened at 23:59 and pressed after the day has turned books the moment its line
+ *     NAMED — read off the dispatched instant, and off the words beside the answer. A menu that
+ *     says "Sun 09:00" and books the Monday has told the person something untrue.
+ *  2. "Next week" keeps to its line the same way.
+ *  2b. A moment that has passed while the menu stood open is not booked: the lines are drawn
+ *     again from the clock, and the next press books what they then say. The app left open
+ *     overnight is covered twice: the menu reads the clock as it opens, and here.
  *  3. A press inside the same day is unchanged — the positive control.
  *  4. `useDayClock` re-reads only when the calendar day turns: a same-day tick leaves the value
  *     alone (so the shell does not re-render every minute), a midnight tick moves it, and a
@@ -31,8 +35,8 @@ import { bookedIn, mountResurface, openResurface, zoneIs, type ResurfaceWorld } 
  * ── HOW TO WATCH IT FAIL ────────────────────────────────────────────────────────────────────
  *
  *  · In the reader's chooser (`packages/app/src/reader/actions/ResurfaceMenu.tsx`), mint the horizon at
- *    RENDER again — `dated(() => resurfaceHorizonsIn(new Date(), at, zone).tomorrow)` → `dated(() => tomorrow)`
- *    — and cases 1 and 2 go red on the booked day. (Cases 1 to 4 run over the new reader's chooser.)
+ *    the press again — `dated(tomorrow)` → `dated(resurfaceHorizonsIn(new Date(), at, zone).tomorrow)`
+ *    — and cases 1 and 2 go red on the booked day. Book a passed moment and case 2b goes red.
  *  · In `day-clock.ts`, make the watch always re-read (drop the day comparison) and case 4's
  *    same-day arm goes red; make it never re-read and the midnight arm goes red.
  */
@@ -98,6 +102,11 @@ async function press(name: RegExp): Promise<void> {
   await act(async () => { fireEvent.click(screen.getByRole("menuitem", { name })); });
 }
 
+/** The moment an answer's line names, as it is drawn. */
+function noteOf(name: RegExp): string {
+  return screen.getByRole("menuitem", { name }).textContent!;
+}
+
 /** The instant the strip dispatched, off the one `resurface:` action it raised. */
 function booked(): string {
   const line = bookedIn(world.log);
@@ -121,7 +130,7 @@ afterEach(async () => {
   vi.useRealTimers();
 });
 
-describe("the horizon is minted from the clock at the press", () => {
+describe("an answer books the moment its line names", () => {
   beforeEach(() => {
     undoZone = zoneIs(ZONE);
     vi.useFakeTimers({ toFake: ["Date"] });
@@ -133,29 +142,85 @@ describe("the horizon is minted from the clock at the press", () => {
     undoZone();
   });
 
-  it("mounted at 23:59 and pressed at 05:01, Tomorrow is the NEW tomorrow", async () => {
+  it("opened at 23:59 and pressed at 05:01, Tomorrow is the morning it named", async () => {
     await mountBar();
     await openStrip();
+    expect(noteOf(/^Tomorrow/)).toContain("09:00");
+    const named = noteOf(/^Tomorrow/);
     // The day turns while the strip stands open — nothing re-mounts, nothing re-renders. Past
-    // the small hours, because until 05:00 "Tomorrow" is the coming morning, the 13th.
+    // the small hours, from where "Tomorrow" asked anew would be the 14th.
     clockIs(NEXT_MORNING);
+    expect(noteOf(/^Tomorrow/)).toBe(named);
     await press(/^Tomorrow/);
-    expect(readerDay(booked()), "the booking came from the day the app was opened on")
-      .toBe("2026-09-14");
+    expect(readerDay(booked()), "another morning was booked than the line named").toBe("2026-09-13");
   });
 
-  it("Next week moves with it", async () => {
+  it("opened at 04:59 and pressed at 05:01, this morning stays this morning", async () => {
+    clockIs(new Date(NEXT_MORNING.getTime() - 2 * 60_000));
+    await mountBar();
+    await openStrip();
+    clockIs(NEXT_MORNING);
+    await press(/^Tomorrow/);
+    expect(readerDay(booked())).toBe("2026-09-13");
+  });
+
+  it("an hour typed and left keeps its lines: leaving the field works nothing out anew", async () => {
+    await mountBar();
+    await openStrip();
+    await act(async () => { resurfaceTime().focus(); });
+    await act(async () => { fireEvent.change(resurfaceTime(), { target: { value: "1030" } }); });
+    const named = noteOf(/^Tomorrow/);
+    expect(named).toContain("10:30");
+    clockIs(NEXT_MORNING);
+    // A press takes the keys from the field before it lands on the line.
+    await act(async () => { resurfaceTime().blur(); });
+    expect(resurfaceTime().value).toBe("10:30");
+    expect(noteOf(/^Tomorrow/), "the line changed under the press").toBe(named);
+    await press(/^Tomorrow/);
+    expect(readerDay(booked())).toBe("2026-09-13");
+  });
+
+  it("another hour is a new question: its lines are worked out from the clock of that moment", async () => {
+    await mountBar();
+    await openStrip();
+    clockIs(NEXT_MORNING);
+    await act(async () => { fireEvent.change(resurfaceTime(), { target: { value: "10:30" } }); });
+    await press(/^Tomorrow/);
+    expect(readerDay(booked())).toBe("2026-09-14");
+  });
+
+  it("books no moment that has passed: the line names the next one, and the next press books that", async () => {
+    await mountBar();
+    await openStrip();
+    // 09:01 on the 13th: what the line named was a minute ago.
+    clockIs(new Date(NEXT_MORNING.getTime() + 4 * 60 * 60_000));
+    const named = noteOf(/^Tomorrow/);
+    await press(/^Tomorrow/);
+    expect(world.log).toEqual([]);
+    expect(noteOf(/^Tomorrow/)).not.toBe(named);
+    await press(/^Tomorrow/);
+    expect(readerDay(booked())).toBe("2026-09-14");
+  });
+
+  it("Next week keeps to its line the same way", async () => {
     clockIs(SUNDAY_SMALL_HOURS);
     await mountBar();
     await openStrip();
     clockIs(MONDAY_EARLY);
     await press(/^Next week/);
-    // Pressed on the Monday, "next week" is the Monday after — never the one this press is on.
-    expect(readerDay(booked()), "the horizon came from the Sunday the strip opened on")
-      .toBe("2026-09-21");
+    // Pressed in the Monday's first minute: its line named that Monday at 09:00, which is still ahead.
+    expect(readerDay(booked()), "another Monday was booked than the line named").toBe("2026-09-14");
   });
 
-  it("…and from the Sunday it would have been the 14th (the pair's other side)", async () => {
+  it("…and opened on the Monday it is the Monday after (the pair's other side)", async () => {
+    clockIs(MONDAY_EARLY);
+    await mountBar();
+    await openStrip();
+    await press(/^Next week/);
+    expect(readerDay(booked())).toBe("2026-09-21");
+  });
+
+  it("…and pressed on the Sunday it is the 14th", async () => {
     clockIs(SUNDAY_SMALL_HOURS);
     await mountBar();
     await openStrip();

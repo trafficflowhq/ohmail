@@ -3,7 +3,8 @@ import { useActionExcluded, useActionUnread } from "@ohmail/app-logic/action";
 import { useFrame } from "../../frame/commands.js";
 import { useGroundShows } from "../../frame/hidden-places.js";
 import { useText } from "../../text/index.js";
-import type { PaneSummary } from "../contract.js";
+import type { PaneSheet, PaneSummary } from "../contract.js";
+import { inSheet } from "../PageFoot.js";
 import { SCREENER_NAMESPACE } from "../screener/namespace.js";
 import { useNeedsActionSettings } from "../screener/useLearningSettings.js";
 import { NeedsActionSheet } from "./NeedsActionSheet.js";
@@ -11,9 +12,19 @@ import { NeedsActionSheet } from "./NeedsActionSheet.js";
 export { NeedsActionSheet } from "./NeedsActionSheet.js";
 
 /** The section's body: the sheet over the host's screening wire; nothing where the host carries none (the demo). */
-export function NeedsActionPane({ usage }: { usage?: import("@ohmail/wire").MonthlyAiUsage }) {
+export function NeedsActionPane({
+  usage,
+  sheet,
+}: {
+  usage?: import("@ohmail/wire").MonthlyAiUsage;
+  sheet?: PaneSheet;
+}) {
   const needsAction = useNeedsActionSettings();
-  return needsAction ? <NeedsActionSheet usage={usage} needsAction={needsAction} /> : null;
+  return needsAction ? (
+    <NeedsActionSheet usage={usage} needsAction={needsAction} sheet={sheet} />
+  ) : (
+    inSheet(sheet, null)
+  );
 }
 
 /** Its line in the menu, from memory alone: "On · 3 unread · 2 excluded", "On · All read", or "Off". */

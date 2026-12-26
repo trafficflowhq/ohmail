@@ -4,18 +4,14 @@ import "./time-picker.css";
 
 import { useOpenLayer } from "@ohmail/ui/base";
 import { cssRect, cssViewport } from "@ohmail/ui/viewport";
-import { placeDatePicker } from "@ohmail/ui/date-picker-view";
-import { useText } from "../text/index.js";
-import type { EventDraft } from "./event-draft.js";
-import { parseTimeInput, clockValue, pickerChoices, cleanTimeQuery } from "./time-picker-options.js";
+import { placeByAnchor } from "@ohmail/ui/place-by-anchor";
+import { parseTimeInput, clockValue, cleanTimeQuery, type TimeChoice } from "./time-picker-options.js";
 
 export interface TimePickerProps {
   readonly anchor: HTMLElement;
+  /** What is typed: it narrows the list while it is no whole time. */
   readonly value: string;
-  readonly end?: boolean;
-  readonly draft: EventDraft;
-  readonly zone: string;
-  readonly locale: string;
+  readonly choices: readonly TimeChoice[];
   readonly label: string;
   readonly onPick: (value: string) => void;
   readonly onClose: () => void;
@@ -35,28 +31,13 @@ function matches(minutes: number, query: string, label: string): boolean {
   return compact.startsWith(digits) || String(hour).includes(digits);
 }
 
-export function TimePicker({
-  anchor,
-  value,
-  end = false,
-  draft,
-  zone,
-  locale,
-  label,
-  onPick,
-  onClose,
-}: TimePickerProps) {
+/** The times to pick from, under the field they are typed in, which keeps the keys. */
+export function TimePicker({ anchor, value, choices, label, onPick, onClose }: TimePickerProps) {
   const root = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
   useOpenLayer(true, onClose);
   const [style, setStyle] = useState<{ top: number; left: number } | null>(null);
   const current = parseTimeInput(value);
-  const dayWords = useText("day");
-  const tomorrow = useText("calendar")("create.nextDay");
-  const choices = useMemo(
-    () => pickerChoices(draft, zone, end, locale, dayWords, tomorrow),
-    [draft, zone, end, locale, dayWords, tomorrow],
-  );
   const query = /^\d{2}:\d{2}$/.test(value.trim()) ? "" : value;
   const options = useMemo(
     () => choices.filter(({ minutes, label }) => matches(minutes, query, label)),
@@ -77,7 +58,7 @@ export function TimePicker({
     const update = () => {
       const element = root.current;
       if (!element) return;
-      const pos = placeDatePicker(
+      const pos = placeByAnchor(
         cssRect(anchor),
         { width: element.offsetWidth, height: element.offsetHeight },
         cssViewport(view),

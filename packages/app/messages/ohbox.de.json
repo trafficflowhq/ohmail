@@ -42,8 +42,6 @@
     "resurfacePick": "Datum wählen",
     "resurfaceTime": "Uhrzeit",
     "resurfaceSkipNote": "{horizon}: {booked} — die Uhren überspringen {asked} in dieser Nacht.",
-    "datePrevMonth": "Vormonat",
-    "dateNextMonth": "Nächster Monat",
     "actionMove": "Verschieben",
     "actionDraftReply": "Antwort entwerfen",
     "toastQueued": "In „Später“ vorgemerkt",

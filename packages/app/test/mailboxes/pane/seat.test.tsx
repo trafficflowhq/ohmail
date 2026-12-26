@@ -258,6 +258,52 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+describe("the page's foot has the one way to add a mailbox", () => {
+  /** What the page's foot holds, and what its scrolling rows do. */
+  const parts = () => {
+    const sheet = screen.getByRole("region", { name: settingsEn.settings.title });
+    const verbsIn = (box: Element | null) =>
+      [...(box?.querySelectorAll("button") ?? [])]
+        .map((button) => button.textContent)
+        .filter((word) => word === M.connect || word === M.setupAgain);
+    return {
+      foot: verbsIn(sheet.querySelector(".oh-sheet-foot")),
+      rows: verbsIn(sheet.querySelector(".oh-sheet-scroll")),
+    };
+  };
+  const open = async (allowance: NonNullable<Parameters<typeof fakePane>[0]>["allowance"]) => {
+    const pane = fakePane({ list: [ok(ROWS)], allowance });
+    const seat = await seated({ pane: () => pane.wire, connect: fakeDoor().door });
+    await screen.findByRole("button", { name: M.setupAgain });
+    await answered();
+    return seat;
+  };
+
+  it("Add a mailbox and Run setup again, once each, and Add goes to the add run", async () => {
+    const { address } = await open([ALLOWED]);
+    expect(parts()).toEqual({ foot: [M.connect, M.setupAgain], rows: [] });
+    press(M.connect);
+    await settle();
+    expect(address.read()).toContain("first-run/add");
+  });
+
+  it("at the plan's limit the same press says the limit and connects nothing", async () => {
+    const { address } = await open([
+      ok({ emailVerified: true, access: { canAddMailbox: true, mailboxes: 2 } }),
+    ]);
+    expect(parts()).toEqual({ foot: [M.connect, M.setupAgain], rows: [] });
+    press(M.connect);
+    expect(screen.getByRole("dialog", { name: "2 of 2 mailboxes" }).textContent).toContain(M.limitLine);
+    expect(address.read()).toContain("#/settings/mailboxes");
+  });
+
+  it("offers no Add while an address is unverified or the allowance is unread, and the setup stays", async () => {
+    await open([ok({ emailVerified: false, access: null })]);
+    expect(parts()).toEqual({ foot: [M.setupAgain], rows: [] });
+    expect(section().getByText(M.blocked_email_unverified)).toBeTruthy();
+  });
+});
+
 describe("the section reads the account's mailboxes over the ground", () => {
   it("keeps the filing summary above the device roster", async () => {
     const pane = fakePane({ list: [ok(ROWS)], allowance: [ALLOWED] });

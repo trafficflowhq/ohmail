@@ -8,6 +8,7 @@ import de from "../messages/de.json";
 import { SENDING_LONG_MS, type SendState } from "@ohmail/app-logic/writing/mail-send";
 import { resetComposerForTest } from "@ohmail/app-logic/writing/compose";
 import { act, message, stubDom } from "./_draft-shell.js";
+import { dayIn, pickDay } from "../../../packages/app/test/calendar/pick-day.js";
 import { letter } from "./_handoff-steps.js";
 import { GROUND_CATALOGUE } from "./_write-1-send-text.js";
 import { mountWriting, rounds, unmountWritings, type WritingWorld } from "./_write-1-writing.js";
@@ -271,8 +272,10 @@ describe("Send later on a letter with files says what it can do before the pick"
   });
   const panelText = (): string => card()?.textContent ?? "";
   /** The card's field for a time of one's own (today's one `#compose-send-at`; Write's day and time). */
-  const dayField = (): HTMLInputElement | null =>
-    card() === null ? null : (within(card()!).queryByLabelText(en.write.later.day) as HTMLInputElement | null);
+  const dayField = (): HTMLElement | null =>
+    card() === null ? null : within(card()!).queryByRole("button", { name: en.write.later.day });
+  /** Whether a day of the card's month can be picked. */
+  const offers = (day: string): boolean => !dayIn(card()!, day).disabled;
   const timeField = (): HTMLInputElement | null =>
     card() === null ? null : (within(card()!).queryByLabelText(en.write.later.time) as HTMLInputElement | null);
   const scheduled = (w: WritingWorld): { sendAt?: string; attachments?: { filename: string }[] }[] =>
@@ -391,10 +394,8 @@ describe("Send later on a letter with files says what it can do before the pick"
       await compose({ kept: { kept: true, days: 1 }, files: true });
       await act(async () => { toggle().click(); });
       await pickOwn();
-      const lastDay = dayField()?.max;
-      expect(lastDay).toBe("2026-11-05");
-      const [year, month, day] = String(lastDay).split("-").map(Number);
-      const start = new Date(year, month - 1, day);
+      expect([offers("2026-11-05"), offers("2026-11-06")]).toEqual([true, false]);
+      const start = new Date(2026, 10, 5);
       const following = new Date(start);
       following.setDate(following.getDate() + 1);
       expect(start.getTime()).toBeLessThanOrEqual(cutoff.getTime());
@@ -406,8 +407,8 @@ describe("Send later on a letter with files says what it can do before the pick"
       await act(async () => { toggle().click(); });
       await pickOwn();
       const confirm = () => within(card()!).getByRole("button", { name: en.write.later.confirm }) as HTMLButtonElement;
-      for (const [day, time] of [["2026-11-05", "10:01"], ["2026-11-05", "12:00"], ["2026-11-07", "12:00"]] as const) {
-        await act(async () => { fireEvent.change(dayField()!, { target: { value: day } }); });
+      for (const [day, time] of [["2026-11-05", "10:01"], ["2026-11-05", "12:00"]] as const) {
+        pickDay(card()!, day);
         await act(async () => { fireEvent.change(timeField()!, { target: { value: time } }); });
         expect(panelText()).toContain("A message with files can be scheduled at most 1 day ahead. Pick a closer time.");
         expect(confirm().disabled).toBe(true);
@@ -415,7 +416,6 @@ describe("Send later on a letter with files says what it can do before the pick"
         expect(scheduled(w)).toEqual([]);
       }
 
-      await act(async () => { fireEvent.change(dayField()!, { target: { value: "2026-11-05" } }); });
       await act(async () => { fireEvent.change(timeField()!, { target: { value: "10:00" } }); });
       expect(confirm().disabled).toBe(false);
       await act(async () => { confirm().click(); });
@@ -428,9 +428,9 @@ describe("Send later on a letter with files says what it can do before the pick"
       await act(async () => { toggle().click(); });
       expect(presets().some((p) => p.startsWith("Monday")), "a letter without files has no horizon").toBe(true);
       await pickOwn();
-      expect(dayField()?.max).toBe("");
+      expect(offers("2026-11-06")).toBe(true);
       await view.setFiles(true);
-      expect(dayField()?.max).toBe("2026-11-05");
+      expect([offers("2026-11-05"), offers("2026-11-06")]).toEqual([true, false]);
       await act(async () => { within(card()!).getByRole("button", { name: en.write.later.back }).click(); });
       expect(presets().some((p) => p.startsWith("Monday"))).toBe(false);
       expect(panelText()).not.toContain("up to 1 day ahead");

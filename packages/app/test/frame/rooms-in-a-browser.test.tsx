@@ -19,8 +19,8 @@ import mailboxesEn from "../../messages/mailboxes.en.json" with { type: "json" }
 import generalDe from "../../messages/settings-general.de.json" with { type: "json" };
 import tagsDe from "../../messages/settings-tags.de.json" with { type: "json" };
 import settingsDe from "../../messages/settings.de.json" with { type: "json" };
-import { Button, Seg } from "@ohmail/ui/base";
-import { AccountRow, ActionPanel, BlankColumn, SettingLine, TagLine } from "@ohmail/ui/mail";
+import { Seg, TagDot } from "@ohmail/ui/base";
+import { AccountRow, ActionPanel, AddPanel, BlankColumn, SettingLine } from "@ohmail/ui/mail";
 import { Frame } from "../../src/frame/Frame.js";
 import type { PaneProps, PlaceEntry } from "../../src/frame/contract.js";
 import { TextProvider } from "../../src/text/index.js";
@@ -623,19 +623,13 @@ it("shows the whole new tag hint with the German add action on a phone", async (
   try {
     const html = renderToStaticMarkup(
       <div className="oh-root" style={{ width: 300 }}>
-        <TagLine
-          hue={150}
-          field={{
-            label: settings.tagNew,
-            placeholder: settings.tagNewPlaceholder,
-            value: "",
-            onChange() {},
-          }}
-          acts={
-            <Button kind="two" size="s">
-              {settings.tagAdd}
-            </Button>
-          }
+        <AddPanel
+          lead={<TagDot hue={150} />}
+          label={settings.tagNew}
+          placeholder={settings.tagNewPlaceholder}
+          value=""
+          onChange={() => {}}
+          add={{ label: settings.tagAdd, onPress: () => {} }}
         />
       </div>,
     );
@@ -680,7 +674,7 @@ describe.each(["general", "away", "tags"])("narrow German %s pane", (pane) => {
       await page.setContent(pageOf({ html: view.container.innerHTML, root }));
       if (pane === "tags") {
         const excess = await page
-          .locator(".oh-tagline input")
+          .locator(".oh-addpanel input")
           .first()
           .evaluate((field: HTMLInputElement) => {
             field.value = field.placeholder;
