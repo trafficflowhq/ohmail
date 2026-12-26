@@ -246,6 +246,25 @@ export function withCalendarMethod(baseType: string, method: unknown): string {
 }
 
 /**
+ * ONE PART'S TEXT. UTF-8 first, one UTF-8 mark removed, as the card's `Blob.text()` decodes it. A UTF-16
+ * mark at the start with no calendar inside the UTF-8 reading means the bytes are UTF-16: re-decode the
+ * whole Buffer as utf-16le (FF FE) or utf-16be (FE FF), and take it only when it opens with BEGIN:VCALENDAR;
+ * on any failure keep the UTF-8 text, so one bad part never costs the letter.
+ */
+function calendarPartText(bytes: Buffer): string {
+  const text = bytes.toString("utf8");
+  const plain = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
+  const hasBom = (bytes[0] === 0xff && bytes[1] === 0xfe) || (bytes[0] === 0xfe && bytes[1] === 0xff);
+  if (!hasBom || !text.includes(NUL) || /begin:(vcalendar|vevent)/i.test(text)) return plain;
+  try {
+    const decoded = new TextDecoder(bytes[0] === 0xff ? "utf-16le" : "utf-16be", { fatal: true }).decode(bytes);
+    return /^BEGIN:VCALENDAR/i.test(decoded.trimStart()) ? (decoded.charCodeAt(0) === 0xfeff ? decoded.slice(1) : decoded) : plain;
+  } catch {
+    return plain;
+  }
+}
+
+/**
  * WHAT THE LETTER'S CALENDAR PARTS SAY, read here because here their decoded bytes are in hand and
  * nowhere later (the bytes are never stored). The parts the card reads, chosen BEFORE any is
  * decoded: calendar parts by their stored type, none over the byte bound, the first few in rank
@@ -265,8 +284,8 @@ function letterCalendarOf(raw: readonly Attachment[], metas: readonly Attachment
       .sort((a, b) => calendarPartRank(a.contentType) - calendarPartRank(b.contentType))
       .slice(0, INVITATION_PARTS_MAX)
       .map((c) => {
-        const text = c.bytes.toString("utf8");
-        return { id: String(c.i), contentType: c.contentType, text: text.charCodeAt(0) === 0xfeff ? text.slice(1) : text };
+        const text = calendarPartText(c.bytes);
+        return { id: String(c.i), contentType: c.contentType, text };
       });
     const invitation = parts.length === 0 ? undefined : readLetterInvitation(parts);
     return invitation === undefined ? undefined : { invitation };

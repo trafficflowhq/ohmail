@@ -33,11 +33,10 @@ export function ZoneMenu({
   return (
     <Menu open portal kind="card" anchor={anchor} label={t("create.timeZone")} onClose={close}>
       <Field label={t("create.findZone")} value={query} onChange={setQuery} bare sign="search" />
-      {!matches.length && (
-        <p role="status" className="oh-menu-note">
-          {t("create.noZoneMatch")}
-        </p>
-      )}
+      {/* One standing status node, so readers watch changes instead of an absent region. */}
+      <p role="status" className={matches.length ? "oh-vh" : "oh-menu-note"}>
+        {matches.length ? null : t("create.noZoneMatch")}
+      </p>
       {matches.length > 0 && (
         <div role="menu" aria-label={t("create.timeZone")}>
           {matches.map((name) => (

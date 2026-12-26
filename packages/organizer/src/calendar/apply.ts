@@ -151,6 +151,13 @@ function slicesOf<T>(all: readonly T[]): T[][] {
   return out;
 }
 
+/** One more row in its group's array, kept in order; a new group starts with just that row. */
+function appendRow<T>(groups: Map<string, T[]>, id: string, row: T): void {
+  const held = groups.get(id);
+  if (held === undefined) groups.set(id, [row]);
+  else held.push(row);
+}
+
 /** The stored rows of a page's objects, as one read finds them. */
 export interface StoredRow {
   readonly id: string;
@@ -193,7 +200,7 @@ async function storedInvitees(tx: Tx, accountId: string, eventIds: readonly stri
   for (const ids of slicesOf([...new Set(eventIds)])) {
     const rows = await tx.select({ eventId: calAttendees.eventId, address: calAttendees.address, role: calAttendees.role, answer: calAttendees.answer })
       .from(calAttendees).where(and(eq(calAttendees.accountId, accountId), inArray(calAttendees.eventId, ids)));
-    for (const r of rows) held.set(r.eventId, [...(held.get(r.eventId) ?? []), r]);
+    for (const r of rows) appendRow(held, r.eventId, r);
   }
   return new Map([...held].map(([id, people]) => [id, inviteeKey(people)]));
 }
@@ -218,7 +225,10 @@ async function storedAlarms(tx: Tx, accountId: string, eventIds: readonly string
   for (const ids of slicesOf([...new Set(eventIds)])) {
     const rows = await tx.select({ eventId: calAlarms.eventId, minutesBefore: calAlarms.minutesBefore, method: calAlarms.method })
       .from(calAlarms).where(and(eq(calAlarms.accountId, accountId), inArray(calAlarms.eventId, ids)));
-    for (const r of rows) if (r.eventId !== null) held.set(r.eventId, [...(held.get(r.eventId) ?? []), r]);
+    for (const r of rows) {
+      const id = r.eventId;
+      if (id !== null) appendRow(held, id, r);
+    }
   }
   return new Map([...held].map(([id, alarms]) => [id, alarmKey(alarms)]));
 }
@@ -379,7 +389,7 @@ export async function planItems(
   const stored = await storedRowsOf(apply, [...objects.keys(), ...gone], cancels.map((c) => c.uid));
   if (stored === "gone") return "gone";
   const byProvider = new Map<string, StoredRow[]>();
-  for (const s of stored) byProvider.set(s.providerId, [...(byProvider.get(s.providerId) ?? []), s]);
+  for (const s of stored) appendRow(byProvider, s.providerId, s);
 
   const works: Work[] = [];
   const seriesHere = new Set<string>();

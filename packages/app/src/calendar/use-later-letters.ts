@@ -5,19 +5,29 @@
 import { useMemo } from "react";
 import {
   clockTime,
+  dayShort,
   daySpanOf,
   eventTimeOf,
   readerZones,
+  yearOf,
   type CalendarConnectionRecord,
   type ShownOccurrence,
 } from "@ohmail/app-logic/calendar";
 import { laterWordsIn } from "@ohmail/app-logic/calendar/invitations";
 import { usePresentedMirror } from "@ohmail/app-logic/reading";
 import { useLocale, useText, useTimeZone } from "../text/index.js";
-import { eventWhen } from "./event-words.js";
 import type { CalendarEventView } from "./view.js";
 
 const zones = readerZones();
+type Span = ReturnType<typeof daySpanOf>;
+/** Where a move lands in words: null where nothing moved. The year is said wherever the day leaves it. */
+function movedWhen(now: Span, next: Span, locale: string): string | null {
+  if (!next) return null;
+  if (next.first === now?.first && next.startMinute === now?.startMinute) return null;
+  if (next.first === now?.first && next.startMinute !== null) return clockTime(next.startMinute, locale);
+  const day = dayShort(next.first, locale, now ? yearOf(now.first) : undefined);
+  return next.startMinute === null ? day : `${day}, ${clockTime(next.startMinute, locale)}`;
+}
 export function useLaterLetters(connections: ReadonlyMap<string, CalendarConnectionRecord>) {
   const mirror = usePresentedMirror();
   const stamp = mirror?.stampOf("message");
@@ -36,12 +46,7 @@ export function useLaterLetters(connections: ReadonlyMap<string, CalendarConnect
       const at = later.start && eventTimeOf(later.start);
       const next = at && daySpanOf({ start: at, end: at }, zone, zones);
       const now = daySpanOf({ start: o.occurrence.start, end: o.occurrence.start }, zone, zones);
-      const moved = next && (next.first !== now?.first || next.startMinute !== now.startMinute);
-      const when = !moved
-        ? null
-        : next.first === now?.first && next.startMinute !== null
-          ? clockTime(next.startMinute, locale)
-          : eventWhen({ start: later.start! }, zone, zones, locale);
+      const when = movedWhen(now, next, locale);
       return { id, cancelled, text: when === null ? t("letterChanged") : t("letterMoved", { when }) };
     };
   }, [mirror, stamp, connections, t, locale, zone]);

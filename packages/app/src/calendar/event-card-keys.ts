@@ -2,6 +2,10 @@ import type { KeyboardEvent } from "react";
 import type { CalendarEventFace } from "./faces.js";
 import type { EventActions } from "./use-event-actions.js";
 
+export function calendarComposing(native: KeyboardEvent<HTMLElement>["nativeEvent"] | undefined): boolean {
+  return native?.isComposing === true || native?.keyCode === 229;
+}
+
 export function cardKeys({
   event,
   actions,
@@ -28,8 +32,7 @@ export function cardKeys({
     const target = key.target as HTMLElement;
     if (
       blocked ||
-      key.nativeEvent.isComposing ||
-      key.nativeEvent.keyCode === 229 ||
+      calendarComposing(key.nativeEvent) ||
       (key.ctrlKey && !key.altKey) ||
       key.metaKey ||
       key.repeat ||

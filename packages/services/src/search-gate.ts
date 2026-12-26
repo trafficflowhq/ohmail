@@ -132,6 +132,7 @@ export function createSearchGate(opts: { running?: number; waitMs?: number } = {
 
   return {
     enter(ask) {
+      if (ask.signal?.aborted) return Promise.reject(supersededError());
       const set = byAccount.get(ask.accountId) ?? new Set<Entry>();
       const scope = ask.scope ?? "";
       if (ask.replaces) for (const older of [...set]) if (older.scope === scope && older.question !== ask.question) stopEntry(older);
@@ -168,10 +169,6 @@ export function createSearchGate(opts: { running?: number; waitMs?: number } = {
           },
         };
       };
-      if (ask.signal?.aborted) {
-        forget(entry);
-        return Promise.reject(supersededError());
-      }
       ask.signal?.addEventListener("abort", onAbort, { once: true });
       if (running < max && !busy.has(ask.accountId) && !queue.some((e) => !busy.has(e.accountId))) {
         running += 1;

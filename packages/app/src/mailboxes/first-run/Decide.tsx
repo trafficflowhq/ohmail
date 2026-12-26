@@ -12,7 +12,7 @@ export function Decide({ run, say }: StepProps): ReactNode {
   const sender = run.about.sender;
   const onboarding = useText("onboarding");
   const anchor = useRef<HTMLButtonElement>(null);
-  const placeOf = usePlaceKey();
+  const placeOf = usePlaceKey(sender?.address, run.mailbox?.id);
   const [open, setOpen] = useState(false);
   const [place, setPlace] = useState<(typeof PLACES)[number]>(PLACES[0]);
   const other = place.to === "screened" ? PLACES[0] : PLACES[3];
@@ -112,6 +112,8 @@ export function Decide({ run, say }: StepProps): ReactNode {
         close={() => setOpen(false)}
         place={place}
         choose={setPlace}
+        senderAddress={sender.address}
+        mailboxId={run.mailbox?.id}
         say={say}
       />
     </Page>
@@ -144,6 +146,8 @@ function DestinationMenu({
   close,
   place,
   choose,
+  senderAddress,
+  mailboxId,
   say,
 }: {
   anchor: RefObject<HTMLButtonElement | null>;
@@ -151,9 +155,11 @@ function DestinationMenu({
   close: () => void;
   place: (typeof PLACES)[number];
   choose: (place: (typeof PLACES)[number]) => void;
+  senderAddress: string;
+  mailboxId: string | undefined;
   say: StepProps["say"];
 }): ReactNode {
-  const placeOf = usePlaceKey();
+  const placeOf = usePlaceKey(senderAddress, mailboxId);
   const pick = (choice: (typeof PLACES)[number]): void => {
     choose(choice);
     close();

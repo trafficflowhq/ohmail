@@ -1,4 +1,6 @@
+import { useRef } from "react";
 import { Button, type IconName } from "../../base/index.js";
+import { useReplacementFocus } from "../../base/use-replacement-focus.js";
 import "./letter-views.css";
 
 /** One way to see the letter: Show images, Adapt to dark, Show as text. */
@@ -19,9 +21,18 @@ export interface LetterViewsProps {
 
 /** The ways to see a letter: quiet words at the trailing edge, above it. */
 export function LetterViews({ label, views }: LetterViewsProps) {
+  const root = useRef<HTMLDivElement | null>(null);
+  const replacement = useReplacementFocus(root, ".oh-letterviews-way:not([data-touch-only]) button");
   if (!views.length) return null;
   return (
-    <div className="oh-letterviews" role="group" aria-label={label}>
+    <div
+      ref={root}
+      className="oh-letterviews"
+      role="group"
+      aria-label={label}
+      onFocus={replacement.onFocus}
+      onBlur={replacement.onBlur}
+    >
       {views.map((view) => (
         <span key={view.id} className="oh-letterviews-way" data-touch-only={view.touchOnly ? "" : undefined}>
           <Button kind="quiet" size="s" icon={view.icon} onPress={view.onPress}>
