@@ -140,14 +140,14 @@ describe("after midnight, Tomorrow is the coming morning (00:28 on a Sunday)", (
 
   it("books this morning's 09:00 across the autumn change, not Monday's", async () => {
     await mountBar(AUTUMN_SMALL_HOURS, "09:00");
-    const { said, iso } = await choose("Tomorrow");
+    const { said, iso } = await choose("This morning");
     expect(iso).toBe("2026-10-25T08:00:00.000Z");
     expect(said).toBe("09:00");
   });
 
   it("…and across the spring change", async () => {
     await mountBar(SPRING_SMALL_HOURS, "09:00");
-    const { iso } = await choose("Tomorrow");
+    const { iso } = await choose("This morning");
     expect(iso).toBe("2027-03-28T07:00:00.000Z");
   });
 
@@ -183,7 +183,7 @@ describe("after midnight, Tomorrow is the coming morning (00:28 on a Sunday)", (
   it("at 00:28 on that Sunday both are offered: this morning and Monday", async () => {
     await mountBar(AUTUMN_SMALL_HOURS, "09:00");
     expect((await choose("Next week")).iso).toBe("2026-10-26T08:00:00.000Z");
-    expect((await choose("Tomorrow")).iso).toBe("2026-10-25T08:00:00.000Z");
+    expect((await choose("This morning")).iso).toBe(new Date(Date.UTC(2026, 9, 25, 8)).toISOString());
   });
 
   it("send later offers this morning, and never the same instant twice", () => {

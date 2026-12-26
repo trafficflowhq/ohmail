@@ -291,12 +291,14 @@ describe("with senders ticked, the keys decide those and never the open one", ()
   const undo = () => within(document.body).getAllByRole("button", { name: "Undo" });
   const settle = () => tick(1000);
 
-  it("two ticked, then n: the question is about both, and one Undo brings both back", async () => {
+  /* One Undo takes the press back and no unsubscribe request would go out: there is nothing to ask. */
+  const asksNothing = () => expect(within(document.body).queryByRole("dialog")).toBeNull();
+
+  it("two ticked, then n: both go, and one Undo brings both back", async () => {
     await mount(queue);
     await selectScreenerRow(host, "a1");
     for (const key of ["x", "j", "x", "n"]) await press(key);
-    const ask = within(document.body).getByRole("dialog", { name: /2/ });
-    await click(within(ask).getByRole("button", { name: "Screen out" }));
+    asksNothing();
     await settle();
     expect(rowIds()).toEqual(["c1", "d1"]);
     expect(undo()).toHaveLength(1);
@@ -314,7 +316,7 @@ describe("with senders ticked, the keys decide those and never the open one", ()
     expect(row("b1")?.dataset.open).toBe("");
     expect(row("a1")?.dataset.open).toBeUndefined();
     await press("n");
-    await click(within(within(document.body).getByRole("dialog", { name: /1/ })).getByRole("button", { name: "Screen out" }));
+    asksNothing();
     await settle();
     await commit();
     expect(filed()).toEqual(["a1 screened"]);

@@ -92,6 +92,7 @@ export function usePilesLive(args: PlaceLiveArgs, own: PilesLiveOwn) {
     write: own.openReply,
     close: own.closeReply,
     stamp: useMemo(() => stampOver(now), [now]),
+    now,
     // Navigation from the rail keeps its first-letter preview.
     arrival: args.initialPlace ? "rest" : "first",
   });

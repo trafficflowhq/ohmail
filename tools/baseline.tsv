@@ -556,7 +556,6 @@ packages/app-logic/src/session/account-erased.ts	prettier	1	lift-a
 packages/app-logic/src/session/boot-cache.ts	no-restricted-globals	2	lift-a
 packages/app-logic/src/session/boot-cache.ts	prettier	1	lift-a
 packages/app-logic/src/session/browser-online.ts	no-restricted-globals	5	lift-a
-packages/app-logic/src/session/day-clock.ts	prettier	1	ruling:composition-lift
 packages/app-logic/src/session/document-hidden.ts	no-restricted-globals	2	lift-a
 packages/app-logic/src/session/drain-mark.ts	prettier	1	lift-a
 packages/app-logic/src/session/modal-gate.ts	no-restricted-globals	1	lift-a

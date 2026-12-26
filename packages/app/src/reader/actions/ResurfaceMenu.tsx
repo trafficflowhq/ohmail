@@ -1,9 +1,10 @@
 /**
  * RESURFACE: WHEN. The chooser of today's reader in the new design's menu: the time, visible before any choice;
- * Now (a state, not a date); Tomorrow and Next week, each naming the day and the hour it books; Pick a date, a month
- * floored at the first day the time is still ahead; Cancel. A dated answer books the moment its line names, also
- * where the day has turned since; a moment that has passed meanwhile is not booked, and the lines are drawn again
- * from the clock (the horizons of `@ohmail/app-logic/reader`, in the reader's zone). The time starts at the account's stored hour where one is handed, else the product's.
+ * Now (a state, not a date); This morning, Today or Tomorrow, whichever the booking is, and Next week, each naming the
+ * day and the hour it books; Pick a date, a month floored at the first day the time is still ahead; Cancel. A dated
+ * answer books the moment its line names, also where the day has turned since; a moment that has passed meanwhile is
+ * not booked, and the lines are drawn again from the clock (the horizons of `@ohmail/app-logic/reader`, in the reader's
+ * zone). The time starts at the account's stored hour where one is handed, else the product's.
  */
 import { useEffect, useId, useState, type ComponentProps } from "react";
 import { Menu, MenuItem, MenuRule } from "@ohmail/ui/base";
@@ -12,17 +13,18 @@ import {
   dayValueIn,
   DEFAULT_RESURFACE_TIME,
   firstDayAtIn,
-  horizonStamp,
+  horizonDay,
   readerZone,
   resurfaceClock,
   resurfaceHorizonsIn,
   type ResurfaceHorizon,
 } from "@ohmail/app-logic/reader";
 import { clockTimeAt } from "@ohmail/app-logic/calendar";
-import { dayStamp } from "@ohmail/app-logic/text/format";
+import { useTodayFrom } from "@ohmail/app-logic/session/day-clock";
 import { MonthPicker } from "../../calendar/MonthPicker.js";
 import { HourField, HourUnread, useHour, type Hour } from "../../calendar/HourField.js";
 import { useLocale, useText } from "../../text/index.js";
+import { ReturnLine } from "./ReturnLine.js";
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
@@ -90,8 +92,6 @@ export function ResurfaceMenu({
   /* The hour every answer is minted at. Where none can be read, nothing is booked and no answer names one. */
   const at = hour.clock ?? standing;
   const zone = readerZone();
-  const floor = dayValueIn(firstDayAtIn(now, at, zone).iso, zone);
-  const today = dayValueIn(now.toISOString(), zone);
   useEffect(() => {
     if (open) return;
     setPicking(false);
@@ -121,20 +121,14 @@ export function ResurfaceMenu({
     store(at).catch((err: unknown) => console.warn("the resurface time was not stored", err));
   };
   const { tomorrow, nextWeek } = resurfaceHorizonsIn(now, at, zone);
-  /* In the small hours Tomorrow is the coming morning: the hour alone would not say that it is today's. */
-  const note = (h: ResurfaceHorizon) => {
-    if (hour.clock === null) return undefined;
-    return dayValueIn(h.iso, zone) === today
-      ? `${dayStamp(h.iso, locale, zone)}, ${h.time}`
-      : horizonStamp(h, now, zone, locale);
-  };
+  const timed = hour.clock !== null;
   if (picking)
     return (
       <PickDay
         menu={menu}
         hour={hour}
-        floor={floor}
-        today={today}
+        now={now}
+        at={at}
         onPick={(id) => {
           const horizon = dayAtIn(id, at, zone);
           /* Only a moment still ahead is an answer. A lapsed hour keeps the picker open and proposes the next
@@ -154,11 +148,18 @@ export function ResurfaceMenu({
     <Menu {...menu} label={title}>
       <ResurfaceTime hour={hour} />
       <MenuItem onPress={() => answer(null)}>{t("resurface.now")}</MenuItem>
-      <MenuItem note={note(tomorrow)} onPress={() => dated(tomorrow)}>
-        {t("resurface.tomorrow")}
-      </MenuItem>
+      <ReturnLine
+        horizon={tomorrow}
+        now={now}
+        timed={timed}
+        onPress={() => dated(tomorrow)}
+        onPast={setNow}
+      />
       {nextWeek ? (
-        <MenuItem note={note(nextWeek)} onPress={() => dated(nextWeek)}>
+        <MenuItem
+          note={timed ? horizonDay(nextWeek, zone, locale) : undefined}
+          onPress={() => dated(nextWeek)}
+        >
           {t("resurface.nextWeek")}
         </MenuItem>
       ) : null}
@@ -173,22 +174,26 @@ export function ResurfaceMenu({
 function PickDay({
   menu,
   hour,
-  floor,
-  today,
+  now,
+  at,
   onPick,
   onBack,
 }: {
   menu: Omit<ComponentProps<typeof Menu>, "label" | "children">;
   hour: Hour;
-  /** The first day (`YYYY-MM-DD`) the time is still ahead. */
-  floor: string;
-  today: string;
+  /** The moment the menu's lines were worked out from, and the hour an answer is minted at. */
+  now: Date;
+  at: string;
   onPick: (day: string) => void;
   onBack: () => void;
 }) {
   const t = useText("reader");
   const zone = readerZone();
   const { clock } = hour;
+  /* The day turns with midnight while the month stands open; the first day to press is the first the time is still ahead. */
+  const seen = useTodayFrom(now, zone);
+  const floor = dayValueIn(firstDayAtIn(seen, at, zone).iso, zone);
+  const today = dayValueIn(seen.toISOString(), zone);
   return (
     <Menu {...menu} label={t("resurface.pick")}>
       <ResurfaceTime hour={hour} />

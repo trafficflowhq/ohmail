@@ -1,5 +1,5 @@
 {
-  "with": {},
+  "with": { "TimeField": "EventForm" },
   "rows": [
     {
       "component": "CalendarSquare",

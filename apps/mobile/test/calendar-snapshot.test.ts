@@ -177,7 +177,8 @@ describe("what native is handed", () => {
 
     await publish(snapshotFromMirror(store, SCOPE, "UTC", choices(false), now));
     expect(store.get("calendar_event", event.id)).toMatchObject({ title: event.title, place: event.place, notes: event.notes });
-    expect(latest().days[0]!.events[0]).toMatchObject({ label: { as: "event" }, toAnswer: true });
+    // A calendar that is only read asks nobody for an answer.
+    expect(latest().days[0]!.events[0]).toMatchObject({ label: { as: "event" }, toAnswer: false });
     expect(latest().alerts[0]?.label).toEqual({ as: "event" });
     await publish(snapshotFromMirror(store, SCOPE, "UTC", choices(true), now));
     expect(latest().alerts[0]?.label).toEqual({ as: "event" });

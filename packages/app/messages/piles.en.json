@@ -45,6 +45,7 @@
       "done": "Done"
     },
     "stamp": {
+      "today": "Today {time}",
       "yesterday": "yesterday {time}"
     },
     "step": {

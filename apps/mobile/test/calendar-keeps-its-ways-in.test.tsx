@@ -78,7 +78,7 @@ vi.mock("../src/engine/diagnostics-native", () => ({
   shareDiagnosticFile: vi.fn(),
 }));
 vi.mock("../src/engine/backup-exclusion-native", () => ({ nativeBackupExclusion: () => null }));
-vi.mock("../src/shell/file-save-native", () => ({ nativeFileSave: () => null, nativeFileShow: () => null }));
+vi.mock("../src/shell/file-save-native", () => ({ nativeFileSave: () => null, nativeFileShow: () => null, nativeSmall: () => null }));
 vi.mock("../src/switch/switch-native", () => ({ switchNative: () => null }));
 vi.mock("../src/shell/bridge-host", () => ({
   BridgeHost: class {
