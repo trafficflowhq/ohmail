@@ -248,7 +248,7 @@ function PhoneCalendarWidgets({ scope, zone, widgets, revision, previewRevision 
   return null;
 }
 
-function PhoneMailWidgets({ send, wantsDetails }: { send: (snapshot: MailWidgetRecord | null) => Promise<boolean>; wantsDetails?: () => Promise<boolean> }) {
+export function PhoneMailWidgets({ send, wantsDetails }: { send: (snapshot: MailWidgetRecord | null) => Promise<boolean>; wantsDetails?: () => Promise<boolean> }) {
   const engine = useEngine();
   const version = useDerivedVersion();
   const sync = useSyncStatus();
@@ -264,6 +264,8 @@ function PhoneMailWidgets({ send, wantsDetails }: { send: (snapshot: MailWidgetR
       const snapshot = refused ? null : mailWidgetRecord(engine.read(), details === true);
       const key = JSON.stringify(snapshot);
       if (last.current === key) return;
+      // A pending send must not hold back a newer count: only a confirmed one may fill the cache again.
+      last.current = undefined;
       void send(snapshot).then((kept) => { if (live && kept) last.current = key; });
     };
     publish();

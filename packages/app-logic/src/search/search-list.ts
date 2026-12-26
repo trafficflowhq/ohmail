@@ -219,8 +219,9 @@ function useMailboxTotal(
     if (!resting || !read || scope === false || held) return;
     let current = true;
     void read().then(
+      // A missing answer is not held: the next rest asks again. Zero stays held.
       (total) => {
-        if (current) setAnswer({ scope, read, total });
+        if (current && total !== null) setAnswer({ scope, read, total });
       },
       () => {},
     );

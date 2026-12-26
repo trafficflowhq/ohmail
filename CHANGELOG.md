@@ -21,6 +21,16 @@ release gathers those files into its own section below.
 Signed installers — a real Apple Developer ID and an Authenticode certificate. See
 [Roadmap](README.md#roadmap).
 
+## [2.2.27] — 2026-12-26
+
+### The desktop and phone apps start with less to load
+
+The desktop app reads about 85 KB less before your list stands, the phone apps about 125 KB less. Nothing looks different and nothing loads later.
+
+### The Screener opens sooner while a large mailbox is imported
+
+On ohmail Cloud, counting the letters held behind your rules takes about half the time it took during the first import of a large mailbox.
+
 ## [2.2.26] — 2026-12-26
 
 ### Calendar times stay right in series, imported files and other time zones
@@ -25939,7 +25949,8 @@ no network in any of them.
   Gatekeeper, SmartScreen and the AppImage's executable bit all need a manual
   step, and that is a real cost of a preview rather than something to gloss over.
 
-[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.26...HEAD
+[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.27...HEAD
+[2.2.27]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.27
 [2.2.26]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.26
 [2.2.25]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.25
 [2.2.24]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.24

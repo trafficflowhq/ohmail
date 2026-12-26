@@ -45,6 +45,7 @@ import {
 } from "@ohmail/client-engine";
 import type { DecisionDestination } from "../screener/decision.js";
 import { canonicalDestination } from "@trafficflow/core/folder-name";
+import { heldSortMs } from "@trafficflow/core/consent-placement";
 import { ruleMatchesSender } from "./sender-audit.js";
 import { browserOffline, queuedWaitOf, type QueuedWait } from "./queued-sentence.js";
 
@@ -246,8 +247,10 @@ const DEST_OF_FOLDER = new Map<Folder, ScreeningDest | "screener">([
   [FOLDER_OF_VIEW.screener, "screener"],
 ]);
 
+// The queue's clock as a number; a date STRING cannot compare instants (a missing date, another offset).
+const heldTimeOf = (m: EngineMessage): number => heldSortMs(m) ?? -Infinity;
 const byDateDesc = (a: EngineMessage, b: EngineMessage) =>
-  String(b.date ?? "").localeCompare(String(a.date ?? ""));
+  heldTimeOf(a) === heldTimeOf(b) ? 0 : heldTimeOf(a) > heldTimeOf(b) ? -1 : 1;
 
 export interface ScreeningMailboxScope {
   /** Contact cards include the seed mailbox and the sibling folders a sender rule can move. */

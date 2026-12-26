@@ -1,5 +1,5 @@
 import { useScreenerAcknowledgements } from "@ohmail/app-logic/consent";
-import { useState } from "react";
+import { useId, useState } from "react";
 import type { TagDTO } from "@ohmail/wire";
 import { MOVE_TARGETS, type BulkAction } from "@ohmail/app-logic/press/actions";
 import type { ListVerbs } from "@ohmail/app-logic/place-list";
@@ -36,6 +36,7 @@ function MailActions({ selection, verbs, done, moveToFolder }: MailSelectionProp
   const reader = useText("reader");
   const places = useText("place");
   const { host } = useFrame();
+  const moveId = useId();
   const [menu, setMenu] = useState<{ kind: "move" | "delete" | "tag"; anchor: HTMLElement } | null>(null);
   const acknowledgements = useScreenerAcknowledgements();
   const { ids } = selection;
@@ -64,7 +65,10 @@ function MailActions({ selection, verbs, done, moveToFolder }: MailSelectionProp
     action("read", t("actionRead"), "read"),
     action("unread", t("pickedMarkUnseen"), "unread"),
     ...(done ? [action("done", t("actionDone"), "check")] : []),
-    { ...ask("move", t("actionMove"), "move"), ...(moveToFolder ? { onPress: moveToFolder } : {}) },
+    {
+      ...ask("move", t("actionMove"), "move"),
+      ...(moveToFolder ? { onPress: moveToFolder } : { dialog: { id: moveId, open: menu?.kind === "move" } }),
+    },
     ...(tagsEnabled ? [ask("tag", t("actionTag"), "tags")] : []),
     {
       ...action("later", t("actionLater"), "later"),
@@ -89,6 +93,7 @@ function MailActions({ selection, verbs, done, moveToFolder }: MailSelectionProp
         </div>
       ) : null}
       <Menu
+        id={moveId}
         open={menu?.kind === "move"}
         onClose={close}
         anchor={menu?.anchor}

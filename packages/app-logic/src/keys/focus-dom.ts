@@ -14,10 +14,28 @@ export function showing(el: HTMLElement): boolean {
   return !style || (style.display !== "none" && style.visibility !== "hidden");
 }
 
+/* A display:none container hides its descendants however they are styled themselves. */
+function containerShown(el: HTMLElement, root: HTMLElement): boolean {
+  const view = el.ownerDocument.defaultView;
+  for (let node: HTMLElement | null = el.parentElement; node; node = node.parentElement) {
+    if (view?.getComputedStyle(node).display === "none") return false;
+    if (node === root) return true;
+  }
+  return true;
+}
+
 export function tabbables(root: HTMLElement): HTMLElement[] {
   // `:disabled` applies the fieldset and legend semantics too, whatever the tabindex says.
+  // A control under a hidden or display:none container is skipped as well: in a browser the
+  // focus on it fails and the entry would fall through to the root, past the marked action.
   return [...root.querySelectorAll<HTMLElement>(TABBABLE)].filter(
-    (el) => el.tabIndex >= 0 && !el.matches(":disabled") && !el.closest("[inert]") && showing(el),
+    (el) =>
+      el.tabIndex >= 0 &&
+      !el.matches(":disabled") &&
+      !el.closest("[inert]") &&
+      !el.parentElement?.closest("[hidden]") &&
+      showing(el) &&
+      containerShown(el, root),
   );
 }
 

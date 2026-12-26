@@ -153,7 +153,12 @@ export function folderUnreadDeep(
  * leaf-only mutation of this go red).
  */
 export function folderMatches(path: string, query: string): boolean {
-  return path.toLowerCase().includes(query.toLowerCase());
+  const p = path.toLowerCase();
+  const q = query.toLowerCase();
+  if (p.includes(q)) return true;
+  // A keyboard-typed umlaut and the server's spelling can differ in encoding; NFC on both
+  // lets either meet the other.
+  return p.normalize("NFC").includes(q.normalize("NFC"));
 }
 
 /**

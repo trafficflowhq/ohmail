@@ -10,9 +10,10 @@ export const REASK_MAX = 3;
 
 /**
  * DID THE WIRE FAIL — no answer reached us — rather than the server answer? `network` and `timeout`
- * (the HTTP adapter's codes; `timeout` is also a walker's own ceiling), a bare `TypeError` or
- * `AbortError` from a raw fetch, and `offline_read_only` (the paired desktop's refusal while the
- * account is out of reach). Never a 401 (the session's door) or any other status: those are answers.
+ * (the HTTP adapter's codes; `timeout` is also a walker's own ceiling), a bare `TypeError`,
+ * `AbortError` or `TimeoutError` — the class a raw fetch's native timeout reads as — and
+ * `offline_read_only` (the paired desktop's refusal while the account is out of reach). Never a 401
+ * (the session's door) or any other status: those are answers.
  */
 export function wireFailed(cause: string | null): boolean {
   if (cause === null) return false;
@@ -20,5 +21,5 @@ export function wireFailed(cause: string | null): boolean {
   if (words.includes("offline_read_only")) return true;
   if (words.some((w) => /^\d{3}$/.test(w))) return false;
   return words.includes("network") || words.includes("timeout")
-    || (words.length === 1 && (words[0] === "TypeError" || words[0] === "AbortError"));
+    || (words.length === 1 && (words[0] === "TypeError" || words[0] === "AbortError" || words[0] === "TimeoutError"));
 }

@@ -21,9 +21,12 @@ export function copyKeys(
 }
 
 export function copyVerb(event: KeyboardEvent): CopyVerb | undefined {
+  // A Linux IME reports its converting Ctrl as keyCode 229 with isComposing already false,
+  // so the flag alone is not enough here (the chip calls this outside the dispatcher).
   if (
     event.repeat ||
     event.isComposing ||
+    event.keyCode === 229 ||
     event.altKey ||
     event.shiftKey ||
     event.metaKey === event.ctrlKey ||

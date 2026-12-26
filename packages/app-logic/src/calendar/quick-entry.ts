@@ -182,7 +182,15 @@ function clockAt(words: Word[], at: number): Part<ClockPart> | undefined {
     const start = clock(compact[0]!);
     if (!start || !end || (!headed && !start.explicit && !end.explicit)) return undefined;
     if (!start.explicit && /^(am|pm)$/.test(end.suffix) && start.hour >= 1 && start.hour <= 12) {
-      start.suffix = start.hour > end.hour && start.hour !== 12 && end.suffix === "pm" ? "am" : end.suffix;
+      // An end at noon counts up from morning, so start takes the opposite half.
+      start.suffix =
+        end.hour === 12 && start.hour <= 11
+          ? end.suffix === "pm"
+            ? "am"
+            : "pm"
+          : start.hour > end.hour && start.hour !== 12 && end.suffix === "pm"
+            ? "am"
+            : end.suffix;
     }
     const from = clockMinute(start);
     const to = clockMinute(end);

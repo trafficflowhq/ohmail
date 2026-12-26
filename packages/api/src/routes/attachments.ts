@@ -81,9 +81,16 @@ function namedOpener(open: OpenAdapter): OpenAdapter {
   };
 }
 
-/** Copy a view's bytes into a standalone ArrayBuffer so the body is a plain BodyInit. */
-function toBody(bytes: Uint8Array): ArrayBuffer {
-  return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+/**
+ * The body handed to `Response` is a view of the source buffer, not a standalone copy: the
+ * `Response` constructor takes its own snapshot of the bytes anyway, and copying up front
+ * doubles the work on a large attachment. A pooled backing store must not go through by itself,
+ * so anything that is not a plain `ArrayBuffer` is flattened into a fresh one.
+ */
+function toBody(bytes: Uint8Array): Uint8Array<ArrayBuffer> {
+  return bytes.buffer instanceof ArrayBuffer
+    ? new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+    : Uint8Array.from(bytes);
 }
 
 /** RFC 5987-safe Content-Disposition for an attachment filename. */

@@ -173,7 +173,12 @@ function swipeListeners(scroller: HTMLElement, press: Press, drawn: Drawn, live:
   const up = (event: PointerEvent, cancelled: boolean) => {
     const s = press.swiping;
     if (!s || event.pointerId !== s.pointer) return;
-    if (s.track.claimed && !cancelled) swallowRelease(scroller, press);
+    if (s.track.claimed && !cancelled) {
+      /* The lift is the last word: a thumb that pulled back before it left is judged where it lifts, not at its
+       last move. The row is already claimed, so this re-reads the distance and claims nothing new. */
+      s.track = swipeMove(s.track, event.clientX, event.clientY, cssPoint(event).x - s.at);
+      swallowRelease(scroller, press);
+    }
     const verb = swipeEnd(s.track, cancelled, s.has);
     press.swiping = null;
     drawn.row(null);

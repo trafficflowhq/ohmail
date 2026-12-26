@@ -142,9 +142,13 @@ describe("the step while a new account is read", () => {
     });
     expect(screen.queryByText("Reading events")).toBeNull();
     expect(screen.getByText("2 events")).toBeTruthy();
-    const why = saidOf(screen.getByRole("group", { name: "Home" }));
-    expect(why.trim()).not.toBe("");
-    expect(saidOf(screen.getByRole("group", { name: "Studio" })).trim()).toBe("");
+    // The line's note is said once, by the control the keys stand on.
+    const said = (name: string) => {
+      const line = screen.getByRole("group", { name });
+      return [line, ...within(line).queryAllByRole("switch")].map(saidOf).join(" ").trim();
+    };
+    expect(said("Home")).not.toBe("");
+    expect(said("Studio")).toBe("");
   });
 
   it.each(["timeout", "throttled", "no_service"] as const)(

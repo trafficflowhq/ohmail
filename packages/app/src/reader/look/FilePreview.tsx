@@ -121,7 +121,8 @@ function PreviewContent({ item, blob, retry, download }: PreviewProps) {
   return <p role="status">{t("noPreviewTitle")}</p>;
 }
 
-export const isLinkList = (item: ReaderFile) => /^text\/uri-list(?:;|$)/i.test(item.mimeType);
+export const isLinkList = (item: ReaderFile) =>
+  (item.mimeType.split(";")[0] ?? "").trim().toLowerCase() === "text/uri-list";
 
 /** The same modal for the reader's held bytes and the exact bytes on the draft. */
 export function FilePreview(props: PreviewProps) {

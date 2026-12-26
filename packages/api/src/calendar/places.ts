@@ -369,6 +369,8 @@ export function makePlaceSuggester(cfg: PlaceSuggesterConfig, deps: PlaceSuggest
       const places = keptFor(key, t);
       if (places !== null) return { state: "ok", places, credit: "osm" };
       if (hold !== null && t < hold.until) return none(hold.state);
+      // Already left before it went out: no call is reserved and no name is resolved for it.
+      if (opts.signal?.aborted) return none("down");
       // A fresh call: one of this account's in any second, and one of the program's three.
       if (t - pace.calledAt < ACCOUNT_CALL_MS || !callable(t)) return none("busy");
       pace.calledAt = t;

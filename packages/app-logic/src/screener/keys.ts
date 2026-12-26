@@ -85,7 +85,9 @@ function decisionKeys(input: {
       group: "screener",
       label: words.file[dest],
       disabled: !may(dest, false),
-      run: () => decide(dest, false),
+      run: (e) => {
+        if (!e.repeat) decide(dest, false);
+      },
     });
     const placed = `s ${DECISION_KEY[dest]}`;
     const keys =
@@ -98,7 +100,9 @@ function decisionKeys(input: {
         group: "screener",
         label: words.fileRead[dest],
         disabled: !may(dest, true),
-        run: () => decide(dest, true),
+        run: (e) => {
+          if (!e.repeat) decide(dest, true);
+        },
       },
     ];
   });
@@ -153,6 +157,7 @@ export function screenerKeys(input: ScreenerKeysInput): KeyBinding[] {
       /* On a focused control Enter is the control's own press. */
       when: (e) => (e.target as HTMLElement | null)?.tagName !== "BUTTON",
       run: (e) => {
+        if (e.repeat) return;
         if (suggested !== null) input.decide(suggested, e.shiftKey && !DECISION_QUIET.has(suggested));
       },
     },
@@ -160,7 +165,10 @@ export function screenerKeys(input: ScreenerKeysInput): KeyBinding[] {
       chord: "shift+a",
       group: "screener",
       label: words.applyAll,
-      ...inert(segment === "waiting" ? input.applyAll : null),
+      disabled: segment !== "waiting" || input.applyAll === null,
+      run: (e) => {
+        if (!e.repeat && segment === "waiting") input.applyAll?.();
+      },
     },
     {
       chord: "s",

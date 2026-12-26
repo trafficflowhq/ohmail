@@ -172,6 +172,7 @@ function Filings(props: RowProps): ReactNode {
                   <Button
                     kind="quiet"
                     size="s"
+                    label={`${t("retry")} · ${folderName(g.folder)}`}
                     disabled={filings.busy}
                     onPress={() => filings.retry(g.folder)}
                   >
@@ -181,6 +182,7 @@ function Filings(props: RowProps): ReactNode {
                     <Button
                       kind="quiet"
                       size="s"
+                      label={`${t("leave")} · ${folderName(g.folder)}`}
                       disabled={filings.busy || g.through === null}
                       onPress={() => g.through !== null && filings.leave(g.folder, g.through)}
                     >

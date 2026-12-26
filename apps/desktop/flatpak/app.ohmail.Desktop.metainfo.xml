@@ -78,6 +78,14 @@
   </screenshots>
 
   <releases>
+    <release version="2.2.27" date="2026-12-26">
+      <description>
+        <ul>
+          <li>The desktop and phone apps start with less to load</li>
+          <li>The Screener opens sooner while a large mailbox is imported</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.2.26" date="2026-12-26">
       <description>
         <ul>
@@ -133,25 +141,6 @@
           <li>Setup keeps the people you ticked</li>
           <li>A Trash folder you add later is found</li>
           <li>Faster after a short pause</li>
-        </ul>
-      </description>
-    </release>
-    <release version="2.2.21" date="2026-12-24">
-      <description>
-        <ul>
-          <li>A mailbox that needs its password again is seen at once</li>
-          <li>Long notices are shown whole</li>
-          <li>A cancelled day can be removed</li>
-          <li>A meeting that was moved or cancelled says so in the calendar</li>
-          <li>The phone calendar answers your thumb</li>
-          <li>A damaged letter shows what is left of it</li>
-          <li>The Screener opens faster while a large mailbox is imported</li>
-          <li>Letters you move in another mail app stay visible</li>
-          <li>A list stays put however many messages arrive</li>
-          <li>A letter that could not be sent is said once</li>
-          <li>ohcal starts with less</li>
-          <li>Several senders in the Screener, one Undo</li>
-          <li>Write opens right after you send</li>
         </ul>
       </description>
     </release>

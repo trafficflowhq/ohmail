@@ -3,7 +3,7 @@ import { useText } from "../text/index.js";
 import { useGroundPiles, usePileCount } from "@ohmail/app-logic/piles";
 import { usePresented, usePresentedMirror } from "@ohmail/app-logic/reading";
 import { useDayClock } from "@ohmail/app-logic/session/day-clock";
-import { stampOver } from "@ohmail/app-logic/text/format";
+import { displayTime } from "@ohmail/app-logic/text/format";
 import type { EngineMessage } from "@ohmail/wire";
 import { useFrame } from "../frame/commands.js";
 
@@ -16,7 +16,7 @@ function AnswerLaterRows({ zone }: { zone: string }) {
   const { commands } = useFrame();
   const mirror = usePresented();
   const count = usePileCount("later");
-  const stamp = stampOver(useDayClock(null, zone));
+  const now = useDayClock(null, zone);
   const letters = useGroundPiles().replyLater.flatMap(({ messageId }) => {
     const message = messageId ? mirror.get<EngineMessage>("message", messageId) : undefined;
     return message ?? [];
@@ -34,7 +34,7 @@ function AnswerLaterRows({ zone }: { zone: string }) {
               who={name}
               people={[{ name, address: message.from.address }]}
               subject={message.subject}
-              when={message.date ? stamp(message.date) : undefined}
+              when={displayTime(message, now) || undefined}
               unread={message.unread}
               onOpen={() => commands.go({ place: "later", open: message.id }, { entered: true })}
             />

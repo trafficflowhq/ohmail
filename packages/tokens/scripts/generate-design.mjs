@@ -148,9 +148,36 @@ const roles = (slick) => Object.keys(slick).filter((n) => n.startsWith("d-") && 
 
 function tokensTs(design, motion) {
   const literal = (value) => JSON.stringify(value, null, 2);
+  // A face's situations differ from its light one in some values alone: each is written as that one with what differs,
+  // which keeps a page's start some fifty kilobytes smaller. The objects read the same, key for key.
+  const bases = [];
+  const situations = (group, face, maps) => {
+    const name = `${group}${face[0].toUpperCase()}${face.slice(1)}Light`;
+    const base = maps.light;
+    const order = Object.keys(base).join("\n");
+    bases.push(`const ${name} = ${literal(base)} as const;`);
+    const one = ([situation, values]) => {
+      if (situation === "light") return `${JSON.stringify(situation)}: ${name}`;
+      if (Object.keys(values).join("\n") !== order) return `${JSON.stringify(situation)}: ${literal(values)}`;
+      const own = Object.entries(values).filter(([key, value]) => literal(value) !== literal(base[key]));
+      const lines = own.map(([key, value]) => `${JSON.stringify(key)}: ${literal(value)},`);
+      return `${JSON.stringify(situation)}: { ...${name}, ${lines.join(" ")} }`;
+    };
+    return `{ ${Object.entries(maps).map(one).join(",\n")} }`;
+  };
+  const isMaps = (value) => value !== null && typeof value === "object" && value.light !== undefined && typeof value.light === "object";
+  const group = (name, value) =>
+    `{ ${Object.entries(value)
+      .map(([key, held]) => `${JSON.stringify(key)}: ${["paper", "mono"].includes(key) && isMaps(held) ? situations(name, key, held) : literal(held)}`)
+      .join(",\n")} }`;
+  const printed = `{ ${Object.entries(design)
+    .map(([key, value]) => `${JSON.stringify(key)}: ${key === "faces" || key === "calendar" ? group(key, value) : literal(value)}`)
+    .join(",\n")} }`;
   return `${HEADER("source/tokens.json and source/motion.json")}
+${bases.join("\n")}
+
 /** Every value of the design, resolved for each situation a document can be in. */
-export const design = ${literal(design)} as const;
+export const design = ${printed} as const;
 
 /** The motion tokens; \`reduced\` is the whole set as it stands under reduced motion. */
 export const motion = ${literal(motion)} as const;

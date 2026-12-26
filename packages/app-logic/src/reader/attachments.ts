@@ -171,6 +171,8 @@ export async function deliverAll(
   doc: Document,
   /** Each file the shell would not save, with why — the press says it (see {@link deliverFile}). */
   onRefused?: (why: SaveRefusal) => void,
+  /** Each file whose save the person put away (the shell answers `false`) — their own act, not a refusal. */
+  onCancelled?: () => void,
 ): Promise<number> {
   if (shell === "none") {
     for (const file of files) if (file.url !== undefined) saveObjectUrl(file.url, file.filename, doc);
@@ -180,6 +182,7 @@ export async function deliverAll(
   for (const file of files) {
     const how = await deliverFile(engine, shell, file, doc);
     if (how === "saved") saved += 1;
+    else if (how === "refused") onCancelled?.();
     else if (how === "no-downloads-folder" || how === "not-saved") onRefused?.(how);
   }
   return saved;
@@ -836,7 +839,10 @@ export function useMessageAttachments(
               .map((item) => ({ messageId: id, attachmentId: item.id, filename: item.filename, url: item.objectUrl! }));
 
           const refusals: SaveRefusal[] = [];
-          const intoDownloads = await deliverAll(engine, shell, files, document, (why) => refusals.push(why));
+          let cancelled = 0;
+          const intoDownloads = await deliverAll(engine, shell, files, document, (why) => refusals.push(why), () => {
+            cancelled += 1;
+          });
           if (intoDownloads > 0) onSaved.current?.(intoDownloads);
           // A file the shell would not save has no tile to carry it, so the press says it.
           if (refusals.length > 0) {
@@ -845,8 +851,13 @@ export function useMessageAttachments(
 
           // Reported only when NOTHING could be saved. A partial result needs no toast: every
           // file that could not be fetched is a `failed` tile carrying the server's own sentence,
-          // which is more than a toast could say and is attached to the file it is about.
-          if (desktop ? intoDownloads === 0 && refusals.length === 0 : files.length === 0) onFailed.current();
+          // which is more than a toast could say and is attached to the file it is about. A
+          // cancelled save is the person's own act — the picker put away — so when every listed
+          // part was cancelled, the failure sentence would be a lie about the mailbox.
+          const allCancelled = files.length > 0 && cancelled === listed.length;
+          if (desktop ? intoDownloads === 0 && refusals.length === 0 && !allCancelled : files.length === 0) {
+            onFailed.current();
+          }
         } finally {
           // Remove THIS id alone: another panel's download-all may still be in flight, and its
           // membership — its spinner — is its own.

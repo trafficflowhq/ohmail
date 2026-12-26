@@ -148,10 +148,16 @@ export function useRoomFill(room: Room, { seam, rows }: RoomFill): void {
             (m): m is MailboxLabelFact => typeof m.id === "string" && typeof m.address === "string",
           );
     const statuses = new Map((labels ?? []).map((m) => [m.id, (m as { status?: unknown }).status] as const));
+    /* Addresses a row that is not disabled names: a disabled row never wins for those. */
+    const named = new Set(
+      (labels ?? []).filter((m) => statuses.get(m.id) !== "disabled").map((m) => m.address.toLowerCase()),
+    );
     const names = new Map(
       (labels ?? []).flatMap((m) => {
         const name = m.displayName?.trim();
-        return name ? [[m.address.toLowerCase(), name] as const] : [];
+        if (!name) return [];
+        if (statuses.get(m.id) === "disabled" && named.has(m.address.toLowerCase())) return [];
+        return [[m.address.toLowerCase(), name] as const];
       }),
     );
     words.set({

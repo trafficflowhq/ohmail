@@ -30,7 +30,7 @@ import { OpenEvent } from "./OpenEvent.js";
 import { EventActionQuestion } from "./EventActionQuestion.js";
 import { RecoveredProposals } from "./RecoveredProposals.js";
 import { ProposalQuestion } from "./use-event-proposals.js";
-import { openFace } from "./canvas-gestures.js";
+import { openFace } from "./open-face.js";
 import { useCalendarCanvas } from "./use-calendar-canvas.js";
 import { useTodayPulse, type TodayVisit } from "./use-today-pulse.js";
 import { asLetterSays } from "./later-letters.js";

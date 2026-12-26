@@ -77,7 +77,7 @@ export function useAddressList(input: AddressInput): AddressModel {
   }, [messages, address]);
   const letters = archive?.rows ?? (side === "from" ? from : side === "to" ? to : all);
   const rows = useMemo(() => {
-    const text = query.trim().toLowerCase();
+    const text = query.trim().normalize("NFC").toLowerCase();
     if (!text) return letters;
     const words = text.split(/\s+/);
     return letters.filter((letter) => {
@@ -85,10 +85,12 @@ export function useAddressList(input: AddressInput): AddressModel {
         name,
         address,
       ]);
-      const content = [letter.subject, letter.snippet, letter.body, letter.attachment?.filename, ...people]
+      const written = [letter.subject, letter.snippet, letter.body, letter.attachment?.filename, ...people]
         .join(" ")
         .toLowerCase();
-      return words.every((word) => content.includes(word));
+      /* A subject may spell an umlaut as a letter and a mark: both spellings answer, so "cafe" still finds Café. */
+      const composed = written.normalize("NFC");
+      return words.every((word) => composed.includes(word) || written.includes(word));
     });
   }, [letters, query]);
   const counts = archive

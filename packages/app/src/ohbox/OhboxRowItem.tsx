@@ -81,6 +81,17 @@ function squaresOnRow(
   );
 }
 
+/** The row says the order its squares stand in: newest first when the newest is on top, else oldest first. */
+function marksWordsOf(
+  marks: readonly (keyof typeof SQUARE)[] | null | undefined,
+  newestFirst: boolean,
+  t: OhboxRowItemProps["words"],
+): string | null {
+  if (!marks) return null;
+  const unread = marks.filter((k) => k === "unread").length;
+  return t(newestFirst ? "row.marksNewest" : "row.marks", { count: marks.length, unread });
+}
+
 /** A row's chip names two mailboxes; more are a count after them. */
 const CHIP_MAILBOXES = 2;
 
@@ -160,8 +171,7 @@ export const OhboxRowItem = memo(function OhboxRowItem({
   );
   const marks = walked?.marks ?? (newestFirst && own ? [...own].reverse() : own);
   const run = useSquaresRun(marks?.length ?? 0, walked?.here ?? -1);
-  const unreadMarks = marks ? marks.filter((k) => k === "unread").length : 0;
-  const marksWords = marks ? t("row.marks", { count: marks.length, unread: unreadMarks }) : null;
+  const marksWords = marksWordsOf(marks, newestFirst, t);
   const file = row.members.some((m) => m.hasAttachments) ? t("row.file") : null;
   const stamp = rowStamp(w.stamp, face);
   const tag = w.tag(row.openTarget);

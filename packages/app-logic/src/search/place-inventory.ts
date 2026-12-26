@@ -90,8 +90,12 @@ export function folderPicks(paths: readonly string[]): { group: "folder"; key: s
     const key = folderKeyOf(path);
     keys.set(key, (keys.get(key) ?? 0) + 1);
   }
+  const repeated = new Set<string>();
+  for (const path of paths) {
+    if ((keys.get(folderKeyOf(path)) ?? 0) > 1) repeated.add(path);
+  }
   return paths.map((raw) => {
     const key = folderKeyOf(raw);
-    return { group: "folder", key: keys.get(key) === 1 ? key : raw, raw };
+    return { group: "folder", key: keys.get(key) === 1 && !repeated.has(key) ? key : raw, raw };
   });
 }

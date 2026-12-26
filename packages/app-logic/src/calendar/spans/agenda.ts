@@ -81,7 +81,8 @@ export function agendaDays<T extends Placed>(q: AgendaQuery<T>): AgendaData<T> {
         first: x.first === n,
         lastDay: dayIdOf(x.last),
       }))
-      .sort((a, b) => (a.startMinute ?? -1) - (b.startMinute ?? -1));
+      /* Whole days first, then by the hour; ties stay in input order. */
+      .sort((a, b) => Number(b.allDay) - Number(a.allDay) || (a.startMinute ?? -1) - (b.startMinute ?? -1));
     const today = day === q.today;
     if (rows.length || today || (q.keepFirst && n === from)) out.push({ day, today, rows });
   }

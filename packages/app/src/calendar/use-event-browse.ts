@@ -2,7 +2,9 @@ import { useMailPatterns } from "./patterns.js";
 import { agendaDays, dayNumberOf, type ZoneSource } from "@ohmail/app-logic/calendar";
 import { useKeyBindings } from "@ohmail/app-logic/keys";
 import { useFrame } from "../frame/commands.js";
-import type { PaneProps } from "../frame/contract.js";
+import { findCalendarEvents } from "../calsearch/find.js";
+import { asLetterSays } from "./later-letters.js";
+import type { FrameCommands, PaneProps } from "../frame/contract.js";
 import { useText } from "../text/index.js";
 import type { CalendarEventFace } from "./faces.js";
 import type { Where } from "./where.js";
@@ -37,6 +39,9 @@ export function useEventBrowse({
   };
   const walk = (n: number) => {
     if (!where) return;
+    // Inside the search results the steps follow the hits, as Search opens them.
+    if (list && !panelOn && where.place === "calsearch" && route.open !== null)
+      return walkHits(n, route, where, events, zone, zones, commands);
     const span = agenda ? where.agenda : where.span;
     const days = dayNumberOf(span.last)! - dayNumberOf(span.first)! + 1;
     const sorted = agendaDays({
@@ -137,6 +142,27 @@ function useCloseEvent(route: PaneProps["route"], patterns: boolean) {
       : [],
     "overlay",
   );
+}
+
+function walkHits(
+  n: number,
+  route: PaneProps["route"],
+  where: Where,
+  events: readonly CalendarEventFace[],
+  zone: string,
+  zones: ZoneSource,
+  commands: FrameCommands,
+) {
+  const { hits } = findCalendarEvents(
+    route.words.q ?? "",
+    events.map(asLetterSays),
+    where.today,
+    zone,
+    zones,
+  );
+  const index = hits.findIndex((hit) => hit.item.id === route.open);
+  const next = index === -1 ? undefined : hits[index + n];
+  if (next) commands.event(next.item.ref);
 }
 
 function walkList(event: KeyboardEvent, chord: string, n: number) {

@@ -35,9 +35,9 @@ function rowOf(p: Placed, now: ReaderNow): TodayRow {
   const begun =
     !span.allDay &&
     (span.first < now.day || (span.first === now.day && (span.startMinute ?? 0) <= now.minute));
-  /* As the views name it: the series' event, and a changed day by the key our server stored. */
+  /* As the views name it: the series' event, and a single changed day by the key our server stored. */
   const event = (o.series ?? o.record).id;
-  const key = o.occurrence.source === "override" ? o.record.recurrenceId : o.key;
+  const key = o.occurrence.source === "override" && !o.record.thisAndFuture ? o.record.recurrenceId : o.key;
   return {
     id: key === null ? o.record.id : `${event}@${key}`,
     ref: { event, occurrence: key, day: o.day },

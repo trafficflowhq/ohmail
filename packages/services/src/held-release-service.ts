@@ -137,7 +137,7 @@ function heldAtGate(d: ReturnType<typeof dialect>, accountId: string) {
     sql`${folderState.lastSetBy} in ('external', 'peer', 'us')`,
     eq(folderState.desiredFolder, SCREENER_FOLDER),
     eq(folderState.observedFolder, SCREENER_FOLDER),
-    sql`not ${relayShareSql()}`,
+    sql`not ${relayShareSql(undefined, d)}`,
     // A claim the identity fact holds, or a letter held for want of confirmation, is the Screener's
     // question, with its sentence, never a release — unless the person skip takes it (`personSkipSql`):
     // a person consented to the address and the gate would not hold the row now, its stored

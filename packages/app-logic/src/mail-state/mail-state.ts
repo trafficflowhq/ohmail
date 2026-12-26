@@ -1154,9 +1154,12 @@ export function showInboundQuiet(m: {
 }, now: number): boolean {
   if (!m.inboundQuietSince) return false;
   if (m.status !== "connected" || m.lastSyncAt === null || m.syncBlockedSince) return false;
-  if (now - Date.parse(m.lastSyncAt) > INBOUND_QUIET_SHOW_FRESH_MS) return false;
+  const syncedAt = Date.parse(m.lastSyncAt);
+  const sinceAt = Date.parse(m.inboundQuietSince);
+  if (!Number.isFinite(syncedAt) || !Number.isFinite(sinceAt)) return false;
+  if (now - syncedAt > INBOUND_QUIET_SHOW_FRESH_MS) return false;
   if (!m.inboundQuietDismissedAt) return true;
-  return Date.parse(m.inboundQuietDismissedAt) < Date.parse(m.inboundQuietSince);
+  return Date.parse(m.inboundQuietDismissedAt) < sinceAt;
 }
 
 /**

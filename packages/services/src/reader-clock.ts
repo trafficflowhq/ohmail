@@ -76,12 +76,30 @@ function wallMs(atMs: number, zone: string): number {
   return Date.UTC(f.year!, f.month! - 1, f.day!, f.hour! === 24 ? 0 : f.hour!, f.minute!, f.second!);
 }
 
+/** Midnights already resolved, oldest key first. A long History walk asks for the same ones again. */
+const MIDNIGHTS = new Map<string, number>();
+
+/** The first instant of a calendar month in `zone`, remembered per zone, year and month. */
+function monthStart(year: number, month: number, zone: string): Date {
+  const key = `${zone}|${year}|${month}`;
+  let at = MIDNIGHTS.get(key);
+  if (at === undefined) {
+    const computed = computeMonthStart(year, month, zone);
+    at = computed.getTime();
+    if (Number.isFinite(at)) {
+      if (MIDNIGHTS.size >= 512) MIDNIGHTS.delete(MIDNIGHTS.keys().next().value!);
+      MIDNIGHTS.set(key, at);
+    }
+  }
+  return new Date(at);
+}
+
 /**
  * The first instant of a calendar month in `zone` — local midnight on the 1st, or the instant the
  * clock jumps to where that midnight does not exist. The offsets a day either side bracket any
  * transition near it; the earliest candidate reading as midnight on the 1st or later wins.
  */
-function monthStart(year: number, month: number, zone: string): Date {
+function computeMonthStart(year: number, month: number, zone: string): Date {
   const naive = Date.UTC(year, month - 1, 1);
   const day = 86_400_000;
   const candidates = [naive - (wallMs(naive - day, zone) - (naive - day)), naive - (wallMs(naive + day, zone) - (naive + day))]

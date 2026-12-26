@@ -26,8 +26,10 @@ function ordinalName(ordinal: number, t: Text): string {
 
 /** Whether a monthly or yearly rule names one day each time: only then does one "on the Nth" sentence say all of it. */
 function oneDayEach(rule: Rule): boolean {
-  const { byDay, byMonth, byMonthDay, bySetPos, byWeekNo, byYearDay } = rule;
+  const { byDay, byMonth, byMonthDay, bySetPos, byWeekNo, byYearDay, byHour, byMinute, bySecond } = rule;
   if (byWeekNo.length || byYearDay.length || byMonth.length > (rule.freq === "YEARLY" ? 1 : 0)) return false;
+  // A position counts readings across the period, so several clock times there are not one day each.
+  if (bySetPos.length && [byHour, byMinute, bySecond].some((list) => list.length > 1)) return false;
   if (!byDay.length) return !bySetPos.length && byMonthDay.length <= 1 && !byMonthDay.some((d) => d < 0);
   // A weekday is one day only with its place in the month; without a month a year counts it from January on.
   const placed = byDay[0]!.ordinal ? !bySetPos.length : bySetPos.length === 1;

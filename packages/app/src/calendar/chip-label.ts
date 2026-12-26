@@ -17,7 +17,12 @@ export function timedLabel(
   calendar: Text,
   locale: string,
 ): string {
-  const words = view("chip", { title: item.title, from: clockOf(from), to: clockOf(fold?.to ?? to) });
+  // The spoken minute is the one on the clock: 11:59:45 is said 11:59, never rounded up to 12:00.
+  const words = view("chip", {
+    title: item.title,
+    from: clockOf(Math.floor(from)),
+    to: clockOf(Math.floor(fold?.to ?? to)),
+  });
   // The clocks went back inside it: both readings can be the same, and only its length tells them apart.
   return withState(fold ? `${words}, ${elapsedWords(fold.minutes, locale)}` : words, item, calendar);
 }

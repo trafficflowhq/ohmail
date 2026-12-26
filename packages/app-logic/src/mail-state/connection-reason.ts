@@ -7,11 +7,10 @@
  * Moved word for word from the web shell (`todays-reasons.ts`), so the mail ground says it on every host. A pure
  * function: what the web shell read of itself (the reader's locale and zone) is handed in as `reader`.
  */
-import { clock } from "@ohmail/client-engine";
+import { appointmentStamp, clock } from "@ohmail/client-engine";
 import { filingElsewhereKey, phoneHolder, phoneHolderKey } from "../reading/reader-holder.js";
 import { readingAlong } from "../reading/reading-along.js";
 import type { StorageScope } from "../storage/scope.js";
-import { waterlineStamp } from "../text/format.js";
 import { displayAddress } from "../text/idn.js";
 import type { AppLocale } from "../text/locale.js";
 import type { MailState } from "./mail-state.js";
@@ -72,7 +71,7 @@ export function connectionReason(
       if (state.asOf === null || Number.isNaN(Date.parse(state.asOf))) return null;
       return {
         title: t(managed ? "checkingDelayedCloud" : "checkingDelayedServer", {
-          since: waterlineStamp(state.asOf, new Date(), reader.locale),
+          since: appointmentStamp(new Date(state.asOf), new Date(), reader.zone, reader.locale),
         }),
       };
     }
@@ -132,7 +131,7 @@ function serviceReason(
     return { title: tm("serviceUpdatingTitle"), line: tm("serviceUpdatingLine") };
   const since =
     state.serviceState === "delayed" && state.asOf != null && !Number.isNaN(Date.parse(state.asOf))
-      ? waterlineStamp(state.asOf, new Date(), reader.locale)
+      ? appointmentStamp(new Date(state.asOf), new Date(), reader.zone, reader.locale)
       : null;
   if (since !== null)
     return { title: tm(`serviceDelayedTitle${who}`, { since }), line: tm(`serviceDelayedLine${who}`) };

@@ -55,8 +55,15 @@ export function InvitationCard({
     </span>
   ) : null;
   if (compact) {
+    const conflict = around?.[0];
+    const conflictDescription = conflict && conflict.text ? `${conflict.tag} ${conflict.text}` : undefined;
     return (
-      <div className="oh-invcard oh-invcard-compact" role="group" aria-label={kind}>
+      <div
+        className="oh-invcard oh-invcard-compact"
+        role="group"
+        aria-label={kind}
+        aria-description={conflictDescription}
+      >
         {leaf}
         <span className="oh-invcard-compact-main">
           <span className="oh-invcard-heading">

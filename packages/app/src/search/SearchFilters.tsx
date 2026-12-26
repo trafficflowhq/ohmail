@@ -85,7 +85,10 @@ export function SearchFilters({
 
 function itemKey({ pick }: SearchFacetItem): string {
   if (pick.group === "refine") return "refine";
-  return pick.group === "folder" || pick.group === "tag" ? (pick.raw ?? pick.key) : pick.key;
+  if (pick.group === "folder" || pick.group === "tag") return pick.raw ?? pick.key;
+  // What is left is the sender: its lowercased address holds the slot; the name form gets its own prefix so a label
+  // can never take an address's slot.
+  return pick.raw === null ? `name:${pick.key}` : `addr:${pick.raw.toLowerCase()}`;
 }
 
 function FacetMenu({
