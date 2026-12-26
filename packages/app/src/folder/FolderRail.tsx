@@ -17,12 +17,7 @@ import {
   shelfKeyOf,
 } from "@ohmail/app-logic/folder";
 import { useRailDisclosure } from "../mail-state/account-display.js";
-import {
-  folderLeafOf,
-  folderParentOf,
-  folderUnreadCounts,
-  folderUnreadDeep,
-} from "@ohmail/app-logic/lists/folders";
+import { folderLeafOf, folderParentOf, folderUnreadCounts } from "@ohmail/app-logic/lists/folders";
 import type { StorageScope } from "@ohmail/app-logic/storage/scope";
 import { FolderFold, FolderShelf } from "@ohmail/ui/mail";
 import {
@@ -68,6 +63,31 @@ export interface FolderRailProps {
   readonly drag: { readonly over: string | null; readonly takes: (folder: FolderEntity) => boolean } | null;
 }
 
+/**
+ * Ancestors' badges in one upward pass: each folder's own unread joins every CONNECTED parent's,
+ * once — a folder whose parent row is missing stands as its own root, so its mail joins nothing
+ * above the gap. The honesty rule the per-branch scan enforced, kept exactly.
+ */
+function branchTotals(
+  folders: readonly FolderEntity[],
+  counts: ReadonlyMap<string, number>,
+  byKey: ReadonlyMap<string, FolderEntity>,
+): Map<string, number> {
+  const out = new Map(counts);
+  for (const f of folders) {
+    const own = counts.get(shelfKeyOf(f)) ?? 0;
+    if (own === 0) continue;
+    let parent = folderParentOf(f.name);
+    while (parent !== null) {
+      const key = shelfKeyOf({ mailboxId: f.mailboxId, name: parent });
+      if (!byKey.has(key)) break;
+      out.set(key, (out.get(key) ?? 0) + own);
+      parent = folderParentOf(parent);
+    }
+  }
+  return out;
+}
+
 function useFolderRail(props: FolderRailProps) {
   const { folders, messages, shelf, open, visitId = open, go, drag, scope = null, writable } = props;
   const t = useText("folder");
@@ -98,6 +118,11 @@ function useFolderRail(props: FolderRailProps) {
   const shelfed = shelfInPlace(folders, { pinned: shelf.pinned, recent: shelf.recent, open });
   const canFind = useMemo(() => hasManyFolderRoots(folders), [folders]);
   const query = canFind ? find.trim() : "";
+  /* Ancestors' badges in one pass, so a shut branch never walks the whole mirror for its count. */
+  const totals = useMemo(
+    () => (all && query === "" ? branchTotals(folders, counts, byKey) : counts),
+    [all, query, folders, counts, byKey],
+  );
   const groups = all ? foldOf(folders, branches, query) : [];
   if (all && query === "" && writable) {
     for (const mailbox of writable.mailboxes) {
@@ -108,7 +133,7 @@ function useFolderRail(props: FolderRailProps) {
   const many = (props.mailboxCount ?? groups.length) > 1;
 
   const unread = (f: FolderEntity, deep: boolean): number =>
-    deep ? folderUnreadDeep(f.mailboxId, f.name, counts, folders) : (counts.get(shelfKeyOf(f)) ?? 0);
+    deep ? (totals.get(shelfKeyOf(f)) ?? 0) : (counts.get(shelfKeyOf(f)) ?? 0);
   const said = (f: FolderEntity, n: number) => {
     const name = folderLeafOf(f.name);
     return n > 0 ? { count: String(n), label: t("rail.unread", { name, count: n }) } : {};

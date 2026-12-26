@@ -63,9 +63,11 @@ export function useLiveBody(messageId: string, wire: LiveBodyWire | undefined): 
 } {
   const [held, setHeld] = useState<{ id: string; ask: number; live: LiveBodyState }>(
     { id: messageId, ask: 0, live: { state: "idle" } });
-  /* The newest ask. Leaving a message ends its ask: the answer is dropped, and coming back finds it idle again. */
+  /* The newest ask. Leaving a message, or the wire going away, ends its ask: the answer is dropped, and
+     coming back finds it idle again. A completed answer counts too: it does not wait for the load. */
   const newest = useRef(0);
-  useEffect(() => () => { newest.current += 1; }, [messageId]);
+  const hasWire = wire !== undefined;
+  useEffect(() => () => { newest.current += 1; }, [messageId, hasWire]);
   const load = useCallback(() => {
     if (!wire) return;
     const id = messageId;
@@ -77,8 +79,7 @@ export function useLiveBody(messageId: string, wire: LiveBodyWire | undefined): 
       if (newest.current === ask) setHeld({ id, ask, live: { kind: "refused", reason: "failed" } });
     });
   }, [wire, messageId]);
-  const waits = "state" in held.live && held.live.state === "loading";
-  const mine = held.id === messageId && (!waits || held.ask === newest.current);
+  const mine = hasWire && held.id === messageId && held.ask === newest.current;
   const live = mine ? held.live : { state: "idle" as const };
   return { live, load: wire ? load : null };
 }

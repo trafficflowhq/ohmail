@@ -9,11 +9,15 @@ export function conversationPeople(
 ): { name: string; address: string }[] {
   const key = (address: string): string => address.trim().toLowerCase();
   const own = new Set(ownAddresses.map(key));
-  return [
-    ...new Map(
-      messages
-        .filter((m) => !own.has(key(m.from.address)))
-        .map((m) => [key(m.from.address), { name: nameOf(m), address: m.from.address }]),
-    ).values(),
-  ];
+  const heard = new Map<string, { address: string; name?: string }>();
+  for (const m of messages) {
+    const k = key(m.from.address);
+    if (own.has(k)) continue;
+    const entry = heard.get(k) ?? { address: m.from.address };
+    entry.address = m.from.address;
+    const name = m.from.name?.trim();
+    if (name) entry.name = name;
+    heard.set(k, entry);
+  }
+  return [...heard.values()].map((entry) => ({ name: entry.name ?? entry.address, address: entry.address }));
 }

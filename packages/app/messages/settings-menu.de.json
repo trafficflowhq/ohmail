@@ -8,7 +8,7 @@
     "mailboxConnecting": "Verbindet",
     "mailboxConnected": "Verbunden",
     "screenerDecided": "Alle entschieden",
-    "screenerWaiting": "{count, number} warten",
+    "screenerWaiting": "{count, plural, one {# wartet} other {# warten}}",
     "screenerScreened": "{count, number} aussortiert",
     "screenerSpam": "{count, number} im Spam",
     "on": "An",

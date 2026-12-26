@@ -69,13 +69,14 @@ export function useSearchList(input: SearchListInput): SearchListModel {
     return x === null || x === "gone" ? null : x.message.id;
   };
   const cursor = useSearchCursor(asked, length, idAt, input.openId, input.resumeId);
+  const settled = pastHidden(cursor, hitAt, length);
   const walked = length - rows.offset;
   const { win, want } = useStoreWindow(walker, storeReady, walked, rev, scrollerRef, rows.offset);
   useSearchMembership(input.openId, rows.openMatches, storeReady, walker, rev);
   const { open, afterAction } = useSearchInteraction(input, {
     open: (hit, entered) => onOpen(hit, searchLink(query, saved, narrowing), entered),
     length,
-    cursor,
+    cursor: settled,
     hitAt,
     question: asked,
     win,
@@ -111,7 +112,7 @@ export function useSearchList(input: SearchListInput): SearchListModel {
     /* WHERE A PART INSIDE A WORD IS LOOKED FOR, said on the store's empty and closest-words answers only. Not while
        the store is still indexing: its older rows are read by subject and sender alone. */
     partsSaid: storeReady && !ready.indexed && substringOpen(trimmed),
-    cursor: cursor.at,
+    cursor: settled.at,
     facets,
     resting,
     restingPeople: overviewPeople,
@@ -260,6 +261,21 @@ interface SearchInteraction {
   readonly unread: boolean;
 }
 
+/** The first slot at or after `start` in `direction` that no filter hid; -1 when there is none. A pending slot stays. */
+function firstShown(hitAt: Slots["hitAt"], length: number, start: number, direction: number): number {
+  for (let i = start; i >= 0 && i < length; i += direction) {
+    if (hitAt(i) !== "gone") return i;
+  }
+  return -1;
+}
+
+/** A hidden row cannot hold the cursor: it stands on the nearest shown slot, forward first, else backward. */
+function pastHidden(cursor: ReturnType<typeof useSearchCursor>, hitAt: Slots["hitAt"], length: number) {
+  if (cursor.at < 0 || hitAt(cursor.at) !== "gone") return cursor;
+  const forward = firstShown(hitAt, length, cursor.at, 1);
+  return { at: forward < 0 ? firstShown(hitAt, length, cursor.at - 1, -1) : forward, stepTo: cursor.stepTo };
+}
+
 function useSearchInteraction(input: SearchListInput, list: SearchInteraction) {
   const { open, length, cursor, hitAt, question, win, want, walker, present } = list;
   const { boxRef, onQuery, onExit, query, t } = input;
@@ -300,16 +316,14 @@ function useSearchInteraction(input: SearchListInput, list: SearchInteraction) {
   };
   const pending = useRef<{ index: number; direction: number; question: string; openId: string } | null>(null);
   const step = (direction: number, start = cursor.at + direction): void => {
-    for (let i = start; i >= 0 && i < length; i += direction) {
-      const target = hitAt(i);
-      if (target === "gone") continue;
-      cursor.stepTo(i);
-      reveal(i);
-      if (openId && walkPreview) {
-        if (target) open(target, false);
-        else pending.current = { index: i, direction, question, openId };
-      }
-      return;
+    const i = firstShown(hitAt, length, start, direction);
+    if (i < 0) return;
+    const target = hitAt(i);
+    cursor.stepTo(i);
+    reveal(i);
+    if (openId && walkPreview) {
+      if (target !== null && target !== "gone") open(target, false);
+      else pending.current = { index: i, direction, question, openId };
     }
   };
   useEffect(() => {

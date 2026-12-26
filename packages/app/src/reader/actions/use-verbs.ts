@@ -31,7 +31,7 @@ import {
   type ListVisit,
   type ThreadReadWiring,
 } from "@ohmail/app-logic/reading";
-import { weekdayDateClock } from "@ohmail/app-logic/text/format";
+import { stampFullDateTime, weekdayDateClock, zonedFields } from "@ohmail/app-logic/text/format";
 import type { MessageAction, MoveTarget } from "@ohmail/app-logic/press/actions";
 import {
   answeredBefore,
@@ -90,20 +90,28 @@ export function draftFor(
 }
 
 /** The time a letter comes back, as the line after the press says it: "Thu 3 Sep, 09:05". */
-function useWhenLabel(locale: Locale): (iso: string) => string {
+export function useWhenLabel(locale: Locale): (iso: string) => string {
   const zone = useTimeZone();
   return useMemo(() => {
-    if (locale === "en") return (iso: string) => weekdayDateClock(new Date(iso), zone, locale);
     /* German sets its own points and commas: "Do., 3. Sept., 09:05". */
-    const f = new Intl.DateTimeFormat(locale, {
-      weekday: "short",
-      day: "numeric",
-      month: "short",
-      hour: "2-digit",
-      minute: "2-digit",
-      timeZone: zone,
-    });
-    return (iso: string) => f.format(new Date(iso));
+    const f =
+      locale === "de"
+        ? new Intl.DateTimeFormat(locale, {
+            weekday: "short",
+            day: "numeric",
+            month: "short",
+            hour: "2-digit",
+            minute: "2-digit",
+            timeZone: zone,
+          })
+        : null;
+    return (iso: string) => {
+      const at = new Date(iso);
+      // A resurface that lands in a new year names that year, as the head's stamp does.
+      if (zonedFields(at, zone).year !== zonedFields(new Date(), zone).year)
+        return stampFullDateTime(at, zone, locale);
+      return f === null ? weekdayDateClock(at, zone, locale) : f.format(at);
+    };
   }, [locale, zone]);
 }
 
