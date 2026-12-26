@@ -51,6 +51,8 @@ export function RadioLines<V extends string>({ label, options, value, onChange, 
         ?.click();
       return;
     }
+    // Ctrl, Meta and Alt with any key belong to the page (scrolling, document navigation).
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
     const step =
       e.key === "ArrowDown" || e.key === "ArrowRight"
         ? 1

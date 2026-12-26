@@ -80,8 +80,18 @@ export function placeMenu(
 export const MENU_KEY = "F10";
 export const MENU_KEY_CHORD = `Shift+${MENU_KEY}`;
 
-export function isContextMenuKey(e: { key: string; shiftKey: boolean }): boolean {
-  return e.key === "ContextMenu" || (e.key === MENU_KEY && e.shiftKey);
+type ContextKey = {
+  key: string;
+  shiftKey: boolean;
+  altKey?: boolean;
+  ctrlKey?: boolean;
+  metaKey?: boolean;
+};
+
+export function isContextMenuKey(e: ContextKey): boolean {
+  return (
+    e.key === "ContextMenu" || (e.key === MENU_KEY && e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey)
+  );
 }
 
 /** Text fields, whose menu is the system's (Paste, spelling). */
@@ -155,7 +165,7 @@ export function keepsNativeMenuOnPress(event: PressEvent): boolean {
 
 export function contextTrigger(open: (at: Point | Element) => void): {
   onContextMenu: (e: { preventDefault(): void; clientX: number; clientY: number }) => void;
-  onKeyDown: (e: { key: string; shiftKey: boolean; currentTarget: Element; preventDefault(): void }) => void;
+  onKeyDown: (e: ContextKey & { currentTarget: Element; preventDefault(): void }) => void;
 } {
   return {
     onContextMenu: (e) => {
@@ -197,6 +207,9 @@ export function mailContextTrigger<T extends HTMLElement>(
           contextTrigger((at) => open(at, opener)).onKeyDown({
             key: e.key,
             shiftKey: e.shiftKey,
+            altKey: e.altKey,
+            ctrlKey: e.ctrlKey,
+            metaKey: e.metaKey,
             currentTarget: opener,
             preventDefault: () => e.preventDefault(),
           });

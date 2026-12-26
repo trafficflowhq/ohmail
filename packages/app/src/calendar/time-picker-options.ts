@@ -6,8 +6,17 @@ import type { Text } from "../text/index.js";
 export const TIME_PICKER_STEP = 15;
 const MINUTES = Array.from({ length: 1440 / TIME_PICKER_STEP }, (_, i) => i * TIME_PICKER_STEP);
 
+/** One query shape for parsing and filtering: no spaces, a dotted meridian folded in. */
+export function cleanTimeQuery(value: string): string {
+  return value
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, "")
+    .replace(/([ap])\.m\.$/, "$1m");
+}
+
 export function parseTimeInput(value: string): number | null {
-  const input = value.trim().toLowerCase().replace(/\s+/g, "");
+  const input = cleanTimeQuery(value);
   if (!input) return null;
   const meridianMatch = /([ap])m?$/.exec(input);
   const meridian = meridianMatch?.[1];

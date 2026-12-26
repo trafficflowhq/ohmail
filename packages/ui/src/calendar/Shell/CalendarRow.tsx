@@ -36,6 +36,7 @@ export interface CalendarRowProps {
 export function CalendarRow(p: CalendarRowProps) {
   const menuButton = useRef<HTMLButtonElement>(null);
   const lockWordsId = useId();
+  const defaultWordsId = useId();
   const square = <CalendarSquare tone={p.tone} hollow={!p.shown} />;
   if (p.layerIcon) {
     return (
@@ -104,6 +105,7 @@ export function CalendarRow(p: CalendarRowProps) {
           data-tip={p.name}
           aria-haspopup="menu"
           aria-expanded={p.menuOpen ?? false}
+          aria-describedby={p.defaultLabel ? defaultWordsId : undefined}
           onClick={p.onMenu}
         >
           {name}
@@ -116,6 +118,11 @@ export function CalendarRow(p: CalendarRowProps) {
       {p.viewOnlyLabel ? (
         <span id={lockWordsId} className="oh-vh">
           {p.viewOnlyLabel}
+        </span>
+      ) : null}
+      {p.onMenu && p.defaultLabel ? (
+        <span id={defaultWordsId} className="oh-vh">
+          {p.defaultLabel}
         </span>
       ) : null}
     </div>
