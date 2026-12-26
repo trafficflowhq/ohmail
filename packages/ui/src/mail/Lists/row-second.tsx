@@ -60,7 +60,7 @@ export function RowSecond({
   ) : preview && !warning ? (
     <span className="oh-row-preview" data-wrap={previewWrap ? "" : undefined}>
       {entry && subject ? <i className="oh-row-sep">· </i> : null}
-      {tick ? breakable(words) : words}
+      {tick ? breakable(preview) : words}
     </span>
   ) : null;
   return (

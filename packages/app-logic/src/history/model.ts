@@ -96,10 +96,10 @@ function monthIn(iso: string | null | undefined, zone: string, zoneChecked: bool
     const day = when.getUTCDate();
     const year = when.getUTCFullYear();
     if (day >= 2 && day <= 27 && year > 0)
-      return `${year}-${String(when.getUTCMonth() + 1).padStart(2, "0")}`;
+      return `${String(year).padStart(4, "0")}-${String(when.getUTCMonth() + 1).padStart(2, "0")}`;
   }
   const { year, month } = zonedFields(when, zone);
-  return `${year}-${String(month).padStart(2, "0")}`;
+  return `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}`;
 }
 
 /**

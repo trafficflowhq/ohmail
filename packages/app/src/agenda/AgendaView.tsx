@@ -112,10 +112,10 @@ export function AgendaView({
     [first, days, input.today, input.zone, input.zones, input.events, from],
   );
   const items = groups.flatMap((g) => g.rows);
-  const listing = useRowStop(
-    items.length,
-    items.findIndex((r) => r.first && r.item.id === input.open),
-  );
+  // The open trip stays open from the first day the list holds it, even when it began before.
+  const openIndex = items.findIndex((r) => r.item.id === input.open);
+  const listing = useRowStop(items.length, openIndex);
+  const opened = openIndex < 0 ? undefined : items[openIndex];
   const onScroll = (e: UIEvent<HTMLDivElement>) => {
     const el = e.currentTarget;
     if (el.scrollTop + el.clientHeight > el.scrollHeight - 240) onMore();
@@ -134,7 +134,7 @@ export function AgendaView({
       {listing && pending && !items.length ? (
         <CalendarList />
       ) : (
-        agendaGroups({ listing, pending, groups, input, acts, onRow, openRow, t, locale })
+        agendaGroups({ listing, opened, pending, groups, input, acts, onRow, openRow, t, locale })
       )}
     </>
   );
@@ -187,6 +187,7 @@ export function AgendaView({
 
 function agendaGroups({
   listing,
+  opened,
   pending,
   groups,
   input,
@@ -197,6 +198,7 @@ function agendaGroups({
   locale,
 }: Pick<AgendaViewProps, "input" | "acts" | "onRow"> & {
   listing: ReturnType<typeof useRowStop>;
+  opened?: AgendaRowData<ViewEvent>;
   pending: string | null;
   groups: ReturnType<typeof agendaDays<ViewEvent>>["days"];
   openRow: RefObject<HTMLDivElement | null>;
@@ -227,6 +229,7 @@ function agendaGroups({
                 row={r}
                 day={g.day}
                 input={input}
+                open={r === opened}
                 openRow={openRow}
                 onOpen={() => {
                   if (onRow) onRow(r.item.id, g.day);
@@ -271,6 +274,7 @@ function Row({
   day,
   input,
   openRow,
+  open,
   onOpen,
 }: {
   listing?: ReturnType<NonNullable<ReturnType<typeof useRowStop>>>;
@@ -278,6 +282,7 @@ function Row({
   day: string;
   input: RangeInput;
   openRow: RefObject<HTMLDivElement | null>;
+  open: boolean;
   onOpen: () => void;
 }) {
   const t = useText("agenda");
@@ -299,7 +304,6 @@ function Row({
   const cancelled = e.state === "off" && !("letter" in e && e.letter);
   const context = useCalendarMenu();
   const description = useRowDescription(e.waits && !("letter" in e), e.status);
-  const open = row.first && e.id === input.open;
   return (
     <AgendaRow
       listing={listing && { ...listing, description }}

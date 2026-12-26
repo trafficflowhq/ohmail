@@ -639,10 +639,22 @@ export abstract class EngineHydration extends EnginePastEnd {
     if (!this.waitingAsked) this.refreshWaitingOnOrganizer();
     const now = this.now().getTime();
     // The rule list is read only when a listed row actually names a rule; an empty or over list sorts nothing.
-    let rules: ReturnType<typeof rulesList> | null = null;
+    // Once read, rules sit in buckets by normalized match, so a lookup scans one match's few rules, not the whole list.
+    let buckets: Map<string, ReturnType<typeof rulesList>> | null = null;
     const ruleIdOf = (k: { kind: string; match: string; subjectContains: string | null; bodyContains: string | null }): string | null => {
-      rules ??= rulesList(this.read());
-      return rules.find((r) => r.kind === k.kind && ruleMatchKey(r.match) === ruleMatchKey(k.match)
+      buckets ??= (() => {
+        const byMatch = new Map<string, ReturnType<typeof rulesList>>();
+        for (const r of rulesList(this.read())) {
+          const key = ruleMatchKey(r.match);
+          const bucket = byMatch.get(key);
+          if (bucket) bucket.push(r);
+          else byMatch.set(key, [r]);
+        }
+        return byMatch;
+      })();
+      const bucket = buckets.get(ruleMatchKey(k.match));
+      if (!bucket) return null;
+      return bucket.find((r) => r.kind === k.kind
         && (r.subjectContains ?? null) === k.subjectContains && (r.bodyContains ?? null) === k.bodyContains)?.id ?? null;
     };
     const out: WaitingOnOrganizerView[] = [];

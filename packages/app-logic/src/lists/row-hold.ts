@@ -67,6 +67,8 @@ export function useRowHold(
       }
     },
     onClickCapture: (e: MouseEvent<HTMLElement>) => {
+      // A click with no detail is not a pointer click; keep it away from the hold's suppression.
+      if (e.detail === 0) return;
       if (!heldRef.current) return;
       heldRef.current = false;
       e.preventDefault();

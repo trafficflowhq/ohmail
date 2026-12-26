@@ -750,7 +750,8 @@ export function useJunkWindow(
   });
 
   /* ENTRY: on each rising edge of `active`, `warm` or `keep.on`, the page and the preview are read if never
-     asked, after a move, or if the last ask is at least the age old and none is out. An edge, never a
+     asked, after a move, or if the last ask is at least the age old — or stands LATER than the clock
+     now shows, which a computer clock put back does — and none is out. An edge, never a
      timer: staying on the segment, or a tab coming back into view, reads nothing. */
   const kept = keep?.on === true;
   const wasActive = useRef(false);
@@ -765,7 +766,7 @@ export function useJunkWindow(
     const now = Date.now();
     const stale = moved.current;
     const due = (at: number | null, inFlight: boolean): boolean =>
-      at === null || stale || (!inFlight && now - at >= JUNK_FIRST_PAGE_FRESH_MS);
+      at === null || stale || (!inFlight && (now < at || now - at >= JUNK_FIRST_PAGE_FRESH_MS));
     if (due(listAskedAt.current, listInFlight.current)) fetchFirst(true);
     if (supported && due(previewAskedAt.current, previewInFlight.current)) readPreview();
   }, [active, warm, kept, supported, fetchFirst, readPreview]);

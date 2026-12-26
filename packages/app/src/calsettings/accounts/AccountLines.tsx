@@ -327,7 +327,9 @@ export function CalendarMenu({
   newEventsHere,
 }: CalendarMenuProps) {
   const t = useText("calsettings");
-  const [name, setTyped] = useState(calendar.name);
+  // Null until a person types: the field then follows the record, never a name held from an earlier render.
+  const [typedOverride, setTypedOverride] = useState<string | null>(null);
+  const name = typedOverride ?? calendar.name;
   return (
     <Menu
       open
@@ -342,14 +344,16 @@ export function CalendarMenu({
     >
       {renaming ? (
         <>
-          <Field label={t("accounts.nameHere")} value={name} onChange={setTyped} row />
+          <Field label={t("accounts.nameHere")} value={name} onChange={setTypedOverride} row />
           <Button
             kind="ink"
             size="s"
             onPress={() => {
-              const typed = name.trim();
               close();
-              if (typed !== "" && typed !== calendar.name) setName(typed);
+              if (typedOverride !== null) {
+                const typed = typedOverride.trim();
+                if (typed !== "" && typed !== calendar.name) setName(typed);
+              }
             }}
           >
             {t("accounts.save")}

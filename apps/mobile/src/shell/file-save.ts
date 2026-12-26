@@ -10,6 +10,7 @@
  */
 import type { FileSaved, Requests } from "./bridge-kinds";
 import { isAttachmentId } from "./bridge-kinds";
+import { pieceBytes } from "./framing";
 import type { HttpDoor } from "./http-door";
 
 export interface FileSaveDeps {
@@ -47,6 +48,27 @@ export function cleanFileName(raw: string): string {
   return name;
 }
 
+/** The phone's file name limit in UTF-8 bytes: a name past it is refused by the system's own picker. */
+const PICKER_MAX_BYTES = 255;
+
+/** A cleaned name within {@link PICKER_MAX_BYTES} bytes for the picker: cut at whole characters, the extension kept. */
+function pickerName(name: string): string {
+  const total = pieceBytes(name);
+  if (total === null || total <= PICKER_MAX_BYTES) return name;
+  const dot = name.lastIndexOf(".");
+  const ext = dot > 0 && name.length - dot <= 16 ? name.slice(dot) : "";
+  const stem = name.slice(0, name.length - ext.length);
+  let room = PICKER_MAX_BYTES - (pieceBytes(ext) ?? ext.length);
+  let kept = "";
+  for (const ch of stem) {
+    const bytes = pieceBytes(ch);
+    if (bytes === null || bytes > room) break;
+    kept += ch;
+    room -= bytes;
+  }
+  return kept.trimEnd() + ext;
+}
+
 /** The type the picker is told: a well-formed media type, or plain bytes. A hint for the picker, never a decision. */
 export function cleanMime(raw: string | undefined): string {
   const type = (raw ?? "").split(";")[0]!.trim().toLowerCase();
@@ -69,7 +91,7 @@ export async function saveAttachment(
   }
   try {
     if (signal.aborted) return { saved: "failed" };
-    return { saved: await deps.pick(cached, cleanFileName(ask.filename), cleanMime(type)) };
+    return { saved: await deps.pick(cached, pickerName(cleanFileName(ask.filename)), cleanMime(type)) };
   } catch {
     return { saved: "failed" };
   } finally {

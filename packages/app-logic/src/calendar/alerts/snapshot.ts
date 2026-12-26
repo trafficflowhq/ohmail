@@ -176,7 +176,7 @@ export function calendarSnapshotOf(input: SnapshotInput): CalendarSnapshot | nul
         ({ event: a }, { event: b }) =>
           Number(b.allDay) - Number(a.allDay) || a.startMs - b.startMs || (a.eventId < b.eventId ? -1 : 1),
       );
-    firstTimedStarts.push(ordered.find((l) => !l.event.allDay)?.event.startMs ?? null);
+    firstTimedStarts.push(ordered.find((l) => l.first === n && !l.event.allDay)?.event.startMs ?? null);
     const visible = ordered.slice(0, SNAPSHOT_DAY_EVENTS_MAX);
     agendas.push(
       visible.map(({ event, summaryLabel }) => ({

@@ -102,7 +102,13 @@ function KeptNotice({
 }: Extract<TextNotKeptProps, { kind: "kept" }>) {
   const held = useSaidOnArrival(true) ? true : undefined;
   const notice = (
-    <div className="oh-notkept" role="status" aria-busy={act?.busy || undefined}>
+    /* While a refusal stands the alert says it; a second announcement from this status would replay it. */
+    <div
+      className="oh-notkept"
+      role="status"
+      aria-live={warn ? "off" : undefined}
+      aria-busy={act?.busy || undefined}
+    >
       <p className="oh-text oh-display oh-notkept-label" aria-hidden={held}>
         <EndDot kind="ink">{label}</EndDot>
       </p>

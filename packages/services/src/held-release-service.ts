@@ -421,6 +421,8 @@ async function readHeldReleaseSummary(db: Tx, accountId: string): Promise<HeldRe
   const groups = await heldReleaseGroups(db, accountId);
   const senders = await heldReleaseSenders(db, accountId);
   const fingerprint = heldReleaseFingerprint(groups, senders);
+  // Nothing held, nothing offered: no dismissal to read, no total to count.
+  if (fingerprint === "") return { groups, total: 0, senders, fingerprint, dismissed: false };
   const [row] = await db
     .select({ dismissed: accountSettings.heldReleaseDismissed })
     .from(accountSettings)

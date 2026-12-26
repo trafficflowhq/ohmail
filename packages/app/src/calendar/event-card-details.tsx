@@ -50,10 +50,18 @@ export function eventDetails(
   const rows = peopleRows(record, confirmed, own, t);
   const { repeat, start, alarms } = record;
   if (movePending(record)) rows.push({ label: t("actions.moveTo"), text: t("actions.moving") });
-  if (repeat?.rules.length === 1 && !repeat.added.length) {
+  const listedDates = !!repeat && repeat.rules.length === 0 && repeat.added.length > 0;
+  if ((repeat?.rules.length === 1 && !repeat.added.length) || listedDates) {
     rows.push({
       label: t("edit.repeatLabel"),
-      children: repeatLine(repeat.rules[0], start.value, t, locale, start.zone),
+      // With no rule the dates sentence alone tells the reader the series is listed date by date.
+      children: repeatLine(
+        repeat?.rules.length === 1 ? repeat.rules[0] : undefined,
+        start.value,
+        t,
+        locale,
+        start.zone,
+      ),
     });
   }
   if (alarms.length) {

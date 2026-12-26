@@ -42,9 +42,10 @@ import { ASK_ATTR, useAskPage } from "./link-ask";
 /**
  * Leading email quote markers — up to a little indent, then one or more `>` each optionally
  * followed by a space. The number of `>` is the quote DEPTH; the rest of the line is its content.
- * `> `, `>>`, `> > ` all parse to the depth the reader means.
+ * `> `, `>>`, `> > ` all parse to the depth the reader means. A `>` that introduces a numeric
+ * threshold (`>= 18`, `>=20`) is prose, not a marker — the lookahead stops consuming there.
  */
-const QUOTE_PREFIX = /^[ \t]{0,3}((?:>[ \t]?)+)/;
+const QUOTE_PREFIX = /^[ \t]{0,3}((?:>(?!=[ \t]*[0-9])[ \t]?)+)/;
 
 /**
  * Attribution lines — the sentence saying who wrote the block below, in the forms real mail uses:

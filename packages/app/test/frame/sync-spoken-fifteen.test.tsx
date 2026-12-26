@@ -3,6 +3,9 @@ import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ANNOUNCE_MS, useGatedWords } from "../../src/frame/connection.js";
 
+/** The wait is measured on the clock that never steps back, so the test moves that one too. */
+const CLOCKS = ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date", "performance"] as const;
+
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
@@ -16,7 +19,7 @@ function firstSync() {
 
 describe("the first sync's sentence at each fifth of the way", () => {
   it("speaks the new line the moment the eight seconds passed, in English and German", () => {
-    vi.useFakeTimers();
+    vi.useFakeTimers({ toFake: [...CLOCKS] });
     const { result, rerender } = firstSync();
     rerender({ say: "10 percent", done: 10 });
     expect(result.current).toBe("10 percent");
@@ -51,7 +54,7 @@ describe("the first sync's sentence at each fifth of the way", () => {
   });
 
   it("stays quiet while the import is inside the same fifth", () => {
-    vi.useFakeTimers();
+    vi.useFakeTimers({ toFake: [...CLOCKS] });
     const { result, rerender } = firstSync();
     rerender({ say: "10 percent", done: 10 });
     expect(result.current).toBe("10 percent");
@@ -61,7 +64,7 @@ describe("the first sync's sentence at each fifth of the way", () => {
   });
 
   it("lets a new fifth in after the eight seconds, not before", () => {
-    vi.useFakeTimers();
+    vi.useFakeTimers({ toFake: [...CLOCKS] });
     const { result, rerender } = firstSync();
     rerender({ say: "10 percent", done: 10 });
     act(() => vi.advanceTimersByTime(1_000));
@@ -74,7 +77,7 @@ describe("the first sync's sentence at each fifth of the way", () => {
   });
 
   it("clears the gate when the line goes quiet", () => {
-    vi.useFakeTimers();
+    vi.useFakeTimers({ toFake: [...CLOCKS] });
     const { result, rerender } = firstSync();
     rerender({ say: "10 percent", done: 10 });
     act(() => vi.advanceTimersByTime(ANNOUNCE_MS));

@@ -6,7 +6,7 @@ import {
 } from "@trafficflow/db";
 import { bridgeTx, claimOrLose, withAccountTx, type IdempotencyClaim, type ServiceContext } from "./context.js";
 import { IdempotencyRaceLost, ServiceError } from "./errors.js";
-import { materializeTag, tagRowToDTO } from "./dto/materialize.js";
+import { tagRowToDTO } from "./dto/materialize.js";
 import type { TagBody, TagDTO } from "@ohmail/wire";
 
 /** Same shim every write service here uses (`approval-service.ts:43`): a `ServiceContext.db`
@@ -152,7 +152,7 @@ export class TagsService {
     if (body?.name !== undefined) patch.name = this.validName(body.name);
     if (body?.hue !== undefined) patch.hue = this.validHue(body.hue);
 
-    const seq = await asTx(ctx).transaction(async (tx) => {
+    return asTx(ctx).transaction(async (tx) => {
       // A READER'S ACCOUNT DEFINES NO TAGS (mail 0083). Account-scoped, not per-mailbox: a tag
       // name belongs to the account and is carried in the travelling profile, so the question is
       // whether this install organizes ANYTHING. On a one-mailbox standalone that collapses to
@@ -161,20 +161,20 @@ export class TagsService {
       await assertAccountOrganizes(bridgeTx(tx), ctx.accountId);
       const updated = await tx.update(tags).set(patch)
         .where(and(eq(tags.id, id), eq(tags.accountId, ctx.accountId)))
-        .returning({ id: tags.id })
+        .returning()
         .catch((e: unknown) => {
           if (isUniqueViolation(e)) throw new ServiceError("conflict", 409, "a tag with that name already exists");
           throw e;
         });
       if (updated.length === 0) throw new ServiceError("not_found", 404, "tag not found");
-      return recordChange(tx, {
+      const s = await recordChange(tx, {
         accountId: ctx.accountId, entityType: "tag", entityId: id, op: "update", meta: null,
       });
+      // The answer is the row THIS rename wrote, read in the same UPDATE: a rename that lands
+      // elsewhere before the response must not change what this caller receives, or the response
+      // would not match the receipt.
+      return { dto: tagRowToDTO(updated[0]!), seq: s === null ? null : Number(s) };
     });
-
-    const dto = await materializeTag(ctx.db, ctx.accountId, id);
-    if (!dto) throw new ServiceError("internal", 500, "tag vanished after write");
-    return { dto, seq: seq === null ? null : Number(seq) };
   }
 
   /**

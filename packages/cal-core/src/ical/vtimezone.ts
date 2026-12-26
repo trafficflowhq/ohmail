@@ -72,8 +72,39 @@ export function zoneDefinitionOf(c: Component): ZoneDefinition | null {
   return { tzid, observances };
 }
 
-/** Every zone a calendar component defines. */
-export const zoneDefinitionsOf = (calendar: Component): ZoneDefinition[] => componentsOf(calendar, "VTIMEZONE").flatMap((c) => zoneDefinitionOf(c) ?? []);
+/** The name with every escaped comma and semicolon decoded, other backslash pairs left as they are; `null` when it holds none. Scanned once. */
+function unescapeZoneName(name: string): string | null {
+  let out = "";
+  let decoded = false;
+  for (let i = 0; i < name.length; i++) {
+    const ch = name[i]!;
+    if (ch === "\\" && (name[i + 1] === "," || name[i + 1] === ";")) {
+      out += name[i + 1];
+      i++;
+      decoded = true;
+    } else out += ch;
+  }
+  return decoded ? out : null;
+}
+
+/**
+ * Every zone a calendar component defines, in order. A definition whose name holds an escaped comma
+ * or semicolon gains one alias with just those escapes decoded, sharing the same observances, so an
+ * event may name the zone decoded while the definition keeps the text as written. An alias whose
+ * name is already taken by a definition of the file is skipped.
+ */
+export const zoneDefinitionsOf = (calendar: Component): ZoneDefinition[] => {
+  const originals = componentsOf(calendar, "VTIMEZONE").flatMap((c) => zoneDefinitionOf(c) ?? []);
+  const out: ZoneDefinition[] = [...originals];
+  const taken = new Set(out.map((d) => d.tzid));
+  for (const d of originals) {
+    const decoded = unescapeZoneName(d.tzid);
+    if (decoded === null || taken.has(decoded)) continue;
+    taken.add(decoded);
+    out.push({ tzid: decoded, observances: d.observances });
+  }
+  return out;
+};
 
 /** A day either side of the span asked: an event's own length and a viewer's zone never reach further. */
 const MARGIN_MS = MS_PER_DAY;
