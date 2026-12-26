@@ -58,8 +58,12 @@ export function browserPosture(win: Window): Signal<FoldReading> | None {
   return {
     read() {
       const panes = browser.viewport?.segments;
-      const first = panes?.[0];
-      const second = panes?.[1];
+      const firstIn = panes?.[0];
+      const secondIn = panes?.[1];
+      /* The browser may list either pane first; keep the pair in physical order before measuring. */
+      const swap = firstIn && secondIn && (secondIn.right <= firstIn.left || secondIn.bottom <= firstIn.top);
+      const first = swap ? secondIn : firstIn;
+      const second = swap ? firstIn : secondIn;
       const key =
         first && second && panes?.length === 2
           ? [first.right, first.bottom, second.left, second.top, second.right, second.bottom].join(",")

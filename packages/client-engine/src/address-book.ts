@@ -364,6 +364,9 @@ export function matchAddresses(
 ): AddressBookEntry[] {
   const q = query.trim().toLowerCase();
   if (q === "") return [];
+  // A keyboard can spell the same umlaut one way or as a combining mark; names
+  // are compared in NFC as well, addresses only as typed.
+  const qn = q.normalize("NFC");
 
   const hit = (e: AddressBookEntry): boolean => {
     if (e.address.startsWith(q)) return true;
@@ -372,7 +375,7 @@ export function matchAddresses(
     return e.name
       .toLowerCase()
       .split(/\s+/)
-      .some((word) => word !== "" && word.startsWith(q));
+      .some((word) => word !== "" && (word.startsWith(q) || word.normalize("NFC").startsWith(qn)));
   };
 
   const out: AddressBookEntry[] = [];

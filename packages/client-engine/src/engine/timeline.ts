@@ -248,8 +248,9 @@ export abstract class EngineTimeline extends EngineArchive {
       ...(opts.lane ? { lane: opts.lane } : {}),
       ...(opts.signal ? { signal: opts.signal } : {}),
     });
-    // A page the store cut short is asked again, never kept.
-    if (out.state === "ready" && !opts.transient && out.partial === undefined) {
+    // A page the store cut short is asked again, never kept; a request abandoned on the way
+    // (its leave aborted, or the visit replaced it) never replaces what a newer visit cached.
+    if (out.state === "ready" && !opts.transient && out.partial === undefined && !opts.signal?.aborted) {
       this.storePages.put(pageKey, { items: out.items, nextCursor: out.nextCursor }, opts.at, storeSearchList(key));
     }
     return out;

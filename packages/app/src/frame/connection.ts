@@ -130,16 +130,16 @@ export function useGatedWords(say: string | null, progress: number | null, local
   const stale = last === null || last.locale !== locale; // a saved sentence in another language counts as none
   const moved = last !== null && (step === -1 || step !== last.step);
   const changed = say !== null && (stale || (moved && (say !== last.words || step !== last.step)));
-  const remaining = stale ? 0 : ANNOUNCE_MS - (Date.now() - last.at);
+  const remaining = stale ? 0 : ANNOUNCE_MS - (performance.now() - last.at);
 
   // Publish an eligible count in the render that received it. Only a count still inside
-  // the throttle window needs a timer and a later render.
+  // the throttle window needs a timer and a later render. This clock never steps back.
   if (say === null && last !== null) setLast(null);
-  if (changed && remaining <= 0) setLast({ words: say, at: Date.now(), step, locale });
+  if (changed && remaining <= 0) setLast({ words: say, at: performance.now(), step, locale });
 
   useEffect(() => {
     if (!changed || remaining <= 0) return;
-    const timer = setTimeout(() => setLast({ words: say, at: Date.now(), step, locale }), remaining);
+    const timer = setTimeout(() => setLast({ words: say, at: performance.now(), step, locale }), remaining);
     return () => clearTimeout(timer);
   }, [changed, remaining, say, step, locale]);
 

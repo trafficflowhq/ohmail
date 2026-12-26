@@ -3452,7 +3452,8 @@ export class SearchService {
     const num = (v: unknown): number => Number(v ?? 0);
     const head = rows.find((r) => num(r[0]) === 0) ?? [];
     const s = head.slice(4, 12).map(num);
-    const folder: Record<string, number> = {};
+    // No prototype: a folder named `__proto__` is a folder, not the prototype chain.
+    const folder: Record<string, number> = Object.create(null);
     for (const r of rows) if (num(r[0]) === 1) folder[String(r[1])] = num(r[2]);
     const sender = rows.filter((r) => num(r[0]) === 2).sort((a, b) => num(a[3]) - num(b[3]))
       .map((r) => ({ address: String(r[1]), count: num(r[2]) }));

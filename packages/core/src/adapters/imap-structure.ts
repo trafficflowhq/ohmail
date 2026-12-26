@@ -32,6 +32,17 @@ function tokenOf(v: unknown): string | null {
   return t === "" ? null : t;
 }
 
+/** A padded "major / minor" leaf type is one type; multipart and message keep their token as sent. */
+const PADDED_TYPE = /^([^\s/;]+)[ \t]*\/[ \t]*([^\s/;]+)$/;
+function typeOf(v: unknown): string {
+  const t = tokenOf(v);
+  if (t === null) return "";
+  const m = PADDED_TYPE.exec(t);
+  if (m === null) return t;
+  if (m[1] === "multipart" || m[1] === "message") return t;
+  return `${m[1]}/${m[2]}`;
+}
+
 /**
  * imapflow's parsed BODYSTRUCTURE node → {@link MimeStructure}, keeping what the server said and
  * dropping what imapflow derived: its `part` label is NOT the server's section for an rfc822's
@@ -48,7 +59,7 @@ export function structureOf(node: unknown): MimeStructure | undefined {
     const o = n as Record<string, unknown>;
     const kids = Array.isArray(o.childNodes) ? o.childNodes : [];
     return {
-      type: typeof o.type === "string" ? (tokenOf(o.type) ?? "") : "",
+      type: kids.length === 0 ? typeOf(o.type) : (typeof o.type === "string" ? (tokenOf(o.type) ?? "") : ""),
       encoding: tokenOf(o.encoding),
       params: charsetOf(paramsOf(o.parameters)),
       id: typeof o.id === "string" ? o.id : null,

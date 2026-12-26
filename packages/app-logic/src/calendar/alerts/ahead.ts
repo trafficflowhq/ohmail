@@ -35,6 +35,7 @@ import type { EventWithWrites } from "@ohmail/client-engine/calendar-acts";
 import type { CalendarRecord } from "@ohmail/wire";
 import { nowIn } from "../grid/days.js";
 import { occurrencesIn } from "../window.js";
+import { verifiedCallLink } from "../call-link.js";
 
 const DAY_MS = 86_400_000;
 
@@ -106,7 +107,7 @@ export function alertsAhead(input: AheadInput): NoticeAhead[] {
     const start = o.occurrence.start;
     const startMs = startMsOf(start, input.zone, input.zones);
     if (startMs === null) continue;
-    const call = typeof o.record.callLink === "string" && o.record.callLink !== "";
+    const call = verifiedCallLink(o.record.callLink) !== null;
     const acts = call ? input.acts : input.acts.filter((act) => act !== "join");
     const event = {
       id: o.record.id,

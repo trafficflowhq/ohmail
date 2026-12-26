@@ -134,10 +134,13 @@ export function MonthView({
       acts.view("month", day);
     }
   });
+  // The buffer past the last visible day already covers what a "later" press would read; drop that offer.
+  const noticeEdge: HeldEdge =
+    run && edge.later !== null && edge.later >= run.visibleLast ? { ...edge, later: null } : edge;
   const notice = (
     <>
       <HeldNotice
-        edge={edge}
+        edge={noticeEdge}
         first={run?.visibleFirst ?? grid.weeks[0]!.id}
         last={run?.visibleLast ?? addDays(grid.weeks.at(-1)!.id, 6)}
         today={input.today}

@@ -66,6 +66,7 @@ export function LaterMenu({
       <MenuItem
         icon="resurface"
         checked={verbs.filed === "bubbled_up"}
+        opens="menu"
         {...item(resurface)}
         onPress={() => setMenu("resurface")}
       >

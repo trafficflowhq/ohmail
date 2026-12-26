@@ -3,7 +3,7 @@ import { htmlWords } from "./html-text.js";
 
 // A document or a leading HTML block, never an angle bracket in prose or source code.
 // Markup counts only with its closing tag: a lone <em> or <pre> in prose stays as written.
-const PAIRED_LEADING_TAG = /^\s*<(pre|em|i)(?=[\s/>])[\s\S]*?<\/\1\s*>/i;
+const PAIRED_LEADING_TAG = /^\s*<(pre|em|i|tbody|thead|tfoot)(?=[\s/>])[\s\S]*?<\/\1\s*>/i;
 
 export function looksLikeHtmlPreview(text: string): boolean {
   return /^\s*<(?:!doctype\s+html\b|!--|\?xml\b|(?:html|head|body|meta|link|title|style|script|table|tr|td|o:p|h[1-6]|div|p|center|section|article|span|font|br|img|a|strong|b|ul|ol|blockquote)(?=[\s/>]))/i.test(text) || PAIRED_LEADING_TAG.test(text);

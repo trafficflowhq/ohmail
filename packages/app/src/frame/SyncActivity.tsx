@@ -48,11 +48,14 @@ export function SyncActivity(props: MailProps | { source: ActivitySource; header
 }
 function SourceActivity({ source, header = false }: { source: ActivitySource; header?: boolean }) {
   const control = useActivityTrigger();
+  const run = () => {
+    if (!source.disabled) source.run();
+  };
   return (
     <ActivityCard
       control={control}
       header={header}
-      run={source.run}
+      run={run}
       triggerProps={{
         label: source.label,
         iconOnly: header,
@@ -62,9 +65,9 @@ function SourceActivity({ source, header = false }: { source: ActivitySource; he
         issue: source.issue,
         percent: null,
         counter: source.counter,
-        action: { label: source.label, shortcut: PULL_KEY, run: source.run },
+        action: { label: source.label, shortcut: PULL_KEY, run, disabled: source.disabled },
       }}
-      footer={{ source, busy: source.busy, run: source.run }}
+      footer={{ source, busy: source.busy, run }}
     >
       {control.open && source.details(control.close)}
     </ActivityCard>

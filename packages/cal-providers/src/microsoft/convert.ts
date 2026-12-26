@@ -448,7 +448,10 @@ function upsertOf(raw: Json, id: string, shape: Shape, nowMs: number): Upsert | 
   const created = typeof raw.createdDateTime === "string" ? instantOfRfc3339(raw.createdDateTime) : null;
   const shownAs = wordOf(SHOWN_AS, raw.showAs);
   const organizer = personOf(raw.organizer);
-  const link = isRecord(raw.onlineMeeting) ? callLinkOf(raw.onlineMeeting.joinUrl) : undefined;
+  // The newer joinUrl first; the older meeting field onlineMeetingUrl is the fallback.
+  const link =
+    (isRecord(raw.onlineMeeting) ? callLinkOf(raw.onlineMeeting.joinUrl) : undefined) ??
+    callLinkOf(raw.onlineMeetingUrl);
   const made = newEventComponent({
     uid: shape.uid,
     dtstamp: instant(changed ?? created ?? nowMs),

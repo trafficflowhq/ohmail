@@ -230,11 +230,16 @@ export function Row(props: RowProps) {
           press();
         }
       : press;
+  /* A tick row whose name is only its address must not say it twice: name the handle once, with the count. */
+  const handle =
+    tick && !listing && !entry && subject === "" && props.who !== "" && props.who === props.preview
+      ? [props.who, props.amountSaid || props.amount].filter(Boolean).join(" ")
+      : undefined;
   const primary = {
     ref: el,
     role: tick ? "checkbox" : "button",
     tabIndex: listing?.stop === false ? -1 : 0,
-    "aria-label": section ? props.who : listing?.name,
+    "aria-label": handle ?? (section ? props.who : listing?.name),
     "aria-description": description || undefined,
     "aria-checked": tick ? tick.on : undefined,
     "aria-pressed": tick ? undefined : pressed,

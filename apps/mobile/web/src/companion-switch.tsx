@@ -1,4 +1,4 @@
-import { useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useText } from "@ohmail/app/text";
 import { Dialog } from "@ohmail/ui/base";
 import { Switcher, type SwitcherProps } from "@ohmail/ui/mail";
@@ -62,6 +62,13 @@ export function companionSwitch(
         pressing.current = false;
       }
     }
+    // The other app arrived (installed from the store, say): the store question no longer fits.
+    useEffect(() => {
+      if (os !== "ios" && state === "here") {
+        setAsk(false);
+        setFailed(false);
+      }
+    }, [state, os]);
     if (!available) return null;
     const app = door.product;
     const store = { label: t(os === "ios" ? "companion.appStore" : "companion.playStore"), onPress: () => void get() };
