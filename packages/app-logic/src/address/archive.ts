@@ -202,6 +202,7 @@ export function useAddressView({
     const held = new Set(device.items.map((h) => h.message.id));
     for (const message of archive.items) {
       if (held.has(message.id)) continue;
+      held.add(message.id);
       // Score 0 and no matches, exactly as the device half's hits carry: an address query is an
       // equality and has no relevance dimension. See `AddressResult` in the client engine.
       rows.push({ hit: { message, score: 0, matches: [] }, archiveOnly: true });

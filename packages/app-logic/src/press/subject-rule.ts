@@ -78,6 +78,13 @@ export const MAX_SUBJECT_TERM_CHARS = 200;
  */
 export const MAX_SUBJECT_SCAN = 300;
 
+/**
+ * A token that is nothing but one empty or whitespace-only bracket pair (`[   ]`, `( )`, `{}`)
+ * names no word: a rule keyed on it also catches every blank-bracketed subject the sender writes.
+ * Anchored, so it covers exactly the whole token and not a placeholder inside real words.
+ */
+const EMPTY_BRACKET_PAIR = /^[\[\(\{]\s*[\]\)\}]$/;
+
 export function subjectCandidates(subject: string): string[] {
   const line = stripReplyPrefixes(subject).slice(0, MAX_SUBJECT_SCAN);
   /** `0` = a bracketed tag the sender wrote, `1` = a label inferred from punctuation. */
@@ -90,7 +97,9 @@ export function subjectCandidates(subject: string): string[] {
   for (const m of line.matchAll(/\[([^[\]]{1,80})\]|\(([^()]{1,80})\)|\{([^{}]{1,80})\}/g)) {
     tagSpans.push([m.index!, m[0]!.length]);
     const token = m[0]!.trim();
-    if (token.length >= MIN_SUBJECT_TOKEN_CHARS) out.push({ token, rank: 0 });
+    if (token.length >= MIN_SUBJECT_TOKEN_CHARS && !EMPTY_BRACKET_PAIR.test(token)) {
+      out.push({ token, rank: 0 });
+    }
   }
 
   // The leading label, if the line opens with one — but never a fragment cut inside a bracketed
@@ -99,7 +108,11 @@ export function subjectCandidates(subject: string): string[] {
   const sepInsideTag = tagSpans.some(([start, len]) => sep >= start && sep < start + len);
   if (sep > 0 && !sepInsideTag) {
     const label = line.slice(0, sep).trim();
-    if (label.length >= MIN_SUBJECT_TOKEN_CHARS && label.length <= 80) {
+    if (
+      label.length >= MIN_SUBJECT_TOKEN_CHARS &&
+      label.length <= 80 &&
+      !EMPTY_BRACKET_PAIR.test(label)
+    ) {
       out.push({ token: label, rank: 1 });
     }
   }

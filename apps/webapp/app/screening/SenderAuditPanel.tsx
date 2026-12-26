@@ -1,13 +1,26 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { useTranslations } from "next-intl";
+import { useTimeZone, useTranslations } from "next-intl";
 import { useFocusFollows } from "@ohmail/app-logic/keys/focus-follows";
+import { dayValueIn } from "@ohmail/app-logic/reader";
 import { Button, useOpenLayer } from "@ohmail/ui/base";
 import { ContactCardHeader } from "@ohmail/ui/mail";
 import type { EngineMessage } from "@ohmail/wire";
 import { placeLabel } from "../shell/format";
 import "../shell/sender-sheet.css";
+
+/** The day a history row shows: a full instant with an offset names its day where the reader is; a date-only, invalid or unconvertible value keeps the stored digits. */
+function dayOf(raw: string, zone: string): string {
+  if (!/(?:Z|[+-]\d{2}:?\d{2})$/.test(raw)) return raw.slice(0, 10);
+  const at = new Date(raw);
+  if (!Number.isFinite(at.getTime())) return raw.slice(0, 10);
+  try {
+    return dayValueIn(raw, zone);
+  } catch {
+    return raw.slice(0, 10);
+  }
+}
 
 export interface SenderAuditState {
   title: string;
@@ -22,6 +35,7 @@ export function SenderAuditPanel({ state, onClose, onBack }: {
   onBack?: () => void;
 }) {
   const t = useTranslations("screening");
+  const zone = useTimeZone() ?? "UTC";
   const closeRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
 
@@ -53,7 +67,7 @@ export function SenderAuditPanel({ state, onClose, onBack }: {
                 <div className="sa-line"><b>{message.subject || t("auditNoSubject")}</b></div>
                 <div className="sa-meta">
                   {message.date
-                    ? t("auditPlaceWhen", { place: placeLabel(message.folder), when: message.date.slice(0, 10) })
+                    ? t("auditPlaceWhen", { place: placeLabel(message.folder), when: dayOf(message.date, zone) })
                     : placeLabel(message.folder)}
                 </div>
               </li>

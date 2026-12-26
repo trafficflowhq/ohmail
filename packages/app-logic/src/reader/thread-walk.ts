@@ -124,7 +124,8 @@ export function useThreadWalk(input: ThreadWalkInput): ThreadWalk {
       const held = restoredOffset ?? target?.offset ?? landingTop.current;
       const position = measureLanding(scroller, landing ?? target, held, {
         keepLanding,
-        newestFirst,
+        // The top landing belongs to the newest letter; an older hit lands on the reading line instead.
+        newestFirst: newestFirst && pinned === 0,
         bodyChanged,
         line,
         last:

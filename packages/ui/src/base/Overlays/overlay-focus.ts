@@ -5,7 +5,8 @@
  */
 import { useLayoutEffect, useRef, type KeyboardEvent, type RefObject } from "react";
 
-const CAN_FOCUS = ':is(a[href],button,input,textarea,select,[tabindex]):not(:disabled,input[type="hidden"])';
+const CAN_FOCUS =
+  ':is(a[href],button,input,textarea,select,[tabindex]):not(:disabled,input[type="hidden"]),details > summary:first-of-type';
 
 /**
  * No one sees a control that is hidden, or that lies in something hidden or closed. The browser says so itself, a closed
@@ -20,6 +21,11 @@ const shown = (el: HTMLElement, box: Element): boolean => {
   if (self.visibility === "hidden" || self.visibility === "collapse") return false;
   for (let at: HTMLElement | null = el; at; at = at.parentElement) {
     if (win.getComputedStyle(at).display === "none") return false;
+    /* A closed disclosure hides everything but its first summary. */
+    if (at instanceof HTMLDetailsElement && !at.open) {
+      const head = at.querySelector(":scope > summary:first-of-type");
+      if (!head || !head.contains(el)) return false;
+    }
     if (at === box) return true;
   }
   return true;
