@@ -133,7 +133,11 @@ export class ResendMailer implements MailerPort {
     // 429 and 5xx are the provider's problem and would succeed later; every other 4xx
     // (bad key, unverified domain, malformed payload) is ours and will not.
     const retryable = res.status === 429 || res.status >= 500;
-    return { status: "failed", retryable, error: `resend_${res.status}: ${providerCode(res.body)}` };
+    // A 4xx is a no before anything was taken; a 408 lost the request, and a 409 says its key was used before.
+    const refused = res.status < 500 && res.status !== 408 && res.status !== 409;
+    return {
+      status: "failed", retryable, error: `resend_${res.status}: ${providerCode(res.body)}`, ...(refused ? { refused } : {}),
+    };
   }
 
   /** One line, capped, scrubbed of every secret this class can name. */

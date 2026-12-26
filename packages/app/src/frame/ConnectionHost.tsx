@@ -47,6 +47,7 @@ export function ConnectionHost({
         }),
       help: () => commands.go({ place: "settings", sub: "help" }),
       follow: fed.follow,
+      signsIn: host.capabilities.mailboxes === "here",
       ...(setup !== null ? { connect: () => fed.follow(setup) } : {}),
     },
     fed.reason ?? null,

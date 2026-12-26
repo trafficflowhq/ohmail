@@ -14,6 +14,7 @@ import { filerKey } from "@ohmail/app-logic/mail-state/mail-state";
 import { subjectOf } from "@ohmail/app-logic/mailboxes/connect/subject";
 import { FILER_OF_SERVICE, webFilerOf } from "@ohmail/app-logic/mailboxes/pane/organizer";
 import { connectBlock, groupByAddress } from "@ohmail/app-logic/mailboxes/pane/rows";
+import type { MailboxRow } from "@ohmail/app-logic/mailboxes/pane/types";
 import { usePane, type PaneGround, type PaneModel } from "@ohmail/app-logic/mailboxes/pane/use-pane";
 import { verbsOf, type PaneVerbs } from "@ohmail/app-logic/mailboxes/pane/verbs";
 import {
@@ -29,6 +30,7 @@ import { PaneLines } from "./Lines.js";
 import { Removal } from "./Removal.js";
 import { Row, answersSignIn, type MailboxActions, type RowProps } from "./Row.js";
 import { useSay } from "./say.js";
+import { useSignInAgain } from "./sign-in-again.js";
 import "./placement.css";
 
 export interface MailboxesPaneProps {
@@ -37,7 +39,7 @@ export interface MailboxesPaneProps {
     readonly invalid: readonly string[];
     readonly add?: (() => void) | undefined;
     readonly handoff?: { label: string; description: string; action: string; failed: () => void } | undefined;
-    row(m: import("@ohmail/app-logic/mailboxes/pane/types").MailboxRow): MailboxActions;
+    row(m: MailboxRow): MailboxActions;
   };
   /** The pane's own calls: the shell's `wires.mailboxes`. */
   readonly wire: MailboxesWire | None;
@@ -65,6 +67,8 @@ export interface MailboxesPaneProps {
   readonly onAnswerable?: (answerable: ReadonlySet<string>) => void;
   /** The mailbox whose sign-in the page's notice was pressed for, once per press: its form opens with its row. */
   readonly signIn?: { readonly mailbox: string } | null;
+  /** The address where a refused sign-in is answered, on a device that changes no mailbox itself: its form on the web. */
+  readonly signInOnWeb?: ((mailbox: string) => string) | undefined;
   /** The first run can open: its add run and its run again. */
   readonly stage: boolean;
   /** Settings lists the Subscription pane beside this one: the refusal's pointer names it. */
@@ -116,6 +120,7 @@ function Listed(
   const say = useSay();
   const filer = FILER_OF_SERVICE[props.service];
   const signIn = connect === NONE ? NONE : connect.signIn;
+  const approval = signIn === NONE ? undefined : signIn.microsoftApproval;
   const { controls, onAnswerable } = props;
   const model = usePane({
     wire,
@@ -127,7 +132,7 @@ function Listed(
   });
   const open = useOpenRows(model, props.opened, props.openRows);
   const rows = model.list.rows;
-  const editing = useEditing(props.signIn, rows, controls);
+  const answering = useSignInAgain({ model, verbs, connect, open, pressed: props.signIn, controls });
 
   // Which rows can answer a refused sign-in here, told to the page once per change: the page's notice is named by
   // the question the row itself asks — its form, or the host's own action on the row.
@@ -144,7 +149,8 @@ function Listed(
   }, [onAnswerable, rows, verbs, connect, controls]);
 
   // Whether another may be connected is read again whenever the pane comes back to rest.
-  const resting = model.gated.state.at !== "trying" && model.removal.removing === null && editing[0] === null;
+  const resting =
+    model.gated.state.at !== "trying" && model.removal.removing === null && answering.editing === null;
   const { readAllowance } = model.list;
   useEffect(() => {
     if (resting) readAllowance();
@@ -174,7 +180,7 @@ function Listed(
   return (
     <div className="mbx-pane" role="group" aria-label={say({ key: filerKey("heading", filer) })}>
       {(!controls || model.lines.error || model.lines.notice) && (
-        <PaneLines model={model} microsoftApproval={signIn === NONE ? undefined : signIn.microsoftApproval} />
+        <PaneLines model={model} told={answering.stands} microsoftApproval={approval} />
       )}
       {controls ? <InvalidMailboxes addresses={controls.invalid} /> : null}
       {groups.map(({ shown, superseded }) => (
@@ -193,12 +199,11 @@ function Listed(
           filer={webFilerOf(filer)}
           importingSole={importingSole}
           canAdd={canAdd}
-          out={out}
+          out={signInOut(props.signInOnWeb, shown.id, say) ?? out}
           service={props.service}
-          pressed={props.signIn?.mailbox === shown.id}
           open={open.has(shown.id)}
           onToggle={() => open.toggle(shown.id)}
-          editing={editing}
+          {...answering.row(shown)}
         />
       ))}
       {model.list.allowanceRead && verbs.connect && block !== null && block !== "at_limit" ? (
@@ -225,7 +230,11 @@ function Listed(
 }
 
 type Handoff = NonNullable<MailboxesPaneProps["controls"]>["handoff"];
-type Out = NonNullable<RowProps["out"]>;
+type Out = Extract<RowProps["out"], { open(): void }>;
+
+/** The way to one mailbox's own form on the web, from a copy of a managed account: a link, which a desktop's shell opens as one. */
+const signInOut = (at: MailboxesPaneProps["signInOnWeb"], id: string, say: ReturnType<typeof useSay>) =>
+  at && { label: say({ key: "signInAgainAction" }), href: at(id) };
 
 /** The way to where this host's mailboxes are changed: named by the host, else the setup page. */
 function wayOut(leave: (() => void) | null, handoff: Handoff, say: ReturnType<typeof useSay>): Out | null {
@@ -328,29 +337,6 @@ function LimitDialog({
 }
 
 /**
- * Whose form is open. A press of the page's notice opens one: each hands a new object, so the same mailbox can follow.
- * A host with a form of its own (`controls`) opens that one.
- */
-function useEditing(
-  signIn: MailboxesPaneProps["signIn"],
-  rows: PaneModel["list"]["rows"],
-  controls: MailboxesPaneProps["controls"],
-) {
-  const editing = useState<string | null>(null);
-  const [, setEditing] = editing;
-  const answered = useRef<MailboxesPaneProps["signIn"]>(null);
-  useEffect(() => {
-    if (!signIn || answered.current === signIn || rows === null) return;
-    answered.current = signIn;
-    const pressed = rows.find((m) => m.id === signIn.mailbox);
-    if (controls) {
-      if (pressed) controls.row(pressed).signIn?.();
-    } else setEditing(signIn.mailbox);
-  }, [signIn, rows, controls, setEditing]);
-  return editing;
-}
-
-/**
  * WHICH ROWS STAND OPEN: those the person opened, kept while the pane stands, and the one the route's word names
  * where the account's own rows hold it. The word opens; it never presses. The page may hold the set above the pane,
  * so its notice yields only while the row it is about stands open; where it does not, the pane holds its own.
@@ -366,6 +352,8 @@ function useOpenRows(model: PaneModel, word: string | null, page: OpenRows | und
     if (id !== null) setOpen((s) => (s.has(id) ? s : new Set(s).add(id)));
   }, [id, setOpen]);
   return {
+    named: id,
+    set: setOpen,
     has: (rowId: string) => rows.has(rowId),
     toggle: (rowId: string) =>
       setOpen((s) => {

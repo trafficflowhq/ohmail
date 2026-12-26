@@ -71,7 +71,7 @@ export const UNOWNED_TABLES = ["login_tokens", "webauthn_challenges"] as const;
 /** What the worker schedules from and writes for the whole service: it reads every row, never writes by it. */
 export const WORKER_WIDE_READ = [
   "account_closures", "account_storage", "account_storage_holds", "accounts", "cal_connections", "cal_push_channels",
-  "credit_refund_obligations", "mailboxes", "pass_progress", "screener_suggest_owed",
+  "credit_refund_obligations", "mailbox_sign_in_refusals", "mailboxes", "pass_progress", "screener_suggest_owed",
 ] as const;
 
 /** A roster names the due rows the hosted API may discover before it binds an account. */

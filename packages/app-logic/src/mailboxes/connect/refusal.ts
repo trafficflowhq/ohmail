@@ -388,6 +388,8 @@ export function saidOfReturn(
     (SIGN_IN_FAILURES as readonly string[]).includes(back.reason)
   )
     return { said: { ns: "join", key: `mailboxOauth_${back.reason}` }, calm: false };
+  if (google && back.reason !== null)
+    return { said: mailboxes(`googleReturn_${back.reason}`), calm: back.calm === true };
   return {
     said:
       back.message !== null && back.message !== ""

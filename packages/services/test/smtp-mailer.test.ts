@@ -145,7 +145,7 @@ describe("`sent` is TRANSPORT ACCEPTANCE, never optimism — the confers-verifie
     // `markInviteDelivered` keys `confers_verified` on `sent`. This is the assertion that keeps
     // a refused recipient from being stamped receipt-proof.
     expect(result.status).toBe("failed");
-    expect(result).toMatchObject({ retryable: false });
+    expect(result).toMatchObject({ retryable: false, refused: true });
     expect(s.messages).toHaveLength(0);
   });
 
@@ -164,6 +164,7 @@ describe("`sent` is TRANSPORT ACCEPTANCE, never optimism — the confers-verifie
     const result = await mailerFor(port).send("member@family.example", "invite", INVITE);
     expect(result.status).toBe("failed");
     expect(result).toMatchObject({ retryable: true });
+    expect(result, "nobody said no").not.toHaveProperty("refused");
   });
 });
 

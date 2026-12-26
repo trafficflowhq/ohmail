@@ -2,7 +2,16 @@
  * A PROVIDER'S OWN SIGN-IN, as the form reads it. Which tile signs in is a row of data, and whether it does here is
  * what the shell answered: unread is shut.
  */
-import type { SignInDoor, SignInGate, SignInProvider, SignInWays } from "./types.js";
+import {
+  GOOGLE_FAILURES,
+  SIGN_IN_FAILURES,
+  type Refusal,
+  type SignInDoor,
+  type SignInFailureReason,
+  type SignInGate,
+  type SignInProvider,
+  type SignInWays,
+} from "./types.js";
 
 /** The provider whose sign-in connects a tile, by the tile's id. Another provider is another row. */
 export const SIGN_IN_OF_PRESET: Readonly<Record<string, SignInProvider>> = Object.freeze({
@@ -92,6 +101,19 @@ export function newWaysOf(
   };
 }
 
+/**
+ * THE SECOND WAY OF A MAILBOX THAT HAS A PASSWORD: its provider's own sign-in, where that provider takes both and a
+ * new sign-in may start here. The server binds the consent to the mailbox's own address.
+ */
+export function secondWayOf(
+  subject: { readonly provider: string; readonly signsIn: "password" | "provider" } | null,
+  ways: SignInWays,
+): ReturnType<typeof wayOf> {
+  if (subject?.signsIn !== "password" || !PASSWORD_FIRST.has(subject.provider)) return null;
+  const way = wayOf(subject.provider, ways, false, false);
+  return newSignInGate(subject.provider, ways) === "open" ? way : null;
+}
+
 /** The provider's ceremony by code exists on this server, and this form does not run it: it is offered elsewhere. */
 export function codeElsewhere(preset: string | null, ways: SignInWays, runsCode: boolean): boolean {
   const provider =
@@ -99,6 +121,14 @@ export function codeElsewhere(preset: string | null, ways: SignInWays, runsCode:
   if (provider === undefined) return false;
   const door = doorOf(ways, provider);
   return !door.redirect && door.device && !runsCode;
+}
+
+/** Why Google's sign-in could not start, by the word its finish has a sentence for; null where it has none. */
+export function googleStartFailure({ code, details }: Refusal): SignInFailureReason | null {
+  if (code === "not_found") return "mailbox_gone";
+  const known: readonly string[] = [...SIGN_IN_FAILURES, ...GOOGLE_FAILURES];
+  const word = [details.reason, code].find((w) => w !== null && known.includes(w));
+  return (word as SignInFailureReason | undefined) ?? null;
 }
 
 const DEVICE_FAILURE_KEYS = {

@@ -369,7 +369,7 @@ describe("each purpose sends what its shipped form sent", () => {
     expect(of("edit").map((call) => call.sent)).toEqual([
       { mailboxId: "mbx-7", patch: { displayName: "Ava Test" } },
     ]);
-    expect(view.done).toEqual([{ kind: "saved", mailboxId: id("mbx-7") }]);
+    expect(view.done).toEqual([{ kind: "saved", mailboxId: id("mbx-7"), nameOnly: true }]);
   });
 
   it("an OAuth mailbox gets the same name-only edit without a provider reconnect", async () => {
@@ -391,7 +391,7 @@ describe("each purpose sends what its shipped form sent", () => {
     expect(of("edit").map((call) => call.sent)).toEqual([
       { mailboxId: "mbx-7", patch: { displayName: "Ava Test" } },
     ]);
-    expect(view.done).toEqual([{ kind: "saved", mailboxId: id("mbx-7") }]);
+    expect(view.done).toEqual([{ kind: "saved", mailboxId: id("mbx-7"), nameOnly: true }]);
   });
 
   it("an edit with a port that is no port sends nothing and says so", async () => {

@@ -70,6 +70,7 @@ const THIRD_PARTY_KONTO: Record<string, string> = {
   "mailboxes.probe_auth_gmail_app_password_required": "Google accounts that cannot create App Passwords",
   "mailboxes.probe_auth_gmail_imap_disabled": "the Google account IMAP is turned off for",
   "phoneDoor.form.appOnlyNote": "Google accounts that cannot create App Passwords",
+  "mailboxes.googleReturn_address_mismatch": "another Google account than the mailbox's own",
   "phoneRefusal.standaloneAuthImapDisabled": "the provider's account IMAP is turned off for",
   "mailboxes.probe_auth_microsoft": "work accounts at Microsoft",
   "mailboxes.probe_auth_yahoo": "the name of Yahoo's own account security page",

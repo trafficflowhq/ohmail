@@ -625,6 +625,20 @@ export interface ConnectOAuthOptions {
   probe: MailboxProbe;
   /** The stored deadline for a device grant, which also requires its starting session. */
   deviceGrantExpiresAt?: Date;
+  /**
+   * The sign-in belongs to the session of this call, and to one mailbox where it was started from one (null for a new
+   * connection). Both are asked again under the write's locks: a session ended meanwhile is the ordinary 401, and a
+   * mailbox that is no longer the one connected at this address is {@link StartedForAnother}. Nothing is written then.
+   */
+  startedFor?: { mailboxId: string | null };
+}
+
+/** The mailbox a sign-in was started for is gone, or another one stands at its address: nothing was written. */
+export class StartedForAnother extends Error {
+  constructor() {
+    super("the mailbox this sign-in was started for is no longer the one connected");
+    this.name = "StartedForAnother";
+  }
 }
 
 /** Rolls back a device connect and lets the poll route return its normal expired result. */
@@ -659,7 +673,31 @@ export interface UpdateMailboxOptions {
   probe: MailboxProbe;
   /** As on {@link CreateMailboxOptions.smtpProbe}: optional, and injected by the hosted routes. */
   smtpProbe?: SmtpProbe;
+  /**
+   * The hosted edit: a new incoming password is the outgoing one too where the mailbox keeps one password for both
+   * servers (heard only beside both probes), and any password it carries rests on {@link PasswordBasis}. Without it an
+   * edit changes what it names and no more.
+   */
+  sendingToo?: true;
 }
+
+type CredentialRow = typeof mailboxCredentials.$inferSelect;
+/**
+ * What a hosted password change rests on, as one statement read it before anything else: the credentials as stored, the
+ * servers to dial, the sign-out stamp. Compared again under the row lock; a mailbox that moved is left as it is.
+ */
+interface PasswordBasis {
+  stored: Partial<Record<ProbeTransport, CredentialRow>>;
+  servers: Record<ProbeTransport, Record<string, unknown> | null>;
+  signedOutAt: Date | null;
+}
+
+/** The edit gives a new incoming password, at most with its login, and says nothing of either server. */
+const namesPasswordAlone = ({ imap, smtp }: UpdateMailboxBody): boolean => smtp === undefined && Boolean(imap?.pass)
+  && Object.entries(imap!).every(([key, value]) => value === undefined || key === "pass" || key === "user");
+
+const sameCredential = (a: CredentialRow | undefined, b: CredentialRow | undefined): boolean =>
+  a?.secretEnc === b?.secretEnc && a?.keyVersion === b?.keyVersion && stableJson(a?.meta ?? null) === stableJson(b?.meta ?? null);
 
 /**
  * The refusal, per taxonomy member. FOUR DISTINCT SENTENCES, because a mistyped host and a wrong
@@ -1999,7 +2037,7 @@ export class MailboxService {
       if (grantDeadline !== undefined) {
         await holdLiveSession(tx, ctx);
         assertDeviceGrantDeadline();
-      }
+      } else if (opts.startedFor) await holdLiveSession(tx, ctx);
       const [existing] = await dialect(ctx.db).forUpdate(tx.select().from(mailboxes)
         .where(and(
           eq(mailboxes.accountId, ctx.accountId),
@@ -2007,6 +2045,8 @@ export class MailboxService {
           sql`${mailboxes.status} <> 'disabled'`,
         ))
         .limit(1));
+      const wanted = opts.startedFor?.mailboxId ?? null;
+      if (wanted !== null && existing?.id !== wanted) throw new StartedForAnother();
 
       if (existing) {
         const row = existing as MailboxRow;
@@ -2107,10 +2147,19 @@ export class MailboxService {
       );
     }
 
+    /* A HOSTED PASSWORD CHANGE rests on one read made before anything else: it decides whether the password is for
+       sending too, it is what is dialled, and it is what the write is compared with under the row lock. */
+    const basis = opts?.sendingToo === true && (patch.imap?.pass || patch.smtp?.pass)
+      ? await this.passwordBasis(asTx(ctx), ctx, id) : null;
+    if (basis && opts?.smtpProbe && namesPasswordAlone(patch) && await this.keepsOnePassword(basis, kp)) {
+      const sameUser = patch.imap!.user !== undefined && basis.servers.smtp?.user === basis.servers.imap?.user;
+      patch = { ...patch, smtp: { pass: patch.imap!.pass!, ...(sameUser ? { user: patch.imap!.user } : {}) } };
+    }
+
     /* THE SIGN-OUT STAMP AS THIS WRITE FOUND IT, read before anything dials. The probes below
        spend seconds on somebody's mail server, and a sign-out can run to completion inside that
        window; `upsertCredOn` re-reads this value under the row lock and refuses when it moved. */
-    const signedOutBefore = (patch.imap?.pass || patch.smtp?.pass)
+    const signedOutBefore = basis ? basis.signedOutAt : (patch.imap?.pass || patch.smtp?.pass)
       ? (await this.signedOutAtOf(ctx, id)) ?? null
       : null;
 
@@ -2125,13 +2174,13 @@ export class MailboxService {
      * never a wrong write.
      */
     const merged = patch.imap?.pass
-      ? await this.probedImapMeta(ctx, id, patch, opts)
+      ? await this.probedImapMeta(ctx, id, patch, opts, basis?.servers.imap)
       : undefined;
 
     // The SMTP sibling, before the transaction for the same two reasons — and only when the
     // host injected a prober; without one the write below stores the plain patch, as ever.
     const mergedSmtp = patch.smtp?.pass && opts?.smtpProbe
-      ? await this.probedSmtpMeta(ctx, id, patch, opts.smtpProbe)
+      ? await this.probedSmtpMeta(ctx, id, patch, opts.smtpProbe, basis?.servers.smtp)
       : undefined;
 
     // The access verdict, read BEFORE the transaction: answering it may be a network hop, and a
@@ -2145,6 +2194,8 @@ export class MailboxService {
       // unless the body could re-enable the mailbox, the gate's one way in (see `lockAccountRow`).
       await lockAccountRow(tx as LedgerTx, dialect(ctx.db), ctx.accountId,
         patch.status !== undefined && patch.status !== "disabled" ? "update" : "share");
+      // The probes can outlast the session that asked: ended meanwhile, it writes nothing.
+      if (basis) await holdLiveSession(tx, ctx);
       // The rule-key lock before the mailbox row, every rules writer's order; unconditional, so the
       // census can match it to the leave's belt ask below.
       await lockAccountRuleKeys(bridgeTx(tx), ctx.accountId);
@@ -2211,6 +2262,11 @@ export class MailboxService {
       }
       // The locked read decides: a row read as a password mailbox before the dial may be OAuth now.
       refuseOAuthPassword(current, patch);
+      if (basis) {
+        await fenceSignedOutMailbox(tx, dialect(ctx.db), id, { row: "already-there", signedOutAt: basis.signedOutAt });
+        const now = await this.passwordBasis(tx, ctx, id);
+        for (const leg of ["imap", "smtp"] as const) if (!sameCredential(basis.stored[leg], now?.stored[leg])) throw configMoved(leg);
+      }
 
       /**
        * The merge is RE-DERIVED under the lock before it is written. The probe ran outside this
@@ -3269,8 +3325,36 @@ export class MailboxService {
     return answer;
   }
 
+  /** {@link PasswordBasis} as it stands now; null for a mailbox this account does not own. */
+  private async passwordBasis(on: Tx, ctx: ServiceContext, id: string): Promise<PasswordBasis | null> {
+    const rows = await on.select({ credential: mailboxCredentials, signedOutAt: mailboxes.signedOutAt, kept: mailboxes.signedOutMeta })
+      .from(mailboxes).leftJoin(mailboxCredentials, eq(mailboxCredentials.mailboxId, mailboxes.id))
+      .where(and(eq(mailboxes.id, id), eq(mailboxes.accountId, ctx.accountId)));
+    if (!rows[0]) return null;
+    const { signedOutAt, kept } = rows[0];
+    const of = (leg: ProbeTransport) => rows.find((r) => r.credential?.transport === leg)?.credential ?? undefined;
+    const stored = { imap: of("imap"), smtp: of("smtp") };
+    const server = (leg: ProbeTransport): Record<string, unknown> | null => {
+      const at = stored[leg] ? stored[leg].meta : signedOutTransportMeta(kept, leg);
+      return at ? { ...at } : null;
+    };
+    return { stored, servers: { imap: server("imap"), smtp: server("smtp") }, signedOutAt };
+  }
+
+  /**
+   * Whether this mailbox keeps ONE password for receiving and sending, as a connect stores it: both rows hold the same
+   * secret. Not where the outgoing one is its own, cannot be read, or belongs to a server reached by a consent or a
+   * trusted certificate, which each new password has to claim for itself.
+   */
+  private async keepsOnePassword({ stored: { imap, smtp }, servers }: PasswordBasis, kp: KeyProvider): Promise<boolean> {
+    if (!imap || !smtp || servers.smtp?.insecureConsent === true || servers.smtp?.tlsPin) return false;
+    const [a, b] = await Promise.all([imap, smtp].map((r) =>
+      decryptCredential(kp, r as Parameters<typeof decryptCredential>[1]).catch(() => null)));
+    return a !== null && a === b;
+  }
+
   private async probedImapMeta(
-    ctx: ServiceContext, id: string, patch: UpdateMailboxBody, opts?: UpdateMailboxOptions,
+    ctx: ServiceContext, id: string, patch: UpdateMailboxBody, opts?: UpdateMailboxOptions, base?: Record<string, unknown> | null,
   ): Promise<ProbedMeta> {
     // Resolve the config a credential rotation will be STORED with, having just proved it works.
     // Returns the merged non-secret `meta`; throws on any refusal. The MERGE is the point, not a
@@ -3301,7 +3385,8 @@ export class MailboxService {
     const effectiveStatus = patch.status ?? current.status;
     if (effectiveStatus === "disabled") throw mailboxDisabled();
 
-    const stored = await this.mergeBaseOn(asTx(ctx), id, "imap");
+    // `base`: what the caller decided on, which is then the one configuration this may dial.
+    const stored = base !== undefined ? base : await this.mergeBaseOn(asTx(ctx), id, "imap");
 
     const merged = mergedTransportMeta(stored, patch.imap, undefined, "imap");
 
@@ -3343,7 +3428,7 @@ export class MailboxService {
   }
 
   private async probedSmtpMeta(
-    ctx: ServiceContext, id: string, patch: UpdateMailboxBody, smtpProbe: SmtpProbe,
+    ctx: ServiceContext, id: string, patch: UpdateMailboxBody, smtpProbe: SmtpProbe, base?: Record<string, unknown> | null,
   ): Promise<ProbedMeta & { maxMessageBytes: number | null }> {
     // The SMTP sibling of {@link probedImapMeta}: merge the patch over the stored `smtp` meta,
     // dial the merged config, and return the merge with the PROVEN port/TLS mode applied. Same
@@ -3355,7 +3440,7 @@ export class MailboxService {
     const effectiveStatus = patch.status ?? current.status;
     if (effectiveStatus === "disabled") throw mailboxDisabled();
 
-    const stored = await this.mergeBaseOn(asTx(ctx), id, "smtp");
+    const stored = base !== undefined ? base : await this.mergeBaseOn(asTx(ctx), id, "smtp");
 
     const merged = mergedTransportMeta(stored, patch.smtp, undefined, "smtp");
 

@@ -135,6 +135,16 @@ describe("the real logger emits the fields call sites pass", () => {
     }
   });
 
+  it("emits what the count of refused sign-ins says before it is switched on, and drops none of it", () => {
+    const out = capture((log) => {
+      log.info("sign_in_mail_pass", { mode: "log", since: "s", owed: 1, mailboxes: 2, older: 3, mended: 0, unconfirmed: 1, sent: 0, reminded: 2 });
+      log.info("sign_in_mail_would_send", { accountId: "a", kind: "sign_in_refused", mailboxes: 2, since: "s", reason: "r" });
+    });
+    expect(out.includes("droppedFields"), out).toBe(false);
+    const [pass] = out.trim().split("\n").map((line) => JSON.parse(line) as Record<string, unknown>);
+    expect(pass).toMatchObject({ mode: "log", since: "s", owed: 1, mailboxes: 2, older: 3, mended: 0, unconfirmed: 1, sent: 0, reminded: 2 });
+  });
+
   it("still refuses a field nobody declared — the census is not simply open", () => {
     // Anti-vacuity: if the census accepted everything, the test above would pass for the wrong reason
     // and this repository's whole log-hygiene story would be theatre.

@@ -1,11 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp, apiRoutes, type ApiDeps } from "@trafficflow/api";
-import { calConnections, mailboxes, mailboxCredentials, type AccessVerdict, type Db, type EntitlementsPort } from "@trafficflow/db";
+import { calConnections, mailboxes, mailboxCredentials, sessions, type AccessVerdict, type Db, type EntitlementsPort } from "@trafficflow/db";
 import { authEvents, mailboxOauthCeremonies } from "@trafficflow/db/cloud";
 import { revokeGoogleToken, type FetchLike } from "@trafficflow/core";
 import { decryptMailboxCredential } from "@trafficflow/core/mail";
+import { throttleKeysFor } from "@trafficflow/services";
 import { and, eq } from "drizzle-orm";
-import { makeDeps, seedSession, req, FIXED_NOW } from "./helpers.js";
+import { makeDeps, seedSession, seedSessionFor, req, FIXED_NOW } from "./helpers.js";
 
 /**
  * GMAIL BY "SIGN IN WITH GOOGLE" on the managed host: start, the bounce, complete, and the removal that
@@ -146,6 +147,49 @@ describe("POST /mail/oauth/google/start", () => {
   });
 });
 
+/** A connected mailbox whose app password its provider refuses, with a row for each direction. */
+async function refusedByPassword(w: World): Promise<{ id: string; stored: () => Promise<unknown[]> }> {
+  const [mb] = await w.db.insert(mailboxes).values({
+    accountId: w.accountId, provider: "gmail", address: ADDRESS, authKind: "password",
+    status: "error", errorCode: "auth", failedAt: FIXED_NOW, initialImportCompletedAt: FIXED_NOW,
+  }).returning({ id: mailboxes.id });
+  await w.db.insert(mailboxCredentials).values((["imap", "smtp"] as const).map((transport) => ({
+    mailboxId: mb!.id, accountId: w.accountId, transport, secretEnc: `sealed-${transport}`, keyVersion: 1,
+    meta: { host: `${transport}.gmail.com`, port: transport === "imap" ? 993 : 465, secure: true, user: ADDRESS },
+  })));
+  return {
+    id: mb!.id,
+    stored: async () => [
+      await w.db.select().from(mailboxes).where(eq(mailboxes.id, mb!.id)),
+      await w.db.select().from(mailboxCredentials).where(eq(mailboxCredentials.mailboxId, mb!.id)),
+    ],
+  };
+}
+
+describe("a sign-in started for a mailbox, across a release", () => {
+  const returnTo = async (w: World, state: string) =>
+    (await w.db.select().from(mailboxOauthCeremonies).where(eq(mailboxOauthCeremonies.state, state)))[0]!.returnTo;
+
+  it("carries the mailbox's address the way the previous release's finish reads it, and this finish hands it to nobody", async () => {
+    const w = await world();
+    const box = await refusedByPassword(w);
+    const { state } = await start(w, { mailboxId: box.id, returnTo: "/" });
+    // That finish refuses every address whose key is not the one written here; it knows no mailbox id.
+    const kept = new URL((await returnTo(w, state))!, "https://ohmail.app").searchParams;
+    expect(Object.fromEntries(kept)).toEqual({ ohmail_google_reconnect: throttleKeysFor(w.deps.keyProvider).address(ADDRESS) });
+    const res = await complete(w, w.token, state);
+    expect(res.status, await res.clone().text()).toBe(200);
+    expect((await json<{ returnTo: string }>(res)).returnTo).toBe("/");
+  });
+
+  it("a start for no mailbox carries none", async () => {
+    const w = await world();
+    for (const [asked, kept] of [["/", "/"], [undefined, null]] as const) {
+      expect(await returnTo(w, (await start(w, asked === undefined ? {} : { returnTo: asked })).state)).toBe(kept);
+    }
+  });
+});
+
 describe("GET /mail/oauth/google/callback", () => {
   const bounce = async (w: World, query: string): Promise<URL> => {
     const res = await w.H(req("GET", `/mail/oauth/google/callback?${query}`));
@@ -168,6 +212,17 @@ describe("GET /mail/oauth/google/callback", () => {
     expect((await bounce(w, "error=admin_policy_enforced")).searchParams.get("reason")).toBe("admin_consent_required");
     expect((await bounce(w, "error=access_denied")).searchParams.get("reason")).toBe("consent_declined");
     expect((await bounce(w, "state=short&code=x")).searchParams.get("reason")).toBe("state_invalid");
+  });
+
+  it("a refusal says which sign-in it was, by a value of its own shape alone", async () => {
+    const w = await world();
+    const state = "s".repeat(43);
+    expect((await bounce(w, `error=access_denied&state=${state}`)).searchParams.get("state")).toBe(state);
+    for (const bad of ["", "&state=", "&state=short", `&state=${"x".repeat(400)}`, "&state=%3Cscript%3E"]) {
+      expect((await bounce(w, `error=access_denied${bad}`)).searchParams.has("state"), bad).toBe(false);
+    }
+    // Also where its code is what is missing.
+    expect(Object.fromEntries((await bounce(w, `state=${state}`)).searchParams)).toMatchObject({ oauth: "error", reason: "state_invalid", state });
   });
 });
 
@@ -208,6 +263,120 @@ describe("POST /mail/oauth/google/complete", () => {
     expect(await w.db.select().from(mailboxes).where(eq(mailboxes.accountId, w.accountId))).toHaveLength(1);
   });
 
+  it("a password mailbox signed in with Google is the same mailbox, working, and keeps no password", async () => {
+    const w = await world();
+    const box = await refusedByPassword(w);
+    const res = await complete(w, w.token, (await start(w, { mailboxId: box.id })).state);
+    expect(res.status, await res.clone().text()).toBe(200);
+    const all = await w.db.select().from(mailboxes).where(eq(mailboxes.accountId, w.accountId));
+    expect(all).toHaveLength(1);
+    expect(all[0]).toMatchObject({
+      id: box.id, authKind: "oauth", status: "connected", errorCode: null, failedAt: null,
+      initialImportCompletedAt: FIXED_NOW,
+    });
+    const kept = await w.db.select().from(mailboxCredentials).where(eq(mailboxCredentials.mailboxId, box.id));
+    expect(kept.map((c) => c.transport)).toEqual(["imap"]);
+    expect(await decryptMailboxCredential(w.deps.keyProvider, { ...kept[0]!, transport: "imap" })).toBe("1//REFRESH-1");
+  });
+
+  it("another address's consent, a cancelled one and a refused permission each leave a password mailbox as it was", async () => {
+    const other = await world({ grant: { id_token: idToken({ email: OTHER_ADDRESS, email_verified: true, sub: "other" }) } });
+    const box = await refusedByPassword(other);
+    const before = await box.stored();
+    const res = await complete(other, other.token, (await start(other, { mailboxId: box.id })).state);
+    expect(res.status).toBe(409);
+    expect((await errorOf(res)).details?.reason).toBe("oauth_address_mismatch");
+    expect(await box.stored()).toEqual(before);
+    expect(await other.db.select().from(mailboxes).where(eq(mailboxes.accountId, other.accountId))).toHaveLength(1);
+
+    const unticked = await world({ grant: { scope: "openid" } });
+    const second = await refusedByPassword(unticked);
+    const was = await second.stored();
+    // The start alone, which a cancelled or lost page never gets past, changes nothing either.
+    const { state } = await start(unticked, { mailboxId: second.id });
+    expect(await second.stored()).toEqual(was);
+    expect((await complete(unticked, unticked.token, state)).status).toBe(400);
+    expect(await second.stored()).toEqual(was);
+  });
+
+  /** What a refused finish may leave behind of this account's mailboxes: nothing new, nothing changed. */
+  const everything = async (w: World) => [
+    await w.db.select().from(mailboxes).where(eq(mailboxes.accountId, w.accountId)).orderBy(mailboxes.id),
+    await w.db.select().from(mailboxCredentials).where(eq(mailboxCredentials.accountId, w.accountId)),
+  ];
+  const remove = (w: World, id: string) => w.H(req("DELETE", `/mailboxes/${id}`, { bearer: w.token }));
+
+  it("a mailbox removed while its person was at Google is not brought back, and Google is not asked", async () => {
+    const w = await world();
+    const box = await refusedByPassword(w);
+    const { state } = await start(w, { mailboxId: box.id });
+    expect((await remove(w, box.id)).status).toBe(204);
+    const before = await everything(w);
+    const res = await complete(w, w.token, state);
+    expect(res.status, await res.clone().text()).toBe(409);
+    expect((await errorOf(res)).details?.reason).toBe("mailbox_gone");
+    expect(w.google.seen).toHaveLength(0);
+    expect(await everything(w)).toEqual(before);
+  });
+
+  it("nor one removed while Google was being asked, nor another one connected meanwhile at the same address", async () => {
+    for (const again of [false, true]) {
+      const w = await world();
+      const box = await refusedByPassword(w);
+      const { state } = await start(w, { mailboxId: box.id });
+      let before: unknown;
+      const res = await w.H(req("POST", "/mail/oauth/google/complete", { bearer: w.token, body: JSON.stringify({ state, code: "4/0AUTH-CODE" }) }), {
+        oauthFetch: async (...args) => {
+          await remove(w, box.id);
+          if (again) await refusedByPassword(w);
+          before = await everything(w);
+          return w.google.fetch(...args);
+        },
+      });
+      expect(res.status, await res.clone().text()).toBe(409);
+      expect((await errorOf(res)).details?.reason, String(again)).toBe("mailbox_gone");
+      expect(await everything(w), String(again)).toEqual(before);
+    }
+  });
+
+  it("only the session that started it finishes it: not one signed in after that one was ended, for no mailbox at all either", async () => {
+    for (const named of [true, false]) {
+      const w = await world();
+      const box = await refusedByPassword(w);
+      const { state } = await start(w, named ? { mailboxId: box.id } : {});
+      const [first] = await w.db.select().from(sessions).where(eq(sessions.accountId, w.accountId));
+      await w.db.update(sessions).set({ revokedAt: FIXED_NOW }).where(eq(sessions.id, first!.id));
+      const next = await seedSessionFor(w.db, { accountId: w.accountId, userId: first!.userId, now: FIXED_NOW, lastTwofaAt: FIXED_NOW });
+      const before = await everything(w);
+      const res = await complete(w, next.token, state);
+      expect(res.status, await res.clone().text()).toBe(409);
+      expect((await errorOf(res)).details?.reason, String(named)).toBe("session_changed");
+      expect(w.google.seen).toHaveLength(0);
+      expect(await everything(w)).toEqual(before);
+    }
+  });
+
+  it("a session ended while Google was being asked stores nothing", async () => {
+    const w = await world();
+    const { state } = await start(w);
+    const res = await w.H(req("POST", "/mail/oauth/google/complete", { bearer: w.token, body: JSON.stringify({ state, code: "4/0AUTH-CODE" }) }), {
+      oauthFetch: async (...args) => {
+        await w.db.update(sessions).set({ revokedAt: FIXED_NOW }).where(eq(sessions.accountId, w.accountId));
+        return w.google.fetch(...args);
+      },
+    });
+    expect(res.status, await res.clone().text()).toBe(401);
+    expect(await everything(w)).toEqual([[], []]);
+  });
+
+  it("a ceremony that names no session, as an earlier version wrote it, is started again", async () => {
+    const w = await world();
+    const { state } = await start(w);
+    await w.db.update(mailboxOauthCeremonies).set({ sessionId: null } as never).where(eq(mailboxOauthCeremonies.state, state));
+    const res = await complete(w, w.token, state);
+    expect([res.status, (await errorOf(res)).details?.reason]).toEqual([409, "session_changed"]);
+  });
+
   it("another account cannot finish this ceremony, and Google is never asked", async () => {
     const w = await world();
     const { state } = await start(w);
@@ -238,7 +407,7 @@ describe("POST /mail/oauth/google/complete", () => {
     expect(again.status).toBe(400);
     const own = ((await again.json()) as { error: { code: string; message: string; details?: { reason?: string } } }).error;
     expect(own).toMatchObject({ code: "oauth_state_invalid", details: { reason: "state_spent" } });
-    expect(own.message).toBe("That Google sign-in was already used. If the mailbox is in your list, it is connected. If it is not, start again from Settings.");
+    expect(own.message).toBe("That Google sign-in was already used. If the mailbox still needs it, start again from Settings.");
     // Another account presenting it learns nothing: a spent state and one that never was are one answer.
     const other = await seedSession(w.db, { now: FIXED_NOW });
     const theirs = await errorOf(await complete(w, other.token, state));
@@ -249,6 +418,29 @@ describe("POST /mail/oauth/google/complete", () => {
     expect((await errorOf(await complete(w, w.token, "u".repeat(43)))).details?.reason).toBe("state_invalid");
     expect(w.google.seen, "a refused state reached Google").toHaveLength(1);
     expect(await w.db.select().from(mailboxes).where(eq(mailboxes.accountId, w.accountId))).toHaveLength(1);
+  });
+
+  it("a repeated finish says how the mailbox it was for stands now: connected only where it is", async () => {
+    const again = async (w: World, state: string) => (await errorOf(await complete(w, w.token, state))).details?.reason;
+    const wrong = await world({ grant: { id_token: idToken({ email: OTHER_ADDRESS, email_verified: true, sub: "other" }) } });
+    const box = await refusedByPassword(wrong);
+    const first = await start(wrong, { mailboxId: box.id });
+    expect((await errorOf(await complete(wrong, wrong.token, first.state))).details?.reason).toBe("oauth_address_mismatch");
+    const before = await box.stored();
+    expect(await again(wrong, first.state)).toBe("state_spent");
+    expect(await box.stored()).toEqual(before);
+
+    const right = await world();
+    const mine = await refusedByPassword(right);
+    const { state } = await start(right, { mailboxId: mine.id });
+    expect((await complete(right, right.token, state)).status).toBe(200);
+    expect(await again(right, state)).toBe("state_spent_connected");
+    // Refused again since, and then gone: what was true once is not said any more.
+    await right.db.update(mailboxes).set({ status: "error", errorCode: "auth", failedAt: FIXED_NOW }).where(eq(mailboxes.id, mine.id));
+    expect(await again(right, state)).toBe("state_spent");
+    await right.db.update(mailboxes).set({ status: "disabled" }).where(eq(mailboxes.id, mine.id));
+    expect(await again(right, state)).toBe("mailbox_gone");
+    expect(right.google.seen).toHaveLength(1);
   });
 
   it("an unticked Gmail permission, a missing refresh token or an unverified address stores nothing, and says which", async () => {

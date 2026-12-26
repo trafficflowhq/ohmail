@@ -26,7 +26,7 @@ import {
 import { PORT_INVALID } from "./refusal.js";
 import { secretIsEmpty } from "./secret.js";
 import { nameRefused, senderNameOf, senderNameShown } from "./sender-name.js";
-import { codeElsewhere, newWaysOf, wayOf, WAYS_SHUT } from "./sign-in.js";
+import { codeElsewhere, newWaysOf, secondWayOf, wayOf, WAYS_SHUT } from "./sign-in.js";
 import { useMissingBlanks } from "./missing.js";
 import { useNamedMachine, type NameLeft } from "./name-left.js";
 import {
@@ -90,7 +90,7 @@ export interface ConnectForm {
   readonly readingWays: boolean;
   /** A password stands refused on a tile whose provider signs people in here: that sign-in may be offered beside it. */
   readonly signInInstead: boolean;
-  /** The password way was taken on a tile whose provider signs people in here: whose sign-in that is. */
+  /** The password way was taken where the provider signs people in here, or an edit's mailbox could: whose sign-in that is. */
   readonly insteadProvider: SignInProvider | null;
   /** The selected authentication method for a provider with more than one way. */
   readonly authChoice: ConnectState["authChoice"];
@@ -283,7 +283,7 @@ export function useConnectForm(input: ConnectFormInput): ConnectForm {
     : fresh.way;
 
   const signInReturnedWithoutConnection = useSignInReturn(input, machine);
-  const instead = edits ? null : fresh.instead;
+  const instead = edits ? secondWayOf(subject, ways) : fresh.instead;
   const signIn = useSignInPress(input, machine, way, instead);
 
   const press = (verb: Parked["verb"]): void => {

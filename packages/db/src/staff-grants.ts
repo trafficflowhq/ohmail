@@ -274,6 +274,9 @@ export const STAFF_SELECT_GRANTS: Readonly<Record<string, readonly string[]>> = 
     "account_id", "mailbox_id", "letters", "text_letters", "emptied", "text_bytes", "instances",
     "server_letters", "counted", "imported", "at",
   ],
+  // When a mailbox's sign-in was refused (cloud 0114): the alert pass's reader of refused sign-ins. Two ids and
+  // three instants; never what its person was mailed.
+  "public.mailbox_sign_in_refusals": ["account_id", "mailbox_id", "first_refused_at", "last_refused_at", "ended_at"],
   // Held storage limits (cloud 0055, granted by 0059): the alert pass's cap reader. Bytes and instants.
   "public.account_storage_holds": ["account_id", "seen_bytes", "held_bytes", "held_until", "updated_at"],
   // An account closed by staff (cloud 0104): which account, when, by which staff id, under which

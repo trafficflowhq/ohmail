@@ -4799,6 +4799,49 @@ describe("the row takes a new password without the mailbox being removed", () =>
     expect(el.textContent).toContain(copy.signInAgainPassword_gmail!);
   });
 
+  it("the form links the provider's own page for an app password beside the field, and none where it takes none", async () => {
+    FACTS = [{ ...MAILBOX, address: ["mila", "gmail.com"].join("@") }];
+    bridgeReply = () => reach({ signInRefused: true });
+    const el = await render("local");
+    await act(async () => { named(el, copy.signInAgainAction!)[0]!.click(); });
+    const pagesOf = (at: HTMLElement) => [...at.querySelectorAll<HTMLAnchorElement>("form[aria-label] a")].map((a) => a.href);
+    expect(pagesOf(el)).toContain("https://myaccount.google.com/apppasswords");
+    // A company's own domain at Google: the preset it was connected with says so.
+    FACTS = [{ ...MAILBOX, provider: "gmail" }];
+    const company = await render("local");
+    await act(async () => { named(company, copy.signInAgainAction!)[0]!.click(); });
+    expect(pagesOf(company)).toContain("https://myaccount.google.com/apppasswords");
+    FACTS = [MAILBOX];
+    const other = await render("local");
+    await act(async () => { named(other, copy.signInAgainAction!)[0]!.click(); });
+    expect(other.querySelectorAll("form[aria-label] a")).toHaveLength(0);
+  });
+
+  it("with two refused mailboxes the second one's form follows the first's answer, and Cancel ends it", async () => {
+    const refused = { status: "error", errorCode: "auth" } as const;
+    FACTS = [{ ...MAILBOX, ...refused }, { ...MAILBOX, ...refused, id: "mbx-2", address: "other@example.test" }];
+    bridgeReply = () => (bridged.at(-1)?.method === "PATCH" ? new Response("{}", { status: 200 }) : reach({ signInRefused: true }));
+    const el = await render("local");
+    const titled = (address: string) => el.querySelector(`form[aria-label="${copy.signInAgainTitle!.replace("{address}", address)}"]`);
+    await openAndType(el, "for the first");
+    await submitSignIn(el);
+    expect(sentBodies.map((b) => b.url)).toEqual(["/local/mailboxes/mbx-1"]);
+    expect(titled("other@example.test"), "the next refused mailbox did not follow").not.toBeNull();
+    expect(titled(MAILBOX.address)).toBeNull();
+    expect(el.querySelector<HTMLInputElement>("#mbx-new-password")!.value).toBe("");
+    // The first one's answer names it and stays: at the form that followed, and above the rows without one.
+    const first = () => [...el.querySelectorAll('[role="status"]')]
+      .filter((n) => n.textContent === copy.oauthReconnected!.replace("{address}", MAILBOX.address))
+      .map((n) => n.closest("form")?.getAttribute("aria-label") ?? "above the rows");
+    const second = copy.signInAgainTitle!.replace("{address}", "other@example.test");
+    expect(first()).toEqual([second]);
+    await act(async () => { named(el, copy.signInAgainCancel!)[0]!.click(); });
+    expect(el.querySelector("#mbx-new-password")).toBeNull();
+    expect(first()).toEqual(["above the rows"]);
+    await act(async () => { named(el, copy.signInAgainAction!)[0]!.click(); });
+    expect(first()).toEqual([second]);
+  });
+
   it("control: another mailbox's refusal and form say what they said", async () => {
     FACTS = [MAILBOX];
     bridgeReply = () => reach({ signInRefused: true });

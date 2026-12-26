@@ -2060,6 +2060,8 @@ const IN_SINKS: Readonly<Record<string, { origin: ArrayOrigin; count: number }>>
   // the number is set the way `IMAP_LIST_MAX_FOLDERS` is — far above any honest account, so it
   // catches a runaway without pretending to be a product limit, and each element here costs a
   // stored credential and a mail server that answered.
+  // The refusals one mail names, of the standing ones `factsOf` reads: one a mailbox, by the key of the standing row.
+  "sign-in-mail.ts :: some.map((m) => m.id)": { origin: { bounded: "of the account's standing refusals, at most ACCOUNT_MAILBOXES_MAX_READ" }, count: 1 },
   // The mailbox list's facts read for all rows at once: `factsFor` slices the ids the list read.
   // A preference that names mailboxes checks them under the account: at most 300 Calendar ids, or the
   // ids inside at most 100 notices of at most 4 096 characters, or a Junk sweep's list, all inside

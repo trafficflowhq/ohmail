@@ -139,7 +139,7 @@ export class SmtpMailer implements MailerPort {
         // The server SAID no. 4yz would succeed later; 5yz will not. The error string is a
         // status plus nodemailer's bounded error class — never the response line, which quotes
         // the recipient back (`550 … <member@…>`).
-        return { status: "failed", retryable: code < 500, error: `smtp_${code}: ${errClass(e)}` };
+        return { status: "failed", retryable: code < 500, error: `smtp_${code}: ${errClass(e)}`, refused: true };
       }
       // No SMTP reply to blame: refused connection, DNS, timeout, TLS. Transient by class.
       return { status: "failed", retryable: true, error: `transport: ${this.safe(e)}` };
@@ -148,7 +148,7 @@ export class SmtpMailer implements MailerPort {
     // The resolve path still gets audited: nodemailer resolves on partial acceptance for
     // multi-recipient envelopes, and `sent` here must mean OUR one recipient was taken.
     if ((info.rejected ?? []).length > 0 || (info.accepted ?? []).length === 0) {
-      return { status: "failed", retryable: false, error: "smtp_recipient_refused" };
+      return { status: "failed", retryable: false, error: "smtp_recipient_refused", refused: true };
     }
     // The Message-ID nodemailer minted — a locally-chosen correlation id (SMTP replies carry no
     // provider id worth parsing), which is what a mail log or maildir search keys on.

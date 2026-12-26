@@ -173,6 +173,16 @@ describe("/login draws the sign-in's page over its ceremony", () => {
     expect(verified).toHaveLength(2);
   });
 
+  it("a sign-in finished here opens the place the address names: a mail's link outlives a session that ended", async () => {
+    const place = "#/settings/mailboxes?mailbox=0a000000-0000-4000-8000-000000000001";
+    window.history.replaceState(null, "", `/login${place}`);
+    const c = await mount();
+    const code = await toCode(c);
+    await type(code, "123456");
+    await submit(c);
+    expect(router.push.mock.calls).toEqual([[`/${place}`]]);
+  });
+
   it("the password step: the heading the journeys find, the two blanks by their names, ids and fill names", async () => {
     const c = await mount();
     await waitFor(() => blank(c, L.emailLabel) !== null, "the password step");

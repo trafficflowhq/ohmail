@@ -121,6 +121,15 @@ const EDIT: FormWords = {
   },
 };
 
+/** A refused password, exchanged: the edit's body and gate, the words of signing in, and the one field they stand for. */
+export const AGAIN: FormWords = {
+  ...EDIT,
+  lead: null,
+  address: word("mailboxes", "signInAgainTitle"),
+  submit: word("mailboxes", "signInAgainConfirm"),
+  working: word("mailboxes", "signInAgainWorking"),
+};
+
 /*
  * A phone's own mailbox, in the phone's words. The login is the address, the open itself is the test, and the
  * letters carry a name. No second factor and no provider's sign-in stand before it: their two lines are never said.
@@ -161,4 +170,7 @@ export const EDIT_WORDS = {
   keep: word("mailboxes", "keepCurrent"),
   cancel: word("mailboxes", "cancel"),
   leadAppPassword: word("mailboxes", "editIntro_gmail"),
+  newPassword: word("mailboxes", "signInAgainPassword"),
+  newAppPassword: word("mailboxes", "signInAgainPassword_gmail"),
+  rest: word("mailboxes", "serverSettingsAction"),
 } as const;

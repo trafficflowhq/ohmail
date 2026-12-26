@@ -55,7 +55,7 @@ import { LOCAL_SERVER_CALL_DEADLINE_MS } from "./local-server-deadline.js";
 import type { MailboxOperations } from "@ohmail/app/mailboxes";
 import type { HostCapabilities } from "@ohmail/app/host";
 import { mailboxIdOfAnswer } from "@ohmail/app-logic/mailboxes/connect/subject";
-import { Consents } from "@ohmail/app/mailboxes/connect";
+import { Consents, NewPasswordPages } from "@ohmail/app/mailboxes/connect";
 import { senderNameOf } from "@ohmail/app-logic/mailboxes/connect/sender-name";
 import {
   certificateOfferOf, certificateConsentLines, plaintextClaims, plaintextConsentLines, trustClaims, type TrustOffer,
@@ -963,8 +963,9 @@ export function DesktopMailboxes(
     return () => { signInListeners.delete(tell); };
   }, []);
   const signInHeld = signInBusy || (signingIn !== null && signInsInFlight.has(signingIn.id));
-  /** The mailbox this pane just re-sealed — the sentence saying the press landed. */
-  const [signedIn, setSignedIn] = useState<string | null>(null);
+  /** The mailbox this pane just re-sealed: said on its row, and by its address once another one's form `followed`. */
+  const [signedIn, setSignedIn] = useState<{ id: string; address: string; followed: boolean } | null>(null);
+  const signInAnswered = useRef<(() => void) | null>(null);
   /** The standalone mailbox whose sender name is being edited. */
   const [naming, setNaming] = useState<MailboxFacts | null>(null);
   const [nameValue, setNameValue] = useState("");
@@ -1111,8 +1112,10 @@ export function DesktopMailboxes(
         setNewPassword("");
         setServerAsk(null);
         setPlaintextAsk(null);
-        setSignedIn(m.id);
+        setSignedIn({ id: m.id, address: m.address, followed: false });
         refresh();
+        // The next refused mailbox's form follows by itself; Cancel, which never comes here, ends it.
+        signInAnswered.current?.();
       } catch (err) {
         setProblem(err instanceof Error ? err.message : String(err));
       } finally {
@@ -2087,10 +2090,13 @@ export function DesktopMailboxes(
   });
   const local = capabilities.mailboxes === "here";
   const setup = local && firstRunDoorFor(statusOf(door)) === "local";
+  /* Said at the form that followed, where the person now is, and above the rows once that form is gone. */
+  const answeredBefore = signedIn?.followed
+    ? <SettingNote said afterAction>{t("oauthReconnected", { address: signedIn.address })}</SettingNote> : null;
   return (
     <>
     <h2 className="oh-vh">{heading}</h2>
-    {listed.length === 0 || (problem && !removing) ? <SettingsSheet>
+    {listed.length === 0 || (problem && !removing) || (answeredBefore && signingIn === null) ? <SettingsSheet>
       {listed.length === 0 ? (
         <p className="oh-text">
           {paired
@@ -2114,6 +2120,7 @@ export function DesktopMailboxes(
       ) : null}
       {/* Browser and device failures belong above the affected rows. */}
       {problem && !removing ? <RefusalLine alert>{problem}</RefusalLine> : null}
+      {signingIn === null ? answeredBefore : null}
 
     </SettingsSheet> : null}
 
@@ -2141,9 +2148,10 @@ export function DesktopMailboxes(
             onComputer: capabilities.service === "ownComputer",
             ...(specific ? { reach: state } : {}),
             ...(local ? {
-              signIn: () => {
+              signIn: (answered: () => void) => {
+                signInAnswered.current = answered;
                 setProblem(null);
-                setSignedIn(null);
+                setSignedIn((was) => (was === null || was.id === shown.id ? null : { ...was, followed: true }));
                 setNewPassword("");
                 setServerAsk(null);
                 setPlaintextAsk(null);
@@ -2200,6 +2208,7 @@ export function DesktopMailboxes(
               aria-label={t("signInAgainTitle", { address: shown.address })}
               onSubmit={(e) => { e.preventDefault(); signInAgain(shown, newPassword); }}
             >
+              {answeredBefore}
               <p className="oh-text">
                 {serverAsk?.id === shown.id ? t("signInAgainAskWhy")
                   : t(signsInWithAppPassword(shown.address) ? "signInAgainWhy_gmail" : "signInAgainWhy")}
@@ -2262,6 +2271,7 @@ export function DesktopMailboxes(
                   onChange={setNewPassword}
                   disabled={signInHeld}
                   />
+              <NewPasswordPages of={shown} />
               {plaintextAsk?.id === shown.id ? (
                 <Consents
                   lines={[
@@ -2309,7 +2319,7 @@ export function DesktopMailboxes(
             </form>
             </SettingsSheet>
           ) : null}
-          {signedIn === shown.id ? <SettingNote>{t("signInAgainDone")}</SettingNote> : null}
+          {signedIn?.id === shown.id && !signedIn.followed ? <SettingNote>{t("signInAgainDone")}</SettingNote> : null}
           {removing?.id === shown.id ? (
             <Dialog
               open

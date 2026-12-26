@@ -1,0 +1,24 @@
+Subject: Drei Postfächer brauchen eine neue Anmeldung
+
+ohmail.
+
+Drei Postfächer brauchen eine neue Anmeldung.
+
+GMX nimmt das Passwort dieses Postfachs seit dem 13. Dezember nicht mehr an: studio@brightloom.example.
+
+Das Passwort dieses Postfachs wird seit dem 9. Dezember nicht mehr angenommen: orders@brightloom.example.
+
+Microsoft lässt ohmail seit dem 14. Dezember nicht mehr in dieses Postfach: team@brightloom.example.
+
+Neue Mails kommen dort gerade nicht in ohmail an. Sie liegen weiterhin bei deinen Anbietern und werden danach nachgeholt.
+
+Übliche Gründe sind ein geändertes Passwort oder ein entzogener Zugriff.
+
+Wir fragen dich nie per Mail nach einem Code, einem Passwort oder einem Wiederherstellungscode.
+
+In ohmail neu anmelden:
+https://app.ohmail.app/login#/settings/mailboxes?mailbox=0a000000-0000-4000-8000-000000000001
+
+--
+Schreib an support@ohmail.app, und ein Mensch antwortet.
+TrafficFlow GmbH, Zürich, Schweiz
