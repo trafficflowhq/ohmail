@@ -35,7 +35,7 @@ vi.mock("../../src/search/store-pass.js", () => ({
 function renderTagSearch() {
   return renderHook(() =>
     useResultSlots(
-      { engine: {} as OhmailEngine },
+      { engine: { serverSearchAvailable: () => true } as OhmailEngine },
       "bill",
       "newest",
       [{ group: "tag", label: "Invoices", raw: "invoices" }],

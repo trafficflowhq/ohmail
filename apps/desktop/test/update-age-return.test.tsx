@@ -33,14 +33,15 @@ const shellState = vi.hoisted(() => ({
 }));
 
 /* The sentence is its key and its values: the age is one of them, worked out by the pane's own formatter. */
-vi.mock("next-intl", () => ({
+vi.mock("next-intl", async () => ({
+  ...(await vi.importActual<object>("next-intl")),
   useLocale: () => "en",
   useTranslations: () => (key: string, values?: Record<string, unknown>) =>
     [key, ...Object.values(values ?? {})].join(" "),
 }));
 
-vi.mock("../src/update.js", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../src/update.js")>();
+vi.mock("../src/update.js", async () => {
+  const actual = await vi.importActual<typeof import("../src/update.js")>("../src/update.js");
   return {
     ...actual,
     onUpdateState: () => Promise.resolve(() => {}),

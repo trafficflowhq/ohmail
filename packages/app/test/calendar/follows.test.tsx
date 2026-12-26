@@ -1438,7 +1438,7 @@ describe("the calendar frame", () => {
     const navigation = screen.getByRole("navigation", { name: "Settings sections" });
     const row = within(navigation).getByRole("button", { name: "Calendar accounts" });
     expect(within(row).getByText("Google")).toBeTruthy();
-    expect(within(row).getByText("1")).toBeTruthy();
+    expect(within(row).getByText("1", { selector: "time" })).toBeTruthy();
   });
 
   it("shows waiting invitations on the phone dock's More button", () => {
@@ -1697,6 +1697,9 @@ const SAVE_CLOCKS = [
   "performance",
 ] as const;
 
+/** The save's words as the card draws them: they stand once more, hidden, as what describes the card. */
+const onTheCard = (words: string | RegExp) => screen.getByText(words, { ignore: "[hidden]" });
+
 it("shows a slow save on the open card until confirmed", async () => {
   vi.useFakeTimers({ toFake: [...SAVE_CLOCKS] });
   onTestFinished(() => vi.useRealTimers());
@@ -1711,13 +1714,13 @@ it("shows a slow save on the open card until confirmed", async () => {
   world.open("#/cal/agenda/2026-11-16/e/0");
   expect(document.querySelector("[data-save]")).toBeNull();
   await act(async () => vi.advanceTimersByTimeAsync(3000));
-  expect(screen.getByText(/On this device/)).toBeTruthy();
+  expect(onTheCard(/On this device/)).toBeTruthy();
   stage = { at: "server", key: "held", wait: "provider" };
   act(() => world.setReady(true));
-  expect(screen.getByText(/At ohmail/)).toBeTruthy();
+  expect(onTheCard(/At ohmail/)).toBeTruthy();
   stage = { at: "provider", key: "held", confirmedAt: new Date().toISOString() };
   act(() => world.setReady(true));
-  expect(screen.getByText(/Saved in/)).toBeTruthy();
+  expect(onTheCard(/Saved in/)).toBeTruthy();
   await act(async () => vi.advanceTimersByTimeAsync(3001));
   expect(screen.queryByText(/Saved in/)).toBeNull();
 });
@@ -1771,7 +1774,7 @@ it.each([
   ["find?q=Workshop", "40f2c194cbb3bfd922b36953bfadc12dc1b5b7bf87319c9ae31a98ca16e42fd3"],
   ["agenda/2026-11-16/e/0", "9e8f2cf3e2d70884431a4138010c7ca823ca293ca00b46ec13be6f43105b75cb"],
   ["from-mail", "61c131a9f8a494a6288980c3c427809425824e3e72fa4f54944c95f2440a974d"],
-  ["calendars", "be22b2740302f9f8cd2e6ad0aa3d2141ec035437f5ed5e713fb8d5abb5393c63"],
+  ["calendars", "7398c3be0f451f817fde5c2c74eb5e49251d777fe9c309dbc93bd58558b94c42"],
 ])("keeps the phone calendar markup at %s", async (view, expected) => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(Date.UTC(2026, 10, 16, 10));
@@ -1949,7 +1952,7 @@ it("names Outlook in a delayed provider handoff", async () => {
     }));
   world.open("#/cal/agenda/2026-11-16/e/0");
   await act(async () => vi.advanceTimersByTimeAsync(3000));
-  expect(screen.getByText("At ohmail · waiting for Outlook")).toBeTruthy();
+  expect(onTheCard("At ohmail · waiting for Outlook")).toBeTruthy();
 });
 
 it("opens a date's agenda from the phone Month switch and returns to its grid", () => {

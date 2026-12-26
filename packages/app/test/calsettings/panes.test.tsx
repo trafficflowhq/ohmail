@@ -621,7 +621,8 @@ describe("View", () => {
     expect(within(row).getByText("Week · Monday")).toBeTruthy();
     expect(row.textContent).toContain("Studio");
     const accounts = screen.getByRole("button", { name: "Calendar accounts" });
-    expect(within(accounts).getByText("2")).toBeTruthy();
+    // The count stands at the row's end, and once more among the words a screen reader is told.
+    expect(within(accounts).getByText("2", { selector: "time" })).toBeTruthy();
     expect(accounts.textContent).toContain("CalDAV");
     expect(accounts.textContent).toContain("iCloud");
   });
