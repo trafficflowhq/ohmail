@@ -261,13 +261,12 @@ export function useFocusFollows(ref: RefObject<HTMLElement | null>, opts: FocusF
       });
     }
     const onTab = (e: KeyboardEvent): void => {
+      // A running composition owns its Tab: the input method takes it, not the surface.
+      if (e.isComposing || e.keyCode === 229) return;
       if (e.key !== "Tab" || e.defaultPrevented || !(trap || root.matches('[aria-modal="true"]'))) return;
       e.preventDefault();
       const stops = tabbables(root);
-      if (stops.length === 0) {
-        tryFocus(root);
-        return;
-      }
+      if (stops.length === 0) return void tryFocus(root);
       const at = stops.indexOf(page.activeElement as HTMLElement);
       const to = e.shiftKey
         ? at <= 0
@@ -279,6 +278,8 @@ export function useFocusFollows(ref: RefObject<HTMLElement | null>, opts: FocusF
       tryFocus(stops[to]);
     };
     const onEscape = (e: KeyboardEvent): void => {
+      // As above: a composition's Escape ends the composition, it does not close the surface.
+      if (e.isComposing || e.keyCode === 229) return;
       if (e.key !== "Escape" || e.defaultPrevented || !(e.target instanceof Node)) return;
       // Read at the press: a windowed list can remount the surface while it stays open.
       const surfaceRoot = ref.current ?? root;
@@ -286,9 +287,7 @@ export function useFocusFollows(ref: RefObject<HTMLElement | null>, opts: FocusF
       const at = e.target === page.body ? page.activeElement : e.target;
       if (at === null || at === page.body) {
         if (standingModal(page) !== surfaceRoot) return;
-      } else if (!surfaceRoot.contains(at) && at !== surface.opener.el) {
-        return;
-      }
+      } else if (!surfaceRoot.contains(at) && at !== surface.opener.el) return;
       e.preventDefault();
       e.stopPropagation();
       escape.current?.();

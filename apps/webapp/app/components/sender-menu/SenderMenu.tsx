@@ -484,7 +484,7 @@ export function SenderMenu({
           count: countedOf(subject),
           places: subject.places.map((p) => t("nowSplitPart", { place: placeName(p.place), count: p.count })).join(" · "),
         })
-      : t("nowSpread", { count: countedOf(subject) });
+      : t("nowSpread", { count: subject.places.length });
 
   if (renderCard && step.kind === "list") {
     const count = countedOf(subject);

@@ -31,7 +31,7 @@ import { displayDomainLabel } from "@ohmail/app-logic/text/idn";
 import { useFrame, useReport } from "../../frame/index.js";
 import { useOwnAddresses, usePressWhereOn } from "../../frame/room.js";
 import { NONE } from "../../host/index.js";
-import { useText, useTextLookup } from "../../text/index.js";
+import { useText, useTextLookup, type Text } from "../../text/index.js";
 import { PartsContext } from "../parts.js";
 import { ScreenerAboveContext } from "../../screener/contract.js";
 import { ContactDetails, type ContactOf } from "./Contact.js";
@@ -252,6 +252,16 @@ function fallbackRules(rules: readonly RuleEntity[], scope: ScreeningScope): rea
   return scope === "domain" ? rules.filter((rule) => rule.kind === "domain") : rules;
 }
 
+/** One note per rule line: both conditions when the rule has both terms, one condition otherwise. */
+function ruleNote(t: Text, r: RuleEntity, address: string): string {
+  if (r.subjectContains && r.bodyContains) {
+    return `${t("ruleSubject", { term: r.subjectContains })} · ${t("ruleBody", { term: r.bodyContains })}`;
+  }
+  if (r.subjectContains) return t("ruleSubject", { term: r.subjectContains });
+  if (r.bodyContains) return t("ruleBody", { term: r.bodyContains });
+  return r.kind === "domain" ? t("scopeDomain", { domain: displayDomainLabel(address) }) : t("ruleAll");
+}
+
 function screeningExtras({
   sender,
   moving,
@@ -351,13 +361,7 @@ function screeningExtras({
       ...ruleLines.map(({ rule: r, count }) => ({
         detail: count === null ? undefined : t("scopeCountOne", { count }),
         place: ownPlace(r.destination),
-        note: r.subjectContains
-          ? t("ruleSubject", { term: r.subjectContains })
-          : r.bodyContains
-            ? t("ruleBody", { term: r.bodyContains })
-            : r.kind === "domain"
-              ? t("scopeDomain", { domain: displayDomainLabel(address) })
-              : t("ruleAll"),
+        note: ruleNote(t, r, address),
       })),
       ...(inPlay.inside?.places ?? []).map(({ place, senders, count }) => ({
         detail: t("scopeCountOne", { count }),

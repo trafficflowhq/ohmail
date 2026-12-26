@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Menu, MenuItem } from "@ohmail/ui/base";
 import { SelectionBar, type PanelVerb } from "@ohmail/ui/mail";
 import { useSelectionBar } from "../frame/commands.js";
@@ -25,9 +25,14 @@ export function SelectionFoot(props: SelectionFootProps) {
 
 export function SelectionStatus({ count }: { count: number }) {
   const t = useText("ohbox");
+  // Keep the last count in the region after the selection empties, so the clearing is announced.
+  const [wasPicked, setWasPicked] = useState(count > 0);
+  useEffect(() => {
+    if (count > 0) setWasPicked(true);
+  }, [count]);
   return (
     <span className="oh-vh" aria-live="polite" aria-atomic="true">
-      {count > 0 ? t("picked", { count }) : ""}
+      {count > 0 || wasPicked ? t("picked", { count }) : ""}
     </span>
   );
 }
