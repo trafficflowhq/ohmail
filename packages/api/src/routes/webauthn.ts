@@ -1,6 +1,6 @@
 import { serviceContext } from "../context.js";
 import type { Route } from "../router.js";
-import { clientKind, json, readBody } from "./shared.js";
+import { clientKind, json, noContent, readBody } from "./shared.js";
 import { auth, enrollmentResult, webSession } from "./shared-cloud.js";
 
 /**
@@ -34,6 +34,37 @@ export const webauthnRoutes: Route[] = [
         serviceContext(deps, req), body, { client: clientKind(deps) },
       );
       return enrollmentResult(deps, result);
+    },
+  },
+  /* The person's own passkeys, in Settings. None is `enrollmentOk`: a session that has yet to prove a factor neither
+     reads nor changes them. Removing one asks for a fresh factor, here and once more inside `AuthService.passkeyRemove`. */
+  {
+    method: "GET",
+    pattern: "/auth/passkeys",
+    relay: true,
+    cost: "ceremony",
+    handler: async (req, deps) => json(await auth(deps).passkeys(serviceContext(deps, req)), 200),
+  },
+  {
+    method: "PATCH",
+    pattern: "/auth/passkeys/:id",
+    relay: true,
+    cost: "ceremony",
+    handler: async (req, deps, params) => {
+      const body = await readBody<{ label: unknown }>(req);
+      await auth(deps).passkeyRename(serviceContext(deps, req), { id: params.id!, label: body.label });
+      return noContent();
+    },
+  },
+  {
+    method: "DELETE",
+    pattern: "/auth/passkeys/:id",
+    relay: true,
+    cost: "ceremony",
+    options: { stepUp: true },
+    handler: async (req, deps, params) => {
+      await auth(deps).passkeyRemove(serviceContext(deps, req), { id: params.id! });
+      return noContent();
     },
   },
   {

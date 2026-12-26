@@ -1,7 +1,7 @@
 import { useContext, useMemo, useState, useSyncExternalStore } from "react";
 import { SessionFactors, useSecurityLine, type FactorFacts } from "@ohmail/app/settings";
 import type {
-  AccountDoor, Answer, DeviceKind, DeviceSession, DevicesDoor, FactorSlot, InvitesDoor, PasswordDoor, SecurityDoor,
+  AccountDoor, Answer, DeviceKind, DeviceSession, DevicesDoor, FactorSlot, InvitesDoor, Passkey, PasswordDoor, SecurityDoor,
 } from "@ohmail/app/account";
 import { clock, dateStamp } from "@ohmail/app-logic/text/format";
 import { qrEncode, qrSvgPath } from "@ohmail/app-logic/doors/qr";
@@ -186,6 +186,10 @@ export function hostedSettingsPanes(
   const signOut = () => bridge.request("act", { act: "signOut" });
   const readUser = () => readHostedUser(request<Session>("/auth/session"), config.accountId, expected);
 
+  /** Null where the list did not come, from an older server too: the session still says that a passkey stands. */
+  const readPasskeys = (): Promise<readonly Passkey[] | null> =>
+    request<{ items: Passkey[] }>("/auth/passkeys").then(({ items }) => items, () => null);
+
   async function pairs(grant: PairGrant) {
     const { items } = await native<{ items: PairRow[] }>({ do: "pairs" });
     return items.filter((item) => item.grant === grant && item.status === "live");
@@ -272,13 +276,14 @@ export function hostedSettingsPanes(
     return useMemo(() => ({
       read: async () => {
         try {
-          const { twofaEnrolled } = await readUser();
+          const [{ twofaEnrolled }, passkeys] = await Promise.all([readUser(), readPasskeys()]);
           if (!twofaEnrolled) throw new Error("Missing enrolled factors");
           const { totp, webauthn, recoveryCodes, recoveryCount } = twofaEnrolled;
           factors = { totp, webauthn, recoveryCodes, recoveryCount };
           for (const notify of listeners) notify();
           return { ok: true, value: {
             passkey: twofaEnrolled.webauthn === true,
+            ...(passkeys === null ? {} : { passkeys }),
             authenticator: twofaEnrolled.totp === true,
             recoveryCodes: twofaEnrolled.recoveryCodes === true,
             recoveryCount,
@@ -299,6 +304,15 @@ export function hostedSettingsPanes(
       }, ref("tryAgain")),
       removeAuthenticator: () => tried(async () => {
         await request("/auth/2fa/totp", "DELETE");
+        return null;
+      }, ref("tryAgain")),
+      // A passkey is made in a browser: this page has no key of the server's own address to make it with.
+      renamePasskey: (id: string, label: string) => tried(async () => {
+        await request(`/auth/passkeys/${encodeURIComponent(id)}`, "PATCH", { label });
+        return null;
+      }, ref("tryAgain")),
+      removePasskey: (id: string) => tried(async () => {
+        await request(`/auth/passkeys/${encodeURIComponent(id)}`, "DELETE");
         return null;
       }, ref("tryAgain")),
     }), [ref]);

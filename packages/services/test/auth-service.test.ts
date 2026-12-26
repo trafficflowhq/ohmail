@@ -1909,6 +1909,117 @@ describe("AuthService — step-up & last-factor guard", () => {
     expect(after.user.twofaEnrolled.totp).toBe(false);
   });
 
+  it("lists a person's own passkeys, named and dated, without a key or its id", async () => {
+    const h = await harness();
+    const user = await register(h);
+    const other = await register(h, "ada@x.example");
+    await enrollWebauthn(h, user);
+    h.clock.advance(60_000);
+    await enrollWebauthn(h, other);
+    const { items } = await h.svc.passkeys(await stepUppedCtx(h, user));
+    expect(items).toEqual([{ id: expect.any(String), label: "MacBook", createdAt: expect.any(String), lastUsedAt: null }]);
+  });
+
+  it("renames only a passkey of the person asking, and keeps a clean short name", async () => {
+    const h = await harness();
+    const user = await register(h);
+    const other = await register(h, "ada@x.example");
+    await enrollWebauthn(h, user);
+    await enrollWebauthn(h, other);
+    const mine = await stepUppedCtx(h, user);
+    const theirs = await stepUppedCtx(h, other);
+    const id = (await h.svc.passkeys(mine)).items[0]!.id;
+
+    await expect(h.svc.passkeyRename(theirs, { id, label: "Taken" })).rejects.toMatchObject({ httpStatus: 404 });
+    await expect(h.svc.passkeyRename(mine, { id: "nothing", label: "Phone" })).rejects.toMatchObject({ httpStatus: 404 });
+    for (const label of ["", "  \u200b\n ", "\u200d", undefined, 7]) {
+      await expect(h.svc.passkeyRename(mine, { id, label })).rejects.toMatchObject({ httpStatus: 400 });
+    }
+    expect((await h.svc.passkeys(mine)).items[0]!.label).toBe("MacBook");
+    await h.svc.passkeyRename(mine, { id, label: `  Work\u202e\nkey ${"\u{1F511}".repeat(80)}` });
+    expect((await h.svc.passkeys(mine)).items[0]!.label).toBe(`Work key ${"\u{1F511}".repeat(51)}`);
+    // A soft hyphen is dropped without a gap, and joined emoji stay one.
+    await h.svc.passkeyRename(mine, { id, label: "Tele\u00adfon \u{1F469}\u200d\u{1F467}" });
+    expect((await h.svc.passkeys(mine)).items[0]!.label).toBe("Telefon \u{1F469}\u200d\u{1F467}");
+  });
+
+  it("removing a passkey needs a fresh factor, its own person, and another factor that stays", async () => {
+    const h = await harness();
+    const user = await register(h);
+    const other = await register(h, "ada@x.example");
+    await enrollWebauthn(h, user);
+    await enrollWebauthn(h, other);
+    await enrollWebauthn(h, other);
+    const mine = await stepUppedCtx(h, user);
+    const id = (await h.svc.passkeys(mine)).items[0]!.id;
+
+    // Another person's removal finds nothing, and the only factor stays.
+    await expect(h.svc.passkeyRemove(await stepUppedCtx(h, other), { id })).rejects.toMatchObject({ httpStatus: 404 });
+    await expect(h.svc.passkeyRemove(mine, { id })).rejects.toMatchObject({ code: "unprocessable", httpStatus: 422 });
+    // Recovery codes are a way back in, not a factor that lets the last one go.
+    await h.svc.generateRecoveryCodes(mine);
+    await expect(h.svc.passkeyRemove(mine, { id })).rejects.toMatchObject({ httpStatus: 422 });
+    // An authenticator that was started and never confirmed is no factor either.
+    await h.svc.totpEnroll(mine);
+    await expect(h.svc.passkeyRemove(mine, { id })).rejects.toMatchObject({ httpStatus: 422 });
+    expect((await h.svc.passkeys(mine)).items).toHaveLength(1);
+
+    await enrollTotp(h, user);
+    h.clock.advance(20 * 60_000);
+    await expect(h.svc.passkeyRemove(mine, { id })).rejects.toMatchObject({ code: "step_up_required", httpStatus: 403 });
+    const fresh = await stepUppedCtx(h, user);
+    await h.svc.passkeyRemove(fresh, { id });
+    expect((await h.svc.passkeys(fresh)).items).toEqual([]);
+    expect((await h.svc.getSession(fresh)).user.twofaEnrolled).toMatchObject({ webauthn: false, totp: true });
+    // Every other session of the person went with it, and nobody else's.
+    const rows = await h.db.select().from(sessions).where(isNull(sessions.revokedAt));
+    expect(rows.filter((r) => r.userId === user.userId).map((r) => r.id)).toEqual([fresh.sessionId]);
+    expect(rows.some((r) => r.userId === other.userId)).toBe(true);
+  });
+
+  it("the passkey and the authenticator removed at once: one of them stays", async () => {
+    const h = await harness();
+    const user = await register(h);
+    await enrollTotp(h, user);
+    await enrollWebauthn(h, user);
+    const ctx = await stepUppedCtx(h, user);
+    const { id } = (await h.svc.passkeys(ctx)).items[0]!;
+    const done = await Promise.allSettled([h.svc.passkeyRemove(ctx, { id }), h.svc.totpRemove(ctx)]);
+    expect(done.map((d) => d.status).sort()).toEqual(["fulfilled", "rejected"]);
+    const { webauthn, totp } = (await h.svc.getSession(ctx)).user.twofaEnrolled;
+    expect([webauthn, totp].filter(Boolean)).toHaveLength(1);
+  });
+
+  it("a removed passkey proves nothing more, by a challenge that was open before it went", async () => {
+    const h = await harness();
+    const user = await register(h);
+    await enrollTotp(h, user);
+    const key = await enrollWebauthn(h, user);
+    const ctx = await stepUppedCtx(h, user);
+    const answer = (options: unknown) =>
+      key.assert({ rpID: RPID, challenge: (options as { challenge: string }).challenge, origin: ORIGIN });
+    const stepUp = await h.svc.stepUpWebauthnOptions(ctx);
+    const held = await h.svc.login(h.ctxFor(), { email: "gil@x.example", password: "account-signin-password" }) as { loginToken: string };
+    const signIn = await h.svc.webauthnAssertOptions(h.ctxFor(), { loginToken: held.loginToken });
+
+    await h.svc.passkeyRemove(ctx, { id: (await h.svc.passkeys(ctx)).items[0]!.id });
+    await expect(h.svc.stepUpWebauthnVerify(ctx, { credential: answer(stepUp.options) })).rejects.toMatchObject({ httpStatus: 401 });
+    await expect(h.svc.webauthnAssertVerify(h.ctxFor(), { loginToken: held.loginToken, credential: answer(signIn.options) }))
+      .rejects.toMatchObject({ httpStatus: 401 });
+  });
+
+  it("of two passkeys removed at once one stays", async () => {
+    const h = await harness();
+    const user = await register(h);
+    await enrollWebauthn(h, user);
+    await enrollWebauthn(h, user);
+    const ctx = await stepUppedCtx(h, user);
+    const [a, b] = (await h.svc.passkeys(ctx)).items;
+    const done = await Promise.allSettled([a!, b!].map((k) => h.svc.passkeyRemove(ctx, { id: k.id })));
+    expect(done.map((d) => d.status).sort()).toEqual(["fulfilled", "rejected"]);
+    expect((await h.svc.passkeys(ctx)).items).toHaveLength(1);
+  });
+
   /**
    * Removing a second factor is the gesture somebody makes when they
    * believe that factor is compromised, and it used to revoke nothing: every session the removed
@@ -2720,6 +2831,11 @@ describe("AuthService — a sign-in completing while a revoke runs is signed out
       keeps: (p) => [p.caller.sessionId!],
     },
     "removes the authenticator": { run: (h, p) => h.svc.totpRemove(p.caller), keeps: (p) => [p.caller.sessionId!], passkey: true },
+    "removes the passkey": {
+      run: async (h, p) => h.svc.passkeyRemove(p.caller, { id: (await h.svc.passkeys(p.caller)).items[0]!.id }),
+      keeps: (p) => [p.caller.sessionId!],
+      passkey: true,
+    },
   };
 
   /** Each redeem, armed: its grant minted by the other session (or its first step taken); the call spends it. */
@@ -2758,6 +2874,8 @@ describe("AuthService — a sign-in completing while a revoke runs is signed out
     ["a desktop link claim", "changes the password"], ["an OAuth code exchange", "changes the password"],
     ["a desktop link claim", "removes the authenticator"], ["an OAuth code exchange", "removes the authenticator"],
     ["a TOTP sign-in", "changes the password"], ["a passkey sign-in", "removes the authenticator"],
+    ["a passkey sign-in", "removes the passkey"], ["a TOTP sign-in", "removes the passkey"],
+    ["a desktop link claim", "removes the passkey"], ["an OAuth code exchange", "removes the passkey"],
   ];
 
   for (const [redeem, door] of CELLS) {

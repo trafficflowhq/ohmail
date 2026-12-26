@@ -6435,7 +6435,21 @@
     "byHandLabel": "Or type the key in by hand",
     "copy": "Copy",
     "copied": "Copied",
-    "copyFailed": "Could not copy"
+    "copyFailed": "Could not copy",
+    "anotherPasskey": "Another passkey",
+    "add": "Add",
+    "addPasskey": "Add a passkey",
+    "passkeyAdded": "Added {day}",
+    "passkeyUsed": "last used {day}",
+    "passkeyMore": "Actions for {name}",
+    "rename": "Rename",
+    "renamePasskey": "Rename passkey",
+    "passkeyName": "Name",
+    "removePasskeyAsk": "Remove “{name}”?",
+    "removePasskeyLine": "You can no longer sign in with it. Your other devices are signed out, this one stays signed in.",
+    "passkeyGone": "This passkey is no longer here.",
+    "passkeyHere": "This device already has a passkey for this account.",
+    "lastFactor": "The last way to sign in stays."
   },
   "accountOwn": {
     "signedInLabel": "Signed in as",

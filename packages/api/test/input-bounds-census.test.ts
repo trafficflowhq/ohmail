@@ -281,6 +281,8 @@ const PATH_PARAMS_ONLY: ReadonlyArray<string> = [
   "POST /auth/2fa/webauthn/register/options",
   "POST /auth/2fa/totp/enroll",
   "DELETE /auth/2fa/totp",
+  "GET /auth/passkeys",
+  "DELETE /auth/passkeys/:id",
   "POST /auth/2fa/recovery-codes",
   "GET /devices",
   "DELETE /devices/:id",
@@ -787,6 +789,7 @@ const CENSUS: Readonly<Record<string, Disposition>> = {
   "GET /img": { bounds: [PROXY_URL_MAX_CHARS] },
 
   // ── contacts + notes ────────────────────────────────────────────────────────────────────
+  "PATCH /auth/passkeys/:id": { door: "`label` is a passkey's name: cut to its length and stored on one column" },
   "PATCH /contacts/:id": { door: "`name` is stored on one column" },
   "POST /contacts/:id/notes": { door: "`body` is a note, stored on one column" },
   "POST /threads/:id/notes": { door: "`body` is a note, stored on one column" },

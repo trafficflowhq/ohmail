@@ -134,7 +134,7 @@ function Sender({
       type="button"
       className={selection ? "oh-control oh-messagehead-contact" : "oh-control oh-messagehead-sender"}
       data-sender-line={selection ? undefined : ""}
-      aria-label={addressOnly ? address : `${printed} ${address}`}
+      aria-label={addressOnly || printed === address ? address : `${printed} ${address}`}
       aria-haspopup="dialog"
       aria-expanded={sender.expanded ?? false}
       aria-controls={sender.expanded ? sender.controls : undefined}

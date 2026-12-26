@@ -25,6 +25,7 @@ const verbs = (...v: string[]): WriteRoute => ({ rows: "sync", verbs: v });
 export const WRITE_ROWS: Readonly<Record<string, WriteRoute>> = {
   "DELETE /account": none,
   "DELETE /auth/2fa/totp": none,
+  "DELETE /auth/passkeys/:id": none,
   // A calendar's connection removed: its records' deletions drain from `/sync`; a direct call, never a verb.
   "DELETE /calendar/connections/:id": direct,
   "DELETE /calendar/writes/:id": direct,
@@ -49,6 +50,7 @@ export const WRITE_ROWS: Readonly<Record<string, WriteRoute>> = {
   "DELETE /workflows/:id": none,
   "PATCH /account/ai": none,
   "PATCH /account/screening": none,
+  "PATCH /auth/passkeys/:id": none,
   "PATCH /account/storage": none,
   "PATCH /calendar/calendars/:id": direct,
   "PATCH /calendar/settings": direct,
