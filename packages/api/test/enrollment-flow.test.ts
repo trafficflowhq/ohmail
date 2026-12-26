@@ -409,6 +409,46 @@ describe("an enrollment session is fenced to the enrollment surface", () => {
     expect((await res.json()).error.code).toBe("enrollment_incomplete");
   });
 
+  it("the passkeys' own routes: closed to a sign-up that is not finished, to another person, and without the page's token", async () => {
+    const { deps } = await makeDeps();
+    const unfinished = await register(deps, "unfinished@x.example");
+    const one = "/auth/passkeys/00000000-0000-4000-8000-000000000000";
+    const rename = JSON.stringify({ label: "Mine now" });
+    for (const [method, path] of [["GET", "/auth/passkeys"], ["PATCH", one], ["DELETE", one]] as const) {
+      const res = await H(req(method, path, {
+        cookie: unfinished.cookie, headers: { "x-csrf-token": unfinished.csrf }, ...(method === "PATCH" ? { body: rename } : {}),
+      }), deps);
+      expect([method, res.status, (await res.json()).error.code]).toEqual([method, 403, "enrollment_incomplete"]);
+    }
+
+    /** A person with a passkey, signed in in full: the cookies the first factor was exchanged for. */
+    const signedIn = async (email: string) => {
+      const e = await register(deps, email);
+      const { res } = await enrollPasskey(deps, { cookie: e.cookie, headers: { "x-csrf-token": e.csrf } });
+      expect(res.status).toBe(200);
+      const c = setCookieMap(res);
+      return { cookie: `__Host-tf_session=${c.tf_session}; __Host-tf_csrf=${c.tf_csrf}`, csrf: c.tf_csrf! };
+    };
+    const ada = await signedIn("ada@x.example");
+    const bea = await signedIn("bea@x.example");
+    const list = async (who: typeof ada) => (await (await H(req("GET", "/auth/passkeys", { cookie: who.cookie }), deps)).json()).items;
+    const [key] = await list(ada);
+    expect(Object.keys(key).sort()).toEqual(["createdAt", "id", "label", "lastUsedAt"]);
+
+    const path = `/auth/passkeys/${key.id}`;
+    const as = (who: typeof ada, method: string, body?: string) =>
+      H(req(method, path, { cookie: who.cookie, headers: { "x-csrf-token": who.csrf }, ...(body ? { body } : {}) }), deps);
+    expect((await as(bea, "PATCH", rename)).status).toBe(404);
+    expect((await as(bea, "DELETE")).status).toBe(404);
+    expect((await H(req("PATCH", path, { cookie: ada.cookie, body: rename }), deps)).status).toBe(403);
+    expect((await list(ada))[0].label).toBe("MacBook");
+    expect((await as(ada, "PATCH", JSON.stringify({ label: "Desk" }))).status).toBe(204);
+    // The only way in stays, and is said so.
+    const last = await as(ada, "DELETE");
+    expect([last.status, (await last.json()).error.code]).toEqual([422, "unprocessable"]);
+    expect((await list(ada)).map((k: { label: string }) => k.label)).toEqual(["Desk"]);
+  });
+
   /**
    * THE EXACT ALLOWLIST, asserted against the whole route table rather than a
    * hand-picked handful of paths. A future route that silently gains `enrollmentOk`

@@ -77,6 +77,7 @@ export function layerHistory(
   let top = -1;
   const onward = forwardOver(history, () => hearing.get(window) === token);
   let due: ReturnType<typeof setTimeout> | null = null;
+  let current: (() => void) | null = null;
   // This list's turn to hear the window: taken when a layer is kept, and kept when the layers are dropped.
   const token = Symbol("layer-list");
   let installed = false;
@@ -157,7 +158,10 @@ export function layerHistory(
   const stand: NonNullable<HostAddress["layers"]> = (next) => {
     stack = next;
     note();
-    const unwatch = next.watch(later);
+    // Each stand keeps a watcher of its own: dropping this one leaves the later registration still watched.
+    const mine: () => void = () => void (current === mine && later());
+    current = mine;
+    const unwatch = next.watch(mine);
     // Before the frame hears of it: the address may still have to be put right. Once, and it stays: with no stack
     // it only passes over the entries a dropped stack left behind.
     hearing.set(window, token);
@@ -168,6 +172,9 @@ export function layerHistory(
     later();
     return () => {
       unwatch();
+      // Only the current registration takes down what stands; a replacement owns it by now.
+      if (current !== mine) return;
+      current = null;
       if (due !== null) clearTimeout(due);
       due = null;
       stack = null;

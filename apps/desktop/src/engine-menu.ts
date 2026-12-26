@@ -25,7 +25,7 @@ import {
   type Point,
 } from "@ohmail/ui/base";
 import { cssPoint } from "@ohmail/ui/viewport";
-import { LETTER_FRAME } from "@ohmail/app/reader";
+import { LETTER_FRAME, letterHoldsSelection } from "@ohmail/app/reader";
 import { reportPageSelection } from "./native.js";
 
 /** What a link's or a picture's menu offers: the link to copy and follow, the picture's web address to copy. */
@@ -194,7 +194,8 @@ export function openLetterMenu(doc: Document, at: Point | null): void {
   const View = doc.defaultView;
   if (found === null || View === null) return;
   const { frame, target, point } = found;
-  const link = linkMenuOf(target);
+  // A held selection wins over the focus: the letter keeps its Copy and Select all, as the page's own text does.
+  const link = at === null && letterHoldsSelection(frame) ? null : linkMenuOf(target);
   if (link !== null) {
     asked?.({ at: point, ...link });
     return;

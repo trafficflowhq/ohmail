@@ -10,6 +10,14 @@ export interface TwofaEnrolled {
   recoveryGeneration?: string;
 }
 
+/** One passkey as its person sees it. */
+export interface PasskeyDTO {
+  id: string;
+  label: string;
+  createdAt: string;
+  lastUsedAt: string | null;
+}
+
 export interface SessionUser {
   userId: string;
   accountId: string;

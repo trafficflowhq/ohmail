@@ -20,6 +20,7 @@
  * remembers when the wizard was preparing a set and still needs an acknowledgement.
  */
 
+import { deviceLabel } from "../../device-label";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import {
@@ -853,14 +854,4 @@ function scrubCheckoutSession(): void {
   if (!url.searchParams.has("session_id")) return;
   url.searchParams.delete("session_id");
   window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
-}
-
-function deviceLabel(): string {
-  if (typeof navigator === "undefined") return "This browser";
-  const ua = navigator.userAgent;
-  const os = /Mac/.test(ua) ? "Mac" : /Windows/.test(ua) ? "Windows"
-    : /Android/.test(ua) ? "Android" : /iPhone|iPad/.test(ua) ? "iOS" : "";
-  const browser = /Edg\//.test(ua) ? "Edge" : /Chrome\//.test(ua) ? "Chrome"
-    : /Safari\//.test(ua) ? "Safari" : /Firefox\//.test(ua) ? "Firefox" : "Browser";
-  return os ? `${browser} on ${os}` : browser;
 }

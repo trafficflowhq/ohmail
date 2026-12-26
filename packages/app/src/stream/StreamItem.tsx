@@ -1,4 +1,4 @@
-import { memo, useState, type ComponentProps } from "react";
+import { memo, useLayoutEffect, useRef, useState, type ComponentProps } from "react";
 import type { EngineMessage } from "@ohmail/wire";
 import type { ConversationShown } from "@ohmail/app-logic/reader";
 import type { StreamModel } from "@ohmail/app-logic/streams";
@@ -49,6 +49,8 @@ interface StreamItemProps {
   setWhole: (id: string, open: boolean) => void;
 }
 
+const FOLD_BUTTON = ".oh-message-more button[aria-expanded]";
+
 export const StreamItem = memo(function StreamItem(props: StreamItemProps) {
   const {
     m,
@@ -78,15 +80,26 @@ export const StreamItem = memo(function StreamItem(props: StreamItemProps) {
     hydrateOpened,
     conversation,
   );
+  const foldKeys = useRef<string | null>(null);
   const control = (): void => {
     if (phone) {
       open(m.id);
       return;
     }
+    const button = card.current?.querySelector(FOLD_BUTTON);
+    foldKeys.current = button && card.current?.ownerDocument.activeElement === button ? m.id : null;
     fold();
     if (!whole) open(m.id);
     else closeAddress(m.id);
   };
+  useLayoutEffect(() => {
+    if (foldKeys.current !== m.id) return;
+    const doc = card.current?.ownerDocument;
+    if (doc && doc.activeElement === doc.body) {
+      card.current?.querySelector<HTMLElement>(FOLD_BUTTON)?.focus({ preventScroll: true });
+    }
+    foldKeys.current = null;
+  }, [card, whole, m.id]);
   // A linked News card hands its landing to the thread reader.
   const anchorThread = props.linked || (place === "receipts" && addressed);
   return (
@@ -105,6 +118,7 @@ export const StreamItem = memo(function StreamItem(props: StreamItemProps) {
       onFocus={(event) => {
         const card = event.currentTarget;
         if (
+          foldKeys.current !== m.id &&
           !phone &&
           (whole || conversation !== undefined) &&
           !addressed &&

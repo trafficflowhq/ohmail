@@ -20,9 +20,19 @@ import {
   type GatedState,
 } from "../gated.js";
 
+/** One passkey: what its person called it, when it came and when it last signed in, as instants. */
+export interface Passkey {
+  readonly id: string;
+  readonly label: string;
+  readonly createdAt: string;
+  readonly lastUsedAt: string | null;
+}
+
 /** What the account has enrolled. */
 export interface Enrolled {
   readonly passkey: boolean;
+  /** Each passkey, where the server lists them: an older one says only that there is one. */
+  readonly passkeys?: readonly Passkey[];
   readonly authenticator: boolean;
   /** Unused recovery codes exist. */
   readonly recoveryCodes: boolean;
@@ -41,6 +51,14 @@ export interface SecurityDoor {
   /** Finishes the enrolment with the app's code, as typed and trimmed. */
   activate(code: string): Promise<Answer<null>>;
   removeAuthenticator(): Promise<Answer<null>>;
+  /**
+   * Makes a passkey on this device and enrols it. Left out where the device cannot make one for this server. The
+   * device's own dialog opens only while `standing` says the pane is still there.
+   */
+  addPasskey?(standing: () => boolean): Promise<Answer<null>>;
+  renamePasskey(id: string, label: string): Promise<Answer<null>>;
+  /** Every other session is signed out with it, as with an authenticator removed. */
+  removePasskey(id: string): Promise<Answer<null>>;
 }
 
 /** The gated verbs, as the machine parks and sends them. The authenticator's code rides the act while it is sent. */
@@ -48,7 +66,10 @@ export type SecurityAct =
   | { readonly kind: "newCodes" }
   | { readonly kind: "startAuthenticator" }
   | { readonly kind: "activate"; readonly code: string }
-  | { readonly kind: "removeAuthenticator" };
+  | { readonly kind: "removeAuthenticator" }
+  | { readonly kind: "addPasskey" }
+  | { readonly kind: "renamePasskey"; readonly id: string; readonly label: string }
+  | { readonly kind: "removePasskey"; readonly id: string };
 
 /** What the pane draws. */
 export interface SecurityModel {
@@ -70,6 +91,11 @@ export interface SecurityModel {
   readonly authenticator:
     | { readonly at: "rest" }
     | { readonly at: "key"; readonly key: string; readonly uri?: string; readonly code: string };
+  /** The question over one passkey: none, its new name being typed, or whether it goes. */
+  readonly passkey:
+    | { readonly at: "rest" }
+    | { readonly at: "rename"; readonly id: string; readonly label: string }
+    | { readonly at: "remove"; readonly id: string };
   /** The verb on its way, for the control that says it is working. */
   readonly working: SecurityAct["kind"] | null;
   /** Why the last verb did not go through, and which verb it was. */
@@ -93,13 +119,27 @@ export interface SecurityModel {
   cancelAuthenticator(): void;
   /** Offered only while a passkey is also enrolled. */
   removeAuthenticator(): void;
+  /** Left out where this device cannot make a passkey. */
+  addPasskey?: () => void;
+  askRenamePasskey(id: string): void;
+  typePasskey(label: string): void;
+  /** Offered only while another factor would survive it: {@link passkeyMayGo}. */
+  askRemovePasskey(id: string): void;
+  /** The open question's own Confirm. */
+  confirmPasskey(): void;
+  cancelPasskey(): void;
 }
+
+/** Whether a passkey may go: another passkey or an authenticator has to remain. The server holds the same rule. */
+export const passkeyMayGo = (enrolled: Enrolled): boolean =>
+  enrolled.authenticator || (enrolled.passkeys?.length ?? 0) > 1;
 
 /** The pane's state: what was read, the two sheets, and the one gated act. */
 export interface SecurityState {
   readonly enrolled: SecurityModel["enrolled"];
   readonly codes: SecurityModel["codes"];
   readonly authenticator: SecurityModel["authenticator"];
+  readonly passkey: SecurityModel["passkey"];
   readonly gate: GatedState<SecurityAct>;
 }
 
@@ -113,7 +153,13 @@ export type SecurityPress =
   | { readonly kind: "typeCode"; readonly code: string }
   | { readonly kind: "activate" }
   | { readonly kind: "cancelAuthenticator" }
-  | { readonly kind: "removeAuthenticator" };
+  | { readonly kind: "removeAuthenticator" }
+  | { readonly kind: "addPasskey" }
+  | { readonly kind: "askRenamePasskey"; readonly id: string }
+  | { readonly kind: "typePasskey"; readonly label: string }
+  | { readonly kind: "askRemovePasskey"; readonly id: string }
+  | { readonly kind: "confirmPasskey" }
+  | { readonly kind: "cancelPasskey" };
 
 export type SecurityEvent =
   | SecurityPress
@@ -139,6 +185,7 @@ export const SECURITY_START: SecurityState = {
   enrolled: { at: "loading" },
   codes: { at: "rest" },
   authenticator: { at: "rest" },
+  passkey: { at: "rest" },
   gate: GATED_IDLE,
 };
 
@@ -163,7 +210,7 @@ function tried(state: SecurityState, act: SecurityAct, taken: Partial<SecuritySt
  * the ways out of a sheet an act's own answer carries.
  */
 function pressed(state: SecurityState, press: SecurityPress): SecurityStepped {
-  const { enrolled, codes, authenticator } = state;
+  const { enrolled, codes, authenticator, passkey } = state;
   // Taken whatever the read after the act said: the set's Done, which sends nothing, and the key's code, the code
   // that finishes its enrolment, and its Cancel.
   switch (press.kind) {
@@ -180,6 +227,8 @@ function pressed(state: SecurityState, press: SecurityPress): SecurityStepped {
     }
     case "cancelAuthenticator":
       return authenticator.at === "key" ? stays({ ...state, authenticator: { at: "rest" } }) : stays(state);
+    case "cancelPasskey":
+      return passkey.at === "rest" ? stays(state) : stays({ ...state, passkey: { at: "rest" } });
   }
   if (enrolled.at !== "read") return stays(state);
   switch (press.kind) {
@@ -201,6 +250,32 @@ function pressed(state: SecurityState, press: SecurityPress): SecurityStepped {
       return enrolled.authenticator && enrolled.passkey && authenticator.at === "rest"
         ? tried(state, { kind: "removeAuthenticator" })
         : stays(state);
+    case "addPasskey":
+      return tried(state, { kind: "addPasskey" });
+    case "askRenamePasskey": {
+      const named = enrolled.passkeys?.find((each) => each.id === press.id);
+      return named
+        ? stays({ ...state, passkey: { at: "rename", id: named.id, label: named.label } })
+        : stays(state);
+    }
+    case "typePasskey":
+      return passkey.at === "rename"
+        ? stays({ ...state, passkey: { ...passkey, label: press.label } })
+        : stays(state);
+    case "askRemovePasskey":
+      return passkeyMayGo(enrolled) && enrolled.passkeys?.some((each) => each.id === press.id)
+        ? stays({ ...state, passkey: { at: "remove", id: press.id } })
+        : stays(state);
+    case "confirmPasskey": {
+      const rest = { passkey: { at: "rest" } } as const;
+      if (passkey.at === "remove") return tried(state, { kind: "removePasskey", id: passkey.id }, rest);
+      const label = passkey.at === "rename" ? passkey.label.trim() : "";
+      if (passkey.at !== "rename" || label === "") return stays(state);
+      // The name it has already: the question closes and nothing is sent.
+      return enrolled.passkeys?.some((each) => each.id === passkey.id && each.label === label)
+        ? stays({ ...state, ...rest })
+        : tried(state, { kind: "renamePasskey", id: passkey.id, label }, rest);
+    }
   }
 }
 
@@ -257,12 +332,14 @@ export function securityModelOf(
   ask: GatedAsk | null,
   press: (press: SecurityPress) => void,
   checkCodes: SecurityModel["checkCodes"],
+  canAddPasskey: boolean,
 ): SecurityModel {
   const { gate } = state;
   return {
     enrolled: state.enrolled,
     codes: state.codes,
     authenticator: state.authenticator,
+    passkey: state.passkey,
     working: gate.at === "trying" ? gate.act.kind : null,
     problem: gate.at === "refused" ? { with: gate.act.kind, why: gate.refusal } : null,
     nothingRan: gate.nothingRan,
@@ -277,5 +354,11 @@ export function securityModelOf(
     activate: () => press({ kind: "activate" }),
     cancelAuthenticator: () => press({ kind: "cancelAuthenticator" }),
     removeAuthenticator: () => press({ kind: "removeAuthenticator" }),
+    ...(canAddPasskey ? { addPasskey: () => press({ kind: "addPasskey" }) } : {}),
+    askRenamePasskey: (id) => press({ kind: "askRenamePasskey", id }),
+    typePasskey: (label) => press({ kind: "typePasskey", label }),
+    askRemovePasskey: (id) => press({ kind: "askRemovePasskey", id }),
+    confirmPasskey: () => press({ kind: "confirmPasskey" }),
+    cancelPasskey: () => press({ kind: "cancelPasskey" }),
   };
 }

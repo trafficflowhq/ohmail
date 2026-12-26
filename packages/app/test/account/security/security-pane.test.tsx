@@ -560,3 +560,54 @@ describe("the pane's states", () => {
     expect([...addresses].sort()).toEqual(pictured.sort());
   });
 });
+
+describe("the passkeys, a line each", () => {
+  it("says when each came and was last used, and what its menu does", async () => {
+    vi.useFakeTimers({ now: Date.UTC(2026, 10, 11, 12), toFake: ["Date"] });
+    try {
+      drawn(STATES.passkeys.model);
+      const told = (name: string) =>
+        document.getElementById(line(name).getAttribute("aria-describedby")!)!.textContent;
+      expect(told("Laptop")).toBe("Added 3 Nov · last used today");
+      expect(told("Phone")).toBe("Added 6 Nov · last used yesterday");
+      expect(button(own("addPasskey"))).toBeTruthy();
+      fireEvent.click(button(own("passkeyMore").replace("{name}", "Phone"))!);
+      const items = within(await screen.findByRole("menu")).getAllByRole("menuitem");
+      expect(items.map((item) => item.textContent)).toEqual([own("rename"), own("remove")]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("the last way in says so in place of going", async () => {
+    const { model } = STATES.passkeys;
+    if (model.enrolled.at !== "read") throw new Error("the state is not read");
+    const only = {
+      ...model.enrolled,
+      authenticator: false,
+      passkeys: model.enrolled.passkeys!.slice(0, 1),
+    };
+    drawn({ ...model, enrolled: only });
+    fireEvent.click(button(own("passkeyMore").replace("{name}", "Laptop"))!);
+    const remove = within(await screen.findByRole("menu")).getAllByRole("menuitem")[1]!;
+    expect(remove.textContent).toContain(own("lastFactor"));
+    expect(remove.hasAttribute("disabled") || remove.getAttribute("aria-disabled") === "true").toBe(true);
+  });
+
+  it("the question names the passkey and says who is signed out; the name's field sends with Enter", () => {
+    const confirmPasskey = vi.fn();
+    drawn(STATES.removePasskey.model);
+    expect(seen(own("removePasskeyAsk").replace("{name}", "Phone"))).toBe(true);
+    expect(seen(own("removePasskeyLine"))).toBe(true);
+    cleanup();
+    drawn({ ...STATES.renamePasskey.model, confirmPasskey });
+    fireEvent.keyDown(screen.getByRole("textbox", { name: own("passkeyName") }), { key: "Enter" });
+    expect(confirmPasskey).toHaveBeenCalledTimes(1);
+  });
+
+  it("a server that lists none still says a passkey stands", () => {
+    drawn(STATES.rest.model);
+    expect(line(own("passkey")).textContent).toContain(own("on"));
+    expect(button(own("addPasskey"))).toBeNull();
+  });
+});

@@ -83,14 +83,18 @@ function repeatCapability(provider: CalendarProvider, serverUrl: string | null, 
   return shapes.length ? { repeatShapes: shapes } : {};
 }
 
-async function buildConnections(db: Db, accountId: string, ids: readonly string[], capabilities: CalendarRollout = false): Promise<Map<string, CalendarConnectionRecord>> {
-  if (ids.length === 0) return new Map();
-  const rows = await db.select({
+/** The account's connections: `null` ids read the whole account in snapshot order, an array only the ids named. */
+export async function buildConnections(db: Db, accountId: string, ids: readonly string[] | null, capabilities: CalendarRollout = false): Promise<Map<string, CalendarConnectionRecord>> {
+  if (ids?.length === 0) return new Map();
+  const found = db.select({
     id: calConnections.id, provider: calConnections.provider, label: calConnections.label, status: calConnections.status,
     errorCode: calConnections.errorCode, mailboxId: calConnections.mailboxId, serverUrl: calConnections.serverUrl,
     sourceHost: calConnections.sourceHost, consentedAt: calConnections.consentedAt, lastSyncedAt: calConnections.lastSyncedAt,
     nextPollAt: calConnections.nextPollAt, createdAt: calConnections.createdAt, updatedAt: calConnections.updatedAt,
-  }).from(calConnections).where(and(eq(calConnections.accountId, accountId), inArray(calConnections.id, [...ids])));
+  }).from(calConnections);
+  const rows = ids === null
+    ? await found.where(eq(calConnections.accountId, accountId)).orderBy(calConnections.createdAt, calConnections.id)
+    : await found.where(and(eq(calConnections.accountId, accountId), inArray(calConnections.id, [...ids])));
   return new Map(rows.map((r) => [r.id, {
     id: r.id,
     provider: r.provider as CalendarProvider,
