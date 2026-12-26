@@ -641,15 +641,19 @@ it.each([
     const scrollTop = () => grid.evaluate((node) => node.scrollTop);
     await event.evaluate((node) => {
       const scroll = node.closest(".oh-tg-scroll")!;
-      scroll.scrollTop += node.getBoundingClientRect().top - scroll.getBoundingClientRect().top + 8;
+      scroll.scrollTop += node.getBoundingClientRect().top - scroll.getBoundingClientRect().top - 26;
     });
     const jump = page.locator('.oh-tg-edge[data-side="above"] .oh-oos').first();
     await jump.waitFor({ timeout: 2500 });
     const before = await scrollTop();
     const box = (await event.boundingBox())!;
     const strip = (await grid.boundingBox())!;
-    const point = { x: box.x + box.width * 0.86, y: strip.y + 10 };
-    expect(box.y).toBeLessThan(strip.y);
+    // The line of what is earlier stands over the hours' edge; under it the event is its own control to its full width.
+    const point = { x: box.x + box.width * 0.86, y: strip.y + 34 + 4 };
+    expect(box.y, "its first line is behind the line of what is earlier").toBeLessThan(strip.y + 34);
+    expect(box.x + box.width, "the event has the whole day's width").toBeGreaterThan(width - 24);
+    const line = (await jump.boundingBox())!;
+    expect(line.y + line.height).toBeLessThan(point.y);
     expect(box.y + box.height).toBeGreaterThan(point.y);
     const targetsEvent = await event.evaluate(
       (node, { x, y }) => node.contains(document.elementFromPoint(x, y)),

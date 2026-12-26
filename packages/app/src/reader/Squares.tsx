@@ -13,6 +13,17 @@ import { squareKindsOf, squareStamp, type ThreadWalk } from "@ohmail/app-logic/r
 import { useDayClock } from "@ohmail/app-logic/session/day-clock";
 import { useLocale, useText, useTimeZone } from "../text/index.js";
 
+const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+
+/** The tip's preview: the snippet's first 64 units, kept to the last whole word the cut allows. */
+function previewOf(snippet: string | undefined): string {
+  const text = snippet?.trim().replace(/\s+/g, " ") ?? "";
+  if (text.length <= 64) return text;
+  const space = text.lastIndexOf(" ", 64);
+  const cut = space >= 0 ? space : (graphemes.segment(text).containing(64)?.index ?? 0);
+  return `${text.slice(0, cut)}…`;
+}
+
 interface Fit {
   readonly room: number;
   readonly pitch: number;
@@ -192,11 +203,7 @@ export function Squares({
       const own = kinds[index] === "own";
       const sender = own ? tm("markYou") : message.from.name?.trim() || message.from.address;
       const when = squareStamp(message, now, zone, locale, words);
-      const snippet = message.snippet?.trim().replace(/\s+/g, " ") ?? "";
-      const cut = snippet.slice(0, 64);
-      // A cut landing inside a surrogate pair would strand half a symbol; give that unit back.
-      const whole = /[\uD800-\uDBFF]$/.test(cut) ? cut.slice(0, -1) : cut;
-      const line = snippet.length > cut.length ? `${whole.replace(/\s+\S*$/, "") || cut}…` : cut;
+      const line = previewOf(message.snippet);
       const position = { position: index + 1, count: messages.length };
       const name = own
         ? tm("markMine", position)

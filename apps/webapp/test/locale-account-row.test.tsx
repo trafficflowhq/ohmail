@@ -50,24 +50,24 @@ describe("Settings → General → Language", () => {
 
   it("offers both languages, each named in its own language, with the active one pressed", () => {
     const selector = mount(controlsFor("de", async () => {})).language();
-    expect(selector.getAllByRole("button").map((button) => button.textContent)).toEqual(["English", "Deutsch"]);
-    expect(selector.getAllByRole("button", { pressed: true }).map((button) => button.textContent)).toEqual(["Deutsch"]);
+    expect(selector.getAllByRole("radio").map((button) => button.textContent)).toEqual(["English", "Deutsch"]);
+    expect(selector.getAllByRole("radio", { checked: true }).map((button) => button.textContent)).toEqual(["Deutsch"]);
   });
 
   it("pressing a language calls setLocale ONCE with that language", async () => {
     const calls: string[] = [];
     const selector = mount(controlsFor("en", async (next) => { calls.push(next); })).language();
-    await act(async () => { fireEvent.click(selector.getByRole("button", { name: "Deutsch" })); });
+    await act(async () => { fireEvent.click(selector.getByRole("radio", { name: "Deutsch" })); });
     expect(calls).toEqual(["de"]);
-    await act(async () => { fireEvent.click(selector.getByRole("button", { name: "English" })); });
+    await act(async () => { fireEvent.click(selector.getByRole("radio", { name: "English" })); });
     expect(calls).toEqual(["de"]);
   });
 
   it("a REFUSED write leaves the control where it was and SAYS so", async () => {
     const view = mount(controlsFor("en", async () => { throw new Error("write refused"); }));
     const selector = view.language();
-    await act(async () => { fireEvent.click(selector.getByRole("button", { name: "Deutsch" })); });
-    expect(selector.getAllByRole("button", { pressed: true }).map((button) => button.textContent)).toEqual(["English"]);
+    await act(async () => { fireEvent.click(selector.getByRole("radio", { name: "Deutsch" })); });
+    expect(selector.getAllByRole("radio", { checked: true }).map((button) => button.textContent)).toEqual(["English"]);
     expect(view.container.textContent).toContain(settings.languageFailed);
   });
 
@@ -75,7 +75,7 @@ describe("Settings → General → Language", () => {
     const { container } = mount(null);
     const pane = within(container);
     expect(pane.getByRole("button", { name: settings.themeAuto })).toBeTruthy();
-    expect(pane.queryByRole("group", { name: settings.languageAria })).toBeNull();
+    expect(pane.queryByRole("radiogroup", { name: settings.languageAria })).toBeNull();
     expect(container.textContent).not.toContain(settings.languageHint);
     expect(container.textContent).not.toContain(settings.languageHintLocal);
   });

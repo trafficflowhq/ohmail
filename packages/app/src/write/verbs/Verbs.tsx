@@ -67,7 +67,7 @@ export function Verbs({
       id: "later",
       label: t("later.verb"),
       icon: "clock",
-      wordFirst: true,
+      wordFirst: 1,
       pressed: later.open,
       /* A letter that may not be sent now may not be scheduled either: Later is off while Send rests. */
       disabled: !canSend || going || forward,

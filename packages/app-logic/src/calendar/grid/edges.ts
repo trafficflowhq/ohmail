@@ -13,17 +13,21 @@ export interface OutOfSight<T extends GridItem = GridItem> {
 
 /**
  * What of one day's segments lies wholly outside the minutes in view (`from` to `to`). An event is reckoned as tall
- * as it is drawn: no shorter than `shortest` minutes.
+ * as it is drawn: no shorter than `shortest` minutes. `cover`: the minutes a line that names them covers at its edge.
+ * The line stands only once something is out of sight without it, and then what it hides is named with the rest.
  */
 export function outOfSight<T extends GridItem>(
   segments: readonly Segment<T>[],
   view: { from: number; to: number },
   shortest: number,
+  cover = 0,
 ): OutOfSight<T> {
   const foot = (s: Segment<T>): number => Math.max(s.to, s.from + shortest);
+  const above = (from: number) => segments.filter((s) => foot(s) <= from);
+  const below = (to: number) => segments.filter((s) => s.from >= to);
   return {
-    above: segments.filter((s) => foot(s) <= view.from).sort((a, b) => foot(b) - foot(a)),
-    below: segments.filter((s) => s.from >= view.to).sort((a, b) => a.from - b.from),
+    above: above(above(view.from).length ? view.from + cover : view.from).sort((a, b) => foot(b) - foot(a)),
+    below: below(below(view.to).length ? view.to - cover : view.to).sort((a, b) => a.from - b.from),
   };
 }
 
@@ -55,17 +59,20 @@ export function sightOf(
   days: readonly { readonly blocks: readonly Segment[] }[],
   view: { readonly from: number; readonly to: number },
   shortest: number,
+  cover = 0,
 ): string {
   return days
     .map(({ blocks }) => {
-      let above = 0;
-      let below = 0;
+      let [above, below, coveredAbove, coveredBelow] = [0, 0, 0, 0];
       for (const block of blocks) {
         const from = block.from;
-        if (Math.max(block.to, from + shortest) <= view.from) above++;
+        const foot = Math.max(block.to, from + shortest);
+        if (foot <= view.from) above++;
+        if (foot <= view.from + cover) coveredAbove++;
         if (from >= view.to) below++;
+        if (from >= view.to - cover) coveredBelow++;
       }
-      return `${above}:${below}`;
+      return `${above && coveredAbove}:${below && coveredBelow}`;
     })
     .join(" ");
 }

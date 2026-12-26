@@ -446,7 +446,7 @@ describe("no cursor is its own reason", () => {
     const asked: string[] = [];
     await mount({
       global: [b({
-        chord: "p", group: "app", label: "Pull new mail now",
+        chord: "p", group: "app", label: "Pull new mail",
         disabled: true, disabledReason: "no_cursor", run: () => {},
       })],
       place: (l) => { asked.push(l); return true; },

@@ -1585,6 +1585,13 @@ function notifyAccessRefused(details: unknown): void {
 
 // ── The shapes this flow actually exchanges ──────────────────────────────────────────────
 
+export interface PasskeyRow {
+  id: string;
+  label: string;
+  createdAt: string;
+  lastUsedAt: string | null;
+}
+
 export interface SessionUser {
   userId: string;
   accountId: string;
@@ -2079,7 +2086,7 @@ export const auth = {
 
   // ── 2FA enrollment (the enrollment-session surface: the server's `enrollmentOk` routes) ──
 
-  webauthnRegisterOptions: (enrollment?: EnrollmentExpectation) =>
+  webauthnRegisterOptions: (enrollment?: EnrollmentExpectation | { expectedOwner?: string | null }) =>
     api<{ options: PublicKeyCredentialCreationOptionsJSON }>("/auth/2fa/webauthn/register/options", {
       ...enrollment, method: "POST", body: {},
     }),
@@ -2089,7 +2096,10 @@ export const auth = {
    * enrollment session for a full one, which is what makes the passkey step the
    * moment onboarding stops being password-only.
    */
-  webauthnRegisterVerify: (b: { credential: unknown; label: string }, enrollment?: EnrollmentExpectation) =>
+  webauthnRegisterVerify: (
+    b: { credential: unknown; label: string },
+    enrollment?: EnrollmentExpectation | { expectedOwner?: string | null },
+  ) =>
     api<{ credentialId: string; twofaEnrolled: SessionUser["twofaEnrolled"]; session?: AuthenticatedSession }>(
       "/auth/2fa/webauthn/register/verify", { ...enrollment, method: "POST", body: b },
     ),
@@ -2156,6 +2166,14 @@ export const auth = {
    * passkey remains is a courtesy, not the enforcement.
    */
   totpRemove: (expectedOwner?: string | null) => api<void>("/auth/2fa/totp", { expectedOwner, method: "DELETE" }),
+
+  /** The person's passkeys. A server from before it listed them answers 404. */
+  passkeys: (expectedOwner?: string | null) => api<{ items: PasskeyRow[] }>("/auth/passkeys", { expectedOwner }),
+  passkeyRename: (id: string, label: string, expectedOwner?: string | null) =>
+    api<void>(`/auth/passkeys/${encodeURIComponent(id)}`, { expectedOwner, method: "PATCH", body: { label } }),
+  /** Asks for a fresh factor and refuses the last one, as {@link totpRemove}. */
+  passkeyRemove: (id: string, expectedOwner?: string | null) =>
+    api<void>(`/auth/passkeys/${encodeURIComponent(id)}`, { expectedOwner, method: "DELETE" }),
 
   /**
    * Change the password. Step-up gated at the route and in the service; a wrong current password

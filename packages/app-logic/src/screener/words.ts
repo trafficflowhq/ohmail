@@ -2,7 +2,7 @@
 import { senderKey } from "@ohmail/client-engine";
 import type { ScreenerSenderDTO } from "@ohmail/wire";
 import type { DecisionDestination } from "./decision.js";
-import { acceptDestOf } from "./filter.js";
+import { acceptDestOf } from "./screener-state.js";
 import { noSuggestionKey, noSuggestionReason, type SuggestStanding } from "./no-suggestion.js";
 
 export interface WordsLine {
@@ -15,7 +15,7 @@ export interface SuggestionWords {
   readonly dest: DecisionDestination | null;
   /** How sure the advice is, 0 to 1, where it is a real suggestion. */
   readonly sure: number | null;
-  readonly badge: "aiSpamChip" | "aiHoldChip" | "aiNoAnswerChip" | null;
+  readonly badge: "aiHoldChip" | "aiNoAnswerChip" | null;
   readonly reason: WordsLine | null;
   /**
    * THE PLAIN LINE BESIDE A CHECK'S CHIP: the model's own reason where it gave one, else the check's
@@ -84,9 +84,9 @@ export function suggestionWords(sender: ScreenerSenderDTO, why: NoAdvice): Sugge
   const badge = ai?.noAnswer
     ? "aiNoAnswerChip"
     : ai?.dest === "screener"
-      ? ai.modelSpam
-        ? "aiSpamChip"
-        : "aiHoldChip"
+      ? dest === null
+        ? "aiHoldChip"
+        : null
       : null;
   const lines: WordsLine[] = [];
   if (!ai) {
@@ -97,7 +97,8 @@ export function suggestionWords(sender: ScreenerSenderDTO, why: NoAdvice): Sugge
   if (ai?.actRefused) lines.push({ key: "aiActRefused" });
   return {
     dest,
-    sure: dest !== null && ai ? ai.confidence : null,
+    // A held Spam answer was stored without a score: none is shown.
+    sure: dest !== null && ai && ai.dest !== "screener" ? ai.confidence : null,
     badge,
     reason: ai && badge === null && sender.checked?.reason !== "impersonation" ? reasonOf(ai) : null,
     why: ai && badge === null && sender.checked?.reason !== "impersonation" ? whyOf(ai) : null,

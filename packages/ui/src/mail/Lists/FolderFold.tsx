@@ -146,7 +146,13 @@ export function FolderFold({ label, narrow, find, groups, none, onOpen, onBranch
             ))}
             {group.form ??
               (group.add ? (
-                <RailEntry kind="sub" icon="plus" quiet onPress={group.add.onPress}>
+                <RailEntry
+                  kind="sub"
+                  icon="plus"
+                  quiet
+                  status={group.mailbox ? { mark: null, description: group.mailbox } : undefined}
+                  onPress={group.add.onPress}
+                >
                   {group.add.label}
                 </RailEntry>
               ) : null)}

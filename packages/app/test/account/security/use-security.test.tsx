@@ -406,3 +406,91 @@ describe("the authenticator", () => {
     expect(result.current.enrolled).toEqual({ at: "read", ...ENROLLED.passkey });
   });
 });
+
+describe("the passkeys, each by its own verbs", () => {
+  const key = (id: string, label: string) => ({
+    id,
+    label,
+    createdAt: new Date(Date.UTC(2026, 10, 3, 9)).toISOString(),
+    lastUsedAt: null,
+  });
+  const two: Enrolled = { ...ENROLLED.passkey, passkeys: [key("a", "Laptop"), key("b", "Phone")] };
+  const one: Enrolled = { ...ENROLLED.passkey, passkeys: [key("a", "Laptop")] };
+
+  it("one is added through the factor that is asked, and the list is read again", async () => {
+    const door = fakeSecurityDoor({ reads: [ok(one), ok(two)], adds: [FACTOR, ok(null)] });
+    const { result } = await opened(door);
+    await settled(() => result.current.addPasskey?.());
+    expect(result.current.enrolled).toEqual({ at: "read", ...one });
+    await settled(() => result.current.ask?.onVerified());
+    expect(door.calls()).toEqual(["read", "addPasskey", "addPasskey", "read"]);
+    expect(result.current.enrolled).toEqual({ at: "read", ...two });
+  });
+
+  it("a device that cannot make one offers none", async () => {
+    const { result } = await opened(fakeSecurityDoor({ reads: [ok(one)] }));
+    expect(result.current.addPasskey).toBeUndefined();
+  });
+
+  it("a new name is sent trimmed; an empty one and the name it has are not", async () => {
+    const door = fakeSecurityDoor({ reads: [ok(two), ok(two)], renames: [ok(null)] });
+    const { result } = await opened(door);
+    const named = async (label: string) => {
+      await settled(() => result.current.askRenamePasskey("b"));
+      await settled(() => result.current.typePasskey(label));
+      await settled(() => result.current.confirmPasskey());
+    };
+    await named("   ");
+    expect(result.current.passkey).toEqual({ at: "rename", id: "b", label: "   " });
+    await named("Phone ");
+    expect(result.current.passkey).toEqual({ at: "rest" });
+    expect(door.named()).toEqual([]);
+    await named(" Old phone ");
+    expect(door.named()).toEqual([["b", "Old phone"]]);
+    expect(door.calls()).toEqual(["read", "renamePasskey", "read"]);
+  });
+
+  it("one goes only after its question, and never the last factor", async () => {
+    const door = fakeSecurityDoor({ reads: [ok(two), ok(one)], passkeyRemoves: [FACTOR, ok(null)] });
+    const { result } = await opened(door);
+    await settled(() => result.current.askRemovePasskey("b"));
+    expect(door.calls()).toEqual(["read"]);
+    await settled(() => result.current.cancelPasskey());
+    await settled(() => result.current.confirmPasskey());
+    expect(door.calls()).toEqual(["read"]);
+    await settled(() => result.current.askRemovePasskey("b"));
+    await settled(() => result.current.confirmPasskey());
+    await settled(() => result.current.ask?.onVerified());
+    expect(door.named()).toEqual([["b"], ["b"]]);
+    expect(result.current.enrolled).toEqual({ at: "read", ...one });
+    // The one that is left is the last way in: its question does not open.
+    await settled(() => result.current.askRemovePasskey("a"));
+    expect(result.current.passkey).toEqual({ at: "rest" });
+  });
+
+  it("an authenticator lets the last passkey go; a factor called off runs nothing", async () => {
+    const both: Enrolled = { ...ENROLLED.both, passkeys: one.passkeys };
+    const door = fakeSecurityDoor({ reads: [ok(both)], passkeyRemoves: [FACTOR] });
+    const { result } = await opened(door);
+    await settled(() => result.current.askRemovePasskey("a"));
+    await settled(() => result.current.confirmPasskey());
+    await settled(() => result.current.ask?.onCancel());
+    expect(door.calls()).toEqual(["read", "removePasskey"]);
+    expect(result.current.enrolled).toEqual({ at: "read", ...both });
+  });
+
+  it("one that is gone on another device leaves the list with its refusal said", async () => {
+    const door = fakeSecurityDoor({
+      reads: [ok(two), ok(one)],
+      passkeyRemoves: [said("It is no longer here.")],
+    });
+    const { result } = await opened(door);
+    await settled(() => result.current.askRemovePasskey("b"));
+    await settled(() => result.current.confirmPasskey());
+    expect(result.current.enrolled).toEqual({ at: "read", ...one });
+    expect(result.current.problem).toEqual({
+      with: "removePasskey",
+      why: { word: "said", said: "It is no longer here." },
+    });
+  });
+});

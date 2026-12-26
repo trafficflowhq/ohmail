@@ -22,7 +22,7 @@ import {
 } from "@ohmail/app-logic/lists/drag-source";
 import { cssPoint, cssRect } from "@ohmail/app-logic/geometry";
 import { useDragFeed, useFrame } from "./commands.js";
-import { useSignal } from "./feeds.js";
+import { useSignal, type Feed } from "./feeds.js";
 
 /** A drag past its threshold: what it carries (for an entry's own legality) and the entry under the pointer. */
 export interface Dragging {
@@ -181,6 +181,12 @@ function owned(ev: PointerEvent, g: Gesture): boolean {
   return (ev as unknown as PointerLike).pointerId === g.pointerId;
 }
 
+/** The entries light while a drag is on: what it carries and where it hovers. */
+const light = (g: Gesture, feed: Feed<Dragging | null>, over: RailDropTarget | null): void => {
+  g.over = over;
+  feed.set(g.dragging && !g.cancelled && g.source ? { messages: g.source.messages, over } : null);
+};
+
 /** A press that may become a drag: a plain press of the main button on a row, never a finger, never a pick. */
 function gestureOf(e: PointerLike, rows: string, engine: OhmailEngine): Gesture | null {
   if (e.button !== 0 || e.pointerType === "touch") return null;
@@ -244,15 +250,12 @@ export function useRailDrag(opts: {
       if (g === null) return;
       const { win } = g;
       gestureRef.current = g;
-      const light = (over: RailDropTarget | null): void => {
-        g.over = over;
-        feed.set(g.dragging && !g.cancelled && g.source ? { messages: g.source.messages, over } : null);
-      };
       const teardown = (): void => {
         detach.current = null;
         win.removeEventListener("pointermove", onMove);
         win.removeEventListener("pointerup", onUp);
         win.removeEventListener("pointercancel", onCancel);
+        win.removeEventListener("blur", cancel);
         win.removeEventListener("keydown", onKey, true);
         g.doc.body.classList.remove("dnd-active");
         feed.set(null);
@@ -271,7 +274,7 @@ export function useRailDrag(opts: {
           ghosts.current.add(g.ghost);
           g.doc.body.appendChild(g.ghost);
           g.doc.body.classList.add("dnd-active");
-          light(null);
+          light(g, feed, null);
         }
         /* The ghost is placed in CSS px; the hit test takes the viewport's (`ui-zoom.ts`). */
         const at = cssPoint(p);
@@ -281,7 +284,7 @@ export function useRailDrag(opts: {
         /* A target lights only where the drop is legal: an illegal one stays quiet, the gesture is an offer. */
         const over = hit && dropLegal(hit, g.source!.messages) ? hit : null;
         if ((over === null) !== (g.over === null) || (over && g.over && keyOf(over) !== keyOf(g.over)))
-          light(over);
+          light(g, feed, over);
       };
       const onUp = (ev: PointerEvent): void => {
         if (!owned(ev, g)) return;
@@ -295,13 +298,15 @@ export function useRailDrag(opts: {
           latest.current.onDrop(over, source);
         } else leave(g, "spring");
       };
-      const onCancel = (ev: PointerEvent): void => {
-        if (!owned(ev, g)) return;
-        const el = g.ghost;
+      const cancel = (): void => {
+        if (g.ghost) remove(g.ghost);
         g.ghost = null;
-        if (el) remove(el);
         teardown();
       };
+      const onCancel = (ev: PointerEvent): void => {
+        if (owned(ev, g)) cancel();
+      };
+      /* Losing the window's focus ends the gesture: the release may never come back. */
       const onKey = (ev: KeyboardEvent): void => {
         if (ev.key !== "Escape" || !g.dragging || g.cancelled) return;
         /* The drag is the innermost open thing: its Escape clears no selection and closes nothing. Capture on the
@@ -309,12 +314,13 @@ export function useRailDrag(opts: {
         ev.preventDefault();
         ev.stopPropagation();
         g.cancelled = true;
-        light(null);
+        light(g, feed, null);
         leave(g, "spring");
       };
       win.addEventListener("pointermove", onMove);
       win.addEventListener("pointerup", onUp);
       win.addEventListener("pointercancel", onCancel);
+      win.addEventListener("blur", cancel);
       win.addEventListener("keydown", onKey, true);
       detach.current = teardown;
     },

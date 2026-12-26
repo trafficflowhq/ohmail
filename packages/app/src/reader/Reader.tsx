@@ -233,7 +233,7 @@ const Conversation = memo(function Conversation(props: ConversationProps) {
             sender={view.canScreen && route.place !== "screener" && route.place !== "drafts" ? opened : null}
           />
         }
-        jump={threaded && <WayToLatest walk={walk} index={latest} newestFirst={newestFirst} />}
+        jump={threaded && <WayToLatest view={view} index={latest} focusTarget={scroller.current} />}
       >
         <ActionLine action={view.visit?.action ?? null} />
         {pending && ComposeSent && <ComposeSent showSubject={eachSubject} detailsState={detailsState} />}
@@ -340,20 +340,22 @@ function useCalendarAction(letter: EngineMessage | null, enabled: boolean) {
 
 /** The way back to a conversation's latest message, standing while the column is far from it. */
 function WayToLatest({
-  walk,
+  view,
   index,
-  newestFirst,
+  focusTarget,
 }: {
-  walk: ThreadWalk;
+  view: { walk: ThreadWalk; newestFirst: boolean };
   index: number;
-  newestFirst: boolean;
+  focusTarget: HTMLElement | null;
 }) {
   const t = useText("reader");
+  const { walk, newestFirst } = view;
   return (
     <JumpBack
       label={t("latest")}
       to={newestFirst ? "top" : "end"}
       shown={walk.latestFar}
+      focusTarget={focusTarget}
       onPress={() => {
         walk.jump(index);
       }}

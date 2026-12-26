@@ -217,7 +217,7 @@ it("the paired Away pane names its host and its complete save updates the notice
   expect(message.value).toBe(row.body);
   await act(async () => {
     fireEvent.change(message, { target: { value: "Back Tuesday." } });
-    fireEvent.click(pane.getByRole("button", { name: en.away.everyone }));
+    fireEvent.click(pane.getByRole("radio", { name: en.away.everyone }));
     fireEvent.click(pane.getByRole("button", { name: en.away.pileReceipts }));
   });
   await act(async () => { fireEvent.click(pane.getByRole("button", { name: `${en.away.per_day} · ${en.away.throttleLabel}` })); });

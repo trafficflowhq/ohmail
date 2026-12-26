@@ -49,7 +49,7 @@
       "declineNotify": "Decline and notify organizer",
       "declineEffect": "The organizer is told you are not coming",
       "removeDeclined": "Remove declined event",
-      "removeFromCalendar": "Remove from my calendar",
+      "removeFromCalendar": "Remove from calendar",
       "removeScope": "Remove {title}",
       "answerScope": "Answer {title}",
       "answerScopeHelp": "Choose whether your reply applies to this occurrence or the whole series.",

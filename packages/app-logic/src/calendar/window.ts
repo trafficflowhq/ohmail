@@ -28,6 +28,7 @@ import type { CalendarEventRecord, CalendarRecord, CalendarWindow } from "@ohmai
 import type { HeldSpan } from "./port.js";
 import type { GridItem } from "./grid/place.js";
 import { seriesOfRecords } from "./records.js";
+import { daySpanOf } from "./spans/days.js";
 
 export interface SpanQuery {
   /** The first and the last day of the span, both drawn. */
@@ -165,11 +166,16 @@ export function occurrencesIn(input: OccurrenceInput): SpanOccurrences {
     const known = localDay(start, input.zone, input.zones);
     const first = known ?? (start.kind === "zoned" ? dateOf(start.wall) : null);
     if (first === null) continue;
-    if (
-      (known === null || start !== occurrence.start) &&
-      (dayNumber(first) < dayNumber(input.query.from) || dayNumber(first) > dayNumber(input.query.to))
-    )
-      continue;
+    if (known === null || start !== occurrence.start) {
+      if (dayNumber(first) > dayNumber(input.query.to)) continue;
+      if (dayNumber(first) < dayNumber(input.query.from)) {
+        // A zone still pending: only its start day counts, as before. A zone known to be unknown:
+        // the event may still stand into the span, so ask the days it holds.
+        if (start === occurrence.start) continue;
+        const span = daySpanOf({ start, end }, input.zone, input.zones);
+        if (span === null || span.last < dayIdOfNumber(dayNumber(input.query.from))) continue;
+      }
+    }
     const series = made.masterOf(occurrence.event) ?? null;
     const key =
       occurrence.source === "single"

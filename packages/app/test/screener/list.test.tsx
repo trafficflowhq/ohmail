@@ -213,18 +213,17 @@ describe("a waiting row", () => {
     expect(asked.decided).toEqual([{ id: "rowan", dest: "receipts", read: false, scope: "sender" }]);
   });
 
-  it("names a Spam hold without offering to accept it or include it in Apply", () => {
+  it("offers a held Spam answer like any other suggestion, on the row and in Apply all", () => {
     const queued = sender("rowan", "Rowan Reed", {
       ai: { dest: "screener", modelSpam: true, confidence: 0, rationale: "" },
     });
-    mountPlace(modelOf(asked, { waiting: [queued], waitingCount: 1 }));
-    const review = within(list()).getByRole("button", { name: "AI says Spam. Confirm it." });
-    expect(review.textContent).toBe("AI: Spam? Confirm");
-    expect(review.getAttribute("aria-haspopup")).toBe("menu");
-    expect(column().queryByRole("button", { name: /^Apply/ })).toBeNull();
-    fireEvent.click(review);
-    expect(screen.getByRole("menu").textContent).toContain("AI says Spam. Confirm it.");
-    expect(asked.decided).toBeUndefined();
+    const plain = sender("mia", "Mia Reed", { ai: { dest: "screener", confidence: 0, rationale: "" } });
+    mountPlace(modelOf(asked, { waiting: [queued, plain], waitingCount: 2, suggestedCount: 1 }));
+    expect(within(list()).queryByText("AI: Spam? Confirm")).toBeNull();
+    expect(column().getByRole("button", { name: /^Apply/ })).toBeTruthy();
+    const [accept] = within(list()).getAllByRole("button", { name: /Spam/ });
+    fireEvent.click(accept!);
+    expect(asked.decided).toMatchObject([{ id: "rowan", dest: "spam", scope: "sender" }]);
   });
 
   it("speaks for its newest letter, says how many it holds, and carries a claimed company's warning", () => {

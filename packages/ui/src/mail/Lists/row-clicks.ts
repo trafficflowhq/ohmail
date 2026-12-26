@@ -89,6 +89,8 @@ export function rowEvents(props: RowProps, press: RowProps["onOpen"]) {
       openKeyMenu(event);
       return;
     }
+    // Shift Space scrolls the list: leave it to the browser, do not open the row.
+    if (event.key === " " && event.shiftKey) return;
     if (event.target !== event.currentTarget || (event.key !== "Enter" && event.key !== " ")) return;
     event.preventDefault();
     // A held key is one press: its repeats open nothing again.

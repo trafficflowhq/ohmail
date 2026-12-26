@@ -15,7 +15,7 @@ export async function unmountUnsubscribe(): Promise<void> {
   vi.unstubAllGlobals();
 }
 
-export async function mountUnsubscribe(addresses: readonly string[], checked?: { claimsOnly: boolean }) {
+export async function mountUnsubscribe(addresses: readonly string[], checked?: { claimsOnly: boolean }, heldSpam: readonly string[] = []) {
   installShellEnv();
   vi.stubGlobal("innerWidth", 1280);
   const letters = addresses.map((address, index) => message(String(index + 1), {
@@ -38,11 +38,18 @@ export async function mountUnsubscribe(addresses: readonly string[], checked?: {
       },
     ];
   }
-  answerSyncWith(() => Response.json({
-    changes: { creates: letters.flatMap(changes), updates: [], moves: [], deletes: [] },
-    cursor: String(letters.length * 2), hasMore: false, serverTime: ISO,
+  const held = letters.filter((letter) => heldSpam.includes(letter.from.address)).map((letter, index) => ({
+    type: "screener_suggestion", op: "create", id: `advice-${letter.id}`, seq: letters.length * 2 + index + 1, updatedAt: ISO,
+    entity: {
+      id: `advice-${letter.id}`, messageId: letter.id, senderKey: letter.from.address, decision: "hold",
+      destination: "ohmail/Screener", confidence: 0, spam: false, modelSpam: true, boughtAt: ISO, updatedAt: ISO,
+    },
   }));
-  const writes: unknown[] = [];
+  answerSyncWith(() => Response.json({
+    changes: { creates: [...letters.flatMap(changes), ...held], updates: [], moves: [], deletes: [] },
+    cursor: String(letters.length * 3), hasMore: false, serverTime: ISO,
+  }));
+  const writes: { path: string; body: { unsubscribeIds?: string[] } & Record<string, unknown> }[] = [];
   const fetchShell = globalThis.fetch;
   globalThis.fetch = liveAccountFetch(async (input, init) => {
     const path = new URL(String(input), window.location.origin).pathname;

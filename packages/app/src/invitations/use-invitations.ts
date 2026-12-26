@@ -11,6 +11,7 @@ import {
   type InvitationRow,
 } from "@ohmail/app-logic/calendar/invitations";
 import { usePresentedMirror } from "@ohmail/app-logic/reading";
+import { useDayClock } from "@ohmail/app-logic/session/day-clock";
 import type { EngineMessage } from "@ohmail/wire";
 import { ownAddressesOf } from "@ohmail/app-logic/mail-state";
 import { useFrame } from "../frame/commands.js";
@@ -83,6 +84,7 @@ export function useInvitations(port: CalendarPort | typeof NONE): Invitations | 
   const own = useOwnAddresses();
   const letters = useLetters();
   const zone = useTimeZone();
+  useDayClock(null, zone); // a wake only: the day-turn re-renders, the reads below stay fresh
   const zones = readerZones();
   const now = nowIn(Date.now(), zone, zones);
   const today = now === null ? null : isoOfDay(now.day);

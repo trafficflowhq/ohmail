@@ -89,7 +89,7 @@ async function drawn(props: RowProps, width: number, device: Device): Promise<Se
   }
   await tab.setContent(`<!doctype html><html lang="en" class="oh-root"${attrs}><head><meta charset="utf-8">
 <style>${await fontsCss()}</style><style>${await entryCss("mail")}</style><style>html,body{margin:0}</style></head>
-<body><div style="width:${width}px">${renderToStaticMarkup(
+<body><div style="width:${width}px${device === "fold" ? ";--sq-slots:4" : ""}">${renderToStaticMarkup(
     <Rows label="Mail">
       <Row {...props} />
     </Rows>,
@@ -98,8 +98,22 @@ async function drawn(props: RowProps, width: number, device: Device): Promise<Se
   return (await tab.evaluate(seen)) as Seen;
 }
 
-const squares = (count: number) => (
-  <ReadSquares squares={Array.from({ length: count }, () => "read" as const)} axis="row" label="" />
+/** A middle-wide window's list shows four and counts the others, as `--sq-slots` says there. */
+const squares = (count: number, device: Device = "desktop") => (
+  <ReadSquares
+    squares={Array.from({ length: count }, () => "read" as const)}
+    axis="row"
+    label=""
+    run={
+      device === "fold" && count > 4
+        ? {
+            from: count - 4,
+            to: count,
+            scale: Array.from({ length: count }, (_, i) => (i < count - 4 ? 0 : 1)),
+          }
+        : undefined
+    }
+  />
 );
 const base: RowProps = {
   who: "Raffaela Lindenbaum-Kaltenbrunner",
@@ -111,11 +125,11 @@ const base: RowProps = {
 };
 
 const CHIPS = [undefined, "king…", "king… sich… +1", "eagleventurefund.example"];
-/** A foldable's list column (its squares stand beside the preview), a phone, and a pointer's list. */
-const DEVICE_ROWS: [Device, boolean, number[]][] = [
-  ["fold", true, [270, 300, 340, 420]],
-  ["phone", false, [320, 360, 390, 430]],
-  ["desktop", false, [380, 420, 560, 760]],
+/** A foldable's list column or a middle-wide window's, a phone, and a pointer's list: the squares stand on line one. */
+const DEVICE_ROWS: [Device, number[]][] = [
+  ["fold", [270, 300, 340, 420]],
+  ["phone", [320, 360, 390, 430]],
+  ["desktop", [380, 420, 560, 760]],
 ];
 
 /** What a person would see wrong on the line, in words; empty when it is sound. */
@@ -139,15 +153,15 @@ function faults(s: Seen): string[] {
 }
 
 describe("a row's first line at every width", () => {
-  for (const [device, squaresBelow, widths] of DEVICE_ROWS)
+  for (const [device, widths] of DEVICE_ROWS)
     for (const mailbox of CHIPS)
       it(`${device}: the time is whole and nothing overlaps beside ${mailbox ? `"${mailbox}"` : "no badge"}`, async () => {
         const wrong: string[] = [];
         for (const [width, count] of widths.flatMap((w) => [4, 9].map((n) => [w, n] as const))) {
-          const s = await drawn({ ...base, mailbox, squares: squares(count), squaresBelow }, width, device);
+          const s = await drawn({ ...base, mailbox, squares: squares(count, device) }, width, device);
           const names = s.parts.map(({ name }) => name);
           expect(names).toContain("file");
-          if (!squaresBelow) expect(names).toContain("squares");
+          expect(names).toContain("squares");
           for (const fault of faults(s)) wrong.push(`${width}px, ${count} squares: ${fault}`);
         }
         expect(wrong).toEqual([]);
@@ -168,11 +182,11 @@ describe("a row's first line at every width", () => {
   });
 
   it("a short badge stands whole on a phone and on a foldable's list column", async () => {
-    for (const [device, width, squaresBelow] of [
-      ["fold", 270, true],
-      ["phone", 390, false],
+    for (const [device, width] of [
+      ["fold", 320],
+      ["phone", 390],
     ] as const) {
-      const row = { ...base, file: undefined, mailbox: "king…", squares: squares(4), squaresBelow };
+      const row = { ...base, file: undefined, mailbox: "king…", squares: squares(4) };
       const s = await drawn(row, width, device);
       const badge = s.parts.find((p) => p.name === "mailbox");
       expect(badge, `${device}: no badge`).toBeTruthy();

@@ -34,8 +34,6 @@ export function RowSecond({
   preview,
   messageId,
   previewWrap,
-  squares,
-  squaresBelow,
   entry,
   tick,
   place,
@@ -44,7 +42,6 @@ export function RowSecond({
   own,
   id,
 }: RowProps & { id?: string }) {
-  const besidePreview = squaresBelow && squares;
   const warning = flag ? <RowWarning key={place?.word} flag={flag} /> : null;
   const words = preview && !ask ? previewWords(messageId ? decodeHTMLStrict(preview) : preview) : "";
   const snippet = ask ? (
@@ -72,17 +69,8 @@ export function RowSecond({
     >
       {warning}
       {subject === "" ? null : <span className="oh-row-subject">{subject}</span>}
-      {besidePreview ? (
-        <span className="oh-row-thread-preview">
-          {squares}
-          {snippet}
-        </span>
-      ) : (
-        <>
-          {(preview || ask) && subject !== "" ? <> </> : null}
-          {snippet}
-        </>
-      )}
+      {(preview || ask) && subject !== "" ? <> </> : null}
+      {snippet}
       {place ? <RowPlaceFace place={place} room /> : null}
       {own ? <OwnRoom own={own} /> : null}
     </span>

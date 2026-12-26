@@ -37,6 +37,8 @@ export interface HoursScrollerInput {
   /** Fit the hours to the sheet including the space behind the dock. */
   readonly fitBehindDock?: boolean;
   readonly focusMinute?: number | null;
+  /** The height of a line that stands over the hours' edge: a block brought into view stands clear of it. */
+  readonly edgePx?: number;
   /** What the sheet's room depends on: measured again when it changes. */
   readonly room: unknown;
   /** The span's own name: a new one stands on the hours in view again. */
@@ -86,6 +88,18 @@ export function homeTop(o: {
   const out =
     o.openTop !== null && (o.revealOpen || o.openTop < home || o.openTop > home + o.viewPx - o.hourPx);
   return out && o.openTop !== null ? Math.max(0, o.openTop - o.hourPx) : home;
+}
+
+/** Where the hours stand to show a block that was out of sight: clear of the line at the edge it left by. */
+function clearTop(
+  el: HTMLDivElement,
+  top: number,
+  side: "above" | "below",
+  hourPx: number,
+  edgePx: number,
+): number {
+  const room = side === "above" ? Math.max(hourPx / 2, edgePx) : gridRoom(el).view - hourPx - edgePx;
+  return Math.max(0, top - room);
 }
 
 export function useHoursScroller(input: HoursScrollerInput): HoursScroller {
@@ -193,9 +207,7 @@ export function useHoursScroller(input: HoursScrollerInput): HoursScroller {
   });
   const show = (top: number, side: "above" | "below"): void => {
     const el = ref.current;
-    if (el !== null)
-      el.scrollTop =
-        side === "above" ? Math.max(0, top - hourPx / 2) : Math.max(0, top - gridRoom(el).view + hourPx);
+    if (el !== null) el.scrollTop = clearTop(el, top, side, hourPx, input.edgePx ?? 0);
   };
   return {
     ref,

@@ -310,6 +310,22 @@ const SERVICE_WORDS: ReadonlySet<string> = new Set([
   "payment", "login", "anmeldung", "abrechnungsteam", "zahlungsteam", "kontoservice",
 ]);
 
+/**
+ * What a carrier or a bank calls its service in the languages its forgeries come in. Read only beside a short brand
+ * name in the display name, at a host that does not carry that name: elsewhere these are everybody's words.
+ */
+const SHORT_NAME_WORDS: ReadonlySet<string> = new Set([
+  ...SERVICE_WORDS,
+  "express", "parcel", "shipping", "shipment", "delivery", "tracking", "kurier", "pakete", "colis", "livraison", "expedition",
+  "suivi", "facture", "paiement", "compte", "banque", "carte", "securite", "assistance", "pacco", "spedizione", "consegna",
+  "fattura", "pagamento", "conto", "carta", "sicurezza", "banca", "assistenza", "servizio", "paquete", "envio", "entrega",
+  "cuenta", "pago", "tarjeta", "seguridad", "servicio",
+]);
+
+/** Whether a subject has one of {@link SHORT_NAME_WORDS}: it speaks of a parcel, a bill or an account. */
+const speaksOfService = (subject: string): boolean =>
+  fold(subject.slice(0, MAX_IDENTITY_INPUT)).split(/[^\p{L}\p{N}]+/u).some((w) => SHORT_NAME_WORDS.has(w));
+
 /** Everything this file compares is folded one way — `text-fold.ts#foldForMatch`. */
 const fold = foldForMatch;
 
@@ -333,8 +349,8 @@ function names(hay: string, needle: string): boolean {
   return namedAt(hay, needle).length > 0;
 }
 
-/** A short needle claims only with a service word as the word before or after it. */
-function besideServiceWord(hay: string, i: number, needle: string): boolean {
+/** Whether one of `said` is the word before or after a needle: a short one claims only beside such a word. */
+function besideWordOf(said: ReadonlySet<string>, hay: string, i: number, needle: string): boolean {
   // Read within MAX_RUN on either side: the whole prefix made a crafted name of short needles quadratic.
   const from = Math.max(0, i - MAX_RUN);
   const pre = /([\p{L}\p{N}]+)[^\p{L}\p{N}]*$/u.exec(hay.slice(from, i));
@@ -344,7 +360,7 @@ function besideServiceWord(hay: string, i: number, needle: string): boolean {
   const cutAfter = post !== null && post[0].length === Math.min(MAX_RUN, hay.length - at) && isWordChar(hay[at + MAX_RUN] ?? "");
   const before = pre !== null && !cutBefore ? pre[1] : undefined;
   const after = post !== null && !cutAfter ? post[1] : undefined;
-  return (before !== undefined && SERVICE_WORDS.has(before)) || (after !== undefined && SERVICE_WORDS.has(after));
+  return (before !== undefined && said.has(before)) || (after !== undefined && said.has(after));
 }
 
 /**
@@ -492,7 +508,7 @@ function claimSpans(hay: string, g: GatedBrand, readings: readonly Skeleton[], v
     }
   }
   for (const n of g.gateShort) {
-    for (const i of namedAt(hay, n)) if (besideServiceWord(hay, i, n)) spans.push([i, i + n.length]);
+    for (const i of namedAt(hay, n)) if (besideWordOf(SERVICE_WORDS, hay, i, n)) spans.push([i, i + n.length]);
   }
   for (const n of g.gateToken) spans.push(...tokenNeedleSpans(view, n));
   return spans;
@@ -716,6 +732,19 @@ function readClaimSpelling(input: IdentityInput): ClaimReading | undefined {
     const hits = GATED.flatMap((g) => (runs !== null ? tokenRunSpans(runs, g) : claimSpans(hay, g, readings, view))
       .filter(([s, e]) => !tag || onlyServiceWordsOutside(hay, s, e))
       .map(([s, e]) => ({ brand: g.brand, s, e })));
+    /* A short name with a carrier's or a bank's word beside it ("Dhl Express"), or alone over a subject that has one
+       ("DHL": "Votre colis"). A name that is also a word needs both. At a host that carries the name (`dhl.fr`,
+       `ing.es`) neither says anything: it may well be the brand's own. */
+    if (via === "name") {
+      const spoken = speaksOfService(subject);
+      for (const g of GATED) for (const n of g.gateShort) {
+        for (const s of namedAt(hay, n)) {
+          const beside = besideWordOf(SHORT_NAME_WORDS, hay, s, n);
+          if (!(g.brand.alsoAWord ? beside && spoken : beside || (spoken && hay.trim() === n))) continue;
+          if (!carriesName(g.brand, input.fromAddress.slice(at + 1))) hits.push({ brand: g.brand, s, e: s + n.length });
+        }
+      }
+    }
     // Acrobat is also an ordinary word. Only read it as the product on an Adobe-named domain.
     if (domain.includes("adobe") && hay.includes("acrobat")) {
       const adobe = BRANDS.find(b => b.name === "Adobe");
@@ -1043,13 +1072,17 @@ export function impersonationFiling(input: { letter: ImpersonationLetter; ties: 
   // The name, or the local part under a name of service words only; a subject's lead-in never files. A
   // shop carries the brand's name as a dealer, and a bounce names the mail system it comes from.
   const beside = wordsOutside(claim.hay, claim.spans);
-  const presented = beside.every((w) => besideOnly(w) && !DEALER_WORDS.has(w))
+  const shortName = claim.via === "name" && (claim.brand.gateShort ?? []).some((n) => names(claim.hay, fold(n)));
+  const presented = beside.every((w) => (besideOnly(w) || (shortName && SHORT_NAME_WORDS.has(w))) && !DEALER_WORDS.has(w))
     && !/^(?:postmaster|mailer-daemon)@/iu.test(letter.fromAddress)
     && (claim.via === "name" || (claim.via === "local_part" && wordsOutside(claim.name, []).every((w) => SERVICE_WORDS.has(w))));
   const bill = hasBillingPressure(letter.subject);
   // A bare local part under no name is a person's surname (`elster@`) or a shop's own box (`paypal@`).
   const bareLocal = claim.via === "local_part" && !beside.some((w) => SERVICE_WORDS.has(w));
-  const weakName = claim.brand.alsoAWord === true || bareLocal;
+  // A name that is also a word is the brand's once its own words stand beside it and in the subject ("UPS Express").
+  const alsoAWord = claim.brand.alsoAWord === true &&
+    !(shortName && beside.some((w) => SHORT_NAME_WORDS.has(w)) && speaksOfService(letter.subject));
+  const weakName = alsoAWord || bareLocal;
   if (!presented || (weakName && !bill)) return keep("not_presented");
   /* The whole host: a mailing service often carries its customer's name in front of its own domain. An
      address with no readable domain cannot be said to be somebody else's, nor one among the brand's

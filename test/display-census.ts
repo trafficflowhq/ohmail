@@ -11,10 +11,12 @@ const calendar = app + "calsettings/CalendarDisplay.tsx";
 const channels = app + "settings/browser/use-notification-settings.ts";
 const alerts = app + "settings/browser/MailSettings.tsx";
 const notices = app + "mail-state/account-display.ts";
+const switches = app + "mail-state/account-switch.tsx";
 const branches = app + "folder/use-folder-branches.ts";
 const pile = logic + "lists/pile-note.ts";
 const writers: Record<PreferenceMember, string> = {
-  tagsEnabled: app + "tags/preference.tsx",
+  tagsEnabled: switches,
+  trashInSidebar: switches,
   tagsOpen: notices,
   foldersOpen: notices,
   foldersShowAll: branches,
@@ -163,7 +165,7 @@ const classified: Record<string, number> = {
   [app + "mail-state/account-display.ts"]: 1,
   [app + "ohbox/OhboxHead.tsx"]: 1,
   [app + "reader/thread-order.ts"]: 1,
-  [app + "tags/preference.tsx"]: 1,
+  [app + "mail-state/account-switch.tsx"]: 1,
   [logic + "lists/pile-note.ts"]: 1,
   [logic + "mailboxes/first-run/seed-offer.ts"]: 1,
   [logic + "screener/junk-window.ts"]: 1,

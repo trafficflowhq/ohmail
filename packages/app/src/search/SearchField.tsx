@@ -1,6 +1,6 @@
 /**
  * SEARCH'S FIELD: the kit's find field, named Search, in no form and with no name, so what is typed is asked by the
- * app and never kept by the browser. On touch, first navigation leaves focus outside the field. Enter asks the whole
+ * app and never kept by the browser. The frame says when a press asks for the keys (`search-focus.ts`); a mouse finds them here at once. Enter asks the whole
  * mailbox at once (the arrows, Enter on a result and Escape are the list's own keys in the registry). The time the search took
  * stands at its end. A person set stands before the words as one control that lets them go, and so does Backspace
  * in an empty field; what is typed then searches their mail.
@@ -24,8 +24,9 @@ export function SearchField({
   onType: (q: string) => void;
   /** The person set, as their control names them (their address where another of the name is known); null for none. */
   named: string | null;
-  /** Enter: the question asked at once, or the person a `from:` or `to:` being typed names first. */
-  onEnter: () => void;
+  /** Enter: the question asked at once, or the person a `from:` or `to:` being typed names first. True only when a
+      person was picked, so the key is swallowed and the registry's Enter binding does not also run. */
+  onEnter: () => boolean;
 }) {
   const t = useText("search");
   const { boxRef, person } = model;
@@ -47,7 +48,9 @@ export function SearchField({
     if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
     /* A held Enter asks once: its repeats are not new questions. */
     if (event.key === "Enter") {
-      if (!event.repeat) onEnter();
+      /* Only a picked person swallows the key: the registry skips prevented events, so its Enter
+         binding cannot also open the previous result in the same press. */
+      if (!event.repeat && onEnter()) event.preventDefault();
     } else if (event.key === "Backspace" && person !== null && event.currentTarget.value === "") {
       event.preventDefault();
       /* A held Backspace drops the person once: its repeats are not new wishes. */

@@ -12,6 +12,7 @@ import { MailRow } from "../../place-list/MailRowMenu.js";
  */
 import { headStamp, readerZone } from "@ohmail/app-logic/reader";
 import { junkKey, junkLabelOf, type JunkView } from "@ohmail/app-logic/screener";
+import { useDayClock } from "@ohmail/app-logic/session/day-clock";
 import { displayAddress } from "@ohmail/app-logic/text/idn";
 import { Empty } from "@ohmail/ui/base";
 import { GroupHeading, ListLine } from "@ohmail/ui/mail";
@@ -25,9 +26,10 @@ export const junkWho = (i: ScreenerJunkItem): string => i.from.name?.trim() || d
 export function useJunkStamp(): (i: ScreenerJunkItem) => { when: string; short: string } {
   const t = useText("screener");
   const locale = useLocale();
-  const now = new Date();
+  const zone = readerZone();
+  const now = useDayClock(null, zone);
   return (i) =>
-    headStamp(i.date, now, readerZone(), locale, {
+    headStamp(i.date, now, zone, locale, {
       yesterday: (time) => t("place.yesterday", { time }),
     });
 }

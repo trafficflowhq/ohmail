@@ -103,8 +103,26 @@ export function cycleTab(e: KeyboardEvent<HTMLElement>, box: HTMLElement): void 
     e.preventDefault();
     return;
   }
-  const at = stops.indexOf(document.activeElement as HTMLElement);
-  const to = e.shiftKey ? (at <= 0 ? stops.length - 1 : at - 1) : at === stops.length - 1 ? 0 : at + 1;
+  const active = box.ownerDocument.activeElement as HTMLElement | null;
+  let at = stops.indexOf(active as HTMLElement);
+  /* A stop in the ordinary sense has an index of its own; a control inside the box that is not one of them
+     (the reading scroller, for one) moves the walk on from the first stop after it in the page's order. */
+  let following = false;
+  if (at < 0 && active && active !== box && box.contains(active)) {
+    const past = stops.findIndex(
+      (stop) => (active.compareDocumentPosition(stop) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0,
+    );
+    following = past >= 0;
+    at = past < 0 ? stops.length : past;
+  }
+  let to: number;
+  if (following) {
+    to = e.shiftKey ? (at - 1 + stops.length) % stops.length : at;
+  } else if (e.shiftKey) {
+    to = at <= 0 || at >= stops.length ? stops.length - 1 : at - 1;
+  } else {
+    to = at >= stops.length - 1 ? 0 : at + 1;
+  }
   e.preventDefault();
   stops[to]!.focus();
 }

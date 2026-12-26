@@ -78,6 +78,17 @@
   </screenshots>
 
   <releases>
+    <release version="2.2.29" date="2026-12-26">
+      <description>
+        <ul>
+          <li>Fake parcel and bank mail goes to Spam without asking</li>
+          <li>Your passkeys, each by its name</li>
+          <li>Short tooltips and one calm list</li>
+          <li>The phone uses its room, and choices look alike</li>
+          <li>Trash can stand in the sidebar</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.2.28" date="2026-12-26">
       <description>
         <ul>
@@ -110,20 +121,6 @@
       <description>
         <ul>
           <li>Buttons on every row</li>
-        </ul>
-      </description>
-    </release>
-    <release version="2.2.24" date="2026-12-25">
-      <description>
-        <ul>
-          <li>Reading and searching mail</li>
-          <li>Buttons on a row</li>
-          <li>Keys, invitations and whole characters</li>
-          <li>Search filters and previews</li>
-          <li>Typing, screen readers and large folder trees</li>
-          <li>An update that has to be taken back</li>
-          <li>A calmer update notice</li>
-          <li>A reopened draft no longer writes over another device's words</li>
         </ul>
       </description>
     </release>

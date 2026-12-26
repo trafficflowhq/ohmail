@@ -9,7 +9,7 @@ import { useCalendarHold, useRowDescription } from "../calendar/row-stop.js";
 import { CalendarList, useMailPatterns } from "../calendar/patterns.js";
 import { useCalendarMenu } from "../calendar/event-menu-trigger.js";
 import { usePendingEvents } from "../calendar/CalendarFirstStep.js";
-import { useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { Button, Empty, Icon, KeyHint, Tag } from "@ohmail/ui/base";
 import { GroupHeading } from "@ohmail/ui/mail";
 import { AgendaRow } from "@ohmail/ui/calendar";
@@ -26,6 +26,7 @@ import {
   type SearchHit,
   type ViewEvent,
 } from "@ohmail/app-logic/calendar";
+import { revealInScroller } from "@ohmail/app-logic/lists/list-window";
 import { findCalendarEvents } from "./find.js";
 import { useLocale, useText } from "../text/index.js";
 import "./calsearch.css";
@@ -57,7 +58,7 @@ export function SearchView({ input, acts, query, onQuery, held }: SearchViewProp
   const locale = useLocale();
   const found = useFound(query, input);
   const thisYear = yearOf(input.today);
-  const { at, setCursor, preview, listing, openDate, keys, firstHit } = useSearchCursor(found, acts);
+  const { at, listRef, setCursor, preview, listing, openDate, keys, firstHit } = useSearchCursor(found, acts);
   const readAsId = useId();
   const countId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -116,7 +117,7 @@ export function SearchView({ input, acts, query, onQuery, held }: SearchViewProp
           ) : null}
         </label>
       </div>
-      <div className="cal-sr-list" data-scroll="calsearch">
+      <div className="cal-sr-list" data-scroll="calsearch" ref={listRef}>
         {date ? (
           <DateHit
             listing={listing(0)}
@@ -265,6 +266,7 @@ function groupHits(hits: readonly SearchHit<ViewEvent>[]) {
 function useSearchCursor(found: ReturnType<typeof useFound>, acts: RangeActs) {
   /* The row the keys stand on: a place in the list, never the list. */
   const [cursor, setCursor] = useState(0);
+  const listRef = useRef<HTMLDivElement>(null);
   const firstHit = found.date ? 1 : 0;
   const lastRow = Math.max(0, found.hits.length + firstHit - 1);
   const at = Math.min(cursor, lastRow);
@@ -275,12 +277,26 @@ function useSearchCursor(found: ReturnType<typeof useFound>, acts: RangeActs) {
       : undefined;
   const openDate = (day: DayId) => acts.view("day", day);
 
+  /* Set only by the arrows that move the cursor, so nothing else scrolls the list. */
+  const pendingReveal = useRef(false);
+  useLayoutEffect(() => {
+    if (!pendingReveal.current) return;
+    pendingReveal.current = false;
+    const list = listRef.current;
+    const row = list?.querySelector<HTMLElement>("[data-cursor]");
+    if (list && row) revealInScroller(list, row);
+  }, [at, listRef]);
+
   const keys = (e: KeyboardEvent<HTMLInputElement>) => {
     // While an input method composes, its arrows belong to it, not to the cursor.
     if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
-      setCursor(Math.max(0, Math.min(lastRow, at + (e.key === "ArrowDown" ? 1 : -1))));
+      const next = Math.max(0, Math.min(lastRow, at + (e.key === "ArrowDown" ? 1 : -1)));
+      if (next !== at) {
+        setCursor(next);
+        pendingReveal.current = true;
+      }
     } else if (e.key === "Enter") {
       e.preventDefault();
       if (found.date && at === 0) return openDate(found.date);
@@ -288,5 +304,5 @@ function useSearchCursor(found: ReturnType<typeof useFound>, acts: RangeActs) {
       if (hit) (preview ? acts.event : acts.reveal)(hit.item);
     }
   };
-  return { at, setCursor, preview, listing, openDate, keys, firstHit };
+  return { at, listRef, setCursor, preview, listing, openDate, keys, firstHit };
 }

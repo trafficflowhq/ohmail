@@ -3700,7 +3700,7 @@ describe.each(["day", "week", "month", "agenda"])("the %s event menu", (view) =>
         expect(menu.getByRole("menuitemradio", { name: "Maybe" })).toBeTruthy();
         expect(menu.getByRole("menuitem", { name: "Propose a new time" })).toBeTruthy();
         expect(menu.getByRole("menuitem", { name: "Open the letter" })).toBeTruthy();
-        expect(menu.getByRole("menuitem", { name: "Remove from my calendar" })).toBeTruthy();
+        expect(menu.getByRole("menuitem", { name: "Remove from calendar" })).toBeTruthy();
         expect(menu.queryByRole("menuitem", { name: "Edit" })).toBeNull();
       } else {
         expect(menu.queryByRole("menuitemradio", { name: "Yes" })).toBeNull();
@@ -3989,8 +3989,8 @@ it("hides an active invitation from the Day menu and offers Undo", async () => {
   const press = vi.fn();
   world.port.press = press;
   fireEvent.contextMenu(dayGrid().getByRole("button", { name: /^Kiln check/ }));
-  fireEvent.click(await screen.findByRole("menuitem", { name: "Remove from my calendar" }));
-  const question = within(screen.getByRole("dialog", { name: "Remove from my calendar" }));
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Remove from calendar" }));
+  const question = within(screen.getByRole("dialog", { name: "Remove from calendar" }));
   expect(
     within(question.getByRole("menuitem", { name: "Hide in ohcal" })).getByText(
       "The event is hidden in ohcal and your answer stays the same",
@@ -4040,7 +4040,7 @@ it.each(["Only this event", "All events"] as const)(
     }));
     world.port.holdDelete = hold;
     fireEvent.contextMenu(dayGrid().getByRole("button", { name: /^Kiln check/ }));
-    fireEvent.click(await screen.findByRole("menuitem", { name: "Remove from my calendar" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Remove from calendar" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Hide in ohcal" }));
     fireEvent.click(screen.getByRole("menuitem", { name: label }));
     expect(hold).toHaveBeenCalledOnce();
@@ -4068,7 +4068,7 @@ it("offers removal after a decline is confirmed by the calendar mirror", async (
   world.port.press = press;
   const toolbar = within(await screen.findByRole("toolbar", { name: "Event actions" }));
   fireEvent.click(await toolbar.findByRole("button", { name: "More" }));
-  fireEvent.click(await screen.findByRole("menuitem", { name: "Remove from my calendar" }));
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Remove from calendar" }));
   fireEvent.click(await screen.findByRole("menuitem", { name: "Decline and notify organizer" }));
   expect(press).toHaveBeenCalledWith({
     kind: "calendar_event_answer",

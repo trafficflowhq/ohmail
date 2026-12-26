@@ -137,12 +137,7 @@ describe("the place in the open letter's pill", () => {
       expect.stringContaining("Receipts"),
       expect.stringContaining("Screen out"),
     ]);
-    expect(places.map((item) => item.getAttribute("aria-keyshortcuts"))).toEqual([
-      "s o",
-      "s r",
-      "s c",
-      "s n",
-    ]);
+    expect(places.map((item) => item.getAttribute("aria-keyshortcuts"))).toEqual(["o", "r", "c", "n"]);
     expect(within(menu).getByRole("menuitem", { name: `Screening for ${who}` })).toBeTruthy();
   });
 

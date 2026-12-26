@@ -38,7 +38,7 @@ export function historyListPosition(
   position: ReturnType<typeof historyPosition>,
 ): NonNullable<HostAddress["listPosition"]> & { traversed(): void } {
   const history = window.history;
-  const visited = new Map<string, { generation: number; view: ListEntryPosition }>();
+  const visited = new Map<string, { generation: number; view: ListEntryPosition | undefined }>();
   let watched: { generation: number; id: string; capture: () => ListEntryPosition | undefined } | undefined;
 
   function visit(): string | undefined {
@@ -70,6 +70,8 @@ export function historyListPosition(
       const pending = pendingIn(storage);
       pending[id] = view;
       storage.setItem(TRAVERSED_LISTS, JSON.stringify(pending));
+      // The store carries the fresh view now; nothing local may shadow it.
+      visited.delete(id);
     } catch {
       visited.set(id, { generation, view });
     }
@@ -104,7 +106,8 @@ export function historyListPosition(
           if (Object.keys(pending).length === 0) storage.removeItem(TRAVERSED_LISTS);
           else storage.setItem(TRAVERSED_LISTS, JSON.stringify(pending));
         } catch {
-          // The position is now on the visit itself.
+          // The rewrite failed, so the old record on the store is stale; the visit entry holds the place.
+          visited.set(id, { generation, view: undefined });
         }
       }
 

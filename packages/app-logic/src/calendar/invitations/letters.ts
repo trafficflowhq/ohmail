@@ -106,7 +106,12 @@ export function letterInvitations(input: LetterInvitationsInput): InvitationRow[
     if (own.has(folded(invitation.organizer)) || ELSEWHERE.has(placeOfFolder(letter.folder) ?? "")) continue;
     if (held.get(invitation.uid)?.some((r) => sameOccurrence(r, invitation.recurrenceId, input.zones)))
       continue;
-    const key = [mailboxId, invitation.uid, invitation.recurrenceId].join("\u0000");
+    const key = JSON.stringify([
+      mailboxId,
+      folded(invitation.organizer),
+      invitation.uid,
+      invitation.recurrenceId,
+    ]);
     const start = invitationStart(invitation);
     const at = start && eventTimeOf(start);
     const when = at && daySpanOf({ start: at, end: at }, input.zone, input.zones);

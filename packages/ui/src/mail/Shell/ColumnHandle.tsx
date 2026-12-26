@@ -53,8 +53,8 @@ export function ColumnHandle({
   useLayoutEffect(() => () => from.current?.release(), []);
 
   const key = (event: KeyboardEvent<HTMLDivElement>) => {
-    /* Alt with an arrow belongs to the browser or window manager (Back, Forward), never to this column. */
-    if (event.altKey && (event.key === "ArrowLeft" || event.key === "ArrowRight")) return;
+    /* Alt or Command with an arrow belongs to the browser or window manager (Back, Forward, tab moves), never to this column. */
+    if ((event.altKey || event.metaKey) && (event.key === "ArrowLeft" || event.key === "ArrowRight")) return;
     /* A lone Enter gives the theme's own width, as a double press does. A modifier, a composing or already
        refused press belongs elsewhere; a key held down resets once, not again. */
     if (event.key === "Enter" && onReset) {

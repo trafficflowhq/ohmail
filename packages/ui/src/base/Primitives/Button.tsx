@@ -124,7 +124,7 @@ export function Button(props: ButtonProps) {
     "aria-describedby": props.describedBy,
     "aria-description":
       props.title && !props.describedBy && props.title !== (label ?? children) ? props.title : undefined,
-    "data-tip": props.tip ?? props.title ?? label,
+    "data-tip": props.tip ?? label ?? props.title,
     "aria-keyshortcuts": shortcut,
     "data-shortcut-hint": props.shortcutHint ?? (shortcut ? keyHint : undefined),
   };

@@ -17,7 +17,7 @@
 import { eventOf, exactSeconds, nominalDays, parseComponents, DEFAULT_LIMITS, MAX_ZONE_NAME_CHARS, readCalendar } from "@ohmail/cal-core";
 import { MAX_CALENDAR_NAME_CHARS, MAX_PAGE_LIMIT, MAX_VALIDATOR_CHARS, TOKEN_MAX_CHARS } from "../limits.js";
 import type { CalendarInfo } from "../port.js";
-import { addressOf, ask, askDiscovery, bodyOf, collectionOptions, davCapabilities, finding, isSelf, isUnder, knownAt, offersMove, offersScheduling, propfindOf, refuse, sameMemberKey, schedulingAnswer, scopeOf, xmlText, type Asked, type Refused, type Session } from "./ask.js";
+import { addressOf, ask, askDiscovery, bodyOf, collectionOptions, davCapabilities, finding, isSelf, isUnder, knownAt, offersMove, offersScheduling, propfindOf, refuse, retryReadStatus, sameMemberKey, schedulingAnswer, scopeOf, xmlText, type Asked, type Refused, type Session } from "./ask.js";
 import { discoveryIncomplete, APPLE_ICAL, CALDAV, CALENDARSERVER, DAV, childOf, childrenOf, propOf, type DavResponse } from "./multistatus.js";
 
 /** What a response that names no usable address is listed under: the start of what it wrote. */
@@ -282,13 +282,6 @@ function memberStatus(response: DavResponse, ns: string, local: string): number 
   return response.propstats.find((block) => block.props.some((p) => p.ns === ns && p.local === local))?.status ?? null;
 }
 
-function retryMember(status: number | null, wait: number | null): Refused | null {
-  if (status === 429 || ((status === 423 || status === 503) && wait !== null)) return refuse("throttled", wait);
-  if (status === 408 || status === 423 || status === 425 || (status !== null && status >= 500))
-    return refuse("unavailable", wait);
-  return null;
-}
-
 /**
  * An answer's responses told apart: the members, in order, and what the collection says of itself.
  * `skips`: a member that is none to list. The members are held by their addresses for this one
@@ -320,7 +313,7 @@ function membersOf(asked: Extract<Asked, { ok: true }>, collection: string, skip
     seen.add(key);
     if (response.status === 404 || response.status === 410) members.set(id, { id, written: response.href, kind: "removed", tag: null });
     else if (!skips(response)) {
-      const retry = retryMember(memberStatus(response, DAV, "getetag"), retryAfterMs);
+      const retry = retryReadStatus(memberStatus(response, DAV, "getetag"), retryAfterMs);
       if (retry !== null) members.set(id, { id, written: response.href, kind: "refused", tag: null, retry });
       else if (response.status !== null && (response.status < 200 || response.status >= 300))
         members.set(id, { id, written: response.href, kind: "refused", tag: null });
@@ -407,7 +400,7 @@ export async function fetchMembers(s: Session, collection: string, members: read
       continue;
     }
     const status = memberStatus(response, CALDAV, "calendar-data");
-    const retry = retryMember(status, asked.retryAfterMs);
+    const retry = retryReadStatus(status, asked.retryAfterMs);
     if (retry !== null) {
       found.set(key, retry);
       continue;

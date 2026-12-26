@@ -1,4 +1,4 @@
-import { useRef, type KeyboardEvent } from "react";
+import { useEffect, useRef, type KeyboardEvent } from "react";
 import { SEQUENCE_MS } from "@ohmail/app-logic/keys";
 import { PLACES } from "./words.js";
 
@@ -10,6 +10,15 @@ type Place = (typeof PLACES)[number];
  */
 export function usePlaceKey(): (event: KeyboardEvent) => Place | "first" | undefined {
   const armed = useRef<number | null>(null);
+  /* Losing the focus ends the prefix: a click out and back sends no intervening keydown. Captured, so a blur inside
+     the decision counts too. */
+  useEffect(() => {
+    const cleared = (): void => {
+      armed.current = null;
+    };
+    globalThis.addEventListener("focusout", cleared, true);
+    return () => globalThis.removeEventListener("focusout", cleared, true);
+  }, []);
   return (event) => {
     const since = armed.current;
     /* A held s repeats without ending or extending the prefix; modifiers, composition and the IME path still end it. */

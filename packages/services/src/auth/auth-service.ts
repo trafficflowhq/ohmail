@@ -1,7 +1,7 @@
 import { randomInt, randomUUID, timingSafeEqual } from "node:crypto";
 // `lt` is imported UNDER AN ALIAS: `lt` is the local name every 2FA verify uses for its
 // login-token row, and the shadowing turns a comparison into "call an object".
-import { and, count, desc, eq, gt, inArray, isNotNull, isNull, like, lt as lessThan, lte, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, inArray, isNotNull, isNull, like, lt as lessThan, lte, or, sql, type SQL } from "drizzle-orm";
 import {
   accounts, accountSettings, users, devices, refreshTokens, sessions, readAccountErasedAt, fencedAccountOf, inTransactionHandle,
   AccountErasedError, fencedAccountWrite,
@@ -53,7 +53,7 @@ import { generateToken, hashToken, sha256, type PasswordHasher } from "./crypto.
 import { throttleKeysFor, THROTTLE_PREFIX, type ThrottleKeys } from "./throttle-keys.js";
 import type { AuthDeps, AuthConfig } from "./types.js";
 import type {
-  SessionUser, TwofaEnrolled, LoginResult, SessionEstablished, OAuthTokens,
+  SessionUser, TwofaEnrolled, PasskeyDTO, LoginResult, SessionEstablished, OAuthTokens,
   RecoveryCodesResp, AuthAuditEvent, DeviceKind, ReuseSweep,
   EnrollmentSessionEstablished, RegistrationResult, VerifyEmailResult,
 } from "./types.js";
@@ -126,6 +126,28 @@ const DESKTOP_CLAIM_KINDS: ReadonlySet<string> = new Set<DeviceKind>([
 function invalidDeviceKind(admissible: ReadonlySet<string>): ServiceError {
   return new ServiceError("validation_failed", 400,
     `device kind must be one of ${[...admissible].map((k) => `"${k}"`).join(", ")}`);
+}
+
+/** The longest name a passkey keeps, in characters. */
+const PASSKEY_LABEL_MAX = 60;
+
+/**
+ * A passkey's name as it is kept: one line, cut at whole characters. A line break is a space; a sign that only steers
+ * the text (direction, zero width) goes without one, but the two joiners stay: Persian words and joined emoji need
+ * them. What then holds nothing to see is no name.
+ */
+function passkeyLabel(v: unknown): string {
+  if (typeof v !== "string") return "";
+  const line = v.slice(0, 1_000)
+    .replace(/[\p{Cc}\u2028\u2029]+/gu, " ").replace(/(?![\u200c\u200d])\p{Cf}/gu, "")
+    .replace(/\s+/g, " ").trim();
+  return /[\p{L}\p{N}\p{P}\p{S}]/u.test(line) ? [...line].slice(0, PASSKEY_LABEL_MAX).join("").trimEnd() : "";
+}
+
+/** A passkey's id from a path. One that has no id's shape names nothing. */
+function requirePasskeyId(v: unknown): string {
+  if (!isUuid(v)) throw new ServiceError("not_found", 404, "passkey not found");
+  return v as string;
 }
 
 /**
@@ -2263,7 +2285,7 @@ export class AuthService extends SessionLifecycle {
       const enrollment = await this.holdCredentialSession(tctx, userId, true);
       const [row] = await db.insert(webauthnCredentials).values({
         userId, accountId: accountOfUser(userId), credentialId: reg.credentialId, publicKey: reg.publicKey,
-        counter: reg.counter, transports: reg.transports, label: b.label ?? "",
+        counter: reg.counter, transports: reg.transports, label: passkeyLabel(b.label),
         deviceType: reg.deviceType, backedUp: reg.backedUp,
       }).returning();
       const twofaEnrolled = await this.twofaEnrolled(db, userId);
@@ -2273,6 +2295,58 @@ export class AuthService extends SessionLifecycle {
     // A desktop's enrollment exchanged its session for a full one, which made the app's device row.
     if (enrolled.session !== undefined && mintsNamedDevice(o.client ?? "web")) await ringDeviceMade(ctx, ctx.accountId);
     return enrolled;
+  }
+
+  /** The passkeys of the person asking, oldest first: what tells them apart, never the key or its id. */
+  async passkeys(ctx: ServiceContext): Promise<{ items: PasskeyDTO[] }> {
+    const userId = this.requireUser(ctx);
+    const rows = await asTx(ctx).select({
+      id: webauthnCredentials.id, label: webauthnCredentials.label,
+      createdAt: webauthnCredentials.createdAt, lastUsedAt: webauthnCredentials.lastUsedAt,
+    }).from(webauthnCredentials).where(eq(webauthnCredentials.userId, userId))
+      .orderBy(asc(webauthnCredentials.createdAt), asc(webauthnCredentials.id));
+    return { items: rows.map((r) => ({
+      id: r.id, label: r.label, createdAt: r.createdAt.toISOString(), lastUsedAt: r.lastUsedAt?.toISOString() ?? null,
+    })) };
+  }
+
+  /** A name is a word for its person and opens nothing, so it asks for no fresh factor. */
+  async passkeyRename(ctx: ServiceContext, b: { id: string; label?: unknown }): Promise<void> {
+    const userId = this.requireUser(ctx);
+    const id = requirePasskeyId(b.id);
+    const label = passkeyLabel(b.label);
+    if (label === "") throw new ServiceError("validation_failed", 400, "label is required");
+    await this.inTransaction(ctx, async (txCtx) => {
+      const renamed = await asTx(txCtx).update(webauthnCredentials).set({ label })
+        .where(and(eq(webauthnCredentials.id, id), eq(webauthnCredentials.userId, userId)))
+        .returning({ id: webauthnCredentials.id });
+      if (renamed.length === 0) throw new ServiceError("not_found", 404, "passkey not found");
+    }, { fence: { accountId: ctx.accountId } });
+  }
+
+  /**
+   * Remove one passkey, under {@link totpRemove}'s rule: a fresh factor, one transaction, and every other session of the
+   * person goes with it. The last factor stays: another passkey or an active authenticator has to remain, counted under
+   * the user's lock, so of two removals at once one is refused. Recovery codes are a way back in, not a factor.
+   */
+  async passkeyRemove(ctx: ServiceContext, b: { id: string }): Promise<void> {
+    const userId = this.requireUser(ctx);
+    const id = requirePasskeyId(b.id);
+    await this.requireStepUp(ctx);
+    await this.inTransaction(ctx, async (txCtx) => {
+      const db = asTx(txCtx);
+      await lockUserRow(db, userId);
+      await this.holdCredentialSession(txCtx, userId);
+      const held = await db.select({ id: webauthnCredentials.id }).from(webauthnCredentials)
+        .where(eq(webauthnCredentials.userId, userId));
+      if (!held.some((row) => row.id === id)) throw new ServiceError("not_found", 404, "passkey not found");
+      if (held.length < 2 && !await this.hasActiveTotp(db, userId)) {
+        throw new ServiceError("unprocessable", 422, "cannot remove the last 2FA method");
+      }
+      await db.delete(webauthnCredentials)
+        .where(and(eq(webauthnCredentials.id, id), eq(webauthnCredentials.userId, userId)));
+      await this.revokeOtherSessions(txCtx, userId);
+    }, { fence: { accountId: ctx.accountId, onErased: () => undefined } });
   }
 
   async webauthnAssertOptions(ctx: ServiceContext, b: { loginToken: string }): Promise<{ options: unknown }> {

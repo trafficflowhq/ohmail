@@ -10,8 +10,8 @@ import { foldConversations, senderKey, type UnsubscribeClaim } from "@ohmail/cli
 import { EngineContext } from "../engine/context.js";
 import type { KeyBinding } from "../keys/binding.js";
 import type { DecisionDestination, DecisionScope } from "./decision.js";
+import { acceptDestOf } from "./screener-state.js";
 import {
-  acceptDestOf,
   activeFilterOf,
   filterChoices,
   filterCounts,

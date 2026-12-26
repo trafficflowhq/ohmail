@@ -140,16 +140,21 @@ function fieldActions(model: SearchListModel, beside: SearchBeside, people: bool
     model.boxRef.current?.focus();
   };
   /* Enter with a `from:` or `to:` being typed takes the first person it names (as the people over the messages list
-     them); else it asks the question at once. */
-  const enter = () => {
+     them); else it asks the question at once. True only after a person was picked, so the field can swallow the key
+     and the registry never also runs its own Enter binding on the same press. */
+  const enter = (): boolean => {
     const open = typing?.open ?? null;
     const side = open !== null && (open.key === "from" || open.key === "to") ? open.key : null;
     const first =
       side !== null && model.person === null && beside.people !== NONE
         ? peopleFor(open!.value, beside.people())[0]
         : undefined;
-    if (side !== null && first !== undefined) pickPerson(first, side);
-    else model.submit();
+    if (side !== null && first !== undefined) {
+      pickPerson(first, side);
+      return true;
+    }
+    model.submit();
+    return false;
   };
   return { typed, pickPerson, enter, typing };
 }
@@ -347,12 +352,14 @@ export function SearchList({ route, plan }: PaneProps) {
               named={named}
               focusOnMount={route.open === null && plan.pointer !== "coarse"}
             />
-            {people ? <SearchPersonRow model={model} beside={beside} /> : null}
-            <SearchFilters
-              model={model}
-              beside={beside}
-              more={people ? <SearchRefine model={model} /> : null}
-            />
+            <div className="sr-strip" data-filter-strip="">
+              {people ? <SearchPersonRow model={model} beside={beside} /> : null}
+              <SearchFilters
+                model={model}
+                beside={beside}
+                more={people ? <SearchRefine model={model} /> : null}
+              />
+            </div>
           </div>
         }
       />

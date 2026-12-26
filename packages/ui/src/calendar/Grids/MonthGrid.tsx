@@ -67,7 +67,14 @@ export interface MonthGridProps {
 }
 
 function Week({ week, props }: { week: MonthGridWeek; props: MonthGridProps }) {
-  const { onDayPress, onCellPress, onMorePress, onWeekPress } = props;
+  const { onDayPress, onCellPress, onMorePress, onWeekPress, onDateMenu } = props;
+  const dateMenu = (d: MonthGridDay) =>
+    onDateMenu
+      ? {
+          onContextMenu: (e: React.MouseEvent<HTMLElement>) => onDateMenu(d.id, e.currentTarget, e),
+          onKeyDown: (e: React.KeyboardEvent<HTMLElement>) => onDateMenu(d.id, e.currentTarget, e),
+        }
+      : undefined;
   return (
     <div
       className="oh-mo-week"
@@ -96,7 +103,9 @@ function Week({ week, props }: { week: MonthGridWeek; props: MonthGridProps }) {
             data-out={d.outside ? "" : undefined}
             style={{ gridColumn: i + 1 }}
             tabIndex={props.onDateMenu ? -1 : undefined}
-            onContextMenu={props.onDateMenu ? (e) => props.onDateMenu?.(d.id, e.currentTarget, e) : undefined}
+            role={props.onDateMenu ? "group" : undefined}
+            aria-label={props.onDateMenu ? d.label : undefined}
+            {...dateMenu(d)}
             onPointerDown={props.onCellPointerDown ? (e) => props.onCellPointerDown?.(d.id, e) : undefined}
             onClick={onCellPress ? () => onCellPress(d.id) : undefined}
           />
@@ -117,8 +126,7 @@ function Week({ week, props }: { week: MonthGridWeek; props: MonthGridProps }) {
             className="oh-control oh-mo-date"
             aria-label={d.label}
             aria-current={d.today ? "date" : undefined}
-            onContextMenu={props.onDateMenu ? (e) => props.onDateMenu?.(d.id, e.currentTarget, e) : undefined}
-            onKeyDown={props.onDateMenu ? (e) => props.onDateMenu?.(d.id, e.currentTarget, e) : undefined}
+            {...dateMenu(d)}
             onClick={onDayPress ? () => onDayPress(d.id) : undefined}
           >
             <span className="oh-mo-disc" data-today-pulse-target={d.today ? "badge" : undefined}>

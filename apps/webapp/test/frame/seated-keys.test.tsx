@@ -335,7 +335,7 @@ function seatedTable(original: readonly string[], narrowOpen: boolean, picked: b
   }
   expected.push(...writerHelp);
   // A desktop place can open its mail in another window; the phone cannot.
-  if (window.innerWidth !== 390) expected.push("mod+shift+.|Open in new window|on");
+  if (window.innerWidth !== 390) expected.push("mod+shift+.|Open new window|on");
   if (picked) expected.push("q|Ask me again for the selection's senders|on");
   /* Newer than the snapshot: the choose-all chord stands with the extend chords above, which the list binds
      wherever it binds them, and every state here has rows, so it stands on in each. */
@@ -352,7 +352,7 @@ function seatedTable(original: readonly string[], narrowOpen: boolean, picked: b
 function expectSwitchTable(original: readonly string[], narrowOpen: boolean, picked: boolean) {
   const expected = seatedTable(original, narrowOpen, picked).map((row) =>
     // The Cloud fixture offers Pull and registers Trash.
-    row === "p|Pull new mail now|off" ? "p|Pull new mail now|on" :
+    row === "p|Pull new mail|off" ? "p|Pull new mail|on" :
       row === "g t|Go to Trash|off:trash_unavailable" ? "g t|Go to Trash|on" : row,
   );
   expected.push("mod+shift+y|Draft reply|help");

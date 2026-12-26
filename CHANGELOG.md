@@ -21,6 +21,34 @@ release gathers those files into its own section below.
 Signed installers — a real Apple Developer ID and an Authenticode certificate. See
 [Roadmap](README.md#roadmap).
 
+## [2.2.29] — 2026-12-26
+
+### Fake parcel and bank mail goes to Spam without asking
+
+A letter that claims to come from a carrier or a bank under a name such as "DHL Express", and comes from somewhere else entirely, now goes to Spam by itself when the AI agrees. Where the AI says Spam and ohmail still leaves the choice to you, the row offers Spam like any other suggestion, and "Apply all" takes it along. One Undo brings everything back, and no unsubscribe request goes to a suspected fake.
+
+### Your passkeys, each by its name
+
+Settings, Security lists every passkey with the day it was added and the day it was last used. You can name them, add
+another one in the browser, and remove one you no longer have. Removing a passkey signs out your other devices, and the
+last way to sign in always stays.
+
+### Short tooltips and one calm list
+
+A tooltip now says one to three words on a single line. In a middle-wide window the lists look as calm as beside the full sidebar: two lines a letter, with the conversation's squares on the first.
+
+### The phone uses its room, and choices look alike
+
+On a phone the day in the calendar fills the whole width, and earlier or later appointments stand on a line of their
+own. Search opens ready to type, and all its filters stand on one line. Under a letter, Later and its place say their
+words where there is room and show their signs where there is not. A choice of one of two looks the same on every
+settings page: a switch on a computer, two lines on a phone. In the dark, menus and cards have a clearer edge.
+
+### Trash can stand in the sidebar
+
+Settings, General has a switch that keeps Trash in the sidebar. It is off until you turn it on, and your devices
+follow it. On a phone Trash stays under More, as before.
+
 ## [2.2.28] — 2026-12-26
 
 ### The calendar is right on special days
@@ -25967,7 +25995,8 @@ no network in any of them.
   Gatekeeper, SmartScreen and the AppImage's executable bit all need a manual
   step, and that is a real cost of a preview rather than something to gloss over.
 
-[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.28...HEAD
+[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.29...HEAD
+[2.2.29]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.29
 [2.2.28]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.28
 [2.2.27]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.27
 [2.2.26]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.26

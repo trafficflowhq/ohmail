@@ -117,7 +117,7 @@ export function CalendarHeadMenu({
       {menu === "more" ? (
         <MoreItems
           {...{
-            where,
+            current,
             settings,
             port,
             dated,
@@ -148,7 +148,7 @@ export function CalendarHeadMenu({
 }
 
 function MoreItems({
-  where,
+  current,
   settings,
   port,
   dated,
@@ -163,7 +163,7 @@ function MoreItems({
   openSettings,
 }: Pick<
   CalendarHeadMenuProps,
-  | "where"
+  | "current"
   | "settings"
   | "port"
   | "dated"
@@ -180,7 +180,7 @@ function MoreItems({
   const locale = useLocale();
   const check = useCalendarCheck();
   const reading = useCalendarSettings(port, "none");
-  const { place } = where;
+  const place = current;
   const timed = place === "day" || place === "week";
   const unit = place === "year" || place === "month" || place === "week" ? place : "day";
   return (

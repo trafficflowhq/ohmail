@@ -261,7 +261,7 @@
     "noSuggestionRefused": "AI suggestions are not available right now.",
     "aiSuggests": "AI suggests",
     "aiActRefused": "This sender is still waiting. Choose {accept} to file their mail.",
-    "aiSpamChip": "AI says Spam. Confirm it.",
+    "aiSpamChip": "AI says Spam",
     "aiHoldChip": "Needs you",
     "aiReviewLine": "The Screener leaves this letter for you to review.",
     "conversationPeople": "There are {count} people waiting in this conversation.",
@@ -461,7 +461,6 @@
       "checkFailedTitle": "The sender check failed",
       "choose": "Choose a place",
       "chooseWord": "No suggestion",
-      "confirmSpam": "AI: Spam? Confirm",
       "reviewAi": "AI: not sure",
       "decides": "{name} decides",
       "decidesUnknown": "Whoever organizes this mailbox decides",
@@ -745,10 +744,10 @@
     "moveSenderTo": "Move sender to {place}",
     "choosePlace": "Choose a place",
     "routeTip": {
-      "ohbox": "Send this sender to the Ohbox from now on",
-      "receipts": "File this sender in Receipts from now on",
-      "reads": "File this sender in News from now on",
-      "screened": "Screen out this sender from now on"
+      "ohbox": "To Ohbox",
+      "receipts": "To Receipts",
+      "reads": "To News",
+      "screened": "Screen out"
     },
     "toastCheckingOlder": "{count} moved to {place}. Checking older mail.",
     "toastMovePending": "{count} moved to {place}, {pending} pending.",

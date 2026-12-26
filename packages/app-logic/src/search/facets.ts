@@ -208,12 +208,16 @@ export function facetGroupsOf(
     }));
     const shared = new Map<string, number>();
     for (const one of named) shared.set(one.label, (shared.get(one.label) ?? 0) + 1);
+    // A name that equals another sender's displayed address would label that sender's own row twice;
+    // the addresses on offer are reserved once here, and such a row wears its own address instead.
+    const reserved = new Set(named.map((one) => displayAddress(one.raw)));
     groups.push({
       group: "from",
       items: named
         .map((one) => ({
           ...one,
-          label: (shared.get(one.label) ?? 0) > 1 ? displayAddress(one.raw) : one.label,
+          label:
+            (shared.get(one.label) ?? 0) > 1 || reserved.has(one.label) ? displayAddress(one.raw) : one.label,
         }))
         .sort((a, b) => b.keys.size - a.keys.size)
         .slice(0, 5)

@@ -675,6 +675,37 @@ describe("the identity fact — claimedIdentity, the one definition the gate rea
     expect(fact("UBS", SENDER)).toBeUndefined();
   });
 
+  it("a carrier's name with its service word claims in the languages its forgeries come in", () => {
+    for (const name of ["Dhl Express", "DHL Colis", "DPD Livraison", "DHL Tracking", "GLS Spedizione", "DHL Parcel"]) {
+      expect(fact(name, SENDER, "Votre colis subit un retard")?.via, name).toBe("name");
+    }
+    expect(fact("DHL Express", "noreply@dhl.com", "Votre colis")).toBeUndefined();
+  });
+
+  it("a short name alone claims only over a parcel, a bill or an account", () => {
+    expect(fact("DHL", SENDER, "Votre colis subit un retard")).toEqual({ brand: "DHL", via: "name" });
+    expect(fact("UBS", SENDER, "Ihr Konto")).toEqual({ brand: "UBS", via: "name" });
+    expect(fact("Ups", SENDER, "Ihr Paket")).toBeUndefined();
+    expect(fact("UPS Express", SENDER, "Hallo")).toBeUndefined();
+    expect(fact("UPS Express", SENDER, "Votre colis")?.brand).toBe("UPS");
+    expect(fact("Anna Dhl", SENDER, "Ihr Paket")).toBeUndefined();
+  });
+
+  it("the brand's own houses abroad claim nothing by the new words", () => {
+    for (const [name, host, subject] of [
+      ["DHL Express", "dhl.fr", "Votre colis"], ["UPS Delivery", "ups.ch", "Your parcel"], ["DPD Livraison", "dpd.fr", "Votre colis"],
+      ["GLS Spedizione", "gls-italy.com", "La tua consegna"], ["ING Cuenta", "ing.es", "Tu cuenta"], ["ING", "ing.nl", "Your account"],
+    ] as const) expect(fact(name, `noreply@${host}`, subject), host).toBeUndefined();
+  });
+
+  it("the new words stay out of tags, shops' boxes and billing claims", () => {
+    expect(fact("Someone", "bot@code.example", "[PayPal client] Fix retry logic")).toBeUndefined();
+    expect(fact("Someone", "bot@code.example", "[Amazon package] Fix retry logic")).toBeUndefined();
+    const base = { snippet: "", authVerdict: "unavailable" as const };
+    const billing = senderCheck({ ...base, fromName: "Blue Delivery Billing", fromAddress: SENDER, subject: "Final reminder: unpaid invoice" });
+    expect(billing.billingImpersonation).toBeDefined();
+  });
+
   it("the customer-mail domains are shared providers: o2online.de owns no brand", () => {
     for (const d of [
       "protonmail.ch", "magenta.de", "mail.de", "email.de", "kabelmail.de", "aol.de", "posteo.ch", "posteo.at",
@@ -702,6 +733,18 @@ describe("the identity fact — claimedIdentity, the one definition the gate rea
     const advice = senderCheck({ fromAddress: SENDER, fromName: "Sunrise", subject: "Hallo", snippet: "" });
     expect(advice.impersonation, "an advice-only row never makes the fact").toBeUndefined();
     expect(advice.brandMention?.brand).toBe("Sunrise");
+  });
+});
+
+describe("a fake parcel letter", () => {
+  const model = { topic: "delivery" as const, destination: "ohmail/Quarantine" as const, confidence: 0.97, rationale: "", spam: true };
+  const check = (fromName: string, host: string) => senderCheck({
+    fromName, fromAddress: `noreply@${host}`, subject: "Votre colis subit un retard", snippet: "4,90 à régler", authVerdict: "pass",
+  });
+  it("is filed by the pass that asked the model, and one from the carrier's house abroad waits", () => {
+    expect(capSuggestion(model, check("Dhl Express", "yearplan.example"), undefined, true))
+      .toMatchObject({ destination: "ohmail/Quarantine", spam: true, letterOnly: true });
+    expect(capSuggestion(model, check("DHL Express", "dhl.fr"), undefined, true).destination).toBe("ohmail/Screener");
   });
 });
 
@@ -738,6 +781,11 @@ describe("impersonationFiling — the held claim ohmail files to Spam on its own
     expect(verdict({ ...letter(null, `paypal@mailer.${ELSEWHERE}`), authVerdict: "fail" })).toEqual({ file: true, brand: "PayPal" });
     expect(verdict(letter("Seller Shop", "amazon@seller-shop.example"))).toEqual({ file: false, keep: "not_presented" });
     expect(verdict(letter("Hans Muster", "paypal@hans.example"))).toEqual({ file: false, keep: "not_presented" });
+    expect(verdict(letter(null, "paypal.client@hans.example"))).toEqual({ file: false, keep: "not_presented" });
+    const parcel = "Your parcel is delayed, pay 4.90";
+    for (const [name, brand] of [["Dhl Express", "DHL"], ["DPD Livraison", "DPD"], ["UPS Express", "UPS"], ["DHL", "DHL"]] as const)
+      expect(verdict(letter(name, "noreply@yearplan.example", parcel)), name).toEqual({ file: true, brand });
+    expect(verdict(letter("UPS Express", "noreply@yearplan.example", "Hallo")).file).toBe(false);
   });
 
   it("real mail that wears a brand stays held: a second name, a relay, a person, a subject's lead-in", () => {

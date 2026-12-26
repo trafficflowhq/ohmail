@@ -10,6 +10,9 @@ const withState = (words: string, { state, letter }: CalendarEventView, calendar
 export const allDayLabel = (item: CalendarEventView, view: Text, calendar: Text): string =>
   withState(view("chipAllDay", { title: item.title }), item, calendar);
 
+/** The spoken minute is the one on the clock: 11:59:45 is said 11:59, never rounded up to 12:00. */
+export const segmentClock = (minute: number): string => clockOf(Math.floor(minute));
+
 /** An event among the hours, by its name and the hours the clock shows. */
 export function timedLabel(
   { item, from, to, fold }: Segment<CalendarEventView>,
@@ -17,11 +20,10 @@ export function timedLabel(
   calendar: Text,
   locale: string,
 ): string {
-  // The spoken minute is the one on the clock: 11:59:45 is said 11:59, never rounded up to 12:00.
   const words = view("chip", {
     title: item.title,
-    from: clockOf(Math.floor(from)),
-    to: clockOf(Math.floor(fold?.to ?? to)),
+    from: segmentClock(from),
+    to: segmentClock(fold?.to ?? to),
   });
   // The clocks went back inside it: both readings can be the same, and only its length tells them apart.
   return withState(fold ? `${words}, ${elapsedWords(fold.minutes, locale)}` : words, item, calendar);

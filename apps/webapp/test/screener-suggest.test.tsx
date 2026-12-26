@@ -977,6 +977,34 @@ describe("APPLY-ALL FINISHES THE QUEUE — spam included", () => {
     }
   });
 
+  it("takes a Spam answer that waited for a word along, and leaves a plain hold", async () => {
+    vi.useFakeTimers();
+    try {
+      const world = MIXED.slice(0, 3);
+      const engine = await engineWith(world);
+      const advice = [
+        { decision: "yes", destination: "INBOX", confidence: 0.9 },
+        { decision: "hold", destination: "ohmail/Screener", confidence: 0, modelSpam: true },
+        { decision: "hold", destination: "ohmail/Screener", confidence: 0 },
+      ];
+      listReply = () => json({
+        items: world.map((m, i) => ({
+          id: m.id, messageId: m.id, sender: m.from, subject: m.subject, snippet: m.snippet, receivedAt: m.date,
+          aiSuggestion: { ...advice[i], rationale: "" },
+        })),
+        nextCursor: null,
+      });
+      const mounted = await mountView(engine);
+      expect(mounted.suggestedCount()).toBe(2);
+      await act(async () => { mounted.applyAll(); });
+      await drain(2);
+      expect(Object.fromEntries(decides().map((m) => [m.senderId, m.dest]))).toEqual({ m00: "ohbox", m01: "spam" });
+      expect(screenerRowIds(host!)).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("files a suggested spam sender through the SAME decide a manual spam press sends", async () => {
     vi.useFakeTimers();
     try {

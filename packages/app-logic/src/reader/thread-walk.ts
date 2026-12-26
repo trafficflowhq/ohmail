@@ -251,7 +251,6 @@ function useOpeningRelease(
     if (!keepLanding || !scroller) return;
     return () => void scroller.style.removeProperty(LANDING_ROOM);
   }, [scroller, keepLanding]);
-
   return useCallback(() => {
     anchored.current = false;
     landingTop.current = null;
@@ -350,8 +349,7 @@ function useAnchorRelease(
   const prior = useRef(requested);
   useLayoutEffect(() => {
     if (prior.current === requested) return;
-    prior.current = requested;
-    anchored.current = requested;
+    prior.current = anchored.current = requested;
     if (requested) {
       pin.current = initialId ?? null;
       landingTop.current = null;
@@ -361,13 +359,15 @@ function useAnchorRelease(
   useEffect(() => {
     const win = scroller?.ownerDocument.defaultView;
     if (!win || !requested || (!anchored.current && landingTop.current === null)) return;
-    const timer = win.setTimeout(() => {
-      anchored.current = false;
-    }, ceiling);
-    for (const ev of HANDOVER) win.addEventListener(ev, release, true);
+    const timer = win.setTimeout(() => (anchored.current = false), ceiling);
+    const handover = (event: Event): void => {
+      const own = event.type !== "wheel" || !scroller || event.composedPath().includes(scroller);
+      if (own || !(event.target instanceof win.Element)) release();
+    };
+    for (const ev of HANDOVER) win.addEventListener(ev, handover, true);
     return () => {
       win.clearTimeout(timer);
-      for (const ev of HANDOVER) win.removeEventListener(ev, release, true);
+      for (const ev of HANDOVER) win.removeEventListener(ev, handover, true);
     };
   }, [scroller, anchored, requested, landingTop, release, ceiling]);
 }

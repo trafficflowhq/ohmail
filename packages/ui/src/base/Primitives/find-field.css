@@ -165,7 +165,7 @@
   }
 }
 
-[data-filter-stack] > .oh-findfield + :is([data-filter-row], .oh-seg) {
+[data-filter-stack] > .oh-findfield + [data-filter-strip] {
   margin-top: var(--s1);
 }
 
@@ -173,6 +173,6 @@
   [data-filter-list][data-people]
   [data-filter-stack]
   > .oh-findfield
-  + [data-filter-row] {
+  + [data-filter-strip] {
   margin-top: 0;
 }
