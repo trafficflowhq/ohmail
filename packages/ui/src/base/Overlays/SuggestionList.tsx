@@ -141,29 +141,37 @@ export function SuggestionList<R extends SuggestionRow = SuggestionRow>(props: S
         aria-label={label}
         aria-busy={busy || undefined}
       >
-        {groups.map((group, g) => (
-          <div key={group.head ?? g} className="oh-suggest-group" role="group" aria-label={group.head}>
-            {group.head ? (
-              <div className="oh-suggest-head" aria-hidden="true">
-                {group.head}
-              </div>
-            ) : null}
-            {group.rows.map((row) => {
-              const n = index++;
-              return (
-                <Row
-                  key={row.id}
-                  id={suggestionId(id, n)}
-                  row={row}
-                  query={query}
-                  on={n === active}
-                  onOver={() => onActive?.(n)}
-                  onPress={() => onTake?.(row, "press")}
-                />
-              );
-            })}
-          </div>
-        ))}
+        {groups.map((group, g) => {
+          const named = !!group.head?.trim();
+          return (
+            <div
+              key={group.head ?? g}
+              className="oh-suggest-group"
+              role={named ? "group" : undefined}
+              aria-label={named ? group.head : undefined}
+            >
+              {group.head ? (
+                <div className="oh-suggest-head" aria-hidden="true">
+                  {group.head}
+                </div>
+              ) : null}
+              {group.rows.map((row) => {
+                const n = index++;
+                return (
+                  <Row
+                    key={row.id}
+                    id={suggestionId(id, n)}
+                    row={row}
+                    query={query}
+                    on={n === active}
+                    onOver={() => onActive?.(n)}
+                    onPress={() => onTake?.(row, "press")}
+                  />
+                );
+              })}
+            </div>
+          );
+        })}
       </div>
       {foot ? <div className="oh-suggest-foot">{foot}</div> : null}
     </div>

@@ -38,9 +38,13 @@ const ROW_SLOT = `${SEATED.list} .oh-row-slot`;
 const SCROLLER = `${SEATED.list} .ob-scroll`;
 const OPEN_ROW = `${SEATED.list} .oh-row[data-open] .oh-row-open`;
 
-/** A letter's row in the list, by the id it carries (read off the rows: an id is never spelled into a selector). */
+/** A letter's row in the list, by the id it carries: its own id first, then a row folding the letter among the ones
+   it stands for (read off the rows: an id is never spelled into a selector). */
 export function rowOf(doc: Document, id: string): HTMLElement | null {
-  for (const row of doc.querySelectorAll<HTMLElement>(ROW)) if (row.dataset.id === id) return row;
+  const rows = [...doc.querySelectorAll<HTMLElement>(ROW)];
+  for (const row of rows) if (row.dataset.id === id) return row;
+  if (id === "") return null;
+  for (const row of rows) if ((row.dataset.ids ?? "").split(" ").includes(id)) return row;
   return null;
 }
 

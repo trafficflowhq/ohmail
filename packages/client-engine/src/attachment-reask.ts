@@ -22,6 +22,8 @@ export function watchWireFailedLists(
     seen = n;
     for (const id of [...held()]) {
       const list = engine.attachmentsOf(id);
+      // A loading list has not answered and is not a new opportunity: hold the counter.
+      if (list.state === "loading") continue;
       if (list.state !== "failed" || !wireFailed(list.code)) { asks.delete(id); continue; }
       const k = asks.get(id) ?? 0;
       if (k >= REASK_MAX) continue;

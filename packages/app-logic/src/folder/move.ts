@@ -96,8 +96,13 @@ export function foldersToMoveInto(
   mailbox: MoveMailbox,
 ): FolderToMoveInto[] {
   const junk = mailbox.junkFolder ?? null;
-  return reader
-    .list<FolderEntity>("folder")
+  const folders = reader.list<FolderEntity>("folder");
+  /* One pass: the first row per name of this mailbox carries the op; a null op already proves movableInto. */
+  const byName = new Map<string, FolderEntity>();
+  for (const f of folders) {
+    if (f.mailboxId === message.mailboxId && !byName.has(f.name)) byName.set(f.name, f);
+  }
+  return folders
     .filter(
       (f) =>
         f.mailboxId === message.mailboxId &&
@@ -106,8 +111,9 @@ export function foldersToMoveInto(
     )
     .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
     .map((folder) => {
-      const standing = folderStanding(reader, message.mailboxId, folder.name);
-      return { folder, disabled: standing !== "ready" && standing !== "making" };
+      const op = byName.get(folder.name)?.op;
+      const disabled = op != null && (op.kind !== "create" || op.error !== undefined);
+      return { folder, disabled };
     });
 }
 

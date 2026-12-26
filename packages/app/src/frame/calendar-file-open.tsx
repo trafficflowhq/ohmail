@@ -1,6 +1,7 @@
 import { Button, Dialog } from "@ohmail/ui/base";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
 import {
+  clockOf,
   ICS_PARSE_MAX_CHARS,
   parseIcsEvents,
   type CalendarConnectionRecord,
@@ -108,6 +109,15 @@ export function useCalendarFileOpen(
   };
 }
 
+/** The wall clock of a timed event, for the chooser's hidden description. Null for an all-day event. */
+function clockDescriptionOf(event: IcsEventPreview): string | null {
+  const start = event.start;
+  if (start.allDay) return null;
+  const zone = start.tzid ?? (start.utc ? "UTC" : null);
+  const clock = clockOf(start.wall.hour * 60 + start.wall.minute);
+  return zone === null ? clock : `${clock} ${zone}`;
+}
+
 export function CalendarFileChooser({
   events,
   choose,
@@ -118,6 +128,7 @@ export function CalendarFileChooser({
   cancel: () => void;
 }) {
   const t = useText("calendar");
+  const clockId = useId();
   return (
     <Dialog
       open
@@ -128,13 +139,27 @@ export function CalendarFileChooser({
       list
       cancel={{ label: t("closeEvent") }}
     >
-      {events.map((event, index) => (
-        <div key={`${event.uid ?? "event"}-${index}`} role="listitem">
-          <Button kind="two" wrap onPress={() => choose(event)}>
-            {`${event.summary || t("file.untitled")} · ${calendarFileDay(event.start)}`}
-          </Button>
-        </div>
-      ))}
+      {events.map((event, index) => {
+        const clock = clockDescriptionOf(event);
+        const clockIdHere = `${clockId}-clock-${index}`;
+        return (
+          <div key={`${event.uid ?? "event"}-${index}`} role="listitem">
+            {clock === null ? null : (
+              <span hidden id={clockIdHere}>
+                {clock}
+              </span>
+            )}
+            <Button
+              kind="two"
+              wrap
+              describedBy={clock === null ? undefined : clockIdHere}
+              onPress={() => choose(event)}
+            >
+              {`${event.summary || t("file.untitled")} · ${calendarFileDay(event.start)}`}
+            </Button>
+          </div>
+        );
+      })}
     </Dialog>
   );
 }

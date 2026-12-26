@@ -94,11 +94,11 @@ export function useCursorStaging(page: Page): CursorStaging | null {
   }, [page]);
 }
 
-/** The walk's own keys, unmodified: down (`j`, ↓) and up (`k`, ↑). */
+/** The walk's own keys, unmodified: down (`j`/`J`, ↓) and up (`k`/`K`, ↑); a capital is the same letter under Caps Lock. */
 function stepOf(event: KeyboardEvent): Step {
   if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return 0;
-  if (event.key === "ArrowDown" || event.key === "j") return 1;
-  if (event.key === "ArrowUp" || event.key === "k") return -1;
+  if (event.key === "ArrowDown" || event.key === "j" || event.key === "J") return 1;
+  if (event.key === "ArrowUp" || event.key === "k" || event.key === "K") return -1;
   return 0;
 }
 
