@@ -29,7 +29,7 @@
  * but history, never over inline answers; collapsed means NOT IN THE DOM, not hidden by style — a
  * folded tracking URL must not become an anchor until asked for.
  */
-import { Fragment, memo, useId, useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { Fragment, memo, useCallback, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { BODY_PAGE_CHARS, pageEnd, pageEnds, type TagHueName } from "@ohmail/ui/body-parts";
 import { LetterHistoryHandle } from "@ohmail/ui/mail";
 import { QUOTED_HISTORY_LIMITS, quotedHistoryOfText, type QuotedAt, type QuotedHint, type QuotedVerdict } from "@ohmail/client-engine";
@@ -769,12 +769,15 @@ function parsePlain(text: string): BodyNode[] {
  * it reports its own links, as a surface of its own, once it is drawn. It asks with the same two
  * functions the whole body was given — a page is a surface of the letter, not of its own.
  */
-const BodyPage = memo(function BodyPage({ text, index, compact, askPage, askHref }: {
+const BodyPage = memo(function BodyPage({ text, index, compact, askPage, askHref, onMount }: {
   text: string; index: number; compact?: boolean; askPage?: (url: string) => string; askHref?: (url: string) => string;
+  onMount?: (node: HTMLDivElement | null, index: number) => void;
 }) {
   const links: DrawnLinks = { hrefs: [], asks: [], compact, contacts: byTouch(), askPage, askHref };
   const drawn = renderNodes(parsePlain(text), `p${index}-`, NO_OWN_IMAGES, links);
-  return <div className="msg-page">{drawn}<RenderedLinks hrefs={links.hrefs} asks={links.asks} /></div>;
+  const holder = useRef<HTMLDivElement | null>(null);
+  useLayoutEffect(() => { onMount?.(holder.current, index); }, [index, onMount]);
+  return <div className="msg-page" ref={holder} tabIndex={-1}>{drawn}<RenderedLinks hrefs={links.hrefs} asks={links.asks} /></div>;
 });
 
 /**
@@ -790,14 +793,33 @@ function PagedBody({ text, ownEnd = true, compact, askPage, askHref }: {
   const pages = shown.text === text ? shown.pages : 1;
   const ends = pageEnds(text, pages);
   const end = ends[ends.length - 1] ?? 0;
+  const pending = useRef<{ index: number; button: HTMLButtonElement } | null>(null);
+  useLayoutEffect(() => { pending.current = null; }, [text]);
+  const onMount = useCallback((node: HTMLDivElement | null, index: number) => {
+    const want = pending.current;
+    if (!want || want.index !== index) return;
+    pending.current = null;
+    const doc = want.button.ownerDocument;
+    const active = doc.activeElement;
+    // Follow the press only when it took focus with it: the button still holds it, or focus fell to body.
+    if (active === want.button || active === doc.body || active == null) node?.focus({ preventScroll: true });
+  }, []);
   return (
     <>
       {ends.map((e, i) => (
-        <BodyPage key={i} index={i} compact={compact} text={text.slice(i === 0 ? 0 : ends[i - 1]!, e)} askPage={askPage} askHref={askHref} />
+        <BodyPage key={i} index={i} compact={compact} text={text.slice(i === 0 ? 0 : ends[i - 1]!, e)} askPage={askPage} askHref={askHref} onMount={onMount} />
       ))}
       {ownEnd ? <OwnEnd /> : null}
       {end < text.length ? (
-        <button type="button" className="msg-page-more" onClick={() => setShown({ text, pages: pages + 1 })}>
+        <button
+          type="button"
+          className="msg-page-more"
+          onClick={(event) => {
+            const button = event.currentTarget;
+            if (button.ownerDocument.activeElement === button) pending.current = { index: pages, button };
+            setShown({ text, pages: pages + 1 });
+          }}
+        >
           {COPY.more(String(Math.floor((end / text.length) * 100)))}
         </button>
       ) : null}

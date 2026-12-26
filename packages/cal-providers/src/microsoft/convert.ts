@@ -191,8 +191,8 @@ const UTC_NAMES: ReadonlySet<string> = new Set(["UTC", "tzone://Microsoft/Utc"])
 const zoneNameOf = (name: string): string =>
   Object.hasOwn(WINDOWS_ZONES, name) ? WINDOWS_ZONES[name]! : name;
 
-const GRAPH_TIME = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d{1,7})?$/;
-/** A date, a clock time and seven digits of a second's fraction. */
+const GRAPH_TIME = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d{1,7})?(Z|\+00:00)?$/;
+/** A date, a clock time, seven digits of a second's fraction, and the six of a UTC suffix. */
 const GRAPH_TIME_MAX_CHARS = 27;
 
 interface Written {
@@ -203,14 +203,13 @@ interface Written {
 
 /** Graph's `{ dateTime, timeZone }` as written. */
 function writtenOf(v: unknown): Written | null | "zone_name_too_long" {
-  if (!isRecord(v) || typeof v.dateTime !== "string" || v.dateTime.length > GRAPH_TIME_MAX_CHARS + 1)
+  if (!isRecord(v) || typeof v.dateTime !== "string" || v.dateTime.length > GRAPH_TIME_MAX_CHARS + 6)
     return null;
   const zone = filled(v.timeZone) ?? "UTC";
-  // Graph closes a UTC time with Z; on the clock that is already UTC it names the same wall.
-  const text = UTC_NAMES.has(zone) && v.dateTime.endsWith("Z") ? v.dateTime.slice(0, -1) : v.dateTime;
-  if (text.length > GRAPH_TIME_MAX_CHARS) return null;
-  const m = GRAPH_TIME.exec(text);
+  const m = GRAPH_TIME.exec(v.dateTime);
   if (m === null) return null;
+  // Graph closes a UTC time with Z or +00:00; on any other zone's clock that wall is refused.
+  if (m[7] !== undefined && !UTC_NAMES.has(zone)) return null;
   const wall = {
     year: Number(m[1]),
     month: Number(m[2]),

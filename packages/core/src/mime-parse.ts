@@ -214,8 +214,8 @@ const BOUNDARIES_MAX = 100;
 /** A part's first header under its opening line, or a MIME-Version line opening it. */
 const PART_HEADER = /^content-[a-z-]+[ \t]*:/i;
 
-/** A part's opening lines: the MIME-Version, and a content- header under it. */
-const VERSION_FIRST = /^mime-version[ \t]*:[ \t]*1\.0[ \t]*\r?\ncontent-[a-z-]+[ \t]*:/i;
+/** A part's opening lines: the MIME-Version (folded after the colon), and a content- header under it. */
+const VERSION_FIRST = /^mime-version[ \t]*:[ \t]*(?:\r?\n[ \t]+)*1\.0[ \t]*\r?\ncontent-[a-z-]+[ \t]*:/i;
 
 /**
  * The one delimiter a second parse may read by, or undefined: the letter's body begins with it, a

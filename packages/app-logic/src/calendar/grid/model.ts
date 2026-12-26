@@ -4,7 +4,7 @@
  * kept by nobody: the hook memoises on its inputs alone.
  */
 import { useMemo } from "react";
-import { resolveWall, wall, wallIn, wallSeconds, type PlainDate, type ZoneSource } from "@ohmail/cal-core";
+import { wall, wallInstants, type PlainDate, type ZoneSource } from "@ohmail/cal-core";
 import { allDayLane, type AllDayLane } from "./all-day.js";
 import { isoOfDay, nowIn, sameDay } from "./days.js";
 import { freeStretches, outOfSight, type FreeStretch } from "./edges.js";
@@ -65,10 +65,11 @@ export interface TimeGridModel<T extends GridItem = GridItem> {
 const px = (minutes: number, hourPx: number): number => (minutes * hourPx) / 60;
 
 /**
- * On a day the clock jumps forward, a stretch of wall-clock minutes holds fewer real minutes. The endpoints are read
- * back to instants in the reader's zone; `null` means the stretch stands as it is (a reading the zone cannot resolve,
- * one that fails the round trip, or nothing shorter than the wall clock says). Otherwise the corrected length is
- * returned, or `null` for none; the middle stays where it was.
+ * When the clock jumps during the day, a stretch of wall-clock minutes holds a different number of real ones. The
+ * endpoints are read back to instants in the reader's zone; `null` means the stretch stands as it is (a reading the
+ * zone cannot pin to exactly one instant — one it shows twice, one it skips, one it cannot resolve — or an endpoint
+ * out of the day). Otherwise the corrected length is returned for either direction of the clock change; the middle
+ * stays where it was.
  */
 function realMinutes(day: PlainDate, stretch: FreeStretch, zone: string, zones: ZoneSource): number | null {
   const left = stretch.at - stretch.minutes / 2;
@@ -84,20 +85,10 @@ function realMinutes(day: PlainDate, stretch: FreeStretch, zone: string, zones: 
     return null;
   const leftWall = wall(day.year, day.month, day.day, Math.floor(left / 60), left % 60);
   const rightWall = wall(day.year, day.month, day.day, Math.floor(right / 60), right % 60);
-  const leftMs = resolveWall(leftWall, zone, zones);
-  const rightMs = resolveWall(rightWall, zone, zones);
-  if (leftMs === null || rightMs === null) return null;
-  const backLeft = wallIn(leftMs, zone, zones);
-  const backRight = wallIn(rightMs, zone, zones);
-  if (
-    backLeft === null ||
-    backRight === null ||
-    wallSeconds(backLeft) !== wallSeconds(leftWall) ||
-    wallSeconds(backRight) !== wallSeconds(rightWall)
-  )
-    return null;
-  const elapsed = (rightMs - leftMs) / 60_000;
-  return elapsed < stretch.minutes ? elapsed : null;
+  const leftTimes = wallInstants(leftWall, zone, zones);
+  const rightTimes = wallInstants(rightWall, zone, zones);
+  if (leftTimes.length !== 1 || rightTimes.length !== 1) return null;
+  return (rightTimes[0]! - leftTimes[0]!) / 60_000;
 }
 
 function gridFrom<T extends GridItem>(input: TimeGridInput<T>, placed: PlacedDays<T>): TimeGridModel<T> {

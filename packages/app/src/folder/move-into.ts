@@ -8,8 +8,13 @@ import { useContext, useEffect, useMemo, useState } from "react";
 import type { EngineMessage, FolderEntity } from "@ohmail/wire";
 import type { EntityReader } from "@ohmail/client-engine";
 import type { DragSource, RailDropTarget } from "@ohmail/app-logic/lists/drag-source";
-import { foldersToMoveInto, moveLettersIntoFolder, type FolderToMoveInto } from "@ohmail/app-logic/folder";
-import { folderLeafOf, folderMatches } from "@ohmail/app-logic/lists/folders";
+import {
+  foldersToMoveInto,
+  matchingFolders,
+  moveLettersIntoFolder,
+  type FolderToMoveInto,
+} from "@ohmail/app-logic/folder";
+import { folderLeafOf } from "@ohmail/app-logic/lists/folders";
 import { useMailboxFacts } from "@ohmail/app-logic/mail-state/mail-state-binding";
 import type { MovePickerProps } from "@ohmail/ui/mail";
 import { FrameContext } from "../frame/commands.js";
@@ -90,13 +95,7 @@ export function useFolderMovePicker(ids: readonly string[], done?: () => void) {
   if (offer === null) return undefined;
   if (all.length === 0) return undefined;
   const looked = many ? find.trim().toLowerCase() : "";
-  const first = (f: FolderEntity) => (folderLeafOf(f.name).toLowerCase().startsWith(looked) ? 0 : 1);
-  const shown =
-    looked === ""
-      ? all.slice(0, many ? FIND_AT : all.length)
-      : all
-          .filter(({ folder }) => folderMatches(folder.name, looked))
-          .sort((a, b) => first(a.folder) - first(b.folder));
+  const shown = looked === "" ? all.slice(0, many ? FIND_AT : all.length) : matchingFolders(all, looked);
   return {
     folders: shown.map(({ folder, disabled }) => ({
       id: folder.id,

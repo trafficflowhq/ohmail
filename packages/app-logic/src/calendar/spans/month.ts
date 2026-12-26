@@ -132,29 +132,40 @@ function weekOfItems<T>(
   const pieces: MonthPiece<T>[] = [];
   const shown = Array.from({ length: 7 }, () => 0);
   const shownSlots: boolean[][] = Array.from({ length: 7 }, () => []);
-  // A hidden open run is lifted to the last visible line on its days; other runs on
-  // that line, overlapping its columns, go to the count instead.
-  let liftRun: (typeof placedRuns)[number] | null = null;
-  let liftTo = -1;
+  // One reservation keeps the open item on its last line: for a hidden run, the lowest
+  // room over its days; for a timed event, its day when runs fill every line. Other
+  // runs on that line, overlapping its columns, go to the count instead.
+  const roomLow = (a: number, z: number) => Math.min(...room.slice(a, z + 1));
+  let reservation: { a: number; z: number; row: number } | null = null;
+  let lifted: (typeof placedRuns)[number] | null = null;
   if (open !== null) {
     const found = placedRuns.find((r) => r.x.key === open) ?? null;
     if (found !== null) {
-      let low = LINES;
-      let hidden = false;
-      for (let k = found.a; k <= found.z; k++) {
-        low = Math.min(low, room[k]!);
-        if (found.row >= room[k]!) hidden = true;
-      }
+      const low = roomLow(found.a, found.z);
       // A day without a line of its own has none to lift to.
-      if (hidden && low > 0) {
-        liftRun = found;
-        liftTo = low - 1;
+      if (found.row >= low && low > 0) {
+        lifted = found;
+        reservation = { a: found.a, z: found.z, row: low - 1 };
+      }
+    } else {
+      const k = timed.findIndex((list) => list.some((x) => x.key === open));
+      if (k >= 0) {
+        let filling = 0;
+        for (const r of placedRuns) if (r.a <= k && r.z >= k && r.row < roomLow(r.a, r.z)) filling++;
+        if (filling >= room[k]!) reservation = { a: k, z: k, row: room[k]! - 1 };
       }
     }
   }
   for (const r of placedRuns) {
-    const row = r === liftRun ? liftTo : r.row;
-    if (liftRun !== null && r !== liftRun && row === liftTo && r.a <= liftRun.z && r.z >= liftRun.a) continue;
+    const row = r === lifted && reservation !== null ? reservation.row : r.row;
+    if (
+      reservation !== null &&
+      r !== lifted &&
+      row === reservation.row &&
+      r.a <= reservation.z &&
+      r.z >= reservation.a
+    )
+      continue;
     let hidden = false;
     for (let k = r.a; k <= r.z; k++) if (row >= room[k]!) hidden = true;
     if (hidden) continue;

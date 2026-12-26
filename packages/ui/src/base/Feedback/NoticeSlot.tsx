@@ -1,4 +1,5 @@
 import { useRef } from "react";
+import { useReplacementFocus } from "../use-replacement-focus.js";
 import { Icon } from "../../icons/Icon.js";
 import { Menu } from "../Overlays/Menu.js";
 import { MenuItem } from "../Overlays/MenuItem.js";
@@ -43,16 +44,24 @@ export function slotOrder(notices: readonly SlotNotice[], front?: string): SlotN
  */
 export function NoticeSlot({ place, notices, front, onFront, more, open, onOpen }: NoticeSlotProps) {
   const line = useRef<HTMLButtonElement | null>(null);
+  const root = useRef<HTMLDivElement | null>(null);
   const [first, ...rest] = slotOrder(notices, front);
+  /* With the line gone, the place moves to the first button left in the slot; with the line, none. */
+  const take = useReplacementFocus(
+    root,
+    rest.length ? "[data-oh-no-replacement]" : "button:not(:disabled):not([aria-disabled=true])",
+  );
   if (!first) return null;
   return (
-    <div className="oh-noticeslot" data-alone={rest.length ? undefined : ""}>
+    <div ref={root} className="oh-noticeslot" data-alone={rest.length ? undefined : ""}>
       <Notice key={first.id} {...first} place={place} />
       {rest.length ? (
         <>
           <button
             ref={line}
             type="button"
+            onFocus={take.onFocus}
+            onBlur={take.onBlur}
             className="oh-control oh-button oh-noticeslot-more"
             data-kind="quiet"
             data-size="s"

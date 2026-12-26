@@ -73,12 +73,13 @@ function tagEnd(head: string, from: number): number {
 }
 
 /**
- * The charset an html part declares in its first tag: a meta's own charset, or the one in the content
- * of its Content-Type. Words that only look like it, in another attribute, declare nothing.
+ * The charset an html part declares in its opening: after the doctype, the html and the head tag, if
+ * the page has them, comes the meta — its own charset, or the one in the content of its
+ * Content-Type. Words that only look like it, in another attribute, declare nothing.
  */
 function metaCharset(bytes: Buffer): string | undefined {
   const head = bytes.toString("latin1", 0, 1024);
-  const first = /^\s*<meta\s/i.exec(head);
+  const first = /^\s*(?:<!doctype\s+html\s*>\s*)?(?:<html\s*>\s*)?(?:<head\s*>\s*)?<meta\s/i.exec(head);
   if (first === null) return undefined;
   const from = first.index + first[0].length;
   const end = tagEnd(head, from);
@@ -168,7 +169,7 @@ export function readText(
     const at = cutBefore(bytes);
     if (at >= 0) return { text: bytes.toString("utf8", 0, at), improved: true, damaged: true };
   }
-  // An html part with no MIME label can declare its own charset in its first tag, for this part alone; not
+  // An html part with no MIME label can declare its own charset in its opening tags, for this part alone; not
   // where some of its bytes already read as characters of UTF-8.
   if (part.contentType === "text/html" && part.label === undefined && !/[^\x00-\x7f\ufffd]/.test(recorded)) {
     const meta = metaCharset(bytes);

@@ -175,7 +175,7 @@ async function start(bridge: Bridge, kept: KeptStorage, root: Root): Promise<voi
       widgetListeners.add(changed);
       return () => { widgetListeners.delete(changed); };
     },
-    async open(generation: string) {
+    async open(generation: string, zone: string) {
       if (!calendar) return;
       const action = generation.split("/")[1];
       if (action === "invitations" || action?.startsWith("d") || action?.startsWith("m")) {
@@ -191,7 +191,7 @@ async function start(bridge: Bridge, kept: KeptStorage, root: Root): Promise<voi
           const started = Date.now();
           await engine.syncOnce();
           if (engine.lastDriveAt() < started) await engine.syncOnce();
-        }, store, timeZone, (fragment) => frame.address.write(fragment, "push"),
+        }, store, zone, (fragment) => frame.address.write(fragment, "push"),
         (href) => { void bridge.request("act", { act: "calendar.join", href }).catch(() => undefined); },
       );
     },
