@@ -14,6 +14,7 @@ import { goCompose } from "@ohmail/app-logic/writing/compose-door";
 import { COMPOSE_ATTACH_MAX_TOTAL_BYTES, type ImageQualityLevel } from "@ohmail/client-engine";
 import { UNDO_MS } from "@ohmail/app-logic/press";
 import en from "../../messages/en.json";
+import { dayIn, pickDay } from "../../../../packages/app/test/calendar/pick-day.js";
 import { act, message, stubDom } from "../_draft-shell.js";
 import { letter } from "../_handoff-steps.js";
 import type { DraftReplyWire } from "@ohmail/app-logic/writing/draft-reply";
@@ -678,9 +679,9 @@ describe("send later", () => {
     });
     await rounds(10);
     expect(sends(w)).toBe(0);
-    const day = screen.getByLabelText<HTMLInputElement>(W.later.day).value;
+    expect(screen.getByRole("button", { name: W.later.day }).textContent).toBe("Fri 20 Nov");
     const time = screen.getByLabelText<HTMLInputElement>(W.later.time);
-    const held = `${day}T${time.value}:00.000Z`;
+    const held = `2026-11-20T${time.value}:00.000Z`;
     expect(sends(w)).toBe(0);
     await act(async () => {
       time.focus();
@@ -714,6 +715,62 @@ describe("send later", () => {
       expect(out[0]!.sendAt).toBe(sendAt);
       expect(Date.parse(sendAt)).toBeGreaterThan(Date.now());
     }
+  });
+
+  it("a day picked by its name and a time typed go as one send at that instant, and only when confirmed", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date(Date.UTC(2026, 10, 10, 12)) });
+    setFormatWords({ locale: () => "en", zone: () => "Europe/Zurich", translatorOf: () => null });
+    onTestFinished(() => {
+      vi.useRealTimers();
+      setFormatWords(null);
+    });
+    const w = await mountWriting({ view: true });
+    await typeLetter("lena@example.invalid", "For Friday.");
+    await act(async () => {
+      fireEvent.click(verb(W.later.verb));
+    });
+    const card = screen.getByRole("dialog", { name: W.later.title });
+    expect(card.textContent).toContain("Zurich time");
+    await act(async () => {
+      fireEvent.keyDown(screen.getByRole("menuitem", { name: new RegExp(W.later.pick) }), { key: "4" });
+    });
+    const day = screen.getByRole("button", { name: W.later.day });
+    expect(document.activeElement).toBe(day);
+    const time = screen.getByRole<HTMLInputElement>("textbox", { name: W.later.time });
+    const confirm = screen.getByRole<HTMLButtonElement>("button", { name: W.later.confirm });
+    const held = time.value;
+    pickDay(card, "2026-11-13");
+    expect(day.textContent).toBe("Fri 13 Nov");
+    expect(time.value).toBe(held);
+    const type = (value: string) => act(async () => {
+      fireEvent.change(time, { target: { value } });
+    });
+    await type("25:00");
+    expect(confirm.disabled).toBe(true);
+    await act(async () => {
+      fireEvent.keyDown(time, { key: "Enter", ctrlKey: true });
+      fireEvent.blur(time);
+    });
+    expect(time.value).toBe("25:00");
+    expect(time.getAttribute("aria-invalid")).toBe("true");
+    expect(document.getElementById(time.getAttribute("aria-describedby")!)?.textContent).toBe("Type a time like 14:30.");
+    await type("8");
+    await act(async () => {
+      fireEvent.blur(time);
+    });
+    expect(time.value).toBe("08:00");
+    expect(day.textContent).toBe("Fri 13 Nov");
+    await act(async () => {
+      fireEvent.keyDown(time, { key: "Enter" });
+    });
+    await rounds(6);
+    expect(sends(w)).toBe(0);
+    await act(async () => {
+      fireEvent.click(confirm);
+    });
+    await rounds(10);
+    const out = w.sent.filter((m) => m.kind === "mail_send") as { sendAt?: string }[];
+    expect(out.map((m) => m.sendAt)).toEqual([new Date(Date.UTC(2026, 10, 13, 7)).toISOString()]);
   });
 
   it("with the card open, Mod+Enter from the letter's text sends nothing now", async () => {
@@ -755,12 +812,12 @@ describe("send later", () => {
     await act(async () => {
       fireEvent.click(screen.getByRole("menuitem", { name: new RegExp(W.later.pick) }));
     });
-    const day = screen.getByLabelText<HTMLInputElement>(W.later.day);
-    const time = screen.getByLabelText(W.later.time);
+    const time = screen.getByLabelText<HTMLInputElement>(W.later.time);
     const confirm = screen.getByRole<HTMLButtonElement>("button", { name: W.later.confirm });
-    const openedDay = day.value;
+    /* A day before this one is not offered; an hour that has passed is refused in words. */
+    expect(dayIn(screen.getByRole("dialog"), "2026-11-19").disabled).toBe(true);
     await act(async () => {
-      fireEvent.change(day, { target: { value: "2020-01-01" } });
+      fireEvent.change(time, { target: { value: "09:00" } });
     });
     expect(document.body.textContent).toContain(W.later.past);
     expect(confirm.disabled).toBe(true);
@@ -772,9 +829,6 @@ describe("send later", () => {
 
     vi.useRealTimers();
     vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"], now: opened });
-    await act(async () => {
-      fireEvent.change(day, { target: { value: openedDay } });
-    });
     const enter = (value: string) => act(async () => {
       fireEvent.change(time, { target: { value } });
     });

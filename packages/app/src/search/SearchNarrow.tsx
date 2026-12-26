@@ -13,8 +13,15 @@ import {
   type SearchListModel,
   type SearchPerson,
 } from "@ohmail/app-logic/search";
-import { DATE_WINDOWS, datesOf, dateWindowOf, type DateWindow } from "@ohmail/app-logic/search/dates";
+import {
+  civilDay,
+  DATE_WINDOWS,
+  datesOf,
+  dateWindowOf,
+  type DateWindow,
+} from "@ohmail/app-logic/search/dates";
 import { Button, Field, Menu, MenuItem, MenuNote, MenuRule, Seg } from "@ohmail/ui/base";
+import { DayField } from "../calendar/DayField.js";
 import { useFrame } from "../frame/commands.js";
 import { NONE } from "../host/index.js";
 import { useLocale, useText } from "../text/index.js";
@@ -235,18 +242,21 @@ function DateMenu({
   today: Date | typeof NONE;
 }) {
   const t = useText("search");
+  const tShared = useText("quickFind");
   const [open, setOpen] = useState(false);
   const opener = useRef<HTMLButtonElement>(null);
-  const [from, setFrom] = useState("");
-  const [to, setTo] = useState("");
+  /* Read at each use: a window opened before midnight ends on the new day. */
+  const now = () => (today === NONE ? new Date() : today);
+  const [from, setFrom] = useState<string | null>(null);
+  const [to, setTo] = useState<string | null>(null);
   const close = () => {
     setOpen(false);
-    setFrom("");
-    setTo("");
+    setFrom(null);
+    setTo(null);
   };
   const apply = () => {
     if (!from && !to) return;
-    pick(from && to && from > to ? { from: to, to: from } : { from: from || null, to: to || null });
+    pick(from && to && from > to ? { from: to, to: from } : { from, to });
     close();
   };
   if (set !== null)
@@ -276,22 +286,6 @@ function DateMenu({
         title={t("dateWord")}
         kind="card"
         portal
-        anchored
-        onKey={(e) => {
-          if (
-            e.key !== "Enter" ||
-            e.nativeEvent.isComposing ||
-            e.nativeEvent.keyCode === 229 ||
-            !(e.target instanceof HTMLInputElement) ||
-            !e.target.validity.valid ||
-            (!from && !to)
-          )
-            return false;
-          // Focus returns to the range button, where the default click would clear it.
-          e.preventDefault();
-          apply();
-          return true;
-        }}
         fit="beside"
       >
         {DATE_WINDOWS.map(([w]) => (
@@ -299,16 +293,31 @@ function DateMenu({
             key={w}
             onPress={() => {
               close();
-              pick(datesOf(w, today === NONE ? new Date() : today));
+              pick(datesOf(w, now()));
             }}
           >
             {t(DATE_WORDS[w])}
           </MenuItem>
         ))}
         <MenuRule />
-        <Field type="date" label={t("since")} value={from} onChange={setFrom} />
-        <Field type="date" label={t("until")} value={to} onChange={setTo} />
-        <MenuItem disabled={!from && !to} onPress={apply} keyHint="Enter">
+        {(
+          [
+            ["since", from, setFrom],
+            ["until", to, setTo],
+          ] as const
+        ).map(([which, day, set]) => (
+          <DayField
+            key={which}
+            drawn
+            label={t(which)}
+            empty={t("dateWord")}
+            today={civilDay(now())}
+            value={day}
+            onPick={set}
+            clear={{ label: tShared("clear"), onPress: () => set(null) }}
+          />
+        ))}
+        <MenuItem disabled={!from && !to} onPress={apply}>
           {t("apply")}
         </MenuItem>
       </Menu>

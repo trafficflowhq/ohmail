@@ -473,9 +473,6 @@
     "setupAgain": "Einrichtung nochmal durchlaufen",
     "setupAgainWhy": "Prüfe vor der Bestätigung die Ablage, den Screener und die KI.",
     "setupAgainAction": "Einrichtung starten",
-    "desktopAdd": "Ein Postfach hinzufügen",
-    "desktopAddWhy": "Lege vor dem Einsortieren fest, wie weit der Screener zurückgeht.",
-    "desktopAddAction": "Postfach hinzufügen",
     "desktopRoleOrganizer": "Auf diesem Computer organisiert",
     "removeLastDoor": "Dies ist das einzige Postfach auf diesem Computer, deshalb kehrt ohmail danach zu seiner Einrichtung zurück.",
     "sendingUnsettled": "Empfangen funktioniert. Senden ist nicht eingerichtet: {reason}. Korrigier den Ausgangsserver in den Einstellungen.",
@@ -570,8 +567,7 @@
     "checkInStepAt": "Stimmt überein · {time}",
     "limitTitle": "{count, number} von {limit, number} Postfächern",
     "limitLine": "Plus umfasst fünf, Pro zehn Postfächer.",
-    "plans": "Tarife",
-    "moreActions": "Weitere Aktionen"
+    "plans": "Tarife"
   },
   "onboarding": {
     "resumeCheckingTitle": "Einen Moment",

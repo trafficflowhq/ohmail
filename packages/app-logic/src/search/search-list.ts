@@ -315,23 +315,39 @@ function useSearchInteraction(input: SearchListInput, list: SearchInteraction) {
     want(i, i + 1);
   };
   const pending = useRef<{ index: number; direction: number; question: string; openId: string } | null>(null);
-  const step = (direction: number, start = cursor.at + direction): void => {
-    const i = firstShown(hitAt, length, start, direction);
+  /* An owed row stays the walk's start until the question, the open hit or the list changes under it. */
+  const owed = (next: { index: number; question: string; openId: string }): boolean =>
+    walkPreview === true &&
+    next.question === question &&
+    next.openId === openId &&
+    next.index >= 0 &&
+    next.index < length;
+  const step = (direction: number, start?: number): void => {
+    const wait = pending.current;
+    const from = start ?? (wait !== null && owed(wait) ? wait.index : cursor.at) + direction;
+    const i = firstShown(hitAt, length, from, direction);
     if (i < 0) return;
     const target = hitAt(i);
     cursor.stepTo(i);
     reveal(i);
     if (openId && walkPreview) {
-      if (target !== null && target !== "gone") open(target, false);
-      else pending.current = { index: i, direction, question, openId };
+      if (target === null || target === "gone") {
+        pending.current = { index: i, direction, question, openId };
+      } else {
+        /* Back on a shown hit the request ends; the open one is not opened a second time. */
+        pending.current = null;
+        if (target.message.id !== openId) open(target, false);
+      }
     }
   };
   useEffect(() => {
     const next = pending.current;
     if (next === null) return;
-    if (next.question !== question || next.openId !== openId || next.index >= length) {
+    if (!owed(next)) {
       pending.current = null;
-    } else if (hitAt(next.index) !== null) {
+      return;
+    }
+    if (hitAt(next.index) !== null) {
       pending.current = null;
       step(next.direction, next.index);
     }

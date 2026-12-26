@@ -53,11 +53,7 @@
       "time": "Time",
       "pick": "Pick a date",
       "cancel": "Cancel",
-      "back": "Back",
-      "prevMonth": "Previous month",
-      "nextMonth": "Next month",
-      "month": "{month, date, ::MMMMyyyy}",
-      "weekday": "{day, date, ::EEEEE}"
+      "back": "Back"
     },
     "toast": {
       "queued": "Later",

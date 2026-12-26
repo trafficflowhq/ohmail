@@ -1,36 +1,16 @@
-import { createPortal } from "react-dom";
-import { DatePicker as Picker, type DatePickerProps } from "@ohmail/ui/date-picker-view";
-import { useCalendarDevice } from "../calsettings/device.js";
-import "./date-picker.css";
+import { Menu } from "@ohmail/ui/base";
+import { MonthPicker, type MonthPickerProps } from "./MonthPicker.js";
 
-/** Keep viewport placement outside the animated, scrolling event card. */
+/** The month in a card at the control that opened it, which has the keys again once a day is picked or it closes. */
 export function DatePicker({
   anchor,
-  onPick,
+  label,
   onClose,
-  ...props
-}: Omit<DatePickerProps, "className" | "anchor"> & { anchor: HTMLElement }) {
-  const doc = anchor.ownerDocument;
-  // The week begins here as it does in the calendar behind it.
-  const weekStart = ((useCalendarDevice()?.settings.weekStart ?? 0) + 1) as 1 | 6 | 7;
-  const restoreFocus = () => {
-    if (doc.activeElement?.closest(".calendar-date-picker")) anchor.focus({ preventScroll: true });
-  };
-  return createPortal(
-    <Picker
-      weekStart={weekStart}
-      {...props}
-      anchor={anchor}
-      className="calendar-date-picker"
-      onPick={(day) => {
-        restoreFocus();
-        onPick(day);
-      }}
-      onClose={() => {
-        restoreFocus();
-        onClose();
-      }}
-    />,
-    doc.body,
+  ...month
+}: MonthPickerProps & { anchor: HTMLElement; label: string; onClose: () => void }) {
+  return (
+    <Menu open portal anchored fit="beside" kind="card" anchor={anchor} label={label} onClose={onClose}>
+      <MonthPicker {...month} />
+    </Menu>
   );
 }

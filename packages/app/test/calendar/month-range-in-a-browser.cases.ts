@@ -101,7 +101,7 @@ async function addAppointment(
   await editor.getByRole("button", { name: "Event date" }).click();
   const picker = page.getByRole("dialog", { name: "Event date" });
   if (step) await picker.getByRole("button", { name: step }).click();
-  await picker.getByRole("gridcell", { name: cell }).click();
+  await picker.getByRole("button", { name: cell }).click();
   await browserExpect(picker).toHaveCount(0);
   await editor.getByRole("button", { name: "Add", exact: true }).click();
 }
@@ -114,12 +114,12 @@ async function addAllDayAppointment(page: Page, title: string, cell: RegExp, end
   await editor.getByRole("switch", { name: "All day" }).click();
   await editor.getByRole("button", { name: "Event date" }).click();
   const picker = page.getByRole("dialog", { name: "Event date" });
-  await picker.getByRole("gridcell", { name: cell }).click();
+  await picker.getByRole("button", { name: cell }).click();
   await browserExpect(picker).toHaveCount(0);
   if (end) {
     await editor.getByRole("button", { name: "End date" }).click();
     const until = page.getByRole("dialog", { name: "End date" });
-    await until.getByRole("gridcell", { name: end }).click();
+    await until.getByRole("button", { name: end }).click();
     await browserExpect(until).toHaveCount(0);
   }
   await editor.getByRole("button", { name: "Add", exact: true }).click();

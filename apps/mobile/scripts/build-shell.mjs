@@ -52,12 +52,12 @@ const ACCOUNT_NAMESPACES = [
   "security", "accountSecurity", "stepUp", "passwordChange",
 ];
 const CALENDAR_NAMESPACES = [
-  ...FRAME_NAMESPACES, "calendar", "calsettings", "event", "calmail", "relativeTime", "viewError", "place",
+  ...FRAME_NAMESPACES, "calendar", "calsettings", "event", "calmail", "relativeTime", "dayPicker", "viewError", "place",
   "week", "day", "month", "year", "agenda", "calsearch", "calsetup", "invitations", "frommail",
   "settings", "settingsMenu", "settingsGeneral", "settingsNotifications", "phoneSettings", ...ACCOUNT_NAMESPACES, "servers",
 ];
 export const PAGE_NAMESPACES = [
-  ...FRAME_NAMESPACES, "rail", "cursor", "viewError", "sync", "sendingLine", "place", "relativeTime", "quickFind",
+  ...FRAME_NAMESPACES, "rail", "cursor", "viewError", "sync", "sendingLine", "place", "relativeTime", "dayPicker", "quickFind",
   "ohbox", "action", "markAll", "reader", "body", "message", "mailBody", "bodyText", "attachments", "icsEvent",
   "attachmentPreview", "aiRefusal", "compose", "draftReply", "sentCopy", "reply", "write",
   "screener", "seed", "screening", "reads", "stream", "news", "receipts", "triage", "later", "parked", "resurface",

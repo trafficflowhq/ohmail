@@ -11,6 +11,11 @@
   "relativeTime": {
     "justNow": "gerade eben"
   },
+  "dayPicker": {
+    "before": "Vorheriger Monat",
+    "after": "Nächster Monat",
+    "badTime": "Gib eine Uhrzeit wie 14:30 ein."
+  },
   "quickFind": {
     "label": {
       "ohbox": "In „Ohbox“ suchen",

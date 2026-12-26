@@ -1,0 +1,30 @@
+.cal-dayfield {
+  display: grid;
+  gap: var(--s2);
+  min-inline-size: 0;
+}
+.cal-dayfield-line {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-block-size: var(--h-s);
+}
+/* A line that names its day stands on the edges of the menu's other lines. */
+.cal-dayfield[data-drawn] {
+  padding-inline: var(--s3);
+}
+.cal-dayfield-label {
+  margin-inline-end: auto;
+  color: var(--ink2);
+}
+.cal-hour-said {
+  display: flex;
+  flex-basis: 100%;
+  gap: var(--s2);
+  color: var(--ink2);
+  font-size: var(--t-meta);
+}
+.cal-hour-said[data-refused] {
+  color: var(--ink);
+  font-weight: var(--w-bold);
+}

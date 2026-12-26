@@ -157,6 +157,8 @@ const BASE_MESSAGE_NAMESPACES = [
   // `quickFind` is the search field under every mail list's title (`packages/app/src/place-list/QuickFind.tsx`,
   // read through `@ohmail/app/text`): the window draws the lists, so it reads these sentences.
   "quickFind",
+  // `dayPicker` names the ways on of the month a day is chosen in (`packages/app/src/calendar/MonthPicker.tsx`).
+  "dayPicker",
   // `draftReply`, `history` and `seed` are the three the shell started reading without this
   // array following, which is precisely the omission `desktop-messages.test.ts` exists to
   // catch — and it was catching it: the guard has been red since those surfaces landed.
@@ -917,7 +919,7 @@ export default defineConfig({
       { find: "@ohmail/ui/sender-sheet", replacement: r("../../packages/ui/src/sender-sheet.ts") },
       { find: "@ohmail/ui/viewport", replacement: r("../../packages/ui/src/ui-zoom.ts") },
       { find: "@ohmail/ui/text-field", replacement: r("../../packages/ui/src/primitives/TextField.tsx") },
-      { find: "@ohmail/ui/date-picker-view", replacement: r("../../packages/ui/src/primitives/DatePicker.tsx") },
+      { find: "@ohmail/ui/place-by-anchor", replacement: r("../../packages/ui/src/primitives/place-by-anchor.ts") },
       { find: "@ohmail/ui/toast", replacement: r("../../packages/ui/src/primitives/toast-context.ts") },
       { find: "@ohmail/ui/base", replacement: r("../../packages/ui/src/base/index.ts") },
       { find: "@ohmail/ui/mail", replacement: r("../../packages/ui/src/mail/index.ts") },

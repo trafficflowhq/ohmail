@@ -42,8 +42,6 @@
     "resurfacePick": "Pick a date",
     "resurfaceTime": "Time",
     "resurfaceSkipNote": "{horizon} lands at {booked} — the clocks skip {asked} that night.",
-    "datePrevMonth": "Previous month",
-    "dateNextMonth": "Next month",
     "actionMove": "Move",
     "actionDraftReply": "Draft reply",
     "toastQueued": "Queued in Later",

@@ -1097,6 +1097,8 @@ describe("the calendar frame", () => {
     const dock = screen.getByRole("navigation", { name: "Calendar" });
     for (const view of ["Agenda", "Day", "Month"])
       expect(within(dock).getByRole("button", { name: view })).toBeTruthy();
+    /* From another view Day keeps the day; pressed where Day already stands, it returns to today. */
+    fireEvent.click(within(dock).getByRole("button", { name: "Month" }));
     fireEvent.click(within(dock).getByRole("button", { name: "Day" }));
     expect(screen.getByRole("heading", { level: 1 }).textContent).toContain("16 Nov");
     expect(screen.getByRole("button", { name: /17 November/ })).toBeTruthy();
@@ -1767,12 +1769,12 @@ it.each([
 });
 
 it.each([
-  ["day/2026-11-16", "ae3883c7569298ef7f434591ae17ed28543700598f83709f7b490f839ab2944c"],
-  ["week/2026-11-16", "7837af8d28bf649866843f17be30ef547cd6c2173ff8d89270a5c204c03d606d"],
-  ["year/2026-11-16", "59e50587ec5751765f94f28bf74bd03bbe19bc40cfef332a2e80885fd9b2dad4"],
-  ["agenda/2026-11-16", "8422f43d0e89a9a8b17727f7949f72c15897566108d06799403da97d547eeef0"],
+  ["day/2026-11-16", "87f9fe4c3ad9198a62e53f5a28afddf24cee4327ca3b93b6cbb711e571a9f60d"],
+  ["week/2026-11-16", "10193e9965bbe63a39d9d2d5ffadd3a29882ad2074d0fe9e90a479e7261a04d5"],
+  ["year/2026-11-16", "b1ca60c2bf1c1d6928c82d0ef04ef6d1b377df13f633efaaef6d43a72f3c5ba5"],
+  ["agenda/2026-11-16", "20e7306ddbcdf8097ed2994974d2d0839a391da6bc5413bc606270540e2b2f1c"],
   ["find?q=Workshop", "40f2c194cbb3bfd922b36953bfadc12dc1b5b7bf87319c9ae31a98ca16e42fd3"],
-  ["agenda/2026-11-16/e/0", "62f3a2fe23f00a34fac173128da5433548b885361296f69bc807c2b55fc37e53"],
+  ["agenda/2026-11-16/e/0", "0c8af830faaf8d2e4ea8cfbf0fa8098eaaa3dca96b2e17c1b9b95dabc3cf124b"],
   ["from-mail", "61c131a9f8a494a6288980c3c427809425824e3e72fa4f54944c95f2440a974d"],
   ["calendars", "7398c3be0f451f817fde5c2c74eb5e49251d777fe9c309dbc93bd58558b94c42"],
 ])("keeps the phone calendar markup at %s", async (view, expected) => {

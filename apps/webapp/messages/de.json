@@ -668,8 +668,6 @@
     "resurfacePick": "Datum wählen",
     "resurfaceTime": "Uhrzeit",
     "resurfaceSkipNote": "{horizon}: {booked} — die Uhren überspringen {asked} in dieser Nacht.",
-    "datePrevMonth": "Vormonat",
-    "dateNextMonth": "Nächster Monat",
     "actionMove": "Verschieben",
     "actionDraftReply": "Antwort entwerfen",
     "toastQueued": "In „Später“ vorgemerkt",
@@ -2222,6 +2220,7 @@
     "hue_iris": "Iris",
     "hue_mulberry": "Maulbeere",
     "hue_heather": "Heidekraut",
+    "moreActions": "Weitere Aktionen",
     "tagNew": "Neuer Tag",
     "tagNewPlaceholder": "Tagname …",
     "tagAdd": "Hinzufügen",
@@ -2538,11 +2537,7 @@
       "time": "Uhrzeit",
       "pick": "Datum wählen",
       "cancel": "Abbrechen",
-      "back": "Zurück",
-      "prevMonth": "Vormonat",
-      "nextMonth": "Nächster Monat",
-      "month": "{month, date, ::MMMMyyyy}",
-      "weekday": "{day, date, ::EEEEE}"
+      "back": "Zurück"
     },
     "toast": {
       "queued": "Später",
@@ -3915,9 +3910,6 @@
     "setupAgain": "Einrichtung nochmal durchlaufen",
     "setupAgainWhy": "Prüfe vor der Bestätigung die Ablage, den Screener und die KI.",
     "setupAgainAction": "Einrichtung starten",
-    "desktopAdd": "Ein Postfach hinzufügen",
-    "desktopAddWhy": "Lege vor dem Einsortieren fest, wie weit der Screener zurückgeht.",
-    "desktopAddAction": "Postfach hinzufügen",
     "desktopRoleOrganizer": "Auf diesem Computer organisiert",
     "removeLastDoor": "Dies ist das einzige Postfach auf diesem Computer, deshalb kehrt ohmail danach zu seiner Einrichtung zurück.",
     "sendingUnsettled": "Empfangen funktioniert. Senden ist nicht eingerichtet: {reason}. Korrigier den Ausgangsserver in den Einstellungen.",
@@ -4012,8 +4004,7 @@
     "checkInStepAt": "Stimmt überein · {time}",
     "limitTitle": "{count, number} von {limit, number} Postfächern",
     "limitLine": "Plus umfasst fünf, Pro zehn Postfächer.",
-    "plans": "Tarife",
-    "moreActions": "Weitere Aktionen"
+    "plans": "Tarife"
   },
   "onboarding": {
     "resumeCheckingTitle": "Einen Moment",
@@ -7703,10 +7694,6 @@
     "weekShort": "KW",
     "weekNumber": "Woche {number}",
     "waiting": "{count} zu beantworten, Einladungen",
-    "mini": {
-      "before": "Vorheriger Monat",
-      "after": "Nächster Monat"
-    },
     "closeAgenda": "Agenda schließen",
     "toAnswer": "zu beantworten",
     "stepBefore": "{unit, select, month {Der vorige Monat} year {Das vorige Jahr} week {Die vorige Woche} other {Der vorige Tag}}",
@@ -8356,6 +8343,7 @@
       "earliest": "Die früheste Sendezeit ist {when}.",
       "skipped": "Wird um {booked} gesendet — die Uhren überspringen {asked} in dieser Nacht.",
       "zone": "{zone}",
+      "zoneCity": "Zeit in {city}",
       "filesTooFar": "Eine Nachricht mit Dateien lässt sich höchstens {days, plural, one {# Tag} other {# Tage}} im Voraus planen. Wähle eine frühere Zeit.",
       "unavailable": "Später senden ist für Nachrichten mit Anhängen oder Weiterleitungen noch nicht verfügbar.",
       "filesNotHere": "Dieser Server kann Dateien nicht für einen späteren Versand aufbewahren, darum lässt sich diese Nachricht mit ihnen nicht planen. Sende sie jetzt, oder entferne die Dateien, um sie zu planen."
@@ -8580,5 +8568,10 @@
       "down": "Älter"
     },
     "unavailable": "Aktion ist hier nicht verfügbar."
+  },
+  "dayPicker": {
+    "before": "Vorheriger Monat",
+    "after": "Nächster Monat",
+    "badTime": "Gib eine Uhrzeit wie 14:30 ein."
   }
 }

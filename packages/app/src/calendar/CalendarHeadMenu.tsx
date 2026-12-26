@@ -1,5 +1,5 @@
 import { useRef, useState, type RefObject } from "react";
-import { clockTime, dayOfIso, type CalendarPort } from "@ohmail/app-logic/calendar";
+import { clockTime, dayDate, readDateQuery, yearOf, type CalendarPort } from "@ohmail/app-logic/calendar";
 import { Button, Field, Menu, MenuItem, MenuRule } from "@ohmail/ui/base";
 import { Hours } from "../calsettings/view/Hours.js";
 import { useCalendarSettings } from "../calsettings/settings-read.js";
@@ -270,7 +270,10 @@ function DateMenu({
   onClose: () => void;
 }) {
   const t = useText("calendar");
-  const [date, setDate] = useState(where.anchor);
+  const locale = useLocale();
+  const [typed, setTyped] = useState("");
+  /* The day typed, else the day at hand: the month under the field shows and picks the same one. */
+  const day = readDateQuery(typed, where.today);
   const dateField = useRef<HTMLInputElement | HTMLTextAreaElement>(null);
   const pick = (day: string) => {
     onClose();
@@ -280,7 +283,6 @@ function DateMenu({
     onClose();
     goToView(view, day);
   };
-  const valid = dayOfIso(date) !== null;
   return (
     <Menu
       open
@@ -288,6 +290,7 @@ function DateMenu({
       kind="card"
       anchor={anchor}
       initialFocus={dateField}
+      initialFocusOnTouch={false}
       resolveReturnFocus={returnTo ? () => returnTo.current : undefined}
       onClose={onClose}
     >
@@ -295,16 +298,23 @@ function DateMenu({
         className="cal-date-jump"
         onSubmit={(event) => {
           event.preventDefault();
-          if (valid) pick(date);
+          if (day) pick(day);
         }}
       >
-        <Field ref={dateField} label={t("date")} type="date" value={date} onChange={setDate} bare />
-        <Button kind="ink" size="s" type="submit" disabled={!valid}>
+        <Field
+          ref={dateField}
+          label={t("date")}
+          placeholder={dayDate(where.anchor, locale, yearOf(where.today))}
+          value={typed}
+          onChange={setTyped}
+          bare
+        />
+        <Button kind="ink" size="s" type="submit" disabled={!day}>
           {t("go")}
         </Button>
       </form>
       <CalendarMiniMonth
-        anchor={where.anchor}
+        anchor={day ?? where.anchor}
         today={where.today}
         weekStart={settings.weekStart}
         weekNumbers={settings.weekNumbers}

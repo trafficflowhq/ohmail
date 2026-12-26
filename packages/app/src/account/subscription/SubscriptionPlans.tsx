@@ -1,5 +1,5 @@
 import { Button, RadioLines, Seg } from "@ohmail/ui/base";
-import { ActionPanel, SettingLine, SettingNote, SettingsSheet } from "@ohmail/ui/mail";
+import { SettingLine, SettingNote, SettingsSheet, type PanelVerb } from "@ohmail/ui/mail";
 import { useText } from "../../text/index.js";
 import type { PlanInterval, PlanName, PlanPick, PlansAnswer, SubscriptionModel } from "./model.js";
 
@@ -161,8 +161,8 @@ export function SubscriptionPlans({
   );
 }
 
-export function SubscriptionPayment({ model, selection }: PlanSelection) {
-  const t = useText("settings");
+/** The press that pays, at the page's foot; none where nothing is to pay. */
+export function usePayment({ model, selection }: PlanSelection): PanelVerb | null {
   const own = useText("accountSubscription");
   const read = readPlansOf(model);
   if (read === null || model.status?.standing.state === "overdue") return null;
@@ -175,28 +175,15 @@ export function SubscriptionPayment({ model, selection }: PlanSelection) {
     ...(picked ? { plan: picked } : {}),
     ...(billingInterval ? { interval: billingInterval } : {}),
   };
-  return (
-    <ActionPanel
-      label={t("storagePlansHead")}
-      items={[
-        {
-          id: "pay",
-          kind: "ink",
-          icon: verb === "subscribe" ? "check" : undefined,
-          rank: 0,
-          disabled:
-            model.opening ||
-            comparing ||
-            (verb === "subscribe" && selection !== undefined && picked === undefined),
-          label:
-            verb === "fix"
-              ? own("fixPayment")
-              : picked
-                ? own("subscribeTo", { plan: picked })
-                : own("subscribe"),
-          onPress: () => (verb === "fix" ? model.manage() : model.manage(pick)),
-        },
-      ]}
-    />
-  );
+  return {
+    id: "pay",
+    kind: "ink",
+    icon: verb === "subscribe" ? "check" : undefined,
+    rank: 0,
+    disabled:
+      model.opening || comparing || (verb === "subscribe" && selection !== undefined && picked === undefined),
+    label:
+      verb === "fix" ? own("fixPayment") : picked ? own("subscribeTo", { plan: picked }) : own("subscribe"),
+    onPress: () => (verb === "fix" ? model.manage() : model.manage(pick)),
+  };
 }

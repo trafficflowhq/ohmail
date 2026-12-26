@@ -116,6 +116,38 @@ it("keeps the phone Agenda as its own place", async () => {
   });
 });
 
+it.each([
+  { place: "strip", width: 320, zoom: 1.5, key: "screen=day&device=phone&weeks=1" },
+  { place: "strip", width: 390, zoom: 1, key: "screen=day&device=phone" },
+  { place: "rail", width: 1440, zoom: 1, key: "screen=week&weeks=1" },
+  { place: "year", width: 320, zoom: 1.5, key: "screen=year&device=phone&weeks=1" },
+])("keeps every day's disc as high as it is wide: $place at $width px, text $zoom", async (at) => {
+  const page = await browser.newPage({
+    viewport: { width: at.width, height: 900 },
+    hasTouch: at.width < 600,
+  });
+  try {
+    await openCalRestPage(page, `${at.key}&viewport`);
+    await page.locator("html").evaluate((el: HTMLElement, zoom) => {
+      el.style.setProperty("zoom", String(zoom));
+      el.style.setProperty("--ui-zoom", String(zoom));
+    }, at.zoom);
+    const discs = page.locator(".oh-mini-disc:visible");
+    await discs.first().waitFor();
+    const uneven = await discs.evaluateAll((all) =>
+      all.flatMap((el) => {
+        const { width, height } = el.getBoundingClientRect();
+        return Math.abs(width - height) > 0.5 || width < 10
+          ? [`${el.textContent}: ${width} x ${height}`]
+          : [];
+      }),
+    );
+    expect(uneven).toEqual([]);
+  } finally {
+    await page.close();
+  }
+});
+
 it.each(["en", "de"])("fits seven %s weekday and date headings at enlarged text size", async (lang) => {
   const page = await browser.newPage({
     viewport: { width: 600, height: 800 },

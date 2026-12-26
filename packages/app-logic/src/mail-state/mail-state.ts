@@ -1082,6 +1082,18 @@ export function serverUnreachable(m: Pick<MailboxFacts, "status" | "errorCode" |
 }
 
 /**
+ * THE ROW REPORTS A FAILURE: an error status, or an outage stamp observed at any age. The ONE reading
+ * the ladder's failure arm and the pane's row words share; `serverUnreachable` stays separate — it
+ * means only connection failures.
+ */
+export function hasMailboxFailure(m: {
+  readonly status: string;
+  readonly unreachableSince?: string | null | undefined;
+}): boolean {
+  return m.status === "error" || typeof m.unreachableSince === "string";
+}
+
+/**
  * NEW MAIL IS LATE: the server says, on at least one row, that new mail is not being fetched.
  * `null`, an absent field and `behind: false` say nothing, and no status or role is read here: the
  * server already answers `null` for a row it does not fetch. `since` is the newest time the behind
@@ -2340,7 +2352,7 @@ function climb(input: MailStateInputs): MailState {
   // A server this install cannot reach is the same arm from its first observation, said as the
   // Settings pane says it; a mailbox in error for another reason is named first.
   const failed = live
-    .filter((m) => m.status === "error" || typeof m.unreachableSince === "string")
+    .filter(hasMailboxFailure)
     .map((m) => mailboxFailureState(m, now, mirrored))
     .reduce<MailState | null>(
       (oldest, issue) => oldest === null || (issue.minutes ?? -1) > (oldest.minutes ?? -1) ? issue : oldest,

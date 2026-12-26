@@ -7,8 +7,9 @@ import {
   type ReactNode,
   type SetStateAction,
 } from "react";
+import { createPortal } from "react-dom";
 import { Button, Dialog } from "@ohmail/ui/base";
-import { ActionPanel, SettingLine, SettingNote } from "@ohmail/ui/mail";
+import { SettingLine, SettingNote, type PanelVerb } from "@ohmail/ui/mail";
 import { filerKey } from "@ohmail/app-logic/mail-state/mail-state";
 import { subjectOf } from "@ohmail/app-logic/mailboxes/connect/subject";
 import { FILER_OF_SERVICE, webFilerOf } from "@ohmail/app-logic/mailboxes/pane/organizer";
@@ -23,8 +24,8 @@ import {
   type None,
 } from "../../host/index.js";
 import type { CalendarHalfSlot, ConnectAsk, FactorSlot } from "../connect/contract.js";
+import { PageVerbs } from "../../settings/PageFoot.js";
 import { PaneLines } from "./Lines.js";
-import { OutlookConnect } from "./OutlookConnect.js";
 import { Removal } from "./Removal.js";
 import { Row, answersSignIn, type MailboxActions, type RowProps } from "./Row.js";
 import { useSay } from "./say.js";
@@ -73,6 +74,8 @@ export interface MailboxesPaneProps {
   go(run: "add" | "again"): void;
   /** The mail state's reading and re-read, and the engine's sync. */
   readonly ground: PaneGround & { readonly importing: boolean };
+  /** The page's foot, where the pane's own verbs stand; null until it is drawn. Left out: they stand under the rows. */
+  readonly foot?: HTMLElement | null;
   /** Nobody is looking: the tick reads nothing. */
   readonly hidden: () => boolean;
 }
@@ -159,6 +162,12 @@ function Listed(
     enabledCount: live,
   });
   const canAdd = model.list.allowanceRead && verbs.connect && block === null;
+  const atLimit = model.list.allowanceRead && verbs.connect && block === "at_limit";
+  const [limitAsked, setLimitAsked] = useState(false);
+  // One way to add: the host's own setup, the first run, or the plan's limit said before either.
+  const add = controls?.add ?? (canAdd ? () => props.go("add") : atLimit ? () => setLimitAsked(true) : null);
+  const again = verbs.setupAgain && rows !== null && rows.length > 0 ? () => props.go("again") : null;
+  const acts = <PaneActs add={add} again={again} />;
   const importingSole = ground.importing && live === 1;
   const out = wayOut(verbs.out && wire.out !== NONE ? wire.out : null, controls?.handoff, say);
 
@@ -167,7 +176,7 @@ function Listed(
       {(!controls || model.lines.error || model.lines.notice) && (
         <PaneLines model={model} microsoftApproval={signIn === NONE ? undefined : signIn.microsoftApproval} />
       )}
-      {controls ? <MailboxSetup controls={controls} /> : null}
+      {controls ? <InvalidMailboxes addresses={controls.invalid} /> : null}
       {groups.map(({ shown, superseded }) => (
         <Row
           key={shown.id}
@@ -192,28 +201,18 @@ function Listed(
           editing={editing}
         />
       ))}
-      {canAdd ? (
-        <OutlookConnect
-          add={() => props.go("add")}
-          again={verbs.setupAgain && rows !== null && rows.length > 0 ? () => props.go("again") : undefined}
-        />
-      ) : null}
       {model.list.allowanceRead && verbs.connect && block !== null && block !== "at_limit" ? (
         <SettingNote>{say({ key: `blocked_${block}` })}</SettingNote>
       ) : null}
-      {model.list.allowanceRead && verbs.connect && block === "at_limit" ? (
-        <AllowanceDialog
+      {out ? <WayOut out={out} handoff={controls?.handoff} /> : null}
+      {props.foot === undefined ? acts : props.foot && createPortal(acts, props.foot)}
+      {atLimit && limitAsked ? (
+        <LimitDialog
           count={live ?? 0}
           limit={allowance?.access?.mailboxes ?? 0}
           openPlans={props.subscriptionPane ? props.openPlans : undefined}
+          close={() => setLimitAsked(false)}
         />
-      ) : null}
-      {out ? <WayOut out={out} handoff={controls?.handoff} /> : null}
-      {verbs.setupAgain &&
-      rows !== null &&
-      rows.length > 0 &&
-      (!model.list.allowanceRead || !verbs.connect || block !== null) ? (
-        <SetupAgain again={() => props.go("again")} />
       ) : null}
       {/* The removal's confirmation over the window, for the row it was opened on; the factor's dialog over it. */}
       <Removal model={model} verbs={verbs} calendarReuse={props.calendarReuse} />
@@ -252,84 +251,79 @@ function WayOut({ out, handoff }: { readonly out: Out; readonly handoff: Handoff
   );
 }
 
-function MailboxSetup({ controls }: { controls: NonNullable<MailboxesPaneProps["controls"]> }) {
+function InvalidMailboxes({ addresses }: { addresses: readonly string[] }) {
   const say = useSay();
-  return (
-    <>
-      {controls.add ? (
-        <SettingLine label={say({ key: "desktopAdd" })} description={say({ key: "desktopAddWhy" })}>
-          <Button kind="ink" onPress={controls.add}>
-            {say({ key: "desktopAddAction" })}
-          </Button>
-        </SettingLine>
-      ) : null}
-      {controls.invalid.map((address, index) => (
-        <div key={index} role="alert">
-          <SettingNote warn>
-            {address} · {say({ key: "probe_unknown" })}
-          </SettingNote>
-        </div>
-      ))}
-    </>
-  );
+  return addresses.map((address, index) => (
+    <div key={index} role="alert">
+      <SettingNote warn>
+        {address} · {say({ key: "probe_unknown" })}
+      </SettingNote>
+    </div>
+  ));
 }
 
-function SetupAgain({ again }: { readonly again: () => void }) {
+/** Add a mailbox and Run setup again, each where it may be pressed. */
+function PaneActs({
+  add,
+  again,
+}: {
+  readonly add: (() => void) | null;
+  readonly again: (() => void) | null;
+}) {
   const say = useSay();
-  return (
-    <ActionPanel
-      label={say({ key: "setupAgain" })}
-      items={[
-        {
-          id: "setup-again",
-          label: say({ key: "setupAgain" }),
-          icon: "pull",
-          kind: "soft",
-          rank: 0,
-          onPress: again,
-        },
-      ]}
-    />
-  );
+  const verbs: PanelVerb[] = [];
+  if (add)
+    verbs.push({
+      id: "add",
+      label: say({ key: "connect" }),
+      icon: "plus",
+      kind: "ink",
+      rank: 0,
+      onPress: add,
+    });
+  if (again)
+    verbs.push({
+      id: "setup-again",
+      label: say({ key: "setupAgain" }),
+      icon: "pull",
+      kind: "soft",
+      rank: 1,
+      onPress: again,
+    });
+  return <PageVerbs label={say({ key: add ? "connect" : "setupAgain" })} verbs={verbs} />;
 }
 
-function AllowanceDialog({
+function LimitDialog({
   count,
   limit,
   openPlans,
+  close,
 }: {
   readonly count: number;
   readonly limit: number;
   readonly openPlans?: () => void;
+  readonly close: () => void;
 }) {
   const say = useSay();
-  const [open, setOpen] = useState(false);
-  const add = say({ key: "connect" });
   return (
-    <>
-      <ActionPanel
-        label={add}
-        items={[{ id: "add", label: add, icon: "plus", kind: "ink", rank: 0, onPress: () => setOpen(true) }]}
-      />
-      <Dialog
-        open={open}
-        onClose={() => setOpen(false)}
-        title={say({ key: "limitTitle", values: { count, limit } })}
-        line={say({ key: "limitLine" })}
-        confirm={
-          openPlans
-            ? {
-                label: say({ key: "plans" }),
-                onPress: () => {
-                  setOpen(false);
-                  openPlans();
-                },
-              }
-            : undefined
-        }
-        cancel={{ label: say({ key: "cancel" }) }}
-      />
-    </>
+    <Dialog
+      open
+      onClose={close}
+      title={say({ key: "limitTitle", values: { count, limit } })}
+      line={say({ key: "limitLine" })}
+      confirm={
+        openPlans
+          ? {
+              label: say({ key: "plans" }),
+              onPress: () => {
+                close();
+                openPlans();
+              },
+            }
+          : undefined
+      }
+      cancel={{ label: say({ key: "cancel" }) }}
+    />
   );
 }
 

@@ -3,6 +3,7 @@
  * A press on a date opens its Day, on a cell picks the day (on the picked one, opens it), on +N opens the
  * Day, on a line opens the event. On a phone, a date opens its agenda under a compact month.
  */
+import { miniDay } from "../calendar/MonthPicker.js";
 import { ZoneNotice } from "../calendar/ZoneNotice.js";
 import { useMemo } from "react";
 import { Button } from "@ohmail/ui/base";
@@ -139,7 +140,7 @@ export function MonthView({
       <div className="cal-mo" data-device="phone">
         {notice}
         <div className="cal-mo-pick" {...swipe}>
-          <PhoneMonth {...{ input, acts, grid, onSlot, selection }} onDayPress={pick} />
+          <PhoneMonth {...{ input, acts, grid, picked, onSlot, selection }} onDayPress={pick} />
         </div>
         <Button kind="quiet" size="s" icon="back" onPress={onCloseDay}>
           {t("back")}
@@ -167,6 +168,7 @@ function PhoneMonth({
   input,
   acts,
   grid,
+  picked,
   onSlot,
   selection,
   onDayPress,
@@ -174,6 +176,7 @@ function PhoneMonth({
   input: RangeInput;
   acts: RangeActs;
   grid: Grid;
+  picked: string;
   onSlot: CalendarViewProps["onSlot"];
   selection: CalendarViewProps["monthSelection"];
   onDayPress: (day: string) => void;
@@ -189,13 +192,8 @@ function PhoneMonth({
       weekdays={weekdayNames(locale, input.weekStart, "narrow")}
       days={grid.weeks.flatMap((week) =>
         week.days.map((d, index) => ({
-          id: d.id,
-          number: String(d.day),
-          label: dayLong(d.id, locale, thisYear),
-          today: d.today,
+          ...miniDay(d, picked, locale, thisYear),
           weekend: (input.weekStart + index) % 7 >= 5,
-          picked: d.picked,
-          outside: d.outside,
           run:
             selection && d.id >= selection.first && d.id <= selection.last
               ? {

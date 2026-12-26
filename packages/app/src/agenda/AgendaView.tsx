@@ -5,6 +5,7 @@
  * of, and asks for more at its foot as it is scrolled: the body works out the occurrences of exactly those days.
  * Where the list reaches past what this device holds, it says so.
  */
+import { miniDay } from "../calendar/MonthPicker.js";
 import { ZoneNotice } from "../calendar/ZoneNotice.js";
 import { usePendingEvents } from "../calendar/CalendarFirstStep.js";
 import { CalendarList } from "../calendar/patterns.js";
@@ -382,12 +383,7 @@ function PhoneMonth({
         weekdays={weekdayNames(locale, input.weekStart, "narrow")}
         days={weeks.flatMap((w) =>
           w.days.map((d) => ({
-            id: d.id,
-            number: String(d.day),
-            label: dayLong(d.id, locale, yearOf(input.today)),
-            today: d.today,
-            picked: d.picked,
-            outside: d.outside,
+            ...miniDay(d, input.anchor, locale, yearOf(input.today)),
             busy: busy.has(d.id) || d.more > 0,
           })),
         )}

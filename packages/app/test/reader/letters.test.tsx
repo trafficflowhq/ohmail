@@ -965,17 +965,17 @@ describe("the panel's menus", () => {
       fireEvent.click(screen.getByRole("menuitem", { name: "Pick a date" }));
       expect(screen.queryByRole("menuitem", { name: /^Tomorrow/ })).toBeNull();
       await act(async () => {
-        fireEvent.click(screen.getByRole("button", { name: /^Mon 9 Nov 2026/ }));
+        fireEvent.click(screen.getByRole("button", { name: "Monday 9 November" }));
       });
       expect(mail.mutations).toEqual([]);
       await act(async () => {
-        fireEvent.click(screen.getByRole("button", { name: "Fri 20 Nov 2026, 09:00" }));
+        fireEvent.click(screen.getByRole("button", { name: "Friday 20 November, 09:00" }));
       });
       expect(booked(mail)).toEqual([dayAtIn("2026-11-20", "09:00", zone).iso]);
       openMenu();
       fireEvent.click(screen.getByRole("menuitem", { name: "Pick a date" }));
       fireEvent.click(screen.getByRole("button", { name: "Next month" }));
-      expect(screen.getByRole("button", { name: /^Tue 1 Dec 2026/ })).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Tuesday 1 December, 09:00" })).toBeTruthy();
       fireEvent.click(screen.getByRole("menuitem", { name: "Back" }));
       expect(screen.getByLabelText("Time", { selector: "input" })).toBeTruthy();
     });

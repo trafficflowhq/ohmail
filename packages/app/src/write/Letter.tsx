@@ -164,6 +164,7 @@ function LetterWriting({ keysHere, plan }: PaneProps) {
         close={() => setLaterAnchor(null)}
         mayGo={mayGo && !previewing}
         attaching={files.model.attaching}
+        narrow={plan.device === "phone" && plan.size === "compact"}
       />
     </>
   );
@@ -179,11 +180,13 @@ function ComposeLater({
   close,
   mayGo,
   attaching,
+  narrow,
 }: {
   anchor: HTMLElement | null;
   close: () => void;
   mayGo: boolean;
   attaching: readonly string[];
+  narrow: boolean;
 }) {
   const w = useWriting();
   return (
@@ -196,6 +199,7 @@ function ComposeLater({
       forward={Boolean(w.compose.forwardOf)}
       hasFiles={(w.compose.attachments?.length ?? 0) > 0}
       attaching={attaching}
+      narrow={narrow}
       before={w.plannedBefore}
     />
   );

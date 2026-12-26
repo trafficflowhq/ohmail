@@ -335,13 +335,6 @@
   transform: translateY(-1px);
 }
 
-/* "Pick a date" in the resurface panel — a capsule BUTTON that opens the product's own date
-   picker (`DatePicker`, packages/ui), anchored to itself. It replaces a native
-   `<input type="date">`, whose calendar the operating system drew in its own look, downward,
-   and off the bottom of the display. While the picker is open the trigger reads pressed —
-   the same `--tint2` the horizon that holds a message uses. */
-.abar-date-trigger[aria-expanded="true"] { background: var(--tint2); }
-
 .abar-b.primary {
   background: var(--accent);
   color: var(--on-accent);

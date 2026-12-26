@@ -1,6 +1,14 @@
+/* The day, its hour, the month and what is said of them, on the edge of the card's title. */
+.write-later {
+  --oh-timefield-h: var(--h-m);
+  --oh-timefield-r: var(--r-row);
+  display: grid;
+  gap: var(--s2);
+  padding-inline: var(--s3);
+}
 .write-later-actions {
   display: flex;
   align-items: center;
   gap: var(--s2);
-  margin-top: var(--s3);
+  margin-top: var(--s2);
 }

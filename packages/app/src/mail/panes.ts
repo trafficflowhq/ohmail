@@ -34,7 +34,7 @@ import { NONE, type None } from "../host/index.js";
 import { mailboxesPane, type MailboxesParts } from "../mailboxes/pane/pane.js";
 import { useProfileImportState } from "../profile-import/ground.js";
 import { SavedProfileSettings } from "../profile-import/SavedProfileSettings.js";
-import type { SettingsBeside, SettingsPane, SettingsPanes } from "../settings/contract.js";
+import type { PaneBodyProps, SettingsBeside, SettingsPane, SettingsPanes } from "../settings/contract.js";
 import { useSessionSecurity, useHelpLine } from "../settings/values.js";
 import { useText } from "../text/index.js";
 import { paneOf } from "../settings/facts.js";
@@ -110,8 +110,8 @@ export const NO_PANE_PARTS: MailPaneParts = {
 /** The mail's panes over one host's parts. Call it once per mount: a registration made again is a pane mounted again. */
 export function mailPanes(parts: MailPaneParts): SettingsPanes {
   const useUsage = parts.useAiUsage ?? (() => undefined);
-  function ActionBody() {
-    return createElement(NeedsActionPane, { usage: useUsage() });
+  function ActionBody({ sheet }: PaneBodyProps) {
+    return createElement(NeedsActionPane, { usage: useUsage(), sheet });
   }
   function useAboutSummary() {
     const version = useFrame().host.device.build.version;
@@ -132,7 +132,7 @@ export function mailPanes(parts: MailPaneParts): SettingsPanes {
     "needs-action":
       parts.screener === NONE
         ? NONE
-        : paneOf("needs-action", { Body: ActionBody, useSummary: useNeedsActionSummary }),
+        : paneOf("needs-action", { Body: ActionBody, useSummary: useNeedsActionSummary, hasFoot: true }),
     ai: parts.ai === NONE ? NONE : paneOf("ai", { Body: parts.ai, useSummary: parts.useAiSummary }),
     away: parts.away === NONE ? NONE : paneOf("away", { Body: parts.away, useSummary: useAwaySummary }),
     rules:
@@ -142,7 +142,7 @@ export function mailPanes(parts: MailPaneParts): SettingsPanes {
             ...paneOf("rules", { Body: parts.rules, useSummary: useRulesSummary }),
             hasFoot: true,
           },
-    tags: parts.tags === NONE ? NONE : paneOf("tags", { Body: parts.tags }),
+    tags: parts.tags === NONE ? NONE : paneOf("tags", { Body: parts.tags, hasFoot: true }),
     folders:
       parts.folders === NONE
         ? NONE

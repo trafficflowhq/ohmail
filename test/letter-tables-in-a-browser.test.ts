@@ -201,23 +201,9 @@ it("fits the complete letter at each reading width and keeps responsive and pros
         expect.soft(g.framed, id).toBe(name !== "prose");
         expect.soft(g.split, id).toEqual([]);
         expect.soft(g.collisions, id).toEqual([]);
-        expect.soft(g.width, id).toBeGreaterThanOrEqual(sample.width);
         expect.soft(g.left, id).toBeGreaterThanOrEqual(-1);
-        expect.soft(g.right, id).toBeLessThanOrEqual(g.column + 1);
         expect.soft(g.end, id).toBeLessThanOrEqual(g.height + 1);
         expect.soft(Math.abs(g.height - g.painted), id).toBeLessThanOrEqual(1);
-        if (sample.width) {
-          expect.soft(g.scale, id).toBeCloseTo(Math.min(1, g.column / (g.outer + 2 * g.inset)), 3);
-        }
-        if (sample.width > g.column - 2 * g.inset || (name === "schedule" && width === 390)) {
-          expect.soft(g.scale, id).toBeLessThan(1);
-          expect.soft(g.right, id).toBeGreaterThan(g.column * 0.9);
-        } else if (name !== "schedule") {
-          expect.soft(g.scale, id).toBe(1);
-        }
-        if (name === "schedule") {
-          expect.soft(g.width, id).toBeGreaterThan(690);
-        }
         if (name === "responsive") {
           expect.soft(g.layout, id).toBe("fixed");
           expect.soft(g.stacked, id).toBe(width === 390);
@@ -226,16 +212,214 @@ it("fits the complete letter at each reading width and keeps responsive and pros
         if (name === "rtl") expect.soft(g.direction, id).toBe("rtl");
         if (name === "prose") expect.soft(g.text, id).toContain("sketchbook");
         if (name !== "prose") expect.soft(g.filter, id).toBe("none");
+        if (width === 390 && g.framed) {
+          // On a phone the design gives up its width, never its type size; only the timetable has to pan.
+          const seen = await page.evaluate(narrowReading);
+          expect.soft(seen, id).toMatchObject({ outside: [], pans: name === "schedule" ? 1 : 0, sideways: false, cut: false });
+          expect.soft(g.scale, id).toBe(1);
+          if (sample.width) expect.soft(g.right, id).toBeGreaterThan(g.column * 0.9);
+          continue;
+        }
+        expect.soft(g.width, id).toBeGreaterThanOrEqual(sample.width);
+        expect.soft(g.right, id).toBeLessThanOrEqual(g.column + 1);
+        if (sample.width) {
+          expect.soft(g.scale, id).toBeCloseTo(Math.min(1, g.column / (g.outer + 2 * g.inset)), 3);
+        }
+        if (sample.width > g.column - 2 * g.inset) {
+          expect.soft(g.scale, id).toBeLessThan(1);
+          expect.soft(g.right, id).toBeGreaterThan(g.column * 0.9);
+        } else if (name !== "schedule") {
+          expect.soft(g.scale, id).toBe(1);
+        }
+        if (name === "schedule") {
+          expect.soft(g.width, id).toBeGreaterThan(690);
+        }
       }
     }
   }
 }, 90000);
 
+/** What a person sees of the letter: its sentences' painted size, what leaves the column, and what pans by itself. */
+function narrowReading() {
+  const frame = document.querySelector("iframe")!;
+  const doc = frame.contentDocument!;
+  const column = frame.clientWidth;
+  const scale = Number(doc.documentElement.style.getPropertyValue("--ohmail-scale") || 1);
+  const pans = [...doc.body.querySelectorAll<HTMLElement>("*")].filter((el) =>
+    getComputedStyle(el).overflowX === "auto" && el.scrollWidth > el.clientWidth);
+  const inPan = (el: Element) => pans.some((pan) => pan.contains(el));
+  const sizes: number[] = [];
+  const outside: string[] = [];
+  const texts = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT);
+  for (let node = texts.nextNode(); node; node = texts.nextNode()) {
+    const said = node.nodeValue!.trim();
+    if (!said) continue;
+    const el = node.parentElement!;
+    if (said.length >= 20) sizes.push(parseFloat(getComputedStyle(el).fontSize) * scale);
+    const range = doc.createRange();
+    range.selectNodeContents(node);
+    if (!inPan(el) && range.getBoundingClientRect().right > column + 1) outside.push(said.slice(0, 20));
+  }
+  for (const img of doc.images) if (!inPan(img) && img.getBoundingClientRect().right > column + 1) outside.push(img.alt);
+  const last = doc.body.lastElementChild!.getBoundingClientRect();
+  return {
+    smallest: Math.min(...sizes),
+    outside,
+    pans: pans.length,
+    sideways: doc.documentElement.scrollWidth * scale > column + 1 && doc.documentElement.getAttribute("data-ohmail-fitclip") !== "",
+    cut: last.bottom > frame.clientHeight + 1,
+    empty: frame.clientHeight - last.bottom,
+  };
+}
+
+const forced = {
+  layout: `<table width="1000" cellpadding="20" cellspacing="0" bgcolor="#fff2da"><tr><td width="1000">
+    <h2 style="font-size:28px">The winter kitchen</h2>
+    <p style="font-size:16px">Pick the smallest carrots and roast them whole with thyme and a little honey.</p></td></tr>
+    <tr><td><table width="960" cellspacing="0"><tr><td><img src="cid:roots" width="1600" height="400" alt="Roots"
+      style="min-width:1200px;width:1600px"></td></tr></table></td></tr>
+    <tr><td style="font-size:14px">Next week we make a lemon tart with the last of the winter fruit.</td></tr></table>`,
+  columns: `<table width="640" cellspacing="0"><tr>
+    <td width="320"><table width="320"><tr><td style="font-size:15px">Linen shirts in four quiet colours for the garden.</td></tr></table></td>
+    <td width="320"><table width="320"><tr><td style="font-size:15px">Light jackets with deep pockets for the evening.</td></tr></table></td>
+    </tr></table>`,
+  boxes: `<div style="width:900px;min-width:900px;background:#eef"><div style="min-width:700px;padding:20px">
+    <p style="font-size:16px">The library opens earlier in winter and closes after the last reader has gone home.</p><table cellpadding="8" bgcolor="#dde"><tr><td>Plan a visit</td></tr></table></div></div>`,
+};
+
+it.each([390, 360, 320])("reads a letter laid out for a desk at its own type size on a phone of %i px", async (width) => {
+  for (const [name, html] of Object.entries(forced)) {
+    await read(html, "light", width);
+    if (process.env.LETTER_SHOTS) await page.screenshot({ path: `${process.env.LETTER_SHOTS}/forced-${name}-${width}.png` });
+    const seen = await page.evaluate(narrowReading);
+    expect.soft(seen, `${name} ${width}`).toMatchObject({ outside: [], pans: 0, sideways: false, cut: false });
+    expect.soft(seen.smallest, `${name} ${width}`).toBeGreaterThanOrEqual(12);
+    expect.soft(seen.empty, `${name} ${width}`).toBeLessThanOrEqual(60);
+  }
+  await read(forced.layout, "light", width);
+  const picture = await page.frameLocator("iframe").getByRole("img", { name: "Roots" }).boundingBox();
+  expect(picture!.width / picture!.height).toBeCloseTo(4, 1);
+});
+
+it("pans a grid that cannot be narrower by itself, and keeps the sentences around it in the column", async () => {
+  const cells = (tag: string, word: (i: number) => string) =>
+    Array.from({ length: 12 }, (_, i) => `<${tag}>${word(i)}</${tag}>`).join("");
+  const grid = `<table border="1" aria-label="Harvest"><tr>${cells("th", (i) => `Orchard${i}`)}</tr>
+    <tr>${cells("td", (i) => `${i}00.50`)}</tr></table>`;
+  for (const html of [
+    `<p style="font-size:16px">Here are the figures of the last harvest, by orchard and in kilograms.</p>${grid}
+      <p style="font-size:16px">Please check your own orchard before the end of the week.</p>`,
+    `<table width="800"><tr><td style="font-size:16px">Here are the figures of the last harvest, by orchard.</td></tr>
+      <tr><td>${grid}</td></tr></table>`,
+  ]) {
+    await read(html, "light", 390);
+    const seen = await page.evaluate(narrowReading);
+    expect(seen).toMatchObject({ outside: [], pans: 1, sideways: false, cut: false });
+    expect(seen.smallest).toBeGreaterThanOrEqual(12);
+    const frame = page.frameLocator("iframe");
+    const pan = frame.getByRole("table", { name: "Harvest" });
+    const last = frame.getByRole("cell", { name: "1100.50" });
+    const reached = async () => {
+      const [box, cell] = [await pan.boundingBox(), await last.boundingBox()];
+      return cell!.x + cell!.width <= box!.x + box!.width + 1;
+    };
+    expect(await reached()).toBe(false);
+    const held = () => pan.evaluate((el) => el.ownerDocument.activeElement === el);
+    for (let i = 0; i < 20 && !(await held()); i++) await page.keyboard.press("Tab");
+    expect(await held(), "no key reaches the grid").toBe(true);
+    for (let i = 0; i < 30 && !(await reached()); i++) await page.keyboard.press("ArrowRight");
+    await expect.poll(reached).toBe(true);
+    await pan.evaluate((el) => { el.scrollLeft = 0; });
+    const at = (await pan.boundingBox())!;
+    await page.mouse.move(at.x + 40, at.y + at.height / 2);
+    await page.mouse.wheel(4000, 0);
+    await expect.poll(reached).toBe(true);
+  }
+});
+
+it("scrolls a wide table whatever its sender wrote on it, and gives the writing back as it was", async () => {
+  const cells = Array.from({ length: 12 }, (_, i) => `<td>Orchard${i}</td>`).join("");
+  for (const written of [
+    "overflow:hidden!important",
+    "overflow-x:clip !important;width:1400px !important;min-width:1400px!important;height:9px!important",
+    "display:table!important; margin: 16px 0;",
+    "overflow:hidden!important;/* open",
+    "overflow:hidden!important;font-family:'open",
+  ]) {
+    await read(`<style>table[style="${written.slice(0, 12)}"], table[style^="${written.slice(0, 12)}"] { color: rgb(1, 2, 3) }</style>
+      <p style="font-size:16px">Here are the figures of the last harvest, by orchard.</p>
+      <table style="${written}"><tr>${cells}</tr></table>`, "light", 360);
+    const seen = () => page.evaluate(() => {
+      const table = document.querySelector("iframe")!.contentDocument!.querySelector("table")!;
+      table.scrollLeft = 9999;
+      const last = table.querySelector("td:last-child")!.getBoundingClientRect();
+      return {
+        moved: table.scrollLeft > 0, reached: last.right <= table.getBoundingClientRect().right + 1,
+        whole: table.clientHeight >= last.height, colour: getComputedStyle(table).color, style: table.getAttribute("style"),
+      };
+    });
+    expect.soft(await seen(), written).toMatchObject({ moved: true, reached: true, whole: true });
+    // The sender's words stay letter for letter, unless they end inside a comment or a string.
+    if (!written.includes("open")) expect.soft((await seen()).colour, written).toBe("rgb(1, 2, 3)");
+    expect.soft(await page.evaluate(narrowReading), written).toMatchObject({ outside: [], pans: 1, sideways: false });
+    await page.setViewportSize({ width: 1024, height: 720 });
+    await expect.poll(async () => (await seen()).style, written).toBe(written);
+  }
+});
+
+it("puts nothing of its own between the sender's elements, so their rules reach what they reached before", async () => {
+  const cells = Array.from({ length: 12 }, (_, i) => `<td>Orchard${i}</td>`).join("");
+  const html = `<style>
+      div { opacity: 0; display: none; position: absolute; transform: translateX(900px) }
+      body > table:nth-child(3) td { color: rgb(1, 2, 3) }
+      p + table { border-top: 3px solid rgb(4, 5, 6) }
+      table:last-of-type { margin-top: 7px }
+      table[tabindex], [data-ohmail-pan], [data-ohmail-released], [data-ohmail-pans] table, [data-ohmail-narrow] table { opacity: 0 }
+    </style>
+    <p style="font-size:16px">Here are the figures of the last harvest, by orchard.</p><table height="40"><tr>${cells}</tr>
+    <tr><td height="90">Kilograms</td></tr></table><p>Please check your own.</p>`;
+  const seen = () => page.evaluate(() => {
+    const doc = document.querySelector("iframe")!.contentDocument!;
+    const table = doc.querySelector("table")!;
+    const css = getComputedStyle(table);
+    return {
+      tree: [...doc.body.querySelectorAll("*")].map((el) => `${el.parentElement!.tagName}>${el.tagName}`),
+      marks: [...doc.body.querySelectorAll("*")].map((el) => el.getAttributeNames().filter((name) => name !== "style").join()),
+      pans: css.overflowX === "auto" && table.scrollWidth > table.clientWidth,
+      drawn: table.checkVisibility({ opacityProperty: true, visibilityProperty: true }),
+      cell: getComputedStyle(table.querySelector("td")!).color,
+      edge: css.borderTopColor, gap: css.marginTop,
+      whole: table.scrollHeight <= table.clientHeight + 1 && table.clientHeight >= 90,
+    };
+  });
+  await read(html, "light", 1024);
+  const wide = await seen();
+  expect(wide).toMatchObject({
+    pans: false, drawn: true, cell: "rgb(1, 2, 3)", edge: "rgb(4, 5, 6)", gap: "7px", whole: true,
+  });
+  await read(html, "light", 360);
+  expect(await seen()).toEqual({ ...wide, pans: true });
+  expect(await page.evaluate(narrowReading)).toMatchObject({ outside: [], pans: 1, sideways: false, cut: false });
+});
+
+it("lays the same letter out for a wide column again when the window turns", async () => {
+  await read(forced.columns, "light", 390);
+  const at = () => page.evaluate(geometry);
+  expect(await at()).toMatchObject({ scale: 1 });
+  expect((await at()).outer).toBeLessThan(390);
+  await page.setViewportSize({ width: 1024, height: 720 });
+  await expect.poll(async () => (await at()).outer).toBeGreaterThanOrEqual(640);
+  expect((await at()).scale).toBe(1);
+  await page.setViewportSize({ width: 390, height: 720 });
+  await expect.poll(async () => (await at()).scale).toBe(1);
+  expect((await at()).right).toBeLessThanOrEqual((await at()).column + 1);
+});
+
 const link = `https://track.example.invalid/c/${"a7f3e9".repeat(50)}`;
 
 it("keeps the size of a letter that holds one very long word, and scrolls only what is wider than any design", async () => {
   for (const width of [390, 1024]) {
-    const sizes: Record<string, { scale: number; right: number; column: number; sideways: boolean }> = {};
+    const sizes: Record<string, { scale: number; right: number; column: number; sideways: boolean; pans: number }> = {};
     const plain = letters.newsletter.html;
     for (const [name, html] of Object.entries({
       plain,
@@ -252,12 +436,16 @@ it("keeps the size of a letter that holds one very long word, and scrolls only w
           scale: Number(doc.documentElement.style.getPropertyValue("--ohmail-scale") || 1),
           right: last.right, column: doc.documentElement.clientWidth,
           sideways: doc.documentElement.getAttribute("data-ohmail-fitclip") === "sideways",
+          pans: [...doc.body.querySelectorAll("*")].filter((el) =>
+            getComputedStyle(el).overflowX === "auto" && el.scrollWidth > el.clientWidth).length,
         };
       });
     }
     expect.soft(sizes.beside!.scale, `beside ${width}`).toBeCloseTo(sizes.plain!.scale, 2);
     expect.soft(sizes.inCell!.scale, `inCell ${width}`).toBeCloseTo(sizes.plain!.scale, 2);
-    expect.soft(sizes.sheet, `sheet ${width}`).toMatchObject({ scale: 1, sideways: true });
+    expect.soft(sizes.sheet, `sheet ${width}`).toMatchObject(
+      width === 390 ? { scale: 1, sideways: false, pans: 1 } : { scale: 1, sideways: true, pans: 0 },
+    );
     expect.soft(sizes.sheet!.right, `the sentences beside the sheet ${width}`).toBeLessThanOrEqual(sizes.sheet!.column);
   }
 }, 60000);
@@ -289,7 +477,7 @@ const grids = {
   card: `<style>.main{width:480px;background:#cee}</style><table class="main" cellpadding="16">${pair}</table>`,
 };
 
-it.each(Object.entries(grids))("keeps the authored grid and fits every word inside its cell in %s mail", async (name, html) => {
+it.each(Object.entries(grids))("keeps the authored grid on a computer and every word inside its cell in %s mail", async (name, html) => {
   for (const width of [390, 1024, 1280]) {
     for (const scheme of ["light", "dark"]) {
       await read(html, scheme, width);
@@ -300,15 +488,23 @@ it.each(Object.entries(grids))("keeps the authored grid and fits every word insi
       expect.soft(g.split, id).toEqual([]);
       expect.soft(g.collisions, id).toEqual([]);
       expect.soft(g.left, id).toBeGreaterThanOrEqual(-1);
-      expect.soft(g.right, id).toBeLessThanOrEqual(g.column + 1);
       expect.soft(g.end, id).toBeLessThanOrEqual(g.height + 1);
       expect.soft(Math.abs(g.height - g.painted), id).toBeLessThanOrEqual(1);
+      if (width === 390) {
+        const seen = await page.evaluate(narrowReading);
+        const timetable = name === "fixed" || name === "fluid";
+        expect.soft(seen, id).toMatchObject({ outside: [], pans: timetable ? 1 : 0, sideways: false, cut: false });
+        // Three long words that miss the column by a little are drawn a little smaller, still readable.
+        if (name === "compounds") expect.soft(g.scale, id).toBeGreaterThanOrEqual(0.8);
+        else expect.soft(g.scale, id).toBe(1);
+        continue;
+      }
+      expect.soft(g.right, id).toBeLessThanOrEqual(g.column + 1);
       if (name === "sheet" || name === "card") {
         expect.soft(g.width, id).toBe(name === "sheet" ? 1080 : 480);
         expect.soft(g.filter, id).toBe("none");
       }
       if (name === "fixed") expect.soft(g.width, id).toBeGreaterThanOrEqual(600);
-      if (width === 390) expect.soft(g.scale, id).toBeLessThan(1);
     }
   }
 });
@@ -458,9 +654,11 @@ it("fits a single-column newsletter with a wide picture on a phone", async () =>
   );
   const g = await page.evaluate(geometry);
   expect(g.framed).toBe(true);
-  expect(g.width).toBeGreaterThanOrEqual(480);
   expect(g.right).toBeLessThanOrEqual(g.column + 1);
-  expect(g.scale).toBeCloseTo(g.column / (g.outer + 2 * g.inset), 3);
+  expect(g.scale).toBe(1);
+  const picture = await page.frameLocator("iframe").getByRole("img", { name: "Bread" }).boundingBox();
+  expect(picture!.width).toBeGreaterThan(300);
+  expect(picture!.width / picture!.height).toBeCloseTo(480 / 200, 1);
   expect(g.end).toBeLessThanOrEqual(g.height + 1);
   expect(g.collisions).toEqual([]);
 });

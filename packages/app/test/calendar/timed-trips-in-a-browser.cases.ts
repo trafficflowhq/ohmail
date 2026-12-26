@@ -1,5 +1,6 @@
 import { expect, type Browser, type Page } from "@playwright/test";
 import { it } from "vitest";
+import { dayLong } from "@ohmail/app-logic/calendar";
 import { openCalRestPage } from "../states/calrest-page-open.js";
 
 const label = {
@@ -139,8 +140,11 @@ function monthScrollCase(browser: () => Browser) {
         const endDate = editor.getByRole("button", { name: "End date" });
         await endDate.press("Enter");
         await expect(
-          page.getByRole("dialog", { name: "End date" }).getByRole("gridcell", { selected: true }),
-        ).toHaveAttribute("data-day", end.day);
+          page
+            .getByRole("dialog", { name: "End date" })
+            .getByRole("gridcell", { selected: true })
+            .getByRole("button", { name: dayLong(end.day, "en", "2026") }),
+        ).toHaveCount(1);
         await page.keyboard.press("Escape");
         await expect.poll(top).toBe(initial);
         await page.keyboard.press("Escape");
