@@ -656,7 +656,7 @@ function accountGuarded(
     listTrash: (opts) => adapter.listTrash(opts),
     restoreFromTrash: (id, opts) => adapter.restoreFromTrash(id, opts),
     listAttachments: (id) => adapter.listAttachments(id),
-    fetchAttachment: (id) => adapter.fetchAttachment(id),
+    fetchAttachment: (id, signal, arrived) => adapter.fetchAttachment(id, signal, arrived),
     // The files of a scheduled letter somebody takes back: left out, the letter could not come back whole.
     fetchScheduledFiles: (id) => adapter.fetchScheduledFiles(id),
     fetchAllAttachments: (id) => adapter.fetchAllAttachments(id),

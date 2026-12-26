@@ -85,6 +85,9 @@ function press(key: string) {
   fireEvent.keyDown(screen.getByRole("dialog"), { key });
 }
 
+/** What the desktop's shell answers for a picture it holds. */
+const HELD_NAME = "0123456789abcdef".repeat(2);
+
 function staged(item: Partial<ReaderFile>, locale: "en" | "de" = "en") {
   const open = vi.fn();
   const releasePreviews = vi.fn();
@@ -240,11 +243,53 @@ describe("the desktop's staged preview, from the overlay's side", () => {
     expect(open.mock.calls).toEqual([[messageId, "staged"]]);
   });
 
+  it("while the file is asked for again the look says so and offers no Try again; at the end it does", async () => {
+    let item: Partial<ReaderFile> = { state: "idle" };
+    const ensure = vi.fn();
+    const files = {
+      hold: () => () => {}, open: () => {}, ensure, downloadAll: () => {}, downloadingAll: () => false,
+      cidImagesOf: () => new Map(), needCidImages: () => {},
+      itemsOf: () => ({ state: "ready", items: [{ id: "a", filename: "a.png", mimeType: "image/png", sizeBytes: 9, inline: false, state: "idle", ...item }] }),
+    } as unknown as ReaderFiles;
+    const draw = () => <ReaderFilesFixture files={{ ...files }} messageId={messageId} look={look} />;
+    const view = render(draw());
+    const dialog = await preview("a.png");
+    expect(ensure.mock.calls).toEqual([[messageId, "a", { view: true }]]);
+    for (const [state, code, says] of [
+      ["failed", "timeout", "Check your connection. Retrying shortly."],
+      ["loading", "timeout", "Check your connection. Retrying shortly."],
+      ["failed", "mailbox_busy", "All mailbox connections are busy. Retrying shortly."],
+    ] as const) {
+      item = { state, code, retryable: true, reasking: true };
+      view.rerender(draw());
+      expect(within(dialog).getByRole("status").textContent).toBe(says);
+      expect(within(dialog).queryByRole("button", { name: "Try again" })).toBeNull();
+      expect(within(dialog).getByRole("button", { name: "Download" })).toBeTruthy();
+    }
+    item = { state: "failed", code: "timeout", retryable: true };
+    view.rerender(draw());
+    fireEvent.click(within(dialog).getByRole("button", { name: "Try again" }));
+    expect(ensure.mock.lastCall).toEqual([messageId, "a", { retry: true, view: true }]);
+  });
+
+  it("draws no address a sender could have written, and Download stays", async () => {
+    for (const objectUrl of ["https://pictures.example/a.png", "attachment-preview://localhost/x", "data:image/svg+xml;base64,AQ=="]) {
+      const { unmount, open } = staged({ objectUrl });
+      const dialog = within(await preview("file.png"));
+      expect(dialog.queryByRole("img", { name: "file.png" }), objectUrl).toBeNull();
+      expect(dialog.getByRole("status").textContent).toBe("No preview");
+      expect(document.querySelector(`[src="${objectUrl}"]`)).toBeNull();
+      fireEvent.click(dialog.getByRole("button", { name: "Download" }));
+      expect(open).toHaveBeenCalledTimes(1);
+      unmount();
+    }
+  });
+
   it("closing the overlay releases what it staged, once", async () => {
-    const { unmount, releasePreviews } = staged({ objectUrl: "attachment-preview://localhost/x" });
+    const { unmount, releasePreviews } = staged({ objectUrl: `attachment-preview://localhost/${HELD_NAME}` });
     const dialog = await preview("file.png");
     expect(within(dialog).getByRole("img", { name: "file.png" }).getAttribute("src"))
-      .toBe("attachment-preview://localhost/x");
+      .toBe(`attachment-preview://localhost/${HELD_NAME}`);
     expect(releasePreviews).not.toHaveBeenCalled();
     press("Escape");
     expect(releasePreviews.mock.calls).toEqual([[messageId]]);

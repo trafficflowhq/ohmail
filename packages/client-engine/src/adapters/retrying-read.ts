@@ -30,8 +30,12 @@ function secondsMs(trimmed: string): number | null {
  * interval" rather than as zero.
  */
 export function retryAfterMsOf(res: Response): number | null {
-  const raw = res.headers.get("retry-after");
-  if (raw === null) return null;
+  return retryAfterIn(res.headers.get("retry-after"));
+}
+
+/** {@link retryAfterMsOf} of the header alone, for a shell that asked the server itself and hands its words on. */
+export function retryAfterIn(raw: string | null | undefined): number | null {
+  if (raw === null || raw === undefined) return null;
   const trimmed = raw.trim();
   if (trimmed === "") return null;
   const named = secondsMs(trimmed);

@@ -1,7 +1,7 @@
 /**
  * SAVING A LETTER'S FILE FROM THE SHELL. The page names the part and the name its sender gave it; nothing else of
- * the page's is trusted. Native fetches `GET /attachments/:id` through the HTTP door itself (the live scope, the
- * account binding, the route list and the body bound all hold), so the bytes never pass through the page. They are
+ * the page's is trusted. Native takes the file it holds for the page (`file-hold.ts`, fetched through the HTTP door
+ * itself), so the bytes never pass through the page. They are
  * written under a random name in the app's own cache, the system's own picker asks the person where they go (the
  * Storage Access Framework's create-document, the document picker's export), and the cached copy is removed whatever
  * the picker answered. Nothing is ever written to a path this side composes from the sender's words.

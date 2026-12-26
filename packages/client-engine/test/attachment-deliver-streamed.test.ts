@@ -5,12 +5,11 @@ import { MutationRejectedError } from "../src/types.js";
 import type { EngineAdapter } from "../src/adapters/adapter.js";
 
 /**
- * THE DESKTOP'S SAVE HOLDS NO BYTES, AND THE TILE STILL SAYS WHAT IS HAPPENING. `deliverAttachment`
- * runs a delivery the shell performs (the engine streams the part to disk): an item not yet fetched
- * reads `loading` meanwhile and goes back to `idle`, a refusal lands as a fetch refusal would, and no
- * blob is fetched into this window at any point. A part the window already shows (`ready`) keeps its
- * state and its bytes through the save, as a browser's download leaves the page alone: it reads
- * `saving` meanwhile, and a refusal is the press's to say.
+ * A SAVE WHERE A SHELL HOLDS THE FILES TAKES NO BYTES INTO THE WINDOW, AND THE TILE SAYS WHAT IS HAPPENING. The part is
+ * fetched through the one read (`stagePartsWith`): the item reads `loading` meanwhile, a refusal lands on it as any
+ * fetch refusal does, and the save itself runs once the file is held, on an item that stays `ready` and reads
+ * `saving`. A part the window already shows keeps its state and its bytes through the save, as a browser's download
+ * leaves the page alone; a save the shell refuses is the press's to say.
  */
 
 function makeAdapter(fetched: string[]): EngineAdapter {
@@ -54,67 +53,84 @@ describe("deliverAttachment — a save by id", () => {
     expect(stateOf(engine)).toBe("ready");
   });
 
-  it("reads loading while the shell saves, returns to idle, and fetches nothing into the window", async () => {
+  /** An engine whose shell fetches the files, each stage answered by `stage`. */
+  async function shelled(stage: () => Promise<StagedPreview> = async () => ({ kind: "file" })) {
     const fetched: string[] = [];
     const engine = new OhmailEngine({ adapter: makeAdapter(fetched) });
+    let staged = 0;
+    engine.stagePartsWith(async () => { staged += 1; return stage(); });
     await engine.loadAttachments("m1");
-    let during: string | undefined;
+    return { engine, fetched, staged: () => staged };
+  }
+
+  it("reads loading while the shell fetches, saving while it saves, and brings nothing into the window", async () => {
+    let engine: OhmailEngine;
+    let fetching: string | undefined;
+    const world = await shelled(async () => { fetching = stateOf(engine); return { kind: "file" }; });
+    engine = world.engine;
+    let during: ReturnType<typeof itemOf>;
     const answer = await engine.deliverAttachment("m1", "a1", async () => {
-      during = stateOf(engine);
+      during = itemOf(engine);
       return true as const;
     });
     expect(answer).toBe(true);
-    expect(during).toBe("loading");
-    expect(stateOf(engine)).toBe("idle");
-    expect(fetched).toEqual([]);
+    expect(fetching).toBe("loading");
+    expect(during).toMatchObject({ state: "ready", saving: true });
+    expect(itemOf(engine)).toMatchObject({ state: "ready" });
+    expect(itemOf(engine)?.saving).toBeUndefined();
+    expect(world.fetched).toEqual([]);
     expect(engine.attachmentBlobOf("m1", "a1")).toBeUndefined();
+    await engine.deliverAttachment("m1", "a1", async () => true);
+    expect(world.staged(), "a second save fetched the file again").toBe(1);
   });
 
   it("a refusal at the ceiling is too_large, and too_large is never asked again", async () => {
-    const engine = new OhmailEngine({ adapter: makeAdapter([]) });
-    await engine.loadAttachments("m1");
-    const refused = new MutationRejectedError("over the limit", { status: 413, code: "payload_too_large" });
-    expect(await engine.deliverAttachment("m1", "a1", async () => { throw refused; })).toBeUndefined();
+    const { engine, staged } = await shelled(async () => { throw new MutationRejectedError("over the limit", { status: 413, code: "payload_too_large" }); });
+    let saves = 0;
+    const save = async () => { saves += 1; return true; };
+    expect(await engine.deliverAttachment("m1", "a1", save)).toBeUndefined();
     expect(stateOf(engine)).toBe("too_large");
-    let asked = false;
-    await engine.deliverAttachment("m1", "a1", async () => { asked = true; return true; });
-    expect(asked).toBe(false);
+    await engine.deliverAttachment("m1", "a1", save, { retry: true });
+    expect([staged(), saves]).toEqual([1, 0]);
   });
 
   it("any other refusal is failed with its facts, and only a retry asks again", async () => {
-    const engine = new OhmailEngine({ adapter: makeAdapter([]) });
-    await engine.loadAttachments("m1");
-    const refused = new MutationRejectedError("the message moved", { status: 404, code: "not_found", retryable: true });
-    await engine.deliverAttachment("m1", "a1", async () => { throw refused; });
-    const held = engine.attachmentsOf("m1");
-    expect(held.state === "ready" && held.items[0]).toMatchObject({ state: "failed", code: "not_found", status: 404, retryable: true });
-    let asked = 0;
-    await engine.deliverAttachment("m1", "a1", async () => { asked += 1; return true; });
-    expect(asked).toBe(0);
-    await engine.deliverAttachment("m1", "a1", async () => { asked += 1; return true; }, { retry: true });
-    expect(asked).toBe(1);
-    expect(stateOf(engine)).toBe("idle");
+    let gone = true;
+    const { engine, staged } = await shelled(async () => {
+      if (gone) throw new MutationRejectedError("the message moved", { status: 404, code: "not_found", retryable: true });
+      return { kind: "file" };
+    });
+    let saves = 0;
+    const save = async () => { saves += 1; return true; };
+    await engine.deliverAttachment("m1", "a1", save);
+    expect(itemOf(engine)).toMatchObject({ state: "failed", code: "not_found", status: 404, retryable: true });
+    await engine.deliverAttachment("m1", "a1", save);
+    expect([staged(), saves]).toEqual([1, 0]);
+    gone = false;
+    expect(await engine.deliverAttachment("m1", "a1", save, { retry: true })).toBe(true);
+    expect([staged(), saves]).toEqual([2, 1]);
+    expect(stateOf(engine)).toBe("ready");
   });
 
   it("a save refused busy waits for a connection and lands, never shown as failed", async () => {
     vi.useFakeTimers();
     try {
-      const engine = new OhmailEngine({ adapter: makeAdapter([]) });
-      await engine.loadAttachments("m1");
-      const states: string[] = [];
-      const stop = engine.subscribe(() => states.push(stateOf(engine) ?? "none"));
       let calls = 0;
-      const save = engine.deliverAttachment("m1", "a1", async () => {
+      const { engine } = await shelled(async () => {
         calls += 1;
         if (calls === 1) throw new MutationRejectedError("busy", { status: 429, code: "mailbox_busy", retryable: true, retryAfterMs: 1000 });
-        return true as const;
+        return { kind: "file" };
       });
+      const states: string[] = [];
+      const stop = engine.subscribe(() => states.push(stateOf(engine) ?? "none"));
+      let saves = 0;
+      const save = engine.deliverAttachment("m1", "a1", async () => { saves += 1; return true as const; });
       await vi.advanceTimersByTimeAsync(5_000);
       stop();
       expect(await save).toBe(true);
-      expect(calls).toBe(2);
+      expect([calls, saves]).toEqual([2, 1]);
       expect(states).not.toContain("failed");
-      expect(stateOf(engine)).toBe("idle");
+      expect(stateOf(engine)).toBe("ready");
     } finally {
       vi.useRealTimers();
     }
@@ -126,6 +142,7 @@ describe("deliverAttachment — a save by id", () => {
     let release: () => void = () => {};
     let calls = 0;
     const first = engine.deliverAttachment("m1", "a1", () => { calls += 1; return new Promise<true>((r) => { release = () => r(true); }); });
+    await ticks();
     const second = await engine.deliverAttachment("m1", "a1", async () => { calls += 1; return true; });
     release();
     expect(await first).toBe(true);
@@ -191,23 +208,24 @@ describe("deliverAttachment — a save of a part this window already shows", () 
     expect(calls).toBe(1);
   });
 
-  it("a preview opened again while the save runs stages the part, rather than waiting on the save", async () => {
-    // The overlay closes over a picture whose save is still running (its staged file goes) and opens
-    // again: the save stages nothing, so a preview handed its flight would draw nothing.
+  it("a preview closed and opened again while the save runs shows the held file, rather than waiting on the save", async () => {
     const engine = new OhmailEngine({ adapter: makeAdapter([]) });
     await engine.loadAttachments("m1");
     const url = `attachment-preview://localhost/${"ab".repeat(16)}`;
     let staged = 0;
-    const stage = async (): Promise<StagedPreview> => { staged += 1; return { kind: "url", url, release: () => {} }; };
+    const stage = async (): Promise<StagedPreview> => { staged += 1; return { kind: "url", url, size: 4, release: () => {} }; };
+    engine.stagePartsWith(stage);
     await engine.stageAttachment("m1", "a1", stage);
     let finish: () => void = () => {};
     const save = engine.deliverAttachment("m1", "a1", () => new Promise<true>((r) => { finish = () => r(true); }));
     await ticks();
     engine.releasePreviews("m1");
-    expect(stateOf(engine)).toBe("idle");
-    const reopened = engine.stageAttachment("m1", "a1", stage);
+    expect(stateOf(engine)).toBe("ready");
+    let shown = false;
+    const reopened = engine.stageAttachment("m1", "a1", stage).then(() => { shown = true; });
     await ticks();
-    expect(staged, "the second open waited on the save instead of staging").toBe(2);
+    expect(shown, "the second open waited on the save").toBe(true);
+    expect(staged, "a file that is held was staged again").toBe(1);
     await reopened;
     expect(itemOf(engine)).toMatchObject({ state: "ready", objectUrl: url });
     finish();

@@ -12,7 +12,8 @@
  *   every picture waits for a person's press and no tracking pixel is fetched.
  * - THE FILE DOOR ASKS FOR NO LIST BY ITSELF. A pane that draws a letter holds that letter's list while it draws it
  *   (the reader's files do), and the last hold's release lets the list go: the addresses the engine minted for its
- *   bytes are revoked then. The shell that saves by id is the host's `device.saveFile`, `none` in a browser.
+ *   bytes are revoked then. The shell that saves by id is the host's `device.saveFile`, `none` in a browser. Files are
+ *   loaded before a press only for the letter being read, and only while the account is confirmed.
  *
  * What a door has to say goes to the frame's one report, in the catalogue's sentences.
  */
@@ -33,6 +34,7 @@ export interface DoorInputs {
       readonly onDownloadAllFailed: () => void;
       readonly onSavedToDownloads: (count: number) => void;
       readonly onSaveRefused: (why: "no-downloads-folder" | "not-saved", count: number) => void;
+      readonly mayReadAhead: () => boolean;
       readonly shell: HostDevice["saveFile"];
     };
   };
@@ -70,6 +72,7 @@ export function useDoorInputs(): DoorInputs {
           report(
             why === "no-downloads-folder" ? t("toastSaveNoDownloads") : t("toastSaveRefused", { count }),
           ),
+        mayReadAhead: () => confirmedSyncEngine(engine) !== null,
         shell: host.device.saveFile,
       },
     },

@@ -73,6 +73,13 @@ export function SyncTrigger({
     : counter && percent !== null
       ? `${label} · ${counter} · ${Math.floor(percent)}%`
       : label;
+  // With an issue, an affected-count label is worth saying, unless it is just the action's own words.
+  const reachParts = [
+    issue && label !== action.label && label !== action.feedback ? label : "",
+    issue,
+    percent === null ? counter : "",
+  ];
+  const reachDetail = [...new Set(reachParts.filter(Boolean))].join(" · ") || undefined;
   return (
     <div
       className={phone ? "oh-railfoot-tools oh-sync-phone" : "oh-railfoot-tools oh-sync-rail"}
@@ -94,12 +101,7 @@ export function SyncTrigger({
         title={hint}
         onPress={action.run}
         status={{
-          description:
-            checkingLabel || loading
-              ? hint
-              : counter && percent === null
-                ? [issue, counter].filter(Boolean).join(" · ")
-                : issue,
+          description: checkingLabel || loading ? hint : reachDetail,
           mark: (
             <>
               {badge}

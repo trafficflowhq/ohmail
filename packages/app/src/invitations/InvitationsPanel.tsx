@@ -178,18 +178,32 @@ function useInitialInvitation(
   first: InvitationRow | undefined,
 ) {
   const { commands } = useFrame();
-  const initialized = useRef(false);
+  /* The last replacement asked for, as route.open with the opening row's ref. null is "asked, no more";
+     undefined is "not yet asked", which only a fresh sheet gets. A valid open row resets it to null. */
+  const tried = useRef<string | null | undefined>(undefined);
   useEffect(() => {
-    if (device !== "phone" || initialized.current) return;
-    if (openIndex >= 0) initialized.current = true;
-    else if (first) {
-      initialized.current = true;
-      commands.go(
-        { place: route.place, sub: first.ref.day, open: eventRefString(first.ref), words: route.words },
-        { replace: true },
-      );
+    if (device !== "phone") return;
+    if (openIndex >= 0) {
+      tried.current = null;
+      return;
     }
-  }, [commands, first, openIndex, device, route.place, route.words]);
+    if (!first) return;
+    let key: string | null;
+    if (route.open === null) {
+      /* A deliberate close stays closed; only a fresh sheet with nothing open moves to the first. */
+      if (tried.current !== undefined) return;
+      key = null;
+    } else {
+      /* The open row is gone: move to the next waiting one, once per pair of route and candidate. */
+      key = JSON.stringify([route.open, eventRefString(first.ref)]);
+      if (tried.current === key) return;
+    }
+    tried.current = key;
+    commands.go(
+      { place: route.place, sub: first.ref.day, open: eventRefString(first.ref), words: route.words },
+      { replace: true },
+    );
+  }, [commands, first, openIndex, device, route.place, route.open, route.words]);
 }
 
 function useInvitationActions(

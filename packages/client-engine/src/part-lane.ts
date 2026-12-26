@@ -22,7 +22,6 @@ export const AUTO_PART_FETCHES_PER_MAILBOX = 1;
 /** How long a mailbox may answer busy, from its first busy answer, before busy is final. */
 export const BUSY_PATIENCE_MS = 60_000;
 const BUSY_WAIT_MIN_MS = 1_000;
-const BUSY_WAIT_MAX_MS = 10_000;
 
 /** What `run` answers for an ask whose letter was released before it was asked or while it waited. */
 export const LANE_DROPPED: unique symbol = Symbol("part-lane-dropped");
@@ -34,7 +33,8 @@ export interface LaneTask {
   messageId: string;
   /** The engine's flight key, for {@link PartLane.promote}. */
   flight: string;
-  kind: "press" | "auto";
+  /** `ahead`: nobody waits for it at all; it goes when no automatic ask goes or waits. */
+  kind: "press" | "auto" | "ahead";
 }
 
 interface Entry extends LaneTask {
@@ -57,11 +57,12 @@ interface Line {
   active: Set<Entry>;
 }
 
+/** How long a busy answer is waited out: as long as the server says, a second where it does not. */
 function busyWait(err: unknown): number | null {
   const e = err as { code?: unknown; retryable?: unknown; retryAfterMs?: unknown } | null;
   if (e?.code !== "mailbox_busy" || e.retryable === false) return null;
   const said = typeof e.retryAfterMs === "number" ? e.retryAfterMs : BUSY_WAIT_MIN_MS;
-  return Math.min(BUSY_WAIT_MAX_MS, Math.max(BUSY_WAIT_MIN_MS, said)) * (1 + 0.2 * Math.random());
+  return Math.max(BUSY_WAIT_MIN_MS, said) * (1 + 0.2 * Math.random());
 }
 
 export class PartLane {
@@ -143,13 +144,14 @@ export class PartLane {
       const free = line.running < PART_FETCHES_PER_MAILBOX;
       let entry = line.running - line.sleeping < PART_FETCHES_PER_MAILBOX ? line.presses.shift() : undefined;
       if (!entry && free) {
-        const mine = line.autos.findIndex((e) => e.messageId === this.onScreen);
+        const mine = line.autos.findIndex((e) => e.messageId === this.onScreen && e.kind === "auto");
+        const next = Math.max(0, line.autos.findIndex((e) => e.kind === "auto"));
         if (mine >= 0) entry = line.autos.splice(mine, 1)[0];
-        else if (line.runningAuto < AUTO_PART_FETCHES_PER_MAILBOX) entry = line.autos.shift();
+        else if (line.runningAuto < AUTO_PART_FETCHES_PER_MAILBOX) entry = line.autos.splice(next, 1)[0];
       }
       if (!entry) break;
       line.running += 1;
-      if (entry.kind === "auto") line.runningAuto += 1;
+      if (entry.kind !== "press") line.runningAuto += 1;
       line.active.add(entry);
       entry.start();
     }
@@ -163,7 +165,7 @@ export class PartLane {
   }
 
   private async work<T>(line: Line, entry: Entry, ask: () => Promise<T>): Promise<T | typeof LANE_DROPPED> {
-    const auto = entry.kind === "auto";
+    const auto = entry.kind !== "press";
     try {
       for (;;) {
         try {
@@ -175,7 +177,8 @@ export class PartLane {
           if (wait === null) { line.busySince = null; throw err; }
           const now = Date.now();
           line.busySince ??= now;
-          if (now - line.busySince >= BUSY_PATIENCE_MS) throw err;
+          // A wait that ends past the patience is not begun: whoever asked keeps the server's time without a place here.
+          if (now - line.busySince >= BUSY_PATIENCE_MS || wait > BUSY_PATIENCE_MS) throw err;
           if (entry.dropped) return LANE_DROPPED;
           line.sleeping += 1;
           this.pump(entry.key, line);

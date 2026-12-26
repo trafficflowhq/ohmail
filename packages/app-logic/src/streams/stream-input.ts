@@ -10,6 +10,26 @@ function jumpsToAnEnd(e: KeyboardEvent): boolean {
   const arrow = e.key === "ArrowDown" || e.key === "ArrowUp";
   return e.key === "End" || e.key === "Home" || ((e.metaKey || e.ctrlKey) && arrow);
 }
+/**
+ * What one key event asks of a stream: an end jump, a page hand, or nothing.
+ * Nothing also for an input method's key (composing, its key code), a typing or writing
+ * target, and Space on a button (its press, not a scroll gesture). Ctrl, Meta or Alt with
+ * Space or a page key is the browser's own shortcut, not a hand on the stream.
+ */
+export function streamKeyIntent(e: KeyboardEvent): "end" | "page" | null {
+  if (e.defaultPrevented || e.isComposing || e.keyCode === 229) return null;
+  if (
+    isTypingTarget(e.target) ||
+    (e.target as Element | null)?.closest?.(
+      `[${KEY_WRITING}], input, textarea, select, [contenteditable]:not([contenteditable="false"])`,
+    )
+  )
+    return null;
+  if (e.key === " " && (e.target as Element | null)?.closest?.("button")) return null;
+  if (jumpsToAnEnd(e)) return "end";
+  if (!HAND_KEYS.has(e.key)) return null;
+  return e.ctrlKey || e.metaKey || e.altKey ? null : "page";
+}
 /** A finger drawn this far, and more up or down than sideways, is a hand on a stream that fits whole. */
 const TOUCH_SLOP_PX = 10;
 
@@ -74,26 +94,15 @@ export function listenToKeys(
   countHand: () => void,
 ) {
   const onKey = (e: KeyboardEvent): void => {
-    if (
-      e.defaultPrevented ||
-      isTypingTarget(e.target) ||
-      (e.target as Element | null)?.closest?.(
-        `[${KEY_WRITING}], input, textarea, select, [contenteditable]:not([contenteditable="false"])`,
-      )
-    )
-      return;
-    /* Space on a button is its press, not a scroll gesture: the event stays for the button. */
-    if (e.key === " " && (e.target as Element | null)?.closest?.("button")) return;
-    /* Ctrl with a page key is a tab turn for the browser, not a hand on the stream. */
-    if (e.ctrlKey && (e.key === "PageDown" || e.key === "PageUp")) return;
-    if (jumpsToAnEnd(e)) {
+    const intent = streamKeyIntent(e);
+    if (!intent) return;
+    if (intent === "end") {
       /* A scroll key drives the leave, and its scroll is no hand's: nothing it carries past is read. */
       countHand();
       startFlight((e.target as Node | null)?.ownerDocument !== el.ownerDocument);
       rule.scrollKey(now());
       return;
     }
-    if (!HAND_KEYS.has(e.key)) return;
     countHand();
     rule.hand("key", now());
     still("key");

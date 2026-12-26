@@ -6,6 +6,7 @@ import type { SearchHit } from "@ohmail/client-engine";
 import type { SentRowRecipient } from "@ohmail/app-logic/text/format";
 import type { RowPerson } from "@ohmail/ui/mail";
 import type { SearchWords } from "./beside.js";
+import { displayAddress } from "@ohmail/app-logic/text/idn";
 
 /** The subject cut around the first matched word that appears in it; null where none stands in it. */
 export interface MarkedSubject {
@@ -82,10 +83,16 @@ export function hitWho(
   own: OwnSent | null = null,
 ): HitWho {
   const m = hit.message;
-  /* One's own letter is about whom it went to, as in the lists: the label leads, and the recipient's address
-     stands under it where there is one recipient and they are named. */
+  /* One's own letter is about whom it went to, as in the lists: the label leads, and the recipient's
+     address stands under it where there is one recipient and they are named — readably spelled, and
+     only where the name is not that address itself (a nameless recipient is named by their address). */
   if (own !== null) {
-    const one = own.recipient.extra === 0 && m.to?.[0]?.name ? own.recipient.address : undefined;
+    const name = own.recipient.name;
+    const readable = displayAddress(own.recipient.address);
+    const one =
+      own.recipient.extra === 0 && name !== "" && name !== own.recipient.address && name !== readable
+        ? readable
+        : undefined;
     return {
       who: own.label,
       address: one,

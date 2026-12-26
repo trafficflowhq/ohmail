@@ -95,10 +95,13 @@ const FILES = [
 ];
 /** The shell's handle for one staged file: 32 hex characters, nothing secret. */
 const STAGED = "0123456789abcdef".repeat(2);
+const tokenOf = (id: unknown): string => id === PNG ? STAGED : String(FILES.findIndex((f) => f.id === id)).repeat(32);
 
 type Invoked = { command: string; payload?: Record<string, unknown> };
 let invoked: Invoked[] = [];
 let fetched: string[] = [];
+/** The files whose bytes the window read out of the shell's hold. */
+let readBack: string[] = [];
 /** What the shell answers `save_attachment` with; a case that holds the save replaces it. */
 let saveAnswer: () => Promise<unknown> = () => Promise.resolve(null);
 const shell = globalThis as unknown as { __TAURI_INTERNALS__?: { invoke: (c: string, p?: Record<string, unknown>) => Promise<unknown> } };
@@ -136,15 +139,25 @@ beforeEach(() => {
   saveReports = [];
   invoked = [];
   fetched = [];
+  readBack = [];
   pdfPages = 1;
   saveAnswer = () => Promise.resolve(null);
   pdfLoads.mockClear();
   vi.stubGlobal("MessageChannel", PreviewChannel);
+  // The device saves data: nothing is read ahead, so what these cases count is what a press asks for.
+  Object.defineProperty(navigator, "connection", { configurable: true, value: { saveData: true } });
   shell.__TAURI_INTERNALS__ = {
     invoke: async (command, payload) => {
       if (["stage_attachment_preview", "release_attachment_preview", "save_attachment"].includes(command))
         invoked.push({ command, payload });
-      if (command === "stage_attachment_preview") return { url: `attachment-preview://localhost/${STAGED}`, token: STAGED, size: 2048 };
+      if (command === "stage_attachment_preview") {
+        const token = tokenOf(payload?.attachmentId);
+        return { token, size: 2048, ...(payload?.mimeType === "image/png" ? { url: `attachment-preview://localhost/${token}` } : {}) };
+      }
+      if (command === "read_attachment_preview") {
+        readBack.push(FILES.find((f) => tokenOf(f.id) === payload?.token)!.id);
+        return new TextEncoder().encode("%PDF-1.4").buffer;
+      }
       if (command === "save_attachment") return saveAnswer();
       return null;
     },
@@ -157,6 +170,7 @@ afterEach(async () => {
   cleanup();
   window.history.replaceState(null, "", "/");
   delete shell.__TAURI_INTERNALS__;
+  Reflect.deleteProperty(navigator, "connection");
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -213,6 +227,7 @@ const corner = (name: string): HTMLButtonElement | null =>
 const dialog = () => screen.queryByRole("dialog");
 const previewDownload = (): HTMLButtonElement | null =>
   (dialog() === null ? null : within(dialog()!).queryByRole("button", { name: "Download" })) as HTMLButtonElement | null;
+const stages = () => invoked.filter((i) => i.command === "stage_attachment_preview").map((i) => i.payload?.attachmentId);
 const saves = () => invoked.filter((i) => i.command === "save_attachment");
 const pageLine = () => dialog()?.querySelector(".oh-quicklook-page-count")?.textContent ?? null;
 const nextPage = (): HTMLButtonElement | null =>
@@ -263,9 +278,10 @@ describe("on the desktop, a PDF opens in the preview the web shows", () => {
     await mount();
     await press(tile("Invoice.pdf"));
     expect(dialog(), "the press saved the PDF instead of opening the preview").not.toBeNull();
-    expect(fetched).toEqual([PDF]);
+    expect(fetched, "the window fetched a file its shell fetches").toEqual([]);
+    expect(readBack).toEqual([PDF]);
     expect(saves()).toEqual([]);
-    expect(invoked.filter((i) => i.command === "stage_attachment_preview"), "a PDF was staged on disk").toEqual([]);
+    expect(stages(), "the PDF was fetched more than once").toEqual([PDF]);
     await until(() => pdfFrame() !== null);
     expect(pdfLoads).toHaveBeenCalledTimes(1);
     expect(pdfLoads.mock.calls[0]?.[0]?.byteLength).toBe("%PDF-1.4".length);
@@ -284,6 +300,7 @@ describe("on the desktop, a PDF opens in the preview the web shows", () => {
     await press(tile("Invoice.pdf"));
     await press(previewDownload());
     expect(saves()).toEqual([{ command: "save_attachment", payload: { attachmentId: PDF, filename: "Invoice.pdf" } }]);
+    expect(stages(), "the file looked at was fetched again to save it").toEqual([PDF]);
   });
 });
 
@@ -304,7 +321,7 @@ describe("a save from the preview leaves what it shows alone, as the web's downl
     await settle();
     expect(pageLine(), "the save sent the reader back to page 1").toBe("3 / 3");
     expect(pdfLoads, "the save parsed the PDF again").toHaveBeenCalledTimes(1);
-    expect(fetched).toEqual([PDF]);
+    expect(readBack).toEqual([PDF]);
     expect(await saved()).toBeTruthy();
     expect(saveReports).toEqual([{ saved: 1 }]);
     expect(previewDownload()!.getAttribute("aria-busy")).toBeNull();
@@ -323,7 +340,7 @@ describe("a save from the preview leaves what it shows alone, as the web's downl
     expect(previewSays()).not.toMatch(/Couldn't fetch/);
     expect(pageLine()).toBe("3 / 3");
     expect(pdfLoads).toHaveBeenCalledTimes(1);
-    expect(fetched, "the refusal fetched bytes the window holds again").toEqual([PDF]);
+    expect(readBack, "the refusal fetched bytes the window holds again").toEqual([PDF]);
     expect(await report("1 file wasn’t saved. Check folder permissions and try again.")).toBeTruthy();
     expect(saveReports).toEqual([{ refused: ["not-saved", 1] }]);
   });
@@ -407,45 +424,49 @@ describe("the rest of the desktop's attachment presses, unchanged", () => {
   });
 
   it("Escape closes the preview and lets go of what the shell staged", async () => {
+    // What it lets go of is the look: the file stays for its tile, for a save and for the next look.
     await mount();
     await press(tile("Photo.png"));
     expect(dialog()).not.toBeNull();
-    await act(async () => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
-    await settle();
-    expect(dialog()).toBeNull();
-    expect(invoked.filter((i) => i.command === "release_attachment_preview")).toEqual([
-      { command: "release_attachment_preview", payload: { token: STAGED } },
-    ]);
+    const dismiss = async () => {
+      await act(async () => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
+      await settle();
+      expect(dialog()).toBeNull();
+    };
     const released = () => invoked.filter((i) => i.command === "release_attachment_preview").map((i) => i.payload);
+    await dismiss();
+    expect(released()).toEqual([]);
+    await press(tile("Photo.png"));
+    expect(picture()?.getAttribute("src")).toBe(`attachment-preview://localhost/${STAGED}`);
+    await press(previewDownload());
+    expect(stages(), "a second look or a save fetched the file again").toEqual([PNG]);
+    await dismiss();
+
+    // Closed before the shell has it: the read goes on, once, and the next look shows it.
     const pending: Array<(value: unknown) => void> = [];
     const dispatch = shell.__TAURI_INTERNALS__!.invoke;
     shell.__TAURI_INTERNALS__!.invoke = (command, payload) =>
       command === "stage_attachment_preview"
         ? new Promise((resolve) => { pending.push(resolve); })
         : dispatch(command, payload);
-    const dismiss = async () => {
-      await act(async () => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
-      expect(dialog()).toBeNull();
-    };
-    const stage = (token: string) => ({ url: `attachment-preview://localhost/${token}`, token, size: 2048 });
-    await press(tile("Photo.png"));
-    expect(pending).toHaveLength(1);
+    await press(tile("Invoice.pdf"));
     await dismiss();
-    await act(async () => { pending[0]!(stage("late-first")); });
-    expect(released(), "closing before staging settles must release the late file").toContainEqual({ token: "late-first" });
-
-    await press(tile("Photo.png"));
+    await press(tile("Archive.zip"));
     expect(pending).toHaveLength(2);
-    await dismiss();
-    await press(tile("Photo.png"));
-    expect(pending).toHaveLength(3);
-    await act(async () => { pending[1]!(stage("late-second")); });
-    expect(released()).toContainEqual({ token: "late-second" });
-    expect(dialog()).not.toBeNull();
-    expect(picture()).toBeNull();
-    await act(async () => { pending[2]!(stage("shown-third")); });
-    expect(picture()?.getAttribute("src")).toBe("attachment-preview://localhost/shown-third");
-    await dismiss();
-    expect(released()).toContainEqual({ token: "shown-third" });
+    await act(async () => { pending[0]!({ token: tokenOf(PDF), size: 2048 }); });
+    await settle();
+    await press(tile("Invoice.pdf"));
+    expect(pending, "the file on its way was asked for again").toHaveLength(2);
+    expect(readBack).toEqual([PDF]);
+
+    // The letter goes: every file goes with it, and one that comes late goes as it comes.
+    cleanup();
+    await settle();
+    expect(released()).toHaveLength(2);
+    expect(released()).toEqual(expect.arrayContaining([{ token: STAGED }, { token: tokenOf(PDF) }]));
+    await act(async () => { pending[1]!({ token: tokenOf(ZIP), size: 2048 }); });
+    await settle();
+    expect(released()).toContainEqual({ token: tokenOf(ZIP) });
+    expect(saves().map((s) => s.payload?.attachmentId), "a file was saved after its letter was left").toEqual([PNG]);
   });
 });

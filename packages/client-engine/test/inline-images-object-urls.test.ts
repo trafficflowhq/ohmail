@@ -149,26 +149,28 @@ describe("inlineImageUrls: \"object\" — the frame draws the part's own object 
   });
 
   for (const mode of ["object", "data"] as const) {
-    it(`a staged preview stands: the pass neither takes nor releases it, and draws when the overlay closes (${mode})`, async () => {
+    it(`a file the shell holds is drawn out of that hold, and stays held for the save (${mode})`, async () => {
       const released: string[] = [];
+      let reads = 0;
       const { engine, fetched } = rig([wire()], { mode });
       await engine.loadAttachments("m1");
       await engine.stageAttachment("m1", "a1", async (): Promise<StagedPreview> => ({
-        kind: "url", url: STAGED, release: () => released.push(STAGED),
-      }));
+        kind: "url", url: STAGED, size: 4, release: () => released.push(STAGED),
+        read: async () => { reads += 1; return new Blob([PNG]); },
+      }), { view: true });
+      const states: (string | undefined)[] = [];
+      const stop = engine.subscribe(() => states.push(itemOf(engine, "m1", "a1")?.state));
       await engine.loadInlineImages("m1", ["logo@corp"]);
-      expect(released, "the pass released the preview the overlay shows").toEqual([]);
-      expect(fetched, "the pass fetched over a staged preview").toEqual([]);
-      expect(engine.inlineImagesOf("m1").size).toBe(0);
-      expect(itemOf(engine, "m1", "a1")?.objectUrl).toBe(STAGED);
+      stop();
+      expect(released, "the pass let go of the file the overlay shows").toEqual([]);
+      expect(fetched, "the pass fetched a file that is here").toEqual([]);
+      expect(reads).toBe(1);
+      expect(states, "the picture on screen went back to loading").not.toContain("loading");
+      expect(engine.inlineImagesOf("m1").get("logo@corp")).toMatch(mode === "object" ? /^blob:/ : /^data:image\/png;base64,/);
 
       engine.releasePreviews("m1");
       await settle();
-      expect(released).toEqual([STAGED]);
-      expect(fetched, "the picture was not fetched once the overlay closed").toEqual(["a1"]);
-      const drawn = engine.inlineImagesOf("m1").get("logo@corp");
-      expect(drawn).toMatch(mode === "object" ? /^blob:/ : /^data:image\/png;base64,/);
-
+      expect(released, "closing the overlay let go of the file").toEqual([]);
       engine.releaseAttachments("m1");
       expect(live.size, "a URL outlived the message").toBe(0);
       expect(released).toEqual([STAGED]);

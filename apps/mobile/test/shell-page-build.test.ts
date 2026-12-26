@@ -993,10 +993,9 @@ describe("the built page in a browser", () => {
         "http:GET /messages/message-1/attachments": json({
           items: [part("part-note", "Field notes.txt", "text/plain"), part("part-pdf", "Field map.pdf", "application/pdf")],
         }),
-        "http:GET /attachments/part-note": {
-          status: 200, headers: [["content-type", "text/plain"]],
-          body: { as: "b64", b64: btoa("Exact original note.") },
-        },
+        // The file is held natively; its bytes come to this page for the look the composer draws here.
+        "file.prepare:": { hold: "f1", size: 20 },
+        "file.read:": { b64: btoa("Exact original note.") },
       },
     );
     try {

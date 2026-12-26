@@ -98,8 +98,6 @@ export {
   type SessionRenewalDoor,
   type StoreReadSource,
 } from "./session-reask.js";
-/** A file list the wire failed is asked again on a completed drain — one door, browser and phone. */
-export { watchWireFailedLists } from "./attachment-reask.js";
 
 /**
  * UNKNOWN IS NOT EMPTY — one reading of what a message list may say about itself, for the phone
@@ -723,6 +721,7 @@ export type { WireCall } from "./adapters/route-path.js";
 // rather than writing a second backoff, and so a guard reads the shipped attempt bound.
 export {
   RETRYING_READ_ATTEMPTS,
+  retryAfterIn,
   retryAfterMsOf,
   retryingRead,
 } from "./adapters/retrying-read.js";
@@ -881,6 +880,9 @@ export {
   type StorePolicy,
   type StagedPreview,
   STAGED_PREVIEWS_KEPT,
+  type AheadPass,
+  isRasterMime,
+  mimeEssence,
   DEFAULT_STORE_POLICY,
   type WakeSignalSource,
   /* The embedded pictures' fetch budget, re-exported so the REMOTE pictures on a pipe-door can

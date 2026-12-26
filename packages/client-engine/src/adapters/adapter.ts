@@ -417,9 +417,11 @@ export interface EngineAdapter {
    * Returns a Blob so the browser can render or save it directly. A non-2xx THROWS, carrying the
    * server's own sentence, for the same reason `fetchBody` does: resolving an empty Blob on a
    * refusal would render a blank image where an explanation belongs. A 413 (`payload_too_large`)
-   * is the size ceiling and is distinguishable by the rejection's `code`.
+   * is the size ceiling and is distinguishable by the rejection's `code`. `signal` ends it: nobody waits for the
+   * file any more. `arrived` is told how many bytes came, and with them the size the answer states: once it says no, the
+   * read ends there.
    */
-  fetchAttachment?(attachmentId: string): Promise<Blob>;
+  fetchAttachment?(attachmentId: string, signal?: AbortSignal, arrived?: (came: number, stated?: number) => boolean): Promise<Blob>;
 
   /**
    * `POST /messages/:id/attachments/download-all` — every non-inline attachment on one message,

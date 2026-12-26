@@ -93,6 +93,58 @@ it.each(["screened", "spam"] as const)(
   },
 );
 
+it.each(["waiting", "screened", "spam"] as const)(
+  "a letter in %s lists its files and none is asked for before a press, however long it stands open",
+  (segment) => {
+    vi.useFakeTimers();
+    try {
+      const hold = vi.fn();
+      const readAhead = vi.fn(() => () => {});
+      const press = vi.fn();
+      const photo = {
+        id: "photo",
+        filename: "kiln.jpg",
+        mimeType: "image/jpeg",
+        sizeBytes: 9,
+        inline: false,
+      };
+      const door: ReaderFiles = {
+        ...files(hold),
+        readAhead,
+        ensure: press,
+        open: press,
+        itemsOf: () => ({ state: "ready", items: [{ ...photo, state: "idle" }] }),
+      };
+      const queues = {
+        waiting: { waiting: [bag], waitingCount: 1 },
+        screened: { screenedOut: [bag] },
+        spam: { spam: [{ sender: bag, pinned: false }] },
+      }[segment];
+      mountPlace(modelOf({ flushes: 0 }, queues), {
+        at: segment === "waiting" ? undefined : `#/screener/${segment}`,
+        engine: screenerEngine().engine,
+        presented: heldMirror(),
+        beside: {
+          ...BESIDE,
+          letters: { body: () => <p>Body</p>, files: door, pictures: "none", look: "none" },
+        },
+      });
+      const save = document.querySelector<HTMLElement>(".oh-file button")!;
+      act(() => void vi.advanceTimersByTime(60_000));
+      fireEvent.focus(save);
+      fireEvent.mouseOver(save);
+      act(() => void vi.advanceTimersByTime(60_000));
+      expect(hold).toHaveBeenCalled();
+      expect(readAhead).not.toHaveBeenCalled();
+      expect(press).not.toHaveBeenCalled();
+      fireEvent.click(save);
+      expect(press).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  },
+);
+
 function modelColumn({
   letterHeight,
   height,

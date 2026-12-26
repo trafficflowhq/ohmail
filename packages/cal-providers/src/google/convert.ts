@@ -81,12 +81,14 @@ function clockOnly(v: unknown, zone: string | undefined, zones: ZoneSource): Eve
  */
 export function googleTimeOf(v: unknown, zones: ZoneSource, calendarZone?: string): EventTime | null | "zone_name_too_long" {
   if (!isRecord(v)) return null;
-  // A blank date field is no day event: a timed event beside one keeps its time.
-  if (typeof v.date === "string" && v.date.trim().length > 0) return dayOf(v.date);
+  // A blank date field is no day event: a timed event beside one keeps its time. Padded fields name the same day and moment.
+  const date = text(v.date)?.trim();
+  if (date) return dayOf(date);
   const zone = text(v.timeZone);
   if (zone !== undefined && zone.length > MAX_ZONE_NAME_CHARS) return "zone_name_too_long";
-  const at = typeof v.dateTime === "string" ? instantOfRfc3339(v.dateTime) : null;
-  if (at === null) return clockOnly(v.dateTime, zone ?? calendarZone, zones);
+  const dateTime = text(v.dateTime)?.trim();
+  const at = dateTime ? instantOfRfc3339(dateTime) : null;
+  if (at === null) return clockOnly(dateTime, zone ?? calendarZone, zones);
   if (zone === undefined) return instant(at);
   const wall = wallIn(at, zone, zones);
   return wall !== null && resolveWall(wall, zone, zones) === at ? zoned(wall, zone) : instant(at);
