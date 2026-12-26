@@ -43,6 +43,8 @@ export interface PanelVerb {
   opens?: "menu";
   /** Its menu stands open. */
   expanded?: boolean;
+  /** A menu of its own without the visible caret: the state is only announced. */
+  menuOpen?: boolean;
   closeLabel?: string;
   /** Its sign in a circle, its word said and not drawn: the place (`fill`), the Later group (`outline`). */
   circle?: "fill" | "outline";
@@ -257,8 +259,13 @@ function Verb({ verb, apart, keysShown, folded, short }: VerbProps) {
             : (verb.name ?? verb.label))
       }
       aria-pressed={verb.pressed}
-      aria-haspopup={verb.dialog ? "dialog" : verb.opens}
-      aria-expanded={verb.dialog?.open ?? (verb.opens ? verb.expanded === true : undefined)}
+      aria-haspopup={
+        verb.dialog ? "dialog" : verb.opens ? verb.opens : verb.menuOpen !== undefined ? "menu" : undefined
+      }
+      aria-expanded={
+        verb.dialog?.open ??
+        (verb.opens ? verb.expanded === true : verb.menuOpen !== undefined ? verb.menuOpen : undefined)
+      }
       data-opens={verb.opens}
       data-open={verb.expanded ? "" : undefined}
       data-circle={verb.circle}

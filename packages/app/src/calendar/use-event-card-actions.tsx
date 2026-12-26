@@ -78,6 +78,7 @@ export function useEventCardActions({
       rank: 0,
       disabled: blocked,
       onPress: setMoveMenu,
+      menuOpen: moveMenu !== null,
     });
   if (removable)
     items.push({

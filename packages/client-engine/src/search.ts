@@ -583,7 +583,7 @@ export class SearchIndex {
     phrase: string | null,
     limit: number,
   ): SearchHit[] {
-    const hits: SearchHit[] = [];
+    const rows: Array<{ hit: SearchHit; row: RankedRow }> = [];
     for (const [id, acc] of candidates) {
       const message = this.messages.get(id)!;
       let score = acc.score;
@@ -593,15 +593,13 @@ export class SearchIndex {
           score += PHRASE_BONUS.from;
         }
       }
-      hits.push({ message, score, matches: acc.matches });
+      rows.push({
+        hit: { message, score, matches: acc.matches },
+        row: { score, dateMs: stampOf(message), id },
+      });
     }
-    hits.sort((a, b) =>
-      compareRanked(
-        { score: a.score, dateMs: stampOf(a.message), id: a.message.id },
-        { score: b.score, dateMs: stampOf(b.message), id: b.message.id },
-      ),
-    );
-    return hits.slice(0, limit);
+    rows.sort((a, b) => compareRanked(a.row, b.row));
+    return rows.slice(0, limit).map((r) => r.hit);
   }
 
   /**
@@ -619,9 +617,10 @@ export class SearchIndex {
     }
     const match: SearchMatch = { token: needle, term: needle, fuzzy: false };
     /**
-     * Dates are parsed once per letter, before the sort: `rank` parses on both sides of every comparison, which is
-     * fine for a handful of hits and too slow when one common character matches the whole mirror. Same comparator,
-     * {@link compareRanked}. No phrase bonus, there are no words to stand together.
+     * Dates are parsed once per letter, before the sort: parsing inside the comparator would run again on both
+     * sides of every comparison, which is fine for a handful of hits and too slow when one common character
+     * matches the whole mirror. Same comparator, {@link compareRanked}, and {@link rank} parses the same way.
+     * No phrase bonus, there are no words to stand together.
      */
     const rows: RankedRow[] = [];
     for (const [id, m] of this.messages) {

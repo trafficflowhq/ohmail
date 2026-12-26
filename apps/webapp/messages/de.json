@@ -1725,7 +1725,7 @@
     "saidMirror": "ohmail Cloud ist nicht erreichbar. Deshalb wurden nur die Mails auf diesem Computer durchsucht.",
     "saidSynced": "Durchsucht wurden nur die bisher synchronisierten Mails. Der Rest deiner Mails ist noch nicht synchronisiert.",
     "saidAgain": "Erneut suchen",
-    "saidBounded": "Das sind die {count} besten Treffer. Sortiere nach Datum, um alle zu sehen.",
+    "saidBounded": "{count, select, 1 {Das ist der beste Treffer.} other {Das sind die {count} besten Treffer.}} Sortiere nach Datum, um alle zu sehen.",
     "saidBoundedEmpty": "In den neueren Mails passt nichts.",
     "saidCutShort": "Die Suche hat zu lange gedauert und wurde vorzeitig beendet. Durchsuche ältere Mails oder verwende genauere Wörter.",
     "saidBoundedFurther": "Ältere Mails durchsuchen",

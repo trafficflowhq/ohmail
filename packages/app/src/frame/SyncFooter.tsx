@@ -52,6 +52,9 @@ export function SyncFooter({
             className="sync-more"
             href={fragmentOf(MAILBOXES)}
             onClick={(event) => {
+              // Only an unmodified primary click routes here; the rest goes to the browser (new tab, window).
+              if (event.defaultPrevented || event.button !== 0) return;
+              if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
               event.preventDefault();
               close();
               commands.go(MAILBOXES);

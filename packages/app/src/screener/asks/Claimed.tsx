@@ -67,9 +67,15 @@ export function Claimed({
             const domain = domainOf(i.from);
             const values = { brand: i.brand ?? "", domain };
             const from = displayAddress(i.from ?? "");
-            const reason = isSharedDomain(`x@${domain}`)
-              ? t("senderCheck.impersonationShared", values)
-              : t("senderCheck.impersonation", values);
+            /* A filing with no company or no sender cannot fill those words: it keeps a sentence of its own. */
+            const reason =
+              values.brand.trim() === ""
+                ? t("impersonationFiled", { count: 1 })
+                : domain === ""
+                  ? t("aiReasonChip.impersonation", values)
+                  : isSharedDomain(`x@${domain}`)
+                    ? t("senderCheck.impersonationShared", values)
+                    : t("senderCheck.impersonation", values);
             const stamp = headStamp(i.filedAt, now, readerZone(), locale, {
               yesterday: (time) => t("place.yesterday", { time }),
             });

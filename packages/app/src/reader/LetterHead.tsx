@@ -218,7 +218,7 @@ function useLetterHead(props: LetterHeadProps) {
       cardId: slot === `${message.id} from` ? senderCard : undefined,
     });
   };
-  const forwardTo = isForwardedByUs(message) ? forwardedToNames(message) : null;
+  const forwardTo = isForwardedByUs(message) && message.to?.length ? forwardedToNames(message) : null;
   const compact = useFrame().plan.device !== "desktop" && !preview && !streamCard && !details;
   const groups = recipientGroups(message, recipients, { t, card, preview, pending, name, person, compact });
   const now = new Date();
@@ -380,21 +380,17 @@ function detailLines({
   date: string;
 }) {
   const location = place !== null && tp.has(place) ? tp(place) : message.folder;
+  const to = message.to ?? [];
+  const cc = message.cc ?? [];
+  const inFolder = mailbox ? t("detail.where", { place: location, mailbox }) : location;
   return [
     ...(date ? [{ term: t("sent"), value: date }] : []),
     message.authors
       ? { term: t("from"), value: message.authors.map(whole).join(", ") }
       : { term: t("from"), value: nameOf(message.from), note: message.from.address },
-    ...(message.to.length > 0 ? [{ term: t("detail.to"), value: message.to.map(whole).join(", ") }] : []),
-    ...(message.cc.length > 0 ? [{ term: t("detail.cc"), value: message.cc.map(whole).join(", ") }] : []),
+    ...(to.length > 0 ? [{ term: t("detail.to"), value: to.map(whole).join(", ") }] : []),
+    ...(cc.length > 0 ? [{ term: t("detail.cc"), value: cc.map(whole).join(", ") }] : []),
     ...(bcc.length > 0 ? [{ term: t("detail.bcc"), value: bcc.map(whole).join(", ") }] : []),
-    ...(message.physicalFolder
-      ? [
-          {
-            term: t("detail.in"),
-            value: mailbox ? t("detail.where", { place: location, mailbox }) : location,
-          },
-        ]
-      : []),
+    ...(message.physicalFolder ? [{ term: t("detail.in"), value: inFolder }] : []),
   ];
 }

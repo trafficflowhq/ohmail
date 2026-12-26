@@ -120,7 +120,8 @@ function FacetMenu({
     );
   }
   // Keep the positions from the opening press. Newly available paths follow those that were visible.
-  const byKey = new Map(items.map((item) => [itemKey(item), item]));
+  // While closed the list resolves nothing: building the map would name every item on every render.
+  const byKey = new Map(open ? items.map((item) => [itemKey(item), item] as const) : []);
   const ordered = (openedWith ?? []).flatMap((key) => {
     const item = byKey.get(key);
     byKey.delete(key);

@@ -125,6 +125,22 @@ function MenuVeil({ dim, onClose }: { dim: boolean; onClose: () => void }) {
 }
 
 /**
+ * A plain div wrapper takes no keys: where the keys would land on one, they go back to the
+ * menu-opener button it holds instead.
+ */
+function returnPoint(target: Element | null, explicit: boolean): Element | null {
+  if (!target || explicit) return target;
+  const active = target.ownerDocument?.activeElement;
+  return target instanceof HTMLDivElement &&
+    !target.hasAttribute("tabindex") &&
+    active instanceof HTMLButtonElement &&
+    active.getAttribute("aria-haspopup") === "menu" &&
+    target.contains(active)
+    ? active
+    : target;
+}
+
+/**
  * A short list that comes out of the thing you pressed. The arrows, Home and End move; Enter runs;
  * Esc (wherever the keys are, the topmost first), Tab and a press beside it close it, and the keys go back
  * to what opened it.
@@ -165,7 +181,7 @@ export function Menu(props: MenuProps) {
     open,
     box,
     (el) => initialFocus?.current ?? (fitChoices ? checkedStop(el) : undefined) ?? firstStop(el),
-    () => (from && "current" in from ? from.current : from),
+    () => returnPoint(from && "current" in from ? from.current : from, returnFocus !== undefined),
     !initialFocusOnTouch,
     false,
     resolveReturnFocus,

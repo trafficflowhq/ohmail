@@ -44,7 +44,8 @@ function outside(event: KeyboardEvent): void {
   if (at && opened.some((o) => o.box?.current?.contains(at))) return;
   event.preventDefault();
   event.stopPropagation();
-  closeTopmost();
+  // A held key acts once: repeats still keep the key from the page, but never close a second layer.
+  if (!event.repeat) closeTopmost();
 }
 
 /** Closes the newest open overlay: what its box calls on Escape, whichever box has the keys. */

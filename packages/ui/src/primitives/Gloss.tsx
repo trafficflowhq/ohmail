@@ -154,7 +154,11 @@ export function Gloss({ text, caption, placement = "meta", className }: GlossPro
         aria-label={caption ? undefined : text}
         aria-describedby={caption ? id : undefined}
         onPointerEnter={mouseOnly(() => setSoft(true))}
-        onPointerLeave={mouseOnly(() => setSoft(false))}
+        onPointerLeave={mouseOnly(() => {
+          // A focused trigger keeps its explanation open through a mouse pass.
+          const el = triggerRef.current;
+          if (el && el !== el.ownerDocument.activeElement) setSoft(false);
+        })}
         onFocus={() => setSoft(true)}
         onBlur={closeAll}
         onClick={() => {

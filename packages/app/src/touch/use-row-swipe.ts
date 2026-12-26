@@ -37,6 +37,14 @@ export const useRowSwipe: UseRowSwipe = (id: string, sides: RowSides): RowSwipe 
   useLayoutEffect(() => {
     if (!hasTray && store?.trayOf(id)) store.showTray(null);
   }, [store, id, trayOpen, hasTray]);
+  /* A row can change its target (the Ohbox keys the row by conversation, the swipe by openTarget.id) or leave
+     entirely: the target it left keeps no tray, and never another row's. Only this row's, keyed by store and id. */
+  useLayoutEffect(() => {
+    const row = store;
+    return () => {
+      if (row?.trayOf(id)) row.showTray(null);
+    };
+  }, [store, id]);
   if (!store) return undefined;
   const { right, left } = sides;
   /* `pulled` is always a number: the row is drawn where the layer says, and never by a gesture of its own. */
