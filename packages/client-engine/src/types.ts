@@ -221,6 +221,11 @@ export const VIEW_OF_FOLDER: Record<Folder | typeof LEGACY_NEWS_FOLDER, OhmailVi
   "ohmail/Quarantine": "spam",
 };
 
+// Mailbox folder names are arbitrary strings, so the map must answer only its own keys: a name
+// like "constructor" or "__proto__" would otherwise find a member of Object.prototype and the
+// readers' nullish fallback would never run. Every reader then sees the same own keys.
+Object.setPrototypeOf(VIEW_OF_FOLDER, null);
+
 // ── mutations ──────────────────────────────────────────────────────────────
 
 /**

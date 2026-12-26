@@ -9,6 +9,7 @@ import type { Route } from "../frame/contract.js";
 import { useMonthDraftRange } from "../month/MonthRunScope.js";
 import type { MonthRun } from "../month/use-month-run.js";
 import { useText } from "../text/index.js";
+import { calendarSearchWords } from "./use-agenda-panel.js";
 import type { Where } from "./where.js";
 import type { CalendarViewProps } from "./view.js";
 import { dayView } from "../day/index.js";
@@ -91,7 +92,15 @@ export function CurrentView({
         input={input}
         acts={acts}
         query={route.words.q ?? ""}
-        onQuery={(q) => commands.go({ place: "calsearch", words: q === "" ? {} : { q } }, { replace: true })}
+        onQuery={(q) =>
+          commands.go(
+            {
+              place: "calsearch",
+              words: calendarSearchWords(q, route.words.panel === "agenda"),
+            },
+            { replace: true },
+          )
+        }
         held={{ from: span.first, to: span.last }}
       />
     ) : (

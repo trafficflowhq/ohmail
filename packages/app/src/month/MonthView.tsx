@@ -29,7 +29,7 @@ import {
 import type { CalendarEventDrag, CalendarViewProps } from "../calendar/view.js";
 import { useCalendarMenu } from "../calendar/event-menu-trigger.js";
 import { monthSelection } from "./month-selection.js";
-import { offLabel, spokenRun } from "./spoken-run.js";
+import { spokenLine, spokenRun } from "./spoken-run.js";
 import { useCalendarSwipe } from "../calendar/use-calendar-swipe.js";
 import { HeldNotice } from "../calendar/HeldNotice.js";
 import { useLocale, useText, type Text } from "../text/index.js";
@@ -53,22 +53,6 @@ export interface MonthViewProps {
 }
 
 const keyOf = (e: ViewEvent): string => e.id;
-
-/**
- * A day's own timed line, said for the ear: its time and title, then the day it stands on — the cells'
- * numbers are separate buttons, so without the day a line names no date. The cancellation comes last.
- */
-const spokenLine = (
-  piece: { readonly item: ViewEvent; readonly startMinute: number | null },
-  day: string,
-  t: ReturnType<typeof useText>,
-  locale: string,
-  thisYear: string,
-): string | undefined => {
-  if (piece.startMinute === null) return piece.item.state === "off" ? offLabel(piece, t, locale) : undefined;
-  const said = `${clockTime(piece.startMinute, locale)} ${piece.item.title}, ${dayLong(day, locale, thisYear)}`;
-  return piece.item.state === "off" ? `${said}, ${t("edit.cancelled")}` : said;
-};
 
 export function MonthView({
   input,

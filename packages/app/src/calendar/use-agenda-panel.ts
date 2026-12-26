@@ -18,6 +18,10 @@ export function calendarViewWords(words: Route["words"]): Route["words"] {
   return { ...(words.q && { q: words.q }), ...(agendaOpen(words) && { panel: "agenda" }) };
 }
 
+export function calendarSearchWords(q: string, agenda: boolean): Route["words"] {
+  return { ...(q && { q }), ...(agenda && { panel: "agenda" }) };
+}
+
 export function useAgendaPanel(route: Route, plan: LayoutPlan) {
   const { commands, host } = useFrame();
   const { width, posture } = useSignal(host.device.window);
@@ -37,14 +41,17 @@ export function useAgendaPanel(route: Route, plan: LayoutPlan) {
     // An unanswered invitation must survive both destinations, so the word rides along when it names the open letter.
     const carry =
       route.place === "day" && route.words.invitation !== "" && route.words.invitation === route.open;
+    const search = route.place === "calsearch";
     commands.go({
-      place: isView(route.place) ? route.place : "week",
+      place: search ? "calsearch" : isView(route.place) ? route.place : "week",
       sub: route.sub,
       open: route.open,
-      words: {
-        ...(visible ? {} : { panel: "agenda" }),
-        ...(carry ? { invitation: route.words.invitation } : {}),
-      },
+      words: search
+        ? calendarSearchWords(route.words.q ?? "", !visible)
+        : {
+            ...(visible ? {} : { panel: "agenda" }),
+            ...(carry ? { invitation: route.words.invitation } : {}),
+          },
     });
   };
   return { visible, compact: compact && posture === "flat", toggle };

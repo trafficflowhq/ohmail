@@ -140,13 +140,13 @@ async function pullOnce(
     gate.requesting = true;
     const rang = await engine
       .requestPull(undefined, (wait) => {
-        gate.limitedUntil = Date.now() + Math.max(SETTLE_CAP_MS, wait ?? 0);
+        gate.limitedUntil = performance.now() + Math.max(SETTLE_CAP_MS, wait ?? 0);
       })
       .finally(() => {
         gate.requesting = false;
       });
     if (!active()) return;
-    if (!rang) return gate.limitedUntil > Date.now() ? undefined : { key: "pullFailed" };
+    if (!rang) return gate.limitedUntil > performance.now() ? undefined : { key: "pullFailed" };
     if (rang.fetching?.behind === true) return { key: "pullPaused" };
     const requested = new Map<string, PullCheck>();
     for (const { id, requestedAt, retryCount } of rang.mailboxes) {
@@ -252,7 +252,7 @@ export function usePullNewMail(probe: MailboxProbe | undefined): PullBinding {
   const start = useCallback(
     (retry: boolean) => {
       const current = gate.current;
-      const now = Date.now();
+      const now = performance.now();
       if (!online || current.running || current.requesting || now < current.limitedUntil) return;
       if (!retry && now < current.retryAt) return;
       current.running = true;
