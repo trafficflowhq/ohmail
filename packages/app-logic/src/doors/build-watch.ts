@@ -80,6 +80,8 @@ export function startBuildWatch(options: BuildWatchOptions): () => void {
   let stopped = false;
   let asking = false;
   let askedAt: number | null = null;
+  // The last offer THIS watch announced, so a return to the tab's own build can withdraw it.
+  let announced: UpdateOffer | null = null;
 
   const ask = async (): Promise<void> => {
     // One request in flight at a time, and never two inside the floor. Both guards are about
@@ -99,7 +101,15 @@ export function startBuildWatch(options: BuildWatchOptions): () => void {
       });
       if (!response.ok) return;
       const served = servedTokenOf(await response.json());
-      if (stopped || served === null || served === token) return;
+      if (stopped || served === null) return;
+      if (served === token) {
+        // A rollback: the build the origin serves is the one this tab already runs, so an offer
+        // of a reload — which would fetch that very build — no longer means anything. Withdraw
+        // it only while it is still the offer this watch itself raised.
+        if (announced !== null && currentUpdateOffer() === announced) announceUpdate(null);
+        announced = null;
+        return;
+      }
 
       /**
        * A NEWER BUILD, AND THE RESTRAINT THAT DECIDES WHETHER TO SAY SO. Once per day per build: a person who has
@@ -119,6 +129,7 @@ export function startBuildWatch(options: BuildWatchOptions): () => void {
       const key = offerKey(offer);
       if (!askDue(memory, key, now())) return;
       writeAskMemory(rememberAsk(memory, key, now()));
+      announced = offer;
       announceUpdate(offer);
     } catch {
       /* Offline, a refused request, or an answer that is not JSON. A build watch that cannot

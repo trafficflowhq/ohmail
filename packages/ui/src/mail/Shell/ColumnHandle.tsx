@@ -73,6 +73,8 @@ export function ColumnHandle({
       onReset();
       return;
     }
+    /* Ctrl or Meta with Home or End is the document's own navigation (start and end of the page), never this column's. */
+    if ((event.ctrlKey || event.metaKey) && (event.key === "Home" || event.key === "End")) return;
     const to = { ArrowLeft: value - STEP, ArrowRight: value + STEP, Home: min, End: max }[event.key];
     if (to === undefined) return;
     event.preventDefault();

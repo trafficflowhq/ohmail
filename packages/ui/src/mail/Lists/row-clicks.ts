@@ -91,7 +91,8 @@ export function rowEvents(props: RowProps, press: RowProps["onOpen"]) {
     }
     if (event.target !== event.currentTarget || (event.key !== "Enter" && event.key !== " ")) return;
     event.preventDefault();
-    if (press) (props.onKeyboardOpen ?? press)();
+    // A held key is one press: its repeats open nothing again.
+    if (press && !event.repeat) (props.onKeyboardOpen ?? press)();
   };
   return { menu, key, openKeyMenu, captureSelection };
 }

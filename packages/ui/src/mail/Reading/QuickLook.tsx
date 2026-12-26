@@ -177,7 +177,11 @@ function quickLookHead({ name, facts, pageCount, pages, all, download, close, on
                 />
               </span>
             ) : null}
-            {pageCount ? <span className="oh-quicklook-page-count">{pageCount}</span> : null}
+            {pageCount ? (
+              <span className="oh-quicklook-page-count" role="status" aria-atomic="true">
+                {pageCount}
+              </span>
+            ) : null}
             {pages ? (
               <Button
                 kind="quiet"

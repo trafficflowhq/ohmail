@@ -7,7 +7,7 @@
 import type { ReactNode } from "react";
 import { cleanup, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { openFace } from "../../src/calendar/canvas-gestures.js";
+import { openFace } from "../../src/calendar/open-face.js";
 import type { CalendarEventFace } from "../../src/calendar/faces.js";
 import { useAgendaPanel } from "../../src/calendar/use-agenda-panel.js";
 import { FrameContext, type FrameInner } from "../../src/frame/commands.js";

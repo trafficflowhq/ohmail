@@ -1,5 +1,5 @@
 import { useId, useLayoutEffect, useState } from "react";
-import { Menu, MenuItem } from "../../base/index.js";
+import { Menu } from "../../base/index.js";
 import { Icon } from "../../icons/Icon.js";
 import "./blocked-images.css";
 
@@ -68,15 +68,17 @@ export function BlockedImages({
           {sentence}
         </p>
         {pictures ? (
-          <MenuItem
-            icon="image"
-            onPress={() => {
+          <button
+            type="button"
+            className="oh-control oh-menu-item"
+            onClick={() => {
               onClose();
               pictures.onPress();
             }}
           >
-            {pictures.label}
-          </MenuItem>
+            <Icon name="image" size={20} />
+            <span className="oh-menu-word">{pictures.label}</span>
+          </button>
         ) : null}
       </Menu>
     </>

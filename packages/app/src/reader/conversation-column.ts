@@ -47,8 +47,7 @@ import { READER_DOM, scrollerOf } from "./read-dom.js";
 import { useSentInView } from "./sent-in-view.js";
 import { useThreadOrder } from "./thread-order.js";
 import { useReaderKeys } from "./keys.js";
-
-const nameOf = (m: EngineMessage): string => m.from.name?.trim() || m.from.address;
+import { conversationPeople, nameOf } from "./conversation-people.js";
 
 export function useConversationColumn(
   route: Route,
@@ -373,16 +372,8 @@ function useOwnOpen(open: boolean, column: ReturnType<typeof useColumnVisit>): v
   }, [ownOpen, column.owner]);
 }
 
-/** Who is in a conversation, oldest voice first: the account's own addresses are not among them. */
 function usePeople(messages: readonly EngineMessage[]): { name: string; address: string }[] {
-  const own = new Set(useOwnAddresses().map((a) => a.toLowerCase()));
-  return [
-    ...new Map(
-      messages
-        .filter((m) => !own.has(m.from.address.toLowerCase()))
-        .map((m) => [m.from.address, { name: nameOf(m), address: m.from.address }]),
-    ).values(),
-  ];
+  return conversationPeople(messages, useOwnAddresses());
 }
 
 /** A letter the store answered by id, as the column shows it: alone, read off no presented mirror. */

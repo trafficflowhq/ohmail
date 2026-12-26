@@ -27,6 +27,7 @@ export function useScreeningPreference(wire: HostWires["screening"]) {
         .read()
         .then((row) => {
           if (current) {
+            setOffline(false);
             setPreference(row);
             heard(row, false);
           }

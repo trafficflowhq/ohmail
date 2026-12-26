@@ -21,7 +21,12 @@ export function forgetListVisits(window: Window): string[] {
 function pendingIn(storage: Storage): Record<string, ListEntryPosition> {
   const raw = storage.getItem(TRAVERSED_LISTS);
   if (raw === null) return {};
-  const parsed: unknown = JSON.parse(raw);
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return {};
+  }
   // A damaged record (an array, a number) must not swallow the visits beside it.
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return {};
   return parsed as Record<string, ListEntryPosition>;

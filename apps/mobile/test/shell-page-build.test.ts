@@ -2304,36 +2304,27 @@ describe("the built page in a browser", () => {
         await page.getByRole("button", { name: /Current mailbox/ }).click();
         await page.getByRole("button", { name: "Edit", exact: true }).click();
         const field = page.getByLabel(label, { exact: true });
-        const back = (askId: number, delay = false) => page.evaluate(([id, wait]) => {
-          (window as unknown as { __native: { back(id: number, delay: boolean): void } }).__native.back(id, wait);
-        }, [askId, delay] as const);
+        const back = (askId: number) => page.evaluate((id) => {
+          (window as unknown as { __native: { back(id: number, delay: boolean): void } }).__native.back(id, false);
+        }, askId);
         const dialog = page.getByRole("alertdialog");
         expect(await field.inputValue()).toBe("");
-        await back(1, true);
+        // Typed but not saved: Back asks first, and the words stay while it asks.
         await field.fill(draft);
-        await page.evaluate(() => {
-          (window as unknown as { __native: { finishAcknowledgement(): void } }).__native.finishAcknowledgement();
-        });
+        await back(1);
         await dialog.getByRole("button", { name: "Keep editing" }).click({ timeout: 2500 });
         expect(await field.inputValue()).toBe(draft);
 
+        // Discarded, Back leads from the section to the menu of the settings, and nothing was sent.
         await back(2);
         await dialog.getByRole("button", { name: "Discard changes" }).click();
-        await page.waitForFunction(() => {
-          const native = (window as unknown as { __native: { asked: { askId?: number; took?: unknown }[] } }).__native;
-          return native.asked.some((a) => a.askId === 2 && a.took === "discard");
-        });
-        expect(await field.inputValue()).toBe(draft);
+        await field.waitFor({ state: "detached" });
+        await page.waitForFunction(() => location.hash === "#/settings");
         const edits = await page.evaluate(() => {
           const native = (window as unknown as { __native: { asked: { kind: string; do?: string }[] } }).__native;
           return native.asked.filter((a) => a.kind === "phone.mailbox" && a.do === "edit").length;
         });
         expect(edits).toBe(0);
-        await page.evaluate(() => {
-          (window as unknown as { __native: { finishExit(): void } }).__native.finishExit();
-        });
-        await field.waitFor({ state: "detached" });
-        expect(await page.getByRole("button", { name: "Edit", exact: true }).count()).toBe(1);
       } finally {
         await close();
       }

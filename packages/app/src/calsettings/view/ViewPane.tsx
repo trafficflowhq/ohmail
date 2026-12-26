@@ -52,7 +52,19 @@ export function ViewPane(_: PaneBodyProps) {
   const report = useReport();
   const mirror = useCalendarMirror();
   const given = useSetupPort();
-  const device = useCalendarDevice();
+  const source = useCalendarDevice();
+  // The phone returns false when storage refuses; say so rather than let the switch fall silent.
+  const device =
+    source === null
+      ? null
+      : {
+          ...source,
+          change(patch: Partial<CalendarDeviceSettings>) {
+            const done = source.change(patch);
+            if (done === false) report(t("notSaved"));
+            return done;
+          },
+        };
   const { said, save } = useCalendarSettings(mirror?.port ?? null, given === NONE ? "none" : given);
   if (mirror === null) {
     return (

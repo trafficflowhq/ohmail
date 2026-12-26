@@ -72,10 +72,11 @@ export function useJunkView<I extends JunkKeyed>(input: JunkViewInput<I>): JunkV
   useEffect(() => {
     if (active && openKey !== selected) select(openKey);
   }, [active, openKey, selected, select]);
-  /* Leaving the section puts the letter back behind the list; a plain rows refresh keeps it. */
+  /* Leaving the section, or nothing left to open (off, or the list emptied), puts the letter back behind
+   the list; a plain rows refresh keeps it. */
   useEffect(() => {
-    if (!active) setFull(false);
-  }, [active]);
+    if (openKey === null) setFull(false);
+  }, [openKey]);
   const open = openKey === null ? null : (rows.find((r) => junkKey(r) === openKey) ?? null);
   const shown = open !== null && (!oneColumn || full);
   /* Keyed on the row: the window refuses a second ask for a text it holds or is reading. */

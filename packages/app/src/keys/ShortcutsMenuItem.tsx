@@ -17,7 +17,13 @@ export function useShortcutsMenu(close: () => void) {
   };
   return {
     onKey: (event: KeyboardEvent<HTMLDivElement>) => {
-      if (event.nativeEvent.isComposing || !chordMatches(binding.chord, event.nativeEvent)) return false;
+      /* keyCode 229: some input methods report neither isComposing, yet still own the key. */
+      if (
+        event.nativeEvent.isComposing ||
+        event.nativeEvent.keyCode === 229 ||
+        !chordMatches(binding.chord, event.nativeEvent)
+      )
+        return false;
       event.preventDefault();
       open();
       return true;

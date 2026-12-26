@@ -10,7 +10,7 @@ import { useSetupPort } from "../calsetup/index.js";
 import { useSharedCalendarSettings } from "../calsettings/settings-read.js";
 import { useCalendarInvitation, useFrame, useReport } from "../frame/commands.js";
 import { NONE } from "../host/index.js";
-import { openFace } from "./canvas-gestures.js";
+import { openFace } from "./open-face.js";
 import { calendarInterval } from "./event-words.js";
 import { useLocale, useText, useTimeZone } from "../text/index.js";
 

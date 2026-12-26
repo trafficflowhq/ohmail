@@ -7,7 +7,7 @@ import { cssRect, cssViewport } from "@ohmail/ui/viewport";
 import { placeDatePicker } from "@ohmail/ui/date-picker-view";
 import { useText } from "../text/index.js";
 import type { EventDraft } from "./event-draft.js";
-import { parseTimeInput, clockValue, pickerChoices } from "./time-picker-options.js";
+import { parseTimeInput, clockValue, pickerChoices, cleanTimeQuery } from "./time-picker-options.js";
 
 export interface TimePickerProps {
   readonly anchor: HTMLElement;
@@ -22,7 +22,7 @@ export interface TimePickerProps {
 }
 
 function matches(minutes: number, query: string, label: string): boolean {
-  const text = query.trim().toLowerCase().replace(/\s+/g, "");
+  const text = cleanTimeQuery(query);
   if (!text) return true;
   if (/[ap]m?$/.test(text) || /^\d{3,4}$/.test(text) || /^\d{1,2}:\d{2}$/.test(text))
     return minutes === parseTimeInput(text);

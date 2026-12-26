@@ -448,7 +448,11 @@ for (const { width, height, zoom, face, modes } of [
           }, height);
         }
         await signature.press("Enter", { timeout: 5_000 });
-        expect(await body.getByRole("textbox", { name: en.write.signature.label }).count()).toBe(1);
+        await expect
+          .poll(() => body.getByRole("textbox", { name: en.write.signature.label }).count(), {
+            timeout: 5_000,
+          })
+          .toBe(1);
       } finally {
         await page.close();
       }

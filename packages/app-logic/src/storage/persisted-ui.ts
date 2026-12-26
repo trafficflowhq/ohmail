@@ -124,9 +124,13 @@ export function usePersistedChoice<T extends string>(
   allowed: readonly T[] | ((raw: string) => raw is T),
   fallback: T,
 ): [T, (next: T) => void] {
-  const [value, setValue] = useState<T>(fallback);
+  // Key and value stay together: a value read under one key must never answer for another.
+  const [held, setHeld] = useState<{ key: string | null; value: T }>({ key, value: fallback });
 
   useEffect(() => {
+    // A new key starts at the fallback even when storage is null, invalid or blocked — the pair is
+    // committed anyway, so the previous key's value cannot reappear.
+    setHeld({ key, value: fallback });
     if (key === null) return;
     try {
       const raw = window.localStorage.getItem(key);
@@ -136,7 +140,7 @@ export function usePersistedChoice<T extends string>(
         raw !== null &&
         (typeof allowed === "function" ? allowed(raw) : (allowed as readonly string[]).includes(raw))
       ) {
-        setValue(raw as T);
+        setHeld({ key, value: raw as T });
       }
     } catch {
       /* storage blocked or unavailable — the fallback stands */
@@ -149,14 +153,14 @@ export function usePersistedChoice<T extends string>(
 
   const set = useCallback(
     (next: T) => {
-      setValue(next);
+      setHeld({ key, value: next });
       // The choice still holds for this session; a jar that refused it says so once.
       if (key !== null) durableSet(key, next, "ui.choice");
     },
     [key],
   );
 
-  return [value, set];
+  return [held.key === key ? held.value : fallback, set];
 }
 
 /**

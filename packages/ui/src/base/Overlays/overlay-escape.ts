@@ -38,7 +38,8 @@ export function closeLayers(left: number): void {
 }
 
 function outside(event: KeyboardEvent): void {
-  if (event.key !== "Escape" || event.isComposing || !opened.at(-1)?.box) return;
+  // Key code 229 is the input method's Escape: it ends a composition, not the layer.
+  if (event.key !== "Escape" || event.isComposing || event.keyCode === 229 || !opened.at(-1)?.box) return;
   const at = event.target instanceof Node ? event.target : null;
   if (at && opened.some((o) => o.box?.current?.contains(at))) return;
   event.preventDefault();

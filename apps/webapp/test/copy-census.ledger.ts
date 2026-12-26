@@ -129,6 +129,9 @@ export const EXEMPT: Record<string, Exemption[]> = {
     { text: "Alt+ArrowUp Alt+ArrowDown", why: "keycap chords in aria-keyshortcuts syntax" },
     { text: "ArrowUp ArrowDown", why: "keycap chords in aria-keyshortcuts syntax" },
   ],
+  "packages/ui/src/mail/Settings/FigureTable.tsx": [
+    { text: "{}-name-sum", why: "an element id: the figures of the sum are described by its name" },
+  ],
   "packages/ui/src/mail/Shell/ColumnHandle.tsx": [
     { text: "Enter", why: "a keycap in aria-keyshortcuts syntax" },
   ],

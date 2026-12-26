@@ -39,6 +39,9 @@ export function TagRename({
     <div
       className="tg-rename"
       onKeyDown={(e) => {
+        /* A key of a word being composed is the input method's: its Escape takes back a candidate
+           and must not close the rename and lose the edit. */
+        if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
         if (!chordMatches("Escape", e.nativeEvent)) return;
         e.preventDefault();
         e.stopPropagation();

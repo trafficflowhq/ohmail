@@ -1149,11 +1149,42 @@ export function parseIcsEvent(text: string): IcsEventPreview | null {
 export function parseIcsEvents(text: string): IcsEventPreview[] {
   if (text.length > ICS_PARSE_MAX_CHARS) return [];
   const normalized = crOnlyToLf(text);
+  // Whole marker lines first: a description may quote a marker, and a split at the words would cut the event there.
+  const whole = eventsOfMarkerLines(normalized);
+  if (whole.length > 0) return whole;
   const blocks = [...normalized.matchAll(/BEGIN:VEVENT[\s\S]*?END:VEVENT/gi)].map(([block]) => `BEGIN:VCALENDAR\n${block}\nEND:VCALENDAR`);
   if (blocks.length === 0) {
     const event = parseIcsEvent(normalized);
     return event ? [event] : [];
   }
+  const events = blocks.map((block) => parseIcsEvent(block));
+  return events.every((event): event is IcsEventPreview => event !== null) ? events : [];
+}
+
+/**
+ * The events of a calendar whose markers stand on lines of their own. Scans lines once,
+ * pairing each whole `BEGIN:VEVENT` line with the next whole `END:VEVENT` line (case
+ * insensitive, trailing spaces or tabs allowed; a leading space or tab folds into the previous
+ * line). Returns events in order only when the markers pair up completely and every event
+ * parses; anything else yields [].
+ */
+function eventsOfMarkerLines(normalized: string): IcsEventPreview[] {
+  const lines = normalized.split(/\r\n|\n/);
+  const blocks: string[] = [];
+  let open: number | null = null;
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index] ?? "";
+    if (/^[ \t]/.test(line)) continue; // a folded continuation: part of the previous line
+    if (/^BEGIN:VEVENT[ \t]*$/i.test(line)) {
+      if (open !== null) return []; // nested BEGIN: no honest pairing
+      open = index;
+    } else if (/^END:VEVENT[ \t]*$/i.test(line)) {
+      if (open === null) return []; // an end with no begin: unmatched
+      blocks.push(`BEGIN:VCALENDAR\n${lines.slice(open, index + 1).join("\n")}\nEND:VCALENDAR`);
+      open = null;
+    }
+  }
+  if (open !== null || blocks.length === 0) return [];
   const events = blocks.map((block) => parseIcsEvent(block));
   return events.every((event): event is IcsEventPreview => event !== null) ? events : [];
 }

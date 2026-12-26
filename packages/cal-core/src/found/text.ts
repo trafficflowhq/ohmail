@@ -112,7 +112,10 @@ const beganHead = (line: string): boolean => {
  * Every shape of a line break to one, so that a quote stops at the first of them however the letter
  * arrived: CRLF as a unit, a bare CR, U+2028 and U+2029. Only the reading is changed, never the mail.
  */
-const oneBreak = (text: string): string => text.replace(/\r\n/g, "\n").replace(/[\r\u2028\u2029]/g, "\n");
+const oneBreak = (text: string): string =>
+  BREAKS.reduce((read, sign) => (read.includes(sign) ? read.split(sign).join("\n") : read), text);
+/** CRLF first, so that it is one break. No pattern runs while a letter is read. */
+const BREAKS = ["\r\n", "\r", "\u2028", "\u2029"] as const;
 
 /** The one text a letter is read in, rules and model alike. Offsets of a reading index this text. */
 export function foundLetterText(letter: FoundLetter, limits: FoundLimits = DEFAULT_FOUND_LIMITS): string {

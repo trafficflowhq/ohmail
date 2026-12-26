@@ -114,12 +114,15 @@ interface Finger {
   across: number;
   pitch: number;
   moving: boolean;
+  /** Where the swipe began and where it last jumped, by id when the squares are named. */
+  fromId?: string;
+  atId?: string;
 }
 
 function useSquareDrag(props: ReadSquaresProps, cancelTip: () => void) {
   const finger = useRef<Finger | null>(null);
   const swiped = useRef(false);
-  const { axis, here, onJump, run, squares, touchWalk } = props;
+  const { axis, here, ids, onJump, run, squares, touchWalk } = props;
   const point = (event: PointerEvent<HTMLElement>) => {
     const { x, y } = cssPoint(event);
     return axis === "column" ? { along: y, across: x } : { along: x, across: y };
@@ -134,7 +137,16 @@ function useSquareDrag(props: ReadSquaresProps, cancelTip: () => void) {
       run?.pitch ??
       parseFloat(getComputedStyle(event.currentTarget).getPropertyValue("--oh-readsquares-pitch"));
     if (!(pitch > 0)) return;
-    finger.current = { ...point(event), id: event.pointerId, from: here, at: here, pitch, moving: false };
+    finger.current = {
+      ...point(event),
+      id: event.pointerId,
+      from: here,
+      at: here,
+      fromId: ids?.[here],
+      atId: ids?.[here],
+      pitch,
+      moving: false,
+    };
   };
   const move = (event: PointerEvent<HTMLElement>) => {
     const drag = finger.current;
@@ -153,9 +165,23 @@ function useSquareDrag(props: ReadSquaresProps, cancelTip: () => void) {
       cancelTip();
       event.currentTarget.setPointerCapture(event.pointerId);
     }
+    // A mail arriving mid-drag shifts the indices; a named swipe follows its letter, not the old index.
+    const fromId = drag.fromId;
+    if (fromId !== undefined) {
+      const found = ids?.[drag.from] === fromId ? drag.from : (ids?.indexOf(fromId) ?? -1);
+      if (found < 0) {
+        finger.current = null;
+        return;
+      }
+      drag.from = found;
+    }
+    const named = fromId !== undefined;
     const to = Math.max(0, Math.min(squares.length - 1, drag.from + Math.round(travel / drag.pitch)));
-    if (to === drag.at) return;
+    const landed = named ? ids?.[to] : undefined;
+    const same = named ? landed === drag.atId : to === drag.at;
+    if (same) return;
     drag.at = to;
+    if (named) drag.atId = landed;
     onJump?.(to);
   };
   const end = (event: PointerEvent<HTMLElement>) => {

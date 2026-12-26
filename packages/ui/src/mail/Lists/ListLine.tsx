@@ -1,6 +1,7 @@
 import { useRef, type ReactNode } from "react";
 import { Button } from "../../base/index.js";
 import { useMeasuredMark } from "../../base/measured-mark.js";
+import { useSaidOnArrival } from "../../base/said-on-arrival.js";
 import { Icon, type IconName } from "../../icons/Icon.js";
 import "./list-line.css";
 
@@ -30,17 +31,24 @@ export interface ListLineProps {
 export function ListLine({ children, warn, busy, said, fine, act }: ListLineProps) {
   const press = useRef<HTMLButtonElement>(null);
   useMeasuredMark(press, press, "fold", Boolean(act?.quiet));
+  const live = Boolean(busy || warn || said);
+  const held = useSaidOnArrival(live);
   return (
     <p
       className="oh-text oh-listline"
-      role={busy || warn || said ? "status" : undefined}
+      role={live ? "status" : undefined}
       data-warn={warn ? "" : undefined}
       data-fine={fine ? "" : undefined}
     >
       {children ? (
         <span className="oh-listline-say">
           {warn ? <Icon name="warn" size={18} /> : null}
-          <span className="oh-listline-words">{children}</span>
+          <span
+            className="oh-listline-words"
+            aria-hidden={held && typeof children === "string" ? true : undefined}
+          >
+            {children}
+          </span>
         </span>
       ) : null}
       {act ? (

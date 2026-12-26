@@ -1054,6 +1054,7 @@ apps/webapp/test/send-what-you-see-copy.test.tsx	data	reads the writing catalogu
 apps/webapp/test/sender-address-always-visible-screener.test.tsx	source-text	reads source as text (css, ts)	layer 2	write	
 apps/webapp/test/sender-address-always-visible.test.tsx	source-text	reads source as text (css, ts)	layer 2	write	
 apps/webapp/test/sender-audit.test.ts	data	reads data files (json): the message catalogue	none	removals	
+apps/webapp/test/sender-local-day.test.tsx	data	reads data files (json): the message catalogue	none	removals	
 apps/webapp/test/sender-screening.test.ts	source-text	reads source as text (ts, tsx)	layer 2	write	
 apps/webapp/test/sender-sheet-scope-fits.test.tsx	source-text	reads source as text (css)	stylelint:declaration-property-value-allowed-list	write	
 apps/webapp/test/sender-sheet-surface.test.tsx	source-text	reads source as text (css)	stylelint:declaration-property-value-allowed-list	write	

@@ -33,6 +33,7 @@ export function RuleLine({ who, person, goes, origin, act }: RuleLineProps) {
           type="button"
           className="oh-control oh-ruleline-who"
           aria-label={person.label}
+          aria-haspopup="dialog"
           data-tip={person.label}
           onClick={contact}
         >

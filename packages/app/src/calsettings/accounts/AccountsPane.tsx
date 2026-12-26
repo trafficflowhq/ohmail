@@ -78,7 +78,10 @@ export function AccountsPane({ sheet }: PaneBodyProps) {
     });
   const accounts = accountsOf(mirror.connections, mirror.calendars);
   const writable = writableOf(mirror.calendars, mirror.connections);
-  const newEvents = newEventsCalendarOf(settings.said?.newEventsCalendarId ?? null, writable)?.id ?? null;
+  const newEvents =
+    settings.said === null
+      ? null
+      : (newEventsCalendarOf(settings.said.newEventsCalendarId, writable)?.id ?? null);
   const save = settings.save;
   const saveNewEvents =
     save === "none"

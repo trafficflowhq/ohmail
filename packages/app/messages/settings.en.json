@@ -492,7 +492,7 @@
     "toastRetargetedRetroNone": "New matches go to {place}. Nothing to move from {from}.",
     "toastRetargetedRetroThere": "New matches go to {place}. Earlier ones are already there.",
     "toastRetargetedRetroUncounted": "New matches go to {place}. Moving earlier ones from {from} too.",
-    "toastRetargetedWalk": "New matches go to {place}. Moving {count} earlier matches too.",
+    "toastRetargetedWalk": "New matches go to {place}. Moving {count, plural, one {# earlier match} other {{count} earlier matches}} too.",
     "toastRetargetedWalkNone": "New matches go to {place}. Nothing left to move.",
     "toastRetargetedWalkUncounted": "New matches go to {place}. Moving earlier ones too.",
     "undo": "Undo",
