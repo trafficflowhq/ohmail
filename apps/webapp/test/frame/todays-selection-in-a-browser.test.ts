@@ -595,7 +595,8 @@ for (const engine of [chromium, webkit]) {
             await name.dispatchEvent("pointerdown", touch);
             await page.waitForTimeout(650);
             await name.dispatchEvent("pointerup", touch);
-            await name.dispatchEvent("click");
+            // A finger's own click counts one press; a click that counts none is a key's, and stays its own.
+            await name.dispatchEvent("click", { detail: 1 });
           }
           await press(page.getByRole("menuitem", { name: "Screening", exact: true }));
           await sheet.waitFor();

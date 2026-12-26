@@ -202,11 +202,13 @@ const pointer = async (
  * started, so nothing cleared the flag the hold had set. A test that skips half a gesture is
  * testing a sequence the device cannot produce.
  */
+/** The click a finger's release makes. It counts one press; a click that counts none is a key's. */
+const release = (row: Element): Promise<void> => click(row, { detail: 1 });
 const hold = async (row: Element): Promise<void> => {
   await pointer(row, "pointerdown", { pointerType: "touch" });
   await act(async () => { vi.advanceTimersByTime(500); });
   await pointer(row, "pointerup", { pointerType: "touch" });
-  await click(row);
+  await release(row);
   expect(pickedRows()).toHaveLength(0);
   await click(screen.getByRole("menuitem", { name: "Select" }));
 };
@@ -892,7 +894,7 @@ describe("a long press starts a selection on a phone", () => {
     await act(async () => { vi.advanceTimersByTime(500); });
     expect(pickedRows()).toHaveLength(0);
     await pointer(row, "pointerup", { pointerType: "touch" });
-    await click(row);
+    await release(row);
     expect(window.location.hash).toBe(before);
     expect(pickedRows()).toHaveLength(0);
     await click(screen.getByRole("menuitem", { name: "Select" }));
