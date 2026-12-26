@@ -23,7 +23,7 @@ export function snippetOfText(text: string, html?: string | null): string {
 /* A row of one symbol (asterisks, dashes, equals signs drawn as a separator in a plain-text letter) is no word: the
    preview skips it and shows the letter's first real words. Four or fewer stay (a card's "**** 1234"). Nothing of
    the letter is masked: a code in it stays in the preview as written. */
-const SEPARATOR = /([*=_~#+\-–—•·])(?:[ \u00a0]?\1){4,}/gu;
+const SEPARATOR = /(?:^|\s)([*=_~#+\-–—•·])(?:[ \u00a0]?\1){4,}(?=\s|$)/gu;
 
 function previewWords(text: string): string {
   return text.replace(SEPARATOR, " ").replace(/\s+/g, " ").trim() || text.replace(/\s+/g, " ").trim();

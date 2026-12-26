@@ -9,6 +9,7 @@ import { calendarOffers, connectionAllowsCalendarWrites, viewOnlyOf } from "../o
 import { dayOfIso } from "../grid/days.js";
 import { addDays, daySpanOf } from "../spans/days.js";
 import { occurrencesIn, type OccurrenceInput, type ShownOccurrence } from "../window.js";
+import { displayAddressee } from "../../text/idn.js";
 import type { InvitationRow } from "./contract.js";
 
 export interface InvitationsInput {
@@ -80,7 +81,7 @@ function rowOf(o: ShownOccurrence, input: InvitationsInput): InvitationRow {
     ...(o.series && o.series.id !== record.id && { seriesUpdatedAt: o.series.updatedAt }),
     title: record.title,
     day: o.day,
-    organizer: record.organizer?.name || record.organizer?.address || "",
+    organizer: record.organizer ? displayAddressee(record.organizer.name, record.organizer.address) : "",
     calendarId: calendar.id,
     answer: shownAnswerOf(record) ?? "none",
     cancelled: record.status === "cancelled",

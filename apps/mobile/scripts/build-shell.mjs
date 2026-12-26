@@ -230,6 +230,8 @@ async function page({ out, name, entry, template, define, plugins, splitting = f
     // The JSX functions stand under names of this build (web/jsx-runtime.js), which the minifier shortens.
     jsxImportSource: WEB,
     conditions: ["ohmail-source"],
+    // Asked for by a CommonJS file, it would come as CommonJS too, with every helper of tslib; its own module form takes two.
+    alias: { "intl-messageformat": "intl-messageformat/lib/index.js" },
     define: { "process.env.NODE_ENV": '"production"', ...define },
     loader: { ".woff2": "file", ".png": "file", ".svg": "file", ".webp": "file" },
     assetNames: "assets/[name]-[hash]",
