@@ -199,6 +199,25 @@ function shelfHintOf(folder: FolderEntity, shelf: readonly FolderEntity[]): stri
     : undefined;
 }
 
+/**
+ * What a shelf row is said by. With the same path pinned under a second mailbox ("Trips/Bills" on two boxes), the
+ * mailbox follows the hint; otherwise the name with its hint, as before.
+ */
+function shelfLabelOf(
+  folder: FolderEntity,
+  name: string | undefined,
+  hint: string | undefined,
+  shelf: readonly FolderEntity[],
+): string | undefined {
+  const twin =
+    hint !== undefined &&
+    folder.mailbox.trim() !== "" &&
+    folderParentOf(folder.name) !== null &&
+    shelf.some((g) => g !== folder && g.mailboxId !== folder.mailboxId && g.name === folder.name);
+  if (twin) return `${name || folderLeafOf(folder.name)}, ${hint}, ${folder.mailbox}`;
+  return hint && name ? `${name}, ${hint}` : name;
+}
+
 export function FolderRail(props: FolderRailProps) {
   const { shelf, open, writable } = props;
   const {
@@ -247,7 +266,7 @@ export function FolderRail(props: FolderRailProps) {
             ...rowCommand(f, true),
             ...words,
             hint,
-            label: hint && words.label ? `${words.label}, ${hint}` : words.label,
+            label: shelfLabelOf(f, words.label, hint, shelfed),
             current: shelfKeyOf(f) === open,
             drop: dropOf(f),
             target: targetOf(f),

@@ -3,5 +3,14 @@
 const SEPARATOR = /([*=_~#+\-–—•·])(?:[  ]?\1){4,}/gu;
 
 export function previewWords(text: string): string {
-  return text.replace(SEPARATOR, " ").replace(/\s+/g, " ").trim() || text;
+  return (
+    text
+      .replace(SEPARATOR, (match, symbol: string, offset: number) => {
+        /* A mask that hides card digits (* or • straight before a digit) is content, not a separator. */
+        const next = text[offset + match.length];
+        return symbol === "*" || symbol === "•" ? (next && next >= "0" && next <= "9" ? match : " ") : " ";
+      })
+      .replace(/\s+/g, " ")
+      .trim() || text
+  );
 }

@@ -69,6 +69,8 @@ export function CalendarHeadMenu({
   const ts = useText("calsettings");
   const shortcuts = useShortcutsMenu(onClose);
   const reading = useCalendarSettings(port, "none");
+  /* Closing a date that came from the More menu gives the keys back to the More button. */
+  const viaMore = useRef(false);
   const run = (act: () => void) => () => {
     onClose();
     act();
@@ -78,6 +80,7 @@ export function CalendarHeadMenu({
     return (
       <DateMenu
         anchor={anchors.date}
+        returnTo={viaMore.current ? anchors["more"] : undefined}
         where={where}
         settings={settings}
         toDate={toDate}
@@ -121,7 +124,10 @@ export function CalendarHeadMenu({
             desktop,
             run,
             today,
-            onOpen,
+            onOpen: (next: HeadMenu) => {
+              if (next === "date") viaMore.current = true;
+              onOpen(next);
+            },
             search,
             step,
             invitations,
@@ -247,6 +253,7 @@ function MoreItems({
 
 function DateMenu({
   anchor,
+  returnTo,
   where,
   settings,
   toDate,
@@ -254,6 +261,8 @@ function DateMenu({
   onClose,
 }: {
   anchor: ButtonRef;
+  /** Where the keys go at close when the date was opened from another control. */
+  returnTo?: ButtonRef;
   where: Where;
   settings: CalendarViewSettings;
   toDate: (day: string) => void;
@@ -273,7 +282,15 @@ function DateMenu({
   };
   const valid = dayOfIso(date) !== null;
   return (
-    <Menu open label={t("goToDate")} kind="card" anchor={anchor} initialFocus={dateField} onClose={onClose}>
+    <Menu
+      open
+      label={t("goToDate")}
+      kind="card"
+      anchor={anchor}
+      initialFocus={dateField}
+      resolveReturnFocus={returnTo ? () => returnTo.current : undefined}
+      onClose={onClose}
+    >
       <form
         className="cal-date-jump"
         onSubmit={(event) => {

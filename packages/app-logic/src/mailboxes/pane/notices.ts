@@ -170,6 +170,15 @@ export function useGapNotices(input: GapNoticesInput): PaneNotice[] {
       }
     }
     if (retired.size === 0) return;
+    setSaid((m) => {
+      let next: Map<string, GapSaid> | null = null;
+      for (const id of retired) {
+        if (m.has(id)) {
+          (next ??= new Map(m)).delete(id);
+        }
+      }
+      return next ?? m;
+    });
     setAnswered((s) => {
       let next: Set<string> | null = null;
       for (const k of s) {

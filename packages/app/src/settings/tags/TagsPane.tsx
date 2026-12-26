@@ -65,6 +65,7 @@ export function TagSettingsList({ model, at }: TagsPaneProps) {
           <RenameLine
             key={tag.id}
             tag={tag}
+            tags={tags}
             draft={editing.draft}
             onDraft={(draft) => setEditing({ id: tag.id, draft })}
             rename={verbs.rename}
@@ -144,6 +145,7 @@ function useRenameKeys(editingId: string | null) {
 
 function RenameLine(props: {
   tag: TagsModelTag;
+  tags: TagsModel["tags"];
   draft: string;
   onDraft: (draft: string) => void;
   rename: Verbs["rename"];
@@ -151,8 +153,12 @@ function RenameLine(props: {
   field: RefObject<HTMLInputElement | null>;
   t: Text;
 }) {
-  const { tag, draft, onDraft, rename, close, field, t } = props;
-  const next = renamed(tag, draft);
+  const { tag, tags, draft, onDraft, rename, close, field, t } = props;
+  const candidate = renamed(tag, draft);
+  // A sibling tag holding the name would make the server answer 409; only the tag's own name may be re-taken.
+  const others = tags.filter((x) => x.id !== tag.id);
+  const ask = candidate === null ? null : newTagName(others, draft);
+  const next = ask?.taken ? null : candidate;
   const save = () => {
     if (next === null) return;
     rename(tag.id, next);
@@ -161,6 +167,7 @@ function RenameLine(props: {
   return (
     <TagLine
       hue={tag.hue}
+      refusal={ask?.taken && candidate !== null ? t("tagTaken", { name: candidate }) : undefined}
       field={{
         label: t("tagRename"),
         value: draft,

@@ -62,7 +62,9 @@ export function AddressList({ plan }: PaneProps) {
           stamp={model.stamp}
           who={(m) =>
             m.from.address.trim().toLowerCase() === model.address.trim().toLowerCase()
-              ? (m.from.name ?? m.from.address)
+              ? m.from.name?.trim()
+                ? m.from.name
+                : m.from.address.trim()
               : t("row.to", { name: model.name })
           }
           where={model.placeOf}
