@@ -3,7 +3,7 @@
  * more apart the free stretch printed. It has no day head: the calendar's head says the day. What lies out of sight
  * above or below says its time and its title. Where each event stands is the grid's rule, read on the reader's clock.
  */
-import { allDayLabel, timedLabel } from "../calendar/chip-label.js";
+import { allDayLabel, segmentClock, timedLabel } from "../calendar/chip-label.js";
 import { ZoneNotice } from "../calendar/ZoneNotice.js";
 import {
   AllDayRow,
@@ -72,7 +72,7 @@ export function DayView(props: CalendarViewProps) {
     free: true,
   });
   const open = (e: CalendarEventView): void => props.onOpen(e.ref);
-  const said = (s: Segment<CalendarEventView>): string => `${clockOf(s.from)} ${s.item.title}`;
+  const said = (s: Segment<CalendarEventView>): string => `${segmentClock(s.from)} ${s.item.title}`;
   const freeText = (minutes: number) => t("free", { length: freeHours(t, minutes) });
 
   const calendar = useText("calendar");
