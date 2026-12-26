@@ -3,6 +3,7 @@
  * itself is). The screen takes types alone of the client engine.
  */
 import type { SignatureState } from "@ohmail/client-engine";
+import type { SenderNames } from "@ohmail/app-logic/writing/sender-names";
 import type { SendState } from "@ohmail/app-logic/writing/mail-send";
 import type { Pictures, SendSurface } from "@ohmail/app-logic/write/files";
 import type { ComposedTime, ScheduleFiles } from "@ohmail/app-logic/write/later";
@@ -21,6 +22,8 @@ export interface RecipientMoveInput {
 export type RecipientMoveOutput = { readonly to: string; readonly cc: string; readonly bcc: string } | null;
 
 export interface WriteBeside {
+  /** The one question of a mailbox that sends without a name, and its answer. Absent: no such question is asked. */
+  readonly senderNames?: SenderNames;
   /** The session's storage scope: whose letter this is. Required; never defaulted. */
   readonly scope: string;
   readonly online: () => boolean;

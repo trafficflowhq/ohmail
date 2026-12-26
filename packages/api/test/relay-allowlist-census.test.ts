@@ -153,7 +153,8 @@ describe("the projection the sidecar reads matches the table", () => {
     expect(mayRelay("GET", "/drafts/x/schedule/files")).toBe(true);
     // 210 -> 214 with the files of a draft (mail 0257): kept on the account's server, so a desktop signed in to it puts them there.
     // 214 -> 217 with a person's own passkeys: a desktop signed in to the account's server lists, names and removes them.
-    expect(RELAY_ALLOWLIST.length).toBe(217);
+    // 217 -> 218 with the answer to a mailbox's one question about its sender name.
+    expect(RELAY_ALLOWLIST.length).toBe(218);
   });
 
   it("every pattern in the projection is a real route", () => {

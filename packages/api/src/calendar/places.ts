@@ -179,7 +179,7 @@ async function jsonOf(stream: AsyncIterable<unknown> & { destroy(): unknown }, d
     chunks.push(bytes);
   }
   try {
-    return JSON.parse(Buffer.concat(chunks).toString("utf8")) as unknown;
+    return JSON.parse(new TextDecoder().decode(Buffer.concat(chunks))) as unknown;
   } catch {
     return undefined;
   }

@@ -123,6 +123,7 @@ export const WRITE_ROWS: Readonly<Record<string, WriteRoute>> = {
   "POST /mailboxes/:id/profile-import/replace": none,
   "POST /mailboxes/:id/release": mbx,
   "POST /mailboxes/:id/resync": none,
+  "POST /mailboxes/:id/sender-name": mbx,
   "POST /mailboxes/oauth/microsoft/complete": mbx,
   "POST /mailboxes/oauth/microsoft/device/poll": mbx,
   "POST /mailboxes/oauth/microsoft/device/start": none,

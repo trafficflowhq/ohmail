@@ -35,6 +35,8 @@ import type { OhmailEngine } from "@ohmail/client-engine";
 import { useConsent, usePartition } from "@ohmail/app-logic/consent";
 import { useDerivedVersion, useEngine, useSyncStatus } from "@ohmail/app-logic/engine";
 import { useMailState } from "@ohmail/app-logic/mail-state";
+import type { MailboxId } from "@ohmail/app-logic/mailboxes/connect/types";
+import { NO_ANSWER } from "@ohmail/app-logic/mailboxes/connect/use-machine";
 import type { MailboxFacts } from "@ohmail/app-logic/mail-state/mail-state";
 import { usePresented } from "@ohmail/app-logic/reading";
 import { useStableCallback } from "@ohmail/app-logic/press/stable-callback";
@@ -45,6 +47,11 @@ import type { ComposerPlace } from "@ohmail/app-logic/writing/composer-types";
 import type { DraftReplyWire } from "@ohmail/app-logic/writing/draft-reply";
 import { useMayHandOffFor } from "@ohmail/app-logic/writing/send-handoff";
 import { sendsInThread, undoSendWindow } from "@ohmail/app-logic/writing/mail-send";
+import {
+  useSenderNames,
+  type AnswerSenderName,
+  type SenderNames,
+} from "@ohmail/app-logic/writing/sender-names";
 import type { ShellComposeInput } from "@ohmail/app-logic/writing/shell-compose";
 import {
   MAIL_HOME,
@@ -58,7 +65,7 @@ import {
   type PlaceId,
 } from "../../frame/index.js";
 import { useWindowHost } from "../../frame/windows.js";
-import { NONE, type LinkedDraft } from "../../host/index.js";
+import { NONE, type HostContract, type LinkedDraft } from "../../host/index.js";
 import { useTextLookup } from "../../text/index.js";
 import { COMPOSER_WORDS, fileSize } from "./writing-words.js";
 
@@ -86,6 +93,8 @@ export interface WritingInputs {
   /** The account's mailbox facts, or null while they cannot be seen. */
   readonly facts: MailboxFacts[] | null;
   readonly lists: ComposerLists;
+  /** The one question about a sender name; undefined where the host has no door for its answer. */
+  readonly senderNames: SenderNames | undefined;
   /** The whole catalogue's reader, as the composer is handed it. */
   readonly t: Translator;
 }
@@ -245,6 +254,26 @@ function useHandedLetter(atWrite: boolean): { link: LinkedDraft | null; seeded: 
   return { link: queue[0] ?? null, seeded };
 }
 
+/** The host has no door for the answer: nothing is asked there, so this is never said. */
+const NO_DOOR = { ok: false, refusal: NO_ANSWER } as const;
+
+const doorOf = (host: HostContract) =>
+  host.wires.mailboxes === NONE ? NONE : host.wires.mailboxes.answerSenderName;
+const asksForNames = (host: HostContract): boolean => doorOf(host) !== NONE;
+
+/** The names letters go under, as this frame shows them, over the host's roster and its door for the one question. */
+function useNames(
+  host: HostContract,
+  facts: MailboxFacts[] | null,
+  refresh: () => Promise<void>,
+): SenderNames {
+  const answer: AnswerSenderName = useStableCallback(async (mailboxId, use) => {
+    const door = doorOf(host);
+    return door === NONE ? NO_DOOR : door(mailboxId as MailboxId, use);
+  });
+  return useSenderNames(facts, answer, refresh);
+}
+
 export function useWritingInputs(): WritingInputs {
   const { host, route } = useFrame();
   const currentWindow = useWindowHost()?.current;
@@ -257,7 +286,8 @@ export function useWritingInputs(): WritingInputs {
   const draftReplies =
     consent.draftReplies ?? reader.list<{ draftReplies?: boolean }>("settings")[0]?.draftReplies;
   const { ownAddresses } = usePartition();
-  const { state, mailboxes: facts } = useMailState();
+  const { state, mailboxes: facts, refresh } = useMailState();
+  const names = useNames(host, facts, refresh);
   const presented = usePresented();
   const sync = useSyncStatus();
   const lists = useComposerLists(engine, reader, derived);
@@ -326,8 +356,11 @@ export function useWritingInputs(): WritingInputs {
     mailtoDraft: link,
     onMailtoDraftSeeded: seeded,
     mayHandOffFor,
+    senderNameShown: names.shown,
+    rereadMailboxes: () => void refresh(),
     undoSendMs: sendsInThread() ? undoSendWindow() : undefined,
     scope,
   };
-  return { composer, engine, scope, replyTo, facts, lists, t };
+  const senderNames = asksForNames(host) ? names : undefined;
+  return { composer, engine, scope, replyTo, facts, lists, senderNames, t };
 }

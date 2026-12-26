@@ -98,6 +98,7 @@
     "statusUploadDropped": "Not sent. The connection dropped. Your draft is kept, so try again.",
     "statusNotSignedIn": "Not sent. Sign in again under Mailboxes, then send your draft.",
     "statusDraftChanged": "Not sent. Review edits from another window or device before sending.",
+    "statusSenderNameChanged": "Not sent. The sender name changed. Check From before you send again.",
     "statusNotSavedFirst": "Not sent. Save the draft first and try again.",
     "statusDraftUnsaved": "Not sent. Your edits weren’t saved. Check the draft and retry.",
     "statusScheduleUnconfirmed": "We couldn’t confirm that this was scheduled, and it may have gone already. Look in Sent and under Scheduled before you set a time again.",
@@ -311,6 +312,7 @@
     "statusUploadDropped": "Not sent. The connection dropped. Your draft is kept, so try again.",
     "statusNotSignedIn": "Not sent. Sign in again under Mailboxes, then send your draft.",
     "statusDraftChanged": "Not sent. Review edits from another window or device before sending.",
+    "statusSenderNameChanged": "Not sent. The sender name changed. Check From before you send again.",
     "statusNotSavedFirst": "Not sent. Save the draft first and try again.",
     "statusDraftUnsaved": "Not sent. Your edits weren’t saved. Check the draft and retry.",
     "statusScheduleUnconfirmed": "We couldn’t confirm that this was scheduled, and it may have gone already. Look in Sent and under Scheduled before you set a time again.",
@@ -412,6 +414,7 @@
       "tooLarge": "Not sent. It's too large to send. Shorten it and send again.",
       "stagingRefused": "Not sent. Remove the largest attachments from your draft and try again.",
       "draftChanged": "Not sent. Review edits from another window or device before sending.",
+      "senderNameChanged": "Not sent. The sender name changed. Check From before you send again.",
       "notSavedFirst": "Not sent. Save the draft first and try again.",
       "draftUnsaved": "Not sent. Your edits weren’t saved. Check the draft and retry.",
       "scheduleUnconfirmed": "We couldn’t confirm that this was scheduled, and it may have gone already. Look in Sent and under Scheduled before you set a time again.",
@@ -538,6 +541,12 @@
       "embedded": "{filename} (embedded)",
       "tooLarge": "The forwarded files are over {limit}. Remove some to send it.",
       "totalTooLarge": "This is over the {limit} your mail server takes. Remove some files to send it."
+    },
+    "sendAs": {
+      "question": "Send as {name}?",
+      "use": "Use the name",
+      "leave": "Leave it",
+      "failed": "Couldn’t save the sender name. Try again."
     },
     "from": {
       "label": "From",

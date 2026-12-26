@@ -18,6 +18,23 @@ export function forgetListVisits(window: Window): string[] {
   return [TRAVERSED_LISTS];
 }
 
+/** Keeps an unchanged record whole; a damaged one is nothing rather than a broken position. */
+function intact(value: unknown): ListEntryPosition | undefined {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return undefined;
+  const view = value as Record<string, unknown>;
+  if (typeof view.key !== "string") return undefined;
+  if (view.id !== null && typeof view.id !== "string") return undefined;
+  if (typeof view.offset !== "number" || !Number.isFinite(view.offset)) return undefined;
+  if (typeof view.top !== "number" || !Number.isFinite(view.top)) return undefined;
+  if (
+    view.footerOffset !== null &&
+    (typeof view.footerOffset !== "number" || !Number.isFinite(view.footerOffset))
+  ) {
+    return undefined;
+  }
+  return value as ListEntryPosition;
+}
+
 function pendingIn(storage: Storage): Record<string, ListEntryPosition> {
   const raw = storage.getItem(TRAVERSED_LISTS);
   if (raw === null) return {};
@@ -58,7 +75,7 @@ export function historyListPosition(
     const local = visited.get(id);
     if (local?.generation === generation) return local.view;
     try {
-      return pendingIn(window.sessionStorage)[id];
+      return intact(pendingIn(window.sessionStorage)[id]);
     } catch {
       return undefined;
     }
@@ -78,7 +95,7 @@ export function historyListPosition(
   }
 
   return {
-    read: () => pending(visit()) ?? history.state?.ohmailListPosition,
+    read: () => pending(visit()) ?? intact(history.state?.ohmailListPosition),
     save(view) {
       write({ ohmailListPosition: view });
     },

@@ -18,12 +18,16 @@ function foldName(s: string): string {
   return s.toLowerCase().normalize("NFC").trim().replace(/\s+/g, " ");
 }
 
-/** How near a person is to the text: 0 nearest; null not meant at all. */
+/** The text is one whole address of the book: nearer than any name prefix. */
+const EXACT_ADDRESS = -1;
+
+/** How near a person is to the text: −1 is the exact address, 0 the nearest name, null not meant at all. */
 function rankOf(p: Pick<AddressBookEntry, "name" | "address">, t: string): number | null {
+  const address = p.address.toLowerCase();
+  if (address === t) return EXACT_ADDRESS;
   const name = p.name.toLowerCase();
   const folded = foldName(p.name);
   const q = foldName(t);
-  const address = p.address.toLowerCase();
   if (name.startsWith(t) || folded.startsWith(q)) return 0;
   if (name.split(/\s+/).some((w) => w.startsWith(t)) || folded.split(" ").some((w) => w.startsWith(q)))
     return 1;
@@ -44,8 +48,8 @@ export function onePersonMeant(text: string, book: readonly AddressBookEntry[]):
   let bestRank = Number.POSITIVE_INFINITY;
   let atBest = 0;
   for (const p of book) {
-    if (p.address.toLowerCase() === t) return p;
     const rank = rankOf(p, t);
+    if (rank === EXACT_ADDRESS) return p;
     if (rank === null || rank > bestRank) continue;
     if (rank < bestRank) {
       best = p;

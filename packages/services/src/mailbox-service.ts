@@ -43,7 +43,7 @@ import {
 } from "./mailbox-filings.js";
 import type { KeyProvider } from "./auth/crypto.js";
 import { holdLiveSession } from "./auth/session-lifecycle.js";
-import { signUpNameFor } from "./sign-up-name.js";
+import { lastDecisionOn, profileNameOf, type StartingName } from "./sign-up-name.js";
 import type { FetchingDTO } from "./dto/types.js";
 // The window's vocabulary, from the one place it is defined (core), so the ceremony that writes
 // `dormancy_days` and `screening_scope` cannot disagree with the two cutlines that read them.
@@ -54,8 +54,8 @@ import {
 
 const asTx = (ctx: ServiceContext): Tx => bridgeTx(ctx.db);
 
-const validatedDisplayName = (patch: UpdateMailboxBody): UpdateMailboxBody => {
-  if (!("displayName" in patch)) return patch;
+const validatedDisplayName = <B extends { displayName?: string | null }>(patch: B): B => {
+  if (!("displayName" in patch) || patch.displayName === undefined) return patch;
   const raw = patch.displayName;
   if (raw === null) return patch;
   if (typeof raw !== "string") {
@@ -70,6 +70,20 @@ const validatedDisplayName = (patch: UpdateMailboxBody): UpdateMailboxBody => {
   }
   return { ...patch, displayName: displayName === "" ? null : displayName };
 };
+
+/**
+ * The name a new row starts with: the one the form handed over, none included, is the person's own decision; where the
+ * connection says nothing, only an earlier decision about this address stands ({@link lastDecisionOn}).
+ */
+const startingName = async (
+  tx: Tx, ctx: ServiceContext, address: string, given: string | null | undefined,
+): Promise<StartingName> => given === undefined
+  ? lastDecisionOn(tx, ctx, address)
+  : { displayName: given, senderNameDecidedAt: ctx.now() };
+
+/** A mailbox nobody was ever asked about: it sends the bare address, and a new letter may ask once. */
+const asksForName = (m: MailboxRow): boolean =>
+  m.displayName === null && m.senderNameDecidedAt === null && m.status !== "disabled";
 
 /**
  * Where the Agree press reports a settings doorbell that failed after its commit. Module scope and
@@ -320,7 +334,8 @@ const trustClaim = (block: { trustCertificate?: unknown } | undefined): { trustC
 export interface CreateMailboxBody {
   provider: string;
   address: string;
-  displayName?: string;
+  /** The name letters carry, or null for none. Left out by a connection that did not ask: nobody has decided, and a new letter will. */
+  displayName?: string | null;
   /** OAuth rows are written only by {@link connectOAuth}, after a provider grant. */
   authKind?: "password";
   /**
@@ -1311,7 +1326,9 @@ export class MailboxService {
       const now = ctx.now();
       const facts = await this.factsFor(ctx, now, rows.map((r) => r.id), db);
       const firstRead = opts.firstRead ? await readFirstReadCounts(ctx, db, rows, now, opts.firstRead) : null;
-      return { rows, facts, counts, now, firstRead };
+      // Read only while a mailbox still has the question: once each is answered a poll asks nothing more.
+      const ownName = rows.some(asksForName) ? await profileNameOf(bridgeTx(db), ctx) : null;
+      return { rows, facts, counts, now, firstRead, ownName };
     };
     // A hosted pool binds the roster once and can send the binding with its first read.
     const roster = onServerPool(ctx.db)
@@ -1320,7 +1337,7 @@ export class MailboxService {
       )
       : await readRoster(ctx.db);
     if (roster === null) return [];
-    const { rows, facts, counts, now, firstRead } = roster;
+    const { rows, facts, counts, now, firstRead, ownName } = roster;
     const out: (MailboxDTO & FirstReadProjection)[] = [];
     for (const m of rows) {
       /* `?? 0` and not `map.get(id)` bare: a mailbox holding no mail produces NO GROUP ROW, so
@@ -1328,7 +1345,7 @@ export class MailboxService {
          field, which on this wire means "nobody asked" about a mailbox somebody did ask
          about. An empty mailbox has an answer and it is zero. */
       const dto = await this.toDTO(ctx, m, counts ? counts.get(m.id) ?? 0 : undefined,
-        { now, facts: facts.get(m.id) ?? NO_FACTS });
+        { now, facts: facts.get(m.id) ?? NO_FACTS, ownName });
       out.push(firstRead && m.status !== "disabled"
         ? { ...dto, firstReadCounts: firstRead.get(m.id) ?? { imported: 0, screened: 0, history: 0 } }
         : dto);
@@ -1677,6 +1694,7 @@ export class MailboxService {
   async create(
     ctx: ServiceContext, body: CreateMailboxBody, opts: CreateMailboxOptions,
   ): Promise<MailboxDTO> {
+    body = validatedDisplayName(body);
     // Connect a mailbox: insert the row, envelope-encrypt the password(s) per transport; `meta`
     // carries only non-secret params. The limit gate and the insert are ONE transaction, in this
     // order: `assertMayAddMailbox` takes `FOR UPDATE` on the account row before counting, so two
@@ -1808,7 +1826,7 @@ export class MailboxService {
         accountId: ctx.accountId,
         provider: body.provider,
         address,
-        displayName: body.displayName ?? await signUpNameFor(tx, ctx, address),
+        ...await startingName(tx, ctx, address, body.displayName),
         authKind,
         organizerRole: "reader",
         organizeConsentedAt: null,
@@ -1883,6 +1901,7 @@ export class MailboxService {
   async connectOAuth(
     ctx: ServiceContext, input: ConnectOAuthMailboxInput, opts: ConnectOAuthOptions,
   ): Promise<ConnectOAuthResult> {
+    input = validatedDisplayName(input);
     // Connect or reconnect an OAuth2 mailbox — the write end of the consent ceremony. Neither `POST
     // /mailboxes` nor `PATCH` can serve this: nobody typed the address (it comes from the
     // `id_token`'s `preferred_username`, so this method resolves the row itself), and a reconnect
@@ -2004,7 +2023,7 @@ export class MailboxService {
         await tx.update(mailboxes).set({
           status: "connected",
           authKind: "oauth",
-          ...(input.displayName !== undefined ? { displayName: input.displayName ?? null } : {}),
+          ...(input.displayName !== undefined ? { displayName: input.displayName, senderNameDecidedAt: ctx.now() } : {}),
           errorCode: null, errorDetail: null, failedAt: null, retryCount: 0, retryAfter: null,
           ...(row.syncBlockedReason === "organizer_folders_unavailable" || row.organizerFolderBlockSince !== null
             ? {} : { syncBlockedReason: null, syncBlockedSince: null }),
@@ -2044,7 +2063,7 @@ export class MailboxService {
         accountId: ctx.accountId,
         provider: input.provider,
         address,
-        displayName: input.displayName ?? await signUpNameFor(tx, ctx, address),
+        ...await startingName(tx, ctx, address, input.displayName),
         authKind: "oauth",
         organizerRole: "reader",
         organizeConsentedAt: null,
@@ -2141,7 +2160,10 @@ export class MailboxService {
       const current = await this.ownedRowOn(tx, ctx, id, { forUpdate: true }); // 404 if not owned
 
       const set: Partial<MailboxRow> = {};
-      if ("displayName" in patch) set.displayName = patch.displayName ?? null;
+      if ("displayName" in patch) {
+        set.displayName = patch.displayName ?? null;
+        set.senderNameDecidedAt = ctx.now();
+      }
       if (patch.status) set.status = patch.status;
       const editsMailbox = "displayName" in patch || Boolean(patch.status || patch.imap?.pass || patch.smtp?.pass);
       const resetsRetry = editsMailbox && (current.status === "error" || current.retryAfter !== null);
@@ -2513,6 +2535,27 @@ export class MailboxService {
     await asTx(ctx).update(mailboxes)
       .set({ inboundQuietDismissedAt: ctx.now() })
       .where(and(eq(mailboxes.id, id), eq(mailboxes.accountId, ctx.accountId)));
+    return this.toDTO(ctx, await this.ownedRow(ctx, id));
+  }
+
+  /**
+   * The answer to a new letter's one question, "Send as …?", over a mailbox nobody was asked about: yes or no, and no
+   * name ever rides it. The one name a yes writes is the person's own as this server has it, the name it offered, so the
+   * answer needs no second factor. A name or a decision that came first stands: the statement itself names the row
+   * still open, and the reply says how it is.
+   */
+  async answerSenderName(ctx: ServiceContext, id: string, body: { use?: unknown }): Promise<MailboxDTO> {
+    if (typeof body?.use !== "boolean") throw new ServiceError("validation_failed", 400, "use must be true or false");
+    await this.ownedRow(ctx, id); // 404 if not owned
+    await asTx(ctx).transaction(async (tx) => {
+      const displayName = body.use ? await profileNameOf(tx, ctx) : null;
+      if (body.use && displayName === null) throw new ServiceError("conflict", 409, "there is no name to use");
+      await tx.update(mailboxes).set({ displayName, senderNameDecidedAt: ctx.now() })
+        .where(and(
+          eq(mailboxes.id, id), eq(mailboxes.accountId, ctx.accountId),
+          isNull(mailboxes.displayName), isNull(mailboxes.senderNameDecidedAt), ne(mailboxes.status, "disabled"),
+        ));
+    });
     return this.toDTO(ctx, await this.ownedRow(ctx, id));
   }
 
@@ -3495,7 +3538,7 @@ export class MailboxService {
 
   private async toDTO(
     ctx: ServiceContext, m: MailboxRow, messageCount?: number,
-    given?: { now: Date; facts: MailboxFacts },
+    given?: { now: Date; facts: MailboxFacts; ownName?: string | null },
   ): Promise<MailboxDTO> {
     // MailboxDTO — identity + lifecycle + a per-folder sync summary. NEVER credentials.
     //
@@ -3570,6 +3613,8 @@ export class MailboxService {
       // surfaces read the one set the router and the rule refusal read rather than re-deriving it.
       addressIsOwn: mailboxCountsAsOwn(m),
       displayName: m.displayName,
+      ...(given?.ownName && asksForName(m) ? { senderNameOffer: given.ownName } : {}),
+      ...(m.senderNameDecidedAt ? { senderNameDecidedAt: m.senderNameDecidedAt.toISOString() } : {}),
       status: m.status as MailboxDTO["status"],
       authKind: m.authKind as MailboxDTO["authKind"],
       lastSyncAt: m.lastSyncAt ? m.lastSyncAt.toISOString() : null,

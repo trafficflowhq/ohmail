@@ -86,9 +86,16 @@ export interface LetterInvitationsInput {
 /** The mailed invitations from today on that no calendar holds as an invitation, the earliest day first. */
 export function letterInvitations(input: LetterInvitationsInput): InvitationRow[] {
   const own = new Set(input.ownAddresses.map(folded));
-  const held = new Map<string, CalendarEventRecord[]>();
-  for (const { record } of input.events)
-    if (record.myAnswer !== null) held.set(record.uid, [...(held.get(record.uid) ?? []), record]);
+  // The key index lets an exact hit skip the scan; records stay for the custom-zone fallback.
+  const held = new Map<string, { keys: Set<string>; records: CalendarEventRecord[] }>();
+  for (const { record } of input.events) {
+    if (record.myAnswer === null) continue;
+    const group = held.get(record.uid);
+    if (group) {
+      group.keys.add(record.recurrenceId);
+      group.records.push(record);
+    } else held.set(record.uid, { keys: new Set([record.recurrenceId]), records: [record] });
+  }
   const invited = input.letters.filter((letter) => letter.invitation);
   const peers = new Map<string, Letter[]>();
   for (const letter of invited) {
@@ -104,7 +111,13 @@ export function letterInvitations(input: LetterInvitationsInput): InvitationRow[
     if (!invitation || invitation.method !== "REQUEST" || !invitation.invitedAddress || !invitation.organizer)
       continue;
     if (own.has(folded(invitation.organizer)) || ELSEWHERE.has(placeOfFolder(letter.folder) ?? "")) continue;
-    if (held.get(invitation.uid)?.some((r) => sameOccurrence(r, invitation.recurrenceId, input.zones)))
+    const group = held.get(invitation.uid);
+    if (group?.keys.has(invitation.recurrenceId)) continue;
+    if (
+      group &&
+      invitation.recurrenceId.includes("|") &&
+      group.records.some((r) => sameOccurrence(r, invitation.recurrenceId, input.zones))
+    )
       continue;
     const key = JSON.stringify([
       mailboxId,

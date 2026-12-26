@@ -660,6 +660,7 @@ const CENSUS: Readonly<Record<string, Disposition>> = {
   },
   // The gap offer's answer: a boolean and two counts compared with the row's own integers, no more.
   "POST /mailboxes/:id/gap-letters": { scalarsOnly: true },
+  "POST /mailboxes/:id/sender-name": { scalarsOnly: true },
   // The two presses on waiting filings: a folder name (at most FILINGS_FOLDER_MAX_CHARS, compared
   // verbatim) and an instant; each press touches at most FILINGS_PRESS_MAX rows.
   "POST /mailboxes/:id/filings/retry": { bounds: [FILINGS_FOLDER_MAX_CHARS, FILINGS_PRESS_MAX] },

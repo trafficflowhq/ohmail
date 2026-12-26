@@ -119,8 +119,9 @@ function WritingOver({
     () => ({
       ...writeBesideOf(engine, scope, ceiling, metered, fileSize, () => online.current, preferences),
       pickFile,
+      ...(inputs.senderNames ? { senderNames: inputs.senderNames } : {}),
     }),
-    [engine, scope, ceiling, metered, pickFile, preferences],
+    [engine, scope, ceiling, metered, pickFile, preferences, inputs.senderNames],
   );
   return (
     <WriteAbove writing={writing} beside={beside}>

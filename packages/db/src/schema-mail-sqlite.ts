@@ -397,6 +397,8 @@ export const mailboxes = sqliteTable("mailboxes", {
   heldElsewhereUntil: integer("held_elsewhere_until", { mode: "timestamp_ms" }),
   organizerFolderBlockSince: integer("organizer_folder_block_since", { mode: "timestamp_ms" }),
   inboxCheckedAt: integer("inbox_checked_at", { mode: "timestamp_ms" }), // last completed INBOX check, independent of the full walk
+  /** Mail 0259: when a person last said what name this mailbox sends under, none included; NULL where nobody was asked. */
+  senderNameDecidedAt: integer("sender_name_decided_at", { mode: "timestamp_ms" }),
 }, (t) => ({
   // Mail 0161: the list read, the caller's mailboxes in id order. Prebuilt CONCURRENTLY on a server.
   ixIdAccount: uniqueIndex("mailboxes_id_account_uq").on(t.id, t.accountId),
@@ -1896,6 +1898,8 @@ export const drafts = sqliteTable("drafts", {
   attachmentNames: text("attachment_names", { mode: "json" }).$type<string[]>(),
   // Mail 0258: whose save the content is, `<version>.<digest of the save's key>` (`draftSavedAs`); NULL where no key was given.
   savedBy: text("saved_by"),
+  /** Mail 0259: the sender name an appointment was made under, behind its key and mailbox (`sendNameFor`); NULL where none was stated. */
+  sendName: text("send_name"),
 }, (t) => ({
   ixAccount: index("drafts_account_updated_idx").on(t.accountId, t.updatedAt),
   uqWfDedup: unique("drafts_workflow_dedup_key_unique").on(t.workflowDedupKey),   // per-step idempotency

@@ -319,6 +319,12 @@ export interface MailboxesWire {
     ((mailboxId: MailboxId, o: { password?: Secret }) => Promise<Answered<OrganizeAnswer>>) | None;
   stopOrganizing: ((mailboxId: MailboxId) => Promise<Answered<ReleaseAnswer>>) | None;
   dismissForwardingNotice: ((mailboxId: MailboxId) => Promise<Answered<MailboxRow>>) | None;
+  /**
+   * The answer to a new letter's one question, "Send as …?", yes or no: the server writes the person's own name or none,
+   * and no name rides the answer. It says the name the mailbox then sends under, a decision that came first included. `none`: this shell asks no such question.
+   */
+  answerSenderName:
+    ((mailboxId: MailboxId, use: boolean) => Promise<Answered<{ displayName: string | null }>>) | None;
   selfCheck: ((mailboxId: MailboxId) => Promise<Answered<unknown>>) | None;
   filings:
     | {

@@ -357,10 +357,10 @@ describe("the door's sender name", () => {
     return seen;
   };
 
-  it("reaches the engine trimmed and collapsed, and a blank name is absent", async () => {
+  it("reaches the engine trimmed and collapsed, and a blank is said as none: it is an answer", async () => {
     expect((await started("  Ada \t Lovelace ")).displayName).toBe("Ada Lovelace");
-    expect("displayName" in (await started("   "))).toBe(false);
-    expect("displayName" in (await started(""))).toBe(false);
+    expect((await started("   ")).displayName).toBeNull();
+    expect((await started("")).displayName).toBeNull();
   });
 });
 

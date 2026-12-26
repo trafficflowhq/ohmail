@@ -515,10 +515,13 @@ export function isPendingOutboxSend(row: unknown): boolean {
     && (entry.withdrawn !== true || (entry.withdrawOwed === true && entry.wired === true));
 }
 
-/** The save before Send could not vouch for the message, so its picked files are still draft material. */
+/**
+ * Nothing left, over something the person mends in the draft: the save before Send could not vouch for the message, or
+ * the mailbox sends under another name than the one on screen. Its picked files are still draft material.
+ */
 export function isSendSaveRefusal(code: string | null | undefined): boolean {
   return code === "validation_failed" || code === "from_mailbox_unconfirmed"
-    || code === "bcc_unsupported" || code === "draft_unsaved";
+    || code === "bcc_unsupported" || code === "draft_unsaved" || code === "sender_name_changed";
 }
 
 export const OUTBOX_ABANDONED_TYPE = "outbox_abandoned";

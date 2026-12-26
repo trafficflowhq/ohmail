@@ -12,7 +12,7 @@ import { deleteTag, renameTag } from "../press/tag-verbs.js";
 import { useStableCallback } from "../press/stable-callback.js";
 import { usePresented } from "../reading/presented-mirror.js";
 import { useDayClock } from "../session/day-clock.js";
-import { stampOver } from "../text/format.js";
+import { labelIdsOf, stampOver } from "../text/format.js";
 import { compareTagOrder, useTagsList, type TagsModel } from "./model.js";
 
 /** What only Tags' seat can read. */
@@ -33,7 +33,7 @@ export function useTagsLive(
     () =>
       atStamp(
         derived,
-        presented.list<EngineMessage>("message").filter((m) => (m.labels?.length ?? 0) > 0),
+        presented.list<EngineMessage>("message").filter((m) => labelIdsOf(m).length > 0),
       ),
     [presented, derived],
   );
@@ -72,7 +72,7 @@ export function useTagsRailLive(): {
     /* A row held without its labels (an older mirror's, as the engine's shadow reads it) carries none: the group is
        drawn at every place, and one such row must not take the frame down with it. */
     for (const m of presented.list<EngineMessage>("message"))
-      for (const id of m.labels ?? []) carrying.set(id, (carrying.get(id) ?? 0) + 1);
+      for (const id of labelIdsOf(m)) carrying.set(id, (carrying.get(id) ?? 0) + 1);
     // Match the account's tag list even when sync or the reopened mirror delivers rows in another order.
     const tags = [...engine.read().list<TagDTO>("tag")].sort(compareTagOrder);
     return atStamp(derived, { tags: tags.map((tag) => ({ tag, count: carrying.get(tag.id) ?? 0 })) });

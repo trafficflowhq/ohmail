@@ -79,6 +79,11 @@ export interface EnsureLocalWorldInput {
    */
   address: string | null;
   displayName?: string;
+  /**
+   * What a person said on this install's own form about the name the mailbox's letters carry, null for none: written on
+   * its row, new or standing, as the decision it is. Absent: nobody was asked on this start.
+   */
+  senderName?: string | null;
   now: Date;
   /** Which door builds the world; a cloud door's mailboxes come from the account's list. */
   door?: "local" | "cloud";
@@ -116,7 +121,7 @@ export async function ensureLocalWorld(db: LocalDb, input: EnsureLocalWorldInput
              install, not a claim about a mailbox, and a paired door has not been told one. The
              mirror carries the real addresses on the mailbox rows it pulls. */
           email: input.address?.toLowerCase() ?? "",
-          displayName: input.displayName ?? "",
+          displayName: input.displayName ?? input.senderName ?? "",
           // See the header: the gate's question is answered by the tier, not skipped.
           emailVerifiedAt: input.now,
         })
@@ -201,6 +206,10 @@ export async function ensureLocalWorld(db: LocalDb, input: EnsureLocalWorldInput
        spawn into (it will not start an engine without `OHMAIL_IMAP_HOST`/`USER`), stated here
        rather than left to be a lookup that silently matches no row. */
     const standing = seedRow ?? nonTombstoned.find((r) => r.status !== "disabled") ?? null;
+    if (seedRow !== null && input.senderName !== undefined) {
+      await db.update(mailboxes).set({ displayName: input.senderName, senderNameDecidedAt: input.now })
+        .where(and(eq(mailboxes.id, seedRow.id), eq(mailboxes.accountId, accountId)));
+    }
     return {
       accountId,
       userId,
@@ -231,6 +240,7 @@ export async function ensureLocalWorld(db: LocalDb, input: EnsureLocalWorldInput
            to create is the one the address names. */
         address: input.address!,
         ...(input.displayName ? { displayName: input.displayName } : {}),
+        ...(input.senderName !== undefined ? { displayName: input.senderName, senderNameDecidedAt: input.now } : {}),
         status: "connected",
         /* The pre-consent state is a READER, on this door too. This was `organizeConsentedAt:
          * input.now`, on the premise "there is no consent screen here" — no longer true: the guided

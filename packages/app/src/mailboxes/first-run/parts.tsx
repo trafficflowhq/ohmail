@@ -6,6 +6,7 @@
 import { useRef, useState, type ReactNode } from "react";
 import { Button, Dialog, Menu, MenuItem, StepDots, type PageProps } from "@ohmail/ui/base";
 import type { OnboardingDoor } from "@ohmail/app-logic/doors/onboarding";
+import type { SenderFacts } from "@ohmail/app-logic/mailboxes/connect/types";
 import type { Said as SaidLine } from "@ohmail/app-logic/mailboxes/connect/refusal";
 import type { FirstRun } from "@ohmail/app-logic/mailboxes/first-run/use-first-run";
 import { SETUP_SCREENS, SETUP_STAGES, setupStageIndex } from "../../doors/setup-progress.js";
@@ -24,6 +25,8 @@ export interface StepProps {
   /** The connect form's wire: the host's `wires.connect`. */
   readonly connect: ConnectWire | None;
   readonly deviceReady: boolean;
+  /** Whose letters a new mailbox carries: the connect form's name field shows the name by it. */
+  readonly sender: SenderFacts;
   readonly onCodeStarted?: () => void;
 }
 

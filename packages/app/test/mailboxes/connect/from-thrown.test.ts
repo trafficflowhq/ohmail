@@ -29,6 +29,16 @@ const door = (over: Partial<ThrowingFirstRun> = {}): ThrowingFirstRun => ({
 });
 
 describe("connectWireOver", () => {
+  it("hands the chosen sender name only to connect", async () => {
+    const old = door();
+    const wire = connectWireOver(old);
+    const chosen = input({ displayName: "Example Writer" });
+    await wire.probe(chosen);
+    await wire.connect(chosen, "add");
+    expect(vi.mocked(old.probe).mock.calls[0]![0]).not.toHaveProperty("displayName");
+    expect(vi.mocked(old.connect).mock.calls[0]![0].displayName).toBe("Example Writer");
+  });
+
   it("never rejects: a fault on the way is no answer, and its own text is never taken", async () => {
     const wire = connectWireOver(
       door({

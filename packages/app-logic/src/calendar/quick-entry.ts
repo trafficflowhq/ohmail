@@ -232,7 +232,7 @@ function minutesAt(words: Word[], at: number): Part<number> | undefined {
 function entryWords(line: string): Word[] {
   return [...line.matchAll(/\S+/gu)].map(({ 0: text, index }) => ({
     text,
-    key: text.toLowerCase(),
+    key: text.normalize("NFC").toLowerCase(),
     from: index,
     to: index + text.length,
   }));

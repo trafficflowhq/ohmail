@@ -18,6 +18,16 @@ export const desktopMailboxRequests = {
     const receipt = await response.json().catch(() => null) as ResyncReceipt;
     return typeof receipt?.requestedAt === "string" ? { requestedAt: receipt.requestedAt } : null;
   },
+  async answerSenderName(id: string, use: boolean): Promise<{ displayName?: string | null }> {
+    const response = await bridgeFetch(`/mailboxes/${encodeURIComponent(id)}/sender-name`, {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ use }),
+    });
+    if (!response.ok) {
+      const body = await response.json().catch(() => null) as { error?: { message?: string; code?: string } } | null;
+      throw { ...body?.error, status: response.status };
+    }
+    return await response.json() as { displayName?: string | null };
+  },
 };
 
 export function desktopMailboxWire(local: boolean, out: MailboxesWire["out"]): MailboxesWire {

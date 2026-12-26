@@ -8,6 +8,7 @@ import { useStableCallback } from "../press/stable-callback.js";
 import { countWhen, listSurface, saysEmpty } from "@ohmail/client-engine";
 import type { EngineMessage, TagEntity as TagDTO } from "@ohmail/wire";
 import { createContext, useContext, useMemo, useState } from "react";
+import { labelIdsOf } from "../text/format.js";
 import { newestFirst, usePlaceList, type PlaceList, type PlaceListInput } from "../place-list/place-list.js";
 
 export interface TagsInput extends Omit<PlaceListInput, "rows"> {
@@ -79,7 +80,7 @@ export function useTagsList(input: TagsInput): TagsModel {
   const { tags, tagId, settled, owed } = input;
   const filtering = useFiltering("tags");
   const tagged = useMemo(
-    () => (tagId === null ? input.messages : input.messages.filter((m) => m.labels.includes(tagId))),
+    () => (tagId === null ? input.messages : input.messages.filter((m) => labelIdsOf(m).includes(tagId))),
     [input.messages, tagId],
   );
   const messages = useQuickLetters("tags", tagged);
@@ -93,7 +94,7 @@ export function useTagsList(input: TagsInput): TagsModel {
   const carrying = useMemo(() => {
     const of = new Map<string, EngineMessage[]>();
     for (const m of [...messages].sort(newestFirst)) {
-      for (const id of m.labels) {
+      for (const id of labelIdsOf(m)) {
         const rows = of.get(id) ?? [];
         rows.push(m);
         of.set(id, rows);
@@ -125,7 +126,9 @@ export function useTagsList(input: TagsInput): TagsModel {
   });
   const tagsById = useMemo(() => new Map(tags.map((x) => [x.id, x])), [tags]);
   const tagsOf = useStableCallback((m: EngineMessage) =>
-    m.labels.map((id) => tagsById.get(id)).filter((x): x is TagDTO => x !== undefined),
+    labelIdsOf(m)
+      .map((id) => tagsById.get(id))
+      .filter((x): x is TagDTO => x !== undefined),
   );
   const countOf = useStableCallback((id: string) => carrying.get(id)?.length ?? 0);
   const judge = useStableCallback((id: string, draft: string) => judgeTagName(tags, id, draft));

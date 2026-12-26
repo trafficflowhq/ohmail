@@ -20,6 +20,7 @@ import { useCalendarInvitation, useFrame } from "../frame/commands.js";
 import type { NONE } from "../host/index.js";
 import { useLocale, useText, useTimeZone } from "../text/index.js";
 import { useFaces, useSettings, useSources } from "../calendar/where.js";
+import { countsForOverlap } from "../calendar/overlap-tags.js";
 import { isAnswer } from "../invitations/AnswerChoices.js";
 import { useStanding } from "./invitation-standing.js";
 import { invitationChanged, sameTime, unansweredChange } from "./invitation-change.js";
@@ -362,7 +363,7 @@ function overlapping(
     return span && at.first < span.last && span.first < at.last;
   });
   const visible = faces.flatMap((other) => {
-    if (other.recordId === exclude || other.state === "off") return [];
+    if (other.recordId === exclude || !countsForOverlap(other)) return [];
     const span = boundariesOf(other, zone, zones);
     if (!span || !(at.first < span.last && span.first < at.last)) return [];
     const when = eventWhen(

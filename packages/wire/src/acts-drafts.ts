@@ -72,6 +72,11 @@ export type SendAct =
        */
       ifContentRevision?: string;
       /**
+       * The sender name on screen at the press, null for none: the server sends nothing under another. Frozen with the
+       * press, and no part of the fingerprint. Absent: the screen could not see the mailbox.
+       */
+      senderName?: string | null;
+      /**
        * Exactly what the user typed, as plain text. No quoted original: see the http adapter.
        *
        * When {@link html} is set this is the LOCAL plain rendering of it, used for the

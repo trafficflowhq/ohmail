@@ -1674,6 +1674,13 @@
       "when": 1798174488100,
       "tag": "0258_draft_saved_by",
       "breakpoints": true
+    },
+    {
+      "idx": 239,
+      "version": "7",
+      "when": 1798281862926,
+      "tag": "0259_mailbox_sender_name_decided",
+      "breakpoints": true
     }
   ]
 }

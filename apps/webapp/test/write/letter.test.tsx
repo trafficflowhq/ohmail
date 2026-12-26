@@ -9,16 +9,18 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished,
 import { fireEvent, screen, within } from "@testing-library/react";
 import type { EngineDraft } from "@ohmail/wire";
 import { setFormatWords } from "@ohmail/app-logic/text";
-import { EMPTY_COMPOSE, readComposeDraft, resetComposerForTest, writeComposeDraft, writeComposeRow, clearComposeDraft } from "@ohmail/app-logic/writing/compose";
+import { EMPTY_COMPOSE, readComposeDraft, readComposeRow, resetComposerForTest, writeComposeDraft, writeComposeRow, clearComposeDraft } from "@ohmail/app-logic/writing/compose";
 import { goCompose } from "@ohmail/app-logic/writing/compose-door";
-import { COMPOSE_ATTACH_MAX_TOTAL_BYTES, type ImageQualityLevel } from "@ohmail/client-engine";
+import { IDBFactory, IDBKeyRange } from "fake-indexeddb";
+import { COMPOSE_ATTACH_MAX_TOTAL_BYTES, COMPOSE_FILE_TYPE, IndexedDbMirrorStore, type ImageQualityLevel } from "@ohmail/client-engine";
 import { UNDO_MS } from "@ohmail/app-logic/press";
 import en from "../../messages/en.json";
 import { dayIn, pickDay } from "../../../../packages/app/test/calendar/pick-day.js";
-import { act, message, stubDom } from "../_draft-shell.js";
+import { act, message, ROSTER, storeWith, stubDom } from "../_draft-shell.js";
+import { SENDER_NAME_WAIT_MS } from "@ohmail/app-logic/writing/sender-names";
 import { letter } from "../_handoff-steps.js";
 import type { DraftReplyWire } from "@ohmail/app-logic/writing/draft-reply";
-import { mountWriting as mountWritingSurface, openSignature, rounds, unmountWritings, type WritingWorld } from "../_write-1-writing.js"; // Write over parts that stay (share write-1): today's words and keys leave
+import { mountWriting as mountWritingSurface, openSignature, rounds, unmountWritings, type AskedAccount, type WritingWorld } from "../_write-1-writing.js"; // Write over parts that stay (share write-1): today's words and keys leave
 
 const W = en.write;
 
@@ -1545,3 +1547,315 @@ describe("a letter the server refused", () => {
   });
 });
 
+
+describe("the one question of a mailbox that sends without a name", () => {
+  const OWN = "Mila Brunner";
+  const HELLO = "hello@milabrunner.example";
+  type Rows = ReturnType<AskedAccount["rows"]>;
+  /** An account of two mailboxes that keeps its answers as the server does. */
+  function account(o: { offers?: (string | undefined)[]; answer?: AskedAccount["answer"] } = {}) {
+    const base = ROSTER[0]!;
+    let rows = [
+      { ...base, id: "mb1", address: HELLO, displayName: null },
+      { ...base, id: "mb2", address: "praxis@milabrunner.example", displayName: null, createdAt: "2026-09-02" },
+    ].map((row, i) => {
+      const offer = o.offers === undefined ? OWN : o.offers[i];
+      return offer === undefined ? row : { ...row, senderNameOffer: offer };
+    }) as unknown as Rows;
+    const answers: [string, boolean][] = [];
+    const asked: AskedAccount = {
+      rows: () => rows,
+      answer: async (id, use) => {
+        answers.push([id, use]);
+        if (o.answer) return o.answer(id, use);
+        rows = rows.map((row) => {
+          if (row.id !== id) return row;
+          const { senderNameOffer: _gone, ...rest } = row;
+          return { ...rest, displayName: use ? OWN : null } as Rows[number];
+        });
+        return { ok: true, value: { displayName: use ? OWN : null } };
+      },
+    };
+    return { asked, answers, answeredElsewhere: (next: Rows) => { rows = next; } };
+  }
+  const REFUSED = { ok: false, refusal: { status: 500, code: null, message: "", details: {} } } as never;
+  const S = W.sendAs;
+  const group = () => screen.queryByRole("group", { name: S.question.replace("{name}", OWN) });
+  const answerBy = async (name: string) => {
+    await act(async () => { fireEvent.click(within(group()!).getByRole("button", { name })); });
+    await rounds(2);
+  };
+  const sentAs = (w: WritingWorld) =>
+    w.sent.flatMap((m) => (m.kind === "mail_send" ? ["senderName" in m ? m.senderName : "unsaid"] : []));
+  const chord = async () => {
+    await act(async () => {
+      fireEvent.keyDown(screen.getByRole("textbox", { name: W.subject }), { key: "Enter", ctrlKey: true });
+    });
+    await rounds(10);
+  };
+
+  it("stands between From and To, takes no keys, and Leave it ends it for good", async () => {
+    const { asked, answers } = account({ offers: [OWN] });
+    const w = await mountWriting({ view: true, asked });
+    const ask = group()!;
+    const to = screen.getByRole("combobox", { name: W.to });
+    expect(ask.compareDocumentPosition(to) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(document.activeElement).toBe(to);
+    expect(within(ask).getAllByRole("button").map((b) => b.textContent)).toEqual([S.use, S.leave]);
+
+    within(ask).getByRole("button", { name: S.leave }).focus();
+    await answerBy(S.leave);
+    expect(answers).toEqual([["mb1", false]]);
+    expect(group()).toBeNull();
+    expect(screen.queryByText(OWN)).toBeNull();
+    // The keys were in the group that went: they are at To again, and what was decided is said.
+    expect(document.activeElement).toBe(screen.getByRole("combobox", { name: W.to }));
+    expect(screen.getAllByRole("status").map((s) => s.textContent)).toContain(`${W.from.label}: ${HELLO}`);
+    await w.unmount();
+    await mountWriting({ view: true, asked });
+    expect(group()).toBeNull();
+    expect(answers).toHaveLength(1);
+  });
+
+  it("Use the name names this mailbox alone, on the letter at once; another mailbox has its own question", async () => {
+    const { asked, answers } = account();
+    const w = await mountWriting({ view: true, asked });
+    await act(async () => { w.now().onComposeFields({ ...w.now().compose, fromMailboxId: "mb2" }); });
+    await rounds(2);
+    await answerBy(S.use);
+    expect(answers).toEqual([["mb2", true]]);
+    expect(group()).toBeNull();
+    expect(screen.getByText(OWN)).toBeTruthy();
+    expect(w.now().composeFrom.mailboxId).toBe("mb2");
+    await act(async () => { w.now().onComposeFields({ ...w.now().compose, fromMailboxId: "mb1" }); });
+    await rounds(2);
+    expect(group()).not.toBeNull();
+    expect(screen.queryByText(OWN)).toBeNull();
+  });
+
+  it("typing, Escape and Send answer nothing, and the letter leaves with the question open", async () => {
+    const { asked, answers } = account({ offers: [OWN] });
+    const w = await mountWriting({ view: true, asked });
+    await typeLetter("lena@example.invalid", "Shall we meet at noon?");
+    // Still there once the letter was saved as a draft: it is the letter that was begun here.
+    await vi.waitFor(() => expect(readComposeRow("acc-1")).not.toBeNull(), 8_000);
+    await rounds(2);
+    expect(group()).not.toBeNull();
+    await chord();
+    expect(sends(w)).toBe(1);
+    expect(answers).toEqual([]);
+    await w.unmount();
+    const again = await mountWriting({ view: true, asked, scope: "acc-2" });
+    await act(async () => {
+      fireEvent.keyDown(within(group()!).getByRole("button", { name: S.use }), { key: "Escape" });
+    });
+    await rounds(4);
+    expect(answers).toEqual([]);
+    expect(sends(again)).toBe(0);
+  });
+
+  it("an answer that does not land keeps the letter and the choice, says so, and can be given again", async () => {
+    let fails = true;
+    const { asked, answers } = account({
+      offers: [OWN],
+      answer: async (_id, use) => (fails ? REFUSED : { ok: true, value: { displayName: use ? OWN : null } }),
+    });
+    const w = await mountWriting({ view: true, asked });
+    await typeLetter("lena@example.invalid", "Shall we meet at noon?");
+    within(group()!).getByRole("button", { name: S.use }).focus();
+    await answerBy(S.use);
+    expect(within(group()!).getByRole("alert").textContent).toBe(S.failed);
+    expect(document.activeElement).toBe(within(group()!).getByRole("button", { name: S.use }));
+    expect(w.now().compose.body).toContain("Shall we meet at noon?");
+    expect(sendButton().disabled).toBe(false);
+    fails = false;
+    await answerBy(S.use);
+    expect(group()).toBeNull();
+    // The roster was not read anew yet: the name taken is on the letter all the same.
+    expect(screen.getByText(OWN)).toBeTruthy();
+    expect(answers).toHaveLength(2);
+  });
+
+  it("Send waits for a name on its way, by key too, and never past the wait's end", async () => {
+    let land!: () => void;
+    const { asked, answers } = account({
+      offers: [OWN],
+      answer: () => new Promise((resolve) => { land = () => resolve({ ok: true, value: { displayName: OWN } }); }),
+    });
+    const w = await mountWriting({ view: true, asked });
+    await typeLetter("lena@example.invalid", "Shall we meet at noon?");
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    onTestFinished(() => void vi.useRealTimers());
+    const use = within(group()!).getByRole("button", { name: S.use });
+    await act(async () => {
+      fireEvent.click(use);
+      fireEvent.click(use);
+    });
+    expect(answers).toEqual([["mb1", true]]);
+    expect(sendButton().disabled).toBe(true);
+    await act(async () => {
+      fireEvent.keyDown(screen.getByRole("textbox", { name: W.subject }), { key: "Enter", ctrlKey: true });
+    });
+    expect(sends(w)).toBe(0);
+    // Out of time: the mailbox is read again first, and only then is it said that nothing was kept.
+    await act(async () => { vi.advanceTimersByTime(SENDER_NAME_WAIT_MS); });
+    expect(within(group()!).getByRole("alert").textContent).toBe(S.failed);
+    expect(sendButton().disabled).toBe(false);
+    // The account's answer after all: the question is over.
+    await act(async () => { land(); });
+    expect(group()).toBeNull();
+  });
+
+  it("Leave it holds Send too, and another device's Use the name is on the letter before it can go", async () => {
+    let land!: () => void;
+    const { asked } = account({
+      offers: [OWN],
+      answer: () => new Promise((resolve) => { land = () => resolve({ ok: true, value: { displayName: OWN } }); }),
+    });
+    const w = await mountWriting({ view: true, asked });
+    await typeLetter("lena@example.invalid", "Shall we meet at noon?");
+    await answerBy(S.leave);
+    expect(sendButton().disabled).toBe(true);
+    await chord();
+    expect(sends(w)).toBe(0);
+    await act(async () => { land(); });
+    await rounds(2);
+    expect(screen.getByText(OWN)).toBeTruthy();
+    expect(sendButton().disabled).toBe(false);
+    await chord();
+    expect(sentAs(w)).toEqual([OWN]);
+  });
+
+  it("every send and every appointment states the name its screen showed, a reply's too", async () => {
+    const named = account({ offers: [] });
+    named.answeredElsewhere(named.asked.rows().map((row) => ({ ...row, displayName: "Praxis Brunner" })));
+    const w = await mountWriting({ view: true, asked: named.asked });
+    await typeLetter("lena@example.invalid", "Shall we meet at noon?");
+    await act(async () => { w.now().sendCompose(new Date(Date.UTC(2126, 0, 1, 8)).toISOString()); });
+    await rounds(10);
+    expect(sentAs(w)).toEqual(["Praxis Brunner"]);
+    await w.unmount();
+    resetComposerForTest();
+
+    const bare = account({ offers: [] });
+    const asks = { ...message("m-1"), mailboxId: "mb1" };
+    const r = await mountWritingSurface({ sheet: [asks.id], messages: [asks], asked: bare.asked, scope: "acc-3" });
+    await act(async () => { r.now().openReply(asks.id); });
+    await rounds(4);
+    await act(async () => { r.now().onReplyBody({ text: "Noon it is.", html: "" } as never); });
+    await rounds(2);
+    await act(async () => { r.now().sendReply(asks.id); });
+    await rounds(10);
+    expect(sentAs(r)).toEqual([null]);
+  });
+
+  it("a letter refused because the name changed stays, says why, and reads the mailbox again", async () => {
+    const { asked, answeredElsewhere } = account({ offers: [OWN] });
+    const w = await mountWriting({ view: true, asked });
+    await typeLetter("lena@example.invalid", "Shall we meet at noon?");
+    answeredElsewhere(asked.rows().map(({ senderNameOffer: _gone, ...row }) => ({ ...row, displayName: OWN })) as Rows);
+    w.refuseSend.on = true;
+    w.refuseSend.code = "sender_name_changed";
+    await chord();
+    expect(w.el.textContent).toContain(W.status.senderNameChanged);
+    expect(w.now().compose.body).toContain("Shall we meet at noon?");
+    // The From line shows the name the letter goes under now, before it is sent again.
+    expect(screen.getByText(OWN)).toBeTruthy();
+    expect(group()).toBeNull();
+  });
+
+  it("an answer for the mailbox left meanwhile says nothing on the one the letter goes from now", async () => {
+    let land!: () => void;
+    const { asked } = account({
+      answer: () => new Promise((resolve) => { land = () => resolve({ ok: true, value: { displayName: OWN } }); }),
+    });
+    const w = await mountWriting({ view: true, asked });
+    await answerBy(S.use);
+    await act(async () => { w.now().onComposeFields({ ...w.now().compose, fromMailboxId: "mb2" }); });
+    await rounds(2);
+    const other = within(group()!).getByRole("button", { name: S.use });
+    expect(other.getAttribute("aria-disabled")).not.toBe("true");
+    await act(async () => { land(); });
+    await rounds(2);
+    expect(group()).not.toBeNull();
+    expect(screen.queryByText(OWN)).toBeNull();
+  });
+
+  it("a refused letter opened after a restart holds its text and files, shows the name that stands, and goes", async () => {
+    const draft = {
+      id: "d-1", mailboxId: "mb1", threadId: null, inReplyToMessageId: null, to: [{ name: null, address: "lena@example.invalid" }],
+      cc: [], bcc: [], subject: "Plans", body: "Here they are.", status: "draft", rationale: null,
+      createdAt: "2026-09-02", updatedAt: "2026-09-02",
+    } as unknown as EngineDraft;
+    const plan = { filename: "plan.txt", contentType: "text/plain", contentBase64: "UGxhbg==", sizeBytes: 4 };
+    const factory = new IDBFactory();
+    vi.stubGlobal("IDBKeyRange", IDBKeyRange);
+    onTestFinished(() => void vi.unstubAllGlobals());
+    const disk = () => new IndexedDbMirrorStore({ owner: "acc-1", factory, notices: () => null });
+    // What a send refused over its sender name leaves on this device before it is closed.
+    const before = await storeWith([], [draft], disk());
+    await before.commitLocal([{ type: COMPOSE_FILE_TYPE, id: "refused:d-1", entity: { attachments: [plan] } }], []);
+    (before as { close?: () => void }).close?.();
+
+    const named = account({ offers: [] });
+    named.answeredElsewhere(named.asked.rows().map((row) => ({ ...row, displayName: OWN })));
+    const store = disk();
+    await store.load();
+    const w = await mountWriting({ view: true, asked: named.asked, store });
+    await act(async () => { w.now().openDraft(draft); });
+    await rounds(6);
+    expect(w.now().compose).toMatchObject({ subject: "Plans", body: "Here they are.", attachments: [plan] });
+    expect(screen.getByText(OWN)).toBeTruthy();
+    await chord();
+    expect(w.sent.filter((m) => m.kind === "mail_send")).toEqual([
+      expect.objectContaining({ draftId: "d-1", senderName: OWN, attachments: [plan] }),
+    ]);
+  });
+
+  it("what a screen reader is told is the name on the letter now, not the one once answered", async () => {
+    const { asked, answeredElsewhere } = account({ offers: [OWN] });
+    const w = await mountWriting({ view: true, asked });
+    await typeLetter("lena@example.invalid", "Shall we meet at noon?");
+    await answerBy(S.use);
+    const said = () => screen.getAllByRole("status").map((s) => s.textContent).filter((text) => text?.includes(HELLO));
+    expect(said()).toEqual([`${W.from.label}: ${OWN}, ${HELLO}`]);
+    // Taken off in Settings on another device, and read again here.
+    answeredElsewhere(asked.rows().map((row) => ({ ...row, displayName: null })));
+    w.refuseSend.on = true;
+    w.refuseSend.code = "sender_name_changed";
+    await chord();
+    expect(screen.queryByText(OWN)).toBeNull();
+    expect(said()).toEqual([`${W.from.label}: ${HELLO}`]);
+  });
+
+  it("no question where the server offers no name, on a letter from the last session, a stored draft, or a reply", async () => {
+    const none = account({ offers: [] });
+    const first = await mountWriting({ view: true, asked: none.asked });
+    expect(group()).toBeNull();
+    await first.unmount();
+
+    const { asked } = account({ offers: [OWN] });
+    writeComposeDraft({ ...EMPTY_COMPOSE, to: "lena@example.invalid", subject: "Friday", body: "Begun before" }, "acc-1");
+    const resumed = await mountWriting({ view: true, asked });
+    expect(group()).toBeNull();
+    await resumed.unmount();
+    clearComposeDraft("acc-1");
+    resetComposerForTest();
+
+    const draft = {
+      id: "d-1", mailboxId: "mb1", threadId: null, inReplyToMessageId: null, to: [], cc: [], bcc: [],
+      subject: "Stored", body: "Stored words", status: "draft", updatedAt: "2026-09-02",
+    } as unknown as EngineDraft;
+    const stored = await mountWriting({ view: true, asked, drafts: [draft] });
+    expect(group()).not.toBeNull();
+    await act(async () => { stored.now().openDraft(draft); });
+    await rounds(6);
+    expect(stored.now().compose.subject).toBe("Stored");
+    expect(group()).toBeNull();
+    await stored.unmount();
+
+    const asks = message("m-1");
+    await mountWritingSurface({ sheet: [asks.id], messages: [asks], asked });
+    expect(group()).toBeNull();
+  });
+});

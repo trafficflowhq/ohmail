@@ -98,6 +98,8 @@ export interface SidecarConfig {
   /** The shell's save of its own pending first local door (`OHMAIL_DOOR_SAVE`): the start that keeps it. */
   doorSave?: boolean;
   displayName?: string;
+  /** What this install's own form was told of the name the letters carry, null for none (`EnsureLocalWorldInput.senderName`). */
+  senderName?: string | null;
   /** How long to wait between cycles when the mailbox is quiet. */
   pollIntervalMs?: number;
   /**

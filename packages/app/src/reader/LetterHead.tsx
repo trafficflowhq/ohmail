@@ -17,6 +17,7 @@ import { firstNames, whole } from "./head-names.js";
 import { protectionMark } from "./head-protection-mark.js";
 import { forwardedToNames, recipientRows, type RecipientRows } from "@ohmail/app-logic/text/format";
 import { displayAddress } from "@ohmail/app-logic/text/idn";
+import { readerName as nameOf } from "./conversation-people.js";
 import { useFrame } from "../frame/commands.js";
 import { useMailboxName, useMailboxWord, useOwnAddresses } from "../frame/room.js";
 import { DeliveryLabel } from "../place-list/DeliveryLabel.js";
@@ -27,7 +28,6 @@ import type { LetterControl, LetterDetailsState, LetterNotice } from "./ports.js
 
 const CARD_RECIPIENT_CHIPS = 2;
 
-const nameOf = (p: { name: string | null; address: string }): string => p.name?.trim() || p.address;
 /** The folded reader's spoken list says each shown name as the line prints it: a blind copy keeps its field label. */
 const spokenNames = (shown: readonly { fieldLabel?: string; name: string }[]): string =>
   shown.map((p, at) => (at > 0 && p.fieldLabel ? `${p.fieldLabel} ${p.name}` : p.name)).join(", ");

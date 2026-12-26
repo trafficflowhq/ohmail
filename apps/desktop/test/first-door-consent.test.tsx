@@ -123,6 +123,26 @@ describe("the first door's seal and configure", () => {
     expect(flags(ticked)).toEqual({ imap: true, smtp: false });
   });
 
+  it("the name goes out with the password alone, none included; left alone it is not said, and the settings never hold it", async () => {
+    const sealed = async (over: Partial<LocalDoorFields>) => {
+      const seen = shell({ status: 200, body: { id: "mbx-1", address: "box2@home.arpa" } });
+      expect((await enterLocalDoor({ ...FIELDS, ...over }, PRESET, null)).problem).toBeNull();
+      expect(JSON.stringify(seen.configures)).not.toMatch(/displayName|Berger/);
+      return seen.seals[0] as { displayName?: unknown };
+    };
+    expect((await sealed({ displayName: " Anna   Berger " })).displayName).toBe("Anna Berger");
+    expect((await sealed({ displayName: "" })).displayName).toBeNull();
+    expect((await sealed({ displayName: null })).displayName).toBeNull();
+    expect(await sealed({})).not.toHaveProperty("displayName");
+  });
+
+  it("a name that cannot be stored is said before anything is configured or sent", async () => {
+    const seen = shell({ status: 200, body: { id: "mbx-1", address: "box2@home.arpa" } });
+    const result = await enterLocalDoor({ ...FIELDS, displayName: "x".repeat(101) }, PRESET, null);
+    expect(result.problem).toBe("Your name can hold up to 100 characters, on one line.");
+    expect([seen.configures, seen.seals]).toEqual([[], []]);
+  });
+
   it("configures pending on an install with no door, and the relaunch after the seal commits it", async () => {
     const seen = shell({ status: 200, body: { id: "mbx-1", address: "box2@home.arpa" } });
     const result = await enterLocalDoor(FIELDS, PRESET, { state: "not_configured", mode: null } as never);

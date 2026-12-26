@@ -31,23 +31,28 @@ export function SearchFilters({
   const from = group("from");
   const folder = group("folder");
   const files = group("refine")?.items[0];
+  const fromPicker = (
+    <FacetMenu
+      word={t("facetFrom")}
+      title={t("facetFrom")}
+      items={from?.items ?? []}
+      nameOf={nameOf}
+      pick={model.pick}
+    />
+  );
   return (
     <>
       {more === null ? (
         <div className="sr-filters" data-filter-row="" role="group" aria-label={t("person")}>
-          <FacetMenu
-            word={t("facetFrom")}
-            title={t("facetFrom")}
-            items={from?.items ?? []}
-            nameOf={nameOf}
-            pick={model.pick}
-          />
+          {fromPicker}
           <Button kind="two" size="s" mark="down" disabled>
             {t("to")}
           </Button>
         </div>
       ) : null}
       <div className="sr-filters" data-filter-row="" role="group" aria-label={t("facetRefine")}>
+        {/* A restored sender stays visible and let go in people mode too. */}
+        {more !== null && from?.items.some((it) => it.pressed) ? fromPicker : null}
         <FacetMenu
           word={t("facetPlace")}
           title={t("facetPlace")}

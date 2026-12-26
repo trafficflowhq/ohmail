@@ -25,6 +25,30 @@ export function requireDraftContentRevision(row: DraftContent, ifContentRevision
 }
 
 /**
+ * NO LETTER GOES OUT UNDER A NAME OTHER THAN THE ONE ON SCREEN: `seen` is the sender name the press was made under, null
+ * for none, against the one the mailbox has as the send reads it. Undefined: a client that does not say.
+ */
+export function requireSenderName(displayName: string | null | undefined, seen: string | null | undefined): void {
+  if (seen !== undefined && (seen?.trim() || null) !== (displayName?.trim() || null)) {
+    throw new ServiceError("sender_name_changed", 409, "This mailbox sends under another name now. Check the sender before sending.");
+  }
+}
+
+/**
+ * THE NAME AN APPOINTMENT WAS MADE UNDER (`drafts.send_name`), written with the appointment's own key and mailbox, a line
+ * each: it speaks for that appointment alone. One made by an API that does not know the column has another key, so
+ * whatever an earlier one left there says nothing about it. Null: the press stated no name.
+ */
+const appointmentOf = (sendKey: string, mailboxId: string): string => `${sendKey}\n${mailboxId}\n`;
+export const sendNameFor = (sendKey: string, mailboxId: string, seen: string | null | undefined): string | null =>
+  seen === undefined ? null : `${appointmentOf(sendKey, mailboxId)}${seen?.trim() ?? ""}`;
+/** What this send goes out under as its own appointment, null for no name; undefined where nothing speaks for it. */
+export function appointedName(row: { sendName: string | null; mailboxId: string }, key: string): string | null | undefined {
+  const own = appointmentOf(key, row.mailboxId);
+  return row.sendName?.startsWith(own) ? row.sendName.slice(own.length) || null : undefined;
+}
+
+/**
  * WHOSE SAVE THE CONTENT IS (`drafts.saved_by`): the version it left and the digest of its key. A writer that knows
  * nothing of the name (an older server, an erasure, an appointment's files) moves the version, and the name ends.
  */

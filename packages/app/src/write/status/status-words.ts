@@ -63,6 +63,8 @@ export function statusWords(t: Text, key: string, beside: Pick<WriteBeside, "sen
       return t("status.tooLarge");
     case "statusStagingRefused":
       return t("status.stagingRefused");
+    case "statusSenderNameChanged":
+      return t("status.senderNameChanged");
     case "statusDraftChanged":
       return t("status.draftChanged");
     case "statusNotSavedFirst":

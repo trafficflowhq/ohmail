@@ -689,6 +689,8 @@ export interface CloudMirror {
    * opened must not become this store's own when the door later switches to standalone.
    */
   hostedGaps(): ReadonlyMap<string, HostedGap | null>;
+  /** The name each hosted mailbox's one question offers, for those that still have it, as the last refresh said. */
+  hostedNameOffers(): ReadonlyMap<string, string>;
   /**
    * WHEN THE HOSTED ACCOUNT LAST SCANNED EACH MAILBOX (`lastSyncAt` of the hosted answer), per hosted
    * mailbox id, `null` where it has not. Rebuilt at every mailbox refresh, empty until one lands.
@@ -1355,6 +1357,8 @@ function mailboxRow(world: LocalWorld, m: MailboxDTO, now: Date) {
     provider: m.provider,
     address: m.address,
     displayName: m.displayName ?? null,
+    // The account's decision about that name, none included: the question it may still have is the account's to ask.
+    senderNameDecidedAt: asDate(m.senderNameDecidedAt),
     status: m.status,
     authKind: m.authKind,
     // `?? null` on every one of these rather than omission, for the reason the rule upsert states:
@@ -3160,6 +3164,7 @@ export function createCloudMirror(cfg: CloudMirrorConfig): CloudMirror {
   let hostedImports = new Map<string, string | null>();
   /** The hosted gap offers — see {@link CloudMirror.hostedGaps}. Empty until a refresh lands. */
   let hostedGaps = new Map<string, HostedGap | null>();
+  let hostedNameOffers = new Map<string, string>();
   /** The hosted scan stamps — see {@link CloudMirror.hostedSyncs}. Empty until a refresh lands. */
   let hostedSyncs = new Map<string, string | null>();
   /** The hosted filing figures — see {@link CloudMirror.hostedFilings}. Empty until a refresh lands. */
@@ -3293,6 +3298,7 @@ export function createCloudMirror(cfg: CloudMirrorConfig): CloudMirror {
       else if (count(v)) gaps.set(m.id, count(k) ? { letters: v, strangers: k } : { letters: v });
     }
     hostedGaps = gaps;
+    hostedNameOffers = new Map(hosted.flatMap((m) => (typeof m.senderNameOffer === "string" ? [[m.id, m.senderNameOffer]] : [])));
     // The hosted scan stamps, rebuilt whole on the same rule: a string or null, nothing else.
     const syncs = new Map<string, string | null>();
     for (const m of hosted) {
@@ -5303,6 +5309,7 @@ export function createCloudMirror(cfg: CloudMirrorConfig): CloudMirror {
     hostedCounts: () => hostedCounts,
     hostedImports: () => hostedImports,
     hostedGaps: () => hostedGaps,
+    hostedNameOffers: () => hostedNameOffers,
     hostedSyncs: () => hostedSyncs,
     hostedFilings: () => hostedFilings,
     hostedFetching: () => (now().getTime() - fetchingReadAt > STALE_RESUME_MS ? NO_FETCHING : hostedFetching),

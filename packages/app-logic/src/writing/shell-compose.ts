@@ -582,6 +582,13 @@ export interface ShellComposeInput {
    * back. Absent: none, and a send goes at once. A send with a time (Send later) never waits.
    */
   undoSendMs?: number;
+  /**
+   * The sender name on screen for a mailbox, null for none (`SenderNames.shown`), read at the press: the send states it,
+   * and the server delivers under no other. Undefined, or absent: the mailbox cannot be seen, and nothing is stated.
+   */
+  senderNameShown?: (mailboxId: string) => string | null | undefined;
+  /** Read the mailboxes again: a send refused over its sender name shows the one that stands before the next press. */
+  rereadMailboxes?: () => void;
   /** Whose compose, reply and send keys these are: the shell's storage scope, read once as it mounts. */
   scope: StorageScope;
 }
@@ -614,6 +621,16 @@ function adoptedFields(d: EngineDraft, words: { text: string; html: string }, fo
       ? { forwardOf, forwardParts: d.forwardParts ?? null }
       : { replyAlternate: d.replyAlternate }),
   };
+}
+
+/** The press as it leaves, with the sender name its screen showed for the mailbox it goes from. */
+function shownUnder<M extends MailSendMutation>(
+  m: M,
+  mailboxId: string | null,
+  shown: ShellComposeInput["senderNameShown"],
+): M {
+  const senderName = mailboxId === null ? undefined : shown?.(mailboxId);
+  return senderName === undefined ? m : { ...m, senderName };
 }
 
 export function useShellCompose({
@@ -649,6 +666,8 @@ export function useShellCompose({
   toastWithUndo,
   mayHandOffFor,
   undoSendMs,
+  senderNameShown,
+  rereadMailboxes,
   scope,
 }: ShellComposeInput) {
   prepareDraftRecovery(scope);
@@ -3101,6 +3120,7 @@ export function useShellCompose({
       /* A COMPOSE SAVE REFUSED BECAUSE THE ROW MOVED ELSEWHERE: that row is the other version's, so it
        is neither marked not sent nor taken; the composer forks and says so once. */
       const changedRow = !accepted && detail?.ended?.code === "draft_changed";
+      if (!accepted && detail?.ended?.code === "sender_name_changed") rereadMailboxes?.();
       const changed = changedRow && key === COMPOSE_SEND_KEY;
       const leftRow = changedRow ? undefined : detail?.left;
       if (!accepted && detail?.ended !== undefined && detail.shown === false) {
@@ -3757,7 +3777,9 @@ export function useShellCompose({
           sigHtml,
         ),
       );
-      const fwdLeaves = replyFiles.press(fwdPressed);
+      const fwdLeaves = replyFiles.press(
+        shownUnder(fwdPressed, from.mailboxId ?? parent.mailboxId, senderNameShown),
+      );
       if (fwdLeaves === null) return unsealFwd();
       const went = mailSend.send(
         fwdLeaves,
@@ -3839,7 +3861,9 @@ export function useShellCompose({
       sigText,
       sigHtml,
     );
-    const replyLeaves = replyFiles.press(replyPressed);
+    const replyLeaves = replyFiles.press(
+      shownUnder(replyPressed, from.mailboxId ?? parentMailbox, senderNameShown),
+    );
     if (replyLeaves === null) return unseal();
     const went = mailSend.send(
       replyLeaves,
@@ -5776,7 +5800,9 @@ export function useShellCompose({
     };
     const composePressed = withWhen(withSignature(pressed, sigText, sigHtml));
     // The files as this press may take them; one of them only on another device still: the letter says so and waits.
-    const composeLeaves = composeFiles.press(composePressed);
+    const composeLeaves = composeFiles.press(
+      shownUnder(composePressed, composeFrom.mailboxId, senderNameShown),
+    );
     if (composeLeaves === null) return;
     if (mailSend.send(composeLeaves, pressOpts)) {
       takeBack.leaves(row);

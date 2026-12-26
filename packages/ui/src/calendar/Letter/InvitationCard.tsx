@@ -1,5 +1,6 @@
 import { useId, type ReactNode } from "react";
 import { Button } from "../../base/Primitives/Button.js";
+import { DescriptionWords } from "../DescriptionWords.js";
 import { CalendarSquare } from "../Grids/CalendarSquare.js";
 import type { CalendarTone } from "../tone.js";
 import "./invitation-card.css";
@@ -27,15 +28,6 @@ export interface InvitationCardProps {
   compact?: boolean;
   /** Its day as a calendar leaf beside the words. */
   date?: { month: string; day: string };
-}
-
-/** The conflict words in a hidden node: readers without aria-description support hear them from it. */
-function ConflictSaid({ id, text }: { id: string; text: string }) {
-  return (
-    <span id={id} className="oh-vh">
-      {text}
-    </span>
-  );
 }
 
 /**
@@ -75,7 +67,7 @@ export function InvitationCard({
         aria-description={conflictDescription}
         aria-describedby={conflictDescription ? saidId : undefined}
       >
-        {conflictDescription ? <ConflictSaid id={saidId} text={conflictDescription} /> : null}
+        {conflictDescription ? <DescriptionWords id={saidId} text={conflictDescription} /> : null}
         {leaf}
         <span className="oh-invcard-compact-main">
           <span className="oh-invcard-heading">

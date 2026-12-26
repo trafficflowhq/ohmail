@@ -2,6 +2,10 @@ import { boundariesOf, type ZoneSource } from "@ohmail/app-logic/calendar";
 import type { Text } from "../text/index.js";
 import type { CalendarEventFace } from "./faces.js";
 
+export function countsForOverlap(face: CalendarEventFace) {
+  return face.state !== "off" && face.letter?.cancelled !== true;
+}
+
 export function overlapTags(
   event: CalendarEventFace,
   faces: readonly CalendarEventFace[],
@@ -10,15 +14,10 @@ export function overlapTags(
   t: Text,
 ) {
   const at = boundariesOf(event, zone, zones);
-  if (!at || event.state === "off" || event.letter?.cancelled === true) return [];
+  if (!at || !countsForOverlap(event)) return [];
   const allDay = event.start.kind === "date";
   return faces.flatMap((other) => {
-    if (
-      other.id === event.id ||
-      other.state === "off" ||
-      other.letter?.cancelled === true ||
-      (other.start.kind === "date") !== allDay
-    )
+    if (other.id === event.id || !countsForOverlap(other) || (other.start.kind === "date") !== allDay)
       return [];
     const span = boundariesOf(other, zone, zones);
     return span && at.first < span.last && span.first < at.last

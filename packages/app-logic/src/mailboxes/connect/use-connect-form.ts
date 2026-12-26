@@ -25,10 +25,10 @@ import {
 } from "./providers.js";
 import { PORT_INVALID } from "./refusal.js";
 import { secretIsEmpty } from "./secret.js";
-import { senderNameOf } from "./sender-name.js";
+import { nameRefused, senderNameOf, senderNameShown } from "./sender-name.js";
 import { codeElsewhere, newWaysOf, wayOf, WAYS_SHUT } from "./sign-in.js";
 import { useMissingBlanks } from "./missing.js";
-import { NAME_REFUSED } from "./standalone-said.js";
+import { useNamedMachine, type NameLeft } from "./name-left.js";
 import {
   hostsNow,
   newServerPortFields,
@@ -39,7 +39,7 @@ import {
   type TypedField,
 } from "./state.js";
 import type { CodeCeremony, SignInGate, SignInProvider } from "./types.js";
-import { useMachine, type Machine } from "./use-machine.js";
+import type { Machine } from "./use-machine.js";
 import { useSignInPress, useSignInReturn, useWays } from "./use-sign-in.js";
 
 export type { ConnectCalls, ConnectFormInput, PasswordHandle } from "./calls.js";
@@ -103,6 +103,10 @@ export interface ConnectForm {
   /** A sign-in by code, as the shell says to draw it. */
   readonly code: CodeCeremony | null;
   readonly hosts: HostsNow;
+  /** The mailbox is connected under a name nobody asked for: drawn in place of the form until that is settled. */
+  readonly nameLeft: NameLeft | null;
+  /** What the name's field holds: what was typed, or before that the name a new mailbox would send under. */
+  readonly senderName: string;
   readonly lines: readonly ConsentLine[];
   /** The press on its way. */
   readonly busy: "test" | "connect" | "edit" | "signIn" | null;
@@ -169,7 +173,12 @@ function foundNow(state: ConnectState, guess: Discovery | null, manual: boolean)
  * THE PRESS, built once from the form as it stands and frozen: parked behind the second factor, it is re-sent as
  * this value. The password is sealed at this moment and nowhere else; with none typed there is no press.
  */
-function pressOf(verb: Parked["verb"], machine: Machine, facts: ConnectFacts): Parked | null {
+function pressOf(
+  verb: Parked["verb"],
+  machine: Machine,
+  facts: ConnectFacts,
+  sender: ConnectFormInput["sender"],
+): Parked | null {
   const { typed, consents } = machine.held.current;
   const pass = machine.password.current?.take();
   const usablePass = pass !== undefined && !secretIsEmpty(pass) ? pass : undefined;
@@ -186,7 +195,11 @@ function pressOf(verb: Parked["verb"], machine: Machine, facts: ConnectFacts): P
   const preset = presetOf(typed, facts);
   if (preset === null || facts.purpose === "edit" || facts.purpose === "reconnect") return null;
   const mode = verb === "connect" ? MODE_OF[facts.purpose] : null;
-  const body = inputOf(typed, preset, usablePass, claims, newServerPortFields(facts.purpose));
+  // The test dials; the name is the connect's alone, as its field shows it.
+  const { displayName: _typed, ...dialled } = typed;
+  const name = senderNameShown(typed, sender);
+  const named = verb === "test" || name === undefined ? dialled : { ...dialled, displayName: name };
+  const body = inputOf(named, preset, usablePass, claims, newServerPortFields(facts.purpose));
   return Object.freeze({ verb, subject: null, mode, body, sent: Object.freeze({ ...hosts }) });
 }
 
@@ -255,7 +268,7 @@ export function useConnectForm(input: ConnectFormInput): ConnectForm {
     (): ConnectFacts => ({ purpose, subject, factor: input.factor, ways, code: runsCode }),
     [purpose, subject, input.factor, ways, runsCode],
   );
-  const machine = useMachine(input, facts);
+  const { machine, nameLeft } = useNamedMachine(input, facts);
   const { state, dispatch } = machine;
   const addressFirst = useConnectAddress(door.discover, edits, state.typed, dispatch);
   const missing = useMissingBlanks(machine, facts, door, addressFirst);
@@ -281,7 +294,7 @@ export function useConnectForm(input: ConnectFormInput): ConnectForm {
     const bad = (port: string): boolean => filled(port) && !validPort(port.trim());
     if (separatePorts && (bad(state.typed.imapPort) || bad(state.typed.smtpPort)))
       return dispatch({ kind: "said", shown: { said: PORT_INVALID, calm: false } });
-    const act = pressOf(verb, machine, facts);
+    const act = pressOf(verb, machine, facts, input.sender);
     if (act !== null) dispatch({ kind: "press", act });
   };
   const found = foundNow(state, addressFirst.guess, !edits && preset?.manual === true);
@@ -289,9 +302,8 @@ export function useConnectForm(input: ConnectFormInput): ConnectForm {
   const hosts = hostsNow(state.typed, facts);
   const submit = (): void => {
     if (way !== null && purpose !== "edit") return signIn.signIn();
-    // A name that cannot be stored sends nothing and says so; only the mount that asks for one can hold one.
     if (senderNameOf(state.typed.displayName ?? "") === undefined)
-      return dispatch({ kind: "said", shown: { said: NAME_REFUSED, calm: false } });
+      return dispatch({ kind: "said", shown: nameRefused(purpose) });
     press(edits ? "edit" : "connect");
   };
 
@@ -318,6 +330,8 @@ export function useConnectForm(input: ConnectFormInput): ConnectForm {
     signInReturnedWithoutConnection,
     code: signIn.code,
     hosts,
+    nameLeft,
+    senderName: senderNameShown(state.typed, edits ? undefined : input.sender) ?? "",
     lines: linesOf(state.consents, hosts),
     busy: signIn.signingIn ? "signIn" : gate.at === "trying" ? gate.act.verb : null,
     asking: askingOf(machine),

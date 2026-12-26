@@ -103,8 +103,11 @@ export interface ConnectInput {
   readonly provider: string;
   readonly imap: ConnectServer & { readonly pass: Secret };
   readonly smtp?: ConnectServer & { readonly pass?: Secret };
-  /** The name this mailbox's letters carry, as it is stored: only where the form asks for one and one was typed. */
-  readonly displayName?: string;
+  /**
+   * The name this mailbox's letters carry, as it is stored; `null`: none, as the form showed it. The connect alone
+   * carries it, never the test. Left out where the mount never said who the person is and none was typed.
+   */
+  readonly displayName?: string | null;
 }
 
 /** What a passed test proved: the host that answered, the login it took, the folders, the sending leg. */
@@ -120,6 +123,8 @@ export interface ConnectPatch {
 export interface Connected {
   readonly mailboxId: MailboxId;
   readonly address: string | null;
+  /** A name the server stored although the form said none, and would not take off again: said, never passed over. */
+  readonly nameLeft?: string;
 }
 
 /** What the form is opened for. `standalone`: a phone's own mailbox, which that phone organizes itself. */
@@ -200,6 +205,20 @@ export type CodeCeremony =
     }
   | { readonly kind: "connected"; readonly connected: Connected; readonly created: boolean };
 
+/** What a mount knows of the person whose letters a new mailbox carries: enough to show a name, never to guess one. */
+export interface SenderFacts {
+  /** The signed-in person's own name; `null` where none is known. */
+  readonly own: string | null;
+  /** The account's mailboxes, the disconnected ones among them. */
+  readonly mailboxes: readonly {
+    readonly address: string;
+    readonly displayName?: string | null;
+    readonly status: string;
+    readonly senderNameDecidedAt?: string;
+    readonly createdAt?: string;
+  }[];
+}
+
 /**
  * What a person typed into the form, the password apart: a password is in no record and in no holder.
  * A host is the field whole, a port after the name included (`mail.example.com:1143`).
@@ -218,7 +237,7 @@ export interface ConnectTyped {
   readonly smtpPort: string;
   /** On a provider that signs in: "use an app password instead" was taken. */
   readonly byPassword: boolean;
-  /** The name the mailbox's letters carry, as typed, where the form asks for one. */
+  /** The name the mailbox's letters carry, as typed; absent until its field is touched, and "" once it was emptied. */
   readonly displayName?: string;
 }
 

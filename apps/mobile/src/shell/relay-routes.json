@@ -176,6 +176,7 @@
   "POST /mailboxes/:id/profile-import/replace",
   "POST /mailboxes/:id/release",
   "POST /mailboxes/:id/resync",
+  "POST /mailboxes/:id/sender-name",
   "POST /mailboxes/oauth/microsoft/complete",
   "POST /mailboxes/oauth/microsoft/device/poll",
   "POST /mailboxes/oauth/microsoft/device/start",

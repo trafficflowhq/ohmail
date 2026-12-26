@@ -678,6 +678,16 @@ describe("the two connect modes", () => {
     });
   });
 
+  it("ADD carries the name the form showed, none included, and no name where the form said nothing", async () => {
+    answer = { status: 201, body: JSON.stringify({ id: "mbx-2", address: INPUT.address }) };
+    const made = (await makeHost())!;
+    await made.connect({ ...INPUT, displayName: "Anna Berger" }, "add");
+    await made.connect({ ...INPUT, displayName: null }, "add");
+    await made.connect(INPUT, "add");
+    const bodies = asked.map((a) => JSON.parse(a.body) as { displayName?: unknown });
+    expect(bodies.map((b) => ("displayName" in b ? b.displayName : "unsaid"))).toEqual(["Anna Berger", null, "unsaid"]);
+  });
+
   it("ADD carries the route's own refusal, so 409 same_login reaches the screen", async () => {
     /* Two rows over one physical mailbox write two claims into one `ohmail/_meta` under one
        install identity, and the lease's clone defence stands them down alternately — so the

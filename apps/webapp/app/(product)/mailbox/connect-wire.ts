@@ -283,9 +283,16 @@ export function webConnectWire(o: WebConnectWire): ConnectWire & { probe: Exclud
         });
         const mailboxId = mailboxIdOfAnswer((dto as { id?: unknown } | null)?.id);
         if (mailboxId === null) throw NO_ANSWER;
+        /* A server from before the name's field reads "none" as "nobody asked" and may store one: taken off again. The
+           mailbox is connected either way, so a refusal here is no refusal of the connect: the form is told the name
+           that stands, says it and tries again. */
+        const nameLeft =
+          input.displayName === null && dto.displayName
+            ? await mailboxApi.update(mailboxId, { displayName: null }).then(() => null, () => dto.displayName)
+            : null;
         told(() => o.heard?.connected(dto));
         const address = (dto as { address?: unknown }).address;
-        return { mailboxId, address: typeof address === "string" ? address : null };
+        return { mailboxId, address: typeof address === "string" ? address : null, ...(nameLeft ? { nameLeft } : {}) };
       }, input.imap.pass),
     edit: async (mailboxId, patch) => {
       // An id that percent-encoding would change reaches no path.
