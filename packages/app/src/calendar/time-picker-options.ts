@@ -12,7 +12,8 @@ export function cleanTimeQuery(value: string): string {
     .trim()
     .toLowerCase()
     .replace(/\s+/g, "")
-    .replace(/([ap])\.m\.$/, "$1m");
+    .replace(/([ap])\.m\.$/, "$1m")
+    .replace(/^(\d{1,2})\.(\d{2})$/, "$1:$2");
 }
 
 export function parseTimeInput(value: string): number | null {
