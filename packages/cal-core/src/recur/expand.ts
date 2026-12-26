@@ -18,7 +18,7 @@
  * (`MAX_CLOCK_READINGS_PER_DAY`) is not walked at all.
  */
 import { MAX_CLOCK_READINGS_PER_DAY } from "../limits.js";
-import { civilFromDays, dayOfYear, daysFromCivil, daysInMonth, daysInYear, wallFromSeconds, wallSeconds, weekdayOf, WEEKDAYS, weekOf, weeksInYear } from "../time/arith.js";
+import { civilFromDays, dayOfYear, daysFromCivil, daysInMonth, daysInYear, wallFromSeconds, wallSeconds, weekdayOf, WEEKDAYS, weekOf, weekOneStart, weeksInYear } from "../time/arith.js";
 import type { Wall } from "../time/types.js";
 import type { RRule } from "./rrule.js";
 
@@ -247,6 +247,17 @@ export function walkRule(given: RRule, start: Wall, options: WalkOptions): RuleW
   const inMonth = rule.freq === "MONTHLY" || (rule.freq === "YEARLY" && rule.byMonth.length > 0);
   /** The months a yearly rule names, in order: only their days can be in it, so only they are asked. */
   const monthsOfYear = rule.freq === "YEARLY" && rule.byMonth.length > 0 ? sortedUnique(rule.byMonth) : null;
+  /*
+   * A yearly rule that names week numbers walks one period per week year, not per calendar year:
+   * week one can begin in the last December, and a day of it belongs to the weeks' year, not to
+   * the day's own. The zero-based indexes of the named weeks in a year of fifty-two and of
+   * fifty-three weeks are worked out once, before any period is opened.
+   */
+  let weekPlaces: { fiftyTwo: number[]; fiftyThree: number[] } | null = null;
+  if (rule.freq === "YEARLY" && plan.weekNos !== null) {
+    const weeks = plan.weekNos;
+    weekPlaces = { fiftyTwo: placesIn(52, [...weeks]), fiftyThree: placesIn(53, [...weeks]) };
+  }
 
   /** The day the start's week begins on. */
   const weekBase = startDay - ((weekdayOf(startDay) - plan.weekStart + 7) % 7);
@@ -255,7 +266,7 @@ export function walkRule(given: RRule, start: Wall, options: WalkOptions): RuleW
     const days = daysFromCivil(w.year, w.month, w.day);
     switch (rule.freq) {
       case "YEARLY":
-        return w.year;
+        return weekPlaces !== null ? weekOf(days, plan.weekStart).weekYear : w.year;
       case "MONTHLY":
         return w.year * 12 + (w.month - 1);
       case "WEEKLY":
@@ -274,8 +285,15 @@ export function walkRule(given: RRule, start: Wall, options: WalkOptions): RuleW
   const beginsAt = (k: number): number | null => {
     const at = base + k * rule.interval;
     switch (rule.freq) {
-      case "YEARLY":
+      case "YEARLY": {
+        // A week year begins on the Monday of its week one, which can lie in the December before; the last
+        // one may begin in the calendar's final year and run past its end.
+        if (weekPlaces !== null) {
+          const first = weekOneStart(at, plan.weekStart);
+          return first > LAST_DAY ? null : first * SECONDS_PER_DAY;
+        }
         return at > 9999 ? null : daysFromCivil(at, 1, 1) * SECONDS_PER_DAY;
+      }
       case "MONTHLY":
         return Math.floor(at / 12) > 9999 ? null : daysFromCivil(Math.floor(at / 12), (at % 12) + 1, 1) * SECONDS_PER_DAY;
       case "WEEKLY":
@@ -298,10 +316,20 @@ export function walkRule(given: RRule, start: Wall, options: WalkOptions): RuleW
     const at = base + k * rule.interval;
     const days: number[] = [];
     switch (rule.freq) {
-      case "YEARLY":
-        if (monthsOfYear === null) daysIn(daysFromCivil(at, 1, 1), daysInYear(at), days);
-        else for (const month of monthsOfYear) daysIn(daysFromCivil(at, month, 1), daysInMonth(at, month), days);
+      case "YEARLY": {
+        if (weekPlaces === null) {
+          if (monthsOfYear === null) daysIn(daysFromCivil(at, 1, 1), daysInYear(at), days);
+          else for (const month of monthsOfYear) daysIn(daysFromCivil(at, month, 1), daysInMonth(at, month), days);
+        } else {
+          // Only the named weeks are asked, a week each; a year lacking one costs a step, not nothing.
+          const weeks = weeksInYear(at, plan.weekStart);
+          const indexes = weeks === 53 ? weekPlaces.fiftyThree : weekPlaces.fiftyTwo;
+          if (indexes.length === 0) steps++;
+          const first = weekOneStart(at, plan.weekStart);
+          for (const n of indexes) daysIn(first + n * 7, 7, days);
+        }
         break;
+      }
       case "MONTHLY": {
         const year = Math.floor(at / 12);
         const month = (at % 12) + 1;

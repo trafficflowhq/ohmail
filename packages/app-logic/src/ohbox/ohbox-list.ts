@@ -13,9 +13,8 @@ import { useHold } from "./hold.js";
 import { ohboxKeys } from "./keys.js";
 import { useAfterVerbLanding } from "./landing.js";
 import { useMarks } from "./marks.js";
-import { useExtendPick, usePickSet, usePickVerbs, useVisitPicks, type PickSet } from "./picks.js";
+import { usePickSet, usePickVerbs, useVisitPicks } from "./picks.js";
 import { useSessionPlacement, type SessionPlacement } from "./placement.js";
-import { useOhboxPointer } from "./pointer.js";
 import { useReadWiring } from "./read-wiring.js";
 import { ohboxDrag, ohboxPressRow } from "./row-press.js";
 import { ohboxRowVerbs } from "./row-verbs.js";
@@ -33,7 +32,6 @@ export type {
   OhboxListInput,
   OhboxListModel,
   OhboxPerson,
-  OhboxPointer,
   OhboxReplyDone,
   OhboxStep,
   PickPanel,
@@ -77,9 +75,9 @@ export function useOhboxList(whole: OhboxListInput): OhboxListModel {
     groupedResurfaced,
     windowIndexOf: view.windowIndexOf,
   });
-  const pickSet = usePickSet(navRows, rowIndexOf, () => staged.read() ?? selectedId);
-  const pickVerbs = usePickVerbs(input, pickSet, shown, navRows, returnToNew, landing.verbTook);
-  useVisitPicks(input, view.model.listScrollerRef, shown, pickSet, pickVerbs.pickedIds);
+  const pickSet = usePickSet(navRows, input.pickScope, () => staged.read() ?? selectedId);
+  const pickVerbs = usePickVerbs(input, pickSet, navRows, returnToNew, landing.verbTook);
+  useVisitPicks(input, view.model.listScrollerRef, shown, pickSet);
   const { enter, readByRule } = useEnter(navRows, rowIndexOf, held);
   const visit = useVisit(input, held, pickSet.picked, selected, enter, undo.suspended);
   const { selectByUser, open } = visit;
@@ -91,8 +89,6 @@ export function useOhboxList(whole: OhboxListInput): OhboxListModel {
 
   const { order, at } = useWalkOrder(navRows, rowIndexOf, selected);
   const steps = walkSteps({ order, at, t, selectByUser, setLandedOn: held.setLandedOn, staged, rowIndexOf });
-  const { anchor, pickRangeTo } = pickSet;
-  const extendPick = useExtendPick({ order, at, selectedId, anchor, selectByUser, pickRangeTo });
   const keys = ohboxKeys({
     ...pickSet,
     ...pickVerbs,
@@ -104,13 +100,11 @@ export function useOhboxList(whole: OhboxListInput): OhboxListModel {
     selected,
     order,
     open,
-    extendPick,
-    chooseAll: chooseEveryRow(navRows, pickSet),
+    extendPick: (dir) => pickSet.extendPick(dir, (id) => selectByUser(id, true)),
     onAddTag: input.onAddTag,
   });
   const readColRef = input.readColRef;
   const zone = ohboxZone({ ...steps, selected, engage: visit.engage, open, unreadHold, readColRef });
-  const pointer = useOhboxPointer(input, pickSet);
   const reading = useReadWiring(input, held, {
     shown,
     selected,
@@ -125,14 +119,14 @@ export function useOhboxList(whole: OhboxListInput): OhboxListModel {
 
   const groupSendersOf = (g: OhboxRowGroup): string => groupSenders(g, senderName);
   const drag = ohboxDrag(input, placement.byId, groups, pickSet, pickVerbs, groupSendersOf);
-  const pressRow = ohboxPressRow({ input, ...pickSet, selected, open, selectByUser, enter, staged });
+  const pressRow = ohboxPressRow({ input, selected, open, selectByUser, enter, staged });
   const verbs = ohboxRowVerbs(input, { selected, ...pickSet, ...pickVerbs, ...marks, ...reading, ...steps });
   const groupPeopleOf = useGroupPeople(input.conversationOf);
-  const { picked, pickPanel, setPickPanel, clearPicked, togglePick } = pickSet;
   return {
     ...groups.model,
     hasOlderHistory: input.hasOlderHistory ?? false,
     ...view.model,
+    ...pickSet,
     ...pickVerbs,
     ...marks,
     ...reading,
@@ -141,13 +135,6 @@ export function useOhboxList(whole: OhboxListInput): OhboxListModel {
     selected,
     staged,
     settling: placement.settling,
-    picked,
-    pickPanel,
-    setPickPanel,
-    clearPicked,
-    togglePick,
-    pickRangeTo,
-    extendPickTo: pickSet.extendPickTo,
     open,
     enter,
     selectByUser,
@@ -159,30 +146,12 @@ export function useOhboxList(whole: OhboxListInput): OhboxListModel {
     conversationOf: input.conversationOf,
     keys,
     zone,
-    pointer,
     drag,
   };
 }
 
 const NO_RESURFACED: NonNullable<OhboxListInput["resurfacedRows"]> = [];
 const membersOf = (row: NonNullable<OhboxListInput["resurfacedRows"]>[number]) => row.members;
-
-/**
- * ⌘/Ctrl+A over the picks: the same set a Shift-click from the first row to the last reaches —
- * every row's members, grouped rows included — and pressed again over the whole set it clears.
- * One state, the pick set's own.
- */
-function chooseEveryRow(
-  navRows: readonly { readonly members: readonly { readonly id: string }[] }[],
-  pickSet: PickSet,
-): () => void {
-  return () => {
-    const every = navRows.flatMap((row) => row.members.map((m) => m.id));
-    if (every.length === 0) return;
-    if (every.every((id) => pickSet.picked.has(id))) pickSet.clearPicked();
-    else pickSet.setPicked(new Set(every));
-  };
-}
 
 /** The list's own field narrows the Ohbox: its three groups keep the rows the words find. */
 function useQuickInput(whole: OhboxListInput, placement: SessionPlacement) {

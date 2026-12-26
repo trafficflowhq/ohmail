@@ -2,6 +2,7 @@
  * THE YEAR: twelve small months. A day with something is bold; a run of two days or more is marked on its
  * days. A press on a day opens Day, or Month on a phone, focused on that date.
  */
+import { miniDay } from "../calendar/MonthPicker.js";
 import { ZoneNotice } from "../calendar/ZoneNotice.js";
 import { useLayoutEffect, useMemo, useRef } from "react";
 import { EndDot } from "@ohmail/ui/base";
@@ -93,13 +94,8 @@ export function YearView({ input, acts, edge }: YearViewProps) {
                 label={`${name} ${m.month.slice(0, 4)}`}
                 weekdays={letters}
                 days={m.days.map((d, index) => ({
-                  id: d.id,
-                  number: String(d.day),
-                  label: dayLong(d.id, locale, thisYear),
-                  today: d.today,
+                  ...miniDay(d, input.anchor, locale, thisYear),
                   weekend: (input.weekStart + index) % 7 >= 5,
-                  picked: d.picked,
-                  outside: d.outside,
                   busy: d.busy,
                   run: d.run
                     ? { tone: tones.get(d.run.key) ?? "neutral", first: d.run.first, last: d.run.last }

@@ -66,7 +66,7 @@ export interface Visit {
 export function useVisit(
   input: OhboxListInput,
   { heldRead, visit, keptForPick, leaveRead, landedOn, setLandedOn }: Hold,
-  picked: Set<string>,
+  picked: ReadonlySet<string>,
   selected: EngineMessage | null,
   enter: (m: EngineMessage) => void,
   suspended: Suspended["suspended"],

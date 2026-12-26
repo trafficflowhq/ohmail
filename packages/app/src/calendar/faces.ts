@@ -20,6 +20,8 @@ export interface CalendarEventFace extends CalendarEventView {
   readonly updatedAt?: string;
   readonly seriesUpdatedAt?: string;
   readonly people: readonly string[];
+  /** Addresses of participants who also carry a name, so search still finds them by address. */
+  readonly searchAddresses?: readonly string[];
   readonly notes: string | null;
   readonly viewOnlyReason?: "busy" | "subscription" | "permission";
   readonly localRefusal?: string;
@@ -189,10 +191,10 @@ export function faceOf(
   const failedCreate = pendingShape && refusal !== null ? refusal : null;
   const letter = words.later?.(o);
   const status = statusOf(o, words, id, !!refusal, replyUnconfirmed || checkingReply || replyUnverified);
-  const people = [
-    ...(o.record.organizer ? [named(o.record.organizer)] : []),
-    ...o.record.invitees.map(named),
-  ];
+  // A named participant stays findable by address too: the name displaces it in people, not in search.
+  const participants = [...(o.record.organizer ? [o.record.organizer] : []), ...o.record.invitees];
+  const people = participants.map(named);
+  const searchAddresses = participants.filter((p) => p.name?.trim()).map((p) => p.address);
   return {
     ...time,
     title: o.record.title,
@@ -221,6 +223,7 @@ export function faceOf(
           : {})),
     second: o.record.place,
     people,
+    ...(searchAddresses.length && { searchAddresses }),
     notes: o.record.notes,
   };
 }

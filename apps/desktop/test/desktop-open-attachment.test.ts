@@ -155,8 +155,13 @@ async function freshSeam() {
 
 /** The engine's half of a desktop save: run the delivery, as `OhmailEngine.deliverAttachment` does. */
 const fakeEngine = {
-  deliverAttachment: <T,>(_m: string, _a: string, deliver: () => Promise<T>) => deliver(),
+  deliverAttachment: async <T,>(_m: string, id: string, deliver: (item: never) => Promise<T> | T, opts?: { after?: Promise<unknown> }) => {
+    await opts?.after;
+    return deliver({ id, objectUrl: HELD[id] } as never);
+  },
 };
+/** The addresses the engine holds: a window that saves by itself saves from these. */
+const HELD: Record<string, string> = {};
 
 const ID1 = "0b5e8d3c-1f2a-4c3b-9d8e-7f6a5b4c3d21";
 const ID2 = "0b5e8d3c-1f2a-4c3b-9d8e-7f6a5b4c3d22";
@@ -169,7 +174,7 @@ describe("the desktop window hands the file to the operating system", () => {
     const { deliverFile } = await freshSeam();
 
     void deliverFile(fakeEngine, mod.desktopFileShell(), {
-      messageId: "m1", attachmentId: ID1, filename: "Quarterly report.pdf", url: "blob:tauri://localhost/abc",
+      messageId: "m1", attachmentId: ID1, filename: "Quarterly report.pdf",
     }, document);
     await settled();
 
@@ -211,11 +216,16 @@ describe("the desktop window hands the file to the operating system", () => {
     const mod = await freshModule();
     mod.enableDesktopAttachments();
     host.__TAURI_INTERNALS__ = {
-      invoke: () => Promise.reject({ status: 413, code: "payload_too_large", message: "over the limit", retryable: false }),
+      invoke: () => Promise.reject({ status: 413, code: "payload_too_large", message: "over the limit", retryable: false, retryAfter: "90" }),
     };
-    await expect(mod.saveAttachmentToDownloads(ID1, "big.mp4")).rejects.toMatchObject({
-      code: "payload_too_large", status: 413, retryable: false,
+    // The part is fetched when the shell stages it, for a save too: that is where its refusal comes.
+    await expect(mod.stageAttachmentPreview(ID1, "video/mp4")).rejects.toMatchObject({
+      code: "payload_too_large", status: 413, retryable: false, retryAfterMs: 90_000,
     });
+    const said = vi.spyOn(console, "error").mockImplementation(() => {});
+    host.__TAURI_INTERNALS__ = { invoke: () => Promise.reject("ohmail: this app does not hold this file any more") };
+    await expect(mod.saveAttachmentToDownloads(ID1, "big.mp4")).resolves.toBe("not-saved");
+    expect(JSON.stringify(said.mock.calls), "the file's name went into a log").not.toContain("big.mp4");
     host.__TAURI_INTERNALS__ = { invoke: () => Promise.reject("ohmail: this computer named no Downloads folder") };
     await expect(mod.saveAttachmentToDownloads(ID1, "big.mp4")).resolves.toBe("no-downloads-folder");
   });
@@ -263,7 +273,8 @@ describe("the web app is not touched", () => {
     expect(mod.desktopAttachmentsEnabled()).toBe(false);
     const { deliverFile } = await freshSeam();
 
-    void deliverFile(fakeEngine, mod.desktopFileShell(), { messageId: "m1", attachmentId: ID1, filename: "report.pdf", url: "blob:http://localhost/abc" }, document);
+    HELD[ID1] = "blob:http://localhost/abc";
+    void deliverFile(fakeEngine, mod.desktopFileShell(), { messageId: "m1", attachmentId: ID1, filename: "report.pdf" }, document);
     await settled();
 
     expect(invoked, "the web app called a desktop shell command").toEqual([]);
@@ -278,9 +289,10 @@ describe("the web app is not touched", () => {
     expect(mod.desktopAttachmentsEnabled()).toBe(false);
     const { deliverAll } = await freshSeam();
 
+    Object.assign(HELD, { [ID1]: "blob:http://localhost/1", [ID2]: "blob:http://localhost/2" });
     const saved = await deliverAll(fakeEngine, mod.desktopFileShell(), [
-      { messageId: "m1", attachmentId: ID1, filename: "Invoice.pdf", url: "blob:http://localhost/1" },
-      { messageId: "m1", attachmentId: ID2, filename: "Photo.jpg", url: "blob:http://localhost/2" },
+      { messageId: "m1", attachmentId: ID1, filename: "Invoice.pdf" },
+      { messageId: "m1", attachmentId: ID2, filename: "Photo.jpg" },
     ], document);
 
     expect(saved, "the web arm claimed files reached a Downloads folder").toBe(0);
@@ -379,7 +391,7 @@ describe("the window is granted the command it calls", () => {
    * name and numbers a collision, and the window names none of it.
    */
   it("the save command names an attachment and a file name, and no place on the disk", () => {
-    expect(engine).toMatch(/fn save_attachment<R: tauri::Runtime>\(\s*window: tauri::WebviewWindow<R>,\s*shell: tauri::State<'_, Arc<Shell>>,\s*attachment_id: String,\s*filename: String,\s*\)/);
+    expect(engine).toMatch(/fn save_attachment<R: tauri::Runtime>\(\s*window: tauri::WebviewWindow<R>,\s*shell: tauri::State<'_, Arc<Shell>>,\s*previews: tauri::State<'_, crate::attachment_preview::Previews>,\s*attachment_id: String,\s*filename: String,\s*\)/);
     expect(engine, "the Downloads folder is not the framework's").toMatch(/download_dir\(\)/);
   });
 

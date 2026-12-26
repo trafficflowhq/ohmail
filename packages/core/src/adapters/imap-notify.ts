@@ -66,6 +66,7 @@ export function parseStatusNotice(attributes: unknown, utf8: boolean): FolderSta
 }
 
 const isInbox = (path: string): boolean => path.toUpperCase() === "INBOX";
+const folderKey = (path: string): string => (isInbox(path) ? "INBOX" : path);
 const FIELDS = ["messages", "uidNext", "uidValidity", "highestModseq"] as const;
 /** The state fields a notice states. One that states none says nothing has moved. */
 const stated = (notice: FolderStatusNotice) => FIELDS.filter((field) => notice[field] !== undefined);
@@ -121,8 +122,13 @@ export class FolderChangeGate {
     this.refilledAt = this.now();
   }
 
-  /** A baseline answer (the STATUS indicator of NOTIFY SET): remembered, never a change. */
+  /**
+   * A baseline answer (the STATUS indicator of NOTIFY SET): remembered, never a change — unless
+   * this gate already knows the folder, as after a reconnect, when the restated indicator is
+   * weighed like any other notice.
+   */
   seed(notice: FolderStatusNotice): void {
+    if (this.known.has(folderKey(notice.path))) return this.notice(notice);
     this.remember(notice);
   }
 
@@ -153,7 +159,7 @@ export class FolderChangeGate {
   }
 
   private remember(notice: FolderStatusNotice): FolderStatusNotice | undefined {
-    const key = isInbox(notice.path) ? "INBOX" : notice.path;
+    const key = folderKey(notice.path);
     const previous = this.known.get(key);
     const reported = epochOf(notice.uidValidity);
     // A recreated folder starts over. Even a larger UIDNEXT need not be an arrival.

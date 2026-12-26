@@ -1925,7 +1925,10 @@ export function startSyncScheduler(engine: OhmailEngine, options: SyncSchedulerO
   /** The cadence a SETTLED, healthy drain arms: the three-state model in one expression. */
   const steadyDelay = (): number => {
     if (!visible()) return hiddenPollMs;
-    return streamOpen ? wakeSafetyPollMs : pollMs;
+    const steady = streamOpen ? wakeSafetyPollMs : pollMs;
+    // A file that waits for its next ask is asked after a drain: one is due no later than that ask.
+    const reaskAt = engine.reaskDueAt?.() ?? null;
+    return reaskAt === null ? steady : Math.min(steady, Math.max(0, reaskAt - Date.now()));
   };
 
   /**
@@ -2352,6 +2355,7 @@ export function startSyncScheduler(engine: OhmailEngine, options: SyncSchedulerO
   };
   const renewals = options.renewals !== undefined ? options.renewals : subscribeSessionRevival;
   const stopHearingRenewals = renewals?.(onRenewed) ?? null;
+  engine.onReaskArmed?.(armFloor);
 
   /*
    * THE PUSH FLOOR. The worker pushes about every 2 s while the change log moves (an import, the
@@ -2403,6 +2407,7 @@ export function startSyncScheduler(engine: OhmailEngine, options: SyncSchedulerO
     // navigation discards this engine, and a discarded engine prefetching a thousand bodies on
     // behalf of nobody is exactly the cost shape the gate exists to prevent on the sync side.
     engine.stopEagerBodies();
+    engine.onReaskArmed?.(null);
     visibility?.removeEventListener("visibilitychange", onVisibility);
     online?.removeEventListener("online", onOnline);
     firstHearer?.removeEventListener("visibilitychange", reserveOnReturn, true);

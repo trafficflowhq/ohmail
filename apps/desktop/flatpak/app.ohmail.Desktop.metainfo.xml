@@ -78,6 +78,16 @@
   </screenshots>
 
   <releases>
+    <release version="2.2.30" date="2026-12-26">
+      <description>
+        <ul>
+          <li>A file that stops loading is asked for again by itself</li>
+          <li>Names, dates and links are read as they are written</li>
+          <li>One way to pick a day</li>
+          <li>Pick several rows in every list, the Screener too</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.2.29" date="2026-12-26">
       <description>
         <ul>
@@ -114,13 +124,6 @@
           <li>Files with long or unusual names open and save</li>
           <li>Search finds older letters and near matches again</li>
           <li>Screen readers hear more, and the keyboard stays where you are</li>
-        </ul>
-      </description>
-    </release>
-    <release version="2.2.25" date="2026-12-25">
-      <description>
-        <ul>
-          <li>Buttons on every row</li>
         </ul>
       </description>
     </release>

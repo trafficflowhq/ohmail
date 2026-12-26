@@ -46,6 +46,10 @@ export function previewEvidence(unread: (item: StreamItemBox) => boolean, owed: 
   };
 }
 
+/** The farther of the capped card depth and the measured lead bottom, or the card top when no lead was measured. */
+export const firstLinesBottom = (item: StreamItemBox, minimum: number): number =>
+  Math.max(item.top + Math.min(item.height, minimum), item.lines?.lead?.bottom ?? item.top);
+
 /** The first lines counted by a scroll whose input the iframe cannot report. */
 const JUDGED_FIRST_LINES_PX = 140;
 
@@ -59,7 +63,7 @@ function judgedEvidence(unread: (item: StreamItemBox) => boolean) {
       for (const item of look.items) {
         const since = clocks.get(item.id) ?? (admit ? look.at : undefined);
         if (since === undefined || item.height <= 0 || !unread(item)) continue;
-        const firstLines = item.top + Math.min(item.height, JUDGED_FIRST_LINES_PX);
+        const firstLines = firstLinesBottom(item, JUDGED_FIRST_LINES_PX);
         if (item.top < look.scrollTop - 0.5 || firstLines > foot + 0.5) continue;
         if (look.at - since >= THREAD_READ_HOLD_MS) read.push(item.id);
         else next.set(item.id, since);

@@ -892,6 +892,11 @@ export async function materializeTags(
  */
 export type ThreadMember = Pick<typeof messages.$inferSelect, "id" | "unread" | "nativeLocator">;
 
+/** The members' order both readers share: date-ascending with a letter that has no date last, then id. */
+function threadMemberOrder() {
+  return [sql`${messages.date} asc nulls last`, asc(messages.id)] as const;
+}
+
 export function threadRowsToDTO(
   t: typeof threads.$inferSelect,
   msgs: readonly ThreadMember[],
@@ -929,7 +934,7 @@ export async function materializeThread(db: Db, accountId: string, id: string): 
     id: messages.id, unread: messages.unread, nativeLocator: messages.nativeLocator,
   }).from(messages)
     .where(and(eq(messages.accountId, accountId), eq(messages.threadId, id), isNull(messages.deletedAt)))
-    .orderBy(asc(messages.date), asc(messages.id));
+    .orderBy(...threadMemberOrder());
 
   const [fs] = msgs[0]
     // scoped-by: msgs[0] comes from the account-scoped thread read just above
@@ -967,7 +972,7 @@ export async function materializeThreads(
     id: messages.id, threadId: messages.threadId, unread: messages.unread, nativeLocator: messages.nativeLocator,
   }).from(messages)
     .where(and(eq(messages.accountId, accountId), inArray(messages.threadId, owned), isNull(messages.deletedAt)))
-    .orderBy(asc(messages.date), asc(messages.id));
+    .orderBy(...threadMemberOrder());
 
   const msgsBy = new Map<string, typeof mRows>();
   for (const m of mRows) {

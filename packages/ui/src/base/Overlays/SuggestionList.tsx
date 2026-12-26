@@ -206,6 +206,8 @@ function Row(props: {
       role="option"
       tabIndex={-1}
       aria-selected={on}
+      /* The name stays whole whatever the query bolds: no speech from the highlighted fragments. */
+      aria-label={[row.primary, row.secondary, row.tag].filter(Boolean).join(" ")}
       title={row.title}
       onPointerMove={(event) => {
         /* The pointer and the keys share one row. A finger moves nothing: it scrolls. */

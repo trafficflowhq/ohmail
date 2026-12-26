@@ -40,7 +40,7 @@ import type { CalendarEventRecord } from "@ohmail/wire";
 import { nowIn } from "../grid/days.js";
 import { dayNumberOf, daySpanOf } from "../spans/days.js";
 import { occurrencesIn } from "../window.js";
-import { shownAnswerOf } from "../invitations/model.js";
+import { invitedByOthers, shownAnswerOf } from "../invitations/model.js";
 import { hueOf } from "../offers.js";
 import { verifiedCallLink } from "../call-link.js";
 import { alertsAhead, noticeClockOf, startMsOf, type AheadInput } from "./ahead.js";
@@ -74,19 +74,6 @@ interface PresentationEvent {
   last: number;
   event: SnapshotEvent;
   summaryLabel: SnapshotEvent["label"];
-}
-
-/** An invitation the person has still to answer: somebody else's, waiting, not called off. */
-function waitsForAnswer(record: CalendarEventRecord, own: ReadonlySet<string>): boolean {
-  const organizer = record.organizer?.address.trim().toLowerCase() ?? null;
-  return (
-    record.sharedWithoutOrganizer !== true &&
-    record.ownOrganizer !== true &&
-    shownAnswerOf(record) === "none" &&
-    record.status !== "cancelled" &&
-    organizer !== null &&
-    !own.has(organizer)
-  );
 }
 
 /** An occurrence the widget does not list: called off, a busy-only calendar without a busy block, or declined. */
@@ -158,7 +145,7 @@ export function calendarSnapshotOf(input: SnapshotInput): CalendarSnapshot | nul
         startMs,
         endMs: endMs !== null && endMs >= startMs ? endMs : null,
         allDay: span.allDay,
-        toAnswer: !busyOnly && o.calendar.access !== "writer" && waitsForAnswer(record, own),
+        toAnswer: invitedByOthers(record, own, o.calendar) && shownAnswerOf(record) === "none",
         ...(widget ? { widget } : {}),
       },
     });

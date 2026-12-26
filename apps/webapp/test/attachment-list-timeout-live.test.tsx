@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { OhmailEngine, threadOf } from "@ohmail/client-engine";
+import { OhmailEngine, threadOf, PART_REASK_DELAYS_MS } from "@ohmail/client-engine";
 import { HttpAdapter } from "@ohmail/client-engine";
 import { ReaderFilesFixture } from "./fixtures/reader-files";
 import { useMessageAttachments } from "@ohmail/app-logic/reader/attachments";
@@ -79,9 +79,18 @@ const ONE_FILE = {
 const listOf = (items: Array<Record<string, unknown>>): Response =>
   new Response(JSON.stringify({ items }), { status: 200, headers: { "content-type": "application/json" } });
 
+/** The engine asks a silent list again by itself: every step of that, until it says the list did not come. */
+async function askedToTheEnd(engine: OhmailEngine): Promise<void> {
+  for (const wait of PART_REASK_DELAYS_MS) {
+    await waitMs(wait);
+    await act(async () => engine.reaskDueParts());
+    await waitMs(12_000);
+  }
+}
+
 describe("a request that never answers stops rendering as nothing", () => {
   it("THE DEFECT: ten minutes of no answer drew an empty message, paperclip and all", async () => {
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
     const engine = engineOver(() => new Promise<Response>(() => {}));
     await render(h(Harness, { engine, messageId: "m1" }));
 
@@ -98,28 +107,33 @@ describe("a request that never answers stops rendering as nothing", () => {
 
 
   it("the row carries Try again — a timeout is exactly the case where asking again is the advice", async () => {
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
     let call = 0;
     const engine = engineOver(() => {
       call += 1;
-      if (call === 1) return new Promise<Response>(() => {});
+      if (call <= 1 + PART_REASK_DELAYS_MS.length) return new Promise<Response>(() => {});
       return Promise.resolve(listOf([ONE_FILE]));
     });
     await render(h(Harness, { engine, messageId: "m1" }));
     await waitMs(12_000);
+    // Asked again by itself first: until that is spent the button is there and does nothing yet.
+    expect(row()!.textContent).toContain("Looking again…");
+    expect(retry()!.getAttribute("aria-busy")).toBe("true");
+    await askedToTheEnd(engine);
+    expect(retry()!.getAttribute("aria-busy")).toBeNull();
 
     expect(retry(), "the timeout landed in an UNRETRYABLE state and stranded the user").not.toBeNull();
 
     await act(async () => retry()!.click());
     await waitMs(0);
 
-    expect(call, "the retry never reached the wire").toBe(2);
+    expect(call, "the retry never reached the wire").toBe(2 + PART_REASK_DELAYS_MS.length);
     expect(row(), "the failure row survived a successful re-ask").toBeNull();
     expect(host!.querySelector(".oh-file-title")!.textContent).toBe("invoice.pdf");
   });
 
   it("no anonymous spinner appears while the first ask is running — the strip's own rule", async () => {
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
     const engine = engineOver(() => new Promise<Response>(() => {}));
     await render(h(Harness, { engine, messageId: "m1" }));
 
@@ -132,7 +146,7 @@ describe("a request that never answers stops rendering as nothing", () => {
   });
 
   it("a list that answers in time is unaffected, and no late deadline blanks it", async () => {
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
     const engine = engineOver(async () => listOf([ONE_FILE]));
     await render(h(Harness, { engine, messageId: "m1" }));
     await waitMs(0);

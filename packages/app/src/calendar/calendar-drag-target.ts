@@ -152,18 +152,26 @@ export function listenDrag(
   },
 ) {
   const { move, end, cancel, escape, cleanup } = listeners;
+  const view = doc.defaultView;
+  const width = view?.innerWidth;
   doc.addEventListener("pointermove", move, { passive: false });
   doc.addEventListener("pointerup", end);
   doc.addEventListener("pointercancel", cancel);
   if (touchmove) doc.addEventListener("touchmove", touchmove, { passive: false });
   doc.addEventListener("keydown", escape, true);
-  doc.defaultView?.addEventListener("blur", cleanup);
+  view?.addEventListener("blur", cleanup);
+  // A width change moves the day columns: drop the stale geometry at once.
+  const resize = () => {
+    if (view && view.innerWidth !== width) cleanup();
+  };
+  view?.addEventListener("resize", resize);
   return () => {
     doc.removeEventListener("pointermove", move);
     doc.removeEventListener("pointerup", end);
     doc.removeEventListener("pointercancel", cancel);
     if (touchmove) doc.removeEventListener("touchmove", touchmove);
     doc.removeEventListener("keydown", escape, true);
-    doc.defaultView?.removeEventListener("blur", cleanup);
+    view?.removeEventListener("blur", cleanup);
+    view?.removeEventListener("resize", resize);
   };
 }

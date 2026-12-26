@@ -87,7 +87,7 @@ afterEach(async () => {
 
 function scrollerOf(host: HTMLElement, role: "listbox" | "list", name: string): HTMLElement {
   const list = within(host).getByRole(role, { name });
-  const scroller = list.closest<HTMLElement>(".pl-scroll, .sr-scroll, .sc-scroll");
+  const scroller = list.closest<HTMLElement>(".pl-scroll, .sr-scroll");
   expect(scroller, `no scroller for ${name}`).not.toBeNull();
   return scroller!;
 }
@@ -230,7 +230,7 @@ describe("a windowed list announces its true size and every row's true position"
       message(i, { folder: "ohmail/Screener" as never, unread: true, from: { name: null, address: `w${i}@gate${i}.invalid` } }));
     mountStreamFrame({ at: "#/screener", letters: held });
     const list = await screen.findByRole("list", { name: "Screener" });
-    const m = { host: list.parentElement!.parentElement!, scroller: list.closest<HTMLElement>(".sc-scroll")! };
+    const m = { host: list.parentElement!.parentElement!, scroller: list.closest<HTMLElement>(".pl-scroll")! };
     expectHeard(await walk(m.host, m.scroller, N), { Screener: N });
   });
 
@@ -257,7 +257,7 @@ describe("a windowed list announces its true size and every row's true position"
       decided, notApplied: [],
     }));
     const list = screen.getByRole("list", { name: "Screener" });
-    const m = { host: list.parentElement!.parentElement!, scroller: list.closest<HTMLElement>(".sc-scroll")! };
+    const m = { host: list.parentElement!.parentElement!, scroller: list.closest<HTMLElement>(".pl-scroll")! };
     const h = await walk(m.host, m.scroller, N + 1);
     expectHeard(h, { Screener: N });
     await scrollTo(m.scroller, (QUEUE - 4) * ESTIMATED_ROW_PX);

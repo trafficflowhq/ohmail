@@ -6,6 +6,7 @@ import type { SearchHit } from "@ohmail/client-engine";
 import type { SentRowRecipient } from "@ohmail/app-logic/text/format";
 import type { RowPerson } from "@ohmail/ui/mail";
 import type { SearchWords } from "./beside.js";
+import { displayAddress } from "@ohmail/app-logic/text/idn";
 
 /** The subject cut around the first matched word that appears in it; null where none stands in it. */
 export interface MarkedSubject {
@@ -15,11 +16,12 @@ export interface MarkedSubject {
 }
 
 /**
- * Where the whole word stands: a term made only of letters and numbers stands alone between non-word ends.
+ * Where the whole word stands: a term whose ends are letters or numbers stands alone between non-word ends.
+ * Interior punctuation (report.pdf, ab-plan) does not disqualify it; the ends are tested separately, anchored.
  * Combining marks count as word letters: the accent after "cafe" belongs to that word, not to the gap after it.
  */
 function wholeWordAt(lower: string, term: string): number {
-  if (!/^[\p{L}\p{N}]+$/u.test(term)) return -1;
+  if (!/^[\p{L}\p{N}]/u.test(term) || !/[\p{L}\p{N}]$/u.test(term)) return -1;
   for (let i = lower.indexOf(term); i >= 0; i = lower.indexOf(term, i + 1)) {
     const j = i + term.length;
     if (
@@ -81,10 +83,16 @@ export function hitWho(
   own: OwnSent | null = null,
 ): HitWho {
   const m = hit.message;
-  /* One's own letter is about whom it went to, as in the lists: the label leads, and the recipient's address
-     stands under it where there is one recipient and they are named. */
+  /* One's own letter is about whom it went to, as in the lists: the label leads, and the recipient's
+     address stands under it where there is one recipient and they are named — readably spelled, and
+     only where the name is not that address itself (a nameless recipient is named by their address). */
   if (own !== null) {
-    const one = own.recipient.extra === 0 && m.to?.[0]?.name ? own.recipient.address : undefined;
+    const name = own.recipient.name;
+    const readable = displayAddress(own.recipient.address);
+    const one =
+      own.recipient.extra === 0 && name !== "" && name !== own.recipient.address && name !== readable
+        ? readable
+        : undefined;
     return {
       who: own.label,
       address: one,

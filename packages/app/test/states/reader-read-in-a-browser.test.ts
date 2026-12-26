@@ -163,10 +163,10 @@ it("changes the opening and the squares when Conversation order is switched in S
     expect(await letters.last().getAttribute("aria-current")).toBe("true");
     await page.goto(`${ORIGIN}/?preferences=1`);
     await page.getByRole("button", { name: "One heading" }).waitFor();
-    const bottom = page.getByRole("button", { name: "Latest at the bottom" });
+    const bottom = page.getByRole("radio", { name: "Latest at the bottom" });
     await bottom.waitFor({ timeout: 3000 });
-    expect(await bottom.getAttribute("aria-pressed")).toBe("true");
-    await page.getByRole("button", { name: "Latest at the top" }).click();
+    expect(await bottom.getAttribute("aria-checked")).toBe("true");
+    await page.getByRole("radio", { name: "Latest at the top" }).click();
 
     await page.goto(thread);
     await expect.poll(ids).toEqual(["rd-c", "rd-b", "rd-a"]);
@@ -182,7 +182,7 @@ it("changes the opening and the squares when Conversation order is switched in S
     expect(await second.getAttribute("aria-current")).toBe("true");
     expect(await port.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
     await page.goto(`${ORIGIN}/?preferences=1&otherAccount=1`);
-    expect(await bottom.getAttribute("aria-pressed")).toBe("true");
+    expect(await bottom.getAttribute("aria-checked")).toBe("true");
   } finally {
     await page.close();
   }

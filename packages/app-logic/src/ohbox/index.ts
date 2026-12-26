@@ -4,7 +4,7 @@ export * from "./context.js";
 export * from "./walked-row.js";
 export * from "./live.js";
 export * from "./rail-count.js";
-export { ohboxPicksKey, usePickSet } from "./picks.js";
+export { ohboxPicksKey } from "./picks.js";
 export {
   HELD_REST_MS,
   stagedCursor,

@@ -89,6 +89,7 @@ const WINDOW_COMMANDS: &[&str] = &[
     // The in-app preview by id: the shell stages the part and answers a token on its own preview
     // scheme (an image) or the text under a cap; the release removes the staged file.
     "stage_attachment_preview",
+    "read_attachment_preview",
     "release_attachment_preview",
     // FILES DROPPED ON THE WINDOW FROM ANOTHER PROGRAM (`src/dropped_files.rs`): the take, which
     // takes nothing and answers the latest drop's names, sizes and types once, and the chunk read by

@@ -2,35 +2,46 @@
  * A FILE'S TILE, as data: what it is, what its line says and what a press does. Drawn from the list the engine
  * holds; nothing here fetches. A file's kind comes from its declared type, never its name.
  */
-import { attachmentFaultClass, type AttachmentFaultClass } from "@ohmail/client-engine";
+import {
+  attachmentFaultClass,
+  INLINE_IMAGE_SRC,
+  isRasterMime,
+  mimeEssence,
+  type AttachmentFaultClass,
+} from "@ohmail/client-engine";
 
 export type FileLook = "image" | "pdf" | "text" | "other";
 
-const IMAGE_MIME = new Set(["image/png", "image/jpeg", "image/gif", "image/webp"]);
-
 /** What can be looked at, and what only saves (the essence of the declared type). */
 export function fileLookOf(mimeType: string): FileLook {
-  const m = (mimeType.split(";")[0] ?? "").trim().toLowerCase();
-  if (IMAGE_MIME.has(m)) return "image";
+  const m = mimeEssence(mimeType);
+  if (isRasterMime(m)) return "image";
   if (m === "application/pdf") return "pdf";
   // text/ with an empty subtype is malformed: it saves, it is no preview.
   if (m.startsWith("text/") && m.length > 5) return "text";
   return "other";
 }
 
-/** Bytes this window already holds: the only source a thumbnail is drawn from. */
-export const isHeldUrl = (url: string): boolean => url.startsWith("blob:") || url.startsWith("data:");
+/** A picture the desktop's shell holds for this window, by the token it answered with and nothing else. */
+const STAGED_SRC =
+  /^(?:attachment-preview:\/\/localhost|http:\/\/attachment-preview\.localhost)\/[0-9a-f]{32}$/;
+
+/** Bytes this device already holds, never an address a sender could have written: the one source a picture is drawn from. */
+export const isHeldUrl = (url: string): boolean =>
+  url.startsWith("blob:") || INLINE_IMAGE_SRC.test(url) || STAGED_SRC.test(url);
 
 export interface FileOfList {
   readonly mimeType: string;
   readonly state: "idle" | "loading" | "ready" | "failed" | "too_large";
   readonly objectUrl?: string;
+  readonly small?: string;
   readonly code?: string | null;
   readonly status?: number | null;
   readonly retryable?: boolean;
+  readonly reasking?: boolean;
 }
 
-/** A thumbnail's address, only for a ready raster picture whose bytes are held here. */
+/** Where a picture is drawn from, on its tile and in the look: only a ready raster picture whose bytes are held here. */
 export function thumbnailOf(item: FileOfList): string | null {
   return item.state === "ready" &&
     fileLookOf(item.mimeType) === "image" &&
@@ -39,6 +50,18 @@ export function thumbnailOf(item: FileOfList): string | null {
     ? item.objectUrl
     : null;
 }
+
+/** What a photo's tile is drawn from: the small picture of one a shell holds, else the photo itself. */
+export function smallPictureOf(item: FileOfList): string | null {
+  const own = item.state === "ready" && fileLookOf(item.mimeType) === "image" ? item.small : undefined;
+  return own !== undefined && INLINE_IMAGE_SRC.test(own) ? own : thumbnailOf(item);
+}
+
+/** Is the file still on its way? A failure the engine asks again for by itself is not the end: nothing to press yet. */
+export const isComing = (item: FileOfList): boolean => item.state === "loading" || item.reasking === true;
+
+/** Nothing came for too long: a tile says that in two words, for its sentence names no side. */
+export const fellSilent = (item: FileOfList): boolean => item.code === "timeout";
 
 /** The sentence key of a file that did not arrive (`attachments.fault*`), from the fault's class alone. */
 export const FAULT_KEY: Readonly<Record<AttachmentFaultClass, string>> = {

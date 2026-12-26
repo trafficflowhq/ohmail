@@ -612,6 +612,7 @@
       "earliest": "Earliest send time is {when}.",
       "skipped": "That will send at {booked} — the clocks skip {asked} that night.",
       "zone": "{zone}",
+      "zoneCity": "{city} time",
       "filesTooFar": "A message with files can be scheduled at most {days, plural, one {# day} other {# days}} ahead. Pick a closer time.",
       "unavailable": "Send later isn't available for messages with attachments or forwards yet.",
       "filesNotHere": "This server can't keep files for a later send, so this message can't be scheduled with them. Send it now, or remove the files to schedule it."

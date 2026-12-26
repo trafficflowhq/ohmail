@@ -5,14 +5,7 @@
 import { useEffect, useRef, useState } from "react";
 import { CalendarSquare } from "@ohmail/ui/calendar";
 import { Button, Empty } from "@ohmail/ui/base";
-import {
-  AccountRow,
-  ActionPanel,
-  SettingLine,
-  SettingNote,
-  SettingsSheet,
-  type PanelVerb,
-} from "@ohmail/ui/mail";
+import { AccountRow, SettingLine, SettingNote, SettingsSheet, type PanelVerb } from "@ohmail/ui/mail";
 import {
   accountsOf,
   newEventsCalendarOf,
@@ -25,9 +18,10 @@ import { calendarCheckDeadline, connectionName, useCalendarWake } from "../../ca
 import { useFrame, useReport } from "../../frame/commands.js";
 import { NONE } from "../../host/index.js";
 import type { PaneBodyProps } from "../../settings/contract.js";
+import { inSheet, PageVerbs } from "../../settings/PageFoot.js";
 import { useText } from "../../text/index.js";
 import { useCalendarMirror, useSetupPort } from "../../calsetup/index.js";
-import { useCalendarSettings, type SettingsRead } from "../settings-read.js";
+import { useCalendarSettings } from "../settings-read.js";
 import { useWhen } from "../when.js";
 import { AccountLines } from "./AccountLines.js";
 
@@ -62,14 +56,14 @@ export function AccountsPane({ sheet }: PaneBodyProps) {
   useEffect(() => {
     if (named) setOpened((was) => (was.has(named) ? was : new Set(was).add(named)));
   }, [named]);
-  if (mirror === null) {
-    const unavailable = (
+  const connect = useConnect(settings);
+  if (mirror === null)
+    return inSheet(
+      sheet,
       <SettingsSheet>
         <SettingNote>{t("unread")}</SettingNote>
-      </SettingsSheet>
+      </SettingsSheet>,
     );
-    return sheet ? sheet(unavailable) : unavailable;
-  }
   const invitation = route.words.invitation;
   const setup = (words: Readonly<Record<string, string>>) =>
     commands.go({
@@ -89,24 +83,36 @@ export function AccountsPane({ sheet }: PaneBodyProps) {
       : (id: string) => void save({ newEventsCalendarId: id }).then((done) => done || report(t("notSaved")));
   const enabled = settings.said?.enabledAt !== null;
   const off = !enabled && !settings.said?.unconfigured;
-  const add =
-    !enabled || doors.connect === "none"
-      ? undefined
-      : { label: t("accounts.add"), icon: "plus" as const, onPress: () => setup({ step: "way" }) };
-  if (off || accounts.length === 0) {
-    const empty = (
+  const canConnect =
+    doors.connect !== NONE &&
+    !off &&
+    (accounts.length > 0
+      ? enabled
+      : settings.said !== null && (Boolean(settings.said.enabledAt) || save !== NONE));
+  const foot = (
+    <AccountsFoot
+      add={canConnect ? () => connect(accounts.length === 0, () => setup({ step: "way" })) : undefined}
+      word={t(
+        accounts.length > 0 && host.capabilities.products === "both" ? "accounts.addAccount" : "accounts.add",
+      )}
+      check={enabled && accounts.length > 0 ? check : null}
+    />
+  );
+  if (off || accounts.length === 0)
+    return inSheet(
+      sheet,
       <>
         {useCalendar}
-        <EmptyAccounts
-          settings={settings}
-          off={off}
-          canConnect={doors.connect !== NONE}
-          onConnect={() => setup({ step: "way" })}
-        />
-      </>
+        {off ? (
+          <SettingsSheet>
+            <SettingNote>{t("accounts.connectionsKept")}</SettingNote>
+          </SettingsSheet>
+        ) : (
+          <Empty label={t("accounts.none")} />
+        )}
+      </>,
+      foot,
     );
-    return sheet ? sheet(empty) : empty;
-  }
 
   const wayWord = (a: CalendarAccount) => {
     const host = a.way === "caldav" || a.way === "ics" ? a.connection.serverHost : null;
@@ -145,20 +151,31 @@ export function AccountsPane({ sheet }: PaneBodyProps) {
       />
     </>
   );
-  const footerAdd =
-    add && host.capabilities.products === "both" ? { ...add, label: t("accounts.addAccount") } : add;
-  const foot =
-    footerAdd || (enabled && check) ? (
-      <AccountsToolbar add={footerAdd} check={enabled ? check : null} />
-    ) : null;
-  return sheet ? (
-    sheet(content, foot)
-  ) : (
-    <>
-      {content}
-      {foot}
-    </>
-  );
+  return inSheet(sheet, content, foot);
+}
+
+/** Before the first account, connecting one turns the calendar on first; a page left meanwhile goes nowhere. */
+function useConnect({ said, save }: ReturnType<typeof useCalendarSettings>) {
+  const { host } = useFrame();
+  const t = useText("calsettings");
+  const report = useReport();
+  const connecting = useRef(false);
+  const connect = async (first: boolean, go: () => void) => {
+    if (connecting.current) return;
+    if (first && !said?.enabledAt && save !== NONE) {
+      const address = host.device.address.read();
+      connecting.current = true;
+      const done = await save({ enabled: true });
+      connecting.current = false;
+      if (host.device.address.read() !== address) return;
+      if (!done) {
+        report(t("notSaved"));
+        return;
+      }
+    }
+    go();
+  };
+  return (first: boolean, go: () => void) => void connect(first, go);
 }
 
 function AccountRows({
@@ -239,52 +256,6 @@ function AccountRows({
   );
 }
 
-function EmptyAccounts({
-  settings,
-  off,
-  canConnect,
-  onConnect,
-}: {
-  settings: SettingsRead;
-  off: boolean;
-  canConnect: boolean;
-  onConnect: () => void;
-}) {
-  const t = useText("calsettings");
-  const { host } = useFrame();
-  const report = useReport();
-  const connecting = useRef(false);
-  const { said, save } = settings;
-  if (off) {
-    return (
-      <SettingsSheet>
-        <SettingNote>{t("accounts.connectionsKept")}</SettingNote>
-      </SettingsSheet>
-    );
-  }
-  const enabled = Boolean(said?.enabledAt);
-  const connect = async () => {
-    if (connecting.current) return;
-    if (!enabled && save !== NONE) {
-      const address = host.device.address.read();
-      connecting.current = true;
-      const done = await save({ enabled: true });
-      connecting.current = false;
-      if (host.device.address.read() !== address) return;
-      if (!done) {
-        report(t("notSaved"));
-        return;
-      }
-    }
-    onConnect();
-  };
-  const add =
-    canConnect && said !== null && (enabled || save !== NONE)
-      ? { label: t("accounts.add"), icon: "plus" as const, onPress: () => void connect() }
-      : undefined;
-  return <Empty label={t("accounts.none")} act={add} />;
-}
-
 function accountFacts(
   account: CalendarAccount,
   way: string,
@@ -307,18 +278,20 @@ function accountMarks(a: CalendarAccount, tones: NonNullable<ReturnType<typeof u
   );
 }
 
-function AccountsToolbar({
+function AccountsFoot({
   add,
+  word,
   check,
 }: {
-  add: Pick<PanelVerb, "label" | "icon" | "onPress"> | undefined;
+  add: (() => void) | undefined;
+  word: string;
   check: ReturnType<typeof useCalendarCheck>;
 }) {
   const t = useText("calsettings");
-  const actions: PanelVerb[] = [];
-  if (add) actions.push({ ...add, id: "add-account", kind: "ink", rank: 0 });
+  const verbs: PanelVerb[] = [];
+  if (add) verbs.push({ id: "add-account", label: word, icon: "plus", kind: "ink", rank: 0, onPress: add });
   if (check)
-    actions.push({
+    verbs.push({
       id: "check-accounts",
       label: t("accounts.checkNow"),
       icon: "pull",
@@ -327,7 +300,7 @@ function AccountsToolbar({
       onPress: check.run,
       rank: 0,
     });
-  return actions.length ? <ActionPanel label={t("accounts.title")} items={actions} /> : null;
+  return <PageVerbs label={t("accounts.title")} verbs={verbs} />;
 }
 
 function useCalendarSwitch(settings: ReturnType<typeof useCalendarSettings>) {

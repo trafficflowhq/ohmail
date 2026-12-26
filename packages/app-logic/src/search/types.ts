@@ -162,6 +162,9 @@ export interface SearchListModel {
   /** Where a part inside a word is looked for, said on an empty or closest-words answer. */
   readonly partsSaid: boolean;
   readonly cursor: number;
+  /** The letter under the cursor, and the cursor's move to another one by key. */
+  readonly cursorId: string | null;
+  readonly stand: (id: string) => void;
   readonly facets: readonly SearchFacetGroup[];
   /** An empty field with no filter set. */
   readonly resting: boolean;

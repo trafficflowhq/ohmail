@@ -26,6 +26,8 @@ import type { OhboxBeside } from "../../src/ohbox/beside.js";
 import { TextProvider, type Messages } from "../../src/text/index.js";
 import ohboxDe from "../../messages/ohbox.de.json" with { type: "json" };
 import ohboxEn from "../../messages/ohbox.en.json" with { type: "json" };
+import readerDe from "../../messages/reader.de.json" with { type: "json" };
+import readerEn from "../../messages/reader.en.json" with { type: "json" };
 import sharedDe from "../../messages/shared.de.json" with { type: "json" };
 import sharedEn from "../../messages/shared.en.json" with { type: "json" };
 import frameDe from "../../messages/frame.de.json" with { type: "json" };
@@ -55,8 +57,8 @@ export function engineWithEmptyReplyMirror(extra: Readonly<Record<string, unknow
 }
 
 export const WORDS: Record<"en" | "de", Messages> = {
-  en: { ...frameEn, ...ohboxEn, ...sharedEn } as Messages,
-  de: { ...frameDe, ...ohboxDe, ...sharedDe } as Messages,
+  en: { ...frameEn, ...ohboxEn, ...readerEn, ...sharedEn } as Messages,
+  de: { ...frameDe, ...ohboxDe, ...readerDe, ...sharedDe } as Messages,
 };
 
 export const at = (hour: number, minute = 0): string =>

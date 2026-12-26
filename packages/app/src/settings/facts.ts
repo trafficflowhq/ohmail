@@ -43,6 +43,9 @@ export const PANE_FACTS: Readonly<Record<PaneId, PaneFacts>> = {
 };
 
 /** A section's registration from its facts: what a pane's task hands over is its body, and what it says in the menu. */
-export function paneOf(id: PaneId, own: Pick<SettingsPane, "Body" | "useSummary" | "preload">): SettingsPane {
+export function paneOf(
+  id: PaneId,
+  own: Pick<SettingsPane, "Body" | "useSummary" | "preload" | "hasFoot">,
+): SettingsPane {
   return { id, ...PANE_FACTS[id], preload: own.Body.preload, ...own };
 }

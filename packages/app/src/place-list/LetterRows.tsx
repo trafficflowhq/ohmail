@@ -13,27 +13,24 @@ import type { EngineMessage } from "@ohmail/wire";
 import type { ReactNode } from "react";
 import type { RowSelection } from "./use-row-selection.js";
 import type { RowContact } from "./use-row-contact.js";
-import { Rows } from "@ohmail/ui/mail";
 import { useText } from "../text/index.js";
 import { useRowPeople } from "./people.js";
+import { RowSlice, type DrawnPart } from "./WindowRows.js";
+
+const WHOLE: DrawnPart = { start: 0 };
 
 export interface LetterRowsProps {
   readonly label: string;
   readonly selection?: RowSelection;
   readonly contact?: RowContact;
-  readonly rows: readonly EngineMessage[];
-  readonly windowed?: {
-    readonly start: number;
-    readonly total: number;
-    readonly top: number;
-    readonly bottom: number;
-    readonly rowHeight: number;
-    readonly slots: readonly (EngineMessage | "gone" | "folded" | null)[];
-  };
+  /** The rows drawn. A slot of a windowed list may still be without its letter. */
+  readonly rows: readonly (EngineMessage | "gone" | "folded" | null)[];
+  /** Which part of the list they are, where it is not drawn whole. */
+  readonly drawn?: DrawnPart;
+  /** How much room a slot takes whose letter is not here yet. */
+  readonly rowHeight?: number;
   /** The cursor's row: the letter open beside the list, or where one column stands the row the keys are on. */
   readonly cursor: string | null;
-  /** Slot index and the row's position in this group when only a slice is drawn. */
-  readonly slice?: { index: number; first: number; total: number };
   readonly press: (id: string) => void;
   /** An instant as the row prints it. */
   readonly stamp: (iso: string) => string;
@@ -59,9 +56,9 @@ export function LetterRows({
   selection,
   contact,
   rows,
-  windowed,
+  drawn,
+  rowHeight,
   cursor,
-  slice,
   press,
   stamp,
   who,
@@ -86,24 +83,15 @@ export function LetterRows({
     return { name: sent.label, address: one, lead: to };
   };
   return (
-    <Rows label={label} many={selection !== undefined}>
-      {windowed ? <div data-window-top="" aria-hidden style={{ height: windowed.top }} /> : null}
-      {(windowed?.slots ?? rows).map((m, offset) => {
-        const index = windowed ? windowed.start + offset : slice && slice.index + offset;
-        const place = windowed
-          ? { at: windowed.start + offset + 1, of: windowed.total }
-          : slice && { at: slice.first + offset + 1, of: slice.total };
+    <RowSlice label={label} items={rows} drawn={drawn ?? WHOLE}>
+      {(m, slot, place) => {
+        const index = drawn && slot;
         if (m === "folded")
           return <div key={`folded-${index}`} data-index={index} data-folded-row="" aria-hidden />;
         if (m === "gone") return <div key={`gone-${index}`} aria-hidden />;
         if (m === null)
           return (
-            <div
-              key={`pending-${index}`}
-              data-index={index}
-              aria-hidden
-              style={{ height: windowed?.rowHeight }}
-            />
+            <div key={`pending-${index}`} data-index={index} aria-hidden style={{ height: rowHeight }} />
           );
         const { name, address, lead } = lineOf(m);
         /* The header while it is at or before the arrival, else the arrival itself; null when there is neither. */
@@ -139,8 +127,7 @@ export function LetterRows({
             mark={{ id: m.id, unseen: m.unread, index }}
           />
         );
-      })}
-      {windowed ? <div aria-hidden style={{ height: windowed.bottom }} /> : null}
-    </Rows>
+      }}
+    </RowSlice>
   );
 }

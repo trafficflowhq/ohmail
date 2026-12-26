@@ -76,7 +76,7 @@ const click = async (el: Element): Promise<void> => {
 };
 
 const scopeButton = (container: HTMLElement, name: "All devices" | "This device"): HTMLElement =>
-  within(container).getByRole("button", { name });
+  within(container).getByRole("radio", { name });
 
 beforeEach(() => {
   installShellEnv();
@@ -261,7 +261,7 @@ describe("Settings → General → Look", () => {
       await goTo("settings/general");
       await tick(10);
       expect(tile(new RegExp(`^${messages.settings.facePaper}\\b`)).getAttribute("aria-pressed")).toBe("true");
-      expect(scopeButton(page, "All devices").getAttribute("aria-pressed")).toBe("true");
+      expect(scopeButton(page, "All devices").getAttribute("aria-checked")).toBe("true");
       await click(tile(/^mono\b/));
       expect(writes).toEqual([{ themeFace: "ohmarchy" }]);
       expect(window.localStorage.getItem(ownerKey)).toBe(account);
@@ -313,7 +313,7 @@ describe("Settings → General → Look", () => {
       await tick(10);
       const tile = (name: RegExp) => within(page).getByRole("button", { name });
       expect(tile(new RegExp(`^${messages.settings.facePaper}\\b`)).getAttribute("aria-pressed")).toBe("true");
-      expect(scopeButton(page, "All devices").getAttribute("aria-pressed")).toBe("true");
+      expect(scopeButton(page, "All devices").getAttribute("aria-checked")).toBe("true");
 
       // The browser's other account took the jar and saved its look since this pane last drew.
       document.cookie = `tf_owner=${newAccount}; Path=/`;
@@ -353,7 +353,7 @@ describe("Settings → General → Look", () => {
     expect(document.documentElement.dataset.face).toBe("mono");
     expect(window.localStorage.getItem("ohmail.face")).toBeNull();
     expect(window.localStorage.getItem("ohmail.face.account")).toBe("mono");
-    expect(scopeButton(container, "All devices").getAttribute("aria-pressed")).toBe("true");
+    expect(scopeButton(container, "All devices").getAttribute("aria-checked")).toBe("true");
   });
 
   it("a refused account write puts the look back and says so", async () => {
@@ -418,7 +418,7 @@ describe("Settings → General → Look", () => {
     expect(document.documentElement.dataset.face, "the newest choice was undone").toBe("mono");
     expect(window.localStorage.getItem("ohmail.face.account")).toBe("mono");
     expect(window.localStorage.getItem("ohmail.face")).toBeNull();
-    expect(scopeButton(container, "All devices").getAttribute("aria-pressed")).toBe("true");
+    expect(scopeButton(container, "All devices").getAttribute("aria-checked")).toBe("true");
   });
 
   it("a look chosen before the account answers stays on the device when its write is refused", async () => {
@@ -440,7 +440,7 @@ describe("Settings → General → Look", () => {
     expect(window.localStorage.getItem("ohmail.face")).toBe("mono");
     expect(window.localStorage.getItem("ohmail.face.account")).toBe("paper");
     expect(container.textContent).toContain("Look unchanged");
-    expect(scopeButton(container, "This device").getAttribute("aria-pressed")).toBe("true");
+    expect(scopeButton(container, "This device").getAttribute("aria-checked")).toBe("true");
   });
 
   it("a Linux device starts in paper, and 'Apply on all devices' sends it", async () => {
@@ -450,10 +450,10 @@ describe("Settings → General → Look", () => {
     await goTo("settings/general");
     await tick(10);
     expect(document.documentElement.dataset.face).toBe("paper");
-    expect(scopeButton(container, "This device").getAttribute("aria-pressed")).toBe("true");
+    expect(scopeButton(container, "This device").getAttribute("aria-checked")).toBe("true");
     await click(scopeButton(container, "All devices"));
     expect(record.bodies).toEqual([{ themeFace: "paper" }]);
-    expect(scopeButton(container, "All devices").getAttribute("aria-pressed")).toBe("true");
+    expect(scopeButton(container, "All devices").getAttribute("aria-checked")).toBe("true");
   });
 });
 
@@ -514,7 +514,7 @@ describe("two devices of one account (the web and a paired desktop)", () => {
     await goTo("settings/general");
     await tick(10);
     expect(document.documentElement.dataset.face, "the desktop kept its own look").toBe("mono");
-    expect(scopeButton(desktop, "All devices").getAttribute("aria-pressed")).toBe("true");
+    expect(scopeButton(desktop, "All devices").getAttribute("aria-checked")).toBe("true");
 
     // The desktop picks paper; the web follows at its next start.
     await click(within(desktop).getByRole("button", { name: new RegExp(`^${messages.settings.facePaper}\\b`) }));
@@ -556,13 +556,13 @@ describe("the look scope on Linux", () => {
     expect(container.textContent).not.toContain(OFFER);
     await goTo("settings/general");
     await tickMailPage(0);
-    expect(scopeButton(container, "This device").getAttribute("aria-pressed")).toBe("true");
+    expect(scopeButton(container, "This device").getAttribute("aria-checked")).toBe("true");
 
     await click(scopeButton(container, "All devices"));
     await tickMailPage(0);
     expect(server.on("PATCH /api/consent/settings").map((entry) => entry.body)).toEqual([{ themeFace: "paper" }]);
     expect(window.localStorage.getItem("ohmail.face.account")).toBe("paper");
-    expect(scopeButton(container, "All devices").getAttribute("aria-pressed")).toBe("true");
+    expect(scopeButton(container, "All devices").getAttribute("aria-checked")).toBe("true");
   });
 
   it("keeps paper on this device and stays quiet on the next mount", async () => {
@@ -576,7 +576,7 @@ describe("the look scope on Linux", () => {
     expect(container.textContent).not.toContain(OFFER);
     // Staying on this device keeps the paper default — stamped on the root by the frame.
     expect(document.documentElement.dataset.face).toBe("paper");
-    expect(scopeButton(container, "This device").getAttribute("aria-pressed")).toBe("true");
+    expect(scopeButton(container, "This device").getAttribute("aria-checked")).toBe("true");
 
     unmount();
     window.location.hash = "#/ohbox";

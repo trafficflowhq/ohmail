@@ -85,19 +85,23 @@ export function useFolderList(input: FolderInput): FolderModel {
     stamped.sort((x, y) => y.t - x.t || (x.m.id < y.m.id ? 1 : x.m.id > y.m.id ? -1 : 0));
     return stamped.map((s) => s.m);
   }, [messages]);
+  /* The partition reads the sorted arrivals with the pages held below them; the tail is already in page order. */
+  const tail = input.tail;
+  const combined = useMemo(
+    () => (tail === undefined || tail.length === 0 ? sorted : [...sorted, ...tail]),
+    [sorted, tail],
+  );
   /* The open letter keeps the group it stood in while it stays open: read in place, it files under what came
      before once it is left, and the row under the cursor never moves while it is read. */
   const keptNew = useRef<string | null>(null);
   const { openId } = input;
   if (openId === null) keptNew.current = null;
   else if (keptNew.current !== openId)
-    keptNew.current = sorted.some((m) => m.id === openId && m.unread) ? openId : null;
+    keptNew.current = combined.some((m) => m.id === openId && m.unread) ? openId : null;
   const kept = keptNew.current;
-  const fresh = useMemo(() => sorted.filter((m) => m.unread || m.id === kept), [sorted, kept]);
-  const earlier = useMemo(() => sorted.filter((m) => !m.unread && m.id !== kept), [sorted, kept]);
-  const tail = input.tail;
-  const previous = useMemo(() => (tail?.length ? [...earlier, ...tail] : earlier), [earlier, tail]);
-  const rows = useMemo(() => [...fresh, ...previous], [fresh, previous]);
+  const fresh = useMemo(() => combined.filter((m) => m.unread || m.id === kept), [combined, kept]);
+  const earlier = useMemo(() => combined.filter((m) => !m.unread && m.id !== kept), [combined, kept]);
+  const rows = useMemo(() => [...fresh, ...earlier], [fresh, earlier]);
   const list = usePlaceList({ ...input, rows: folder === null ? [] : rows });
   /* The folder seen under this route: its name stays to say it left. */
   const seen = useRef<{ id: string; name: string } | null>(null);
@@ -127,7 +131,7 @@ export function useFolderList(input: FolderInput): FolderModel {
     path,
     way,
     fresh: folder === null ? [] : fresh,
-    earlier: folder === null ? [] : previous,
+    earlier: folder === null ? [] : earlier,
     older: input.older ?? null,
     count: countWhen(facts, input.wholeCount ?? facts.count),
     loading: goneName === null && (surface === "skeleton" || surface === "pending"),

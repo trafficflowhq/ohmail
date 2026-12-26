@@ -10,7 +10,7 @@ import type { RowProps } from "./Row.js";
 
 /** Capture handlers for a list's touch hold. */
 export type RowHoldProps = Pick<
-  HTMLAttributes<HTMLDivElement>,
+  HTMLAttributes<HTMLElement>,
   | "onPointerDownCapture"
   | "onPointerMoveCapture"
   | "onPointerUpCapture"
@@ -24,33 +24,55 @@ export function rowButtonKey(event: KeyboardEvent<HTMLButtonElement>): void {
   if (event.key === "Enter" || event.key === " ") event.stopPropagation();
 }
 
+type Held = Pick<MouseEvent, "shiftKey" | "metaKey" | "ctrlKey">;
+
+/** A key held that makes a press pick: Shift for a range, Command or Control for this row alone. */
+const pickHeld = (event: Held): boolean => event.shiftKey || event.metaKey || event.ctrlKey;
+
+/** Whether a press on what this selection stands for picks it: with such a key, or while something is picked. */
+export const pressPicks = (event: Held, selection: RowProps["selection"]): boolean =>
+  selection !== undefined && (selection.active || pickHeld(event));
+
+/** A press on a selectable surface, its own controls and links excepted: a range with Shift, else this one. */
+export function pickClickProps(selection: RowProps["selection"], press?: () => void) {
+  if (!selection) return { onClick: press };
+  return {
+    // The browser would select the text between two Shift-clicks.
+    onMouseDown: (event: MouseEvent<HTMLElement>) => {
+      if (event.button === 0 && event.shiftKey && onSurface(event)) event.preventDefault();
+    },
+    onClick: (event: MouseEvent<HTMLElement>) => {
+      if (!pressPicks(event, selection)) return press?.();
+      if (!onSurface(event)) return;
+      event.stopPropagation();
+      selection.onPress(event.shiftKey);
+    },
+  };
+}
+
+const onSurface = (event: MouseEvent<HTMLElement>): boolean =>
+  !event.defaultPrevented && !(event.target instanceof Element && event.target.closest("a, button"));
+
 export function rowClickProps(
   selection: RowProps["selection"],
   press: (() => void) | undefined,
   openWindow: (() => void) | undefined,
 ) {
-  if (selection?.active)
-    return {
-      onMouseDown: (event: MouseEvent<HTMLDivElement>) => {
-        if (event.button === 0 && event.shiftKey) event.preventDefault();
-      },
-      onClick: (event: MouseEvent<HTMLDivElement>) => selection.onPress(event.shiftKey),
-    };
-  if (!openWindow) return { onClick: press };
-  const rowSurface = (event: MouseEvent<HTMLDivElement>) =>
-    !event.defaultPrevented &&
-    !keepsNativeContextMenu(event.target) &&
-    !(event.target instanceof Element && event.target.closest("a, button"));
+  const picks = pickClickProps(selection, press);
+  if (!openWindow) return picks;
+  const opens = (event: MouseEvent<HTMLDivElement>) =>
+    !pressPicks(event, selection) && onSurface(event) && !keepsNativeContextMenu(event.target);
   return {
     onClick: (event: MouseEvent<HTMLDivElement>) => {
-      if (event.detail < 2 || !rowSurface(event)) press?.();
+      if (event.detail < 2 || !opens(event)) picks.onClick?.(event);
     },
     // A double click on a letter opens a window. Keep the browser from selecting a word on the second down.
     onMouseDown: (event: MouseEvent<HTMLDivElement>) => {
-      if (event.detail === 2 && rowSurface(event)) event.preventDefault();
+      picks.onMouseDown?.(event);
+      if (event.detail === 2 && opens(event)) event.preventDefault();
     },
     onDoubleClick: (event: MouseEvent<HTMLDivElement>) => {
-      if (event.button === 0 && rowSurface(event)) openWindow();
+      if (event.button === 0 && opens(event)) openWindow();
     },
   };
 }

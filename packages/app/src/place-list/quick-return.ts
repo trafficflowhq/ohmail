@@ -19,7 +19,7 @@ type Position = {
 function panes(input: HTMLInputElement | null) {
   const root = input?.closest(".fr-main");
   return {
-    list: root?.querySelector<HTMLElement>(".ob-scroll, .pl-scroll, .sc-scroll"),
+    list: root?.querySelector<HTMLElement>(".ob-scroll, .pl-scroll"),
     reading: root?.querySelector<HTMLElement>(".fr-reading .oh-sheet-scroll"),
   };
 }

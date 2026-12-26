@@ -3,4 +3,4 @@ export type { ListPull, ListTouchProps, RowSides, SideVerb, UseRowSwipe } from "
 export { ListTouch } from "./ListTouch.js";
 export { readSide, readTurn } from "./read-side.js";
 export { useRowSwipe } from "./use-row-swipe.js";
-export { PullScroll, useGroundPull } from "./ground-pull.js";
+export { useGroundPull } from "./ground-pull.js";

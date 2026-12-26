@@ -32,7 +32,7 @@
     "removePasskeyAsk": "„{name}“ entfernen?",
     "removePasskeyLine": "Du kannst dich damit nicht mehr anmelden. Deine anderen Geräte werden abgemeldet, dieses bleibt angemeldet.",
     "passkeyGone": "Diesen Passkey gibt es nicht mehr.",
-    "passkeyHere": "Dieses Gerät hat schon einen Passkey für dieses Konto.",
+    "passkeyHere": "Dieses Gerät hat schon einen Passkey für diesen Account.",
     "lastFactor": "Der letzte Weg zum Anmelden bleibt."
   }
 }

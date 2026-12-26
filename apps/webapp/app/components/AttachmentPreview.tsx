@@ -45,6 +45,7 @@ import type { PDFDocumentProxy, RenderTask } from "pdfjs-dist";
 import { fileFaultSentence, fileRetryIsOffered, type AttachmentItem } from "./AttachmentStrip";
 import { openOverPort, STANDARD_FONTS, type Pdfjs, type PdfSource, type PdfTask } from "./pdf-port";
 import { useKeyBindings } from "@ohmail/app-logic/keys/keymap";
+import { fileLookOf, thumbnailOf, type FileLook } from "@ohmail/app-logic/reader/files-model";
 import { useOpenLayer } from "@ohmail/ui/open-layer";
 import "./attachment-preview.css";
 import { formatFileSize, Spinner } from "@ohmail/ui";
@@ -52,17 +53,8 @@ import { activeFormatLocale, liveCopy } from "../shell/locale";
 
 /* ── what can be looked at, and what merely downloads ─────────────────────────────────── */
 
-const IMAGE_MIME = new Set(["image/png", "image/jpeg", "image/gif", "image/webp"]);
-export type PreviewKind = "image" | "pdf" | "text" | "other";
-
-/** The essence of a declared type, ignoring parameters (`text/plain; charset=utf-8`). */
-export function previewKind(mimeType: string): PreviewKind {
-  const m = (mimeType.split(";")[0] ?? "").trim().toLowerCase();
-  if (IMAGE_MIME.has(m)) return "image";
-  if (m === "application/pdf") return "pdf";
-  if (m.startsWith("text/")) return "text";
-  return "other";
-}
+/** The reader's own answer: a type is looked at here exactly where it is there. */
+export const previewKind = fileLookOf;
 
 /**
  * Can this app render the file inline, or can it only ever be saved?
@@ -538,7 +530,7 @@ function renderContent({
   onDownload,
 }: {
   active: AttachmentItem | undefined;
-  kind: PreviewKind;
+  kind: FileLook;
   canPreview: boolean;
   pdf: { id: string; numPages: number } | null;
   pdfError: boolean;
@@ -571,9 +563,9 @@ function renderContent({
 
   // ready
   if (kind === "image") {
-    return active.objectUrl
-      ? <img className="ap-img" src={active.objectUrl} alt={active.filename} />
-      : <Busy label={COPY.rendering} />;
+    const picture = thumbnailOf(active);
+    if (picture) return <img className="ap-img" src={picture} alt={active.filename} />;
+    return active.objectUrl ? <Card title={COPY.noPreviewTitle} detail={save ? COPY.noPreviewDetail : undefined} action={save} /> : <Busy label={COPY.rendering} />;
   }
   if (kind === "pdf") {
     if (pdfError) {

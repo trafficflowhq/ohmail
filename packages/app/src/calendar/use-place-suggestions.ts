@@ -22,7 +22,7 @@ const fold = (text: string) => text.toLowerCase().normalize("NFD").replace(/\p{M
 const placeKey = (value: string) => fold(value.trim()).replace(/\s+/gu, " ");
 const words = (text: string) =>
   fold(text)
-    .split(/[\s,;.\-/()|@·–]+/u)
+    .split(/[\s,;\.\p{Pd}/()|@·]+/u)
     .filter(Boolean);
 const link = /(?:[a-z][a-z0-9+.-]*:\/\/|mailto:|tel:|\bwww\.|\b(?:[a-z0-9-]+\.)+[a-z]{2,}(?:[/:?#]|$))/i;
 const noPlace = /^(call|phone|video call|online)$/i;

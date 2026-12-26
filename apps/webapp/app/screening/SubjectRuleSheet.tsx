@@ -70,6 +70,16 @@ export function SubjectRuleSheet({
   const rootRef = useRef<HTMLDivElement>(null);
   const [choice, setChoice] = useState<TermChoice>(ctx.token ? "token" : "whole");
   /**
+   * The tab stop of the group: the choice when its radio is on screen, else the whole-subject
+   * radio (always rendered). A detection can refresh while the sheet is open; the keyboard must
+   * never lose its way into the group. Only the tabIndex uses this — the choice, aria-checked
+   * and the plan below keep following the real choice.
+   */
+  const tabStop: TermChoice =
+    choice === "token" && !ctx.token ? "whole"
+    : choice === "content" && !ctx.bodyToken ? "whole"
+    : choice;
+  /**
    * The editable subject match — prefilled with the FULL subject, so the untouched field IS
    * "this exact subject" and every deletion widens the rule from there. State is initialized
    * once per mount; the shell keys this sheet by message id, so a different title press gets a
@@ -197,7 +207,7 @@ export function SubjectRuleSheet({
             type="button"
             role="radio"
             aria-checked={choice === "token"}
-            tabIndex={choice === "token" ? 0 : -1}
+            tabIndex={tabStop === "token" ? 0 : -1}
             className={choice === "token" ? "on" : undefined}
             onClick={() => { setChoice("token"); setPending(null); }}
           >
@@ -232,7 +242,7 @@ export function SubjectRuleSheet({
             type="button"
             role="radio"
             aria-checked={choice === "whole"}
-            tabIndex={choice === "whole" ? 0 : -1}
+            tabIndex={tabStop === "whole" ? 0 : -1}
             className="sm-edit-pick"
             onClick={() => { setChoice("whole"); setPending(null); }}
           >
@@ -284,7 +294,7 @@ export function SubjectRuleSheet({
             type="button"
             role="radio"
             aria-checked={choice === "content"}
-            tabIndex={choice === "content" ? 0 : -1}
+            tabIndex={tabStop === "content" ? 0 : -1}
             className={choice === "content" ? "on" : undefined}
             onClick={() => { setChoice("content"); setPending(null); }}
           >

@@ -94,7 +94,7 @@ export function verdictModel(
   | "similarSynced"
 > {
   const { passState, ready } = reading;
-  const counts = answered && verdictCounts(reading);
+  const counts = verdictCounts(reading);
   return {
     verdict: verdictOf(reading),
     counts,
@@ -105,7 +105,7 @@ export function verdictModel(
       passState !== "unfinished" &&
       !(passState === "unanswered" && !answered) &&
       !counts,
-    nothingMatched: counts && ready?.total === 0,
+    nothingMatched: counts && ready?.totalExact === true && ready.total === 0,
     storeIndexing: ready?.indexed ? Math.floor((100 * ready.indexed.done) / ready.indexed.total) : null,
     syncing: ready?.importing === true && !ready.fromMirror,
     /* A count that landed as exactly 0 has no best matches to show, nor a rest to walk. */

@@ -1,5 +1,5 @@
 import type { CSSProperties, ReactNode } from "react";
-import { rowButtonKey } from "./row-clicks.js";
+import { rowButtonKey, type RowHoldProps } from "./row-clicks.js";
 import { Icon } from "../../icons/Icon.js";
 import "./selection-circle.css";
 
@@ -12,11 +12,14 @@ export interface CircleSelection {
 export function SelectionCircle({
   selection,
   picked = false,
+  hold,
   style,
   children,
 }: {
   selection: CircleSelection;
   picked?: boolean;
+  /** Under a finger: a hold on the picture is the row's hold. */
+  hold?: RowHoldProps;
   style?: CSSProperties;
   children?: ReactNode;
 }) {
@@ -29,6 +32,7 @@ export function SelectionCircle({
       data-tip=""
       aria-pressed={picked}
       data-selection-active={selection.active ? "" : undefined}
+      {...hold}
       onClick={(event) => {
         event.stopPropagation();
         selection.onPress(event.shiftKey);

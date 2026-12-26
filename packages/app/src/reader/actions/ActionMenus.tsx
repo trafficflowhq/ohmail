@@ -197,7 +197,7 @@ export function ActionMenus({
         open={menu === "resurface"}
         onClose={close}
         anchor={anchor}
-        act={verbs.act}
+        act={(when) => verbs.act(when === null ? "resurface_now" : `resurface:${when}`)}
         stored={hour.stored}
         store={hour.store}
       />

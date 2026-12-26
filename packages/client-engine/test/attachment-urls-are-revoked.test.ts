@@ -65,13 +65,12 @@ const PDF = () => new Blob(["x"], { type: "application/pdf" });
 describe("attachment object URLs are revoked", () => {
   /**
    * ══ CONTROL 1 — ABANDON BEFORE COMPLETION ═════════════════════════════════════════════════
-   * Two mutations watched red separately, because both halves are load-bearing: drop the
-   * registration from `ObjectUrlLedger.mint`, and drop the completion-path revoke in
-   * `openAttachment`. Each fails as:
-   *   AssertionError: a URL minted after the release is held by the tab for the life of the
-   *   document: expected [] to deeply equal [ 'blob:0:application/pdf' ]
+   * The release ends the read, so what still lands is never minted at all. Mutation: let a landing read
+   * publish without asking whether it is still the part's one. Real failure:
+   *   AssertionError: a read nobody waits for minted a URL: expected [ 'blob:0:application/pdf' ] to
+   *   deeply equal []
    */
-  it("a fetch that lands after the release still revokes its URL", async () => {
+  it("a fetch that lands after the release mints no URL", async () => {
     const gate = deferred<Blob>();
     const engine = new OhmailEngine({
       adapter: makeAdapter({
@@ -87,11 +86,8 @@ describe("attachment object URLs are revoked", () => {
     gate.resolve(PDF());
     await open;
 
-    expect(minted).toHaveLength(1);
-    expect(
-      revoked,
-      "a URL minted after the release is held by the tab for the life of the document",
-    ).toEqual(minted);
+    expect(minted, "a read nobody waits for minted a URL").toEqual([]);
+    expect(revoked).toEqual([]);
   });
   /**
    * ══ CONTROL 2 — THE ORDINARY PATH, EXACTLY ONCE ═══════════════════════════════════════════
@@ -173,7 +169,7 @@ describe("attachment object URLs are revoked", () => {
    * ══ CONTROL 4 — THE LEDGER IS BOUNDED ═════════════════════════════════════════════════════
    * It may not become the new unbounded structure: live URLs never exceed the entries that carry
    * one plus the fetches still in flight, and a teardown leaves nothing.
-   * Mutation: drop the completion-path revoke in `openAttachment`. Real failure text:
+   * Mutation: publish a read whose letter was released. Real failure text:
    *   AssertionError: the ledger holds a URL no entry and no flight can account for: expected
    *   1 to be less than or equal to 0
    */

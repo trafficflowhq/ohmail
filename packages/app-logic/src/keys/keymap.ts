@@ -521,11 +521,17 @@ export function useKeymapStore(): Store {
       // A sequence in flight wins outright: after `g`, the `o` belongs to "go to Ohbox"
       // and not to whatever `o` means on its own.
       const armed = pending.current;
-      pending.current = null;
+      /* A HELD PREFIX IS NOT A SECOND PRESS. Holding `g` autorepeats it, and the repeat of the
+         prefix key itself must not complete `g g` — the `o` that follows still belongs to
+         `g o`. The sequence stays armed and the timestamp is not refreshed, so it
+         still runs out while the key is held. */
       // Read the age once. A negative age means the clock moved backwards since the prefix:
       // treat it like expiry, and let the key run as a fresh press.
       const age = armed === null ? Number.POSITIVE_INFINITY : Date.now() - armed.at;
-      if (armed !== null && age >= 0 && age < SEQUENCE_MS) {
+      const waiting = armed !== null && age >= 0 && age < SEQUENCE_MS;
+      if (waiting && e.repeat && chordMatches(armed.key, e)) return;
+      pending.current = null;
+      if (waiting) {
         for (const b of live) {
           if (chordPrefix(b.chord) !== armed.key) continue;
           if (!chordMatches(b.chord.slice(armed.key.length + 1), e) || !eligible(b)) continue;
@@ -549,7 +555,8 @@ export function useKeymapStore(): Store {
       // Nothing single-key matched — is this the START of a sequence?
       for (const b of live) {
         const prefix = chordPrefix(b.chord);
-        if (prefix && chordMatches(prefix, e)) {
+        // A repeated key does not start a sequence either: only a fresh press arms a prefix.
+        if (prefix && !e.repeat && chordMatches(prefix, e)) {
           e.preventDefault();
           pending.current = { key: prefix, at: Date.now() };
           return;

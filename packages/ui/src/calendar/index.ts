@@ -48,6 +48,7 @@ export {
   type BridgeSide,
 } from "./Event/bridge-shape.js";
 export { EventForm, type EventFormItem, type EventFormProps, type EventFormRow } from "./Event/EventForm.js";
+export { TimeField, type TimeFieldProps } from "./Event/TimeField.js";
 export { QuickAdd, type QuickAddProps } from "./Event/QuickAdd.js";
 export { QuestionBeforeAct, type QuestionBeforeActProps } from "./Event/QuestionBeforeAct.js";
 export { CalendarRail, type CalendarRailProps } from "./Shell/CalendarRail.js";

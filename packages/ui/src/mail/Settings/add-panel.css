@@ -1,0 +1,48 @@
+/* A field and the word that adds what it holds, floating at the page's foot as the action panel does. */
+@layer oh {
+  .oh-addpanel {
+    --oh-addpanel-in: 6px;
+    /* The panel's round ends on one line, and the same corners where it takes more. */
+    --oh-addpanel-r: calc(var(--h-m) / 2 + var(--oh-addpanel-in));
+    --oh-addpanel-lead: var(--s3);
+    --oh-soft: var(--soft-sheet);
+    --oh-field-height: var(--h-m);
+    --oh-field-ground: transparent;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: var(--s1);
+    box-sizing: border-box;
+    width: min(100% - 2 * var(--oh-addpanel-side, 0px), 440px);
+    /* A phone's keyboard comes up over the page: the panel stands on it. */
+    margin-block-end: var(--oh-inset-keys);
+    padding: var(--oh-addpanel-in);
+    border-radius: var(--oh-addpanel-r);
+    background: var(--sheet);
+    box-shadow: var(--float);
+    pointer-events: auto;
+  }
+  /* A phone's page foot goes from edge to edge of the glass. */
+  :root[data-device="phone"] .oh-addpanel {
+    --oh-addpanel-side: var(--s2);
+  }
+  /* The field keeps room for its example; short of it the word stands under it. */
+  .oh-addpanel > .oh-field {
+    flex: 1 1 11.5em;
+  }
+  /* The panel is the field's box: only the keys draw another. */
+  .oh-addpanel .oh-field-input:not(:focus-visible) {
+    --oh-field-pad: 0 var(--s3);
+    --oh-field-ring: none;
+  }
+  .oh-addpanel .oh-field-input:focus-visible {
+    --oh-field-pad: 0 var(--s3);
+  }
+  .oh-addpanel > .oh-tagdot {
+    --oh-tagdot-gap: calc((var(--h-m) - var(--oh-tagdot-size)) / 2) 0 0 var(--oh-addpanel-lead);
+  }
+  .oh-addpanel > .oh-button {
+    --oh-button-padding: 0 var(--s4);
+    height: var(--h-m);
+  }
+}

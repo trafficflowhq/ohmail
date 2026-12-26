@@ -34,16 +34,28 @@ export function named(
   return fmt.format(d);
 }
 
-/** German abbreviations differ when a month is used beside a day. */
-function datedMonth(instant: Date, zone: string, locale: string): string {
+/**
+ * German abbreviations differ when a month is used beside a day. `month` is the row's local month
+ * number (1–12) from the caller's zone — never UTC's. The plain `de` locale caches each month word
+ * once, so a long list formats twelve words instead of one per row.
+ */
+const DE_MONTH_WORDS: (string | undefined)[] = new Array(13);
+
+function datedMonth(instant: Date, zone: string, locale: string, month: number): string {
   if (!locale.startsWith("de")) return named(locale, { month: "short" }, instant, zone);
+  if (locale === "de") {
+    const known = DE_MONTH_WORDS[month];
+    if (known !== undefined) return known;
+  }
   const key = `${locale}|${zone}|day-month`;
   let formatter = NAMERS.get(key);
   if (!formatter) {
     formatter = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", timeZone: zone });
     NAMERS.set(key, formatter);
   }
-  return formatter.formatToParts(instant).find((part) => part.type === "month")!.value;
+  const word = formatter.formatToParts(instant).find((part) => part.type === "month")!.value;
+  if (locale === "de") DE_MONTH_WORDS[month] = word;
+  return word;
 }
 
 const isEnglish = (locale: string): boolean => /^en\b/i.test(locale);
@@ -63,7 +75,7 @@ export function longDateStamp(instant: Date, zone: string, locale = "en"): strin
 export function dateStamp(instant: Date, zone: string, locale = "en"): string {
   if (!isEnglish(locale)) return named(locale, { dateStyle: "medium" }, instant, zone);
   const f = zonedFields(instant, zone);
-  return `${f.day} ${datedMonth(instant, zone, locale)} ${f.year}`;
+  return `${f.day} ${datedMonth(instant, zone, locale, f.month)} ${f.year}`;
 }
 
 /** A date with a time: "30 Jul 2026, 09:00", "30.07.2026, 09:00". */
@@ -74,7 +86,7 @@ export function dateTimeStamp(instant: Date, zone: string, locale = "en"): strin
 /** A date-only value, written without shifting it into the reader's time zone. */
 export function shortCivilDateStamp(day: string, locale = "en"): string {
   const date = new Date(day);
-  const month = datedMonth(date, "UTC", locale);
+  const month = datedMonth(date, "UTC", locale, date.getUTCMonth() + 1);
   const number = date.getUTCDate();
   return locale.startsWith("de") ? `${number}. ${month}` : `${number} ${month}`;
 }
@@ -116,7 +128,7 @@ export function weekdayClock(instant: Date, zone: string, locale = "en"): string
 /** "12 Sep, 18:00" — a day past this week, at a time. */
 export function dateClock(instant: Date, zone: string, locale = "en"): string {
   const f = zonedFields(instant, zone);
-  return `${f.day} ${datedMonth(instant, zone, locale)}, ${clock(instant, zone)}`;
+  return `${f.day} ${datedMonth(instant, zone, locale, f.month)}, ${clock(instant, zone)}`;
 }
 
 /** "Wed 21 Oct, 14:05" — a day this year named in full, at a time. */
@@ -138,7 +150,7 @@ export function appointmentStamp(instant: Date, now: Date, zone: string, locale 
   if (days <= 6) return weekdayClock(instant, zone, locale);
   const f = zonedFields(instant, zone);
   if (f.year === zonedFields(now, zone).year) return dateClock(instant, zone, locale);
-  return `${f.day} ${datedMonth(instant, zone, locale)} ${f.year}, ${clock(instant, zone)}`;
+  return `${f.day} ${datedMonth(instant, zone, locale, f.month)} ${f.year}, ${clock(instant, zone)}`;
 }
 
 /** "Wed 5 Aug 2026, 14:32" — the exact instant, for a hover title and the details disclosure. */
@@ -146,7 +158,7 @@ export function fullDateTime(instant: Date, zone: string, locale = "en"): string
   const f = zonedFields(instant, zone);
   return (
     `${named(locale, { weekday: "short" }, instant, zone)} ${f.day} `
-    + `${datedMonth(instant, zone, locale)} ${f.year}, ${clock(instant, zone)}`
+    + `${datedMonth(instant, zone, locale, f.month)} ${f.year}, ${clock(instant, zone)}`
   );
 }
 
@@ -188,7 +200,7 @@ export function messageStamp(
   if (ago >= 1 && ago <= 6) return weekdayClock(d, zone, locale);
 
   const f = zonedFields(d, zone);
-  const stamp = `${f.day} ${datedMonth(d, zone, locale)}`;
+  const stamp = `${f.day} ${datedMonth(d, zone, locale, f.month)}`;
   return f.year === zonedFields(now, zone).year ? stamp : `${stamp} ${f.year}`;
 }
 

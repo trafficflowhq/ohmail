@@ -112,12 +112,13 @@ export function useResultSlots(
   { narrowing, storeFilters, isNarrowed }: Question,
 ) {
   const tag = pressed.find((facet) => facet.group === "tag");
+  const single = text.length === 1;
   const { result, tookMs } = useLocalPass(
     engine,
     text,
     narrowing.person,
     isNarrowed && !engine.serverSearchAvailable(),
-    tag && !engine.serverSearchAvailable() ? tag.raw : undefined,
+    tag && (single || !engine.serverSearchAvailable()) ? tag.raw : undefined,
   );
   const store = useStorePass(engine, text, sort, storeFilters, result, isNarrowed);
   const { walker, ready } = store;
@@ -159,7 +160,7 @@ export function useResultSlots(
   const currentAnswer = asked?.text === text && asked.filters === storeFilters;
   const deviceOnly =
     !store.available ||
-    text.length === 1 ||
+    single ||
     (text === "" && !isNarrowed) ||
     (currentAnswer && (store.passState === "unanswered" || store.passState === "unavailable"));
   // A device miss or the first archive page alone cannot rule out a letter elsewhere in the archive.

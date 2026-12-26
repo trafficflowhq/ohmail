@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { Fragment, useState, useId } from "react";
 import type { CalendarEventRecord, CalendarRecord } from "@ohmail/app-logic/calendar";
 import { Button, Icon } from "@ohmail/ui/base";
 import type { EventCardRow } from "@ohmail/ui/calendar";
@@ -27,28 +27,42 @@ export function useEventCardRows(
   return rows;
 }
 
-function EventLetterHistory({ links }: { links: ReturnType<typeof useEventLetters>["links"] }) {
+type Links = ReturnType<typeof useEventLetters>["links"];
+
+function EventLetterHistory({ links }: { links: Links }) {
   const t = useText("calendar");
   const [expanded, setExpanded] = useState(false);
+  const idBase = useId();
   const remaining = links.length - 2;
-  return (
-    <div className="cal-event-letter-history">
-      {links.slice(0, 2).map((letter) => (
-        <Button key={letter.id} kind="quiet" size="s" onPress={letter.open}>
+  const renderLetter = (letter: Links[number], index: number) => {
+    const descId = `${idBase}-${index}`;
+    return (
+      <Fragment key={letter.id}>
+        <Button
+          kind="quiet"
+          size="s"
+          onPress={letter.open}
+          describedBy={links.length > 1 ? descId : undefined}
+        >
           {letter.subject?.trim() ? letter.subject : t("actions.openLetter")}
         </Button>
-      ))}
+        {links.length > 1 && (
+          <span id={descId} hidden>
+            {t("shown", { shown: index + 1, total: links.length })}
+          </span>
+        )}
+      </Fragment>
+    );
+  };
+  return (
+    <div className="cal-event-letter-history">
+      {links.slice(0, 2).map((letter, index) => renderLetter(letter, index))}
       {remaining > 0 && (
         <Button kind="quiet" size="s" expanded={expanded} onPress={() => setExpanded(!expanded)}>
           {t(expanded ? "lettersLess" : "lettersMore", { count: remaining })}
         </Button>
       )}
-      {expanded &&
-        links.slice(2).map((letter) => (
-          <Button key={letter.id} kind="quiet" size="s" onPress={letter.open}>
-            {letter.subject?.trim() ? letter.subject : t("actions.openLetter")}
-          </Button>
-        ))}
+      {expanded && links.slice(2).map((letter, index) => renderLetter(letter, index + 2))}
     </div>
   );
 }

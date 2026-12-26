@@ -6,6 +6,7 @@
 import {
   claimLeftBehind,
   filerKey,
+  hasMailboxFailure,
   isSyncBlockReason,
   readerHolderLapsed,
   readerStandDown,
@@ -89,7 +90,7 @@ export function rowStateOf(m: MailboxRow, ctx: RowContext): RowState {
   if (m.erasure)
     return { kind: "erasing", text: ctx.say({ key: "erasingLeft", values: { count: m.erasure.remaining } }) };
   if (m.status === "disabled") return { kind: "none" };
-  if (m.status === "error" || m.unreachableSince) {
+  if (hasMailboxFailure(m)) {
     const err = mailboxErrorKey(
       m.errorCode ?? (m.unreachableSince ? "connect" : null),
       m.errorDetail,

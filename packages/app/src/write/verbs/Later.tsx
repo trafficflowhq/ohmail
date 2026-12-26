@@ -5,11 +5,11 @@
  * may stand (a forward, files a server will not keep, a file still being read), why, in place of the times.
  * Mod+Enter confirms the visible custom time. The digits take the presets, with 4 opening the custom form.
  */
-import { useCallback, useEffect, useState } from "react";
-import { Button, Field, FieldStack, Menu, MenuItem, MenuNote } from "@ohmail/ui/base";
+import { useEffect, useId, useRef, useState } from "react";
+import { Button, Menu, MenuItem, MenuNote } from "@ohmail/ui/base";
 import { ariaShortcut, chordKeys, useModGlyph } from "@ohmail/app-logic/keys";
 import "./later.css";
-import { dayValue, localInputValue } from "@ohmail/app-logic/text/format";
+import { dayValue } from "@ohmail/app-logic/text/format";
 import {
   LATER_CHOICES,
   SCHEDULE_CHORD,
@@ -17,7 +17,10 @@ import {
   laterPlan,
   type LaterRefusal,
 } from "@ohmail/app-logic/write/later";
-import { useText, type Text } from "../../text/index.js";
+import { DayField } from "../../calendar/DayField.js";
+import { HourField, HourSaid, HourUnread, useHour, type Hour } from "../../calendar/HourField.js";
+import { zoneCity } from "../../calendar/zone-names.js";
+import { useLocale, useText, type Text } from "../../text/index.js";
 import { useWriteBeside } from "../above.js";
 
 function refusalWords(t: Text, r: LaterRefusal): string | undefined {
@@ -39,6 +42,7 @@ function LaterCard({
   forward,
   hasFiles,
   attaching,
+  narrow,
   before,
 }: {
   anchor: HTMLElement;
@@ -47,20 +51,25 @@ function LaterCard({
   forward: boolean;
   hasFiles: boolean;
   attaching: readonly string[];
+  /** A phone's room: the month opens from the day. Elsewhere it stands under it. */
+  narrow: boolean;
   before?: () => string | null;
 }) {
   const t = useText("write");
+  const locale = useLocale();
   const { later } = useWriteBeside();
   const customKey = laterChoiceKey("custom");
   const [picking, setPicking] = useState(false);
   const [openedAt] = useState(() => Date.now());
   /* The time a letter taken back to edit had: offered first, while it may still be booked. */
   const [planned] = useState(() => before?.() ?? null);
-  const [typed, setTyped] = useState(() => later.seed(openedAt));
+  const [seed] = useState(() => later.seed(openedAt).split("T"));
+  const [day, setDay] = useState(seed[0]!);
+  const hour = useHour(seed[1]!);
   const files = later.useFiles(true);
   const floor = later.floor(openedAt);
   const openedDay = dayValue(new Date(openedAt).toISOString());
-  const custom = later.compose(typed, floor);
+  const custom = hour.clock === null ? null : later.compose(`${day}T${hour.clock}`, floor);
   const plan = laterPlan({
     openedAt,
     floor,
@@ -77,9 +86,7 @@ function LaterCard({
   };
   const title = t("later.title");
   const refusal = plan.refusal === null ? undefined : refusalWords(t, plan.refusal);
-  const dateField = useCallback((node: HTMLInputElement | null) => {
-    node?.focus({ preventScroll: true });
-  }, []);
+  const city = zoneCity(later.zone(), locale);
   const handleKey = laterKeys(
     plan.refusal === null && !picking,
     picking ? (plan.custom?.at ?? null) : null,
@@ -98,7 +105,7 @@ function LaterCard({
       label={title}
       kind="card"
       title={title}
-      aside={t("later.zone", { zone: later.zone() })}
+      aside={city === null ? t("later.zone", { zone: later.zone() }) : t("later.zoneCity", { city })}
       onKey={(e) => {
         handleKey(e.nativeEvent);
         return e.defaultPrevented || e.nativeEvent.defaultPrevented;
@@ -110,13 +117,14 @@ function LaterCard({
         )
       ) : picking ? (
         <LaterFields
-          typed={typed}
-          setTyped={setTyped}
+          day={day}
+          onDay={setDay}
+          hour={hour}
+          narrow={narrow}
           plan={plan}
           custom={custom}
           floor={floor}
           pick={pick}
-          dateField={dateField}
           onBack={() => setPicking(false)}
         />
       ) : (
@@ -148,23 +156,26 @@ function LaterCard({
 const laterChoiceKey = (choice: string) =>
   Object.entries(LATER_CHOICES).find(([, value]) => value === choice)?.[0];
 
+/** A time of one's own: the day and its hour on one line, the month under them. Nothing here sends but its button. */
 function LaterFields({
-  typed,
-  setTyped,
+  day,
+  onDay,
+  hour,
+  narrow,
   plan,
   custom,
   floor,
   pick,
-  dateField,
   onBack,
 }: {
-  typed: string;
-  setTyped: (value: string) => void;
+  day: string;
+  onDay: (day: string) => void;
+  hour: Hour;
+  narrow: boolean;
   plan: ReturnType<typeof laterPlan>;
   custom: ReturnType<typeof laterPlan>["custom"];
   floor: number;
   pick: (at: string) => void;
-  dateField: (node: HTMLInputElement | null) => void;
   onBack: () => void;
 }) {
   const t = useText("write");
@@ -182,43 +193,49 @@ function LaterFields({
   const earliest =
     shortLeadAt === null ? null : later.label(new Date(Math.ceil(floor / 60_000) * 60_000).toISOString());
   const shifted = custom?.shifted;
-  const [day = "", clock = ""] = typed.split("T");
-  const lastDay =
-    plan.latest === null ? undefined : localInputValue(new Date(plan.latest).toISOString()).slice(0, 10);
+  const dayOf = (at: number) => dayValue(new Date(at).toISOString());
+  const slot = useRef<HTMLButtonElement>(null);
+  useEffect(() => slot.current?.focus({ preventScroll: true }), []);
+  const said = useId();
+  const refusal =
+    plan.customRefused === "past"
+      ? earliest === null
+        ? t("later.past")
+        : t("later.earliest", { when: earliest })
+      : plan.customRefused === "tooFar"
+        ? t("later.filesTooFar", { days: plan.horizonDays ?? 0 })
+        : null;
+  const hint = shifted ? t("later.skipped", { booked: shifted.booked, asked: shifted.asked }) : null;
   return (
-    <form
-      aria-label={t("later.pick")}
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (plan.custom !== null) pick(plan.custom.at);
-      }}
-    >
-      <FieldStack>
-        <Field
-          ref={dateField}
-          label={t("later.day")}
-          type="date"
-          max={lastDay}
-          value={day}
-          onChange={(d) => setTyped(`${d}T${clock}`)}
-        />
-        <Field
-          label={t("later.time")}
-          type="time"
-          value={clock}
-          onChange={(c) => setTyped(`${day}T${c}`)}
-          refusal={
-            plan.customRefused === "past"
-              ? earliest === null
-                ? t("later.past")
-                : t("later.earliest", { when: earliest })
-              : plan.customRefused === "tooFar"
-                ? t("later.filesTooFar", { days: plan.horizonDays ?? 0 })
-                : undefined
-          }
-          hint={shifted ? t("later.skipped", { booked: shifted.booked, asked: shifted.asked }) : undefined}
-        />
-      </FieldStack>
+    <div role="group" aria-label={t("later.pick")} className="write-later">
+      <DayField
+        slot={slot}
+        label={t("later.day")}
+        standing={!narrow}
+        today={dayOf(Date.now())}
+        min={dayOf(floor)}
+        max={plan.latest === null ? undefined : dayOf(plan.latest)}
+        value={day}
+        onPick={onDay}
+        onRest={onDay}
+        beside={
+          <HourField
+            label={t("later.time")}
+            hour={hour}
+            refused={refusal !== null}
+            describedBy={hour.unread || refusal !== null || hint !== null ? said : undefined}
+          />
+        }
+      />
+      {hour.unread ? (
+        <HourUnread id={said} />
+      ) : refusal !== null ? (
+        <HourSaid id={said} refused>
+          {refusal}
+        </HourSaid>
+      ) : hint !== null ? (
+        <HourSaid id={said}>{hint}</HourSaid>
+      ) : null}
       <div className="write-later-actions">
         <Button
           keyHint={chordKeys(SCHEDULE_CHORD, mod).join(" ")}
@@ -236,7 +253,7 @@ function LaterFields({
           {t("later.back")}
         </Button>
       </div>
-    </form>
+    </div>
   );
 }
 
@@ -256,6 +273,8 @@ function laterKeys(
     if (at !== undefined) pick(at);
   };
   return (e) => {
+    // An open word belongs to the input method, its Enter too: some report the key code alone.
+    if (e.isComposing || e.keyCode === 229) return;
     if (e.key === SCHEDULE_KEY && (e.metaKey || e.ctrlKey)) {
       e.preventDefault();
       if (custom !== null) pick(custom);
@@ -278,6 +297,8 @@ export function Later(props: {
   forward: boolean;
   hasFiles: boolean;
   attaching: readonly string[];
+  /** A phone's room: the month opens from the day. Elsewhere it stands under it. */
+  narrow: boolean;
   before?: () => string | null;
 }) {
   return props.anchor === null ? null : <LaterCard {...props} anchor={props.anchor} />;

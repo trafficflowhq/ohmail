@@ -664,14 +664,10 @@
     "actionResurface": "Resurface",
     "resurfaceWhen": "Resurface when?",
     "resurfaceNow": "Now",
-    "resurfaceTomorrow": "Tomorrow",
     "resurfaceNextWeek": "Next week",
     "resurfacePick": "Pick a date",
     "resurfaceTime": "Time",
-    "resurfaceHorizonAt": "{horizon}, {time}",
     "resurfaceSkipNote": "{horizon} lands at {booked} — the clocks skip {asked} that night.",
-    "datePrevMonth": "Previous month",
-    "dateNextMonth": "Next month",
     "actionMove": "Move",
     "actionDraftReply": "Draft reply",
     "toastQueued": "Queued in Later",
@@ -1160,10 +1156,12 @@
       "autoFailed": "That setting did not save. It is unchanged."
     },
     "markAllSpam": "Mark all spam",
+    "pickSender": "Select the sender",
     "askAllSpam": "Mark {count} as spam",
     "askAllSpamNote": "Later mail goes too.",
     "askScreenPicked": "{count, plural, one {Screen out # sender?} other {Screen out # senders?}}",
     "askScreenPickedNote": "Their held mail and any mail they send later go to Screened out.",
+    "askPickedUnsubscribe": "{count, plural, one {Later mail goes there too. After Undo expires, one unsubscribe request may be sent.} other {Later mail goes there too. After Undo expires, # unsubscribe requests may be sent.}}",
     "askAllSpamYes": "Mark as spam",
     "askApplySuggestions": "{count, plural, one {Apply # suggestion?} other {Apply # suggestions?}}",
     "askApplySuggestionsYes": "{count, plural, one {Apply # suggestion} other {Apply # suggestions}}",
@@ -1295,6 +1293,8 @@
     "pendingReason_invalid_payload": "it could not read the decision",
     "pendingReason_wrong_mailbox": "the decision named a mailbox it does not organize",
     "toastBulkApplying": "Applying your decisions…",
+    "toastPickedUnsaved": "Decisions not saved. Try again.",
+    "toastUnsubscribeLater": "{count, plural, one {After Undo expires, one unsubscribe request may be sent.} other {After Undo expires, # unsubscribe requests may be sent.}}",
     "toastBulkDecided": "{count, plural, =0 {No decisions applied} one {1 decision applied ({parts})} other {# decisions applied ({parts})}}{unsub, select, true {, with final one-click unsubscribes where offered} other {}}.",
     "toastBulkSpam": "{count, plural, =0 {Nothing moved} one {1 sender moved to Spam} other {# senders moved to Spam}}{unsub, select, true {, with final one-click unsubscribes where offered} other {}}.",
     "toastSendersMoved": "{count, plural, one {1 sender moved to {place}} other {# senders moved to {place}}}.{ruled, select, true { New mail goes there too.} other {}}",
@@ -2220,6 +2220,7 @@
     "hue_iris": "Iris",
     "hue_mulberry": "Mulberry",
     "hue_heather": "Heather",
+    "moreActions": "More actions",
     "tagNew": "New tag",
     "tagNewPlaceholder": "Name a new tag…",
     "tagAdd": "Add",
@@ -2529,17 +2530,14 @@
       "draftReply": "Draft reply"
     },
     "resurface": {
+      "several": "Resurface · {count}",
       "now": "Now",
       "tomorrow": "Tomorrow",
       "nextWeek": "Next week",
       "time": "Time",
       "pick": "Pick a date",
       "cancel": "Cancel",
-      "back": "Back",
-      "prevMonth": "Previous month",
-      "nextMonth": "Next month",
-      "month": "{month, date, ::MMMMyyyy}",
-      "weekday": "{day, date, ::EEEEE}"
+      "back": "Back"
     },
     "toast": {
       "queued": "Later",
@@ -3730,7 +3728,7 @@
     "superseded": "An earlier entry for this address is no longer in use.",
     "desktopModeLocal": "Local mailboxes on this computer",
     "desktopLoading": "Reading your mailboxes…",
-    "desktopNoneLocal": "No mailbox on this computer yet. Choose “Add mailbox” to connect one.",
+    "desktopNoneLocal": "No mailbox on this computer yet. Choose “Add a mailbox” to connect one.",
     "desktopNoneCloud": "Connect your first mailbox in ohmail on the web.",
     "desktopOpenSetup": "Open setup in browser",
     "desktopNoneServer": "Connect your first mailbox in the web app on {host}.",
@@ -3912,9 +3910,6 @@
     "setupAgain": "Run setup again",
     "setupAgainWhy": "Review filing, screening and AI before confirming.",
     "setupAgainAction": "Run setup",
-    "desktopAdd": "Add a mailbox",
-    "desktopAddWhy": "Choose how far back to screen before filing starts.",
-    "desktopAddAction": "Add mailbox",
     "desktopRoleOrganizer": "Organized on this computer",
     "removeLastDoor": "This is the only mailbox on this computer, so ohmail returns to its setup screen afterwards.",
     "sendingUnsettled": "Receiving works. Sending is not set up: {reason} — fix the outgoing server in Settings.",
@@ -4009,8 +4004,7 @@
     "checkInStepAt": "In step · {time}",
     "limitTitle": "{count, number} of {limit, number} mailboxes",
     "limitLine": "Plus holds five and Pro holds ten.",
-    "plans": "Plans",
-    "moreActions": "More actions"
+    "plans": "Plans"
   },
   "onboarding": {
     "resumeCheckingTitle": "One moment",
@@ -5167,6 +5161,8 @@
     "faultBusy": "All mailbox connections are busy",
     "faultUnreachable": "Your mail server didn't answer",
     "faultWillRetry": "{reason}. Retrying shortly.",
+    "stillLoading": "Loading…",
+    "notLoaded": "Did not load",
     "faultServerBusy": "Your mail server isn't serving this mailbox right now",
     "faultNotSecured": "Your mail server wouldn't secure the connection",
     "faultLoginRefused": "Your mail server refused the sign-in — check the password in Settings",
@@ -7695,10 +7691,6 @@
     "weekShort": "W",
     "weekNumber": "Week {number}",
     "waiting": "{count} to answer, Invitations",
-    "mini": {
-      "before": "Previous month",
-      "after": "Next month"
-    },
     "closeAgenda": "Close Agenda",
     "toAnswer": "to answer",
     "stepBefore": "The {unit, select, month {month} year {year} week {week} other {day}} before",
@@ -8348,6 +8340,7 @@
       "earliest": "Earliest send time is {when}.",
       "skipped": "That will send at {booked} — the clocks skip {asked} that night.",
       "zone": "{zone}",
+      "zoneCity": "{city} time",
       "filesTooFar": "A message with files can be scheduled at most {days, plural, one {# day} other {# days}} ahead. Pick a closer time.",
       "unavailable": "Send later isn't available for messages with attachments or forwards yet.",
       "filesNotHere": "This server can't keep files for a later send, so this message can't be scheduled with them. Send it now, or remove the files to schedule it."
@@ -8572,5 +8565,10 @@
       "down": "Older"
     },
     "unavailable": "Action is not available here."
+  },
+  "dayPicker": {
+    "before": "Previous month",
+    "after": "Next month",
+    "badTime": "Type a time like 14:30."
   }
 }

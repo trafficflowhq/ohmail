@@ -1201,7 +1201,7 @@ function Page() {
     /* Show more senders stands at the end of the queue: the reference draws the list scrolled to its end there. */
     if (more)
       steps.push(() => {
-        const box = document.querySelector<HTMLElement>(".sc-scroll");
+        const box = document.querySelector<HTMLElement>(".pl-scroll");
         if (box) box.scrollTop = box.scrollHeight;
       });
     const timers = steps.map((step, i) => setTimeout(step, 40 * (i + 1)));

@@ -1,3 +1,5 @@
+import { platformZoneName } from "@ohmail/app-logic/calendar";
+
 type City = readonly [country: string, lat: number, lon: number];
 
 // City centres rounded to a tenth of a degree. The field never asks for the device's position.
@@ -35,10 +37,16 @@ const CITIES: Readonly<Record<string, City>> = {
   "Pacific/Auckland": ["NZ", -36.8, 174.8],
 };
 
-// Only own keys count, so names like "constructor" or a "__proto__" device zone fall back.
+// A Map, so words every object has (`constructor`, `__proto__`) miss and fall back, whatever case
+// the name arrives in. The old spelling of a city key stays beside it.
+const CITY_BY_KEY = new Map<string, City>(
+  Object.entries(CITIES).map(([key, city]) => [key.toLowerCase(), city] as const),
+);
+CITY_BY_KEY.set("asia/calcutta", CITIES["Asia/Kolkata"]);
+
 function ownCity(zone: string): City | undefined {
-  const key = zone === "Asia/Calcutta" ? "Asia/Kolkata" : zone;
-  return Object.hasOwn(CITIES, key) ? CITIES[key] : undefined;
+  const name = platformZoneName(zone);
+  return name === null ? undefined : CITY_BY_KEY.get(name.toLowerCase());
 }
 
 export function placeRegion(zone: string | null | undefined, deviceZone: string) {

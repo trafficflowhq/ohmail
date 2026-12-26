@@ -120,6 +120,8 @@ export interface ReaderFile {
   readonly inline: boolean;
   readonly calendarBody?: boolean;
   readonly objectUrl?: string;
+  /** A photo's small picture, where the host holds the photo itself: for the tile, never for the look. */
+  readonly small?: string;
   readonly metadataOnly?: boolean;
   readonly previewTooLarge?: boolean;
   readonly saving?: boolean;
@@ -131,7 +133,7 @@ export interface ReaderFile {
 
 export type ReaderFileList =
   | { readonly state: "unavailable" }
-  | { readonly state: "loading"; readonly retrying?: boolean }
+  | { readonly state: "loading"; readonly retrying?: boolean; readonly code?: string | null }
   | { readonly state: "ready"; readonly items: readonly ReaderFile[] }
   | {
       readonly state: "failed";
@@ -147,11 +149,18 @@ export interface ReaderFiles extends EmbeddedPictureSeam {
    * releases the hold.
    */
   hold(messageId: string): () => void;
+  /** The letter being read, and no other: its files may be loaded before anybody asks. The return ends that. */
+  readAhead?: ((messageId: string) => () => void) | undefined;
   itemsOf(messageId: string, opts?: { includeInlineParts?: boolean }): ReaderFileList;
   /** Fetch if needed, and save. */
   open(messageId: string, attachmentId: string): void;
-  /** Fetch and hold, no save; `retry` only on a person's press. */
-  ensure(messageId: string, attachmentId: string, opts?: { retry?: boolean }): void;
+  /**
+   * Fetch and hold; `view` while the look shows the file. `retry` only on a person's press, which makes the save that
+   * failed too, unless it is the look's.
+   */
+  ensure(messageId: string, attachmentId: string, opts?: { retry?: boolean; view?: boolean }): void;
+  /** Hand one file to the host's own viewer once it is here. False: the viewer did not open it. */
+  show?(messageId: string, attachmentId: string, viewer: () => Promise<boolean>): Promise<boolean>;
   blobOf?(messageId: string, attachmentId: string): Blob | undefined;
   releasePreviews?(messageId: string): void;
   downloadAll(messageId: string, opts?: { includeInlineParts?: boolean; omit?: string }): void;

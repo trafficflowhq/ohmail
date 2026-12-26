@@ -16,7 +16,7 @@ const draft: EventDraft = {
   notes: null,
 };
 
-function press(key: "ArrowDown" | "Enter", isComposing: boolean) {
+function press(key: "ArrowDown" | "ArrowUp" | "Enter", isComposing: boolean, to = draft.to) {
   const change = vi.fn<(edit: Partial<EventDraft>) => void>();
   const setMenu = vi.fn();
   const preventDefault = vi.fn();
@@ -29,7 +29,7 @@ function press(key: "ArrowDown" | "Enter", isComposing: boolean) {
     currentTarget: {} as HTMLInputElement,
   } as unknown as KeyboardEvent<HTMLInputElement>;
   const anchor = { kind: "time", field: "to", anchor: {} as HTMLElement };
-  timePickerHandlers(draft, "UTC", anchor, setMenu, change).timeKey("to", event);
+  timePickerHandlers({ ...draft, to }, "UTC", anchor, setMenu, change).timeKey("to", event);
   return { change, setMenu, preventDefault, stopPropagation };
 }
 
@@ -54,5 +54,15 @@ describe("clock field keeps the time still while choosing a candidate", () => {
     expect(preventDefault).toHaveBeenCalledTimes(1);
     expect(stopPropagation).toHaveBeenCalledTimes(1);
     expect(setMenu).toHaveBeenCalledTimes(0);
+  });
+
+  it.each(["13:3", "25:00", ""])("makes no time of %j, and keeps the key from what lies around", (to) => {
+    for (const key of ["ArrowDown", "ArrowUp"] as const) {
+      const { change, setMenu, preventDefault, stopPropagation } = press(key, false, to);
+      expect(change).toHaveBeenCalledTimes(0);
+      expect(setMenu).toHaveBeenCalledTimes(0);
+      expect(preventDefault).toHaveBeenCalledTimes(1);
+      expect(stopPropagation).toHaveBeenCalledTimes(1);
+    }
   });
 });

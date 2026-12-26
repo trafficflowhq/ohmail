@@ -7,7 +7,7 @@
  * Held for the Mailboxes entry's `notice()`: the old shell's feeds of the same two kinds leave in the commit that
  * registers it, so that one kind is never drawn twice.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   gapOffers,
   organizerNotices,
@@ -160,6 +160,8 @@ export function useGapNotices(input: GapNoticesInput): PaneNotice[] {
   const [answered, setAnswered] = useState<ReadonlySet<string>>(() => new Set());
   // By mailbox, not by the counts: what changed in the meantime is the reason for the word.
   const [said, setSaid] = useState<ReadonlyMap<string, GapSaid>>(() => new Map());
+  // One object per mailbox's pending answer; a settlement counts only while its object is still current.
+  const lifetimes = useRef<Map<string, object>>(new Map());
   // A row that reports no offer (gapLetters null) retires its mailbox's answers, so the
   // offer can be shown again when the counts return; other mailboxes and missing facts keep their answers.
   useEffect(() => {
@@ -169,6 +171,7 @@ export function useGapNotices(input: GapNoticesInput): PaneNotice[] {
         retired.add(m.id ?? "");
       }
     }
+    for (const id of retired) lifetimes.current.delete(id);
     if (retired.size === 0) return;
     setSaid((m) => {
       let next: Map<string, GapSaid> | null = null;
@@ -196,9 +199,12 @@ export function useGapNotices(input: GapNoticesInput): PaneNotice[] {
   const key = (o: GapOffer): string => `${o.id}@${o.count}+${o.strangers}`;
   const reply = (o: GapOffer, file: boolean): void => {
     const k = key(o);
+    const life: object = {};
+    lifetimes.current.set(o.id, life);
     void answer(o.id, { file, count: o.count, strangers: o.strangers })
       .then(
         () => {
+          if (lifetimes.current.get(o.id) !== life) return;
           setSaid((m) => {
             const next = new Map(m);
             next.delete(o.id);
@@ -207,6 +213,7 @@ export function useGapNotices(input: GapNoticesInput): PaneNotice[] {
           setAnswered((s) => new Set([...s, k]));
         },
         (err: unknown) => {
+          if (lifetimes.current.get(o.id) !== life) return;
           const word: GapSaid =
             (err as { status?: unknown } | null)?.status === 409
               ? "gapChanged"

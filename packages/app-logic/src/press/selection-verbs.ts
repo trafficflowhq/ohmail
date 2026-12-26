@@ -150,39 +150,53 @@ function releaseSet(cx: VerbContext, ids: string[]): boolean {
   return true;
 }
 
+/** "Now" is a state, not a date: the one the schedule exists to reach. */
+export const resurfaceState = (when: string | null) =>
+  when === null ? ("resurfaced" as const) : ("bubbled_up" as const);
+
+/** One place in the piles for every letter of a press, and one instant where it is dated. */
+export const triageSet = (
+  ids: readonly string[],
+  state: Extract<EngineMutation, { kind: "triage_set" }>["state"],
+  when: string | null = null,
+) =>
+  ids.map((messageId) => ({
+    kind: "triage_set" as const,
+    messageId,
+    state,
+    ...(when ? { bubbleUpAt: when } : {}),
+  }));
+
 /** Answer later, Park and Resurface over a set: each row whole in the Ohbox (our reply too), else the letter alone. */
 function pileSet(
   cx: VerbContext,
   action: "later" | "aside" | "resurface",
   ids: string[],
-  resurfaceAt?: string,
+  resurfaceAt?: string | null,
   rows = ids.length,
 ): boolean {
   const { t, nowAt, pileSetFor } = cx;
-  const state = action === "later" ? "reply_later" : action === "aside" ? "set_aside" : "bubbled_up";
   // The same default the single-message verb uses: the picker's first dated preset, at the account's own hour.
   const when =
-    action === "resurface"
-      ? (resurfaceAt ?? tomorrowAt(nowAt(), cx.consent.resurfaceTime, cx.zone).iso)
-      : null;
+    action !== "resurface"
+      ? null
+      : resurfaceAt === undefined
+        ? tomorrowAt(nowAt(), cx.consent.resurfaceTime, cx.zone).iso
+        : resurfaceAt;
+  const state = action === "later" ? "reply_later" : action === "aside" ? "set_aside" : resurfaceState(when);
   const subjects =
     !cx.offOhbox && pileSetFor
       ? [...new Set(ids.flatMap((id) => pileSetFor(id, true)))]
       : triageSubjectIds(setRead(cx), ids);
-  void cx.press.mutateSetAndReport(
-    subjects.map((messageId) => ({
-      kind: "triage_set" as const,
-      messageId,
-      state,
-      ...(when ? { bubbleUpAt: when } : {}),
-    })),
-    (applied) => {
-      const count = applied === subjects.length ? rows : applied;
-      return action === "resurface"
-        ? t("ohbox.toastBulkResurface", { count, when: resurfaceLabel(when!, nowAt(), cx.zone) })
-        : t(action === "later" ? "ohbox.toastBulkLater" : "ohbox.toastBulkAside", { count });
-    },
-  );
+  void cx.press.mutateSetAndReport(triageSet(subjects, state, when), (applied) => {
+    const count = applied === subjects.length ? rows : applied;
+    return action === "resurface"
+      ? t("ohbox.toastBulkResurface", {
+          count,
+          when: when === null ? t("ohbox.resurfaceNow") : resurfaceLabel(when, nowAt(), cx.zone),
+        })
+      : t(action === "later" ? "ohbox.toastBulkLater" : "ohbox.toastBulkAside", { count });
+  });
   return true;
 }
 

@@ -218,8 +218,9 @@ describe("The desktop's native Settings panes", () => {
 
   it("opens the dedicated add-mailbox flow from the standalone Mailboxes pane", async () => {
     mount("D-l", "#/settings/mailboxes");
-    const pane = within(await screen.findByRole("region", { name: en.settings.mailboxes }));
-    fireEvent.click(await pane.findByRole("button", { name: en.mailboxes.desktopAddAction }));
+    await screen.findByRole("region", { name: en.settings.mailboxes });
+    /* It stands at the page's foot, under the rows that scroll. */
+    fireEvent.click(await screen.findByRole("button", { name: en.mailboxes.connect }));
     await waitFor(() => expect(window.location.hash).toBe("#/first-run/add"));
   });
 

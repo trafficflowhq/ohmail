@@ -322,12 +322,15 @@ describe("mail menus alongside a notice", () => {
     try {
       await restore(page).waitFor();
       await page.evaluate(() => document.documentElement.style.setProperty("--split-user", "320px 1fr"));
-      const select = page.getByRole("button", { name: "Select the message" });
+      const select = page.getByRole("button", { name: "Select the sender" });
       await select.nth(0).click();
       await select.nth(1).click();
       await page.getByRole("button", { name: /2 selected/ }).waitFor();
-      await selectionMore(page).click();
-      await click(menuItem(page, "Screen out"));
+      /* Every place stands on the bar however narrow the list is: the last ones as their sign alone. */
+      await page
+        .getByRole("toolbar", { name: "Selection" })
+        .getByRole("button", { name: "Screen out" })
+        .click({ timeout: 2000 });
       await page.getByRole("dialog", { name: "Screen out 2 senders?" }).waitFor({ timeout: 2000 });
     } finally {
       await page.close();

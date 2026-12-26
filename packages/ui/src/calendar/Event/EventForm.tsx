@@ -1,4 +1,4 @@
-import type { KeyboardEventHandler, MouseEventHandler, ReactNode, Ref } from "react";
+import type { MouseEventHandler, ReactNode, Ref } from "react";
 import { Avatar, Button, Slot, Switch, type SuggestionField } from "../../base/index.js";
 import { Icon, type IconName } from "../../icons/Icon.js";
 import { CalendarSquare } from "../Grids/CalendarSquare.js";
@@ -6,6 +6,7 @@ import type { CalendarTone } from "../tone.js";
 import "../../base/Primitives/slot.css";
 import "./event-form.css";
 import { eventField } from "./EventField.js";
+import type { TimeFieldProps } from "./TimeField.js";
 
 /** One thing in a row of the form. A row is made of these, in the order given. */
 export type EventFormItem =
@@ -24,16 +25,7 @@ export type EventFormItem =
   /** A proposal you take by pressing it: an invitee the typed line named. It opens no menu. */
   | { kind: "take"; value: string; label: string; onPress?: () => void }
   /** A time, typed. */
-  | {
-      kind: "time";
-      value: string;
-      label: string;
-      onChange?: (value: string) => void;
-      onPress?: MouseEventHandler<HTMLInputElement>;
-      onKeyDown?: KeyboardEventHandler<HTMLInputElement>;
-      expanded?: boolean;
-      cue?: { word: string; expanded: boolean; onPress: MouseEventHandler<HTMLButtonElement> };
-    }
+  | ({ kind: "time" } & TimeFieldProps)
   /**
    * One line of text: the place. `suggests`: it offers while it is typed in, and is then the combobox of a
    * suggestion list (what `useSuggestions` hands for its field, which carries the text and its change); `ref`

@@ -71,7 +71,9 @@ export type MailboxesParts = Omit<MailboxesSlots, "mailState">;
  * Made once by a shell (module scope or a memo), never inline: a registered entry is never a component made in render.
  * The body reads the frame's host, route and commands, and the ground's mail state through its slot.
  */
-export function mailboxesPane(slots: MailboxesSlots): Pick<SettingsPane, "Body" | "useSummary" | "preload"> {
+export function mailboxesPane(
+  slots: MailboxesSlots,
+): Pick<SettingsPane, "Body" | "useSummary" | "preload" | "hasFoot"> {
   const SavedSettings = slots.savedSettings;
   const Head = slots.head;
   const Operations = slots.operations;
@@ -79,10 +81,12 @@ export function mailboxesPane(slots: MailboxesSlots): Pick<SettingsPane, "Body" 
     signIn,
     openRows,
     onAnswerable,
+    foot,
   }: {
     signIn: MailboxesPaneProps["signIn"];
     openRows: OpenRows;
     onAnswerable: (answerable: ReadonlySet<string>) => void;
+    foot: HTMLElement | null | undefined;
   }): ReactNode {
     const { host, route, commands } = useFrame();
     const engine = useEngine();
@@ -130,6 +134,7 @@ export function mailboxesPane(slots: MailboxesSlots): Pick<SettingsPane, "Body" 
           opened={here ? (route.words.mailbox ?? null) : null}
           openRows={openRows}
           onAnswerable={onAnswerable}
+          foot={foot}
           signIn={signIn}
           stage={!controls && host.features.stages.firstRun !== NONE}
           subscriptionPane={panesOf(host).billing}
@@ -157,14 +162,16 @@ export function mailboxesPane(slots: MailboxesSlots): Pick<SettingsPane, "Body" 
     );
   }
   const useSummary = (): PaneSummary | null => useMailboxSummary(slots);
-  function Body(_props: PaneBodyProps): ReactNode {
+  function Body({ sheet }: PaneBodyProps): ReactNode {
     const [signIn, onSignIn] = useSignIn(Operations !== undefined);
     // The rows that stand open, held above the pane: the page's notice yields only while the row it is about stands
     // open. And which rows can answer a refused sign-in here, as the pane's own rows answer it: the notice's press
     // is named by them.
     const [openRows, setOpenRows] = useState<ReadonlySet<string>>(() => new Set());
     const [answerable, setAnswerable] = useState<ReadonlySet<string> | null>(null);
-    return (
+    // The rows load after the page and may stand inside a host's own part: they hand their verbs to its foot.
+    const [foot, setFoot] = useState<HTMLElement | null>(null);
+    const body = (
       <>
         {Head ? <Head /> : null}
         <MailConnectionDetails
@@ -176,11 +183,13 @@ export function mailboxesPane(slots: MailboxesSlots): Pick<SettingsPane, "Body" 
           signIn={signIn}
           openRows={{ rows: openRows, setOpen: setOpenRows }}
           onAnswerable={setAnswerable}
+          foot={sheet ? foot : undefined}
         />
       </>
     );
+    return sheet ? sheet(body, <div className="mbx-pane-foot" ref={setFoot} />) : body;
   }
-  return { Body, useSummary, preload: MailboxesPane.preload };
+  return { Body, useSummary, preload: MailboxesPane.preload, hasFoot: true };
 }
 
 /** What the menu says beside the pane's name, from the facts in memory alone. */

@@ -73,7 +73,7 @@ export function useSearchList(input: SearchListInput): SearchListModel {
   const walked = length - rows.offset;
   const { win, want } = useStoreWindow(walker, storeReady, walked, rev, scrollerRef, rows.offset);
   useSearchMembership(input.openId, rows.openMatches, storeReady, walker, rev);
-  const { open, afterAction } = useSearchInteraction(input, {
+  const moves = useSearchInteraction(input, {
     open: (hit, entered) => onOpen(hit, searchLink(query, saved, narrowing), entered),
     length,
     cursor: settled,
@@ -113,6 +113,7 @@ export function useSearchList(input: SearchListInput): SearchListModel {
        the store is still indexing: its older rows are read by subject and sender alone. */
     partsSaid: storeReady && !ready.indexed && substringOpen(trimmed),
     cursor: settled.at,
+    cursorId: idAt(settled.at),
     facets,
     resting,
     restingPeople: overviewPeople,
@@ -133,8 +134,7 @@ export function useSearchList(input: SearchListInput): SearchListModel {
     listing: storeReady ? "store" : "device",
     similarFrom: similarStart(storeReady, similarOn, rows.paint),
     ...q.model,
-    open,
-    afterAction,
+    ...moves,
     type: (typed) => {
       if (!apart && saved.length > (tag ? 1 : 0)) setPressed(tag ? [tag] : NONE_PRESSED);
       trackPreviewEdit(typed);
@@ -315,23 +315,39 @@ function useSearchInteraction(input: SearchListInput, list: SearchInteraction) {
     want(i, i + 1);
   };
   const pending = useRef<{ index: number; direction: number; question: string; openId: string } | null>(null);
-  const step = (direction: number, start = cursor.at + direction): void => {
-    const i = firstShown(hitAt, length, start, direction);
+  /* An owed row stays the walk's start until the question, the open hit or the list changes under it. */
+  const owed = (next: { index: number; question: string; openId: string }): boolean =>
+    walkPreview === true &&
+    next.question === question &&
+    next.openId === openId &&
+    next.index >= 0 &&
+    next.index < length;
+  const step = (direction: number, start?: number): void => {
+    const wait = pending.current;
+    const from = start ?? (wait !== null && owed(wait) ? wait.index : cursor.at) + direction;
+    const i = firstShown(hitAt, length, from, direction);
     if (i < 0) return;
     const target = hitAt(i);
     cursor.stepTo(i);
     reveal(i);
     if (openId && walkPreview) {
-      if (target !== null && target !== "gone") open(target, false);
-      else pending.current = { index: i, direction, question, openId };
+      if (target === null || target === "gone") {
+        pending.current = { index: i, direction, question, openId };
+      } else {
+        /* Back on a shown hit the request ends; the open one is not opened a second time. */
+        pending.current = null;
+        if (target.message.id !== openId) open(target, false);
+      }
     }
   };
   useEffect(() => {
     const next = pending.current;
     if (next === null) return;
-    if (next.question !== question || next.openId !== openId || next.index >= length) {
+    if (!owed(next)) {
       pending.current = null;
-    } else if (hitAt(next.index) !== null) {
+      return;
+    }
+    if (hitAt(next.index) !== null) {
       pending.current = null;
       step(next.direction, next.index);
     }
@@ -353,7 +369,13 @@ function useSearchInteraction(input: SearchListInput, list: SearchInteraction) {
     closePreview: input.dismissPreview ?? closePreview,
     openAt,
   });
-  return { open, afterAction };
+  const stand = (id: string): void => {
+    for (let i = 0; i < length; i++) {
+      const target = hitAt(i);
+      if (target !== null && target !== "gone" && target.message.id === id) return step(1, i);
+    }
+  };
+  return { open, afterAction, stand };
 }
 
 function similarStart(storeReady: boolean, similarOn: boolean, paint: DevicePaint): number | null {

@@ -1,12 +1,15 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { Button, Dialog, Menu, MenuItem, TagDot } from "@ohmail/ui/base";
-import { SettingLine, SettingNote, SettingsSheet, TagLine } from "@ohmail/ui/mail";
+import { AddPanel, SettingLine, SettingNote, SettingsSheet, TagLine } from "@ohmail/ui/mail";
 import { useText, type Text } from "../../text/index.js";
+import type { PaneSheet } from "../contract.js";
+import { inSheet } from "../PageFoot.js";
 import { newTagName, renamed, type TagsModel, type TagsModelTag } from "./model.js";
 import { TAGS_NAMESPACE } from "./namespace.js";
 
 export interface TagsPaneProps {
   readonly model: TagsModel;
+  readonly sheet?: PaneSheet;
   /**
    * States page only, never handed by a shell: a moment to open on that a person reaches by pressing (a tag's name
    * being written, or a new name typed).
@@ -18,18 +21,20 @@ type Verbs = NonNullable<TagsModel["verbs"]>;
 type Editing = { readonly id: string; readonly draft: string } | null;
 
 /**
- * Tags: each tag with its colour, how many messages carry it, Rename and Delete; then a line that makes a new one.
+ * Tags: each tag with its colour, how many messages carry it, Rename and Delete; a new one is made at the page's foot.
  * A tag is one engine verb each way; the pane refuses only what it knows the server would refuse.
  */
-export function TagsPane(props: TagsPaneProps) {
-  return (
+export function TagsPane({ model, at, sheet }: TagsPaneProps) {
+  return inSheet(
+    sheet,
     <SettingsSheet>
-      <TagSettingsList {...props} />
-    </SettingsSheet>
+      <TagSettingsList model={model} at={at} />
+    </SettingsSheet>,
+    <NewTag model={model} typed={at?.typeNew} />,
   );
 }
 
-export function TagSettingsList({ model, at }: TagsPaneProps) {
+export function TagSettingsList({ model, at }: Omit<TagsPaneProps, "sheet">) {
   const t = useText("settings");
   const own = useText(TAGS_NAMESPACE);
   const { tags, verbs } = model;
@@ -110,7 +115,6 @@ export function TagSettingsList({ model, at }: TagsPaneProps) {
           />
         );
       })}
-      {verbs ? <NewTag model={model} create={verbs.create} typed={at?.typeNew} t={t} /> : null}
       {model.notOnServer ? <p className="oh-vh">{model.notOnServer}</p> : null}
       {verbs && colours ? (
         <ColourMenu
@@ -190,42 +194,29 @@ function RenameLine(props: {
   );
 }
 
-function NewTag({
-  model,
-  create,
-  typed,
-  t,
-}: {
-  model: TagsModel;
-  create: Verbs["create"];
-  typed?: string;
-  t: Text;
-}) {
+/** A new tag, written and added at the page's foot; nothing where tags cannot be changed. */
+export function NewTag({ model, typed }: { model: TagsModel; typed?: string }) {
+  const t = useText("settings");
   const [draft, setDraft] = useState(typed ?? "");
+  const { verbs } = model;
+  if (!verbs) return null;
   const asked = newTagName(model.tags, draft);
   const canAdd = asked !== null && !asked.taken;
   const add = () => {
     if (!asked || asked.taken) return;
-    create(asked.name);
+    verbs.create(asked.name);
     setDraft("");
   };
   return (
-    <TagLine
-      hue={model.newHue}
-      field={{
-        label: t("tagNew"),
-        placeholder: t("tagNewPlaceholder"),
-        value: draft,
-        onChange: setDraft,
-        onEnter: add,
-        onEscape: () => setDraft(""),
-      }}
+    <AddPanel
+      label={t("tagNew")}
+      placeholder={t("tagNewPlaceholder")}
+      lead={<TagDot hue={model.newHue} />}
+      value={draft}
+      onChange={setDraft}
+      onEscape={() => setDraft("")}
       refusal={asked?.taken ? t("tagTaken", { name: asked.name }) : undefined}
-      acts={
-        <Button kind="two" size="s" disabled={!canAdd} onPress={add}>
-          {t("tagAdd")}
-        </Button>
-      }
+      add={{ label: t("tagAdd"), disabled: !canAdd, onPress: add }}
     />
   );
 }

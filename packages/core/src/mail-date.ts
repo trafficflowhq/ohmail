@@ -28,9 +28,10 @@ export function mailDate(v: unknown): Date | null {
   const read = readLine(v);
   if (read === "impossible") return null; // a day no calendar has; the runtime would roll it into the next month
   if (read !== "unknown") return read;
+  const retry = retryClock(v); // a time split by a comment before the runtime can half-read it
+  if (retry !== null) return retry;
   const t = new Date(v).getTime();
-  if (Number.isFinite(t)) return twoDigitYear(new Date(t));
-  return retryClock(v);
+  return Number.isFinite(t) ? twoDigitYear(new Date(t)) : null;
 }
 
 /** A second pass for times split by a comment across the clock colon or after an offset sign; the long ninth-month spelling reads as Sep. */

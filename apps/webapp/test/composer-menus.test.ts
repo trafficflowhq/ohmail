@@ -387,7 +387,89 @@ describe("composer popovers in the reader", () => {
   }, 30_000);
 });
 
-it("increments the selected Send later hour without changing the minute and confirms the edited time", async () => {
+for (const room of ["desktop", "phone"] as const) {
+  it(`books the day the keys rest on, in this month and the next (${room})`, async () => {
+    const browser = await pw.chromium.launch({ headless: process.env.OHMAIL_TEST_HEADED !== "1" });
+    try {
+      for (const [keys, month, date] of [
+        [["ArrowRight"], 0, 2],
+        [["ArrowRight", "PageDown"], 1, 2],
+      ] as const) {
+        const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, timezoneId: "UTC" });
+        await open(page, room, "?compact");
+        await page.getByRole("button", { name: "More", exact: true }).click();
+        await page.getByRole("menuitem", { name: "Send later" }).click();
+        const schedule = page.getByRole("dialog", { name: "Send later" });
+        await schedule.getByRole("menuitem", { name: /Pick a date and time/ }).click();
+        const word = schedule.getByRole("button", { name: /^(Day|Date)/ });
+        await word.click();
+        // A finger's press leaves the keys on the word: there they are put on the chosen day by hand.
+        await schedule.getByRole("gridcell", { selected: true }).getByRole("button").focus();
+        for (const key of keys) await page.keyboard.press(key);
+        const held = await page.evaluate(() => document.activeElement!.getAttribute("aria-label"));
+        expect(held).toMatch(new RegExp(`\\b${date} ${month ? "February" : "January"}`));
+        const chosen = schedule.getByRole("gridcell", { selected: true }).getByRole("button");
+        expect(await chosen.getAttribute("aria-label")).toBe(held);
+        await page.keyboard.press("ControlOrMeta+Enter");
+        const result = page.getByRole("status", { name: "Schedule result" });
+        await result.waitFor();
+        const at = new Date((await result.getAttribute("data-at"))!);
+        expect([at.getUTCMonth(), at.getUTCDate()]).toEqual([month, date]);
+        await page.close();
+      }
+    } finally {
+      await browser.close();
+    }
+  }, 60_000);
+}
+
+it.each(["13:3", "25:00", ""])("leaves the unread hour %j to the arrows and to the send keys", async (typed) => {
+  const browser = await pw.chromium.launch({ headless: process.env.OHMAIL_TEST_HEADED !== "1" });
+  try {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, timezoneId: "UTC" });
+    await open(page, "desktop");
+    await page.getByRole("button", { name: "Send later", exact: true }).press("Enter");
+    const schedule = page.getByRole("dialog", { name: "Send later" });
+    await page.keyboard.press("4");
+    const time = schedule.getByLabel("Time", { exact: true });
+    await time.fill(typed);
+    for (const key of ["ArrowDown", "ArrowUp"]) {
+      await time.press(key);
+      expect(await time.inputValue()).toBe(typed);
+    }
+    expect(await schedule.getByRole("button", { name: "Schedule send" }).isDisabled()).toBe(true);
+    await time.press("ControlOrMeta+Enter");
+    expect(await page.getByRole("status", { name: "Schedule result" }).count()).toBe(0);
+    expect(await schedule.isVisible()).toBe(true);
+  } finally {
+    await browser.close();
+  }
+}, 30_000);
+
+it.each([{ isComposing: true }, { keyCode: 229 }])("leaves the send keys to an input method at work (%j)", async (at) => {
+  const browser = await pw.chromium.launch({ headless: process.env.OHMAIL_TEST_HEADED !== "1" });
+  try {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, timezoneId: "UTC" });
+    await open(page, "desktop");
+    await page.getByRole("button", { name: "Send later", exact: true }).press("Enter");
+    const schedule = page.getByRole("dialog", { name: "Send later" });
+    await page.keyboard.press("4");
+    const time = schedule.getByLabel("Time", { exact: true });
+    await time.fill("13:30");
+    await time.evaluate((input, how) => {
+      const keys = { key: "Enter", ctrlKey: true, bubbles: true, cancelable: true, ...how };
+      input.dispatchEvent(new KeyboardEvent("keydown", keys));
+    }, at);
+    expect(await page.getByRole("status", { name: "Schedule result" }).count()).toBe(0);
+    expect(await schedule.isVisible()).toBe(true);
+    await time.press("ControlOrMeta+Enter");
+    await page.getByRole("status", { name: "Schedule result" }).waitFor();
+  } finally {
+    await browser.close();
+  }
+}, 30_000);
+
+it("steps the Send later hour along its list by the arrows and confirms the edited time", async () => {
   const browser = await pw.chromium.launch({ headless: process.env.OHMAIL_TEST_HEADED !== "1" });
   try {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, timezoneId: "UTC" });
@@ -398,12 +480,13 @@ it("increments the selected Send later hour without changing the minute and conf
     const time = schedule.getByLabel("Time", { exact: true });
     await time.fill("13:30");
     await time.click({ position: { x: 10, y: 12 } });
-    await page.keyboard.press("ArrowUp");
-    expect(await time.inputValue()).toBe("14:30");
+    await page.getByRole("dialog", { name: "Time", exact: true }).waitFor();
+    await page.keyboard.press("ArrowDown");
+    expect(await time.inputValue()).toBe("13:45");
     await page.keyboard.press("ControlOrMeta+Enter");
     const result = page.getByRole("status", { name: "Schedule result" });
     await result.waitFor();
-    expect(await result.getAttribute("data-at")).toBe(new Date(Date.UTC(2099, 0, 1, 14, 30)).toISOString());
+    expect(await result.getAttribute("data-at")).toBe(new Date(Date.UTC(2099, 0, 1, 13, 45)).toISOString());
   } finally {
     await browser.close();
   }

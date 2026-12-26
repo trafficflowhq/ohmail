@@ -233,15 +233,19 @@ for (const [name, engine] of ENGINES) {
               await page.evaluate((w) => (window as unknown as { rig: DesignRig }).rig.resizeDesign(w), paneWidth);
               await expect.poll(async () => {
                 const m = await paintedDesign(page);
+                // In a phone's pane the design gives up its width and keeps its size.
                 return {
-                  layout: m.layout,
+                  layout: m.frame < REFLOW_BELOW_PX && m.layout <= m.frame ? "column" : m.layout,
                   leftInFrame: m.left >= -1,
                   scaled: m.scale < 0.999,
                   fitted: m.right <= m.frame + 1,
                 };
-              }).toEqual({ layout: width, leftInFrame: true, scaled: paneWidth < width, fitted: true });
+              }).toEqual({
+                layout: paneWidth < REFLOW_BELOW_PX ? "column" : width,
+                leftInFrame: true, scaled: paneWidth < width && paneWidth >= REFLOW_BELOW_PX, fitted: true,
+              });
               const m = await paintedDesign(page);
-              expect(m.scale).toBeCloseTo(Math.min(1, m.frame / (width + 2 * m.inset)), 3);
+              if (paneWidth >= REFLOW_BELOW_PX) expect(m.scale).toBeCloseTo(Math.min(1, m.frame / (width + 2 * m.inset)), 3);
               expect(Math.abs(m.left - (m.frame - m.right))).toBeLessThanOrEqual(2);
             }
           }
@@ -327,7 +331,11 @@ for (const [name, engine] of ENGINES) {
         expect(Math.abs(dragging.shown - dragging.room)).toBeLessThanOrEqual(1);
         await page.mouse.up();
         await expect.poll(() => frame.evaluate((f) => f.clientWidth)).toBe(dragging.room);
-        await expect.poll(() => frame.evaluate((f) => f.clientHeight)).toBeLessThan(700);
+        // The pane is a phone's width now: the letter is laid out in it at its own size.
+        await expect.poll(() => frame.evaluate((f) => {
+          const table = (f as HTMLIFrameElement).contentDocument!.querySelector("table")!;
+          return table.offsetWidth <= f.clientWidth && f.clientHeight >= table.offsetHeight;
+        })).toBe(true);
         expect(await page.evaluate(() => (window as unknown as { heights: { probes: number } }).heights.probes)).toBeLessThanOrEqual(2);
       } finally {
         await page.context().close();
@@ -370,21 +378,23 @@ for (const [name, engine] of ENGINES) {
       await page.locator(".mb [data-own-end]").waitFor({ state: "attached" });
     }
 
-    async function expectSidewaysAccess(page: Page) {
+    /** The table pans by itself to its last word, and the letter around it does not move. */
+    async function expectPansAlone(page: Page) {
       const reached = await page.evaluate(() => {
         const doc = document.querySelector<HTMLIFrameElement>(".mb-frame")!.contentDocument!;
-        const root = doc.documentElement;
-        const frame = doc.defaultView!;
-        const table = doc.querySelector(".canvas")!;
-        const position = getComputedStyle(root);
-        const overflow = position.overflowX;
-        const right = table.getBoundingClientRect().right;
-        frame.scrollTo(Math.ceil(right - root.clientWidth) + 1, 0);
-        return { overflow, scroll: frame.scrollX, right: table.getBoundingClientRect().right, width: root.clientWidth };
+        const pan = doc.querySelector<HTMLElement>(".canvas")!;
+        const word = doc.createRange();
+        word.selectNodeContents(pan.querySelector("td:last-child")!);
+        const letter = doc.documentElement.scrollWidth - doc.documentElement.clientWidth;
+        pan.scrollLeft = pan.scrollWidth;
+        return {
+          letter, scroll: pan.scrollLeft,
+          right: word.getBoundingClientRect().right, edge: pan.getBoundingClientRect().right,
+        };
       });
-      expect(["auto", "scroll", "visible"]).toContain(reached.overflow);
+      expect(reached.letter).toBeLessThanOrEqual(1);
       expect(reached.scroll).toBeGreaterThan(0);
-      expect(reached.right).toBeLessThanOrEqual(reached.width + 1);
+      expect(reached.right).toBeLessThanOrEqual(reached.edge + 1);
     }
 
     for (const preview of [false, true]) {
@@ -395,8 +405,8 @@ for (const [name, engine] of ENGINES) {
           try {
             await openNarrow(page, `<table class="canvas" width="${width}"><tr><td>Weekend edition</td></tr></table>`, preview);
             const m = await paintedDesign(page);
-            expect(m.layout).toBe(width);
-            expect(m.scale).toBeCloseTo(m.frame / (width + 2 * m.inset), 3);
+            expect(m.layout).toBeLessThanOrEqual(m.frame);
+            expect(m.scale).toBe(1);
             expect(m.right).toBeLessThanOrEqual(m.frame + 1);
             expect(Math.abs(m.left - (m.frame - m.right))).toBeLessThanOrEqual(2);
           } finally {
@@ -415,7 +425,7 @@ for (const [name, engine] of ENGINES) {
           expect(m.reflow).toBe("1");
           expect(m.scaled).toBe(false);
           expect(m.scale).toBeCloseTo(1, 3);
-          await expectSidewaysAccess(page);
+          await expectPansAlone(page);
         } finally {
           await page.context().close();
         }

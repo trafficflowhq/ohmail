@@ -43,9 +43,33 @@
   pointer-events: none;
 }
 
+/* The selection's bar floats over the list's foot, a step above the sheet's edge, the rows running on under it; the
+   list's end keeps room for it so its last row can come out from under. */
 .pl-selection-foot {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: var(--s3);
   display: flex;
-  flex: none;
   justify-content: center;
+  padding-inline: var(--s2);
+  pointer-events: none;
+}
+.pl-selection-foot > * {
+  pointer-events: auto;
+}
+:is(.pl-list, .sr-list):has(> .pl-selection-foot) {
+  position: relative;
+}
+:has(> .pl-selection-foot) > :is(.ob-scroll, .pl-scroll, .sr-scroll) {
+  padding-bottom: var(--s8);
+}
+/* Under a stream on a phone the bar keeps its own room: the cards end where the stream does. */
+.st-phone-list > .pl-selection-foot {
+  position: static;
   padding: 0 var(--s2) var(--s3);
+}
+/* Keep the desktop Mono jump button above the selection actions. */
+:root[data-face="mono"][data-device="desktop"] .ob-list:has(> .pl-selection-foot) {
+  --oh-jumpback-lift: calc(var(--h-m) + var(--s2));
 }

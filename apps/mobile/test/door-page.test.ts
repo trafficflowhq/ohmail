@@ -81,6 +81,11 @@ describe("the door's page, built", () => {
     expect(doorInputs.some((p: string) => p.startsWith("packages/app/src/doors/stage/"))).toBe(true);
     expect(inputs.some((p: string) => scoped.test(p))).toBe(true);
     expect(inputs).not.toContain("apps/mobile/web/src/door/main.tsx");
+    // The words' formatter comes in its module form in both pages: the other one brings every helper of tslib along.
+    for (const list of [inputs, doorInputs]) {
+      expect(list).toContain("node_modules/intl-messageformat/lib/index.js");
+      expect(list).not.toContain("node_modules/tslib/tslib.js");
+    }
     expect(readFileSync(join(out, "door.js"), "utf8")).not.toContain(BENCH_MARKER);
     expect((await buildShell({ out: join(out, "bench"), bench: true })).doorInputs.filter((p: string) => scoped.test(p))).toEqual([]);
     expect(readFileSync(join(out, "bench", "door.js"), "utf8")).not.toContain(BENCH_MARKER);

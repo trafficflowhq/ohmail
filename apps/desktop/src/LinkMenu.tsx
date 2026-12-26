@@ -28,8 +28,9 @@ export function LinkMenu() {
     run();
   };
   const { link, image, letter } = menu;
+  const label = letter ? DOOR_COPY.letterMenu : link ? DOOR_COPY.linkMenu : DOOR_COPY.linkMenuImage;
   return (
-    <Menu open anchor={menu.at} onClose={close} kind="context" label={letter ? DOOR_COPY.letterMenu : DOOR_COPY.linkMenu}>
+    <Menu open anchor={menu.at} onClose={close} kind="context" label={label}>
       {link ? (
         <>
           <MenuItem icon="copy" onPress={then(() => void copy(link.address))}>

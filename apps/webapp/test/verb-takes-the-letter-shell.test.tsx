@@ -206,7 +206,7 @@ describe("an answered conversation's row in the shipped shell", () => {
     await openRow(host);
     await pressLaterItem(host, "Resurface");
     /* The new reader's Resurface opens its menu of days (an item a day, its time beside it). */
-    const tomorrow = menuItem(en.ohbox.resurfaceTomorrow);
+    const tomorrow = menuItem(en.reader.resurface.tomorrow);
     expect(tomorrow, "the strip's Tomorrow").toBeTruthy();
     await click(tomorrow!);
     expect(sortedPosts()).toEqual([["a1", "bubbled_up"], ["x2", "bubbled_up"]]);
@@ -849,7 +849,7 @@ describe("Answer later, Parked and Resurface hold a conversation as one row", ()
     window.location.hash = "#/triage/resurface";
     const host = await mount(seven(() => "bubbled_up"));
     await click(rows(host)[0]!);
-    await strip(host, en.ohbox.resurfaceTomorrow);
+    await strip(host, en.reader.resurface.tomorrow);
     expect(posted("bubbled_up")).toEqual(all("bubbled_up"));
     await strip(host, en.ohbox.resurfaceNow);
     expect(posted("resurfaced")).toEqual(all("resurfaced"));
@@ -999,7 +999,7 @@ describe("Answer later, Parked and Resurface hold a conversation as one row", ()
     /* The pick's questions: Screening's, titled "screen to", lists the places by name (studio `core.js` `moveMenu`;
        the old bar wrote "→ Receipts"), and its confirmation commits with "Screen them". */
     const foot = () => [...document.querySelectorAll<HTMLElement>(
-      ".view-ohbox .ob-foot button, :is([role=menu], [role=dialog]) [role=menuitem]",
+      ".view-ohbox .pl-selection-foot button, :is([role=menu], [role=dialog]) [role=menuitem]",
     )];
     const receipts = [...document.querySelectorAll<HTMLElement>(
       `[role=dialog][aria-label="${en.ohbox.bar.screenTo}"] [role=menuitem]`,

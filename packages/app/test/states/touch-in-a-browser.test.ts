@@ -549,16 +549,22 @@ describe("the touch layer under a real finger", () => {
     await page.context().close();
   }, 120_000);
 
-  it("pulls once from the list's top, and a hold offers row actions and selects no text", async () => {
+  it("pulls once from the list's top, and a hold picks the row once and selects no text", async () => {
     const { page, cdp } = await open();
     await run(cdp, await rowAt(page, 0), { x: 0, y: 160 }, { steps: 12 });
     expect((await saidOf(page)).pulled).toBe(1);
     await run(cdp, await rowAt(page, 1), { x: 0, y: 0 }, { steps: 1, hold: 700 });
-    const select = page.getByRole("menuitem", { name: "Select", exact: true });
-    await select.waitFor({ timeout: 3000 });
-    expect((await saidOf(page)).picked).toBe(0);
-    await select.tap();
+    await page.waitForFunction(
+      () => document.querySelector('.oh-selection-circle[aria-pressed="true"]'),
+      null,
+      {
+        timeout: 3000,
+      },
+    );
+    /* Picked once, by the hold alone: no menu opens, and the release does not let the row go again. */
+    await page.waitForTimeout(200);
     expect((await saidOf(page)).picked).toBe(1);
+    expect(await page.getByRole("menu").count()).toBe(0);
     expect(await page.evaluate(() => getSelection()?.toString() ?? "")).toBe("");
     await page.context().close();
   }, 60_000);

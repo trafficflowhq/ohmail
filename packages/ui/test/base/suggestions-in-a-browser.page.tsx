@@ -24,7 +24,6 @@ import {
 } from "../../src/base/index.js";
 import { ToastHost, useToast } from "../../src/primitives/Toast.js";
 import { Gloss } from "../../src/primitives/Gloss.js";
-import { DatePicker } from "../../src/primitives/DatePicker.js";
 import { EventForm } from "../../src/calendar/index.js";
 import { Composer, QuickLook, ReadSquares, Recipients } from "../../src/mail/index.js";
 
@@ -256,16 +255,6 @@ const SCENES = {
   letter: () => <Letter />,
   signed: () => <Signed />,
   gloss: () => <Gloss text="More information" caption="Details" />,
-  date: () => (
-    <DatePicker
-      locale="en"
-      today="2026-08-04"
-      anchor={document.getElementById("host")}
-      labels={{ dialog: "Pick a date", prevMonth: "Previous month", nextMonth: "Next month", today: "today" }}
-      onPick={() => {}}
-      onClose={() => {}}
-    />
-  ),
   squares: () => (
     <ReadSquares
       squares={["seen"]}

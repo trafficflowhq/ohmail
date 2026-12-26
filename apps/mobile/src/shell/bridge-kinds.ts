@@ -346,15 +346,33 @@ export interface Requests {
     };
   };
   /**
-   * A letter's file, saved where the person picks in the system's own picker. Native fetches the part through the
-   * HTTP door itself, so its bytes never pass the page; the page names the part and the name it was sent under.
+   * A letter's file, fetched once through the HTTP door and held natively (`file-hold.ts`) for what is done with it.
+   * The answer names the hold, never the file: its size, and for a photo a small picture as a `data:` URL.
+   */
+  readonly "file.prepare": {
+    readonly ask: { readonly scope: string; readonly attachmentId: string };
+    readonly answer: { readonly hold: string; readonly size: number; readonly small?: string } | { readonly fault: FileFault };
+  };
+  /** A held file's bytes, only for what the page draws itself: never for a tile, the system's viewer or a save. */
+  readonly "file.read": {
+    readonly ask: { readonly scope: string; readonly hold: string };
+    readonly answer: { readonly b64: string };
+  };
+  /** The page lets a held file go. */
+  readonly "file.release": {
+    readonly ask: { readonly scope: string; readonly hold: string };
+    readonly answer: Record<never, never>;
+  };
+  /**
+   * A letter's file, saved where the person picks in the system's own picker: the held one, so its bytes never pass
+   * the page; the page names the part and the name it was sent under.
    */
   readonly "file.save": {
     readonly ask: { readonly scope: string; readonly attachmentId: string; readonly filename: string };
     readonly answer: { readonly saved: FileSaved };
   };
   /**
-   * A letter's file, looked at in the system's own viewer. Native fetches the part through the HTTP door itself and
+   * A letter's file, looked at in the system's own viewer. Native takes the held one and
    * opens only a listed type (`file-show.ts`); the page names the part and nothing else.
    */
   readonly "file.show": {
@@ -418,6 +436,15 @@ export type FileSaved = "saved" | "cancelled" | "failed";
 
 /** How a look ended: opened in the system's viewer, a type that is not opened there, or not opened. */
 export type FileShown = "shown" | "refused" | "failed";
+
+/** Why a file did not come, by the server's own envelope: never a word of its text. */
+export interface FileFault {
+  readonly status: number;
+  readonly code: string | null;
+  readonly retryable: boolean;
+  /** The server's own `Retry-After`, where it named one. */
+  readonly retryAfter?: string;
+}
 
 /** An attachment's id as every door names one: one path segment, never a step. */
 export function isAttachmentId(v: unknown): v is string {
@@ -779,6 +806,9 @@ const FIELDS: { readonly [K in Kind]: (m: Record<string, unknown>, app: ShellApp
   "phone.diagnostics": isDiagnosticRequest,
   "phone.mailbox": isPhoneMailboxRequest,
   "file.save": (m, app) => app === "ohmail" && isStr(m.scope, 128) && isAttachmentId(m.attachmentId) && isStr(m.filename, 1024),
+  "file.prepare": (m, app) => app === "ohmail" && isStr(m.scope, 128) && isAttachmentId(m.attachmentId),
+  "file.read": (m, app) => app === "ohmail" && isStr(m.scope, 128) && isStr(m.hold, 32),
+  "file.release": (m, app) => app === "ohmail" && isStr(m.scope, 128) && isStr(m.hold, 32),
   "file.show": (m, app) => app === "ohmail" && isStr(m.scope, 128) && isAttachmentId(m.attachmentId),
   linkAskOpen: (m) => isStr(m.token, 128),
   answer: (m) => isId(m.askId) &&

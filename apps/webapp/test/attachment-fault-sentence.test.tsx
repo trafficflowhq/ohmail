@@ -164,6 +164,28 @@ describe("a picture the engine will ask for again says so", () => {
     expect(reason()).toBe(sayDe);
   });
 
+  it("a file nothing came of goes on loading in two words, and at the end says it did not load, why, and Try again", async () => {
+    for (const [locale, loading, notLoaded, cause, again] of [
+      ["en", "Loading…", "Did not load", "Check your connection", "Try again"],
+      ["de", "Wird geladen…", "Nicht geladen", "Prüfe deine Verbindung", "Erneut versuchen"],
+    ] as const) {
+      await mount(failed({ code: "timeout", retryable: true, reasking: true }), vi.fn(), locale);
+      expect(reason()).toBe(loading);
+      expect(host!.textContent, "a way on stood there while the file is asked for again").not.toContain(again);
+      await mount({ ...failed({ code: "timeout", retryable: true, reasking: true }), state: "loading" }, vi.fn(), locale);
+      expect(reason(), "the line jumped with each ask").toBe(loading);
+      const onRetry = vi.fn();
+      await mount(failed({ code: "timeout", retryable: true }), onRetry, locale);
+      expect(reason()).toBe(notLoaded);
+      const way = retry()!;
+      expect(way.textContent).toBe(again);
+      const said = way.getAttribute("aria-describedby")!.split(" ").map((id) => document.getElementById(id)!.textContent);
+      expect(said).toEqual(["invoice.pdf", cause]);
+      await act(async () => way.click());
+      expect(onRetry).toHaveBeenCalledWith("message", "a1", { retry: true });
+    }
+  });
+
   it("control: without the re-ask the line reads as before", async () => {
     await mount(failed({ code: "mailbox_busy", status: 429, retryable: true }));
     expect(reason()).toBe("All mailbox connections are busy");

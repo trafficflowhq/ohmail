@@ -335,11 +335,14 @@ export class StreamScrollCore {
       this.inputs.onCurrentChange(id, this.hands() !== this.handsAtPin);
     }
   }
+  protectJump(id: string, topFor: (card: HTMLElement) => number): void {
+    this.jump = { id, topFor, until: performance.now() + 1500 }; // the wall clock must not end the cover
+  }
   /** Still travelling to the jump's own aim (clamped as the landing clamps it): true. Landed or expired: cleared. */
   private jumpInFlight(el: HTMLElement): boolean {
     const jump = this.jump;
     if (!jump) return false;
-    const card = Date.now() > jump.until ? null : this.one(el, jump.id);
+    const card = performance.now() > jump.until ? null : this.one(el, jump.id);
     if (card) {
       if (Math.abs(jump.topFor(card) - el.scrollTop) > ANCHOR_TOLERANCE_PX) return true;
     }

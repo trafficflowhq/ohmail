@@ -3,6 +3,44 @@
 // carry mailparser and `node:crypto`, which no consumer of this engine can load.
 import type { AttachmentWire } from "@ohmail/wire";
 import { CALENDAR_FALLBACK_FILENAME, isCalendarBodyPart, isCalendarMime } from "@trafficflow/core/ics";
+import { GATE_FOLDER, isHeldFolder } from "@trafficflow/core/destinations";
+import { RESERVED_FOLDER_LEAF } from "@trafficflow/core/folder-name";
+
+/** A folder of the mail server's own that is no place to read in: Spam and Junk by every name, the trash, and the like. */
+const setAside = (folder: string | undefined): boolean =>
+  isHeldFolder(folder) || RESERVED_FOLDER_LEAF.test(folder?.split(/[/.]/).pop() ?? "");
+
+/** A letter as far as the two questions below ask of it. */
+interface LetterPlace {
+  folder?: string;
+  physicalFolder?: string;
+  sensitivity?: { sensitive: boolean } | null;
+  protected?: unknown;
+}
+
+/**
+ * MAY ANYTHING OF THIS LETTER BE FETCHED WITH NOBODY PRESSING: the pictures in its text, its invitation, its files. Never
+ * where it waits in the Screener or lies in Spam or Junk, on either side of a move on its way, and never where its text
+ * is kept back. `waited`: it waited in the Screener already when it was opened, and what the Screener shows of it there
+ * is its own to ask for. Asked as each request goes out; it says nothing about a person's own press.
+ */
+export function mayFetchUnasked(
+  letter: LetterPlace | undefined, body: { withheld?: string | null } | undefined, waited: boolean,
+): boolean {
+  return body?.withheld == null
+    && [letter?.folder, letter?.physicalFolder].every((side) => !setAside(side) || (waited && side === GATE_FOLDER));
+}
+
+/**
+ * May this letter's files be loaded before anybody asks? Only an ordinary letter this device knows, its text here to
+ * say that it is not kept back: never a sensitive or a protected one, nor one {@link mayFetchUnasked} leaves alone.
+ */
+export function mayWarmFiles(
+  letter: LetterPlace | undefined, body: { state?: string; withheld?: string | null } | undefined,
+): boolean {
+  return !!letter?.folder && letter.sensitivity?.sensitive === false && letter.protected == null
+    && body?.state === "ready" && mayFetchUnasked(letter, body, false);
+}
 
 // ── attachments ────────────────────────────────────────────────────────────
 //
@@ -55,7 +93,7 @@ export interface AttachmentItem {
    * SAFE FOR `<img src>` AND `<a download>`. NOT safe to navigate to top-level: a `blob:` URL
    * inherits the app's origin, so a document type the browser will RENDER (SVG, HTML) executes
    * sender-controlled script as ohmail, with the session cookie in scope. The engine defends this
-   * at the point the Blob is built — see {@link RENDERABLE_MIME} — rather than trusting every call
+   * at the point the Blob is built — see {@link isRenderableMime} — rather than trusting every call
    * site to remember.
    */
   objectUrl?: string;
@@ -65,13 +103,13 @@ export interface AttachmentItem {
    * text part rather than re-fetching the object URL: `fetch(blob:…)` is governed by `connect-src`, and `'self'` does
    * NOT match the `blob:` scheme, so a re-fetch that passes every jsdom test dies on the deployed host. The Blob
    * already pins these bytes for the URL's lifetime, so carrying it costs nothing new. It is the POST-DOWNGRADE blob
-   * (see {@link RENDERABLE_MIME}): an `image/svg+xml` part is `application/octet-stream` here, so a consumer that
+   * (see {@link isRenderableMime}): an `image/svg+xml` part is `application/octet-stream` here, so a consumer that
    * minted its own URL from it could not reopen the document-execution hole the downgrade closes.
    */
   blob?: Blob;
   /**
-   * A desktop text preview the shell refused to hand over inline: the file is over its preview cap
-   * ({@link StagedPreview}). The file itself is fine — the overlay offers the save instead.
+   * A desktop text the shell refused to hand over inline: the file is over its preview cap
+   * ({@link StagedPreview}). The file itself is here — the overlay offers the save instead.
    */
   previewTooLarge?: boolean;
   /**
@@ -79,8 +117,10 @@ export interface AttachmentItem {
    * and the bytes stay as they are, so a preview showing them stays too; a control may read busy.
    */
   saving?: boolean;
-  /** A `failed` embedded picture the engine will ask for again on its own, on a timer now armed. */
+  /** A `failed` part the engine asks for again by itself ({@link Reasks}): not the end of it, so nothing to press. */
   reasking?: true;
+  /** A small picture of a photo the shell holds outside this document, for its tile alone ({@link StagedPreview}). */
+  small?: string;
   /** The server's own sentence when `state` is `failed` or `too_large`. */
   error?: string;
   /**
@@ -107,14 +147,15 @@ export interface AttachmentItem {
 export type AttachmentsOutcome =
   | { state: "unavailable" }
   /**
-   * `retrying` is set ONLY when a human pressed the list's own retry over a held `failed`.
+   * `retrying` is set when a human pressed the list's own retry over a held `failed`.
    * A surface renders the first ask as nothing — the read is one indexed row and a
    * skeleton on every message open would be noise — but it must NOT go silent again the moment
    * somebody presses "Try again": the row they pressed would vanish for the whole round-trip
    * and come back, which reads as "it worked" followed by "no it didn't". The flag is what lets
-   * the failure row stay put and say it is asking again.
+   * the failure row stay put and say it is asking again. It is set too while the engine itself asks a list that
+   * failed again; `code` then says what failed meanwhile.
    */
-  | { state: "loading"; retrying?: boolean }
+  | { state: "loading"; retrying?: boolean; code?: string | null }
   | { state: "ready"; items: AttachmentItem[] }
   /**
    * `code` and `retryable` are the SERVER'S own classification, carried through rather than re-derived from the
@@ -134,17 +175,83 @@ export type AttachmentsOutcome =
   | { state: "failed"; error: string; code: string | null; retryable: boolean };
 
 /**
- * What the desktop shell answers for a preview it staged on disk ({@link OhmailEngine.stageAttachment}):
- * a URL on its own preview scheme for an image (the bytes never enter this document; `release`
- * removes the staged file), the text itself under the shell's cap, or that the text is over it.
+ * What a shell answers for a part it fetched and holds outside this document ({@link OhmailEngine.stageAttachment}),
+ * for everything done with it: a URL on its own preview scheme for an image, the text itself under the shell's cap,
+ * that the text is over it, or only that the file is there. `size` is what really came. `release` lets the shell's file
+ * go; `read` brings its bytes here, for a PDF that is parsed and a picture drawn in the letter.
  */
 export type StagedPreview =
-  | { kind: "url"; url: string; release: () => void }
-  | { kind: "text"; text: Blob }
-  | { kind: "too_large" };
+  & ({ kind: "url"; url: string } | { kind: "text"; text: Blob } | { kind: "too_large" } | { kind: "file" })
+  & {
+    size: number;
+    release?: () => void;
+    read?: () => Promise<Blob>;
+    /** A photo's small picture, as a `data:` URL: for its tile, never for the look. */
+    small?: string;
+  };
+
+/** What a part is fetched for with nobody pressing: the files of the letter being read, or what its page draws. */
+export type Unasked = "ahead" | "picture" | "invitation";
 
 /**
- * How many staged preview images one window holds at once (at 40 MiB each, 320 MiB on disk). The
+ * What was asked of one part with nobody pressing, for as long as its letter is open: the size it is said to have, the
+ * bytes that came, all its asks together, and whether that is over. A recovery finds it here and begins nothing anew.
+ */
+export interface UnaskedPart {
+  readonly unasked: Unasked;
+  readonly size: number;
+  came: number;
+  over: boolean;
+}
+
+/** One read of a part on its way. A release takes it out of the reads and ends it: a late answer finds it gone. */
+export interface PartRead {
+  readonly messageId: string;
+  readonly attachmentId: string;
+  readonly stop: AbortController;
+  /** What it was begun for with nobody pressing; null once a person asks for the file: a read like any other from then on. */
+  unasked: Unasked | null;
+  /** Make its next ask. */
+  ask: () => void;
+  /** Over once the item says what came of it in the end, asks made again included; never rejects. */
+  readonly done: Promise<void>;
+  /** The first ask was answered, whatever it said. */
+  readonly tried: Promise<void>;
+}
+
+/** A fetched part this engine holds, and the file's size: counted once, whether it lies here, at the shell or both. */
+export interface PartKept {
+  readonly messageId: string;
+  readonly attachmentId: string;
+  readonly bytes: number;
+  /** Where the shell holds the file: under this name in the URL ledger, which lets it go. */
+  readonly handle?: string | undefined;
+  /** The file's bytes out of the shell's hold, for what must have them in this document. */
+  readonly read?: (() => Promise<Blob>) | undefined;
+}
+
+/**
+ * THE FILES OF THE LETTER BEING READ, fetched before anybody asks: one pass for the window, one file at a time. `may`
+ * says whether the device and the account allow it now, `read` fetches one part through the one read of it.
+ */
+export interface AheadPass {
+  readonly messageId: string;
+  readonly may: () => boolean;
+  readonly read: (item: AttachmentItem) => Promise<void>;
+}
+
+/** What one letter may have loaded ahead while its list is held: 5 MB as a size is printed, of what really came, in at most four files. */
+export const AHEAD_MAX_BYTES = 5_000_000;
+export const AHEAD_MAX_PARTS = 4;
+
+/** The one name of a part: a forward's sent copy lists its parent's parts under the same ids. */
+export const partKey = (messageId: string, attachmentId: string): string => `${messageId}:${attachmentId}`;
+
+/** The memory fetched files may take over all letters: what the phone's shell answers at most for one file. */
+export const PARTS_KEPT_MAX_BYTES = 32 * 1024 * 1024;
+
+/**
+ * How many fetched files one window holds at once (staged on the desktop's disk at 40 MiB each, 320 MiB). The
  * shell's backstop (`attachment_preview.rs` PREVIEWS_KEPT, 16, and 512 MiB) is larger, so the
  * shell never evicts a URL this window still shows; `desktop-shell.test.ts` holds the pair apart.
  */
@@ -160,9 +267,14 @@ export const STAGED_PREVIEWS_KEPT = 8;
  * and nothing more. SVG is deliberately absent despite being an image: it is a document format that executes script.
  * 18 such attachments exist in the live corpus, so this is a real case and not a hypothetical one.
  */
-const RENDERABLE_MIME = new Set([
-  "image/png", "image/jpeg", "image/gif", "image/webp", "application/pdf",
-]);
+const isRenderableMime = (mimeType: string): boolean =>
+  isRasterMime(mimeType) || mimeEssence(mimeType) === "application/pdf";
+
+/** A media type without its parameters, as it is compared. */
+export const mimeEssence = (mimeType: string): string => (mimeType.split(";")[0] ?? "").trim().toLowerCase();
+
+/** One of the four picture types a window may draw from bytes it holds. */
+export const isRasterMime = (mimeType: string): boolean => INLINE_IMAGE_MIME.has(mimeEssence(mimeType));
 
 /**
  * Wire → surface, in one place (the mapper the whole strip is rendered from).
@@ -193,7 +305,7 @@ function toAttachmentItem(wire: AttachmentWire): AttachmentItem {
 
 /**
  * The MIME types an embedded (`cid:`) image may be drawn from in the mail
- * document, by object URL or `data:` URI — a strict subset of {@link RENDERABLE_MIME}:
+ * document, by object URL or `data:` URI — a strict subset of {@link isRenderableMime}:
  * the four raster types, nothing else. SVG is a document format that
  * executes script; "the sandbox would have caught it" is not a reason to
  * open the first gate. Checked twice per part, deliberately: against the
@@ -229,13 +341,8 @@ export const INLINE_IMAGE_MAX_TOTAL_BYTES = 16 * 1024 * 1024;
 
 /** The stable empty answer of {@link OhmailEngine.inlineImagesOf} — one identity, never mutated. */
 const NO_INLINE_IMAGES: ReadonlyMap<string, string> = new Map();
-/** A pass that re-asks no failed part — every pass but a drain's. */
-const NO_RETRY: ReadonlySet<string> = new Set();
 
-/**
- * When an embedded picture the mail server could not serve (busy past the wait, no answer) is due
- * to be asked again: one step per re-ask, within the per-part {@link REASK_MAX}.
- */
+/** When a file or a list that did not come is due to be asked again: one step per re-ask, {@link REASK_MAX} in all. */
 export const PART_REASK_DELAYS_MS: readonly number[] = [15_000, 60_000, 240_000];
 
 /**
@@ -253,6 +360,13 @@ export const CALENDAR_TEXT_MAX_BYTES = 256 * 1024;
  * exactly one; a hostile message can declare hundreds, and each fetch is an IMAP connection.
  */
 export const CALENDAR_TEXT_MAX_PARTS = 3;
+
+/** How much one letter may have with nobody pressing: so many parts, each no larger than that, and all together. */
+export const UNASKED_LIMITS: Record<Unasked, { readonly parts: number; readonly each: number; readonly all: number }> = {
+  ahead: { parts: AHEAD_MAX_PARTS, each: AHEAD_MAX_BYTES, all: AHEAD_MAX_BYTES },
+  picture: { parts: INLINE_IMAGE_MAX_PARTS, each: INLINE_IMAGE_MAX_BYTES, all: INLINE_IMAGE_MAX_TOTAL_BYTES },
+  invitation: { parts: CALENDAR_TEXT_MAX_PARTS, each: CALENDAR_TEXT_MAX_BYTES, all: CALENDAR_TEXT_MAX_PARTS * CALENDAR_TEXT_MAX_BYTES },
+};
 
 /** The stable empty answer of {@link OhmailEngine.calendarTextsOf} — one identity, never mutated. */
 const NO_CALENDAR_TEXTS: ReadonlyMap<string, string> = new Map();
@@ -274,7 +388,7 @@ function isCalendarItem(item: AttachmentItem): boolean {
  * metadata size the pre-filter read is only the sender's claim.
  */
 function inlineImageBytesAdmitted(blob: Blob): boolean {
-  if (!INLINE_IMAGE_MIME.has(blob.type.toLowerCase())) return false;
+  if (!isRasterMime(blob.type)) return false;
   return blob.size > 0 && blob.size <= INLINE_IMAGE_MAX_BYTES;
 }
 
@@ -311,6 +425,6 @@ function base64ToBytes(b64: string): Uint8Array | null {
 }
 
 export {
-  base64ToBytes, INLINE_IMAGE_MIME, inlineImageBytesAdmitted, isCalendarItem, mintInlineDataUrl, NO_CALENDAR_TEXTS,
-  NO_INLINE_IMAGES, NO_RETRY, RENDERABLE_MIME, toAttachmentItem,
+  base64ToBytes, inlineImageBytesAdmitted, isCalendarItem, isRenderableMime, mintInlineDataUrl, NO_CALENDAR_TEXTS,
+  NO_INLINE_IMAGES, toAttachmentItem,
 };

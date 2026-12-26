@@ -256,9 +256,9 @@ it.each([
 
 it("ends the Screened out sheet at its rows on a phone", async () => {
   const page = await open("screener/screened", 402, 874, { safari: true });
-  const rows = page.locator(".sc-scroll .oh-row[data-listing]");
+  const rows = page.locator(".pl-scroll .oh-row[data-listing]");
   await rows.first().waitFor();
-  const sheet = page.locator(".sc-scroll > .oh-sheet");
+  const sheet = page.locator(".pl-scroll .oh-sheet");
   await capture(page, "screened-402");
   const last = (await rows.last().boundingBox())!;
   const bounds = (await sheet.boundingBox())!;

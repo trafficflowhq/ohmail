@@ -5,7 +5,7 @@ import { CalendarList } from "../calendar/patterns.js";
  * list's head. An event already on a shown calendar says so and leads to it, and offers no Add. With no calendar that
  * can be written, Add is not drawn. Nothing is added without a press.
  */
-import { useState, type MouseEventHandler } from "react";
+import { useId, useState, type MouseEventHandler } from "react";
 import { Button, Empty, RefusalLine, Slot } from "@ohmail/ui/base";
 import { CalendarSquare, type CalendarTone } from "@ohmail/ui/calendar";
 import { ListHead, Sheet } from "@ohmail/ui/mail";
@@ -40,6 +40,7 @@ function ListOn({ port, route, plan }: PaneProps & { readonly port: CalendarPort
   const create = useNewEvent();
   const [selected, setSelected] = useState<ReadonlyMap<string, string>>(() => new Map());
   const [menu, setMenu] = useState<{ row: string; anchor: HTMLButtonElement } | null>(null);
+  const idBase = useId();
   if (found === null) return <RefusalLine>{t("noZone")}</RefusalLine>;
   const { rows, today, target, choices, toneOf, onCalendar } = found;
   const phone = plan.device === "phone";
@@ -70,44 +71,46 @@ function ListOn({ port, route, plan }: PaneProps & { readonly port: CalendarPort
       }
     />
   );
-  const item = (row: FoundRow) => {
+  const item = (row: FoundRow, index: number) => {
     const on = row.alreadyOn;
     const calendar = phone ? destination(row.id, found) : target;
     const time = whenOf(row.when, row.day, today, locale, t);
     const second = on === null ? (row.sourceWords ?? row.place ?? "") : t("onCalendar");
+    const label = [row.title, time, second].filter(Boolean).join(" ");
+    const describedBy = `${idBase}-${index}`;
     return (
-      <HeldRow
-        key={row.id}
-        mark={on === null ? { kind: "found" } : { kind: "calendar", tone: toneOf(onCalendar(row)) }}
-        title={row.title}
-        time={time}
-        second={second}
-        label={[row.title, time, second].filter(Boolean).join(" ")}
-        quiet={on === null}
-        open={route.open === row.id}
-        onOpen={() => commands.go({ place: "frommail", open: row.id })}
-        tailAtEnd={plan.device === "desktop"}
-        tail={
-          on !== null ? (
-            <Button kind="quiet" size="s" onPress={() => commands.event(on)}>
-              {t("show")}
-            </Button>
-          ) : calendar === null ? undefined : phone ? (
-            <PhoneAddActions
-              calendarName={calendar.name}
-              tone={toneOf(calendar.id) ?? "neutral"}
-              expanded={menu?.row === row.id}
-              busy={busy}
-              onPick={(event) => setMenu({ row: row.id, anchor: event.currentTarget })}
-              onAdd={() => void add([row], calendar.id)}
-            />
-          ) : (
-            <Button kind="ink" size="s" disabled={busy} onPress={() => void add([row], calendar.id)}>
-              {t("add")}
-            </Button>
-          )
-        }
-      />
+      <>
+        <HiddenLabel id={describedBy} text={label} />
+        <HeldRow
+          key={row.id}
+          mark={on === null ? { kind: "found" } : { kind: "calendar", tone: toneOf(onCalendar(row)) }}
+          title={row.title}
+          time={time}
+          second={second}
+          label={label}
+          quiet={on === null}
+          open={route.open === row.id}
+          onOpen={() => commands.go({ place: "frommail", open: row.id })}
+          tailAtEnd={plan.device === "desktop"}
+          tail={
+            on !== null ? (
+              <ShowEvent describedBy={describedBy} onPress={() => commands.event(on)} />
+            ) : calendar === null ? undefined : phone ? (
+              <PhoneAddActions
+                describedBy={describedBy}
+                calendarName={calendar.name}
+                tone={toneOf(calendar.id) ?? "neutral"}
+                expanded={menu?.row === row.id}
+                busy={busy}
+                onPick={(event) => setMenu({ row: row.id, anchor: event.currentTarget })}
+                onAdd={() => void add([row], calendar.id)}
+              />
+            ) : (
+              <AddOne describedBy={describedBy} busy={busy} onAdd={() => void add([row], calendar.id)} />
+            )
+          }
+        />
+      </>
     );
   };
   const list =
@@ -115,9 +118,9 @@ function ListOn({ port, route, plan }: PaneProps & { readonly port: CalendarPort
       <FoundEmpty create={create} />
     ) : (
       <div role="list" aria-label={t("title")}>
-        {rows.map((row) => (
+        {rows.map((row, index) => (
           <div role="listitem" key={row.id}>
-            {item(row)}
+            {item(row, index)}
           </div>
         ))}
       </div>
@@ -168,7 +171,34 @@ function FoundEmpty({ create }: { create: ReturnType<typeof useNewEvent> }) {
   );
 }
 
+function HiddenLabel({ id, text }: { id: string; text: string }) {
+  return (
+    <span hidden id={id}>
+      {text}
+    </span>
+  );
+}
+
+function AddOne({ describedBy, busy, onAdd }: { describedBy: string; busy: boolean; onAdd: () => void }) {
+  const t = useText("frommail");
+  return (
+    <Button kind="ink" size="s" disabled={busy} describedBy={describedBy} onPress={onAdd}>
+      {t("add")}
+    </Button>
+  );
+}
+
+function ShowEvent({ describedBy, onPress }: { describedBy: string; onPress: () => void }) {
+  const t = useText("frommail");
+  return (
+    <Button kind="quiet" size="s" describedBy={describedBy} onPress={onPress}>
+      {t("show")}
+    </Button>
+  );
+}
+
 function PhoneAddActions({
+  describedBy,
   calendarName,
   tone,
   expanded,
@@ -176,6 +206,7 @@ function PhoneAddActions({
   onPick,
   onAdd,
 }: {
+  describedBy: string;
   calendarName: string;
   tone: CalendarTone;
   expanded: boolean;
@@ -190,6 +221,7 @@ function PhoneAddActions({
         <CalendarSquare tone={tone} />
         <Slot
           label={t("goesToCalendar", { name: calendarName })}
+          describedBy={describedBy}
           expanded={expanded}
           disabled={busy}
           onPress={onPick}
@@ -197,7 +229,7 @@ function PhoneAddActions({
           {calendarName}
         </Slot>
       </span>
-      <Button kind="two" size="s" disabled={busy} onPress={onAdd}>
+      <Button kind="two" size="s" disabled={busy} describedBy={describedBy} onPress={onAdd}>
         {t("add")}
       </Button>
     </span>

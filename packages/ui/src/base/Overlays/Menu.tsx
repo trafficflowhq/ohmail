@@ -131,9 +131,9 @@ function MenuVeil({ dim, onClose }: { dim: boolean; onClose: () => void }) {
 function returnPoint(target: Element | null, explicit: boolean): Element | null {
   if (!target || explicit) return target;
   const active = target.ownerDocument?.activeElement;
-  return target instanceof HTMLDivElement &&
+  return target.tagName === "DIV" &&
     !target.hasAttribute("tabindex") &&
-    active instanceof HTMLButtonElement &&
+    active?.tagName === "BUTTON" &&
     active.getAttribute("aria-haspopup") === "menu" &&
     target.contains(active)
     ? active

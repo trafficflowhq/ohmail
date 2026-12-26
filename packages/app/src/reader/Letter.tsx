@@ -26,6 +26,7 @@ import { CopyCode } from "./CopyCode.js";
 import { BodyLoadStatus } from "./BodyLoadStatus.js";
 import { DamageNote } from "./DamageNote.js";
 import { LetterFiles } from "./files/Files.js";
+import { useFilesAhead } from "./files/use-files-ahead.js";
 import { inlineArtBody } from "./InlineArtBody.js";
 import { useLetterHeadPresentation, type LetterHeadProps } from "./LetterHead.js";
 import { useParts } from "./parts.js";
@@ -98,6 +99,7 @@ export function Letter(props: LetterViewProps) {
       refillExpired={content.refillExpired}
     />
   );
+  useFilesAhead(parts, message.id, reading && presented && current && !pendingSend);
   const files =
     !pendingSend || parts.files !== NONE ? (
       <LetterFiles

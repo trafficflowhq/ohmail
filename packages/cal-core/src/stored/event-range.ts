@@ -10,11 +10,12 @@
 import { parseDateTime, parseDuration } from "../ical/values.js";
 import { MAX_OCCURRENCES_PER_EXPANSION, MAX_STEPS_PER_EXPANSION } from "../limits.js";
 import { walkRule } from "../recur/expand.js";
+import { keyTimeOf } from "../recur/key.js";
 import { parseRRule, type Until } from "../recur/rrule.js";
 import { atClock, clockOf, UNKNOWN_ZONE_BEHIND_MS } from "../recur/span.js";
 import { resolveWall, wallSeconds } from "../time/arith.js";
 import { exactSeconds, nominalDays } from "../time/duration.js";
-import type { EventTime, ZoneSource } from "../time/types.js";
+import type { EventTime, Wall, ZoneSource } from "../time/types.js";
 import { intlZones } from "../time/zones.js";
 import { DAY_MS, eventTimeOf, momentOrUtc, type StoredTime } from "./time.js";
 
@@ -128,9 +129,24 @@ function untilMoment(until: Until, zones: ZoneSource): number {
  */
 function occurrenceMoment(key: string, zones: ZoneSource): Date | null {
   if (/^-?\d{1,16}$/.test(key)) return new Date(Number(key));
+  // A zone name may carry a bar, so the key's own anchored reader splits zone from clock.
+  const keyed = keyTimeOf(key, null);
+  if (keyed !== null && keyed.kind === "zoned") {
+    const fromKey = parseClockText(key.slice(keyed.tzid.length + 1, -6));
+    if (fromKey !== null) return momentInZone(fromKey.wall, keyed.tzid, zones);
+  }
+  // Fall back to the plain split so older accepted forms still work.
   const [tzid, clock] = key.split("|");
-  const parsed = clock === undefined ? null : parseDateTime(clock.length === 13 ? `${clock}00` : clock);
+  const parsed = clock === undefined ? null : parseClockText(clock);
   if (parsed === null || tzid === undefined) return null;
-  const ms = tzid === "" ? null : resolveWall(parsed.wall, tzid, zones);
-  return new Date(ms ?? wallSeconds(parsed.wall) * 1000);
+  return momentInZone(parsed.wall, tzid, zones);
+}
+
+function parseClockText(clock: string): { wall: Wall; utc: boolean } | null {
+  return parseDateTime(clock.length === 13 ? `${clock}00` : clock);
+}
+
+function momentInZone(wall: Wall, tzid: string, zones: ZoneSource): Date {
+  const ms = tzid === "" ? null : resolveWall(wall, tzid, zones);
+  return new Date(ms ?? wallSeconds(wall) * 1000);
 }

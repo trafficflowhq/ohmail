@@ -138,7 +138,8 @@ export const OhboxRowItem = memo(function OhboxRowItem({
   words: t,
 }: OhboxRowItemProps) {
   const menu: NonNullable<Parameters<typeof Row>[0]["onMenu"]> = (at, anchor) => onMenu(row, at, anchor);
-  const hold = useRowMenuHold(menu);
+  const { picked, actions } = rowActions({ model, committedModel, row, beside, words: t, pickPosition });
+  const hold = useRowMenuHold(menu, actions.selection);
   const screening = useText("screening");
   const w = beside.words;
   const locale = useLocale();
@@ -175,7 +176,6 @@ export const OhboxRowItem = memo(function OhboxRowItem({
   const file = row.members.some((m) => m.hasAttachments) ? t("row.file") : null;
   const stamp = rowStamp(w.stamp, face);
   const tag = w.tag(row.openTarget);
-  const picked = model.pickState(row.members.every((m) => model.picked.has(m.id)));
   const open = useStagedOpen(model, row) ?? model.rowOpen(row);
   const routes = routesOf(
     receives(w, row) && !model.picked.size ? row.openTarget : null,
@@ -210,7 +210,7 @@ export const OhboxRowItem = memo(function OhboxRowItem({
       open={open}
       located={beside.located != null && row.members.some((m) => m.id === beside.located)}
       picked={picked === true}
-      {...rowActions(committedModel, row, model.doneOffered(row), picked, receives(w, row), t, pickPosition)}
+      {...actions}
       places={routes?.places}
       onDoubleOpen={windowOf(row.openTarget.id)}
       onMenu={menu}
@@ -240,28 +240,29 @@ export const OhboxRowItem = memo(function OhboxRowItem({
   );
 }, sameRow);
 
-function rowActions(
-  model: RefObject<OhboxListModel>,
-  row: OhboxRow,
-  done: boolean,
-  picked: boolean | undefined,
-  received: boolean,
-  t: OhboxRowItemProps["words"],
-  pickPosition: string,
-): Pick<Parameters<typeof Row>[0], "turn" | "onOpen" | "onKeyboardOpen" | "selection"> {
-  return {
-    turn: rowTurn(model, row, done, received, t),
-    onOpen: () => model.current.pressRow(row),
-    onKeyboardOpen: () => model.current.pressRow(row, true),
+function rowActions({
+  model,
+  committedModel,
+  row,
+  beside,
+  words: t,
+  pickPosition,
+}: Pick<OhboxRowItemProps, "model" | "committedModel" | "row" | "beside" | "words" | "pickPosition">) {
+  const picked = model.pickState(row.members.every((m) => model.picked.has(m.id)));
+  const actions: Pick<Parameters<typeof Row>[0], "turn" | "onOpen" | "onKeyboardOpen" | "selection"> = {
+    turn: rowTurn(committedModel, row, model.doneOffered(row), receives(beside.words, row), t),
+    onOpen: () => committedModel.current.pressRow(row),
+    onKeyboardOpen: () => committedModel.current.pressRow(row, true),
     selection: {
       label: t("keyPick") + " · " + pickPosition,
       active: picked !== undefined,
       onPress: (extend) => {
-        const { extendPickTo, togglePick } = model.current;
+        const { extendPickTo, togglePick } = committedModel.current;
         (extend ? extendPickTo : togglePick)(row.openTarget.id);
       },
     },
   };
+  return { picked, actions };
 }
 
 /** Done while the row waits, Mark unread once it is read. One's own sent letter alone was never unread. */

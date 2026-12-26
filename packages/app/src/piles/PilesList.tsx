@@ -2,6 +2,7 @@ import { RowPlaceMenu } from "../reader/actions/RowPlaceMenu.js";
 import { useRowRoutes } from "../reader/contact/route-sender.js";
 import { readSide, readTurn, useRowSwipe } from "../touch/index.js";
 import { MailRow } from "../place-list/MailRowMenu.js";
+import { drawnOf, RowSlice } from "../place-list/WindowRows.js";
 /**
  * THE PILES' LIST: Later, Parked and Resurface, each its own list under its own name, headed as the Ohbox and the
  * streams are (the name, the list's tools, its field); the rail moves between them and keeps their counts. Later
@@ -13,7 +14,7 @@ import { useListWindow } from "@ohmail/app-logic/lists";
 import { useKeyBindings } from "@ohmail/app-logic/keys";
 import { usePilesModel, type PileRow, type PilesModel } from "@ohmail/app-logic/piles";
 import { Button, Empty } from "@ohmail/ui/base";
-import { ListHead, Rows } from "@ohmail/ui/mail";
+import { ListHead } from "@ohmail/ui/mail";
 import type { PaneProps } from "../frame/contract.js";
 import { ProductSwitch } from "../frame/ProductSwitch.js";
 import { ListColumn, ListMenu } from "../place-list/index.js";
@@ -102,17 +103,17 @@ function PileItem({
   );
 }
 
-export function PilesList({ plan }: PaneProps) {
+export function PilesList({ plan, route }: PaneProps) {
   const model = usePilesModel();
-  return <PileColumn key={model.pile} plan={plan} model={model} />;
+  return <PileColumn key={model.pile} plan={plan} route={route} model={model} />;
 }
 
 /** The rows a pick can hold: those with a letter. */
 const pickable = (rows: PilesModel["rows"]) => rows.flatMap(({ message }) => (message ? [message] : []));
 
-function PileColumn({ plan, model }: { plan: PaneProps["plan"]; model: PilesModel }) {
+function PileColumn({ plan, route, model }: Pick<PaneProps, "plan" | "route"> & { model: PilesModel }) {
   const scroller = useRef<HTMLDivElement>(null);
-  const selection = useMailRowSelection(pickable(model.rows), model.verbs, model.cursor);
+  const selection = useMailRowSelection({ ...model, rows: pickable(model.rows) }, { plan, route });
   const contact = useRowContact();
   const { cursor } = model;
   const selected = model.rows.find((row) => row.key === model.walk.menuTarget)?.message;
@@ -194,23 +195,15 @@ function PileColumn({ plan, model }: { plan: PaneProps["plan"]; model: PilesMode
           <Empty label={t("empty")} />
         )
       ) : (
-        <Rows label={t("title")} many>
-          <div aria-hidden data-window-top="" style={{ height: win.padTop }} />
-          {model.rows.slice(win.start, win.end).map((row, offset) => (
-            <PileItem
-              key={row.key}
-              row={row}
-              selection={selection}
-              contact={contact}
-              index={win.start + offset}
-              model={model}
-              tl={tl}
-              locale={locale}
-              rowPeople={rowPeople}
-            />
-          ))}
-          {win.padBottom > 0 ? <div aria-hidden style={{ height: win.padBottom }} /> : null}
-        </Rows>
+        <RowSlice
+          label={t("title")}
+          items={model.rows.slice(win.start, win.end)}
+          drawn={drawnOf(win, model.rows.length)}
+        >
+          {(row, index) => (
+            <PileItem key={row.key} {...{ row, index, selection, contact, model, tl, locale, rowPeople }} />
+          )}
+        </RowSlice>
       )}
       {!selection.active && selected ? (
         <RowPlaceMenu key={selected.id} letter={selected} scroller={scroller} />

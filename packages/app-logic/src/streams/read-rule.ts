@@ -1,6 +1,6 @@
 import type { StreamHand, StreamItemBox, StreamLook, StreamReadRule } from "./stream-read-types.js";
 export type { StreamHand, StreamItemBox, StreamLook, StreamReadRule } from "./stream-read-types.js";
-import { previewEvidence } from "./preview-evidence.js";
+import { firstLinesBottom, previewEvidence } from "./preview-evidence.js";
 import { createStreamBand } from "./stream-band.js";
 
 /**
@@ -24,10 +24,7 @@ export const STREAM_TOUCH_HAND_MS = 1500;
 
 /** Its first lines stand wholly in the view from `top` to `foot`. */
 const firstLinesIn = (item: StreamItemBox, top: number, foot: number): boolean =>
-  item.height > 0 &&
-  item.top >= top - 4 &&
-  Math.max(item.top + Math.min(item.height, STREAM_FIRST_LINES_PX), item.lines?.lead?.bottom ?? item.top) <=
-    foot;
+  item.height > 0 && item.top >= top - 4 && firstLinesBottom(item, STREAM_FIRST_LINES_PX) <= foot;
 /** The look stands at the end the stream is going to. */
 const atTheEnd = (l: StreamLook, up: boolean): boolean =>
   up

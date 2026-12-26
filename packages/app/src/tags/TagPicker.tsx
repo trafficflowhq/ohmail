@@ -6,7 +6,11 @@ import { useText } from "../text/index.js";
 import { tagHue } from "./colours.js";
 
 // An imported name may hold repeated spaces; compare the way the server looks a name up.
-const normalized = (name: string) => name.trim().replace(/\s+/g, " ").toLowerCase();
+// The NFC form catches names whose accent was typed as a combining mark.
+const normalized = (name: string) => {
+  const plain = name.trim().replace(/\s+/g, " ").toLowerCase();
+  return { plain, nfc: plain.normalize("NFC") };
+};
 
 export function TagPicker({
   anchor,
@@ -32,11 +36,13 @@ export function TagPicker({
   const field = useRef<HTMLInputElement>(null);
   const options = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState("");
-  // The server collapses repeated whitespace before looking up the name.
-  const draft = newTagName(tags, query.replace(/\s+/g, " "));
-  const sought = draft?.name.toLowerCase() ?? "";
-  const shown = tags.filter(({ name }) => normalized(name).includes(sought));
-  const exact = shown.find(({ name }) => normalized(name) === sought);
+  const draft = newTagName(tags, query);
+  const sought = draft ? normalized(draft.name) : { plain: "", nfc: "" };
+  const shown = tags.filter(({ name }) => {
+    const form = normalized(name);
+    return form.plain.includes(sought.plain) || form.nfc.includes(sought.nfc);
+  });
+  const exact = shown.find(({ name }) => normalized(name).nfc === sought.nfc);
   const create = onCreate && draft && !draft.taken && !exact ? draft.name : null;
   const toggle = (id: string) => onToggle(id, !assigned.includes(id));
 
@@ -97,7 +103,7 @@ export function TagPicker({
           <MenuItem icon="plus" onPress={() => onCreate?.(create)}>
             {t("pickerCreate", { name: create })}
           </MenuItem>
-        ) : tags.length === 0 && sought === "" ? (
+        ) : tags.length === 0 && sought.plain === "" ? (
           <MenuNote>{t("pickerNone")}</MenuNote>
         ) : null}
       </div>

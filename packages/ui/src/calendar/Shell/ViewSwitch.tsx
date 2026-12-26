@@ -1,4 +1,6 @@
 import type { MouseEventHandler, Ref } from "react";
+import { useRef } from "react";
+import { useReplacementFocus } from "../../base/use-replacement-focus.js";
 import { KeyHint } from "../../base/Primitives/KeyHint.js";
 import "../../base/Primitives/seg.css";
 import { Icon } from "../../icons/Icon.js";
@@ -39,11 +41,20 @@ export function ViewSwitch<V extends string>({
   onOpen,
   capsuleRef,
 }: ViewSwitchProps<V>) {
+  const root = useRef<HTMLSpanElement | null>(null);
+  const take = useReplacementFocus(
+    root,
+    compact
+      ? "button.oh-vs-cap"
+      : value !== null && views.some((v) => v.value === value)
+        ? '.oh-seg-item[aria-pressed="true"]'
+        : ".oh-seg-item",
+  );
   if (compact) {
     const current = views.find((v) => v.value === value);
     /* The second button of the kit, with a chevron after its word. */
     return (
-      <span className="oh-vs">
+      <span ref={root} className="oh-vs" onFocus={take.onFocus} onBlur={take.onBlur}>
         <button
           ref={capsuleRef}
           type="button"
@@ -62,7 +73,7 @@ export function ViewSwitch<V extends string>({
   }
   /* The segmented control's track, with a key in a segment: the base control's choices carry none. */
   return (
-    <span className="oh-vs">
+    <span ref={root} className="oh-vs" onFocus={take.onFocus} onBlur={take.onBlur}>
       <span className="oh-seg" role="group" aria-label={label} data-fit="wide">
         {views.map((view) => (
           <button

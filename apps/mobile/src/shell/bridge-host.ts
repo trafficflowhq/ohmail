@@ -11,6 +11,7 @@ import {
   type ShellApp, type ShellConfig, type ShellEvent, type SwitchPlace, type WakePaneRequest,
 } from "./bridge-kinds";
 import type { PhoneDiagnosticsDoor } from "./phone-diagnostics";
+import type { FileHold } from "./file-hold";
 import type { HttpDoor } from "./http-door";
 import type { PageMessage } from "./shell-port";
 
@@ -43,6 +44,8 @@ export interface BridgeHostDeps {
   /** The app this page runs in; the guard judges a switch's place by it, and with none refuses every place. */
   readonly app?: ShellApp;
   readonly name?: (request: PhoneNameRequest, signal: AbortSignal) => Promise<Answer<"phone.name">>;
+  /** The files held for this page (`file-hold.ts`); a build without it is not ready. */
+  readonly hold?: Pick<FileHold, "prepare" | "read" | "release" | "clear">;
   /** A letter's file to the system's picker (`file-save.ts`); a build without it is not ready. */
   readonly files?: (request: Requests["file.save"]["ask"], signal: AbortSignal) => Promise<Answer<"file.save">>;
   /** A letter's file to the system's viewer (`file-show.ts`); a build without it is not ready. */
@@ -60,7 +63,7 @@ export interface SwitchDoor {
 
 const MAIL_PAGE_KINDS = new Set<Kind>([
   "phone.diagnostics", "phone.organize", "phone.mailbox", "phone.name", "phone.wake", "oldCopy.page", "oldCopy.done",
-  "file.save", "file.show",
+  "file.prepare", "file.read", "file.release", "file.save", "file.show",
 ]);
 
 const NOT_READY = { refused: "notReady" } as const;
@@ -98,6 +101,9 @@ export class BridgeHost {
       "phone.organize": (r, signal) => this.deps.organize?.(r, signal) ?? NOT_READY,
       "phone.mailbox": (r, signal) => this.deps.mailbox?.(r, signal) ?? NOT_READY,
       "phone.name": (r, signal) => this.deps.name?.(r, signal) ?? NOT_READY,
+      "file.prepare": (r, signal) => this.deps.hold?.prepare(r, signal) ?? NOT_READY,
+      "file.read": (r) => this.deps.hold?.read(r) ?? NOT_READY,
+      "file.release": (r) => this.deps.hold?.release(r) ?? NOT_READY,
       "file.save": (r, signal) => this.deps.files?.(r, signal) ?? NOT_READY,
       "file.show": (r, signal) => this.deps.look?.(r, signal) ?? NOT_READY,
       linkAskOpen: async (r) => ({ opened: await this.deps.openHeld(r.token) }),
@@ -139,6 +145,7 @@ export class BridgeHost {
     this.cancelPhysicalBack();
     this.fragment = null;
     this.deps.diagnostics?.beginPage();
+    this.deps.hold?.clear();
     this.end.begin(epoch);
   }
 

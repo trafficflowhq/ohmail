@@ -2,6 +2,7 @@ import type { CalendarRecord } from "@ohmail/app-logic/calendar";
 import { useFrame, useReport } from "../frame/commands.js";
 import { NONE } from "../host/index.js";
 import { useText } from "../text/index.js";
+import { useResultText } from "../text/use-result-text.js";
 import type { CalendarEventFace } from "./faces.js";
 
 import { verifiedCallLink } from "@ohmail/app-logic/calendar";
@@ -11,6 +12,7 @@ export function useEventCall(event: CalendarEventFace) {
   const { host } = useFrame();
   const report = useReport();
   const t = useText("calendar");
+  const words = useResultText(t);
   const port = host.wires.calendar;
   if (port === NONE) return null;
   const record = port.events().find(({ record }) => record.id === event.recordId)?.record;
@@ -32,7 +34,7 @@ export function useEventCall(event: CalendarEventFace) {
           onPress: () => {
             void clipboard(href).then(
               (copied) => {
-                if (copied) report(t("call.copied"));
+                if (copied) report(words.current("call.copied"));
               },
               () => undefined,
             );

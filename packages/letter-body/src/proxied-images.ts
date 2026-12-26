@@ -18,6 +18,7 @@
  * frame without scripts calls no listener in WebKit. A picture whose frame went away (its
  * document has no window any more) or that outstays {@link SLOT_MAX_MS} frees its slot too.
  */
+import { restyle } from "./narrow-fit";
 
 /** Where the sanitizer parks a proxied picture's url until the queue starts it. */
 export const DEFERRED_SRC_ATTR = "data-ohmail-src";
@@ -102,7 +103,7 @@ function cssTasks(el: Element): Task[] {
   const unavailable = new Set<string>();
   const resolved = new Map<string, string>();
   const apply = (): void => {
-    if (style !== null) el.setAttribute("style", without(style, unavailable, resolved));
+    if (style !== null) restyle(el as HTMLElement, without(style, unavailable, resolved));
     if (sheet !== null) el.textContent = without(sheet, unavailable, resolved);
     el.removeAttribute(DEFERRED_STYLE_ATTR);
     el.removeAttribute(DEFERRED_SHEET_ATTR);

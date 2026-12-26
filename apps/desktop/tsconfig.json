@@ -90,7 +90,7 @@
       "@ohmail/ui/sender-sheet": ["../../packages/ui/src/sender-sheet.ts"],
       "@ohmail/ui/viewport": ["../../packages/ui/src/ui-zoom.ts"],
       "@ohmail/ui/text-field": ["../../packages/ui/src/primitives/TextField.tsx"],
-      "@ohmail/ui/date-picker-view": ["../../packages/ui/src/primitives/DatePicker.tsx"],
+      "@ohmail/ui/place-by-anchor": ["../../packages/ui/src/primitives/place-by-anchor.ts"],
       "@ohmail/ui/toast": ["../../packages/ui/src/primitives/toast-context.ts"],
       "@ohmail/ui/base": ["../../packages/ui/src/base/index.ts"],
       "@ohmail/ui/mail": ["../../packages/ui/src/mail/index.ts"],

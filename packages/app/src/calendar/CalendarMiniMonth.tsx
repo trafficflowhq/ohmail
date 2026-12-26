@@ -1,14 +1,11 @@
-import { useState } from "react";
 import {
   addDays,
-  dayLong,
   dayShort,
   firstOfMonth,
   monthName,
   monthOfDay,
   monthWeeks,
   readerZones,
-  shiftMonth,
   weekdayNames,
   weekStartOf,
   yearOf,
@@ -18,7 +15,10 @@ import { useLocale, useText, useTimeZone } from "../text/index.js";
 import { NONE } from "../host/index.js";
 import { useFrame } from "../frame/commands.js";
 import { useCalendarDevice } from "../calsettings/device.js";
+import { miniDay, useBrowsedMonth, useMonthHead } from "./MonthPicker.js";
 import { useFaces, useSources } from "./where.js";
+
+/** The calendar's month: the shared month with what the calendar holds on its days, its weeks and the ways to them. */
 
 export function CalendarMiniMonth({
   anchor,
@@ -45,12 +45,9 @@ export function CalendarMiniMonth({
   const locale = useLocale();
   const zone = useTimeZone();
   const { host, route, plan } = useFrame();
-  const [browse, setBrowse] = useState<{ anchor: string; month: string } | null>(null);
   const baseMonth = visibleMonth ?? monthOfDay(anchor);
-  const position = `${anchor}/${baseMonth}`;
-  // A month browsed to belongs to the place it was browsed from. Where the place moved, it is dropped.
-  if (browse && browse.anchor !== position) setBrowse(null);
-  const month = browse?.anchor === position ? browse.month : baseMonth;
+  const { month, step } = useBrowsedMonth(`${anchor}/${baseMonth}`, baseMonth);
+  const head = useMonthHead(month, today, step);
   const first = weekStartOf(firstOfMonth(month), weekStart);
   const span = { first, last: addDays(first, 41) };
   const port = host.wires.calendar;
@@ -78,23 +75,7 @@ export function CalendarMiniMonth({
     <MiniMonth
       size={strip ? "strip" : mode === "picker" && plan.device === "phone" ? "phone" : "rail"}
       label={strip ? t("weekOf", { date: dayShort(start, locale) }) : name}
-      head={
-        strip
-          ? undefined
-          : {
-              title: name,
-              hot: month === monthOfDay(today),
-              before: {
-                label: t("mini.before"),
-                onPress: () => setBrowse({ anchor: position, month: shiftMonth(month, -1) }),
-              },
-              after: {
-                label: t("mini.after"),
-                onPress: () => setBrowse({ anchor: position, month: shiftMonth(month, 1) }),
-              },
-              open: onMonth && { onPress: () => onMonth(firstOfMonth(month)) },
-            }
-      }
+      head={strip ? undefined : { ...head, open: onMonth && { onPress: () => onMonth(firstOfMonth(month)) } }}
       weekdays={weekdayNames(locale, weekStart, "narrow").filter((_, index) => weekdayVisible(index))}
       days={weeks.flatMap((week) =>
         week.days.flatMap((d, index) => {
@@ -107,12 +88,8 @@ export function CalendarMiniMonth({
                 )
               : undefined;
           return {
-            id: d.id,
-            number: String(d.day),
-            label: dayLong(d.id, locale, yearOf(today)),
-            today: d.today,
+            ...miniDay(d, anchor, locale, yearOf(today)),
             weekend: mode !== "picker" && (weekStart + index) % 7 >= 5,
-            picked: d.picked,
             outside: !strip && d.outside,
             busy: d.more > 0 || pieces.length > 0,
             run: run && { tone: run.item.tone, first: index === run.from, last: index === run.to },
@@ -135,7 +112,6 @@ export function CalendarMiniMonth({
       }
       onWeekPress={onWeek && ((row) => onWeek(entryOf(weeks, row, weekdayVisible)))}
       onDayPress={onPick}
-      takesKeys={mode === "picker"}
     />
   );
 }

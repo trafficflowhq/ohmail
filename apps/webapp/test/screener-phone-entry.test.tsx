@@ -102,7 +102,7 @@ it("a touch on the sender address opens the full held letter", async () => {
 
 it("a touch on the sender avatar selects the held letter", async () => {
   const { shell, row } = await mount();
-  const avatar = within(row.closest(".oh-row-slot") as HTMLElement).getByRole("button", { name: "Select the message" });
+  const avatar = within(row.closest(".oh-row-slot") as HTMLElement).getByRole("button", { name: "Select the sender" });
   await tap(avatar);
   expect(shell.getByRole("list", { name: "Screener" })).toBeTruthy();
   expect(row.querySelector(".oh-row-open")?.getAttribute("aria-pressed")).toBe("true");

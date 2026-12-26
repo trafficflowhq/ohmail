@@ -6,6 +6,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import calendarEn from "../../messages/calendar.en.json" with { type: "json" };
+import sharedEn from "../../messages/shared.en.json" with { type: "json" };
 import { CalendarMiniMonth } from "../../src/calendar/CalendarMiniMonth.js";
 import { TextProvider, type Messages } from "../../src/text/index.js";
 
@@ -28,7 +29,7 @@ vi.mock("../../src/calendar/where.js", async (load) => {
   };
 });
 
-const WORDS = calendarEn as unknown as Messages;
+const WORDS = { ...calendarEn, ...sharedEn } as unknown as Messages;
 const TODAY = "2026-12-25";
 
 function railTree(anchor: string, onPick: (day: string) => void) {

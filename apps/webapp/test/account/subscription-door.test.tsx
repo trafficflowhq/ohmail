@@ -261,7 +261,7 @@ describe("the press over the real filling", () => {
       expect(screen.getByText(day)).toBeTruthy();
       for (const name of [messages.settings.subscriptionManage, messages.settings.storageAddStorage]) {
         await act(async () => {
-          fireEvent.click(screen.getByRole("button", { name }));
+          fireEvent.click(screen.getByRole("button", { name: new RegExp(`^${name}`) }));
         });
       }
       expect(server.on(MINT).map((entry) => entry.body)).toEqual([{ lang }]);
@@ -366,7 +366,7 @@ describe("the press over the real filling", () => {
     access = open({ ...NEAR, offer: { ...OFFER, canChange, current: { ...OFFER.current, addonUnits } } });
     await mounted(() => {}, "account-subscription");
     await settle();
-    expect(screen.queryByRole("button", { name: en.settings.storageAddStorage }) !== null).toBe(offered);
+    expect(screen.queryByRole("button", { name: new RegExp(`^${en.settings.storageAddStorage}`) }) !== null).toBe(offered);
     expect(server.sent).toEqual([]);
   });
 
@@ -381,7 +381,7 @@ describe("the press over the real filling", () => {
     await mounted(() => {}, "account-subscription");
     await settle();
     expect(screen.getByText(price)).toBeTruthy();
-    expect(screen.getByRole("button", { name: en.settings.storageAddStorage })).toBeTruthy();
+    expect(screen.getByRole("button", { name: new RegExp(`^${en.settings.storageAddStorage}`) })).toBeTruthy();
   });
 
   const MAILBOX_UNIT = { amount: 300, maxUnits: 10 };
@@ -397,7 +397,7 @@ describe("the press over the real filling", () => {
     bindApiOwner(owner);
     try {
       await mounted(() => {}, owner);
-      await act(async () => { fireEvent.click(screen.getByRole("button", { name })); });
+      await act(async () => { fireEvent.click(screen.getByRole("button", { name: new RegExp(`^${name}`) })); });
       await settle();
       expect(server.on(change).map((s) => s.body)).toEqual([{ lang: "en", addon }]);
       expect(server.left).toEqual([{ href: PAGE, rel: "noreferrer", target: "" }]);
@@ -417,7 +417,7 @@ describe("the press over the real filling", () => {
     });
     await mounted(() => {}, "account-subscription");
     await settle();
-    expect(screen.queryByRole("button", { name: ownEn.accountSubscription.addMailbox }) !== null).toBe(offered);
+    expect(screen.queryByRole("button", { name: new RegExp(`^${ownEn.accountSubscription.addMailbox}`) }) !== null).toBe(offered);
     if (offered) expect(screen.getByText("+1 mailbox · $3/month")).toBeTruthy();
     expect(server.sent).toEqual([]);
   });
@@ -450,10 +450,10 @@ describe("the press over the real filling", () => {
     try {
       await mounted(() => {}, owner);
       await settle();
-      expect(screen.queryByRole("button", { name: en.settings.storageAddStorage })).toBeNull();
+      expect(screen.queryByRole("button", { name: new RegExp(`^${en.settings.storageAddStorage}`) })).toBeNull();
       server.forget();
       await act(async () => {
-        fireEvent.click(screen.getByRole("button", { name: ownEn.accountSubscription.addMailbox }));
+        fireEvent.click(screen.getByRole("button", { name: new RegExp(`^${ownEn.accountSubscription.addMailbox}`) }));
       });
       await settle();
       expect(server.on(CHANGE).map((s) => s.body)).toEqual([{ lang: "en", addon: "mailbox" }]);
@@ -477,7 +477,7 @@ describe("the press over the real filling", () => {
     });
     await mounted(() => {}, "account-subscription");
     await settle();
-    expect(screen.queryByRole("button", { name: ownEn.accountSubscription.addMailbox })).toBeNull();
+    expect(screen.queryByRole("button", { name: new RegExp(`^${ownEn.accountSubscription.addMailbox}`) })).toBeNull();
     expect(screen.getByText("All 10 extra mailboxes added")).toBeTruthy();
   });
 

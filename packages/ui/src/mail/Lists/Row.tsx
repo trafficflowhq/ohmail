@@ -203,7 +203,7 @@ const offersVerbs = (p: RowProps): boolean =>
 export function Row(props: RowProps) {
   const { subject, preview, unread, open, picked, entry, own, leaving, onOpen } = props;
   const swipe = rowSwipe(props.swipe);
-  const { listing, mark, place, selection, tick } = props;
+  const { listing, mark, place, selection, tick, hold } = props;
   const el = useKeysFollowStop(listing?.stop);
   const circle = props.people[0] ? selection : undefined;
   const slotted = Boolean(props.swipe || offersVerbs(props) || own || place || circle);
@@ -273,14 +273,14 @@ export function Row(props: RowProps) {
       data-leaving={slotted ? undefined : leaving}
       data-receded={props.receded ? "" : undefined}
       data-own={own ? "" : undefined}
-      data-touch-menu={props.hold ? "" : undefined}
+      data-touch-menu={hold ? "" : undefined}
       data-preview-wrap={props.previewWrap ? "" : undefined}
       data-tick={tick ? "" : undefined}
       data-swiping={swipe.moving ? "" : undefined}
       inert={!slotted && leaving !== undefined}
       style={swipe.style}
       {...rowClickProps(selection, click, props.onDoubleOpen)}
-      {...props.hold}
+      {...hold}
       onMouseDownCapture={slotted ? undefined : captureSelection}
       onContextMenu={slotted ? undefined : menu}
     >
@@ -310,7 +310,7 @@ export function Row(props: RowProps) {
       {props.swipe?.tray && <SwipeActions swipe={props.swipe} places={Boolean(place?.choices)} />}
       {swipe.back}
       {row}
-      {circle ? <SelectionCircle selection={circle} picked={picked} style={swipe.style} /> : null}
+      {circle ? <SelectionCircle {...{ picked, hold }} selection={circle} style={swipe.style} /> : null}
       <RowVerbs {...props} travel={swipe.style} />
       {place ? <RowBeside {...props} place={place} travel={swipe.style} /> : null}
     </div>

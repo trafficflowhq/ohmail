@@ -22,12 +22,13 @@
 import type { EngineMessage } from "@ohmail/wire";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
-  calendarEventsOf, isCalendarMime, watchWireFailedLists, withoutCalendarBodies, type DistinctCalendarEvent,
+  calendarEventsOf, isCalendarMime, withoutCalendarBodies, type DistinctCalendarEvent,
   type OhmailEngine, type StagedPreview,
 } from "@ohmail/client-engine";
 import type { AttachmentItem, AttachmentsChrome, DoorAttachmentsView } from "./doors.js";
 import { fileRetryIsOffered, isAuthListFailure, listRetryIsOffered } from "./file-retry.js";
-import { fileLookOf } from "./files-model.js";
+import { fileLookOf, smallPictureOf } from "./files-model.js";
+import { useReadAhead } from "./read-ahead.js";
 import { probeSessionNow, subscribeSessionRevival } from "../session/session-truth.js";
 
 /**
@@ -37,21 +38,19 @@ import { probeSessionNow, subscribeSessionRevival } from "../session/session-tru
 export type SaveRefusal = "no-downloads-folder" | "not-saved";
 
 /**
- * A HOST'S SHELL THAT SAVES AND STAGES A FILE BY ITS ID: the desktop's, whose window has no download handler (an
- * anchor's `download` is cancelled there, silently). `save` puts one part into the person's Downloads folder and
- * answers `true` when it landed, `false` when there was no shell to ask, or why it would not save; `stage` brings
- * one part to the in-app preview. A refusal of the part itself is thrown, for the engine to put on the tile.
+ * A HOST'S SHELL THAT FETCHES AND SAVES A FILE BY ITS ID: the phone's, and the desktop's, whose window has no download
+ * handler (an anchor's `download` is cancelled there, silently). `stage` fetches one part and holds it outside the window, for the
+ * look and for the save; `save` puts the held part into the person's Downloads folder and answers `true` when it
+ * landed, `false` when there was no shell to ask, or why it would not save. A refusal of the part itself is thrown,
+ * for the engine to put on the tile.
  *
  * The door takes it from its host, REQUIRED and with no default, and reads no build flag of its own. `"none"` is a
  * browser: it saves from the object address it fetched and previews from the bytes it holds.
  */
 export interface FileShell {
   save: (attachmentId: string, filename: string) => Promise<true | false | SaveRefusal>;
-  /**
-   * Absent where the window looks at a file from the bytes it holds, as a browser does, and only saving goes through
-   * the shell (the phone's: its page previews what it fetched, and the system's own picker saves).
-   */
-  stage?: (attachmentId: string, mimeType: string) => Promise<StagedPreview>;
+  /** `signal`: nobody waits for the file any more. A shell that cannot stop lets go of what it fetched. */
+  stage: (attachmentId: string, mimeType: string, signal?: AbortSignal) => Promise<StagedPreview>;
 }
 
 export type { AttachmentsChrome, DoorAttachmentsView };
@@ -81,16 +80,15 @@ export function saveObjectUrl(url: string, filename: string, doc: Document): voi
  * How one file reached the person: into their Downloads folder, into the browser's, or not at all —
  * `refused` when there was no shell to ask, `failed` when the part itself was refused (its tile
  * carries why), a {@link SaveRefusal} when the shell would not save, or when a part already on
- * screen was refused (`not-saved`: its tile stays as it was).
+ * screen was refused (`not-saved`: its tile stays as it was). `already`: another press is saving it now.
  */
-export type Delivery = "saved" | "downloaded" | "refused" | "failed" | SaveRefusal;
+export type Delivery = "saved" | "downloaded" | "refused" | "failed" | "already" | SaveRefusal;
 
-/** One file to deliver: the desktop saves it by id, a browser tab from the object URL it fetched. */
+/** One file to deliver: the desktop saves it by id, a browser tab from the bytes the engine fetched. */
 export interface DeliverableFile {
   messageId: string;
   attachmentId: string;
   filename: string;
-  url?: string;
   /** A press over a failed tile, which may ask again (`OhmailEngine.deliverAttachment`). */
   retry?: boolean;
 }
@@ -98,71 +96,78 @@ export interface DeliverableFile {
 /**
  * Deliver one file, by whichever route this window actually has — and the same act on both.
  *
- * A browser tab uses {@link saveObjectUrl}. In the desktop window the `download` attribute is
+ * A browser tab saves the bytes the engine holds. In the desktop window the `download` attribute is
  * cancelled silently by a webview with no download handler, so the desktop arm asks the shell to
  * SAVE, and never falls back to the anchor — there it is nothing at all. It names the part, not its
- * bytes: the engine streams it to disk, so a 40 MiB file costs this window nothing, and the tile
+ * bytes: the shell fetched it to disk once, so a 40 MiB file costs this window nothing, and the tile
  * reads busy meanwhile. A part already on screen stays as it is through the save, as it does in a
- * browser, so the part's own refusal of that save is the press's to say: "not saved".
+ * browser, so the part's own refusal of that save is the press's to say: "not saved". `set`: the file is one of several and
+ * is theirs from now on until `end`, waiting for the end of the one before it.
  */
 export async function deliverFile(
   engine: Pick<OhmailEngine, "deliverAttachment">,
   shell: FileShell | "none",
   file: DeliverableFile,
   doc: Document,
+  set?: { after: Promise<unknown> | undefined; until: Promise<unknown> },
 ): Promise<Delivery> {
-  if (shell !== "none") {
-    const answer = await engine.deliverAttachment(
-      file.messageId, file.attachmentId, () => shell.save(file.attachmentId, file.filename),
-      {
-        ...(file.retry ? { retry: true } : {}),
-        refused: (err: unknown) => {
-          console.error(`ohmail: ${file.filename} was not saved`, err);
-          return "not-saved" as const;
-        },
-      },
-    );
-    return answer === undefined ? "failed" : answer === true ? "saved" : answer === false ? "refused" : answer;
+  const { messageId, attachmentId, filename } = file;
+  const how = { retry: file.retry === true, already: "already" as const, ...set };
+  if (shell === "none") {
+    return (await engine.deliverAttachment<Delivery>(messageId, attachmentId, (item) => saveHere(item, filename, doc), how)) ?? "failed";
   }
-  if (file.url === undefined) return "failed";
-  saveObjectUrl(file.url, file.filename, doc);
+  const answer = await engine.deliverAttachment<Delivery>(messageId, attachmentId, async () => {
+    const saved = await shell.save(attachmentId, filename);
+    return saved === true ? "saved" : saved === false ? "refused" : saved;
+  }, { ...how, refused: () => "not-saved" });
+  return answer ?? "failed";
+}
+
+/**
+ * A browser's save, from the bytes: under an address of its own, which outlives the letter and the engine's hold for as
+ * long as the browser takes to begin. A file known by its address alone is saved from that.
+ */
+function saveHere(item: Pick<AttachmentItem, "blob" | "objectUrl">, filename: string, doc: Document): Delivery {
+  if (item.blob) saveBlob(item.blob, filename, doc);
+  else if (item.objectUrl) saveObjectUrl(item.objectUrl, filename, doc);
+  else return "failed";
   return "downloaded";
 }
 
 /**
  * Bring one item to `ready` for the preview overlay. A browser fetches the bytes (`openAttachment`).
- * The desktop asks the shell to stage the part by id instead: the command channel returns raw bytes
- * as a JSON array through `eval`, which cost the renderer 1.3 GiB for a 40 MiB picture, so an image
- * is loaded from the shell's preview scheme and text arrives only under the shell's cap. A PDF is
- * read as the browser reads it: pdf.js parses bytes, which cross the command scheme raw, and they
- * stay this document's, as the engine's Blob; nothing is staged on disk.
+ * The desktop asks the shell to stage the part by id instead: an image is loaded from the shell's preview
+ * scheme and text arrives only under the shell's cap. What this window parses, a PDF, and a text its shell
+ * did not hand over, is read out of the shell's hold.
  */
-export function ensurePreview(
+export async function ensurePreview(
   engine: Pick<OhmailEngine, "openAttachment" | "stageAttachment" | "attachmentsOf">,
   shell: FileShell | "none",
   messageId: string,
   attachmentId: string,
-  opts: { retry?: boolean } = {},
+  opts: { retry?: boolean; view?: boolean; ahead?: boolean } = {},
 ): Promise<void> {
-  const retry = opts.retry ? { retry: true } : {};
-  const stage = shell === "none" ? undefined : shell.stage;
-  if (stage === undefined) return engine.openAttachment(messageId, attachmentId, retry);
+  if (shell === "none") return engine.openAttachment(messageId, attachmentId, opts);
   const held = engine.attachmentsOf(messageId, { includeInlineParts: true });
-  const item = held.state === "ready" ? held.items.find((i) => i.id === attachmentId) : undefined;
-  if (!item) return Promise.resolve();
-  if (fileLookOf(item.mimeType) === "pdf") return engine.openAttachment(messageId, attachmentId, retry);
-  return engine.stageAttachment(messageId, attachmentId, () => stage(attachmentId, item.mimeType), retry);
+  const find = (view: ReturnType<typeof engine.attachmentsOf>) => view.state === "ready" ? view.items.find((i) => i.id === attachmentId) : undefined;
+  const item = find(held);
+  if (!item) return;
+  const look = fileLookOf(item.mimeType);
+  if ((look === "pdf" || look === "text") && !opts.ahead) return engine.openAttachment(messageId, attachmentId, opts);
+  await engine.stageAttachment(messageId, attachmentId, (id, mimeType, signal) => shell.stage(id, mimeType, signal), opts);
+  // The phone's shell gives no address for a picture: where this window looks at it, it is drawn from its bytes.
+  const now = look === "image" && opts.view ? find(engine.attachmentsOf(messageId, { includeInlineParts: true })) : undefined;
+  if (now?.state === "ready" && !now.objectUrl) return engine.openAttachment(messageId, attachmentId, { view: true });
 }
 
 /**
- * Deliver a whole strip, and answer how many landed in the person's Downloads folder.
+ * Deliver a whole strip, and answer how many landed in the person's Downloads folder: the count the notice may claim,
+ * files the shell said it wrote. `each` hears how every file ended.
  *
- * ONE FUNCTION RATHER THAN A LOOP AT THE CALL SITE, because the two routes want opposite things:
- * the BROWSER arm must be one synchronous run with no `await` between the anchor clicks (browsers
- * treat an unbroken run as one act and drop the later downloads when it is spaced across tasks),
- * while the DESKTOP arm must be sequential and awaited, because the collision numbering is decided
- * by the filesystem at the moment of the write and two presses racing for `Invoice.pdf` must not
- * be in flight together. The count is what the notice may claim: files the shell said it wrote.
+ * ONE AFTER THE OTHER, EACH AS IT COMES, on every route: a file is fetched, saved and let go before the next one, so a
+ * set of large files is never held whole, and two files called `Invoice.pdf` are never being written together (the
+ * filesystem numbers them at the moment of the write). All of them are taken at once and until the last one
+ * has ended, so a press on one of them meanwhile is no second copy.
  */
 export async function deliverAll(
   engine: Pick<OhmailEngine, "deliverAttachment">,
@@ -171,20 +176,20 @@ export async function deliverAll(
   doc: Document,
   /** Each file the shell would not save, with why — the press says it (see {@link deliverFile}). */
   onRefused?: (why: SaveRefusal) => void,
-  /** Each file whose save the person put away (the shell answers `false`) — their own act, not a refusal. */
-  onCancelled?: () => void,
+  each?: (how: Delivery) => void,
 ): Promise<number> {
-  if (shell === "none") {
-    for (const file of files) if (file.url !== undefined) saveObjectUrl(file.url, file.filename, doc);
-    return 0;
-  }
+  let end: () => void = () => {};
+  const until = new Promise<void>((resolve) => { end = resolve; });
+  let after: Promise<Delivery> | undefined;
+  const runs = files.map((file) => (after = deliverFile(engine, shell, file, doc, { after, until })));
   let saved = 0;
-  for (const file of files) {
-    const how = await deliverFile(engine, shell, file, doc);
+  for (const run of runs) {
+    const how = await run;
+    each?.(how);
     if (how === "saved") saved += 1;
-    else if (how === "refused") onCancelled?.();
     else if (how === "no-downloads-folder" || how === "not-saved") onRefused?.(how);
   }
+  end();
   return saved;
 }
 
@@ -242,13 +247,14 @@ function attachmentsFingerprint(engine: OhmailEngine, ids: Iterable<string>): st
     const held = engine.attachmentsOf(id, { includeInlineParts: true });
     if (held.state === "ready") {
       const maps = `img${serialOf(engine.inlineImagesOf(id))}:cal${serialOf(engine.calendarTextsOf(id))}`;
-      // A failed item's code too: the sentence names the side, and a re-ask can fail on another.
-      // A desktop save of a part on screen moves `saving` alone; an armed re-ask `reasking` alone.
-      parts.push(`${id}:ready:${held.items.map((i) => `${i.id}=${i.state}${i.saving === true ? "+saving" : ""}${i.state === "failed" ? `:${i.code ?? ""}${i.reasking === true ? "+reasking" : ""}` : ""}`).join(",")}:${maps}`);
+      // A failed item's code and status too: the sentence names the side, and a re-ask can fail on another.
+      // A desktop save of a part on screen moves `saving` alone; an armed re-ask `reasking` alone. A ready picture's
+      // address too: its tile and its look are drawn from it.
+      parts.push(`${id}:ready:${held.items.map((i) => `${i.id}=${i.state}${i.state === "ready" ? `:${smallPictureOf(i) ?? ""}` : ""}${i.saving === true ? "+saving" : ""}${i.state === "failed" ? `:${i.code ?? ""}:${i.status ?? ""}${i.reasking === true ? "+reasking" : ""}` : ""}`).join(",")}:${maps}`);
     } else if (held.state === "failed") {
       parts.push(`${id}:failed:${held.code ?? ""}`);
     } else if (held.state === "loading") {
-      parts.push(`${id}:loading${held.retrying === true ? ":retrying" : ""}`);
+      parts.push(`${id}:loading${held.retrying === true ? `:retrying:${held.code ?? ""}` : ""}`);
     } else {
       parts.push(`${id}:${held.state}`);
     }
@@ -358,6 +364,8 @@ export function useMessageAttachments(
     onUnshown?: (messageId: string) => void;
     /** N files the desktop shell would not save, and why — said where the press was. */
     onSaveRefused?: (why: SaveRefusal, count: number) => void;
+    /** Whether this window may read for its account now; left out, no file is loaded before a person asks. */
+    mayReadAhead?: () => boolean;
     /** The host's shell that saves and stages by id, or `"none"` (a browser). See {@link FileShell}. */
     shell: FileShell | "none";
   },
@@ -369,7 +377,11 @@ export function useMessageAttachments(
    * still ran re-labelled A idle mid-flight, and a second press of A then saved its files
    * twice (review finding).
    */
+  /** The files whose save ended in a failure, by letter: a Try again on the tile saves, one in the look does not. */
+  const [unsaved] = useState(() => new Map<string, Set<string>>());
   const [downloadingAll, setDownloadingAll] = useState<ReadonlySet<string>>(EMPTY_IDS);
+  /** The same set, read at the press: a second press before the redraw is not a second set of files. */
+  const savingAll = useRef(new Set<string>());
 
   /**
    * The failure callback through a ref: `AppShell` supplies it inline (it closes over
@@ -387,6 +399,7 @@ export function useMessageAttachments(
   /** The host's shell, read at the press: the callbacks below keep their identity over it. */
   const shellRef = useRef(shellOf(opts.shell));
   shellRef.current = shellOf(opts.shell);
+  const stage = opts.shell === "none" ? undefined : opts.shell.stage;
 
   /**
    * Every id whose list THIS selection asked for — the RELEASE SET. The selected message and
@@ -421,14 +434,13 @@ export function useMessageAttachments(
 
   /**
    * The one ask, with everything an ask entails — the probe escalation and the calendar pass.
-   * `fresh` is the bounded re-ask of a failed list (a drain, a revival): `reaskAttachments`; `retry` a
+   * `fresh` is the re-ask of a list a session refused, once it lives again: `reaskAttachments`; `retry` a
    * person's own press on a failed one, which owes the invitation's details as every ask does.
    */
   const ask = useCallback(
     (id: string, how?: "fresh" | "retry"): Promise<void> => {
-      // Metadata only: `cost: "read"`, one indexed row read, nothing reaches IMAP. The bytes
-      // are a separate, deliberate act — never speculative, never per row, because a paid fetch
-      // needs a person behind it.
+      // Metadata only: `cost: "read"`, one indexed row read, nothing reaches IMAP. The bytes are a separate act:
+      // a person's press, or the letter they rest on (`readAhead`); never a hold, never per row.
       //
       // An AUTH-shaped failure is escalated to the session probe: the reader is looking at this
       // message right now, and "unauthorized" from our own envelope is exactly the evidence the
@@ -461,8 +473,9 @@ export function useMessageAttachments(
         // A meeting invitation should be readable, not merely saveable: fetch the message's
         // calendar parts (tiny, budgeted, single-flight — the engine owns all three bounds) so
         // the strip can draw the event card. Fire-and-forget for the reason needCidImages is.
-        // Ready with no file still asks: an embedded calendar part is listed inline only.
-        if (outcome.state === "ready") void engine.loadCalendarTexts(id);
+        // Ready with no file still asks: an embedded calendar part is listed inline only. So does a list the
+        // engine is asking for again: the invitation is read when it comes.
+        if (outcome.state === "ready" || outcome.state === "loading") void engine.loadCalendarTexts(id);
       });
     },
     [engine, holds],
@@ -479,11 +492,13 @@ export function useMessageAttachments(
       // id keeps it, and that pane's last release lets it go (`releaseList` keeps an answered
       // failure either way).
       for (const id of loaded.current) {
-        if (!holds.has(id)) releaseList(engine, id);
+        if (holds.has(id)) continue;
+        unsaved.delete(id);
+        releaseList(engine, id);
       }
       loaded.current.clear();
     };
-  }, [engine, holds, messageId, available, ask]);
+  }, [engine, holds, messageId, available, ask, unsaved]);
 
   /**
    * The siblings' lists — a thread's panels all show their files, not only the focused one
@@ -543,6 +558,12 @@ export function useMessageAttachments(
     pendingLists.current = [];
     pendingHolds.current = [];
   }, [engine, ask]);
+  // In the same phase: no read of this window's may go past the shell that fetches for it.
+  useCommitEffect(() => {
+    if (!stage) return;
+    engine.stagePartsWith(stage);
+    return () => engine.stagePartsWith(null);
+  }, [engine, stage]);
   const pump = useCallback((): void => {
     while (
       listWorkers.current < SIBLING_LIST_CONCURRENCY
@@ -626,17 +647,6 @@ export function useMessageAttachments(
   }, [engine, messageId, available, wantedIds]);
 
   /**
-   * AND A LIST THE WIRE FAILED is asked again when the server answers a drain again — the store
-   * reads' one classifier (`wireFailed`) and their cap, per id: at most REASK_MAX re-asks while the
-   * list stays wire-failed, reset once it answers. "Couldn't reach ohmail" stood over a message
-   * for minutes after a short drop while every other request answered 200.
-   */
-  useEffect(() => {
-    if (!available) return;
-    return watchWireFailedLists(engine, wantedIds, (id) => void askRef.current(id, "fresh"));
-  }, [engine, messageId, available, wantedIds]);
-
-  /**
    * The engine's outcome, carried across unchanged but for one addition: the failed variant
    * gets the callback that acts on it.
    *
@@ -653,7 +663,7 @@ export function useMessageAttachments(
         case "unavailable":
           return { state: "unavailable" };
         case "loading":
-          return held.retrying ? { state: "loading", retrying: true } : { state: "loading" };
+          return held;
         case "ready": {
           // FILES FIRST, the body's own pictures after — a stable partition, wire order kept
           // inside each half. The strip marks inline rows; grouping them behind the real files
@@ -688,6 +698,14 @@ export function useMessageAttachments(
     [engine],
   );
 
+  /** A save is over: remember it where the file did not come. */
+  const noteSave = useCallback((id: string, attachmentId: string): void => {
+    const failed = unsaved.get(id) ?? new Set<string>();
+    if (itemOf(engine, id, attachmentId)?.state === "failed") failed.add(attachmentId);
+    else failed.delete(attachmentId);
+    unsaved.set(id, failed);
+  }, [engine, unsaved]);
+
   const open = useCallback(
     (id: string, attachmentId: string): void => {
       void (async () => {
@@ -698,45 +716,39 @@ export function useMessageAttachments(
         if (!before || before.state === "too_large") return;
         if (before.state === "failed" && !fileRetryIsOffered(before)) return;
 
-        // THE DESKTOP SAVES BY ID: no fetch into this window first, the engine streams the part.
-        const shell = shellRef.current;
-        if (shell !== "none") {
-          const how = await deliverFile(engine, shell, {
-            messageId: id, attachmentId, filename: before.filename, retry: before.state === "failed",
-          }, document);
-          if (how === "saved") onSaved.current?.(1);
-          else if (how === "no-downloads-folder" || how === "not-saved") onRefused.current?.(how, 1);
-          return;
-        }
-
-        if (before.state !== "ready" || !before.objectUrl) {
-          // `retry` ONLY on a press over a failed tile. The engine deliberately refuses an
-          // automatic re-ask (a React effect whose identity changes per render would loop
-          // against a server that already refused, at `cost: "connection"` a time) — and the
-          // failed tile's own words end "try again", so a press that did not re-ask would make that
-          // sentence a lie.
-          await engine.openAttachment(id, attachmentId, before.state === "failed" ? { retry: true } : {});
-        }
-
-        const after = itemOf(engine, id, attachmentId);
-        // Nothing to save on `failed` or `too_large`: the tile carries the server's own
-        // sentence and a silent no-op here is what lets it be read. A browser download is
-        // announced by the browser, so nothing is said here.
-        if (after?.state === "ready" && after.objectUrl) {
-          await deliverFile(engine, shell, { messageId: id, attachmentId, filename: after.filename, url: after.objectUrl }, document);
-        }
+        // `retry` ONLY on a press over a failed tile. The engine deliberately refuses an automatic re-ask (a
+        // React effect whose identity changes per render would loop against a server that already refused, at
+        // `cost: "connection"` a time) — and the failed tile's own words end "try again", so a press that did
+        // not re-ask would make that sentence a lie. Nothing to save on `failed` or `too_large`: the tile
+        // carries the reason. A browser announces its own downloads, so nothing is said here.
+        const how = await deliverFile(engine, shellRef.current, {
+          messageId: id, attachmentId, filename: before.filename, retry: before.state === "failed",
+        }, document);
+        noteSave(id, attachmentId);
+        if (how === "saved") onSaved.current?.(1);
+        else if (how === "no-downloads-folder" || how === "not-saved") onRefused.current?.(how, 1);
       })();
     },
-    [engine],
+    [engine, noteSave],
   );
 
   const ensure = useCallback(
-    (id: string, attachmentId: string, opts: { retry?: boolean } = {}): void => {
+    (id: string, attachmentId: string, opts: { retry?: boolean; view?: boolean } = {}): void => {
       // FETCH, NEVER SAVE. `openAttachment` is single-flight and returns early when the item is
       // already `ready`, so calling this from the overlay's render effect cannot issue a second
       // `cost:"connection"` fetch — and it refuses to re-ask a `failed` item unless `retry` is
       // set, which the overlay passes only from a human press of its own retry.
-      void ensurePreview(engine, shellRef.current, id, attachmentId, opts);
+      if (opts.retry && !opts.view && unsaved.get(id)?.has(attachmentId)) open(id, attachmentId);
+      else void ensurePreview(engine, shellRef.current, id, attachmentId, opts);
+    },
+    [engine, open, unsaved],
+  );
+
+  const show = useCallback(
+    async (id: string, attachmentId: string, viewer: () => Promise<boolean>): Promise<boolean> => {
+      const retry = itemOf(engine, id, attachmentId)?.state === "failed";
+      // The file that did not come says so on its tile; only a viewer that did not open is this press's to say.
+      return (await engine.deliverAttachment(id, attachmentId, viewer, { retry, refused: () => false })) !== false;
     },
     [engine],
   );
@@ -778,11 +790,12 @@ export function useMessageAttachments(
    * server could not fetch were named in an `_errors.txt` inside it, so the saved file looked complete
    * — per file, a failed part is a `failed` tile in the strip with the server's own sentence. The cost
    * is one IMAP fetch per file, affordable because the prefetch is sequential and an already-`ready`
-   * item is skipped. How the files are then delivered is {@link deliverAll}'s: one synchronous run
-   * of anchor clicks in a browser, one awaited shell call per file on the desktop.
+   * item is not fetched again. Each file is saved as it comes ({@link deliverAll}).
    */
   const downloadAll = useCallback(
     (id: string, opts: { includeInlineParts?: boolean; omit?: string } = {}): void => {
+      if (savingAll.current.has(id)) return;
+      savingAll.current.add(id);
       void (async () => {
         setDownloadingAll((prev) => {
           const next = new Set(prev);
@@ -808,41 +821,14 @@ export function useMessageAttachments(
           // re-asked: a press of the group verb is a human act, which is the only thing that may
           // re-drive a `cost:"connection"` fetch the server already refused.
           const wanted = listed.filter((i) => i.state !== "too_large" && (i.state !== "failed" || fileRetryIsOffered(i)));
-          // ── the delivery half, and the two routes want opposite things ──
-          //
-          // `deliverAll` owns that split and its header states it: the browser arm stays ONE
-          // synchronous run of anchor clicks (spacing them across tasks drops the later
-          // downloads), and the desktop arm is sequential and awaited, because each file is a
-          // write into a folder shared with everything else this person has downloaded and the
-          // collision numbering is settled by the filesystem at the moment of the write. The
-          // desktop saves by id, so it fetches nothing into this window first.
-          const shell = shellRef.current;
-          const desktop = shell !== "none";
-          if (!desktop) {
-            for (const item of wanted) {
-              await engine.openAttachment(id, item.id, item.state === "failed" ? { retry: true } : {});
-            }
-          }
-
-          // RE-READ, never the pre-fetch snapshot: `wanted` holds the states as they were before
-          // any of this ran, and saving from it would mean saving a stale `objectUrl` — or none.
-          // Same `opts` as the enumerate above: a re-read that widened the list would save a file
-          // this press never fetched, and one that narrowed it would drop one it did.
-          const after = engine.attachmentsOf(id, opts);
-          // The reread can hold ids this press never chose: an earlier preview or press
-          // left one `ready`, and taking every `ready` part would download it too — even when
-          // this press omitted it. Only the ids the enumerate chose may be delivered.
-          const chosen = new Set(wanted.map((item) => item.id));
-          const files: DeliverableFile[] = desktop
-            ? wanted.map((item) => ({ messageId: id, attachmentId: item.id, filename: item.filename, retry: item.state === "failed" }))
-            : (after.state === "ready" ? withoutCalendarBodies(engine, id, after.items).filter((i) => i.state === "ready" && i.objectUrl && chosen.has(i.id)) : [])
-              .map((item) => ({ messageId: id, attachmentId: item.id, filename: item.filename, url: item.objectUrl! }));
-
+          const files: DeliverableFile[] = wanted.map((item) => ({
+            messageId: id, attachmentId: item.id, filename: item.filename, retry: item.state === "failed",
+          }));
           const refusals: SaveRefusal[] = [];
-          let cancelled = 0;
-          const intoDownloads = await deliverAll(engine, shell, files, document, (why) => refusals.push(why), () => {
-            cancelled += 1;
-          });
+          const ends: Delivery[] = [];
+          const intoDownloads = await deliverAll(engine, shellRef.current, files, document,
+            (why) => refusals.push(why), (how) => ends.push(how));
+          for (const item of wanted) noteSave(id, item.id);
           if (intoDownloads > 0) onSaved.current?.(intoDownloads);
           // A file the shell would not save has no tile to carry it, so the press says it.
           if (refusals.length > 0) {
@@ -853,12 +839,15 @@ export function useMessageAttachments(
           // file that could not be fetched is a `failed` tile carrying the server's own sentence,
           // which is more than a toast could say and is attached to the file it is about. A
           // cancelled save is the person's own act — the picker put away — so when every listed
-          // part was cancelled, the failure sentence would be a lie about the mailbox.
-          const allCancelled = files.length > 0 && cancelled === listed.length;
-          if (desktop ? intoDownloads === 0 && refusals.length === 0 && !allCancelled : files.length === 0) {
+          // part was cancelled, the failure sentence would be a lie about the mailbox; and so it
+          // would be over a file another press is saving.
+          const allCancelled = listed.length > 0 && ends.filter((how) => how === "refused").length === listed.length;
+          const some = ends.some((how) => how !== "failed" && how !== "refused");
+          if (!some && !allCancelled) {
             onFailed.current();
           }
         } finally {
+          savingAll.current.delete(id);
           // Remove THIS id alone: another panel's download-all may still be in flight, and its
           // membership — its spinner — is its own.
           setDownloadingAll((prev) => {
@@ -870,7 +859,7 @@ export function useMessageAttachments(
         }
       })();
     },
-    [engine],
+    [engine, noteSave],
   );
 
   const downloadingAllOf = useCallback((id: string): boolean => downloadingAll.has(id), [downloadingAll]);
@@ -900,13 +889,20 @@ export function useMessageAttachments(
         holds.delete(id);
         queueMicrotask(() => {
           if (holds.has(id)) return;
+          unsaved.delete(id);
           if (engineRef.current !== engine || !loaded.current.has(id)) releaseList(engine, id);
           onUnshown.current?.(id);
         });
       };
     },
-    [engine, holds, pump],
+    [engine, holds, pump, unsaved],
   );
+
+  const readFile = useCallback<Parameters<typeof useReadAhead>[2]>(
+    (id, file) => ensurePreview(engine, shellRef.current, id, file.id, { ahead: true }),
+    [engine],
+  );
+  const readAhead = useReadAhead(engine, available ? opts.mayReadAhead : undefined, readFile);
 
   /**
    * ONE OBJECT, not a fresh literal per render.
@@ -918,11 +914,11 @@ export function useMessageAttachments(
    */
   const chrome = useMemo(
     (): AttachmentsChrome => ({
-      itemsOf, open, ensure, releasePreviews, blobOf, downloadAll, downloadingAll: downloadingAllOf,
-      cidImagesOf, needCidImages, eventsOf, eventsPending, hold, shown,
+      itemsOf, open, ensure, show, releasePreviews, blobOf, downloadAll, downloadingAll: downloadingAllOf,
+      cidImagesOf, needCidImages, eventsOf, eventsPending, hold, readAhead, shown,
     }),
     // What the door can show moved: a reader under a context renders again only when its value does.
-    [itemsOf, open, ensure, releasePreviews, blobOf, downloadAll, downloadingAllOf, cidImagesOf, needCidImages, eventsOf, eventsPending, hold, shown],
+    [itemsOf, open, ensure, show, releasePreviews, blobOf, downloadAll, downloadingAllOf, cidImagesOf, needCidImages, eventsOf, eventsPending, hold, readAhead, shown],
   );
 
   return available ? chrome : undefined;

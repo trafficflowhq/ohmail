@@ -12,7 +12,7 @@
  * bytes is handed: a press on a file saves it, until the reader's own part draws the look.
  */
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { Frame, secondaryWindowAt, WindowHostProvider, type FocusComposer, type ReserveWindow, type SecondaryWindow } from "@ohmail/app/frame";
+import { Frame, isCalendarFragment, secondaryWindowAt, WindowHostProvider, type FocusComposer, type ReserveWindow, type SecondaryWindow } from "@ohmail/app/frame";
 import { ohboxPicksKey } from "@ohmail/app-logic/ohbox";
 import { OhboxShapeContext } from "@ohmail/app/ohbox";
 import { PdfLookContext } from "@ohmail/app/reader";
@@ -196,7 +196,7 @@ function matchesWindow(popup: Window, target: SecondaryWindow, address: string):
   if (target.kind !== "mail" && target.kind !== "cal") return true;
   try {
     if (target.route || (target.kind === "cal" && target.id)) return popup.location.href === address;
-    return popup.location.hash.startsWith("#/cal/") === (target.kind === "cal");
+    return isCalendarFragment(popup.location.hash) === (target.kind === "cal");
   } catch {
     return false;
   }

@@ -1217,8 +1217,8 @@ describe("the desktop mailbox pane on the standalone door", () => {
     const el = await render("local");
     const text = el.textContent ?? "";
     expect(text).not.toContain("Desktop settings pane");
-    expect(text).toContain("Choose “Add mailbox” to connect one");
-    expect(buttonExactly(el, "Add mailbox"), "the empty pane names a control it does not offer")
+    expect(text).toContain("Choose “Add a mailbox” to connect one");
+    expect(buttonExactly(document.body, "Add a mailbox"), "the empty pane names a control it does not offer")
       .not.toBeNull();
   });
 
@@ -1233,11 +1233,11 @@ describe("the desktop mailbox pane on the standalone door", () => {
    * that is the one that matters, because a finished install derives to "nothing to do" and the
    * stage would open and close on the same render.
    */
-  it("OFFERS ADD MAILBOX above the list, on the standalone door, at the add route", async () => {
+  it("OFFERS ADD MAILBOX after the list, on the standalone door, at the add route", async () => {
     const el = await render("local");
-    const add = buttonExactly(el, "Add mailbox");
+    const add = buttonExactly(document.body, "Add a mailbox");
     expect(add, "a standalone install cannot connect a second mailbox from this pane").not.toBeNull();
-    expect(add!.compareDocumentPosition(addressRows(el)[0]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(add!.compareDocumentPosition(addressRows(el)[0]!) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
     const beforePress = pressed();
 
     await act(async () => { add!.click(); });
@@ -1252,7 +1252,7 @@ describe("the desktop mailbox pane on the standalone door", () => {
     // Mailboxes are the ACCOUNT's there and this window has no first-run host for that door, so
     // the button would navigate to a route that renders nothing at all.
     const el = await render("cloud");
-    expect(buttonExactly(el, "Add mailbox")).toBeNull();
+    expect(buttonExactly(document.body, "Add a mailbox")).toBeNull();
     expect(buttonExactly(el, "Run setup")).toBeNull();
   });
 

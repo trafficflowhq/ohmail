@@ -1612,6 +1612,9 @@ describe("Trash keeps every letter until it is restored", () => {
           act(() => bin.address.visit("#/trash"));
           await settled();
         }
+        /* `x` and the range keys pick rows, and while some are picked a press on a row picks: let them go first. */
+        const picked = screen.queryByRole("button", { name: /clear the selection$/ });
+        if (picked) fireEvent.click(picked);
         await p.stand();
         await settled();
       };

@@ -27,6 +27,7 @@ import { useScreenerWords } from "../../../packages/app/src/screener/words.js";
 import { TestConsent } from "../../../packages/app/test/screener/screener-world.js";
 import { fakeHost } from "../../../packages/app/test/support/fake-host.js";
 import { fakeAddress, fakeWindow } from "../../../packages/app/test/support/fake-window.js";
+import { DURABILITY_LOST_EVENT } from "@ohmail/client-engine/durable";
 import en from "../messages/en.json";
 import { settleFirstPaint } from "./_first-paint.js";
 import { COMMIT_MS, type ScreenerState } from "@ohmail/app-logic/screener/screener-state";
@@ -48,6 +49,8 @@ const NOW = new Date("2026-10-09T11:22:00.000Z");
 let seq = 0;
 let sent: EngineMutation[] = [];
 let said: string[] = [];
+/** The last report that offered Undo, pressed as the person presses it. */
+let takeBack: (() => void) | null = null;
 /** The server's refusal, where a case asks for one: a 422 for the kinds it names. */
 let refusing: ReadonlySet<string> = new Set();
 
@@ -169,7 +172,10 @@ async function mountWaitingRows(engine: OhmailEngine, suggestions?: SuggestionOv
     React.useEffect(() => engine.subscribe(() => setVersion((v) => v + 1)), []);
     const raw = engine.read();
     const presented = presentationReader(raw, consentPartition(raw, { now: NOW }));
-    const state = useScreenerState(engine, "acct", version, () => {}, useScreenerWords(), suggestions, presented);
+    const state = useScreenerState(engine, "acct", version, (message, options) => {
+      said.push(message);
+      if (options?.undo) takeBack = options.onAction ?? null;
+    }, useScreenerWords(), suggestions, presented);
     latest = state;
     return h(TestConsent, {
       scope: "acct", transport: "none",
@@ -196,6 +202,7 @@ beforeEach(() => {
   seq = 0;
   sent = [];
   said = [];
+  takeBack = null;
   refusing = new Set();
   window.localStorage.clear();
 });
@@ -255,7 +262,7 @@ describe("quick-adjust — the decision on the row", () => {
       const option = open.parentElement!;
       const row = within(option.closest<HTMLElement>(".oh-row-slot")!);
       const choose = row.getByRole("button", { name: who === first ? "AI: not sure" : "Choose a place" });
-      const select = row.getByRole("button", { name: "Select the message" });
+      const select = row.getByRole("button", { name: "Select the sender" });
       expect(row.queryByRole("button", { name: `Options for ${who}` })).toBeNull();
       const pills = Array.from(option.closest(".oh-row-slot")!.querySelectorAll(".oh-row-place-options button"));
       expect(pills.map(pill => pill.textContent)).toEqual(["Ohbox", "News", "Receipts", "Screen out", "Spam"]);
@@ -319,6 +326,15 @@ async function mountKeyboardRows(mail: EngineMessage[], fixtures?: SyncChange[])
     arrive: (letter: EngineMessage) => sync({
       type: "message", op: "create", id: letter.id, seq: ++seq, updatedAt: letter.updatedAt, entity: letter,
     }),
+    /** The model said Spam and the sender's facts held it for a person's word. */
+    answered: (messageId: string, sender: string) => sync({
+      type: "screener_suggestion", op: "create", id: `held-${messageId}`, seq: ++seq, updatedAt: NOW.toISOString(),
+      entity: {
+        id: `held-${messageId}`, messageId, senderKey: sender, decision: "hold",
+        destination: "ohmail/Screener", confidence: 0, spam: false, modelSpam: true,
+        boughtAt: NOW.toISOString(), updatedAt: NOW.toISOString(),
+      },
+    } as unknown as SyncChange),
     remove: (id: string) => sync({
       type: "message", op: "delete", id, seq: ++seq, updatedAt: NOW.toISOString(),
     }),
@@ -846,5 +862,226 @@ describe("the card's press past the gate where a rule change travels to the orga
       host?.remove();
       root = null;
     }
+  });
+});
+
+describe("several ticked senders are decided in one press", () => {
+  const anna = "anna@shop.example";
+  const bert = "bert@bert.example";
+  const cleo = "cleo@cleo.example";
+  const dora = "dora@shop.example";
+  /** No request may leave for these unless a case says the provider confirmed the sender. */
+  const letter = (id: string, from: string, hour: number, over: Partial<EngineMessage> = {}): EngineMessage =>
+    ({ ...heldLetter(id, from, hour), authVerdict: "unavailable", ...over });
+  const mail = (over: Partial<EngineMessage> = {}) => [
+    letter("a1", anna, 7, over), letter("a2", anna, 8, over),
+    { ...msg("a3", "INBOX", anna), authVerdict: "unavailable" as const },
+    letter("b1", bert, 9), letter("c1", cleo, 10), letter("d1", dora, 6, over),
+  ];
+
+  async function mountTicked(letters: EngineMessage[], ticked: readonly string[]) {
+    const rows = await mountKeyboardRows(letters);
+    const row = (id: string) => host!.querySelector<HTMLElement>(`.oh-row[data-id="${id}"]`)!;
+    const tick = async (id: string) => {
+      const pick = within(row(id).closest<HTMLElement>(".oh-row-slot")!).getByRole("button", { name: "Select the sender" });
+      await act(async () => { pick.click(); });
+    };
+    for (const id of ticked) await tick(id);
+    const bar = () => within(within(host!).getByRole("toolbar", { name: "Selection" }));
+    return {
+      ...rows, tick,
+      verbs: () => bar().getAllByRole("button").map((button) => button.getAttribute("aria-label") ?? button.textContent),
+      choose: async (name: string) => { await act(async () => { bar().getByRole("button", { name }).click(); }); },
+      question: () => within(document.body).queryByRole("dialog"),
+      answer: async (name: string) => {
+        const ask = within(within(document.body).getByRole("dialog"));
+        await act(async () => { ask.getByRole("button", { name }).click(); });
+      },
+      wait: async (ms: number) => {
+        await act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+        await settleFirstPaint();
+      },
+    };
+  }
+  const EXPIRED = COMMIT_MS + 2_000;
+  const decisions = () => sent.filter((m) => m.kind === "screener_decide").map((m) => ({
+    who: m.senderId, decision: m.decision, dest: m.dest, scope: m.scope,
+    ids: [...(m.confirmedIds ?? [])].sort(), unsubscribe: m.unsubscribeIds ?? [],
+  }));
+  const moves = () => sent.filter((m) => m.kind === "move").map((m) => [m.messageId, m.folder]);
+
+  it.each([
+    { verb: "Ohbox", decision: "yes", dest: "ohbox", folder: null },
+    { verb: "News", decision: "yes", dest: "reads", folder: "ohmail/News" },
+    { verb: "Receipts", decision: "yes", dest: "receipts", folder: "ohmail/Receipts" },
+    { verb: "Screen out", decision: "no", dest: "screened", folder: "ohmail/Screened" },
+    { verb: "Spam", decision: "no", dest: "spam", folder: "ohmail/Quarantine" },
+  ])("$verb files the letters the ticked rows show and nobody else's", async ({ verb, decision, dest, folder }) => {
+    const rows = await mountTicked(mail(), ["a2", "b1", "c1"]);
+    expect(rows.verbs().slice(-5)).toEqual(["Ohbox", "News", "Receipts", "Screen out", "Spam"]);
+    await rows.choose(verb);
+    /* One Undo takes the whole press back, and no request goes out: there is nothing to ask. */
+    expect(rows.question()).toBeNull();
+    await rows.wait(1_500);
+    expect(sent).toEqual([]);
+    await rows.wait(EXPIRED);
+    const whole = { decision, dest, scope: "sender", unsubscribe: [] };
+    expect(decisions().sort((x, y) => x.who.localeCompare(y.who))).toEqual([
+      { who: "a2", ids: ["a1", "a2"], ...whole },
+      { who: "b1", ids: ["b1"], ...whole },
+      { who: "c1", ids: ["c1"], ...whole },
+    ]);
+    expect(moves()).toEqual(folder ? [["a3", folder]] : []);
+    expect(sent.some((m) => m.kind === "mark_seen")).toBe(false);
+    expect(rows.latest().waiting.map((sender) => sender.from.address)).toContain(dora);
+  });
+
+  it("one Undo takes back all of them, while they leave and after", async () => {
+    for (const after of [60, 1_500]) {
+      const rows = await mountTicked(mail(), ["a2", "b1", "c1"]);
+      await rows.choose("News");
+      await rows.wait(after);
+      await act(async () => { takeBack!(); });
+      await rows.wait(EXPIRED);
+      expect(sent).toEqual([]);
+      expect(rows.latest().waiting).toHaveLength(4);
+      expect(window.localStorage.getItem("ohmail.screener.intents.acct") ?? "[]").toBe("[]");
+      await act(async () => root!.unmount());
+      host!.remove();
+      root = null;
+    }
+  });
+
+  it("a folded conversation decides its people over its own letters, and the letters beside it only when their row is ticked", async () => {
+    const letters = () => [
+      letter("t1", bert, 9, { threadId: "talk" }), letter("t2", cleo, 10, { threadId: "talk" }), letter("b0", bert, 8),
+      letter("d1", dora, 6),
+    ].map((m, i) => ({ ...m, threadId: i < 2 ? "talk" : null }));
+    for (const [ticked, ofBert] of [[["t2"], ["t1"]], [["t2", "b0"], ["b0", "t1"]]] as const) {
+      sent = [];
+      const rows = await mountTicked(letters(), ticked);
+      await rows.choose("Spam");
+      expect(rows.question()).toBeNull();
+      await rows.wait(EXPIRED);
+      const filed = decisions();
+      expect(filed.map(({ ids }) => ids).sort((x, y) => x[0]!.localeCompare(y[0]!))).toEqual([[...ofBert], ["t2"]]);
+      expect(filed.every(({ dest, unsubscribe }) => dest === "spam" && unsubscribe.length === 0)).toBe(true);
+      await act(async () => root!.unmount());
+      host!.remove();
+      root = null;
+      window.localStorage.clear();
+    }
+  });
+
+  it("someone who joins a ticked sender's conversation later is not decided with them", async () => {
+    /* An older letter leaves the row under its name; a newer one gives the row to the one who joined. */
+    for (const hour of [9, 11]) {
+      sent = [];
+      const talk = (id: string, from: string, at: number) => ({ ...letter(id, from, at), threadId: "talk" });
+      const rows = await mountTicked([talk("c1", cleo, 10), letter("d1", dora, 6)], ["c1"]);
+      await rows.arrive(talk("b1", bert, hour));
+      expect(rows.order()).toEqual([hour === 9 ? "c1" : "b1", "d1"]);
+      await rows.choose("Spam");
+      await rows.wait(EXPIRED);
+      expect(decisions().map(({ who, ids }) => [who, ids])).toEqual([["c1", ["c1"]]]);
+      expect(rows.latest().waiting.map((sender) => sender.from.address)).toContain(bert);
+      await act(async () => root!.unmount());
+      host!.remove();
+      root = null;
+      window.localStorage.clear();
+    }
+  });
+
+  it("a ticked sender stays ticked when a newer letter of theirs arrives", async () => {
+    const rows = await mountTicked(mail(), ["a2", "b1"]);
+    await rows.arrive(letter("a4", anna, 12));
+    await rows.choose("Spam");
+    await rows.wait(EXPIRED);
+    expect(decisions().map(({ ids }) => ids).sort((x, y) => x[0]!.localeCompare(y[0]!))).toEqual([
+      ["a1", "a2", "a4"], ["b1"],
+    ]);
+  });
+
+  it("a yes with requests speaks for the letters it named, and for none that came while it was asked", async () => {
+    const rows = await mountTicked(mail({ authVerdict: "pass" }), ["a2", "b1"]);
+    await rows.choose("Spam");
+    expect(rows.question()?.textContent).toContain("Mark 2 as spam");
+    await rows.arrive(letter("late", bert, 11));
+    expect(sent).toEqual([]);
+    await rows.answer("Mark as spam");
+    await rows.wait(EXPIRED);
+    expect(decisions().map(({ ids }) => ids).sort((x, y) => x[0]!.localeCompare(y[0]!))).toEqual([["a1", "a2"], ["b1"]]);
+  });
+
+  it("an answer of Spam held for a word while Undo stands keeps the request back", async () => {
+    const rows = await mountTicked(mail({ authVerdict: "pass" }), ["a2", "b1"]);
+    await rows.choose("Spam");
+    await rows.answer("Mark as spam");
+    await rows.wait(1_500);
+    await rows.answered("a2", anna);
+    await rows.wait(EXPIRED);
+    const filed = decisions().sort((x, y) => x.who.localeCompare(y.who));
+    expect(filed.map(({ who, unsubscribe }) => [who, unsubscribe])).toEqual([["a2", []], ["b1", []]]);
+  });
+
+  it("an unsubscribe request is told before the yes, waits for Undo to end, and goes only for the ticked letters", async () => {
+    const offered = { authVerdict: "pass" as const };
+    const first = await mountTicked(mail(offered), ["a2", "b1"]);
+    await first.choose("Screen out");
+    expect(first.question()?.textContent).toContain(
+      "Later mail goes there too. After Undo expires, 2 unsubscribe requests may be sent.",
+    );
+    await first.answer("Screen out");
+    await first.wait(1_500);
+    expect(sent).toEqual([]);
+    expect(said.at(-1)).toContain("After Undo expires, 2 unsubscribe requests may be sent.");
+    await act(async () => { takeBack!(); });
+    await first.wait(EXPIRED);
+    expect(sent).toEqual([]);
+
+    await first.tick("a2");
+    await first.choose("Screen out");
+    /* A yes to one selection is not a yes to the next: it asks again. */
+    await first.answer("Screen out");
+    await first.wait(1_500);
+    await first.remove("a1");
+    await first.wait(EXPIRED);
+    expect(decisions()).toEqual([
+      { who: "a2", decision: "no", dest: "screened", scope: "sender", ids: ["a2"], unsubscribe: ["a2"] },
+    ]);
+  });
+
+  it("storage lost while Undo stands takes the ticked senders back and sends none of them", async () => {
+    for (const after of [60, 1_500]) {
+      const rows = await mountTicked(mail(), ["a2", "b1", "c1"]);
+      await rows.choose("Receipts");
+      await rows.wait(after);
+      await act(async () => { window.dispatchEvent(new Event(DURABILITY_LOST_EVENT)); });
+      expect(said.at(-1)).toBe("Decisions not saved. Try again.");
+      await rows.wait(EXPIRED);
+      expect(sent).toEqual([]);
+      expect(rows.latest().waiting).toHaveLength(4);
+      expect(rows.latest().applying).toBeNull();
+      await act(async () => root!.unmount());
+      host!.remove();
+      root = null;
+    }
+  });
+
+  it("where the decisions cannot be kept, none is sent and the senders stay", async () => {
+    const rows = await mountTicked(mail(), ["a2", "b1", "c1"]);
+    const keep = Storage.prototype.setItem;
+    let writes = 0;
+    const jar = vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, key, value) {
+      if (key.includes("intents") && ++writes > 1) throw new DOMException("full", "QuotaExceededError");
+      keep.call(this, key, value);
+    });
+    await rows.choose("News");
+    await rows.wait(EXPIRED);
+    jar.mockRestore();
+    expect(writes).toBeGreaterThan(1);
+    expect(sent).toEqual([]);
+    expect(said.at(-1)).toBe("Decisions not saved. Try again.");
+    expect(rows.latest().waiting).toHaveLength(4);
   });
 });

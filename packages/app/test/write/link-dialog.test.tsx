@@ -61,7 +61,7 @@ it("puts the keys in the address field when the editor opens Link", () => {
   mount();
   const editor = screen.getByRole("textbox", { name: words.text });
   editor.focus();
-  fireEvent.keyDown(editor, { key: "k", metaKey: true, ctrlKey: true });
+  fireEvent.keyDown(editor, { key: "k", ctrlKey: true });
   const dialog = screen.getByRole("dialog", { name: words.link.title });
   expect(document.activeElement === within(dialog).getByRole("textbox", { name: words.link.field })).toBe(
     true,

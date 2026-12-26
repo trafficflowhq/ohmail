@@ -365,7 +365,7 @@ describe("the surface consumes it — a paperclip is reachable, not merely fetch
     // RENDERED, not merely imported: an unused import compiles and ships nothing. The strip is
     // `LetterFiles` now, the one component the letter renders it through.
     expect(pane, "the letter does not render <LetterFiles>").toMatch(/<LetterFiles\s/);
-    expect(code(read("../../../packages/app/src/reader/files/Files.tsx")), "LetterFiles does not render the kit's <FileTile>")
+    expect(code(read("../../../packages/app/src/reader/files/Tile.tsx")), "LetterFiles does not render the kit's <FileTile>")
       .toMatch(/<FileTile/);
     expect(pane, "the letter still gates the attachment surface on the fixtures-only field")
       .not.toMatch(/message\.attachment/);
@@ -389,11 +389,11 @@ describe("the surface consumes it — a paperclip is reachable, not merely fetch
    * how a press came to open a viewer instead of saving a file.
    */
   it("`MessageFiles` presses through to the download, and offers the preview separately", () => {
-    /* Re-pointed by path (share reader-1) to the new reader's tile (`packages/app/src/reader/files/Files.tsx`):
+    /* Re-pointed by path (share reader-1) to the new reader's tile (`packages/app/src/reader/files/Tile.tsx`):
        the kit's `FileTile` takes the save as its Download (`save`, today's `onOpen`) and the look as its own press
        (`main`, today's eye, `onPreview`) where the shell hands a look (`look`, none on a browser host, where the
        press saves too); `fileLookOf` is today's `isPreviewable`: an SVG is `other`, never looked at. */
-    const pane = code(read("../../../packages/app/src/reader/files/Files.tsx"));
+    const pane = code(read("../../../packages/app/src/reader/files/Tile.tsx"));
     const tile = pane.match(/<FileTile\b[\s\S]*?save=\{download\}[\s\S]*?onMenu=\{openMenu\}/)?.[0];
     expect(tile, "the tile keeps an independent save action").toBeDefined();
     expect(tile).toContain("main={inspect ?? download}");

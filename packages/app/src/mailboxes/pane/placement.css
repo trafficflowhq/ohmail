@@ -100,3 +100,8 @@
   padding-top: var(--s2);
   border-top: var(--oh-hair) solid var(--line-soft);
 }
+
+/* It only marks the page's foot: the panel in it is laid out by the foot itself. */
+.mbx-pane-foot {
+  display: contents;
+}

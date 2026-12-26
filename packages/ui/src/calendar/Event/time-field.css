@@ -1,0 +1,52 @@
+/* A time that is typed. Its measures are the form's it stands in, which may hand it others. */
+@layer oh {
+  .oh-timefield {
+    position: relative;
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+  }
+  .oh-timefield::after {
+    position: absolute;
+    right: 7px;
+    width: 5px;
+    height: 5px;
+    border: solid currentColor;
+    border-width: 0 1px 1px 0;
+    opacity: 0.6;
+    pointer-events: none;
+    content: "";
+    transform: translateY(-2px) rotate(45deg);
+  }
+  .oh-timefield[data-open]::after {
+    transform: translateY(2px) rotate(225deg);
+  }
+  .oh-timefield-input {
+    --oh-timefield-pad: 1px var(--s5) 1px var(--s2);
+    --oh-timefield-corner: var(--oh-timefield-r, var(--r-sq));
+    --oh-timefield-on: inset 0 calc(var(--oh-focus) * -1) 0 var(--focus);
+    width: calc(5ch + var(--s2) + var(--s5));
+    min-width: var(--oh-timefield-min, 0);
+    height: var(--oh-timefield-h, 28px);
+    padding: var(--oh-timefield-pad);
+    border-radius: var(--oh-timefield-corner);
+    background: var(--slot-soft);
+    font-variant-numeric: tabular-nums;
+    text-align: start;
+    cursor: text;
+  }
+  .oh-timefield-input:focus-visible {
+    outline: none;
+    border-radius: var(--oh-timefield-corner);
+    box-shadow: var(--oh-timefield-on);
+  }
+  .oh-timefield-input[aria-invalid="true"] {
+    box-shadow: var(--oh-ring-ink);
+  }
+  :root[data-device="phone"] .oh-timefield {
+    --oh-timefield-h: var(--cal-edit-touch);
+    --oh-timefield-min: var(--cal-edit-touch-time);
+    --oh-timefield-r: 0.4em;
+    font-weight: var(--w-bold);
+  }
+}
