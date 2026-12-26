@@ -15,7 +15,8 @@ import type { OhboxListModel } from "@ohmail/app-logic/ohbox";
 import { useStableCallback } from "@ohmail/app-logic/press/stable-callback";
 import { useHeldRowRoutes } from "../reader/contact/route-sender.js";
 import { useMessageWindowOf } from "../frame/windows.js";
-import { GroupHeading, Rows } from "@ohmail/ui/mail";
+import { GroupHeading } from "@ohmail/ui/mail";
+import { RowSlice } from "../place-list/WindowRows.js";
 import { FrameContext } from "../frame/commands.js";
 import { NONE } from "../host/index.js";
 import type { ContactOf } from "../reader/contact/Contact.js";
@@ -97,8 +98,12 @@ export function OhboxGroup({
         </div>
       ) : null}
       {drawn.length > 0 ? (
-        <Rows label={name} many>
-          {drawn.map((row, k) => (
+        <RowSlice
+          label={name}
+          items={drawn}
+          drawn={{ start: from, slot: (rowBase ?? 0) + from, total: rows.length }}
+        >
+          {(row, index, place) => (
             <OhboxRowItem
               key={rowKey(row.key)}
               model={model}
@@ -107,17 +112,17 @@ export function OhboxGroup({
               beside={beside}
               look={look}
               row={row}
-              index={rowBase === undefined ? undefined : rowBase + from + k}
-              place={counts ? { at: from + k + 1, of: rows.length } : undefined}
-              pickPosition={name + " " + (from + k + 1)}
+              index={rowBase === undefined ? undefined : index}
+              place={counts ? place : undefined}
+              pickPosition={name + " " + place!.at}
               onMenu={onMenu}
               routes={routes}
               windowOf={windowOf}
               onContact={canScreen && model.picked.size === 0 ? showScreening : undefined}
               words={t}
             />
-          ))}
-        </Rows>
+          )}
+        </RowSlice>
       ) : null}
       {visibleContact ? <Contact person={visibleContact} onClose={() => setContact(null)} /> : null}
       {!displayOnly && menu?.anchor.isConnected ? (

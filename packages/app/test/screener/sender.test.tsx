@@ -791,7 +791,7 @@ describe("the senders kept out", () => {
         { at: `#/screener/${segment}` },
       );
       const list = screen.getByRole("list", { name: "Screener" });
-      const ticks = within(list).getAllByLabelText("Select the message");
+      const ticks = within(list).getAllByLabelText("Select the sender");
       for (const at of [0, 2]) fireEvent.click(ticks[at]!);
       const bar = screen
         .getAllByRole("button", { name: "Receipts" })

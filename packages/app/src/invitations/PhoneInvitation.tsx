@@ -55,12 +55,13 @@ export function PhoneInvitation({
   const rows = GROUPS.flatMap((group) => groups[group]);
   const index = row ? rows.indexOf(row) : -1;
   const group = GROUPS.find((key) => row && groups[key].includes(row));
+  const posGroup = group === "unsupported" ? undefined : group;
   const label =
     group && row
       ? t("position", {
-          group: group === "unsupported" ? t("title") : t(`group.${group}`),
-          index: groups[group].indexOf(row) + 1,
-          count: groups[group].length,
+          group: posGroup ? t(`group.${posGroup}`) : t("title"),
+          index: posGroup ? groups[posGroup].indexOf(row) + 1 : index + 1,
+          count: posGroup ? groups[posGroup].length : rows.length,
         })
       : t("title");
   const step = (direction: number) => {

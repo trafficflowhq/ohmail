@@ -1,52 +1,67 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+/**
+ * THE FOOT OF A LIST WHILE ROWS ARE PICKED, the same one in every list: the count that lets go, the verbs in the
+ * place's order, and More with what has no room on the bar. A list keeps `SelectionFoot` mounted, which says the count.
+ * While it stands the bar has the dock's room on a phone, and the way back lets the rows go.
+ */
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Menu, MenuItem } from "@ohmail/ui/base";
 import { SelectionBar, type PanelVerb } from "@ohmail/ui/mail";
 import { useSelectionBar } from "../frame/commands.js";
 import { useText } from "../text/index.js";
-import { useForwardSelection } from "./use-forward-selection.js";
 import type { RowSelection } from "./use-row-selection.js";
 import "./place-list.css";
 
-interface SelectionFootProps {
-  selection: RowSelection;
-  verbs: PanelVerb[];
-  children?: ReactNode;
-}
+/** How many rows are picked, as the person picked them, and the way to let them go. */
+export type Picked = Pick<RowSelection, "count" | "clear">;
 
-export function SelectionFoot(props: SelectionFootProps) {
-  const count = props.selection.pickedRows.length;
-  return (
-    <>
-      <SelectionStatus count={count} />
-      {count > 0 ? <PickedFoot {...props} /> : null}
-    </>
-  );
-}
-
-export function SelectionStatus({ count }: { count: number }) {
+export function SelectionFoot({
+  selection,
+  children,
+}: {
+  selection: Pick<Picked, "count">;
+  children: ReactNode;
+}) {
   const t = useText("ohbox");
+  const { count } = selection;
   // Keep the last count in the region after the selection empties, so the clearing is announced.
   const [wasPicked, setWasPicked] = useState(count > 0);
   useEffect(() => {
     if (count > 0) setWasPicked(true);
   }, [count]);
   return (
-    <span className="oh-vh" aria-live="polite" aria-atomic="true">
-      {count > 0 || wasPicked ? t("picked", { count }) : ""}
-    </span>
+    <>
+      <span className="oh-vh" aria-live="polite" aria-atomic="true">
+        {count > 0 || wasPicked ? t("picked", { count }) : ""}
+      </span>
+      {count > 0 ? children : null}
+    </>
   );
 }
 
-export function PickedFoot({ selection, verbs: otherVerbs, children }: SelectionFootProps) {
+export interface SelectionActionsProps {
+  selection: Picked;
+  verbs: readonly PanelVerb[];
+  /** What only ever stands behind More, after the verbs that folded there. */
+  behind?: readonly PanelVerb[];
+  keysShown?: boolean;
+  /** The foot itself, where the place opens its questions from it. */
+  foot?: RefObject<HTMLDivElement | null>;
+  children?: ReactNode;
+}
+
+export function SelectionActions({
+  selection: { count, clear },
+  verbs,
+  behind = [],
+  keysShown,
+  foot: handed,
+  children,
+}: SelectionActionsProps) {
   const t = useText("ohbox");
-  const { pickedRows, clear } = selection;
-  const [more, setMore] = useState(false);
+  const [more, setMore] = useState<{ trigger: HTMLElement; keyboard: boolean } | null>(null);
   const [folded, setFolded] = useState<readonly string[]>([]);
-  const foot = useRef<HTMLDivElement>(null);
-  const trigger = useRef<HTMLElement | null>(null);
-  const count = pickedRows.length;
-  const forward = useForwardSelection(selection.ids, clear);
-  const verbs = forward ? [forward, ...otherVerbs] : otherVerbs;
+  const own = useRef<HTMLDivElement>(null);
+  const foot = handed ?? own;
   useSelectionBar(true, clear);
   return (
     <div ref={foot} className="pl-selection-foot" tabIndex={-1}>
@@ -63,40 +78,41 @@ export function PickedFoot({ selection, verbs: otherVerbs, children }: Selection
         onFold={setFolded}
         more={{
           label: t("actionMore"),
-          behind: false,
-          expanded: more,
-          onPress: (at) => {
-            trigger.current = at;
-            setMore((was) => !was);
-          },
+          behind: behind.length > 0,
+          expanded: more !== null,
+          onPress: (trigger, event) =>
+            setMore((open) => (open ? null : { trigger, keyboard: event.detail === 0 })),
         }}
+        keysShown={keysShown}
       />
       <Menu
         avoidReport
-        open={more}
-        onClose={() => setMore(false)}
+        open={more !== null}
+        onClose={() => setMore(null)}
         anchor={foot}
-        returnFocus={trigger}
+        returnFocus={more?.trigger}
+        initialFocusOnTouch={more?.keyboard}
         up
         right
         label={t("actionMore")}
       >
-        {verbs
-          .filter(({ id }) => folded.includes(id))
-          .map((verb) => (
-            <MenuItem
-              key={verb.id}
-              icon={verb.icon}
-              disabled={verb.disabled}
-              description={verb.disabledHint}
-              onPress={() => {
-                setMore(false);
-                if (foot.current) verb.onPress?.(foot.current);
-              }}
-            >
-              {verb.label}
-            </MenuItem>
-          ))}
+        {[...verbs.filter(({ id }) => folded.includes(id)), ...behind].map((verb) => (
+          <MenuItem
+            key={verb.id}
+            icon={verb.icon}
+            keyHint={verb.keyHint}
+            shortcut={verb.shortcut}
+            disabled={verb.disabled}
+            description={verb.disabledHint}
+            onPress={() => {
+              setMore(null);
+              /* More may fold away with the menu; the foot stays, and a question opened from it stands there. */
+              if (foot.current) verb.onPress?.(foot.current);
+            }}
+          >
+            {verb.label}
+          </MenuItem>
+        ))}
       </Menu>
       {children}
     </div>

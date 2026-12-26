@@ -4,7 +4,7 @@
  */
 import type { EngineMessage, TagEntity as TagDTO } from "@ohmail/wire";
 import type * as React from "react";
-import type { MouseEvent as ReactMouseEvent, MutableRefObject, RefObject } from "react";
+import type { MutableRefObject, RefObject } from "react";
 import type { EntityReader, ListSurface, ResurfacedThreadRow, ThreadMark } from "@ohmail/client-engine";
 import type { OhboxRow as OhboxRowGroup } from "@ohmail/client-engine";
 import type { ThreadReadWiring } from "../reading/reader-seen.js";
@@ -166,11 +166,6 @@ export interface OhboxListInput {
   sentLabelOf: (m: EngineMessage) => { label: string } | null;
 }
 
-/** The pointer handlers the list's section takes in the capture phase: the modifier clicks. */
-export interface OhboxPointer {
-  onClickCapture: (e: ReactMouseEvent<HTMLElement>) => void;
-}
-
 /** A walk step: the same pair j/k and the arrows dispatch. */
 export interface OhboxStep {
   disabled: boolean;
@@ -215,10 +210,10 @@ export interface OhboxListModel {
   setPickPanel: (next: PickPanel | null) => void;
   clearPicked: () => void;
   togglePick: (id: string) => void;
-  pickRangeTo: (id: string) => void;
   extendPickTo: (id: string) => void;
   pickState: (on: boolean) => boolean | undefined;
-  runBulk: (action: BulkAction, options?: Pick<BulkActionOptions, "resurfaceAt">) => void;
+  /** False where nothing was done: the picks stay. */
+  runBulk: (action: BulkAction, options?: Pick<BulkActionOptions, "resurfaceAt">) => boolean;
   markPicked: () => void;
   deletePicked: () => void;
   requestDeletePicked: () => void;
@@ -228,7 +223,7 @@ export interface OhboxListModel {
   selectByUser: (id: string, extend?: boolean) => void;
   /** The cursor shown ahead of the selection: the row a press or a step went to, until its letter is selected. */
   staged: StagedCursor;
-  /** A press on a row: a pick while picking on a phone, the open where there is no column or on a second press, else select and enter. */
+  /** A press on a row: the open where there is no column or on a second press, else select and enter. */
   pressRow: (row: OhboxRowGroup, keyboard?: true) => void;
   /** The letter waits again, and with it the letters of its row named beside it. */
   markUnread: (m: EngineMessage, beside?: readonly string[]) => void;
@@ -252,7 +247,6 @@ export interface OhboxListModel {
     list: { up: OhboxStep; down: OhboxStep; followId: string | null };
     reader: { disabled: boolean; onEnter: () => void; onScrollKey: () => void; onHiddenEnter: () => void };
   };
-  pointer: OhboxPointer;
   /** Done on a row: its pins released, the open row read as the reader reads it, else its waiting letters read. */
   doneRow: (row: OhboxRowGroup) => void;
   markRowRead: (row: OhboxRowGroup) => void;

@@ -373,6 +373,52 @@ describe("the view over the model", () => {
     expect(calls.allSpam).toHaveLength(1);
   });
 
+  it("ticked senders are asked about every time: a yes to all of them, or to an earlier pick, answers nothing here", () => {
+    const calls = fresh();
+    const filed: { senders: string[]; dest: string[]; requests: string[]; picked?: boolean }[] = [];
+    const state = model(calls, {
+      waiting: [sender("a"), sender("b"), sender("c")],
+      bulkUnsubscribeIds: (_row, _scope, ids) => [...ids],
+      applyAll: (_scopeOf, confirmed, picked) => {
+        const entries = [...confirmed!.values()];
+        filed.push({
+          senders: [...confirmed!.keys()],
+          dest: entries.map(({ dest }) => dest),
+          requests: entries.flatMap(({ unsubscribeIds }) => unsubscribeIds),
+          picked,
+        });
+      },
+    });
+    const v = view(state);
+    act(() => v.hook.result.current.askAllSpam());
+    act(() => v.hook.result.current.answerAllSpam(true));
+    expect(calls.allSpam).toHaveLength(1);
+    for (const [dest, kind] of [
+      ["spam", "pickedSpam"],
+      ["spam", "pickedSpam"],
+      ["screened", "picked"],
+    ] as const) {
+      const before = filed.length;
+      act(() => v.hook.result.current.decidePicked!(["a", "c"], dest));
+      const ask = v.hook.result.current.ask;
+      expect(ask?.kind).toBe(kind);
+      expect(ask?.kind === kind ? [ask.senders.map(({ id }) => id), ask.unsubscribeCount] : null).toEqual([
+        ["a", "c"],
+        2,
+      ]);
+      expect(filed).toHaveLength(before);
+      act(() => v.hook.result.current.answerBulk(false));
+      expect(filed).toHaveLength(before);
+      act(() => v.hook.result.current.decidePicked!(["a", "c"], dest));
+      act(() => v.hook.result.current.answerBulk(true));
+      expect(filed.slice(before)).toEqual([
+        { senders: ["a@a.example", "c@c.example"], dest: [dest, dest], requests: ["a", "c"], picked: true },
+      ]);
+    }
+    act(() => v.hook.result.current.decidePicked!([], "spam"));
+    expect(v.hook.result.current.ask).toBeNull();
+  });
+
   it("Escape closes the question first, then what is open beside the sender", () => {
     const calls = fresh();
     const v = view(model(calls, { waiting: [sender("a")] }), { selected: "a" });

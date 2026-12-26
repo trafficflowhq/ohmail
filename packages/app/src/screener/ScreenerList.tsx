@@ -7,10 +7,10 @@
 import { QuickElsewhere, QuickFind, QuickNone } from "../place-list/QuickFind.js";
 import { useQuickElsewhere } from "@ohmail/app-logic/lists/quick-elsewhere";
 import { useSwitchEnded } from "@ohmail/app-logic/session/ui-vitals";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { quarantineShelf, shelfRowMatches } from "@ohmail/app-logic/press/quarantine-shelf";
 import { Spinner } from "@ohmail/ui/base";
-import { GroupHeading, Sheet } from "@ohmail/ui/mail";
+import { GroupHeading } from "@ohmail/ui/mail";
 import { useOptionalKeyBindings } from "@ohmail/app-logic/keys";
 import { useZoneNav } from "@ohmail/app-logic/keys/zone-nav";
 import {
@@ -25,7 +25,7 @@ import {
 import { useEntered, useFrame, useSelectionBar } from "../frame/commands.js";
 import type { PaneProps } from "../frame/contract.js";
 import { NONE } from "../host/index.js";
-import { useCursorRowInView } from "../place-list/ListColumn.js";
+import { ListColumn } from "../place-list/ListColumn.js";
 import { segmentOf, useScreenerAbove, useScreenerBeside, type ScreenerSegment } from "./contract.js";
 import { BulkDecision } from "./asks/BulkDecision.js";
 import { Unsubscribe } from "./asks/Unsubscribe.js";
@@ -39,7 +39,6 @@ import { Notices } from "./list/Notices.js";
 import { Rows } from "./list/Rows.js";
 import { Tail } from "./list/Tail.js";
 import { Tools } from "./list/Tools.js";
-import { PullScroll } from "../touch/index.js";
 import { JunkLetter } from "./held/JunkLetter.js";
 import type { ScreenerJunk, ScreenerJunkItem } from "./ports.js";
 import { Failed } from "./sender/Failed.js";
@@ -48,7 +47,7 @@ import { useText } from "../text/index.js";
 import { useKeyWords } from "./words.js";
 import "./screener.css";
 
-import { SelectionFoot } from "../place-list/SelectionFoot.js";
+import { SelectionActions, SelectionFoot } from "../place-list/SelectionFoot.js";
 import { useRowContact } from "../place-list/use-row-contact.js";
 import { usePickedSenders } from "./list/picked-senders.js";
 
@@ -142,8 +141,7 @@ function useScreenerList({ route, plan, keysHere }: PaneProps, { all, model, fil
     oneColumn,
     reader: { open: senderOpen, setOpen: setSenderOpen },
   });
-  const keptCursor = segment !== "waiting" && (!junkOn || quarantine) && !view.full ? view.openId : null;
-  useCursorRowInView(keptCursor, listScroller);
+  const cursor = junkOn && !quarantine ? null : view.openId;
   const entered = useEntered();
   useEffect(() => {
     const id = entered.letter;
@@ -178,7 +176,8 @@ function useScreenerList({ route, plan, keysHere }: PaneProps, { all, model, fil
     all,
     segment,
     phone: plan.device === "phone",
-    keysHere: keysHere && !junkView.full,
+    keysHere: keysHere && walked === view && !view.full,
+    onPick: junkOn ? () => setShelfPicked(true) : undefined,
     words,
   });
   useOptionalKeyBindings(keysHere ? picked.keys(walked.keys) : []);
@@ -197,6 +196,7 @@ function useScreenerList({ route, plan, keysHere }: PaneProps, { all, model, fil
     go,
     phoneWindow,
     listScroller,
+    cursor,
     setShelfPicked,
     view,
     junk: junkOn ? junk : null,
@@ -204,16 +204,6 @@ function useScreenerList({ route, plan, keysHere }: PaneProps, { all, model, fil
     quarantine,
     picked,
   };
-}
-
-/** On a phone the rows stand on the list's sheet, as the Ohbox's do. */
-function OnSheet({ phone, children }: { phone: boolean; children: ReactNode }) {
-  if (!phone) return children;
-  return (
-    <Sheet kind="plain" phoneListPadding="top">
-      {children}
-    </Sheet>
-  );
 }
 
 /** The head's field, in one place on all three sections; over the mail server's own Junk it asks that folder. */
@@ -264,6 +254,7 @@ export function ScreenerList(pane: PaneProps) {
     go,
     phoneWindow,
     listScroller,
+    cursor,
     setShelfPicked,
     view,
     junk,
@@ -307,64 +298,69 @@ export function ScreenerList(pane: PaneProps) {
         {asks}
       </>
     );
+  const shelfView = {
+    ...view,
+    openId: quarantine ? view.openId : null,
+    select: (id: string) => {
+      setShelfPicked(true);
+      view.select(id);
+    },
+  };
   return (
     <div className="sc-list" data-screener-list="">
-      <Head view={view} go={go} spamCount={spamCount} quick={quick} />
-      <Notices view={view} />
-      {junkOn && junk.sweep ? <QuarantineMove sweep={junk.sweep} /> : null}
-      <div className="sc-work">
-        <PullScroll className="sc-scroll" scroller={listScroller}>
-          <OnSheet phone={phone}>
-            {junkOn ? (
-              <>
-                <Tools model={found.model} view={view} junkCount={spamCount ?? null} />
-                {!shelfFirst ? (
-                  <Junk
-                    scroller={listScroller}
-                    junk={junk}
-                    view={{
-                      ...junkView,
-                      select: (key) => {
-                        setShelfPicked(false);
-                        junkView.select(key);
-                      },
-                    }}
-                  />
-                ) : null}
-                {view.rows.length > 0 ? (
-                  <>
-                    {!shelfFirst ? (
-                      <GroupHeading count={String(view.rows.length)}>{t("quarantineShelf")}</GroupHeading>
-                    ) : null}
-                    <Rows
-                      scroller={listScroller}
-                      {...rowProps}
-                      label={t(shelfFirst ? "segSpam" : "quarantineShelf")}
-                      view={{
-                        ...view,
-                        openId: quarantine ? view.openId : null,
-                        select: (id) => {
-                          setShelfPicked(true);
-                          view.select(id);
-                        },
-                      }}
-                    />
-                  </>
-                ) : null}
-              </>
-            ) : (
-              <>
-                <Tools model={found.model} view={view} touch={pane.plan.pointer === "coarse"} />
-                <Rows view={view} scroller={listScroller} {...rowProps} />
-                {empty}
-                {segment === "waiting" ? <Tail /> : null}
-              </>
-            )}
-          </OnSheet>
-        </PullScroll>
-        <Applying progress={found.all.applying} />
-      </div>
-      <SelectionFoot selection={selection} verbs={verbs} />
+      <ListColumn
+        plan={pane.plan}
+        phoneListPadding="top"
+        head={
+          <>
+            <Head view={view} go={go} spamCount={spamCount} quick={quick} />
+            <Notices view={view} />
+            {junkOn && junk.sweep ? <QuarantineMove sweep={junk.sweep} /> : null}
+          </>
+        }
+        foot={
+          <SelectionFoot selection={selection}>
+            <SelectionActions selection={selection} verbs={verbs} />
+          </SelectionFoot>
+        }
+        scrollerRef={listScroller}
+        cursor={cursor}
+        picking={selection.active}
+      >
+        <Tools
+          model={found.model}
+          view={view}
+          {...(junkOn ? { junkCount: spamCount ?? null } : { touch: pane.plan.pointer === "coarse" })}
+        />
+        {junkOn && !shelfFirst ? (
+          <Junk
+            scroller={listScroller}
+            junk={junk}
+            view={{
+              ...junkView,
+              select: (key) => {
+                setShelfPicked(false);
+                selection.clear();
+                junkView.select(key);
+              },
+            }}
+          />
+        ) : null}
+        {junkOn && !shelfFirst && view.rows.length > 0 ? (
+          <GroupHeading count={String(view.rows.length)}>{t("quarantineShelf")}</GroupHeading>
+        ) : null}
+        {junkOn && view.rows.length === 0 ? null : (
+          <Rows
+            scroller={listScroller}
+            {...rowProps}
+            label={junkOn ? t(shelfFirst ? "segSpam" : "quarantineShelf") : undefined}
+            view={junkOn ? shelfView : view}
+          />
+        )}
+        {junkOn ? null : empty}
+        {segment === "waiting" ? <Tail /> : null}
+      </ListColumn>
+      <Applying progress={found.all.applying} />
       {contact.card}
       {asks}
     </div>

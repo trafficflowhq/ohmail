@@ -7,7 +7,7 @@ import { MailSelectionFoot } from "../../src/place-list/MailSelectionFoot.js";
 
 vi.mock("../../src/frame/commands.js", () => ({
   useSelectionBar: () => undefined,
-  useFrame: () => ({ host: { engine: {} } }),
+  useFrame: () => ({ host: { engine: {} }, plan: { device: "desktop" } }),
 }));
 vi.mock("../../src/text/index.js", () => ({ useText: () => (key: string) => key }));
 vi.mock("../../src/place-list/use-forward-selection.js", () => ({ useForwardSelection: () => null }));
@@ -28,7 +28,7 @@ function seat(moveToFolder?: (anchor: HTMLElement) => void) {
   render(
     <MailSelectionFoot
       {...({
-        selection: { active: true, ids: ["a"], pickedRows: [{ id: "a" }], clear } as FootProps["selection"],
+        selection: { active: true, ids: ["a"], count: 1, clear } as FootProps["selection"],
         verbs: { bulkVerbs: { run } } as FootProps["verbs"],
         moveToFolder,
       } as FootProps)}

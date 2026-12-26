@@ -32,8 +32,6 @@ export function SearchPeople({
   words: string;
   onPick: (p: AddressBookEntry, dir: "any" | "from" | "to") => void;
 }) {
-  const t = useText("search");
-  const [all, setAll] = useState(false);
   const side = open !== null && (open.key === "from" || open.key === "to") ? open.key : null;
   if (model.person !== null || beside.people === NONE || model.addressOnly) return null;
   if (side === null && words === "" && !model.resting) return null;
@@ -44,7 +42,25 @@ export function SearchPeople({
         (person) => overview.get(person.address) ?? { person, from: 0, to: 0 },
       );
   if (who.length === 0) return null;
-  const few = model.resting || side !== null ? FEW : FEW_WITH_WORDS;
+  // The rows hold All themselves, so pressing it rerenders them alone, not the ranking above.
+  return <PeopleRows who={who} side={side} resting={model.resting} onPick={onPick} />;
+}
+
+/** The rows and their All/Fewer toggle, over matches already built: the toggle never reads the book again. */
+function PeopleRows({
+  who,
+  side,
+  resting,
+  onPick,
+}: {
+  who: SearchListModel["restingPeople"];
+  side: "from" | "to" | null;
+  resting: boolean;
+  onPick: (p: AddressBookEntry, dir: "any" | "from" | "to") => void;
+}) {
+  const t = useText("search");
+  const [all, setAll] = useState(false);
+  const few = resting || side !== null ? FEW : FEW_WITH_WORDS;
   const shown = all ? who : who.slice(0, few);
   const heading = side === "from" ? t("facetFrom") : side === "to" ? t("to") : t("people");
   return (
@@ -77,8 +93,8 @@ export function SearchPeople({
             <div role="listitem" key={p.address}>
               <Row
                 who={name}
-                address={model.resting ? undefined : address}
-                preview={model.resting ? address : undefined}
+                address={resting ? undefined : address}
+                preview={resting ? address : undefined}
                 people={[{ name, address: p.address }]}
                 subject=""
                 amount={amount}

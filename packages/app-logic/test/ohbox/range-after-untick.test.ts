@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { usePickSet } from "../../src/ohbox/picks.js";
+import { useListSelection } from "../../src/lists/selection.js";
 
 /*
  * After the last pick is unticked the range starts fresh: the anchor the earlier pick left behind must not
@@ -10,14 +10,12 @@ import { usePickSet } from "../../src/ohbox/picks.js";
  */
 
 const rows = ["A", "B", "C", "D"].map((id) => ({ members: [{ id }] }));
-const index = new Map(rows.map((row, at) => [row.members[0]!.id, at]));
-const indexOf = (id: string | null) => (id === null ? -1 : (index.get(id) ?? -1));
 
 function mount(cursor: { current: string | null }) {
-  return renderHook(() => usePickSet(rows, indexOf, () => cursor.current));
+  return renderHook(() => useListSelection(rows, { cursorOf: () => cursor.current }));
 }
 
-const pickedIds = (hook: { result: { current: { picked: Set<string> } } }) =>
+const pickedIds = (hook: { result: { current: { picked: ReadonlySet<string> } } }) =>
   [...hook.result.current.picked].sort();
 
 describe("a fresh selection after unticking the last hit", () => {

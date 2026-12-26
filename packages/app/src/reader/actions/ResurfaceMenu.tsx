@@ -5,7 +5,7 @@
  * horizons of `@ohmail/app-logic/reader` (the reader's zone), never from the
  * moment the menu painted. The time starts at the account's stored hour where one is handed, else the product's.
  */
-import { useEffect, useState, type RefObject } from "react";
+import { useEffect, useState, type ComponentProps } from "react";
 import { Menu, MenuItem, MenuRule } from "@ohmail/ui/base";
 import { MiniMonth, type MiniMonthDay } from "@ohmail/ui/calendar";
 import {
@@ -20,8 +20,8 @@ import {
   resurfaceHorizonsIn,
   type ResurfaceHorizon,
 } from "@ohmail/app-logic/reader";
-import type { MessageAction } from "@ohmail/app-logic/press/actions";
 import { clockTimeAt } from "@ohmail/app-logic/calendar";
+import { dayStamp } from "@ohmail/app-logic/text/format";
 import { useLocale, useText } from "../../text/index.js";
 
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -46,20 +46,38 @@ function sixWeeks(year: number, month: number): { id: string; inMonth: boolean; 
   });
 }
 
+type MenuAnchor = ComponentProps<typeof Menu>["anchor"];
+
 interface ResurfaceMenuProps {
   phone: boolean;
   open: boolean;
   onClose: () => void;
-  anchor: RefObject<HTMLElement | null>;
-  act: (action: MessageAction) => void;
+  anchor: MenuAnchor;
+  returnFocus?: HTMLElement;
+  /** How many picked rows the answer is for; absent, it is for the open letter. */
+  count?: number;
+  /** The answer: an instant, or null for now. False where nothing was booked. */
+  act: (when: string | null) => boolean | void;
   /** The account's resurface time (`HH:MM`), where the host hands it. */
   stored?: string | null;
   /** Keeps another hour for next time; null where nothing can be kept. */
   store?: ((hhmm: string) => Promise<unknown>) | null;
 }
 
-export function ResurfaceMenu({ phone, open, onClose, anchor, act, stored, store }: ResurfaceMenuProps) {
+export function ResurfaceMenu({
+  phone,
+  open,
+  onClose,
+  anchor,
+  returnFocus,
+  count,
+  act,
+  stored,
+  store,
+}: ResurfaceMenuProps) {
   const t = useText("reader");
+  const title = count === undefined ? t("verb.resurface") : t("resurface.several", { count });
+  const menu = { portal: phone, open, onClose, anchor, returnFocus, title, up: true };
   const locale = useLocale();
   const [at, setAt] = useState(() => hhmm(stored ?? DEFAULT_RESURFACE_TIME));
   const [picking, setPicking] = useState(false);
@@ -82,29 +100,31 @@ export function ResurfaceMenu({ phone, open, onClose, anchor, act, stored, store
     setAt(hhmm(stored ?? DEFAULT_RESURFACE_TIME));
   }, [open, stored]);
 
-  const answer = (action: MessageAction) => {
+  const answer = (when: string | null) => {
     onClose();
-    act(action);
+    return act(when) !== false;
   };
   /*
    * Minted at the press: a menu left open across midnight dispatches the day it is pressed on. Then, and only then,
    * an hour that is not the stored one is kept for next time: the letter was the ask, so a refused write leaves it
-   * booked. An untouched time is no decision, and Now is a state the time does not apply to.
+   * booked, and one that was not booked keeps no hour. An untouched time is no decision, and Now is a state the time
+   * does not apply to.
    */
   const dated = (mint: () => ResurfaceHorizon) => {
-    answer(`resurface:${mint().iso}`);
-    if (!store || !touched || at === hhmm(stored ?? DEFAULT_RESURFACE_TIME)) return;
+    const booked = answer(mint().iso);
+    if (!booked || !store || !touched || at === hhmm(stored ?? DEFAULT_RESURFACE_TIME)) return;
     store(at).catch((err: unknown) => console.warn("the resurface time was not stored", err));
   };
   const { tomorrow, nextWeek } = resurfaceHorizonsIn(now, at, zone);
-  const note = (h: ResurfaceHorizon) => horizonStamp(h, now, zone, locale);
+  /* In the small hours Tomorrow is the coming morning: the hour alone would not say that it is today's. */
+  const note = (h: ResurfaceHorizon) =>
+    dayValueIn(h.iso, zone) === today
+      ? `${dayStamp(h.iso, locale, zone)}, ${h.time}`
+      : horizonStamp(h, now, zone, locale);
   if (picking)
     return (
       <PickDay
-        phone={phone}
-        open={open}
-        onClose={onClose}
-        anchor={anchor}
+        menu={menu}
         at={at}
         onChangeTime={changeAt}
         floor={floor}
@@ -127,17 +147,9 @@ export function ResurfaceMenu({ phone, open, onClose, anchor, act, stored, store
     );
 
   return (
-    <Menu
-      portal={phone}
-      open={open}
-      onClose={onClose}
-      anchor={anchor}
-      label={t("verb.resurface")}
-      title={t("verb.resurface")}
-      up
-    >
+    <Menu {...menu} label={title}>
       <ResurfaceTime at={at} onChange={changeAt} />
-      <MenuItem onPress={() => answer("resurface_now")}>{t("resurface.now")}</MenuItem>
+      <MenuItem onPress={() => answer(null)}>{t("resurface.now")}</MenuItem>
       <MenuItem
         note={note(tomorrow)}
         onPress={() => dated(() => resurfaceHorizonsIn(new Date(), at, zone).tomorrow)}
@@ -166,10 +178,7 @@ export function ResurfaceMenu({ phone, open, onClose, anchor, act, stored, store
 
 /** Pick a date: a month to find the day in, floored at the first day the time is still ahead; the keys open on that day. */
 function PickDay({
-  phone,
-  open,
-  onClose,
-  anchor,
+  menu,
   at,
   onChangeTime,
   floor,
@@ -177,10 +186,7 @@ function PickDay({
   onPick,
   onBack,
 }: {
-  phone: boolean;
-  open: boolean;
-  onClose: () => void;
-  anchor: RefObject<HTMLElement | null>;
+  menu: Omit<ComponentProps<typeof Menu>, "label" | "children">;
   at: string;
   onChangeTime: (at: string) => void;
   /** The first day (`YYYY-MM-DD`) the time is still ahead. */
@@ -214,15 +220,7 @@ function PickDay({
       return { year: s.year + Math.floor(m / 12), month: (((m % 12) + 12) % 12) + 1 };
     });
   return (
-    <Menu
-      portal={phone}
-      open={open}
-      onClose={onClose}
-      anchor={anchor}
-      label={t("resurface.pick")}
-      title={t("verb.resurface")}
-      up
-    >
+    <Menu {...menu} label={t("resurface.pick")}>
       <ResurfaceTime at={at} onChange={onChangeTime} />
       <MiniMonth
         takesKeys

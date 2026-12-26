@@ -167,6 +167,12 @@ function distance(a: number, b: number): number {
   return Number.isNaN(d) ? 0 : d;
 }
 
+/** A row's update as an instant; missing or invalid counts as the far past. */
+function updateInstant(m: EngineMessage): number {
+  const t = m.updatedAt ? Date.parse(m.updatedAt) : Number.NaN;
+  return Number.isFinite(t) ? t : Number.NEGATIVE_INFINITY;
+}
+
 /**
  * THE ONE BOUND ON PAGE ROWS IN MEMORY, for History and Search alike. A put evicts the page
  * farthest from the page just put — another list's pages first, then by the caller's slots where
@@ -209,13 +215,15 @@ export class StorePageCache {
     }
   }
 
-  /** The held row with this id, in any cached page. */
+  /** The held row with this id: the newest update wins, ties go to the first match. */
   find(id: string): EngineMessage | undefined {
+    let best: EngineMessage | undefined;
     for (const p of this.pages.values()) {
       const hit = p.page.items.find((m) => m.id === id);
-      if (hit) return hit;
+      if (hit === undefined) continue;
+      if (best === undefined || updateInstant(hit) > updateInstant(best)) best = hit;
     }
-    return undefined;
+    return best;
   }
 
   /**

@@ -53,6 +53,7 @@ export function ListColumn({
   rootRef,
   scrollerRef,
   manualScrollAnchor,
+  picking,
   children,
 }: {
   head: ReactNode;
@@ -69,6 +70,8 @@ export function ListColumn({
   scrollerRef?: Ref<HTMLDivElement>;
   /** The list compensates for the rows its window inserts or remeasures. */
   manualScrollAnchor?: boolean;
+  /** Rows are being picked: a finger neither swipes one nor pulls the list. */
+  picking?: boolean;
   children: ReactNode;
 }) {
   const scroller = useRef<HTMLDivElement | null>(null);
@@ -135,7 +138,7 @@ export function ListColumn({
         tabIndex={-1}
         data-manual-anchor={manualScrollAnchor ? "" : undefined}
       >
-        <ListTouch scroller={scroller} run={false} pull={pull}>
+        <ListTouch scroller={scroller} run={false} pull={pull} off={picking}>
           {plan.device === "phone" ? (
             <div className="pl-page">
               <Sheet kind="plain" phoneListPadding={phoneListPadding}>

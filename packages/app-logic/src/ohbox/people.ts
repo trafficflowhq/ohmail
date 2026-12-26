@@ -1,5 +1,5 @@
 import { firstNameOf } from "../text/first-name.js";
-import { arrivalMs, isOwnOutbound, type OhboxRow as OhboxRowGroup } from "@ohmail/client-engine";
+import { arrivalMs, isOwnOutbound, senderKey, type OhboxRow as OhboxRowGroup } from "@ohmail/client-engine";
 import type { EngineMessage } from "@ohmail/wire";
 
 /** The mailboxes of the received copies covered by an Ohbox row. */
@@ -28,7 +28,7 @@ export const groupVoices = (g: OhboxRowGroup): EngineMessage[] => {
   const seen = new Set<string>();
   const out: EngineMessage[] = [];
   for (const m of pool) {
-    const key = m.from.address.toLowerCase();
+    const key = senderKey(m.from.address);
     if (seen.has(key)) continue;
     seen.add(key);
     out.push(m);
@@ -64,7 +64,7 @@ export const groupPeople = (
   const seen = new Set<string>();
   const add = (m: EngineMessage): void => {
     const you = isOwnOutbound(m);
-    const key = you ? "\u0000you" : m.from.address.toLowerCase();
+    const key = you ? "\u0000you" : senderKey(m.from.address);
     if (seen.has(key)) return;
     seen.add(key);
     out.push({ letter: m, you });
@@ -73,6 +73,12 @@ export const groupPeople = (
   for (const m of pool) add(m);
   return out;
 };
+
+/** Where the recipient stands: the first person not the account's own that wrote from this address. -1 for none. */
+export function recipientIndex(all: readonly OhboxPerson[], address: string): number {
+  const key = senderKey(address);
+  return all.findIndex((p) => !p.you && senderKey(p.letter.from.address) === key);
+}
 
 export interface RowWho {
   /** Line one: the voices by first name, or the one voice whole. */

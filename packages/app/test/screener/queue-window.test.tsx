@@ -36,7 +36,7 @@ function mountQueue(waitingCount: number) {
     }),
   );
   const list = screen.getByRole("list", { name: "Screener" });
-  const scroller = list.closest<HTMLElement>(".sc-scroll")!;
+  const scroller = list.closest<HTMLElement>(".pl-scroll")!;
   return { list, scroller, asked };
 }
 
@@ -53,9 +53,9 @@ it.each([COUNT, 100])("announces the full Screener set when %i senders are waiti
   const pending = COUNT - waitingCount;
   const heard = new Map<string, number>();
   const read = () => {
-    const options = within(list)
-      .getAllByRole("button")
-      .filter((button) => button.matches(".oh-row-open"));
+    // Thirty steps: asked by class, since reading every role of the page each time took most of the test's time.
+    const options = [...list.querySelectorAll<HTMLElement>(".oh-row-open")];
+    expect(options.length).toBeGreaterThan(0);
     expect(options.length).toBeLessThan(COUNT);
     for (const option of options) {
       const name = option.getAttribute("aria-label")!;
@@ -67,6 +67,11 @@ it.each([COUNT, 100])("announces the full Screener set when %i senders are waiti
     }
   };
   read();
+  expect(
+    within(list)
+      .getAllByRole("button")
+      .filter((button) => button.matches(".oh-row-open")),
+  ).toEqual([...list.querySelectorAll(".oh-row-open")]);
   for (let slot = 20; slot <= COUNT; slot += 20) {
     await scrollTo(scroller, slot);
     read();

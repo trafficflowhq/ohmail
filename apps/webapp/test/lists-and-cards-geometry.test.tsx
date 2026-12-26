@@ -572,7 +572,7 @@ describe("the Screener: the newest letter clears the decision bar, the first row
   const reading = (page: Page) => page.getByRole("region", { name: "Vane Offers 0", exact: true });
   const senderList = (page: Page) => page.getByRole("list", { name: "Screener", exact: true });
   const firstSender = (page: Page) => senderList(page).getByRole("button", { name: /Vane Offers 0(?:\b|$)/ }).locator("xpath=parent::*[@data-listing]");
-  const listPort = (page: Page) => page.locator(".sc-scroll").filter({ has: senderList(page) });
+  const listPort = (page: Page) => page.locator(".pl-scroll").filter({ has: senderList(page) });
   const belowBar = (h: ReturnType<typeof readHeads>) => h.line.top >= h.bar.bottom - 0.5;
 
   async function clearList(page: Page, where: string) {

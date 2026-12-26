@@ -26,7 +26,7 @@ function columnIn(column: HTMLElement, root: Element): ColumnBox | null {
 }
 
 /** The list's scrollers, whose foot the band cuts away while a report stands there. */
-const LIST_SCROLLERS = ".ob-scroll, .pl-scroll, .sc-scroll";
+const LIST_SCROLLERS = ".ob-scroll, .pl-scroll";
 
 /**
  * The column the report belongs to on a frame with a rail at its side: the list's, or the wide pane's. A report at
@@ -50,7 +50,7 @@ function anchorReport(
   const reading = columns?.querySelector(":scope > .fr-main > .fr-reading");
   node.toggleAttribute("data-reader", !!reading);
   node.toggleAttribute("data-reader-over", !!reading?.hasAttribute("data-over"));
-  node.toggleAttribute("data-selection", !!list?.querySelector(".ob-foot, .pl-selection-foot"));
+  node.toggleAttribute("data-selection", !!list?.querySelector(".pl-selection-foot"));
   footed.follow(list ?? null);
   const column = wide ?? list ?? columns?.querySelector<HTMLElement>(":scope > .fr-main") ?? null;
   const box = root && column ? columnIn(column, root) : null;
@@ -80,12 +80,7 @@ function anchorReport(
   // The band: the report and the gap below it, and that gap once more above it. It is the report's own height, never
   // where it stands for the moment (a letter over the list lifts it), so it holds however the columns change under
   // it. A list whose own selection foot stands at its end keeps its rows, and the report stands above that foot.
-  if (
-    !list ||
-    column !== list ||
-    node.offsetHeight === 0 ||
-    list.querySelector(".ob-foot, .pl-selection-foot")
-  )
+  if (!list || column !== list || node.offsetHeight === 0 || list.querySelector(".pl-selection-foot"))
     return { band: null, column };
   const gap = parseFloat(getComputedStyle(node).getPropertyValue("--s3")) || 0;
   const band = Math.ceil(node.offsetHeight + 2 * gap);
@@ -102,7 +97,7 @@ function selectionFootWatch(node: HTMLDivElement, measure: () => void) {
     typeof MutationObserver === "undefined"
       ? null
       : new MutationObserver(() => {
-          const foot = !!list?.querySelector(".ob-foot, .pl-selection-foot");
+          const foot = !!list?.querySelector(".pl-selection-foot");
           if (foot !== node.hasAttribute("data-selection")) measure();
         });
   return {

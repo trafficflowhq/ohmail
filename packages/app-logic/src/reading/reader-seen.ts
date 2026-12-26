@@ -453,8 +453,17 @@ export function createThreadReadDom(o: ThreadReadDomOptions): ThreadReadDom {
   const onSelection = (): void => { lastSelection = now(); lastSel = selection(); lastEvidence = never; };
   const invalidate = (): void => { panels.invalidate(); poke(); };
   const onResize = (): void => { lastResize = now(); invalidate(); };
-  const onVisibility = (): void => { armRest(); poke(); };
-  const onWindowFocus = (): void => { armRest(); poke(); };
+  /* A window that comes or goes: while nobody can attend, the dwell is cancelled here and now, so a
+     frame that arrives after the tab hid credits nothing. */
+  const onAttention = (): void => {
+    const t = now();
+    if (!attended(t)) {
+      record.observe([], null, NOTHING, t);
+      schedule();
+    }
+    armRest();
+    poke();
+  };
   const onScroll = (): void => {
     const t = now();
     if (selectionMoved()) { lastSelection = t; lastEvidence = never; }
@@ -491,9 +500,9 @@ export function createThreadReadDom(o: ThreadReadDomOptions): ThreadReadDom {
   doc.addEventListener("touchstart", onAnyPress, true);
   doc.addEventListener("focusin", onFocus, true);
   doc.addEventListener("selectionchange", onSelection);
-  doc.addEventListener("visibilitychange", onVisibility);
-  win.addEventListener("focus", onWindowFocus);
-  win.addEventListener("blur", onWindowFocus);
+  doc.addEventListener("visibilitychange", onAttention);
+  win.addEventListener("focus", onAttention);
+  win.addEventListener("blur", onAttention);
   win.addEventListener("resize", onResize);
   const resized = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(invalidate);
   resized?.observe(scroller);
@@ -551,9 +560,9 @@ export function createThreadReadDom(o: ThreadReadDomOptions): ThreadReadDom {
       doc.removeEventListener("touchstart", onAnyPress, true);
       doc.removeEventListener("focusin", onFocus, true);
       doc.removeEventListener("selectionchange", onSelection);
-      doc.removeEventListener("visibilitychange", onVisibility);
-      win.removeEventListener("focus", onWindowFocus);
-      win.removeEventListener("blur", onWindowFocus);
+      doc.removeEventListener("visibilitychange", onAttention);
+      win.removeEventListener("focus", onAttention);
+      win.removeEventListener("blur", onAttention);
       win.removeEventListener("resize", onResize);
     },
   };

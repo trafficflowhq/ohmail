@@ -39,6 +39,13 @@ function crossesDays(from: number, to: number, zone: string, zones: ZoneSource):
   return !!first && !!last && dayNumber(first) !== dayNumber(last);
 }
 
+/** Of the wall-clock candidates, the one in the move's direction and closest to the wanted moment. */
+function nearestCandidate(candidates: number[], old: number, delta: number): number | undefined {
+  return candidates
+    .filter((at) => Math.sign(at - old) === Math.sign(delta))
+    .sort((a, b) => Math.abs(a - old - delta) - Math.abs(b - old - delta))[0];
+}
+
 /** Move by the viewer's calendar and clock, keeping whole days whole and timed events their length. */
 export function reschedule(
   start: EventTime,
@@ -67,7 +74,10 @@ export function reschedule(
   const shown = from && wallIn(from.epochMs, zone, zones);
   if (!from || !to || !shown || to.epochMs <= from.epochMs) return null;
   const proposed = wallFromSeconds(wallSeconds(shown) + by);
-  const [at] = wallInstants(proposed, zone, zones);
+  const instants = wallInstants(proposed, zone, zones);
+  // Inside a repeated hour the wall clock cannot tell the passes apart; a moment nudge picks by the moment.
+  const at =
+    days === 0 && minutes !== 0 ? nearestCandidate(instants, from.epochMs, minutes * 60_000) : instants[0];
   if (at === undefined || at === from.epochMs) return null;
   const first = atMoment(start, at, zones);
   const spanEnd = at + to.epochMs - from.epochMs;
@@ -160,10 +170,7 @@ export function resizeTime(
   if (!shown) return null;
   const delta = minutes * 60_000;
   const proposed = wallFromSeconds(wallSeconds(shown) + minutes * 60);
-  const candidates = wallInstants(proposed, zone, zones).filter(
-    (at) => Math.sign(at - old) === Math.sign(delta),
-  );
-  const at = candidates.sort((a, b) => Math.abs(a - old - delta) - Math.abs(b - old - delta))[0];
+  const at = nearestCandidate(wallInstants(proposed, zone, zones), old, delta);
   if (at === undefined || (edge === "start" ? at >= to : at <= from)) return null;
   if (master)
     return resizeSeries(master, from, edge === "start" ? at : from, edge === "end" ? at : to, zones);

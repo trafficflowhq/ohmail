@@ -1,5 +1,5 @@
 /* The list can receive keyboard focus, but the focus indicator belongs on its rows. */
-:is(.ob-scroll, .pl-scroll, .sc-scroll, .sr-scroll):focus {
+:is(.ob-scroll, .pl-scroll, .sr-scroll):focus {
   outline: none;
   box-shadow: none;
 }
@@ -18,7 +18,7 @@
 
 @media screen {
   :root[data-device]
-    :is(.ob-scroll, .pl-scroll, .sc-scroll, .sr-scroll, .sr-person-list, .settings-menu-scroll, .fr-stage) {
+    :is(.ob-scroll, .pl-scroll, .sr-scroll, .sr-person-list, .settings-menu-scroll, .fr-stage) {
     overflow-x: hidden;
 
     @media (hover: hover) and (pointer: fine) {

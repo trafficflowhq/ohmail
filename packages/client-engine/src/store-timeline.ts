@@ -22,6 +22,9 @@ export const STORE_CUT_SHORT = "cut_short";
 /** A page that failed is asked again no sooner than this, on the window's next move. */
 export const STORE_PAGE_RETRY_MS = 5_000;
 
+/** The walk's retry wait runs on this clock: monotonic, so a correction cannot freeze the wait. */
+const pageClock = () => performance.now();
+
 /**
  * How many EMPTY PAGES WITH A CURSOR a walk follows in a row by itself. A store may rightly answer
  * one (a filter without words reads a bounded number of letters a page); past this many the walk
@@ -526,7 +529,7 @@ export class StoreTimelineWalker {
   /** The range the view last asked for — what a re-read of the frame asks again at once. */
   private lastWant: [number, number] = [0, 0];
 
-  constructor(private readonly engine: OhmailEngine, clock: () => number = Date.now) {
+  constructor(private readonly engine: OhmailEngine, clock: () => number = pageClock) {
     this.walk = new PagedWalk<HistoryAnchor>(engine, {
       ask: (a, o) => engine.pageStore("all", { ...historyPageOf(a), ...(o.transient ? { transient: true } : {}), at: o.at })
         .then((out): PageAnswer<HistoryAnchor> => (out.state === "ready" ? { state: "ready", items: out.items, next: null }
@@ -871,7 +874,7 @@ export class StoreSearchWalker {
     told: boolean;
   } | null = null;
 
-  constructor(private readonly engine: OhmailEngine, clock: () => number = Date.now) {
+  constructor(private readonly engine: OhmailEngine, clock: () => number = pageClock) {
     const askPage = (a: string | null, o: { at: number; transient: boolean }): Promise<PageAnswer<string>> => {
       const key = this.key;
       const epoch = this.epoch;

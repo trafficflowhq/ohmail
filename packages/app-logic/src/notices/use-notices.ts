@@ -117,7 +117,9 @@ export class NoticeCaller {
         letter !== undefined && choices.showMailDetails === true
           ? reader.get<EngineMessage>("message", letter)
           : undefined;
-      const sender = message?.from ? cleanNoticeText(message.from.name || message.from.address) : null;
+      const sender = message?.from
+        ? (cleanNoticeText(message.from.name ?? "") ?? cleanNoticeText(message.from.address))
+        : null;
       const subject = message ? cleanNoticeText(message.subject) : null;
       const current = this.deliveryGuard(notice, scope, before);
       const taken = this.invitations.post(scope, notice, nowMs, endOf, () =>

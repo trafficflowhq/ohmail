@@ -12,27 +12,6 @@
   overflow-y: auto;
   overscroll-behavior: contain;
 }
-/* The selection's bar floats over the list's foot, a step above the sheet's edge, the rows running on under it; the
-   list's end keeps room for it so its last row can come out from under. */
-.ob-foot {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: var(--s3);
-  display: flex;
-  justify-content: center;
-  pointer-events: none;
-}
-.ob-foot > * {
-  pointer-events: auto;
-}
-.ob-list:has(> .ob-foot) .ob-scroll {
-  padding-bottom: var(--s8);
-}
-/* Keep the desktop Mono jump button above the selection actions. */
-:root[data-face="mono"][data-device="desktop"] .ob-list:has(> .ob-foot) {
-  --oh-jumpback-lift: calc(var(--h-m) + var(--s2));
-}
 .ob-wait {
   min-height: 0;
 }

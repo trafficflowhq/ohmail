@@ -30,6 +30,7 @@ export type { GroupHeadingProps } from "./Lists/GroupHeading.js";
 export { ListHead, ListHeadTools } from "./Lists/ListHead.js";
 export type { ListHeadProps, Way, WayPart } from "./Lists/ListHead.js";
 export { Row, Rows } from "./Lists/Row.js";
+export { pressPicks } from "./Lists/row-clicks.js";
 export type {
   RowListing,
   RowMark,

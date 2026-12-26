@@ -91,6 +91,8 @@ export function TodayList({ kind, label, heading, rows, more, actions }: TodayLi
           type="button"
           className="oh-control oh-today-row"
           data-now={row.now ? "" : undefined}
+          /* In Today the tag is unseen; say its words to a screen reader instead. */
+          aria-description={kind === "today" ? row.tag?.text : undefined}
           onClick={row.onPress}
         >
           {kind === "today" ? (

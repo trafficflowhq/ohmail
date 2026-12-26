@@ -13,6 +13,7 @@ import { ConversationSquares } from "../place-list/ConversationSquares.js";
 import type { PaneProps } from "../frame/contract.js";
 import { ProductSwitch } from "../frame/ProductSwitch.js";
 import { LetterRows, ListColumn, ListMenu } from "../place-list/index.js";
+import { drawnOf } from "../place-list/WindowRows.js";
 import { useLocale, useText } from "../text/index.js";
 import { monthAt, railOf, yearsOf } from "./months.js";
 import "./history.css";
@@ -32,7 +33,7 @@ function useMonthPicker(...args: Parameters<typeof useMonthScroll>) {
   };
 }
 
-export function HistoryList({ plan }: PaneProps) {
+export function HistoryList({ plan, route }: PaneProps) {
   const model = useHistoryModel();
   const t = useText("history");
   const locale = useLocale();
@@ -42,7 +43,7 @@ export function HistoryList({ plan }: PaneProps) {
   const windowed = model.windowed;
   const find = useListFind("history", model.count ?? model.list.rows.length, plan.device === "phone");
   const squareRoom = useSquaresRoom(scroller);
-  const selection = useMailRowSelection(model.list.rows, model.list.verbs, model.list.cursor);
+  const selection = useMailRowSelection(model.list, { plan, route });
   const contact = useRowContact();
   /* The month on show: the one pressed, else the one the list's top stands in. */
   const [at, setAt] = useState<string | null>(null);
@@ -112,17 +113,9 @@ export function HistoryList({ plan }: PaneProps) {
               selection={selection}
               contact={contact}
               label={t("title")}
-              rows={model.list.rows}
-              windowed={
-                windowed && {
-                  start: windowed.window.start,
-                  total: windowed.total,
-                  top: windowed.window.padTop,
-                  bottom: windowed.window.padBottom,
-                  rowHeight: windowed.window.rowHeight,
-                  slots: windowed.slots,
-                }
-              }
+              rows={windowed?.slots ?? model.list.rows}
+              drawn={windowed && drawnOf(windowed.window, windowed.total)}
+              rowHeight={windowed?.window.rowHeight}
               cursor={model.list.cursor}
               press={model.list.press}
               stamp={model.stamp}

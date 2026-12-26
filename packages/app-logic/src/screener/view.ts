@@ -23,7 +23,8 @@ import { screenerKeys, type KeySegment, type ScreenerKeysInput, type ScreenerKey
 import { defaultScopeOf } from "./reach.js";
 import type { ScreenerState } from "./screener-state.js";
 import type { SpamRow } from "./spam-row.js";
-import { firstOf, refused, useBulkAsk, useDecide, useShown, walk } from "./view-parts.js";
+import { useBulkAsk } from "./bulk-ask.js";
+import { firstOf, refused, useDecide, useShown, walk } from "./view-parts.js";
 import { useRetryBody } from "./view-conversation.js";
 import { useReleasedFilter } from "./view-release.js";
 
@@ -49,7 +50,7 @@ export interface ScreenerViewInput {
 /** What is asked of the person now, over the list. */
 export type ScreenerAsk =
   | {
-      readonly kind: "allSpam" | "applySuggestions" | "picked";
+      readonly kind: "allSpam" | "applySuggestions" | "picked" | "pickedSpam";
       readonly senders: readonly ScreenerSenderDTO[];
       readonly unsubscribeCount: number;
     }
@@ -135,6 +136,8 @@ export interface ScreenerView {
   readonly split: (conversation: string) => void;
   /** The walk to the next and the previous row, as `j` and `k` take it; null where there is none. */
   readonly step: ScreenerKeysInput["step"];
+  /** The same walk to a row by its id: nothing opens over the list. */
+  readonly stand: (id: string) => void;
   readonly keys: KeyBinding[];
 }
 
@@ -147,8 +150,8 @@ export function screenerSenderKey(sender: ScreenerSenderDTO): string {
 }
 
 const NO_DECIDED: ScreenerState["decided"] = [];
+const NO_ROWS: readonly ViewRow[] = [];
 
-/** The open row, where it is a waiting sender nobody has decided yet. */
 /** A letter its provider failed, open in place of a sender. */
 function failedOf(state: ScreenerState, id: string | null): FailedAtGateDTO | null {
   return id === null ? null : (state.failedAtGate?.find((f) => f.id === id) ?? null);
@@ -262,15 +265,13 @@ export function useScreenerView(input: ScreenerViewInput): ScreenerView {
   const { state, segment, selected, select: selectAbove, words, oneColumn, reader } = input;
   const [filter, setFilter] = useState<ScreenerFilterId | null>(null);
   const { scopeOf, setScope } = useDecisionScopes(state.waiting);
-  /** A decision left no undecided row to move to: nothing is open until the person picks one. */
-  const [unpicked, setUnpicked] = useState(false);
   const { open: full, setOpen: setFull } = reader;
   const [enteredLetter, setEnteredLetter] = useState<string | null>(null);
   const [failedId, setFailedId] = useState<string | null>(null);
   const { counts, active, rows, decided, ids, selectable, split } = useRows(state, segment, filter, selected);
   useReleasedFilter(segment, state.queueSettled, filter, active, setFilter);
   const failedOpen = segment === "waiting" && (!oneColumn || full) ? failedOf(state, failedId) : null;
-  const openId = usePickedSender(input, selectable, unpicked, setUnpicked);
+  const { openId, stand, setUnpicked } = useOpenSender(input, selectable);
   const { shown, setShown, openWith } = useShown(openId, segment);
   const open = useMemo(() => openRow(openId, rows, decided), [openId, rows, decided]);
   useEffect(() => {
@@ -278,11 +279,7 @@ export function useScreenerView(input: ScreenerViewInput): ScreenerView {
   }, [open, failedOpen, full, setFull, state.queueSettled]);
   const openWaiting = segment === "waiting" && failedOpen === null ? undecided(open, decided) : null;
   const simulated = useContext(EngineContext)?.demo === true;
-  const ask = useBulkAsk(state, segment, scopeOf, simulated, active);
-  const pick = (id: string | null) => {
-    setUnpicked(id === null);
-    selectAbove(id);
-  };
+  const ask = useBulkAsk(state, segment, scopeOf, simulated, active, segment === "waiting" ? rows : NO_ROWS);
   const { decide, canCorrect, choose, answerUnsub, unsub, dropUnsub, decisionMotion } = useDecide({
     state,
     segment,
@@ -293,7 +290,7 @@ export function useScreenerView(input: ScreenerViewInput): ScreenerView {
     isRow: (id) => rows.some((r) => idOf(r) === id),
     scopeOf,
     closeShown: () => setShown(null),
-    left: pick,
+    left: stand,
   });
   const close = () => {
     setFull(false);
@@ -307,7 +304,7 @@ export function useScreenerView(input: ScreenerViewInput): ScreenerView {
     shown !== null && (() => setShown(null)),
     oneColumn && full && close,
   ]);
-  const step = walk(selectable, openId, pick);
+  const step = walk(selectable, openId, stand);
   const keys = screenerKeys({
     words,
     segment,
@@ -375,6 +372,7 @@ export function useScreenerView(input: ScreenerViewInput): ScreenerView {
     retryBody: useRetryBody(),
     split,
     step,
+    stand,
     keys,
   };
 }
@@ -382,17 +380,21 @@ export function useScreenerView(input: ScreenerViewInput): ScreenerView {
 export { senderOf as viewSender, idOf as viewRowId };
 
 /** The first sender is offered only outside a search. */
-function usePickedSender(
+function useOpenSender(
   { selected, select, segment, filtering }: ScreenerViewInput,
   selectable: readonly string[],
-  unpicked: boolean,
-  setUnpicked: (next: boolean) => void,
 ) {
+  /** A decision left no undecided row to move to: nothing is open until the person picks one. */
+  const [unpicked, setUnpicked] = useState(false);
   const first = unpicked || filtering ? null : (selectable[0] ?? null);
   const openId = selected !== null && selectable.includes(selected) ? selected : first;
   useEffect(() => {
     if (!filtering && openId !== selected) select(openId);
   }, [openId, selected, select, filtering]);
   useEffect(() => setUnpicked(false), [segment, setUnpicked]);
-  return openId;
+  const stand = (id: string | null) => {
+    setUnpicked(id === null);
+    select(id);
+  };
+  return { openId, stand, setUnpicked };
 }

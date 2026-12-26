@@ -108,7 +108,9 @@ function readListViews(source: string, name = "View.tsx"): Reading {
     }
     return false;
   };
-  const walk = (node: ts.Node, inRows: boolean): void => {
+  /** This file holds the shared renderer: its spacer is the one its callers' `drawnOf` asks for. */
+  const rendererHere = /function RowSlice\b/.test(source);
+  const walk = (node: ts.Node, inRows: boolean, inRenderer = false): void => {
     if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && WINDOW_CALLS.has(node.expression.text)) {
       callsWindow = true;
     }
@@ -120,7 +122,29 @@ function readListViews(source: string, name = "View.tsx"): Reading {
     if (ts.isJsxElement(node) && ts.isIdentifier(node.openingElement.tagName)
         && ["ListRows", "Rows"].includes(node.openingElement.tagName.text)) {
       listRows += 1;
-      for (const child of node.children) walk(child, true);
+      for (const child of node.children) walk(child, !inRenderer, inRenderer);
+      return;
+    }
+    /* The shared renderer draws the items it is handed: what its caller hands is the list to judge. */
+    if ((ts.isJsxSelfClosingElement(node) || ts.isJsxOpeningElement(node)) && node.tagName.getText(file) === "RowSlice") {
+      listRows += 1;
+      for (const attribute of node.attributes.properties) {
+        if (!ts.isJsxAttribute(attribute) || attribute.name.getText(file) !== "items") continue;
+        const value = attribute.initializer;
+        if (!value || !ts.isJsxExpression(value) || !value.expression) continue;
+        const items = value.expression;
+        maps.push({
+          line: file.getLineAndCharacterOfPosition(attribute.getStart(file)).line + 1,
+          receiver: items.getText(file),
+          windowed: fromWindowSlice(items) || (ts.isIdentifier(items) && namedWindowSlice(items)),
+        });
+      }
+    }
+    /* A caller asks for the spacer with the part it draws. */
+    if (ts.isJsxAttribute(node) && node.name.getText(file) === "drawn" && /\bdrawnOf\(|\btop:/.test(node.getText(file))
+        && !rendererHere) origins += 1;
+    if (ts.isFunctionDeclaration(node) && node.name?.text === "RowSlice") {
+      ts.forEachChild(node, (c) => walk(c, false, true));
       return;
     }
     // A row's own props (`tags={….map(…)}`) are not rows.
@@ -137,7 +161,7 @@ function readListViews(source: string, name = "View.tsx"): Reading {
       // The outermost map produces the rows; one nested in its callback is inside a row.
       return;
     }
-    ts.forEachChild(node, (c) => walk(c, inRows));
+    ts.forEachChild(node, (c) => walk(c, inRows, inRenderer));
   };
   walk(file, false);
   return { listRows, callsWindow, maps, origins, gatedOrigins };
@@ -209,6 +233,18 @@ describe("every list view mounts its window", () => {
     expect(refusals("Bypass.tsx", bypass)).toHaveLength(1);
   });
 
+  it("a list handed whole to the shared renderer is refused, and the window's own slice is admitted", () => {
+    const view = (items: string) => readListViews(`
+      function V({ items }) {
+        const win = useListWindow({ scrollerRef, count: items.length });
+        return <RowSlice label="x" items={${items}} drawn={drawnOf(win, items.length)}>{row}</RowSlice>;
+      }`);
+    expect(refusals("Whole.tsx", view("items"))).toEqual([
+      "Whole.tsx:4: items.map inside <ListRows> is not a window slice",
+    ]);
+    expect(refusals("Slice.tsx", view("items.slice(win.start, win.end)"))).toEqual([]);
+  });
+
   it("refuses a full-list map even when another scope slices a list with the same name", () => {
     const shadowed = readListViews(`
       function Windowed({ items }) {
@@ -274,18 +310,16 @@ describe("every list view mounts its window", () => {
     const tagRows = readFileSync("packages/app/src/place-list/LetterRows.tsx", "utf8");
     expect(tags).toMatch(/const win = useListWindow\(/);
     expect(tags).toContain("g.rows.slice(start - base, end - base)");
+    expect(tags).toMatch(/rows=\{model\.list\.rows\.slice\(win\.start, win\.end\)\}\s+drawn=\{drawnOf\(win, model\.list\.rows\.length\)\}/);
     expect(tags).toMatch(/<EveryTag[^>]*win=\{win\}/);
     expect(tags).toMatch(/<OneTag[^>]*win=\{win\}/);
-    expect(tags).toMatch(/<LetterRows[\s\S]*?slots: model\.list\.rows\.slice\(win\.start, win\.end\)/);
-    const window = readListViews(tagRows, "LetterRows.tsx");
-    expect(window.origins).toBe(1);
-    expect(window.gatedOrigins).toBe(0);
-    expect(window.maps.map(({ receiver }) => receiver)).toEqual(["(windowed?.slots ?? rows)"]);
+    /* The letters' rows draw what their list hands them, through the one renderer. */
+    expect(readListViews(tagRows, "LetterRows.tsx").maps.map(({ receiver }) => receiver)).toEqual(["rows"]);
     const folder = readFileSync("packages/app/src/folder/FolderList.tsx", "utf8");
     expect(folder).toMatch(/const \{ scroller, window \} = useCursorWindow\(/);
     expect(folder).toMatch(/const \{ rows, cursor \} = model\.list;/);
     expect(folder).toMatch(/const visible = rows\.slice\(window\.start, window\.end\)/);
-    expect(folder).toMatch(/<LetterRows[\s\S]*?rows=\{visible\}\s+slice=\{\{ index: window\.start, first: window\.start, total: rows\.length \}\}/);
+    expect(folder).toMatch(/<LetterRows[\s\S]*?rows=\{visible\}\s+drawn=\{drawnOf\(window, rows\.length\)\}/);
     const folderWindow = readListViews(folder, "FolderList.tsx");
     expect(folderWindow.origins).toBe(1);
     expect(folderWindow.gatedOrigins).toBe(0);
@@ -293,7 +327,7 @@ describe("every list view mounts its window", () => {
     expect(history).toMatch(/const window = useListWindow\(/);
     expect(history).toMatch(/for \(let i = window\.start; i < window\.end; i\+\+\)/);
     const historyList = readFileSync("packages/app/src/history/HistoryList.tsx", "utf8");
-    expect(historyList).toMatch(/<LetterRows[\s\S]*?slots: windowed\.slots/);
+    expect(historyList).toMatch(/<LetterRows[\s\S]*?rows=\{windowed\?\.slots \?\? model\.list\.rows\}\s+drawn=\{windowed && drawnOf\(windowed\.window, windowed\.total\)\}/);
     const piles = readListViews(readFileSync("packages/app/src/piles/PilesList.tsx", "utf8"), "PilesList.tsx");
     expect(piles.callsWindow).toBe(true);
     expect(piles.maps.map(({ receiver, windowed }) => [receiver, windowed])).toEqual([
@@ -310,12 +344,19 @@ describe("every list view mounts its window", () => {
     ]);
     const screener = readFileSync("packages/app/src/screener/list/Rows.tsx", "utf8");
     expect(screener).toMatch(/<WindowRows[^>]*items=\{failed\}/);
-    expect(screener).toContain("rows.slice(win.start, Math.min(win.end, rows.length))");
-    expect(screener).toContain("decided.slice(pendingFrom, Math.max(0, win.end - pendingStart))");
-    expect(screener).toMatch(/<SenderRowsWindow[\s\S]*?scroller=\{scroller\}/);
-    expect(screener).toContain('data-window-top="" style={{ height: win.padTop }}');
+    /* The rows, the heading over the pending ones and the pending ones are one sequence under one window. */
+    expect(screener).toMatch(/<WindowRows[^>]*items=\{items\}/);
+    expect(screener).not.toMatch(/\.slice\(/);
+    expect(readListViews(screener, "Rows.tsx").maps).toEqual([]);
+    const ohbox = readFileSync("packages/app/src/ohbox/OhboxGroup.tsx", "utf8");
+    expect(ohbox).toContain("const drawn = rows.slice(from, to);");
+    expect(readListViews(ohbox, "OhboxGroup.tsx").maps.map(({ receiver }) => receiver)).toEqual(["drawn"]);
     const stream = readFileSync("packages/app/src/stream/StreamList.tsx", "utf8");
-    expect(stream).toMatch(/for \(let w = win\.start; w < win\.end; w\+\+\)/);
+    expect(stream).toContain("const from = Math.max(first, win.start - slot);");
+    expect(stream).toContain("const to = Math.min(first + count, win.end - slot);");
+    expect(readings.get(STREAM)?.maps.map(({ receiver, windowed }) => [receiver, windowed])).toEqual([
+      ["model.items.slice(from, to)", true],
+    ]);
     const junk = readFileSync("packages/app/src/screener/list/Junk.tsx", "utf8");
     expect(junk).toContain("kept = junk.visible.slice(0, localCount)");
     expect(junk).toContain("found = junk.visible.slice(localCount)");

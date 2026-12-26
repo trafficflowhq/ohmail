@@ -7,6 +7,7 @@ const doubles = vi.hoisted(() => {
   const selection = {
     ids: [] as readonly string[],
     active: true,
+    clear: () => undefined,
   };
   return { keptVerbs, selection };
 });
@@ -35,7 +36,7 @@ function callWith(segment: "screened" | "spam", rows: readonly unknown[], ids: r
   doubles.keptVerbs.mockClear();
   pickSenders({
     view: { rows, openId: null, full: true, decidePicked: undefined },
-    all: {},
+    all: { isExiting: () => false },
     segment,
     phone: true,
     keysHere: false,

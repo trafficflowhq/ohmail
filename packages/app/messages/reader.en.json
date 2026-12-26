@@ -46,6 +46,7 @@
       "draftReply": "Draft reply"
     },
     "resurface": {
+      "several": "Resurface · {count}",
       "now": "Now",
       "tomorrow": "Tomorrow",
       "nextWeek": "Next week",

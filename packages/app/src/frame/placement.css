@@ -449,7 +449,7 @@
   --fr-report-room: calc(var(--h-xl) + 2 * var(--s3));
 }
 
-.fr-frame:not([data-rail="dock"]) .fr-list :is(.pl-scroll, .sc-scroll) {
+.fr-frame:not([data-rail="dock"]) .fr-list .pl-scroll {
   padding-block-end: var(--fr-report-room);
 }
 
@@ -457,7 +457,7 @@
   position: relative;
 }
 
-.fr-frame[data-report-band] .fr-list :is(.ob-list, .pl-list, .sc-work)::after {
+.fr-frame[data-report-band] .fr-list :is(.ob-list, .pl-list)::after {
   content: "";
   position: absolute;
   inset-inline: 0;
@@ -467,7 +467,7 @@
   background-color: var(--fr-report-band-ground);
 }
 
-.fr-frame[data-report-band] .fr-list :is(.ob-scroll, .pl-scroll, .sc-scroll) {
+.fr-frame[data-report-band] .fr-list :is(.ob-scroll, .pl-scroll) {
   scroll-padding-block-end: var(--fr-report-band);
 }
 
