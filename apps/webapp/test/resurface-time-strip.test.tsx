@@ -179,15 +179,47 @@ describe("the resurface strip's time", () => {
     expect(item("Now")).toBeTruthy();
     // The field's accessible name is its VISIBLE label — one string, so a screen reader and a
     // sighted reader cannot be told different words about the same control.
-    const label = timeInput().closest("label");
-    expect(label, "the time field has no label around it").not.toBeNull();
-    expect(label!.textContent).toBe("Time");
+    expect(timeInput().getAttribute("aria-label")).toBe("Time");
+    expect(screen.getByText("Time")).toBeTruthy();
   });
 
-  it("a cleared field keeps the last real time rather than minting from a hidden fallback", async () => {
+  it("a field with no time in it books nothing and says so, rather than minting from a hidden fallback", async () => {
+    await mountBar({ stored: "14:30" });
+    await openStrip();
+    await typeTime("25:00");
+    expect(item("Tomorrow"), "an answer named a time the field does not hold").toBeTruthy();
+    await press(/^Tomorrow/);
+    expect(log).toEqual([]);
+    expect(timeInput().value).toBe("25:00");
+    expect(timeInput().getAttribute("aria-invalid")).toBe("true");
+    const said = document.getElementById(timeInput().getAttribute("aria-describedby")!);
+    expect(said?.textContent).toBe("Type a time like 14:30.");
+    await typeTime("7");
+    await press(/^Tomorrow/);
+    expect(wallClock(bookedIn(log)!)).toBe("29/03/2026, 07:00");
+  });
+
+  it("an emptied field books nothing, keeps nothing, and gets no hour back by itself", async () => {
     await mountBar({ stored: "14:30" });
     await openStrip();
     await typeTime("");
-    expect(timeInput().value, "an emptied control silently became 09:00").toBe("14:30");
+    for (const name of [/^Tomorrow$/, /^Next week$/]) {
+      await press(name);
+      expect(log).toEqual([]);
+      expect(timeInput().value).toBe("");
+    }
+    // Neither leaving the field nor its arrows bring an hour nobody chose.
+    await act(async () => { fireEvent.blur(timeInput()); });
+    for (const key of ["ArrowDown", "ArrowUp"]) {
+      await act(async () => { fireEvent.keyDown(timeInput(), { key }); });
+      expect(timeInput().value).toBe("");
+    }
+    expect(timeInput().getAttribute("aria-invalid")).toBe("true");
+    // Nor does a day of the month: it names no hour, and a press on it books none.
+    await press(/^Pick a date/);
+    const day = screen.getByRole("button", { name: "Monday 30 March" });
+    await act(async () => { fireEvent.click(day); });
+    expect(log).toEqual([]);
+    expect(timeInput().value).toBe("");
   });
 });

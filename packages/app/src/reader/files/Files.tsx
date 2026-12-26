@@ -3,198 +3,15 @@
  * be looked at opens the shell's one look, any other press saves. A file that did not arrive says one whole sentence
  * and offers what helps, on its tile, or nothing where nothing helps.
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { formatFileSize as sizeOf } from "@ohmail/ui/file-size";
-import { FileNotArrived, FileTile, Files as KitFiles } from "@ohmail/ui/mail";
-import {
-  faultOf,
-  fileLookOf,
-  isAuthListFailure,
-  listRetryIsOffered,
-  thumbnailOf,
-} from "@ohmail/app-logic/reader";
-import { MailRowMenu, type MenuTarget } from "../../place-list/MailRowMenu.js";
-import { useFrame } from "../../frame/commands.js";
+import { FileNotArrived, Files as KitFiles } from "@ohmail/ui/mail";
+import { fileLookOf, isAuthListFailure, listRetryIsOffered } from "@ohmail/app-logic/reader";
 import { NONE } from "../../host/index.js";
 import { useLocale, useText } from "../../text/index.js";
 import { FilePreview, isLinkList, type PdfLook } from "../look/FilePreview.js";
-import type { ReaderFile, ReaderFileList, ReaderFiles, ReaderParts } from "../ports.js";
-
-const KIND: Record<ReturnType<typeof fileLookOf>, string> = {
-  image: "IMG",
-  pdf: "PDF",
-  text: "TXT",
-  other: "FILE",
-};
-
-/** A file's kind as its tile prints it: the declared type's, or the name's ending as it stands, never cut. */
-function kindOf(item: ReaderFile): string {
-  const look = fileLookOf(item.mimeType);
-  /* Text says its own declared kind where that is a short word (CSV), plain text TXT. */
-  const mime = (item.mimeType.split(";")[0] ?? "").trim().toLowerCase();
-  /* A calendar part is ICS by its declared type alone — whatever the name ends in. */
-  if (
-    mime === "text/calendar" ||
-    mime === "application/ics" ||
-    (mime === "text/plain" && /\.ics$/i.test(item.filename))
-  )
-    return "ICS";
-  const sub = mime.split("/")[1] ?? "";
-  if (look === "text" && sub !== "plain" && /^[a-z]{2,4}$/.test(sub)) return sub.toUpperCase();
-  if (look !== "other") return KIND[look];
-  const dot = item.filename.lastIndexOf(".");
-  return dot > 0 && dot < item.filename.length - 1 ? item.filename.slice(dot + 1).toUpperCase() : KIND.other;
-}
-
-type Preview = (id: string, returnFocus: () => HTMLElement | null) => void | Promise<boolean>;
-
-function useFilePreview(look: Preview | null, id: string) {
-  const [failed, setFailed] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const trigger = useRef<HTMLButtonElement>(null);
-  const start = (anchor: HTMLElement) => {
-    if (look === null || busy) return;
-    const result = look(id, () => (anchor.isConnected ? anchor : trigger.current));
-    if (!(result instanceof Promise)) return;
-    setBusy(true);
-    void result
-      .then(
-        (shown) => {
-          if (shown === false) setFailed(true);
-        },
-        () => setFailed(true),
-      )
-      .finally(() => setBusy(false));
-  };
-  return { failed, busy, start, trigger };
-}
-
-/** A file this device knows by name and size only: nothing of it can be opened or saved here. */
-function NamedFile({ item }: { item: ReaderFile }) {
-  const locale = useLocale();
-  return <FileTile kind={kindOf(item)} name={item.filename} size={sizeOf(item.sizeBytes, locale)} />;
-}
-
-function Tile({
-  messageId,
-  item,
-  files,
-  preview,
-  shows,
-}: {
-  messageId: string;
-  item: ReaderFile;
-  files: ReaderFiles;
-  preview: Preview | null;
-  /** The host viewer's types, where it names them. */
-  shows?: ((mimeType: string) => boolean) | undefined;
-}) {
-  const t = useText("attachments");
-  const tb = useText("body");
-  const { host } = useFrame();
-  const look = fileLookOf(item.mimeType) !== "other" && (shows?.(item.mimeType) ?? true) ? preview : null;
-  const { failed, busy, start, trigger } = useFilePreview(look, item.id);
-  const [menu, setMenu] = useState<MenuTarget | null>(null);
-  const openMenu = (at: MenuTarget["at"], anchor: HTMLElement) => setMenu({ at, anchor });
-  const kind = kindOf(item);
-  const size = sizeOf(item.sizeBytes, useLocale());
-  if (item.state === "loading")
-    return <FileNotArrived state="fetching" kind={kind} name={item.filename} line={t("loading")} />;
-  if (item.state === "too_large")
-    return <FileNotArrived state="large" kind={kind} name={item.filename} line={t("tooLarge", { size })} />;
-  if (item.state === "failed") {
-    const fault = faultOf(item);
-    const reason = t(fault.key);
-    if (item.reasking) {
-      return (
-        <FileNotArrived
-          state="failed"
-          kind={kind}
-          name={item.filename}
-          line={t("faultWillRetry", { reason })}
-        />
-      );
-    }
-    const recover = host.session.recover;
-    const way =
-      fault.way === "retry"
-        ? { label: t("listRetry"), onPress: () => files.ensure(messageId, item.id, { retry: true }) }
-        : fault.way === "signIn" && recover !== NONE
-          ? { label: tb("signIn"), onPress: () => recover("signIn") }
-          : undefined;
-    return (
-      <>
-        <FileNotArrived
-          state="failed"
-          kind={kind}
-          name={item.filename}
-          line={reason}
-          way={way}
-          onMenu={way ? openMenu : undefined}
-        />
-        {way && menu ? (
-          <MailRowMenu target={menu} label={item.filename} onClose={() => setMenu(null)} items={[way]} />
-        ) : null}
-      </>
-    );
-  }
-  const thumb = thumbnailOf(item);
-  const download = {
-    label: t("download", { name: item.filename }),
-    busy: item.saving,
-    onPress: () => files.open(messageId, item.id),
-  };
-  if (failed) {
-    return (
-      <FileNotArrived
-        state="failed"
-        kind={kind}
-        name={item.filename}
-        line={t("previewFailed")}
-        way={{
-          label: t("previewSave"),
-          full: t("previewSaveFile", { name: item.filename }),
-          busy: download.busy,
-          onPress: download.onPress,
-        }}
-      />
-    );
-  }
-  const inspect = look
-    ? {
-        label: t("preview", { name: item.filename }),
-        busy,
-        ref: trigger,
-        onPress: (event: React.MouseEvent<HTMLButtonElement>) => start(event.currentTarget),
-      }
-    : null;
-  return (
-    <>
-      <FileTile
-        kind={kind}
-        name={item.filename}
-        size={item.inline ? `${size} · ${t("embedded")}` : size}
-        look={thumb ? <img src={thumb} alt="" /> : undefined}
-        main={inspect ?? download}
-        save={download}
-        onMenu={openMenu}
-      />
-      {menu ? (
-        <MailRowMenu
-          target={menu}
-          label={item.filename}
-          onClose={() => setMenu(null)}
-          items={[
-            ...(inspect
-              ? [{ label: inspect.label, icon: "clip" as const, onPress: () => start(menu.anchor) }]
-              : []),
-            { label: download.label, icon: "download", disabled: item.saving, onPress: download.onPress },
-          ]}
-        />
-      ) : null}
-    </>
-  );
-}
+import type { HostLook, ReaderFile, ReaderFileList, ReaderFiles, ReaderParts } from "../ports.js";
+import { kindOf, NamedFile, Tile } from "./Tile.js";
 
 function listFailureKey(code: string | null): string {
   if (isAuthListFailure(code)) return "listSignedOut";
@@ -206,14 +23,26 @@ function listFailureKey(code: string | null): string {
 function ListNotice({ list }: { list: Extract<ReaderFileList, { state: "failed" | "loading" }> }) {
   const t = useText("attachments");
   if (list.state === "loading") {
-    return list.retrying ? (
+    if (!list.retrying) return null;
+    /* Asked again by itself: without a line the notice says what to look at, and there is nothing to press. */
+    return list.code === "network" ? (
+      <FileNotArrived state="list" line={t("listOffline")} />
+    ) : (
       <FileNotArrived state="list" line={t("listRetrying")} way={{ label: t("listRetry"), busy: true }} />
-    ) : null;
+    );
   }
   const way = listRetryIsOffered(list.code, list.retryable)
     ? { label: t("listRetry"), onPress: list.onRetry }
     : undefined;
   return <FileNotArrived state="list" line={t(listFailureKey(list.code))} way={way} />;
+}
+
+/** A press on a file in a host with a viewer of its own: the file comes through the door first, then the viewer opens. */
+function hostPreview(files: ReaderParts["files"], viewer: HostLook, messageId: string) {
+  return (id: string) =>
+    files !== NONE && files.show
+      ? files.show(messageId, id, async () => (await viewer(messageId, id)) !== false)
+      : viewer(messageId, id);
 }
 
 export function LetterFiles({
@@ -241,7 +70,7 @@ export function LetterFiles({
   const select = (id: string, returnFocus: () => HTMLElement | null) =>
     setPicked({ id, returnFocus, messageId, selection });
   const preview =
-    viewer === NONE ? null : typeof viewer === "function" ? (id: string) => viewer(messageId, id) : select;
+    viewer === NONE ? null : typeof viewer === "function" ? hostPreview(files, viewer, messageId) : select;
   /* A host's own viewer may open fewer types than the reader looks at: a file of another type is saved. */
   const shows = typeof viewer === "function" ? viewer.shows : undefined;
   /* Keyed on the hold alone: the door changes identity while it fetches (Download all), a hold must not. */
@@ -345,9 +174,11 @@ export function LetterPreview({
   const item = items[index]!;
   const { releasePreviews, ensure } = files;
   useEffect(() => () => releasePreviews?.(messageId), [messageId, releasePreviews]);
+  /* Said for a file already here too: the one looked at is not let go for room. */
+  const idle = item.state === "idle";
   useEffect(() => {
-    if (item.state === "idle" && fileLookOf(item.mimeType) !== "other") ensure(messageId, activeId);
-  }, [activeId, ensure, item.mimeType, item.state, messageId]);
+    if (fileLookOf(item.mimeType) !== "other") ensure(messageId, activeId, { view: true });
+  }, [activeId, ensure, idle, item.mimeType, messageId]);
   const facts = [
     kindOf(item),
     sizeOf(item.sizeBytes, locale),
@@ -366,7 +197,7 @@ export function LetterPreview({
           ? (delta) => select(items[(index + delta + items.length) % items.length]!.id)
           : undefined
       }
-      retry={() => ensure(messageId, activeId, { retry: true })}
+      retry={() => ensure(messageId, activeId, { retry: true, view: true })}
       download={{ label: t("download"), busy: item.saving, onPress: () => files.open(messageId, activeId) }}
       all={
         items.length > 1 && items.length === listed.length

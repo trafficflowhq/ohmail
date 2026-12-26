@@ -731,6 +731,40 @@ it("keeps Shift-click on a selected list from starting native text selection", (
   expect(onPress).toHaveBeenCalledWith(true);
 });
 
+it("the first press with a key held picks the row, from anywhere on it, and does not open it", () => {
+  const onPress = vi.fn();
+  const onOpen = vi.fn();
+  const onDoubleOpen = vi.fn();
+  const flip = vi.fn();
+  render(
+    <Row
+      {...base}
+      when="08:47"
+      onWhen={flip}
+      onOpen={onOpen}
+      onDoubleOpen={onDoubleOpen}
+      selection={{ active: false, label: "Select", onPress }}
+      turn={{ label: "Done", icon: "check", onPress: vi.fn() }}
+    />,
+  );
+  const subject = within(row()).getByText(base.subject!);
+  expect(fireEvent.mouseDown(subject, { button: 0, shiftKey: true })).toBe(false);
+  fireEvent.click(subject, { shiftKey: true });
+  expect(onPress.mock.calls).toEqual([[true]]);
+  fireEvent.click(subject, { ctrlKey: true });
+  fireEvent.click(subject, { metaKey: true });
+  fireEvent.click(subject, { ctrlKey: true, shiftKey: true });
+  fireEvent.click(screen.getByRole("button", { name: "Done" }), { ctrlKey: true });
+  expect(onPress.mock.calls).toEqual([[true], [false], [false], [true], [false]]);
+  fireEvent.doubleClick(subject, { ctrlKey: true });
+  expect([onOpen, onDoubleOpen, flip].map((heard) => heard.mock.calls.length)).toEqual([0, 0, 0]);
+  /* Without a key the press opens as ever, and text can be selected by the mouse. */
+  expect(fireEvent.mouseDown(subject, { button: 0 })).toBe(true);
+  fireEvent.click(subject);
+  expect(onOpen).toHaveBeenCalledTimes(1);
+  expect(onPress).toHaveBeenCalledTimes(5);
+});
+
 describe("Row preview", () => {
   it("shows a code as written and a letter's first real words past a separator row of asterisks", () => {
     const { rerender, container } = render(<Row {...base} preview="Dein Bestätigungscode 482913" />);

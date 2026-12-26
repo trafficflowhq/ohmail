@@ -148,6 +148,23 @@ export function hasManyFolderRoots(folders: readonly FolderEntity[]): boolean {
 }
 
 /**
+ * The rows the query matches, whole-path gate as {@link folderMatches}, in two groups: the ones whose own
+ * name starts with the typed one first, the rest in their order. The start reads the leaf as it stands or
+ * composed, so a typed and a stored umlaut of different spellings still meet.
+ */
+export function matchingFolders<T extends { folder: FolderEntity }>(rows: readonly T[], looked: string): T[] {
+  const typed = looked.normalize("NFC");
+  const prefix: T[] = [];
+  const rest: T[] = [];
+  for (const row of rows) {
+    if (!folderMatches(row.folder.name, looked)) continue;
+    const leaf = folderLeafOf(row.folder.name).toLowerCase();
+    (leaf.startsWith(looked) || leaf.normalize("NFC").startsWith(typed) ? prefix : rest).push(row);
+  }
+  return [...prefix, ...rest];
+}
+
+/**
  * All folders as it stands: each mailbox's tree, a branch's folders only while it is opened (`opened` holds their
  * keys). While a name is typed, every folder whose path holds it, flat, the ones whose own name starts with it first.
  */
@@ -179,11 +196,7 @@ export function foldOf(
         if (branch && !opened.has(shelfKeyOf(row.folder))) hideAtDepth = row.depth;
       }
     } else {
-      const hits = tree.filter((row) => folderMatches(row.folder.name, looked));
-      const first = (f: FolderEntity) => (folderLeafOf(f.name).toLowerCase().startsWith(looked) ? 0 : 1);
-      rows = [...hits]
-        .sort((a, b) => first(a.folder) - first(b.folder))
-        .map((row) => ({ folder: row.folder, depth: 0, branch: false }));
+      rows = matchingFolders(tree, looked).map((row) => ({ folder: row.folder, depth: 0, branch: false }));
     }
     if (rows.length === 0) continue;
     /* A folder that reached the mirror without its mailbox's address still stands, under the mailbox's id. */

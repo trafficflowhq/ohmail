@@ -259,7 +259,7 @@ export default defineConfig({
       { find: "@ohmail/ui/sender-sheet", replacement: r("./packages/ui/src/sender-sheet.ts") },
       { find: "@ohmail/ui/viewport", replacement: r("./packages/ui/src/ui-zoom.ts") },
       { find: "@ohmail/ui/text-field", replacement: r("./packages/ui/src/primitives/TextField.tsx") },
-      { find: "@ohmail/ui/date-picker-view", replacement: r("./packages/ui/src/primitives/DatePicker.tsx") },
+      { find: "@ohmail/ui/place-by-anchor", replacement: r("./packages/ui/src/primitives/place-by-anchor.ts") },
       { find: "@ohmail/ui/toast", replacement: r("./packages/ui/src/primitives/toast-context.ts") },
       { find: "@ohmail/ui/long-text", replacement: r("./packages/ui/src/format/long-text.ts") },
       // The squares' window as a leaf, for the same reason: the phone's MarkSquare links it.

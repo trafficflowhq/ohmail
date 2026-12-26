@@ -9,6 +9,7 @@ import {
 } from "../../../test/support/wall-clock-days.js";
 import { mountPanel, press, pressVerb, type PanelMount } from "./_reader-1-panel.js";
 import { mountShell, press as pressReal, stubDom, unmountAll } from "./_draft-shell.js";
+import { pickDay } from "../../../packages/app/test/calendar/pick-day.js";
 import { typeInto } from "./fixtures/rich-editor-driver.js";
 
 /**
@@ -92,10 +93,10 @@ async function openPicker(): Promise<void> {
   await openStrip();
   await press(item("Pick a date"));
 }
-/** The picker's day, by its date as the kit names a day (`Sun 25 Oct 2026, …`). */
+/** The picker's day, by its full name (`Sunday 25 October, 02:30`). */
 const dayCell = (named: string): HTMLElement =>
   within(screen.getByRole("menu", { name: "Pick a date" })).getByRole("button", {
-    name: new RegExp(`^${named},`),
+    name: new RegExp(`^${named}(,|$)`),
   });
 /** Open the menu, read the hour the horizon SAYS, press it, hand back what it BOOKED. */
 async function choose(horizon: string): Promise<{ said: string | null; iso: string; panel: string }> {
@@ -153,7 +154,7 @@ describe("after midnight, Tomorrow is the coming morning (00:28 on a Sunday)", (
   it("the picker lets today be chosen while today's hour is still ahead", async () => {
     await mountBar(AUTUMN_SMALL_HOURS, "09:00");
     await openPicker();
-    const today = dayCell("Sun 25 Oct 2026");
+    const today = dayCell("Sunday 25 October");
     expect(today.hasAttribute("disabled"), "today is blocked at 00:28").toBe(false);
     await press(today);
     expect(log()).toContain("resurface:2026-10-25T08:00:00.000Z");
@@ -163,7 +164,7 @@ describe("after midnight, Tomorrow is the coming morning (00:28 on a Sunday)", (
     for (const [stored, open] of [["18:00", true], ["09:00", false]] as const) {
       await mountBar(PLAIN_EVE, stored);
       await openPicker();
-      const today = dayCell("Tue 11 Aug 2026");
+      const today = dayCell("Tuesday 11 August");
       expect(!today.hasAttribute("disabled"), `today at ${stored}`).toBe(open);
     }
   });
@@ -290,10 +291,10 @@ describe("a resurface across a clock change", () => {
     await mountBar(SPRING_EVE, "02:30");
     await openPicker();
     const cell = (named: string): string => dayCell(named).getAttribute("aria-label") ?? "";
-    expect(cell("Sun 28 Mar 2027"), "the skipped morning named no hour").toBe("Sun 28 Mar 2027, 03:30");
-    expect(cell("Mon 29 Mar 2027")).toBe("Mon 29 Mar 2027, 02:30");
+    expect(cell("Sunday 28 March"), "the skipped morning named no hour").toBe("Sunday 28 March, 03:30");
+    expect(cell("Monday 29 March")).toBe("Monday 29 March, 02:30");
     // The hour is the CELL's, not the field's: a day that books 03:30 may not say 02:30.
-    expect(cell("Sun 28 Mar 2027")).not.toContain("02:30");
+    expect(cell("Sunday 28 March")).not.toContain("02:30");
   });
 
   it("the picker's trigger promises no hour, because it names no day", async () => {
@@ -433,12 +434,13 @@ describe("the send-later field says which hour it will send at", () => {
   /** Type a wall clock into the card's day and time, and hand back everything the card is saying. */
   async function typeWhen(value: string): Promise<string> {
     const [day, time] = value.split("T");
-    await nativeValue(field("Date"), day!);
+    pickDay(card(), day!, { thisYear: String(new Date().getFullYear()) });
     await nativeValue(field("Time"), time!);
     return card().textContent ?? "";
   }
 
   it("names the hour it will book when the typed one is skipped", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date(Date.UTC(2026, 9, 20, 12)) });
     await openSendLater();
     expect(await typeWhen("2027-03-28T02:30"))
       .toContain("That will send at 03:30 — the clocks skip 02:30 that night.");
@@ -448,8 +450,9 @@ describe("the send-later field says which hour it will send at", () => {
     // Only Date is faked: the editor mounts on timers a fake clock would never advance.
     vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-10-25T01:55:00.000Z") });
     await openSendLater();
-    /* The earliest time the card offers (today's field's `min`, the card's seeded day and time). */
-    expect(`${field("Date").value}T${field("Time").value}`).toBe("2026-10-25T02:58");
+    /* The earliest time the card offers (the card's seeded day and time). */
+    expect(within(card()).getByRole("button", { name: "Date" }).textContent).toBe("Sun 25 Oct");
+    expect(field("Time").value).toBe("02:58");
     expect(await typeWhen("2026-10-25T02:58")).not.toContain("That time has passed");
     const confirm = within(card()).getByRole("button", { name: "Schedule send" }) as HTMLButtonElement;
     expect(confirm.disabled).toBe(false);
@@ -458,6 +461,8 @@ describe("the send-later field says which hour it will send at", () => {
   it("says nothing on the repeated hour or an ordinary one", async () => {
     // Both arms, because one alone cannot tell "never renders" from "renders correctly": the
     // autumn night books the time that was asked for, and an ordinary night has nothing to say.
+    // Both days lie ahead of the page's own: the card offers no day that has passed.
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date(Date.UTC(2026, 9, 20, 12)) });
     await openSendLater();
     for (const typed of ["2026-10-25T02:30", "2027-03-29T02:30"]) {
       expect(await typeWhen(typed), `a sentence appeared for ${typed}`).not.toContain("clocks skip");

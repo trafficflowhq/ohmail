@@ -12,6 +12,7 @@
 import { createContext, useEffect, useState } from "react";
 import { typography } from "@ohmail/tokens";
 import { design } from "@ohmail/tokens/design";
+import { bodyFormatLocale } from "./words";
 
 /** Where a marked link's address waits. Written only by the sanitizer's post-pass and the prose path's asked link. */
 export const ASK_ATTR = "data-ohmail-ask";
@@ -157,41 +158,43 @@ export function armAsks(
   };
 }
 
-/** Ask pages the app's own anchors hold (the prose path): one per address, counted per holder. */
+/** Ask pages the app's own anchors hold (the prose path): one per address per language, counted per holder. */
 const held = new Map<string, { href: string; holders: number }>();
 
 /**
  * A prose link uses the hosted route when supplied: the answer is the route of the address on
- * every render, never held until an effect runs. Otherwise one page is held per
- * address shared by every holder, at most {@link ASK_PAGES_MAX} at once, taken back with the last
- * holder. `null` until it is made, past the cap, or where no object URL can be made: no address.
+ * every render, never held until an effect runs. Otherwise one page is held per address per
+ * language, shared by every holder in that language, at most {@link ASK_PAGES_MAX} at once, each
+ * taken back with its last holder. `null` until it is made, past the cap, or where no object URL
+ * can be made: no address.
  */
 export function useAskPage(
   url: string,
   page: (url: string) => string,
   hosted?: (url: string) => string,
 ): string | null {
-  const [href, setHref] = useState<string | null>(null);
+  const [shown, setShown] = useState<{ key: string; href: string } | null>(null);
   const at = httpAddress(url);
+  const key = at === null || hosted ? null : JSON.stringify([bodyFormatLocale(), at]);
   useEffect(() => {
-    if (hosted) return undefined;
-    if (at === null || typeof URL.createObjectURL !== "function") return undefined;
-    let had = held.get(at);
+    if (key === null || at === null || typeof URL.createObjectURL !== "function") return undefined;
+    let had = held.get(key);
     if (had === undefined) {
       if (held.size >= ASK_PAGES_MAX) return undefined;
       had = { href: URL.createObjectURL(new Blob([page(at)], { type: "text/html;charset=utf-8" })), holders: 0 };
-      held.set(at, had);
+      held.set(key, had);
     }
     had.holders += 1;
-    setHref(had.href);
+    setShown({ key, href: had.href });
     return () => {
-      setHref(null);
+      setShown(null);
       if (--had.holders > 0) return;
-      held.delete(at);
+      held.delete(key);
       URL.revokeObjectURL(had.href);
     };
-  }, [url]); // eslint-disable-line react-hooks/exhaustive-deps -- a page is made once per address
-  return hosted ? (at === null ? null : hosted(at)) : href;
+    // The page callback stays out of the dependencies: callers may recreate it; a page is made once per key.
+  }, [key]);
+  return hosted ? (at === null ? null : hosted(at)) : shown?.key === key ? shown.href : null;
 }
 
 /** `URL.href` of an absolute http(s) address, else null: the rule `linkHref` reports links by. */

@@ -26,7 +26,7 @@ const buttons = (): Buttons => ({ date: blank(), more: blank(), views: blank() }
 function fixture(menu: Head["menu"], onOpen: Head["onOpen"], refs: Buttons): Head {
   return {
     menu,
-    where: { place: "month", anchor: "2026-12-26" },
+    where: { place: "month", anchor: "2026-12-26", today: "2026-12-26" },
     settings: {},
     port: null,
     anchors: { date: refs.date, more: refs.more, views: refs.views },
@@ -81,7 +81,7 @@ it("a date reached from the More menu returns the keys to the more button", () =
   fireEvent.click(screen.getByRole("menuitem", { name: "goToDate" }));
   expect(onOpen).toHaveBeenCalledWith("date");
   view.rerender(<MenuView menu="date" onOpen={onOpen} refs={refs} />);
-  expect(document.activeElement).toBe(view.container.querySelector('input[type="date"]'));
+  expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "date" }));
   const opener = refs.more.current;
   view.unmount();
   expect(document.activeElement).toBe(opener);

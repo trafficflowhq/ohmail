@@ -29,6 +29,7 @@ export {
   hasManyFolderRoots,
   LISTED_WHOLE,
   listsEveryFolder,
+  matchingFolders,
   RECENT_SIZE,
   SHELF_SIZE,
   shelfInPlace,

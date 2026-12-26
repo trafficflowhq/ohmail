@@ -86,17 +86,18 @@ function Navigation(props: CalendarRailProps & { readonly waiting?: string; read
     },
   ];
   const oneDay = showsOneDay(plan);
+  const shown = oneDay && route.place === "week" ? "day" : route.place;
   const pick = (place: CalendarPlaceId) =>
     commands.go({
       place,
-      sub: place === route.place || dayOfIso(route.sub) === null ? null : route.sub,
+      sub: place === shown || dayOfIso(route.sub) === null ? null : route.sub,
     });
   const tabs: DockPlace[] = PHONE_VIEWS.filter((id) => id !== "week" || !oneDay).map((id) => ({
     id,
     label: t(`view.${id}`),
     icon: id,
     words: true,
-    current: route.place === id || (oneDay && id === "day" && route.place === "week"),
+    current: shown === id,
     onPress: () => pick(id),
   }));
 

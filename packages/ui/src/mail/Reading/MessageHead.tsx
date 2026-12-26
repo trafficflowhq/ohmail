@@ -6,6 +6,7 @@ import { MessageHeadPerson, type HeadPerson } from "./MessageHeadPerson.js";
 import { recipientDisclosuresOverflow, recipientFit } from "./recipient-fit.js";
 import { AddressText } from "../AddressText.js";
 import { SelectionCircle, SelectionMark, type CircleSelection } from "../Lists/SelectionCircle.js";
+import { pickClickProps } from "../Lists/row-clicks.js";
 import "./message-head.css";
 
 export type { HeadPerson } from "./MessageHeadPerson.js";
@@ -192,6 +193,7 @@ export function MessageHead({
     <header
       className="oh-messagehead"
       {...mailContextTrigger(menu?.onContext)}
+      {...pickClickProps(selection?.control)}
       data-noted={note ? "" : undefined}
       data-preview={preview ? "" : undefined}
     >

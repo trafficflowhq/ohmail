@@ -7,25 +7,16 @@
 }
 
 .sc-list {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  height: 100%;
-}
-.sc-work {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  flex: 1 1 auto;
-  min-height: 0;
-}
-.sc-scroll {
   /* Keep the sender's name readable while the address gives up room. */
   --oh-row-domain-name-shrink: 1;
   --oh-row-domain-address-shrink: 1000;
-  flex: 1 1 auto;
+  position: relative;
   min-height: 0;
-  overflow-y: auto;
+  height: 100%;
+}
+/* A short section's paper ends at its rows. */
+.sc-list .pl-page {
+  min-height: 0;
 }
 .sc-applying {
   position: absolute;
@@ -80,7 +71,7 @@
 :root[data-device="phone"] .sc-tools {
   padding-inline-end: var(--s2);
 }
-:root[data-device="phone"][data-face="mono"] .sc-scroll {
+:root[data-device="phone"][data-face="mono"] .sc-list .pl-scroll {
   margin-block-start: var(--ringw);
 }
 :root[data-device="phone"][data-face="mono"] .sc-tools {

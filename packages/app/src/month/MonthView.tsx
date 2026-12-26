@@ -3,6 +3,7 @@
  * A press on a date opens its Day, on a cell picks the day (on the picked one, opens it), on +N opens the
  * Day, on a line opens the event. On a phone, a date opens its agenda under a compact month.
  */
+import { miniDay } from "../calendar/MonthPicker.js";
 import { ZoneNotice } from "../calendar/ZoneNotice.js";
 import { useMemo } from "react";
 import { Button } from "@ohmail/ui/base";
@@ -29,7 +30,7 @@ import {
 import type { CalendarEventDrag, CalendarViewProps } from "../calendar/view.js";
 import { useCalendarMenu } from "../calendar/event-menu-trigger.js";
 import { monthSelection } from "./month-selection.js";
-import { offLabel, spokenRun } from "./spoken-run.js";
+import { spokenLine, spokenRun } from "./spoken-run.js";
 import { useCalendarSwipe } from "../calendar/use-calendar-swipe.js";
 import { HeldNotice } from "../calendar/HeldNotice.js";
 import { useLocale, useText, type Text } from "../text/index.js";
@@ -53,22 +54,6 @@ export interface MonthViewProps {
 }
 
 const keyOf = (e: ViewEvent): string => e.id;
-
-/**
- * A day's own timed line, said for the ear: its time and title, then the day it stands on — the cells'
- * numbers are separate buttons, so without the day a line names no date. The cancellation comes last.
- */
-const spokenLine = (
-  piece: { readonly item: ViewEvent; readonly startMinute: number | null },
-  day: string,
-  t: ReturnType<typeof useText>,
-  locale: string,
-  thisYear: string,
-): string | undefined => {
-  if (piece.startMinute === null) return piece.item.state === "off" ? offLabel(piece, t, locale) : undefined;
-  const said = `${clockTime(piece.startMinute, locale)} ${piece.item.title}, ${dayLong(day, locale, thisYear)}`;
-  return piece.item.state === "off" ? `${said}, ${t("edit.cancelled")}` : said;
-};
 
 export function MonthView({
   input,
@@ -155,7 +140,7 @@ export function MonthView({
       <div className="cal-mo" data-device="phone">
         {notice}
         <div className="cal-mo-pick" {...swipe}>
-          <PhoneMonth {...{ input, acts, grid, onSlot, selection }} onDayPress={pick} />
+          <PhoneMonth {...{ input, acts, grid, picked, onSlot, selection }} onDayPress={pick} />
         </div>
         <Button kind="quiet" size="s" icon="back" onPress={onCloseDay}>
           {t("back")}
@@ -183,6 +168,7 @@ function PhoneMonth({
   input,
   acts,
   grid,
+  picked,
   onSlot,
   selection,
   onDayPress,
@@ -190,6 +176,7 @@ function PhoneMonth({
   input: RangeInput;
   acts: RangeActs;
   grid: Grid;
+  picked: string;
   onSlot: CalendarViewProps["onSlot"];
   selection: CalendarViewProps["monthSelection"];
   onDayPress: (day: string) => void;
@@ -205,13 +192,8 @@ function PhoneMonth({
       weekdays={weekdayNames(locale, input.weekStart, "narrow")}
       days={grid.weeks.flatMap((week) =>
         week.days.map((d, index) => ({
-          id: d.id,
-          number: String(d.day),
-          label: dayLong(d.id, locale, thisYear),
-          today: d.today,
+          ...miniDay(d, picked, locale, thisYear),
           weekend: (input.weekStart + index) % 7 >= 5,
-          picked: d.picked,
-          outside: d.outside,
           run:
             selection && d.id >= selection.first && d.id <= selection.last
               ? {

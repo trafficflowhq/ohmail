@@ -24,7 +24,7 @@ import { avatarHue, rowAddress, rowStamp, senderName, tagsOfMessage } from "@ohm
 import { displayAddress } from "@ohmail/app-logic/text/idn";
 import { fragmentOf, routeOf } from "../frame/route.js";
 import { keepOhboxForCalendar, takeOhboxAfterCalendar } from "../frame/route-memory.js";
-import { useFrame, useOhboxPosition, useResumingReader, useSelectionBar } from "../frame/commands.js";
+import { useFrame, useOhboxPosition, useResumingReader } from "../frame/commands.js";
 import { isCalendarPlace } from "../frame/product.js";
 import { usePlaceLiveArgs } from "../frame/place-live.js";
 import { useRailDrag } from "../frame/rail-drag.js";
@@ -124,7 +124,7 @@ function useOwn(
   );
   const anchors = useMemo(
     () => ({
-      pickTag: () => page()?.querySelector<HTMLElement>(`${SEATED.list} .ob-foot`) ?? null,
+      pickTag: () => page()?.querySelector<HTMLElement>(`${SEATED.list} .pl-selection-foot`) ?? null,
       row: (id: string) => {
         const doc = page();
         return doc === null ? null : rowOf(doc, id);
@@ -218,8 +218,6 @@ function useOhboxListFocus(
   const scroller = model.listScrollerRef;
   useOhboxScroll(model);
   useLayoutEffect(() => page.from(scroller), [page, scroller]);
-  /* The selection's bar stands at the list's foot while rows are picked: on a phone the frame draws no dock over it. */
-  useSelectionBar(model.pickedRowCount > 0, model.clearPicked);
   useRowFocusFollow(model.selected?.id ?? null, page.read);
   useStagedKeys(model.staged, page.read);
   useListKeepsKeyboard(page.read);

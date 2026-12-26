@@ -87,18 +87,21 @@ export function alertsAhead(input: AheadInput): NoticeAhead[] {
   if (silent) return [];
   const today = nowIn(input.nowMs, input.zone, input.zones);
   if (today === null) return [];
+  const from = input.nowMs - AHEAD_LATE_MS;
+  const until = input.nowMs + AHEAD_DAYS * DAY_MS;
+  // The last start an alarm at the ceiling may still reach back into the cutoff, as the reader's day: a clock change
+  // must not push that day past the window.
+  const lastDay = nowIn(until + NOTICE_LEAD_MAX_MIN * 60_000, input.zone, input.zones);
   const { shown } = occurrencesIn({
     events: input.events,
     calendars: input.calendars.filter((calendar) => calendar.access !== "busy"),
     query: {
       from: addDays(today.day, -1),
-      to: addDays(today.day, AHEAD_DAYS + Math.ceil(NOTICE_LEAD_MAX_MIN / 1440)),
+      to: lastDay?.day ?? addDays(today.day, AHEAD_DAYS + Math.ceil(NOTICE_LEAD_MAX_MIN / 1440)),
     },
     zone: input.zone,
     zones: input.zones,
   });
-  const from = input.nowMs - AHEAD_LATE_MS;
-  const until = input.nowMs + AHEAD_DAYS * DAY_MS;
   const out: NoticeAhead[] = [];
   for (const o of shown) {
     // A changed day of a series rings by its own record's alarms, under its own record's id.

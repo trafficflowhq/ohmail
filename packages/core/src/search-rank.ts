@@ -77,7 +77,7 @@ export function compareRanked(a: RankedRow, b: RankedRow): number {
     if (b.dateMs === null) return -1;
     return b.dateMs - a.dateMs;
   }
-  return a.id.localeCompare(b.id);
+  return a.id < b.id ? 1 : a.id > b.id ? -1 : 0;
 }
 
 /**
@@ -210,7 +210,9 @@ function readExclusions(q: string): { asked: string; excluded: string[] } {
     const o = open.pop()!;
     const held = ops.filter((x) => x.start > o && x.end <= i);
     const removed = (x: { start: number; out: boolean }): boolean => x.out || cut[x.start] === 1;
-    if (cut[o] === 1 || cut[i] === 1 || (held.length > 0 && held.every(removed))) cut[o] = cut[i] = 1;
+    // An emptied group goes whole, stray separators included; a group with a cut edge loses just its ends.
+    if (cut[o] === 1 || cut[i] === 1) cut[o] = cut[i] = 1;
+    else if (held.length > 0 && held.every(removed)) cut.fill(1, o, i + 1);
   }
   let asked = "";
   for (let i = 0; i < q.length; i++) asked += cut[i] === 1 ? " " : q[i];

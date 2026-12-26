@@ -1,6 +1,6 @@
 /**
- * THE VIEW'S PARTS: what is asked of the person before anything leaves (Mark all spam's question, the unsubscribe
- * question), the one way a decision leaves, what stands open beside the open sender, and the open letters' bodies.
+ * THE VIEW'S PARTS: the unsubscribe question, the one way a decision leaves, what stands open beside the open
+ * sender, and the open letters' bodies. What is asked about several senders at once is `bulk-ask.ts`.
  */
 import type { ScreenerSenderDTO } from "@ohmail/wire";
 import { useEffect, useRef, useState } from "react";
@@ -13,172 +13,11 @@ import { scopeMayMount, type StorageScope } from "../storage/scope.js";
 import type { DecisionDestination, DecisionScope } from "./decision.js";
 import type { KeySegment } from "./keys.js";
 import { nextAfterDecision } from "./next-sender.js";
-import type { ConfirmedBulkDecision, ConfirmedSenders, ScreenerState } from "./screener-state.js";
-import { filterGroupOf, type ScreenerFilterId } from "./filter.js";
-import { acceptDestOf } from "./screener-state.js";
+import type { ScreenerState } from "./screener-state.js";
 import type { ScreenerAsk, ScreenerShown } from "./view.js";
 import { decideOne, rowChoices } from "./view-conversation.js";
 
 export { refused };
-
-type BulkKind = "allSpam" | "applySuggestions" | "picked";
-const bulkAcknowledgement: Record<BulkKind, ScreenerAcknowledgement> = {
-  allSpam: "bulkSpamUnsubscribe",
-  applySuggestions: "applySuggestions",
-  picked: "bulkScreenOutUnsubscribe",
-};
-
-const unsubscribeCount = (senders: ConfirmedSenders): number =>
-  new Set([...senders.values()].flatMap((entry) => entry.unsubscribeIds)).size;
-
-/** Keep only the senders and letters still eligible under the confirmation's original scope. */
-function stillWaiting(
-  confirmed: ConfirmedSenders | undefined,
-  rowIds: ReadonlyMap<string, ReadonlySet<string>>,
-): ConfirmedSenders {
-  const remaining = new Map<string, ConfirmedBulkDecision>();
-  for (const [key, entry] of confirmed ?? []) {
-    const own = rowIds.get(key);
-    if (!own || !entry.ids.some((id) => own.has(id))) continue;
-    const visible =
-      entry.scope === "sender"
-        ? own
-        : new Set(
-            [...rowIds]
-              .filter(([from]) => domainOfAddress(from) === domainOfAddress(key))
-              .flatMap(([, ids]) => [...ids]),
-          );
-    const ids = entry.ids.filter((id) => visible.has(id));
-    remaining.set(key, {
-      ...entry,
-      ids,
-      unsubscribeIds: entry.unsubscribeIds.filter((id) => visible.has(id)),
-    });
-  }
-  return remaining;
-}
-
-/** Both bulk actions share one account-bound snapshot of the selected group, including unsubscribe requests. */
-export function useBulkAsk(
-  state: ScreenerState,
-  segment: KeySegment,
-  scopeOf: (row: ScreenerSenderDTO) => DecisionScope,
-  simulated: boolean,
-  active: ScreenerFilterId | null = null,
-) {
-  const engine = useEngineOrNull();
-  const acknowledgements = useScreenerAcknowledgements();
-  const [draft, setDraft] = useState<{
-    engine: typeof engine;
-    account: ScreenerState["accountScope"];
-    kind: BulkKind;
-    senders: ConfirmedSenders;
-  } | null>(null);
-  const current =
-    segment === "waiting" && draft?.engine === engine && draft.account === state.accountScope ? draft : null;
-  const waiting = state.waiting.filter(
-    (row) => !state.isExiting(row.id) && (active === null || filterGroupOf(row) === active),
-  );
-  const rowIds = new Map(
-    waiting.map((row) => [
-      senderKey(row.from.address),
-      new Set(row.held.length ? row.held.map((letter) => letter.id) : [row.id]),
-    ]),
-  );
-  const remaining = stillWaiting(current?.senders, rowIds);
-  const requests = unsubscribeCount(remaining);
-  const reconcileDraft = () => {
-    if (!draft) return;
-    if (!current || !remaining.size) {
-      setDraft(null);
-      return;
-    }
-    if (
-      remaining.size !== current.senders.size ||
-      [...remaining].some(([key, entry]) => entry.ids.length !== current.senders.get(key)?.ids.length)
-    )
-      setDraft({ ...current, senders: remaining });
-  };
-  useEffect(reconcileDraft);
-  const file = (kind: BulkKind, senders: ConfirmedSenders) => {
-    if (refused(state.role)) return;
-    if (kind === "allSpam")
-      state.markAllSpam(
-        () => "sender",
-        (row) => senders.has(senderKey(row.from.address)),
-        senders,
-      );
-    else state.applyAll(scopeOf, senders);
-  };
-  const begin = (
-    kind: BulkKind,
-    picked?: { ids: readonly string[]; dest: DecisionDestination; read: boolean },
-  ) => {
-    if (current || refused(state.role) || state.applying != null) return;
-    const chosen = picked ? new Set(picked.ids) : null;
-    const senders = new Map(
-      waiting.flatMap((row) => {
-        if (chosen && !chosen.has(row.id)) return [];
-        const key = senderKey(row.from.address);
-        const dest = picked?.dest ?? (kind === "allSpam" ? "spam" : acceptDestOf(row));
-        if (!dest) return [];
-        const scope = kind === "applySuggestions" ? scopeOf(row) : "sender";
-        const ids =
-          scope === "sender"
-            ? [...(rowIds.get(key) ?? [])]
-            : [
-                ...new Set(
-                  [...rowIds]
-                    .filter(([other]) => domainOfAddress(other) === domainOfAddress(key))
-                    .flatMap(([, ids]) => [...ids]),
-                ),
-              ];
-        const demoting = dest === "spam" || dest === "screened";
-        const unsubscribeIds =
-          !demoting || simulated
-            ? []
-            : (state.bulkUnsubscribeIds?.(row, scope, ids) ??
-              ((state.unsubClaimOf?.(row, scope) ?? "none") === "none" ? [] : ids));
-        return [[key, { scope, dest, ids, unsubscribeIds, read: picked?.read }] as const];
-      }),
-    );
-    if (!senders.size) return;
-    const sendsRequests = unsubscribeCount(senders) > 0;
-    if (
-      (sendsRequests && acknowledgements.has(bulkAcknowledgement[kind])) ||
-      (kind === "applySuggestions" && !sendsRequests) ||
-      (picked && picked.dest !== "screened" && picked.dest !== "spam")
-    )
-      file(kind, senders);
-    else setDraft({ engine, account: state.accountScope, kind, senders });
-  };
-  return {
-    bulk: {
-      spamAllCount: active === null ? state.spamAllCount : waiting.length,
-      suggestedCount: active === null ? state.suggestedCount : active === "none" ? 0 : waiting.length,
-    },
-    question:
-      current && remaining.size > 0
-        ? {
-            kind: current.kind,
-            senders: waiting.filter((row) => remaining.has(senderKey(row.from.address))),
-            unsubscribeCount: requests,
-          }
-        : null,
-    close: () => setDraft(null),
-    begin: (kind: Exclude<BulkKind, "picked">) => begin(kind),
-    beginPicked: (ids: readonly string[], dest: DecisionDestination, read = false) =>
-      begin(dest === "spam" ? "allSpam" : "picked", { ids, dest, read }),
-    answer: (yes: boolean) => {
-      setDraft(null);
-      if (yes && current && remaining.size) {
-        if (requests > 0 && !refused(state.role))
-          acknowledgements.remember?.(bulkAcknowledgement[current.kind]);
-        file(current.kind, remaining);
-      }
-    },
-  };
-}
 
 /** One fetch, one slot's wait, and time for the mirror to publish the answer. */
 export const HELD_BODY_STALL_MS = BODY_FETCH_TIMEOUT_MS * 2 + 3_000;

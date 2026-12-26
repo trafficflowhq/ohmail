@@ -179,7 +179,8 @@ function Block(p: EventBlockProps) {
   const handles = p.handles && !p.viewOnly;
   const detailId = useId();
   const detail = showStatus ? p.status?.text : p.second;
-  const describedBy = layout.second && p.label && detail && !p.label.includes(detail) ? detailId : undefined;
+  const describedBy =
+    layout.second && p.label && detail && !`, ${p.label}, `.includes(`, ${detail}, `) ? detailId : undefined;
   const chip = (
     <button
       {...shared(p, layout.style)}

@@ -244,7 +244,7 @@ describe("opening and saving files through the desktop host's mail ground", () =
 
   it("uses browser downloads until the desktop arms its native file commands", async () => {
     const invoke = vi.fn(async (command: string, _payload: unknown) => command === "stage_attachment_preview"
-      ? { url: "blob:staged-image", token: "fixture-preview" }
+      ? { url: "blob:staged-image", token: "fixture-preview", size: 4 }
       : null);
     const downloads: string[] = [];
     const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
@@ -270,7 +270,9 @@ describe("opening and saving files through the desktop host's mail ground", () =
         fireEvent.click(screen.getByRole("button", { name: "Save notes" }));
         fireEvent.click(screen.getByRole("button", { name: "Preview photo" }));
       });
-      expect(invoke).toHaveBeenCalledTimes(2);
+      // The file to save is fetched as the one to look at is, once each, and saved out of the shell's hold.
+      expect(invoke).toHaveBeenCalledTimes(3);
+      expect(invoke).toHaveBeenCalledWith("stage_attachment_preview", { attachmentId: "file", mimeType: "application/pdf" });
       expect(invoke).toHaveBeenCalledWith("save_attachment", { attachmentId: "file", filename: "notes.pdf" });
       expect(invoke).toHaveBeenCalledWith("stage_attachment_preview", { attachmentId: "image", mimeType: "image/png" });
       expect(downloads).toEqual(["notes.pdf"]);

@@ -54,10 +54,13 @@ export function useStoreLetter(
     }
     let here = true;
     setAnswer({ id: openId, letter: ASKING });
-    const pageRow = known.current?.id === openId ? known.current : engine.storePageRowById(openId);
+    /* The list may supply the row while the ask is pending: keep one initial capture, look up again on the answer. */
+    const lookUp = () => (known.current?.id === openId ? known.current : engine.storePageRowById(openId));
+    const initial = lookUp();
     void engine.fetchMessage(openId).then((out) => {
       if (!here || (reference !== "trash" && engine.messageIsGone(openId))) return;
-      const fallback = out.state === "unavailable" && pageRow ? engine.storePageRow(pageRow) : null;
+      const row = out.state === "unavailable" ? (lookUp() ?? initial) : null;
+      const fallback = row ? engine.storePageRow(row) : null;
       setAnswer({
         id: openId,
         letter:

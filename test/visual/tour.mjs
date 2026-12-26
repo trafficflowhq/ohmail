@@ -229,7 +229,7 @@ async function screener(page, visit, surface) {
         await visit("screener-tablet-" + width, async () => {
           await page.setViewportSize({ width, height });
           await page.waitForFunction(() => {
-            const rows = document.querySelectorAll(".sc-scroll .oh-row");
+            const rows = document.querySelectorAll(".pl-scroll .oh-row");
             const tools = document.querySelector(".sc-tools");
             if (!tools || rows.length < 2) return false;
             return [...rows].every((row) => {

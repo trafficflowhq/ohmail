@@ -52,12 +52,12 @@ const ACCOUNT_NAMESPACES = [
   "security", "accountSecurity", "stepUp", "passwordChange",
 ];
 const CALENDAR_NAMESPACES = [
-  ...FRAME_NAMESPACES, "calendar", "calsettings", "event", "calmail", "relativeTime", "viewError", "place",
+  ...FRAME_NAMESPACES, "calendar", "calsettings", "event", "calmail", "relativeTime", "dayPicker", "viewError", "place",
   "week", "day", "month", "year", "agenda", "calsearch", "calsetup", "invitations", "frommail",
   "settings", "settingsMenu", "settingsGeneral", "settingsNotifications", "phoneSettings", ...ACCOUNT_NAMESPACES, "servers",
 ];
 export const PAGE_NAMESPACES = [
-  ...FRAME_NAMESPACES, "rail", "cursor", "viewError", "sync", "sendingLine", "place", "relativeTime", "quickFind",
+  ...FRAME_NAMESPACES, "rail", "cursor", "viewError", "sync", "sendingLine", "place", "relativeTime", "dayPicker", "quickFind",
   "ohbox", "action", "markAll", "reader", "body", "message", "mailBody", "bodyText", "attachments", "icsEvent",
   "attachmentPreview", "aiRefusal", "compose", "draftReply", "sentCopy", "reply", "write",
   "screener", "seed", "screening", "reads", "stream", "news", "receipts", "triage", "later", "parked", "resurface",
@@ -230,6 +230,8 @@ async function page({ out, name, entry, template, define, plugins, splitting = f
     // The JSX functions stand under names of this build (web/jsx-runtime.js), which the minifier shortens.
     jsxImportSource: WEB,
     conditions: ["ohmail-source"],
+    // Asked for by a CommonJS file, it would come as CommonJS too, with every helper of tslib; its own module form takes two.
+    alias: { "intl-messageformat": "intl-messageformat/lib/index.js" },
     define: { "process.env.NODE_ENV": '"production"', ...define },
     loader: { ".woff2": "file", ".png": "file", ".svg": "file", ".webp": "file" },
     assetNames: "assets/[name]-[hash]",

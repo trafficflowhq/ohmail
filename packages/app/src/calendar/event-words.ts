@@ -73,13 +73,32 @@ export function eventWhen(
     return `${date}, ${from}–${dayShort(finish.first, locale)}, ${clockTime(finish.startMinute, locale)}`;
   }
   if (!length || span.endMinute === null) return `${date}, ${from}`;
-  let range = `${from}–${clockTime(span.endMinute, locale)}`;
-  // On the night the clocks go back an end can show its start's reading, or an earlier one: its length says which.
-  if (b && span.endMinute <= span.startMinute) {
-    const between = boundariesOf({ start: a, end: b }, zone, zones);
-    if (between) range += ` (${elapsedWords((between.last - between.first) / 60_000, locale)})`;
-  }
-  return length === "dated" ? `${date}, ${range}` : range;
+  const suffix = endClockSuffix(
+    { start: a, end: b || a },
+    span.startMinute,
+    span.endMinute,
+    zone,
+    zones,
+    locale,
+  );
+  return length === "dated" ? `${date}, ${from}${suffix}` : `${from}${suffix}`;
+}
+
+// On the night the clocks go back an end can show its start's reading, or an earlier one: its length says which.
+// A start alone (equal or earlier reading with no elapsed time) keeps just its start clock.
+function endClockSuffix(
+  event: Parameters<typeof boundariesOf>[0],
+  startMinute: number | null,
+  endMinute: number,
+  zone: string,
+  zones: ZoneSource,
+  locale: string,
+): string {
+  const folded = startMinute !== null && endMinute <= startMinute;
+  if (!folded) return `–${clockTime(endMinute, locale)}`;
+  const between = boundariesOf(event, zone, zones);
+  if (!between || between.last <= between.first) return "";
+  return `–${clockTime(endMinute, locale)} (${elapsedWords((between.last - between.first) / 60_000, locale)})`;
 }
 
 export function calendarInterval(
@@ -104,11 +123,7 @@ export function calendarInterval(
       const lastMinute = span.allDay ? null : (end?.startMinute ?? span.endMinute);
       when = t("interval", { first: when, last: dated(last, lastMinute) });
     } else if (span.endMinute !== null) {
-      // On the night the clocks go back an end can show its start's reading, or an earlier one: its length says which.
-      const folded = span.startMinute !== null && span.endMinute <= span.startMinute;
-      const between = folded ? boundariesOf(event, zone, zones) : null;
-      if (!folded || between) when += `–${clockTime(span.endMinute, locale)}`;
-      if (between) when += ` (${elapsedWords((between.last - between.first) / 60_000, locale)})`;
+      when += endClockSuffix(event, span.startMinute, span.endMinute, zone, zones, locale);
     }
   }
   return when;

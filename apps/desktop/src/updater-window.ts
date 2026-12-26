@@ -150,7 +150,9 @@ export const UPDATER_JS = `(function () {
     }
     if (!fill || !pct || !status || !track) return;
     if (total !== null) {
-      var percent = Math.max(0, Math.min(100, Math.round((downloaded / total) * 100)));
+      // The same share the main window's Settings pane computes (floor, not round): a download at
+      // 99.6% of the total must still say "downloading", never claim verification early.
+      var percent = Math.max(0, Math.min(100, Math.floor((downloaded * 100) / total)));
       track.classList.remove("is-indeterminate");
       fill.style.width = percent + "%";
       track.setAttribute("aria-valuenow", String(percent));

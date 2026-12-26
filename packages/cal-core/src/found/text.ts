@@ -80,26 +80,30 @@ function hasLetter(s: string): boolean {
   return false;
 }
 
+/** What a line is at the quote boundary: not a head, a header standing on its own, or an author's attribution. */
+type QuoteHeadKind = "none" | "standalone" | "attribution";
+
 /**
  * A line that begins a quoted letter: "… wrote:", "Am … schrieb Lea:", "-----Original Message-----",
  * "Von: Lea …". A rule of dashes alone, or "From: 10:00" in an event's own lines, is none.
  */
-function isQuoteHead(line: string, nextLine: string): boolean {
+function quoteHeadKind(line: string, nextLine: string): QuoteHeadKind {
   const lead = line.trimStart();
-  if (lead.startsWith("-----")) return hasLetter(lead);
-  if (startsWithAny(lead, QUOTE_HEAD_STARTS)) return true;
+  if (lead.startsWith("-----")) return hasLetter(lead) ? "standalone" : "none";
+  if (startsWithAny(lead, QUOTE_HEAD_STARTS)) return "standalone";
   if (startsWithAny(lead, FROM_STARTS)) {
     const rest = lead.slice(lead.indexOf(":") + 1).trimStart();
     const digit = rest.charCodeAt(0) >= 48 && rest.charCodeAt(0) <= 57;
-    return !digit || startsWithAny(nextLine, HEAD_FIELDS);
+    if (!digit || startsWithAny(nextLine, HEAD_FIELDS)) return "standalone";
+    return "none";
   }
   const tail = lead.trimEnd();
-  if (!tail.endsWith(":")) return false;
+  if (!tail.endsWith(":")) return "none";
   const low = tail.toLowerCase();
-  if (low.endsWith("wrote:") || low.endsWith("schrieb:")) return true;
+  if (low.endsWith("wrote:") || low.endsWith("schrieb:")) return "attribution";
   // A head wrapped by its mail program: "Am … schrieb Lea Brunner <lea@…>:", "<lea@…>:" on a line of its own.
-  if (low.includes(" schrieb ") || low.includes(" wrote") || low.startsWith("schrieb ")) return true;
-  return low.startsWith("<") && low.endsWith(">:");
+  if (low.includes(" schrieb ") || low.includes(" wrote") || low.startsWith("schrieb ")) return "attribution";
+  return low.startsWith("<") && low.endsWith(">:") ? "attribution" : "none";
 }
 
 /** A kept line that a wrapped quote head began: "On Tue, 10 Nov 2026 at 15:05 Lea …", "Am … um 15:05". */
@@ -130,9 +134,16 @@ export function foundLetterText(letter: FoundLetter, limits: FoundLimits = DEFAU
   let at: { line: string; next: number } | null = lineAt(0);
   while (at !== null) {
     const after: { line: string; next: number } | null = at.next <= body.length ? lineAt(at.next) : null;
-    if (isQuoteHead(at.line, after?.line ?? "")) {
+    const kind = quoteHeadKind(at.line, after?.line ?? "");
+    if (kind !== "none") {
       // A head that began on this line stands whole; only its predecessor from a wrap goes.
-      if (kept.length > 1 && !beganHead(at.line) && beganHead(kept[kept.length - 1]!)) kept.pop();
+      if (
+        kind === "attribution" &&
+        kept.length > 1 &&
+        !beganHead(at.line) &&
+        beganHead(kept[kept.length - 1]!)
+      )
+        kept.pop();
       break;
     }
     if (!at.line.trimStart().startsWith(">")) kept.push(at.line);

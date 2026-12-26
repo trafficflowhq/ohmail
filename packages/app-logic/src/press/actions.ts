@@ -121,7 +121,8 @@ export interface BulkActionOptions {
   readonly via?: "glance";
   /** The rows the press was made on, where a row stands for several letters: what the report counts. */
   readonly rows?: number;
-  readonly resurfaceAt?: string;
+  /** When Resurface brings them back: an instant, or null for now. Absent: tomorrow at the account's hour. */
+  readonly resurfaceAt?: string | null;
 }
 
 export type BulkAction =

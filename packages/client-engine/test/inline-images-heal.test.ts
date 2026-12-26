@@ -168,9 +168,23 @@ describe("an inline picture heals after a transient failure", () => {
 
   it(`asks at most ${REASK_MAX} times while the wire keeps failing`, async () => {
     const { engine, calls } = rig([wire()], { part: () => offline() });
-    await engine.loadInlineImages("m1", ["logo@corp"]);
-    for (let i = 0; i < REASK_MAX + 2; i++) await drain(engine);
-    expect(calls.part.length).toBe(1 + REASK_MAX);
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      await engine.loadInlineImages("m1", ["logo@corp"]);
+      // The first completed drain takes the first re-ask at once; the ones after it wait their time.
+      await drain(engine);
+      await drain(engine);
+      expect(calls.part.length).toBe(2);
+      for (let i = 0; i < REASK_MAX + 2; i++) {
+        vi.setSystemTime(Date.now() + 240_000);
+        await drain(engine);
+        engine.reaskDueParts();
+        await settle();
+      }
+      expect(calls.part.length).toBe(1 + REASK_MAX);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("control: a cid no part carries asks nothing on any drain, and stays absent", async () => {

@@ -162,10 +162,10 @@ const DE_MONTHS = indexed(
 const set = (...words: string[]): ReadonlySet<string> => new Set(words);
 
 /**
- * English words that name a day and its evening at once: a relative day (days after the letter's)
- * that also moves a clock beside it to the afternoon. One row puts such a word in both tables.
+ * English words that name a day and its night at once: a relative day (days after the letter's)
+ * that also moves a clock beside it into the night. One row puts such a word in both tables.
  */
-const EN_EVENING_DAYS: readonly (readonly [string, number])[] = [];
+const EN_EVENING_DAYS: readonly (readonly [string, number])[] = [["to" + "night", 0]];
 const shortForms = (...maps: ReadonlyMap<string, number>[]): string[] =>
   maps.flatMap((m) => [...m.keys()].filter((k) => k.length <= 4));
 
@@ -254,7 +254,7 @@ const EN: Lexicon = {
   ),
   halves: new Map<string, HalfWord>([
     ...EN_HALVES,
-    ...EN_EVENING_DAYS.map(([w]): [string, HalfWord] => [w, "pm"]),
+    ...EN_EVENING_DAYS.map(([w]): [string, HalfWord] => [w, "night"]),
   ]),
   halfLinks: set("in", "the", "at"),
   greetings: set("good"),

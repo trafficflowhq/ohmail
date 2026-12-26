@@ -270,6 +270,10 @@ export function useSuggestions<R extends SuggestionRow = SuggestionRow>(
   useLayoutEffect(() => {
     onChanged.current = { show, close };
   });
+  /* A new store answers a different source; the old offer, keys and question must go before any typing on it. */
+  useLayoutEffect(() => {
+    onChanged.current.close();
+  }, [options.store]);
   useLayoutEffect(() => {
     if (typing.current) onChanged.current.show(false);
     else onChanged.current.close();

@@ -135,15 +135,18 @@ export interface SearchLive {
 }
 
 /** The squares of a row's conversation, as History and the Ohbox draw them: two letters or more on this device. */
-function useConversationMarks(
+export function useConversationMarks(
   presented: EntityReader,
 ): (m: EngineMessage) => readonly ThreadMark[] | undefined {
   const version = useDerivedVersion();
-  const marks = useMemo(() => atStamp(version, threadMarksIndex(presented)), [presented, version]);
+  const marks = useMemo(() => {
+    let index: ReturnType<typeof threadMarksIndex> | undefined;
+    return atStamp(version, () => (index ??= threadMarksIndex(presented)));
+  }, [presented, version]);
   return useStableCallback((m: EngineMessage) => {
     // A letter that stands alone (held at the gate) draws no conversation's squares: they follow its key.
     const of =
-      m.threadId === null || searchConversationKeyOf(m) !== m.threadId ? undefined : marks.get(m.threadId);
+      m.threadId === null || searchConversationKeyOf(m) !== m.threadId ? undefined : marks().get(m.threadId);
     return of && of.length >= 2 ? of : undefined;
   });
 }

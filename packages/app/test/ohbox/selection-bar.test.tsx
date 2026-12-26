@@ -57,7 +57,15 @@ describe("the selection's bar", () => {
     pick("b: B");
     pick("a: A");
     const bar = () => screen.getByRole("toolbar", { name: "Selection" });
-    fireEvent.click(within(bar()).getByRole("button", { name: /Resurface/ }));
+    const resurface = () => within(bar()).getByRole("button", { name: "Resurface" });
+    fireEvent.click(resurface());
+    /* It asks when, for the rows picked; leaving the question does nothing and keeps the pick. */
+    expect(screen.getByRole("menu", { name: "Resurface · 2" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Cancel" }));
+    expect(world.said.bulk).toEqual([]);
+    expect(document.activeElement).toBe(resurface());
+    fireEvent.click(resurface());
+    fireEvent.click(screen.getByRole("menuitem", { name: "Now" }));
     expect(world.said.bulk).toEqual([{ action: "resurface", ids: ["a", "b"] }]);
     pick("c: C");
     fireEvent.click(within(bar()).getByRole("button", { name: /Tag/ }));

@@ -1,5 +1,6 @@
 import type { KeyboardEvent, MouseEvent } from "react";
 /** Where a menu stands: at its anchor or at a point, flipped and held inside the window. */
+import { isComposingKey } from "./composing-key.js";
 import { cssPoint, cssRect } from "../ui-zoom.js";
 
 export interface Point {
@@ -86,9 +87,13 @@ type ContextKey = {
   altKey?: boolean;
   ctrlKey?: boolean;
   metaKey?: boolean;
+  isComposing?: boolean;
+  keyCode?: number;
+  nativeEvent?: { isComposing?: boolean; keyCode?: number };
 };
 
 export function isContextMenuKey(e: ContextKey): boolean {
+  if (isComposingKey(e.nativeEvent ?? e)) return false;
   return (
     e.key === "ContextMenu" || (e.key === MENU_KEY && e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey)
   );
@@ -204,15 +209,7 @@ export function mailContextTrigger<T extends HTMLElement>(
       ? (e: KeyboardEvent<T>) => {
           if (e.defaultPrevented || keepsNativeContextMenu(e.target)) return;
           const opener = e.target instanceof HTMLElement ? e.target : e.currentTarget;
-          contextTrigger((at) => open(at, opener)).onKeyDown({
-            key: e.key,
-            shiftKey: e.shiftKey,
-            altKey: e.altKey,
-            ctrlKey: e.ctrlKey,
-            metaKey: e.metaKey,
-            currentTarget: opener,
-            preventDefault: () => e.preventDefault(),
-          });
+          contextTrigger(() => open(opener, opener)).onKeyDown(e);
         }
       : undefined,
   };

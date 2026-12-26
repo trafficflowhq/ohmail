@@ -22,6 +22,11 @@ function sorted(rows: readonly Row[], keys: readonly SQL[]): Row[] {
   const renders = keys.map((k) => pg.sqlToQuery(k).sql);
   return [...rows].sort((x, y) => {
     for (const r of renders) {
+      if (r.endsWith(`"date" asc nulls last`)) {
+        const byDate = x.date - y.date;
+        if (byDate !== 0) return byDate;
+        continue;
+      }
       if (r.endsWith(`"date" asc`)) {
         const byDate = x.date - y.date;
         if (byDate !== 0) return byDate;

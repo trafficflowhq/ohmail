@@ -17,6 +17,7 @@ import type {
 } from "@ohmail/app-logic/calendar";
 import type { CalendarSetupPort, CalendarWay } from "@ohmail/app-logic/calendar/setup";
 import calendarEn from "../../messages/calendar.en.json" with { type: "json" };
+import sharedEn from "../../messages/shared.en.json" with { type: "json" };
 import calsetupDe from "../../messages/calsetup.de.json" with { type: "json" };
 import calsetupEn from "../../messages/calsetup.en.json" with { type: "json" };
 import calsettingsDe from "../../messages/calsettings.de.json" with { type: "json" };
@@ -41,6 +42,7 @@ export const WORDS = {
   en: {
     ...FRAME_WORDS.en,
     ...calendarEn,
+    ...sharedEn,
     ...eventEn,
     ...dayEn,
     ...weekEn,
@@ -50,6 +52,7 @@ export const WORDS = {
   de: {
     ...FRAME_WORDS.en,
     ...calendarEn,
+    ...sharedEn,
     ...eventEn,
     ...dayEn,
     ...weekEn,

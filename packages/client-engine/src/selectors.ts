@@ -1006,10 +1006,10 @@ export function isFromSomeone(m: EngineMessage): boolean {
 /** The newest by {@link arrivalMs}; ties break on the larger id. Null for none. */
 function newestOf(of: readonly EngineMessage[]): EngineMessage | null {
   let best: EngineMessage | null = null;
-  let bestMs: number | null = null;
+  let bestMs = Number.NEGATIVE_INFINITY;
   for (const m of of) {
-    const t = arrivalMs(m);
-    if (best === null || (t !== null && (bestMs === null || t > bestMs || (t === bestMs && m.id > best.id)))) {
+    const t = arrivalMs(m) ?? Number.NEGATIVE_INFINITY;
+    if (best === null || t > bestMs || (t === bestMs && m.id > best.id)) {
       best = m;
       bestMs = t;
     }

@@ -11,12 +11,49 @@ import { nextAfterDecision } from "./next-sender.js";
 import type { DecideInput } from "./view-parts.js";
 import type { ViewRow } from "./view.js";
 import type { DecisionDestination } from "./decision.js";
-import type {
-  ConfirmedBulkDecision,
-  ConfirmedSenders,
-  DecideOptions,
-  ScreenerState,
+import {
+  relaysShare,
+  type ConfirmedBulkDecision,
+  type ConfirmedSenders,
+  type DecideOptions,
+  type ScreenerState,
 } from "./screener-state.js";
+
+/**
+ * WHAT ONE PRESS ON THESE ROWS FILES: every sender in them on their own address, over the letters their rows show
+ * and no others. Someone in a conversation's row and in the row beside it is one sender with both rows' letters.
+ */
+export function confirmRows(
+  rows: readonly ScreenerSenderDTO[],
+  dest: DecisionDestination,
+  read?: boolean,
+  /** The one-click requests the press may send for a row; none for people answering one another. */
+  requestsOf: (row: ScreenerSenderDTO, ids: readonly string[]) => readonly string[] = () => [],
+  /** The senders of these rows the press speaks for, each by the letter that names them; absent, every one. */
+  only?: ReadonlySet<string>,
+): ConfirmedSenders {
+  const confirmed = new Map<string, ConfirmedBulkDecision>();
+  for (const row of rows)
+    for (const { sender, representative, ids } of rowDecisions(row)) {
+      if (only && !only.has(representative)) continue;
+      const key = senderKey(sender.from.address);
+      const was = confirmed.get(key);
+      const shown = ids.length ? ids : [representative];
+      confirmed.set(key, {
+        scope: "sender",
+        dest,
+        read,
+        ids: [...new Set([...(was?.ids ?? []), ...shown])],
+        unsubscribeIds: [
+          ...new Set([
+            ...(was?.unsubscribeIds ?? []),
+            ...(row.conversation || relaysShare(row) ? [] : requestsOf(row, shown)),
+          ]),
+        ],
+      });
+    }
+  return confirmed;
+}
 
 /**
  * A CONVERSATION'S ONE DECISION, one per participant: each member is decided over their own letters of
@@ -28,13 +65,7 @@ export function decideConversation(
   row: ScreenerSenderDTO,
   dest: DecisionDestination,
 ): void {
-  const confirmed: ConfirmedSenders = new Map(
-    rowDecisions(row).map(({ sender, ids }): [string, ConfirmedBulkDecision] => [
-      senderKey(sender.from.address),
-      { scope: "sender", dest, ids, unsubscribeIds: [] },
-    ]),
-  );
-  state.applyAll(() => "sender", confirmed);
+  state.applyAll(() => "sender", confirmRows([row], dest));
 }
 
 /** One row's decision: a conversation's for each participant in it, any other row's as it always was. */

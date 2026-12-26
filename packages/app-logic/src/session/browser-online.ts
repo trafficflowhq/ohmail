@@ -40,3 +40,20 @@ export function useBrowserOnline(): boolean {
     () => true,
   );
 }
+
+interface SavingConnection extends EventTarget {
+  readonly saveData?: boolean;
+}
+const connection = (): SavingConnection | undefined =>
+  (globalThis as { navigator?: { connection?: SavingConnection } }).navigator?.connection;
+
+/** The device asks to save data. A browser or a shell that cannot say reads as no. */
+export function dataSavedNow(): boolean {
+  return connection()?.saveData === true;
+}
+
+export function subscribeDataSaving(changed: () => void): () => void {
+  const link = connection();
+  link?.addEventListener?.("change", changed);
+  return () => link?.removeEventListener?.("change", changed);
+}

@@ -160,7 +160,7 @@ const kinds = (kind: string) => sent.filter((m) => m.kind === kind);
    column's FOOT slot, where the key-hint strip stands when nothing is picked. Nothing else about
    these helpers changed — the pill holds the same `button`s in the same row order. */
 const barButtons = (): HTMLButtonElement[] =>
-  [...document.querySelectorAll<HTMLButtonElement>(".ob-foot button, [role=menu] [role=menuitem], [role=dialog] [role=menuitem]")];
+  [...document.querySelectorAll<HTMLButtonElement>(".pl-selection-foot button, [role=menu] [role=menuitem], [role=dialog] [role=menuitem]")];
 const barLabels = (): string[] => barButtons().map((b) => (b.textContent ?? "").trim());
 /** A bar control by the START of its label — the labels carry keycaps and arrows. */
 const barButton = (label: string): HTMLButtonElement | undefined =>
@@ -904,7 +904,7 @@ describe("a bulk screening decision states what will PERSIST before it commits",
     expect(pickCount(), "the selection was cleared by the same press").toBe("3");
 
     await key("Escape");
-    expect(host!.querySelector(".ob-foot")).toBeNull();
+    expect(host!.querySelector(".pl-selection-foot")).toBeNull();
   });
 });
 

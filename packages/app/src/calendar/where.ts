@@ -38,6 +38,7 @@ import type { AnyPlaceId, CalendarPlaceId, Route } from "../frame/contract.js";
 import { isCalendarPlace } from "../frame/product.js";
 import { useTimeZone, useText } from "../text/index.js";
 import { AGENDA_DAYS, AGENDA_MORE } from "../agenda/index.js";
+import { useNow } from "../frame/minute-clock.js";
 import { saveStatus, useSaveTimes } from "./save-status.js";
 import { useMailPatterns, useSelectedChange } from "./patterns.js";
 import { faceOf, type CalendarEventFace } from "./faces.js";
@@ -66,38 +67,10 @@ export function shifted(place: CalendarPlaceId, anchor: string, n: number, oneDa
   return dayNumberOf(next) === null ? anchor : next;
 }
 
-/** A minute: the clock the body reads now by. */
-const MINUTE_MS = 60_000;
 /** Days Search looks ahead of today. */
 const AHEAD_DAYS = 180;
 
-export function useNow(active = true): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (!active) return;
-    let next: ReturnType<typeof setTimeout> | undefined;
-    const tick = () => {
-      const stamp = Date.now();
-      setNow(stamp);
-      next = setTimeout(tick, MINUTE_MS - (stamp % MINUTE_MS));
-    };
-    // A frozen tab wakes with a stale clock: a persisted pageshow takes the new instant at once. The global itself,
-    // by its other name, because shared code asks no shell for the window.
-    const wake = (event: Event) => {
-      if (event instanceof PageTransitionEvent && event.persisted) {
-        clearTimeout(next);
-        tick();
-      }
-    };
-    if (typeof self !== "undefined") self.addEventListener("pageshow", wake);
-    tick();
-    return () => {
-      if (typeof self !== "undefined") self.removeEventListener("pageshow", wake);
-      clearTimeout(next);
-    };
-  }, [active]);
-  return now;
-}
+export { useNow } from "../frame/minute-clock.js";
 
 /** The account's calendar settings, asked once per port; until they answer, the plain defaults. */
 export function useSettings(port: CalendarPort | typeof NONE): CalendarViewSettings {

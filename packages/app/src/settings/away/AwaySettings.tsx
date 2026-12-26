@@ -2,7 +2,7 @@ import { useAwayRefresh } from "./use-away-refresh.js";
 import { refusalOf, watchAwayApplied, type AwayResponderWire } from "./watch-applied.js";
 import { useSettingsStamp } from "@ohmail/app-logic/consent";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { DatePicker } from "../../calendar/DatePicker.js";
+import { AwayEndPicker } from "./AwayEndPicker.js";
 import {
   AWAY_ANSWERABLE_PILES,
   AWAY_PILE_VIEW,
@@ -25,8 +25,8 @@ import { AwayPane } from "./AwayPane.js";
 import { useAwayLeave } from "./use-away-leave.js";
 import { useFrame } from "../../frame/index.js";
 import { NONE } from "../../host/index.js";
-import { useLocale, useText, useTimeZone } from "../../text/index.js";
-import { dayEnd, dayStamp, dayValue, tomorrowNine } from "@ohmail/app-logic/text/format";
+import { useLocale, useTimeZone } from "../../text/index.js";
+import { dayStamp } from "@ohmail/app-logic/text/format";
 
 const AWAY_RULES: AwayRules = {
   defaults: AWAY_PILES_DEFAULT,
@@ -61,38 +61,12 @@ function AwayConfiguration({ phone = false }: { phone?: boolean }) {
   const runsOn = host.capabilities.awayRunsOn;
   const locale = useLocale();
   const zone = useTimeZone();
-  const t = useText("away");
-  const tOhbox = useText("ohbox");
-  const tScreener = useText("screener");
   const { state, saved, draft, step, anchor, setAnchor, leave, drop, save } = useAwayControls(
     wire,
     host.device.address,
   );
   const { ended } = useAwaySchedule(saved);
   if (wire === NONE || runsOn === NONE) return null;
-  const endsAt = draft?.endsAt ?? null;
-  const now = new Date();
-  const picker = anchor ? (
-    <DatePicker
-      locale={locale}
-      today={dayValue(now.toISOString(), zone)}
-      min={dayValue(tomorrowNine(now, zone), zone)}
-      value={endsAt === null ? null : dayValue(endsAt, zone)}
-      anchor={anchor}
-      labels={{
-        dialog: t("untilPick"),
-        prevMonth: tOhbox("datePrevMonth"),
-        nextMonth: tOhbox("dateNextMonth"),
-        today: tScreener("today"),
-      }}
-      onPick={(day) => {
-        setAnchor(null);
-        step({ kind: "edit", patch: { endsAt: dayEnd(day, zone) } });
-      }}
-      onClose={() => setAnchor(null)}
-    />
-  ) : null;
-
   const model: AwayModel = {
     state,
     piles: draft
@@ -120,7 +94,15 @@ function AwayConfiguration({ phone = false }: { phone?: boolean }) {
         rules={AWAY_RULES}
         discardEdit={phone || plan.device === "phone" ? drop : undefined}
       />
-      {picker}
+      {anchor ? (
+        <AwayEndPicker
+          anchor={anchor}
+          endsAt={draft?.endsAt ?? null}
+          zone={zone}
+          onPick={(endsAt) => step({ kind: "edit", patch: { endsAt } })}
+          onClose={() => setAnchor(null)}
+        />
+      ) : null}
     </>
   );
 }

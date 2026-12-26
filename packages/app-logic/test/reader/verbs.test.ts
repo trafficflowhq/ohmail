@@ -143,6 +143,26 @@ describe("a file's tile", () => {
   it("a thumbnail only from bytes held here, for a ready raster picture", () => {
     const ready = { mimeType: "image/png", state: "ready" as const };
     expect(thumbnailOf({ ...ready, objectUrl: "blob:here/1" })).toBe("blob:here/1");
+    const png = "data:image/png;base64,AQ==";
+    expect(thumbnailOf({ ...ready, objectUrl: png })).toBe(png);
+    expect(thumbnailOf({ ...ready, objectUrl: "data:image/svg+xml;base64,AQ==" })).toBeNull();
+    expect(thumbnailOf({ ...ready, objectUrl: "data:text/html;base64,AQ==" })).toBeNull();
+    // The desktop's shell holds a picture under a token of its own: that spelling and no other.
+    const heldName = "0123456789abcdef".repeat(2);
+    for (const held of [
+      `attachment-preview://localhost/${heldName}`,
+      `http://attachment-preview.localhost/${heldName}`,
+    ])
+      expect(thumbnailOf({ ...ready, objectUrl: held })).toBe(held);
+    for (const other of [
+      `attachment-preview://localhost/${heldName}0`,
+      "attachment-preview://localhost/x",
+      `attachment-preview://localhost.example/${heldName}`,
+      `http://attachment-preview.localhost.example/${heldName}`,
+      `https://attachment-preview.localhost/${heldName}`,
+      `http://localhost/${heldName}`,
+    ])
+      expect(thumbnailOf({ ...ready, objectUrl: other }), other).toBeNull();
     expect(thumbnailOf({ ...ready, objectUrl: "https://pictures.example/a.png" })).toBeNull();
     expect(thumbnailOf({ ...ready, mimeType: "image/svg+xml", objectUrl: "blob:here/2" })).toBeNull();
     expect(thumbnailOf({ ...ready, state: "idle", objectUrl: "blob:here/3" })).toBeNull();

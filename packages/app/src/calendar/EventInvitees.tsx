@@ -94,16 +94,22 @@ export function EventInvitees({
       person,
       answer: sent.get(person.address.toLowerCase()),
       organizer: false,
+      optional: person.role === "optional",
     }));
   const compactCounts = GROUPS.flatMap((group) => {
     const count = guestRows.filter(({ answer }) => answer === group).length;
     return count ? [`${count} ${t("edit.guestAnswer", { answer: group })}`] : [];
   });
-  const optional = guestRows.filter(({ person }) => person.role === "optional").length;
-  if (optional) compactCounts.push(`${optional} ${t("edit.optional")}`);
+  const optionalCount = guestRows.filter(({ optional }) => optional).length;
+  if (optionalCount) compactCounts.push(`${optionalCount} ${t("edit.optional")}`);
   const people = organizer
     ? [
-        { person: organizer, answer: sent.get(organizer.address.toLowerCase()), organizer: true },
+        {
+          person: organizer,
+          answer: sent.get(organizer.address.toLowerCase()),
+          organizer: true,
+          optional: false,
+        },
         ...guestRows,
       ]
     : guestRows;
@@ -146,11 +152,12 @@ export function EventInvitees({
               <section key={group}>
                 <GroupHeading count={String(members.length)}>{label}</GroupHeading>
                 <ul className="cal-guest-list" role="list">
-                  {members.map(({ person, answer, organizer }) => (
+                  {members.map(({ person, answer, organizer, optional }) => (
                     <li className="cal-guest-row" key={person.address}>
                       <GuestAvatar person={person} answer={groupOf(answer ?? "none")} />
                       <span className="cal-guest-person">
                         <b>{person.name || person.address}</b>
+                        {optional && <span className="oh-vh"> {t("edit.optional")}</span>}
                         {person.name && person.name.toLowerCase() !== person.address.toLowerCase() && (
                           <small className="cal-guest-meta">{person.address}</small>
                         )}

@@ -9,9 +9,9 @@
 
 /**
  * The shape: the window names a part by its id and the shell does the rest — the engine streams it
- * into a staging file the shell names, and the shell saves it into Downloads or stages a picture or
- * a text for the in-app preview. A save moves no byte through this window; a PDF's preview reads
- * its bytes as the browser does (`attachments.ts#ensurePreview`). There is no command that
+ * once into a staging file the shell names and holds, and the shell shows that file in the in-app
+ * preview and copies it into Downloads. A save moves no byte through this window; a PDF's preview and
+ * a picture drawn in the letter read their bytes out of that hold. There is no command that
  * writes bytes the window chose and opens them (the old `open_attachment`, removed). Off everywhere
  * except the one build that needs it: {@link enableDesktopAttachments} is called by the desktop
  * entry point of the engine-bearing build and nothing else — the web app keeps browser semantics;
@@ -19,7 +19,7 @@
  * reads the emitted bytes both ways).
  */
 
-import { MutationRejectedError, type StagedPreview } from "@ohmail/client-engine";
+import { MutationRejectedError, retryAfterIn, type StagedPreview } from "@ohmail/client-engine";
 import type { FileShell, SaveRefusal } from "./attachments";
 
 export type { SaveRefusal };
@@ -37,12 +37,12 @@ export type { SaveRefusal };
 export const SAVE_ATTACHMENT_COMMAND = "save_attachment";
 
 /**
- * The shell commands of the in-app PREVIEW, by id. The shell stages the part on disk and answers a
- * token on its own preview scheme for an image, or the text under its cap; the bytes of an image
- * never cross the command channel, which returns every answer through `eval` as JSON
- * (`src-tauri/src/attachment_preview.rs`). The release removes the staged file.
+ * The shell commands of a held FILE, by id. The shell stages the part on disk and answers its token, with
+ * the address on its own preview scheme for an image, or the text under its cap
+ * (`src-tauri/src/attachment_preview.rs`). The read answers the held file's raw bytes; the release removes it.
  */
 export const STAGE_PREVIEW_COMMAND = "stage_attachment_preview";
+export const READ_PREVIEW_COMMAND = "read_attachment_preview";
 export const RELEASE_PREVIEW_COMMAND = "release_attachment_preview";
 
 /**
@@ -81,12 +81,13 @@ export function saveRefusalOf(err: unknown): SaveRefusal {
   return text.includes("named no Downloads folder") ? "no-downloads-folder" : "not-saved";
 }
 
-/** The engine's refusal of the part itself, as the shell relays it: `{ status, code, message, retryable }`. */
+/** The engine's refusal of the part itself, as the shell relays it: `{ status, code, message, retryable, retryAfter }`. */
 function engineRefusalOf(err: unknown): MutationRejectedError | null {
-  const e = err as { status?: unknown; code?: unknown; message?: unknown; retryable?: unknown } | null;
+  const e = err as { status?: unknown; code?: unknown; message?: unknown; retryable?: unknown; retryAfter?: unknown } | null;
   if (typeof e !== "object" || e === null || typeof e.status !== "number") return null;
   return new MutationRejectedError(typeof e.message === "string" ? e.message : "this attachment could not be fetched", {
     status: e.status, code: typeof e.code === "string" ? e.code : null, retryable: e.retryable === true,
+    retryAfterMs: typeof e.retryAfter === "string" ? retryAfterIn(e.retryAfter) : null,
   });
 }
 
@@ -98,8 +99,16 @@ export function bytesOf64(text: string): Uint8Array {
   return out;
 }
 
+/** A command's raw answer: a buffer, or a list of numbers where this page's policy sent it the long way round. */
+function rawBytes(answer: unknown): Uint8Array {
+  // By its tag: a buffer of another frame's is none of this one's class.
+  if (Object.prototype.toString.call(answer) === "[object ArrayBuffer]") return new Uint8Array(answer as ArrayBuffer);
+  if (Array.isArray(answer)) return Uint8Array.from(answer as number[]);
+  throw new Error("ohmail: the shell's answer is not a file");
+}
+
 /**
- * Ask the shell to stage one attachment for the preview, BY ITS ID, and answer what the engine
+ * Ask the shell to fetch one attachment and hold it, BY ITS ID, and answer what the engine
  * holds for it ({@link StagedPreview}). A refusal of the part itself is THROWN as the engine's
  * refusal, so the overlay says what a fetch refusal would; anything else is thrown as it came.
  */
@@ -108,35 +117,35 @@ export async function stageAttachmentPreview(attachmentId: string, mimeType: str
   const internals = host.__TAURI_INTERNALS__;
   if (typeof internals?.invoke !== "function") throw new Error("ohmail: there is no shell to stage this preview");
   const shell = internals as TauriInternals;
-  let answer: { url?: unknown; token?: unknown; text64?: unknown; tooLarge?: unknown };
+  let answer: { url?: unknown; token?: unknown; size?: unknown; text64?: unknown; tooLarge?: unknown };
   try {
     answer = (await shell.invoke(STAGE_PREVIEW_COMMAND, { attachmentId, mimeType })) as typeof answer;
   } catch (err) {
     throw engineRefusalOf(err) ?? (err instanceof Error ? err : new Error(String(err)));
   }
-  if (typeof answer?.url === "string" && typeof answer.token === "string") {
-    const token = answer.token;
-    return {
-      kind: "url",
-      url: answer.url,
-      release: () => {
-        void shell.invoke(RELEASE_PREVIEW_COMMAND, { token }).catch((err) => console.error("ohmail: a preview was not released", err));
-      },
-    };
+  if (typeof answer?.token !== "string" || typeof answer.size !== "number") {
+    throw new Error("ohmail: the shell's preview answer is not one this window reads");
   }
-  if (typeof answer?.text64 === "string") {
-    return { kind: "text", text: new Blob([bytesOf64(answer.text64) as BlobPart], { type: "application/octet-stream" }) };
+  const { token, size } = answer as { token: string; size: number };
+  const held = {
+    size,
+    release: () => {
+      void shell.invoke(RELEASE_PREVIEW_COMMAND, { token }).catch((err) => console.error("ohmail: a preview was not released", err));
+    },
+    read: async () => new Blob([rawBytes(await shell.invoke(READ_PREVIEW_COMMAND, { token })) as BlobPart]),
+  };
+  if (typeof answer.url === "string") return { kind: "url", url: answer.url, ...held };
+  if (typeof answer.text64 === "string") {
+    return { kind: "text", text: new Blob([bytesOf64(answer.text64) as BlobPart], { type: "application/octet-stream" }), ...held };
   }
-  if (answer?.tooLarge === true) return { kind: "too_large" };
-  throw new Error("ohmail: the shell's preview answer is not one this window reads");
+  return { kind: answer.tooLarge === true ? "too_large" : "file", ...held };
 }
 
 /**
- * Ask the shell to save one attachment into the user's Downloads folder, BY ITS ID: the shell has
- * the engine stream the part into a file and moves it there, so its bytes never enter this window.
- * Answers `true` when it landed, `false` when there is no shell here, and the refusal when the shell
- * would not save — which the press says (`AttachmentsChrome`). A refusal of the part itself (too
- * large, gone, the mail server's answer) is THROWN, for the engine to put on the tile.
+ * Ask the shell to save one attachment into the user's Downloads folder, BY ITS ID: the shell copies the
+ * file it holds for this window ({@link stageAttachmentPreview}), so nothing is fetched and no byte enters
+ * this window. Answers `true` when it landed, `false` when there is no shell here, and the refusal when the
+ * shell would not save — which the press says (`AttachmentsChrome`).
  */
 export async function saveAttachmentToDownloads(attachmentId: string, filename: string): Promise<true | false | SaveRefusal> {
   const host = globalThis as { __TAURI_INTERNALS__?: Partial<TauriInternals> };
@@ -146,14 +155,13 @@ export async function saveAttachmentToDownloads(attachmentId: string, filename: 
     await (internals as TauriInternals).invoke(SAVE_ATTACHMENT_COMMAND, { attachmentId, filename });
     return true;
   } catch (err) {
-    const refused = engineRefusalOf(err);
-    if (refused) throw refused;
-    console.error(`ohmail: the shell would not save ${filename}`, err);
-    return saveRefusalOf(err);
+    const why = saveRefusalOf(err);
+    console.error(`ohmail: the shell would not save a file (${why})`);
+    return why;
   }
 }
 
-/** Both handoffs, as the file door takes a host's shell. */
+/** The handoffs, as the file door takes a host's shell. */
 const DESKTOP_SHELL: FileShell = { save: saveAttachmentToDownloads, stage: stageAttachmentPreview };
 
 /**

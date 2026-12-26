@@ -531,7 +531,7 @@ describe("the away responder's pile control — which mail gets a reply", () => 
     stored.piles = [ohbox, screener];
     await mount({ active: true, withRow: true });
     expect(checked(screener)).toBe(true);
-    await click(pane().getByRole("button", { name: messages.away.screenedIn }));
+    await click(pane().getByRole("radio", { name: messages.away.screenedIn }));
     expect(checked(screener)).toBe(false);
     await save();
     expect(stored.piles).toEqual([ohbox]);
@@ -573,7 +573,7 @@ describe("the away responder's pile control — which mail gets a reply", () => 
 
   it("reads WHO, then WHICH MAIL, then HOW OFTEN — the banner sentence's order", async () => {
     await mount({ active: true, withRow: true });
-    const audience = pane().getByRole("button", { name: messages.away.screenedIn });
+    const audience = pane().getByRole("radio", { name: messages.away.screenedIn });
     const rate = pane().getByRole("button", { name: `${messages.away.per_day} · ${messages.away.throttleLabel}` });
     expect(audience.compareDocumentPosition(group()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(group().compareDocumentPosition(rate) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();

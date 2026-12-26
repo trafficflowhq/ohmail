@@ -3,7 +3,7 @@ import { canonicalDestination, type Destination } from "./types.js";
 import { CLASSIFY_DESTINATIONS, declineNeedsReview, rationaleHoldsAtGate } from "./classify-prompt.js";
 import type { OhboxPolicy } from "./rules.js";
 import {
-  BILLING_ADVISORY_REASON, capSuggestion, guardScreenerSuggestion, SOFT_CEILING, SPAM_HOLD_REASON, type CheckedSuggestion,
+  BILLING_ADVISORY_REASON, capSuggestion, guardScreenerSuggestion, knownToTheAccount, SOFT_CEILING, SPAM_HOLD_REASON, type CheckedSuggestion,
   type SenderSignals,
 } from "./sender-check.js";
 
@@ -143,8 +143,7 @@ export function recheckScreenerSnapshot(
 ): ReturnType<typeof screenerAdviceSnapshot> & { rationale: string } {
   /* Somebody this account wrote to since, or who takes part in what it accepted, is no Spam answer waiting for a word:
      the hold stays a plain one, for the person to look at. */
-  if (snapshot.modelSpam && isHeldSpamAnswer(snapshot, storedReason) && signals.auth !== "fail" &&
-      (signals.correspondent || signals.conversation || signals.writtenToDomain || signals.protectedSender)) {
+  if (snapshot.modelSpam && isHeldSpamAnswer(snapshot, storedReason) && knownToTheAccount(signals)) {
     const { modelSpam: _spam, ...plain } = displayedScreenerAdvice(snapshot);
     return { ...plain, rationale };
   }

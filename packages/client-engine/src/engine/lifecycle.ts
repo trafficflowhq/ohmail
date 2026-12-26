@@ -21,6 +21,7 @@ import {
   SnapshotCursorRefusedError, type SyncChange,
 } from "../types.js";
 import { classifyWindowSyncFailure, type WindowSyncFailure } from "../window-sync-failure.js";
+import { wireFailed } from "../wire-reask.js";
 import {
   BACKLOG_PUBLISH_PAGES, LAST_DRAIN_AT_META, noAnswerWithin, SNAPSHOT_REFUSAL_HOLD_BASE_MS,
   SEND_ASKS_AFTER_MS, SNAPSHOT_REFUSAL_HOLD_CAP_MS, STORE_POLICY_GENERATION, STORE_POLICY_GENERATION_META,
@@ -698,7 +699,10 @@ export abstract class EngineLifecycle extends EngineTrash {
     this.cancelSentReplyCheck = undefined;
     this.screenerWait.cancelWalk?.();
     this.partLane.dropAll();
-    this.partReasksDue.clear();
+    this.reasks.forgetAll();
+    this.aheadPass = null;
+    for (const read of this.partReads.values()) read.stop.abort();
+    this.partReads.clear();
     this.unlistenDisk?.();
     this.unlistenDisk = null;
     this.notices = null;
@@ -871,6 +875,8 @@ export abstract class EngineLifecycle extends EngineTrash {
       const wasReplacing = this.replacingMirror;
       this.replacingMirror = false;
       if (owed.rows || wasReplacing) this.notify();
+      const why = err as { code?: unknown; name?: unknown } | null;
+      if (wireFailed(String(why?.code ?? why?.name))) this.reasks.lineLost();
       throw err;
     }
   }
@@ -1136,7 +1142,7 @@ export abstract class EngineLifecycle extends EngineTrash {
       this.upstreamCopyCatchingUp = resp.copyCatchingUp === true;
       this.sweepAwaitingEcho(epoch, resp.copiedThrough);
       this.drainsDone += 1;
-      this.reaskInlineParts();
+      this.reasks.answered();
       this.settledEpoch = epoch;
       this.replacingMirror = false;
       // THE SETTLE'S ONE PUBLISH, after the stamp {@link OhmailEngine.freshness} reads: the last

@@ -2258,7 +2258,7 @@ fn companion_windows_only_have_the_commands_for_their_work() {
         "allow-close-secondary-window", "allow-dropped-file-chunk", "allow-dropped-files-take",
         "allow-engine-request", "allow-engine-status", "allow-host-state", "allow-leave-saved",
         "allow-link-ask-open", "allow-omarchy-theme", "allow-open-link", "allow-open-secondary-window", "allow-page-selection",
-        "allow-release-attachment-preview", "allow-rendered-links-batch", "allow-save-attachment",
+        "allow-read-attachment-preview", "allow-release-attachment-preview", "allow-rendered-links-batch", "allow-save-attachment",
         "allow-stage-attachment-preview", "allow-title-secondary-window", "allow-window-outbox-lock",
         "core:event:allow-listen",
     ];
@@ -4643,7 +4643,7 @@ fn every_command_the_window_calls_is_granted_to_it() {
     for command in [
         "engine-status", "engine-request", "engine-configure", "engine-logout",
         "notify", "set-badge", "open-link", "rendered-links-batch", "save-attachment",
-        "stage-attachment-preview", "release-attachment-preview", "mailto-claim", "default-mail-status", "default-mail-request", "window-ready",
+        "stage-attachment-preview", "read-attachment-preview", "release-attachment-preview", "mailto-claim", "default-mail-status", "default-mail-request", "window-ready",
     ] {
         let permission = format!("allow-{command}");
         assert!(
@@ -5428,9 +5428,9 @@ fn a_staged_file_of_another_size_is_refused_and_leaves_nothing_in_downloads() {
     let staged = fixture.dir.join("staged.part");
     fs::write(&staged, vec![7u8; 4096]).expect("stage");
     let root = downloads_root(Some(&fixture.dir.join("Downloads"))).expect("root");
-    let ok = save_into_downloads_with(&root, "a.bin", &mut |file| copy_staged(&staged, 4096, file)).expect("same size");
+    let ok = save_into_downloads_with(&root, "a.bin", &mut |file| copy_staged(&fs::File::open(&staged)?, 4096, file)).expect("same size");
     assert_eq!(fs::read(&ok).expect("read").len(), 4096);
-    let short = save_into_downloads_with(&root, "b.bin", &mut |file| copy_staged(&staged, 4097, file));
+    let short = save_into_downloads_with(&root, "b.bin", &mut |file| copy_staged(&fs::File::open(&staged)?, 4097, file));
     assert!(short.is_err(), "a file of another size was saved");
     assert!(!root.join("b.bin").exists(), "a refused copy left its file in Downloads");
 }
@@ -5439,11 +5439,13 @@ fn a_staged_file_of_another_size_is_refused_and_leaves_nothing_in_downloads() {
 #[test]
 fn an_engine_refusal_keeps_its_status_code_and_retry() {
     let body = br#"{"error":{"code":"payload_too_large","message":"this attachment is 90 MiB","retryable":false}}"#;
-    let v = engine_refusal(413, body);
+    let v = engine_refusal(413, &[], body);
     assert_eq!(v["status"], 413);
     assert_eq!(v["code"], "payload_too_large");
     assert_eq!(v["retryable"], false);
-    assert_eq!(engine_refusal(502, b"not json")["code"], serde_json::Value::Null);
+    assert_eq!(engine_refusal(502, &[], b"not json")["code"], serde_json::Value::Null);
+    let wait = [("Retry-After".to_string(), "90".to_string())];
+    assert_eq!(engine_refusal(429, &wait, b"{}")["retryAfter"], "90", "the wait the server named was lost on the way");
 }
 
 /* ═══ THE OPENER: WHAT IT RUNS, IN WHOSE ENVIRONMENT, AND WHAT IT DOES WHEN IT CANNOT ═══════ */

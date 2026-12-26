@@ -1,67 +1,96 @@
 /** @vitest-environment jsdom */
 /**
- * The resurface verb names the day it really books: in the small hours "tomorrow" is today's coming
- * morning, so the label shows that day in both languages, while the press still books the instant.
+ * The chooser names the day it really books: in the small hours "tomorrow" is today's coming morning, so its line shows
+ * that day in both languages, and the press books that very instant for every picked letter.
  */
-import { renderHook } from "@testing-library/react";
-import { expect, it, vi } from "vitest";
-import type { OhboxListModel } from "@ohmail/app-logic/ohbox";
-import { useSelectionVerbs } from "../../src/ohbox/selection-verbs.js";
-import { TextProvider, type Messages, useText } from "../../src/text/index.js";
-import ohboxDe from "../../messages/ohbox.de.json" with { type: "json" };
-import ohboxEn from "../../messages/ohbox.en.json" with { type: "json" };
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { ResurfaceMenu } from "../../src/reader/actions/ResurfaceMenu.js";
+import { TextProvider, type Messages } from "../../src/text/index.js";
+import readerDe from "../../messages/reader.de.json" with { type: "json" };
+import readerEn from "../../messages/reader.en.json" with { type: "json" };
 
-const fixture = vi.hoisted(() => ({ now: "2026-12-26T02:00:00.000Z" }));
-
-vi.mock("../../src/frame/room.js", () => ({ useResurfaceTime: () => ({ stored: "09:00" }) }));
-vi.mock("../../src/tags/preference.js", () => ({ useTagsPreference: () => ({ enabled: true }) }));
-vi.mock("@ohmail/app-logic/session/day-clock", () => ({
-  useNowAt: () => () => new Date(fixture.now),
+vi.mock("@ohmail/app-logic/reader", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@ohmail/app-logic/reader")>()),
+  readerZone: () => "UTC",
 }));
 
 type Lang = "en" | "de";
-const MESSAGES: Record<Lang, Messages> = { en: ohboxEn as Messages, de: ohboxDe as Messages };
+const MESSAGES: Record<Lang, Messages> = { en: readerEn as Messages, de: readerDe as Messages };
+const EARLY = new Date(Date.UTC(2026, 11, 26, 2));
+const MIDDAY = new Date(Date.UTC(2026, 11, 26, 12));
+const at = (day: number, hour: number, minute = 0) =>
+  new Date(Date.UTC(2026, 11, day, hour, minute)).toISOString();
 
-function resurfaceVerb(lang: Lang, now: string) {
-  fixture.now = now;
-  const runBulk = vi.fn();
-  const { result } = renderHook(
-    () =>
-      useSelectionVerbs(
-        { keys: [], runBulk } as unknown as OhboxListModel,
-        useText("ohbox"),
-        { current: null },
-        "Ctrl",
-        {},
-      ),
-    {
-      wrapper: ({ children }) => (
-        <TextProvider locale={lang} messages={MESSAGES[lang]} timeZone="UTC">
-          {children}
-        </TextProvider>
-      ),
-    },
+beforeEach(() => void vi.useFakeTimers({ toFake: ["Date"] }));
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
+
+function chooser(lang: Lang, now: Date, booked = true) {
+  vi.setSystemTime(now);
+  const act = vi.fn((_when: string | null) => booked);
+  const store = vi.fn(async () => undefined);
+  const onClose = vi.fn();
+  render(
+    <TextProvider locale={lang} messages={MESSAGES[lang]} timeZone="UTC">
+      <ResurfaceMenu
+        open
+        phone={false}
+        onClose={onClose}
+        anchor={document.body}
+        count={3}
+        act={act}
+        stored="09:00"
+        store={store}
+      />
+    </TextProvider>,
   );
-  return { verb: result.current.find(({ id }) => id === "resurface"), runBulk };
+  const item = (name: RegExp) => screen.getByRole("menuitem", { name });
+  return { act, store, onClose, item };
 }
 
 it("names the booked day when the small hours bring the morning today", () => {
-  const en = resurfaceVerb("en", "2026-12-26T02:00:00.000Z");
-  expect(en.verb?.label).toBe("Resurface · 26 Dec 2026, 09:00");
-  expect(resurfaceVerb("de", "2026-12-26T02:00:00.000Z").verb?.label).toBe(
-    "Wieder auftauchen · 26.12.2026, 09:00",
-  );
-  en.verb?.onPress?.(document.createElement("div"));
-  expect(en.runBulk).toHaveBeenCalledWith("resurface", {
-    resurfaceAt: "2026-12-26T09:00:00.000Z",
-  });
+  const en = chooser("en", EARLY);
+  expect(screen.getByRole("menu", { name: "Resurface · 3" })).toBeTruthy();
+  expect(en.item(/^Tomorrow/).textContent).toBe("Tomorrow26 Dec 2026, 09:00");
+  fireEvent.click(en.item(/^Tomorrow/));
+  expect(en.act.mock.calls).toEqual([[at(26, 9)]]);
+  cleanup();
+  const de = chooser("de", EARLY);
+  expect(screen.getByRole("menu", { name: "Wieder auftauchen · 3" })).toBeTruthy();
+  expect(de.item(/^Morgen/).textContent).toBe("Morgen26.12.2026, 09:00");
 });
 
 it("keeps Tomorrow and the next day's booking at midday", () => {
-  const { verb, runBulk } = resurfaceVerb("en", "2026-12-26T12:00:00.000Z");
-  expect(verb?.label).toBe("Resurface · Tomorrow, 09:00");
-  verb?.onPress?.(document.createElement("div"));
-  expect(runBulk).toHaveBeenCalledWith("resurface", {
-    resurfaceAt: "2026-12-27T09:00:00.000Z",
-  });
+  const { act, item, onClose } = chooser("en", MIDDAY);
+  expect(item(/^Tomorrow/).textContent).toBe("TomorrowSun 09:00");
+  fireEvent.click(item(/^Tomorrow/));
+  expect(act.mock.calls).toEqual([[at(27, 9)]]);
+  expect(onClose).toHaveBeenCalledTimes(1);
+});
+
+it("Now is no date, and Cancel is no answer; neither keeps an hour", () => {
+  const now = chooser("en", MIDDAY);
+  fireEvent.change(screen.getByLabelText("Time"), { target: { value: "07:30" } });
+  fireEvent.click(now.item(/^Now$/));
+  expect(now.act.mock.calls).toEqual([[null]]);
+  expect(now.store).not.toHaveBeenCalled();
+  cleanup();
+  const left = chooser("en", MIDDAY);
+  fireEvent.click(left.item(/^Cancel$/));
+  expect(left.act).not.toHaveBeenCalled();
+  expect(left.onClose).toHaveBeenCalledTimes(1);
+});
+
+it("another hour is kept once the letters are booked at it, and not where nothing was booked", () => {
+  for (const booked of [true, false]) {
+    const { act, store, item } = chooser("en", MIDDAY, booked);
+    fireEvent.change(screen.getByLabelText("Time"), { target: { value: "07:30" } });
+    fireEvent.click(item(/^Tomorrow/));
+    expect(act.mock.calls).toEqual([[at(27, 7, 30)]]);
+    expect(store.mock.calls).toEqual(booked ? [["07:30"]] : []);
+    cleanup();
+  }
 });

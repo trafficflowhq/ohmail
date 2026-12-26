@@ -1,4 +1,4 @@
-import type { EngineMessage } from "@ohmail/wire";
+import type { EmailAddress, EngineMessage } from "@ohmail/wire";
 import {
   compareRanked,
   compoundForms,
@@ -155,6 +155,11 @@ function tokenize(text: string): string[] {
   const seen = new Set(words);
   const extra = forms.filter((f) => !seen.has(f));
   return extra.length === 0 ? words : [...extra, ...words];
+}
+
+/** One person as words for the index: the name or the empty string, one space, then the address. */
+function personWords(person: EmailAddress): string {
+  return `${person.name ?? ""} ${person.address}`;
 }
 
 /** A typed path, filename, domain, or address prefix. A period on a single word is sentence punctuation. */
@@ -381,11 +386,14 @@ export class SearchIndex {
     const posted = { terms: [] as string[], addresses: [] as string[] };
     this.postedBy.set(m.id, posted);
     for (const t of tokenize(m.subject)) this.index(t, m.id, FIELD_WEIGHT.subject, posted);
-    for (const t of tokenize(`${m.from.name ?? ""} ${m.from.address}`)) this.index(t, m.id, FIELD_WEIGHT.from, posted);
     // `?? []` for the recipients only: a row an older build stored may lack `to` and `cc`, `from` was always there.
-    this.indexAddress(m.from.address, m.id, "from", posted);
-    for (const who of m.to ?? []) this.indexAddress(who.address, m.id, "to", posted);
-    for (const who of m.cc ?? []) this.indexAddress(who.address, m.id, "to", posted);
+    const person = (who: EmailAddress, side: "from" | "to"): void => {
+      for (const t of tokenize(personWords(who))) this.index(t, m.id, FIELD_WEIGHT.from, posted);
+      this.indexAddress(who.address, m.id, side, posted);
+    };
+    person(m.from, "from");
+    for (const who of m.to ?? []) person(who, "to");
+    for (const who of m.cc ?? []) person(who, "to");
     // The preview is at most 200 characters (`bodySnippet()` in core). A word past that cut is a question for the
     // archive.
     for (const t of tokenize(m.snippet)) this.index(t, m.id, FIELD_WEIGHT.text, posted);
@@ -497,9 +505,7 @@ export class SearchIndex {
         hits.set(id, { score: FIELD_WEIGHT.subject * 0.7, match: { token: prefix.text, term: prefix.text, fuzzy: false } });
         continue;
       }
-      const people = [m.from, ...(m.to ?? []), ...(m.cc ?? [])]
-        .map((person) => `${person.name ?? ""} ${person.address}`)
-        .join(" ");
+      const people = [m.from, ...(m.to ?? []), ...(m.cc ?? [])].map(personWords).join(" ");
       for (const [value, weight] of [[people, FIELD_WEIGHT.from], [m.snippet, FIELD_WEIGHT.text]] as const) {
         if (!pattern.test(value)) continue;
         hits.set(id, { score: weight * 0.7, match: { token: prefix.text, term: prefix.text, fuzzy: false } });

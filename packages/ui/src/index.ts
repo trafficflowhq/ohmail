@@ -13,7 +13,6 @@ import "@ohmail/tokens/tokens.css";
 import "@ohmail/tokens/faces.css";
 import "@ohmail/tokens/mono.css";
 import "./base.css";
-import "./primitives/date-picker.css";
 
 /* theme */
 export {
@@ -76,8 +75,6 @@ export type { AddressTextProps } from "./primitives/AddressText.js";
 export type { AvatarProps } from "./primitives/Avatar.js";
 export { SegmentedControl } from "./primitives/SegmentedControl.js";
 export type { SegmentedControlProps, SegmentOption } from "./primitives/SegmentedControl.js";
-export { DatePicker } from "./primitives/DatePicker.js";
-export type { DatePickerProps, DatePickerLabels } from "./primitives/DatePicker.js";
 export { Switch } from "./primitives/Switch.js";
 export type { SwitchProps } from "./primitives/Switch.js";
 export { Spinner } from "./primitives/Spinner.js";

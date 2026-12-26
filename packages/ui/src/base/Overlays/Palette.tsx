@@ -39,6 +39,17 @@ export interface PaletteProps {
 }
 
 /**
+ * The place the mark points at: the first row while nothing is marked. The mark is the id, not the
+ * place, so a row inserted above never takes it; one whose command left the list is cleared here.
+ */
+function markedAt(commands: readonly PaletteCommand[], marked: string | null, clear: () => void) {
+  if (marked === null) return 0;
+  const found = commands.findIndex((c) => c.id === marked);
+  if (found < 0) clear();
+  return Math.max(0, Math.min(commands.length - 1, found));
+}
+
+/**
  * Every command, on one line you type on. The arrows move through the list while the keys stay in
  * the line; Enter runs the one that is marked; Esc and a press beside it close it.
  */
@@ -60,14 +71,15 @@ export function Palette(props: PaletteProps) {
   } = props;
   const list = useRef<HTMLDivElement | null>(null);
   const id = useId();
-  const [marked, setMarked] = useState(0);
+  /* The mark is the id of the marked command, not its place: a row inserted above must not take it. */
+  const [marked, setMarked] = useState<string | null>(null);
   /* The mark starts at the first command at every open, not at a new list identity while open. */
   const [shown, setShown] = useState(open);
   if (shown !== open) {
     setShown(open);
-    if (open) setMarked(0);
+    if (open) setMarked(null);
   }
-  const at = Math.max(0, Math.min(commands.length - 1, marked));
+  const at = markedAt(commands, marked, () => setMarked(null));
   useLayoutEffect(() => {
     const box = list.current;
     const row = box?.querySelector<HTMLElement>('[aria-selected="true"]');
@@ -87,7 +99,7 @@ export function Palette(props: PaletteProps) {
       if (e.shiftKey && e.target instanceof HTMLInputElement) return false;
       e.preventDefault();
       if (commands.length)
-        setMarked((at + (e.key === "ArrowDown" ? 1 : commands.length - 1)) % commands.length);
+        setMarked(commands[(at + (e.key === "ArrowDown" ? 1 : commands.length - 1)) % commands.length]!.id);
       return true;
     }
     if (e.key !== "Enter") return false;
@@ -123,7 +135,7 @@ export function Palette(props: PaletteProps) {
           autoComplete="off"
           spellCheck={false}
           onChange={(e) => {
-            setMarked(0);
+            setMarked(null);
             onQuery(e.currentTarget.value);
           }}
         />

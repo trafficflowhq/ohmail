@@ -585,9 +585,8 @@ describe("the guided flow's way back in, on the desktop", () => {
        to "nothing to do"; the re-run opens on the consent statement for a mailbox that EXISTS;
        only the add intent opens on the connect form. */
     expect(pane).toMatch(/goToSetup\?\.\("add"\)/);
-    for (const key of ["desktopAdd", "desktopAddWhy", "desktopAddAction"]) {
-      expect(list, key).toContain(JSON.stringify(key));
-    }
+    expect(list).toContain("controls?.add ??");
+    expect(list).toContain('say({ key: "connect" })');
   });
 
   it("asks the shared door rule instead of re-spelling it", () => {
@@ -602,7 +601,7 @@ describe("the guided flow's way back in, on the desktop", () => {
     const mailboxes = (en as Record<string, Record<string, string>>).mailboxes!;
     for (const key of [
       "setupAgainAction",
-      "desktopAdd", "desktopAddWhy", "desktopAddAction",
+      "connect",
       // The role line the rows carry now, and the sixth removal consequence.
       "desktopRoleOrganizer", "removeLastDoor",
     ]) {

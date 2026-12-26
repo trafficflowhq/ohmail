@@ -179,7 +179,14 @@ const LETTERS = [
 
 beforeEach(() => {
   vi.useFakeTimers({
-    toFake: ["setTimeout", "clearTimeout", "Date", "requestAnimationFrame", "cancelAnimationFrame"],
+    toFake: [
+      "setTimeout",
+      "clearTimeout",
+      "Date",
+      "performance",
+      "requestAnimationFrame",
+      "cancelAnimationFrame",
+    ],
   });
   vi.setSystemTime(new Date("2026-11-10T12:00:00Z"));
   document.hasFocus = () => true;

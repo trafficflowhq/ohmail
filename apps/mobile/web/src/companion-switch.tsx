@@ -41,7 +41,7 @@ export function companionSwitch(
       pressing.current = true;
       try {
         const missing = absent || (await door.open({ to: "last" }) === "absent");
-        if (!missing) setAsk(false);
+        if (!missing || (os !== "ios" && door.state.read() === "here")) setAsk(false);
         else if (!ask) setAsk(true);
       } catch {
         setFailed(true);

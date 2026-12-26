@@ -115,12 +115,17 @@ describe("AttachmentStrip", () => {
       items: ready(
         item({ id: "ok", filename: "photo.jpg", mimeType: "image/jpeg", state: "ready", objectUrl: "blob:http://x/1" }),
         item({ id: "smuggled", filename: "pixel.png", mimeType: "image/png", state: "ready", objectUrl: "https://tracker.example/p.png" }),
+        item({ id: "drawing", filename: "a.png", mimeType: "image/png", state: "ready", objectUrl: "data:image/svg+xml;base64,AQ==" }),
+        item({ id: "named", filename: "a.png", mimeType: "image/svg+xml", state: "ready", objectUrl: "blob:http://x/2" }),
       ),
     });
     const tiles = host!.querySelectorAll(".att-tile");
     expect(tiles[0]!.querySelector("img")!.getAttribute("src")).toBe("blob:http://x/1");
     /* A remote URL in the prop renders the glyph, never an <img> — the consent gate. */
     expect(tiles[1]!.querySelector("img")).toBeNull();
+    /* Nor data that is no picture, nor a picture only by its name. */
+    expect(tiles[2]!.querySelector("img")).toBeNull();
+    expect(tiles[3]!.querySelector("img")).toBeNull();
   });
 
   it("a retryable failure is the retry, names the side that failed, and says so in words", async () => {

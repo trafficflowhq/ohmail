@@ -2,12 +2,13 @@ import type { ScreenerView } from "@ohmail/app-logic/screener";
 import { Dialog } from "@ohmail/ui/base";
 import { useText } from "../../text/index.js";
 
-/** The warning on the two bulk actions that can send a one-click request. */
+/** The question before several senders are turned away in one press, and before one-click requests are sent. */
 export function BulkDecision({ view }: { view: ScreenerView }) {
   const t = useText("screener");
   const ask = view.ask && view.ask.kind !== "unsub" ? view.ask : null;
   const applying = ask?.kind === "applySuggestions";
   const screened = ask?.kind === "picked";
+  const picked = screened || ask?.kind === "pickedSpam";
   const count = ask?.senders.length ?? 0;
   const requests = ask?.unsubscribeCount ?? 0;
   return (
@@ -17,7 +18,7 @@ export function BulkDecision({ view }: { view: ScreenerView }) {
       title={t(screened ? "askScreenPicked" : applying ? "askApplySuggestions" : "askAllSpam", { count })}
       line={
         requests > 0
-          ? t("bulkUnsubscribeConfirm", { count: requests })
+          ? t(picked ? "askPickedUnsubscribe" : "bulkUnsubscribeConfirm", { count: requests })
           : t(screened ? "askScreenPickedNote" : "askAllSpamNote")
       }
       hot={!screened && !applying}

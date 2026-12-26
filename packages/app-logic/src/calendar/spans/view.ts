@@ -42,6 +42,8 @@ export interface ViewEvent extends Placed {
   readonly second: string | null;
   /** The organizer and the invitees, as named. */
   readonly people: readonly string[];
+  /** Addresses of participants who also carry a name, kept so search still finds them by address. */
+  readonly searchAddresses?: readonly string[];
   readonly notes: string | null;
 }
 

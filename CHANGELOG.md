@@ -21,6 +21,54 @@ release gathers those files into its own section below.
 Signed installers — a real Apple Developer ID and an Authenticode certificate. See
 [Roadmap](README.md#roadmap).
 
+## [2.2.30] — 2026-12-26
+
+### A file that stops loading is asked for again by itself
+
+A file of a letter whose connection falls silent is given up after half a minute and asked for again without a
+press, up to three times: at once when ohmail is reached again, else after fifteen seconds, one minute and four
+minutes. The same holds for the list of a letter's files. Until then the tile says that it is still loading, and
+only at the end that it did not load, with Try again. A download or a preview that was waiting for the file is
+finished when it comes, once. Every file is fetched once, whether it is looked at, saved or drawn in the text.
+
+The files of the letter you are reading are loaded before you press them, photos first, one after the other, up to
+5 MB and four files for a letter. An attached photo then shows a small look at itself in its tile, in place of its
+three letters, and opens and saves without a wait. Nothing is loaded ahead while the device saves data or has no
+connection, nor for a letter that waits in the Screener, lies in Spam or Junk, is marked as sensitive or has its text
+kept back. Pictures that a letter links to are not touched by this: they wait for you as before.
+
+### Names, dates and links are read as they are written
+
+Search finds a person by a name in To or Cc on this device, tells two folders or senders with like names apart, and
+opens lighter. A sender stands once in an Ohbox conversation, and a masked card number stays in the preview.
+
+In the calendar, a meeting moved forward no longer jumps back when the clocks change, an evening meeting in a letter
+keeps its hour, an appointment opens its latest cancellation, and a phone set to a half-hour time zone opens the
+calendar. Changes a calendar provider reports beside an error are caught up. Many controls say more to a screen reader.
+
+### One way to pick a day
+
+A day is chosen in the same month everywhere: for an appointment, its repeat, the away responder, a letter that comes
+back, a letter sent later, and a search. The day circles stay round at every width and text size, and the week begins
+as in your calendar. In the calendar, "Go to a date" also takes a day you type, such as 24 December. Send later shows
+the day and the hour on one line, with the month under them, and names your time zone by its city. The hour is typed or
+picked as in an appointment.
+
+Settings add things in one place: at the foot of the page, over the end of the list. That is where you add a mailbox,
+a calendar account, a tag, a sender Action leaves out, an extra mailbox and more storage.
+
+On a phone, a newsletter made for a computer is laid out in the width of the screen, at its own text size. Pictures keep
+their shape. A table that cannot be narrower moves sideways by itself, and the text around it stays where it is.
+
+### Pick several rows in every list, the Screener too
+
+News, Receipts, Sent, Trash, tags, folders and the Screener now pick rows as the Ohbox does: a round circle, the same
+keys, and on a phone a finger held on a row. One bar with the place's own actions stands over what you picked.
+
+In the Screener, several senders go to the Ohbox, News, Receipts, Screened out or Spam in one press, and one Undo takes
+all of them back. ohmail asks first only where unsubscribe requests would go out as well. Resurface over several letters
+asks when, as it does for one.
+
 ## [2.2.29] — 2026-12-26
 
 ### Fake parcel and bank mail goes to Spam without asking
@@ -25995,7 +26043,8 @@ no network in any of them.
   Gatekeeper, SmartScreen and the AppImage's executable bit all need a manual
   step, and that is a real cost of a preview rather than something to gloss over.
 
-[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.29...HEAD
+[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.30...HEAD
+[2.2.30]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.30
 [2.2.29]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.29
 [2.2.28]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.28
 [2.2.27]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.27

@@ -1,16 +1,15 @@
 import { AI_NAMESPACE } from "../ai/namespace.js";
-import { useContext, useEffect, useId, useMemo, useRef, useState } from "react";
+import { useContext, useEffect, useId, useMemo, useRef, useState, type RefObject } from "react";
 import {
   actionSettingsPresses,
   isActionSettings,
-  needsActionExclusionOf,
   setActionSwitch,
   useActionReturns,
   type ActionEdit,
   type ActionSettings,
 } from "@ohmail/app-logic/action";
 import { UNDO_MS } from "@ohmail/app-logic/press/undo-window";
-import { Button, Field } from "@ohmail/ui/base";
+import { Button } from "@ohmail/ui/base";
 import { SettingActs, SettingLine, SettingNote, SettingsSheet } from "@ohmail/ui/mail";
 import { useSyncedActionSettings } from "../../action/wire.js";
 import { FrameContext } from "../../frame/commands.js";
@@ -19,8 +18,11 @@ import { usePressWhereOn } from "../../frame/room.js";
 import { usePlaceLabel } from "../../place-list/own.js";
 import { dayStamp } from "@ohmail/app-logic/text/format";
 import { useLocale, useText, useTimeZone } from "../../text/index.js";
+import type { PaneSheet } from "../contract.js";
+import { inSheet } from "../PageFoot.js";
 import type { ScreenerNeedsAction } from "../screener/model.js";
 import { SCREENER_NAMESPACE } from "../screener/namespace.js";
+import { ExcludeSender } from "./ExcludeSender.js";
 import "../screener/learning-controls.css";
 import "./needs-action.css";
 
@@ -28,7 +30,8 @@ import "./needs-action.css";
  * ACTION, its own section of Settings after the Screener: one switch (off until turned on) and the one line of where
  * it checks; once on, a second switch for Screened out (off by default: many more checks, rarely a find) and, on the
  * Cloud, the price. Then the senders it never checks: one typed by hand, or one Not action taught (said under it). A
- * sender is added by typing a domain or an address, or by one press on a sender checked lately; × takes it off.
+ * sender is added by typing a domain or an address at the page's foot, or by one press on a sender checked lately; ×
+ * takes it off.
  * Without AI the line says why and nothing under it stands.
  *
  * Off sends every letter in Action back to where it came from, at once on this device: one report says how many
@@ -38,8 +41,10 @@ import "./needs-action.css";
 export function NeedsActionSheet({
   needsAction,
   usage,
+  sheet,
 }: {
   readonly needsAction: ScreenerNeedsAction;
+  readonly sheet?: PaneSheet;
   usage?: import("@ohmail/wire").MonthlyAiUsage;
 }) {
   const t = useText(SCREENER_NAMESPACE);
@@ -52,8 +57,7 @@ export function NeedsActionSheet({
   const { standing, settle } = useActionReturns();
   const where = usePlacesWord();
   const { view, busy, failed, change } = useActionSettings(needsAction, scope);
-  const [typed, setTyped] = useState("");
-  const [invalid, setInvalid] = useState(false);
+  const field = useRef<HTMLInputElement | HTMLTextAreaElement>(null);
   const offReport = useRef<AbortController | null>(null);
   const report = actionReport(t("needsAction.undo"), press, frame);
   const { turn, exclude, include } = actionSettingsPresses({
@@ -73,17 +77,8 @@ export function NeedsActionSheet({
   });
   const unavailable = view?.aiUnavailable ?? (view?.aiEnabled === false ? "disabled" : null);
   const on = view?.on === true && unavailable === null;
-  const add = () => {
-    const value = typed.trim();
-    if (!value || busy) return;
-    if (needsActionExclusionOf(value) === null) {
-      setInvalid(true);
-      return;
-    }
-    // Clear only if the field still holds what was submitted; a next sender typed meanwhile stays.
-    exclude(value, () => setTyped((current) => (current === typed ? "" : current)));
-  };
-  return (
+  return inSheet(
+    sheet,
     <>
       <SettingsSheet>
         {failed ? <SettingNote warn>{t("needsAction.failed")}</SettingNote> : null}
@@ -138,18 +133,13 @@ export function NeedsActionSheet({
         <ExcludedList
           view={view}
           busy={busy}
-          typed={typed}
-          invalid={invalid}
-          setTyped={(value) => {
-            setTyped(value);
-            setInvalid(false);
-          }}
-          add={add}
+          field={field}
           pick={(value) => exclude(value)}
           remove={include}
         />
       ) : null}
-    </>
+    </>,
+    view?.on ? <ExcludeSender busy={busy} exclude={exclude} field={field} /> : null,
   );
 }
 
@@ -289,25 +279,19 @@ function usePlacesWord(): (places: readonly string[]) => string {
 function ExcludedList({
   view,
   busy,
-  typed,
-  invalid,
-  setTyped,
-  add,
+  field,
   pick,
   remove,
 }: {
   readonly view: ActionSettings;
   readonly busy: boolean;
-  readonly typed: string;
-  readonly invalid: boolean;
-  readonly setTyped: (value: string) => void;
-  readonly add: () => void;
+  readonly field: RefObject<HTMLElement | null>;
   readonly pick: (value: string) => void;
   readonly remove: (value: string) => void;
 }) {
   const t = useText(SCREENER_NAMESPACE);
   const locale = useLocale();
-  const keys = useRemoveKeys(view.excluded, busy);
+  const keys = useRemoveKeys(view.excluded, busy, field);
   const recent = view.recent.filter((r) => !view.excluded.some((e) => e.value === r));
   return (
     <SettingsSheet title={t("needsAction.excluded")} aside={view.excluded.length.toLocaleString(locale)}>
@@ -337,23 +321,6 @@ function ExcludedList({
       ))}
       {/* The exclusions are the account's: one list for every mailbox, said where the list ends. */}
       <SettingNote afterAction>{t("needsAction.excludedEverywhere")}</SettingNote>
-      <div className="na-add">
-        <Field
-          label={t("needsAction.add")}
-          placeholder={t("needsAction.addPlaceholder")}
-          value={typed}
-          refusal={invalid ? t("needsAction.invalidSender") : undefined}
-          refusalAlert
-          onChange={setTyped}
-          onEnter={add}
-          name="needs-action-exclude"
-          maxLength={254}
-          ref={keys.field}
-        />
-        <Button kind="two" size="s" disabled={busy || !typed.trim()} onPress={add}>
-          {t("needsAction.addAction")}
-        </Button>
-      </div>
       {recent.length ? (
         <div className="na-recent">
           <h4 className="oh-text screener-learning-label">{t("needsAction.recent")}</h4>
@@ -381,9 +348,12 @@ function ExcludedList({
  * After × the keys go to the sender that took its place, or to the field after the last one: never back to
  * the page. Once the change has drawn and the buttons take presses again.
  */
-function useRemoveKeys(excluded: ActionSettings["excluded"], busy: boolean) {
+function useRemoveKeys(
+  excluded: ActionSettings["excluded"],
+  busy: boolean,
+  field: RefObject<HTMLElement | null>,
+) {
   const buttons = useRef<(HTMLButtonElement | null)[]>([]);
-  const field = useRef<HTMLInputElement | HTMLTextAreaElement>(null);
   const gone = useRef<number | null>(null);
   useEffect(() => {
     const at = gone.current;
@@ -391,6 +361,6 @@ function useRemoveKeys(excluded: ActionSettings["excluded"], busy: boolean) {
     gone.current = null;
     buttons.current.length = excluded.length;
     (at < excluded.length ? buttons.current[at] : field.current)?.focus();
-  }, [excluded, busy]);
-  return { buttons, field, gone };
+  }, [excluded, busy, field]);
+  return { buttons, gone };
 }

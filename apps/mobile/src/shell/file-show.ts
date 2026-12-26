@@ -1,7 +1,7 @@
 /**
  * LOOKING AT A LETTER'S FILE FROM THE SHELL. The page names the part by its id and nothing else of the page's is
- * trusted. Native fetches `GET /attachments/:id` through the HTTP door itself, its bytes exactly as the server sent
- * them (`HttpDoor.file`), so they never pass through the page and the page frames no PDF. Only a type on the list is
+ * trusted. Native takes the file it holds for the page (`file-hold.ts`), its bytes exactly as the server sent them, so
+ * they never pass through the page and the page frames no PDF. Only a type on the list is
  * opened, by the type the server says the part is: a PDF, a picture the system draws, plain text. The bytes are
  * written under the sender's name made plain, in a fresh random folder of the app's cache, opened in the system's
  * own viewer (Android's through a one-use read grant, the iPhone's Quick Look), and the cached copy is removed once

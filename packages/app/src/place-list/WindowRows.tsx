@@ -1,6 +1,56 @@
 import { useListWindow } from "@ohmail/app-logic/lists";
-import { Rows } from "@ohmail/ui/mail";
-import { useRef, type ReactNode, type RefObject } from "react";
+import { Rows, type RowListing } from "@ohmail/ui/mail";
+import { useRef, type ReactNode, type Ref, type RefObject } from "react";
+
+/** Where a drawn row stands: its slot in the measured column, and its place in its own list as it is said. */
+type DrawRow<T> = (item: T, index: number, place: RowListing["place"]) => ReactNode;
+
+/** Which part of a list is drawn, and the room its other rows would take. */
+export interface DrawnPart {
+  /** The first drawn row's place in its list. */
+  readonly start: number;
+  /** How many rows the whole list has; absent, a row says no place. */
+  readonly total?: number;
+  /** The first drawn row's slot in the measured column, where headings share it. */
+  readonly slot?: number;
+  readonly top?: number;
+  readonly bottom?: number;
+}
+
+/** The part a window over one whole list draws. */
+export const drawnOf = (
+  win: { readonly start: number; readonly padTop: number; readonly padBottom: number },
+  total: number,
+): DrawnPart => ({ start: win.start, total, top: win.padTop, bottom: win.padBottom });
+
+/** The rows of a list that are drawn: one named list, whoever measured it. */
+export function RowSlice<T>({
+  label,
+  items,
+  drawn: { start, total, slot = start, top, bottom },
+  rowsRef,
+  children,
+}: {
+  label: string;
+  items: readonly T[];
+  drawn: DrawnPart;
+  rowsRef?: Ref<HTMLDivElement>;
+  children: DrawRow<T>;
+}) {
+  return (
+    <Rows label={label} rowsRef={rowsRef}>
+      {top === undefined ? null : <div aria-hidden data-window-top="" style={{ height: top }} />}
+      {items.map((item, offset) =>
+        children(
+          item,
+          slot + offset,
+          total === undefined ? undefined : { at: start + offset + 1, of: total },
+        ),
+      )}
+      {bottom ? <div aria-hidden style={{ height: bottom }} /> : null}
+    </Rows>
+  );
+}
 
 /** Each section measures its own rows in the shared scroll column. */
 export function WindowRows<T>({
@@ -19,7 +69,7 @@ export function WindowRows<T>({
   idOf: (item: T) => string;
   /** Which list this is — the section's words: a changed filter holds nothing of the last list. */
   listKey?: string;
-  children: (item: T, index: number) => ReactNode;
+  children: DrawRow<T>;
 }) {
   const sectionRef = useRef<HTMLDivElement>(null);
   const win = useListWindow({
@@ -31,10 +81,13 @@ export function WindowRows<T>({
     listKey,
   });
   return (
-    <Rows label={label} rowsRef={sectionRef}>
-      <div aria-hidden data-window-top="" style={{ height: win.padTop }} />
-      {items.slice(win.start, win.end).map((item, offset) => children(item, win.start + offset))}
-      {win.padBottom > 0 ? <div aria-hidden style={{ height: win.padBottom }} /> : null}
-    </Rows>
+    <RowSlice
+      label={label}
+      rowsRef={sectionRef}
+      items={items.slice(win.start, win.end)}
+      drawn={drawnOf(win, items.length)}
+    >
+      {children}
+    </RowSlice>
   );
 }

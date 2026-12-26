@@ -2004,7 +2004,6 @@
       "packages/services/test/sync-screener-suggestion.test.ts",
       "packages/tokens/test/design-source-is-values.test.ts",
       "packages/ui/test/bulk-strip.test.tsx",
-      "packages/ui/test/date-picker.test.tsx",
       "packages/ui/test/mail/letters.test.tsx",
       "packages/ui/test/message-row-follow.test.tsx",
       "packages/ui/test/palette.test.tsx",

@@ -84,10 +84,10 @@ async function mountCloud(): Promise<HTMLElement> {
 }
 
 const languageButton = (host: HTMLElement, name: string): HTMLButtonElement =>
-  within(host).getByRole<HTMLButtonElement>("button", { name });
+  within(host).getByRole<HTMLButtonElement>("radio", { name });
 const pressedLanguage = (host: HTMLElement): string[] =>
-  within(host).queryAllByRole("button", { name: /^(Deutsch|English)$/ })
-    .filter((button) => button.getAttribute("aria-pressed") === "true")
+  within(host).queryAllByRole("radio", { name: /^(Deutsch|English)$/ })
+    .filter((button) => button.getAttribute("aria-checked") === "true")
     .map((button) => button.textContent ?? "");
 
 /** What this browser will render next time: all three local mediums, and the live page. */

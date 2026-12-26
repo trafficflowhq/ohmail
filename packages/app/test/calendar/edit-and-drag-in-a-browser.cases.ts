@@ -43,13 +43,13 @@ function dateCases(calendar: OpenCalendar) {
         if (input === "mouse") await date.click();
         else await date.press("Enter");
         const picker = page.getByRole("dialog", { name: "Event date" });
-        const next = picker.getByRole("gridcell", { name: /Friday,? 13 November/ });
+        const next = picker.getByRole("button", { name: /Friday,? 13 November/ });
 
         // A clipped picker can be in the DOM and even claim focus. Its days must be clickable.
         await next.click({ trial: true, timeout: 2000 });
         if (input === "mouse") await next.click();
         else {
-          await expect(picker.getByRole("gridcell", { selected: true })).toBeFocused();
+          await expect(picker.getByRole("gridcell", { selected: true }).getByRole("button")).toBeFocused();
           await page.keyboard.press("ArrowRight");
           await expect(next).toBeFocused();
           await page.keyboard.press("Enter");
@@ -78,10 +78,10 @@ function dateCases(calendar: OpenCalendar) {
         const picker = page.getByRole("dialog", { name: "Event date" });
         if (input === "mouse") {
           await date.click();
-          await picker.getByRole("gridcell", { name: /Wednesday,? 11 November/ }).click();
+          await picker.getByRole("button", { name: /Wednesday,? 11 November/ }).click();
         } else {
           await date.press("Space");
-          await expect(picker.getByRole("gridcell", { selected: true })).toBeFocused();
+          await expect(picker.getByRole("gridcell", { selected: true }).getByRole("button")).toBeFocused();
           await page.keyboard.press("Escape");
           await expect(picker).toHaveCount(0);
           await expect(date).toBeFocused();
@@ -226,9 +226,9 @@ function reducedMotionDateCases(calendar: OpenCalendar) {
         await date.focus();
         await page.keyboard.press("Enter");
         const picker = page.getByRole("dialog", { name: "Event date" });
-        await expect(picker.getByRole("gridcell", { selected: true })).toBeFocused();
+        await expect(picker.getByRole("gridcell", { selected: true }).getByRole("button")).toBeFocused();
         await page.keyboard.press("ArrowLeft");
-        await expect(picker.getByRole("gridcell", { name: /Wednesday,? 11 November/ })).toBeFocused();
+        await expect(picker.getByRole("button", { name: /Wednesday,? 11 November/ })).toBeFocused();
         await page.keyboard.press("Enter");
         await expect(date).toHaveText(/11/);
         await expect(date).toBeFocused();

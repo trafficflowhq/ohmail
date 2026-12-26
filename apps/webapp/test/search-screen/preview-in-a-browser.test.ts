@@ -1,6 +1,7 @@
 import { chromium, type Browser, type Page } from "@playwright/test";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { build } from "esbuild";
+import { dayLong } from "@ohmail/app-logic/calendar";
 
 const origin = "https://search-preview.test";
 let browser: Browser;
@@ -41,6 +42,26 @@ const row = (page: Page, n: number) => page.locator(`[data-hit="sample-${n}"] .o
 const reader = (page: Page) => page.locator(".fr-reading");
 const scroll = (page: Page) => page.locator(".sr-scroll");
 const hash = (page: Page) => new URL(page.url()).hash;
+
+const thisYear = String(new Date().getFullYear());
+const dayButton = (page: Page, day: string) =>
+  page.getByRole("button", { name: dayLong(day, "en", thisYear), exact: true });
+
+/** Presses the field's word and goes to the day's month by the month's own ways on. */
+async function openAt(page: Page, fieldName: "Since" | "Until", day: string) {
+  await page.getByRole("button", { name: fieldName, exact: true }).click();
+  const target = Date.parse(`${day.slice(0, 7)}-15`);
+  for (let at = 0; at < 240 && !(await dayButton(page, day).isVisible()); at++) {
+    const shown = (await page.getByRole("grid").getAttribute("aria-label"))!;
+    const first = Date.parse(`1 ${shown}${/\d{4}/.test(shown) ? "" : ` ${thisYear}`}`);
+    await page.getByRole("button", { name: first > target ? "Previous month" : "Next month" }).click();
+  }
+}
+
+async function pickDay(page: Page, fieldName: "Since" | "Until", day: string) {
+  await openAt(page, fieldName, day);
+  await dayButton(page, day).click();
+}
 
 async function enterSearch(page: Page) {
   await page.evaluate(() => {
@@ -437,31 +458,23 @@ it("keeps the exact older Receipts cutoff on a host with basic Search", () => in
   for (const id of [1, 3, 4, 5]) expect(await row(page, id).count()).toBe(0);
 }, "?older=words#/receipts"));
 
-for (const width of [1440, 390]) {
-  it.each(["Since", "Until"])(`Enter in %s keeps the same range as Apply at ${width} pixels`, (fieldName) =>
-    inBrowser(async (page) => {
-      await search(page);
-      const fillRange = async () => {
-        await page.getByRole("button", { name: "Date", exact: true }).click();
-        await page.getByLabel("Since", { exact: true }).fill("2026-11-19");
-        await page.getByLabel("Until", { exact: true }).fill("2026-11-21");
-      };
-      await fillRange();
-      await page.getByRole("menuitem", { name: "Apply" }).click();
-      const range = page.getByRole("button", { name: "19 Nov – 21 Nov", pressed: true });
-      await range.click();
-      await fillRange();
-      const input = page.getByLabel(fieldName, { exact: true });
-      const keydown = await input.evaluateHandle((el) => {
-        const events: Event[] = [];
-        el.addEventListener("keydown", (event) => events.push(event), { once: true });
-        return events;
-      });
-      await input.press("Enter");
-      expect(await range.isVisible()).toBe(true);
-      expect(await keydown.evaluate(([event]) => event?.defaultPrevented)).toBe(true);
-    }, "?date=1#/search", width));
-}
+it.each([1440, 390])("Enter picks the day under the keys and sends no search before Apply at %i pixels", (width) =>
+  inBrowser(async (page) => {
+    await search(page);
+    await page.getByRole("button", { name: "Date", exact: true }).click();
+    await pickDay(page, "Since", "2026-11-19");
+    const until = page.getByRole("button", { name: "Until", exact: true });
+    await openAt(page, "Until", "2026-11-20");
+    await dayButton(page, "2026-11-20").focus();
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("Enter");
+    await expect.poll(() => until.evaluate((el) => el === document.activeElement)).toBe(true);
+    expect(await page.getByRole("grid").count()).toBe(0);
+    expect(await hash(page)).not.toContain("since=");
+    await page.getByRole("menuitem", { name: "Apply" }).press("Enter");
+    await page.getByRole("button", { name: "19 Nov – 21 Nov", pressed: true }).waitFor();
+    expect(await hash(page)).toContain("since=2026-11-19&until=2026-11-21");
+  }, "?date=1#/search", width));
 
 it("closes the open letter when the date range excludes it", () => inBrowser(async (page) => {
   await search(page);
@@ -470,14 +483,14 @@ it("closes the open letter when the date range excludes it", () => inBrowser(asy
   await subject.waitFor();
   const date = page.getByRole("button", { name: "Date", exact: true });
   await date.click();
-  await page.getByLabel("Since", { exact: true }).fill("2026-11-20");
+  await pickDay(page, "Since", "2026-11-20");
   await page.getByRole("menuitem", { name: "Apply" }).click();
   const since = page.getByRole("button", { name: /^Since /, pressed: true });
   await since.waitFor();
   expect(await subject.count()).toBe(1);
   await since.click();
   await date.click();
-  await page.getByLabel("Since", { exact: true }).fill("2026-11-21");
+  await pickDay(page, "Since", "2026-11-21");
   await page.getByRole("menuitem", { name: "Apply" }).click();
   await row(page, 2).waitFor({ state: "detached" });
   await subject.waitFor({ state: "detached" });
@@ -501,8 +514,8 @@ it.each(["pair", "single"])("keeps the opened Unread letter after a matching dat
   await reader(page).getByRole("button", { name: "Mark unread", exact: true }).waitFor();
   expect(await row(page, 2).getAttribute("data-unread")).toBeNull();
   await page.getByRole("button", { name: "Date", exact: true }).click();
-  await page.getByLabel("Since", { exact: true }).fill("2026-11-20");
-  await page.getByLabel("Until", { exact: true }).fill("2026-11-20");
+  await pickDay(page, "Since", "2026-11-20");
+  await pickDay(page, "Until", "2026-11-20");
   await page.getByRole("menuitem", { name: "Apply" }).click();
   await expect.poll(() => hash(page)).toBe("#/search/m/sample-2?q=glaze&unread=1&since=2026-11-20&until=2026-11-20");
   // The fixture reports the synced scope only with its answer to this date refinement.
@@ -537,7 +550,7 @@ it.each(["date", "words"] as const)("Back leaves Search after an automatic close
   await open(page, 2);
   if (change === "date") {
     await page.getByRole("button", { name: "Date", exact: true }).click();
-    await page.getByLabel("Since", { exact: true }).fill("2026-11-21");
+    await pickDay(page, "Since", "2026-11-21");
     await page.getByRole("menuitem", { name: "Apply" }).click();
     await expect.poll(() => hash(page)).toBe("#/search?q=glaze&since=2026-11-21");
   } else {

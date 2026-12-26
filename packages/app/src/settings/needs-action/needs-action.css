@@ -1,28 +1,5 @@
-/* Give the sender example a full line whenever the button would squeeze it. */
-.na-add {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  align-items: flex-end;
-  gap: var(--s2);
-  margin-top: var(--s3);
-}
-
-.na-add > :first-child {
-  flex: 1 1 21em;
-  min-width: 0;
-}
-
-:root[data-device="phone"] .na-add > :first-child {
-  flex: 0 0 100%;
-}
-
 /* Its buttons stand on the sheet: the sheet's own soft fill, so each reads as a button. */
-.na-add,
 .na-recent {
   --oh-soft: var(--soft-sheet);
-}
-
-.na-recent {
   padding-bottom: var(--s2);
 }

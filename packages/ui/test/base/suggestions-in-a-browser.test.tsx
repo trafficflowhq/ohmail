@@ -41,7 +41,6 @@ beforeAll(async () => {
     await entryCss("base"),
     await entryCss("mail"),
     await entryCss("calendar"),
-    await readFile(new URL("../../src/primitives/date-picker.css", import.meta.url), "utf8"),
     await readFile(new URL("../../src/primitives/gloss.css", import.meta.url), "utf8"),
     await readFile(new URL("../../src/primitives/toast.css", import.meta.url), "utf8"),
   ].join("\n");
@@ -444,34 +443,6 @@ describe("a conversation square preview", () => {
   });
 });
 
-describe("a date picker", () => {
-  it("has a surface and the kit's text face", async () => {
-    const page = await mount("date");
-    try {
-      const card = page.getByRole("dialog", { name: "Pick a date" });
-      const seen = await card.evaluate((el) => {
-        const style = getComputedStyle(el);
-        const root = getComputedStyle(document.querySelector(".oh-root")!);
-        const probe = document.createElement("span");
-        probe.style.background = "var(--sheet)";
-        document.body.append(probe);
-        const surface = getComputedStyle(probe).backgroundColor;
-        probe.remove();
-        return {
-          background: style.backgroundColor,
-          surface,
-          font: style.fontFamily,
-          kitFont: root.fontFamily,
-        };
-      });
-      expect(seen.background).toBe(seen.surface);
-      expect(seen.font).toBe(seen.kitFont);
-    } finally {
-      await page.close();
-    }
-  });
-});
-
 describe("an information card", () => {
   it.each([390, 884, 1280])("keeps help inside a shifted pane at %i pixels", async (width) => {
     const page = await mount("gloss", { window: [width, 844], phone: true });
@@ -641,73 +612,68 @@ describe("floating kit surfaces", () => {
 });
 
 describe("floating parts in each appearance", () => {
-  it.each(["date", "gloss", "toast", "alert"] as const)(
-    "draws %s on a surface in the kit's face",
-    async (scene) => {
-      for (const face of ["paper", "mono"] as const) {
-        for (const scheme of ["light", "dark"] as const) {
-          for (const phone of [false, true]) {
-            const page = await mount(scene, { face, scheme, phone });
-            try {
-              if (scene === "gloss") await page.getByRole("button", { name: "Details" }).hover();
-              if (scene === "toast") await page.getByRole("button", { name: "Show notice" }).click();
-              const card =
-                scene === "date"
-                  ? page.getByRole("dialog", { name: "Pick a date" })
-                  : scene === "gloss"
-                    ? page.getByRole("tooltip")
-                    : scene === "toast"
-                      ? page.getByText("Saved").locator("xpath=..")
-                      : page.getByRole("alertdialog", { name: "Confirm action" });
-              const seen = await card.evaluate((el) => {
-                const style = getComputedStyle(el);
-                const root = getComputedStyle(document.querySelector(".oh-root")!);
-                const canvas = document.createElement("canvas");
-                const ctx = canvas.getContext("2d")!;
-                ctx.fillStyle = style.backgroundColor;
-                ctx.fillRect(0, 0, 1, 1);
-                const probe = document.createElement("span");
-                probe.style.cssText =
-                  "background:var(--solid);color:var(--on-solid);font-size:var(--t-ui);font-weight:var(--w-bold);box-shadow:var(--lift)";
-                document.body.append(probe);
-                const expected = getComputedStyle(probe);
-                const report = {
-                  background: expected.backgroundColor,
-                  color: expected.color,
-                  size: expected.fontSize,
-                  weight: expected.fontWeight,
-                  shadow: expected.boxShadow,
-                };
-                probe.remove();
-                return {
-                  alpha: ctx.getImageData(0, 0, 1, 1).data[3],
-                  font: style.fontFamily,
-                  kitFont: root.fontFamily,
-                  background: style.backgroundColor,
-                  color: style.color,
-                  size: style.fontSize,
-                  weight: style.fontWeight,
-                  shadow: style.boxShadow,
-                  report,
-                };
-              });
-              expect(seen.alpha).toBe(255);
-              expect(seen.font).toBe(seen.kitFont);
-              if (scene === "toast") {
-                expect(seen.background).toBe(seen.report.background);
-                expect(seen.color).toBe(seen.report.color);
-                expect(seen.size).toBe(seen.report.size);
-                expect(seen.weight).toBe(seen.report.weight);
-                expect(seen.shadow).toBe(face === "mono" ? "none" : seen.report.shadow);
-              }
-            } finally {
-              await page.close();
+  it.each(["gloss", "toast", "alert"] as const)("draws %s on a surface in the kit's face", async (scene) => {
+    for (const face of ["paper", "mono"] as const) {
+      for (const scheme of ["light", "dark"] as const) {
+        for (const phone of [false, true]) {
+          const page = await mount(scene, { face, scheme, phone });
+          try {
+            if (scene === "gloss") await page.getByRole("button", { name: "Details" }).hover();
+            if (scene === "toast") await page.getByRole("button", { name: "Show notice" }).click();
+            const card =
+              scene === "gloss"
+                ? page.getByRole("tooltip")
+                : scene === "toast"
+                  ? page.getByText("Saved").locator("xpath=..")
+                  : page.getByRole("alertdialog", { name: "Confirm action" });
+            const seen = await card.evaluate((el) => {
+              const style = getComputedStyle(el);
+              const root = getComputedStyle(document.querySelector(".oh-root")!);
+              const canvas = document.createElement("canvas");
+              const ctx = canvas.getContext("2d")!;
+              ctx.fillStyle = style.backgroundColor;
+              ctx.fillRect(0, 0, 1, 1);
+              const probe = document.createElement("span");
+              probe.style.cssText =
+                "background:var(--solid);color:var(--on-solid);font-size:var(--t-ui);font-weight:var(--w-bold);box-shadow:var(--lift)";
+              document.body.append(probe);
+              const expected = getComputedStyle(probe);
+              const report = {
+                background: expected.backgroundColor,
+                color: expected.color,
+                size: expected.fontSize,
+                weight: expected.fontWeight,
+                shadow: expected.boxShadow,
+              };
+              probe.remove();
+              return {
+                alpha: ctx.getImageData(0, 0, 1, 1).data[3],
+                font: style.fontFamily,
+                kitFont: root.fontFamily,
+                background: style.backgroundColor,
+                color: style.color,
+                size: style.fontSize,
+                weight: style.fontWeight,
+                shadow: style.boxShadow,
+                report,
+              };
+            });
+            expect(seen.alpha).toBe(255);
+            expect(seen.font).toBe(seen.kitFont);
+            if (scene === "toast") {
+              expect(seen.background).toBe(seen.report.background);
+              expect(seen.color).toBe(seen.report.color);
+              expect(seen.size).toBe(seen.report.size);
+              expect(seen.weight).toBe(seen.report.weight);
+              expect(seen.shadow).toBe(face === "mono" ? "none" : seen.report.shadow);
             }
+          } finally {
+            await page.close();
           }
         }
       }
-    },
-  );
+    }
+  });
 });
 
 describe("a held conversation square", () => {
@@ -757,54 +723,14 @@ describe("a floating suggestion list", () => {
   });
 });
 
-describe("the date picker's calendar type", () => {
-  it.each(["paper", "mono"] as const)("uses the kit calendar type in %s", async (face) => {
-    for (const scheme of ["light", "dark"] as const) {
-      for (const phone of [false, true]) {
-        const page = await mount("date", { face, scheme, phone });
-        try {
-          const measure = async (locator: ReturnType<Page["getByText"]>) =>
-            locator.evaluate((el) => {
-              const style = getComputedStyle(el);
-              const probe = document.createElement("span");
-              probe.style.cssText = "font-size:var(--t-ui);font-weight:var(--w-bold)";
-              document.body.append(probe);
-              const expected = getComputedStyle(probe);
-              const ui = { size: expected.fontSize, bold: expected.fontWeight };
-              probe.style.cssText = "font-size:var(--t-meta);font-weight:var(--w-mid)";
-              const meta = { size: expected.fontSize, mid: expected.fontWeight };
-              probe.remove();
-              return { size: style.fontSize, weight: style.fontWeight, ui, meta };
-            });
-          const month = await measure(page.getByText("August 2026", { exact: true }));
-          expect(month.size).toBe(month.ui.size);
-          expect(month.weight).toBe(month.ui.bold);
-          const day = await measure(page.getByRole("gridcell").first());
-          expect(day.size).toBe(day.ui.size);
-          expect(day.weight).toBe(day.meta.mid);
-          const weekday = await measure(page.getByRole("columnheader").first());
-          expect(weekday.size).toBe(weekday.meta.size);
-          expect(weekday.weight).toBe(weekday.ui.bold);
-        } finally {
-          await page.close();
-        }
-      }
-    }
-  });
-});
-
 describe("floating surfaces with the paper face unstamped", () => {
-  it.each(["date", "gloss", "toast"] as const)("draws %s in the kit's surface and face", async (scene) => {
+  it.each(["gloss", "toast"] as const)("draws %s in the kit's surface and face", async (scene) => {
     const page = await mount(scene === "toast" ? "toast-outside" : scene, { unstamped: true });
     try {
       if (scene === "gloss") await page.getByRole("button", { name: "Details" }).hover();
       if (scene === "toast") await page.getByRole("button", { name: "Show notice" }).click();
       const card =
-        scene === "date"
-          ? page.getByRole("dialog", { name: "Pick a date" })
-          : scene === "gloss"
-            ? page.getByRole("tooltip")
-            : page.getByText("Saved").locator("xpath=..");
+        scene === "gloss" ? page.getByRole("tooltip") : page.getByText("Saved").locator("xpath=..");
       const seen = await card.evaluate((el, part) => {
         const style = getComputedStyle(el);
         const root = getComputedStyle(document.querySelector(".oh-root")!);
@@ -822,25 +748,6 @@ describe("floating surfaces with the paper face unstamped", () => {
       }, scene);
       expect(seen.background).toBe(seen.surface);
       expect(seen.font).toBe(seen.kitFont);
-      if (scene === "date") {
-        const month = await page.getByText("August 2026", { exact: true }).evaluate((el) => {
-          const style = getComputedStyle(el);
-          const probe = document.createElement("span");
-          probe.style.cssText = "font-size:var(--t-ui);font-weight:var(--w-bold)";
-          document.body.append(probe);
-          const expected = getComputedStyle(probe);
-          const result = {
-            size: style.fontSize,
-            weight: style.fontWeight,
-            expectedSize: expected.fontSize,
-            expectedWeight: expected.fontWeight,
-          };
-          probe.remove();
-          return result;
-        });
-        expect(month.size).toBe(month.expectedSize);
-        expect(month.weight).toBe(month.expectedWeight);
-      }
     } finally {
       await page.close();
     }
@@ -894,19 +801,13 @@ describe("a file preview's elevation", () => {
 });
 
 describe("floating control stacking", () => {
-  it.each([
-    ["date", "71"],
-    ["toast", "72"],
-  ] as const)("keeps the prior layer for %s", async (scene, expected) => {
-    const page = await mount(scene);
+  it("keeps the prior layer for toast", async () => {
+    const page = await mount("toast");
     try {
       await page.addStyleTag({ content: ":root{--z-pal:71;--z-toast:72}" });
-      if (scene === "toast") await page.getByRole("button", { name: "Show notice" }).click();
-      const card =
-        scene === "date"
-          ? page.getByRole("dialog", { name: "Pick a date" })
-          : page.getByText("Saved").locator("xpath=..");
-      expect(await card.evaluate((el) => getComputedStyle(el).zIndex)).toBe(expected);
+      await page.getByRole("button", { name: "Show notice" }).click();
+      const card = page.getByText("Saved").locator("xpath=..");
+      expect(await card.evaluate((el) => getComputedStyle(el).zIndex)).toBe("72");
     } finally {
       await page.close();
     }
@@ -914,12 +815,11 @@ describe("floating control stacking", () => {
 });
 
 describe("floating card body type", () => {
-  it.each(["date", "gloss"] as const)("uses the UI text size for %s", async (scene) => {
-    const page = await mount(scene);
+  it("uses the UI text size for gloss", async () => {
+    const page = await mount("gloss");
     try {
-      if (scene === "gloss") await page.getByRole("button", { name: "Details" }).hover();
-      const card =
-        scene === "date" ? page.getByRole("dialog", { name: "Pick a date" }) : page.getByRole("tooltip");
+      await page.getByRole("button", { name: "Details" }).hover();
+      const card = page.getByRole("tooltip");
       const seen = await card.evaluate((el) => {
         const style = getComputedStyle(el);
         const probe = document.createElement("span");

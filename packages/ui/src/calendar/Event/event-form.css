@@ -91,35 +91,6 @@
     opacity: 1;
     color: var(--ink2);
   }
-  .oh-evform-field[data-kind="time"] {
-    flex: none;
-    width: calc(5ch + var(--s2) + var(--s5));
-    padding-inline: var(--s2) var(--s5);
-    background: var(--slot-soft);
-    box-shadow: none;
-    font-variant-numeric: tabular-nums;
-    text-align: start;
-  }
-  .oh-evform-timed {
-    position: relative;
-    display: inline-flex;
-    align-items: center;
-  }
-  .oh-evform-timed::after {
-    position: absolute;
-    right: 7px;
-    width: 5px;
-    height: 5px;
-    border: solid currentColor;
-    border-width: 0 1px 1px 0;
-    opacity: 0.6;
-    pointer-events: none;
-    content: "";
-    transform: translateY(-2px) rotate(45deg);
-  }
-  .oh-evform-timed[data-open]::after {
-    transform: translateY(2px) rotate(225deg);
-  }
   .oh-evform-field[data-kind="notes"] {
     --oh-evform-field-pad: 6px 8px;
     --oh-evform-field-line: inset 0 0 0 var(--oh-hair) var(--line);
@@ -139,14 +110,9 @@
     border-radius: var(--oh-evform-notes-r);
   }
   .oh-evform-word,
-  .oh-evform-note,
-  .oh-evform-cue {
+  .oh-evform-note {
     color: var(--ink2);
     font-size: var(--t-meta);
-  }
-  .oh-evform-cue:hover {
-    color: var(--ink);
-    text-decoration: underline;
   }
   .oh-evform-note {
     flex: 1 1 0;
@@ -340,8 +306,9 @@
   :root[data-touch="1"] .oh-evform-verbs .oh-button {
     padding-inline: var(--s4);
   }
-  :root[data-touch="1"] .oh-ecard[data-editing][data-frame="sheet"] .oh-evform-field[data-kind="time"] {
-    min-width: var(--cal-edit-touch-time);
+  :root[data-touch="1"] .oh-ecard[data-editing][data-frame="sheet"] .oh-timefield {
+    --oh-timefield-h: var(--cal-edit-touch);
+    --oh-timefield-min: var(--cal-edit-touch-time);
   }
   :root[data-touch="1"] .oh-ecard[data-editing][data-frame="sheet"] .oh-evform-field[data-kind="notes"] {
     min-height: calc(2 * var(--cal-edit-touch));
@@ -411,12 +378,6 @@
   :root[data-device="phone"] .oh-evform-toggle,
   :root[data-device="phone"] .oh-evform-field:not([data-kind="notes"]) {
     height: var(--cal-edit-touch);
-  }
-  :root[data-device="phone"] .oh-evform-field[data-kind="time"] {
-    --oh-evform-time-r: 0.4em;
-    min-width: var(--cal-edit-touch-time);
-    border-radius: var(--oh-evform-time-r);
-    font-weight: var(--w-bold);
   }
   :root[data-device="phone"] .oh-evform-add {
     --oh-evform-add-h: var(--cal-edit-touch);

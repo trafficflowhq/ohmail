@@ -644,7 +644,7 @@ for (const lang of ["en", "de"] as const) {
       await card.locator("textarea").fill(lang === "de" ? "Bin morgen zurück." : "Back tomorrow.");
       await saveButton.waitFor();
       await freshFrame(page, "away-" + lang);
-      const choices = card.locator(".oh-seg-item, button[aria-pressed]");
+      const choices = card.locator('.oh-seg-item, button[aria-pressed], [role="radio"]');
       expect(await choices.count()).toBeGreaterThanOrEqual(6);
       const bounds = (await card.boundingBox())!;
       for (const choice of await choices.all()) {

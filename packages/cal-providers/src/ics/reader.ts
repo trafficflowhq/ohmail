@@ -64,6 +64,15 @@ function refreshOf(wish: Duration | null): number | null {
   return Number.isFinite(ms) && ms > 0 ? heldInterval(ms) : null;
 }
 
+/** The first calendar in file order that states a usable interval; `null` when none does. */
+function refreshAcross(calendars: readonly CalObject[]): number | null {
+  for (const calendar of calendars) {
+    const ms = refreshOf(calendarInfo(calendar).refreshInterval);
+    if (ms !== null) return ms;
+  }
+  return null;
+}
+
 const shown = (text: string | null, max: number): string | null => (text !== null && text.length <= max ? text : null);
 const line = (name: string, value: string): Property => ({ name, params: [], value });
 
@@ -271,7 +280,7 @@ export function makeIcsReader(deps: AdapterDeps, limits: IcsLimits): CalendarRea
       if (!read.ok) return read;
       const found = objectsOf(read.calendars, read.dropped);
       if (found === null) return refuse("too_large");
-      return page(false, found, { ...got.state, refreshMs: refreshOf(calendarInfo(read.calendars[0]!).refreshInterval) });
+      return page(false, found, { ...got.state, refreshMs: refreshAcross(read.calendars) });
     },
   };
 }

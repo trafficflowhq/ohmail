@@ -179,6 +179,21 @@ function fromMaster(pass: Pass, master: CalEvent, first: EventTime, gone: Readon
     keep(pass, { uid: series.uid, key, start, end, source: repeats ? "rule" : "single", event: master });
   };
 
+  // An added date with its own length keeps it even on a day the rule also names, so periods go first and claim their key.
+  const visitAdded = (periods: boolean): void => {
+    for (const added of master.added) {
+      if ((added.end !== null || added.duration !== null) !== periods) continue;
+      const at = clockSeconds(added.start);
+      const ends = periods ? at + reachOf(added) : at;
+      if (at > toSeconds || ends < fromSeconds) continue;
+      if (!resolveOne(pass)) break;
+      instance(added.start, added);
+      if (left.unpaid) break;
+    }
+  };
+  visitAdded(true);
+  if (left.unpaid) return;
+
   if (master.rules.every((r) => r.rule === null) && startSeconds >= fromSeconds && startSeconds <= toSeconds && resolveOne(pass)) instance(first, null);
   if (left.unpaid) return;
   let walked = 0;
@@ -229,14 +244,7 @@ function fromMaster(pass: Pass, master: CalEvent, first: EventTime, gone: Readon
     if (walk.stoppedBy !== null) stops.add(walk.stoppedBy);
     if (cutShort(pass)) return;
   }
-  for (const added of master.added) {
-    const at = clockSeconds(added.start);
-    const ends = added.end !== null || added.duration !== null ? at + reachOf(added) : at;
-    if (at > toSeconds || ends < fromSeconds) continue;
-    if (!resolveOne(pass)) break;
-    instance(added.start, added);
-    if (left.unpaid) break;
-  }
+  visitAdded(false);
 }
 
 /** The changed occurrences, each where it now stands. */

@@ -26,42 +26,45 @@ export interface ColumnWidths {
 export function useColumnWidths(columns: RefObject<HTMLElement | null>): ColumnWidths {
   const [state, setState] = useState<ColumnState>(() => readColumns());
   const keep = useRef<ReturnType<typeof setTimeout> | null>(null);
-  /** Names this hook changed since the last save: only these are merged into a fresh read at flush,
-   * so a width another tab saved in between survives. */
-  const touched = useRef<Set<"rail" | "list">>(new Set());
-  useEffect(
-    () => () => {
+  /** Changes this hook has not saved yet: merged into a fresh read at flush, so a width another tab
+   * saved in between survives. */
+  const pending = useRef<Map<"rail" | "list", number | undefined>>(new Map());
+  const flush = useCallback(() => {
+    if (keep.current) {
+      clearTimeout(keep.current);
+      keep.current = null;
+    }
+    if (pending.current.size === 0) return;
+    const merged: ColumnState = { ...readColumns() };
+    for (const [name, latest] of pending.current) {
+      if (latest === undefined) delete merged[name];
+      else merged[name] = latest;
+    }
+    pending.current.clear();
+    writeColumns(merged);
+  }, []);
+  useEffect(() => {
+    const view = columns.current?.ownerDocument.defaultView;
+    view?.addEventListener("pagehide", flush);
+    return () => {
+      view?.removeEventListener("pagehide", flush);
       if (keep.current) clearTimeout(keep.current);
-    },
-    [],
-  );
+    };
+  }, [columns, flush]);
   const set = useCallback(
     (column: "rail" | "list", width: number | undefined) => {
+      pending.current.set(column, width);
+      if (keep.current) clearTimeout(keep.current);
+      keep.current = setTimeout(flush, width === undefined ? 0 : KEEP_AFTER_MS);
       setState((was) => {
         const next = { ...was, [column]: width };
         if (width === undefined) delete next[column];
         const root = columns.current?.ownerDocument.documentElement;
         if (root) applyColumnVars(root, next);
-        touched.current.add(column);
-        if (keep.current) clearTimeout(keep.current);
-        keep.current = setTimeout(
-          () => {
-            const saved = readColumns();
-            const merged: ColumnState = { ...saved };
-            for (const name of touched.current) {
-              const latest = next[name];
-              if (latest === undefined) delete merged[name];
-              else merged[name] = latest;
-            }
-            touched.current.clear();
-            writeColumns(merged);
-          },
-          width === undefined ? 0 : KEEP_AFTER_MS,
-        );
         return next;
       });
     },
-    [columns],
+    [columns, flush],
   );
   return {
     rail: state.rail ?? RAIL.dflt,

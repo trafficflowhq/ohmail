@@ -44,7 +44,7 @@ const FILES = [
   "packages/ui/src/mail/Lists/ReadSquares.tsx",
   "packages/app-logic/src/keys/zone-nav.ts",
   "packages/app-logic/src/keys/focus-follows.ts",
-  "packages/ui/src/primitives/DatePicker.tsx",
+  "packages/app/src/calendar/MonthPicker.tsx",
   "packages/ui/src/calendar/Shell/MiniMonth.tsx",
 ];
 /**

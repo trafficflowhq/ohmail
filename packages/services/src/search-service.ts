@@ -3446,8 +3446,8 @@ export class SearchService {
       select 1, folder, ${n(each)}, 0, ${nulls} from h group by folder
       union all
       select * from (
-        select 2 as k, addr as key, ${n(each)} as n, ${n(sql`row_number() over (order by ${each} desc, addr asc)`)} as o, ${nulls}
-        from h group by addr order by ${each} desc, addr asc limit ${SENDER_FACET_LIMIT}) s`;
+        select 2 as k, min(addr) as key, ${n(each)} as n, ${n(sql`row_number() over (order by ${each} desc, lower(addr) asc)`)} as o, ${nulls}
+        from h group by lower(addr) order by ${each} desc, lower(addr) asc limit ${SENDER_FACET_LIMIT}) s`;
     const rows = await d.exec(db, statement);
     const num = (v: unknown): number => Number(v ?? 0);
     const head = rows.find((r) => num(r[0]) === 0) ?? [];

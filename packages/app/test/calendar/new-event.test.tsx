@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
+import { dayIn } from "./pick-day.js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { CalendarAct, CalendarEventRecord, CalendarSettingsWire } from "@ohmail/app-logic/calendar";
 import calendarDe from "../../messages/calendar.de.json" with { type: "json" };
@@ -926,8 +927,7 @@ it("shows the overnight end date, opens its picker and refuses equal times", asy
   expect(endDate.textContent).toBe("Tue 17 Nov");
   fireEvent.click(endDate);
   const picker = within(screen.getByRole("dialog", { name: "End date" }));
-  const grid = picker.getByRole("grid");
-  fireEvent.click(grid.querySelector<HTMLButtonElement>('[data-day="2026-11-19"]')!);
+  fireEvent.click(dayIn(picker.getByRole("grid"), "2026-11-19"));
   await act(async () => fireEvent.click(add));
   expect(press).toHaveBeenCalledWith(
     expect.objectContaining({
@@ -1407,7 +1407,7 @@ it("offers the end date before a timed event crosses midnight", async () => {
   const form = within(await screen.findByRole("dialog", { name: "New event" }));
   fireEvent.click(form.getByRole("button", { name: "End date" }));
   const picker = screen.getByRole("dialog", { name: "End date" });
-  fireEvent.click(picker.querySelector<HTMLButtonElement>('[data-day="2026-11-18"]')!);
+  fireEvent.click(dayIn(picker, "2026-11-18"));
   expect(form.getByText("2 days, 1 hour")).toBeTruthy();
 });
 
@@ -1433,11 +1433,7 @@ it("keeps both selected days when showing times and moves a range with its start
   const from = (form.getByRole("textbox", { name: "Start time" }) as HTMLInputElement).value;
   const to = (form.getByRole("textbox", { name: "End time" }) as HTMLInputElement).value;
   fireEvent.click(form.getByRole("button", { name: "Event date" }));
-  fireEvent.click(
-    screen
-      .getByRole("dialog", { name: "Event date" })
-      .querySelector<HTMLButtonElement>('[data-day="2026-11-20"]')!,
-  );
+  fireEvent.click(dayIn(screen.getByRole("dialog", { name: "Event date" }), "2026-11-20"));
   expect(end.textContent).toMatch(/22/);
   expect(form.getByRole("textbox", { name: "Start time" })).toHaveProperty("value", from);
   expect(form.getByRole("textbox", { name: "End time" })).toHaveProperty("value", to);
@@ -1476,7 +1472,7 @@ it("keeps the elapsed time through partial keyboard edits and corrects an earlie
   expect(form.getByText("1 day, 17 hours")).toBeTruthy();
   fireEvent.click(form.getByRole("button", { name: "End date" }));
   const picker = screen.getByRole("dialog", { name: "End date" });
-  fireEvent.click(picker.querySelector<HTMLButtonElement>('[data-day="2026-11-19"]')!);
+  fireEvent.click(dayIn(picker, "2026-11-19"));
   expect(form.getByRole("button", { name: "End date" }).textContent).toBe("Fri 20 Nov");
   expect(end).toHaveProperty("value", "21:00");
 });
@@ -1533,7 +1529,7 @@ it("keeps the corrected end in the second repeated hour when selecting the start
   fireEvent.change(form.getByRole("textbox", { name: "New event" }), { target: { value: "Night shift" } });
   fireEvent.click(form.getByRole("button", { name: "End date" }));
   const picker = screen.getByRole("dialog", { name: "End date" });
-  fireEvent.click(picker.querySelector<HTMLButtonElement>('[data-day="2026-10-25"]')!);
+  fireEvent.click(dayIn(picker, "2026-10-25"));
   expect(form.getByRole("textbox", { name: "End time" })).toHaveProperty("value", "02:30");
   const add = form.getByRole<HTMLButtonElement>("button", { name: "Add" });
   expect(add.disabled).toBe(false);
@@ -1574,7 +1570,7 @@ it("keeps the explicitly confirmed next day when the end clock changes", async (
   fireEvent.change(end, { target: { value: "01:00" } });
   fireEvent.click(form.getByRole("button", { name: "End date" }));
   const picker = screen.getByRole("dialog", { name: "End date" });
-  const selected = picker.querySelector<HTMLButtonElement>('[data-day="2026-11-20"]')!;
+  const selected = dayIn(picker, "2026-11-20");
   expect(document.activeElement).toBe(selected);
   fireEvent.keyDown(selected, { key: "Enter" });
   fireEvent.change(end, { target: { value: "23:00" } });
@@ -1863,8 +1859,9 @@ it("sets up a birthday in any order: the repeat follows the day, the little mont
   fireEvent.click(screen.getByRole("menuitemradio", { name: "Every year on 16 November" }));
   fireEvent.click(form.getByRole("button", { name: "Event date" }));
   const month = within(screen.getByRole("dialog", { name: "Event date" }));
-  expect(month.getAllByRole("columnheader")[0]!.textContent).toBe("Mon");
-  fireEvent.click(month.getByRole("gridcell", { name: "Friday, 20 November 2026" }));
+  const first = month.getAllByRole("gridcell")[0]!;
+  expect(within(first).getByRole("button", { name: /^Monday / })).toBeTruthy();
+  fireEvent.click(month.getByRole("button", { name: "Friday 20 November" }));
   expect(form.getByRole("button", { name: "Repeat" }).textContent).toBe("Every year on 20 November");
   fireEvent.click(form.getByRole("button", { name: "Alert" }));
   expect(screen.getByRole("menu", { name: "Alert" })).toBeTruthy();

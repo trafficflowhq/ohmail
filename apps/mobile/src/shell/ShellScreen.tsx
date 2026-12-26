@@ -43,7 +43,8 @@ import { askDoorAt } from "./door-at";
 import type { NoticePermission, SafeInsets, ShellConfig } from "./bridge-kinds";
 import { HttpDoor } from "./http-door";
 import { saveAttachment } from "./file-save";
-import { nativeFileSave, nativeFileShow } from "./file-save-native";
+import { FileHold } from "./file-hold";
+import { nativeFileSave, nativeFileShow, nativeSmall } from "./file-save-native";
 import { showAttachment } from "./file-show";
 import { onOrganizerState } from "../engine/organizer-session";
 import { useLocaleControls } from "../i18n/LocaleProvider";
@@ -217,10 +218,11 @@ export function ShellScreen({ session, top = 0 }: { session: ShellSession; top?:
       native: calendar, instance: session.profile.id, scope: () => scope,
       live: () => live() && accessLock() === null && calendarAdmits(session.profile.id),
     });
-    /* A letter's file: fetched here through the door, saved where the person picks (`file-save.ts`). */
-    const saving = nativeFileSave(http, native);
-    /* A letter's file to look at: fetched here through the door, opened in the system's viewer (`file-show.ts`). */
-    const looking = nativeFileShow(http, native);
+    /* A letter's file: fetched here through the door once, held for this page (`file-hold.ts`)... */
+    const hold = new FileHold({ http, small: nativeSmall });
+    /* ...saved where the person picks (`file-save.ts`), and opened in the system's viewer (`file-show.ts`). */
+    const saving = nativeFileSave(hold, native);
+    const looking = nativeFileShow(hold, native);
     const bridge: BridgeHost = new BridgeHost({
       post: (epoch, text) => {
         if (!session.lifetime.aborted) void view.current?.post(epoch, text);
@@ -231,6 +233,7 @@ export function ShellScreen({ session, top = 0 }: { session: ShellSession; top?:
       diagnostics: APP.app === "ohmail" ? phoneDiagnosticsOf(live, readRoster) : undefined,
       organize: APP.app === "ohmail" ? phoneOrganizerOf(session, live, readRoster) : undefined,
       mailbox: calendarOnly ? undefined : (request, signal) => answerPhoneMailbox(request, session, live, signal),
+      hold: calendarOnly ? undefined : hold,
       files: calendarOnly || saving === null ? undefined : (request, signal) => saveAttachment(request, signal, saving),
       look: calendarOnly || looking === null ? undefined : (request, signal) => showAttachment(request, signal, looking),
       switch: {

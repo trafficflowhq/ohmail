@@ -7,7 +7,7 @@ import { NextIntlClientProvider } from "next-intl";
 import { FixturesAdapter } from "@ohmail/testing/adapter";
 import { ThemeProvider, ToastHost } from "@ohmail/ui";
 import messages from "../messages/en.json";
-import { barVerb, cursorRow, menuItem, ohboxRows } from "./ohbox/_finders.js";
+import { barVerb, cursorRow, menuItem } from "./ohbox/_finders.js";
 
 /**
  * "DONE" ON A RESURFACE, DRIVEN THROUGH THE SHELL — what the verb puts on the wire.
@@ -148,7 +148,7 @@ const doneBeside = (rowEl: Element | null | undefined): HTMLButtonElement | null
   if (!slot) return null;
   return slot.querySelector<HTMLButtonElement>(".rsf-done") ??
     (slot.getAttribute("role") !== "list"
-      ? [...slot.querySelectorAll<HTMLButtonElement>("button")].find((b) => (b.textContent ?? "").trim() === "Done") ?? null
+      ? [...slot.querySelectorAll<HTMLButtonElement>("button")].find((b) => (b.getAttribute("aria-label") ?? b.textContent ?? "").trim() === "Done") ?? null
       : null);
 };
 /** The Done the row of a letter still offers beside it, wherever the row stands (the new list's other rows offer
@@ -373,24 +373,21 @@ describe("Done on a SCHEDULED row — the same release, plus the cancelled booki
 });
 
 describe("a focused Done the press takes away gives the keyboard to the list (the shell's one focus rule)", () => {
-  /* `focus-follows`: a focused control the page removes (a row's Done) lands on the row after it, else the row before
-     it, as for any control a verb takes away; never the page, never a control of the list's head. */
-  it("the keyboard lands on the row that stood after the pinned row", async () => {
+  /* The row's Done and its Mark unread are one button, as on every row of the Ohbox: the letter moves to Earlier and
+     the keyboard goes with it; never the page, never a control of the list's head. */
+  it("the keyboard stays with the letter, on the same button under its next word", async () => {
     await mountShell();
     const id = await pinSelected();
     const rowEl = host!.querySelector<HTMLElement>(`[role=list][aria-label="Resurfaced"] :is(.row, .oh-row[data-listing])[data-id="${id}"]`);
     const done = doneBeside(rowEl);
     expect(done, "the premise: the pinned row offers Done").toBeTruthy();
-    const rows = ohboxRows(host!);
-    const after = rows[rows.indexOf(rowEl!) + 1]?.dataset.id;
-    expect(after, "the premise: a row stands after the pinned one").toBeTruthy();
     await act(async () => { done!.focus(); });
     expect(document.activeElement, "the premise: Done holds the keyboard").toBe(done);
     await click(done);
     for (let i = 0; i < 4; i++) await act(async () => { await Promise.resolve(); });
-    expect(done!.isConnected, "the premise: the press took Done away").toBe(false);
     const at = document.activeElement as HTMLElement | null;
     const where = at === null || at === document.body ? "the page" : at.outerHTML.slice(0, 120);
-    expect(at?.closest(":is(.row, .oh-row[data-listing])")?.getAttribute("data-id"), `after Done the keyboard is on ${where}`).toBe(after);
+    expect(at?.getAttribute("aria-label"), `after Done the keyboard is on ${where}`).toBe("Mark unread");
+    expect(at?.closest(".oh-row-slot")?.querySelector("[data-id]")?.getAttribute("data-id")).toBe(id);
   });
 });

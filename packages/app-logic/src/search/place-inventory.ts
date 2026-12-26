@@ -83,19 +83,21 @@ function mirrorPlaces(engine: InventoryEngine, _messageStamp: number): Map<strin
   return new Map([...counts].sort(([a, x], [b, y]) => y - x || a.localeCompare(b)));
 }
 
-/** Use the display leaf unless two different paths would have the same name. */
+/** Use the display leaf unless two different paths would have the same name, spellings alike included. */
 export function folderPicks(paths: readonly string[]): { group: "folder"; key: string; raw: string }[] {
-  const keys = new Map<string, number>();
-  for (const path of paths) {
-    const key = folderKeyOf(path);
-    keys.set(key, (keys.get(key) ?? 0) + 1);
-  }
-  const repeated = new Set<string>();
-  for (const path of paths) {
-    if ((keys.get(folderKeyOf(path)) ?? 0) > 1) repeated.add(path);
-  }
-  return paths.map((raw) => {
-    const key = folderKeyOf(raw);
-    return { group: "folder", key: keys.get(key) === 1 && !repeated.has(key) ? key : raw, raw };
+  const derived = paths.map((raw) => {
+    const display = folderKeyOf(raw);
+    return { raw, display, name: display.normalize("NFC") };
   });
+  const counts = new Map<string, number>();
+  for (const one of derived) counts.set(one.name, (counts.get(one.name) ?? 0) + 1);
+  const shadowed = new Set<string>();
+  for (const one of derived) {
+    if ((counts.get(one.name) ?? 0) > 1) shadowed.add(one.raw.normalize("NFC"));
+  }
+  return derived.map(({ raw, display, name }) => ({
+    group: "folder",
+    key: (counts.get(name) ?? 0) > 1 || shadowed.has(name) ? raw : display,
+    raw,
+  }));
 }

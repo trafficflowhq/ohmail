@@ -459,7 +459,7 @@ describe("the keyboard ring stays on the row the verbs act on", () => {
 
   /* A layer opened from a control in the list's column gives the keyboard back to that control when it closes. */
   const named = (role: string, name: string): HTMLElement => {
-    const all = [...document.querySelectorAll<HTMLElement>(role === "button" ? (name === "More" ? ".ob-foot button" : "button") : `[role=${role}]`)];
+    const all = [...document.querySelectorAll<HTMLElement>(role === "button" ? (name === "More" ? ".pl-selection-foot button" : "button") : `[role=${role}]`)];
     const el = all.find((e) => (e.getAttribute("aria-label") ?? e.textContent ?? "").trim().startsWith(name));
     if (!el) throw new Error(`no ${role} named ${name}`);
     return el;

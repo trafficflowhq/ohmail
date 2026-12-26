@@ -34,6 +34,7 @@ const act = (React as unknown as { act: (cb: () => Promise<void> | void) => Prom
 
 /** Every `<a download>` the code under test clicked: `[href, download]`. */
 let clicked: [string, string][];
+const onFailed = vi.fn();
 const realClick = HTMLAnchorElement.prototype.click;
 let minted = 0;
 let revoked: string[];
@@ -67,6 +68,8 @@ interface Seen {
   items: { id: string; filename: string; state: string }[];
   available: boolean;
   open: (attachmentId: string) => void;
+  ensure: (attachmentId: string, opts?: { retry?: boolean; view?: boolean }) => void;
+  show: (attachmentId: string, viewer: () => Promise<boolean>) => Promise<boolean>;
   downloadAll: () => void;
   downloadingAll: boolean;
 }
@@ -89,6 +92,8 @@ function Harness({ engine, messageId, onFailed }: {
     available: att !== undefined,
     items: (list?.state === "ready" ? list.items : []).map((i) => ({ id: i.id, filename: i.filename, state: i.state })),
     open: (attachmentId: string) => att?.open(id, attachmentId),
+    ensure: (attachmentId, opts) => att?.ensure(id, attachmentId, opts),
+    show: (attachmentId, viewer) => att!.show(id, attachmentId, viewer),
     downloadAll: () => att?.downloadAll(id),
     downloadingAll: att?.downloadingAll(id) ?? false,
   };
@@ -98,18 +103,19 @@ function Harness({ engine, messageId, onFailed }: {
 let root: Root | null = null;
 let host: HTMLDivElement | null = null;
 
-async function mount(engine: OhmailEngine, messageId: string | null, onFailed = (): void => {}): Promise<void> {
+async function mount(engine: OhmailEngine, messageId: string | null, failed: () => void = onFailed): Promise<void> {
   host = document.createElement("div");
   document.body.appendChild(host);
   root = createRoot(host);
-  await act(async () => root!.render(h(Harness, { engine, messageId, onFailed })));
+  await act(async () => root!.render(h(Harness, { engine, messageId, onFailed: failed })));
 }
 
-async function rerender(engine: OhmailEngine, messageId: string | null, onFailed = (): void => {}): Promise<void> {
-  await act(async () => root!.render(h(Harness, { engine, messageId, onFailed })));
+async function rerender(engine: OhmailEngine, messageId: string | null, failed: () => void = onFailed): Promise<void> {
+  await act(async () => root!.render(h(Harness, { engine, messageId, onFailed: failed })));
 }
 
 beforeEach(() => {
+  onFailed.mockClear();
   clicked = [];
   revoked = [];
   minted = 0;
@@ -202,6 +208,19 @@ describe("the press produces a FILE", () => {
     expect(fetchAttachment, "the ready tile re-fetched — one press, one connection").toHaveBeenCalledTimes(1);
   });
 
+  it("two presses before the bytes came are one file, not two", async () => {
+    let land: (blob: Blob) => void = () => {};
+    const fetchAttachment = vi.fn(() => new Promise<Blob>((r) => { land = r; }));
+    const engine = new OhmailEngine({ adapter: adapterWith({ fetchAttachment }) });
+    await mount(engine, "m1");
+    await act(async () => { seen.open("a1"); seen.open("a1"); });
+    await act(async () => land(new Blob(["%PDF"], { type: "application/pdf" })));
+    expect(clicked).toHaveLength(1);
+    expect(fetchAttachment).toHaveBeenCalledTimes(1);
+    await act(async () => seen.open("a1"));
+    expect(clicked, "a later press no longer saves").toHaveLength(2);
+  });
+
   it("a press on a FAILED tile really does ask again — its own words are “try again”", async () => {
     // The engine refuses an automatic re-ask on purpose (a React effect would loop against a
     // server that already refused, at `cost: "connection"` each time). So the RETRY FLAG has
@@ -223,6 +242,51 @@ describe("the press produces a FILE", () => {
     expect(fetchAttachment).toHaveBeenCalledTimes(2);
     expect(seen.items[0]?.state).toBe("ready");
     expect(clicked).toHaveLength(1);
+  });
+
+  it("Try again on the tile makes the save that failed, once; Try again in the look only looks", async () => {
+    let down = true;
+    const engine = new OhmailEngine({ adapter: adapterWith({
+      listAttachments: async () => [wire("a1"), wire("a2")],
+      fetchAttachment: async () => { if (down) throw new Error("down"); return new Blob(["%PDF"], { type: "application/pdf" }); },
+    }) });
+    await mount(engine, "m1");
+    await act(async () => { seen.open("a1"); seen.ensure("a2"); });
+    expect(seen.items.map((item) => item.state)).toEqual(["failed", "failed"]);
+    await act(async () => seen.ensure("a1", { retry: true, view: true }));
+    down = false;
+    await act(async () => seen.ensure("a2", { retry: true }));
+    expect(clicked, "a look that was asked for again saved a file").toEqual([]);
+    await act(async () => seen.ensure("a1", { retry: true }));
+    expect(clicked.map(([, name]) => name)).toEqual(["a1.pdf"]);
+    await act(async () => seen.ensure("a1", { retry: true }));
+    expect(clicked).toHaveLength(1);
+  });
+
+  it("the host's own viewer opens once the file is here, once, and never for one that did not come", async () => {
+    let land: (blob: Blob) => void = () => {};
+    let refuse: (err: unknown) => void = () => {};
+    const engine = new OhmailEngine({ adapter: adapterWith({
+      fetchAttachment: () => new Promise<Blob>((yes, no) => { land = yes; refuse = no; }),
+    }) });
+    await mount(engine, "m1");
+    const viewer = vi.fn(async () => true);
+    let first!: Promise<boolean>;
+    let second!: Promise<boolean>;
+    await act(async () => { first = seen.show("a1", viewer); second = seen.show("a1", viewer); });
+    await act(async () => refuse(new Error("down")));
+    expect(viewer, "a viewer opened over a file that did not come").not.toHaveBeenCalled();
+    expect(seen.items[0]?.state).toBe("failed");
+    expect(await first, "a file that did not come was said to be the viewer's failure").toBe(true);
+    await second;
+    await act(async () => { first = seen.show("a1", viewer); });
+    expect(viewer).not.toHaveBeenCalled();
+    await act(async () => land(new Blob(["%PDF"])));
+    expect(await first).toBe(true);
+    expect(viewer).toHaveBeenCalledTimes(1);
+    expect(await seen.show("a1", async () => false)).toBe(false);
+    expect(await seen.show("a1", async () => { throw new Error("no viewer"); })).toBe(false);
+    expect(clicked).toEqual([]);
   });
 
   it("a `too_large` tile opens nothing and asks for nothing", async () => {
@@ -276,47 +340,65 @@ describe("download-all", () => {
   });
 
   /**
-   * THE SAVES ARE ONE SYNCHRONOUS RUN. Browsers treat a burst of programmatic downloads as one
-   * act and ask about it once; spacing them across tasks turns one prompt into several, or gets
-   * the later ones dropped silently. So every fetch finishes first and then nothing waits.
-   *
-   * Asserted as "the clicks all landed in the same microtask turn", which is what the property
-   * actually is: the counter is read after the first click's turn and must already be complete.
-   *
-   * Mutation: `await` inside the saving loop (e.g. `for (…) { await Promise.resolve();
-   * saveObjectUrl(…) }`). Real failure text:
-   *   AssertionError: the downloads were spread across tasks: expected 1 to be 3
+   * EACH FILE IS SAVED AS IT COMES, in the letter's order, and is not kept for the ones behind it: a set of large files
+   * was once held whole in memory until its last one was here. The set and a press on one of its files share one guard,
+   * so a file of the set is saved once however it is pressed meanwhile.
    */
-  it("clicks every anchor in ONE task, with nothing awaited between them", async () => {
+  it("saves each file as it comes, in order, and a press on one of the set is no second copy", async () => {
+    const land = new Map<string, () => void>();
     const engine = new OhmailEngine({
       adapter: adapterWith({
         listAttachments: async () => [wire("a1"), wire("a2"), wire("a3")],
+        fetchAttachment: (id: string) => new Promise<Blob>((r) => { land.set(id, () => r(new Blob([id]))); }),
       }),
     });
     await mount(engine, "m1");
+    // The last one is here before the set is asked for: it still waits for its turn, and is saved once.
+    await act(async () => { void engine.openAttachment("m1", "a3"); });
+    await act(async () => land.get("a3")!());
+    const names = () => clicked.map(([, name]) => name);
+    await act(async () => seen.downloadAll());
+    await act(async () => { seen.open("a3"); seen.open("a2"); });
+    expect(names()).toEqual([]);
+    await act(async () => land.get("a1")!());
+    expect(names(), "the first file waited for the ones behind it").toEqual(["a1.pdf"]);
+    // The first one is saved already: it stays the set's until the last one is.
+    await act(async () => { seen.open("a3"); seen.open("a1"); });
+    expect(names(), "a file of the set was saved a second time while the set went on").toEqual(["a1.pdf"]);
+    await act(async () => land.get("a2")!());
+    expect(names()).toEqual(["a1.pdf", "a2.pdf", "a3.pdf"]);
+    expect(onFailed).not.toHaveBeenCalled();
+    await act(async () => seen.open("a1"));
+    expect(names(), "a press after the set saved nothing").toHaveLength(4);
+  });
 
-    /* THE PROBE, and it is the only thing that can actually see this property. On the FIRST
-       click, queue a microtask; whatever the click count is when that microtask runs is the
-       number of anchors that were clicked without yielding. A synchronous loop reaches all
-       three before any microtask can run; a single `await` between them yields, the microtask
-       runs after the first click, and this reads 1. */
-    let clickedWithoutYielding = -1;
-    let armed = false;
-    const spy = HTMLAnchorElement.prototype.click;
-    HTMLAnchorElement.prototype.click = function click(this: HTMLAnchorElement): void {
-      spy.call(this);
-      if (armed) return;
-      armed = true;
-      queueMicrotask(() => { clickedWithoutYielding = clicked.length; });
+  it("keeps nothing of a set past its saves but what the bound allows", async () => {
+    const parts = Array.from({ length: 4 }, (_, i) => wire(`p${i}`));
+    const large = (): Blob => {
+      const blob = new Blob(["x"], { type: "application/pdf" });
+      Object.defineProperties(blob, { size: { value: 20 * 1024 * 1024 }, slice: { value: () => large() } });
+      return blob;
     };
-    try {
-      await act(async () => seen.downloadAll());
-    } finally {
-      HTMLAnchorElement.prototype.click = spy;
-    }
+    const engine = new OhmailEngine({ adapter: adapterWith({ listAttachments: async () => parts, fetchAttachment: async () => large() }) });
+    await mount(engine, "m1");
+    let most = 0;
+    const stop = engine.subscribe(() => {
+      const held = engine.attachmentsOf("m1");
+      if (held.state === "ready") most = Math.max(most, held.items.filter((item) => item.blob !== undefined).length);
+    });
+    await act(async () => seen.downloadAll());
+    stop();
+    expect(clicked).toHaveLength(4);
+    expect(most, "files saved already were held for the ones behind them").toBeLessThanOrEqual(2);
+  });
 
-    expect(clicked, "not every file was saved").toHaveLength(3);
-    expect(clickedWithoutYielding, "the downloads were spread across tasks").toBe(3);
+  it("saves every file of a letter with more than are held at once, and one press is one set", async () => {
+    const parts = Array.from({ length: 11 }, (_, i) => wire(`p${i}`));
+    const engine = new OhmailEngine({ adapter: adapterWith({ listAttachments: async () => parts }) });
+    await mount(engine, "m1");
+    await act(async () => { seen.downloadAll(); seen.downloadAll(); });
+    expect(clicked.map(([, name]) => name)).toEqual(parts.map((part) => part.filename));
+    expect(clicked.filter(([href]) => revoked.includes(href)), "a file was saved from an address let go").toEqual([]);
   });
 
   /**
@@ -413,7 +495,8 @@ describe("the object URLs are let go", () => {
     const engine = new OhmailEngine({ adapter: adapterWith() });
     await mount(engine, "m1");
     await act(async () => seen.open("a1"));
-    expect(minted).toBe(1);
+    // Two: the letter's own, and the save's, which goes by its own clock.
+    expect(minted).toBe(2);
     expect(revoked).toEqual([]);
 
     await rerender(engine, "m2");

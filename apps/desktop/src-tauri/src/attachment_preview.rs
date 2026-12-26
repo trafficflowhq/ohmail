@@ -1,21 +1,23 @@
-//! THE IN-APP PREVIEW, WITH NO ATTACHMENT BYTE IN THE WINDOW'S SCRIPT.
+//! A LETTER'S FILE, HELD FOR THE WINDOW THAT ASKED FOR IT, ONCE FOR EVERYTHING DONE WITH IT.
 //!
-//! The window's CSP refuses Tauri's `ipc:` fetch, so every command answer returns through
-//! `webview.eval`, and raw bytes cross as a JSON array of numbers: a 40 MiB picture grew the
-//! renderer by 1.3 GiB. The preview now names the part by id; the engine streams it into the
-//! staging folder (`save_attachment`'s door), and the window loads an image from this scheme by a
-//! random token. The scheme maps a token to a file this process staged, never a path to a file.
-//! A text part comes back inline only up to [`TEXT_PREVIEW_MAX_BYTES`].
+//! The window names the part by id; the engine streams it into the staging folder, and this process
+//! holds it there until the window lets it go: the preview shows it, a save copies it, and neither
+//! fetches it again. An image is loaded from this scheme by a random token (a 40 MiB picture handed
+//! over in a command's answer once grew the renderer by 1.3 GiB); the scheme maps a token to a file
+//! this process staged, never a path to a file, and serves pictures only. A text part comes back
+//! inline up to [`TEXT_PREVIEW_MAX_BYTES`]. What must be parsed in the window (a PDF, a picture drawn
+//! in the letter) is read by its token, as raw bytes ([`read_attachment_preview`]).
 
 use crate::engine::{
     attachment_dir, is_attachment_id, stage_attachment, staging_path, sweep_attachments, Engine, Shell,
-    ATTACHMENT_KEEP, ATTACHMENT_MAX_BYTES,
+    ATTACHMENT_KEEP,
 };
 use std::collections::VecDeque;
 use std::fs;
-use std::io::Read;
+use std::io::{self, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
+use std::time::SystemTime;
 use tauri::http::{header, Response, StatusCode};
 
 #[cfg(test)]
@@ -29,10 +31,11 @@ pub(crate) const PREVIEW_SCHEME: &str = "attachment-preview";
 /// grows the renderer by 38 MiB (the 512 Ki-char `<pre>` is most of it), 4 MiB by 51, 8 MiB by 82.
 pub(crate) const TEXT_PREVIEW_MAX_BYTES: u64 = 2 * 1024 * 1024;
 
-/// The BACKSTOP on staged images: past 16 files or 512 MiB the oldest goes. The window owns the
-/// real eviction (`STAGED_PREVIEWS_KEPT` in client-engine, 8) and resets what it lets go, so a
-/// revisit stages again; this bound only holds a window that lost track (a renderer reload).
-const PREVIEWS_KEPT: usize = 16;
+/// The BACKSTOP on held files: past 128 files or 512 MiB the oldest goes. The window owns the
+/// real eviction (`STAGED_PREVIEWS_KEPT` in client-engine, 8, beside the small pictures its open letters
+/// draw) and resets what it lets go, so a revisit stages again; this bound only holds a window that lost
+/// track (a renderer reload).
+const PREVIEWS_KEPT: usize = 128;
 const PREVIEW_BYTES_KEPT: u64 = 512 * 1024 * 1024;
 
 /// The only types the scheme serves: the raster images an `<img>` draws and never runs.
@@ -47,12 +50,58 @@ struct PreviewWindow {
 struct Staged {
     owner: PreviewWindow,
     token: String,
+    attachment_id: String,
+    /// Its name in the staging folder, only to remove it by.
     path: PathBuf,
-    size: u64,
-    mime: &'static str,
+    file: HeldFile,
+    /// The picture type the scheme serves it as; none for every other file.
+    mime: Option<&'static str>,
 }
 
-/// The staged images the window may load, by token. Managed app state; emptied at exit.
+/// A STAGED FILE, OPENED ONCE: it is shown, read and saved through this handle, never by its name again, so nothing put
+/// in its place is given out, and a release meanwhile takes nothing from who reads it.
+#[derive(Clone)]
+pub(crate) struct HeldFile {
+    file: Arc<Mutex<fs::File>>,
+    /// The size the engine said it wrote.
+    pub(crate) size: u64,
+    /// When it was last written, as it was opened: one written to since is not the file any more.
+    written: Option<SystemTime>,
+}
+
+impl HeldFile {
+    /// Only the file itself in the staging folder, never what a link in its place leads to.
+    fn open(root: &Path, path: &Path, size: u64) -> io::Result<Self> {
+        let real = fs::canonicalize(path)?;
+        if real != fs::canonicalize(root)?.join(path.file_name().unwrap_or_default()) {
+            return Err(io::Error::other("the staged file is not in the staging folder"));
+        }
+        let file = fs::File::open(&real)?;
+        let written = file.metadata()?.modified().ok();
+        Ok(HeldFile { file: Arc::new(Mutex::new(file)), size, written })
+    }
+
+    /// Read it from its start: one reader at a time, for they share the place in it.
+    pub(crate) fn read<T>(&self, how: impl FnOnce(&fs::File) -> io::Result<T>) -> io::Result<T> {
+        let mut file = self.file.lock().map_err(|_| io::Error::other("the staged file's lock is gone"))?;
+        let now = file.metadata()?;
+        if now.len() != self.size || now.modified().ok() != self.written {
+            return Err(io::Error::other("the staged file was written to"));
+        }
+        file.seek(SeekFrom::Start(0))?;
+        how(&file)
+    }
+
+    fn whole(&self) -> io::Result<Vec<u8>> {
+        self.read(|file| {
+            let mut body = Vec::with_capacity(self.size as usize);
+            file.take(self.size + 1).read_to_end(&mut body)?;
+            if body.len() as u64 == self.size { Ok(body) } else { Err(io::Error::other("the staged file is not the size it was")) }
+        })
+    }
+}
+
+/// The files held for the windows, by token. Managed app state; emptied at exit.
 #[derive(Clone, Default)]
 pub(crate) struct Previews(Arc<Mutex<VecDeque<Staged>>>);
 
@@ -63,7 +112,7 @@ impl Previews {
                 held.push_back(staged);
                 let mut out = Vec::new();
                 while held.len() > 1
-                    && (held.len() > PREVIEWS_KEPT || held.iter().map(|s| s.size).sum::<u64>() > PREVIEW_BYTES_KEPT)
+                    && (held.len() > PREVIEWS_KEPT || held.iter().map(|s| s.file.size).sum::<u64>() > PREVIEW_BYTES_KEPT)
                 {
                     out.extend(held.pop_front());
                 }
@@ -76,9 +125,18 @@ impl Previews {
         }
     }
 
-    fn find(&self, owner: &PreviewWindow, token: &str) -> Option<(PathBuf, u64, &'static str)> {
+    fn find(&self, owner: &PreviewWindow, token: &str) -> Option<(HeldFile, Option<&'static str>)> {
         let held = self.0.lock().ok()?;
-        held.iter().find(|s| s.token == token && s.owner == *owner).map(|s| (s.path.clone(), s.size, s.mime))
+        held.iter().find(|s| s.token == token && s.owner == *owner).map(|s| (s.file.clone(), s.mime))
+    }
+
+    /// The part as this window's session holds it.
+    pub(crate) fn held(&self, window: &str, generation: u64, attachment_id: &str) -> Option<HeldFile> {
+        let held = self.0.lock().ok()?;
+        let staged = held.iter().rev().find(|s| {
+            s.attachment_id == attachment_id && s.owner.window == window && s.owner.generation == generation
+        })?;
+        Some(staged.file.clone())
     }
 
     fn release_matching(&self, matches: impl Fn(&Staged) -> bool) {
@@ -93,7 +151,7 @@ impl Previews {
         }
     }
 
-    /// Forget one staged image and remove its file. Unknown tokens are a no-op.
+    /// Forget one held part and remove its file. Unknown tokens are a no-op.
     fn release(&self, owner: &PreviewWindow, token: &str) {
         self.release_matching(|staged| staged.token == token && staged.owner == *owner);
     }
@@ -166,9 +224,9 @@ pub(crate) fn preview_url(token: &str) -> String {
     }
 }
 
-/// Stage one attachment for the preview and answer what the window needs, never the image's bytes:
-/// `{url, token, size}` for an image, `{size, text64}` for text under the cap, `{size, tooLarge}`
-/// above it. A refusal of the part is the engine's `{status, code, message, retryable}`.
+/// Stage one attachment, hold it and answer what the window needs of it, always with `{token, size}`:
+/// `url` for an image, never its bytes; `text64` for text under the cap, `tooLarge` above it. A refusal of
+/// the part is the engine's `{status, code, message, retryable}`.
 fn stage_preview(
     engine: &Engine,
     root: &Path,
@@ -178,12 +236,8 @@ fn stage_preview(
     mime_type: &str,
 ) -> Result<serde_json::Value, serde_json::Value> {
     let refuse = |text: &str| serde_json::Value::String(format!("ohmail: {text}"));
-    let image = image_type(mime_type);
-    if image.is_none() && !is_text(mime_type) {
-        return Err(refuse("this kind of file has no preview here"));
-    }
     if !is_attachment_id(attachment_id) {
-        return Err(refuse("this is not an attachment this app can preview"));
+        return Err(refuse("this is not an attachment this app can fetch"));
     }
     sweep_attachments(root, ATTACHMENT_KEEP);
     let staged = staging_path(root).map_err(serde_json::Value::String)?;
@@ -194,41 +248,56 @@ fn stage_preview(
             return Err(err);
         }
     };
-    if let Some(mime) = image {
-        let token = token().map_err(|e| {
+    let mime = image_type(mime_type);
+    let held = HeldFile::open(root, &staged, size)
+        .map_err(|err| refuse(&format!("the staged file could not be opened ({err})")))
+        .and_then(|file| {
+            let shown = if is_text(mime_type) { text_answer(&file)? } else { serde_json::json!({ "size": size }) };
+            Ok((file, shown, token().map_err(serde_json::Value::String)?))
+        });
+    let (file, mut answer, token) = match held {
+        Ok(both) => both,
+        Err(err) => {
             let _ = fs::remove_file(&staged);
-            serde_json::Value::String(e)
-        })?;
-        let url = preview_url(&token);
-        previews.insert(Staged { owner: owner.clone(), token: token.clone(), path: staged, size, mime });
-        return Ok(serde_json::json!({ "url": url, "token": token, "size": size }));
+            return Err(err);
+        }
+    };
+    answer["token"] = token.clone().into();
+    if mime.is_some() {
+        answer["url"] = preview_url(&token).into();
     }
-    let answer = text_answer(&staged, size);
-    let _ = fs::remove_file(&staged);
-    answer
+    previews.insert(Staged {
+        owner: owner.clone(), token, attachment_id: attachment_id.to_owned(), path: staged, file, mime,
+    });
+    Ok(answer)
 }
 
-fn text_answer(staged: &Path, size: u64) -> Result<serde_json::Value, serde_json::Value> {
+fn text_answer(staged: &HeldFile) -> Result<serde_json::Value, serde_json::Value> {
     use base64::Engine as _;
+    let size = staged.size;
     if size > TEXT_PREVIEW_MAX_BYTES {
         return Ok(serde_json::json!({ "size": size, "tooLarge": true }));
     }
-    let mut head = Vec::with_capacity(size as usize);
-    fs::File::open(staged)
-        .and_then(|f| f.take(TEXT_PREVIEW_MAX_BYTES + 1).read_to_end(&mut head))
+    let text = staged.whole()
         .map_err(|err| serde_json::Value::String(format!("ohmail: the staged file could not be read ({err})")))?;
-    if head.len() as u64 > TEXT_PREVIEW_MAX_BYTES {
-        return Ok(serde_json::json!({ "size": head.len(), "tooLarge": true }));
-    }
-    Ok(serde_json::json!({ "size": head.len(), "text64": base64::engine::general_purpose::STANDARD.encode(&head) }))
+    Ok(serde_json::json!({ "size": size, "text64": base64::engine::general_purpose::STANDARD.encode(&text) }))
 }
 
 fn refused(status: StatusCode) -> Response<Vec<u8>> {
     Response::builder().status(status).body(Vec::new()).unwrap_or_default()
 }
 
-/// A staged token serves only its window and session, for GET of a file in the staging folder.
-fn answer(previews: &Previews, root: &Path, owner: &PreviewWindow, method: &str, path: &str) -> Response<Vec<u8>> {
+/// The whole of a held file, only to the window and session it is held for.
+fn whole(previews: &Previews, owner: &PreviewWindow, token: &str) -> Option<(Vec<u8>, Option<&'static str>)> {
+    if token.len() != 32 || !token.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)) {
+        return None;
+    }
+    let (file, mime) = previews.find(owner, token)?;
+    file.whole().ok().map(|body| (body, mime))
+}
+
+/// A staged token serves only its window and session, for GET of a picture.
+fn answer(previews: &Previews, owner: &PreviewWindow, method: &str, path: &str) -> Response<Vec<u8>> {
     if owner.window != "main" && crate::secondary_window::session(&owner.window).is_none() {
         return refused(StatusCode::FORBIDDEN);
     }
@@ -236,21 +305,7 @@ fn answer(previews: &Previews, root: &Path, owner: &PreviewWindow, method: &str,
         return refused(StatusCode::METHOD_NOT_ALLOWED);
     }
     let token = path.strip_prefix('/').unwrap_or("");
-    if token.len() != 32 || !token.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)) {
-        return refused(StatusCode::NOT_FOUND);
-    }
-    let Some((file, size, mime)) = previews.find(owner, token) else { return refused(StatusCode::NOT_FOUND) };
-    let real = match (fs::canonicalize(&file), fs::canonicalize(root)) {
-        (Ok(real), Ok(real_root)) if real.parent() == Some(real_root.as_path()) => real,
-        _ => return refused(StatusCode::NOT_FOUND),
-    };
-    if size == 0 || size > ATTACHMENT_MAX_BYTES as u64 {
-        return refused(StatusCode::NOT_FOUND);
-    }
-    let body = match fs::read(&real) {
-        Ok(body) if body.len() as u64 == size => body,
-        _ => return refused(StatusCode::NOT_FOUND),
-    };
+    let Some((body, Some(mime))) = whole(previews, owner, token) else { return refused(StatusCode::NOT_FOUND) };
     Response::builder()
         .status(StatusCode::OK)
         .header(header::CONTENT_TYPE, mime)
@@ -277,10 +332,9 @@ pub(crate) fn serve<R: tauri::Runtime>(
             let shell = app.try_state::<Arc<Shell>>()?;
             let (engine, generation) = shell.with_attachment_window(&label, |engine, generation|
                 (Arc::clone(engine), generation))?;
-            let root = attachment_dir(&shell).ok()?;
             let previews = app.try_state::<Previews>()?;
             let owner = PreviewWindow { window: label.clone(), generation };
-            let response = answer(&previews, &root, &owner, &method, &path);
+            let response = answer(&previews, &owner, &method, &path);
             shell.with_attachment_window(&label, |current, live| {
                 (live == generation && Arc::ptr_eq(current, &engine)).then_some(response)
             }).flatten()
@@ -289,7 +343,7 @@ pub(crate) fn serve<R: tauri::Runtime>(
     });
 }
 
-/// Stage one attachment for the in-app preview. See [`stage_preview`].
+/// Stage one attachment and hold it for the calling window. See [`stage_preview`].
 #[tauri::command(async)]
 pub(crate) async fn stage_attachment_preview<R: tauri::Runtime>(
     window: tauri::WebviewWindow<R>,
@@ -320,7 +374,28 @@ pub(crate) async fn stage_attachment_preview<R: tauri::Runtime>(
     }).await?
 }
 
-/// The preview closed: remove only the calling window's staged file.
+/// The bytes of a part held for the calling window, raw: a PDF it parses, a picture it draws in the letter.
+#[tauri::command(async)]
+pub(crate) async fn read_attachment_preview<R: tauri::Runtime>(
+    window: tauri::WebviewWindow<R>,
+    shell: tauri::State<'_, Arc<Shell>>,
+    previews: tauri::State<'_, Previews>,
+    token: String,
+) -> Result<tauri::ipc::Response, String> {
+    let label = window.label().to_owned();
+    let gone = || "ohmail: this file is not held any more".to_string();
+    let generation = shell.with_attachment_window(&label, |_, generation| generation).ok_or_else(gone)?;
+    let shell = Arc::clone(&shell);
+    let previews = previews.inner().clone();
+    crate::engine::blocking_engine_call(move || {
+        let owner = PreviewWindow { window: label, generation };
+        let (body, _) = whole(&previews, &owner, &token).ok_or_else(gone)?;
+        let live = shell.with_attachment_window(&owner.window, |_, live| live == generation);
+        if live == Some(true) { Ok(tauri::ipc::Response::new(body)) } else { Err(gone()) }
+    }).await.map_err(|_| gone())?
+}
+
+/// The window lets a part go: remove only its own staged file.
 #[tauri::command]
 pub(crate) fn release_attachment_preview<R: tauri::Runtime>(
     window: tauri::WebviewWindow<R>,

@@ -207,10 +207,10 @@ interface WidgetPublisher {
   clear: ReturnType<typeof calendarRecordClearer>;
   take(): string | null;
   subscribe(changed: () => void): () => void;
-  open(generation: string): Promise<void>;
+  open(generation: string, zone: string): Promise<void>;
 }
 
-function PhoneCalendarWidgets({ scope, zone, widgets, revision, previewRevision }: {
+export function PhoneCalendarWidgets({ scope, zone, widgets, revision, previewRevision }: {
   scope: string; zone: string; widgets: WidgetPublisher; revision: number; previewRevision: number;
 }) {
   const engine = useEngine();
@@ -232,7 +232,7 @@ function PhoneCalendarWidgets({ scope, zone, widgets, revision, previewRevision 
       const arrival = widgets.take();
       if (arrival !== null) {
         opening.current = true;
-        void publish.afterPublication(() => widgets.open(arrival)).catch(() => {}).finally(() => {
+        void publish.afterPublication(() => widgets.open(arrival, zone)).catch(() => {}).finally(() => {
           opening.current = false;
           setSettledOpen((previous) => previous + 1);
         });

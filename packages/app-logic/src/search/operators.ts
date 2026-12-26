@@ -48,16 +48,15 @@ export function parseOperators(text: string): TypedText {
     if (i >= text.length) break;
     const at = i;
     const startsQuoted = quoted;
-    /* A mark opens after a word's start, a single leading minus or one or more opening parens; else it opens none. */
-    let lead = true;
+    /* A quote opens the span only at the token's start: opening parens and one minus at most before it. */
+    let p = at;
+    let minus = false;
+    while (text[p] === "(" || (text[p] === "-" && !minus)) {
+      if (text[p] === "-") minus = true;
+      p++;
+    }
     while (i < text.length && !isSpace(text[i]!)) {
-      if (text[i] === '"') {
-        quoted = quoted ? false : lead;
-        lead = false;
-      } else {
-        const c = text[i]!;
-        lead = i === at ? c === "-" || c === "(" : lead && c === "(";
-      }
+      if (text[i] === '"') quoted = quoted ? false : i === p;
       i++;
     }
     const token = text.slice(at, i);

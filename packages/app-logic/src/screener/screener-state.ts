@@ -189,6 +189,13 @@ export interface DecideOptions {
   /** The reader offers its short routing report and keeps one-click requests inside its Undo window. */
   quick?: { sentence: string; withUnsubscribe: string; advance?(): void; restore?(): void };
   /**
+   * One of several ticked senders. Its one-click requests wait for Undo to end, and a decision that cannot be kept
+   * for the Undo window is not made: `unsaved` hears of it in place of the send at once.
+   */
+  picked?: { unsaved(): void };
+  /** When a bulk's one Undo window opens for the other tabs: later than the press on its first row. */
+  openFrom?: number;
+  /**
    * Whether the rule the decide promotes also reaches the mail already filed — the sender sheet's
    * second answer. Absent, the decide carries none, as every press from the list always has.
    */
@@ -231,8 +238,10 @@ interface PendingEntry {
   applyRetro?: boolean;
   /** The sheet's letter outside the bag — {@link DecideOptions}. */
   seedMove?: Extract<EngineMutation, { kind: "move" }>;
-  /** A confirmed quick-route request lives only for this open window. Replay can only file mail. */
-  quickUnsubscribeIds?: readonly string[];
+  /** Confirmed requests that wait for Undo to end live only for this open window. Replay can only file mail. */
+  deferredUnsubscribeIds?: readonly string[];
+  /** When the Undo window this row waits in opens for the other tabs, where that is not at the press ({@link DecideOptions}). */
+  openFrom?: number;
   /** The Undo capsule this decision is offered under, shared by a bulk's rows (`commit` ends it). */
   offer?: AbortController;
   /**
@@ -417,7 +426,12 @@ export interface ScreenerState {
    */
   unsubClaimOf: (sender: ScreenerSenderDTO, scope: DecisionScope) => UnsubscribeClaim;
   bulkUnsubscribeIds?: (sender: ScreenerSenderDTO, scope: DecisionScope, ids: readonly string[]) => string[];
-  applyAll: (scopeOf: (s: ScreenerSenderDTO) => DecisionScope, confirmed?: ConfirmedSenders) => void;
+  /** `picked`: the confirmed senders are the ticked ones. All of it stays under one Undo, requests included. */
+  applyAll: (
+    scopeOf: (s: ScreenerSenderDTO) => DecisionScope,
+    confirmed?: ConfirmedSenders,
+    picked?: boolean,
+  ) => void;
   /** `only` limits it to the senders a question named; absent, every undecided row. */
   markAllSpam: (
     scopeOf: (s: ScreenerSenderDTO) => DecisionScope,
@@ -582,11 +596,17 @@ const COMMIT_GRACE_MS = 400;
  */
 export const COMMIT_MS = UNDO_MS + COMMIT_GRACE_MS;
 
+/** A document share sent through a service: decided for its one letter, and nobody is asked to unsubscribe. */
+export function relaysShare(sender: ScreenerSenderDTO): boolean {
+  const letter = sender.held.find((m) => m.id === sender.id);
+  return (
+    !!sender.share || isRelayShare(sender.from.address, sender.from.name, letter?.subject, letter?.snippet)
+  );
+}
+
 function decisionTarget(sender: ScreenerSenderDTO, opts: DecideOptions) {
   const id = sender.id;
-  const letter = sender.held.find((m) => m.id === id);
-  const relay =
-    !!sender.share || isRelayShare(sender.from.address, sender.from.name, letter?.subject, letter?.snippet);
+  const relay = relaysShare(sender);
   if (relay) {
     sender = { ...sender, held: sender.held.filter((m) => m.id === id) };
     opts = {
@@ -643,6 +663,11 @@ const BULK_STEP_MS = 240;
 const BULK_STEPS = 12;
 /** Decisions a bulk commits in one step. */
 const BULK_CHUNK = 20;
+/** What another tab allows for one such step: a tab out of sight runs its timers once a second. */
+const BULK_TAIL_MS = 1000;
+/** A bulk's one Undo starts when its last row has left, and its commits go in steps: another tab counts from here. */
+const bulkOpenFrom = (rows: number, left: number): number =>
+  Date.now() + left + Math.ceil(rows / BULK_CHUNK) * BULK_TAIL_MS;
 /** `PATCH /messages` takes at most 200 ids (413 above it) — `routes/messages.ts:52`. */
 const MARK_SEEN_MAX = 200;
 
@@ -1030,6 +1055,8 @@ export function useScreenerState(
     bulkBusy: false,
     /** See {@link ScreenerState.applying}. Guarded by `bulkBusy`, so only one run ever owns it. */
     applying: null as { done: number; total: number } | null,
+    /** The runs over ticked senders that Undo still covers, each as the way to drop it whole. */
+    pickedRuns: new Set<() => void>(),
   });
 
   /**
@@ -1950,8 +1977,8 @@ export function useScreenerState(
     const record = { sender: senderKey(entry.sender.from.address) };
     s.decidedHere.set(id, record);
     const intent = intentOf(id, entry);
-    if (entry.quickUnsubscribeIds?.length) {
-      intent.unsubscribeIds = bulkUnsubscribeIds(entry.sender, entry.scope, entry.quickUnsubscribeIds);
+    if (entry.deferredUnsubscribeIds?.length) {
+      intent.unsubscribeIds = bulkUnsubscribeIds(entry.sender, entry.scope, entry.deferredUnsubscribeIds);
     }
     dispatchDecision(intent, () => {
       if (s.decidedHere.get(id) !== record) return;
@@ -2012,7 +2039,10 @@ export function useScreenerState(
     if (!autoUnsubscribe || asksNothing(sender, decisionScope)) return [];
     const reader = engine.read();
     // A whole domain may hold such a sender beside the one that was pressed.
-    const suspect = new Set(undecided.filter(isHeldSpam).flatMap((x) => [x.id, ...x.held.map((h) => h.id)]));
+    // Read from the queue as it is now: an answer that came while Undo stood holds the request too.
+    const suspect = new Set(
+      waitingNow.current.filter(isHeldSpam).flatMap((x) => [x.id, ...x.held.map((h) => h.id)]),
+    );
     return confirmedAtGate(ids, sender.from.address, decisionScope, sender.derived === true).filter(
       (id) => !suspect.has(id) && unsubscribeMayAsk(unsubscribeLetterOf(reader, id)),
     );
@@ -2632,15 +2662,22 @@ export function useScreenerState(
      * through a private window instead of through a crash. So the decision is sent at once and
      * the sentence says the undo is not on offer; `commit`'s own tail, minus the timers.
      */
-    // Confirmed card requests send at the press. The reader holds its request in memory until Undo expires.
-    const holds = written === "stored" && (!opts.unsubscribeIds?.length || opts.quick !== undefined);
-    if (holds && opts.quick && opts.unsubscribeIds?.length) entry.quickUnsubscribeIds = opts.unsubscribeIds;
+    if (opts.picked && written !== "stored") {
+      clearTimeout(entry.outTimer);
+      clearTimeout(entry.commitTimer);
+      opts.picked.unsaved();
+      return false;
+    }
+    // Confirmed card requests send at the press. The reader and a selection hold theirs until Undo expires.
+    const defers = opts.quick !== undefined || opts.picked !== undefined;
+    const holds = written === "stored" && (!opts.unsubscribeIds?.length || defers);
+    if (holds && defers && opts.unsubscribeIds?.length) entry.deferredUnsubscribeIds = opts.unsubscribeIds;
     /* A collector in hand says nothing of its own: the sentence and the offer belong to the press
        that raised it, once, over the whole batch — the entry or the dispatch still happens. */
     const said = relay
       ? t(holds && opts.reportPending ? "toastSharingPending" : "toastSharing", { dest: piles[dest] })
       : opts.quick
-        ? entry.quickUnsubscribeIds?.length
+        ? entry.deferredUnsubscribeIds?.length
           ? opts.quick.withUnsubscribe
           : opts.quick.sentence
         : decisionMessage(sender, dest, opts, read, holds && opts.reportPending === true);
@@ -2650,7 +2687,8 @@ export function useScreenerState(
       s.out.add(id);
       /* THIS TAB OWNS THE WINDOW. Another tab's boot read finds the same journal entry and would
          otherwise commit it while the countdown here is still running. */
-      windows.claim([{ id, at: entry.at }]);
+      if (opts.openFrom !== undefined) entry.openFrom = opts.openFrom;
+      windows.claim([{ id, at: entry.openFrom ?? entry.at }]);
     } else {
       clearTimeout(entry.outTimer);
       clearTimeout(entry.commitTimer);
@@ -2915,6 +2953,44 @@ export function useScreenerState(
     ),
   ];
 
+  /**
+   * `senderHeld` (inside `undecided`), not a per-id read: a bulk planned over a queue holding a pending sender's
+   * re-minted row would walk it into a second decision for one sender. `undecided`, the set the counts are taken over:
+   * also skips a sender another tab holds. Two rows can share one address: a confirmed sender is the row whose letters
+   * were confirmed.
+   */
+  const rowsOfBulk = (only?: (x: ScreenerSenderDTO) => boolean, confirmed?: ConfirmedSenders) =>
+    undecided.filter((x) => {
+      if (!confirmed) return only?.(x) ?? true;
+      const ids = confirmed.get(senderKey(x.from.address))?.ids;
+      return ids?.some((id) => id === x.id || x.held.some((letter) => letter.id === id));
+    });
+
+  /** Committed in the steps they left in, so no one task carries the whole bulk's writes. */
+  const commitInSteps = (ids: readonly string[], from = 0): void => {
+    for (const id of ids.slice(from, from + BULK_CHUNK)) if (s.pending.has(id)) commit(id);
+    if (from + BULK_CHUNK < ids.length) setTimeout(() => commitInSteps(ids, from + BULK_CHUNK), BULK_STEP_MS);
+  };
+
+  const sayWithUndo = (said: string, cut: () => void, signal: AbortSignal, duration?: number): void =>
+    toast(said, { action: t("toastUndo"), duration, undo: true, onAction: cut, atOnce: cut, signal });
+
+  /** The one Undo over a bulk whose rows have all left, and the commit behind it; answers how to stop that commit. */
+  const offerBulkUndo = (ids: readonly string[], said: string, offer: AbortController): (() => void) => {
+    const from = bulkOpenFrom(ids.length, 0);
+    for (const id of ids) Object.assign(s.pending.get(id)!, { offer, openFrom: from });
+    windows.claim(ids.map((id) => ({ id, at: from })));
+    const timer = setTimeout(() => commitInSteps(ids), COMMIT_MS);
+    const cut = () => {
+      if (offer.signal.aborted) return;
+      offer.abort();
+      clearTimeout(timer);
+      undo([...ids]);
+    };
+    sayWithUndo(said, cut, offer.signal, UNDO_MS);
+    return () => clearTimeout(timer);
+  };
+
   const bulk = (
     destOf: (x: ScreenerSenderDTO) => DecisionDestination,
     scopeOf: (x: ScreenerSenderDTO) => DecisionScope,
@@ -2922,28 +2998,23 @@ export function useScreenerState(
     /** Restricts the bulk to rows it can honestly speak for. Absent ⇒ every waiting row. */
     only?: (x: ScreenerSenderDTO) => boolean,
     confirmed?: ConfirmedSenders,
+    picked = false,
   ) => {
-    // `senderHeld` (inside `undecided`), not a per-id read: a bulk planned over a queue holding a
-    // pending sender's re-minted row would walk it into a second decision for one sender.
-    // `undecided`, the set the counts are taken over: also skips a sender another tab holds.
-    const items = undecided.filter((x) =>
-      confirmed ? confirmed.has(senderKey(x.from.address)) : (only?.(x) ?? true),
-    );
+    const items = rowsOfBulk(only, confirmed);
     if (!items.length || s.bulkBusy) return;
     s.bulkBusy = true;
     const total = items.length;
-    // PUBLISHED BEFORE THE FIRST TIMER, so the first frame after the press already says how big
-    // this is. `bump()` because the store is a ref: nothing else in this function schedules a
-    // render until the first `decide` fires `BULK_STEP_MS` later, which is the blank window the
-    // field exists to close.
+    // Published before the first timer: nothing else draws before the first `decide`, and the press says its size at once.
     s.applying = { done: 0, total };
     bump();
     const snaps: Array<{ id: string; dest: DecisionDestination; claim: UnsubscribeClaim }> = [];
-    const sendsNow = items.some(
-      (item) => confirmed?.get(senderKey(item.from.address))?.unsubscribeIds.length,
-    );
+    const sendsNow =
+      !picked && items.some((item) => confirmed?.get(senderKey(item.from.address))?.unsubscribeIds.length);
     const applying = new AbortController();
+    const offer = new AbortController();
+    let keepFromCommit = () => {};
     let reversible = !sendsNow;
+    let requests = 0;
     const apply = (item: ScreenerSenderDTO) => {
       const snapshot = confirmed?.get(senderKey(item.from.address));
       const dest = snapshot?.dest ?? destOf(item);
@@ -2953,23 +3024,30 @@ export function useScreenerState(
         scope: decisionScope,
         quiet: true,
         ...(snapshot ? { confirmedIds: snapshot.ids, unsubscribeIds: snapshot.unsubscribeIds } : {}),
+        ...(picked ? { picked: { unsaved } } : {}),
+        openFrom: opensAt,
       });
       if (!accepted) return;
-      // THE BULK COMMITS AS ONE: its own timer below, not one per row. Each commit is a write
-      // to the mirror, and every write re-derives the whole window; a row's own clock spread
-      // two hundred of them over a minute and the app stuttered the whole time.
+      // THE BULK COMMITS AS ONE, not on a timer per row: each commit is a write to the mirror, which re-derives the
+      // whole window, and two hundred of them spread over a minute made the app stutter.
       const entry = s.pending.get(item.id);
       if (entry) clearTimeout(entry.commitTimer);
       else if (reversible) {
         reversible = false;
         applying.abort();
       }
-      snaps.push({ id: item.id, dest, claim: snapshot?.unsubscribeIds.length ? "may_send" : "none" });
+      requests += entry?.deferredUnsubscribeIds?.length ?? 0;
+      snaps.push({
+        id: item.id,
+        dest,
+        claim: !picked && snapshot?.unsubscribeIds.length ? "may_send" : "none",
+      });
     };
     // Keep the whole run reversible while its rows leave in steps.
     const per = Math.max(1, Math.ceil(items.length / BULK_STEPS));
     const steps = sendsNow ? 1 : Math.ceil(items.length / per);
     const finishAfter = sendsNow ? 0 : (steps - 1) * BULK_STEP_MS + 160;
+    const opensAt = bulkOpenFrom(total, finishAfter);
     const timers: ReturnType<typeof setTimeout>[] = [];
     const endRun = () => {
       s.bulkBusy = false;
@@ -2978,61 +3056,59 @@ export function useScreenerState(
       bump();
     };
     const runStep = (k: number) => {
-      for (const item of sendsNow ? items : items.slice(k * per, (k + 1) * per)) apply(item);
+      for (const item of sendsNow ? items : items.slice(k * per, (k + 1) * per)) {
+        apply(item);
+        if (picked && !s.pickedRuns.has(unsaved)) return;
+      }
       s.applying = { done: snaps.length, total };
       bump();
     };
+    /* Decisions that cannot be kept are not made: the staged ones go back, the rest never leaves. */
+    function unsaved() {
+      if (!s.pickedRuns.delete(unsaved)) return;
+      for (const timer of [finish, ...timers]) clearTimeout(timer);
+      keepFromCommit();
+      if (applying.signal.aborted) offer.abort();
+      else endRun();
+      for (const { id } of snaps) cancelPending(id);
+      bump();
+      toast(t("toastPickedUnsaved"));
+    }
+    if (picked) s.pickedRuns.add(unsaved);
     if (sendsNow) runStep(0);
     else for (let k = 0; k < steps; k++) timers.push(setTimeout(() => runStep(k), k * BULK_STEP_MS));
-    // Committed in the same steps, so no one task carries the whole bulk's writes.
-    const commitAll = (from = 0) => {
-      for (const { id } of snaps.slice(from, from + BULK_CHUNK)) if (s.pending.has(id)) commit(id);
-      if (from + BULK_CHUNK < snaps.length) setTimeout(() => commitAll(from + BULK_CHUNK), BULK_STEP_MS);
-    };
     const finish = setTimeout(() => {
       endRun();
       const ids = snaps.map(({ id }) => id);
+      if (picked && storageHasFailed()) return unsaved();
       if (!reversible || !ids.length || storageHasFailed()) {
-        commitAll();
+        s.pickedRuns.delete(unsaved);
+        commitInSteps(ids);
         toast(summary(snaps));
         return;
       }
-      const offer = new AbortController();
-      const commitTimer = setTimeout(() => commitAll(), COMMIT_MS);
-      for (const id of ids) s.pending.get(id)!.offer = offer;
-      const cut = () => {
-        if (offer.signal.aborted) return;
-        offer.abort();
-        clearTimeout(commitTimer);
-        undo(ids);
-      };
+      offer.signal.addEventListener("abort", () => s.pickedRuns.delete(unsaved));
       /* A READER is owed requests, not a filing — nothing moved here, the organizer owes the mail —
          and this Undo is when those requests go. An organizer files now, and keeps its own sentence. */
-      toast(role.mode === "pending" ? t("toastSendersQueued", { count: snaps.length }) : summary(snaps), {
-        action: t("toastUndo"),
-        duration: UNDO_MS,
-        undo: true,
-        onAction: cut,
-        atOnce: cut,
-        signal: offer.signal,
-      });
+      const said =
+        role.mode === "pending" ? t("toastSendersQueued", { count: snaps.length }) : summary(snaps);
+      keepFromCommit = offerBulkUndo(
+        ids,
+        requests ? `${said} ${t("toastUnsubscribeLater", { count: requests })}` : said,
+        offer,
+      );
     }, finishAfter);
     if (!sendsNow) {
       const cut = () => {
         if (applying.signal.aborted) return;
         clearTimeout(finish);
         for (const timer of timers) clearTimeout(timer);
+        s.pickedRuns.delete(unsaved);
         endRun();
         const ids = snaps.filter(({ id }) => s.pending.has(id)).map(({ id }) => id);
         if (ids.length) undo(ids);
       };
-      toast(t("toastBulkApplying"), {
-        action: t("toastUndo"),
-        undo: true,
-        signal: applying.signal,
-        onAction: cut,
-        atOnce: cut,
-      });
+      sayWithUndo(t("toastBulkApplying"), cut, applying.signal);
     }
   };
 
@@ -3051,7 +3127,11 @@ export function useScreenerState(
    * from that suggestion with no default, and with no suggestions the set is empty — the surface additionally
    * declines to render the control (`ScreenerView.tsx`), because an inert button is its own small lie.
    */
-  const applyAll = (scopeOf: (x: ScreenerSenderDTO) => DecisionScope, confirmed?: ConfirmedSenders) =>
+  const applyAll = (
+    scopeOf: (x: ScreenerSenderDTO) => DecisionScope,
+    confirmed?: ConfirmedSenders,
+    picked?: boolean,
+  ) =>
     bulk(
       (x) => acceptDestOf(x)!, // a row without one is excluded by the predicate below
       scopeOf,
@@ -3094,6 +3174,7 @@ export function useScreenerState(
       // answers a different question ("all of this is junk") and needs no suggestions.
       (x) => acceptDestOf(x) !== null,
       confirmed,
+      picked,
     );
 
   const markAllSpam = (
@@ -3740,8 +3821,13 @@ export function useScreenerState(
   };
 
   // The phone writes its journal through the native bridge. A refusal can
-  // arrive after the press has already opened Undo. End that window now.
-  useLayoutEffect(() => onDurabilityLost(flush));
+  // arrive after the press has already opened Undo. End that window now. Ticked senders go back instead.
+  useLayoutEffect(() =>
+    onDurabilityLost(() => {
+      for (const unsaved of [...s.pickedRuns]) unsaved();
+      flush();
+    }),
+  );
 
   /**
    * Decisions this session inherited — the restart half of the durable-intent contract. Loaded
@@ -3779,7 +3865,7 @@ export function useScreenerState(
    */
   const asked = useRef(false);
   useEffect(() => {
-    windows.serve(() => [...s.pending].map(([id, e]) => ({ id, at: e.at })));
+    windows.serve(() => [...s.pending].map(([id, e]) => ({ id, at: e.openFrom ?? e.at })));
     let alive = true;
     void windows.ask().then(() => {
       if (!alive) return;

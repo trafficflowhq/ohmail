@@ -12,7 +12,7 @@
     "appError",
     "frame"
   ],
-  "shared": ["place", "relativeTime", "quickFind"],
+  "shared": ["place", "relativeTime", "dayPicker", "quickFind"],
   "ohbox": ["markAll", "ohbox"],
   "action": ["action"],
   "reader": [

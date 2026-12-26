@@ -2,7 +2,7 @@
 /** Clearing the last picked letter still says the count it held, until something else changes. */
 import { cleanup, render } from "@testing-library/react";
 import { afterEach, expect, it } from "vitest";
-import { SelectionStatus } from "../../src/place-list/SelectionFoot.js";
+import { SelectionFoot } from "../../src/place-list/SelectionFoot.js";
 import { TextProvider, type Messages } from "../../src/text/index.js";
 import words from "../../messages/ohbox.en.json";
 
@@ -12,14 +12,14 @@ function seat(initial: number) {
   const seatAt = (count: number) =>
     render(
       <TextProvider locale="en" messages={words as Messages} timeZone="UTC">
-        <SelectionStatus count={count} />
+        <SelectionFoot selection={{ count }}>{null}</SelectionFoot>
       </TextProvider>,
     );
   const view = seatAt(initial);
   return (count: number) =>
     view.rerender(
       <TextProvider locale="en" messages={words as Messages} timeZone="UTC">
-        <SelectionStatus count={count} />
+        <SelectionFoot selection={{ count }}>{null}</SelectionFoot>
       </TextProvider>,
     );
 }

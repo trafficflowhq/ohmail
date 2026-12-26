@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { consentVia } from "@ohmail/app-logic/consent";
 import type { ScreenerJunk } from "../../src/screener/index.js";
 import { BESIDE, modelOf, mountPlace, sender, type Asked } from "./screener-world.js";
+import { pointer } from "../touch/touch-world.js";
 
 /**
  * THE SCREENER'S LIST AND ITS OPEN SENDER in the real frame, over a model double that records every call: the
@@ -973,5 +974,63 @@ describe("the search beside the mail server's own Junk", () => {
     cleanup();
     searching(serverJunk);
     expect(screen.queryByRole("button", { name: "1 in Spam" })).toBeNull();
+  });
+});
+
+describe("ticking by the pointer", () => {
+  const three = () => [sender("a", "Ada Pine"), sender("b", "Ben Kiln"), sender("c", "Cleo Oak")];
+  const decided = [{ sender: sender("p", "Pia Fir"), decision: { holder: "Mac" } }] as never;
+  const surface = (id: string) =>
+    document.querySelector<HTMLElement>(`.oh-row[data-id="${id}"] .oh-row-subject`)!;
+  const circle = (id: string) =>
+    document
+      .querySelector(`.oh-row[data-id="${id}"]`)
+      ?.closest(".oh-row-slot")
+      ?.querySelector(".oh-selection-circle");
+  const ticked = () =>
+    ["a", "b", "c", "p"].filter((id) => circle(id)?.getAttribute("aria-pressed") === "true");
+  const openId = () => document.querySelector(".oh-row[data-open]")?.getAttribute("data-id");
+
+  it("the first press with Control ticks, Shift ticks from the open sender, and the reader stays", () => {
+    mountPlace(modelOf(asked, { waiting: three(), waitingCount: 3, decided }));
+    expect(openId()).toBe("a");
+    fireEvent.click(surface("b"), { ctrlKey: true });
+    expect([ticked(), openId()]).toEqual([["b"], "a"]);
+    fireEvent.click(surface("b"));
+    expect(ticked()).toEqual([]);
+    fireEvent.click(surface("c"), { shiftKey: true });
+    expect([ticked(), openId()]).toEqual([["a", "b", "c"], "a"]);
+    /* A sender the organizer has still to file is no row to tick. */
+    fireEvent.click(surface("p"), { ctrlKey: true });
+    expect(ticked()).toEqual(["a", "b", "c"]);
+    expect(asked.decided).toBeUndefined();
+  });
+
+  it("a finger held still on a sender ticks it once, on its picture too, and a tap then ticks the next", async () => {
+    vi.useFakeTimers();
+    try {
+      mountPlace(modelOf(asked, { waiting: three(), waitingCount: 3 }), { room: "phone" });
+      const hold = (at: Element, move = 0) => {
+        fireEvent(at, pointer("pointerdown", { x: 40, y: 40 }));
+        act(() => void vi.advanceTimersByTime(200));
+        if (move) fireEvent(at, pointer("pointermove", { x: 40, y: 40 + move }));
+        act(() => void vi.advanceTimersByTime(400));
+        fireEvent(at, pointer("pointerup", { x: 40, y: 40 + move }));
+        if (!move) fireEvent.click(at, { detail: 1 });
+        act(() => void vi.advanceTimersByTime(50));
+      };
+      hold(surface("b"));
+      expect(ticked()).toEqual(["b"]);
+      hold(circle("c")!);
+      expect(ticked()).toEqual(["b", "c"]);
+      hold(surface("a"), 60);
+      expect(ticked()).toEqual(["b", "c"]);
+      fireEvent.click(surface("a"), { detail: 1 });
+      expect(ticked()).toEqual(["a", "b", "c"]);
+      expect(screen.queryByRole("menu")).toBeNull();
+      expect(document.querySelector("[data-screener-list]")).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

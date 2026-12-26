@@ -1,21 +1,39 @@
 import type { ComposeAttachment, EngineMessage } from "@ohmail/wire";
+import { GATE_FOLDER } from "@trafficflow/core/destinations";
 import { calendarPartRank } from "@trafficflow/core/ics";
 import type { ScheduleFilesAnswer } from "../adapters/adapter.js";
-import { attachmentFaultClass } from "../attachment-fault.js";
+import { askFaultOf } from "../attachment-reask.js";
 import { retypedBlob } from "../bytes-blob.js";
 import { LANE_DROPPED } from "../part-lane.js";
 import { MutationRejectedError } from "../types.js";
-import { REASK_MAX, wireFailed } from "../wire-reask.js";
 import {
-  type AttachmentItem, type AttachmentsOutcome, CALENDAR_TEXT_MAX_BYTES, CALENDAR_TEXT_MAX_PARTS,
-  INLINE_IMAGE_MAX_BYTES, INLINE_IMAGE_MAX_PARTS, INLINE_IMAGE_MAX_TOTAL_BYTES, INLINE_IMAGE_MIME,
-  inlineImageBytesAdmitted, isCalendarItem, mintInlineDataUrl, NO_CALENDAR_TEXTS, NO_INLINE_IMAGES, NO_RETRY,
-  PART_REASK_DELAYS_MS, RENDERABLE_MIME, STAGED_PREVIEWS_KEPT, type StagedPreview, toAttachmentItem,
+  type AheadPass, type AttachmentItem, type AttachmentsOutcome, CALENDAR_TEXT_MAX_BYTES,
+  inlineImageBytesAdmitted, isCalendarItem, isRasterMime, isRenderableMime, mayFetchUnasked, mayWarmFiles, mimeEssence,
+  mintInlineDataUrl, NO_CALENDAR_TEXTS, NO_INLINE_IMAGES, PARTS_KEPT_MAX_BYTES, partKey, type PartKept,
+  type PartRead, STAGED_PREVIEWS_KEPT, type StagedPreview, toAttachmentItem, type Unasked, UNASKED_LIMITS, type UnaskedPart,
 } from "./attachment-items.js";
 import { EngineHydration } from "./hydration.js";
 
+/** A part larger than what may be fetched with nobody pressing. */
+const OVER_ALLOWANCE = "over_allowance";
+
+/** A shell's own fetch of a part, held outside this document: the part's id, its declared type, and the read's end. */
+export type StagePart = (attachmentId: string, mimeType: string, signal?: AbortSignal) => Promise<StagedPreview>;
+
+/** An item no failure stands on. */
+const NO_FAULT: Partial<AttachmentItem> = {
+  error: undefined, code: undefined, retryable: undefined, status: undefined, reasking: undefined,
+};
+
+/**
+ * How a part is asked for: `retry`, a person's press over a failure; `view`, the look shows it; `ahead`, nobody asked
+ * yet ({@link OhmailEngine.readAhead}).
+ */
+interface PartAsk { retry?: boolean | undefined; view?: boolean | undefined; ahead?: boolean | undefined }
+
 export abstract class EngineAttachments extends EngineHydration {
-  private readonly staging = new Map<string, { messageId: string; attachmentId: string }>();
+  /** {@link stagePartsWith} */
+  private stagePart: StagePart | null = null;
 
   // ── attachments ──────────────────────────────────────────────────────────
 
@@ -115,8 +133,7 @@ export abstract class EngineAttachments extends EngineHydration {
    * rejects: single-flight per message, the failure a value the UI renders.
    */
   async loadAttachments(messageId: string, opts: { retry?: boolean } = {}): Promise<AttachmentsOutcome> {
-    const list = this.adapter.listAttachments;
-    if (!list || !this.attachmentsAvailable()) return { state: "unavailable" };
+    if (!this.attachmentsAvailable()) return { state: "unavailable" };
 
     /*
      * A FORWARD'S SENT COPY DELEGATES TO ITS PARENT. The copy's id was minted client-side and
@@ -137,6 +154,7 @@ export abstract class EngineAttachments extends EngineHydration {
       return this.attachmentsOf(messageId);
     }
 
+    this.noteOpened(messageId);
     const inFlight = this.attachmentListRequests.get(messageId);
     if (inFlight) return inFlight.then(() => this.attachmentsOf(messageId));
 
@@ -148,53 +166,76 @@ export abstract class EngineAttachments extends EngineHydration {
     // or a React effect whose identity changes per render loops against it for as long as the view
     // is open. A human pressing Retry passes `retry`.
     if (held && held.state === "failed" && !opts.retry) return held;
-
-    // `retrying` marks a HUMAN re-ask over a failure, and nothing else: the first ask of a
+    // It waits for its next ask by itself: only a person's press asks sooner, and no sooner than the server wants one.
+    if (this.reasks.waits(messageId) && !opts.retry) return this.attachmentsOf(messageId);
+    // `retrying` marks an ask over a failure, and nothing else: the first ask of a
     // message must stay `{ state: "loading" }` with the field absent, because that is the state
     // the surface renders as silence.
-    const retrying = opts.retry === true && held?.state === "failed";
+    // The RECORD keeps every part (`askList` resolves to it); what this returns is the files view.
+    let asked: Promise<AttachmentsOutcome> | undefined;
+    const again = opts.retry === true && held !== undefined;
+    this.reasks.press(messageId, () => { asked = this.askList(messageId, again); });
+    if (!asked) {
+      this.attachmentLists.set(messageId, { state: "loading", retrying: true });
+      this.notify();
+    }
+    await asked;
+    return this.attachmentsOf(messageId);
+  }
+
+  /** One ask for a letter's list. A failure that can pass is asked again by itself and is not said as one before. */
+  private askList(messageId: string, retrying: boolean): Promise<AttachmentsOutcome> {
     this.attachmentLists.set(messageId, retrying ? { state: "loading", retrying: true } : { state: "loading" });
     this.notify();
-
-    const request = list.call(this.adapter, messageId)
-      .then((wire): AttachmentsOutcome => {
-        return { state: "ready", items: wire.map(toAttachmentItem) };
-      })
+    const request: Promise<AttachmentsOutcome> = this.adapter.listAttachments!(messageId)
+      .then((wire): AttachmentsOutcome => ({ state: "ready", items: wire.map(toAttachmentItem) }))
       // The adapter's own classification, kept. `MutationRejectedError` is the one thing `HttpAdapter` throws, and it
       // throws it for THREE reasons: a non-2xx (`rejectionOf`: the server's code, and `retryable` defaulted from the
-      // status), a fetch that rejected outright (`code: "network"`), and — since the read was given a deadline — a
-      // request that answered nothing at all inside `ATTACHMENT_LIST_TIMEOUT_MS` (`code: "timeout"`, `retryable:
-      // true`, raised by `HttpAdapter.withDeadline`, which aborts the request as it throws). That third one is why
-      // this catch exists at all now: before it, a hung read never reached here, the outcome stayed `loading`, and
-      // the surface drew nothing for ever. Anything else reaching here is unclassified, and unclassified means we
-      // never established that the server refused, so asking again is honest. See {@link AttachmentsOutcome}.
-      .catch((err: unknown): AttachmentsOutcome => ({
-        state: "failed",
-        error: err instanceof Error ? err.message : String(err),
-        code: err instanceof MutationRejectedError ? err.code : null,
-        retryable: err instanceof MutationRejectedError ? err.retryable : true,
-      }))
+      // status), a fetch that rejected outright (`code: "network"`), and a request that answered nothing at all inside
+      // `ATTACHMENT_LIST_TIMEOUT_MS` (`code: "timeout"`, `retryable: true`, raised by `HttpAdapter.withDeadline`, which
+      // aborts the request as it throws). Anything else reaching here is unclassified, and unclassified means we never
+      // established that the server refused, so asking again is honest. See {@link AttachmentsOutcome}.
+      .catch((err: unknown): AttachmentsOutcome => {
+        if (this.attachmentListRequests.get(messageId) !== request) return { state: "loading" };
+        const { error, code, retryable, ...rest } = askFaultOf(err);
+        return this.reasks.failed(messageId, { error, code, retryable, ...rest }, () => void this.askList(messageId, true))
+          ? { state: "loading", retrying: true, code }
+          : { state: "failed", error, code, retryable };
+      })
       .then((outcome) => {
+        // The letter was let go meanwhile: a reopened one has an ask of its own.
+        if (this.attachmentListRequests.get(messageId) !== request) return outcome;
         // OVER BEFORE ITS ANSWER IS TOLD: the redraw this notify starts may let the list go and ask for it
         // again in the same turn, and an ask that joined a request already answered would wait for ever.
         this.attachmentListRequests.delete(messageId);
         this.attachmentLists.set(messageId, outcome);
+        if (outcome.state !== "loading") this.recomposeForwardsOf(messageId);
         this.notify();
-        // A list that answers after the letter's pictures were asked for (a re-ask, a Retry) draws them.
-        if (outcome.state === "ready") this.healInlineImages(messageId, true);
+        // A list that answers after the letter's pictures or its invitation were asked for draws them.
+        if (outcome.state === "ready") {
+          this.reasks.forget(messageId);
+          this.healInlineImages(messageId, true);
+          this.healCalendarTexts(messageId);
+        }
         return outcome;
       });
-
     this.attachmentListRequests.set(messageId, request);
-    // The RECORD keeps every part (`request` resolves to it); what this returns is the files view.
-    return request.then(() => this.attachmentsOf(messageId));
+    return request;
+  }
+
+  /** A forward's sent copy that waits on this letter's list has its own now. */
+  private recomposeForwardsOf(messageId: string): void {
+    for (const [copy, seed] of this.sentAttachmentSeeds) {
+      if (seed.forwardOf === messageId && this.attachmentLists.get(copy)?.state !== "ready") this.recomposeForwardSeed(copy);
+    }
   }
 
   /**
    * FETCH ONE ATTACHMENT'S BYTES from the user's IMAP mailbox and mint a Blob URL for it. `cost: "connection"` — this
    * opens a real IMAP connection to somebody's mail server, which is the most expensive read in the product. So it
-   * fires on an explicit human act only: a click on that file. Never on render, never on selection, never
-   * speculatively for a strip. Never rejects (the caller is a click handler). The outcome is the item's `state`:
+   * fires on a human act, a click on that file, and never on render; what is fetched before anybody asks is the letter
+   * being read alone, within its own bounds ({@link readAhead}). Never rejects (the caller is a click handler). The
+   * outcome is the item's `state`:
    * · `too_large` — the server refused at its size ceiling (`payload_too_large`). A distinct state, not a failure,
    *   because the answer is permanent and a Retry button would be a lie.
    * · `failed`    — anything else, carrying the server's own sentence.
@@ -202,11 +243,11 @@ export abstract class EngineAttachments extends EngineHydration {
    */
 
   /**
-   * (Per MESSAGE, because a forward's copy lists its parent's parts under the same ids — see the note at the flight
-   * key.)
+   * (Per MESSAGE, because a forward's copy lists its parent's parts under the same ids: {@link partKey}.) `view`: the
+   * look shows this part, so it is not let go for room until the look closes or shows another.
    */
-  async openAttachment(messageId: string, attachmentId: string, opts: { retry?: boolean } = {}): Promise<void> {
-    return this.fetchPartBytes(messageId, attachmentId, { retry: opts.retry });
+  async openAttachment(messageId: string, attachmentId: string, opts: PartAsk = {}): Promise<void> {
+    return this.fetchPartBytes(messageId, attachmentId, opts);
   }
 
   /** The mailbox a letter's byte asks wait in line for. */
@@ -214,275 +255,498 @@ export abstract class EngineAttachments extends EngineHydration {
     return this.store.get<EngineMessage>("message", messageId)?.mailboxId ?? "*";
   }
 
-  /** {@link openAttachment}'s work; `auto` for an embedded picture or an invitation nobody pressed. */
+  /**
+   * THIS WINDOW'S SHELL FETCHES THE FILES, AND HOLDS THEM: every read goes through it from now on, the pictures in the
+   * text and the invitation included, so a file seen anywhere is the file that is saved. Null: this document fetches.
+   */
+  stagePartsWith(stage: StagePart | null): void {
+    this.stagePart = stage;
+  }
+
+  /** {@link openAttachment}'s work; `unasked` for an embedded picture or an invitation nobody pressed. */
   protected async fetchPartBytes(
-    messageId: string, attachmentId: string, opts: { retry?: boolean; auto?: boolean },
+    messageId: string, attachmentId: string, opts: PartAsk & { unasked?: Unasked },
+  ): Promise<void> {
+    return this.getPart(messageId, attachmentId, { ...opts, bytes: true });
+  }
+
+  /**
+   * Bring one part here: from the shell where one fetches for this window, else from the server. `bytes`: this document
+   * must have them (it parses the file, or draws it in the letter), out of the shell's hold where the file is there.
+   */
+  private async getPart(
+    messageId: string, attachmentId: string, opts: PartAsk & { unasked?: Unasked; bytes: boolean }, stage = this.stagePart,
   ): Promise<void> {
     const fetchOne = this.adapter.fetchAttachment;
-    if (!fetchOne) return;
-
-    // PER MESSAGE, not per attachment id alone: a forward's sent copy lists the parent's parts
-    // under their own ids, so the same id legitimately stands in two message lists at once. A
-    // flight keyed by the bare id would hand the second list the FIRST list's promise — whose
-    // completion patches only the first list — and the press on the copy would silently move
-    // nothing out of `idle`. The cost is one possible duplicate fetch of the same part across
-    // two messages, which is the rare case; the double-click on one message stays one fetch.
-    const flightKey = `${messageId}:${attachmentId}`;
-    const inFlight = this.attachmentRequests.get(flightKey);
-    if (inFlight) {
-      if (!opts.auto) this.partLane.promote(flightKey);
-      return inFlight;
-    }
-
-    const current = this.itemOf(messageId, attachmentId);
-    if (!current) return;
-    // Already fetched — the bytes are in hand, nothing to ask for. The blob is the carrier;
-    // the URL alone also satisfies (the compose seed holds a URL wherever it holds bytes) unless
-    // it is a desktop preview's staged URL, which carries no bytes into this document.
-    if (current.state === "ready"
-      && (current.blob !== undefined || (current.objectUrl && !this.objectUrls.isAdopted(current.objectUrl)))) return;
-    // A refusal at the ceiling cannot become a success by asking again.
-    if (current.state === "too_large") return;
-    if (current.state === "failed" && !opts.retry) return;
-
-    this.patchAttachment(messageId, attachmentId, {
-      state: "loading", error: undefined, code: undefined, retryable: undefined, status: undefined,
-    });
-
-    const task = { key: this.laneKeyOf(messageId), messageId, flight: flightKey, kind: opts.auto ? "auto" as const : "press" as const };
-    const request = this.partLane.run(task, () => fetchOne.call(this.adapter, attachmentId))
-      .then((blob) => {
-        // Released while it waited in line: nothing was asked, and nothing is left to patch.
-        if (blob === LANE_DROPPED) return;
-        // REVOKE BEFORE RE-MINTING. A retry over a `failed` item that had somehow minted a URL,
-        // or any second pass, would otherwise leak the old one for the life of the document.
-        this.revokeItem(messageId, attachmentId);
-        const minted = this.mintObjectUrl(messageId, blob, current.mimeType);
-        // The typed Blob is stored UNCONDITIONALLY — it is the byte carrier a preview parses
-        // and a phone shares; the URL is the browser convenience, present only where the
-        // runtime can mint one. Both are dropped by `releaseAttachments` at once.
-        this.patchAttachment(messageId, attachmentId, {
-          state: "ready",
-          blob: minted.blob,
-          ...(minted.url !== undefined ? { objectUrl: minted.url } : {}),
-        });
-        // THE READER MOVED ON WHILE THE BYTES WERE ON THE WIRE. The release already dropped the
-        // list, so the patch above wrote nothing and no entry carries this URL. The ledger still
-        // names it — revoke now rather than hold the whole file until the document dies.
-        if (minted.url !== undefined && this.itemOf(messageId, attachmentId)?.objectUrl !== minted.url) {
-          this.revokeUrl(minted.url);
+    if (!fetchOne && !stage) return;
+    const key = partKey(messageId, attachmentId);
+    // The blob is the carrier; the URL alone also satisfies (the compose seed holds a URL wherever it holds
+    // bytes) unless it is a shell's staged URL, which carries no bytes into this document.
+    // A text over the shell's cap is not read here either.
+    const held = (item: AttachmentItem): boolean => item.blob !== undefined || item.previewTooLarge === true || (opts.bytes
+      ? !!item.objectUrl && !this.objectUrls.isAdopted(item.objectUrl)
+      : !!item.objectUrl || this.partsKept.has(key));
+    const joined = this.partReads.has(key);
+    await this.readPart<{ staged?: StagedPreview; blob?: Blob }>(messageId, attachmentId, {
+      ...opts,
+      held,
+      ask: async (signal, arrived, item) => {
+        const kept = this.partsKept.get(key);
+        if (kept?.read) return { blob: await kept.read().catch((err: unknown) => this.lostHold(key, err)) };
+        if (!stage) return { blob: await fetchOne!.call(this.adapter, attachmentId, signal, arrived) };
+        const staged = await stage(attachmentId, item.mimeType, signal);
+        // One past what it may have is let go as it is: its bytes do not come here first.
+        if (!opts.bytes || !staged.read || staged.kind === "text" || staged.kind === "too_large" || !arrived(0, staged.size)) return { staged };
+        try {
+          return { staged, blob: await staged.read() };
+        } catch (err) {
+          staged.release?.();
+          throw err;
         }
+      },
+      weight: ({ staged, blob }) => staged?.size ?? blob?.size ?? 0,
+      discard: ({ staged }) => staged?.release?.(),
+      land: ({ staged, blob }, item) => {
+        const was = this.partsKept.get(key);
+        // REVOKE BEFORE RE-MINTING: a second pass would leak the old URL for the life of the document. A file the
+        // shell holds stays held: only its picture's address gives way to one of the same bytes here.
+        if (staged || !was?.read) this.revokeItem(messageId, attachmentId);
+        const handle = staged ? this.holdStaged(messageId, key, staged) : was?.read ? was.handle : undefined;
+        const text = staged?.kind === "text" ? staged.text : undefined;
+        const minted = blob && this.mintObjectUrl(messageId, blob, item.mimeType);
+        // The typed Blob is stored UNCONDITIONALLY — it is the byte carrier a preview parses and a phone shares;
+        // the URL is the browser convenience, present only where the runtime can mint one.
+        this.patchAttachment(messageId, attachmentId, {
+          ...NO_FAULT,
+          state: "ready",
+          ...(minted || text ? { blob: minted?.blob ?? text } : {}),
+          ...(minted?.url !== undefined ? { objectUrl: minted.url } : staged?.kind === "url" ? { objectUrl: staged.url } : {}),
+          ...(staged?.kind === "too_large" ? { previewTooLarge: true } : {}),
+          ...(staged?.small !== undefined ? { small: staged.small } : {}),
+        });
+        this.keepPart({
+          messageId, attachmentId, handle,
+          bytes: staged?.size ?? (was?.read ? was.bytes : blob?.size ?? 0),
+          read: staged ? staged.read : was?.read,
+        });
         // A picture the open letter's document asked for: bytes a press fetched draw in the
         // text too, not on the card alone.
-        const asked = current.contentId !== null ? this.inlineImageAsks.get(messageId) : undefined;
-        if (asked?.cids.includes(current.contentId!) && !this.inlinePassParts.has(flightKey)) {
-          this.healInlineImages(messageId, false);
-        }
-      })
-      .catch((err: unknown) => this.refuseAttachment(messageId, attachmentId, err))
-      .finally(() => {
-        this.attachmentRequests.delete(flightKey);
-      });
+        const asked = item.contentId !== null ? this.inlineImageAsks.get(messageId) : undefined;
+        if (asked?.cids.includes(item.contentId!) && !this.inlinePassParts.has(key)) this.healInlineImages(messageId, false);
+        if (isCalendarItem(item)) this.healCalendarTexts(messageId);
+      },
+    });
+    // The read it joined was begun for less than this ask needs: the file is here now, and its bytes come out of the hold.
+    const item = joined ? this.itemOf(messageId, attachmentId) : undefined;
+    if (item?.state === "ready" && !held(item) && this.partsKept.get(key)?.read) return this.getPart(messageId, attachmentId, opts, stage);
+  }
 
-    this.attachmentRequests.set(flightKey, request);
-    return request;
+  /** The shell does not have the file any more: the next ask fetches it. */
+  private lostHold(key: string, err: unknown): never {
+    this.revokeUrl(this.partsKept.get(key)?.handle);
+    this.partsKept.delete(key);
+    throw err;
+  }
+
+  /** A file the shell holds is the ledger's like any address, so every release path lets it go, once. */
+  private holdStaged(messageId: string, key: string, staged: StagedPreview): string | undefined {
+    if (!staged.release) return undefined;
+    const handle = staged.kind === "url" ? staged.url : `held:${key}`;
+    this.objectUrls.adopt(messageId, handle, staged.release);
+    return handle;
+  }
+
+  /**
+   * THE ONE READ OF A PART. Whoever wants a file (its tile, the look, a save, the letter's own pictures, the
+   * invitation) comes through here and joins the read on its way, so no file is asked for twice; a person's ask
+   * moves a waiting automatic one up. The read is reserved before anybody is told of it, and it lasts until the file
+   * is here or cannot come: what fails and can pass is asked again by itself ({@link Reasks}) while whoever pressed
+   * still waits, and between two asks it holds no place in the mailbox's line. Automatic work waits for the first
+   * answer only. A release takes the reservation back and ends the transport: what still comes is let go (`discard`)
+   * and touches no later read. `ahead`: the item says nothing of the read, neither that it goes nor that it failed, until a person asks for the file.
+   *
+   * WHAT NOBODY PRESSED FOR ({@link Unasked}) IS HELD TO ONE RULE HERE, where every request leaves: the first one, one
+   * made again and one that waited in the mailbox's line ask as they go out whether they may ({@link mayGo}), and what
+   * they bring counts as it comes. Past its bound a part is let go, and its item is as it was.
+   */
+  private readPart<A>(messageId: string, attachmentId: string, how: PartAsk & {
+    unasked?: Unasked | undefined;
+    /** Whether a ready item already has what this ask is for. */
+    held: (item: AttachmentItem) => boolean;
+    /** `arrived` hears how many bytes came, and how many are said to come; false ends the read there. */
+    ask: (signal: AbortSignal, arrived: (came: number, stated?: number) => boolean, item: AttachmentItem) => Promise<A>;
+    /** What came weighs this much, for a transport that said nothing on the way. */
+    weight?: (got: A) => number;
+    land: (got: A, item: AttachmentItem) => void;
+    discard?: (got: A) => void;
+  }): Promise<void> {
+    const key = partKey(messageId, attachmentId);
+    if (how.view) this.partInView = key;
+    const unasked = how.unasked ?? (how.ahead ? "ahead" : null);
+    const running = this.partReads.get(key);
+    if (running) {
+      if (how.ahead) return running.tried;
+      const was = running.unasked;
+      if (was === "ahead" || !unasked) running.unasked = unasked;
+      if (was === "ahead") this.patchAttachment(messageId, attachmentId, { ...NO_FAULT, state: "loading" });
+      if (unasked) return running.tried;
+      if (was) {
+        this.partLane.promote(key);
+        if (this.reasks.waits(key)) this.reasks.press(key, running.ask);
+      }
+      return running.done;
+    }
+    const item = this.itemOf(messageId, attachmentId);
+    // A refusal at the ceiling cannot become a success by asking again.
+    if (!item || item.state === "too_large" || (item.state === "failed" && !how.retry)) return Promise.resolve();
+    if (item.state === "ready" && how.held(item)) {
+      this.usePart(key);
+      return Promise.resolve();
+    }
+
+    let over!: () => void;
+    let answered!: () => void;
+    const done = new Promise<void>((resolve) => { over = resolve; });
+    const tried = new Promise<void>((resolve) => { answered = resolve; });
+    const read: PartRead = {
+      messageId, attachmentId, stop: new AbortController(), unasked, done, tried, ask: () => ask(),
+    };
+    const live = (): boolean => this.partReads.get(key) === read;
+    const end = (): void => { answered(); over(); };
+    // Ended with its letter: whoever waits is told now, not when the transport lets go.
+    read.stop.signal.addEventListener("abort", end);
+    this.partReads.set(key, read);
+    const request = async (): Promise<A | typeof LANE_DROPPED> => {
+      if (!live() || !this.mayGo(read, item)) return LANE_DROPPED;
+      // The file is here, in the shell's hold: nothing leaves, and no room is taken.
+      if (this.partsKept.get(key)?.read) return how.ask(read.stop.signal, () => true, item);
+      let counted = 0;
+      const arrived = (came: number, stated = came): boolean => {
+        if (!read.unasked) return true;
+        const { each, all } = UNASKED_LIMITS[read.unasked];
+        const part = this.unaskedPart(read, item);
+        part.came += Math.max(0, came - counted);
+        counted = Math.max(counted, came);
+        const toCome = Math.max(0, stated - counted);
+        return counted + toCome <= each && this.unaskedBytes(read, item.id) + part.came + toCome <= all;
+      };
+      const got = await how.ask(read.stop.signal, arrived, item);
+      if (arrived(how.weight?.(got) ?? 0)) return got;
+      how.discard?.(got);
+      throw new MutationRejectedError("the file is larger than what is fetched unasked", { code: OVER_ALLOWANCE, retryable: false });
+    };
+    // A picture the letter draws from a file already here asks for its bytes alone: its tile stays as it is.
+    const silent = (): boolean => read.unasked === "ahead" || (read.unasked !== null && item.state === "ready");
+    // An ask made again goes on saying what the wait before it said.
+    const ask = (fresh: Partial<AttachmentItem> = {}): void => {
+      if (!silent()) this.patchAttachment(messageId, attachmentId, { ...fresh, state: "loading" });
+      const task = {
+        key: this.laneKeyOf(messageId), messageId, flight: key,
+        kind: read.unasked === null ? "press" as const : read.unasked === "ahead" ? "ahead" as const : "auto" as const,
+      };
+      void this.partLane.run(task, request)
+        .then((got) => {
+          if (got === LANE_DROPPED) {
+            // It may not go: nobody fetches it, and a press may.
+            if (live() && !silent()) this.patchAttachment(messageId, attachmentId, { ...NO_FAULT, state: "idle" });
+            return false;
+          }
+          // The good answer gives the asks back: the next failure has them all before it.
+          if (live()) this.reasks.forget(key);
+          if (live() && this.mayGo(read)) {
+            // Loaded ahead once is enough: let go for room, it is not begun again.
+            if (read.unasked === "ahead") this.unaskedPart(read, item).over = true;
+            how.land(got, item);
+          } else {
+            how.discard?.(got);
+            if (live() && !silent()) this.patchAttachment(messageId, attachmentId, { ...NO_FAULT, state: "idle" });
+          }
+          return false;
+        })
+        .catch((err: unknown) => {
+          if (!live()) return false;
+          const again = this.reasks.failed(key, askFaultOf(err), () => ask());
+          if (read.unasked && !again) this.unaskedPart(read, item).over = true;
+          if (read.unasked && askFaultOf(err).code === OVER_ALLOWANCE) this.patchAttachment(messageId, attachmentId, { ...NO_FAULT, state: "idle" });
+          else if (read.unasked !== "ahead") this.refuseAttachment(messageId, attachmentId, err, again);
+          return again;
+        })
+        .then((again) => {
+          if (again) { answered(); return; }
+          if (live()) this.partReads.delete(key);
+          end();
+        });
+    };
+    if (unasked) {
+      ask(NO_FAULT);
+      return tried;
+    }
+    this.reasks.press(key, () => ask(NO_FAULT));
+    // The server wants no ask yet: the item goes on saying what stands, and that it is asked again.
+    if (this.reasks.waits(key)) {
+      this.patchAttachment(messageId, attachmentId, { reasking: true });
+      answered();
+    }
+    return done;
+  }
+
+  /**
+   * READ THE FILES OF THE LETTER A PERSON READS BEFORE ANYBODY ASKS: photos first, for the small pictures in their
+   * tiles, then the others in the letter's order. One at a time, behind everything somebody waits for, within
+   * {@link AHEAD_MAX_BYTES} and {@link AHEAD_MAX_PARTS} for as long as the letter's list is held, and only where there
+   * is room without letting another file go. Only an ordinary letter ({@link mayWarmFiles}), asked as each request goes
+   * out and before what came is kept. Null ends the pass: what has not begun does not begin, and the read on its way
+   * stops unless a person asked for that file meanwhile. What came stays with the letter's list.
+   */
+  readAhead(pass: AheadPass | null): void {
+    const was = this.aheadPass;
+    this.aheadPass = pass && { ...pass, busy: false };
+    if (was) this.endAhead(was.messageId);
+    this.stepAhead();
+  }
+
+  /** The line, the account, the window or the mail changed: go on where it may, stop where it may not. */
+  recheckAhead(): void {
+    const pass = this.aheadPass;
+    if (!pass) return;
+    if (this.mayFetchNow("ahead", pass.messageId)) this.stepAhead();
+    else this.endAhead(pass.messageId);
+  }
+
+  private endAhead(messageId: string): void {
+    this.endReads(messageId, (read) => read.unasked === "ahead");
+  }
+
+  /** Does the letter lie, and its text say, where this may be fetched now? A page's ask that may not is kept for later. */
+  private mayFetchNow(unasked: Unasked, messageId: string): boolean {
+    const letter = this.store.get<EngineMessage>("message", messageId);
+    const body = this.store.get<{ state?: string; withheld?: string | null }>("message_body", messageId);
+    if (unasked === "ahead") return this.aheadPass?.messageId === messageId && this.aheadPass.may() && mayWarmFiles(letter, body);
+    const may = mayFetchUnasked(letter, body, this.openedWaiting.get(messageId) ?? false);
+    if (!may) this.unaskedHeld.add(messageId);
+    return may;
+  }
+
+  /** May this read's next request go out, or what it brought stay? A person's always; `item`: is there room for it too? */
+  private mayGo(read: PartRead, item?: AttachmentItem): boolean {
+    return !read.unasked || (this.mayFetchNow(read.unasked, read.messageId) && (!item || this.takeUnasked(read.unasked, read.messageId, item)));
+  }
+
+  /** The letter's room taken for one part, once however often it is asked for; false where there is none. */
+  private takeUnasked(unasked: Unasked, messageId: string, item: AttachmentItem): boolean {
+    const { parts, each, all } = UNASKED_LIMITS[unasked];
+    // The file is here already: it need not be fetched, only be small enough.
+    const kept = this.partsKept.get(partKey(messageId, item.id));
+    if (item.blob || kept?.read) return (kept?.bytes ?? 0) <= each;
+    const part = this.unaskedParts.get(messageId)?.get(`${unasked}:${item.id}`);
+    const others = [...(this.unaskedParts.get(messageId)?.values() ?? [])].filter((one) => one.unasked === unasked && one !== part);
+    if (part ? part.over : others.length >= parts) return false;
+    if (item.sizeBytes > each || this.unaskedBytes({ unasked, messageId }, item.id) + (part?.came ?? 0) + item.sizeBytes > all) return false;
+    this.unaskedPart({ unasked, messageId }, item);
+    return true;
+  }
+
+  private unaskedPart({ unasked, messageId }: Pick<PartRead, "unasked" | "messageId">, item: AttachmentItem): UnaskedPart {
+    let parts = this.unaskedParts.get(messageId);
+    if (!parts) this.unaskedParts.set(messageId, (parts = new Map()));
+    const key = `${unasked}:${item.id}`;
+    let part = parts.get(key);
+    if (!part) parts.set(key, (part = { unasked: unasked!, size: item.sizeBytes, came: 0, over: false }));
+    return part;
+  }
+
+  /** What the letter's other parts of that kind took: each what it is said to be, or what came where that is more. */
+  private unaskedBytes({ unasked, messageId }: Pick<PartRead, "unasked" | "messageId">, but: string): number {
+    let bytes = 0;
+    for (const [key, part] of this.unaskedParts.get(messageId) ?? []) {
+      if (part.unasked === unasked && key !== `${unasked}:${but}`) bytes += Math.max(part.size, part.came);
+    }
+    return bytes;
+  }
+
+  /** The first ask of a letter's visit says where it lay when it was opened. */
+  private noteOpened(messageId: string): void {
+    if (this.openedWaiting.has(messageId)) return;
+    const letter = this.store.get<EngineMessage & { physicalFolder?: string }>("message", messageId);
+    this.openedWaiting.set(messageId, !letter || letter.folder === GATE_FOLDER || letter.physicalFolder === GATE_FOLDER);
+  }
+
+  private stepAhead(): void {
+    const pass = this.aheadPass;
+    if (!pass || pass.busy || this.disposed || !this.mayFetchNow("ahead", pass.messageId)) return;
+    const { messageId } = pass;
+    const held = this.attachmentLists.get(messageId);
+    if (held?.state !== "ready" || this.partsKept.size >= STAGED_PREVIEWS_KEPT) return;
+    const room = PARTS_KEPT_MAX_BYTES - this.keptBytes();
+    const photo = (item: AttachmentItem): number => (isRasterMime(item.mimeType) ? 0 : 1);
+    // A size nobody knows is not tried: it says nothing of the room it needs.
+    const next = held.items
+      .filter((item) => item.state === "idle" && !item.inline && !isCalendarItem(item) && item.sizeBytes > 0 && item.sizeBytes <= room
+        && !this.partReads.has(partKey(messageId, item.id)))
+      .sort((a, b) => photo(a) - photo(b))
+      .find((item) => this.takeUnasked("ahead", messageId, item));
+    if (!next) return;
+    pass.busy = true;
+    void pass.read(next).then(() => {
+      pass.busy = false;
+      if (this.aheadPass === pass) this.stepAhead();
+    });
+  }
+
+  /** What is told to the surfaces is told here too: a letter that moved, a text that came, a list that is here. */
+  protected override notify(): void {
+    super.notify();
+    this.recheckAhead();
+    for (const messageId of [...this.unaskedHeld]) {
+      if (!this.mayFetchNow("picture", messageId)) continue;
+      this.unaskedHeld.delete(messageId);
+      this.healInlineImages(messageId, false);
+      this.healCalendarTexts(messageId);
+    }
+  }
+
+  private keptBytes(): number {
+    return [...this.partsKept.values()].reduce((sum, kept) => sum + kept.bytes, 0);
+  }
+
+  /** End a letter's reads: nothing of theirs is kept, and a later read of the same parts is its own. */
+  private endReads(messageId: string, which: (read: PartRead) => boolean = () => true): void {
+    for (const [key, read] of [...this.partReads]) {
+      if (read.messageId !== messageId || !which(read)) continue;
+      this.partReads.delete(key);
+      this.reasks.forget(key);
+      read.stop.abort();
+    }
+  }
+
+  /** A fetched part is held from now on, and what was used longest ago goes where there is no room. */
+  private keepPart(part: PartKept): void {
+    const key = partKey(part.messageId, part.attachmentId);
+    this.partsKept.delete(key);
+    this.partsKept.set(key, part);
+    this.makeRoom(key);
+  }
+
+  private usePart(key: string): void {
+    const kept = this.partsKept.get(key);
+    if (!kept) return;
+    this.partsKept.delete(key);
+    this.partsKept.set(key, kept);
+  }
+
+  /**
+   * ONE BOUND ON EVERY FETCHED FILE HELD, over all letters: {@link PARTS_KEPT_MAX_BYTES} in memory and
+   * {@link STAGED_PREVIEWS_KEPT} files. The least lately used goes first and its item reads `idle` again, so a press
+   * fetches it anew. Never one in use: the one that just `landed`, the one the look shows, one being saved. A file
+   * larger than the bound by itself is here for its use alone, so no other goes for it and it goes when that is over.
+   * A picture drawn in the letter has its own bounds and is not counted.
+   */
+  private makeRoom(landed?: string): void {
+    const free = (key: string): boolean => key !== landed && key !== this.partInView && this.partSaves.get(key) !== true;
+    const counted = [...this.partsKept].filter(([key, kept]) => {
+      if (kept.bytes <= PARTS_KEPT_MAX_BYTES) return !this.drawnInLetter(kept);
+      if (free(key)) this.dropPart(kept.messageId, kept.attachmentId);
+      return false;
+    });
+    let bytes = counted.reduce((sum, [, kept]) => sum + kept.bytes, 0);
+    let files = counted.length;
+    for (const [key, kept] of counted) {
+      if (files <= STAGED_PREVIEWS_KEPT && bytes <= PARTS_KEPT_MAX_BYTES) return;
+      if (!free(key)) continue;
+      bytes -= kept.bytes;
+      files -= 1;
+      this.dropPart(kept.messageId, kept.attachmentId);
+    }
+  }
+
+  private drawnInLetter({ messageId, attachmentId }: PartKept): boolean {
+    const url = this.itemOf(messageId, attachmentId)?.objectUrl;
+    return url !== undefined && [...this.inlineImagesOf(messageId).values()].includes(url);
+  }
+
+  /** Let one held part go; its item can be fetched again. */
+  private dropPart(messageId: string, attachmentId: string): void {
+    const key = partKey(messageId, attachmentId);
+    this.revokeUrl(this.partsKept.get(key)?.handle);
+    this.partsKept.delete(key);
+    this.revokeItem(messageId, attachmentId);
+    this.patchAttachment(messageId, attachmentId, {
+      state: "idle", objectUrl: undefined, blob: undefined, previewTooLarge: undefined, small: undefined,
+    });
   }
 
   /** A fetch's refusal onto its item: `too_large` at the ceiling, else `failed` with the adapter's facts. */
-  protected refuseAttachment(messageId: string, attachmentId: string, err: unknown): void {
-    const code = (err as { code?: unknown } | null)?.code;
-    const message = err instanceof Error ? err.message : String(err);
-    if (code === "payload_too_large") {
-      this.patchAttachment(messageId, attachmentId, { state: "too_large", error: message });
+  private refuseAttachment(messageId: string, attachmentId: string, err: unknown, again: boolean): void {
+    const { error, code, retryable, status } = askFaultOf(err);
+    if ((err as { code?: unknown } | null)?.code === "payload_too_large") {
+      this.patchAttachment(messageId, attachmentId, { ...NO_FAULT, state: "too_large", error });
       return;
     }
-    // The adapter's classification, kept as the list keeps it: a throw nobody classified never
-    // established a refusal, so asking again is honest.
-    const rejected = err instanceof MutationRejectedError ? err : null;
     this.patchAttachment(messageId, attachmentId, {
-      state: "failed",
-      error: message,
-      code: rejected ? rejected.code : null,
-      retryable: rejected ? rejected.retryable : true,
-      status: rejected ? rejected.status : null,
+      state: "failed", error, code, retryable, status, reasking: again ? true : undefined,
     });
   }
 
   /**
-   * A SAVE THAT NEVER HOLDS THE BYTES: the desktop's, where the shell has the engine stream the part
-   * to disk. Same guards and single flight as {@link openAttachment}. An item not yet fetched reads
-   * `loading` while `deliver` runs and goes back to `idle`, and a throw lands on it as a fetch refusal
-   * would. A `ready` item is one this window shows (a preview, a drawn picture): the save leaves it
-   * as it is, as a browser's download leaves the page, and marks it `saving` meanwhile; a throw then
-   * answers `opts.refused`, for the press to say. Answers `deliver`'s value, or `undefined` when
-   * nothing was asked or it threw.
+   * DO ONE THING WITH A FILE, once however often it is pressed: save it, or hand it to the system's own viewer. The part
+   * comes through the one read first (a shell's hold, or the bytes here in a browser), whoever else waits for it and
+   * however often it has to be asked for, and `deliver` gets the ready item, once: nothing it does is ever done again
+   * by itself. The item stays as it is meanwhile, as a browser's download leaves the page, and is marked `saving`; a
+   * throw answers `opts.refused`, for the press to say. Answers `deliver`'s value, or `undefined` when the file did not
+   * come (its item says why), its letter was left, or it threw.
+   *
+   * ONE GUARD FOR A PRESS AND FOR A SET: the part is taken when this is called, so of a set called together, each
+   * waiting for the one before it (`after`), no file is saved a second time by a press before the set has ended
+   * (`until`); that answers `opts.already`. One that did not come is free again at once. The end of a save makes room:
+   * a file nobody else uses is not kept past the bound for it.
    */
   async deliverAttachment<T>(
-    messageId: string, attachmentId: string, deliver: () => Promise<T>,
-    opts: { retry?: boolean; refused?: (err: unknown) => T } = {},
+    messageId: string, attachmentId: string, deliver: (item: AttachmentItem) => Promise<T> | T,
+    opts: { retry?: boolean; after?: Promise<unknown> | undefined; until?: Promise<unknown>; already?: T; refused?: (err: unknown) => T } = {},
   ): Promise<T | undefined> {
-    const flightKey = `${messageId}:${attachmentId}`;
-    // A second press during a save is not a second save; a press during a preview's fetch waits for it.
-    if (this.attachmentDeliveries.has(flightKey)) return undefined;
-    if (this.attachmentRequests.has(flightKey)) this.partLane.promote(flightKey);
-    await this.attachmentRequests.get(flightKey);
-    if (this.attachmentRequests.has(flightKey) || this.attachmentDeliveries.has(flightKey)) return undefined;
-    const current = this.itemOf(messageId, attachmentId);
-    if (!current || current.state === "too_large") return undefined;
-    if (current.state === "failed" && !opts.retry) return undefined;
-    if (current.state === "ready") return this.deliverShown(messageId, attachmentId, deliver, opts.refused);
-    this.patchAttachment(messageId, attachmentId, {
-      state: "loading", error: undefined, code: undefined, retryable: undefined, status: undefined,
-    });
-    let answer: T | undefined;
-    const request = this.partLane.run(this.pressOn(messageId, flightKey), deliver).then(
-      (got) => {
-        if (got === LANE_DROPPED) return;
-        answer = got;
-        this.patchAttachment(messageId, attachmentId, { state: "idle" });
-      },
-      (err: unknown) => this.refuseAttachment(messageId, attachmentId, err),
-    ).finally(() => { this.attachmentRequests.delete(flightKey); this.attachmentDeliveries.delete(flightKey); });
-    this.attachmentRequests.set(flightKey, request);
-    this.attachmentDeliveries.add(flightKey);
-    await request;
-    return answer;
-  }
-
-  /**
-   * {@link deliverAttachment} for a part this window shows. Not a flight of
-   * {@link attachmentRequests}: a preview opened again meanwhile (its staged file released) must
-   * stage the part, not wait on a save that stages nothing.
-   */
-  protected async deliverShown<T>(
-    messageId: string, attachmentId: string, deliver: () => Promise<T>, refused?: (err: unknown) => T,
-  ): Promise<T | undefined> {
-    const flightKey = `${messageId}:${attachmentId}`;
-    this.attachmentDeliveries.add(flightKey);
-    this.patchAttachment(messageId, attachmentId, { saving: true });
+    const key = partKey(messageId, attachmentId);
+    if (this.partSaves.has(key)) return opts.already;
+    this.partSaves.set(key, true);
+    let came = false;
     try {
-      const got = await this.partLane.run(this.pressOn(messageId, flightKey), deliver);
-      return got === LANE_DROPPED ? undefined : got;
+      await opts.after?.catch(() => {});
+      // Where a shell holds the files it acts on its own hold: no byte need come here for that.
+      await this.getPart(messageId, attachmentId, { retry: opts.retry, bytes: this.stagePart === null });
+      const item = this.itemOf(messageId, attachmentId);
+      came = item?.state === "ready";
+      if (item?.state !== "ready") return undefined;
+      this.patchAttachment(messageId, attachmentId, { saving: true });
+      return await deliver(item);
     } catch (err) {
-      return refused?.(err);
+      return opts.refused?.(err);
     } finally {
-      this.attachmentDeliveries.delete(flightKey);
-      this.patchAttachment(messageId, attachmentId, { saving: undefined });
+      this.partSaves.delete(key);
+      if (came && opts.until) {
+        this.partSaves.set(key, false);
+        void opts.until.finally(() => this.partSaves.delete(key));
+      }
+      if (this.itemOf(messageId, attachmentId)?.saving) this.patchAttachment(messageId, attachmentId, { saving: undefined });
+      this.makeRoom();
     }
   }
 
   /**
-   * THE DESKTOP'S PREVIEW, WITH NO IMAGE BYTE IN THIS DOCUMENT: `stage` has the shell stream the part
-   * to disk and answers a {@link StagedPreview}. Same guards and single flight as
-   * {@link openAttachment}. An image item becomes `ready` with the shell's URL as its `objectUrl`
-   * (adopted by the ledger, so every release path removes the staged file); a text item with the
-   * capped text as its `blob`; an over-cap text with `previewTooLarge`. Never rejects.
+   * THE DESKTOP'S FILE, WITH NO IMAGE BYTE IN THIS DOCUMENT: `stage` has the shell stream the part to disk and hold it,
+   * and answers a {@link StagedPreview}. The same one read as {@link openAttachment}. An image item becomes `ready` with
+   * the shell's URL as its `objectUrl`; a text item with the capped text as its `blob`; an over-cap text with
+   * `previewTooLarge`; any other file is only `ready`. Never rejects.
    */
   async stageAttachment(
-    messageId: string, attachmentId: string, stage: () => Promise<StagedPreview>, opts: { retry?: boolean } = {},
+    messageId: string, attachmentId: string, stage: StagePart, opts: PartAsk = {},
   ): Promise<void> {
-    const flightKey = `${messageId}:${attachmentId}`;
-    const inFlight = this.attachmentRequests.get(flightKey);
-    if (inFlight) {
-      this.partLane.promote(flightKey);
-      return inFlight;
-    }
-    const current = this.itemOf(messageId, attachmentId);
-    if (!current || current.state === "too_large") return;
-    if (current.state === "ready" && (current.blob !== undefined || current.objectUrl || current.previewTooLarge)) return;
-    if (current.state === "failed" && !opts.retry) return;
-    this.patchAttachment(messageId, attachmentId, {
-      state: "loading", error: undefined, code: undefined, retryable: undefined, status: undefined,
-    });
-    const owner = { messageId, attachmentId };
-    this.staging.set(flightKey, owner);
-    const isCurrent = () => this.staging.get(flightKey) === owner;
-    const request = this.partLane.run(this.pressOn(messageId, flightKey), async () => {
-      if (!isCurrent()) return undefined;
-      const staged = await stage();
-      // A list release may drop the lane's answer too. Dispose of it before handing it back.
-      if (isCurrent()) return staged;
-      if (staged.kind === "url") staged.release();
-      return undefined;
-    })
-      .then((staged) => {
-        if (staged === undefined || staged === LANE_DROPPED) return;
-        if (!isCurrent()) {
-          if (staged.kind === "url") staged.release();
-          return;
-        }
-        this.revokeItem(messageId, attachmentId);
-        if (staged.kind === "url") {
-          this.objectUrls.adopt(messageId, staged.url, staged.release);
-          this.patchAttachment(messageId, attachmentId, { state: "ready", objectUrl: staged.url });
-          // Released while the shell staged it: nothing carries the URL, so let its file go now.
-          if (this.itemOf(messageId, attachmentId)?.objectUrl !== staged.url) this.revokeUrl(staged.url);
-          else this.keepStagedPreview(messageId, attachmentId, staged.url);
-        } else if (staged.kind === "text") {
-          this.patchAttachment(messageId, attachmentId, { state: "ready", blob: staged.text });
-        } else {
-          this.patchAttachment(messageId, attachmentId, { state: "ready", previewTooLarge: true });
-        }
-      })
-      .catch((err: unknown) => {
-        if (isCurrent()) this.refuseAttachment(messageId, attachmentId, err);
-      })
-      .finally(() => {
-        if (!isCurrent()) return;
-        this.staging.delete(flightKey);
-        this.attachmentRequests.delete(flightKey);
-      });
-    this.attachmentRequests.set(flightKey, request);
-    return request;
+    return this.getPart(messageId, attachmentId, { ...opts, bytes: false }, stage);
   }
 
-  /**
-   * THE WINDOW OWNS THE EVICTION. Past {@link STAGED_PREVIEWS_KEPT} the oldest
-   * staged preview is released here and its item put back to `idle`, so a revisit stages it again;
-   * the shell's own bound is a larger backstop and never evicts what this list still holds.
-   */
-  protected keepStagedPreview(messageId: string, attachmentId: string, url: string): void {
-    this.stagedPreviews = this.stagedPreviews.filter((p) => this.objectUrls.isAdopted(p.url));
-    this.stagedPreviews.push({ messageId, attachmentId, url });
-    while (this.stagedPreviews.length > STAGED_PREVIEWS_KEPT) {
-      const oldest = this.stagedPreviews.shift()!;
-      this.revokeUrl(oldest.url);
-      if (this.itemOf(oldest.messageId, oldest.attachmentId)?.objectUrl === oldest.url) {
-        this.patchAttachment(oldest.messageId, oldest.attachmentId, { state: "idle", objectUrl: undefined });
-      }
-    }
-  }
-
-  /**
-   * The preview overlay closed: release every staged preview this message holds (the shell removes
-   * its files) and put those items back to `idle`, so a re-open stages again. Bytes this document
-   * holds itself are untouched; they go with the message's release as before. A picture the open
-   * letter asked for, which the inline pass left to the overlay, is fetched and drawn now.
-   */
+  /** The look closed: the file it showed stays with its letter, and may go for room like any other now. */
   releasePreviews(messageId: string): void {
-    this.closeStaging(messageId, true);
-    const adopted = new Set(this.objectUrls.adoptedOf(messageId));
-    const held = this.attachmentLists.get(messageId);
-    for (const url of adopted) this.revokeUrl(url);
-    if (adopted.size === 0 || held?.state !== "ready") return;
-    const asked = this.inlineImageAsks.get(messageId);
-    let owed = false;
-    for (const item of held.items) {
-      if (item.objectUrl !== undefined && adopted.has(item.objectUrl)) {
-        this.patchAttachment(messageId, item.id, { state: "idle", objectUrl: undefined });
-        if (item.contentId !== null && asked?.cids.includes(item.contentId)) owed = true;
-      }
-    }
-    if (owed) this.healInlineImages(messageId, false);
-  }
-
-  private closeStaging(messageId: string, keepList: boolean): void {
-    for (const [key, owner] of this.staging) {
-      if (owner.messageId !== messageId) continue;
-      this.staging.delete(key);
-      this.attachmentRequests.delete(key);
-      if (keepList) this.patchAttachment(messageId, owner.attachmentId, { state: "idle" });
-    }
+    if (!this.partInView?.startsWith(`${messageId}:`)) return;
+    this.partInView = null;
+    this.makeRoom();
   }
 
   /**
@@ -549,26 +813,24 @@ export abstract class EngineAttachments extends EngineHydration {
       const seen = new Set(asked?.cids ?? []);
       unfolds = contentIds.some((cid) => !seen.has(cid));
     }
-    this.inlineImageAsks.set(messageId, { cids: [...contentIds], reasks: asked?.reasks ?? new Map(), again: unfolds || (asked?.again ?? false) });
+    this.inlineImageAsks.set(messageId, { cids: [...contentIds], again: unfolds || (asked?.again ?? false) });
     if (opts.first === true) this.partLane.show(messageId);
-    return this.runInlineImages(messageId, contentIds, NO_RETRY);
+    return this.runInlineImages(messageId, contentIds);
   }
 
-  /** The single-flight gate. `retry` names the parts a drain re-asks; a pass owed meanwhile runs after. */
-  protected runInlineImages(messageId: string, contentIds: readonly string[], retry: ReadonlySet<string>): Promise<void> {
+  /** The single-flight gate; a pass owed meanwhile runs after. */
+  protected runInlineImages(messageId: string, contentIds: readonly string[]): Promise<void> {
     const inFlight = this.inlineImageRequests.get(messageId);
     if (inFlight) return inFlight;
 
-    const request = this.fetchInlineImages(messageId, contentIds, retry)
+    const request = this.fetchInlineImages(messageId, contentIds)
       .catch(() => {})
       .finally(() => {
         this.inlineImageRequests.delete(messageId);
         const asked = this.inlineImageAsks.get(messageId);
         if (asked?.again) {
           asked.again = false;
-          void this.runInlineImages(messageId, asked.cids, NO_RETRY);
-        } else {
-          this.armPartReask(messageId);
+          void this.runInlineImages(messageId, asked.cids);
         }
       });
     this.inlineImageRequests.set(messageId, request);
@@ -583,86 +845,38 @@ export abstract class EngineAttachments extends EngineHydration {
   protected healInlineImages(messageId: string, waiting: boolean): void {
     const asked = this.inlineImageAsks.get(messageId);
     if (!asked) return;
-    if (!this.inlineImageRequests.has(messageId)) void this.runInlineImages(messageId, asked.cids, NO_RETRY);
+    if (!this.inlineImageRequests.has(messageId)) void this.runInlineImages(messageId, asked.cids);
     else if (!waiting) asked.again = true;
   }
 
   /**
-   * A DRAIN COMPLETED: the server answers again. A picture part the WIRE failed for an open letter
-   * is asked again on the file list's terms — {@link wireFailed}, at most {@link REASK_MAX} per
-   * episode — and nothing else is: a cid no part carries, a refusal the server answered, a part the
-   * gates below refuse.
-   */
-  protected reaskInlineParts(): void {
-    for (const [messageId, asked] of this.inlineImageAsks) {
-      if (this.inlineImageRequests.has(messageId)) continue;
-      const held = this.attachmentLists.get(messageId);
-      if (held?.state !== "ready") continue;
-      const have = this.inlineImages.get(messageId);
-      const retry = new Set<string>();
-      for (const cid of new Set(asked.cids)) {
-        if (have?.has(cid)) continue;
-        const item = held.items.find((i) => i.contentId === cid);
-        if (item?.state !== "failed" || !wireFailed(item.code ?? null)) continue;
-        const spent = asked.reasks.get(item.id) ?? 0;
-        if (spent >= REASK_MAX) continue;
-        asked.reasks.set(item.id, spent + 1);
-        retry.add(item.id);
-      }
-      if (retry.size > 0) void this.runInlineImages(messageId, asked.cids, retry);
-    }
-  }
-
-  /**
-   * A PICTURE THE MAIL SERVER COULD NOT SERVE IS ASKED AGAIN, once due: busy past the lane's wait,
-   * or no answer. Never a refusal the server answered, and at most {@link REASK_MAX} per part,
-   * shared with the drain's re-ask; the item says `reasking` while the re-ask is due. The engine
-   * owns no timer: {@link OhmailEngine.reaskDueParts} on the surface's cadence asks.
-   */
-  protected armPartReask(messageId: string): void {
-    if (this.disposed) return;
-    const asked = this.inlineImageAsks.get(messageId);
-    const held = this.attachmentLists.get(messageId);
-    if (!asked || held?.state !== "ready" || this.partReasksDue.has(messageId)) return;
-    const parts: string[] = [];
-    let step = 0;
-    for (const cid of new Set(asked.cids)) {
-      const item = held.items.find((i) => i.contentId === cid);
-      if (item?.state !== "failed" || item.retryable === false) continue;
-      const side = attachmentFaultClass(item.code, item.status);
-      if (side !== "busy" && side !== "unreachable" && side !== "server_busy") continue;
-      const spent = asked.reasks.get(item.id) ?? 0;
-      if (spent >= REASK_MAX) continue;
-      asked.reasks.set(item.id, spent + 1);
-      step = Math.max(step, spent);
-      parts.push(item.id);
-    }
-    if (parts.length === 0) return;
-    for (const id of parts) this.patchAttachment(messageId, id, { reasking: true });
-    const delay = PART_REASK_DELAYS_MS[Math.min(step, PART_REASK_DELAYS_MS.length - 1)]!;
-    this.partReasksDue.set(messageId, { at: this.now().getTime() + delay, parts });
-  }
-
-  /**
-   * THE SURFACE'S CADENCE ASKS the embedded pictures whose re-ask is due: the web scheduler's tick
+   * THE SURFACE'S CADENCE ASKS the lists and files whose next ask is due ({@link Reasks}): the web scheduler's tick
    * and the phone's drain round call this after their sync, beside {@link OhmailEngine.pollWaitingOnOrganizer}.
    */
   reaskDueParts(): void {
-    if (this.disposed || this.partReasksDue.size === 0) return;
-    const now = this.now().getTime();
-    for (const [messageId, due] of [...this.partReasksDue]) {
-      if (due.at > now) continue;
-      this.partReasksDue.delete(messageId);
-      for (const id of due.parts) this.patchAttachment(messageId, id, { reasking: undefined });
-      const asked = this.inlineImageAsks.get(messageId);
-      if (asked) void this.runInlineImages(messageId, asked.cids, new Set(due.parts));
-    }
+    if (!this.disposed) this.reasks.due();
   }
 
-  /** A letter's due re-ask and its asks still in line go with the letter. */
+  /** When the next of them is due, or null; `armed` hears of each new one, so a slow cadence can come sooner. */
+  reaskDueAt(): number | null {
+    return this.reasks.nextAt();
+  }
+
+  onReaskArmed(armed: (() => void) | null): void {
+    this.reasks.armed = armed;
+  }
+
+  /** A letter's asks go with the letter: on their way, still in line, or waiting to be made again. */
   protected stopPartAsks(messageId: string): void {
-    this.partReasksDue.delete(messageId);
+    this.reasks.forget(messageId);
+    this.unaskedParts.delete(messageId);
+    this.openedWaiting.delete(messageId);
+    this.unaskedHeld.delete(messageId);
+    this.attachmentListRequests.delete(messageId);
+    this.calendarAsks.delete(messageId);
     this.partLane.drop(messageId);
+    this.endReads(messageId);
+    for (const [key, kept] of [...this.partsKept]) if (kept.messageId === messageId) this.partsKept.delete(key);
   }
 
   protected pressOn(messageId: string, flight: string) {
@@ -670,7 +884,7 @@ export abstract class EngineAttachments extends EngineHydration {
   }
 
   /** The working half of {@link OhmailEngine.loadInlineImages}, behind its single-flight gate. */
-  protected async fetchInlineImages(messageId: string, contentIds: readonly string[], retry: ReadonlySet<string>): Promise<void> {
+  protected async fetchInlineImages(messageId: string, contentIds: readonly string[]): Promise<void> {
     await this.loadAttachments(messageId);
     // Closing the letter clears its request. A late list can still answer, but it must not start fetching pictures.
     if (!this.inlineImageAsks.has(messageId)) return;
@@ -680,11 +894,9 @@ export abstract class EngineAttachments extends EngineHydration {
     const have = this.inlineImages.get(messageId);
     const wanted: AttachmentItem[] = [];
     const seen = new Set<string>();
-    let budget = INLINE_IMAGE_MAX_TOTAL_BYTES;
-    // Reference order — the order the reader meets the images — so the budget is spent on what
-    // is nearest the top of the document, not on whatever sorts first.
+    // Reference order — the order the reader meets the images — so the letter's room goes to what
+    // is nearest the top of the document, not to whatever sorts first.
     for (const cid of contentIds) {
-      if (wanted.length >= INLINE_IMAGE_MAX_PARTS) break;
       if (seen.has(cid) || have?.has(cid)) continue;
       seen.add(cid);
       // EXACT match, FIRST wins: `contentId` is stored bracket-stripped and case-preserved
@@ -695,22 +907,17 @@ export abstract class EngineAttachments extends EngineHydration {
       if (!item) continue;
       // The declared-type/size gate: don't pay a connection for a part the mint below would
       // refuse anyway. The declaration is the sender's claim; the REAL gates are post-fetch.
-      if (!INLINE_IMAGE_MIME.has(item.mimeType.toLowerCase())) continue;
-      if (item.sizeBytes > INLINE_IMAGE_MAX_BYTES || item.sizeBytes > budget) continue;
-      budget -= item.sizeBytes;
-      wanted.push(item);
+      if (!isRasterMime(item.mimeType)) continue;
+      if (this.takeUnasked("picture", messageId, item)) wanted.push(item);
     }
 
     const late: Array<[string, string]> = [];
     // ALL IN LINE AT ONCE: the lane decides how many run side by side.
     await Promise.allSettled(wanted.map(async (item) => {
-      // A STAGED PREVIEW STANDS: the overlay shows it, and `openAttachment` would fetch over it and
-      // release it. The picture is drawn when the overlay closes ({@link releasePreviews}).
-      if (this.objectUrls.isAdopted(this.itemOf(messageId, item.id)?.objectUrl)) return;
-      const part = `${messageId}:${item.id}`;
+      const part = partKey(messageId, item.id);
       this.inlinePassParts.add(part);
       try {
-        await this.fetchPartBytes(messageId, item.id, { retry: retry.has(item.id), auto: true });
+        await this.fetchPartBytes(messageId, item.id, { unasked: "picture" });
       } finally {
         this.inlinePassParts.delete(part);
       }
@@ -787,6 +994,7 @@ export abstract class EngineAttachments extends EngineHydration {
    */
   async loadCalendarTexts(messageId: string): Promise<void> {
     if (!this.attachmentsAvailable()) return;
+    this.calendarAsks.add(messageId);
 
     const inFlight = this.calendarTextRequests.get(messageId);
     if (inFlight) return inFlight;
@@ -800,6 +1008,11 @@ export abstract class EngineAttachments extends EngineHydration {
     return request;
   }
 
+  /** A list or an invitation that came after the pass gave up on it is read now; a pass on its way reads it itself. */
+  private healCalendarTexts(messageId: string): void {
+    if (this.calendarAsks.has(messageId) && !this.calendarTextRequests.has(messageId)) void this.loadCalendarTexts(messageId);
+  }
+
   /** The working half of {@link OhmailEngine.loadCalendarTexts}, behind its single-flight gate. */
   protected async fetchCalendarTexts(messageId: string): Promise<void> {
     await this.loadAttachments(messageId);
@@ -809,14 +1022,14 @@ export abstract class EngineAttachments extends EngineHydration {
     const have = this.calendarTexts.get(messageId);
     // The iTIP part first (stable sort), so a message over the budget still shows its invitation.
     const wanted = held.items
-      .filter((i) => isCalendarItem(i) && !have?.has(i.id) && i.sizeBytes <= CALENDAR_TEXT_MAX_BYTES)
+      .filter((i) => isCalendarItem(i) && !have?.has(i.id))
       .sort((a, b) => calendarPartRank(a.mimeType) - calendarPartRank(b.mimeType))
-      .slice(0, CALENDAR_TEXT_MAX_PARTS);
+      .filter((i) => this.takeUnasked("invitation", messageId, i));
     if (wanted.length === 0) return;
 
     const decoded: Array<[string, string]> = [];
     for (const item of wanted) {
-      await this.fetchPartBytes(messageId, item.id, { auto: true });
+      await this.fetchPartBytes(messageId, item.id, { unasked: "invitation" });
       const blob = this.attachmentBlobOf(messageId, item.id);
       // The REAL byte gate — `sizeBytes` above was only the sender's claim.
       if (!blob || blob.size === 0 || blob.size > CALENDAR_TEXT_MAX_BYTES) continue;
@@ -896,8 +1109,13 @@ export abstract class EngineAttachments extends EngineHydration {
    */
   reaskAttachments(messageId: string): Promise<AttachmentsOutcome> {
     const asked = this.inlineImageAsks.get(messageId);
+    const waited = this.openedWaiting.get(messageId);
+    const parts = this.unaskedParts.get(messageId);
     this.releaseAttachments(messageId);
     if (asked) this.inlineImageAsks.set(messageId, asked);
+    // The letter is open as before: what it was asked for with nobody pressing still counts.
+    if (waited !== undefined) this.openedWaiting.set(messageId, waited);
+    if (parts) this.unaskedParts.set(messageId, parts);
     return this.loadAttachments(messageId);
   }
 
@@ -908,7 +1126,9 @@ export abstract class EngineAttachments extends EngineHydration {
     this.keptListFailures.clear();
     const ids = new Set([...this.attachmentLists.keys(), ...this.sentAttachmentSeeds.keys()]);
     for (const messageId of ids) this.forceReleaseAttachments(messageId);
-    for (const messageId of [...this.partReasksDue.keys()]) this.stopPartAsks(messageId);
+    this.reasks.forgetAll();
+    this.attachmentListRequests.clear();
+    this.partInView = null;
     this.partLane.dropAll();
     // Whatever the per-message passes could not name: a URL whose fetch is still in flight, and
     // one minted for a message whose entry and seed are both already gone.
@@ -953,7 +1173,6 @@ export abstract class EngineAttachments extends EngineHydration {
   /** The unconditional half of {@link OhmailEngine.releaseAttachments}. */
   protected forceReleaseAttachments(messageId: string): void {
     this.keptListFailures.delete(messageId);
-    this.closeStaging(messageId, false);
     this.stopPartAsks(messageId);
     // ONE drain of the ledger, not a walk of the entries: it holds the seed's compose URLs (a
     // forward still waiting on its parent publishes no list to find them under), the ready items'
@@ -1005,7 +1224,7 @@ export abstract class EngineAttachments extends EngineHydration {
 
   /**
    * Mint a Blob URL, DOWNGRADING the content type of anything a browser would render as a document. See {@link
-   * RENDERABLE_MIME}. The re-typing happens at construction because that is the only point that governs every
+   * isRenderableMime}. The re-typing happens at construction because that is the only point that governs every
    * consumer: a call site can forget to check a type, and the two the server sets (`Content-Disposition`, `nosniff`)
    * describe the RESPONSE and do not survive into a Blob made from its body. The TYPED BLOB is returned ALWAYS;
    * the URL only where `URL.createObjectURL` exists AND can answer (SSR and node lack it; a phone carries a
@@ -1014,7 +1233,7 @@ export abstract class EngineAttachments extends EngineHydration {
    * answered 200, measured on a paired device. The typed Blob rides at the same downgraded type.
    */
   protected mintObjectUrl(owner: string, blob: Blob, declaredMime: string): { url: string | undefined; blob: Blob } {
-    const safeType = RENDERABLE_MIME.has(declaredMime.toLowerCase()) ? declaredMime : "application/octet-stream";
+    const safeType = isRenderableMime(declaredMime) ? mimeEssence(declaredMime) : "application/octet-stream";
     const typed = retypedBlob(blob, safeType);
     const url = this.objectUrls.mint(owner, typed);
     return { url, blob: typed };

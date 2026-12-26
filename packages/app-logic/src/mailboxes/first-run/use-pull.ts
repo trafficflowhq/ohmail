@@ -46,7 +46,8 @@ export function usePull({ pulled, mailboxId, serverMessageCount, unreachable, im
       setReading(undefined);
       return;
     }
-    const now = Date.now();
+    // The monotonic clock: a corrected wall clock must not turn one burst into a full two-minute span.
+    const now = performance.now();
     setReading((prev) => {
       const same = prev?.key === key ? prev.samples : [];
       const last = same.at(-1);

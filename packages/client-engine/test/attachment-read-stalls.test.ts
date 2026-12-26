@@ -27,6 +27,10 @@ afterEach(() => {
 });
 
 describe("a body that stops coming ends the read", () => {
+  it("allows thirty seconds without another attachment byte", () => {
+    expect(IDLE_MS).toBe(30_000);
+  });
+
   it("a body that stops coming ends the read as one that can be tried again", async () => {
     vi.useFakeTimers();
     let cancelled = false;
@@ -140,5 +144,35 @@ describe("a body that stops coming ends the read", () => {
     } as unknown as Response;
     const native = adapterOn(async () => shaped);
     expect(await native.fetchAttachment("a1")).toBe(carrier);
+  });
+});
+
+describe("an answer that is not the whole file", () => {
+  it.each([
+    [206, { "content-range": "bytes 0-1/6" }], [203, {}], [201, {}],
+  ])("%i is a failed read that can be tried again, never a file", async (status, headers) => {
+    const adapter = adapterOn(async () => new Response("%P", { status, headers: { "content-type": "application/pdf", ...headers } }));
+    for (const read of [() => adapter.fetchAttachment("a1"), () => adapter.fetchAllAttachments("m1")]) {
+      const err = await read().then(() => undefined, (e: unknown) => e);
+      expect(err).toBeInstanceOf(MutationRejectedError);
+      expect(err).toMatchObject({ code: "network", retryable: true, status });
+    }
+  });
+});
+
+describe("a file is asked for once down here", () => {
+  it("a busy answer goes back with its wait, for the engine to ask again only while it still may", async () => {
+    vi.useFakeTimers();
+    let asked = 0;
+    const adapter = adapterOn(async () => {
+      asked += 1;
+      return new Response(JSON.stringify({ error: { code: "rate_limited", message: "slow down" } }), {
+        status: 429, headers: { "content-type": "application/json", "retry-after": "1" },
+      });
+    });
+    const settled = adapter.fetchAttachment("a1").then(() => undefined, (err: unknown) => err);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(await settled).toMatchObject({ status: 429, retryAfterMs: 1_000 });
+    expect(asked).toBe(1);
   });
 });

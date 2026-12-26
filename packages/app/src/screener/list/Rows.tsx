@@ -1,18 +1,15 @@
 import { WindowRows } from "../../place-list/WindowRows.js";
 import { rowPlace, shelfFacts } from "./shelf-facts.js";
 import { useScreenedRow } from "./use-screened-row.js";
-import { ListTouch } from "../../touch/index.js";
-import { NONE } from "../../host/index.js";
 import { useFrame } from "../../frame/commands.js";
 import { MailRow } from "../../place-list/MailRowMenu.js";
 /* Sender rows and letters decided individually share a list. Opening a row leaves its read state alone. */
 import type { ScreenerSenderDTO } from "@ohmail/wire";
 import { refused, viewRowId, viewSender, type ScreenerView } from "@ohmail/app-logic/screener";
 import { displayAddress } from "@ohmail/app-logic/text/idn";
-import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
-import { revealInScroller, useListWindow } from "@ohmail/app-logic/lists/list-window";
+import { useState, type RefObject } from "react";
 import { Tag, type Point } from "@ohmail/ui/base";
-import { GroupHeading, Rows as KitRows, type RowPlace } from "@ohmail/ui/mail";
+import { GroupHeading, type RowPlace } from "@ohmail/ui/mail";
 import { useQuickState } from "@ohmail/app-logic/lists/quick-find";
 import { useMovingRows } from "../../place-list/use-moving-rows.js";
 import { useText, type Text } from "../../text/index.js";
@@ -169,106 +166,28 @@ export function SenderRow({
   );
 }
 
-/** Waiting and pending share one list. A pending row also says its heading when it scrolls out of view. */
+/** What stands in the list: the rows, and after Waiting the senders decided here, under a heading of their own. */
+type QueueItem =
+  | { readonly id: string; readonly row: ScreenerView["rows"][number] }
+  | { readonly id: string; readonly decided: ScreenerSenderDTO }
+  | { readonly id: "pending-heading"; readonly heading: string; readonly count: number };
+
 const NO_DECISIONS: ScreenerView["decided"] = [];
 
-function SenderRowsWindow({
-  view,
-  label,
-  scroller,
-  renderRow,
-}: {
-  view: ScreenerView;
-  label: string;
-  scroller: RefObject<HTMLDivElement | null>;
-  renderRow: (row: ScreenerView["rows"][number], slot?: SenderSlot) => ReactNode;
-}) {
+/** One list, so that its count and its places are one: the heading takes a slot of the window and no place in it. */
+function useQueueItems(view: ScreenerView): readonly QueueItem[] {
   const t = useText("screener");
-  const { rows, openId } = view;
   const decided = view.segment === "waiting" ? view.decided : NO_DECISIONS;
-  const size = rows.length + decided.length;
-  const pendingStart = rows.length + 1;
-  const sectionRef = useRef<HTMLDivElement>(null);
-  const { words } = useQuickState("screener");
-  const win = useListWindow({
-    scrollerRef: scroller,
-    sectionRef,
-    count: size + Number(decided.length > 0),
-    listKey: `${view.segment} ${words}`,
-  });
-  const waitingRows = rows.slice(win.start, Math.min(win.end, rows.length));
-  const pendingFrom = Math.max(0, win.start - pendingStart);
-  const pendingRows = decided.slice(pendingFrom, Math.max(0, win.end - pendingStart));
-  const holder = decided[0]?.decision.holder;
-  const pendingHeading = t("pendingHeading", {
-    name:
-      holder && decided.every(({ decision }) => decision.holder === holder)
-        ? holder
-        : t("pendingHolderUnknown"),
-  });
-  const showHeading = decided.length > 0 && win.start <= rows.length && rows.length < win.end;
-
-  /* A cursor move may address an unmounted option. A scroll by hand leaves the cursor where it was. */
-  const revealed = useRef<string | null>(null);
-  useLayoutEffect(() => {
-    const el = scroller.current;
-    if (el === null || openId === revealed.current) return;
-    revealed.current = openId;
-    if (openId === null) return;
-    const mounted = Array.from(el.querySelectorAll<HTMLElement>(".oh-row[data-id]")).find(
-      (row) => row.dataset.id === openId,
-    );
-    if (mounted) {
-      revealInScroller(el, mounted);
-      return;
-    }
-    const waitingIndex = rows.findIndex((row) => viewRowId(row) === openId);
-    const pendingIndex = decided.findIndex(({ sender }) => sender.id === openId);
-    const index = waitingIndex >= 0 ? waitingIndex : pendingIndex >= 0 ? pendingStart + pendingIndex : -1;
-    if (index >= 0) {
-      el.scrollTop = Math.max(0, win.offsetOf(index) - win.rowHeight);
-      el.dispatchEvent(new Event("scroll"));
-    }
-  }, [scroller, openId, rows, decided, pendingStart, win]);
-
-  return (
-    <div ref={sectionRef} role="list" aria-label={label}>
-      <div aria-hidden data-window-top="" style={{ height: win.padTop }} />
-      {waitingRows.length > 0 ? (
-        <KitRows group>
-          {waitingRows.map((row, i) => {
-            const index = win.start + i;
-            return renderRow(row, { index, at: index + 1, of: size });
-          })}
-        </KitRows>
-      ) : null}
-      {showHeading ? (
-        <div role="group" aria-label={pendingHeading} data-index={rows.length}>
-          <GroupHeading count={t("pendingCount", { count: decided.length })}>{pendingHeading}</GroupHeading>
-        </div>
-      ) : null}
-      {pendingRows.length > 0 ? (
-        <KitRows group>
-          {pendingRows.map(({ sender }, i) => {
-            const index = pendingStart + pendingFrom + i;
-            return (
-              <SenderRow
-                key={sender.id}
-                sender={sender}
-                open={openId === sender.id}
-                stop={openId === sender.id}
-                slot={{ index, at: index, of: size }}
-                spoken={pendingHeading}
-                where={t("rowWaiting")}
-                onOpen={() => view.select(sender.id)}
-              />
-            );
-          })}
-        </KitRows>
-      ) : null}
-      {win.padBottom > 0 ? <div aria-hidden style={{ height: win.padBottom }} /> : null}
-    </div>
-  );
+  const rows = view.rows.map((row) => ({ id: viewRowId(row), row }));
+  if (decided.length === 0) return rows;
+  const holder = decided[0]!.decision.holder;
+  const one = holder && decided.every(({ decision }) => decision.holder === holder);
+  const heading = t("pendingHeading", { name: one ? holder : t("pendingHolderUnknown") });
+  return [
+    ...rows,
+    { id: "pending-heading", heading, count: decided.length },
+    ...decided.map(({ sender }) => ({ id: sender.id, decided: sender })),
+  ];
 }
 
 function useQueueMotion(view: ScreenerView, scroller?: RefObject<HTMLDivElement | null>) {
@@ -281,26 +200,69 @@ function useQueueMotion(view: ScreenerView, scroller?: RefObject<HTMLDivElement 
   );
 }
 
-export function Rows({
-  model,
-  view,
-  label,
-  scroller,
-  selection,
-  contact,
-}: {
+interface RowsProps {
   model: ReturnType<typeof useScreener>;
   view: ScreenerView;
   label?: string;
   scroller: RefObject<HTMLDivElement | null>;
   selection?: RowSelection;
   contact?: RowContact;
-}) {
+}
+
+/** Letters whose sender could not be checked, each decided alone. */
+function FailedRows({ view, model, scroller }: Pick<RowsProps, "view" | "model" | "scroller">) {
+  const t = useText("screener");
+  const { mailboxWord } = useScreenerBeside();
+  const { words } = useQuickState("screener");
+  const failed = view.failedRows ?? model.failedAtGate ?? [];
+  if (failed.length === 0) return null;
+  return (
+    <>
+      <GroupHeading count={String(failed.length)}>{t("place.failedHeading")}</GroupHeading>
+      <WindowRows
+        label={t("failedAria")}
+        scroller={scroller}
+        items={failed}
+        idOf={(row) => row.id}
+        cursor={view.failedOpen?.id ?? null}
+        listKey={words}
+      >
+        {(f, index) => {
+          const who = f.from.name?.trim() || displayAddress(f.from.address);
+          const open = view.failedOpen?.id === f.id;
+          const mailbox = f.mailboxId ? mailboxWord(f.mailboxId, "short") : null;
+          return (
+            <MailRow
+              focusOnOpen
+              key={f.id}
+              messageId={f.id}
+              who={who}
+              people={[{ name: who, address: f.from.address }]}
+              subject={f.subject}
+              when={f.time}
+              labels={mailbox ? [t("place.checkFailed"), mailbox] : [t("place.checkFailed")]}
+              open={open}
+              cursor={open}
+              listing={{
+                name: `${who}: ${f.subject}`,
+                selected: open,
+                place: { at: index + 1, of: failed.length },
+              }}
+              mark={{ id: f.id, index }}
+              onOpen={() => view.openFailed(f.id)}
+            />
+          );
+        }}
+      </WindowRows>
+    </>
+  );
+}
+
+export function Rows({ model, view, label, scroller, selection, contact }: RowsProps) {
   const t = useText("screener");
   const { mailboxWord } = useScreenerBeside();
   const waiting = view.segment === "waiting";
   useQueueMotion(view, scroller);
-  const failed = waiting ? (view.failedRows ?? model.failedAtGate ?? []) : [];
   /* A right click opens that sender with its menu where the pointer is; only a sender this install may decide. */
   const [menuAt, setMenuAt] = useState<Point | RefObject<Element | null> | null>(null);
   const deciding = !refused(model.role) && (waiting || model.role.mode === "organizer");
@@ -317,9 +279,32 @@ export function Rows({
    */
   const placeOf = rowPlace(deciding, view, model, t, useText("screening"), setMenuAt);
   const { words } = useQuickState("screener");
-  const renderRow = (row: ScreenerView["rows"][number], slot?: SenderSlot) => {
+  const items = useQueueItems(view);
+  const size = view.rows.length + (items.length > view.rows.length ? view.decided.length : 0);
+  const heading = items.find((item) => "heading" in item)?.heading;
+  const renderItem = (item: QueueItem, index: number) => {
+    if ("heading" in item)
+      return (
+        <div key={item.id} role="group" aria-label={item.heading} data-index={index}>
+          <GroupHeading count={t("pendingCount", { count: item.count })}>{item.heading}</GroupHeading>
+        </div>
+      );
+    const { id } = item;
+    if ("decided" in item)
+      return (
+        <SenderRow
+          key={id}
+          sender={item.decided}
+          open={view.openId === id}
+          stop={view.openId === id}
+          slot={{ index, at: index, of: size }}
+          spoken={heading}
+          where={t("rowWaiting")}
+          onOpen={() => view.select(id)}
+        />
+      );
+    const { row } = item;
     const sender = viewSender(row);
-    const id = viewRowId(row);
     return (
       <SenderRow
         key={sender.conversation?.key ?? id}
@@ -327,12 +312,12 @@ export function Rows({
         selection={selection}
         contact={contact}
         open={view.openId === id}
-        stop={view.openId === null ? id === viewRowId(view.rows[0]!) : view.openId === id}
+        stop={view.openId === null ? index === 0 : view.openId === id}
         {...(waiting ? rowFacts(sender, t, model) : shelfFacts(row, view.segment, model, t))}
         decided={!waiting}
         place={placeOf(row)}
         leaving={waiting ? model.leavingOf?.(id) : undefined}
-        slot={slot}
+        slot={{ index, at: index + 1, of: size }}
         onOpen={() => view.select(id)}
         onMenu={menuFor?.(id)}
       />
@@ -340,55 +325,18 @@ export function Rows({
   };
   return (
     <>
-      {failed.length > 0 ? (
-        <>
-          <GroupHeading count={String(failed.length)}>{t("place.failedHeading")}</GroupHeading>
-          <WindowRows
-            label={t("failedAria")}
-            scroller={scroller}
-            items={failed}
-            idOf={(row) => row.id}
-            cursor={view.failedOpen?.id ?? null}
-            listKey={words}
-          >
-            {(f, index) => {
-              const who = f.from.name?.trim() || displayAddress(f.from.address);
-              const open = view.failedOpen?.id === f.id;
-              const mailbox = f.mailboxId ? mailboxWord(f.mailboxId, "short") : null;
-              return (
-                <MailRow
-                  focusOnOpen
-                  key={f.id}
-                  messageId={f.id}
-                  who={who}
-                  people={[{ name: who, address: f.from.address }]}
-                  subject={f.subject}
-                  when={f.time}
-                  labels={mailbox ? [t("place.checkFailed"), mailbox] : [t("place.checkFailed")]}
-                  open={open}
-                  cursor={open}
-                  listing={{
-                    name: `${who}: ${f.subject}`,
-                    selected: open,
-                    place: { at: index + 1, of: failed.length },
-                  }}
-                  mark={{ id: f.id, index }}
-                  onOpen={() => view.openFailed(f.id)}
-                />
-              );
-            }}
-          </WindowRows>
-        </>
-      ) : null}
-      {view.rows.length > 0 || (waiting && view.decided.length > 0) ? (
-        <ListTouch scroller={scroller} pull={NONE} off={selection?.active || !deciding} run={false}>
-          <SenderRowsWindow
-            view={view}
-            label={label ?? t("title")}
-            scroller={scroller}
-            renderRow={renderRow}
-          />
-        </ListTouch>
+      {waiting ? <FailedRows view={view} model={model} scroller={scroller} /> : null}
+      {items.length > 0 ? (
+        <WindowRows
+          label={label ?? t("title")}
+          scroller={scroller}
+          items={items}
+          idOf={(item) => item.id}
+          cursor={view.openId}
+          listKey={`${view.segment} ${words}`}
+        >
+          {renderItem}
+        </WindowRows>
       ) : null}
       {open !== null && menuAt !== null ? <PlaceMenu view={view} sender={open} anchor={menuAt} card /> : null}
     </>

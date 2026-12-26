@@ -1,6 +1,7 @@
 import type { Ref } from "react";
 import { Icon, type IconName } from "../../icons/Icon.js";
 import { Button } from "../Primitives/Button.js";
+import { useSaidOnArrival } from "../said-on-arrival.js";
 import "./refusal-line.css";
 
 export interface RefusalLineProps {
@@ -23,6 +24,8 @@ export interface RefusalLineProps {
 
 /** One line over a control that names why it did not act, with the one way on. Ink, bold, no colour, no box. */
 export function RefusalLine({ children, icon, way, start, alert, ref }: RefusalLineProps) {
+  /* A status arriving on a running page holds its words for two frames; an alert is said at once. */
+  const held = useSaidOnArrival(!alert);
   return (
     <p
       ref={ref}
@@ -32,7 +35,9 @@ export function RefusalLine({ children, icon, way, start, alert, ref }: RefusalL
       data-start={start ? "" : undefined}
     >
       <Icon name={icon ?? "warn"} size={18} />
-      <span className="oh-refusal-say">{children}</span>
+      <span className="oh-refusal-say" aria-hidden={held || undefined}>
+        {children}
+      </span>
       {way ? (
         <Button kind="two" size="s" onPress={way.onPress}>
           {way.label}

@@ -75,8 +75,7 @@ export function useGridKeys({
           clear: () => setPicked(null),
           word: event ? "openEvent" : "create.title",
           enter: () => {
-            const target = hit();
-            if (target) open(target.ref);
+            if (event) open(event.ref);
             else if (where) create?.(where.anchor, minute, minute + 60);
             setPicked(null);
           },

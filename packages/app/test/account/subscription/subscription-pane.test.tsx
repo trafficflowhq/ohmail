@@ -172,7 +172,10 @@ const noteOf = (group: HTMLElement) =>
     .map((id) => document.getElementById(id)?.textContent ?? "")
     .join(" ");
 
-describe("a mailbox added at any time, on the Mailboxes line", () => {
+/** The page's one set of verbs. */
+const foot = () => screen.getByRole("toolbar", { name: settings("subscription") });
+
+describe("a mailbox added at any time, its price on the Mailboxes line and its press at the page's foot", () => {
   const offer = (over: Partial<NonNullable<SubscriptionPaneProps["addMailbox"]>> = {}) => ({
     press: vi.fn(),
     busy: false,
@@ -188,17 +191,47 @@ describe("a mailbox added at any time, on the Mailboxes line", () => {
     const mailboxes = line(settings("mailboxes"));
     expect(noteOf(mailboxes)).toContain(said("mailboxAddonOffer", { price: "$3/month" }));
     /* Its words are a purchase's, never the words of connecting a mailbox. */
-    expect(within(mailboxes).getByRole("button", { name: "Add an extra mailbox" })).toBeTruthy();
-    fireEvent.click(within(mailboxes).getByRole("button", { name: said("addMailbox") }));
+    const add = screen.getAllByRole("button", { name: /^Add an extra mailbox/ });
+    expect(add).toHaveLength(1);
+    expect(add[0]!.textContent).toBe(said("addMailbox"));
+    expect(add[0]!.getAttribute("aria-label")).toBe("Add an extra mailbox, $3/month");
+    expect(within(foot()).getAllByRole("button")).toEqual(add);
+    fireEvent.click(add[0]!);
     expect(addMailbox.press).toHaveBeenCalledOnce();
+  });
+
+  it("says the price with the press behind More too, where the foot has no room for it", () => {
+    /* No layout here: a verb is wider than the whole foot. */
+    const wide = vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return [...this.querySelectorAll<HTMLElement>("button")].filter(
+        (el) => !el.hidden && !("more" in el.dataset),
+      ).length
+        ? 400
+        : 40;
+    });
+    const room = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(200);
+    try {
+      const addMailbox = offer();
+      drawn(withStanding({ state: "active" }), { addMailbox });
+      fireEvent.click(within(foot()).getByRole("button", { name: settings("moreActions") }));
+      const add = screen.getByRole("menuitem", { name: "Add an extra mailbox, $3/month" });
+      expect(add.textContent).toBe(said("addMailbox"));
+      fireEvent.click(add);
+      expect(addMailbox.press).toHaveBeenCalledOnce();
+    } finally {
+      wide.mockRestore();
+      room.mockRestore();
+    }
   });
 
   it("is off while the change is on its way", () => {
     drawn(withStanding({ state: "active" }), { addMailbox: offer({ busy: true }) });
     expect(
       (
-        within(line(settings("mailboxes"))).getByRole("button", {
-          name: said("addMailbox"),
+        within(foot()).getByRole("button", {
+          name: new RegExp(`^${said("addMailbox")}`),
         }) as HTMLButtonElement
       ).disabled,
     ).toBe(true);
@@ -208,12 +241,13 @@ describe("a mailbox added at any time, on the Mailboxes line", () => {
     drawn(withStanding({ state: "active" }), { addMailbox: offer({ atLimit: true }) });
     const mailboxes = line(settings("mailboxes"));
     expect(noteOf(mailboxes)).toContain(said("mailboxAddonMost", { count: 10 }));
-    expect(within(mailboxes).queryByRole("button", { name: said("addMailbox") })).toBeNull();
+    expect(screen.queryByRole("button", { name: new RegExp(`^${said("addMailbox")}`) })).toBeNull();
+    expect(screen.queryByRole("toolbar")).toBeNull();
   });
 
   it("says it in German", () => {
     drawn(withStanding({ state: "active" }), { addMailbox: offer({ price: "3 $/Monat" }), lang: "de" });
-    expect(screen.getByRole("button", { name: "Zusätzliches Postfach hinzufügen" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Zusätzliches Postfach hinzufügen, 3 $/Monat" })).toBeTruthy();
     expect(text()).toContain(said("mailboxAddonOffer", { price: "3 $/Monat" }, "de"));
   });
 });

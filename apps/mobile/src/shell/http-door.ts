@@ -316,16 +316,44 @@ export class HttpDoor {
     scope: string, attachmentId: string, signal: AbortSignal,
   ): Promise<
     | { readonly refused: string }
-    | { readonly status: number; readonly type: string | null; readonly name: string | null; readonly bytes: Uint8Array }
+    | {
+      readonly status: number; readonly type: string | null; readonly name: string | null; readonly bytes: Uint8Array;
+      /** When the server wants the next ask, in its own header's words. */
+      readonly retryAfter?: string | undefined;
+    }
   > {
     const got = await this.relay({
       scope, method: "GET", path: `/attachments/${encodeURIComponent(attachmentId)}`, headers: [], body: null,
     }, signal, undefined, true);
     if ("refused" in got) return { refused: got.refused };
-    const type = got.headers.find(([name]) => name === "content-type")?.[1] ?? null;
+    const header = (wanted: string): string | undefined => got.headers.find(([name]) => name === wanted)?.[1];
     const b64 = got.body?.as === "b64" ? got.body.b64 : "";
-    const name = nameIn(got.headers.find(([header]) => header === "content-disposition")?.[1]);
-    return { status: got.status, type, name, bytes: Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)) };
+    return {
+      status: got.status, type: header("content-type") ?? null, name: nameIn(header("content-disposition")),
+      retryAfter: header("retry-after"), bytes: Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)),
+    };
+  }
+
+  /**
+   * Whether the page of `scope` stands over the live session with its account bound: the question every request here
+   * asks, for what native keeps of an answer (`file-hold.ts`) and gives out later.
+   */
+  async stands(scope: string): Promise<boolean> {
+    const live = this.deps.live();
+    if (live === null || live.scope !== scope || !this.deps.ready()) return false;
+    const account = await this.accountOf(live.session);
+    return account !== null && this.holds(live, account);
+  }
+
+  /** The session's bound account, a check that runs or is owed waited for; null where it is not this pairing's. */
+  private async accountOf(session: ShellSession): Promise<string | null> {
+    const account = session.boundAccount() ?? await session.rebind?.() ?? null;
+    return account === session.profile.accountId ? account : null;
+  }
+
+  private holds(live: { readonly session: ShellSession; readonly scope: string }, account: string): boolean {
+    const now = this.deps.live();
+    return now?.session === live.session && now.scope === live.scope && live.session.boundAccount() === account;
   }
 
   private async relay(
@@ -349,15 +377,11 @@ export class HttpDoor {
     }
     // The account is checked before the page reads under it, at the start and after a renewal: a read or a change that
     // meets that check waits for it.
-    const account = live.session.boundAccount() ?? await live.session.rebind?.() ?? null;
-    if (account === null || account !== live.session.profile.accountId) {
+    const account = await this.accountOf(live.session);
+    if (account === null) {
       return answerOf(503, DRAIN_PATHS.has(path) ? "sync_held_pre_identity" : "account_held_pre_identity");
     }
-    const stillHere = () => {
-      const now = this.deps.live();
-      return !signal.aborted && now?.session === live.session && now.scope === live.scope &&
-        live.session.boundAccount() === account;
-    };
+    const stillHere = () => !signal.aborted && this.holds(live, account);
     if (!stillHere()) return { refused: "foreignScope" };
     const sent = bodyOf(ask.body);
     if (sent !== undefined && (typeof sent === "string" ? sent.length : sent.byteLength) > BODY_MAX) {

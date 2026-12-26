@@ -5,13 +5,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
  *
  * `ensurePreview` (`webapp/app/shell/attachments.ts`) is what the overlay calls. Armed, it asks the
  * shell to stage the part by id and type, and the engine holds the shell's URL (an image), the
- * capped text, or "too large" — the adapter's byte fetch is never called for them. A PDF is the one
- * type read as the browser reads it: pdf.js parses bytes, which cross the command scheme raw, and
- * the engine keeps them as its Blob; nothing is staged. Disarmed (the browser), the overlay fetches
- * as it always did.
+ * capped text, or "too large" — the adapter's byte fetch is never called for them. A PDF is staged
+ * like the rest, and its bytes are read out of the shell's hold, for pdf.js parses them here.
+ * Disarmed (the browser), the overlay fetches as it always did.
  *
  * Mutations watched: `ensurePreview` falling back to `openAttachment` when armed → the first case
- * is red (a byte fetch, no stage); the PDF arm removed → the PDF case is red.
+ * is red (a byte fetch, no stage); the held file's read removed → the PDF case is red.
  */
 
 type Invoked = { command: string; payload?: Record<string, unknown> };
@@ -67,6 +66,9 @@ async function world(armed: boolean) {
       fetchAttachment: async (id: string) => { fetched.push(id); return new Blob(["bytes"]); },
     } as never,
   });
+  // As the file door does at its commit: every read of this window's goes through its shell, where it has one.
+  const shell = mod.desktopFileShell();
+  engine.stagePartsWith(shell === "none" ? null : shell.stage);
   await engine.loadAttachments("m1");
   const item = (id: string) => {
     const held = engine.attachmentsOf("m1", { includeInlineParts: true });
@@ -86,29 +88,37 @@ describe("the desktop preview stages the part by id", () => {
     expect(item(IMG)).toMatchObject({ state: "ready", objectUrl: `attachment-preview://localhost/${STAGED}` });
     expect(engine.attachmentBlobOf("m1", IMG)).toBeUndefined();
     engine.releasePreviews("m1");
+    expect(item(IMG)?.state, "the closed look took the file from its tile").toBe("ready");
+    engine.releaseAttachments("m1");
     expect(invoked[1]).toEqual({ command: "release_attachment_preview", payload: { token: STAGED } });
-    expect(item(IMG)?.state).toBe("idle");
+    expect(invoked).toHaveLength(2);
   });
 
   it("text comes back under the cap as its bytes, and over it as too large", async () => {
     const { seam, engine, fetched, item } = await world(true);
-    answer = async () => ({ size: 5, text64: btoa("hello") });
+    answer = async () => ({ token: STAGED, size: 5, text64: btoa("hello") });
     await seam.ensurePreview(engine, "m1", TXT);
     expect(await engine.attachmentBlobOf("m1", TXT)?.text()).toBe("hello");
     const other = await world(true);
-    answer = async () => ({ size: 50 << 20, tooLarge: true });
+    answer = async () => ({ token: STAGED, size: 50 << 20, tooLarge: true });
     await other.seam.ensurePreview(other.engine, "m1", TXT);
     expect(other.item(TXT)).toMatchObject({ state: "ready", previewTooLarge: true });
     expect([...fetched, ...other.fetched]).toEqual([]);
     expect(item(TXT)?.previewTooLarge).toBeUndefined();
   });
 
-  it("a PDF's bytes come through the engine's own fetch once, no shell command, and the item holds a PDF Blob", async () => {
-    const { seam, engine, fetched, item } = await world(true);
+  it("a PDF is staged once like any file, its bytes read out of that hold, and the item holds a PDF Blob", async () => {
+    const { mod, seam, engine, fetched, item } = await world(true);
+    answer = async (command) => command === mod.STAGE_PREVIEW_COMMAND ? { token: STAGED, size: 5 }
+      : command === mod.READ_PREVIEW_COMMAND ? new TextEncoder().encode("bytes").buffer : null;
     await seam.ensurePreview(engine, "m1", PDF);
     await seam.ensurePreview(engine, "m1", PDF);
-    expect(fetched, "the PDF's bytes were not read for the preview, or read twice").toEqual([PDF]);
-    expect(invoked, "a PDF went to the shell, which stages pictures and text only").toEqual([]);
+    expect(fetched, "the window fetched a file its shell fetches").toEqual([]);
+    expect(invoked).toEqual([
+      { command: "stage_attachment_preview", payload: { attachmentId: PDF, mimeType: "application/pdf" } },
+      { command: "read_attachment_preview", payload: { token: STAGED } },
+    ]);
+    expect(await engine.attachmentBlobOf("m1", PDF)?.text()).toBe("bytes");
     expect(item(PDF)?.state).toBe("ready");
     expect(engine.attachmentBlobOf("m1", PDF)?.type).toBe("application/pdf");
   });

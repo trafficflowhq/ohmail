@@ -3,7 +3,7 @@
  * cursor's keys. Declaration order is precedence inside the layer.
  */
 import type { KeyBinding } from "../keys/index.js";
-import { computeZone } from "../keys/zone-nav.js";
+import { selectionKeys } from "../lists/selection.js";
 import { isModalOpen } from "../session/modal-gate.js";
 import type { KeyParts, NoCursor } from "./key-parts.js";
 
@@ -26,11 +26,9 @@ function walkKeys({
   stepUp,
   selected,
   open,
-  order,
-  extendPick,
-  chooseAll,
+  range,
   noCursor,
-}: KeyParts & { noCursor: NoCursor }): KeyBinding[] {
+}: KeyParts & { noCursor: NoCursor; range: KeyBinding[] }): KeyBinding[] {
   return [
     {
       chord: "j",
@@ -76,50 +74,7 @@ function walkKeys({
       // the sheet it opened rendered a `<span/>`.
       run: () => selected && open(selected),
     },
-    {
-      chord: "shift+ArrowDown",
-      group: "message",
-      label: t("keyExtendDown"),
-      disabled: order.length === 0,
-      run: () => extendPick(1),
-    },
-    {
-      chord: "shift+j",
-      group: "message",
-      label: t("keyExtendDown"),
-      disabled: order.length === 0,
-      run: () => extendPick(1),
-    },
-    {
-      chord: "shift+ArrowUp",
-      group: "message",
-      label: t("keyExtendUp"),
-      disabled: order.length === 0,
-      run: () => extendPick(-1),
-    },
-    {
-      chord: "shift+k",
-      group: "message",
-      label: t("keyExtendUp"),
-      disabled: order.length === 0,
-      run: () => extendPick(-1),
-    },
-    {
-      /* Choose every row the list shows — the same set a Shift-click from the first row to the
-         last reaches — and press again over the whole set to let it go. Like the extend chords
-         above this is how a pick STARTS, so it is declared outside the selection's spread; in a
-         field the typing guard leaves the browser's own select-all where it is, and so does a press made
-         in the letter or the rail: one key later the whole list would go. */
-      chord: "mod+a",
-      group: "message",
-      label: t("keySelectAll"),
-      disabled: order.length === 0,
-      when: (e) => computeZone() === "list" && (e.target as Element | null)?.closest?.(".fr-reading") == null,
-      // One held press is one choice: a repeat would clear the whole selection again.
-      run: (e) => {
-        if (!e.repeat) chooseAll();
-      },
-    },
+    ...range,
   ];
 }
 
@@ -158,7 +113,7 @@ function walkKeys({
  */
 
 /**
- * The four extend chords above are NOT in here: they have no twin, and they are how a selection STARTS — a key
+ * The range keys above are NOT in here: they have no twin, and they are how a selection STARTS — a key
  * that creates the state cannot be gated on it.
  */
 export function ohboxKeys(parts: KeyParts): KeyBinding[] {
@@ -185,8 +140,14 @@ export function ohboxKeys(parts: KeyParts): KeyBinding[] {
    * absent rather than disabled when nothing is picked, so none of it can be reached by this rule either.
    */
   const noCursor = selected == null ? ({ disabledReason: "no_cursor" } as const) : {};
+  const picking = selectionKeys({
+    ...parts,
+    empty: parts.order.length === 0,
+    cursor: selected?.id ?? null,
+    active: picked.size > 0,
+  });
   const bindings: KeyBinding[] = [
-    ...walkKeys({ ...parts, noCursor }),
+    ...walkKeys({ ...parts, ...picking, noCursor }),
     ...(picked.size > 0
       ? ([
           {
@@ -264,7 +225,7 @@ export function ohboxKeys(parts: KeyParts): KeyBinding[] {
           },
         ] satisfies KeyBinding[])
       : []),
-    ...cursorKeys({ ...parts, noCursor }),
+    ...cursorKeys({ ...parts, ...picking, noCursor }),
   ];
   return bindings.map((binding) => ({ ...binding, place: "lists" }));
 }
@@ -274,16 +235,16 @@ function cursorKeys({
   selected,
   input,
   onAddTag,
-  togglePick,
   markUnread,
   markConversationRead,
   markPicked,
   picked,
   pickPanel,
   setPickPanel,
-  clearPicked,
   noCursor,
-}: KeyParts & { noCursor: NoCursor }): KeyBinding[] {
+  pick,
+  clear,
+}: KeyParts & { noCursor: NoCursor; pick: KeyBinding; clear: KeyBinding }): KeyBinding[] {
   return [
     ...(picked.size === 0
       ? [
@@ -297,17 +258,7 @@ function cursorKeys({
           },
         ]
       : []),
-    {
-      chord: "x",
-      group: "message",
-      label: t("keyPick"),
-      disabled: selected == null,
-      ...noCursor,
-      // One held press is one toggle: a repeat would undo the pick it just made.
-      run: (e) => {
-        if (!e.repeat && selected) togglePick(selected.id);
-      },
-    },
+    pick,
     {
       /**
        * THE PAIR, AND WHY IT IS NOT GMAIL'S EXACT PAIR. Gmail is ⇧I to mark read and ⇧U to mark unread, and it is the
@@ -365,25 +316,8 @@ function cursorKeys({
       disabled: pickPanel == null,
       run: () => setPickPanel(null),
     },
-    {
-      /**
-       * Escape clears the selection — when nothing is open on top of it. This used to read `picked.size === 0 ||
-       * chrome.replyTo != null`, and the second clause is the whole story. The reply tests went red the moment a
-       * selection survived into the reply editor — "r opened an inline editor but Esc did not close it" — because
-       * this VIEW binding outranked the shell's Escape cascade and cleared the selection instead. The
-       */
-
-      /**
-       * The condition is gone because the precedence is stated where precedence lives: the shell's Escape is
-       * registered in the `overlay` scope, which outranks every view layer while something is open and stands down
-       * when nothing is (`keymap.tsx`). So this binding is once again only about this view — a picked set is the
-       * innermost thing the OHBOX has — and it knows nothing about what the shell may be showing.
-       */
-      chord: "Escape",
-      group: "message",
-      label: t("keyClear"),
-      disabled: picked.size === 0,
-      run: clearPicked,
-    },
+    /* Clearing the selection comes after what the bar has open, and knows nothing of what the shell may be showing:
+       the shell's own Escape outranks every list's while something of its own is open. */
+    clear,
   ];
 }

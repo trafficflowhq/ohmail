@@ -263,19 +263,29 @@ export const sameName = (a: string, b: string): boolean => a === b || a.toUpperC
 /**
  * The first value of a property's parameter, or `null`.
  *
- * For TZID with one value and outer spaces or tabs in the raw spelling, trims those outside characters
- * before parsing, preserving spaces inside quotes. A CN on an ORGANIZER or ATTENDEE line skips a blank
- * or bare one and takes the first matching parameter that has a name.
+ * A CN on an ORGANIZER or ATTENDEE line skips a blank or bare one; a TZID skips a bare parameter or one
+ * decoding to a single empty string, so a named zone that follows wins. The first match stays as the
+ * answer when none of the skips leaves a better value. For TZID with one value and outer spaces or tabs
+ * in the raw spelling, trims those outside characters before parsing, preserving spaces inside quotes.
  */
 export function paramOf(p: Property, name: string): string | null {
+  const isZone = sameName(name, "TZID");
   const namedCN = sameName(name, "CN") && (sameName(p.name, "ORGANIZER") || sameName(p.name, "ATTENDEE"));
   let first: Param | null = null;
   for (const param of p.params) {
     if (!sameName(param.name.trim(), name)) continue;
     first ??= param;
 
-    // Special handling for TZID with padding
-    if (sameName(name, "TZID") && param.values.length === 1 && !param.bare && param.raw.length > 0) {
+    // One skip decision: an unnamed CN, or a zone that carries no name of its own.
+    if (
+      (namedCN && (param.values[0] === undefined || param.values[0]!.trim() === "")) ||
+      (isZone && (param.bare || (param.values.length === 1 && param.values[0]!.trim() === "")))
+    ) {
+      continue;
+    }
+
+    // Padding: a single zone value with outer spaces or tabs in the raw spelling is trimmed and reparsed.
+    if (isZone && param.values.length === 1 && !param.bare && param.raw.length > 0) {
       const raw = param.raw;
       let first = 0;
       let last = raw.length - 1;
@@ -300,7 +310,6 @@ export function paramOf(p: Property, name: string): string | null {
       }
     }
 
-    if (namedCN && (param.values[0] === undefined || param.values[0]!.trim() === "")) continue;
     return param.values[0] ?? null;
   }
   // No named one: the first match as it stands, empty or bare.

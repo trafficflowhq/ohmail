@@ -324,10 +324,6 @@
     "weekShort": "KW",
     "weekNumber": "Woche {number}",
     "waiting": "{count} zu beantworten, Einladungen",
-    "mini": {
-      "before": "Vorheriger Monat",
-      "after": "Nächster Monat"
-    },
     "closeAgenda": "Agenda schließen",
     "toAnswer": "zu beantworten",
     "stepBefore": "{unit, select, month {Der vorige Monat} year {Das vorige Jahr} week {Die vorige Woche} other {Der vorige Tag}}",

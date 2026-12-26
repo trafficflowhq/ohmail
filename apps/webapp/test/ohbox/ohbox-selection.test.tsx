@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { ohboxKeys } from "../../../../packages/app-logic/src/ohbox/keys.js";
 import type { EngineMutation } from "@ohmail/wire";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { screen, within } from "@testing-library/react";
@@ -196,8 +197,7 @@ const pointer = async (
  * A COMPLETE TOUCH GESTURE, because the halves are not interchangeable.
  *
  * `hold` is pointerdown → 450ms → pointerup → click, and that last click is the hold's OWN and
- * must be swallowed: without it the reader would open over the menu that has just
- * appeared. `tap` is pointerdown → pointerup → click. Firing a bare `click` for a tap is what
+ * must be swallowed: without it the row just picked would be let go again. `tap` is pointerdown → pointerup → click. Firing a bare `click` for a tap is what
  * these tests did first, and it was correctly eaten by the swallow — the gesture had never
  * started, so nothing cleared the flag the hold had set. A test that skips half a gesture is
  * testing a sequence the device cannot produce.
@@ -209,13 +209,12 @@ const hold = async (row: Element): Promise<void> => {
   await act(async () => { vi.advanceTimersByTime(500); });
   await pointer(row, "pointerup", { pointerType: "touch" });
   await release(row);
-  expect(pickedRows()).toHaveLength(0);
-  await click(screen.getByRole("menuitem", { name: "Select" }));
+  expect(screen.queryByRole("menu")).toBeNull();
 };
 const tap = async (row: Element): Promise<void> => {
   await pointer(row, "pointerdown", { pointerType: "touch" });
   await pointer(row, "pointerup", { pointerType: "touch" });
-  await click(row);
+  await release(row);
 };
 
 /** Pick `n` rows from the cursor with the keys that make a pick. */
@@ -238,12 +237,20 @@ async function expectDatedResurface(): Promise<void> {
   await click(within(pill()!).getByRole("button", { name: en.ohbox.actionMore }));
   expect(sent.filter(({ kind }) => kind === "triage_set")).toEqual([]);
   const menu = screen.getByRole("menu", { name: en.ohbox.actionMore });
-  const action = within(menu).getByRole("menuitem", { name: /resurface.*tomorrow.*09:00/i });
-  await click(action);
+  await click(within(menu).getByRole("menuitem", { name: /^Resurface/ }));
+  const chooser = () => screen.getByRole("menu", { name: "Resurface · 1" });
+  await click(within(chooser()).getByRole("menuitem", { name: en.reader.resurface.cancel }));
+  expect(sent.filter(({ kind }) => kind === "triage_set"), "asking when booked something").toEqual([]);
+  expect(pickedRows()).toHaveLength(1);
+  await click(within(pill()!).getByRole("button", { name: en.ohbox.actionMore }));
+  await click(screen.getByRole("menuitem", { name: /^Resurface/ }));
+  /* The chooser reads the device's clock and zone at the press, as the reader's own does: here the day before the 30th. */
+  vi.setSystemTime(new Date(Date.UTC(2026, 6, 29, 12)));
+  await click(within(chooser()).getByRole("menuitem", { name: /^Tomorrow.*09:00/ }));
   expect(sent.filter(({ kind }) => kind === "triage_set")).toEqual([
     expect.objectContaining({
       state: "bubbled_up",
-      bubbleUpAt: new Date(Date.UTC(2026, 6, 30, 9)).toISOString(),
+      bubbleUpAt: new Date(2026, 6, 30, 9).toISOString(),
     }),
   ]);
 }
@@ -448,6 +455,24 @@ describe("the selection's keys", () => {
     await mountShell();
     await pick(1);
     await expectPaletteResurface();
+  });
+
+  it("Resurface, Now over two rows: no date is sent, one report counts them, and one Undo takes both back", async () => {
+    await mountShell();
+    await pick(2);
+    const ids = pickedRows().map((row) => row.dataset.id!);
+    sent = [];
+    await click(within(pill()!).getByRole("button", { name: "Resurface" }));
+    expect(sent, "asking when booked something").toEqual([]);
+    await click(within(screen.getByRole("menu", { name: "Resurface · 2" })).getByRole("menuitem", { name: "Now" }));
+    const triage = () => sent.filter(({ kind }) => kind === "triage_set") as Array<Record<string, unknown>>;
+    expect(triage().map(({ messageId, state }) => [messageId, state])).toEqual(ids.map((id) => [id, "resurfaced"]));
+    expect(triage().every((mutation) => !("bubbleUpAt" in mutation))).toBe(true);
+    expect(toasts().join(" ")).toContain("2 · Now");
+    await click(screen.getByRole("button", { name: "Undo" }));
+    expect(triage().slice(2).map(({ messageId, state }) => [messageId, state]).sort()).toEqual(
+      ids.map((id) => [id, "none"]).sort(),
+    );
   });
 
   it("⌫ opens the window DIRECTLY — one toast for the set, and nothing on the wire yet", async () => {
@@ -669,10 +694,12 @@ describe("a reader is refused AT THE PRESS, once, with the selection kept", () =
     // a set thrown away by a press that did nothing has to be rebuilt before the person can try
     // the verb that would have worked.
     const view = readFileSync("packages/app-logic/src/ohbox/picks.ts", "utf8");
-    expect(view).toMatch(/if \(bulk\.run\(action, pickedIds, \{ \.\.\.options, conversationIds, rows: pickedRowCount \}\)\) clearPicked\(\);/);
+    expect(view).toMatch(/const done = bulk\.run\(action, pickedIds, \{ \.\.\.options, conversationIds, rows: pickedRowCount \}\);\s*\n\s*if \(done\) clearPicked\(\);/);
     expect(view, "runBulk clears unconditionally again").not.toMatch(
       /bulk\.run\(action, pickedIds, \{[^}]*\}\);\s*\n\s*clearPicked\(\);/,
     );
+    // The chooser hears the same answer, so an hour is kept only for letters that were booked.
+    expect(view).toMatch(/return done;/);
   });
 });
 
@@ -818,7 +845,14 @@ describe("what the stylesheets say", () => {
 /* ══ the ? sheet ═════════════════════════════════════════════════════════════════════════ */
 
 describe("the shortcut sheet teaches the state the reader is actually in", () => {
-  const view = readFileSync("packages/app-logic/src/ohbox/keys.ts", "utf8");
+  /* The verbs' keys are the Ohbox's own; the keys that pick are every list's. */
+  const view = ["app-logic/src/ohbox/keys.ts", "app-logic/src/lists/selection.ts"]
+    .map((file) => readFileSync(`packages/${file}`, "utf8")).join("\n");
+  const step = { disabled: false, run: () => undefined, label: "step" };
+  const chordsWith = (picked: string[]): string[] => ohboxKeys({
+    t: (key: string) => key, stepDown: step, stepUp: step, order: ["a"], selected: { id: "a" }, picked: new Set(picked),
+    pickedIds: picked, pickPanel: null,
+  } as unknown as Parameters<typeof ohboxKeys>[0]).filter((binding) => !binding.disabled).map(({ chord }) => chord);
 
   it("every selection label in the catalogue is declared by the view", () => {
     // The sheet is generated from the registry, so a label with no binding cannot appear and a
@@ -847,10 +881,19 @@ describe("the shortcut sheet teaches the state the reader is actually in", () =>
     expect(view).toMatch(/\.\.\.\(picked\.size > 0\s*\n?\s*\?\s*\(\[/);
     // The four extend chords are OUTSIDE that spread: they are how a selection starts, so a
     // key that creates the state cannot be gated on the state.
-    const spreadAt = view.indexOf("...(picked.size > 0");
-    expect(view.indexOf('chord: "shift+ArrowDown"'), "the extend chords were gated on a selection")
-      .toBeLessThan(spreadAt);
-    expect(view.indexOf('chord: "shift+ArrowUp"')).toBeLessThan(spreadAt);
+    const starts = ["shift+ArrowDown", "shift+j", "shift+ArrowUp", "shift+k", "mod+a", "x"];
+    const [resting, picking] = [chordsWith([]), chordsWith(["a"])];
+    for (const chord of starts) {
+      expect(resting, `${chord} was gated on a selection`).toContain(chord);
+      expect(picking, `${chord} went while a selection stands`).toContain(chord);
+    }
+    for (const verb of ["a", "e", "s", "m", "Backspace"]) {
+      expect(resting, `${verb} is taught with nothing picked`).not.toContain(verb);
+      expect(picking, `${verb} is not the selection's`).toContain(verb);
+      expect(picking.indexOf("shift+ArrowUp")).toBeLessThan(picking.indexOf(verb));
+    }
+    expect(resting).not.toContain("Escape");
+    expect(picking).toContain("Escape");
   });
 
   it("one row per chord — so ⌫ is never listed twice", () => {
@@ -896,8 +939,7 @@ describe("a long press starts a selection on a phone", () => {
     await pointer(row, "pointerup", { pointerType: "touch" });
     await release(row);
     expect(window.location.hash).toBe(before);
-    expect(pickedRows()).toHaveLength(0);
-    await click(screen.getByRole("menuitem", { name: "Select" }));
+    expect(screen.queryByRole("menu")).toBeNull();
     expect(pickedRows()).toEqual([row]);
     expect(pill()).toBeTruthy();
   });
@@ -1238,7 +1280,7 @@ describe("the choose-all chord", () => {
   it("the chord is declared beside the other pick keys, with a label in both languages", () => {
     /* The sheet is generated from the same table: a chord declared beside the extend chords
        stands in the group the other pick keys are listed in. */
-    const view = readFileSync("packages/app-logic/src/ohbox/keys.ts", "utf8");
+    const view = readFileSync("packages/app-logic/src/lists/selection.ts", "utf8");
     expect(view, "the choose-all chord is not declared").toContain('chord: "mod+a"');
     expect(en.ohbox.keySelectAll, "en.ohbox.keySelectAll").toBeTruthy();
     expect(de.ohbox.keySelectAll, "de.ohbox.keySelectAll").toBeTruthy();
