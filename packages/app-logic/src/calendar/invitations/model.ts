@@ -67,8 +67,6 @@ export function repliesUnsupported(
 function rowOf(o: ShownOccurrence, input: InvitationsInput): InvitationRow {
   const { record, writes, calendar } = o;
   const connection = input.connections.get(calendar.connectionId);
-  /* As the views name it: the series' event, and a changed day by the key our server stored. */
-  const key = o.occurrence.source === "override" ? record.recurrenceId : o.key;
   const viewOnly = viewOnlyOf(calendar, connection);
   const unsupported = !viewOnly && repliesUnsupported(calendar, connection);
   const span = daySpanOf(o.occurrence, input.zone, input.zones);
@@ -76,7 +74,7 @@ function rowOf(o: ShownOccurrence, input: InvitationsInput): InvitationRow {
   const endDay =
     span && !span.allDay ? daySpanOf({ start: end, end }, input.zone, input.zones)?.first : undefined;
   return {
-    ref: { event: (o.series ?? record).id, occurrence: key, day: o.day },
+    ref: { event: (o.series ?? record).id, occurrence: o.key, day: o.day },
     recordId: record.id,
     updatedAt: record.updatedAt,
     ...(o.series && o.series.id !== record.id && { seriesUpdatedAt: o.series.updatedAt }),

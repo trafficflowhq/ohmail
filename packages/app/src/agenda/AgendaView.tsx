@@ -82,9 +82,6 @@ export function AgendaView({
   const first = from ?? input.anchor;
   const scroller = useRef<HTMLDivElement>(null);
   const openRow = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    if (input.open !== null) openRow.current?.scrollIntoView?.({ block: "nearest" });
-  }, [first, input.open]);
   const [folded, setFolded] = useState(false);
   const swipe = useCalendarSwipe(
     (n) =>
@@ -116,9 +113,12 @@ export function AgendaView({
   const openIndex = items.findIndex((r) => r.item.id === input.open);
   const listing = useRowStop(items.length, openIndex);
   const opened = openIndex < 0 ? undefined : items[openIndex];
+  const hasOpenRow = openIndex >= 0;
+  useLayoutEffect(() => {
+    if (hasOpenRow) openRow.current?.scrollIntoView?.({ block: "nearest" });
+  }, [first, input.open, hasOpenRow]);
   const onScroll = (e: UIEvent<HTMLDivElement>) => {
-    const el = e.currentTarget;
-    if (el.scrollTop + el.clientHeight > el.scrollHeight - 240) onMore();
+    if (nearEndOfList(e.currentTarget)) onMore();
   };
   const content = (
     <>
@@ -183,6 +183,11 @@ export function AgendaView({
       </div>
     </div>
   );
+}
+
+/** The list is near its foot when little room is left below what is drawn. */
+function nearEndOfList(el: HTMLDivElement): boolean {
+  return el.scrollTop + el.clientHeight > el.scrollHeight - 240;
 }
 
 function agendaGroups({

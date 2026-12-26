@@ -43,6 +43,12 @@ function focusGroup(trigger: HTMLElement) {
   first?.focus({ preventScroll: true });
 }
 
+/* A cancelled touch means the finger never settled: the follow-up click must reach the button again. */
+const cancelHold = (endHold: () => void, consumed: RefObject<HTMLButtonElement | null>) => {
+  endHold();
+  consumed.current = null;
+};
+
 interface PillMenus {
   stop: RefObject<HTMLElement | null>;
   menu: OpenPanel;
@@ -167,6 +173,6 @@ export function usePillGroups(
     },
     onPointerOut: endHold,
     onPointerUp: endHold,
-    onPointerCancel: endHold,
+    onPointerCancel: () => cancelHold(endHold, consumed),
   };
 }

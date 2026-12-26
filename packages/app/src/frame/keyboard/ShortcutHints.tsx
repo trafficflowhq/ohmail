@@ -38,19 +38,14 @@ function bounds(control: HTMLElement, view: Window): CssRect | null {
     return null;
   const rect = cssRect(control);
   if (rect.width === 0 || rect.height === 0) return null;
+  if (!(rect.bottom > 0 && rect.top < viewport.height && rect.right > 0 && rect.left < viewport.width))
+    return null;
   // Hit testing takes viewport pixels even though the cue is placed in page CSS pixels.
   const zoom = uiZoom(control.ownerDocument);
   const x = Math.max(0, Math.min(viewport.width * zoom - 1, (rect.x + rect.width / 2) * zoom));
   const y = Math.max(0, Math.min(viewport.height * zoom - 1, (rect.y + rect.height / 2) * zoom));
   const hit = control.ownerDocument.elementFromPoint?.(x, y);
-  return hit &&
-    control.contains(hit) &&
-    rect.bottom > 0 &&
-    rect.top < viewport.height &&
-    rect.right > 0 &&
-    rect.left < viewport.width
-    ? rect
-    : null;
+  return hit && control.contains(hit) ? rect : null;
 }
 
 function alreadyShown(control: HTMLElement, view: Window): boolean {

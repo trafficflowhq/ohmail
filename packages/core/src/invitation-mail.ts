@@ -160,7 +160,7 @@ interface EventLines {
   uidLine?: ContentLine;
   recurrenceId?: ContentLine;
   sequence?: ContentLine;
-  start?: ContentLine;
+  start?: ReturnType<typeof startOf>;
   end?: ContentLine;
   duration?: ContentLine;
   stamp?: ContentLine;
@@ -215,7 +215,7 @@ function walk(lines: readonly string[]): { method: string | null; event: EventLi
       case "UID": event.uidLine ??= line; break;
       case "RECURRENCE-ID": event.recurrenceId ??= line; break;
       case "SEQUENCE": event.sequence ??= line; break;
-      case "DTSTART": event.start ??= line; break;
+      case "DTSTART": event.start ??= startOf(line); break;
       case "DTEND": event.end ??= line; break;
       case "DURATION": event.duration ??= line; break;
       case "DTSTAMP": event.stamp ??= line; break;
@@ -246,12 +246,12 @@ function occurrenceOf(line: ContentLine | undefined): string | undefined {
   return canonicalRecurrenceId(line) ?? undefined;
 }
 
-function startOf(line: ContentLine | undefined): { startRaw: string | null; startsAt: Date | null } {
-  if (line === undefined) return { startRaw: null, startsAt: null };
+/** The start's shape and instant, with the line kept for the proposal; undefined when the value does not parse. */
+function startOf(line: ContentLine): { startRaw: string | null; startsAt: Date | null; line: ContentLine } | undefined {
   const t = parseIcsDate(line.value, line.params.get("TZID") ?? null, line.params.get("VALUE") ?? null);
-  if (t === null) return { startRaw: null, startsAt: null };
+  if (t === null) return undefined;
   const written = line.value.trim();
-  return { startRaw: START_SHAPE.test(written) ? written : null, startsAt: instantOf(t.epochMs) };
+  return { startRaw: START_SHAPE.test(written) ? written : null, startsAt: instantOf(t.epochMs), line };
 }
 
 /** DTSTAMP's seconds, which the card's date parse leaves out. */
@@ -306,7 +306,7 @@ function proposedEnd(start: CalendarTime, duration: ContentLine | undefined): Ca
 }
 
 function proposedInterval(event: EventLines): InvitationProposalTimes | null {
-  const start = proposedTime(event.start);
+  const start = proposedTime(event.start?.line);
   const end = event.end ? proposedTime(event.end) : start && proposedEnd(start, event.duration);
   return start && end && start.kind === end.kind && start.value < end.value ? { start, end } : null;
 }
@@ -338,7 +338,8 @@ function readPart(text: string): LetterInvitation | undefined {
     return undefined;
   return {
     method, uid, recurrenceId, sequence,
-    ...startOf(event.start),
+    startRaw: event.start?.startRaw ?? null,
+    startsAt: event.start?.startsAt ?? null,
     organizer,
     attendees: addresses.filter((a): a is string => a !== null),
     stampedAt,

@@ -262,7 +262,7 @@ function DateMenu({
         kind="two"
         size="s"
         mark="down"
-        opens="menu"
+        opens="dialog"
         expanded={open}
         onPress={() => (open ? close() : setOpen(true))}
       >
