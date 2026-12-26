@@ -154,7 +154,8 @@ function facetsOf(wire: unknown): ServerSearchFacets | null {
     const p = x as { true?: unknown; false?: unknown } | null;
     return { true: typeof p?.true === "number" ? p.true : 0, false: typeof p?.false === "number" ? p.false : 0 };
   };
-  const folder: Record<string, number> = {};
+  // No prototype: a folder named `__proto__` on the wire is a folder, not the prototype chain.
+  const folder: Record<string, number> = Object.create(null);
   if (typeof w.folder === "object" && w.folder !== null) {
     for (const [k, v] of Object.entries(w.folder as Record<string, unknown>)) if (typeof v === "number") folder[k] = v;
   }

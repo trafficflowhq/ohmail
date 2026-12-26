@@ -446,6 +446,61 @@ function callbackLocks(n: ts.CallExpression, states: States, cx: Ctx): void {
   }
 }
 
+/** Whether a call is followed into its helper: through `this`, a name or no receiver. */
+function followed(n: ts.CallExpression, file: string): ResolvedCall | null {
+  const name = callName(n);
+  const recv = ts.isPropertyAccessExpression(n.expression) ? n.expression.expression : null;
+  return name && (recv === null || recv.kind === ts.SyntaxKind.ThisKeyword || ts.isIdentifier(recv)) ? resolveCall(name, file) : null;
+}
+
+const quietCalls = new Map<ts.Node, boolean>();
+/**
+ * A helper from whose body no lock, no learning door and no computed module is reached, however deep: following it
+ * changes no state and names nothing, so the walk passes it by. Without this the helpers that spell a long condition
+ * are read again at every place that names them, once for each way in.
+ */
+function quiet(call: ResolvedCall): boolean {
+  const known = quietCalls.get(call.decl);
+  if (known !== undefined) return known;
+  const met = new Set<ts.Node>([call.decl]);
+  const todo = [call];
+  let loud = false;
+  for (let at = todo.pop(); at && !loud; at = todo.pop()) {
+    const { file, decl } = at;
+    walkAll(decl, (n) => {
+      if (loud || !ts.isCallExpression(n)) return;
+      if (n.expression.kind === ts.SyntaxKind.ImportKeyword || opensActionLock(n) || learningDoor(callName(n)) || (primitive(n)?.length ?? 0) > 0) {
+        loud = true;
+        return;
+      }
+      const next = followed(n, file);
+      if (!next || met.has(next.decl)) return;
+      met.add(next.decl);
+      if (quietCalls.get(next.decl) === false) loud = true;
+      else if (!quietCalls.has(next.decl)) todo.push(next);
+    });
+  }
+  // What a quiet helper reaches is quiet too; a loud one says nothing about the others it met.
+  if (loud) quietCalls.set(call.decl, false);
+  else for (const decl of met) quietCalls.set(decl, true);
+  return !loud;
+}
+
+const returning = new Map<ts.Node, Map<string, boolean>>();
+/** Whether a quiet helper comes back at all: one that only throws ends its caller's path. */
+function returns(call: ResolvedCall, name: string, off: ReadonlySet<string>): boolean {
+  let answers = returning.get(call.decl);
+  if (!answers) returning.set(call.decl, (answers = new Map()));
+  const key = [...off].sort().join(",");
+  const known = answers.get(key);
+  if (known !== undefined) return known;
+  // Asked again while it is worked out: a helper that calls itself, which the walk steps over.
+  answers.set(key, true);
+  const back = fn(call.decl.body!, single(start([])), { file: call.file, stack: [name], off, out: new Set(), seen: new Set() }).size > 0;
+  answers.set(key, back);
+  return back;
+}
+
 function expr(n: ts.Node, states: States, cx: Ctx): States {
   if (states.size === 0 || (cx.reach?.hit && !cx.took)) return states;
   if (ts.isArrowFunction(n) || ts.isFunctionExpression(n)) return fn(n.body, states, cx);
@@ -486,6 +541,7 @@ function expr(n: ts.Node, states: States, cx: Ctx): States {
     const followable = recv === null || recv.kind === ts.SyntaxKind.ThisKeyword || ts.isIdentifier(recv);
     const hit = name && followable ? resolveCall(name, cx.file) : null;
     if (hit?.decl.body && !cx.stack.includes(name) && cx.stack.length < 10) {
+      if (quiet(hit)) return returns(hit, name, falseFlags(n)) ? s : EMPTY;
       return fn(hit.decl.body, s, { ...cx, file: hit.file, stack: [...cx.stack, name], off: falseFlags(n) });
     }
     return s;

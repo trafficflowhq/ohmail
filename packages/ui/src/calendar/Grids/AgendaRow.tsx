@@ -1,6 +1,13 @@
 import { SaveMark, type SaveMarkKind } from "./SaveMark.js";
 import { useKeysFollowStop } from "../../mail/Lists/row-stop.js";
-import type { KeyboardEvent, MouseEvent, PointerEvent, ReactNode, Ref } from "react";
+import {
+  useId,
+  type KeyboardEvent,
+  type MouseEvent,
+  type PointerEvent,
+  type ReactNode,
+  type Ref,
+} from "react";
 import { cssPoint } from "../../base/ui-zoom.js";
 import { Icon, type IconName } from "../../icons/Icon.js";
 import { cx, toneOf, toneStyle, type CalendarTone } from "../tone.js";
@@ -82,6 +89,9 @@ function gutter(mark: AgendaMark): ReactNode {
  */
 export function AgendaRow(p: AgendaRowProps) {
   const stop = useKeysFollowStop(p.listing?.stop);
+  /* A reader without aria-description keeps the description only where a hidden node carries it. */
+  const saidId = useId();
+  const said = !p.draft && p.listing?.description ? saidId : undefined;
   const tone = p.mark.kind === "draft" || (p.tinted && p.mark.kind === "calendar") ? p.mark.tone : null;
   const own = toneOf(tone);
   const key = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -113,6 +123,7 @@ export function AgendaRow(p: AgendaRowProps) {
         "data-stop": p.listing ? "" : undefined,
         "aria-current": p.listing && p.open ? true : undefined,
         "aria-description": p.listing?.description,
+        "aria-describedby": said,
         onFocus: p.listing?.select,
         "aria-expanded": p.open ?? false,
         "aria-label": p.label,
@@ -170,6 +181,11 @@ export function AgendaRow(p: AgendaRowProps) {
   return p.listing ? (
     <div ref={p.ref} role="listitem" aria-posinset={p.listing.position} aria-setsize={p.listing.total}>
       {row}
+      {said && p.listing ? (
+        <span id={said} hidden>
+          {p.listing.description}
+        </span>
+      ) : null}
     </div>
   ) : (
     row

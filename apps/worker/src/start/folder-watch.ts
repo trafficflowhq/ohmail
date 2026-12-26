@@ -25,8 +25,12 @@ export class OwnWrites {
   };
 
   readonly recent = (path: string, at: number): boolean => {
-    const t = this.at.get(key(path));
-    return t !== undefined && at - t <= this.windowMs;
+    const k = key(path);
+    const t = this.at.get(k);
+    if (t === undefined) return false;
+    // A write recorded after `at` is stale (the clock moved back): drop it, the notice is not an echo.
+    if (t > at) this.at.delete(k);
+    return t <= at && at - t <= this.windowMs;
   };
 }
 

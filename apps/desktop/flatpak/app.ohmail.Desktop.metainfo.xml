@@ -78,6 +78,15 @@
   </screenshots>
 
   <releases>
+    <release version="2.2.28" date="2026-12-26">
+      <description>
+        <ul>
+          <li>The calendar is right on special days</li>
+          <li>Letters from unusual mail programs are read whole</li>
+          <li>Search goes on where it stopped</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.2.27" date="2026-12-26">
       <description>
         <ul>
@@ -115,32 +124,6 @@
           <li>An update that has to be taken back</li>
           <li>A calmer update notice</li>
           <li>A reopened draft no longer writes over another device's words</li>
-        </ul>
-      </description>
-    </release>
-    <release version="2.2.23" date="2026-12-25">
-      <description>
-        <ul>
-          <li>An attachment that stops loading says so</li>
-          <li>The calendar's arrows are back on narrow phones</li>
-          <li>Ctrl+A chooses every message in the list</li>
-          <li>Large mailboxes can be checked faster</li>
-          <li>A letter with an impossible date keeps the day it arrived</li>
-          <li>Opening and moving mail is faster</li>
-          <li>Month tells a screen reader which day an appointment is on</li>
-          <li>Month opens and scrolls faster</li>
-          <li>The notice about a missing Trash folder names its message</li>
-          <li>Every open window says that a letter was not sent</li>
-          <li>Moving mail without a connection says where it went</li>
-          <li>The phone apps start with less</li>
-          <li>Opening a restored reply keeps your newer words</li>
-          <li>Changing an appointment's length by keyboard says which one</li>
-          <li>Search opens faster</li>
-          <li>Search results show what the lists show</li>
-          <li>Your files stay in view while a letter is sent</li>
-          <li>Setup keeps the people you ticked</li>
-          <li>A Trash folder you add later is found</li>
-          <li>Faster after a short pause</li>
         </ul>
       </description>
     </release>

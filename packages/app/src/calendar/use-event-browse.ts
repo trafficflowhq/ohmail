@@ -1,5 +1,5 @@
 import { useMailPatterns } from "./patterns.js";
-import { agendaDays, dayNumberOf, type ZoneSource } from "@ohmail/app-logic/calendar";
+import { agendaDays, dayNumberOf, dayOfIso, weekdayOfDay, type ZoneSource } from "@ohmail/app-logic/calendar";
 import { useKeyBindings } from "@ohmail/app-logic/keys";
 import { useFrame } from "../frame/commands.js";
 import { findCalendarEvents } from "../calsearch/find.js";
@@ -17,12 +17,14 @@ export function useEventBrowse({
   zones,
   events,
   panelOn,
+  weekdaysOnly = false,
 }: Pick<PaneProps, "route" | "keysHere"> & {
   where: Where | null;
   zone: string;
   zones: ZoneSource;
   events: readonly CalendarEventFace[];
   panelOn: boolean;
+  weekdaysOnly?: boolean;
 }) {
   const { commands } = useFrame();
   const t = useText("calendar");
@@ -56,6 +58,7 @@ export function useEventBrowse({
     const placed = new Map<string, { id: string; day: string; upcoming: boolean }>();
     for (const day of sorted) {
       if (day.day > span.last) break;
+      if (weekdaysOnly && weekdayOfDay(dayOfIso(day.day)!) >= 5) continue;
       for (const row of day.rows) {
         if (placed.has(row.item.id)) continue;
         const upcoming =

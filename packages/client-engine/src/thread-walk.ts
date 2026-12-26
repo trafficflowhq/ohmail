@@ -88,6 +88,8 @@ export function threadWalk(g: WalkGeometry): Walk {
     // counts even when the whole range is a fraction (max below a pixel)
     const end = scroll >= max || (max > 1 && scroll >= max - 1);
     const c = end ? max : scroll <= 0.5 ? 0 : clamp(scroll, 0, max);
+    // at scroll 0 the first message is current even when another panel inherited its coordinate
+    if (c === 0) return 0;
     const line = L(c);
     let i = 0;
     for (let k = 1; k < n; k++) {

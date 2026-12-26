@@ -42,9 +42,9 @@ export function cardKeys({
       const days = pressed === "ArrowLeft" ? -1 : pressed === "ArrowRight" ? 1 : 0;
       if (!days) return;
       actions.start(event, { kind: "resize", edge: key.ctrlKey ? "start" : "end", days }, target);
-    } else if (!key.shiftKey && pressed === "e" && edit) {
+    } else if (!key.shiftKey && pressed.toLowerCase() === "e" && edit) {
       edit.onPress();
-    } else if (!key.shiftKey && pressed === "m" && canTransfer) {
+    } else if (!key.shiftKey && pressed.toLowerCase() === "m" && canTransfer) {
       setMoveMenu(target);
     } else if (!key.shiftKey && removable && ["d", "Delete", "Backspace"].includes(pressed)) {
       deleteEvent(target);

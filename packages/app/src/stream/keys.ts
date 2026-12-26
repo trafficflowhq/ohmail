@@ -53,7 +53,8 @@ export function useStreamKeys(
       ) {
         return;
       }
-      const by = STEPS.get(e.key);
+      // Caps Lock or Shift-less capitals: a character key is read in lowercase, named keys as they are.
+      const by = STEPS.get(e.key.length === 1 ? e.key.toLowerCase() : e.key);
       if (by === undefined) return;
       // A dialog over the stream owns the key: read the gate at every step, not at render.
       if (modalIsOpen() || pageModal(win.document)) return;

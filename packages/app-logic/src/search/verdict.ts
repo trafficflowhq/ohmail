@@ -98,7 +98,13 @@ export function verdictModel(
   return {
     verdict: verdictOf(reading),
     counts,
-    settledEmpty: passState !== "idle" && passState !== "searching" && passState !== "unfinished" && !counts,
+    /* A pass the store left unanswered and the device never answered has no answer at all: not settled empty. */
+    settledEmpty:
+      passState !== "idle" &&
+      passState !== "searching" &&
+      passState !== "unfinished" &&
+      !(passState === "unanswered" && !answered) &&
+      !counts,
     nothingMatched: counts && ready?.total === 0,
     storeIndexing: ready?.indexed ? Math.floor((100 * ready.indexed.done) / ready.indexed.total) : null,
     syncing: ready?.importing === true && !ready.fromMirror,

@@ -269,13 +269,17 @@ async function advance(
     // Rows the retention pass deleted while the window was read raised the floor first. Only the floor
     // moved is asked again; the trim stamp it carries is unchanged, so the storage stamp is not read twice.
     changedNow(BigInt((await syncStateOf(db, accountId))?.pruned ?? 0));
-    const folders = await folderCountsOf(db, accountId);
-    for (const c of round.checks.filter((x) => !scan.changed.has(x.mailboxId))) {
-      const f = folders.get(c.mailboxId);
-      if (await writeRow(db, accountId, c.mailboxId, {
-        serverLetters: f?.server ?? null, counted: f?.counted ?? false, imported: c.imported, at: now,
-        throughSeq: scan.marks.nextSeq, huskedAt: scan.marks.huskedAt,
-      }, false)) written += 1;
+    // The walk reads its own folder counts; when every check changed, no confirmation needs a count.
+    const unchanged = round.checks.filter((x) => !scan.changed.has(x.mailboxId));
+    if (unchanged.length > 0) {
+      const folders = await folderCountsOf(db, accountId);
+      for (const c of unchanged) {
+        const f = folders.get(c.mailboxId);
+        if (await writeRow(db, accountId, c.mailboxId, {
+          serverLetters: f?.server ?? null, counted: f?.counted ?? false, imported: c.imported, at: now,
+          throughSeq: scan.marks.nextSeq, huskedAt: scan.marks.huskedAt,
+        }, false)) written += 1;
+      }
     }
     round.walks.push(...round.checks.filter((x) => scan.changed.has(x.mailboxId)).map((x) => x.mailboxId));
     round.checks = [];

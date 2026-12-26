@@ -43,8 +43,12 @@ export function useQuickElsewhere(place: QuickPlace, enabled = true): readonly E
 }
 
 /** Newest first, as the lists above it: the letter's arrival, then its id. */
-function newestFirst(a: EngineMessage, b: EngineMessage): number {
-  const at = storeInstantOf(b) - storeInstantOf(a);
+function newestFirst(
+  a: EngineMessage,
+  b: EngineMessage,
+  resolve: (m: EngineMessage) => number = storeInstantOf,
+): number {
+  const at = resolve(b) - resolve(a);
   return at !== 0 ? at : a.id < b.id ? 1 : a.id > b.id ? -1 : 0;
 }
 
@@ -60,8 +64,20 @@ function deviceRows(
 ): readonly EngineMessage[] {
   if (!engine || asked === "") return NOTHING;
   try {
+    const cache = new Map<EngineMessage, number>();
+    const resolve = (m: EngineMessage): number => {
+      const cached = cache.get(m);
+      if (cached !== undefined) return cached;
+      const stamp = storeInstantOf(m);
+      cache.set(m, stamp);
+      return stamp;
+    };
     return engine
-      .search(asked, { limit: ELSEWHERE_MAX, accept: (m) => !held.has(m.id), compare: newestFirst })
+      .search(asked, {
+        limit: ELSEWHERE_MAX,
+        accept: (m) => !held.has(m.id),
+        compare: (a, b) => newestFirst(a, b, resolve),
+      })
       .items.map((hit) => hit.message);
   } catch {
     return NOTHING;

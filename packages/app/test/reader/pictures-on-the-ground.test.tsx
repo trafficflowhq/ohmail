@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, renderHook, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, renderHook, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { useRemoteImages } from "@ohmail/app-logic/reader/remote-images";
 import { createSyncGate, registerSyncGate } from "@ohmail/app-logic/session/sync-scheduler";
@@ -102,7 +102,8 @@ describe("pictures in an open letter", () => {
     expect(screen.getByText(EN.mailBody.blockedOne)).toBeTruthy();
     expect(screen.queryByText(EN.mailBody.pixelOnly)).toBeNull();
     expect(loads()).toEqual([]);
-    fireEvent.click(screen.getByRole("button", { name: "Show images" }));
+    const card = screen.getByRole("dialog", { name: EN.mailBody.imagesCaption });
+    fireEvent.click(within(card).getByRole("button", { name: "Show images" }));
     await waitFor(() => expect(loads()).toEqual([picture]));
     expect(wire.record.mock.calls).toEqual([["illustration"]]);
   });

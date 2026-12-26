@@ -71,10 +71,13 @@ export function walkSteps({
     if (staged) staged.stage(id, () => land(id), step);
     else land(id);
   };
-  /* Where the cursor shows now: a step staged ahead of the selection is walked on from. */
+  /* Where the cursor shows now: a step staged ahead of the selection is walked on from — unless a refresh took that
+   * row away, and the selection is where the walk then stands. */
   const here = (): number => {
     const ahead = staged?.read() ?? null;
-    return ahead === null || !rowIndexOf ? at : rowIndexOf(ahead);
+    if (ahead === null || !rowIndexOf) return at;
+    const found = rowIndexOf(ahead);
+    return found < 0 ? at : found;
   };
   /**
    * ONE WALK, FOUR KEYCAPS. ↓/↑ are `j`/`k` — same steps, same entry moves, same

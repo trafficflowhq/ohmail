@@ -155,6 +155,8 @@ async function pullOnce(
     }
     // A truncated or repeated row leaves at least one check unaccounted for.
     const incomplete = requested.size < rang.requested;
+    // The unaccounted checks stay in the count: they are still owed.
+    const missing = incomplete ? rang.requested - requested.size : 0;
     checking(incomplete ? rang.requested : requested.size, new Map(requested));
     if (!probe) return;
     const remaining = new Set(requested.keys());
@@ -189,7 +191,7 @@ async function pullOnce(
           remaining.delete(row.id);
         }
       }
-      checking(remaining.size, new Map(requested));
+      checking(remaining.size + missing, new Map(requested));
       const waitingFor =
         !incomplete && remaining.size === 1 ? facts.find((row) => remaining.has(row.id))?.id : undefined;
       pending = failure ?? { key: "pullPending", waitingFor };

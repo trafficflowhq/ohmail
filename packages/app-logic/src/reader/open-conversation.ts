@@ -282,12 +282,12 @@ export function useJunkRefill(message: EngineMessage, body: MessageBody): boolea
 
 /** Give a load time for its fetch, a slot's wait and the mirror's answer. */
 export function useBodyStalled(messageId: string, waiting: boolean, attempt: number): boolean {
-  const [stalled, setStalled] = useState(false);
+  const [expired, setExpired] = useState<{ messageId: string; attempt: number } | null>(null);
   useEffect(() => {
-    setStalled(false);
+    setExpired(null);
     if (!waiting) return;
-    const timer = setTimeout(() => setStalled(true), BODY_FETCH_TIMEOUT_MS * 2 + 3_000);
+    const timer = setTimeout(() => setExpired({ messageId, attempt }), BODY_FETCH_TIMEOUT_MS * 2 + 3_000);
     return () => clearTimeout(timer);
   }, [messageId, waiting, attempt]);
-  return waiting && stalled;
+  return waiting && expired?.messageId === messageId && expired?.attempt === attempt;
 }

@@ -85,6 +85,7 @@ export function useFilings(calls: FilingCalls | None, m: MailboxRow, refreshMail
 
   const pressed = (act: () => Promise<FilingsNote>): void => {
     setBusy(true);
+    setNote(null);
     void act().then(async (next) => {
       refreshMailState();
       await load();

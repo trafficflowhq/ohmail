@@ -26,7 +26,7 @@ export function AboutPane(props: { readonly model: AboutModel } | { readonly dem
       <SettingsSheet>
         <SettingNote>{t("p1")}</SettingNote>
         <SettingNote>{t("p2")}</SettingNote>
-        <SettingNote>{t("keys")}</SettingNote>
+        {frame === null || help ? <SettingNote>{t("keys")}</SettingNote> : null}
       </SettingsSheet>
     );
   }

@@ -157,7 +157,7 @@ describe("the seams", () => {
       await act(async () => { shield.click(); });
       const notice = within(document.body).getByRole("dialog", { name: COPY.imagesCaption });
       expect(within(notice).getByRole("note").textContent).toBe(COPY.blockedMany(2));
-      await act(async () => { within(notice).getByRole("menuitem", { name: COPY.show }).click(); });
+      await act(async () => { within(notice).getByRole("button", { name: COPY.show }).click(); });
       await tick(1_000);
       expect(asked).toEqual([`/api/messages/${letter.id}/load-remote`]);
     } finally {

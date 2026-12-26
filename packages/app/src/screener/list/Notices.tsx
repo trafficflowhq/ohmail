@@ -290,6 +290,8 @@ export function Notices({ view }: { view: ScreenerView }) {
           label: t("unscreenedAll", { count: Math.min(unscreened.total, OHBOX_UNSCREENED_MESSAGES_MAX) }),
           onPress: () => unscreened.screen(),
           busy: unscreened.screening,
+          // Keeps the button's slot when only the count in its label changes.
+          actionId: "screen",
         },
       ],
     });

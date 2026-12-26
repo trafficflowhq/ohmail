@@ -168,6 +168,7 @@ class SharedWake implements WakeStreamLike {
     clearTimeout(this.trailing);
     this.trailing = undefined;
     clearTimeout(this.fallback);
+    this.fallback = undefined;
     clearInterval(this.pulse);
     this.post("down");
     this.release?.();
@@ -323,6 +324,10 @@ class SharedWake implements WakeStreamLike {
     clearTimeout(this.hidden);
     if (this.visible()) {
       if (!this.page.shared && !this.source) return this.dial();
+      // A resume out of sight cleared the wait; show it again so a stuck
+      // tab does not depend on polling. A timer already armed stays armed.
+      if (this.page.shared && !this.source && !this.release && this.fallback === undefined)
+        this.waitForProof();
       this.queue();
       return;
     }

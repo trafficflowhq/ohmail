@@ -97,13 +97,18 @@ export function useCalendarMenu() {
 }
 
 function available(event: KeyboardEvent | MouseEvent): boolean {
-  return (
-    !event.defaultPrevented &&
-    event.target instanceof Element &&
-    !event.target.closest(
-      "input, textarea, select, [contenteditable], a[href], [data-drag], [aria-hidden=true]",
-    )
-  );
+  if (event.defaultPrevented || !(event.target instanceof Element)) return false;
+  if (event.target.closest("input, textarea, select, [contenteditable], a[href], [data-drag]")) return false;
+  // The shortened title hides itself from speech on purpose; start from its parent so only the
+  // chip itself counts as hidden.
+  const from =
+    event.nativeEvent.type === "contextmenu" &&
+    event.target.classList.contains("oh-ev-tt") &&
+    event.currentTarget instanceof Element &&
+    event.currentTarget.classList.contains("oh-ev")
+      ? event.target.parentElement
+      : event.target;
+  return from !== null && !from.closest("[aria-hidden=true]");
 }
 
 export function SlotMenu({

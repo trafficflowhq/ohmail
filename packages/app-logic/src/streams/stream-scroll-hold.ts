@@ -57,7 +57,7 @@ export function attachHold(core: StreamScrollCore, el: HTMLElement): () => void 
     if (opened) {
       const c = core.one(el, opened.sid);
       const r = c ? cssRect(c) : undefined;
-      const live = Date.now() <= opened.until || pending(c);
+      const live = performance.now() <= opened.until || pending(c);
       if (live && c && r && r.top < rootTop - 0.5 && r.bottom > rootTop) return c;
     }
     for (const c of core.all(el)) {
@@ -71,7 +71,7 @@ export function attachHold(core: StreamScrollCore, el: HTMLElement): () => void 
   };
 
   const frame = (): void => {
-    if (hidden() || Date.now() > state.activeUntil) {
+    if (hidden() || performance.now() > state.activeUntil) {
       core.holdRaf = 0;
       return;
     }
@@ -107,13 +107,13 @@ export function attachHold(core: StreamScrollCore, el: HTMLElement): () => void 
     const oc = core.one(el, opened.sid);
     const oh = oc ? cssRect(oc).height : -1;
     if (Math.abs(oh - opened.h) > 0.5)
-      state.opened = { ...opened, h: oh, until: Date.now() + STREAM_HOLD_QUIET_MS };
-    else if (Date.now() > opened.until && !pending(oc)) state.opened = null;
+      state.opened = { ...opened, h: oh, until: performance.now() + STREAM_HOLD_QUIET_MS };
+    else if (performance.now() > opened.until && !pending(oc)) state.opened = null;
   };
 
   const arm = (): void => {
     if (hidden()) return;
-    state.activeUntil = Date.now() + STREAM_HOLD_QUIET_MS;
+    state.activeUntil = performance.now() + STREAM_HOLD_QUIET_MS;
     if (!core.holdRaf) core.holdRaf = requestAnimationFrame(frame);
   };
   const observer = typeof MutationObserver === "function" ? new MutationObserver(arm) : null;
@@ -130,7 +130,7 @@ export function attachHold(core: StreamScrollCore, el: HTMLElement): () => void 
     if (rootRect.height <= 0) return;
     if (open) {
       const c = core.one(el, sid);
-      state.opened = { sid, until: Date.now() + STREAM_HOLD_QUIET_MS, h: c ? cssRect(c).height : -1 };
+      state.opened = { sid, until: performance.now() + STREAM_HOLD_QUIET_MS, h: c ? cssRect(c).height : -1 };
     } else if (state.opened?.sid === sid) {
       state.opened = null;
     }

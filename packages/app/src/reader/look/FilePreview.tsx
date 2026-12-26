@@ -36,6 +36,17 @@ interface PreviewProps {
   readonly retry?: () => void;
 }
 
+/** UTF-32 has no decoder here; read whole units past the signature, mark the bad ones. */
+function decodeWideText(view: DataView, little: boolean): string {
+  let out = "";
+  let offset = 4;
+  for (; offset + 4 <= view.byteLength; offset += 4) {
+    const value = view.getUint32(offset, little);
+    out += value > 0x10ffff || (value >= 0xd800 && value <= 0xdfff) ? "\uFFFD" : String.fromCodePoint(value);
+  }
+  return offset < view.byteLength ? out + "\uFFFD" : out;
+}
+
 function TextPreview({ blob, download, list }: { blob: Blob; download: boolean; list: boolean }) {
   const t = useText("attachmentPreview");
   const [result, setResult] = useState<{ text: string; truncated: boolean } | "failed" | null>(null);
@@ -49,6 +60,7 @@ function TextPreview({ blob, download, list }: { blob: Blob; download: boolean; 
           const bytes = new Uint8Array(buffer);
           const is32le = bytes[0] === 0xff && bytes[1] === 0xfe && bytes[2] === 0x00 && bytes[3] === 0x00;
           const is32be = bytes[0] === 0x00 && bytes[1] === 0x00 && bytes[2] === 0xfe && bytes[3] === 0xff;
+          if (is32le || is32be) return decodeWideText(new DataView(buffer), !is32be);
           let label = "utf-8";
           if (!is32le && !is32be && bytes[0] === 0xff && bytes[1] === 0xfe) label = "utf-16le";
           if (!is32le && !is32be && bytes[0] === 0xfe && bytes[1] === 0xff) label = "utf-16be";

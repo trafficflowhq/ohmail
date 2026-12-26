@@ -21,6 +21,24 @@ release gathers those files into its own section below.
 Signed installers — a real Apple Developer ID and an Authenticode certificate. See
 [Roadmap](README.md#roadmap).
 
+## [2.2.28] — 2026-12-26
+
+### The calendar is right on special days
+
+A meeting's end is right on the night the clocks change, free time is right when they go forward, and a meeting in a
+calendar's own time zone stands where it belongs. The earlier invitation comes first.
+
+### Letters from unusual mail programs are read whole
+
+A few mail programs write their letters in ways ohmail did not expect. Some of these letters were shown empty or
+with broken signs, and the subject of a very large letter could lose its last accented character. They are read
+now, the time they were sent is found, and their files open.
+
+### Search goes on where it stopped
+
+A search through older mail goes on after the network failed, and a search that was left no longer replaces the new
+one. A sender is found by the domain the Screener shows, and a match under a closed tag is counted.
+
 ## [2.2.27] — 2026-12-26
 
 ### The desktop and phone apps start with less to load
@@ -25949,7 +25967,8 @@ no network in any of them.
   Gatekeeper, SmartScreen and the AppImage's executable bit all need a manual
   step, and that is a real cost of a preview rather than something to gloss over.
 
-[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.27...HEAD
+[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.28...HEAD
+[2.2.28]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.28
 [2.2.27]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.27
 [2.2.26]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.26
 [2.2.25]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.25

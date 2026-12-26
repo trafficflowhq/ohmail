@@ -96,6 +96,7 @@ export function WeekView(props: CalendarViewProps) {
   });
   const model = useTimeGrid({
     events: props.events,
+    hiddenBusy: props.hiddenBusy,
     days,
     zone: clock.zone,
     zones: clock.zones,
@@ -105,7 +106,6 @@ export function WeekView(props: CalendarViewProps) {
     picked: anchor,
     free: one,
   });
-  const open = (e: CalendarEventView): void => props.onOpen(e.ref);
 
   const calendar = useText("calendar");
   const dayWords = useText("day");
@@ -137,7 +137,7 @@ export function WeekView(props: CalendarViewProps) {
         {...blockChip(b, b.item.id === openId)}
         dense={dense}
         label={timedLabel(b, t, calendar, locale)}
-        onPress={() => open(b.item)}
+        onPress={() => props.onOpen(b.item.ref)}
         {...context.eventProps<HTMLButtonElement>(b.item)}
         {...timedResizeProps(props, b, {
           start: calendar("actions.resizeTimeStart"),

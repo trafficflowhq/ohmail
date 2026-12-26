@@ -496,6 +496,16 @@ export function candidateSections(structure: MimeStructure, row: CandidateRow): 
       const t = baseTypeOf(s.node.type);
       if (t === base || t === "application/octet-stream") add(s.section);
     }
+    // A server may spell one accent in two characters: a name equal under NFC but not literally
+    // still names the file, appended after the exact candidates so the cap cannot drop it.
+    const nfc = name.normalize("NFC");
+    for (const s of sections) {
+      if (s.kind === "multipart") continue;
+      const other = nameOf(s.node);
+      if (other === null || other === name || other.normalize("NFC") !== nfc) continue;
+      const t = baseTypeOf(s.node.type);
+      if (t === base || t === "application/octet-stream") add(s.section);
+    }
   }
   return out;
 }

@@ -76,6 +76,8 @@ export function RowVerbs({
                   data-place-verb=""
                   data-hot={verb.hot ? "" : undefined}
                   aria-label={verb.label}
+                  /* The tip is drawn for the eye and said to nobody; the keyboard hears it here instead. */
+                  aria-description={verb.tip && verb.tip !== verb.label ? verb.tip : undefined}
                   data-tip={verb.tip ?? verb.label}
                   data-shortcut-hint={verb.keyHint}
                   onClick={(event) =>

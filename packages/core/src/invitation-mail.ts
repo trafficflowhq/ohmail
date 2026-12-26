@@ -313,7 +313,10 @@ function proposedInterval(event: EventLines): InvitationProposalTimes | null {
 
 /** One calendar text's invitation, or undefined. */
 function readPart(text: string): LetterInvitation | undefined {
-  const unfolded = unfoldIcs(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text);
+  const stripped = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
+  // CR-only endings (an older mail program): fold them as the card's parse does, so both agree.
+  const normalized = stripped.includes("\r") && !stripped.includes("\n") ? stripped.replace(/\r/g, "\n") : stripped;
+  const unfolded = unfoldIcs(normalized);
   if (linesOver(unfolded, INVITATION_LINES_MAX)) return undefined;
   const { method: written, event } = walk(unfolded.split(/\r?\n/));
   if (event === null || written === null || !ROW_METHODS.has(written)) return undefined;

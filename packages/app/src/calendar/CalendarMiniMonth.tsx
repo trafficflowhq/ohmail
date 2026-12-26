@@ -133,11 +133,22 @@ export function CalendarMiniMonth({
             )
           : undefined
       }
-      onWeekPress={onWeek && ((row) => onWeek(weeks[row]!.id))}
+      onWeekPress={onWeek && ((row) => onWeek(entryOf(weeks, row, weekdayVisible)))}
       onDayPress={onPick}
       takesKeys={mode === "picker"}
     />
   );
+}
+
+/** Where a week press lands: the week's first day the strip shows, not a hidden weekend day. */
+function entryOf(
+  weeks: readonly { id: string; days: readonly { id: string }[] }[],
+  row: number,
+  visible: (index: number) => boolean,
+): string {
+  const week = weeks[row]!;
+  const at = week.days.findIndex((_, index) => visible(index));
+  return at < 0 ? week.id : week.days[at]!.id;
 }
 
 function useCalendarMarks(

@@ -1337,7 +1337,7 @@ describe("proxied pictures are asked for a few at a time", () => {
   });
 
   it("the frame newest to load goes first; a frame taken away and a stalled picture free their slots", () => {
-    vi.useFakeTimers();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
     try {
       const q = createProxiedImageQueue(2);
       const old = parked(4, "old");

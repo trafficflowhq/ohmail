@@ -7,7 +7,8 @@ import { useText } from "../text/index.js";
 export function AddressAbove({ model, children }: { model: AddressModel; children: ReactNode }) {
   const t = useText("address");
   const search = useText("search");
-  const count = model.counts[model.side];
+  /* A filter narrows the list, so its count is what the list holds; without one, the direction's total. */
+  const count = model.query.trim() ? model.list.rows.length : model.counts[model.side];
   const label = model.empty
     ? model.query.trim()
       ? search("nothingMatched")

@@ -281,6 +281,12 @@ function useSheetPull(on: boolean, close: Way) {
   if (!on) return {};
   /* Only the finger that started the pull may move it, close it or cancel it; no truthiness: older events can carry no id on both ends. */
   const mine = (event: PointerEvent<HTMLDivElement>) => !!pull.current && pull.current.id === event.pointerId;
+  /* Losing the pointer ends the pull too: a browser that takes the capture back would leave the sheet stuck translated. */
+  const end = (event: PointerEvent<HTMLDivElement>) => {
+    if (!mine(event)) return;
+    pull.current = null;
+    event.currentTarget.style.translate = "";
+  };
   return {
     onPointerDown: (event: PointerEvent<HTMLDivElement>) => {
       if (pull.current) return;
@@ -301,11 +307,8 @@ function useSheetPull(on: boolean, close: Way) {
       event.currentTarget.style.translate = "";
       if (was.by >= PULL_TO_CLOSE) close.onPress?.(event as never);
     },
-    onPointerCancel: (event: PointerEvent<HTMLDivElement>) => {
-      if (!mine(event)) return;
-      pull.current = null;
-      event.currentTarget.style.translate = "";
-    },
+    onPointerCancel: end,
+    onLostPointerCapture: end,
   };
 }
 

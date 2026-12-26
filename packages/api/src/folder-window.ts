@@ -176,7 +176,12 @@ export function mergeWindowLanes(
     adapterNext: page.nextBeforeSeq,
   }));
   const taken: Array<{ lane: (typeof lanes)[number]; row: FolderPageItem }> = [];
-  const dateOf = (r: FolderPageItem): number => (r.date !== null ? Date.parse(r.date) || 0 : 0);
+  // A missing date must not masquerade as midnight: undated rows rank behind every finite date.
+  const dateOf = (r: FolderPageItem): number => {
+    if (r.date === null) return Number.NEGATIVE_INFINITY;
+    const parsed = Date.parse(r.date);
+    return Number.isFinite(parsed) ? parsed : Number.NEGATIVE_INFINITY;
+  };
   while (taken.length < FOLDER_PAGE_MAX) {
     let best: (typeof lanes)[number] | null = null;
     for (const lane of lanes) {

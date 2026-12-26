@@ -33,6 +33,8 @@ export function AccountRow(props: AccountRowProps) {
   /* The inline state is hidden at desktop widths, so the state also rides a hidden node as the
      button's description: one telling of the state on focus, at either width. */
   const stateId = useId();
+  /* The name is also the description of the offer, so a press has its mailbox by name. */
+  const nameId = useId();
   return (
     <Sheet kind="plain">
       <div className="oh-accountrow" data-open={expanded ? "" : undefined}>
@@ -50,7 +52,9 @@ export function AccountRow(props: AccountRowProps) {
               </span>
             ) : null}
             <span className="oh-accountrow-who">
-              <b className="oh-accountrow-name">{name}</b>
+              <b id={nameId} className="oh-accountrow-name">
+                {name}
+              </b>
               {facts?.length || state ? (
                 <span className="oh-accountrow-facts">
                   {(facts?.length ? facts : [""]).map((fact, i) => (
@@ -80,7 +84,14 @@ export function AccountRow(props: AccountRowProps) {
           </button>
           {offer ? (
             <span className="oh-accountrow-offer" onClick={(event) => event.stopPropagation()}>
-              <Button kind="two" size="s" onPress={offer.onPress} disabled={offer.disabled} busy={offer.busy}>
+              <Button
+                kind="two"
+                size="s"
+                onPress={offer.onPress}
+                disabled={offer.disabled}
+                busy={offer.busy}
+                describedBy={nameId}
+              >
                 {offer.label}
               </Button>
             </span>

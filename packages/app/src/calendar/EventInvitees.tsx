@@ -8,7 +8,7 @@ import { useText } from "../text/index.js";
 import { sentInvitees } from "./edit-draft.js";
 import "./event-invitees.css";
 
-const GROUPS = ["accepted", "tentative", "none", "declined"] as const;
+const GROUPS = ["accepted", "tentative", "none", "declined", "delegated"] as const;
 const ICONS = { accepted: "check", declined: "x" } as const;
 
 type Group = (typeof GROUPS)[number];
@@ -16,11 +16,19 @@ const HUES = { accepted: 150, tentative: 78, declined: 25, none: null } as const
 
 type Person = Pick<CalendarInvitee, "name" | "address">;
 
-function groupOf(answer: CalendarAnswer): Group {
+function groupOf(answer: CalendarAnswer): Exclude<Group, "delegated"> {
   return answer === "delegated" ? "none" : answer;
 }
 
-function GuestAvatar({ person, answer, compact }: { person: Person; answer: Group; compact?: boolean }) {
+function GuestAvatar({
+  person,
+  answer,
+  compact,
+}: {
+  person: Person;
+  answer: Exclude<Group, "delegated">;
+  compact?: boolean;
+}) {
   const icon = answer === "accepted" || answer === "declined" ? ICONS[answer] : undefined;
   return (
     <span className="cal-guest-face" aria-hidden="true">
@@ -88,7 +96,7 @@ export function EventInvitees({
       organizer: false,
     }));
   const compactCounts = GROUPS.flatMap((group) => {
-    const count = guestRows.filter(({ answer }) => answer && groupOf(answer) === group).length;
+    const count = guestRows.filter(({ answer }) => answer === group).length;
     return count ? [`${count} ${t("edit.guestAnswer", { answer: group })}`] : [];
   });
   const optional = guestRows.filter(({ person }) => person.role === "optional").length;
@@ -129,8 +137,7 @@ export function EventInvitees({
         {open &&
           [...GROUPS, "pending" as const].map((group) => {
             const members = people.filter(
-              ({ answer, organizer }) =>
-                (answer || organizer ? groupOf(answer ?? "none") : "pending") === group,
+              ({ answer, organizer }) => (answer ?? (organizer ? "none" : "pending")) === group,
             );
             if (!members.length) return null;
             const label =
@@ -141,7 +148,7 @@ export function EventInvitees({
                 <ul className="cal-guest-list" role="list">
                   {members.map(({ person, answer, organizer }) => (
                     <li className="cal-guest-row" key={person.address}>
-                      <GuestAvatar person={person} answer={group === "pending" ? "none" : group} />
+                      <GuestAvatar person={person} answer={groupOf(answer ?? "none")} />
                       <span className="cal-guest-person">
                         <b>{person.name || person.address}</b>
                         {person.name && person.name.toLowerCase() !== person.address.toLowerCase() && (

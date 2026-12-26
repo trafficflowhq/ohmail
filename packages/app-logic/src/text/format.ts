@@ -528,7 +528,9 @@ export const initialsOf = avatarLetter;
  * been guarding against it by hand since it was written.
  */
 export function rowAddress(m: EngineMessage): string | undefined {
-  return m.from.name ? displayAddress(m.from.address) : undefined;
+  const name = cleanDisplayName(m.from.name);
+  if (name === "" || name === displayAddress(m.from.address)) return undefined;
+  return displayAddress(m.from.address);
 }
 
 /** The circle for a message row, in one call. */

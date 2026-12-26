@@ -78,15 +78,18 @@ export function useFolderMovePicker(ids: readonly string[], done?: () => void) {
   const offer = useFolderMoveOffer();
   const t = useText("folder");
   const [find, setFind] = useState("");
-  /* A closed menu keeps no typed find: the bulk toolbar stays mounted, so a fresh selection must start clean. */
-  useEffect(() => {
-    if (ids.length === 0) setFind("");
-  }, [ids.length]);
-  if (offer === null) return undefined;
-  const all = offer.into(ids);
-  if (all.length === 0) return undefined;
-  const looked = find.trim().toLowerCase();
+  /* The folders and whether a find line exists depend only on the selection: compute them before any return,
+     so a shrinking selection can clear a typed find and the first short render stays unfiltered. */
+  const all = offer === null ? [] : offer.into(ids);
   const many = all.length > FIND_AT;
+  /* A closed menu keeps no typed find: the bulk toolbar stays mounted, so a fresh selection must start clean,
+     and so must a selection too short for the find line to show. */
+  useEffect(() => {
+    if (!many || ids.length === 0) setFind("");
+  }, [many, ids.length]);
+  if (offer === null) return undefined;
+  if (all.length === 0) return undefined;
+  const looked = many ? find.trim().toLowerCase() : "";
   const first = (f: FolderEntity) => (folderLeafOf(f.name).toLowerCase().startsWith(looked) ? 0 : 1);
   const shown =
     looked === ""

@@ -50,7 +50,7 @@ export function SyncTrigger({
   toggle,
 }: {
   trigger: Ref<HTMLButtonElement>;
-  action: { label: string; shortcut: string; run: () => void; feedback?: string };
+  action: { label: string; shortcut: string; run: () => void; feedback?: string; disabled?: boolean };
   phone: boolean;
   iconOnly?: boolean;
   label: string;
@@ -86,9 +86,10 @@ export function SyncTrigger({
         wrapLabel
         label={action.label}
         iconOnly={iconOnly}
-        shortcut={action.shortcut}
-        keyHint={action.shortcut}
+        shortcut={action.disabled ? undefined : action.shortcut}
+        keyHint={action.disabled ? undefined : action.shortcut}
         busy={busy}
+        disabled={action.disabled}
         syncing={progress}
         title={hint}
         onPress={action.run}

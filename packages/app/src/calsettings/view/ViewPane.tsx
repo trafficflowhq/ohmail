@@ -3,6 +3,7 @@
  * new events go, the week's numbers, the day's hours, a second time zone. The device's own zone is said as the one
  * zone source names it. What the account's settings do not carry yet is not drawn.
  */
+import { useLayoutEffect, useRef } from "react";
 import { clockTime, type CalendarSettingsWire } from "@ohmail/app-logic/calendar";
 import { newEventsCalendarOf, writableOf, type CalendarSettingsBody } from "@ohmail/app-logic/calendar/setup";
 import { SettingLine, SettingNote, SettingsSheet } from "@ohmail/ui/mail";
@@ -50,6 +51,12 @@ export function ViewPane(_: PaneBodyProps) {
   const t = useText("calsettings");
   const zone = useTimeZone();
   const report = useReport();
+  // The report may land after a language switch; the ref holds the newest committed sentence.
+  const notSavedNow = t("notSaved");
+  const notSaved = useRef(notSavedNow);
+  useLayoutEffect(() => {
+    notSaved.current = notSavedNow;
+  }, [notSavedNow]);
   const mirror = useCalendarMirror();
   const given = useSetupPort();
   const source = useCalendarDevice();
@@ -76,7 +83,7 @@ export function ViewPane(_: PaneBodyProps) {
   const saving =
     save === "none"
       ? undefined
-      : (body: CalendarSettingsBody) => void save(body).then((done) => done || report(t("notSaved")));
+      : (body: CalendarSettingsBody) => void save(body).then((done) => done || report(notSaved.current));
   const writable = writableOf(mirror.calendars, mirror.connections);
   const chosen = said ? newEventsCalendarOf(said.newEventsCalendarId, writable) : null;
   const none: ChoiceItem = { key: "", label: t("view.noSecondZone") };

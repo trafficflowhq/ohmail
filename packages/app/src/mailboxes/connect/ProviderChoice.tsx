@@ -91,6 +91,8 @@ export function ProviderChoice({
           if (nextAddress !== form.state.typed.address) form.type("address", nextAddress);
         }}
         onEnter={() => {
+          // An empty query matches every label, so it would pick the first provider by accident.
+          if (!query) return;
           if (standalone && isProtonAddress(query)) return setBridge(true);
           if (!matching) return form.lookUp();
           form.choose(matching.id);

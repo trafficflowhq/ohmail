@@ -58,6 +58,11 @@ export function CalendarFirstStepScope({ port, children }: { port: CalendarPort;
     typeof enabledAt === "string" && !heldConnection && setup !== NONE ? setup.hasConnections : undefined;
   const [empty, setEmpty] = useState<{ check: NonNullable<typeof check>; enabledAt: string } | null>(null);
   useEffect(() => {
+    if (heldConnection) {
+      // An earlier emptiness answer does not survive a connection arriving.
+      setEmpty(null);
+      return;
+    }
     if (!check || typeof enabledAt !== "string") return;
     let live = true;
     // A mirror still catching up does not prove the account has no connections.
@@ -70,7 +75,7 @@ export function CalendarFirstStepScope({ port, children }: { port: CalendarPort;
     return () => {
       live = false;
     };
-  }, [check, enabledAt]);
+  }, [check, enabledAt, heldConnection]);
   const unconnected =
     !heldConnection &&
     ((!said && mirroredSwitch === null) ||

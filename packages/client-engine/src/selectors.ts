@@ -2722,8 +2722,13 @@ export function rulesList(reader: EntityReader): RuleDTO[] {
 
 function newestFirst(rows: readonly RuleDTO[]): RuleDTO[] {
   // One date parse per row instead of one per comparison: the comparator used to re-parse both
-  // sides on every swap, which on a long list multiplied the work by the whole sort.
-  const dated = rows.map((row) => ({ rule: atItsPlace(row), stamp: row.createdAt ? Date.parse(row.createdAt) : 0 }));
+  // sides on every swap, which on a long list multiplied the work by the whole sort. A date that
+  // fails to parse becomes NaN, and NaN in the subtraction poisons the sort — the row keeps its
+  // place instead of joining the no-date floor, so an unreadable date reads as absent.
+  const dated = rows.map((row) => {
+    const parsed = row.createdAt ? Date.parse(row.createdAt) : 0;
+    return { rule: atItsPlace(row), stamp: Number.isFinite(parsed) ? parsed : 0 };
+  });
   dated.sort((a, b) => {
     if (a.stamp !== b.stamp) return b.stamp - a.stamp;
     return a.rule.id < b.rule.id ? 1 : a.rule.id > b.rule.id ? -1 : 0;

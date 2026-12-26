@@ -81,8 +81,20 @@ export function useNow(active = true): number {
       setNow(stamp);
       next = setTimeout(tick, MINUTE_MS - (stamp % MINUTE_MS));
     };
+    // A frozen tab wakes with a stale clock: a persisted pageshow takes the new instant at once. The global itself,
+    // by its other name, because shared code asks no shell for the window.
+    const wake = (event: Event) => {
+      if (event instanceof PageTransitionEvent && event.persisted) {
+        clearTimeout(next);
+        tick();
+      }
+    };
+    if (typeof self !== "undefined") self.addEventListener("pageshow", wake);
     tick();
-    return () => clearTimeout(next);
+    return () => {
+      if (typeof self !== "undefined") self.removeEventListener("pageshow", wake);
+      clearTimeout(next);
+    };
   }, [active]);
   return now;
 }

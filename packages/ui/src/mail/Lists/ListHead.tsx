@@ -59,6 +59,7 @@ export interface ListHeadProps {
 function fitWay(line: HTMLElement): void {
   const parts = [...line.querySelectorAll<HTMLElement>("[data-part]")];
   const mark = line.querySelector<HTMLElement>("[data-more]");
+  const held = line.ownerDocument.activeElement;
   for (const part of parts) part.hidden = false;
   if (mark) mark.hidden = true;
   const over = () => line.scrollWidth > line.clientWidth + 1;
@@ -66,6 +67,17 @@ function fitWay(line: HTMLElement): void {
     parts[i]!.hidden = true;
     if (mark) mark.hidden = false;
   }
+  const where = held instanceof HTMLElement ? parts.indexOf(held) : -1;
+  if (!(held instanceof HTMLElement) || where < 0 || !held.hidden) return;
+  /* Focus moved elsewhere while the line was fitted: leave it be. */
+  if (line.ownerDocument.activeElement !== held) return;
+  const press = (el: Element | null): el is HTMLElement =>
+    el instanceof HTMLElement && el.tagName === "BUTTON" && !el.hidden;
+  const to =
+    mark && !mark.hidden && press(mark)
+      ? mark
+      : (parts.slice(where + 1).find(press) ?? parts.slice(0, where).reverse().find(press) ?? line);
+  to.focus({ preventScroll: true });
 }
 
 /** Where you are, and the list's own tools. */
@@ -116,7 +128,8 @@ export function ListHead({
         <div className="oh-listhead-below">
           {meta ? <p className="oh-text oh-listhead-meta">{meta}</p> : null}
           {way ? (
-            <p ref={line} className="oh-text oh-listhead-way" title={way.title}>
+            /* The line takes a programmatic focus when every press on it gave way; -1 adds no tab stop. */
+            <p ref={line} tabIndex={-1} className="oh-text oh-listhead-way" title={way.title}>
               {way.parts.map((part, index) => (
                 <WayStep key={index} part={part} first={index === 0} />
               ))}

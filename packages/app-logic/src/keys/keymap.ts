@@ -252,6 +252,10 @@ export function chordMatches(chord: string, e: KeyboardEvent): boolean {
   const altGr =
     key.length === 1 && typeof e.getModifierState === "function" && e.getModifierState("AltGraph");
   if (e.altKey && !altGr) return false;
+  /* A mod binding takes ONE modifier: Ctrl and Meta together is no chord (the combined press
+     used to match mod+k, so one gesture could toggle the palette). AltGr spells itself as
+     ctrl+alt on Windows, so it keeps its exemption. */
+  if (!altGr && e.metaKey && e.ctrlKey) return false;
   if (wantMod !== (e.metaKey || (e.ctrlKey && !altGr))) return false;
   if (wantShift && !e.shiftKey) return false;
   /**

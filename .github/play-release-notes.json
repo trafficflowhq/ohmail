@@ -1,10 +1,10 @@
 [
   {
     "language": "en-US",
-    "text": "The app starts with less to load.\nThe Screener opens sooner while a large mailbox is imported.\nSearch, contacts and folders find names in every spelling.\nCalendar times, series and imported files are read more faithfully.\nMany small corrections for the keyboard and for screen readers."
+    "text": "Letters from unusual mail programs are shown whole, with their files.\nSearch goes on after a lost connection and finds more spellings.\nEarlier replies can be unfolded in the Screener.\nCalendar times are right when the clocks change.\nMany small corrections for the keyboard and for screen readers."
   },
   {
     "language": "de-DE",
-    "text": "Die App startet mit weniger Ladearbeit.\nDer Screener öffnet schneller, während ein grosses Postfach eingelesen wird.\nSuche, Kontakte und Ordner finden Namen in jeder Schreibweise.\nTermine, Serien und importierte Dateien werden genauer gelesen.\nViele kleine Korrekturen für Tastatur und Bildschirmleser."
+    "text": "Mails aus ungewöhnlichen Programmen werden ganz angezeigt, samt Dateien.\nDie Suche geht nach einem Verbindungsabbruch weiter und findet mehr Schreibweisen.\nFrühere Antworten lassen sich im Screener aufklappen.\nTermine stimmen auch bei der Zeitumstellung.\nViele kleine Korrekturen für Tastatur und Bildschirmleser."
   }
 ]

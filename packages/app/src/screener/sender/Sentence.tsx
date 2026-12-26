@@ -210,8 +210,12 @@ function ConversationLine({ view, sender }: { view: ScreenerView; sender: Screen
   );
 }
 
-/** Show the current advice and any actionable refusal. */
+/** Show the current advice and any actionable refusal. Its state follows the sender: a switch resets the fold. */
 export function DecisionLines({ sender }: { sender: ScreenerSenderDTO }) {
+  return <SenderDecisionLines key={sender.id} sender={sender} />;
+}
+
+function SenderDecisionLines({ sender }: { sender: ScreenerSenderDTO }) {
   const t = useText("screener");
   const rules = useText("rules");
   const [expanded, setExpanded] = useState<string | null>(null);

@@ -8,6 +8,7 @@ import type { SearchListInput } from "./types.js";
 export const SEARCH_LINK_FIELDS = [
   "q",
   "folder",
+  "folderLeaf",
   "sender",
   "files",
   "tag",
@@ -21,12 +22,15 @@ export const SEARCH_LINK_FIELDS = [
 type LinkWords = Readonly<Record<string, string>>;
 
 export function filtersFromLink(words: LinkWords, t: Translator): Pressed {
-  const { folder, sender, files, tag } = words;
-  if (!folder && !sender && files !== "1" && !tag) return NONE_PRESSED;
+  const { folder, folderLeaf, sender, files, tag } = words;
+  if (!folder && !folderLeaf && !sender && files !== "1" && !tag) return NONE_PRESSED;
   return [
+    // An explicit path always wins; a leaf word restores as the device's own filter, never a server path.
     ...(folder
       ? [filterOf({ group: "folder", key: folderKeyOf(folder), raw: folder, exactPath: true }, t)]
-      : []),
+      : folderLeaf
+        ? [filterOf({ group: "folder", key: folderLeaf, raw: null }, t)]
+        : []),
     ...(sender ? [filterOf({ group: "from", key: sender, raw: sender }, t)] : []),
     ...(files === "1" ? [filterOf({ group: "refine" }, t)] : []),
     ...(tag ? [filterOf({ group: "tag", key: tag, raw: tag }, t)] : []),
@@ -58,9 +62,11 @@ export function narrowingFromLink(words: LinkWords): SearchNarrowing {
 export function searchLink(query: string, pressed: Pressed, narrowing: SearchNarrowing): LinkWords {
   const { person, unread, date } = narrowing;
   const tag = pressed.find((facet) => facet.group === "tag")?.raw;
+  const place = pressed.find((facet) => facet.group === "folder");
   return {
     q: query,
-    folder: pressed.find((facet) => facet.group === "folder")?.raw ?? "",
+    folder: place?.raw ?? "",
+    ...(place && place.raw === undefined && !place.exactPath ? { folderLeaf: place.label } : {}),
     sender: pressed.find((facet) => facet.group === "from")?.raw ?? "",
     files: pressed.some((facet) => facet.group === "refine") ? "1" : "",
     ...(tag ? { tag } : {}),

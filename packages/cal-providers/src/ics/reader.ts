@@ -67,22 +67,22 @@ function refreshOf(wish: Duration | null): number | null {
 const shown = (text: string | null, max: number): string | null => (text !== null && text.length <= max ? text : null);
 const line = (name: string, value: string): Property => ({ name, params: [], value });
 
-// A server may fold inside a character, between the bytes of one UTF-8 sequence: CR LF plus a fold
-// marker sits between a lead or continuation byte and a continuation byte. Only those three fold
-// bytes are taken out, then the whole body is read again strictly; any failure keeps the plain text.
+// A server may fold inside a character, between the bytes of one UTF-8 sequence: a fold sits
+// between a lead or continuation byte and a continuation byte, at CR LF plus a fold marker or at a
+// lone LF with one. Only those fold bytes are taken out, then the whole body is read again strictly;
+// any failure keeps the plain text.
 const isLeadOrContinuation = (byte: number): boolean =>
   (byte >= 0x80 && byte <= 0xbf) || (byte >= 0xc2 && byte <= 0xf4);
 const isContinuation = (byte: number): boolean => byte >= 0x80 && byte <= 0xbf;
+const isFoldMarker = (byte: number): boolean => byte === 0x20 || byte === 0x09;
 
-/** Is the CR LF and one fold marker at `at` a fold between two bytes of one character? */
-const isFoldBetweenBytes = (body: Uint8Array, at: number): boolean =>
-  at > 0 &&
-  body[at] === 0x0d &&
-  isLeadOrContinuation(body[at - 1]!) &&
-  at + 3 < body.length &&
-  body[at + 1] === 0x0a &&
-  (body[at + 2] === 0x20 || body[at + 2] === 0x09) &&
-  isContinuation(body[at + 3]!);
+/** How many bytes the fold at `at` takes: 3 for CR LF and one fold marker, 2 for LF and one, else none. */
+const foldBetweenBytes = (body: Uint8Array, at: number): number => {
+  if (at <= 0 || !isLeadOrContinuation(body[at - 1]!)) return 0;
+  if (at + 3 < body.length && body[at] === 0x0d && body[at + 1] === 0x0a && isFoldMarker(body[at + 2]!) && isContinuation(body[at + 3]!)) return 3;
+  if (at + 2 < body.length && body[at] === 0x0a && isFoldMarker(body[at + 1]!) && isContinuation(body[at + 2]!)) return 2;
+  return 0;
+};
 
 function readBody(body: Uint8Array): string {
   const plain = textOf(body);
@@ -91,9 +91,10 @@ function readBody(body: Uint8Array): string {
   let write = 0;
   let found = false;
   for (let i = 0; i < body.length; i++) {
-    if (isFoldBetweenBytes(body, i)) {
+    const taken = foldBetweenBytes(body, i);
+    if (taken > 0) {
       found = true;
-      i += 2;
+      i += taken - 1;
       continue;
     }
     written[write++] = body[i]!;

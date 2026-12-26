@@ -10,10 +10,16 @@ export function overlapTags(
   t: Text,
 ) {
   const at = boundariesOf(event, zone, zones);
-  if (!at || event.state === "off") return [];
+  if (!at || event.state === "off" || event.letter?.cancelled === true) return [];
   const allDay = event.start.kind === "date";
   return faces.flatMap((other) => {
-    if (other.id === event.id || other.state === "off" || (other.start.kind === "date") !== allDay) return [];
+    if (
+      other.id === event.id ||
+      other.state === "off" ||
+      other.letter?.cancelled === true ||
+      (other.start.kind === "date") !== allDay
+    )
+      return [];
     const span = boundariesOf(other, zone, zones);
     return span && at.first < span.last && span.first < at.last
       ? [{ text: t("edit.overlaps", { title: other.title }), tone: other.tone }]

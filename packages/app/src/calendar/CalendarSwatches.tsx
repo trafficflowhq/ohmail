@@ -46,7 +46,7 @@ export function CalendarSwatches({
             {calendars.map((row) => (
               <MenuItem
                 key={row.id}
-                label={row.switchLabel}
+                label={row.viewOnlyLabel ? row.switchLabel + ", " + row.viewOnlyLabel : row.switchLabel}
                 leading={<CalendarSquare tone={row.tone} hollow={!row.shown} />}
                 note={row.viewOnlyLabel}
                 checked={row.shown}

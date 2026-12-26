@@ -50,9 +50,10 @@ export interface FolderTreeRow {
  * non-existent mailboxes, and the passive read keeps whatever shape the server reports.
  */
 export function folderTree(folders: readonly FolderEntity[]): FolderTreeRow[] {
-  const all = [...folders].sort((a, b) =>
-    a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }),
-  );
+  // One collator for the whole sort: typing in All folders compares names on every keystroke,
+  // and building a collator per comparison is what made a 240-root mailbox cost milliseconds.
+  const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+  const all = [...folders].sort((a, b) => collator.compare(a.name, b.name));
   const names = new Set(all.map((f) => f.name));
   // Bucketed once up front: the walk asks the map instead of every folder about every parent.
   const children = new Map<string, FolderEntity[]>();

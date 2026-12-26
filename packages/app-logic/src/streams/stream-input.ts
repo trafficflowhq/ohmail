@@ -84,6 +84,8 @@ export function listenToKeys(
       return;
     /* Space on a button is its press, not a scroll gesture: the event stays for the button. */
     if (e.key === " " && (e.target as Element | null)?.closest?.("button")) return;
+    /* Ctrl with a page key is a tab turn for the browser, not a hand on the stream. */
+    if (e.ctrlKey && (e.key === "PageDown" || e.key === "PageUp")) return;
     if (jumpsToAnEnd(e)) {
       /* A scroll key drives the leave, and its scroll is no hand's: nothing it carries past is read. */
       countHand();

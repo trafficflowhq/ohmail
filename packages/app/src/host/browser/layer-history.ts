@@ -84,9 +84,11 @@ export function layerHistory(
   /** The address wrote on the entry that stands: known here for the way back over the entries under it. */
   const note = (pushed = false) => {
     last = entryOf(window);
+    const before = stood?.sequence;
     stood = position.current();
-    // A new entry takes the place of everything that lay ahead.
-    top = pushed ? stood.index : Math.max(top, stood.index);
+    // A new entry, or a new counting whose indices share no order with the old, takes the place of what lay ahead.
+    const crossed = before !== undefined && before !== stood.sequence;
+    top = pushed || crossed ? stood.index : Math.max(top, stood.index);
   };
 
   /** One entry for each open layer: asked after the paint that opened it, when a menu's next step stands. */
@@ -142,9 +144,11 @@ export function layerHistory(
     const { page, depth } = entryOf(window);
     const open = stack === null ? 0 : stack.open();
     const at = position.arrived();
+    // Indices order only against their own counting: a step into a sequence the app has left is not ahead.
+    const counted = at !== null && stood !== null && at.sequence === stood.sequence;
     if (onward.arrived(at?.index ?? -1)) last = entryOf(window);
     else if (page !== null && page === last.page && depth < last.depth && !travelling()) under(last, at);
-    else if (depth > 0 && open < depth && at && stood && at.index > stood.index)
+    else if (depth > 0 && open < depth && at && stood && counted && at.index > stood.index)
       onward.pass(depth, top > at.index, at.index);
     note();
     later();

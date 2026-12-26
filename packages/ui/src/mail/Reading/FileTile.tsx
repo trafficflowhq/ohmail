@@ -62,7 +62,7 @@ export function FileTile({ kind, name, wrapName, size, look, main, save, off, on
           className="oh-control oh-file-main"
           aria-label={main.label}
           aria-describedby={size ? sizeId : undefined}
-          aria-busy={main.busy || save?.busy || undefined}
+          aria-busy={main.busy || (samePress && save?.busy) || undefined}
           onMouseDown={main.onMouseDown}
           onClick={main.onPress}
         >

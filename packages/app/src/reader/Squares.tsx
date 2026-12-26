@@ -10,6 +10,7 @@ import { useLayoutEffect, useMemo, useRef, useState, type RefObject } from "reac
 import { ReadSquares, type SquaresRun } from "@ohmail/ui/mail";
 import { squaresWindow, SQUARES_TAPER } from "@ohmail/ui/squares-window";
 import { squareKindsOf, squareStamp, type ThreadWalk } from "@ohmail/app-logic/reader";
+import { useDayClock } from "@ohmail/app-logic/session/day-clock";
 import { useLocale, useText, useTimeZone } from "../text/index.js";
 
 interface Fit {
@@ -163,6 +164,7 @@ export function Squares({
   const tm = useText("message");
   const locale = useLocale();
   const zone = useTimeZone();
+  const now = useDayClock(null, zone);
   const [keyboard, setKeyboard] = useState<{ here: string | undefined; at: string } | null>(null);
   const kinds = useMemo(() => squareKindsOf(messages), [messages]);
   const unread = kinds.filter((k) => k === "unseen").length;
@@ -182,7 +184,6 @@ export function Squares({
     keyboard?.here === currentId ? messages.findIndex((message) => message.id === keyboard.at) : -1;
   const focus = focusedIndex >= 0 ? focusedIndex : undefined;
   const labels = useMemo(() => {
-    const now = new Date();
     const words = {
       today: (time: string) => tm("markToday", { time }),
       yesterday: (time: string) => tm("markYesterday", { time }),
@@ -213,7 +214,7 @@ export function Squares({
         ),
       };
     });
-  }, [messages, kinds, locale, zone, tm]);
+  }, [messages, kinds, locale, zone, tm, now]);
   const run: SquaresRun | undefined = useMemo(() => {
     if (!fit || n * fit.pitch <= fit.room) return undefined;
     const w = fit.fixedSlots

@@ -89,7 +89,12 @@ export function TagLine(props: TagLineProps) {
   const { field, refusal } = props;
   const keys = (event: KeyboardEvent<HTMLDivElement>) => {
     /* A word still being composed (an input method) ends with Enter: that Enter is the word's, not the line's. */
-    if ((event.target as Element).tagName !== "INPUT" || event.nativeEvent.isComposing) return;
+    if (
+      (event.target as Element).tagName !== "INPUT" ||
+      event.nativeEvent.isComposing ||
+      event.nativeEvent.keyCode === 229
+    )
+      return;
     if (event.key === "Enter" && field.onEnter) {
       // Saving returns focus to Rename. This Enter belongs to the field.
       event.preventDefault();

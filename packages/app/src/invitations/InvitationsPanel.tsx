@@ -4,7 +4,7 @@ import { CalendarList } from "../calendar/patterns.js";
  * the calendar goes to its day. An answer goes through the calendar's writes door and nothing else; once our server has
  * taken it, the next invitation that waits opens. Nothing is kept: every version of the mirror is read again.
  */
-import { useEffect, useRef, type KeyboardEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, type KeyboardEvent } from "react";
 import { Button, Empty, RefusalLine } from "@ohmail/ui/base";
 import { SidePanel } from "@ohmail/ui/calendar";
 import { GroupHeading, ListHead } from "@ohmail/ui/mail";
@@ -206,6 +206,14 @@ function useInvitationActions(
   latest.current = found;
   /* The invitations whose answer is out: a second press waits for the first. */
   const out = useRef(new Set<string>());
+  /* The panel may be gone (back pressed) while an answer is out; then nothing may navigate. */
+  const mounted = useRef(true);
+  useLayoutEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const answer = async (row: InvitationRow, value: InvitationAnswer) => {
     if (out.current.has(row.recordId)) return;
     const was = latest.current?.groups.toAnswer.findIndex((r) => r.recordId === row.recordId) ?? -1;
@@ -228,6 +236,7 @@ function useInvitationActions(
       return;
     }
     report(t(`answer.${value}`));
+    if (!mounted.current) return;
     const waiting = (latest.current?.groups.toAnswer ?? []).filter((r) => r.recordId !== row.recordId);
     const next = waiting[Math.max(0, was)] ?? waiting[0];
     if (next) show(next);

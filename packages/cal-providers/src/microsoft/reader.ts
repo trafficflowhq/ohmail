@@ -154,7 +154,8 @@ function saysStateGone(body: Uint8Array): boolean {
   let error = jsonOf(body)?.error;
   for (let depth = 0; depth < ERROR_DEPTH && isRecord(error); depth++) {
     if (typeof error.code === "string" && error.code.trim().toLowerCase() === STATE_GONE) return true;
-    error = error.innererror ?? error.innerError;
+    // An innererror that is not an object (an empty value, a list) must not hide the innerError beside it.
+    error = isRecord(error.innererror) ? error.innererror : error.innerError;
   }
   return false;
 }

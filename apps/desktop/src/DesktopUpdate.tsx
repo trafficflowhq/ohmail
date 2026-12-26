@@ -23,6 +23,7 @@ import { SettingActs, SettingLine, SettingNote, SettingsSheet } from "@ohmail/ui
 
 import { flushBeforeRestart, restartHold, subscribeRestartHold } from "@ohmail/app-logic/doors/app-update";
 import { agoStamp } from "../../webapp/app/shell/format.js";
+import { useWindowReturn } from "./window-return.js";
 import {
   autoSentenceKey,
   onUpdateState,
@@ -167,6 +168,17 @@ export function DesktopUpdate() {
     setBusy(false);
     setSwitching(false);
   }, [report]);
+
+  /* THE AGE IS A FUNCTION OF Date.now(), and nothing else re-rendered this pane: ten minutes
+     away and back on focus still read "just now". A tick counter forces the render; the
+     formatter's own Date.now() then tells the truth. No check runs and the shell is not read —
+     and where the copy is managed elsewhere there is no age line to refresh. */
+  const [, setTick] = useState(0);
+  useWindowReturn(() => {
+    if (report !== null && report.lastCheckedAt !== null && !updateManagedElsewhere(report)) {
+      setTick((n) => n + 1);
+    }
+  });
 
   if (report === null) return null;
 

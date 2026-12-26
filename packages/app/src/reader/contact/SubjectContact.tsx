@@ -77,11 +77,11 @@ export function SubjectContact({
         value={term}
         onChange={setTerm}
       />
-      <p className="oh-text" aria-hidden="true">
+      <p className="oh-text" role="status" aria-atomic="true">
         {where}
       </p>
       <RadioLines
-        label={where}
+        label={t("sectionWhere")}
         options={places}
         value={dest ?? ""}
         onChange={(value) => {

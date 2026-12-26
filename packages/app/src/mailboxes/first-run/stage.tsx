@@ -201,8 +201,10 @@ function Walk(p: RunProps & { ground: FirstRunGround; refreshing: boolean }): Re
       className="mbx-run"
       tabIndex={-1}
       onKeyDown={(event) => {
-        /* Escape ASKS rather than acts, heard in a field too: a form you cannot leave is a trap. */
+        /* Escape ASKS rather than acts, heard in a field too: a form you cannot leave is a trap. But a candidate's
+           own Escape ends the composing character: it belongs to the input method, not to the run. */
         if (event.key !== "Escape" || event.defaultPrevented) return;
+        if (event.nativeEvent.isComposing || event.keyCode === 229) return;
         event.preventDefault();
         run.acts.escape();
       }}

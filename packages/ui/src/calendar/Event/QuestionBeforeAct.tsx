@@ -70,7 +70,13 @@ export function QuestionBeforeAct({
         </p>
         {follows ? <p className="oh-text oh-ask-follows">{follows}</p> : null}
         {scopes?.map((s) => (
-          <MenuItem key={s.id} description={s.description} keyHint={s.keyHint} onPress={s.onPress}>
+          <MenuItem
+            key={s.id}
+            description={s.description}
+            keyHint={s.keyHint}
+            shortcut={s.onPress ? s.keyHint : undefined}
+            onPress={s.onPress}
+          >
             {s.label}
           </MenuItem>
         ))}

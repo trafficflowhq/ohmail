@@ -86,8 +86,9 @@ export function useWholeFind<Row extends { readonly id: string }>(
       }
       if (question.current !== n) return;
       if (out.state === "failed" || out.state === "unavailable") {
-        /* A lost later page keeps what the earlier ones found; the person asks for more. */
-        if (cursor !== null && rows.length > 0) {
+        /* A lost later page keeps the walk where it stands; the person asks for more. Even an empty
+           matching page can carry a continuation — a scan of many letters without a match yet still has one. */
+        if (cursor !== null) {
           setWalk({ asked: q, rows, cursor, loading: false, done: false, local: false });
           return;
         }

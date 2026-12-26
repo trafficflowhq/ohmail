@@ -6,7 +6,7 @@ import { propertyOf, withProperty, type Component, type Param } from "../ical/co
 import { ANSWER_PARAMS, eventOf, withParam, type CalEvent } from "../ical/event.js";
 import { sameName } from "../ical/lines.js";
 import { timeProperty } from "../ical/values.js";
-import { isValidWall, wallIn } from "../time/arith.js";
+import { isValidWall, resolveWall, wallIn } from "../time/arith.js";
 import type { EventTime, ZoneSource } from "../time/types.js";
 import { recurrenceKeyOf, recurrenceKeyString, type RecurrenceKey } from "./key.js";
 import type { Occurrence } from "./series.js";
@@ -20,7 +20,10 @@ function timeOfKey(key: RecurrenceKey, like: EventTime, zones: ZoneSource): Even
   if (key.kind === "date") return key.date;
   if (key.kind === "wall") return key.tzid === "" ? { kind: "floating", wall: key.wall } : { kind: "zoned", wall: key.wall, tzid: key.tzid };
   const shown = like.kind === "zoned" ? wallIn(key.epochMs, like.tzid, zones) : null;
-  return shown !== null && like.kind === "zoned" && isValidWall(shown) ? { kind: "zoned", wall: shown, tzid: like.tzid } : { kind: "instant", epochMs: key.epochMs };
+  // The clock can show the same reading twice; the zoned id then names the earlier moment. Keep it
+  // only while it resolves back to this moment, else write the moment itself.
+  const back = shown !== null && like.kind === "zoned" ? resolveWall(shown, like.tzid, zones) : null;
+  return shown !== null && like.kind === "zoned" && isValidWall(shown) && back === key.epochMs ? { kind: "zoned", wall: shown, tzid: like.tzid } : { kind: "instant", epochMs: key.epochMs };
 }
 
 /** What belongs to a series and not to one day of it. */

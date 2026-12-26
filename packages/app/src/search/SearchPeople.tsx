@@ -6,6 +6,7 @@
 import { useState } from "react";
 import type { AddressBookEntry } from "@ohmail/client-engine";
 import { peopleFor, type SearchListModel, type TypedOperator } from "@ohmail/app-logic/search";
+import { displayAddress } from "@ohmail/app-logic/text/idn";
 import { Button } from "@ohmail/ui/base";
 import { GroupHeading, Row, Rows } from "@ohmail/ui/mail";
 import { NONE } from "../host/index.js";
@@ -63,8 +64,9 @@ export function SearchPeople({
       <Rows listLabel={heading}>
         {shown.map((entry) => {
           const p = entry.person;
-          const name = p.name || p.address;
-          const address = p.name === "" ? undefined : p.address;
+          const readable = displayAddress(p.address);
+          const name = p.name || readable;
+          const address = p.name === "" ? undefined : readable;
           const amount =
             entry.from === 0
               ? t("peopleTo", { count: entry.to })

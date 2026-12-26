@@ -46,12 +46,12 @@ export function useListPosition({
   const restored = useRef(false);
   const requested = useRef<string | null>(null);
   const finish = useRef<(() => void) | null>(null);
-  useLayoutEffect(() => () => finish.current?.(), []);
+  useLayoutEffect(() => () => finish.current?.(), [enabled]);
 
   useLayoutEffect(() => {
     const list = scroller.current;
     /* The size last: asked in a commit it lays the page out before the paint, so only a restore still owed asks. */
-    if (!ready || restored.current || !saved || !list?.clientHeight) return;
+    if (!enabled || !ready || restored.current || !saved || !list?.clientHeight) return;
     const id = saved.id;
     const anchor = () =>
       id === null
@@ -134,5 +134,5 @@ export function useListPosition({
     return storage.watch(take);
   }, [enabled, footerSelector, fragment, key, ready, rowSelector, saved, scroller, storage]);
 
-  return saved !== undefined;
+  return enabled && saved !== undefined;
 }

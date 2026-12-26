@@ -86,6 +86,12 @@ function watchLetterFocus(win: Window, every = LETTER_FOCUS_POLL_MS) {
     collapsedAt = null;
   };
   const onKey = (e: KeyboardEvent): void => {
+    // A key of a character being composed belongs to the input method: no handoff, no copy, no
+    // select-all. The letter last pressed stays for the next ordinary key.
+    if (e.isComposing || e.keyCode === 229) {
+      collapsedAt = null;
+      return;
+    }
     if (e.key === "Tab" && !e.ctrlKey && !e.metaKey && !e.altKey && !e.defaultPrevented) {
       const target = last;
       if (

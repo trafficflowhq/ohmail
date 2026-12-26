@@ -61,7 +61,7 @@ export function PickedDay({
                 : time.kind === "until"
                   ? t("until", { time: clockTime(time.minute, locale) })
                   : time.kind === "untilDay"
-                    ? t("untilDay", { day: dayShort(time.day, locale) })
+                    ? t("untilDay", { day: dayShort(time.day, locale, yearOf(input.today)) })
                     : time.to === null
                       ? clockTime(time.from, locale)
                       : t("span", { from: clockTime(time.from, locale), to: clockTime(time.to, locale) });

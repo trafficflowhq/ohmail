@@ -41,7 +41,10 @@ export function useRuleDescriptions(
         ? t("waitingRemoval", { holder, date })
         : dest
           ? t(create ? "waitingCreate" : "waitingChange", { holder, place: placeLabel(dest), date })
-          : t("waitingRemoval", { holder, date });
+          : w.kind === "rule.update"
+            ? // A pause is an update with no destination — it waits, it is not a removal.
+              `${t("waitingGroup", { holder })} · ${date}`
+            : t("waitingRemoval", { holder, date });
     return w.slow
       ? w.kind === "rule.delete"
         ? t("waitingRemovalSlow", { holder, date })

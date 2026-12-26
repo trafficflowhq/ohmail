@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Seg, design, hueStyle } from "@ohmail/ui/base";
 import { LookPicture, SettingLine, SettingsSheet, SettingTile, SettingTiles } from "@ohmail/ui/mail";
 import { MONO_PALETTES } from "@ohmail/tokens/mono-palettes";
@@ -30,6 +30,7 @@ export function GeneralPane({ model, showMessages = true }: GeneralPaneProps) {
 function LanguageSheet({ language, t }: { language: NonNullable<GeneralModel["language"]>; t: Text }) {
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
+  const hintId = useId();
   const alive = useAlive();
   const choose = (next: string) => {
     // A second press while the first is still being written would race it.
@@ -47,7 +48,7 @@ function LanguageSheet({ language, t }: { language: NonNullable<GeneralModel["la
   };
   return (
     <SettingsSheet wants={failed ? { word: t("notSaved"), line: t("languageFailed") } : undefined}>
-      <SettingLine label={t("language")}>
+      <SettingLine label={t("language")} describedBy={hintId}>
         <Seg
           label={t("languageAria")}
           value={language.value}
@@ -56,7 +57,9 @@ function LanguageSheet({ language, t }: { language: NonNullable<GeneralModel["la
           options={language.choices.map((id) => ({ value: id, label: t(`languageName.${id}`) }))}
         />
       </SettingLine>
-      <p className="oh-vh">{t(language.local ? "languageHintLocal" : "languageHint")}</p>
+      <p id={hintId} className="oh-vh">
+        {t(language.local ? "languageHintLocal" : "languageHint")}
+      </p>
     </SettingsSheet>
   );
 }

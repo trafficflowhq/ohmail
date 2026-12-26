@@ -196,6 +196,7 @@ const QUOTE_PAIRS: ReadonlyArray<[string, string]> = [
 export function proseDestination(raw: string, before?: string): string {
   const pairs = [
     ["(", ")"],
+    ["（", "）"],
     ["[", "]"],
     ["{", "}"],
   ] as const;
