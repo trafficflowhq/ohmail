@@ -466,7 +466,7 @@ it("shows the cancellation and removes the existing event from the local calenda
   const { card } = result;
   expect(card.getByText("Cancelled")).toBeTruthy();
   expect(card.queryByRole("button", { name: "Yes" })).toBeNull();
-  fireEvent.click(card.getByRole("button", { name: "Remove from my calendar" }));
+  fireEvent.click(card.getByRole("button", { name: "Remove from calendar" }));
   await tick(30_000);
   expect(result.writes).toMatchObject([{ kind: "calendar_event_delete", eventId: nativeEvent.id, localOnly: true }]);
   expect(result.replies).toEqual([]);
@@ -474,7 +474,7 @@ it("shows the cancellation and removes the existing event from the local calenda
 
 it("takes the event off the calendar by the later letter that cancelled it", async () => {
   const result = await reader({ native: true, cancelled: "cancelling-letter" });
-  fireEvent.click(result.card.getByRole("button", { name: "Remove from my calendar" }));
+  fireEvent.click(result.card.getByRole("button", { name: "Remove from calendar" }));
   await tick(30_000);
   expect(result.writes).toMatchObject([
     { kind: "calendar_event_delete", eventId: nativeEvent.id, localOnly: true, cancelledBy: "cancelling-letter" },
@@ -486,7 +486,7 @@ it("shows and removes a cancellation without an attached event time", async () =
     native: true, metadataOnly: true });
   expect(result.card.getByText("Cancelled")).toBeTruthy();
   expect(result.card.getByRole("button", { name: "Show in calendar" })).toBeTruthy();
-  expect(result.card.getByRole("button", { name: "Remove from my calendar" })).toBeTruthy();
+  expect(result.card.getByRole("button", { name: "Remove from calendar" })).toBeTruthy();
 });
 
 /** An invitation Exchange sent as an Outlook Web App link: no calendar part, the event is in the person's Microsoft calendar. */

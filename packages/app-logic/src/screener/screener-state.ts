@@ -648,8 +648,8 @@ const MARK_SEEN_MAX = 200;
 
 /**
  * The piles the apply control may name, in the order it names them — the
- * five `applyAll` can actually file into, no more: `screener` is the model
- * declining to place a sender, the one answer a bulk may not act on. A
+ * five `applyAll` can actually file into, no more: a plain `screener` is the
+ * model declining to place a sender, the one answer a bulk may not act on. A
  * sixth member would put a pile in the label the press does not deliver
  * (the "Apply all (83)" lie one control over); an omitted one produced the
  * "it stopped at the spam" report. Ohbox first, then the two automated
@@ -666,13 +666,27 @@ export const APPLY_PILE_ORDER: readonly DecisionDestination[] = [
 /**
  * DOES THIS ROW CARRY A REAL SUGGESTION — the one selector behind every count that claims one.
  * A hold (`dest: "screener"`, the model declining to place the sender) and a `noAnswer` (the run
- * could not answer) are both "no suggestion": nothing an apply could file, nothing a header may
- * count. The filter chips' "none" group, the apply button's count, the accept affordance and the
- * suggest control's resting sentence ALL read this predicate — a live account's screen once said
- * "all 19 have a suggestion" over chips reading "No suggestion 17" because two spellings drifted.
+ * could not answer) are both "no suggestion". What can be accepted is {@link acceptDestOf}, which adds
+ * the held answer of Spam: the filter chips' "none" group, the apply button's count, the accept
+ * affordance and the suggest control's resting sentence ALL read that one — a live account's screen
+ * once said "all 19 have a suggestion" over chips reading "No suggestion 17" because two spellings drifted.
  */
 export function hasRealSuggestion(x: ScreenerSenderDTO): boolean {
   return x.ai != null && x.ai.noAnswer == null && x.ai.dest !== "screener";
+}
+
+/** The model answered Spam and the sender's facts held it for a person's word. */
+const isHeldSpam = (x: ScreenerSenderDTO): boolean =>
+  x.ai?.noAnswer == null && x.ai?.dest === "screener" && x.ai.modelSpam === true;
+
+/**
+ * WHERE ACCEPTING THIS ROW SENDS IT, alone or in "Apply all"; null where there is nothing to accept. A suggestion goes
+ * where it says. An answer of Spam that was only held for a person's word goes to Spam: the press is that word. Any other
+ * hold, and a row without an answer, has nothing to accept.
+ */
+export function acceptDestOf(x: ScreenerSenderDTO): DecisionDestination | null {
+  if (hasRealSuggestion(x)) return x.ai!.dest as DecisionDestination;
+  return isHeldSpam(x) ? "spam" : null;
 }
 
 /**
@@ -1215,15 +1229,25 @@ export function useScreenerState(
         : [sender];
     const reader = engine.read();
     // A fixture row's held mail carries its own posture and no verdict; a derived row's is the mirror's.
-    return rows.flatMap((x) =>
-      x.held.map((h) =>
-        x.derived ? unsubscribeLetterOf(reader, h.id) : { posture: h.unsubscribe ?? null, authVerdict: null },
-      ),
-    );
+    return rows
+      .filter((x) => !isHeldSpam(x))
+      .flatMap((x) =>
+        x.held.map((h) =>
+          x.derived
+            ? unsubscribeLetterOf(reader, h.id)
+            : { posture: h.unsubscribe ?? null, authVerdict: null },
+        ),
+      );
   };
+  /**
+   * No request goes to this sender. A screen-out of a list's claims the store files alone sends nothing
+   * (`screener-apply.ts`), and an answer of Spam that waited for a person's word is no newsletter: asking a stranger
+   * who may be a fraud to stop only tells them that somebody reads here.
+   */
+  const asksNothing = (sender: ScreenerSenderDTO, scope: DecisionScope): boolean =>
+    (scope === "sender" && sender.checked?.claimsOnly === true) || isHeldSpam(sender);
   const unsubClaimOf = (sender: ScreenerSenderDTO, scope: DecisionScope): UnsubscribeClaim => {
-    // A screen-out of a list's claims the store says it files alone sends nothing (`screener-apply.ts`).
-    if (scope === "sender" && sender.checked?.claimsOnly === true) return "none";
+    if (asksNothing(sender, scope)) return "none";
     // Armed by the press's own path: only a decide at the gate licenses a request (`atTheGate`).
     return unsubscribeClaim({
       armed: autoUnsubscribe && atTheGate(sender.id, sender.derived === true),
@@ -1985,10 +2009,12 @@ export function useScreenerState(
     decisionScope: DecisionScope,
     ids: readonly string[],
   ): string[] => {
-    if (!autoUnsubscribe || (decisionScope === "sender" && sender.checked?.claimsOnly === true)) return [];
+    if (!autoUnsubscribe || asksNothing(sender, decisionScope)) return [];
     const reader = engine.read();
-    return confirmedAtGate(ids, sender.from.address, decisionScope, sender.derived === true).filter((id) =>
-      unsubscribeMayAsk(unsubscribeLetterOf(reader, id)),
+    // A whole domain may hold such a sender beside the one that was pressed.
+    const suspect = new Set(undecided.filter(isHeldSpam).flatMap((x) => [x.id, ...x.held.map((h) => h.id)]));
+    return confirmedAtGate(ids, sender.from.address, decisionScope, sender.derived === true).filter(
+      (id) => !suspect.has(id) && unsubscribeMayAsk(unsubscribeLetterOf(reader, id)),
     );
   };
 
@@ -2808,8 +2834,8 @@ export function useScreenerState(
   // Spam IS counted, because the press files it — see `applyAll`. It used to be excluded here to
   // match an exclusion there, and the two together are what left a queue of spam rows on screen
   // after a press that claimed to have applied every suggestion.
-  // `hasRealSuggestion` — the ONE selector: a `noAnswer` row is not applyable and not counted.
-  const suggestedRows = undecided.filter(hasRealSuggestion);
+  // `acceptDestOf` — the ONE selector: a `noAnswer` row is not applyable and not counted.
+  const suggestedRows = undecided.filter((x) => acceptDestOf(x) !== null);
   const suggestedCount = suggestedRows.length;
   /**
    * WHICH PILES the press would file into, deduped, in the surface's own reading order. Derived from `suggestedRows`
@@ -2820,7 +2846,7 @@ export function useScreenerState(
    * every time a suggestion landed, and a control whose text changes while you look at it reads as a different
    * control.
    */
-  const suggestedDests = APPLY_PILE_ORDER.filter((d) => suggestedRows.some((x) => x.ai!.dest === d));
+  const suggestedDests = APPLY_PILE_ORDER.filter((d) => suggestedRows.some((x) => acceptDestOf(x) === d));
   /**
    * The buy list, from the SAME set and in the SAME order. Deduped on the normalised address
    * rather than trusted distinct: the queue is one row per sender, but a spam row pulled back to
@@ -2868,8 +2894,8 @@ export function useScreenerState(
    * whether the SERVER can speak for this sender at all, and they are as true of a sender who already has an answer
    * as of one who does not. A complement taken over the whole queue would put fixture rows and past-the-gate rows
    * into a batch the endpoint can only answer `not_held` for — the exact loop #116 removed from the buy list,
-   * re-created on the re-ask path. `ai != null` and NOT `suggestedRows`' predicate: that set drops `screener`,
-   * because it is the one answer a bulk APPLY refuses to act on.
+   * re-created on the re-ask path. `ai != null` and NOT `suggestedRows`' predicate: that set drops a plain
+   * `screener`, because it is the one answer a bulk APPLY refuses to act on.
    */
 
   /**
@@ -3027,7 +3053,7 @@ export function useScreenerState(
    */
   const applyAll = (scopeOf: (x: ScreenerSenderDTO) => DecisionScope, confirmed?: ConfirmedSenders) =>
     bulk(
-      (x) => x.ai!.dest as DecisionDestination, // `hold` is excluded by the predicate below
+      (x) => acceptDestOf(x)!, // a row without one is excluded by the predicate below
       scopeOf,
       (snaps) => {
         const n = (d: DecisionDestination) => snaps.filter((x) => x.dest === d).length;
@@ -3051,12 +3077,10 @@ export function useScreenerState(
         const unsub = snaps.some((x) => x.claim !== "none") ? "true" : "false";
         return t("toastBulkDecided", { count: snaps.length, parts: parts.join(" · "), unsub });
       },
-      // `dest !== "screener"` is the second half of the rule above, load-bearing rather than
-      // defensive: the server's `hold` arrives here as `screener`, meaning the classifier
-      // declined to place this sender and left the choice to the person working the queue —
-      // acting on it in bulk is a consent gate granting consent. Without this, the cast above
-      // would send "screener" to `decide` as a `DecisionDestination`, which is not one of the
-      // five.
+      // A plain `hold` has nothing to accept ({@link acceptDestOf}): the classifier declined to
+      // place this sender and left the choice to the person working the queue — acting on it in
+      // bulk is a consent gate granting consent. The one hold that is applied is an answer of
+      // Spam, which lets nobody in.
 
       // And it is the ONLY exclusion. Spam used to be the second, arguing that spam is a
       // judgement about a stranger and `markAllSpam` already exists. Reported from live use:
@@ -3068,7 +3092,7 @@ export function useScreenerState(
       // pile with "Not spam" verbs on every row, and `undo` covers the window. It is exactly as
       // reversible as the screen-out this control always performed. `markAllSpam` stays: it
       // answers a different question ("all of this is junk") and needs no suggestions.
-      (x) => x.ai != null && x.ai.dest !== "screener",
+      (x) => acceptDestOf(x) !== null,
       confirmed,
     );
 

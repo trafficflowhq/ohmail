@@ -151,7 +151,7 @@ function FirstLineMarks(props: RowProps) {
           <Tag title={mailbox.title}>{mailbox.label}</Tag>
         </span>
       ) : null}
-      {props.squaresBelow ? null : props.squares}
+      {props.squares}
       {props.where && !(props.whereByName && !props.address) ? <Where>{props.where}</Where> : null}
       {props.tag}
       {props.file ? (

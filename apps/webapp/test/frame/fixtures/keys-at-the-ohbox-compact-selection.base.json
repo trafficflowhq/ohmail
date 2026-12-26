@@ -46,7 +46,7 @@
   "g t|Go to Trash|off:trash_unavailable",
   "g ,|Go to Settings|on",
   "/|Search|on",
-  "p|Pull new mail now|off",
+  "p|Pull new mail|off",
   "c|Write a new message|on",
   "f|Start the Reply Run|off",
   "mod+Enter|Send the reply|off",

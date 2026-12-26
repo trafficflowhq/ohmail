@@ -386,7 +386,7 @@
   },
   "frame": {
     "windows": {
-      "open": "Open in new window",
+      "open": "Open new window",
       "popupsBlocked": "Your browser blocked the new window.",
       "openFailed": "The window could not open.",
       "wrongAccount": "This window belongs to a different account.",

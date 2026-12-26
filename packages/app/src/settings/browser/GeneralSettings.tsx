@@ -12,6 +12,7 @@ import { NONE } from "../../host/index.js";
 import { useAccountLook } from "../general/boot-face.js";
 import { readSubjectDisplay, writeSubjectDisplay } from "../../reader/subject-display.js";
 import { readMailboxChip, writeMailboxChip } from "../../ohbox/mailbox-chip.js";
+import { useTrashInSidebar } from "../../mail-state/trash-in-sidebar.js";
 import { useThreadOrder } from "../../reader/thread-order.js";
 import type { PaneBodyProps } from "../index.js";
 import { GeneralPane, type GeneralModel } from "../general/index.js";
@@ -73,6 +74,7 @@ export function BrowserGeneralPane({ language, textSize, captureOwner, showMessa
   );
   const [size, showSize] = useState(textSize.read);
   const reading = useReadingChoices(scope);
+  const trash = useTrashInSidebar();
   const canFetchImages = host.wires.images !== NONE;
   const fromComputer = host.capabilities.imagesFrom === "computer";
 
@@ -90,6 +92,7 @@ export function BrowserGeneralPane({ language, textSize, captureOwner, showMessa
       },
     },
     ...reading,
+    trashInSidebar: { value: trash.on, set: trash.set },
     images:
       canFetchImages && consent.remoteImagesKnown
         ? { blocked: consent.blockRemoteImages, fromComputer, set: consent.setBlockRemoteImages }

@@ -4,7 +4,7 @@
  * the same field in the same place, and asks that folder.
  */
 import { useMemo, useRef } from "react";
-import { hasRealSuggestion, type ScreenerState } from "@ohmail/app-logic/screener";
+import { acceptDestOf, type ScreenerState } from "@ohmail/app-logic/screener";
 import { FindField } from "@ohmail/ui/base";
 import { useText } from "../../text/index.js";
 import { foldWords, quickTerms, useQuickState } from "@ohmail/app-logic/lists/quick-find";
@@ -107,7 +107,7 @@ export function useScreenedSearch(segment: ScreenerSegment): ScreenedSearch {
       waiting,
       waitingCount: undecided.length,
       spamAllCount: undecided.length,
-      suggestedCount: undecided.filter(hasRealSuggestion).length,
+      suggestedCount: undecided.filter((row) => acceptDestOf(row) !== null).length,
       decided,
       failedAtGate,
     };

@@ -203,7 +203,6 @@ export function CalendarHead(p: CalendarHeadProps) {
                 aria-expanded={p.goTo.open ?? false}
                 data-shortcut-hint={p.goTo.shortcutHint}
                 aria-current={p.todayNumber ? "date" : undefined}
-                data-tip={p.goTo.label}
                 onClick={p.goTo.onPress}
               >
                 {words}

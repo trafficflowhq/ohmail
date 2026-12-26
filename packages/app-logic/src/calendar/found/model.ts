@@ -59,13 +59,15 @@ function alreadyOnOf(
       seen.set(record, own);
     }
     if (own === null || isDay(own) !== isDay(start)) continue;
-    if (momentOrUtc(own, zones) !== at) continue;
-    // One side floating: equal as written may be an hour apart on the viewer's clock. Both floating stay as written.
+    // One side floating: that wall time read on the viewer's clock must land on the other side's moment. An
+    // unresolved floating side matches nothing. Two floating or two zoned starts compare moments directly.
     if ((start.kind === "floating") !== (own.kind === "floating")) {
       const floating = start.kind === "floating" ? start : own.kind === "floating" ? own : null;
-      if (floating === null) continue;
-      const onViewerClock = instantOfFloating(floating, zone, zones);
-      if (onViewerClock === null || onViewerClock.epochMs !== at) continue;
+      const other = start.kind === "floating" ? own : start;
+      const onViewerClock = floating === null ? null : instantOfFloating(floating, zone, zones);
+      if (onViewerClock === null || onViewerClock.epochMs !== momentOrUtc(other, zones)) continue;
+    } else if (momentOrUtc(own, zones) !== at) {
+      continue;
     }
     return { event: record.id, occurrence: null, day };
   }

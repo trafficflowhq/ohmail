@@ -49,7 +49,7 @@
       "declineNotify": "Absagen und den Organisator benachrichtigen",
       "declineEffect": "Der Organisator erfährt, dass du nicht kommst",
       "removeDeclined": "Abgesagten Termin entfernen",
-      "removeFromCalendar": "Aus meinem Kalender entfernen",
+      "removeFromCalendar": "Aus Kalender entfernen",
       "removeScope": "{title} entfernen",
       "answerScope": "Auf {title} antworten",
       "answerScopeHelp": "Entscheide, ob deine Antwort für diesen einzelnen Termin oder für die ganze Serie gilt.",

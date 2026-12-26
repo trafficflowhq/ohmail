@@ -141,17 +141,22 @@ export function calendarInfo(calendar: CalObject): CalendarInfo {
   const stated = text("REFRESH-INTERVAL") ?? text("X-PUBLISHED-TTL");
   const refresh = usable(text("REFRESH-INTERVAL")) ?? usable(text("X-PUBLISHED-TTL")) ?? (stated === null ? null : parseDuration(stated));
   const zone = text("X-WR-TIMEZONE");
-  // A name in the first language is blank or an escaped newline often: the first name with words in it wins.
-  let name: string | null = null;
-  for (const p of calendar.tree.properties) {
-    if (name === null && sameName(p.name, "NAME")) {
-      const value = unescapeText(p.value).trim();
-      if (value !== "") name = value;
+  // A name or a description is often blank or only an escaped newline in the first line: the
+  // first line of the requested names that holds words wins, whatever order the lines are in.
+  const firstWords = (...names: string[]): string | null => {
+    for (const name of names) {
+      for (const p of calendar.tree.properties) {
+        if (sameName(p.name, name)) {
+          const value = unescapeText(p.value).trim();
+          if (value !== "") return value;
+        }
+      }
     }
-  }
+    return null;
+  };
   return {
-    name: name ?? text("X-WR-CALNAME"),
-    description: text("DESCRIPTION", "X-WR-CALDESC"),
+    name: firstWords("NAME", "X-WR-CALNAME"),
+    description: firstWords("DESCRIPTION", "X-WR-CALDESC"),
     color: text("COLOR"),
     refreshInterval: refresh !== null && !refresh.negative ? refresh : null,
     source: text("SOURCE"),

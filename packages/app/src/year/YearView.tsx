@@ -107,7 +107,11 @@ export function YearView({ input, acts, edge }: YearViewProps) {
                 }))}
                 weekNumbers={
                   input.weekNumbers
-                    ? m.rows.map((r) => ({ number: r.week, label: t("weekLabel", { number: r.week }) }))
+                    ? m.rows.map((r) => ({
+                        number: r.week,
+                        label: t("weekLabel", { number: r.week }),
+                        description: dayLong(r.first, locale, thisYear),
+                      }))
                     : undefined
                 }
                 onDayPress={(id) => acts.view(input.device === "phone" ? "month" : "day", id)}

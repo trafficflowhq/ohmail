@@ -81,7 +81,7 @@ async function dwell(): Promise<void> {
 }
 
 /** Today's item ids, by the names the letter's own menu gives the same items. */
-const ITEM: Record<string, string> = { "Open in new window": "open_in_new_window", Reply: "reply", "Reply all": "reply_all", Forward: "forward", "Mark unread": "mark_unread" };
+const ITEM: Record<string, string> = { "Open new window": "open_in_new_window", Reply: "reply", "Reply all": "reply_all", Forward: "forward", "Mark unread": "mark_unread" };
 /** The items of letter `of`'s own menu, read with it open and closed again. */
 async function menuOf(of: string): Promise<string[]> {
   await click(letterMenu(of), `${of}'s menu`);

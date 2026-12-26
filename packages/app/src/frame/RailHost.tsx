@@ -29,6 +29,7 @@ import { useRailDropState } from "./rail-drag.js";
 import { RAIL_BOX } from "./rail-keys.js";
 import { MailPlaceButton, MailRailFoot, usePlaceContextMenu } from "./MailRailMenu.js";
 import { placeDigits } from "./chords.js";
+import { useTrashInSidebar } from "../mail-state/trash-in-sidebar.js";
 import { useHiddenPlaces } from "./hidden-places.js";
 
 /**
@@ -155,8 +156,10 @@ function handed(places: FramePlaces, hidden: ReadonlySet<string>, here: Route["p
     .filter((p) => !hidden.has(p.id) || (p.id === here && p.id !== "action"))
     .sort((a, b) => railRank(a) - railRank(b));
 }
-function entryShows(place: MailPlace, here: Route["place"], phoneMore = false): boolean {
-  return place.rail !== null && (phoneMore || place.rail.whileOpen !== true || place.id === here);
+/** `kept`: a place that otherwise stands only while it is open, asked for by the person (Trash). */
+function entryShows(place: MailPlace, here: Route["place"], kept: boolean, phoneMore = false): boolean {
+  if (place.rail === null) return false;
+  return phoneMore || place.rail.whileOpen !== true || place.id === here || (kept && place.id === "trash");
 }
 
 export interface RailHostProps {
@@ -197,6 +200,7 @@ export function SideRail({
   const t = useText("frame");
   const zone = useRef<HTMLDivElement>(null);
   const hidden = useHiddenPlaces();
+  const { on: trashKept } = useTrashInSidebar();
   const all = handed(places, hidden, route.place);
   /* A place without an entry of its own (a letter being written) stands in the list it draws: that one is marked. */
   const at = all.find((p) => p.id === route.place);
@@ -214,7 +218,9 @@ export function SideRail({
         </Fragment>
       ))
     : RAIL_GROUPS.map((group) => {
-        const entries = all.filter((p) => p.rail?.group === group && entryShows(p, route.place, phoneMore));
+        const entries = all.filter(
+          (p) => p.rail?.group === group && entryShows(p, route.place, trashKept, phoneMore),
+        );
         /* A group a place draws itself stands under the group's entries. */
         const drawn = all.flatMap((p) =>
           p.railGroup?.group === group ? [{ id: p.id, ...p.railGroup }] : [],
@@ -299,6 +305,7 @@ export function DockRail({
   const t = useText("frame");
   const words = usePlaceWords();
   const hidden = useHiddenPlaces();
+  const { on: trashKept } = useTrashInSidebar();
   const fed = model?.groups.flatMap((g) => g.entries).filter((e) => e.kind === "place" && e.icon) ?? [];
   /* A fed entry is a tab by the place it names; its own id stays its own. */
   const tab = (e: RailEntryModel) => e.place ?? e.id;
@@ -314,7 +321,7 @@ export function DockRail({
           onPress: e.onPress,
         }))
       : handed(places, hidden, route.place)
-          .filter((p) => entryShows(p, route.place))
+          .filter((p) => entryShows(p, route.place, trashKept))
           .map((p) => ({
             id: p.id,
             label: words[p.id](p.rail!.label),
