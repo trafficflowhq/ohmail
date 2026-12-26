@@ -141,11 +141,21 @@ function fromMaster(pass: Pass, master: CalEvent, first: EventTime, gone: Readon
   let length: Length | null = null;
   const ownEnd = (start: EventTime): EventTime => endOf(start, (length ??= lengthOf(master, zones)), master.end, zones);
 
+  // An excluded time may name a day a long added booking reaches into from before the window.
+  let excludedFrom = fromSeconds;
+  if (master.excluded.length > 0) {
+    for (const added of master.added) {
+      if (added.end === null && added.duration === null) continue;
+      const at = clockSeconds(added.start);
+      if (at >= excludedFrom || at + reachOf(added) < fromSeconds) continue;
+      excludedFrom = at;
+    }
+  }
   const excluded = new Set<string>();
   for (const t of master.excluded) {
     const at = clockSeconds(t);
     // A day's margin: an excluded time may be written on another clock than the series is.
-    if (at < fromSeconds - SECONDS_PER_DAY || at > toSeconds + SECONDS_PER_DAY) continue;
+    if (at < excludedFrom - SECONDS_PER_DAY || at > toSeconds + SECONDS_PER_DAY) continue;
     if (!resolveOne(pass)) break;
     const id = recurrenceKeyString(recurrenceKeyOf(t, zones));
     if (cutShort(pass)) return;

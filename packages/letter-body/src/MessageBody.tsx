@@ -2822,12 +2822,40 @@ function blocksOf(container: Element, depth: number, b: RichBudget, nest: number
       }
     } else if (tag === "ul" || tag === "ol") {
       const items: BodyNode[][] = [];
-      for (const child of el.children) {
+      // Words written beside the items, not inside them: a list item's sheet spaces them, but a
+      // stray "Gate 4" between two `<li>` is still the sender's prose and must not vanish.
+      let loose: InlineNode[] = [];
+      const flushLoose = (): void => {
+        if (loose.length === 0) return;
+        const children = loose;
+        loose = [];
+        if (drawsNoWords(textOfInline(children)) || !spend(b)) return;
+        const line: BodyNode = { kind: "rich", attribution: false, spacing: "line", children };
+        // A numbered list keeps its steps' numbers: the words join the item before them, or —
+        // with none before — go ahead of the list rather than stealing step one.
+        if (tag === "ol") {
+          const last = items.at(-1);
+          if (last !== undefined) last.push(line);
+          else out.push(line);
+        } else {
+          items.push([line]);
+        }
+      };
+      for (const child of el.childNodes) {
         if (b.left < 0) break;
-        if (unseen(child)) continue;
-        const item = blocksOf(child, depth, b, nest + 1);
-        if (item.length > 0) items.push(item);
+        if (child.nodeType === 3 /* TEXT_NODE */) {
+          // The line breaks between items are no words: they take nothing of the letter's budget.
+          if (/\S/.test(child.nodeValue ?? "")) appendInline(child, loose, b, nest + 1);
+          continue;
+        }
+        if (child.nodeType !== 1 /* ELEMENT_NODE */) continue;
+        flushLoose();
+        const item = child as Element;
+        if (unseen(item)) continue;
+        const blocks = blocksOf(item, depth, b, nest + 1);
+        if (blocks.length > 0) items.push(blocks);
       }
+      flushLoose();
       if (items.length > 0 && spend(b)) {
         const { marginTop, marginBottom } = (el as HTMLElement).style;
         const compact = parseFloat(marginTop) === 0 && parseFloat(marginBottom) === 0;

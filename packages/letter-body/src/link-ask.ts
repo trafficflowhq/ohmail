@@ -132,6 +132,9 @@ export function armAsks(
   const made = new Map<string, string>();
   // Without a hosted route or an object URL, the marked links stay unarmed.
   if (!hosted && typeof URL.createObjectURL !== "function") return () => {};
+  // The anchors this call arms and the exact href it put on each: cleanup takes the href back only
+  // while the link still holds it, so a later href (a re-arm, a rewrite) is never taken by mistake.
+  const armed = new Map<Element, string>();
   for (const a of doc?.querySelectorAll(`a[${ASK_ATTR}]:not([href])`) ?? []) {
     const url = httpAddress(a.getAttribute(ASK_ATTR) ?? "");
     if (url === null) continue;
@@ -142,9 +145,14 @@ export function armAsks(
       made.set(url, href);
     }
     a.setAttribute("href", href);
+    armed.set(a, href);
   }
   return () => {
-    if (!hosted) for (const blob of made.values()) URL.revokeObjectURL(blob);
+    if (!hosted) {
+      for (const [a, href] of armed) if (a.getAttribute("href") === href) a.removeAttribute("href");
+      for (const blob of made.values()) URL.revokeObjectURL(blob);
+    }
+    armed.clear();
     made.clear();
   };
 }

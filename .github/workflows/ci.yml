@@ -302,6 +302,9 @@ jobs:
       - name: Apply the patches this repository carries
         run: node scripts/apply-patches.mjs apply
 
+      - name: Ask a stalled package mirror again after seconds
+        run: bash "$GITHUB_WORKSPACE/.github/scripts/apt-patience.sh"
+
       - name: Install Chromium for the layout tests
         env:
           BROWSER_RUNNER_ENVIRONMENT: ${{ runner.environment }}
@@ -782,6 +785,9 @@ jobs:
           set -euo pipefail
           (cd apps/webapp && npx --offline next build) 2>&1 | tee "$RUNNER_TEMP/next-build.log"
           node .github/scripts/webapp-build-check.mjs imports "$RUNNER_TEMP/next-build.log"
+
+      - name: Ask a stalled package mirror again after seconds
+        run: bash "$GITHUB_WORKSPACE/.github/scripts/apt-patience.sh"
 
       - name: Install Chromium for the smoke
         run: npx playwright install --with-deps chromium
