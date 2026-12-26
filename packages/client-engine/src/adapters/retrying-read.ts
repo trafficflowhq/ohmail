@@ -12,6 +12,17 @@ import { OUTBOX_BACKOFF_CAP_MS } from "../engine.js";
 export const RETRYING_READ_ATTEMPTS = 3;
 
 /**
+ * The seconds spellings of `Retry-After` in milliseconds, or null for anything else.
+ * Digits-dot-digits before the date parser: `Date.parse` would read "1.5" as a year.
+ */
+function secondsMs(trimmed: string): number | null {
+  const seconds = /^\d+\.\d+$/.test(trimmed) ? Number(trimmed) : null;
+  if (seconds !== null) return Math.ceil(Number((seconds * 1000).toFixed(3)));
+  if (/^\d+$/.test(trimmed)) return Number(trimmed) * 1000;
+  return null;
+}
+
+/**
  * WHAT A `Retry-After` HEADER SAYS, IN MILLISECONDS — the one parse in the client.
  *
  * Both spellings RFC 9110 allows: delay-seconds (what the API sends on its `503 db_busy`) and an
@@ -23,10 +34,8 @@ export function retryAfterMsOf(res: Response): number | null {
   if (raw === null) return null;
   const trimmed = raw.trim();
   if (trimmed === "") return null;
-  // Digits-dot-digits before the date parser: `Date.parse` would read "1.5" as a year.
-  const seconds = /^\d+\.\d+$/.test(trimmed) ? Number(trimmed) : null;
-  if (seconds !== null) return Math.ceil(Number((seconds * 1000).toFixed(3)));
-  if (/^\d+$/.test(trimmed)) return Number(trimmed) * 1000;
+  const named = secondsMs(trimmed);
+  if (named !== null) return named;
   // A bare asctime (no zone) is parsed as local time; HTTP dates are UTC, so
   // only there the GMT suffix is appended for Date.parse.
   const bareAsctime =
@@ -49,16 +58,21 @@ export const RATE_LIMIT_WAIT_MAX_MS = 60_000;
 
 /**
  * Two proxies or gates can each add a `Retry-After`, and the answer arrives joined
- * ("5, 5", "3, 8"). The shared parser would read that string as a date and find no
- * interval, so a joined list of unsigned seconds is read here as its longest field.
+ * ("5, 5", "1.5, 3"). The shared parser would read that string as a date and find no
+ * interval, so a joined list of seconds — whole or fractional — is read here as its
+ * longest field.
  */
 function joinedRetryAfterMs(raw: string | null): number | null {
   if (raw === null || !raw.includes(",")) return null;
   const fields = raw.split(",");
   if (fields.length < 2) return null;
-  const trimmed = fields.map((field) => field.trim());
-  if (!trimmed.every((field) => /^\d+$/.test(field))) return null;
-  return trimmed.reduce((best, field) => Math.max(best, Number(field)), 0) * 1000;
+  let best = 0;
+  for (const field of fields) {
+    const ms = secondsMs(field.trim());
+    if (ms === null) return null;
+    best = Math.max(best, ms);
+  }
+  return best;
 }
 
 /** The wait this answer asks for before the same read, or null when it is handed back as it is. */

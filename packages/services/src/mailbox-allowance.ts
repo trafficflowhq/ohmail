@@ -80,7 +80,7 @@ const HTTP: Record<MailboxRefusal, { code: ServiceErrorCode; status: number }> =
 function messageFor(refusal: MailboxRefusal, a: MailboxAllowance): string {
   if (refusal === "at_limit") {
     return `This account may have ${a.mailboxLimit} mailbox${a.mailboxLimit === 1 ? "" : "es"} and ` +
-      `${a.enabledCount} are connected. Raise the limit or disconnect a mailbox to add another.`;
+      `${a.enabledCount} ${a.enabledCount === 1 ? "is" : "are"} connected. Raise the limit or disconnect a mailbox to add another.`;
   }
   if (refusal === "suspended") {
     return "This account is suspended. No mailbox can be connected while it is; " +

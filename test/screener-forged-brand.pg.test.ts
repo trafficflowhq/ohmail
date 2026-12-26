@@ -108,13 +108,16 @@ describe.skipIf(!(await realPgAvailable()))("Screener brand checks from the work
         expect.soft(visible, item.domain).toMatchObject({ decision: "no", spam: true, confidence: 0.96 });
       } else {
         expect.soft(senderReason, item.domain).toBe("spam_hold");
-        expect.soft(visible, item.domain).toMatchObject({ decision: "hold", modelSpam: true });
+        // The brand's own letter is a plain hold, for a look; an uncertain forgery is a Spam answer to accept.
+        expect.soft(visible, item.domain).toMatchObject({ decision: "hold", ...(item.forged ? { modelSpam: true } : {}) });
+        expect.soft(Boolean(visible?.modelSpam), item.domain).toBe(item.forged);
         const words = suggestionWords({
           id: item.id, segment: "waiting", from: { address: visible!.senderKey }, initial: "D",
           time: AFTER.toISOString(), scope: "sender", held: [], ai: toSuggestion({ ...visible!, rationale: row.rationale ?? "" }),
           ...(item.forged ? { checked: { reason: "impersonation" as const, brand: "Vistanet", domainShared: false, domain: item.domain } } : {}),
         }, NO_RUN);
-        expect.soft(words.badge, item.domain).toBe("aiSpamChip");
+        expect.soft(words.dest, item.domain).toBe(item.forged ? "spam" : null);
+        expect.soft(words.badge, item.domain).toBe(item.forged ? null : "aiHoldChip");
         expect.soft(snapshot?.modelConfidence).toBe(item.unsure ? 0.76 : 0.96);
       }
     }

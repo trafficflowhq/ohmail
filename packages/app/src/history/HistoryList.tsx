@@ -212,7 +212,7 @@ function useMonthScroll(
 
   useEffect(() => {
     const box = scroller.current;
-    if (!box || months.length < 2) return;
+    if (!box || months.length === 0) return;
     let frame = 0;
     const release = (): void => {
       pin.current = null;

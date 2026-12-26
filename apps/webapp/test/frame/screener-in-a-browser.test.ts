@@ -304,7 +304,8 @@ for (const safari of [false, true]) {
     await sender.dispatchEvent("pointerdown", touch);
     await p.waitForTimeout(600);
     await sender.dispatchEvent("pointerup", touch);
-    await sender.dispatchEvent("click");
+    // A finger's click counts one press; the synthetic default of none reads as a key's.
+    await sender.dispatchEvent("click", { detail: 1 });
     await p.getByRole("menuitem").first().waitFor({ timeout: 3000 });
     expect(await p.getByRole("menuitem").count()).toBe(5);
     await p.keyboard.press("Escape");

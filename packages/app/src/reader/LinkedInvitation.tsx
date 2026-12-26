@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import type { CalendarEventRecord } from "@ohmail/app-logic/calendar";
 import { useMailboxFacts } from "@ohmail/app-logic/mail-state";
 import { senderCheckFact } from "@ohmail/app-logic/screener";
+import { displayAddressee } from "@ohmail/app-logic/text/idn";
 import { useSources } from "../calendar/where.js";
 import { useFrame } from "../frame/commands.js";
 import { InvitationLetterCard, type InvitationLetterProps } from "./InvitationLetterCard.js";
@@ -64,7 +65,7 @@ export function LinkedInvitation({
       title={record.title}
       when={null}
       place={record.place}
-      from={record.organizer.name || record.organizer.address}
+      from={displayAddressee(record.organizer.name, record.organizer.address)}
       start={record.start}
       end={record.end}
       repeat={record.repeat?.rules[0] ?? null}

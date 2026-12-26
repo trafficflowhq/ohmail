@@ -44,7 +44,8 @@ export function useSearchCursor(
   const waiting =
     held.resume === true && held.id !== null && listed !== held.id && !(openId !== null && listed === openId);
   const atId = waiting ? held.id : (listed ?? held.id);
-  const atSlot = Math.max(at, 0);
+  // A step still waiting on its empty slot keeps that slot in the effect, so a later list finds the hit again.
+  const atSlot = at < 0 && held.pending ? held.i : Math.max(at, 0);
   useEffect(() => {
     if (openId !== null && atId === openId) {
       if (pos.asked !== asked || pos.i !== atSlot || pos.id !== openId) {

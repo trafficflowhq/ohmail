@@ -245,7 +245,8 @@ it.each([["desktop", false], ["phone", true]] as const)(
 
       await page.keyboard.press("Space");
       await expect.poll(() => picked(page)).toBe(0);
-      expect(await region?.textContent()).toBe("");
+      // The clearing is said too.
+      expect(await region?.textContent()).toBe("0 selected");
 
       if (phone) await circle.tap();
       else await circle.click();

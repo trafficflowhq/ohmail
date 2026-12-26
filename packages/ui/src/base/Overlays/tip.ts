@@ -129,8 +129,10 @@ function saying(control: HTMLElement, view: Window): { words: string; key: strin
       ? asked
       : (parts.find(brief) ?? "");
   if (!words) {
-    /* No short words asked for: its name with its key, or its name alone where it shows a sign and no word. */
-    if (!key && (on.length > 0 || !control.matches(NAMED) || !showsSign(control, view))) return null;
+    /* No short words asked for: its name with its key, or its name alone where it shows a sign and no word (a control
+       that asked with a sentence is one that needs a tip, sign or not). */
+    if (!key && (on.length > 0 || !control.matches(NAMED) || !(asked || showsSign(control, view))))
+      return null;
     const names = [
       control.getAttribute("aria-label"),
       control.querySelector(".oh-menu-word")?.textContent,

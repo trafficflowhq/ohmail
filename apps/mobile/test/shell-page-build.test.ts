@@ -2107,7 +2107,7 @@ describe("the built page in a browser", () => {
       await page.getByRole("button", { name: "Dark", exact: true }).click();
       await browserExpect(page.locator("html")).toHaveAttribute("data-scheme", "dark");
       expect(await loadedLanguages(page)).toEqual(["en"]);
-      await page.getByRole("button", { name: "Deutsch", exact: true }).click();
+      await page.getByRole("radio", { name: "Deutsch", exact: true }).click();
       await browserExpect(page.getByRole("heading", { name: "Allgemein", exact: true })).toBeVisible();
       expect(await loadedLanguages(page)).toEqual(["en", "de"]);
       expect(new URL(page.url()).hash).toBe("#/settings/general");
@@ -2121,14 +2121,14 @@ describe("the built page in a browser", () => {
     }
   }, 120_000);
 
-  it("first entry to Search through More on the built phone waits for a tap on the field", async () => {
+  it("first entry to Search through More on the built phone takes the keyboard to the field", async () => {
     const { page, close } = await drawn({ ...CONFIG, language: "en", os: "ios" }, [], undefined, { width: 402, height: 874 });
     try {
       await page.getByRole("navigation", { name: "Places" }).getByRole("button", { name: /^More/ }).tap();
       await page.locator(".fr-railsheet").getByRole("button", { name: /^Search/ }).tap();
       const field = page.getByRole("textbox", { name: "Search", exact: true });
       await field.waitFor();
-      expect(await field.evaluate((el) => el === document.activeElement)).toBe(false);
+      expect(await field.evaluate((el) => el === document.activeElement)).toBe(true);
       await field.tap();
       expect(await field.evaluate((el) => el === document.activeElement)).toBe(true);
     } finally {

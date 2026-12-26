@@ -103,7 +103,7 @@ async function launch(): Promise<HTMLDivElement> {
 
 const languageWords: readonly string[] = [messages.settings.languageName.en, messages.settings.languageName.de];
 const pressed = (el: HTMLElement): string[] =>
-  within(el).getAllByRole("button", { name: (name) => languageWords.includes(name), pressed: true })
+  within(el).getAllByRole("radio", { name: (name) => languageWords.includes(name), checked: true })
     .map((button) => button.textContent ?? "");
 const install = (el: HTMLElement): Record<string, unknown> => ({
   lang: document.documentElement.lang, stored: readStoredLocale(), pressed: pressed(el),
@@ -145,7 +145,7 @@ describe("the desktop's language, on the hosted door with the account on German"
     expect(install(el), "an empty install should wear the account's language").toEqual({
       lang: "de", stored: "de", pressed: ["Deutsch"],
     });
-    const english = within(el).getByRole("button", { name: messages.settings.languageName.en });
+    const english = within(el).getByRole("radio", { name: messages.settings.languageName.en });
     expect(english, "no language row on the desktop's General pane").toBeTruthy();
     await act(async () => { english!.click(); });
     await advance();

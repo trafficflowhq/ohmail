@@ -63,7 +63,8 @@ describe("the kit's focus moves", () => {
     const places = screen.getByRole("radiogroup", { name: "Goes to" });
     fireEvent.keyDown(within(places).getByRole("radio", { name: "Ohbox" }), { key: "ArrowDown" });
     expect(focus.mock.calls.length).toBeGreaterThan(0);
-    expect(scrolling(), "a focus move of the card may scroll the column").toBe(0);
+    // On a short pane the next place would stand out of sight: this one walk brings it into view.
+    expect(scrolling(), "the next place is not brought into view").toBe(1);
   });
 
   it("the conversation's squares: the arrows walk them", () => {

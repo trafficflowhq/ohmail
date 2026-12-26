@@ -106,7 +106,7 @@ describe("the derived stamp ignores only what nothing derives from", () => {
     expect(pass, "the search view lost the index revision — a settled build will not reach it")
       .toContain("searchIndexRevision()");
     expect(pass, "the local pass stopped keying on the stamps that supply it")
-      .toMatch(/useMemo\([\s\S]*engine\.search\(trimmed\)[\s\S]*\[engine, trimmed, key\]\)/);
+      .toMatch(/useMemo\([\s\S]*engine\.search\(trimmed\)[\s\S]*\[engine, trimmed, key, tagId\]\)/);
   });
 });
 

@@ -689,7 +689,9 @@ describe.each(["general", "away", "tags"])("narrow German %s pane", (pane) => {
         expect(excess).toBeLessThanOrEqual(1);
       } else {
         const choices = page.locator(
-          pane === "away" ? ".oh-settingline button[aria-pressed]" : ".oh-settingline .oh-seg-item",
+          pane === "away"
+            ? '.oh-settingline :is(button[aria-pressed], [role="radio"])'
+            : ".oh-settingline .oh-seg-item",
         );
         if (pane === "away") {
           expect(await choices.allTextContents()).toEqual(
@@ -700,7 +702,8 @@ describe.each(["general", "away", "tags"])("narrow German %s pane", (pane) => {
         for (const button of await choices.all()) {
           const fits = await button.evaluate((el) => {
             const line = el.closest(".oh-settingline")!.getBoundingClientRect();
-            const box = el.getBoundingClientRect();
+            // A radio line's press area reaches past the line on purpose: its words are what must fit.
+            const box = (el.querySelector(".oh-radioline-word") ?? el).getBoundingClientRect();
             return (
               box.width > 0 &&
               box.left >= line.left - 1 &&

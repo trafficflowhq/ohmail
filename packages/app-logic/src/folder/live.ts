@@ -72,13 +72,13 @@ export function useFolderLive(args: PlaceLiveArgs, own: FolderLiveOwn): FolderMo
   );
   const below = useMemo(() => {
     let oldest: EngineMessage | undefined;
+    let earliest = Infinity;
     for (const message of messages) {
-      if (
-        oldest === undefined ||
-        storeInstantOf(message) < storeInstantOf(oldest) ||
-        (storeInstantOf(message) === storeInstantOf(oldest) && message.id < oldest.id)
-      )
+      const at = storeInstantOf(message);
+      if (oldest === undefined || at < earliest || (at === earliest && message.id < oldest.id)) {
         oldest = message;
+        earliest = at;
+      }
     }
     return oldest === undefined ? undefined : storeKeyOf(oldest);
   }, [messages]);
