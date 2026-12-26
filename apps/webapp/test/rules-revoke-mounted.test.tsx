@@ -241,8 +241,11 @@ describe("bulk revoke acts over the FILTERED set, through the per-rule path", ()
     ]);
     expect(pane.getByText("Revoked 1 of 2. The rest are still in place.")).toBeTruthy();
     expect(reports()).not.toContain("2 rules revoked. Your mail hasn't moved");
-    const remaining = pane.getByRole("listitem");
-    expect(remaining.textContent).toContain("r2");
+    // The filter lets go while both are on their way out; the refused rule stands in the whole list again, the applied one is gone.
+    const left = pane.getAllByRole("listitem");
+    expect(left.some((row) => row.textContent?.includes("r1@"))).toBe(false);
+    const remaining = left.find((row) => row.textContent?.includes("r2@"))!;
+    expect(remaining, "the refused rule left the list").toBeTruthy();
     expect(within(remaining).getByRole<HTMLButtonElement>("button", { name: R.revoke }).disabled).toBe(false);
   });
 

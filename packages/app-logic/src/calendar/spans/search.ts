@@ -101,6 +101,15 @@ export interface SearchResult<T> {
 export function searchEvents<T extends Placed>(q: SearchQuery<T>): SearchResult<T> {
   const typed = wordsOf(q.query);
   if (!typed.length) return { any: false, hits: [], readAs: "", unplaced: 0 };
+  // The same field text recurs across events; fold each one once per call.
+  const folded = new Map<string, string[]>();
+  const tokens = (s: string): string[] => {
+    const cached = folded.get(s);
+    if (cached) return cached;
+    const w = wordsOf(s);
+    folded.set(s, w);
+    return w;
+  };
   const hits: SearchHit<T>[] = [];
   // One whole reading over all placed text hits; any two hits reading the query differently cancel it.
   let read: string | null = null;
@@ -129,7 +138,7 @@ export function searchEvents<T extends Placed>(q: SearchQuery<T>): SearchResult<
       continue;
     }
     if (q.date && !q.includeText) continue;
-    const words = q.textOf(item).flatMap((t) => (t ? wordsOf(t) : []));
+    const words = q.textOf(item).flatMap((t) => (t ? tokens(t) : []));
     const as: string[] = [];
     let all = true;
     for (const w of typed) {

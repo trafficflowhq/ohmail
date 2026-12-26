@@ -25,7 +25,7 @@ function mountLanguage(model: Parameters<typeof GeneralPane>[0]["model"]) {
   );
 }
 
-const languageGroup = () => screen.getByRole("button", { name: "Deutsch" }).closest("[role=group]")!;
+const languageGroup = () => screen.getByRole("radio", { name: "Deutsch" }).closest("[role=radiogroup]")!;
 
 afterEach(cleanup);
 
@@ -38,7 +38,7 @@ describe("language wait", () => {
       ...generalState(),
       language: { value: "en", choices: ["en", "de"], local: true, busy: false, set },
     });
-    const deutsch = screen.getByRole("button", { name: "Deutsch" });
+    const deutsch = screen.getByRole("radio", { name: "Deutsch" });
     deutsch.focus();
     const group = languageGroup();
     fireEvent.click(deutsch);
@@ -65,7 +65,7 @@ describe("language wait", () => {
     const group = languageGroup();
     expect(group.getAttribute("aria-busy")).toBe("true");
     expect(group.getAttribute("aria-disabled")).toBe("true");
-    fireEvent.click(screen.getByRole("button", { name: "Deutsch" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Deutsch" }));
     expect(set).not.toHaveBeenCalled();
     const theme = screen.getByRole("button", { name: "Auto" }).closest("[role=group]")!;
     expect(theme.hasAttribute("aria-busy")).toBe(false);

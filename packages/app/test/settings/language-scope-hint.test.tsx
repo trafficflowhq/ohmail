@@ -19,7 +19,7 @@ function mountLanguage(model: Parameters<typeof GeneralPane>[0]["model"]) {
 
 /** The SettingLine row that wraps the language Seg group. */
 const lineGroup = () => {
-  const inner = screen.getByRole("button", { name: "Deutsch" }).closest("[role=group]")!;
+  const inner = screen.getByRole("radio", { name: "Deutsch" }).closest("[role=radiogroup]")!;
   return inner.parentElement!.closest("[role=group]")!;
 };
 
@@ -60,8 +60,8 @@ describe("language scope hint", () => {
       </TextProvider>,
     );
     expect(describedElement(lineGroup()).textContent).toBe(SETTINGS.languageHint);
-    const deutsch = screen.getByRole("button", { name: "Deutsch" });
-    expect(deutsch.getAttribute("aria-pressed")).toBe("false");
+    const deutsch = screen.getByRole("radio", { name: "Deutsch" });
+    expect(deutsch.getAttribute("aria-checked")).toBe("false");
     expect(set).not.toHaveBeenCalled();
   });
 });

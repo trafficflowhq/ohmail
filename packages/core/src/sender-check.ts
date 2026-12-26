@@ -1522,6 +1522,11 @@ export function guardScreenerSuggestion(
   return holdSpam();
 }
 
+/** Somebody this account wrote to, or who takes part in what it accepted, unless this very letter failed its check. */
+export function knownToTheAccount(s: SenderSignals): boolean {
+  return s.auth !== "fail" && !!(s.correspondent || s.conversation || s.writtenToDomain || s.protectedSender);
+}
+
 function canFileBrandClaim(s: SenderSignals): boolean {
   return !!s.impersonation && !s.protectedSender && !s.writtenToDomain && !s.correspondent &&
     !s.conversation && !s.billingImpersonation;

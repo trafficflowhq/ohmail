@@ -1,3 +1,4 @@
+import { firstNameOf } from "../text/first-name.js";
 import { arrivalMs, isOwnOutbound, type OhboxRow as OhboxRowGroup } from "@ohmail/client-engine";
 import type { EngineMessage } from "@ohmail/wire";
 
@@ -72,15 +73,6 @@ export const groupPeople = (
   for (const m of pool) add(m);
   return out;
 };
-
-/** The first word of a name. A name with no space, one written "Last, First", or a quoted mailbox stays whole. */
-export function firstNameOf(name: string): string {
-  const n = name.trim();
-  if (n.includes(",") || !/\s/.test(n)) return n;
-  /* A quoted mailbox stands for a sender with no name, like "Blue Team"@example.org: its words are its address. */
-  if (n.startsWith('"') && n.includes('"@')) return n;
-  return n.split(/\s+/)[0]!;
-}
 
 export interface RowWho {
   /** Line one: the voices by first name, or the one voice whole. */

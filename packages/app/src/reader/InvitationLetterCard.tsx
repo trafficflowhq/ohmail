@@ -6,6 +6,7 @@ import { Button, Dot, EndDot, RefusalLine } from "@ohmail/ui/base";
 import { InvitationCard, type EventCardRow } from "@ohmail/ui/calendar";
 import { InvitationCalendarSlot } from "./InvitationCalendarSlot.js";
 import type { CalendarEventRecord, CalendarPort } from "@ohmail/app-logic/calendar";
+import { displayAddressee } from "@ohmail/app-logic/text/idn";
 import { useDoors } from "@ohmail/app-logic/reader/doors";
 import type { DistinctCalendarEvent } from "@ohmail/client-engine";
 import type {
@@ -193,7 +194,15 @@ function LetterCard({ compactTarget, ...props }: LetterCardProps) {
     lines: [
       ...(view.repeats ? [view.repeats] : []),
       ...(place ? [linkedText(place)] : []),
-      ...(from ? [text("from", { organizer: eventOnly?.organizer?.name || from })] : []),
+      ...(from
+        ? [
+            text("from", {
+              organizer: eventOnly?.organizer
+                ? displayAddressee(eventOnly.organizer.name, eventOnly.organizer.address)
+                : from,
+            }),
+          ]
+        : []),
       ...(eventOnly?.invitees.length
         ? [<InvitationGuests key={eventOnly.id} invitees={eventOnly.invitees} />]
         : []),

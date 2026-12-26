@@ -5,7 +5,7 @@
  * order, an entry each in the rail's order, and under them a group a place draws itself; the foot is fed apart from
  * them. While a shell feeds the whole rail as a model (today's views), that model is drawn instead, foot and all.
  */
-import { Fragment, useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
+import { Fragment, useContext, useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
 import { ariaShortcut, useBinding, useModGlyph, type DisabledReason } from "@ohmail/app-logic/keys";
 import { Dock, Rail, type DockPlace } from "@ohmail/ui/mail";
 import type {
@@ -23,13 +23,13 @@ import { PLACE_IDS, RAIL_GROUPS, RAIL_ORDER } from "./contract.js";
 import { useFrame, useRailOpen } from "./commands.js";
 import { isCalendarPlace } from "./product.js";
 import { useSignal } from "./feeds.js";
+import { KeptPlaces } from "./kept-places.js";
 import type { Signal } from "../host/index.js";
 import { useText, useTextLookup, type Text } from "../text/index.js";
 import { useRailDropState } from "./rail-drag.js";
 import { RAIL_BOX } from "./rail-keys.js";
 import { MailPlaceButton, MailRailFoot, usePlaceContextMenu } from "./MailRailMenu.js";
 import { placeDigits } from "./chords.js";
-import { useTrashInSidebar } from "../mail-state/trash-in-sidebar.js";
 import { useHiddenPlaces } from "./hidden-places.js";
 
 /**
@@ -156,10 +156,14 @@ function handed(places: FramePlaces, hidden: ReadonlySet<string>, here: Route["p
     .filter((p) => !hidden.has(p.id) || (p.id === here && p.id !== "action"))
     .sort((a, b) => railRank(a) - railRank(b));
 }
-/** `kept`: a place that otherwise stands only while it is open, asked for by the person (Trash). */
-function entryShows(place: MailPlace, here: Route["place"], kept: boolean, phoneMore = false): boolean {
+function entryShows(
+  place: MailPlace,
+  here: Route["place"],
+  kept: ReadonlySet<string>,
+  phoneMore = false,
+): boolean {
   if (place.rail === null) return false;
-  return phoneMore || place.rail.whileOpen !== true || place.id === here || (kept && place.id === "trash");
+  return phoneMore || place.rail.whileOpen !== true || place.id === here || kept.has(place.id);
 }
 
 export interface RailHostProps {
@@ -200,7 +204,7 @@ export function SideRail({
   const t = useText("frame");
   const zone = useRef<HTMLDivElement>(null);
   const hidden = useHiddenPlaces();
-  const { on: trashKept } = useTrashInSidebar();
+  const kept = useContext(KeptPlaces);
   const all = handed(places, hidden, route.place);
   /* A place without an entry of its own (a letter being written) stands in the list it draws: that one is marked. */
   const at = all.find((p) => p.id === route.place);
@@ -219,7 +223,7 @@ export function SideRail({
       ))
     : RAIL_GROUPS.map((group) => {
         const entries = all.filter(
-          (p) => p.rail?.group === group && entryShows(p, route.place, trashKept, phoneMore),
+          (p) => p.rail?.group === group && entryShows(p, route.place, kept, phoneMore),
         );
         /* A group a place draws itself stands under the group's entries. */
         const drawn = all.flatMap((p) =>
@@ -305,7 +309,7 @@ export function DockRail({
   const t = useText("frame");
   const words = usePlaceWords();
   const hidden = useHiddenPlaces();
-  const { on: trashKept } = useTrashInSidebar();
+  const kept = useContext(KeptPlaces);
   const fed = model?.groups.flatMap((g) => g.entries).filter((e) => e.kind === "place" && e.icon) ?? [];
   /* A fed entry is a tab by the place it names; its own id stays its own. */
   const tab = (e: RailEntryModel) => e.place ?? e.id;
@@ -321,7 +325,7 @@ export function DockRail({
           onPress: e.onPress,
         }))
       : handed(places, hidden, route.place)
-          .filter((p) => entryShows(p, route.place, trashKept))
+          .filter((p) => entryShows(p, route.place, kept))
           .map((p) => ({
             id: p.id,
             label: words[p.id](p.rail!.label),

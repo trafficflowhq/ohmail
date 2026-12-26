@@ -1534,6 +1534,12 @@
       "node": "./dist/text/ai-refusal-copy.js",
       "default": "./src/text/ai-refusal-copy.ts"
     },
+    "./text/first-name": {
+      "types": "./src/text/first-name.ts",
+      "ohmail-source": "./src/text/first-name.ts",
+      "node": "./dist/text/first-name.js",
+      "default": "./src/text/first-name.ts"
+    },
     "./text/format": {
       "types": "./src/text/format.ts",
       "ohmail-source": "./src/text/format.ts",

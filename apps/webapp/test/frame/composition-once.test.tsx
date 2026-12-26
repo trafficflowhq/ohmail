@@ -916,12 +916,13 @@ function holdingSends(engine: OhmailEngine): { sent: EngineMutation[]; release: 
   let release!: () => void;
   const gate = new Promise<void>((r) => { release = r; });
   const mutate = engine.mutate.bind(engine);
-  engine.mutate = (async (m: EngineMutation) => {
+  // The press's own key travels in the options: without it the answer names no record of the send.
+  engine.mutate = (async (m: EngineMutation, ...options) => {
     if (m.kind === "mail_send") {
       sent.push(m);
       await gate;
     }
-    return mutate(m);
+    return mutate(m, ...options);
   }) as typeof engine.mutate;
   return { sent, release };
 }
@@ -964,9 +965,10 @@ describe("one send machine over a host that hands the mail ground", () => {
 
     await act(async () => { wire.release(); });
     await waitFor(() => sendSays("the second place") !== "the reply's send: sending", "the answer applied on the machine that sent it");
+    // Read at once: the word stands for a short beat, however slow the machine is.
+    expect(sendSays("the second place"), "the answer is applied: it went, and the sending state is gone").toBe("the reply's send: sent");
     await rounds(20);
     expect(wire.sent, "one send left for one press").toHaveLength(1);
-    expect(sendSays("the second place"), "the answer is applied: it went, and the sending state is gone").toBe("the reply's send: sent");
     expect(seen.mounts.composer, "nothing mounted the composer again").toBe(1);
   }, 60_000);
 

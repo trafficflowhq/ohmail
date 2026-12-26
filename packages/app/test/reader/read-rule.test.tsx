@@ -65,7 +65,14 @@ const ON_SCREEN: Lay = { sender: { top: 10, bottom: 50 }, body: { top: 60, botto
 
 beforeEach(() => {
   vi.useFakeTimers({
-    toFake: ["setTimeout", "clearTimeout", "Date", "requestAnimationFrame", "cancelAnimationFrame"],
+    toFake: [
+      "setTimeout",
+      "clearTimeout",
+      "Date",
+      "performance",
+      "requestAnimationFrame",
+      "cancelAnimationFrame",
+    ],
   });
   vi.setSystemTime(new Date("2026-11-15T09:00:00Z"));
   document.hasFocus = () => true;
