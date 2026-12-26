@@ -991,6 +991,22 @@ it("reads the retained original text in a fresh and reopened forward", async () 
       Reflect.deleteProperty(Blob.prototype, "text");
     });
   }
+  if (!Blob.prototype.arrayBuffer) {
+    Object.defineProperty(Blob.prototype, "arrayBuffer", {
+      configurable: true,
+      value(this: Blob) {
+        return new Promise<ArrayBuffer>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result as ArrayBuffer);
+          reader.onerror = () => reject(reader.error);
+          reader.readAsArrayBuffer(this);
+        });
+      },
+    });
+    onTestFinished(() => {
+      Reflect.deleteProperty(Blob.prototype, "arrayBuffer");
+    });
+  }
   const server = new DraftServer();
   const parts = FORWARD_PARTS.map((part, index) =>
     index === 0 ? { ...part, filename: "plan.txt", contentType: "text/plain" } : part,

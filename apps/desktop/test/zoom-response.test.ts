@@ -7,7 +7,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { applyDesktopTextSize } from "../src/text-zoom.js";
 
 const { setNativeTextSize } = vi.hoisted(() => ({ setNativeTextSize: vi.fn() }));
-vi.mock("../src/native.js", () => ({ setNativeTextSize }));
+vi.mock("../src/native.js", async () => ({
+  ...(await vi.importActual<typeof import("../src/native.js")>("../src/native.js")),
+  setNativeTextSize,
+}));
 
 type Deferred = {
   promise: Promise<boolean>;

@@ -30,7 +30,13 @@ export const useRowSwipe: UseRowSwipe = (id: string, sides: RowSides): RowSwipe 
     () => store?.trayOf(id) ?? false,
     () => false,
   );
-  useOpenLayer(trayOpen, () => store?.showTray(null));
+  const hasTray = Boolean(sides.tray);
+  useOpenLayer(trayOpen && hasTray, () => store?.showTray(null));
+  /* The choices can vanish while the tray is open (the row left the tray during selection): clear it here, so no
+     invisible layer stays counted and Back is not spent on it. Only this row's tray: trayOf(id) is this row's. */
+  useLayoutEffect(() => {
+    if (!hasTray && store?.trayOf(id)) store.showTray(null);
+  }, [store, id, trayOpen, hasTray]);
   if (!store) return undefined;
   const { right, left } = sides;
   /* `pulled` is always a number: the row is drawn where the layer says, and never by a gesture of its own. */

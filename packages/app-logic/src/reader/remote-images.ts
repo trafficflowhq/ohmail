@@ -341,9 +341,12 @@ export function useRemoteImages(opts: RemoteImagesOptions): RemoteImagesChrome |
         try {
           const uri = await fetchImage(messageId, url);
           /* The per-part ceiling, measured on what ARRIVED. A `data:` URI is base64, so the
-             bytes it carries are about three quarters of its length; the comparison is on the
-             decoded size because that is the number the embedded pictures' ceiling names. */
-          const bytes = uri === null ? 0 : Math.floor((uri.length - uri.indexOf(",") - 1) * 0.75);
+             bytes it carries are about three quarters of its length less the trailing padding,
+             which is not data; the comparison is on the decoded size because that is the number
+             the embedded pictures' ceiling names. */
+          const tail = uri === null ? 0 : uri.length - uri.indexOf(",") - 1;
+          const pad = uri === null || !uri.endsWith("=") ? 0 : uri.endsWith("==") ? 2 : 1;
+          const bytes = Math.floor((tail - pad) * 0.75);
           if (uri === null || bytes > INLINE_IMAGE_MAX_BYTES) {
             refused.current.add(key);
             return;

@@ -370,7 +370,6 @@ export function Rows({
                   listing={{
                     name: `${who}: ${f.subject}`,
                     selected: open,
-                    stop: open,
                     place: { at: index + 1, of: failed.length },
                   }}
                   mark={{ id: f.id, index }}

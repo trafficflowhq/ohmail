@@ -1,10 +1,21 @@
 /** @vitest-environment jsdom */
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { createElement as h } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { KeymapContext, useKeymapStore, useZoneNav } from "../src/keys/index.js";
 
-afterEach(cleanup);
+const shown = vi.fn();
+beforeEach(() => {
+  shown.mockClear();
+  // The test's document scrolls nothing itself: note which row is brought into sight.
+  Element.prototype.scrollIntoView = function (this: Element, how?: boolean | ScrollIntoViewOptions) {
+    shown(this, how);
+  };
+});
+afterEach(() => {
+  cleanup();
+  Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+});
 
 /** A rail of three buttons — the disabled middle one is no stop — with the zone keys live. */
 function rail() {
@@ -27,13 +38,14 @@ function rail() {
 }
 
 describe("Walking the rail with the arrows", () => {
-  it("ArrowDown moves to the next row and lets the page reveal it", () => {
+  it("ArrowDown moves to the next row and brings it into sight", () => {
     const { a, c } = rail();
     act(() => a.focus());
     const aFocus = vi.spyOn(a, "focus");
     const cFocus = vi.spyOn(c, "focus");
     fireEvent.keyDown(a, { key: "ArrowDown", code: "ArrowDown" });
-    expect(cFocus).toHaveBeenCalledWith({ preventScroll: false });
+    expect(cFocus).toHaveBeenCalledWith({ preventScroll: true });
+    expect(shown).toHaveBeenCalledWith(c, { block: "nearest" });
     expect(aFocus).not.toHaveBeenCalled();
     expect(document.activeElement).toBe(c);
   });
@@ -46,7 +58,8 @@ describe("Walking the rail with the arrows", () => {
     fireEvent.keyDown(a, { key: "ArrowDown", code: "ArrowDown" });
     expect(document.activeElement).toBe(c);
     fireEvent.keyDown(c, { key: "ArrowUp", code: "ArrowUp" });
-    expect(aFocus).toHaveBeenCalledWith({ preventScroll: false });
+    expect(aFocus).toHaveBeenCalledWith({ preventScroll: true });
+    expect(shown).toHaveBeenLastCalledWith(a, { block: "nearest" });
     expect(document.activeElement).toBe(a);
   });
 
