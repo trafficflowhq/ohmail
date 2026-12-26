@@ -201,8 +201,9 @@ function pullListeners(scroller: HTMLElement, press: Press, drawn: Drawn, live: 
     const p = press.pulling;
     press.pulling = null;
     if (!p) return;
-    const now = live().pull;
-    const outcome = pullEnd(p.track, cancelled || now === NONE, now !== NONE && now.busy);
+    /* Gestures turned off before the lift cancel the pull too: the track still cleans up, the request never goes. */
+    const { off, pull: now } = live();
+    const outcome = pullEnd(p.track, cancelled || off || now === NONE, now !== NONE && now.busy);
     if (!outcome.claimed) return;
     drawn.pull(null);
     if (!cancelled) swallowRelease(scroller, press);

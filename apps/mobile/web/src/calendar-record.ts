@@ -9,7 +9,7 @@
  */
 import { calendarSnapshotOf, readerZones } from "@ohmail/app-logic/calendar/alerts";
 import type { CalendarEventRecord, CalendarRecord } from "@ohmail/wire";
-import { nowIn, occurrencesIn, verifiedCallLink } from "@ohmail/app-logic/calendar";
+import { nowIn, occurrencesIn, shownAnswerOf, verifiedCallLink } from "@ohmail/app-logic/calendar";
 import { startMsOf } from "@ohmail/app-logic/calendar/alerts";
 import { calendarWidgetSelection, readWidgetTarget } from "../../src/calendar/opened";
 import type { CalendarKept } from "../../src/shell/bridge-kinds";
@@ -61,7 +61,7 @@ function widgetOccurrence(store: CalendarRows, zone: string, raw: unknown) {
     events: calendarEvents(store), calendars: calendarRows(store), zone, zones, query: { from: day, to: day },
   });
   const hit = shown.find((item) => item.record.id === target.event && item.calendar.access !== "busy" &&
-    !item.record.private && item.record.status !== "cancelled" && item.record.myAnswer !== "declined" &&
+    !item.record.private && item.record.status !== "cancelled" && shownAnswerOf(item.record) !== "declined" &&
     startMsOf(item.occurrence.start, zone, zones) === target.startMs);
   return hit ?? null;
 }

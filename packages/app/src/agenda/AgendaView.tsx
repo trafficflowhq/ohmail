@@ -228,10 +228,10 @@ function agendaGroups({
         </GroupHeading>
         {count ? (
           <div role="list" className="cal-ag-rows">
-            {g.rows.map((r) => (
+            {g.rows.map((r, dayIndex) => (
               <Row
                 key={`${g.day}|${r.key}`}
-                listing={listing?.(index++)}
+                listing={listing?.(index++, dayIndex + 1, count)}
                 row={r}
                 day={g.day}
                 input={input}

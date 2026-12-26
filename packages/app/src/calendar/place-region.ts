@@ -37,12 +37,22 @@ const CITIES: Readonly<Record<string, City>> = {
   "Pacific/Auckland": ["NZ", -36.8, 174.8],
 };
 
+// Older zone names that Node Intl may not fold to a city key. Coordinates stay in CITIES only.
+const CITY_ALIASES: Readonly<Record<string, string>> = {
+  "asia/calcutta": "Asia/Kolkata",
+  "us/eastern": "America/New_York",
+  "us/pacific": "America/Los_Angeles",
+  "canada/eastern": "America/Toronto",
+};
+
 // A Map, so words every object has (`constructor`, `__proto__`) miss and fall back, whatever case
 // the name arrives in. The old spelling of a city key stays beside it.
 const CITY_BY_KEY = new Map<string, City>(
   Object.entries(CITIES).map(([key, city]) => [key.toLowerCase(), city] as const),
 );
-CITY_BY_KEY.set("asia/calcutta", CITIES["Asia/Kolkata"]);
+for (const [alias, key] of Object.entries(CITY_ALIASES)) {
+  CITY_BY_KEY.set(alias, CITIES[key]);
+}
 
 function ownCity(zone: string): City | undefined {
   const name = platformZoneName(zone);

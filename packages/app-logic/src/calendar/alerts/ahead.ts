@@ -34,6 +34,7 @@ import {
 import type { EventWithWrites } from "@ohmail/client-engine/calendar-acts";
 import type { CalendarRecord } from "@ohmail/wire";
 import { nowIn } from "../grid/days.js";
+import { shownAnswerOf } from "../invitations/model.js";
 import { occurrencesIn } from "../window.js";
 import { verifiedCallLink } from "../call-link.js";
 
@@ -104,8 +105,17 @@ export function alertsAhead(input: AheadInput): NoticeAhead[] {
   });
   const out: NoticeAhead[] = [];
   for (const o of shown) {
-    // A changed day of a series rings by its own record's alarms, under its own record's id.
-    const leads = ringingLeads(o.record, o.calendar);
+    // A changed day of a series rings by its own record's alarms, under its own record's id. A mailed decline
+    // counts as the reader's own answer, so the engine's single ringing rule stays the one rule.
+    const leads = ringingLeads(
+      {
+        status: o.record.status,
+        myAnswer: shownAnswerOf(o.record),
+        heldBack: o.record.heldBack,
+        alarms: o.record.alarms,
+      },
+      o.calendar,
+    );
     if (leads.length === 0) continue;
     const start = o.occurrence.start;
     const startMs = startMsOf(start, input.zone, input.zones);

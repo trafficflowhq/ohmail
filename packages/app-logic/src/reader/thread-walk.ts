@@ -361,7 +361,7 @@ function useAnchorRelease(
     if (!win || !requested || (!anchored.current && landingTop.current === null)) return;
     const timer = win.setTimeout(() => (anchored.current = false), ceiling);
     const handover = (event: Event): void => {
-      const own = event.type !== "wheel" || !scroller || event.composedPath().includes(scroller);
+      const own = event.type === "keydown" || !scroller || event.composedPath().includes(scroller);
       if (own || !(event.target instanceof win.Element)) release();
     };
     for (const ev of HANDOVER) win.addEventListener(ev, handover, true);

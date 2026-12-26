@@ -15,7 +15,7 @@ export const BODY_PAGE_LINES = 2_048;
 /**
  * Where the page that starts at `start` ends: after its `lines`-th line break when that comes first,
  * else at most `size` characters on, at the last paragraph
- * break, else the last line break, else the last space, inside the page's final eighth, and hard at
+ * break, else the last line break, else the last whitespace, inside the page's final eighth, and hard at
  * the bound when the text offers none. Always past `start`, so a caller's loop always advances.
  */
 export function pageEnd(
@@ -54,7 +54,12 @@ export function pageEnd(
   // follows a CR is not cut in half at the bound.
   const brk = Math.max(text.lastIndexOf("\n", hard - 1), text.lastIndexOf("\r", hard - 1));
   if (brk >= floor && brk > start) return brk + 1;
-  const space = text.lastIndexOf(" ", hard - 1);
+  // The last whitespace, in the same class the plain link scanner excludes: a tab or a
+  // nonbreaking space ends the page like a plain space, so the link after it stays whole.
+  let space = -1;
+  for (let at = hard - 1; at >= floor && at > start && space < 0; at -= 1) {
+    if (/\s/.test(text.slice(at, at + 1))) space = at;
+  }
   if (space >= floor && space > start) return space + 1;
   const before = text.charCodeAt(hard - 1);
   const after = text.charCodeAt(hard);

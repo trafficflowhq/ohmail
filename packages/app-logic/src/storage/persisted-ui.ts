@@ -89,7 +89,12 @@ export function usePersistedIdSet(
     // Another tab's dismissal must reach a mounted hook: reread the record (the event value can
     // be stale), and only for notice keys — every other id set stays untouched.
     const onStorage = (event: StorageEvent) => {
-      if (event.key !== null && !event.key.startsWith(ORGANIZING_NOTICE_PREFIX)) return;
+      if (
+        event.key !== null &&
+        !event.key.startsWith(ORGANIZING_NOTICE_PREFIX) &&
+        !event.key.startsWith(CALENDAR_NOTICE_PREFIX)
+      )
+        return;
       if (event.key !== null && event.key !== key) return;
       if (writeLost.current) return;
       const latest = readIds(key, cap);
@@ -204,9 +209,11 @@ export const UI_KEYS = {
 /** Dismissal is kept only when the frame names an account. */
 export const ORGANIZING_NOTICE_PREFIX = "ohmail.ui.ohbox.organizingNotice.notNow.";
 
+const CALENDAR_NOTICE_PREFIX = "ohmail:calendar-notices:";
+
 export function calendarNoticesKey(scope: string): string {
   if (typeof scope !== "string" || scope === "") throw new Error("ohmail: a calendar notice has no owner");
-  return "ohmail:calendar-notices:" + scope;
+  return CALENDAR_NOTICE_PREFIX + scope;
 }
 
 export function organizingNoticeKey(scope: string): string {

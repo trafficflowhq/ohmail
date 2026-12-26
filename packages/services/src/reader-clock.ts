@@ -14,12 +14,15 @@ export const READER_ZONE_MAX_CHARS = 64;
 export const READER_LOCALE_MAX_CHARS = 35;
 
 const ZONE_SHAPE = /^[A-Za-z0-9_+\-/]+$/;
+/** A fixed offset a platform spells with a colon ("+05:30"); the shape above keeps the colon out. */
+const OFFSET_ZONE_SHAPE = /^[+-](?:[01]\d|2[0-3]):[0-5]\d$/;
 const LOCALE_SHAPE = /^[A-Za-z0-9-]+$/;
 
 /** The zone a client states, or `undefined` for none or one this runtime cannot read. */
 export function parseReaderZone(raw: unknown, field = "zone"): string | undefined {
   if (raw === undefined || raw === null || raw === "") return undefined;
-  if (typeof raw !== "string" || raw.length > READER_ZONE_MAX_CHARS || !ZONE_SHAPE.test(raw)) {
+  if (typeof raw !== "string" || raw.length > READER_ZONE_MAX_CHARS ||
+      !(ZONE_SHAPE.test(raw) || (field === "zone" && OFFSET_ZONE_SHAPE.test(raw)))) {
     throw new ServiceError("validation_failed", 400, `${field} must be an IANA time zone name`);
   }
   try {

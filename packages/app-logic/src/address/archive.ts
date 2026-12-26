@@ -9,8 +9,8 @@
  * {@link AddressView.coverage} is the field the view must render a sentence from: `senders-only` means
  * mail sent TO the address older than this mirror is missing and we know it. The toggle reaches the
  * wire: one archive request per (address, direction), and a toggle back re-uses the answer held —
- * except an answer taken mid-import, which is evicted once a completed answer lands, so the toggle
- * back asks for it again instead of serving the stale one.
+ * except an answer taken mid-import, which is never held, so the toggle back asks for it again
+ * instead of serving the stale one.
  */
 
 /**
@@ -248,7 +248,7 @@ function useArchivePass(
     outcome: AddressArchive;
   } | null>(null);
   /** Answers already held for this address, per direction: a toggle back shows one at once, asking
-   * nothing — except the mid-import ones, evicted once a completed answer lands (see the request). */
+   * nothing — except mid-import ones, which are never held, so revisiting them asks again. */
   const cache = useMemo(
     () => ({ engine, limit, address, answers: new Map<AddressDirection, AddressArchive>() }),
     [engine, limit, address],
@@ -281,7 +281,9 @@ function useArchivePass(
   const put = useCallback(
     (next: { address: string; direction: AddressDirection; outcome: AddressArchive }): void => {
       signal.set(next.outcome);
-      if (next.address === cache.address && next.outcome.state === "ready")
+      // Only completed answers are held; a mid-import one would be handed back still saying
+      // "importing" after the letters have landed. Every live outcome is published either way.
+      if (next.address === cache.address && next.outcome.state === "ready" && !next.outcome.importing)
         cache.answers.set(next.direction, next.outcome);
       setPass({ ...next, engine: cache.engine });
     },
@@ -327,14 +329,6 @@ function useArchivePass(
       })
       .then((outcome: ServerAddressOutcome) => {
         if (!live) return;
-        // A COMPLETED ANSWER EVICTS THE MID-IMPORT ONES: an answer held from while the store was
-        // still importing would otherwise be handed back on a toggle, still saying "importing" over
-        // letters the just-landed answer already holds. Only those are evicted; every other answer
-        // stays reusable until a completed one arrives.
-        if (outcome.state === "ready" && outcome.importing !== true) {
-          for (const [held, kept] of cache.answers)
-            if (kept.state === "ready" && kept.importing) cache.answers.delete(held);
-        }
         put({
           address,
           direction,
