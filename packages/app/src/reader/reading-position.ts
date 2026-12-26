@@ -12,6 +12,7 @@ export function useFilterPosition(scroller: HTMLElement | null, top: number | un
       disposed = true;
       observer?.disconnect();
       for (const event of gestures) scroller.removeEventListener(event, stop);
+      scroller.removeEventListener("keydown", onKey);
     };
     const stop = () => {
       if (disposed) return;
@@ -23,10 +24,16 @@ export function useFilterPosition(scroller: HTMLElement | null, top: number | un
       scrollProgrammatically(scroller, top);
       if (Math.abs(scroller.scrollTop - top) < 1) stop();
     };
-    const gestures = ["wheel", "touchstart", "pointerdown", "keydown"];
+    const gestures = ["wheel", "touchstart", "pointerdown"];
+    // A lone Shift, Control, Alt, Meta or AltGraph is not a move away from the letter.
+    const onKey = (event: KeyboardEvent) => {
+      if (["Shift", "Control", "Alt", "Meta", "AltGraph"].includes(event.key)) return;
+      stop();
+    };
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(restore);
     if (scroller.lastElementChild) observer?.observe(scroller.lastElementChild);
     for (const event of gestures) scroller.addEventListener(event, stop, { passive: true });
+    scroller.addEventListener("keydown", onKey, { passive: true });
     restore();
     return dispose;
   }, [top, scroller]);

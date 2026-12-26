@@ -39,7 +39,9 @@ for (const segment of ["screened", "spam"] as const) {
       { at: `#/screener/${segment}` },
     );
     const shown = screen.getByRole("button", { name: /^Decided correspondent:/ });
-    expect(shown.getAttribute("aria-description")).toBe("Read · Screening in the menu");
+    expect(shown.getAttribute("aria-description")).toBe(
+      segment === "screened" ? "Read · 1 held · Screening in the menu" : "Read · Screening in the menu",
+    );
     expect(shown.parentElement!.hasAttribute("data-unread")).toBe(false);
   });
 }

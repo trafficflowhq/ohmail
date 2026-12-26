@@ -457,14 +457,21 @@ export function ThemeProvider({
   useEffect(() => {
     if (stored === null) return;
     const root = document.documentElement;
+    /* A later choice unmounts this effect while a queued crossfade callback may still run:
+       once it is not the current effect, its stamp would clobber the newer theme. */
+    let current = true;
     /* The STAMP goes inside the crossfade and the storage write stays outside it: the helper's
        callback is what the document is snapshotted around, and a jar write is not a paint. The
        adoption stamp below runs before the arming effect's frame, so it is instant — the window
        does not fade into existence. */
     withSchemeTransition(() => {
+      if (!current) return;
       if (stored === "system") delete root.dataset.theme;
       else root.dataset.theme = stored;
     });
+    return () => {
+      current = false;
+    };
   }, [stored]);
 
   useEffect(() => {

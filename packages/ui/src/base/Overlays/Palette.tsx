@@ -61,6 +61,12 @@ export function Palette(props: PaletteProps) {
   const list = useRef<HTMLDivElement | null>(null);
   const id = useId();
   const [marked, setMarked] = useState(0);
+  /* The mark starts at the first command at every open, not at a new list identity while open. */
+  const [shown, setShown] = useState(open);
+  if (shown !== open) {
+    setShown(open);
+    if (open) setMarked(0);
+  }
   const at = Math.max(0, Math.min(commands.length - 1, marked));
   useLayoutEffect(() => {
     const box = list.current;

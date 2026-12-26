@@ -54,6 +54,9 @@ import { useRowSelection } from "../place-list/use-row-selection.js";
 /** A place as an operator spells it: its name in lower case, its spaces dropped. */
 const spelled = (name: string): string => name.toLowerCase().split(" ").join("");
 
+/** Likewise with every kind of gap dropped, so a name holding a nonbreaking space matches too. */
+const squished = (name: string): string => name.toLowerCase().replace(/\s+/gu, "");
+
 /** What a finished operator does as its filter, or null where it names none (it is then searched as words). */
 function actOf(op: TypedOperator, model: SearchListModel, beside: SearchBeside): (() => void) | null {
   const value = op.value.toLowerCase();
@@ -74,7 +77,8 @@ function actOf(op: TypedOperator, model: SearchListModel, beside: SearchBeside):
       /* The exact spelling of a name wins over one whose spaces collapse to the same word. */
       const place =
         items.find((it) => it.pick.group === "folder" && shown(it).toLowerCase() === value) ??
-        items.find((it) => it.pick.group === "folder" && spelled(shown(it)) === value);
+        items.find((it) => it.pick.group === "folder" && spelled(shown(it)) === value) ??
+        items.find((it) => it.pick.group === "folder" && squished(shown(it)) === value);
       if (!place) return null;
       return () => {
         if (!place.pressed) model.pick(place.pick);

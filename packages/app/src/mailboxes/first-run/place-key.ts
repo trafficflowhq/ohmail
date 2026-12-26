@@ -12,6 +12,17 @@ export function usePlaceKey(): (event: KeyboardEvent) => Place | "first" | undef
   const armed = useRef<number | null>(null);
   return (event) => {
     const since = armed.current;
+    /* A held s repeats without ending or extending the prefix; modifiers, composition and the IME path still end it. */
+    const held =
+      event.repeat &&
+      event.key === "s" &&
+      !event.altKey &&
+      !event.ctrlKey &&
+      !event.metaKey &&
+      !event.shiftKey &&
+      !event.nativeEvent.isComposing &&
+      event.keyCode !== 229;
+    if (held) return undefined;
     armed.current = null;
     if (event.altKey || event.ctrlKey || event.metaKey || event.repeat) return undefined;
     if (event.nativeEvent.isComposing || event.keyCode === 229) return undefined;

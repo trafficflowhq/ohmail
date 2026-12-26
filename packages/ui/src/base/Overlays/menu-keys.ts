@@ -86,6 +86,14 @@ export function menuKeys(
     if (dialog) cycleTab(e, el);
     else onClose();
   } else if (e.key === "ArrowDown" || e.key === "ArrowUp" || e.key === "Home" || e.key === "End") {
+    // An open word belongs to the input method: it keeps the arrows, so nothing here moves or claims.
+    if (
+      e.target instanceof HTMLInputElement &&
+      (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229)
+    ) {
+      e.stopPropagation();
+      return;
+    }
     if (e.target instanceof HTMLInputElement && (e.target.type === "date" || e.target.type === "time")) {
       e.stopPropagation();
       return;

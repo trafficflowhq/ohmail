@@ -28,6 +28,9 @@ import type { LetterControl, LetterDetailsState, LetterNotice } from "./ports.js
 const CARD_RECIPIENT_CHIPS = 2;
 
 const nameOf = (p: { name: string | null; address: string }): string => p.name?.trim() || p.address;
+/** The folded reader's spoken list says each shown name as the line prints it: a blind copy keeps its field label. */
+const spokenNames = (shown: readonly { fieldLabel?: string; name: string }[]): string =>
+  shown.map((p, at) => (at > 0 && p.fieldLabel ? `${p.fieldLabel} ${p.name}` : p.name)).join(", ");
 /** Everybody who wrote it: a joint letter names several, and shows them all. */
 const authorsOf = (message: EngineMessage) => message.authors ?? [message.from];
 
@@ -146,7 +149,7 @@ export function useLetterHeadPresentation(props: LetterHeadProps) {
           text: tm("moreRecipients", { count }),
           name: tm("moreRecipientsAriaField", {
             field: group.word,
-            names: shown.map((p) => p.name).join(", "),
+            names: spokenNames(shown),
             count,
             action: recipientName,
           }),

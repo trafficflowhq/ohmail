@@ -19,13 +19,22 @@ import { useReaderVisit, type ReaderMarkSeen } from "../reading/reader-seen.js";
 import { useTakeEntered } from "./entered.js";
 import { useListWalk, type ListArrival, type ListWalk, type ListWalkSeat } from "./walk.js";
 
+/* The arrival instant, parsed once per row object: the parse is kept with the ISO string it came from, so a row
+   whose arrival changes is parsed again. Rows are never matched by id — a fresh copy of a letter is parsed again. */
+const arrivalCache = new WeakMap<EngineMessage, { iso: string | null; ms: number }>();
+
+function arrivalAt(m: EngineMessage): number {
+  const iso = m.sortAt ?? m.date;
+  const cached = arrivalCache.get(m);
+  if (cached !== undefined && cached.iso === iso) return cached.ms;
+  const ms = iso === null ? Number.NEGATIVE_INFINITY : Date.parse(iso) || 0;
+  arrivalCache.set(m, { iso, ms });
+  return ms;
+}
+
 /** Newest first by when it arrived — the clamped arrival where there is one, else the date; a row with neither last; equal instants by id, so the order never wavers. */
 export function newestFirst(a: EngineMessage, b: EngineMessage): number {
-  const at = (m: EngineMessage): number => {
-    const iso = m.sortAt ?? m.date;
-    return iso === null ? Number.NEGATIVE_INFINITY : Date.parse(iso) || 0;
-  };
-  return at(b) - at(a) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+  return arrivalAt(b) - arrivalAt(a) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 }
 
 /** Newest first by the letter's own date, as the server pages a folder: rows of a later page never stand above the earlier ones. */
