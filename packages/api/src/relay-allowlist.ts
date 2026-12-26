@@ -21,6 +21,7 @@ export interface RelaySpec {
 export const RELAY_ALLOWLIST: readonly RelaySpec[] = [
   { method: "DELETE", pattern: "/account" },
   { method: "DELETE", pattern: "/auth/2fa/totp" },
+  { method: "DELETE", pattern: "/auth/passkeys/:id" },
   { method: "DELETE", pattern: "/calendar/connections/:id" },
   { method: "DELETE", pattern: "/calendar/writes/:id" },
   { method: "DELETE", pattern: "/devices/:id" },
@@ -47,6 +48,7 @@ export const RELAY_ALLOWLIST: readonly RelaySpec[] = [
   { method: "GET", pattern: "/account/screening" },
   { method: "GET", pattern: "/attachments/:id" },
   { method: "GET", pattern: "/auth/audit" },
+  { method: "GET", pattern: "/auth/passkeys" },
   { method: "GET", pattern: "/auth/session" },
   { method: "GET", pattern: "/away-responder" },
   { method: "GET", pattern: "/calendar/connect" },
@@ -124,6 +126,7 @@ export const RELAY_ALLOWLIST: readonly RelaySpec[] = [
   { method: "PATCH", pattern: "/account/ai" },
   { method: "PATCH", pattern: "/account/screening" },
   { method: "PATCH", pattern: "/account/storage" },
+  { method: "PATCH", pattern: "/auth/passkeys/:id" },
   { method: "PATCH", pattern: "/calendar/calendars/:id" },
   { method: "PATCH", pattern: "/calendar/settings" },
   { method: "PATCH", pattern: "/calendar/suggestions/:id" },

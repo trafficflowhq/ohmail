@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { Answer } from "../contract.js";
 import { gatedAsk, type GatedAnswer } from "../gated.js";
 import {
   SECURITY_START,
@@ -42,6 +43,17 @@ export function useSecurity(door: SecurityDoor): SecurityModel {
         // The verb was taken whatever this read says: a read that gave no answer is a read that failed.
         step({ kind: "read", answer: await door.read().catch(() => UNANSWERED) });
       };
+      /** A verb whose answer carries nothing: once taken, what is enrolled is read again. */
+      const changed = async (answer: Answer<null>): Promise<GatedAnswer> => {
+        if (!answer.ok) return answer;
+        await readAgain();
+        return TAKEN;
+      };
+      /** One passkey's verb: refused with a sentence, the list is read again too, for it may be gone on another device. */
+      const listed = async (answer: Answer<null>): Promise<GatedAnswer> => {
+        if (!answer.ok && "said" in answer) await readAgain();
+        return changed(answer);
+      };
       /** The door's call for a verb, and what follows a verb that was taken. */
       const perform = async (act: SecurityAct): Promise<GatedAnswer> => {
         switch (act.kind) {
@@ -65,12 +77,14 @@ export function useSecurity(door: SecurityDoor): SecurityModel {
             await readAgain();
             return TAKEN;
           }
-          case "removeAuthenticator": {
-            const taken = await door.removeAuthenticator();
-            if (!taken.ok) return taken;
-            await readAgain();
-            return TAKEN;
-          }
+          case "removeAuthenticator":
+            return changed(await door.removeAuthenticator());
+          case "addPasskey":
+            return changed(door.addPasskey ? await door.addPasskey(() => alive.current) : UNANSWERED);
+          case "renamePasskey":
+            return listed(await door.renamePasskey(act.id, act.label));
+          case "removePasskey":
+            return listed(await door.removePasskey(act.id));
         }
       };
       void perform(next.run.act).then(
@@ -111,7 +125,7 @@ export function useSecurity(door: SecurityDoor): SecurityModel {
 
   const ask = useMemo(() => gatedAsk(state.gate, send), [state.gate, send]);
   return useMemo(
-    () => securityModelOf(state, ask, send, () => checkCodes(state.codes)),
-    [state, ask, send, checkCodes],
+    () => securityModelOf(state, ask, send, () => checkCodes(state.codes), door.addPasskey !== undefined),
+    [state, ask, send, checkCodes, door],
   );
 }

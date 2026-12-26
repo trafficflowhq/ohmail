@@ -85,8 +85,8 @@ export const MAX_SUBJECT_SCAN = 300;
  */
 const EMPTY_BRACKET_PAIR = /^[\[\(\{]\s*[\]\)\}]$/;
 
-export function subjectCandidates(subject: string): string[] {
-  const line = stripReplyPrefixes(subject).slice(0, MAX_SUBJECT_SCAN);
+/** The shared candidate scanner: bracketed runs, plus (when `labels`) the leading label. */
+function candidatesOf(line: string, labels: boolean): string[] {
   /** `0` = a bracketed tag the sender wrote, `1` = a label inferred from punctuation. */
   const out: Array<{ token: string; rank: 0 | 1 }> = [];
 
@@ -104,7 +104,8 @@ export function subjectCandidates(subject: string): string[] {
 
   // The leading label, if the line opens with one — but never a fragment cut inside a bracketed
   // tag: `[Order-123]` would otherwise offer `[Order`, matching every order of the sender.
-  const sep = line.search(/[:–—|»-]/);
+  // The body scan asks for no labels: prose's first colon is a greeting, not a label.
+  const sep = labels ? line.search(/[:–—|»-]/) : -1;
   const sepInsideTag = tagSpans.some(([start, len]) => sep >= start && sep < start + len);
   if (sep > 0 && !sepInsideTag) {
     const label = line.slice(0, sep).trim();
@@ -130,6 +131,10 @@ export function subjectCandidates(subject: string): string[] {
       return true;
     })
     .map(({ token }) => token);
+}
+
+export function subjectCandidates(subject: string): string[] {
+  return candidatesOf(stripReplyPrefixes(subject).slice(0, MAX_SUBJECT_SCAN), true);
 }
 
 /**
@@ -197,21 +202,8 @@ export function detectBodyToken(focusText: string, othersTexts: readonly string[
   const head = focusText.slice(0, MAX_BODY_SCAN);
   const stripped = head.trim();
   const haystacks = othersTexts.map((t) => t.slice(0, MAX_BODY_SCAN).toLowerCase());
-  // Longest first — the subject detection's within-class tie-break, for its reason: the longer
-  // bracketed run is the more specific tag. Duplicates collapse case-insensitively, keeping the
-  // sender's own capitalisation of the first occurrence.
-  const seen = new Set<string>();
-  const candidates: string[] = [];
-  for (const m of head.matchAll(/\[([^[\]]{1,80})\]|\(([^()]{1,80})\)|\{([^{}]{1,80})\}/g)) {
-    const token = m[0]!.trim();
-    if (token.length < MIN_SUBJECT_TOKEN_CHARS) continue;
-    const k = token.toLowerCase();
-    if (seen.has(k)) continue;
-    seen.add(k);
-    candidates.push(token);
-  }
-  candidates.sort((a, b) => b.length - a.length);
-  for (const token of candidates) {
+  // Same scanner as the subject's, without labels: bracketed runs only, blank pairs refused.
+  for (const token of candidatesOf(head, false)) {
     if (token.toLowerCase() === stripped.toLowerCase()) continue;   // the whole visible text
     const needle = token.toLowerCase();
     if (haystacks.some((h) => h.includes(needle))) return token;    // repeats, so it is a tag

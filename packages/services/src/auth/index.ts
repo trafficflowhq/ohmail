@@ -48,7 +48,7 @@ export { totpNow, newTotpSecret, totpUri, verifyTotp, type TotpVerification } fr
 export { resolveSession, sessionEmailVerifiedAt, type ResolvedSessionCore, type SessionScope } from "./resolve-session.js";
 export type {
   AuthConfig, AuthDeps,
-  SessionUser, TwofaEnrolled, LoginChallenge, SessionEstablished, OAuthTokens,
+  SessionUser, TwofaEnrolled, PasskeyDTO, LoginChallenge, SessionEstablished, OAuthTokens,
   RecoveryCodesResp, Device, AuthAuditEvent, ReuseSweep,
   // The enrollment-scoped first session.
   EnrollmentSessionEstablished, RegistrationResult, LoginResult,

@@ -23,6 +23,12 @@ const VERBS = {
   activate: nothing,
   cancelAuthenticator: nothing,
   removeAuthenticator: nothing,
+  addPasskey: nothing,
+  askRenamePasskey: nothing,
+  typePasskey: nothing,
+  askRemovePasskey: nothing,
+  confirmPasskey: nothing,
+  cancelPasskey: nothing,
 } satisfies Partial<SecurityModel>;
 const ASKED: GatedAsk = { onVerified: nothing, onCancel: nothing, onDiscarded: nothing };
 
@@ -30,11 +36,28 @@ const ASKED: GatedAsk = { onVerified: nothing, onCancel: nothing, onDiscarded: n
 const AT_REST: Enrolled = { passkey: true, authenticator: false, recoveryCodes: true };
 const WITH_BOTH: Enrolled = { passkey: true, authenticator: true, recoveryCodes: true };
 
+const passkey = (id: string, label: string, added: Date, used: Date | null) => ({
+  id,
+  label,
+  createdAt: added.toISOString(),
+  lastUsedAt: used?.toISOString() ?? null,
+});
+/** The two passkeys the pictures draw. */
+const TWO_PASSKEYS: Enrolled = {
+  ...WITH_BOTH,
+  recoveryCount: 9,
+  passkeys: [
+    passkey("laptop", "Laptop", new Date(Date.UTC(2026, 10, 3, 9)), new Date(Date.UTC(2026, 10, 11, 7))),
+    passkey("phone", "Phone", new Date(Date.UTC(2026, 10, 6, 9)), new Date(Date.UTC(2026, 10, 10, 7))),
+  ],
+};
+
 type Data = Omit<SecurityModel, keyof typeof VERBS>;
 const REST: Data = {
   enrolled: { at: "read", ...AT_REST },
   codes: { at: "rest" },
   authenticator: { at: "rest" },
+  passkey: { at: "rest" },
   working: null,
   problem: null,
   nothingRan: false,
@@ -63,6 +86,17 @@ export function securityStates(shown: SecurityShown) {
     }),
     authenticatorOn: state("screen=settings&sec=security&state=totpon", {
       enrolled: { at: "read", ...WITH_BOTH },
+    }),
+    passkeys: state(null, {
+      enrolled: { at: "read", ...TWO_PASSKEYS },
+    }),
+    renamePasskey: state(null, {
+      enrolled: { at: "read", ...TWO_PASSKEYS },
+      passkey: { at: "rename", id: "laptop", label: "Laptop" },
+    }),
+    removePasskey: state(null, {
+      enrolled: { at: "read", ...TWO_PASSKEYS },
+      passkey: { at: "remove", id: "phone" },
     }),
     factor: state("ask=factor&screen=settings&sec=security", { ask: ASKED }),
     windowClosed: state("note=window&screen=settings&sec=security", {

@@ -14,12 +14,14 @@ export interface JumpBackProps {
   title?: string;
   /** A report stands at the same foot. */
   lifted?: boolean;
+  /** Where the keyboard goes when the press lands on a focused button: the box the press scrolls. */
+  focusTarget?: HTMLElement | null;
   onPress?: MouseEventHandler<HTMLButtonElement>;
   ref?: Ref<HTMLButtonElement>;
 }
 
 /** The way back to a column's start. The column that holds it is its frame: it stands at that foot's right corner. */
-export function JumpBack({ label, to, shown, title, lifted, onPress, ref }: JumpBackProps) {
+export function JumpBack({ label, to, shown, title, lifted, focusTarget, onPress, ref }: JumpBackProps) {
   return (
     <button
       ref={ref}
@@ -34,7 +36,12 @@ export function JumpBack({ label, to, shown, title, lifted, onPress, ref }: Jump
       data-tip={title ?? label}
       aria-hidden={shown ? undefined : true}
       tabIndex={shown ? undefined : -1}
-      onClick={onPress}
+      onClick={(event) => {
+        if (event.currentTarget === event.currentTarget.ownerDocument.activeElement) {
+          focusTarget?.focus({ preventScroll: true });
+        }
+        onPress?.(event);
+      }}
     >
       <Icon name={to === "end" ? "godown" : "goup"} size={20} />
     </button>

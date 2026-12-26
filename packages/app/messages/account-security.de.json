@@ -19,6 +19,20 @@
     "byHandLabel": "Oder gib den Schlüssel von Hand ein",
     "copy": "Kopieren",
     "copied": "Kopiert",
-    "copyFailed": "Kopieren fehlgeschlagen"
+    "copyFailed": "Kopieren fehlgeschlagen",
+    "anotherPasskey": "Weiterer Passkey",
+    "add": "Hinzufügen",
+    "addPasskey": "Passkey hinzufügen",
+    "passkeyAdded": "Hinzugefügt {day}",
+    "passkeyUsed": "zuletzt benutzt {day}",
+    "passkeyMore": "Aktionen für {name}",
+    "rename": "Umbenennen",
+    "renamePasskey": "Passkey umbenennen",
+    "passkeyName": "Name",
+    "removePasskeyAsk": "„{name}“ entfernen?",
+    "removePasskeyLine": "Du kannst dich damit nicht mehr anmelden. Deine anderen Geräte werden abgemeldet, dieses bleibt angemeldet.",
+    "passkeyGone": "Diesen Passkey gibt es nicht mehr.",
+    "passkeyHere": "Dieses Gerät hat schon einen Passkey für dieses Konto.",
+    "lastFactor": "Der letzte Weg zum Anmelden bleibt."
   }
 }

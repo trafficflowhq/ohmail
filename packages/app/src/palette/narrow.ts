@@ -4,23 +4,20 @@ export function narrow<T extends { readonly label: string }>(
   query: string,
 ): readonly T[] {
   /* Pasted text brings tabs and nonbreaking spaces: split on any run of whitespace. */
-  const words = query
-    .toLowerCase()
-    .split(/\s+/)
-    .filter((word) => word !== "");
+  const words = query.split(/\s+/).filter((word) => word !== "");
   if (words.length === 0) return rows;
   /* Pasted umlauts may carry a combining mark: also compare the NFC spellings. */
   /* ß written as ss (or the other way) is the same word: compare the ss spellings too. */
-  const wordForms = words.map((word) => {
-    const nfc = word.normalize("NFC");
-    return { plain: word, nfc, ss: nfc.replace(/ß/g, "ss") };
-  });
+  /* A capital prefix lowercases to a final sigma where the label has an internal one. */
+  const forms = (text: string) => {
+    const plain = text.toLowerCase();
+    return { plain, folded: plain.normalize("NFC").replaceAll("ς", "σ").replaceAll("ß", "ss") };
+  };
+  const wordForms = words.map((word) => forms(word));
   return rows.filter((row) => {
-    const label = row.label.toLowerCase();
-    const labelNfc = label.normalize("NFC");
-    const labelSs = labelNfc.replace(/ß/g, "ss");
+    const labelForms = forms(row.label);
     return wordForms.every(
-      (word) => label.includes(word.plain) || labelNfc.includes(word.nfc) || labelSs.includes(word.ss),
+      (word) => labelForms.plain.includes(word.plain) || labelForms.folded.includes(word.folded),
     );
   });
 }

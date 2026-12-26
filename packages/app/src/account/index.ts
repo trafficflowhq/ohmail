@@ -49,7 +49,7 @@ export type {
   WebGroup,
 } from "./devices/model.js";
 export type { InvitesAct, InvitesDoor, InvitesModel, MadeInvite, OpenInvite } from "./invites/model.js";
-export type { Enrolled, SecurityAct, SecurityDoor, SecurityModel } from "./security/model.js";
+export type { Enrolled, Passkey, SecurityAct, SecurityDoor, SecurityModel } from "./security/model.js";
 export type {
   BarSpan,
   StorageBar,
