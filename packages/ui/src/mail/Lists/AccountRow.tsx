@@ -1,4 +1,4 @@
-import { Fragment, type ReactNode } from "react";
+import { Fragment, useId, type ReactNode } from "react";
 import { Avatar, Button, Tag } from "../../base/index.js";
 import { Icon } from "../../icons/Icon.js";
 import { Sheet } from "../Shell/Sheet.js";
@@ -30,12 +30,25 @@ export interface AccountRowProps {
 /** One account in Settings: who it is, what it carries, and its one action. */
 export function AccountRow(props: AccountRowProps) {
   const { name, address, facts, marks, state, carries, offer, expanded, onToggle, children } = props;
+  /* The inline state is hidden at desktop widths, so the state also rides a hidden node as the
+     button's description: one telling of the state on focus, at either width. */
+  const stateId = useId();
   return (
     <Sheet kind="plain">
       <div className="oh-accountrow" data-open={expanded ? "" : undefined}>
         <div className="oh-accountrow-head" onClick={onToggle}>
-          <button type="button" className="oh-control oh-accountrow-row" aria-expanded={expanded}>
+          <button
+            type="button"
+            className="oh-control oh-accountrow-row"
+            aria-expanded={expanded}
+            aria-describedby={state ? stateId : undefined}
+          >
             <Avatar name={name} address={address} />
+            {state ? (
+              <span id={stateId} hidden>
+                {state}
+              </span>
+            ) : null}
             <span className="oh-accountrow-who">
               <b className="oh-accountrow-name">{name}</b>
               {facts?.length || state ? (
@@ -51,7 +64,7 @@ export function AccountRow(props: AccountRowProps) {
                         }
                       >
                         {!i && state ? (
-                          <span className="oh-accountrow-state">
+                          <span className="oh-accountrow-state" aria-hidden="true">
                             {state}
                             {fact ? " · " : ""}
                           </span>
@@ -79,7 +92,7 @@ export function AccountRow(props: AccountRowProps) {
               ))}
             </span>
           ) : state ? (
-            <span className="oh-accountrow-word">
+            <span className="oh-accountrow-word" aria-hidden="true">
               <Tag>{state}</Tag>
             </span>
           ) : null}

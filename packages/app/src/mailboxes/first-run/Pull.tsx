@@ -11,6 +11,13 @@ function durationWords(ms: number, locale: string): string {
   return `${minutes}:${tail}`;
 }
 
+// A whole number hides a slow rate: one letter in four minutes is 0.25, not 0. Below half a letter per minute
+// the rate keeps two decimal places, still numeric for the ICU number formatter.
+function rateShown(rate: number): number {
+  const whole = Math.round(rate);
+  return whole === 0 ? Math.round(rate * 100) / 100 : whole;
+}
+
 export function Pull({ run, say }: StepProps): ReactNode {
   const locale = useLocale();
   const number = new Intl.NumberFormat(locale);
@@ -58,7 +65,7 @@ export function Pull({ run, say }: StepProps): ReactNode {
             ) : pull.etaMs === null || pull.rate === null ? null : (
               <>
                 <Tag>{say("onboarding.etaLeft", { eta: durationWords(pull.etaMs, locale) })}</Tag>
-                <Tag>{say("onboarding.etaRate", { rate: Math.round(pull.rate) })}</Tag>
+                <Tag>{say("onboarding.etaRate", { rate: rateShown(pull.rate) })}</Tag>
               </>
             )}
           </div>

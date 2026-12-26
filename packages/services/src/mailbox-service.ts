@@ -1305,8 +1305,8 @@ export class MailboxService {
       const rows = await db.select().from(mailboxes)
         .where(and(eq(mailboxes.accountId, ctx.accountId), isNull(mailboxes.erasureDoneAt)))
         .orderBy(asc(mailboxes.id));
-      const counts = opts.counts ? await this.messageCounts(ctx, db) : null;
       if (rows.length === 0) return null;
+      const counts = opts.counts ? await this.messageCounts(ctx, db) : null;
       // ONE reading of the clock for the filing facts and every row's `asOf`.
       const now = ctx.now();
       const facts = await this.factsFor(ctx, now, rows.map((r) => r.id), db);

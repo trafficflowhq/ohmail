@@ -41,26 +41,36 @@ function TextPreview({ blob, download, list }: { blob: Blob; download: boolean; 
   const [result, setResult] = useState<{ text: string; truncated: boolean } | "failed" | null>(null);
   useEffect(() => {
     let live = true;
-    void blob
-      .slice(0, MAX_TEXT_CHARS * 4)
-      .text()
-      .then(
-        (text) => {
-          if (live)
-            setResult({
-              // Drop a lone high surrogate so the cut never ends in half a character.
-              text: text.slice(0, MAX_TEXT_CHARS).replace(/[\uD800-\uDBFF]$/, ""),
-              truncated: text.length > MAX_TEXT_CHARS || blob.size > MAX_TEXT_CHARS * 4,
-            });
-        },
-        () => {
-          if (live) setResult("failed");
-        },
-      );
+    const bounded = blob.slice(0, MAX_TEXT_CHARS * 4);
+    // The list path stays plain text; single notes follow their byte-order mark.
+    const read = list
+      ? bounded.text()
+      : bounded.arrayBuffer().then((buffer) => {
+          const bytes = new Uint8Array(buffer);
+          const is32le = bytes[0] === 0xff && bytes[1] === 0xfe && bytes[2] === 0x00 && bytes[3] === 0x00;
+          const is32be = bytes[0] === 0x00 && bytes[1] === 0x00 && bytes[2] === 0xfe && bytes[3] === 0xff;
+          let label = "utf-8";
+          if (!is32le && !is32be && bytes[0] === 0xff && bytes[1] === 0xfe) label = "utf-16le";
+          if (!is32le && !is32be && bytes[0] === 0xfe && bytes[1] === 0xff) label = "utf-16be";
+          return new TextDecoder(label).decode(buffer);
+        });
+    void read.then(
+      (text) => {
+        if (live)
+          setResult({
+            // Drop a lone high surrogate so the cut never ends in half a character.
+            text: text.slice(0, MAX_TEXT_CHARS).replace(/[\uD800-\uDBFF]$/, ""),
+            truncated: text.length > MAX_TEXT_CHARS || blob.size > MAX_TEXT_CHARS * 4,
+          });
+      },
+      () => {
+        if (live) setResult("failed");
+      },
+    );
     return () => {
       live = false;
     };
-  }, [blob]);
+  }, [blob, list]);
   if (result === null) return <p role="status">{t("rendering")}</p>;
   if (result === "failed") return <p role="status">{t("noPreviewTitle")}</p>;
   return (

@@ -504,5 +504,6 @@ export const CURRENCY: ReadonlySet<string> = set("$", "€", "£", "¥", "chf", 
 
 export const NOON_WORDS: ReadonlySet<string> = set("noon", "midday");
 export const ORDINAL_SUFFIXES: ReadonlySet<string> = set("st", "nd", "rd", "th");
-export const DASHES: ReadonlySet<string> = set("-", "–", "—");
+/** The dashes between two clocks: also the typographic, non-breaking and figure dashes (\u2010\u2011\u2012). */
+export const DASHES: ReadonlySet<string> = set("-", "\u2010", "\u2011", "\u2012", "–", "—");
 export const RANGE_WORDS: ReadonlySet<string> = set("to", "till", "until", "bis");

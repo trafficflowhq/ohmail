@@ -55,12 +55,32 @@ function decodeUtf8(bytes: Uint8Array): string {
   let out = "";
   for (let i = 0; i < bytes.length; ) {
     const b = bytes[i]!;
-    let cp: number;
-    if (b < 0x80) { cp = b; i += 1; }
-    else if (b < 0xe0) { cp = ((b & 0x1f) << 6) | (bytes[i + 1]! & 0x3f); i += 2; }
-    else if (b < 0xf0) { cp = ((b & 0x0f) << 12) | ((bytes[i + 1]! & 0x3f) << 6) | (bytes[i + 2]! & 0x3f); i += 3; }
-    else { cp = ((b & 0x07) << 18) | ((bytes[i + 1]! & 0x3f) << 12) | ((bytes[i + 2]! & 0x3f) << 6) | (bytes[i + 3]! & 0x3f); i += 4; }
-    out += String.fromCodePoint(cp);
+    if (b < 0x80) { out += String.fromCodePoint(b); i += 1; continue; }
+    let width = 0;
+    let cp = 0;
+    if (b >= 0xc2 && b <= 0xdf) { width = 2; cp = b & 0x1f; }
+    else if (b >= 0xe0 && b <= 0xef) { width = 3; cp = b & 0x0f; }
+    else if (b >= 0xf0 && b <= 0xf4) { width = 4; cp = b & 0x07; }
+    if (width === 0) { out += String.fromCodePoint(0xfffd); i += 1; continue; }
+    let taken = 1;
+    let broken = false;
+    while (taken < width) {
+      if (i + taken >= bytes.length) { broken = true; break; }
+      const c = bytes[i + taken]!;
+      let lo = 0x80;
+      let hi = 0xbf;
+      if (taken === 1) {
+        if (b === 0xe0) lo = 0xa0;
+        else if (b === 0xed) hi = 0x9f;
+        else if (b === 0xf0) lo = 0x90;
+        else if (b === 0xf4) hi = 0x8f;
+      }
+      if (c < lo || c > hi) { broken = true; break; }
+      cp = (cp << 6) | (c & 0x3f);
+      taken += 1;
+    }
+    if (broken) { out += String.fromCodePoint(0xfffd); i += taken; }
+    else { out += String.fromCodePoint(cp); i += width; }
   }
   return out;
 }

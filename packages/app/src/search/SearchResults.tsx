@@ -84,7 +84,7 @@ export function SearchResults({
         {similar ? t("similarHead") : t("results")}
       </GroupHeading>
       {similar && model.partsSaid ? <ListLine fine>{t("saidPart")}</ListLine> : null}
-      <Rows listLabel={similar && !placed ? t("similarHead") : t("aria")}>
+      <Rows listLabel={similar ? t("similarHead") : t("aria")}>
         {leading ? <div aria-hidden data-window-top="" style={{ height: model.window.padTop }} /> : null}
         {rows}
         {(placed || similar || model.window.end <= exactCount) && model.window.padBottom > 0 ? (

@@ -50,7 +50,8 @@ const BY_CODE: Readonly<Record<string, AttachmentFaultClass>> = {
 };
 
 export function attachmentFaultClass(code: string | null | undefined, status?: number | null): AttachmentFaultClass {
-  const named = code == null ? undefined : BY_CODE[code];
+  // Own entries only: reading with "constructor" or "toString" must not reach the prototype.
+  const named = code != null && Object.hasOwn(BY_CODE, code) ? BY_CODE[code] : undefined;
   if (named !== undefined) return named;
   if (status === 401) return "signed_out";
   if (typeof status === "number" && status >= 400 && status < 500) return "refused";

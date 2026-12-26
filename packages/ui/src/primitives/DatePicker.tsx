@@ -267,6 +267,9 @@ export function DatePicker({
      */
     const target = e.target as HTMLElement | null;
     if (!target || !target.hasAttribute("data-day")) return;
+    /* Alt+Arrow is the browser's own history back and forward; claiming it here would cancel that
+       and move the grid instead. Leave it unclaimed for the browser. */
+    if (e.altKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")) return;
     switch (e.key) {
       case "ArrowLeft": claim(); return move(addDays(cursor, -1));
       case "ArrowRight": claim(); return move(addDays(cursor, 1));

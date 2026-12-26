@@ -84,6 +84,7 @@ export function YearView({ input, acts, edge }: YearViewProps) {
               </h2>
               <MiniMonth
                 size="year"
+                label={`${name} ${m.month.slice(0, 4)}`}
                 weekdays={letters}
                 days={m.days.map((d, index) => ({
                   id: d.id,

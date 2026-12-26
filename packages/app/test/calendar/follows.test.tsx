@@ -1687,8 +1687,18 @@ it.each(["week/2026-11-16", "agenda/2026-11-16", "month/2026-11-16", "find?q=Wor
   },
 );
 
+/** A save's wait is measured on the steady clock, so the drawn time moves both. */
+const SAVE_CLOCKS = [
+  "setTimeout",
+  "clearTimeout",
+  "setInterval",
+  "clearInterval",
+  "Date",
+  "performance",
+] as const;
+
 it("shows a slow save on the open card until confirmed", async () => {
-  vi.useFakeTimers();
+  vi.useFakeTimers({ toFake: [...SAVE_CLOCKS] });
   onTestFinished(() => vi.useRealTimers());
   const world = previewWorld();
   const read = world.port.events;
@@ -1754,12 +1764,12 @@ it.each([
 });
 
 it.each([
-  ["day/2026-11-16", "ccd7c8bec03e5c3a97bb73381752e9d4566e3d98425569a5372bc39d774c33b9"],
-  ["week/2026-11-16", "3ea56dbc7c2a241e06d49294673e811a1db2ad232158b78cfcc0e9abf5ea3ab6"],
-  ["year/2026-11-16", "2b450e778c6130ad0046d28bd318d49cce961b19b52d3bee9b0cd98c6b5d3128"],
-  ["agenda/2026-11-16", "aa2c81be6d8209ef65afae54a7462432ee5359d32cba2f622f1a98a02582ea9f"],
-  ["find?q=Workshop", "e3a403da50f393e0b0d91459d8bcfc1462e1cb6158b12ee626fd1e25a437a37b"],
-  ["agenda/2026-11-16/e/0", "bd8f86fdaeeda267e2e848d9e20e9772aa1dc3d58c843ee06c93af26a177d628"],
+  ["day/2026-11-16", "243837372c445177f5ae6740a5e12680514f8e2570e8dccd50defbc29d5e6133"],
+  ["week/2026-11-16", "99ae45e92b81c1992036db4997c18c98fe2b292a87ad600f12ea1610d572ccd5"],
+  ["year/2026-11-16", "47b67b04e2c1b8073aebb6cbd496f159f9b9c42621b465f771432c0d2ecd0b10"],
+  ["agenda/2026-11-16", "53f49354ca98d975971719aa89acc3fd0dab85fa4aeddd2d3f17b6ebbebc7c71"],
+  ["find?q=Workshop", "40f2c194cbb3bfd922b36953bfadc12dc1b5b7bf87319c9ae31a98ca16e42fd3"],
+  ["agenda/2026-11-16/e/0", "9e8f2cf3e2d70884431a4138010c7ca823ca293ca00b46ec13be6f43105b75cb"],
   ["from-mail", "61c131a9f8a494a6288980c3c427809425824e3e72fa4f54944c95f2440a974d"],
   ["calendars", "be22b2740302f9f8cd2e6ad0aa3d2141ec035437f5ed5e713fb8d5abb5393c63"],
 ])("keeps the phone calendar markup at %s", async (view, expected) => {
@@ -1793,7 +1803,7 @@ it("leaves the phone event through the labelled Agenda button", () => {
 });
 
 it.each(["fast save", "no proof of success"])("leaves no saved label after a %s", async (mode) => {
-  vi.useFakeTimers();
+  vi.useFakeTimers({ toFake: [...SAVE_CLOCKS] });
   onTestFinished(() => vi.useRealTimers());
   const world = previewWorld();
   const read = world.port.events;
@@ -1927,7 +1937,7 @@ it("opens the first occurrence of a refused series from its single waiting row",
 });
 
 it("names Outlook in a delayed provider handoff", async () => {
-  vi.useFakeTimers();
+  vi.useFakeTimers({ toFake: [...SAVE_CLOCKS] });
   onTestFinished(() => vi.useRealTimers());
   const world = previewWorld();
   world.put("calendar_connection", connection.id, { ...connection, provider: "microsoft" });

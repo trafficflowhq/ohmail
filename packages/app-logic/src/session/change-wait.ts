@@ -37,6 +37,10 @@ function browserHold(requested: number | undefined): number {
     : 0;
 }
 
+function isJsonMedia(headers: Headers): boolean {
+  return headers.get("content-type")?.toLowerCase().startsWith("application/json") === true;
+}
+
 /** Present a sequence of single replies to the same foreground scheduler as EventSource. */
 export function changeWait(
   send: Send,
@@ -108,7 +112,7 @@ export function changeWait(
         signal,
         headers: { "x-ohmail-wait": after, ...(hold ? { "x-ohmail-wait-ms": String(hold) } : {}) },
       });
-      if (res.status !== 200 || !res.headers.get("content-type")?.startsWith("application/json")) {
+      if (res.status !== 200 || !isJsonMedia(res.headers)) {
         void res.body?.cancel().catch(() => {});
         return fail(res.status === 200 || (res.status >= 500 && res.status !== 503));
       }

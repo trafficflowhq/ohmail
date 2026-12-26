@@ -360,11 +360,14 @@ function readDav(body: Uint8Array, limits: MultistatusLimits, complete?: Complet
             if (at.response!.status !== null) at.incomplete = true;
             at.response!.status = statusOf(own);
             break;
-          case "blockStatus":
+          case "blockStatus": {
             if (at.block!.status !== 0) at.incomplete = true;
             at.block!.status = statusOf(own);
+            // A server that separates the digits with tabs: its 200 reads as the plain 200, and nothing else.
+            if (at.block!.status === 0 && statusOf(own.replace(/\t/g, " ")) === 200) at.block!.status = 200;
             if (at.block!.status === 0) at.incomplete = true;
             break;
+          }
           case "propstat":
             if (!at.block!.hasProp || at.block!.status === 0) at.incomplete = true;
             at.response!.propstats.push({ status: at.block!.status, props: at.block!.props });

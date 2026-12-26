@@ -215,6 +215,15 @@ export function followRows(
      as half of the rows are found, or as soon as half can no longer be reached. */
   let reach = inView.filter((it) => it.slot !== undefined).length;
   const above = was.filter((row) => row.top + row.height <= edge);
+  /* A lone row under the edge moving up: if the nearest surviving row above now stands under it,
+     the conversation passed its neighbour — the scroller stays at the foot. */
+  if (moved(held) < 0 && reach === 1) {
+    for (let k = above.length - 1; k >= 0; k -= 1) {
+      const prev = find(above[k]!);
+      if (prev.slot !== undefined && prev.slot > held.slot!) return 0;
+      if (prev.slot !== undefined) break;
+    }
+  }
   for (let k = 0; k < above.length; k += 1) {
     if (reach * 2 >= was.length || (reach + above.length - k) * 2 < was.length) break;
     if (find(above[k]!).slot !== undefined) reach += 1;

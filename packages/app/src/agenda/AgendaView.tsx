@@ -21,6 +21,7 @@ import {
   clockTime,
   dayLong,
   dayShort,
+  monthName,
   monthOfDay,
   firstOfMonth,
   shiftMonth,
@@ -368,6 +369,7 @@ function PhoneMonth({
       <MiniMonth
         size="phone"
         busyDots={busyDots}
+        label={monthName(monthOfDay(input.anchor), locale, yearOf(input.today))}
         weekdays={weekdayNames(locale, input.weekStart, "narrow")}
         days={weeks.flatMap((w) =>
           w.days.map((d) => ({

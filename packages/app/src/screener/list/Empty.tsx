@@ -92,14 +92,15 @@ export function Empty({ view }: { view: ScreenerView }) {
   const some =
     notYet !== null && !notYet.every ? (
       <>
-        {notYet.mailboxes.map((m) => (
-          <div role="list" key={m.id}>
+        <div role="list">
+          {notYet.mailboxes.map((m) => (
             <WaitRow
+              key={m.id}
               what={t(one(m.why), { address: displayAddress(m.address) })}
               why={t(m.why === "handed_back" ? "handedBackWhy" : "notOrganizingWhy")}
             />
-          </div>
-        ))}
+          ))}
+        </div>
         {press !== null ? <ListLine act={{ ...press, quiet: true }} /> : null}
       </>
     ) : null;

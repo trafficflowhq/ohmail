@@ -203,8 +203,13 @@ interface Written {
 
 /** Graph's `{ dateTime, timeZone }` as written. */
 function writtenOf(v: unknown): Written | null | "zone_name_too_long" {
-  if (!isRecord(v) || typeof v.dateTime !== "string" || v.dateTime.length > GRAPH_TIME_MAX_CHARS) return null;
-  const m = GRAPH_TIME.exec(v.dateTime);
+  if (!isRecord(v) || typeof v.dateTime !== "string" || v.dateTime.length > GRAPH_TIME_MAX_CHARS + 1)
+    return null;
+  const zone = filled(v.timeZone) ?? "UTC";
+  // Graph closes a UTC time with Z; on the clock that is already UTC it names the same wall.
+  const text = UTC_NAMES.has(zone) && v.dateTime.endsWith("Z") ? v.dateTime.slice(0, -1) : v.dateTime;
+  if (text.length > GRAPH_TIME_MAX_CHARS) return null;
+  const m = GRAPH_TIME.exec(text);
   if (m === null) return null;
   const wall = {
     year: Number(m[1]),
@@ -215,7 +220,6 @@ function writtenOf(v: unknown): Written | null | "zone_name_too_long" {
     second: Number(m[6]),
   };
   if (!isValidWall(wall)) return null;
-  const zone = filled(v.timeZone) ?? "UTC";
   return zone.length > MAX_ZONE_NAME_CHARS ? "zone_name_too_long" : { wall, zone };
 }
 

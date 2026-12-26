@@ -15,10 +15,24 @@ export function knownZones(): readonly string[] {
 }
 export const zoneName = (zone: string) => zone.replaceAll("_", " ");
 
+/** Cities written two ways; the zone list carries one spelling, people search with the other. */
+const citySpellings: Record<string, string> = {
+  kiev: "kyiv",
+  kyiv: "kiev",
+  katmandu: "kathmandu",
+  kathmandu: "katmandu",
+};
+
 export function zoneForCity(city: string): string | undefined {
   const word = city.toLowerCase();
   if (word === "lissabon") return "Europe/Lisbon";
   if (word === "zürich") return "Europe/Zurich";
   if (word === "gmt" || word === "utc") return "UTC";
-  return knownZones().find((zone) => zoneName(zone).split("/").at(-1)?.toLowerCase() === word);
+  const zones = knownZones();
+  const exact = zones.find((zone) => zoneName(zone).split("/").at(-1)?.toLowerCase() === word);
+  if (exact) return exact;
+  const sibling = citySpellings[word];
+  return sibling
+    ? zones.find((zone) => zoneName(zone).split("/").at(-1)?.toLowerCase() === sibling)
+    : undefined;
 }

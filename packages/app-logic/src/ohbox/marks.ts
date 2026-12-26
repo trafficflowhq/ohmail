@@ -58,8 +58,8 @@ export function useMarks(
    */
   const markConversationRead = useCallback(
     (m: EngineMessage) => {
-      const floor = readSetForRef.current(m.id);
-      const set = readSetRef.current.filter((id) => floor.includes(id));
+      const floor = new Set(readSetForRef.current(m.id));
+      const set = readSetRef.current.filter((id) => floor.has(id));
       // A resurfaced open message keeps its own key: ⇧I is its deliberate read, the pin's way out,
       // over every pin of its row as the row's Done.
       const pins = isResurfaced(m)

@@ -56,26 +56,26 @@ export function CalendarFirstStepScope({ port, children }: { port: CalendarPort;
   const read = !loading ? "ready" : mirroredSwitch === undefined ? "loading" : "switched";
   const check =
     typeof enabledAt === "string" && !heldConnection && setup !== NONE ? setup.hasConnections : undefined;
-  const [empty, setEmpty] = useState<{ check: NonNullable<typeof check> } | null>(null);
+  const [empty, setEmpty] = useState<{ check: NonNullable<typeof check>; enabledAt: string } | null>(null);
   useEffect(() => {
-    if (!check) return;
+    if (!check || typeof enabledAt !== "string") return;
     let live = true;
     // A mirror still catching up does not prove the account has no connections.
     void check().then(
       (connected) => {
-        if (live) setEmpty(connected ? null : { check });
+        if (live) setEmpty(connected ? null : { check, enabledAt });
       },
       () => undefined,
     );
     return () => {
       live = false;
     };
-  }, [check]);
+  }, [check, enabledAt]);
   const unconnected =
     !heldConnection &&
     ((!said && mirroredSwitch === null) ||
       said?.unconfigured === true ||
-      (check !== undefined && check === empty?.check));
+      (check !== undefined && empty?.check === check && empty?.enabledAt === enabledAt));
   const preview = calendarOf(host)?.views === "mail-patterns";
   const reading = loading && !unconnected && enabledAt !== null;
   return (

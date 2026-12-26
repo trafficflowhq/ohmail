@@ -61,20 +61,24 @@ export type LiveBodyState =
 export function useLiveBody(messageId: string, wire: LiveBodyWire | undefined): {
   live: LiveBodyState; load: (() => void) | null;
 } {
-  const [held, setHeld] = useState<{ id: string; live: LiveBodyState }>({ id: messageId, live: { state: "idle" } });
-  const current = useRef(messageId);
-  current.current = messageId;
-  useEffect(() => () => { current.current = ""; }, []);
+  const [held, setHeld] = useState<{ id: string; ask: number; live: LiveBodyState }>(
+    { id: messageId, ask: 0, live: { state: "idle" } });
+  /* The newest ask. Leaving a message ends its ask: the answer is dropped, and coming back finds it idle again. */
+  const newest = useRef(0);
+  useEffect(() => () => { newest.current += 1; }, [messageId]);
   const load = useCallback(() => {
     if (!wire) return;
     const id = messageId;
-    setHeld({ id, live: { state: "loading" } });
+    const ask = (newest.current += 1);
+    setHeld({ id, ask, live: { state: "loading" } });
     void wire(id).then((out) => {
-      if (current.current === id) setHeld({ id, live: out });
+      if (newest.current === ask) setHeld({ id, ask, live: out });
     }, () => {
-      if (current.current === id) setHeld({ id, live: { kind: "refused", reason: "failed" } });
+      if (newest.current === ask) setHeld({ id, ask, live: { kind: "refused", reason: "failed" } });
     });
   }, [wire, messageId]);
-  const live = held.id === messageId ? held.live : { state: "idle" as const };
+  const waits = "state" in held.live && held.live.state === "loading";
+  const mine = held.id === messageId && (!waits || held.ask === newest.current);
+  const live = mine ? held.live : { state: "idle" as const };
   return { live, load: wire ? load : null };
 }

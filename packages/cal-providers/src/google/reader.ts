@@ -40,7 +40,7 @@ const usableToken = (v: unknown, max: number): v is string =>
 function quotaSpent(body: Uint8Array): boolean {
   const error = jsonOf(body)?.error;
   const listed = isRecord(error) && Array.isArray(error.errors) ? error.errors : [];
-  return listed.some((e) => isRecord(e) && typeof e.reason === "string" && QUOTA_REASONS.has(e.reason));
+  return listed.some((e) => isRecord(e) && typeof e.reason === "string" && QUOTA_REASONS.has(e.reason.trim()));
 }
 
 /**

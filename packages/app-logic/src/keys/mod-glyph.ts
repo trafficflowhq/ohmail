@@ -21,6 +21,9 @@ import { useSyncExternalStore } from "react";
 export function modGlyph(): string {
   if (typeof navigator === "undefined") return "⌘";
   const platform = navigator.platform ?? "";
+  // A WebKitGTK window may present a Macintosh UA for site compatibility, so the platform
+  // string decides first: a Linux or Windows keyboard has no ⌘ whatever the UA claims.
+  if (/^(Linux|Win)/.test(platform)) return "Ctrl";
   const ua = navigator.userAgent ?? "";
   return /Mac|iPhone|iPad|iPod/.test(platform) || /Macintosh|iPhone|iPad/.test(ua) ? "⌘" : "Ctrl";
 }

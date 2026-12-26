@@ -84,6 +84,8 @@ export function useRowHold(
     },
     onPointerCancelCapture: () => {
       cancelHold();
+      // A cancelled pointer has no release click, so nothing may swallow the next one.
+      heldRef.current = false;
       releaseAction.current = null;
     },
     onContextMenuCapture: (e: MouseEvent<HTMLElement>) => {

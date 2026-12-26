@@ -93,7 +93,12 @@ export function SyncTrigger({
         title={hint}
         onPress={action.run}
         status={{
-          description: checkingLabel || loading ? hint : issue,
+          description:
+            checkingLabel || loading
+              ? hint
+              : counter && percent === null
+                ? [issue, counter].filter(Boolean).join(" · ")
+                : issue,
           mark: (
             <>
               {badge}

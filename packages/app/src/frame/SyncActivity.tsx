@@ -255,7 +255,9 @@ function SyncDetails({
           {percent !== null && total.total !== null ? (
             <>
               <span className="sync-overall">
-                {t("importingOf", { count: total.count, total: total.total })}
+                {total.total === 1
+                  ? t("loadedOf", { count: format(total.count), total: format(total.total) })
+                  : t("importingOf", { count: total.count, total: total.total })}
               </span>
               {total.counting > 0 ? (
                 <>

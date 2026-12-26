@@ -64,11 +64,13 @@ export function devicesPane(parts: DevicesPaneParts): SettingsPane {
       const readSessions = parts.readSessions;
       if (!owner || !readSessions || open) return;
       let current = true;
+      let asked = 0;
       const refresh = () => {
         const before = snapshot;
+        const mine = ++asked;
         void readSessions(owner)
           .then((devices) => {
-            if (!current || before !== snapshot) return;
+            if (!current || mine !== asked || before !== snapshot) return;
             snapshot = { owner, devices, browsers: 0, pairing: false };
             for (const listener of listeners) listener();
           })

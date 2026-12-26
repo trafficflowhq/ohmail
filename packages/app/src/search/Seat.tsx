@@ -173,7 +173,7 @@ export function SearchSeat({ children }: { readonly children: ReactNode }): Reac
           if (presented === "INBOX" && m.folder === "ohmail/Screener") return placeLabel(m.folder);
           return placeLabel(presented ?? m.folder);
         },
-        placeOfFolder: (key) => PLACE_LABEL[key] ?? key,
+        placeOfFolder: (key) => (Object.hasOwn(PLACE_LABEL, key) ? (PLACE_LABEL[key] ?? key) : key),
       },
       junk: junk ?? NONE,
       junkReadable,

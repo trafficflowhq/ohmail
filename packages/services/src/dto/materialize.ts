@@ -923,8 +923,11 @@ export async function materializeThread(db: Db, accountId: string, id: string): 
   if (!t) return null;
 
   // Live letters only, as the list renders them: a tombstoned row keeps its `thread_id`, and the
-  // client counts a conversation by this list's length.
-  const msgs = await db.select().from(messages)
+  // client counts a conversation by this list's length. Only the columns the DTO reads, so a long
+  // conversation does not read every member's subject and snippet.
+  const msgs = await db.select({
+    id: messages.id, unread: messages.unread, nativeLocator: messages.nativeLocator,
+  }).from(messages)
     .where(and(eq(messages.accountId, accountId), eq(messages.threadId, id), isNull(messages.deletedAt)))
     .orderBy(asc(messages.date));
 

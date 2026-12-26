@@ -1,4 +1,11 @@
-import { searchEvents, type DayId, type ViewEvent, type ZoneSource } from "@ohmail/app-logic/calendar";
+import {
+  readDateQuery,
+  searchEvents,
+  weekdayDateQuery,
+  type DayId,
+  type ViewEvent,
+  type ZoneSource,
+} from "@ohmail/app-logic/calendar";
 
 export function findCalendarEvents(
   query: string,
@@ -7,11 +14,19 @@ export function findCalendarEvents(
   zone: string,
   zones: ZoneSource,
   date?: DayId,
-  includeText = false,
+  includeText?: boolean,
 ) {
+  // Without a stated span, the words themselves name the day, as Calendar Search reads them.
+  let day = date;
+  let text = includeText;
+  if (day === undefined && text === undefined) {
+    const weekday = weekdayDateQuery(query, today);
+    day = weekday ?? readDateQuery(query, today) ?? undefined;
+    text = weekday !== null;
+  }
   return searchEvents({
     query,
-    ...(date ? { date, includeText } : {}),
+    ...(day ? { date: day, includeText: text ?? false } : {}),
     items,
     keyOf: (event) => event.id,
     textOf: (event) => [event.title, event.second, ...event.people, event.notes],

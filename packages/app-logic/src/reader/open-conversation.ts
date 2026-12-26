@@ -225,6 +225,11 @@ export function useStoreLetterBody(message: EngineMessage | null) {
       current = false;
     };
   }, [engine, id, attempt]);
+  /* An answer nothing here asks for anymore is dropped at render, so a reopened letter shows
+     loading, not the previous visit's verdict. */
+  if (answer !== null && (answer.engine !== engine || answer.id !== id || answer.attempt !== attempt)) {
+    setAnswer(null);
+  }
   const out =
     answer?.id === id && answer.engine === engine && answer.attempt === attempt ? answer.body : null;
   const askAgain = useCallback(() => retry((n) => n + 1), []);

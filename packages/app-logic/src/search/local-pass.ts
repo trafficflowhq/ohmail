@@ -94,7 +94,10 @@ export function useLocalPass(
           score: 0,
           matches: [],
         }));
-    const result = filterResult(items, theirs?.indexing ?? false);
+    const result = filterResult(
+      theirs === null ? [...orderHits(items, "date_desc")] : items,
+      theirs?.indexing ?? false,
+    );
     return { result, tookMs: Math.max(1, Math.round(performance.now() - t0)), of: key };
   }, [engine, trimmed, address, dir, key, filtersOnly]);
   const pass = theirs ?? asked;

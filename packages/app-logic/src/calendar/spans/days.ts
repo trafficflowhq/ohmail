@@ -85,8 +85,10 @@ export interface DaySpan {
   /** Minutes after midnight on its first day, on the reader's clock; null for a whole day. */
   readonly startMinute: number | null;
   /**
-   * The end's minutes after midnight on the reader's clock; null for a whole day. An end shown as
-   * midnight on the day after the last day is that day's own end: 1440, the day counted whole.
+   * The end's minutes after midnight on the reader's clock; null for a whole day. An end on a day
+   * past the last day belongs to that last day as its whole end: 1440, the day counted whole. A clock
+   * that skips midnight (a zone's shift into a later offset) shows the end on the next morning,
+   * already past 00:00, and is still that day's whole end.
    */
   readonly endMinute: number | null;
 }
@@ -141,11 +143,9 @@ export function daySpanOf(p: Placed, zone: string, zones: ZoneSource = readerZon
     const shown = clockOf(end, zone, zones);
     if (e === null || shown === null) return null;
     z = Math.max(a, dayOfWall(e));
-    /* An end shown as midnight on the day after the last day belongs to that last day as its whole end. */
-    endMinute =
-      dayOfWall(shown) === z + 1 && shown.hour === 0 && shown.minute === 0 && shown.second === 0
-        ? 1440
-        : minutesOf(shown);
+    /* An end shown on a day past the last day belongs to that last day as its whole end, whether the
+       next day began at midnight or the clock skipped the midnight and began later. */
+    endMinute = dayOfWall(shown) > z ? 1440 : minutesOf(shown);
   }
   return { first: dayIdOf(a), last: dayIdOf(z), allDay: false, startMinute: minutesOf(s), endMinute };
 }

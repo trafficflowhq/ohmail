@@ -366,7 +366,17 @@ class SharedWake implements WakeStreamLike {
       this.emit("ready");
     }
     if (data.t === "ping") this.emit("ping");
-    else if (Date.now() - this.last >= 1000) this.sync();
-    else if (!this.trailing) this.trailing = setTimeout(this.sync, 1000 - (Date.now() - this.last));
+    else {
+      // A backwards clock correction makes the gap negative; syncing on it
+      // keeps a follower from missing prompts for however long it was off.
+      const elapsed = Date.now() - this.last;
+      if (elapsed < 0 || elapsed >= 1000) {
+        clearTimeout(this.trailing);
+        this.trailing = undefined;
+        this.sync();
+      } else if (!this.trailing) {
+        this.trailing = setTimeout(this.sync, 1000 - elapsed);
+      }
+    }
   }
 }

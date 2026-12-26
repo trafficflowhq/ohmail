@@ -97,8 +97,8 @@ export function useGlass(drawn: RefObject<HTMLElement | null>): void {
     if (back !== NONE || !byTouch) return;
     return address.layers?.({ open: openLayers, close: closeLayers, watch: watchLayers });
   }, [back, byTouch, address]);
-  const now = useRef({ railOpen, route });
-  now.current = { railOpen, route };
+  const now = useRef({ railOpen, route, columns: plan.columns });
+  now.current = { railOpen, route, columns: plan.columns };
   useEffect(() => {
     if (back === NONE) return;
     return back.subscribe(() => {
@@ -114,6 +114,17 @@ export function useGlass(drawn: RefObject<HTMLElement | null>): void {
       }
       if (route.open !== null) {
         commands.open(null);
+        return true;
+      }
+      const { columns } = now.current;
+      const section =
+        columns === 1 &&
+        route.stage === null &&
+        route.sub !== null &&
+        route.sub !== "" &&
+        (route.place === "settings" || route.place === "calsettings");
+      if (section) {
+        commands.go({ place: route.place, sub: null });
         return true;
       }
       return false;

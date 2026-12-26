@@ -19,17 +19,7 @@ import { useText, type Text } from "../../text/index.js";
 import { ListMenu, type ListMenuItem } from "../../place-list/ListMenu.js";
 import { useNoAdvice, type useScreener, useScreenerBeside } from "../contract.js";
 import type { ScreenerSuggest } from "../ports.js";
-
-function ScreeningProgress({ label, done, total }: { label: string; done: number; total: number }) {
-  return (
-    <div className="sc-progress">
-      <span role="status">{label}</span>
-      {total > 0 ? (
-        <progress className="sc-progress-track" aria-hidden="true" value={done} max={total} />
-      ) : null}
-    </div>
-  );
-}
+import { ScreeningProgress } from "./ScreeningProgress.js";
 
 const filterWord = (t: Text, id: ScreenerFilterId): string =>
   id === "none" ? t("filterNone") : t(PILE_KEY[id as DecisionDestination]);
@@ -51,6 +41,7 @@ function Filter({
     <div className="sc-tool-heading" ref={at}>
       <GroupHeading
         opensMenu
+        expanded={open}
         flushEnd
         hot
         count={String(active === null ? all : counts[active])}

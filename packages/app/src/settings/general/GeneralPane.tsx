@@ -52,6 +52,7 @@ function LanguageSheet({ language, t }: { language: NonNullable<GeneralModel["la
           label={t("languageAria")}
           value={language.value}
           onChange={choose}
+          busy={saving || language.busy}
           options={language.choices.map((id) => ({ value: id, label: t(`languageName.${id}`) }))}
         />
       </SettingLine>

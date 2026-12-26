@@ -107,7 +107,12 @@ export function createChannel<Ev>(
           if (!pending.delete(id)) return;
           timers.clearTimeout(timer);
           opts.signal?.removeEventListener("abort", onAbort);
-          post(next++, "cancel", { of: id });
+          // A cancel whose port is gone must still end this page's wait.
+          try {
+            post(next++, "cancel", { of: id });
+          } catch {
+            /* the request is over either way */
+          }
           reject(new BridgeRefused(why));
         };
         const onAbort = () => stop("aborted");

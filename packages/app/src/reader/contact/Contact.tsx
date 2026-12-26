@@ -74,12 +74,12 @@ export function ContactDetails({
   const { host, commands } = useFrame();
   const [copyFailed, setCopyFailed] = useState(false);
   const pendingCopy = useRef<symbol | null>(null);
-  useLayoutEffect(
-    () => () => {
+  useLayoutEffect(() => {
+    setCopyFailed(false);
+    return () => {
       pendingCopy.current = null;
-    },
-    [person],
-  );
+    };
+  }, [person]);
   if (person === null) return null;
   const copy =
     clipboard === "none"

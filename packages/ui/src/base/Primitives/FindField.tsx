@@ -118,7 +118,25 @@ export function FindField(props: FindFieldProps) {
         </span>
       ) : null}
       {clear && value ? (
-        <Button kind="quiet" size="s" icon="x" label={clear.label} onPress={clear.onPress} />
+        <Button
+          kind="quiet"
+          size="s"
+          icon="x"
+          label={clear.label}
+          onPress={
+            clear.onPress
+              ? (event) => {
+                  /* A focused button that is removed drops the caret to the page: bring it back to the
+                     field, but only when the caller's own callback has not already moved it. */
+                  const button = event.currentTarget;
+                  const owner = button.ownerDocument;
+                  clear.onPress?.();
+                  if (owner.activeElement === button)
+                    button.closest(".oh-findfield")?.querySelector("input")?.focus({ preventScroll: true });
+                }
+              : undefined
+          }
+        />
       ) : null}
     </div>
   );

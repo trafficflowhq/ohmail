@@ -426,6 +426,8 @@ function walk(w: Walk): void {
   for (let i = 0; i < n;) {
     const t = look(r, i)!;
     if (endsSentence(w, i, t, before)) {
+      // a punctuated end drops the deadline marker; a bare line break keeps it
+      if (t.kind === "mark") byAt = -1_000;
       restart(i + 1);
       i += 1;
       continue;

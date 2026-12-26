@@ -18,6 +18,7 @@ import {
 } from "react";
 import { seedReviewOf, type SeedCandidate, type SeedReviewRead } from "./answers.js";
 import { boundedCall, CallTimedOut } from "./use-writes.js";
+import { displayAddress } from "../../text/idn.js";
 
 export interface SeedConfirmOptions {
   idempotencyKey?: string;
@@ -218,7 +219,12 @@ export function useSeedReview({
     if (review === null) return [];
     const q = filter.trim().toLowerCase();
     if (!q) return review.candidates;
-    return review.candidates.filter((c) => c.address.includes(q) || (c.name ?? "").toLowerCase().includes(q));
+    return review.candidates.filter(
+      (c) =>
+        c.address.includes(q) ||
+        (c.name ?? "").toLowerCase().includes(q) ||
+        displayAddress(c.address).toLowerCase().includes(q),
+    );
   }, [review, filter]);
   const actionable = useMemo(() => shown.filter((c) => !c.alreadyDecided), [shown]);
   const confirm = useSeedConfirmation({ wire, phase, checked, setPhase, onDone });

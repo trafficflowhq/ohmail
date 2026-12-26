@@ -233,7 +233,11 @@ export function boundaryHintsOf(source: Buffer): string | undefined {
     const line = wire.slice(at, feed < 0 ? next : feed).replace(/\r$/, "");
     at = next;
     if (token !== undefined && line === `--${token}--`) return wire.slice(at).trim() === "" ? token : undefined;
-    const opens = line.startsWith("--") && line.length <= 202 && !/\s/.test(line) && line.length > 2;
+    const tight = line.startsWith("--") && line.length <= 202 && !/\s/.test(line) && line.length > 2;
+    // A token may hold a space: that opening line is allowed, any other white space is not.
+    const roomy = line.startsWith("--") && line.length <= 202 && line.length > 2
+      && /\S/.test(line.charAt(2)) && /\S/.test(line.slice(-1)) && !/\s/.test(line.replace(/ /g, ""));
+    const opens = tight || (roomy && (token === undefined || token.includes(" ")));
     if (opens && ++scanned > BOUNDARIES_MAX) return undefined;
     // The next line alone is asked: a header's name is never longer.
     const named = opens && PART_HEADER.test(wire.slice(at, at + 200));

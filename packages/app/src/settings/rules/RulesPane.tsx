@@ -28,6 +28,8 @@ export function RulesPane({
   const settings = useText("settings");
   const own = useText(RULES_NAMESPACE);
   const [query, setQuery] = useState("");
+  // With too few rules the search field hides; a query that still matches nothing would strand the list.
+  if (model.rules.length < 2 && query !== "") setQuery("");
   const [facet, setFacet] = useState("all");
   const [bulkOpen, setBulkOpen] = useState(false);
   const shown = rulesShown(model, query, facet);

@@ -275,7 +275,7 @@
       "brand_mismatch": "Der Name passt nicht zur Absenderdomain.",
       "share_link": "Diese Nachricht enthält einen Link zu einem freigegebenen Dokument.",
       "personal_letter": "Das sieht nach einer persönlichen Nachricht aus.",
-      "correspondent": "Du hast zuerst geschrieben.",
+      "correspondent": "Ihr hattet schon Kontakt.",
       "conversation": "Diese Person hat in deiner Unterhaltung geantwortet."
     },
     "aiReasonLine": {

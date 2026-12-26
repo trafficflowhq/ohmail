@@ -78,6 +78,17 @@
   </screenshots>
 
   <releases>
+    <release version="2.2.26" date="2026-12-26">
+      <description>
+        <ul>
+          <li>Calendar times stay right in series, imported files and other time zones</li>
+          <li>Letters with unusual characters or parts can be read</li>
+          <li>Files with long or unusual names open and save</li>
+          <li>Search finds older letters and near matches again</li>
+          <li>Screen readers hear more, and the keyboard stays where you are</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.2.25" date="2026-12-25">
       <description>
         <ul>
@@ -141,16 +152,6 @@
           <li>ohcal starts with less</li>
           <li>Several senders in the Screener, one Undo</li>
           <li>Write opens right after you send</li>
-        </ul>
-      </description>
-    </release>
-    <release version="2.2.20" date="2026-12-24">
-      <description>
-        <ul>
-          <li>Small faults in reading and writing</li>
-          <li>Pairing two computers over Tailscale works</li>
-          <li>Pair a device over your own network, with or without Tailscale</li>
-          <li>Sharing mail over Tailscale leaves your other services alone</li>
         </ul>
       </description>
     </release>

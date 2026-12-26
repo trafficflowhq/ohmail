@@ -18,6 +18,8 @@ interface PlaceRow extends SuggestionRow {
 }
 
 const fold = (text: string) => text.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replace(/ß/g, "ss");
+// One place is one key, wherever it came from: a saved "Grand  Hall" and a found "Grand Hall" are the same place.
+const placeKey = (value: string) => fold(value.trim()).replace(/\s+/gu, " ");
 const words = (text: string) =>
   fold(text)
     .split(/[\s,;.\-/()|@·–]+/u)
@@ -46,7 +48,7 @@ function ownPlaces(
       !query.every((part) => words(value).some((word) => word.startsWith(part)))
     )
       continue;
-    const key = fold(value).replace(/\s+/gu, " ");
+    const key = placeKey(value);
     const prior = places.get(key);
     const last = record.startsAt;
     places.set(
@@ -64,16 +66,16 @@ function remoteRows(
   own: readonly PlaceRow[],
   source: { region: ReturnType<typeof placeRegion>; locale: string },
 ): PlaceRow[] {
-  const seen = new Set(own.map(({ value }) => fold(value)));
+  const seen = new Set(own.map(({ value }) => placeKey(value)));
   return answer.places.flatMap(({ first, second: locality, kind, country }) => {
     const second = placeSecondLine(locality, country, source.region.home, source.locale);
     const value = [first, second].filter(Boolean).join(", ");
-    const key = fold(value);
-    if (seen.has(key) || seen.has(fold(first)) || !physicalPlace(first)) return [];
+    const key = placeKey(value);
+    if (seen.has(key) || seen.has(placeKey(first)) || !physicalPlace(first)) return [];
     seen.add(key);
     return [
       {
-        id: `result:${key}`,
+        id: `result:${fold(value)}`,
         primary: first,
         secondary: second,
         value,

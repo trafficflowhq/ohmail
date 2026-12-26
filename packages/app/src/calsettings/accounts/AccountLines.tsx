@@ -37,9 +37,18 @@ export interface AccountLinesProps {
 /** A calendar's menu and its rename, one open at a time. */
 type Open = { readonly id: string; readonly as: "menu" | "rename" | "colour" } | null;
 
-function AccountCheck({ check }: { check: () => Promise<unknown> }) {
+function AccountCheck({
+  check,
+  at,
+}: {
+  check: () => Promise<unknown>;
+  /** The account's sync time, so a refusal knows which account standing it was for. */
+  at: string | null;
+}) {
   const t = useText("calsettings");
   const [state, setState] = useState<"checking" | "failed">();
+  const [refusedAt, setRefusedAt] = useState<string | null>(null);
+  const word = state === "checking" ? "checking" : state === "failed" && refusedAt === at ? "failed" : null;
   return (
     <Button
       kind="quiet"
@@ -49,12 +58,20 @@ function AccountCheck({ check }: { check: () => Promise<unknown> }) {
         setState("checking");
         void check().then(
           // The request schedules a check. The account shows the outcome from the mirror.
-          () => setState(undefined),
-          (refusal: unknown) => setState(checkNeedsWord(refusal) ? "failed" : undefined),
+          () => {
+            setState(undefined);
+            setRefusedAt(null);
+          },
+          (refusal: unknown) => {
+            // A refusal stands for the account as it was at the press; a later sync answers it.
+            const needs = checkNeedsWord(refusal);
+            setRefusedAt(needs ? at : null);
+            setState(needs ? "failed" : undefined);
+          },
         );
       }}
     >
-      {t(state ? `accounts.checkState.${state}` : "accounts.checkNow")}
+      {t(word ? `accounts.checkState.${word}` : "accounts.checkNow")}
     </Button>
   );
 }
@@ -151,7 +168,9 @@ export function AccountLines({
           label={t("accounts.checked")}
           value={when(connection.lastSyncedAt) ?? t("accounts.never")}
         >
-          {check === "none" ? null : <AccountCheck check={() => check(connection.id)} />}
+          {check === "none" ? null : (
+            <AccountCheck check={() => check(connection.id)} at={connection.lastSyncedAt} />
+          )}
         </SettingLine>
       )}
       <SettingLine label={t("accounts.connectedWith")} value={wayWord}>

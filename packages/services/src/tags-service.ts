@@ -111,7 +111,7 @@ export class TagsService {
     const hue = this.validHue(body?.hue);
     const now = ctx.now();
 
-    const { id, seq } = await withAccountTx(ctx, async (tx) => {
+    const { dto, seq } = await withAccountTx(ctx, async (tx) => {
       // A READER'S ACCOUNT DEFINES NO TAGS (mail 0083). Account-scoped, not per-mailbox: a tag
       // name belongs to the account and is carried in the travelling profile, so the question is
       // whether this install organizes ANYTHING. On a one-mailbox standalone that collapses to
@@ -134,14 +134,15 @@ export class TagsService {
       const s = await recordChange(tx, {
         accountId: ctx.accountId, entityType: "tag", entityId: row.id, op: "create", meta: null,
       });
+      // The answer is the tag as it was born: a rename that lands elsewhere between commit and
+      // response must not change what this create answers, or the response would not match the receipt.
+      const dto = tagRowToDTO(row);
       // The key commits WITH the tag, so a retry whose answer was lost is answered, never refused
       // by the name rule over the tag it made itself.
-      await claimOrLose(tx, ctx, opts.idempotency, { status: 201, json: tagRowToDTO(row), seq: Number(s) });
-      return { id: row.id, seq: s };
+      await claimOrLose(tx, ctx, opts.idempotency, { status: 201, json: dto, seq: Number(s) });
+      return { dto, seq: s };
     });
 
-    const dto = await materializeTag(ctx.db, ctx.accountId, id);
-    if (!dto) throw new ServiceError("internal", 500, "tag vanished after write");
     return { dto, seq: seq === null ? null : Number(seq) };
   }
 

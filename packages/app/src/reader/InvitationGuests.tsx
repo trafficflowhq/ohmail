@@ -9,7 +9,9 @@ export function InvitationGuests({ invitees }: Pick<CalendarEventRecord, "invite
   const remaining = invitees.length - 3;
   return (
     <>
-      {(all ? invitees : invitees.slice(0, 3)).map((person) => person.name || person.address).join(", ")}
+      {(all ? invitees : invitees.slice(0, 3))
+        .map((person) => (person.name?.trim() ? person.name : person.address))
+        .join(", ")}
       {remaining > 0 && (
         <>
           {" "}

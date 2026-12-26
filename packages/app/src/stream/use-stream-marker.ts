@@ -33,10 +33,10 @@ export function markerLineOf(port: {
 function atLine(port: HTMLElement): string | null {
   if (!(port.clientHeight > 0)) return null;
   const line = markerLineOf(port);
-  const top = port.getBoundingClientRect().top;
+  const top = cssRect(port).top;
   let hit: string | null = null;
   for (const card of port.querySelectorAll<HTMLElement>("[data-stream-item]")) {
-    if (card.getBoundingClientRect().top - top <= line) hit = card.dataset.streamItem ?? hit;
+    if (cssRect(card).top - top <= line) hit = card.dataset.streamItem ?? hit;
     else if (hit !== null) break;
   }
   return hit;

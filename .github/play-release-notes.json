@@ -1,10 +1,10 @@
 [
   {
     "language": "en-US",
-    "text": "Letters with unusual dates, characters and file parts are read correctly.\nThe place you are reading stays put when a picture arrives late.\nAppointments keep the time, length and repeat you chose.\nThe phone's widget opens exactly the letter you tapped.\nMany small corrections for the keyboard and for screen readers."
+    "text": "Search finds older letters, near matches and names in any spelling.\nCalendar times stay right in series, imported files and other time zones.\nFiles with long names open and save as they should.\nLetters with unusual characters or parts can be read again.\nMany small corrections for the keyboard and for screen readers."
   },
   {
     "language": "de-DE",
-    "text": "Briefe mit ungewöhnlichen Daten, Zeichen und Anhängen werden richtig gelesen.\nDie Stelle, die du liest, bleibt stehen, wenn ein Bild später kommt.\nTermine behalten Uhrzeit, Dauer und Wiederholung, die du gewählt hast.\nDas Widget auf dem Handy öffnet genau den Brief, den du antippst.\nViele kleine Korrekturen für Tastatur und Bildschirmleser."
+    "text": "Die Suche findet ältere Briefe, ähnliche Treffer und Namen in jeder Schreibweise.\nTermine stimmen auch in Serien, importierten Dateien und anderen Zeitzonen.\nDateien mit langen Namen lassen sich richtig öffnen und sichern.\nBriefe mit ungewöhnlichen Zeichen oder Teilen sind wieder lesbar.\nViele kleine Korrekturen für Tastatur und Bildschirmleser."
   }
 ]

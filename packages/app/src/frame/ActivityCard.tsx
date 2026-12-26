@@ -69,11 +69,13 @@ export function ActivityCard({
 
 function pullShortcut(event: KeyboardEvent<HTMLDivElement>, run: () => void) {
   if (
-    event.key !== PULL_KEY ||
+    event.key.toLowerCase() !== PULL_KEY ||
     event.ctrlKey ||
     event.metaKey ||
     event.altKey ||
-    event.nativeEvent.isComposing
+    event.shiftKey ||
+    event.nativeEvent.isComposing ||
+    event.nativeEvent.keyCode === 229
   )
     return false;
   event.preventDefault();

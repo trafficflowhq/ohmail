@@ -189,6 +189,8 @@ function inviteesOf(attendees: readonly Attendee[]): InviteeValues[] {
 function alarmsOf(event: CalEvent): AlarmValues[] {
   const out = new Map<string, AlarmValues>();
   for (const a of event.alarms) {
+    // A silent alarm never rings; its trigger is beside the point.
+    if (a.action === "NONE") continue;
     if (a.trigger === null || a.trigger.kind !== "relative" || a.trigger.to !== "START") continue;
     const d = a.trigger.duration;
     const signedMinutes = (d.negative ? -1 : 1) * ((d.weeks * 7 + d.days) * 1440 + d.hours * 60 + d.minutes + d.seconds / 60);

@@ -19,6 +19,7 @@ import { isView, useNow } from "./where.js";
 import { useRailCalendars } from "./use-rail-calendars.js";
 import { CalendarSwatches } from "./CalendarSwatches.js";
 import { useCalendarLoading } from "./CalendarFirstStep.js";
+import { useCalendarDevice } from "../calsettings/device.js";
 
 /** A week in a phone's room is its picked day: it is no choice of its own there. */
 const showsOneDay = (plan: CalendarRailProps["plan"]) => plan.device === "phone" && plan.size === "compact";
@@ -266,6 +267,7 @@ function useRailMiniMonth(
   weekNumbers: boolean | undefined,
 ) {
   const zone = useTimeZone();
+  const device = useCalendarDevice();
   const monthRun = useMonthViewport();
   const current = nowIn(useNow(), zone, readerZones());
   const today = current === null ? null : isoOfDay(current.day);
@@ -275,7 +277,7 @@ function useRailMiniMonth(
     <CalendarMiniMonth
       anchor={anchor}
       today={today}
-      weekStart={0}
+      weekStart={device?.settings.weekStart ?? 0}
       weekNumbers={weekNumbers}
       mode="rail"
       visibleMonth={monthRun?.month}

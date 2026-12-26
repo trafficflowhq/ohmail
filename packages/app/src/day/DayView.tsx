@@ -185,8 +185,9 @@ function dayPills(
 export const dayView: CalendarView = { View: DayView, span: (anchor) => daySpan(anchor) };
 
 export function freeHours(t: ReturnType<typeof useText>, minutes: number): string {
-  const h = Math.floor(minutes / 60);
-  const m = Math.round(minutes % 60);
+  const total = Math.round(minutes);
+  const h = Math.floor(total / 60);
+  const m = total % 60;
   return m === 0 ? t("freeHours", { hours: h }) : t("freeHoursMinutes", { hours: h, minutes: m });
 }
 

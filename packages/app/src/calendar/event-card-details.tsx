@@ -57,8 +57,11 @@ export function eventDetails(
     });
   }
   if (alarms.length) {
+    // The card lists lead times only; methods stay in the stored record.
     const alert = new Intl.ListFormat(locale).format(
-      alarms.map(({ minutesBefore }) => reminderLine(minutesBefore, start?.kind === "date", locale, t)),
+      [...new Set(alarms.map((alarm) => alarm.minutesBefore))].map((minutesBefore) =>
+        reminderLine(minutesBefore, start?.kind === "date", locale, t),
+      ),
     );
     rows.push({ label: t("edit.alert"), text: alert, wrap: true });
   }

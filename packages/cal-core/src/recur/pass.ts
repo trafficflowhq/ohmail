@@ -104,7 +104,9 @@ function rangesOf(pass: Pass): Range[] {
     const was = o.recurrenceId;
     const start = o.start ?? was;
     const wasClock = was.kind === "instant" && start.kind === "zoned" ? (wallIn(was.epochMs, start.tzid, pass.zones) ?? clockOf(was)) : clockOf(was);
-    const range: Range = { from: place(pass, was).ms, cancelled: o.status === "CANCELLED", shiftSeconds: clockSeconds(start) - wallSeconds(wasClock), length: lengthOf(o, pass.zones), event: o };
+    // A change written as an instant moves the later occurrences on the clock the changed one was named in, so the hour it asks for is kept.
+    const startClock = was.kind === "zoned" && start.kind === "instant" ? wallIn(start.epochMs, was.tzid, pass.zones) ?? clockOf(start) : clockOf(start);
+    const range: Range = { from: place(pass, was).ms, cancelled: o.status === "CANCELLED", shiftSeconds: wallSeconds(startClock) - wallSeconds(wasClock), length: lengthOf(o, pass.zones), event: o };
     if (cutShort(pass)) break;
     ranges.push(range);
   }

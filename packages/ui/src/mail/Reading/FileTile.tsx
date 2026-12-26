@@ -33,6 +33,13 @@ export interface FileTileProps {
 /** A file on a message, a draft or a waiting sender's letter. */
 export function FileTile({ kind, name, wrapName, size, look, main, save, off, onMenu }: FileTileProps) {
   const sizeId = useId();
+  /* The tile and the arrow are the very same press under the very same name: one action, one Tab stop. */
+  const samePress =
+    main !== undefined &&
+    save !== undefined &&
+    main.onPress !== undefined &&
+    save.onPress === main.onPress &&
+    save.label === main.label;
   const face = (
     <>
       {look ? <i className="oh-file-kind oh-file-look">{look}</i> : <i className="oh-file-kind">{kind}</i>}
@@ -72,6 +79,7 @@ export function FileTile({ kind, name, wrapName, size, look, main, save, off, on
             icon="download"
             label={save.label}
             busy={save.busy}
+            stop={samePress ? false : undefined}
             onPress={save.onPress}
           />
         </span>

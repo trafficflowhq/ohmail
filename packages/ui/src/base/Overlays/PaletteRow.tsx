@@ -14,28 +14,38 @@ export interface PaletteRowProps {
 
 /** One command of the palette: a menu's line that is an option of the list. The keys stay in the line you type on. */
 export function PaletteRow({ id, command, marked, onRun }: PaletteRowProps) {
+  const keys = command.keys?.join(" ") ?? "";
   return (
-    <button
-      id={id}
-      type="button"
-      className="oh-control oh-menu-item"
-      role="option"
-      aria-selected={marked}
-      disabled={command.disabled}
-      tabIndex={-1}
-      onClick={() => onRun(command.id)}
-    >
-      <Icon name={command.icon} size={20} />
-      <span className="oh-menu-word">{command.label}</span>
-      {command.keys?.length ? (
-        <span className="oh-palette-keys">
-          {command.keys.map((k) => (
-            <KeyHint key={k} shown unsaid>
-              {k}
-            </KeyHint>
-          ))}
+    <>
+      <button
+        id={id}
+        type="button"
+        className="oh-control oh-menu-item"
+        role="option"
+        aria-selected={marked}
+        disabled={command.disabled}
+        tabIndex={-1}
+        aria-describedby={keys ? `${id}-keys` : undefined}
+        onClick={() => onRun(command.id)}
+      >
+        <Icon name={command.icon} size={20} />
+        <span className="oh-menu-word">{command.label}</span>
+        {command.keys?.length ? (
+          <span className="oh-palette-keys">
+            {command.keys.map((k) => (
+              <KeyHint key={k} shown unsaid>
+                {k}
+              </KeyHint>
+            ))}
+          </span>
+        ) : null}
+      </button>
+      {keys ? (
+        /* Hidden words beside the option: the aria-hidden pills give the eye the keys, this gives a reader them. */
+        <span id={`${id}-keys`} hidden>
+          {keys}
         </span>
       ) : null}
-    </button>
+    </>
   );
 }

@@ -41,10 +41,24 @@ const sleep = (ms: number): Promise<void> => new Promise((resolve) => { setTimeo
  */
 export const RATE_LIMIT_WAIT_MAX_MS = 60_000;
 
+/**
+ * Two proxies or gates can each add a `Retry-After`, and the answer arrives joined
+ * ("5, 5", "3, 8"). The shared parser would read that string as a date and find no
+ * interval, so a joined list of unsigned seconds is read here as its longest field.
+ */
+function joinedRetryAfterMs(raw: string | null): number | null {
+  if (raw === null || !raw.includes(",")) return null;
+  const fields = raw.split(",");
+  if (fields.length < 2) return null;
+  const trimmed = fields.map((field) => field.trim());
+  if (!trimmed.every((field) => /^\d+$/.test(field))) return null;
+  return trimmed.reduce((best, field) => Math.max(best, Number(field)), 0) * 1000;
+}
+
 /** The wait this answer asks for before the same read, or null when it is handed back as it is. */
 function waitAsked(res: Response): number | null {
   if (res.status !== 503 && res.status !== 429) return null;
-  const named = retryAfterMsOf(res);
+  const named = joinedRetryAfterMs(res.headers.get("retry-after")) ?? retryAfterMsOf(res);
   if (named === null) return null;
   if (res.status === 429) return named <= RATE_LIMIT_WAIT_MAX_MS ? named : null;
   return Math.min(named, OUTBOX_BACKOFF_CAP_MS);

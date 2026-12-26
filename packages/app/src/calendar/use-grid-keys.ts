@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { daySpanOf, type ZoneSource } from "@ohmail/app-logic/calendar";
+import { daySpanOf, wallSpanOf, type ZoneSource } from "@ohmail/app-logic/calendar";
 import { useKeyBindings, type KeyBinding } from "@ohmail/app-logic/keys";
 import type { EventRef, Route } from "../frame/contract.js";
 import { useText, type Text } from "../text/index.js";
@@ -38,6 +38,19 @@ export function useGridKeys({
     return events.find((event) => {
       const time = daySpanOf(event, zone, zones);
       if (!time || time.allDay || where.anchor < time.first || where.anchor > time.last) return false;
+      // Clocks went back inside a one-day event: its end reads no later than its start, so the wall span's fold
+      // tells which hours the event still stands in.
+      if (
+        time.first === time.last &&
+        time.startMinute !== null &&
+        time.endMinute !== null &&
+        time.endMinute <= time.startMinute
+      ) {
+        const wall = wallSpanOf(event, zone, zones);
+        if (wall?.fold) {
+          return time.startMinute < minute + 60 && time.startMinute + wall.fold.minutes > minute;
+        }
+      }
       // A point, its start and end the same minute on one day: it meets the hour that holds that minute.
       if (time.first === time.last && time.startMinute !== null && time.startMinute === time.endMinute) {
         return time.startMinute >= minute && time.startMinute < minute + 60;

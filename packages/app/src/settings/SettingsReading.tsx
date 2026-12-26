@@ -10,5 +10,9 @@ export function SettingsReading({ route, plan, keysHere, panes, beside }: Settin
   const calendar = route.place === "calsettings";
   const menu = [...useCalendarPanes(calendar), ...menuOf(host, panes)];
   const shown = shownOf(route.sub, menu, plan.columns, calendar ? "calaccounts" : beside.startAt);
-  return shown === null ? null : <PaneColumn pane={shown} plan={plan} keysHere={keysHere} back={null} />;
+  const column =
+    shown?.id === "about" && host.capabilities.products === "calendar"
+      ? { ...shown, label: { namespace: "calsettings", key: "about" } }
+      : shown;
+  return column === null ? null : <PaneColumn pane={column} plan={plan} keysHere={keysHere} back={null} />;
 }

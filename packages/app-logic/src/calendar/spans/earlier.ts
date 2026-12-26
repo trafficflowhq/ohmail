@@ -35,16 +35,20 @@ export function useEarlier(edge: HeldEdge, viewFirst: DayId, later = false): Ear
   const { load } = edge;
   /** Bumped whenever a press loses its place: the inputs moved or this hook is gone. */
   const request = useRef(0);
+  /** True while a load started by a press is still in flight; a second press then asks for nothing. */
+  const inFlight = useRef(false);
   // Only the direction, the edge and the view's first day reset busy and failed; a new callback identity does not.
   useEffect(() => {
     setBusy(false);
     setFailed(false);
     return () => {
       request.current += 1;
+      inFlight.current = false;
     };
   }, [later, earlier, viewFirst]);
   const press = useCallback(() => {
-    if (earlier === null || load === "none") return;
+    if (earlier === null || load === "none" || inFlight.current) return;
+    inFlight.current = true;
     const mine = ++request.current;
     setBusy(true);
     setFailed(false);
@@ -56,11 +60,13 @@ export function useEarlier(edge: HeldEdge, viewFirst: DayId, later = false): Ear
     ).then(
       (ok) => {
         if (mine !== request.current) return;
+        inFlight.current = false;
         setBusy(false);
         setFailed(!ok);
       },
       () => {
         if (mine !== request.current) return;
+        inFlight.current = false;
         setBusy(false);
         setFailed(true);
       },

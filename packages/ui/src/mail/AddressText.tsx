@@ -16,7 +16,7 @@ export function AddressText({ address }: AddressTextProps) {
   const at = address.lastIndexOf("@");
   const local = at > 0 ? address.slice(0, at) : null;
   const domain = at > 0 ? address.slice(at) : address;
-  const parts = domain.split(/(-.)/).filter((part) => part !== "");
+  const parts = domain.split(/(-.)/u).filter((part) => part !== "");
   return (
     <span className="oh-address">
       <bdi className="oh-address-text" dir="ltr">
@@ -27,7 +27,7 @@ export function AddressText({ address }: AddressTextProps) {
         ) : null}
         <span className="oh-address-domain">
           {parts.map((part, i) =>
-            /^-.$/.test(part) ? (
+            /^-.$/u.test(part) ? (
               <span key={i} className="oh-address-held">
                 {part}
               </span>

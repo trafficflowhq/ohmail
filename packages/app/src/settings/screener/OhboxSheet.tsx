@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useDraftLeave } from "../../host/use-draft-leave.js";
 import { Button, Dialog } from "@ohmail/ui/base";
 import { SettingArea, SettingLine, SettingNote, SettingsSheet } from "@ohmail/ui/mail";
@@ -70,6 +70,11 @@ function OhboxWords({ ohbox, busy }: { readonly ohbox: ScreenerOhbox; readonly b
   /* English shows the server's words verbatim; another language shows the catalogue's translation of them. */
   const fromCatalogue = t("screening.defaultBar");
   const shownDefault = locale !== "en" && fromCatalogue.includes(" ") ? fromCatalogue : ohbox.defaultBar;
+  /* The language may move while a save waits: the fallback reads the newest default. */
+  const committedDefault = useRef(shownDefault);
+  useLayoutEffect(() => {
+    committedDefault.current = shownDefault;
+  }, [shownDefault]);
 
   const [stored, setStored] = useState<string | null>(ohbox.bar);
   const [draft, setDraft] = useState<string>(ohbox.bar ?? shownDefault);
@@ -108,7 +113,7 @@ function OhboxWords({ ohbox, busy }: { readonly ohbox: ScreenerOhbox; readonly b
         const landed = await ohbox.saveBar(next);
         if (!alive.current) return;
         setStored(landed.bar);
-        setDraft(landed.bar ?? shownDefault);
+        setDraft(landed.bar ?? committedDefault.current);
         setSaid(landed.travelled ? null : "saved");
       } catch {
         if (alive.current) setSaid("failed");

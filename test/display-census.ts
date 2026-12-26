@@ -183,8 +183,6 @@ const mirrorCalls: Record<string, string[]> = {
     "writeChannels",
     "writeChannels",
     "writeCalendarNotice",
-    "writeCalendarNotice",
-    "writeCalendarNotice",
     "preferences.set",
     "preferences.set",
     "preferences.set",

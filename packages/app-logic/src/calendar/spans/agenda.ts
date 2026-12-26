@@ -58,11 +58,20 @@ export interface AgendaData<T> {
 export function agendaDays<T extends Placed>(q: AgendaQuery<T>): AgendaData<T> {
   const { laid, unplaced } = layItems(q.items, q.keyOf, q.zone, q.zones);
   const from = dayNumberOf(q.from)!;
+  const stop = from + q.days;
+  /* Each item lands in the bucket of every day it stands on, in input order, so a day never scans all of them. */
+  const buckets = new Map<number, typeof laid>();
+  for (const x of laid) {
+    for (let n = Math.max(from, x.first); n <= x.last && n < stop; n++) {
+      const bucket = buckets.get(n);
+      if (bucket === undefined) buckets.set(n, [x]);
+      else bucket.push(x);
+    }
+  }
   const out: AgendaDay<T>[] = [];
-  for (let n = from; n < from + q.days; n++) {
+  for (let n = from; n < stop; n++) {
     const day = dayIdOf(n);
-    const rows = laid
-      .filter((x) => x.first <= n && x.last >= n)
+    const rows = (buckets.get(n) ?? [])
       .map((x) => ({
         key: x.key,
         item: x.item,

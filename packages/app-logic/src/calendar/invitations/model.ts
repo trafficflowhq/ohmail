@@ -109,8 +109,15 @@ export function invitationsOf(input: InvitationsInput): InvitationGroups {
     if (before === undefined || o.day < before.day || (o.day === before.day && at(o) < at(before)))
       first.set(o.record.id, o);
   }
+  // On a shared day the whole day stands before any timed meeting, even one just after midnight.
   const rows = [...first.values()]
-    .sort((a, b) => (a.day === b.day ? at(a) - at(b) : a.day < b.day ? -1 : 1))
+    .sort((a, b) => {
+      if (a.day !== b.day) return a.day < b.day ? -1 : 1;
+      const aDate = a.occurrence.start.kind === "date";
+      const bDate = b.occurrence.start.kind === "date";
+      if (aDate !== bDate) return aDate ? -1 : 1;
+      return at(a) - at(b);
+    })
     .map((o) => rowOf(o, input));
   const unanswered = rows.filter((r) => !r.cancelled && r.answer === "none");
   const toAnswer = unanswered.filter((r) => !r.repliesUnsupported);

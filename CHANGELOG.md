@@ -21,6 +21,28 @@ release gathers those files into its own section below.
 Signed installers — a real Apple Developer ID and an Authenticode certificate. See
 [Roadmap](README.md#roadmap).
 
+## [2.2.26] — 2026-12-26
+
+### Calendar times stay right in series, imported files and other time zones
+
+A change to a series written in UTC keeps its hour, a padded or custom time zone in a file is read, and an added meeting keeps its length. The day keys skip a hidden weekend, and the sidebar month starts on the weekday you chose.
+
+### Letters with unusual characters or parts can be read
+
+A broken character no longer costs a letter the text after it. A padded character set, a date written with Sept and a part line with a space in it are read.
+
+### Files with long or unusual names open and save
+
+On phones a file with a very long name opens, and a saved file is never hidden by a dot at its start. Download all keeps the ending of every name.
+
+### Search finds older letters and near matches again
+
+Letters without a date header, senders whose name holds an umlaut or a Greek letter, and guests known only by their address are found. Near matches are named as such, and a search that stopped early says so. Words in quotation marks no longer switch a filter on.
+
+### Screen readers hear more, and the keyboard stays where you are
+
+The state of an account, the week number, a loading Ohbox and the picked days of the calendar are spoken. The focus stays in the sidebar's sight, in a dialog above News, and in the search field after it is cleared.
+
 ## [2.2.25] — 2026-12-25
 
 ### Buttons on every row
@@ -25917,7 +25939,8 @@ no network in any of them.
   Gatekeeper, SmartScreen and the AppImage's executable bit all need a manual
   step, and that is a real cost of a preview rather than something to gloss over.
 
-[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.25...HEAD
+[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.26...HEAD
+[2.2.26]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.26
 [2.2.25]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.25
 [2.2.24]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.24
 [2.2.23]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.23

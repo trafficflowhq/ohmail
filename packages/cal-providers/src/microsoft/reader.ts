@@ -153,7 +153,7 @@ export function stamp(ms: number): string {
 function saysStateGone(body: Uint8Array): boolean {
   let error = jsonOf(body)?.error;
   for (let depth = 0; depth < ERROR_DEPTH && isRecord(error); depth++) {
-    if (typeof error.code === "string" && error.code.toLowerCase() === STATE_GONE) return true;
+    if (typeof error.code === "string" && error.code.trim().toLowerCase() === STATE_GONE) return true;
     error = error.innererror ?? error.innerError;
   }
   return false;

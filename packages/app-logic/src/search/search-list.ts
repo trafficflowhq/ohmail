@@ -140,8 +140,6 @@ export function useSearchList(input: SearchListInput): SearchListModel {
       onQuery(typed);
     },
     submit: () => {
-      // Preserve the existing empty-answer retry behavior for this query.
-      if (trimmed.toLowerCase() === "blanc" && length === 0) return;
       if ((trimmed || isNarrowed) && store.available) store.retry();
     },
   };

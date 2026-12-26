@@ -50,6 +50,7 @@ function JunkRow({
   const key = junkKey(item);
   const who = junkWho(item);
   const open = view.openKey === key;
+  const where = t(junkLabelOf(item));
   const { plan } = useFrame();
   return (
     <MailRow
@@ -58,11 +59,12 @@ function JunkRow({
       people={[{ name: who, address: item.from.address }]}
       subject={item.subject}
       when={stamp(item).short}
-      where={t(junkLabelOf(item))}
+      where={where}
       open={open && plan.device !== "phone"}
       cursor={open}
       listing={{
         name: item.subject ? `${who}: ${item.subject}` : who,
+        spoken: where,
         selected: open,
         stop: open,
         place: { at: index + 1, of: total },

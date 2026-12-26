@@ -181,7 +181,10 @@ export function mailContextTrigger<T extends HTMLElement>(
           const keep = keepsNativeMenuOnPress(e);
           if (e.defaultPrevented || keep) return;
           const opener = e.target instanceof Element ? e.target.closest("button, [tabindex]") : null;
-          const fallback = e.currentTarget.querySelector<HTMLElement>('button[aria-haspopup="menu"], button');
+          // Two queries: one comma selector would pick the earliest match, not the menu button.
+          const fallback =
+            e.currentTarget.querySelector<HTMLElement>('button[aria-haspopup="menu"]:not(:disabled)') ??
+            e.currentTarget.querySelector<HTMLElement>("button:not(:disabled)");
           contextTrigger((at) =>
             open(at, opener instanceof HTMLElement ? opener : (fallback ?? e.currentTarget)),
           ).onContextMenu(e);

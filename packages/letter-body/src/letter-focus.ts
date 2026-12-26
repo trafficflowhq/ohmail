@@ -53,10 +53,13 @@ function watchLetterFocus(win: Window, every = LETTER_FOCUS_POLL_MS) {
   let timer: number | null = null;
   /** The letter last pressed, until a press in the app. */
   let last: HTMLIFrameElement | null = null;
+  /** A collapse this handler left behind, so the next arrow can extend from there. */
+  let collapsedAt: { frame: HTMLIFrameElement; node: Node; offset: number } | null = null;
   const look = (): void => {
     timer = null;
     const frame = focusedFrame(doc);
     if (!frame) return;
+    if (frame !== last) collapsedAt = null;
     last = frame;
     /* A press in the letter ends a selection left in the app, as a press anywhere on one page ends the last one. Left
        standing, it took the copy key once the keys came back to the app: the letter's highlighted text stayed behind and
@@ -80,6 +83,7 @@ function watchLetterFocus(win: Window, every = LETTER_FOCUS_POLL_MS) {
   };
   const onPress = (): void => {
     last = null;
+    collapsedAt = null;
   };
   const onKey = (e: KeyboardEvent): void => {
     if (e.key === "Tab" && !e.ctrlKey && !e.metaKey && !e.altKey && !e.defaultPrevented) {
@@ -92,12 +96,16 @@ function watchLetterFocus(win: Window, every = LETTER_FOCUS_POLL_MS) {
         // Let the browser continue from its position inside the letter after the focus handoff.
         target.focus({ preventScroll: true });
       }
+      collapsedAt = null;
       return;
     }
     // After the handoff the browser would extend the page selection instead of the letter's.
-    if (e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey && !e.defaultPrevented &&
-        (doc.activeElement === doc.body || doc.activeElement === doc.documentElement) &&
-        (e.key === "ArrowLeft" || e.key === "ArrowRight" || e.key === "ArrowUp" || e.key === "ArrowDown")) {
+    const shiftArrow = e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey && !e.defaultPrevented &&
+      (doc.activeElement === doc.body || doc.activeElement === doc.documentElement) &&
+      (e.key === "ArrowLeft" || e.key === "ArrowRight" || e.key === "ArrowUp" || e.key === "ArrowDown");
+    // A keydown outside this path drops the memory; it only serves the next arrow of a pair.
+    if (!shiftArrow) collapsedAt = null;
+    if (shiftArrow) {
       const selected = last?.isConnected ? last.contentDocument?.getSelection() : null;
       if (selected && !selected.isCollapsed && doc.getSelection()?.isCollapsed && selected.anchorNode && selected.modify) {
         const vertical = e.key === "ArrowUp" || e.key === "ArrowDown";
@@ -107,10 +115,33 @@ function watchLetterFocus(win: Window, every = LETTER_FOCUS_POLL_MS) {
         const { anchorNode, anchorOffset } = selected;
         selected.collapse(selected.focusNode, selected.focusOffset);
         selected.modify("move", direction, vertical ? "line" : "character");
-        if (selected.focusNode) selected.setBaseAndExtent(anchorNode, anchorOffset, selected.focusNode, selected.focusOffset);
+        if (selected.focusNode) {
+          selected.setBaseAndExtent(anchorNode, anchorOffset, selected.focusNode, selected.focusOffset);
+          // Remember where this left the caret, so the next arrow of the pair extends from there.
+          collapsedAt = last && selected.isCollapsed && selected.anchorNode
+            ? { frame: last, node: selected.anchorNode, offset: selected.anchorOffset }
+            : null;
+        }
         e.preventDefault();
         return;
       }
+      // A collapse this handler left behind, still there: extend from it instead of the page's way.
+      if (collapsedAt && last === collapsedAt.frame && last?.isConnected && selected &&
+          selected.anchorNode === collapsedAt.node && selected.anchorOffset === collapsedAt.offset &&
+          doc.getSelection()?.isCollapsed && selected.modify) {
+        const vertical = e.key === "ArrowUp" || e.key === "ArrowDown";
+        const direction = vertical ? (e.key === "ArrowUp" ? "backward" : "forward")
+          : (e.key === "ArrowLeft" ? "left" : "right");
+        const { node, offset } = collapsedAt;
+        selected.collapse(node, offset);
+        selected.modify("move", direction, vertical ? "line" : "character");
+        if (selected.focusNode) selected.setBaseAndExtent(node, offset, selected.focusNode, selected.focusOffset);
+        // At the letter's edge nothing moved: the starting point stays for the arrow that turns back.
+        if (!selected.isCollapsed) collapsedAt = null;
+        e.preventDefault();
+        return;
+      }
+      collapsedAt = null;
     }
     if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
     const key = e.key?.toLowerCase();
@@ -133,6 +164,7 @@ function watchLetterFocus(win: Window, every = LETTER_FOCUS_POLL_MS) {
   /** The app's menu over a letter makes it the letter last pressed, after the press on the menu. */
   const pick = (frame: HTMLIFrameElement): void => {
     last = frame;
+    collapsedAt = null;
   };
   win.addEventListener("blur", onBlur);
   win.addEventListener("keydown", onKey, true);

@@ -260,7 +260,7 @@ describe("calendar connection notices", () => {
     await act(async () => undefined);
     expect(address.read()).toContain("account=conn-1");
     expect(await screen.findByText("The scheduled calendar check is overdue")).toBeTruthy();
-    expect(screen.getByRole("button", { name: /Studio account.*Overdue/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Studio account/, description: /Overdue/ })).toBeTruthy();
     act(() => address.visit("#/cal/calendars"));
     const sections = await screen.findByRole("navigation", { name: "Settings sections" });
     expect(within(sections).getByRole("button", { name: "Calendar accounts" }).textContent).toContain(

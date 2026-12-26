@@ -799,7 +799,8 @@ describe("ci.yml's secret scan", () => {
   const serviceRule = `${serviceKeyword.toLowerCase()}-access-token`;
 
   it("runs on a pull request only, right after the checkout, never allowed to fail, its image named by digest", () => {
-    expect([scanAt, plan[0]!.uses?.split("@")[0]]).toEqual([1, "actions/checkout"]);
+    // Two checkouts, one for each depth a run needs, and nothing else before the scan.
+    expect(plan.slice(0, scanAt).map((s) => s.uses?.split("@")[0])).toEqual(["actions/checkout", "actions/checkout"]);
     for (const event of ["pull_request", "schedule", "workflow_dispatch", "push"]) {
       expect(evalIf(step.if ?? "true", { "github.event_name": event }), event).toBe(event === "pull_request");
     }

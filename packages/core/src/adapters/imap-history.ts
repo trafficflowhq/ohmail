@@ -103,6 +103,8 @@ export const MAX_PROVIDER_WAIT_MS = 15 * 60 * 1000;
 const QUOTA_ALERT = /exceeded[ \t]+(?:command|bandwidth)|bandwidth[ \t]+limits|too[ \t]+many[ \t]+(?:simultaneous[ \t]+)?connections/i;
 
 export function providerRefusal(error: unknown): { wait: number; alert?: true } | undefined {
+  // Wrapped refusals may hide the longer wait deeper in the cause chain; keep the largest one.
+  let bestWait = 0;
   for (let hops = 0; error && hops < 8; hops++) {
     const { code, serverResponseCode, throttleReset, responseText, response, reason, cause } = error as {
       code?: unknown;
@@ -118,14 +120,14 @@ export function providerRefusal(error: unknown): { wait: number; alert?: true } 
     const status = typeof rawStatus === "string" ? rawStatus.toUpperCase().trim() : undefined;
     const message = status === "ALERT" ? responseText : code === "NoConnection" ? reason : undefined;
     if (typeof message === "string" && QUOTA_ALERT.test(message)) return { wait: MAX_PROVIDER_WAIT_MS, alert: true };
-    const wait = typeof throttleReset === "number" && Number.isSafeInteger(throttleReset) && throttleReset > 0
+    const hopWait = typeof throttleReset === "number" && Number.isSafeInteger(throttleReset) && throttleReset > 0
       ? Math.min(throttleReset, MAX_PROVIDER_WAIT_MS) : 0;
-    if (wait || code === "ETHROTTLE" || status === "LIMIT" || status === "UNAVAILABLE") {
-      return { wait: Math.max(5_000, wait) };
+    if (hopWait || code === "ETHROTTLE" || status === "LIMIT" || status === "UNAVAILABLE") {
+      bestWait = Math.max(bestWait, Math.max(5_000, hopWait));
     }
     error = cause;
   }
-  return undefined;
+  return bestWait ? { wait: bestWait } : undefined;
 }
 
 const HOUR_MS = 60 * 60 * 1000;

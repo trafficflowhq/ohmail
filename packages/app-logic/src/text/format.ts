@@ -21,6 +21,7 @@ import {
   morningDayOffset,
   shownDateOf,
   VIEW_OF_FOLDER,
+  zonedDayNumber,
   zonedFields,
   zonedInstant,
   zonedWeekday,
@@ -37,6 +38,7 @@ export {
   dateTimeStamp,
   longDateStamp,
   shortCivilDateStamp,
+  shownDateOf,
   weekdayDateClock,
 } from "@ohmail/client-engine";
 
@@ -788,7 +790,15 @@ export function agoStamp(iso: string, now: number): { rel: string; abs: string }
   const rtf = new Intl.RelativeTimeFormat(locale, { numeric: "auto" });
   if (secs < 3600) return { rel: rtf.format(-Math.round(secs / 60), "minute"), abs };
   if (secs < 86400) return { rel: rtf.format(-Math.round(secs / 3600), "hour"), abs };
-  return { rel: rtf.format(-Math.round(secs / 86400), "day"), abs };
+  const days = Math.round(secs / 86400);
+  // A rounded day can cross a midnight boundary, and "auto" then names a wrong day: at 01:00 on
+  // the 25th, 23:00 on the 23rd is one rounded day yet not yesterday. Say the count instead.
+  const zone = activeFormatZone();
+  if (zonedDayNumber(new Date(now), zone) - zonedDayNumber(d, zone) !== days) {
+    const strict = new Intl.RelativeTimeFormat(locale, { numeric: "always" });
+    return { rel: strict.format(-days, "day"), abs };
+  }
+  return { rel: rtf.format(-days, "day"), abs };
 }
 
 /**

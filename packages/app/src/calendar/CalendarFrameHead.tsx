@@ -237,6 +237,7 @@ function useCalendarHead({
     step,
     toDate,
     selectDay: (day) => go({ place: "day", sub: day }),
+    weekdaysOnly: place === "week" && !one && settings.weekends === false,
   });
   const toggleMenu = (next: HeadMenu) => setMenu((current) => (current === next ? null : next));
   const close = () => setMenu(null);

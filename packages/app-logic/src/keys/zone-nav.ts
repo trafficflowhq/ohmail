@@ -23,7 +23,7 @@
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { isTypingTarget, useOptionalKeyBindings, type KeyBinding } from "./keymap.js";
 import { railLayout } from "../layout/narrow.js";
-import { scrollProgrammatically } from "../session/programmatic-scroll.js";
+import { scrollIntoViewProgrammatically, scrollProgrammatically } from "../session/programmatic-scroll.js";
 import { queryVisible } from "../lists/visible-dom.js";
 import type { Translator } from "../text/translator.js";
 
@@ -272,10 +272,14 @@ function railItems(): HTMLElement[] {
   return Array.from(document.querySelectorAll<HTMLElement>(`:is(${RAIL()}) button:not([disabled])`));
 }
 
-function tryFocus(el: HTMLElement | null | undefined): boolean {
+/* `reveal` brings the element into sight once it has the focus: the rail's walk uses it, a row far
+   down a long sidebar is otherwise focused below the fold. */
+function tryFocus(el: HTMLElement | null | undefined, reveal = false): boolean {
   if (!el) return false;
   el.focus({ preventScroll: true });
-  return document.activeElement === el;
+  const took = document.activeElement === el;
+  if (took && reveal) scrollIntoViewProgrammatically(el, { block: "nearest" });
+  return took;
 }
 
 /**
@@ -292,10 +296,10 @@ function focusRailWhenOpen(tries = 12): void {
   const attempt = (): void => {
     const open = queryVisible<HTMLElement>(RAIL_UP());
     if (open) {
-      if (tryFocus(open.querySelector<HTMLElement>(RAIL_CURRENT()))) return;
+      if (tryFocus(open.querySelector<HTMLElement>(RAIL_CURRENT()), true)) return;
       const buttons = open.querySelectorAll<HTMLElement>("button:not([disabled])");
       for (let index = 0; index < buttons.length; index++) {
-        if (tryFocus(buttons[index])) return;
+        if (tryFocus(buttons[index], true)) return;
       }
       return;
     }
@@ -315,8 +319,8 @@ function enterRail(): void {
     return;
   }
   const active = document.querySelector<HTMLElement>(`:is(${RAIL()}) ${RAIL_CURRENT()}`);
-  if (tryFocus(active)) return;
-  for (const el of railItems()) if (tryFocus(el)) return;
+  if (tryFocus(active, true)) return;
+  for (const el of railItems()) if (tryFocus(el, true)) return;
 }
 
 /**
@@ -358,7 +362,7 @@ function railStep(dir: 1 | -1): void {
     return;
   }
   for (let i = at + dir; i >= 0 && i < items.length; i += dir) {
-    if (tryFocus(items[i]!)) return;
+    if (tryFocus(items[i]!, true)) return;
   }
 }
 

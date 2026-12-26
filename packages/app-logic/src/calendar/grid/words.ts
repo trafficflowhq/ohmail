@@ -7,7 +7,7 @@ import {
   MS_PER_DAY,
   dayNumber,
   civilFromDays,
-  instantOf,
+  wallInstants,
   wallIn,
   type PlainDate,
   type ZoneSource,
@@ -67,8 +67,9 @@ export function otherHourLabels(day: PlainDate, zone: string, other: string, zon
   return Array.from({ length: 25 }, (_, hour) => {
     const date = hour === 24 ? civilFromDays(dayNumber(day) + 1) : day;
     const wall = { ...date, hour: hour % 24, minute: 0, second: 0 };
-    const instant = instantOf({ kind: "zoned", wall, tzid: zone }, zones);
-    const there = instant ? wallIn(instant.epochMs, other, zones) : null;
+    // The first instant on the clock: a skipped reading has none, a repeated one keeps the first.
+    const epochMs = wallInstants(wall, zone, zones)[0];
+    const there = epochMs === undefined ? null : wallIn(epochMs, other, zones);
     return there ? clockOf(there.hour * 60 + there.minute) : "";
   });
 }

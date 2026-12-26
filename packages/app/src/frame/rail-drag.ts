@@ -62,6 +62,7 @@ function targetOf(el: Element): RailDropTarget | null {
 
 /** The minimal shape of a pointer event the gesture reads. */
 interface PointerLike {
+  pointerId?: number;
   button: number;
   clientX: number;
   clientY: number;
@@ -79,6 +80,8 @@ interface Gesture {
   readonly win: Window;
   readonly rowEl: HTMLElement;
   readonly rowId: string;
+  /** The pressing pointer, if the event names one: moves, releases and cancels from any other stay out. */
+  readonly pointerId: number | undefined;
   readonly startX: number;
   readonly startY: number;
   /** Resolved at the threshold, not at the press: a press that stays a click resolves nothing. */
@@ -173,6 +176,11 @@ function useGhosts() {
   return { ghosts, remove, leave };
 }
 
+/** Events from any other pointer — a second finger's drag, say — stay out of this gesture. */
+function owned(ev: PointerEvent, g: Gesture): boolean {
+  return (ev as unknown as PointerLike).pointerId === g.pointerId;
+}
+
 /** A press that may become a drag: a plain press of the main button on a row, never a finger, never a pick. */
 function gestureOf(e: PointerLike, rows: string, engine: OhmailEngine): Gesture | null {
   if (e.button !== 0 || e.pointerType === "touch") return null;
@@ -187,6 +195,7 @@ function gestureOf(e: PointerLike, rows: string, engine: OhmailEngine): Gesture 
     win,
     rowEl,
     rowId,
+    pointerId: e.pointerId,
     startX: e.clientX,
     startY: e.clientY,
     source: null,
@@ -249,9 +258,9 @@ export function useRailDrag(opts: {
         feed.set(null);
         gestureRef.current = null;
       };
-      const onMove = (ev: Event): void => {
+      const onMove = (ev: PointerEvent): void => {
         const p = ev as unknown as PointerLike;
-        if (g.cancelled || g.engine !== latest.current.engine) return;
+        if (!owned(ev, g) || g.cancelled || g.engine !== latest.current.engine) return;
         if (!g.dragging) {
           if (Math.hypot(p.clientX - g.startX, p.clientY - g.startY) < DRAG_SLOP_PX) return;
           const source = latest.current.sourceFor(g.rowId);
@@ -274,7 +283,8 @@ export function useRailDrag(opts: {
         if ((over === null) !== (g.over === null) || (over && g.over && keyOf(over) !== keyOf(g.over)))
           light(over);
       };
-      const onUp = (): void => {
+      const onUp = (ev: PointerEvent): void => {
+        if (!owned(ev, g)) return;
         const { dragging, over, source } = g;
         const cancelled = g.cancelled || g.engine !== latest.current.engine;
         teardown();
@@ -285,7 +295,8 @@ export function useRailDrag(opts: {
           latest.current.onDrop(over, source);
         } else leave(g, "spring");
       };
-      const onCancel = (): void => {
+      const onCancel = (ev: PointerEvent): void => {
+        if (!owned(ev, g)) return;
         const el = g.ghost;
         g.ghost = null;
         if (el) remove(el);

@@ -15,7 +15,6 @@ import { useListWindow } from "../lists/list-window.js";
 import type { PlaceLiveArgs } from "../lists/place-live.js";
 import { usePlaceListFeed, usePlaceListKeys, type PlaceListLiveOwn } from "../place-list/live.js";
 import { useStableCallback } from "../press/stable-callback.js";
-import { newestFirst } from "../place-list/place-list.js";
 import { useDayClock } from "../session/day-clock.js";
 import { useStoreTimeline } from "../session/store-timeline.js";
 import { usePresented } from "../reading/presented-mirror.js";
@@ -29,6 +28,19 @@ export interface HistoryLiveOwn extends PlaceListLiveOwn {
   readonly scroller: RefObject<HTMLDivElement | null>;
   /** A folder as the person reads it: its place's word where it is a place's, else its last part. */
   readonly placeLabel: (folder: string) => string;
+}
+
+/* The two History sorts, newest first: each row's time is read once and kept as a number, so the
+   comparisons never parse a date again. Ties go by id, as everywhere else; equal rows keep their given order. */
+function newestFirstSorted(rows: Iterable<EngineMessage>): EngineMessage[] {
+  const decorated = [...rows].map((message) => {
+    const iso = message.sortAt ?? message.date;
+    return { message, at: iso === null ? Number.NEGATIVE_INFINITY : Date.parse(iso) || 0 };
+  });
+  decorated.sort(
+    (a, b) => b.at - a.at || (a.message.id < b.message.id ? -1 : a.message.id > b.message.id ? 1 : 0),
+  );
+  return decorated.map((entry) => entry.message);
 }
 
 function useFilteredTimeline(
@@ -47,7 +59,7 @@ function useFilteredTimeline(
       const row = archive.rowAt(i);
       if (row && row !== "gone") rows.set(row.id, row);
     }
-    return [...rows.values()].sort(newestFirst);
+    return newestFirstSorted(rows.values());
   }, [filtering, archive, mirrorRows]);
   const local = useQuickLetters("history", available);
   // The same list window and rail walk either the archive or the local result.
@@ -76,7 +88,7 @@ export function useHistoryLive(args: PlaceLiveArgs, own: HistoryLiveOwn): Histor
   const now = useDayClock(null, own.zone);
   /* The mirror's own rows, newest first: the timeline's first paint, and what stands where the store is silent. */
   const mirrorRows = useMemo(
-    () => atStamp(derived, [...engine.read().list<EngineMessage>("message")].sort(newestFirst)),
+    () => atStamp(derived, newestFirstSorted(engine.read().list<EngineMessage>("message"))),
     [engine, derived],
   );
   const archive = useStoreTimeline(engine, derived, mirrorRows);

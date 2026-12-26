@@ -19,6 +19,8 @@ const toStop = (grid: HTMLElement | null) => grid?.querySelector<HTMLElement>('[
 type Way = {
   to: "before" | "after";
   land: (shown: { day: MiniMonthDay; at: number }[]) => MiniMonthDay | undefined;
+  /** For the arrows that leave the last week: the day they left and its stride, carried on past the month's end. */
+  carry?: { id: string; stride: number };
 };
 const first: Way["land"] = (shown) => shown[0]?.day;
 const last: Way["land"] = (shown) => shown[shown.length - 1]?.day;
@@ -63,12 +65,21 @@ export function useDayKeys(
     setHeld(id);
     setMoved((n) => n + 1);
   }
-  /* Once the way on drew its month: its first or its last day that can be pressed. */
+  /* Once the way on drew its month: the day the keys left, its stride on from its new place; else the way's own land. */
   useEffect(() => {
     const b = beyond.current;
     if (!b || b.from === firstId) return;
     beyond.current = null;
     const shown = days.flatMap((day, at) => (!day.outside && rests(day) ? [{ day, at }] : []));
+    const carry = b.carry;
+    const from = carry ? days.findIndex((d) => d.id === carry.id) : -1;
+    if (carry && from >= 0 && rests(days[from])) {
+      for (let i = from + carry.stride; i >= 0 && i < days.length; i += carry.stride)
+        if (rests(days[i])) {
+          moveTo(days[i]!.id);
+          return;
+        }
+    }
     const to = b.land(shown) ?? days.find(rests);
     if (to) moveTo(to.id);
   });
@@ -99,10 +110,12 @@ export function useDayKeys(
     const n = Number(days[at]?.number);
     const same = Number.isNaN(n) ? first : date(n);
     const moves: Record<string, () => void> = {
-      ArrowLeft: () => walk(at - 1, -1, { to: "before", land: last }),
-      ArrowRight: () => walk(at + 1, 1, { to: "after", land: first }),
-      ArrowUp: () => walk(at - 7, -7, { to: "before", land: column(at % 7, last) }),
-      ArrowDown: () => walk(at + 7, 7, { to: "after", land: column(at % 7, first) }),
+      ArrowLeft: () => walk(at - 1, -1, { to: "before", land: last, carry: { id: stopId!, stride: -1 } }),
+      ArrowRight: () => walk(at + 1, 1, { to: "after", land: first, carry: { id: stopId!, stride: 1 } }),
+      ArrowUp: () =>
+        walk(at - 7, -7, { to: "before", land: column(at % 7, last), carry: { id: stopId!, stride: -7 } }),
+      ArrowDown: () =>
+        walk(at + 7, 7, { to: "after", land: column(at % 7, first), carry: { id: stopId!, stride: 7 } }),
       Home: () => walk(row, 1),
       End: () => walk(Math.min(row + 6, days.length - 1), -1),
       PageUp: () => go({ to: "before", land: same }),

@@ -23,11 +23,12 @@ export function useEventLetters(event: CalendarEventFace | undefined) {
     if (!uid || !mirror || stamp === undefined) return [];
     const messages = mirror.list<MessageDTO>("message");
     const tied = eventLetters(uid, messages);
+    const known = new Set(tied.map((letter) => letter.id));
     const matched = fromMail?.rows.filter((row) => row.alreadyOn?.event === event?.recordId) ?? [];
     const found = messages.filter(
       (letter) =>
         !isProtected(letter) &&
-        !tied.some((known) => known.id === letter.id) &&
+        !known.has(letter.id) &&
         (letter.invitation?.calendarEventId === event?.recordId ||
           matched.some((row) => row.messageId === letter.id && row.mailboxId === letter.mailboxId)),
     );

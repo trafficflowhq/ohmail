@@ -518,7 +518,10 @@ export function useKeymapStore(): Store {
       // and not to whatever `o` means on its own.
       const armed = pending.current;
       pending.current = null;
-      if (armed && Date.now() - armed.at < SEQUENCE_MS) {
+      // Read the age once. A negative age means the clock moved backwards since the prefix:
+      // treat it like expiry, and let the key run as a fresh press.
+      const age = armed === null ? Number.POSITIVE_INFINITY : Date.now() - armed.at;
+      if (armed !== null && age >= 0 && age < SEQUENCE_MS) {
         for (const b of live) {
           if (chordPrefix(b.chord) !== armed.key) continue;
           if (!chordMatches(b.chord.slice(armed.key.length + 1), e) || !eligible(b)) continue;

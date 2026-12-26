@@ -65,7 +65,7 @@ function PanelOn({
     found?.groups.toAnswer[0] ?? found?.groups.changed[0] ?? found?.groups.unsupported[0],
   );
   const step = (by: number) => {
-    const to = all[Math.max(0, Math.min(all.length - 1, openIndex + by))];
+    const to = stepIn(all, openIndex + by, plan.device !== "phone");
     if (to) show(to);
   };
 
@@ -164,6 +164,11 @@ function keysOf(step: (by: number) => void, close: () => void) {
     else return;
     event.preventDefault();
   };
+}
+
+/** Where a step lands. On the phone the sheet's own buttons step one row, or nowhere past the end; the list clamps. */
+function stepIn(all: readonly InvitationRow[], at: number, clamped: boolean): InvitationRow | undefined {
+  return all[clamped ? Math.max(0, Math.min(all.length - 1, at)) : at];
 }
 
 function useInitialInvitation(

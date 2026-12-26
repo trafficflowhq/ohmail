@@ -85,9 +85,11 @@ export interface RuleGroup {
 export function groupByDestination(rules: readonly RuleDTO[]): RuleGroup[] {
   const byDest = new Map<Folder, RuleDTO[]>();
   for (const r of rules) {
-    const list = byDest.get(r.destination);
+    // The legacy News spelling joins the canonical bucket; the stored rule objects stay as sent.
+    const key = canonicalDestination(r.destination) as Folder;
+    const list = byDest.get(key);
     if (list) list.push(r);
-    else byDest.set(r.destination, [r]);
+    else byDest.set(key, [r]);
   }
   const groups: RuleGroup[] = [];
   for (const d of RULE_DESTINATIONS) {

@@ -27,7 +27,7 @@ export function NoticeSplit({ place, title, icon, progressPercent, acts }: Notic
       ref={card}
       className="oh-split"
       role="status"
-      aria-labelledby={titleId}
+      aria-labelledby={held ? undefined : titleId}
       data-place={place}
       tabIndex={-1}
       onFocus={() => (keysHere.current = true)}

@@ -256,6 +256,8 @@ export function useKeepGoing(
           duration: 8000,
         };
         if ("fault" in read) return report(t(setupFaultKeyOf(read.fault, read.way)), show);
+        // A first listing that ended with nothing holds no calendars: that too is a result, as the step says it.
+        if (read.calendars === 0) return report(t("calendars.none"), show);
         report(t("calendars.ready", { provider: t(`way.${read.way}`), count: read.calendars }), show);
       });
     out();
@@ -294,7 +296,8 @@ function sayWhenRead(
       return say({ record, way, fault: record.errorCode });
     }
     const calendars = ownOf(now, connection).length;
-    if (calendars > 0) {
+    // Past the first listing there is nothing more to wait for: an empty listing is a result, as CalendarsStep's none is.
+    if (calendars > 0 || record.lastSyncedAt != null) {
       end();
       say({ record, way, calendars });
     }
