@@ -179,7 +179,7 @@ function swipeListeners(scroller: HTMLElement, press: Press, drawn: Drawn, live:
       s.track = swipeMove(s.track, event.clientX, event.clientY, cssPoint(event).x - s.at);
       swallowRelease(scroller, press);
     }
-    const verb = swipeEnd(s.track, cancelled, s.has);
+    const verb = swipeEnd(s.track, cancelled || live().off, s.has);
     press.swiping = null;
     drawn.row(null);
     if (verb === "tray") drawn.tray(s.id);

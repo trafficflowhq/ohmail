@@ -8,7 +8,9 @@
  * and a server before it answers `from` only (the engine re-asks `from` on its refusal). So
  * {@link AddressView.coverage} is the field the view must render a sentence from: `senders-only` means
  * mail sent TO the address older than this mirror is missing and we know it. The toggle reaches the
- * wire: one archive request per (address, direction), and a toggle back re-uses the answer held.
+ * wire: one archive request per (address, direction), and a toggle back re-uses the answer held —
+ * except an answer taken mid-import, which is evicted once a completed answer lands, so the toggle
+ * back asks for it again instead of serving the stale one.
  */
 
 /**
@@ -245,7 +247,8 @@ function useArchivePass(
     direction: AddressDirection;
     outcome: AddressArchive;
   } | null>(null);
-  /** Answers already held for this address, per direction: a toggle back shows one at once, asking nothing. */
+  /** Answers already held for this address, per direction: a toggle back shows one at once, asking
+   * nothing — except the mid-import ones, evicted once a completed answer lands (see the request). */
   const cache = useMemo(
     () => ({ engine, limit, address, answers: new Map<AddressDirection, AddressArchive>() }),
     [engine, limit, address],
@@ -324,6 +327,14 @@ function useArchivePass(
       })
       .then((outcome: ServerAddressOutcome) => {
         if (!live) return;
+        // A COMPLETED ANSWER EVICTS THE MID-IMPORT ONES: an answer held from while the store was
+        // still importing would otherwise be handed back on a toggle, still saying "importing" over
+        // letters the just-landed answer already holds. Only those are evicted; every other answer
+        // stays reusable until a completed one arrives.
+        if (outcome.state === "ready" && outcome.importing !== true) {
+          for (const [held, kept] of cache.answers)
+            if (kept.state === "ready" && kept.importing) cache.answers.delete(held);
+        }
         put({
           address,
           direction,

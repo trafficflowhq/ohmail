@@ -86,6 +86,19 @@ export function usePersistedIdSet(
     const read = readIds(key, cap) ?? [];
     // Another account's key starts from its own set, never from the one this hook held before.
     setIds((prev) => (read.length === 0 && prev.length === 0 ? prev : read));
+    // Another tab's dismissal must reach a mounted hook: reread the record (the event value can
+    // be stale), and only for notice keys — every other id set stays untouched.
+    const onStorage = (event: StorageEvent) => {
+      if (event.key !== null && !event.key.startsWith(ORGANIZING_NOTICE_PREFIX)) return;
+      if (event.key !== null && event.key !== key) return;
+      if (writeLost.current) return;
+      const latest = readIds(key, cap);
+      if (latest === null) return;
+      setIds(latest);
+    };
+    // globalThis, not window: the shell-global name is restricted here, the event target is not.
+    globalThis.addEventListener("storage", onStorage);
+    return () => globalThis.removeEventListener("storage", onStorage);
   }, [key, cap]);
 
   const set = useCallback(

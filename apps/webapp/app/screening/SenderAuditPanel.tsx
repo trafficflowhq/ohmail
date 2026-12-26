@@ -3,7 +3,7 @@
 import { useEffect, useRef } from "react";
 import { useTimeZone, useTranslations } from "next-intl";
 import { useFocusFollows } from "@ohmail/app-logic/keys/focus-follows";
-import { dayValueIn } from "@ohmail/app-logic/reader";
+import { dayValueIn, letterStampInstant } from "@ohmail/app-logic/reader";
 import { Button, useOpenLayer } from "@ohmail/ui/base";
 import { ContactCardHeader } from "@ohmail/ui/mail";
 import type { EngineMessage } from "@ohmail/wire";
@@ -20,6 +20,11 @@ function dayOf(raw: string, zone: string): string {
   } catch {
     return raw.slice(0, 10);
   }
+}
+
+/** The instant a row dates by: the header while it is at or before the arrival, else the arrival. */
+function stampOf(message: EngineMessage): string | null {
+  return letterStampInstant(message);
 }
 
 export interface SenderAuditState {
@@ -62,16 +67,19 @@ export function SenderAuditPanel({ state, onClose, onBack }: {
           <p className="sa-empty">{t("auditEmpty")}</p>
         ) : (
           <ul className="sa-list">
-            {state.rows.map((message) => (
-              <li key={message.id}>
-                <div className="sa-line"><b>{message.subject || t("auditNoSubject")}</b></div>
-                <div className="sa-meta">
-                  {message.date
-                    ? t("auditPlaceWhen", { place: placeLabel(message.folder), when: dayOf(message.date, zone) })
-                    : placeLabel(message.folder)}
-                </div>
-              </li>
-            ))}
+            {state.rows.map((message) => {
+              const stamp = stampOf(message);
+              return (
+                <li key={message.id}>
+                  <div className="sa-line"><b>{message.subject || t("auditNoSubject")}</b></div>
+                  <div className="sa-meta">
+                    {stamp
+                      ? t("auditPlaceWhen", { place: placeLabel(message.folder), when: dayOf(stamp, zone) })
+                      : placeLabel(message.folder)}
+                  </div>
+                </li>
+              );
+            })}
           </ul>
         )}
       </div>
