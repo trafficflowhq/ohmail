@@ -12,6 +12,7 @@ import type { CalendarEventFace } from "./faces.js";
 import type { useMaps } from "./use-place-suggestions.js";
 import { reminderLine } from "./repeat.js";
 import { repeatLine } from "./EventActionQuestion.js";
+import { displayAddressee } from "@ohmail/app-logic/text/idn";
 
 function peopleRows(
   record: CalendarEventRecord,
@@ -30,7 +31,7 @@ function peopleRows(
     own &&
     !own.some((address) => address.toLowerCase() === organizer.address.toLowerCase())
   ) {
-    rows.push({ label: t("edit.from"), text: organizer.name || organizer.address });
+    rows.push({ label: t("edit.from"), text: displayAddressee(organizer.name, organizer.address) });
   }
   if (!invitees.length) return rows;
   rows.push({

@@ -65,22 +65,23 @@ const stampMs = ({ letter, invitation }: Said): number | null => {
 };
 
 /**
- * The letter of the latest revision among all of them, answered ones too. Where SEQUENCE alone decides, or where
- * the letters of one revision all cancel, that letter stands. Letters of one revision that disagree are ordered by
- * their stamp; where the stamps cannot tell — one missing, or the same and not all cancelling — nothing is told,
- * and the meeting stands.
+ * The letter of the latest revision among all of them, answered ones too. Letters of one revision are ordered by
+ * their stamp whatever they say; where a stamp is missing the letters must all cancel for one of them to stand,
+ * and where the stamps are the same and not all cancelling nothing is told and the meeting stands.
  */
 function latestOf(mine: readonly Said[]): Said | null {
   const top = Math.max(...mine.map(({ invitation }) => invitation.sequence));
   const atTop = mine.filter(({ invitation }) => invitation.sequence === top);
   const [first] = atTop;
-  if (atTop.length === 1 || atTop.every(({ invitation }) => invitation.method === "CANCEL"))
-    return first ?? null;
+  if (atTop.length === 1) return first ?? null;
   let best: { readonly said: Said; readonly ms: number } | null = null;
   let tied = false;
   for (const said of atTop) {
     const ms = stampMs(said);
-    if (ms === null) return null;
+    if (ms === null)
+      // A missing stamp cannot order the letters: unanimous cancellation is still one decision,
+      // a mix of methods says nothing.
+      return atTop.every(({ invitation }) => invitation.method === "CANCEL") ? (first ?? null) : null;
     if (best === null || ms > best.ms) {
       best = { said, ms };
       tied = false;

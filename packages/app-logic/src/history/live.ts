@@ -86,10 +86,14 @@ export function useHistoryLive(args: PlaceLiveArgs, own: HistoryLiveOwn): Histor
   const engine = useEngine();
   const derived = useDerivedVersion();
   const now = useDayClock(null, own.zone);
-  /* The mirror's own rows, newest first: the timeline's first paint, and what stands where the store is silent. */
+  /* The mirror's own rows, newest first: the timeline's first paint, and what stands where the store is silent.
+     Memoized on the projection's stamp: a folder-only sync moves the derived version but not the letters, and the
+     sorted rows then stand by reference. A reader without stampOf falls back to the derived version. */
+  const reader = engine.read();
+  const messageStamp = reader.stampOf?.("message") ?? derived;
   const mirrorRows = useMemo(
-    () => atStamp(derived, newestFirstSorted(engine.read().list<EngineMessage>("message"))),
-    [engine, derived],
+    () => atStamp(messageStamp, newestFirstSorted(reader.list<EngineMessage>("message"))),
+    [reader, messageStamp],
   );
   const archive = useStoreTimeline(engine, derived, mirrorRows);
   const { tl, page, local, filtering } = useFilteredTimeline(archive, mirrorRows, own.zone);

@@ -55,9 +55,7 @@ export function landOn(
   const { offset, top: flying } = streamLandingOf(el, card, align);
   const topFor = (target: HTMLElement): number => streamLandingOf(el, target, align).top;
   // Protect the landing from the scroll-spy for the flight's duration; re-stamped on every correction.
-  const protect = (): void => {
-    core.jump = { id, until: Date.now() + 1500, topFor };
-  };
+  const protect = (): void => core.protectJump(id, topFor);
   protect();
   /** Is the card already laid out near the fold: measured on the card, never on an offset. */
   const near = offset > -el.clientHeight && offset < el.clientHeight * 2;

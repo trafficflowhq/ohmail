@@ -645,10 +645,17 @@ function zoneAt(c: FormContext, j: number): number | null {
   return k;
 }
 
+/** The face read in the half the end marker names, taken only when it sits strictly before the end. */
+function hourInHalf(f: Face, marker: Half, end: Clock, lone: Clock): Clock {
+  const at = onClock({ ...f, half: marker });
+  return minutesOf(at) < minutesOf(end) ? at : lone;
+}
+
 /**
- * "3:30-4:30am", "9:30-10:30pm": the half the range end names is the half of its start. An unmarked
- * one-digit colon hour from 1 to 9, with no word naming a half and an end that names one, sits before
- * the end and not hours past it. The guess flags stay, so confidence reads as before.
+ * "3:30-4:30am", "10:30-11:30pm", "12:30-1:30am": the half the range end names is the half of its
+ * start. An unmarked colon hour from 1 to 12 — zero-padded 01 to 09 stay as written — with no word
+ * naming a half and an end that names one sits before the end, not hours past it. The guess flags
+ * stay, so confidence reads as before.
  */
 function tailHalf(
   c: FormContext,
@@ -659,13 +666,10 @@ function tailHalf(
   end: Clock | null,
 ): Settled {
   if (range === null || end === null || half !== null || c.lex.language !== "en") return start;
-  if (first.half !== null || !first.colon || !first.oneDigit || first.hour < 1 || first.hour > 9)
-    return start;
+  if (first.half !== null || !first.colon || first.hour < 1 || first.hour > 12) return start;
+  if (!first.oneDigit && first.hour < 10) return start;
   if (range.face.half !== "am" && range.face.half !== "pm") return start;
-  const at = settled(c, { ...first, half: range.face.half }, half).at;
-  if (minutesOf(at) >= minutesOf(end)) return start;
-  if (at.hour === start.at.hour && at.minute === start.at.minute) return start;
-  return { ...start, at };
+  return { ...start, at: hourInHalf(first, range.face.half, end, start.at) };
 }
 
 /** A clock time starting at token `i`, with its end when a range gives one, or `null`. */
@@ -752,8 +756,12 @@ export function readClockAt(c: FormContext, i: number): ClockMatch | null {
   const half = after?.half ?? c.halfBefore;
   if (nightUnsure(range.face, half)) return null;
   const end = settled(c, range.face, half).at;
-  let at = settled(c, { ...lone, half: range.face.half }, half).at;
-  if (minutesOf(at) >= minutesOf(end)) at = onClock({ ...lone, half: null });
+  // An `Uhr` end keeps the half a word beside it applies; an am or pm end names the hour's half.
+  const marked = range.face.half === "am" || range.face.half === "pm";
+  let at = marked
+    ? hourInHalf(lone, range.face.half, end, onClock({ ...lone, half: null }))
+    : settled(c, { ...lone, half: range.face.half }, half).at;
+  if (!marked && minutesOf(at) >= minutesOf(end)) at = onClock({ ...lone, half: null });
   return finish(c, i, { at, cap: false, either: false }, end, after?.next ?? range.next);
 }
 

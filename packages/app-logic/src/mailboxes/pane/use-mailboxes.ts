@@ -93,30 +93,39 @@ function syncSettled(
   previous: readonly MailboxRow[] | null,
   rows: readonly MailboxRow[],
   awaiting: Map<string, number>,
+  recovery: Map<string, number>,
 ): boolean {
   const byId = new Map(previous?.map((row) => [row.id, row]));
   let settled = false;
   for (const row of rows) {
-    if (row.status !== "connected") continue;
+    const before = byId.get(row.id);
+    byId.delete(row.id);
     const stamp = mailboxCheckedAt(row);
+    if (row.status !== "connected") {
+      // Keep an error's stamp so a recovery a poll later still earns its count; anything else drops it.
+      if (row.status === "error") {
+        const at = stamp === null ? NaN : Date.parse(stamp);
+        if (Number.isFinite(at)) recovery.set(row.id, at);
+        else recovery.delete(row.id);
+      } else {
+        recovery.delete(row.id);
+      }
+      continue;
+    }
     const requested = awaiting.get(row.id);
     if (stamp && requested !== undefined && Date.parse(stamp) >= requested) {
       awaiting.delete(row.id);
       settled = true;
     }
-    const before = byId.get(row.id);
     const imported = importStamp(row);
     // A recovered mailbox: the error's own count is spent once a newer check and a settled import arrive.
-    const prior = before ? mailboxCheckedAt(before) : null;
-    if (
-      before?.status === "error" &&
-      stamp !== null &&
-      prior !== null &&
-      Date.parse(stamp) > Date.parse(prior) &&
-      imported !== undefined &&
-      imported !== null
-    ) {
-      settled = true;
+    const saved = recovery.get(row.id);
+    if (saved !== undefined && stamp !== null) {
+      const at = Date.parse(stamp);
+      if (Number.isFinite(at) && at > saved && imported !== undefined && imported !== null) {
+        recovery.delete(row.id);
+        settled = true;
+      }
     }
     if (previous === null) continue;
     if (imported === undefined) {
@@ -125,6 +134,7 @@ function syncSettled(
       settled = true;
     }
   }
+  for (const id of byId.keys()) recovery.delete(id);
   return settled;
 }
 
@@ -189,6 +199,7 @@ export function useMailboxes(input: MailboxesInput): MailboxesList {
   const [behind, setBehind] = useState(false);
   const lastRead = useRef<readonly MailboxRow[] | null>(null);
   const awaitingSync = useRef(new Map<string, number>());
+  const recovery = useRef(new Map<string, number>());
   const countsOwed = useRef(false);
   const counting = useRef(false);
 
@@ -209,7 +220,7 @@ export function useMailboxes(input: MailboxesInput): MailboxesList {
       }
       const accepted = mine.claim();
       if (accepted) {
-        if (syncSettled(lastRead.current, answer.value, awaitingSync.current) && !counts) {
+        if (syncSettled(lastRead.current, answer.value, awaitingSync.current, recovery.current) && !counts) {
           countsOwed.current = true;
         }
         // The first list after a failed opening has no counts to carry, so a count is still owed.

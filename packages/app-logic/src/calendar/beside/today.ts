@@ -3,6 +3,7 @@
  * for their card. Both read the occurrences the views draw (held-back records and hidden calendars already left
  * out), on the reader's clock; what has ended, was cancelled or was declined is not listed.
  */
+import { senderAddressOf } from "@trafficflow/core/mailbox-address";
 import { daySpanOf, type DaySpan } from "../spans/days.js";
 import { hueOf } from "../offers.js";
 import { shownAnswerOf } from "../invitations/model.js";
@@ -78,9 +79,19 @@ export function todayRowsOf(occurrences: readonly ShownOccurrence[], now: Reader
     .sort((a, b) => Number(b.allDay) - Number(a.allDay) || earlier(a, b));
 }
 
-const named = (o: ShownOccurrence, address: string): boolean =>
-  o.record.organizer?.address.toLowerCase() === address ||
-  o.record.invitees.some((i) => i.address.toLowerCase() === address);
+/** The one key two spellings of an address are compared under: folded, and a non-ASCII host as punycode. */
+const keyOf = (address: string | null | undefined): string | null => {
+  if (address == null) return null;
+  const folded = address.trim().toLowerCase();
+  const at = folded.lastIndexOf("@");
+  if (at < 0 || !/[^\x00-\x7F]/.test(folded.slice(at + 1))) return folded;
+  const ascii = senderAddressOf(folded);
+  // Only a host with a punycode label is a second spelling: folding a look-alike digit or letter would name another host.
+  return ascii !== null && /[@.]xn--/.test(ascii) ? ascii : folded;
+};
+
+const named = (o: ShownOccurrence, key: string | null): boolean =>
+  keyOf(o.record.organizer?.address) === key || o.record.invitees.some((i) => keyOf(i.address) === key);
 
 /** The next `most` events with one person (its organizer or an invitee) that have not ended. */
 export function comingUpOf(
@@ -89,8 +100,8 @@ export function comingUpOf(
   most: number,
   now: ReaderNow,
 ): readonly TodayRow[] {
-  const who = address.trim().toLowerCase();
-  if (who === "") return [];
+  const who = keyOf(address);
+  if (who === null || who === "") return [];
   return occurrences
     .filter((o) => o.calendar.access !== "busy" && named(o, who))
     .map((o) => placed(o, now))

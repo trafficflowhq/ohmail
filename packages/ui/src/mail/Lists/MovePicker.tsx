@@ -94,7 +94,10 @@ export function MovePickerFolders({
           </button>
         ))}
       </div>
-      {find?.none && !folders.length ? <MenuNote>{find.none}</MenuNote> : null}
+      {/* A standing region so the note is announced when the filter runs out of folders. */}
+      {find?.none ? (
+        <div role="status">{!folders.length ? <MenuNote>{find.none}</MenuNote> : null}</div>
+      ) : null}
     </>
   );
 }

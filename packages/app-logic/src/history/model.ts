@@ -83,6 +83,10 @@ export function useHistoryList(input: HistoryInput): HistoryModel {
   };
 }
 
+/** A plain UTC stamp with a day 2 through 27: its first seven characters are its month, whatever the zone. */
+const ORDINARY_UTC_STAMP =
+  /^(?!0000)\d{4}-(?:0[1-9]|1[0-2])-(?:0[2-9]|1\d|2[0-7])T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{3})?Z$/;
+
 /**
  * The month an instant stands in on the reader's calendar, "2026-11"; null for no date.
  * `zoneChecked` means the zone has been validated once already: for a UTC day 2 through 27 the
@@ -90,14 +94,9 @@ export function useHistoryList(input: HistoryInput): HistoryModel {
  * than a day off — shifting at most a day cannot reach day 1 or the last day of the month.
  */
 function monthIn(iso: string | null | undefined, zone: string, zoneChecked: boolean): string | null {
+  if (zoneChecked && iso && ORDINARY_UTC_STAMP.test(iso)) return iso.slice(0, 7);
   const when = iso ? new Date(iso) : null;
   if (when === null || Number.isNaN(when.getTime())) return null;
-  if (zoneChecked) {
-    const day = when.getUTCDate();
-    const year = when.getUTCFullYear();
-    if (day >= 2 && day <= 27 && year > 0)
-      return `${String(year).padStart(4, "0")}-${String(when.getUTCMonth() + 1).padStart(2, "0")}`;
-  }
   const { year, month } = zonedFields(when, zone);
   return `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}`;
 }

@@ -112,22 +112,21 @@ function rescueWrappedImageSrcs(html: string): string {
 }
 
 /**
- * The only thing that should ever be written to `message_bodies.html`. Strips oversized inline
- * base64 payloads, then — if what remains is still over the cap — rescues folded image srcs, then
- * truncates on a character boundary and appends {@link HTML_TRUNCATION_MARKER}. `null` in, `null`
- * out: a body with no html, and a sensitive message whose html is deliberately never stored, both
- * pass unchanged.
+ * The only thing that should ever be written to `message_bodies.html`. When the body is past the
+ * cap it rescues folded image srcs FIRST — the stripper would replace only the payload's first
+ * line and destroy the rescue's prefix — then strips oversized inline payloads, then truncates on
+ * a character boundary and appends {@link HTML_TRUNCATION_MARKER}. `null` in, `null` out: a body
+ * with no html, and a sensitive message whose html is deliberately never stored, both pass unchanged.
  * The result satisfies `octet_length(html) <= STORED_HTML_CAP_BYTES`, the `message_bodies_html_cap`
  * CHECK, and that is checked here rather than assumed: a cut a runtime got wrong stores NO html,
  * where a refused insert would hold the message's whole folder. The text shows instead: the html's words when it has no text part.
  */
 export function prepareHtmlForStorage(html: string | null): string | null {
   if (html === null) return null;
-  const stripped = stripInlineDataUris(html);
+  const rescued = html.length > STORED_HTML_CAP_BYTES ? rescueWrappedImageSrcs(html) : html;
+  const stripped = stripInlineDataUris(rescued);
   if (Buffer.byteLength(stripped, "utf8") <= STORED_HTML_CAP_BYTES) return stripped;
-  const rescued = rescueWrappedImageSrcs(stripped);
-  if (Buffer.byteLength(rescued, "utf8") <= STORED_HTML_CAP_BYTES) return rescued;
   const budget = STORED_HTML_CAP_BYTES - Buffer.byteLength(HTML_TRUNCATION_MARKER, "utf8");
-  const cut = truncateToBytes(rescued, budget) + HTML_TRUNCATION_MARKER;
+  const cut = truncateToBytes(stripped, budget) + HTML_TRUNCATION_MARKER;
   return Buffer.byteLength(cut, "utf8") <= STORED_HTML_CAP_BYTES ? cut : null;
 }
