@@ -139,8 +139,10 @@ export function daySpanOf(p: Placed, zone: string, zones: ZoneSource = readerZon
   let endMinute: number | null = minutesOf(s);
   if (end.kind !== "date") {
     /* The last instant it holds is a moment before its end; one with no length holds its start alone. */
-    const e = clockOf(end, zone, zones, 1);
-    const shown = clockOf(end, zone, zones);
+    const resolved = end.kind === "zoned" ? instantOf(end, zones) : end;
+    if (resolved === null) return null;
+    const e = clockOf(resolved, zone, zones, 1);
+    const shown = clockOf(resolved, zone, zones);
     if (e === null || shown === null) return null;
     z = Math.max(a, dayOfWall(e));
     /* An end shown on a day past the last day belongs to that last day as its whole end, whether the

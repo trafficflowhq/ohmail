@@ -183,7 +183,7 @@ interface Reading {
 
 const NO_ATTRIBUTES: ReadonlyMap<string, string> = new Map();
 
-/** The answer's bytes are read as UTF-8, a byte order mark left off; no other encoding is honoured. */
+/** The answer's bytes are read as UTF-8, or as UTF-16 when a byte order mark at the front says so; a mark is left off the text. */
 export function readMultistatus(
   body: Uint8Array, limits: MultistatusLimits = MULTISTATUS_LIMITS, complete?: CompleteDavAnswer,
 ): ReadMultistatus {
@@ -196,10 +196,17 @@ export function errorConditions(body: Uint8Array): readonly string[] {
   return readDav(body, MULTISTATUS_LIMITS, "inventory", conditions).ok ? conditions : [];
 }
 
+/** A byte order mark at the front names the byte order; the XML declaration is never read for it. */
+function decodeMarked(body: Uint8Array): string {
+  const order =
+    body[0] === 0xff && body[1] === 0xfe ? "utf-16le" : body[0] === 0xfe && body[1] === 0xff ? "utf-16be" : "utf-8";
+  return new TextDecoder(order, { fatal: true }).decode(body);
+}
+
 function readDav(body: Uint8Array, limits: MultistatusLimits, complete?: CompleteDavAnswer, conditions?: string[]): ReadMultistatus {
   let text: string;
   try {
-    text = new TextDecoder("utf-8", { fatal: true }).decode(body);
+    text = conditions === undefined ? decodeMarked(body) : new TextDecoder("utf-8", { fatal: true }).decode(body);
   } catch {
     return { ok: false, reason: "unreadable" };
   }

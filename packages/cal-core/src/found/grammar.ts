@@ -536,8 +536,13 @@ function faceAt(c: FormContext, i: number, bare: boolean): Face | null {
       c.lex.language === "en" &&
       word(look(c.r, j)) === "o" &&
       word(look(c.r, j + 2)) === "clock"
-    )
+    ) {
+      // A half the letter speaks after the hour: "12 o'clock am" is midnight.
+      const tail = halfAt(c, j + 3);
+      if (tail.half === "am" || tail.half === "pm")
+        return { hour: 12, minute: 0, half: tail.half, colon: false, oneDigit: false, next: tail.next };
       return { hour: 12, minute: 0, half: null, colon: false, oneDigit: false, next: j + 3 };
+    }
     if (!bare) return null;
   }
   const minute = withMinutes ? m!.value : 0;

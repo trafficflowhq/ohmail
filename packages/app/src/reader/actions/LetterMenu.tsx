@@ -130,13 +130,13 @@ export function LetterMenu({
 /** The reader's column accepts the same menu as an individual letter's head. */
 export function useReaderWindow(message: EngineMessage | null) {
   const host = useWindowHost();
-  const words = useText("message");
+  const words = useText("compose");
   const windowItem = useMessageWindow(message?.id);
   const [menu, setMenu] = useState<(MenuTarget & { letter: HTMLIFrameElement | null }) | null>(null);
   const subject = message?.subject;
   useEffect(() => {
     if (host?.current?.kind === "reader" && subject !== undefined) {
-      host.title(subject || words("noSubject"));
+      host.title(subject.trim() === "" ? words("noSubject") : subject);
       return () => host.title("ohmail");
     }
   }, [host, subject, words]);

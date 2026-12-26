@@ -32,7 +32,13 @@ function kindOf(item: ReaderFile): string {
   const look = fileLookOf(item.mimeType);
   /* Text says its own declared kind where that is a short word (CSV), plain text TXT. */
   const mime = (item.mimeType.split(";")[0] ?? "").trim().toLowerCase();
-  if (mime === "text/calendar" || (mime === "text/plain" && /\.ics$/i.test(item.filename))) return "ICS";
+  /* A calendar part is ICS by its declared type alone — whatever the name ends in. */
+  if (
+    mime === "text/calendar" ||
+    mime === "application/ics" ||
+    (mime === "text/plain" && /\.ics$/i.test(item.filename))
+  )
+    return "ICS";
   const sub = mime.split("/")[1] ?? "";
   if (look === "text" && sub !== "plain" && /^[a-z]{2,4}$/.test(sub)) return sub.toUpperCase();
   if (look !== "other") return KIND[look];
