@@ -1,7 +1,7 @@
 import { createContext, useEffect, useState, type ReactNode } from "react";
 import { Button, Empty } from "@ohmail/ui/base";
 import { QuickLook } from "@ohmail/ui/mail";
-import { faultOf, fileLookOf, isHeldUrl } from "@ohmail/app-logic/reader";
+import { faultOf, fileLookOf, isComing, thumbnailOf } from "@ohmail/app-logic/reader";
 import { useModalGate } from "@ohmail/app-logic/session/modal-gate";
 import { linkedText } from "../../text/linked-text.js";
 import { useText } from "../../text/index.js";
@@ -97,6 +97,8 @@ function PreviewContent({ item, blob, retry, download }: PreviewProps) {
   const t = useText("attachmentPreview");
   const attachment = useText("attachments");
   const kind = fileLookOf(item.mimeType);
+  if (item.reasking)
+    return <p role="status">{attachment("faultWillRetry", { reason: attachment(faultOf(item).key) })}</p>;
   if (item.state === "failed") {
     return (
       <div>
@@ -118,16 +120,8 @@ function PreviewContent({ item, blob, retry, download }: PreviewProps) {
     );
   }
   if (item.state !== "ready") return <p role="status">{t("fetching")}</p>;
-  // The file door mints blob URLs and can adopt a staged image from the desktop's local scheme.
-  const url = item.objectUrl;
-  if (
-    kind === "image" &&
-    url &&
-    (isHeldUrl(url) ||
-      /^attachment-preview:\/\/localhost\/|^https?:\/\/attachment-preview\.localhost\//.test(url))
-  ) {
-    return <img src={url} alt={item.filename} />;
-  }
+  const picture = thumbnailOf(item);
+  if (picture) return <img src={picture} alt={item.filename} />;
   if (kind === "text" && blob)
     return <TextPreview blob={blob} download={download !== undefined} list={isLinkList(item)} />;
   return <p role="status">{t("noPreviewTitle")}</p>;
@@ -139,7 +133,7 @@ export const isLinkList = (item: ReaderFile) =>
 /** The same modal for the reader's held bytes and the exact bytes on the draft. */
 export function FilePreview(props: PreviewProps) {
   const { item, blob, usePdf, facts, onClose, returnFocus, all, step } = props;
-  const fault = item.state === "failed" ? faultOf(item) : undefined;
+  const fault = item.state === "failed" && !isComing(item) ? faultOf(item) : undefined;
   const download = fault?.key === "faultGone" && fault.way === null ? undefined : props.download;
   const t = useText("attachmentPreview");
   useModalGate(true);

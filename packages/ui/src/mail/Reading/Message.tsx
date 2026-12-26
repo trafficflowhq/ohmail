@@ -106,7 +106,7 @@ export function Message({
     if (!lostKeys.current) return;
     lostKeys.current = false;
     const paper = sheet.current;
-    if (clip && !showClip && paper && paper.ownerDocument.activeElement === paper.ownerDocument.body) {
+    if (!showClip && paper && paper.ownerDocument.activeElement === paper.ownerDocument.body) {
       // Focusable from here on only: a click on any other card stays a click.
       paper.tabIndex = -1;
       paper.focus({ preventScroll: true });
@@ -116,7 +116,7 @@ export function Message({
     <article
       className="oh-message"
       id={id}
-      ref={clip ? sheet : undefined}
+      ref={sheet}
       aria-labelledby={named ? subjectId : undefined}
       aria-description={shut ? clip?.description : undefined}
       aria-posinset={position?.at}

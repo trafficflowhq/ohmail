@@ -5,7 +5,7 @@
  * host's look; a file of any other type is saved, as on a host with no look at all.
  */
 import { cleanup, fireEvent, screen } from "@testing-library/react";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import type { ReaderFile, ReaderFiles, ReaderParts } from "../../src/reader/ports.js";
 import { letter, mountReader } from "./support/mail.js";
 
@@ -20,7 +20,7 @@ const file = (id: string, filename: string, mimeType: string): ReaderFile => ({
   inline: false,
 });
 
-function strip(look: ReaderParts["look"], lang: "en" | "de" = "en") {
+function strip(look: ReaderParts["look"], lang: "en" | "de" = "en", over: Partial<ReaderFiles> = {}) {
   const saved: string[] = [];
   const files = {
     hold: () => () => {},
@@ -34,6 +34,7 @@ function strip(look: ReaderParts["look"], lang: "en" | "de" = "en") {
     downloadingAll: () => false,
     cidImagesOf: () => new Map(),
     needCidImages: () => {},
+    ...over,
   } as unknown as ReaderFiles;
   mountReader({ letters: [letter("m1")], open: "m1", lang, parts: { files, look } });
   return saved;
@@ -49,6 +50,21 @@ it("looks through the host at a type its viewer opens, and saves any other type"
   fireEvent.click(screen.getAllByRole("button", { name: /page\.html/ })[0]!);
   expect(looked).toEqual(["m1 a1"]);
   expect(saved).toEqual(["a2"]);
+});
+
+it("opens the host's viewer through the door that brings the file first, where there is one", async () => {
+  const order: string[] = [];
+  const look = Object.assign(async (messageId: string, id: string) => order.push(`${messageId} ${id}`) > 0, {
+    shows: () => true,
+  });
+  strip(look, "en", {
+    show: async (messageId, id, viewer) => {
+      order.push(`fetch ${messageId} ${id}`);
+      return viewer();
+    },
+  });
+  fireEvent.click(screen.getAllByRole("button", { name: /Plan\.pdf/ })[0]!);
+  await vi.waitFor(() => expect(order).toEqual(["fetch m1 a1", "m1 a1"]));
 });
 
 it("CONTROL: a host look that names no types takes every file the reader can look at", () => {

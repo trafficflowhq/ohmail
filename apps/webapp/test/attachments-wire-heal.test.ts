@@ -80,8 +80,23 @@ describe("a file list the wire failed heals when the server answers again", () =
     const listAttachments = vi.fn(async () => { throw offline(); });
     const engine = engineOver(listAttachments);
     await mount(engine);
-    for (let i = 0; i < REASK_MAX + 2; i++) await drain(engine);
+    // Without a line the notice says so and offers nothing: the list is asked again by itself.
+    expect(host!.textContent).toBe("Check your connection and try again.");
+    await drain(engine);
+    await drain(engine);
+    expect(listAttachments, "every answered sync asked again").toHaveBeenCalledTimes(2);
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      for (let i = 0; i < REASK_MAX + 2; i++) {
+        vi.setSystemTime(Date.now() + 240_000);
+        await drain(engine);
+        await act(async () => engine.reaskDueParts());
+      }
+    } finally {
+      vi.useRealTimers();
+    }
     expect(listAttachments).toHaveBeenCalledTimes(1 + REASK_MAX);
+    expect(host!.textContent, "nothing to press once it gave up").toContain("Try again");
   });
 
   it("control: a list the server answered with a fault is not asked again on a drain", async () => {

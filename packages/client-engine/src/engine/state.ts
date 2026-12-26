@@ -11,6 +11,7 @@ import type { CreatedDraftRow, EngineAdapter } from "../adapters/adapter.js";
 import type { KeptDecision } from "../kept-decisions.js";
 import type { MutationEffect } from "../mutations.js";
 import { ObjectUrlLedger } from "../object-urls.js";
+import { Reasks } from "../attachment-reask.js";
 import { PartLane } from "../part-lane.js";
 import type { SearchIndex } from "../search.js";
 import { oneSourceReader } from "../selectors.js";
@@ -22,7 +23,7 @@ import {
 } from "../store-pages.js";
 import { type EntityReader, MemoryMirrorStore, type MirrorStore, type OutboxNotices } from "../store.js";
 import { CALENDAR_ONLY_TYPES, NAMED_FEED_KINDS, OUTBOX_ABANDONED_TYPE } from "../types.js";
-import type { AttachmentItem, AttachmentsOutcome } from "./attachment-items.js";
+import type { AheadPass, AttachmentItem, AttachmentsOutcome, PartKept, PartRead, UnaskedPart } from "./attachment-items.js";
 import { letterOf } from "./letter-save.js";
 import type { KeptAsNewDraft, MutationResult, PendingMutation } from "./mutation-views.js";
 import {
@@ -603,10 +604,25 @@ export abstract class EngineState {
   }>();
   /** In-flight metadata reads by message id — single-flight, see {@link OhmailEngine.loadAttachments}. */
   protected readonly attachmentListRequests = new Map<string, Promise<AttachmentsOutcome>>();
-  /** In-flight byte fetches by `messageId:attachmentId` — see {@link OhmailEngine.openAttachment}. */
-  protected readonly attachmentRequests = new Map<string, Promise<void>>();
-  /** The flights above that are desktop saves ({@link OhmailEngine.deliverAttachment}), not fetches. */
-  protected readonly attachmentDeliveries = new Set<string>();
+  /** The reads of parts on their way, by {@link partKey}: one for each part, joined by whoever wants it. */
+  protected readonly partReads = new Map<string, PartRead>();
+  /**
+   * The parts taken for a save, by {@link partKey}: a second press meanwhile is not a second save. True while the save
+   * needs the file; false once it is saved and only the set it belongs to still goes on.
+   */
+  protected readonly partSaves = new Map<string, boolean>();
+  /** The fetched parts held for all letters, the least lately used first ({@link PARTS_KEPT_MAX_BYTES}). */
+  protected readonly partsKept = new Map<string, PartKept>();
+  /** The letter whose files are read ahead, or null; `busy` while one of them is on its way. */
+  protected aheadPass: (AheadPass & { busy: boolean }) | null = null;
+  /** What was asked of a letter's parts with nobody pressing, by {@link partKey}, while it is open ({@link UNASKED_LIMITS}). */
+  protected readonly unaskedParts = new Map<string, Map<string, UnaskedPart>>();
+  /** The open letters, and whether each waited in the Screener when it was opened ({@link mayFetchUnasked}). */
+  protected readonly openedWaiting = new Map<string, boolean>();
+  /** The letters whose page asked for something they may not have where they lie: asked again once they may. */
+  protected readonly unaskedHeld = new Set<string>();
+  /** The part the look shows, by {@link partKey}: it is not let go for room while it is shown. */
+  protected partInView: string | null = null;
   /**
    * Every `blob:` URL this engine has minted and not yet revoked, owned by the message it was
    * minted for. The debt is recorded at the MINT, not in the attachment entry a release is
@@ -626,12 +642,12 @@ export abstract class EngineState {
   /** In-flight inline-image passes by message id — single-flight, see {@link OhmailEngine.loadInlineImages}. */
   protected readonly inlineImageRequests = new Map<string, Promise<void>>();
   /**
-   * WHAT AN OPEN LETTER'S DOCUMENT ASKED TO DRAW — `loadInlineImages`' last list — with the wire
-   * re-asks each part has spent and whether a pass is owed after the one in flight. It lives with
+   * WHAT AN OPEN LETTER'S DOCUMENT ASKED TO DRAW — `loadInlineImages`' last list — and whether a
+   * pass is owed after the one in flight. It lives with
    * the reader: the release that drops the byte state drops it, {@link OhmailEngine.reaskAttachments}
    * keeps it. It is what lets a list or a part that answers LATER draw the picture in place.
    */
-  protected readonly inlineImageAsks = new Map<string, { cids: readonly string[]; reasks: Map<string, number>; again: boolean }>();
+  protected readonly inlineImageAsks = new Map<string, { cids: readonly string[]; again: boolean }>();
   /**
    * `messageId:attachmentId` of the parts a pass is fetching now. Their own arrival owes no second
    * pass: one would spend the per-pass budget again on the parts past {@link INLINE_IMAGE_MAX_PARTS}.
@@ -639,8 +655,10 @@ export abstract class EngineState {
   protected readonly inlinePassParts = new Set<string>();
   /** Every byte ask this engine makes, in line per mailbox ({@link PartLane}). */
   protected readonly partLane = new PartLane();
-  /** A letter's due re-ask of its embedded pictures ({@link PART_REASK_DELAYS_MS}): when, and which parts. */
-  protected readonly partReasksDue = new Map<string, { at: number; parts: string[] }>();
+  /** The lists (by letter) and the parts (by {@link partKey}) that did not come and are asked for again by themselves. */
+  protected readonly reasks = new Reasks(() => this.now().getTime());
+  /** The letters whose invitations a surface asked to read: a list or a file that comes later is read too. */
+  protected readonly calendarAsks = new Set<string>();
   /**
    * `attachmentId → decoded ics text` per message — what an event-preview surface parses and
    * renders. Text, not a parsed structure: the engine holds bytes and their decodings, and the
@@ -838,9 +856,6 @@ export abstract class EngineState {
   protected readonly searchSupersede: boolean;
 
   protected readonly createdDrafts = new Map<string, { id: string; revision: string | null }>();
-
-  /** The staged previews this window holds, oldest first ({@link STAGED_PREVIEWS_KEPT}). */
-  protected stagedPreviews: Array<{ messageId: string; attachmentId: string; url: string }> = [];
 
   /** Insertion-ordered, so the oldest kept refusal is the one evicted. */
   protected readonly keptListFailures = new Set<string>();

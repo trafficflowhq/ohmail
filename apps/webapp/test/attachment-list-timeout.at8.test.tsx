@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { OhmailEngine, threadOf } from "@ohmail/client-engine";
+import { OhmailEngine, threadOf, PART_REASK_DELAYS_MS } from "@ohmail/client-engine";
 import { HttpAdapter } from "@ohmail/client-engine";
 import { AttachmentStrip } from "../app/components/AttachmentStrip.js";
 import { useMessageAttachments } from "../app/shell/attachments.js";
@@ -74,13 +74,24 @@ function engineOver(fetchImpl: (url: string, init?: RequestInit) => Promise<Resp
   return new OhmailEngine({ adapter: new HttpAdapter({ baseUrl: "/api", fetch: fetchImpl }) });
 }
 
+/** The engine asks a silent list again by itself: every step of that, until it says the list did not come. */
+async function askedToTheEnd(engine: OhmailEngine): Promise<void> {
+  for (const wait of PART_REASK_DELAYS_MS) {
+    await waitMs(wait);
+    await act(async () => engine.reaskDueParts());
+    await waitMs(12_000);
+  }
+}
+
 describe("a request that never answers stops rendering as nothing", () => {
 
   it("…and what it says is that ohmail did not answer — not that the mailbox failed", async () => {
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
     const engine = engineOver(() => new Promise<Response>(() => {}));
     await render(h(Harness, { engine, messageId: "m1" }));
     await waitMs(12_000);
+    expect(row()!.textContent, "the row said the end of it while the engine still asks").toContain("Looking again…");
+    await askedToTheEnd(engine);
 
     expect(row()!.textContent).toContain("ohmail didn't answer in time.");
     // `GET /messages/:id/attachments` is `cost: "read"` and opens no IMAP adapter. A sentence
@@ -94,10 +105,11 @@ describe("a request that never answers stops rendering as nothing", () => {
   });
 
   it("the diagnosis is in the title, and it is OURS — no server spoke, so none is quoted", async () => {
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
     const engine = engineOver(() => new Promise<Response>(() => {}));
     await render(h(Harness, { engine, messageId: "m1" }));
     await waitMs(12_000);
+    await askedToTheEnd(engine);
 
     expect(row()!.title).toContain("12000 ms");
   });

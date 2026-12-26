@@ -7797,52 +7797,50 @@ fn downloads_root(downloads: Option<&Path>) -> Result<PathBuf, String> {
 /// handler and CANCELS that navigation, which is why the desktop asks the shell at all. This is the
 /// DOWNLOAD; there is no OPEN any more (see the note after `engine_refusal`).
 ///
-/// The window names the part by its ID and never sends its bytes: this process asks the engine to
-/// stream it into a staging file under its own directory ([`stage_attachment`]) and copies that
-/// into Downloads, so neither the window nor the engine holds the file. A refusal of the part
-/// itself comes back as the engine's `{status, code, message, retryable}`; one of this process's
-/// own is a string, as it always was.
+/// The window names the part by its ID and never sends its bytes: the file this process holds for that
+/// window (`attachment_preview::Previews`, where [`stage_attachment`] put it once) is copied into Downloads,
+/// so nothing is fetched here and a part the window does not hold is not saved.
 #[cfg(feature = "local-engine")]
 #[tauri::command(async)]
 async fn save_attachment<R: tauri::Runtime>(
     window: tauri::WebviewWindow<R>,
     shell: tauri::State<'_, Arc<Shell>>,
+    previews: tauri::State<'_, crate::attachment_preview::Previews>,
     attachment_id: String,
     filename: String,
-) -> Result<String, serde_json::Value> {
+) -> Result<String, String> {
     let label = window.label().to_owned();
-    let session_ended = || serde_json::Value::String("the attachment session changed".into());
-    let (engine, generation) = shell.with_attachment_window(&label, |engine, generation| (Arc::clone(engine), generation))
-        .ok_or_else(session_ended)?;
     let shell = Arc::clone(&shell);
+    let previews = previews.inner().clone();
     blocking_engine_call(move || {
-        let root = attachment_root(shell.paths.app_data.as_deref()).map_err(serde_json::Value::String)?;
-        sweep_attachments(&root, ATTACHMENT_KEEP);
-        let staged = staging_path(&root).map_err(serde_json::Value::String)?;
-        let saved = stage_attachment(&engine, &staged, &attachment_id).and_then(|bytes| {
-            shell.with_attachment_window(&label, |current, live| {
-                if generation != live || !Arc::ptr_eq(current, &engine) {
-                    return Err(session_ended());
-                }
-                downloads_now(&shell.paths)
-                    .and_then(|dir| {
-                        save_into_downloads_with(&dir, &attachment_file_name(&filename), &mut |file| {
-                            copy_staged(&staged, bytes, file)
-                        })
-                    })
-                    .map_err(serde_json::Value::String)
-            }).ok_or_else(session_ended)?
-        });
-        // The staging file goes whatever happened; one the engine left mid-write is swept within a day.
-        let _ = fs::remove_file(&staged);
-        saved.map(|path| path.to_string_lossy().into_owned())
-    }).await?
+        shell.with_attachment_window(&label, |_, generation| {
+            save_held(&previews, &label, generation, &attachment_id, &filename, || downloads_now(&shell.paths))
+        }).unwrap_or_else(|| Err("the attachment session changed".into()))
+    }).await.map_err(|_| "ohmail: this file was not saved".to_string())?
+}
+
+/// [`save_attachment`]'s work: the held part, as one window's session holds it, into the folder `downloads` names.
+#[cfg(feature = "local-engine")]
+pub(crate) fn save_held(
+    previews: &crate::attachment_preview::Previews,
+    window: &str,
+    generation: u64,
+    attachment_id: &str,
+    filename: &str,
+    downloads: impl FnOnce() -> Result<PathBuf, String>,
+) -> Result<String, String> {
+    let held = previews.held(window, generation, attachment_id)
+        .ok_or("ohmail: this app does not hold this file any more")?;
+    let path = save_into_downloads_with(&downloads()?, &attachment_file_name(filename), &mut |file| {
+        held.read(|staged| copy_staged(staged, held.size, file))
+    })?;
+    Ok(path.to_string_lossy().into_owned())
 }
 
 /// Copy the staged file into `file`, refusing one that is not the size the engine said it wrote.
 #[cfg(feature = "local-engine")]
-fn copy_staged(staged: &Path, bytes: u64, file: &mut File) -> io::Result<()> {
-    let copied = io::copy(&mut File::open(staged)?, file)?;
+fn copy_staged(mut staged: &File, bytes: u64, file: &mut File) -> io::Result<()> {
+    let copied = io::copy(&mut staged, file)?;
     if copied == bytes { Ok(()) } else { Err(io::Error::other("the engine's file is not the size it said")) }
 }
 
@@ -7887,7 +7885,7 @@ pub(crate) fn stage_attachment(engine: &Engine, staged: &Path, attachment_id: &s
         })
         .map_err(|err| refuse(format!("the engine did not save this file ({err})")))?;
     if !(200..300).contains(&res.status) {
-        return Err(engine_refusal(res.status, &res.body));
+        return Err(engine_refusal(res.status, &res.headers, &res.body));
     }
     match serde_json::from_slice::<serde_json::Value>(&res.body).ok().and_then(|v| v["bytes"].as_u64()) {
         Some(n) if n > 0 && n <= ATTACHMENT_MAX_BYTES as u64 => Ok(n),
@@ -7902,9 +7900,10 @@ pub(crate) fn is_attachment_id(id: &str) -> bool {
         && id.char_indices().all(|(i, c)| if matches!(i, 8 | 13 | 18 | 23) { c == '-' } else { c.is_ascii_hexdigit() })
 }
 
-/// The engine's refusal envelope `{error:{code,message,retryable}}`, as the window reads it.
+/// The engine's refusal envelope `{error:{code,message,retryable}}`, as the window reads it, with the wait its
+/// `Retry-After` names.
 #[cfg(feature = "local-engine")]
-pub(crate) fn engine_refusal(status: u16, body: &[u8]) -> serde_json::Value {
+pub(crate) fn engine_refusal(status: u16, headers: &[(String, String)], body: &[u8]) -> serde_json::Value {
     let parsed = serde_json::from_slice::<serde_json::Value>(body).unwrap_or(serde_json::Value::Null);
     let error = &parsed["error"];
     serde_json::json!({
@@ -7912,6 +7911,7 @@ pub(crate) fn engine_refusal(status: u16, body: &[u8]) -> serde_json::Value {
         "code": error["code"].as_str(),
         "message": error["message"].as_str().unwrap_or("the engine would not fetch this attachment"),
         "retryable": error["retryable"].as_bool(),
+        "retryAfter": headers.iter().find(|(name, _)| name.eq_ignore_ascii_case("retry-after")).map(|(_, wait)| wait),
     })
 }
 
@@ -8438,7 +8438,7 @@ const LOCAL_ENGINE_CAPABILITY: &str = r#"{
   "identifier": "local-engine",
   "description": "The window may ask the shell about the local engine, send it one request at a time, choose which mailbox this install is for (a pairing's choice provisionally, then kept or undone by one of two commands that name nothing — the shell's own record says which door was replaced), sign out of it, press the failure card's one recovery (the shell removes the engine's own data-directory lock — a path the shell resolves and the window never names — and starts the engine again, refused outright unless the shell has already given up on the engine), press its Try again (the shell starts an engine it has given up on again and removes nothing, refused unless it has given up), ask the engine whether the computer at a pasted pairing link's address is the one that link came from (the window hands over the ORIGIN and the PIN the link carried and no token; on an install that has no door the shell starts an engine for that CANDIDATE in a directory of its own, asks it, and removes that directory afterwards, configuring nothing), hand the shell one notice as one of four kinds of mail notice with its count or closed word, which the shell refuses whole if it holds anything else and words itself in its own language (the window names no title and no text), hand the shell the calendar's alerts for the mailbox it is serving as one set of numbers, ids and labels that replaces the set before and clears when empty (the shell refuses a set of any other scope and any member it does not know, asks again at each alert's minute whether that mailbox is still the one it serves, writes the words itself, and answers only the ids it holds), set the icon's badge, report its own startup and interaction timings as numbers the shell turns into a log line, read the platform's name and the newest lines of the log (no argument), hand back one diagnostic file of the app's own JSON shape for the shell to write beside that log under a name the shell chooses (the shell refuses any other text, and nothing is sent), open one of a fixed list of ohmail.app pages in the user's own browser (naming the page and, for the sign-in page alone, a 43-character commitment the shell validates and appends itself), report the http/https links a surface it draws shows (a message's links, a draft's or a signature's, the account page an answer named), which the shell keeps in a bounded list and opens nothing for (no command takes an address to open: a link reaches that same browser only as the webview's own new-window request on the person's own click, and only when it is one of those links or one of the shell's own constant links), confirm a held press of a link whose label names another site by the token the shell handed it with that link's ask (the window names no address: the shell opens the link it holds, once, and only within two minutes of the press), name one attachment by its id for the shell to have the engine stream into this computer's Downloads folder (the shell picks the folder and the staging file and composes every part of the name; a name already taken is numbered, never overwritten), name one attachment by its id and declared type for the shell to stage for the in-app preview (an image is answered as a token on the shell's own preview scheme, which serves only files the shell staged in its own folder; text comes back inline only under a 2 MiB cap; the window names no path) and release that token when the preview closes, and listen for the shell's own events — including the handoff code an ohmail:// activation carried. It may also drive HOST MODE, entirely through this shell's own commands: read its state, probe the user's own tailnet (tailscale status), arm or disarm publishing the engine's loopback door to that tailnet (tailscale serve — never funnel, pinned by test), read and set this install's start-at-login registration, and open Tailscale's download page — one more constant address the shell owns, the window still naming no URL. It may also CLAIM a mailto: activation the shell is holding (take-once, so a link seeds one compose form and never two), and ask about the OS's DEFAULT MAIL APP through two commands that name nothing: a read of the current handler's state, and a request that takes each platform's own sanctioned path — macOS's consent dialog, the Windows Settings page (one more constant address), xdg-settings on Linux — never a registry write. It may read the app's UPDATE state, press the same button the menu item is, ask for the check the app makes at launch, turn Settings' install-automatically switch on or off, and say that a send waits — a read of the installed version and of what the last check found, a press that checks or restarts into an already-verified payload, a scheduled check that is silent unless it finds something (a press is a person asking and is answered out loud, which is right for a button and wrong once a day for ever), one bool choosing between installing a verified release at the next quit or launch and waiting for a press, and one bool holding every install for at most two minutes while a send waits; it may not name a feed, a version or a path, see a payload or cause an install, and the request, the signature check and the version guard stay in the shell. It may ask for the DESKTOP'S OWN THEME through one read-only command: on an Omarchy system the shell answers the active theme's raw material (the theme's colors.toml, the system's font and gap facts — paths the SHELL names, never the window), and everywhere else it answers nothing. It may say, with no argument, that it has written its open editors after a quit or a close asked it to, which lets that quit go before its bound and can never start or delay one. It may REPORT that its first frame is composed, with that frame's background colour as one #rrggbb string the shell parses strictly: the shell paints the still-hidden window that colour, keeps it for the next launch in one file it names itself, and shows the window. It may set its own TEXT SIZE as one of five percentages, which the shell makes the main window's zoom and keeps for the next launch in one more file it names itself; any other number is refused. It may name the language the shell draws its menu, tray and dialogs in as one of two tags, which the shell keeps in one more file it names itself for the words it draws from the next launch, any other text refused, the answer one bool. It may say whether its own page holds selected text, as one bool the shell reads only to decide whether a right-click on that text keeps the system's Copy menu or, inside a letter's frame that runs no script, gets the window's own menu. It may TAKE, once and within ten seconds, the files a person dropped on it from another program, which the shell saw dropped itself and opened at the take: a command with no argument answers each file's name (never its path), size and type, and a second reads one taken file's next chunk of at most 1 MiB by the token the take answered and the file's place in that answer; a drag the page started is never held, and no file stays open past two minutes. Nothing else: no filesystem path the window may name, no arbitrary shell command, no network, and no other Tauri core API.",
   "windows": ["main"],
-  "permissions": ["allow-open-secondary-window", "allow-close-secondary-window", "allow-window-outbox-lock", "allow-engine-status", "allow-engine-request", "allow-engine-configure", "allow-engine-switch-commit", "allow-engine-switch-restore", "allow-engine-logout", "allow-engine-unlock-retry", "allow-engine-start-over", "allow-engine-retry", "allow-host-candidate-probe", "allow-notify", "allow-alerts-set", "allow-set-badge", "allow-ui-vitals", "allow-diagnostic-facts", "allow-diagnostic-save", "allow-open-link", "allow-rendered-links-batch", "allow-link-ask-open", "allow-save-attachment", "allow-stage-attachment-preview", "allow-release-attachment-preview", "allow-dropped-files-take", "allow-dropped-file-chunk", "allow-calendar-file-claim", "allow-host-state", "allow-tailscale-status", "allow-tailscale-serve-arm", "allow-tailscale-serve-disarm", "allow-autostart-get", "allow-autostart-set", "allow-open-tailscale-download", "allow-mailto-claim", "allow-default-mail-status", "allow-default-mail-request", "allow-omarchy-theme", "allow-omarchy-theme-refused", "allow-update-state", "allow-update-press", "allow-update-poll", "allow-update-set-auto", "allow-update-hold", "allow-leave-saved", "allow-window-ready", "allow-set-text-size", "allow-set-shell-language", "allow-page-selection", "core:event:allow-listen"]
+  "permissions": ["allow-open-secondary-window", "allow-close-secondary-window", "allow-window-outbox-lock", "allow-engine-status", "allow-engine-request", "allow-engine-configure", "allow-engine-switch-commit", "allow-engine-switch-restore", "allow-engine-logout", "allow-engine-unlock-retry", "allow-engine-start-over", "allow-engine-retry", "allow-host-candidate-probe", "allow-notify", "allow-alerts-set", "allow-set-badge", "allow-ui-vitals", "allow-diagnostic-facts", "allow-diagnostic-save", "allow-open-link", "allow-rendered-links-batch", "allow-link-ask-open", "allow-save-attachment", "allow-stage-attachment-preview", "allow-read-attachment-preview", "allow-release-attachment-preview", "allow-dropped-files-take", "allow-dropped-file-chunk", "allow-calendar-file-claim", "allow-host-state", "allow-tailscale-status", "allow-tailscale-serve-arm", "allow-tailscale-serve-disarm", "allow-autostart-get", "allow-autostart-set", "allow-open-tailscale-download", "allow-mailto-claim", "allow-default-mail-status", "allow-default-mail-request", "allow-omarchy-theme", "allow-omarchy-theme-refused", "allow-update-state", "allow-update-press", "allow-update-poll", "allow-update-set-auto", "allow-update-hold", "allow-leave-saved", "allow-window-ready", "allow-set-text-size", "allow-set-shell-language", "allow-page-selection", "core:event:allow-listen"]
 }"#;
 
 #[cfg(feature = "local-engine")]
@@ -8450,7 +8450,7 @@ const SECONDARY_PRODUCT_CAPABILITY: &str = r#"{
     "allow-open-secondary-window", "allow-close-secondary-window", "allow-engine-status",
     "allow-engine-request", "allow-title-secondary-window", "allow-window-outbox-lock", "allow-ui-vitals",
     "allow-open-link", "allow-rendered-links-batch", "allow-link-ask-open",
-    "allow-save-attachment", "allow-stage-attachment-preview", "allow-release-attachment-preview",
+    "allow-save-attachment", "allow-stage-attachment-preview", "allow-read-attachment-preview", "allow-release-attachment-preview",
     "allow-dropped-files-take", "allow-dropped-file-chunk", "allow-host-state",
     "allow-omarchy-theme", "allow-omarchy-theme-refused", "allow-leave-saved", "allow-page-selection",
     "core:event:allow-listen"
@@ -8466,7 +8466,7 @@ const READING_WRITING_CAPABILITY: &str = r#"{
     "allow-engine-status", "allow-engine-request", "allow-open-secondary-window",
     "allow-close-secondary-window", "allow-title-secondary-window", "allow-window-outbox-lock", "allow-leave-saved",
     "allow-open-link", "allow-rendered-links-batch", "allow-link-ask-open",
-    "allow-save-attachment", "allow-stage-attachment-preview", "allow-release-attachment-preview",
+    "allow-save-attachment", "allow-stage-attachment-preview", "allow-read-attachment-preview", "allow-release-attachment-preview",
     "allow-dropped-files-take", "allow-dropped-file-chunk",
     "allow-omarchy-theme", "allow-host-state", "allow-page-selection", "core:event:allow-listen"
   ]
@@ -8660,6 +8660,7 @@ pub fn attach<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R
             // The in-app preview by id: the part staged on disk, an image loaded from the preview
             // scheme by token, text inline under a cap (`attachment_preview.rs`).
             crate::attachment_preview::stage_attachment_preview,
+            crate::attachment_preview::read_attachment_preview,
             crate::attachment_preview::release_attachment_preview,
             // Files dropped on the window from another program: taken once with no argument, read
             // in chunks by the take's token (`dropped_files.rs`).

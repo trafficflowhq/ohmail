@@ -824,7 +824,7 @@ function leadOf(L: Line[], s: number): string {
 export function isForwardSubject(subject: string | null | undefined): boolean {
   if (typeof subject !== "string") return false;
   // A direction mark before the prefix or after a tag is whitespace to the reader, not part of the token.
-  const plain = subject.slice(0, MAX_LINE).replace(/[\u200e\u200f]/g, " ");
+  const plain = subject.slice(0, MAX_LINE).replace(/\p{Bidi_Control}/gu, " ");
   return opensWithForwardPrefix(plain.replace(/^\s*(?:\[[^\]]{0,40}\]\s*)+/, ""));
 }
 

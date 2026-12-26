@@ -49,9 +49,9 @@ export {
   type TrashRowWire,
 } from "./engine/server-wire.js";
 export {
-  type AttachmentItem, type AttachmentsOutcome, CALENDAR_TEXT_MAX_BYTES, CALENDAR_TEXT_MAX_PARTS,
-  INLINE_IMAGE_MAX_BYTES, INLINE_IMAGE_MAX_PARTS, INLINE_IMAGE_MAX_TOTAL_BYTES, PART_REASK_DELAYS_MS,
-  STAGED_PREVIEWS_KEPT, type StagedPreview,
+  type AheadPass, type AttachmentItem, type AttachmentsOutcome, CALENDAR_TEXT_MAX_BYTES, CALENDAR_TEXT_MAX_PARTS,
+  INLINE_IMAGE_MAX_BYTES, INLINE_IMAGE_MAX_PARTS, INLINE_IMAGE_MAX_TOTAL_BYTES, isRasterMime,
+  mimeEssence, PART_REASK_DELAYS_MS, STAGED_PREVIEWS_KEPT, type StagedPreview,
 } from "./engine/attachment-items.js";
 export {
   BACKLOG_PAGE_LIMIT, BACKLOG_PUBLISH_PAGES, DRAIN_REQUEST_CEILING_MS, EAGER_BODIES_MAX, EAGER_BODIES_SLICE,

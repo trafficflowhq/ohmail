@@ -24,16 +24,10 @@ import {
 } from "./stream-scroll-core.js";
 import { attachHold } from "./stream-scroll-hold.js";
 import { landOn, type StreamAlignment } from "./stream-scroll-land.js";
+import { streamKeyIntent } from "./stream-input.js";
 
 export type { StreamCardNames, StreamRange, StreamScrollSeam } from "./stream-scroll-core.js";
 export { STREAM_HOLD_QUIET_MS } from "./stream-scroll-hold.js";
-
-/**
- * The keys that move a stream by hand; a change in their count means the person took the pane. The arrows are not
- * among them here: in a place they step the stream as `j` and `k` do, and a held arrow's repeat must not cut its own
- * step's landing short (the web shell's stream still counts them).
- */
-const HAND_KEYS = new Set([" ", "PageDown", "PageUp", "Home", "End"]);
 
 export interface StreamScrollOptions {
   readonly scroller: HTMLElement | null;
@@ -180,7 +174,7 @@ function countHands(core: StreamScrollCore, el: HTMLElement): () => void {
     core.ownHands += 1;
   };
   const key = (e: KeyboardEvent): void => {
-    if (HAND_KEYS.has(e.key)) hand();
+    if (streamKeyIntent(e)) hand();
   };
   el.addEventListener("wheel", hand, { passive: true });
   el.addEventListener("touchstart", hand, { passive: true });

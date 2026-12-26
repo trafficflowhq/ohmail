@@ -24,7 +24,7 @@ export type AttachmentItem = Extract<
  */
 export type DoorAttachmentsView =
   | { state: "unavailable" }
-  | { state: "loading"; retrying?: boolean }
+  | { state: "loading"; retrying?: boolean; code?: string | null }
   | { state: "ready"; items: AttachmentItem[] }
   | { state: "failed"; error: string; code: string | null; retryable: boolean; onRetry: () => void };
 
@@ -61,10 +61,16 @@ export interface AttachmentsChrome {
    * the engine refuses an automatic re-ask (a re-render must not loop a `cost:"connection"`
    * fetch against a server that already refused — `openAttachment`), so an `ensure` without the
    * flag returns without patching a failed item, and the overlay reads that held `failed` state
-   * rather than spinning on it.
+   * rather than spinning on it. `view`: the look shows this file, which is therefore not let go for room.
+   * A retry on the tile, not the look's, takes up what failed there: a save that did not happen is made.
    */
-  ensure(messageId: string, attachmentId: string, opts?: { retry?: boolean }): void;
-  /** The preview overlay closed: the desktop's staged preview files go ({@link ensurePreview}). */
+  ensure(messageId: string, attachmentId: string, opts?: { retry?: boolean; view?: boolean }): void;
+  /**
+   * Hand one file to the host's own viewer, once it is here: `viewer` runs once, for this press alone, and never where
+   * the file did not come (its tile says why). False: the viewer did not open it.
+   */
+  show(messageId: string, attachmentId: string, viewer: () => Promise<boolean>): Promise<boolean>;
+  /** The preview overlay closed: the file it showed stays with its letter, and may be let go for room again. */
   releasePreviews(messageId: string): void;
   /**
    * The FETCHED BYTES of one ready item, or `undefined` — the typed Blob the engine retained.
@@ -116,6 +122,12 @@ export interface AttachmentsChrome {
    * selection above still owns it.
    */
   hold(messageId: string): () => void;
+  /**
+   * THE LETTER BEING READ: its files may be loaded before anybody asks, while the return is not called. For the one
+   * letter a person reads, never for a sibling, a row, a letter at the gate or a draft. Absent: this window loads
+   * nothing ahead.
+   */
+  readAhead?: ((messageId: string) => () => void) | undefined;
   /**
    * What the lists this door holds show, as one value: it moves when one of them moves (a list, a file's bytes, an
    * embedded picture, an invitation).

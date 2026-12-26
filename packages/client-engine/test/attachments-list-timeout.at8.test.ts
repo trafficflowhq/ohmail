@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { IMAP_ADMISSION_WINDOW_MS } from "@ohmail/imap-admission-policy";
 import { ATTACHMENT_HEADERS_TIMEOUT_MS, HttpAdapter } from "../src/adapters/http-adapter.js";
-import { OhmailEngine } from "../src/engine.js";
+import { PART_REASK_DELAYS_MS, OhmailEngine } from "../src/engine.js";
 import type { AttachmentsOutcome } from "../src/engine.js";
 
 /**
@@ -44,7 +44,7 @@ const A_LONG_TIME_MS = 10 * 60_000;
  * rejection was swallowed rather than left unhandled.
  */
 function freezeTimers(): void {
-  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
 }
 
 /** A real macrotask tick, unaffected by the fake clock — where an unhandled rejection surfaces. */
@@ -97,6 +97,17 @@ function engineOver(fetchImpl: HungTransport["fetch"]): OhmailEngine {
   return new OhmailEngine({ adapter: new HttpAdapter({ baseUrl: "/api", fetch: fetchImpl }) });
 }
 
+/** The engine asks again by itself: every step of it, over a server that still says nothing. */
+async function askedToTheEnd(engine: OhmailEngine): Promise<void> {
+  for (const wait of PART_REASK_DELAYS_MS) {
+    await vi.advanceTimersByTimeAsync(wait);
+    engine.reaskDueParts();
+    await vi.advanceTimersByTimeAsync(12_000);
+  }
+}
+/** Not silence and not yet a failure: the row says it is looking again. */
+const LOOKING_AGAIN = { state: "loading", retrying: true, code: "timeout" };
+
 /* ── 1. the defect, and the bound that closes it ───────────────────────────────────────── */
 
 describe("a hung metadata read stops being silent", () => {
@@ -112,8 +123,10 @@ describe("a hung metadata read stops being silent", () => {
 
     expect(
       engine.attachmentsOf("m1"),
-      "ten minutes with no answer still reads as `loading`, and the strip renders that as silence",
-    ).toMatchObject({ state: "failed" });
+      "ten minutes with no answer still reads as a first ask, and the strip renders that as silence",
+    ).toEqual(LOOKING_AGAIN);
+    await askedToTheEnd(engine);
+    expect(engine.attachmentsOf("m1")).toMatchObject({ state: "failed" });
   });
 
   it("the bound is TWELVE SECONDS — still asking at 11 999 ms, stopped at 12 000 ms", async () => {
@@ -131,7 +144,7 @@ describe("a hung metadata read stops being silent", () => {
     expect(
       engine.attachmentsOf("m1"),
       "the deadline passed and the client was still waiting",
-    ).toMatchObject({ state: "failed" });
+    ).toEqual(LOOKING_AGAIN);
   });
 
   it("the outcome is classified `timeout` and RETRYABLE, so the attachment row offers Try again", async () => {
@@ -140,7 +153,9 @@ describe("a hung metadata read stops being silent", () => {
     const pending = engine.loadAttachments("m1");
 
     await vi.advanceTimersByTimeAsync(12_000);
-    const outcome = await pending;
+    expect(await pending).toEqual(LOOKING_AGAIN);
+    await askedToTheEnd(engine);
+    const outcome = engine.attachmentsOf("m1");
 
     // `code` is what the strip branches on for its sentence, and `retryable` is what decides
     // whether the row gets a button at all. A timeout is the case where asking again is the
@@ -184,7 +199,9 @@ describe("a hung metadata read stops being silent", () => {
     const pending = engine.loadAttachments("m1");
     await vi.advanceTimersByTimeAsync(12_000);
 
-    expect(await pending).toMatchObject({ state: "failed", code: "timeout", retryable: true });
+    expect(await pending).toEqual(LOOKING_AGAIN);
+    await askedToTheEnd(engine);
+    expect(engine.attachmentsOf("m1")).toMatchObject({ state: "failed", code: "timeout", retryable: true });
   });
 
   it("an answer inside the bound is untouched, and no late timer fires over it", async () => {
@@ -246,7 +263,7 @@ describe("a timeout is a state a human can act on", () => {
 
     const first = engine.loadAttachments("m1");
     await vi.advanceTimersByTimeAsync(12_000);
-    expect(await first).toMatchObject({ state: "failed", code: "timeout", retryable: true });
+    expect(await first).toEqual(LOOKING_AGAIN);
 
     // The engine's single-flight map has to have released this message, or the retry coalesces
     // onto the request we just abandoned and the button does nothing for ever.
@@ -272,7 +289,7 @@ describe("a timeout is a state a human can act on", () => {
     expect(t.calls).toBe(1);
   });
 
-  it("RELEASED MID-FLIGHT: the deadline still lands, and what it leaves behind is serviceable", async () => {
+  it("RELEASED MID-FLIGHT: the deadline lands on nobody, and the letter opened again asks at once", async () => {
     freezeTimers();
     const t = hungTransport();
     const engine = engineOver(t.fetch);
@@ -282,20 +299,15 @@ describe("a timeout is a state a human can act on", () => {
     engine.releaseAttachments("m1");
     await vi.advanceTimersByTimeAsync(12_000);
 
-    // ACCEPTED, NOT AN OVERSIGHT. The write-back resurrects an entry for a message nobody is
-    // looking at. The obvious guard — only write back when a `loading` entry is still there —
-    // reintroduces a re-select while the request is in flight returns through the
-    // single-flight branch WITHOUT re-setting `loading`, so the guard would skip the write-back
-    // and that message would sit on the default `loading` for ever. A stale, honest, retryable
-    // failure is the cheaper of the two.
-    expect(engine.attachmentsOf("m1")).toMatchObject({ state: "failed", code: "timeout", retryable: true });
+    // The release took the ask back: what lands late is written to no list and arms no ask of its own.
+    expect(engine.attachmentsOf("m1")).toEqual({ state: "loading" });
+    expect(engine.reaskDueAt()).toBeNull();
 
-    // Serviceable is the whole claim: whatever the resurrected entry says, the user is never
-    // stuck behind it. A press re-asks and reaches the wire.
-    const second = engine.loadAttachments("m1", { retry: true });
+    // So nobody is stuck behind it: the next open is a first ask that reaches the wire.
+    const second = engine.loadAttachments("m1");
     expect(t.calls, "the re-ask after a release did not reach the wire").toBe(2);
     await vi.advanceTimersByTimeAsync(12_000);
-    expect(await second).toMatchObject({ state: "failed", code: "timeout" });
+    expect(await second).toEqual(LOOKING_AGAIN);
   });
 });
 
@@ -345,10 +357,14 @@ describe("the deadline is opt-in per call, and the calls that DON'T have one are
     }));
     const adapter = new HttpAdapter({ baseUrl: "/api", fetch: async () => response });
     const bytes = adapter.fetchAttachment("a1").then((blob) => blob.arrayBuffer());
-    const delivered = expect(bytes).resolves.toEqual(Uint8Array.of(1, 2).buffer);
+    // One piece every twenty seconds, well past the header deadline: slow, and never silent for the idle bound.
+    const pieces = Math.ceil(ATTACHMENT_HEADERS_TIMEOUT_MS / 20_000) + 1;
+    const delivered = expect(bytes).resolves.toEqual(Uint8Array.from({ length: pieces + 1 }, (_, i) => i + 1).buffer);
     void delivered.catch(() => {}); // Observe a premature rejection while advancing the clock.
-    await vi.advanceTimersByTimeAsync(ATTACHMENT_HEADERS_TIMEOUT_MS + 1);
-    stream.enqueue(Uint8Array.of(2));
+    for (let i = 2; i <= pieces + 1; i += 1) {
+      await vi.advanceTimersByTimeAsync(20_000);
+      stream.enqueue(Uint8Array.of(i));
+    }
     stream.close();
     await delivered;
   });

@@ -31,6 +31,7 @@ import { formatFileSize, Spinner } from "@ohmail/ui";
 import { attachmentFaultClass, type AttachmentFaultClass } from "@ohmail/client-engine";
 import { activeFormatLocale, liveCopy } from "../shell/locale";
 import { fileRetryIsOffered, isAuthListFailure, listRetryIsOffered } from "@ohmail/app-logic/reader/file-retry";
+import { thumbnailOf } from "@ohmail/app-logic/reader/files-model";
 
 export { fileRetryIsOffered, isAuthListFailure, listRetryIsOffered };
 
@@ -267,11 +268,6 @@ function kindOf(mimeType: string): Kind {
   return "other";
 }
 
-/** Consent gate on the preview: only bytes the app already holds, never a remote URL. */
-function isLocalUrl(url: string): boolean {
-  return url.startsWith("blob:") || url.startsWith("data:");
-}
-
 /* ── glyphs — local, in the icon set's own stroke grammar (16-grid, 1.3 stroke) ─────── */
 
 const GLYPH_STYLE = { width: 17, height: 17 } as const;
@@ -322,14 +318,12 @@ const GLYPH_SAVE = (
 /* ── the leaf: what kind of object this is, at a glance ─────────────────────────────── */
 
 function Leaf({ item }: { item: AttachmentItem }) {
-  const kind = kindOf(item.mimeType);
-  const showThumb =
-    item.state === "ready" && kind === "image" && item.objectUrl != null && isLocalUrl(item.objectUrl);
-  if (showThumb) {
+  const picture = thumbnailOf(item);
+  if (picture) {
     /* alt="" — the filename beside it is the name; the thumbnail is chrome. */
     return (
       <span className="att-leaf" aria-hidden="true">
-        <img className="att-thumb" src={item.objectUrl} alt="" />
+        <img className="att-thumb" src={picture} alt="" />
       </span>
     );
   }

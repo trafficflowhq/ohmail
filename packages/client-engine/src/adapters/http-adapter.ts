@@ -97,6 +97,7 @@ import type {
   Untrusted,
   WaitingRequestWire,
 } from "@ohmail/wire";
+import { wireFailed } from "../wire-reask.js";
 import { routePath, type CallOf, type WireCall } from "./route-path.js";
 import { calendarWaysOf, type CalendarSetupTransport } from "../calendar-connect.js";
 import { calendarWindowOf } from "../calendar-window.js";
@@ -349,11 +350,8 @@ export const SCHEDULED_FILES_PAGE_TIMEOUT_MS = 90_000;
 /** Allow the admission slot to expire before inviting a retry on silent response headers. */
 export const ATTACHMENT_HEADERS_TIMEOUT_MS = IMAP_ADMISSION_WINDOW_MS + 15_000;
 
-/**
- * Silence this long in the middle of an attachment ends its read as one to try again. Longer than the wait for the answer
- * itself: the server may have to ask the mail server for the next piece.
- */
-export const ATTACHMENT_IDLE_MS = ATTACHMENT_HEADERS_TIMEOUT_MS + 30_000;
+/** Restart the silence deadline with each piece of the attachment body. */
+export const ATTACHMENT_IDLE_MS = 30_000;
 
 /**
  * How long the client waits for `GET /messages/:id/attachments`. `fetch`
@@ -768,7 +766,20 @@ export class HttpAdapter implements EngineAdapter {
     }),
   };
 
-  /** A call about a draft's file ends at its deadline or with the caller's own signal, whichever comes first. */
+  /**
+   * AN ANSWER BROKEN OFF AFTER ITS FIRST BYTES IS THE WIRE'S FAILURE, as a request that never got through is: reading a
+   * body raises the runtime's own error, which names no refusal and no way on.
+   */
+  private async read<T>(body: Promise<T>): Promise<T> {
+    try {
+      return await body;
+    } catch (err) {
+      if (err instanceof MutationRejectedError || !wireFailed((err as Error | null)?.name ?? null)) throw err;
+      throw new MutationRejectedError(`the answer broke off: ${String(err)}`, { code: "network", retryable: true });
+    }
+  }
+
+  /** A call about a file ends at its deadline or with the caller's own signal, whichever comes first. */
   private fileCall<T>(ms: number, signal: AbortSignal | undefined, run: (until: AbortSignal | undefined) => Promise<T>): Promise<T> {
     return this.withDeadline(ms, (deadline) => {
       if (signal === undefined || deadline === undefined) return run(signal ?? deadline);
@@ -813,7 +824,7 @@ export class HttpAdapter implements EngineAdapter {
    */
   private async request(
     method: string, path: string,
-    init: { body?: unknown; idempotencyKey?: string; signal?: AbortSignal; pressAgeMs?: number; urgent?: boolean; searchLane?: string; echoLater?: boolean; copyEchoLater?: boolean; bodyPreload?: boolean } = {},
+    init: { body?: unknown; idempotencyKey?: string; signal?: AbortSignal; pressAgeMs?: number; urgent?: boolean; searchLane?: string; echoLater?: boolean; copyEchoLater?: boolean; bodyPreload?: boolean; cache?: RequestCache; once?: boolean } = {},
   ): Promise<Response> {
     /*
      * THE GATE, AHEAD OF EVERY DOOR AND AHEAD OF EVERY HEADER. A client whose session is
@@ -840,8 +851,9 @@ export class HttpAdapter implements EngineAdapter {
     }
     try {
       /* A GET IS THE ONLY THING THAT MAY BE ASKED TWICE. `readImpl` refuses anything else, so the
-         branch is the enforcement and not merely a routing choice — see {@link retryingRead}. */
-      const transport = method === "GET" ? this.readImpl : this.fetchImpl;
+         branch is the enforcement and not merely a routing choice — see {@link retryingRead}.
+         A file is asked once here: the engine asks again itself, for whether it still may stands above this. */
+      const transport = method === "GET" && init.once !== true ? this.readImpl : this.fetchImpl;
       return await transport(`${this.baseUrl}${path}`, {
         method,
         headers,
@@ -849,6 +861,7 @@ export class HttpAdapter implements EngineAdapter {
         ...(init.signal ? { signal: init.signal } : {}),
         // A read the person waits for: the browser and the web client's resume lane send it first.
         ...(init.urgent === true ? { priority: "high" as const } : {}),
+        ...(init.cache !== undefined ? { cache: init.cache } : {}),
       });
     } catch (err) {
       if (err instanceof SyncAbortedError) throw err;
@@ -2047,7 +2060,7 @@ export class HttpAdapter implements EngineAdapter {
     return this.withDeadline(ATTACHMENT_LIST_TIMEOUT_MS, async (signal) => {
       const res = await this.call("GET /messages/:id/attachments", { params: { id: messageId }, signal, urgent: true });
       if (!res.ok) throw await this.rejectionOf(res, "read");
-      const wire = await this.readUntrusted<"GET /messages/:id/attachments">(res);
+      const wire = await this.read(this.readUntrusted<"GET /messages/:id/attachments">(res));
       if (!Array.isArray(wire.items)) return [];
       return wire.items.map((raw): AttachmentWire => {
         const r = raw as Partial<AttachmentWire>;
@@ -2073,16 +2086,25 @@ export class HttpAdapter implements EngineAdapter {
    * lets the engine tell the size ceiling (`payload_too_large` → the `too_large` state, a sentence about the limit)
    * apart from a mail server that is simply down (`upstream_unavailable` → `failed`, a retry is reasonable). The
    * header deadline outlasts the IMAP admission window because a client abort cannot release a server slot.
-   * Once headers arrive, a large attachment can finish streaming at the speed of the connection.
+   * Once headers arrive, a large attachment can finish streaming at the speed of the connection. `signal` ends the
+   * whole of it. The file is left in no cache of the browser's: the engine holds it for as long as it is wanted.
    */
-  async fetchAttachment(attachmentId: string): Promise<Blob> {
-    const res = await this.withDeadline(ATTACHMENT_HEADERS_TIMEOUT_MS, (signal) =>
-      this.call("GET /attachments/:id", {
-        params: { id: attachmentId }, urgent: true, ...(signal ? { signal } : {}),
-      }),
-    );
-    if (!res.ok) throw await this.rejectionOf(res, "read");
-    return this.idleBodyBlob(res);
+  async fetchAttachment(attachmentId: string, signal?: AbortSignal, arrived?: (came: number, stated?: number) => boolean): Promise<Blob> {
+    const res = await this.fileCall(ATTACHMENT_HEADERS_TIMEOUT_MS, signal, async (until) => {
+      const got = await this.call("GET /attachments/:id", {
+        params: { id: attachmentId }, urgent: true, once: true, cache: "no-store", ...(until ? { signal: until } : {}),
+      });
+      if (!got.ok) throw await this.rejectionOf(got, "read");
+      return got;
+    });
+    return this.read(this.idleBodyBlob(this.wholeFile(res), signal, arrived));
+  }
+
+  /** ONLY A 200 IS THE FILE ASKED FOR: a part of it (206), or what something on the way made of it, did not come. */
+  private wholeFile(res: Response): Response {
+    if (res.status === 200) return res;
+    void res.body?.cancel?.().catch(() => {});
+    throw new MutationRejectedError(`the answer is not the whole file (${res.status})`, { status: res.status, code: "network", retryable: true });
   }
 
   /**
@@ -2090,29 +2112,47 @@ export class HttpAdapter implements EngineAdapter {
    * died after them hung the read for good. The bound is on silence, not on the whole: a file that keeps coming takes the
    * time it needs. The runtime still makes the Blob, so a large file is not held twice.
    */
-  private async idleBodyBlob(res: Response): Promise<Blob> {
+  private async idleBodyBlob(res: Response, signal?: AbortSignal, arrived: (came: number, stated?: number) => boolean = () => true): Promise<Blob> {
     const body = res.body;
+    const tooMuch = () => new MutationRejectedError("the attachment is larger than this read may take", { code: "over_allowance", retryable: false });
+    const stated = Number(res.headers.get("content-length") ?? 0);
+    if (!arrived(0, stated)) {
+      void body?.cancel?.().catch(() => {});
+      throw tooMuch();
+    }
+    let came = 0;
     // React Native has no stream to watch: read as ever.
     if (!body || typeof body.pipeThrough !== "function" || typeof TransformStream !== "function") return responseBlob(res);
     let timer: ReturnType<typeof setTimeout> | undefined;
-    let stalled!: (err: MutationRejectedError) => void;
-    const silence = new Promise<never>((_, reject) => { stalled = reject; });
+    let end!: (err: unknown) => void;
+    const ended = new Promise<never>((_, reject) => { end = reject; });
+    let into: TransformStreamDefaultController<Uint8Array> | undefined;
+    const stop = (err: unknown): void => { end(err); into?.error(err); };
+    const left = (): void => stop(new DOMException("nobody waits for this file", "AbortError"));
     const wait = (stream: TransformStreamDefaultController<Uint8Array>) => {
+      into = stream;
       clearTimeout(timer);
-      timer = setTimeout(() => {
-        const err = new MutationRejectedError(`the attachment body stopped coming for ${ATTACHMENT_IDLE_MS} ms`, { code: "timeout", retryable: true });
-        stalled(err);
-        stream.error(err);
-      }, ATTACHMENT_IDLE_MS);
+      timer = setTimeout(() => stop(new MutationRejectedError(
+        `the attachment body stopped coming for ${ATTACHMENT_IDLE_MS} ms`, { code: "timeout", retryable: true },
+      )), ATTACHMENT_IDLE_MS);
     };
     const watched = body.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
-      start: wait, transform: (piece, stream) => { wait(stream); stream.enqueue(piece); },
+      start: wait,
+      transform: (piece, stream) => {
+        wait(stream);
+        came += piece.byteLength;
+        if (arrived(came, stated)) stream.enqueue(piece);
+        else stop(tooMuch());
+      },
     }));
     const type = res.headers.get("content-type");
+    signal?.addEventListener("abort", left);
+    if (signal?.aborted) left();
     try {
-      return await Promise.race([responseBlob(new Response(watched, type === null ? {} : { headers: { "content-type": type } })), silence]);
+      return await Promise.race([responseBlob(new Response(watched, type === null ? {} : { headers: { "content-type": type } })), ended]);
     } finally {
       clearTimeout(timer);
+      signal?.removeEventListener("abort", left);
     }
   }
 
@@ -2169,7 +2209,7 @@ export class HttpAdapter implements EngineAdapter {
   async fetchAllAttachments(messageId: string): Promise<Blob> {
     const res = await this.call("POST /messages/:id/attachments/download-all", { params: { id: messageId } });
     if (!res.ok) throw await this.rejectionOf(res);
-    return await responseBlob(res);
+    return await responseBlob(this.wholeFile(res));
   }
 
   // ── mutations ────────────────────────────────────────────────────────────

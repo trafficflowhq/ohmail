@@ -1,8 +1,9 @@
-import { createContext, useContext, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useRef, useState, type ReactNode } from "react";
 import { useReport } from "../frame/commands.js";
 import { NONE } from "../host/index.js";
 import { useCalendarMirror, useSetupPort } from "../calsetup/index.js";
 import { useText } from "../text/index.js";
+import { useResultText } from "../text/use-result-text.js";
 
 type CalendarCheck = { busy: boolean; run: () => void };
 
@@ -29,11 +30,7 @@ export function CalendarCheckScope({ children }: { children: ReactNode }) {
   const setup = useSetupPort();
   const report = useReport();
   const t = useText("calsettings");
-  // The language on screen when the refusal lands, not the one held when the press began.
-  const words = useRef(t);
-  useLayoutEffect(() => {
-    words.current = t;
-  }, [t]);
+  const words = useResultText(t);
   const pending = useRef(false);
   const [busy, setBusy] = useState(false);
   const check = setup === NONE ? NONE : setup.check;

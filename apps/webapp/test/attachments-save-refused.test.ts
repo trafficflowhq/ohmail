@@ -63,7 +63,7 @@ function Harness({ engine }: { engine: OhmailEngine }) {
 let root: Root | null = null;
 async function mount(shellAnswer: () => Promise<unknown>): Promise<void> {
   said = [];
-  host.__TAURI_INTERNALS__ = { invoke: async () => shellAnswer() };
+  host.__TAURI_INTERNALS__ = { invoke: async (command: string) => command === "stage_attachment_preview" ? { token: "0".repeat(32), size: 3 } : shellAnswer() };
   (globalThis.URL as unknown as { createObjectURL: () => string }).createObjectURL = () => "blob:tauri://localhost/x";
   (globalThis.URL as unknown as { revokeObjectURL: () => void }).revokeObjectURL = () => {};
   const el = document.createElement("div");

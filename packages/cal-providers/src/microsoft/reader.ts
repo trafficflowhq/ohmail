@@ -149,15 +149,16 @@ export function stamp(ms: number): string {
   return `${String(w.year).padStart(4, "0")}-${two(w.month)}-${two(w.day)}T${two(w.hour)}:${two(w.minute)}:${two(w.second)}Z`;
 }
 
-/** Does an error's body name the sync state as gone, at any depth of its nested codes? */
+/** Does an error's body name the sync state as gone, in any branch of its nested codes? */
 function saysStateGone(body: Uint8Array): boolean {
-  let error = jsonOf(body)?.error;
-  for (let depth = 0; depth < ERROR_DEPTH && isRecord(error); depth++) {
-    if (typeof error.code === "string" && error.code.trim().toLowerCase() === STATE_GONE) return true;
-    // An innererror that is not an object (an empty value, a list) must not hide the innerError beside it.
-    error = isRecord(error.innererror) ? error.innererror : error.innerError;
+  function visit(value: unknown, depth: number): boolean {
+    if (depth >= ERROR_DEPTH || !isRecord(value)) return false;
+    if (typeof value.code === "string" && value.code.trim().toLowerCase() === STATE_GONE) return true;
+    // Two spellings may stand side by side; one that is no object must not hide the other.
+    return visit(value.innererror, depth + 1) || visit(value.innerError, depth + 1);
   }
-  return false;
+
+  return visit(jsonOf(body)?.error, 0);
 }
 
 /**

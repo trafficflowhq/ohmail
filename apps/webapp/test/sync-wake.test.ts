@@ -3,7 +3,9 @@ import type { MessageBodyWire, MutationOutcome } from "@ohmail/wire";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   MemoryMirrorStore,
+  MutationRejectedError,
   OhmailEngine,
+  PART_REASK_DELAYS_MS,
   type EngineAdapter,
   type SyncParams,
   type SyncResponse,
@@ -325,6 +327,41 @@ describe("a `sync` frame is an immediate drain, and a burst coalesces", () => {
     await vi.advanceTimersByTimeAsync(2_100);
     expect(adapter.calls).toBe(before + 1);
 
+    stop();
+  });
+
+  it("a file that waits for its next ask brings the next drain to that moment, a healthy stream or not", async () => {
+    const { streams, factory } = wakeFactory();
+    const adapter = new ScriptedAdapter(() => page("1", []));
+    const asks: number[] = [];
+    let down = true;
+    const engine = engineWith(Object.assign(adapter, {
+      listAttachments: async () => [{ id: "a", filename: "a.pdf", contentType: "application/pdf", sizeBytes: 3, inline: false, messageId: "m" }],
+      fetchAttachment: async () => {
+        asks.push(Date.now());
+        if (down) throw new MutationRejectedError("no answer", { status: 424, code: "mail_server_unreachable", retryable: true });
+        return new Blob(["%PDF"]);
+      },
+    }));
+    const stop = startSyncScheduler(engine, {
+      ...quiet, visibility: fakeVisibility("visible"), online: fakeOnline(), wake: factory,
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    streams[0]!.open();
+    await vi.advanceTimersByTimeAsync(1_000);
+    await engine.loadAttachments("m");
+    void engine.openAttachment("m", "a");
+    await vi.advanceTimersByTimeAsync(0);
+    const settled = adapter.calls;
+    down = false;
+    await vi.advanceTimersByTimeAsync(PART_REASK_DELAYS_MS[0]! - 1);
+    expect(adapter.calls, "a drain ran for a file that is not due").toBe(settled);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(asks[1]! - asks[0]!).toBe(PART_REASK_DELAYS_MS[0]);
+    expect(adapter.calls).toBe(settled + 1);
+    // Nothing waits any more: the cadence is the healthy stream's again.
+    await vi.advanceTimersByTimeAsync(WAKE_SAFETY_POLL_MS - 1);
+    expect(adapter.calls).toBe(settled + 1);
     stop();
   });
 });

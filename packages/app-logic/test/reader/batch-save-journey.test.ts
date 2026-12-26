@@ -53,8 +53,12 @@ const fakeEngine = (): Pick<OhmailEngine, "deliverAttachment"> => ({
   deliverAttachment: async <T>(
     _messageId: string,
     _attachmentId: string,
-    deliver: () => Promise<T>,
-  ): Promise<T | undefined> => deliver(),
+    deliver: (item: never) => Promise<T> | T,
+    opts?: { after?: Promise<unknown> },
+  ): Promise<T | undefined> => {
+    await opts?.after;
+    return deliver({} as never);
+  },
 });
 
 const shellReturning = (outcome: (id: string) => true | SaveRefusal, tracker: Tracker): FileShell => ({

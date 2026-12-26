@@ -263,6 +263,8 @@
     "faultBusy": "Alle Verbindungen zum Postfach sind belegt",
     "faultUnreachable": "Dein Mailserver hat nicht geantwortet",
     "faultWillRetry": "{reason}. Neuer Versuch in Kürze.",
+    "stillLoading": "Wird geladen…",
+    "notLoaded": "Nicht geladen",
     "faultServerBusy": "Dein Mailserver bedient dieses Postfach gerade nicht",
     "faultNotSecured": "Dein Mailserver hat die Verbindung nicht gesichert",
     "faultLoginRefused": "Dein Mailserver hat die Anmeldung abgelehnt — prüf das Passwort in den Einstellungen",

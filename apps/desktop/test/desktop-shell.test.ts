@@ -1089,32 +1089,38 @@ describe("the Rust side", () => {
 
   /**
    * THE PREVIEW'S REACH, COUNTED. The scheme is a file-read door, so what it may touch is pinned:
-   * one read of a staged file and one capped open of a staged text, both on paths this module
-   * minted under `attachment_dir`; removals only of its own staged files; no write, no listing,
-   * no rename; the URL's path is a token compared with the table and never joined to a path; and
-   * the served file must sit, by real path, directly in the staging folder.
+   * a staged file is opened once, on a path this module minted under `attachment_dir`, where by its
+   * real path it must sit directly in the staging folder; whatever is shown, read or saved comes out
+   * of that handle, never by a name again; removals only of its own staged files; no write, no
+   * listing, no rename; the URL's path is a token compared with the table and never joined to a path.
    */
   it("the preview's reach is its own staged files, by token", () => {
     const rs = read("src-tauri/src/attachment_preview.rs");
     const code = rs.replace(/^\s*\/\/.*$/gm, "");
-    expect(code.match(/fs::read\(/g)).toEqual(["fs::read("]);
-    // The read is of the CANONICAL path just checked, not the table's spelling of it.
-    expect(code).toMatch(/let body = match fs::read\(&real\) \{\s*Ok\(body\) if body\.len\(\) as u64 == size => body,/);
-    expect(code.match(/File::open\(/g)).toEqual(["File::open("]);
-    expect(code).toMatch(/fs::File::open\(staged\)\s*\.and_then\(\|f\| f\.take\(TEXT_PREVIEW_MAX_BYTES \+ 1\)/);
+    expect(code).not.toMatch(/fs::read\(|read_to_string/);
+    // The one open is of the CANONICAL path just checked, not the table's spelling of it, and it is made at the staging.
+    expect(code.match(/\bFile::open\(/g)).toEqual(["File::open("]);
+    expect(code).toMatch(/if real != fs::canonicalize\(root\)\?\.join\([^\n]+\) \{\s*return Err\([^\n]+\);\s*\}\s*let file = fs::File::open\(&real\)\?;/);
+    expect(code.match(/HeldFile::open\(/g)).toEqual(["HeldFile::open("]);
+    expect(code).toMatch(/let held = HeldFile::open\(root, &staged, size\)/);
+    // Every read of the handle asks first whether the file is still as it was opened.
+    expect(code).toMatch(/if now\.len\(\) != self\.size \|\| now\.modified\(\)\.ok\(\) != self\.written \{\s*return Err\([^\n]+\);\s*\}\s*file\.seek\(SeekFrom::Start\(0\)\)\?;\s*how\(&file\)/);
+    expect(code.match(/\.take\(/g)).toEqual([".take("]);
     expect(code).not.toMatch(/fs::write|fs::rename|remove_dir|create_dir|OpenOptions/);
     // One listing: the launch sweep, of the folder it is handed, taking only `<32 hex>.part` files.
     expect(code.match(/fs::read_dir\(/g)).toEqual(["fs::read_dir("]);
     expect(code).toMatch(/pub\(crate\) fn sweep_staged\(root: &Path\) \{\s*let Ok\(entries\) = fs::read_dir\(root\)/);
     expect(code).toMatch(/fn sweep_at_launch\(shell: &Shell\) \{\s*if let Ok\(root\) = attachment_dir\(shell\) \{\s*sweep_staged\(&root\);/);
     expect(read("src-tauri/src/engine.rs")).toMatch(/crate::attachment_preview::sweep_at_launch\(&shell\);\s*app\.manage\(shell\);/);
-    expect(code.match(/fs::remove_file\(/g)?.length).toBe(7);
+    expect(code.match(/fs::remove_file\(/g)?.length).toBe(6);
     expect(code).toMatch(/fn release_window\(&self, window: &str\) \{\s*self\.release_matching\(\|staged\| staged\.owner\.window == window\)/);
-    expect(code).toMatch(/\(Ok\(real\), Ok\(real_root\)\) if real\.parent\(\) == Some\(real_root\.as_path\(\)\) => real,/);
+    // The part is staged under a path this module minted in the shell's own folder, and removed where it is not held.
+    expect(code).toMatch(/sweep_attachments\(root, ATTACHMENT_KEEP\);\s*let staged = staging_path\(root\)[\s\S]{0,60}?;\s*let size = match stage_attachment\(engine, &staged, attachment_id\) \{\s*Ok\(size\) => size,\s*Err\(err\) => \{\s*let _ = fs::remove_file\(&staged\);/);
+    expect(code).toMatch(/let root = attachment_dir\(&shell\)\.map_err\(serde_json::Value::String\)\?;/);
     // The served label and method are the request's own.
     expect(code).toMatch(/let label = ctx\.webview_label\(\)\.to_string\(\);\s*let method = request\.method\(\)\.as_str\(\)\.to_string\(\);\s*let path = request\.uri\(\)\.path\(\)\.to_string\(\);/);
     expect(code).toMatch(/let owner = PreviewWindow \{ window: label\.clone\(\), generation \};/);
-    expect(code).toMatch(/answer\(&previews, &root, &owner, &method, &path\)/);
+    expect(code).toMatch(/answer\(&previews, &owner, &method, &path\)/);
     expect(code).toMatch(/with_attachment_window\(&label, \|current, live\|\s*\{\s*\(live == generation && Arc::ptr_eq\(current, &engine\)\)/);
     // The token is 16 bytes from the OS source, hex; the text cap is the measured 2 MiB.
     expect(code).toMatch(/fn token\(\) -> Result<String, String> \{\s*let mut raw = \[0u8; 16\];\s*getrandom::fill\(&mut raw\)/);
@@ -1132,7 +1138,7 @@ describe("the Rust side", () => {
       /if matches!\(&_event, tauri::RunEvent::Exit\) \{\s*use tauri::Manager;\s*if let Some\(previews\) = _app\.try_state::<attachment_preview::Previews>\(\) \{\s*previews\.release_all\(\);/,
     );
     expect(code).toMatch(/token\.len\(\) != 32 \|\| !token\.bytes\(\)\.all\(/);
-    expect(code).toMatch(/let Some\(\(file, size, mime\)\) = previews\.find\(owner, token\) else/);
+    expect(code).toMatch(/let \(file, mime\) = previews\.find\(owner, token\)\?;\s*file\.whole\(\)/);
     expect(code).toMatch(/find\(\|s\| s\.token == token && s\.owner == \*owner\)/);
     expect(code).toMatch(/if owner\.window != "main" && crate::secondary_window::session\(&owner\.window\)\.is_none\(\) \{\s*return refused\(StatusCode::FORBIDDEN\);/);
     expect(read("src-tauri/src/engine.rs")).toMatch(/if label == "main" \|\| crate::secondary_window::session\(label\) == Some\(generation\)/);
@@ -1311,10 +1317,12 @@ describe("the Rust side", () => {
       // and numbers a collision rather than overwriting anything already there. (`open_attachment`,
       // which wrote bytes the window chose and launched them, is gone.)
       "save_attachment",
-      // The in-app preview by id: the shell stages the part in its own folder and answers a
-      // token on its preview scheme (an image) or the text under a cap — never a path, never
-      // an image's bytes — and the release removes the staged file (`attachment_preview.rs`).
+      // One file by id: the shell stages the part in its own folder, holds it for this window and
+      // answers a token, with an address on its preview scheme for an image or the text under a
+      // cap — never a path. The read answers the bytes of a file held under such a token, and the
+      // release removes it (`attachment_preview.rs`).
       "stage_attachment_preview",
+      "read_attachment_preview",
       "release_attachment_preview",
       // Opening a calendar file lets the main window claim the text already held by the shell.
       "calendar_file_claim",
@@ -1907,20 +1915,19 @@ describe("the Rust side", () => {
     // `File::open` or a directory listing is a new capability and fails here as it always did.
     expect(engine.match(/fs::read_to_string/g)).toHaveLength(1);
     expect(engine).not.toMatch(/fs::File::open/);
-    /* THE LOG'S TAIL, THE LOCK'S RECORD AND A PID'S START TIME ARE THE THREE OTHER READS. The tail:
+    /* THE LOG'S TAIL, THE LOCK'S RECORD AND A PID'S START TIME ARE THE THREE READS. The tail:
        one `File::open` inside the tail reader, whose one caller hands it the path the log was opened
        at. The lock: one inside `read_lock`, which the unlock press calls twice — to judge the holder,
        and to check the file is still the one judged before removing it — on the plan's lock path
        only. The start time: one inside the witness's `start_ticks_of`, the kernel's own
        `/proc/<pid>/stat` for a pid and nothing else, which backs a free witness on Linux. */
-    expect(engine.match(/\bFile::open\(/g)).toHaveLength(4);
-    /* THE FOURTH IS THE SAVE'S STAGING FILE: the engine streams a part into a path this module
-       minted under `attachment_root` (`staging_path`), and it is opened once, to be copied into
-       Downloads, and removed once whatever happened. No window value names either path. */
-    expect(engine).toMatch(/fn copy_staged\(staged: &Path, bytes: u64, file: &mut File\) -> io::Result<\(\)> \{\s*let copied = io::copy\(&mut File::open\(staged\)\?, file\)\?;/);
-    expect(engine).toMatch(/let staged = staging_path\(&root\)[\s\S]{0,700}?copy_staged\(&staged, bytes, file\)/);
-    expect(engine).toMatch(/let _ = fs::remove_file\(&staged\);/);
-    /* THE THIRD REMOVAL IS A DOWNLOAD'S OWN FAILED COPY: the file `create_new` made a moment before
+    expect(engine.match(/\bFile::open\(/g)).toHaveLength(3);
+    /* THE SAVE OPENS NO FILE BY A NAME: what this window holds was opened when it was staged
+       (`attachment_preview.rs`), and the copy into Downloads reads that handle. No window value names a path. */
+    expect(engine).toMatch(/fn copy_staged\(mut staged: &File, bytes: u64, file: &mut File\) -> io::Result<\(\)> \{\s*let copied = io::copy\(&mut staged, file\)\?;\s*if copied == bytes \{/);
+    expect(engine).toMatch(/let held = previews\.held\(window, generation, attachment_id\)[\s\S]{0,300}?held\.read\(\|staged\| copy_staged\(staged, held\.size, file\)\)/);
+    expect(engine.match(/copy_staged\(/g)).toHaveLength(2);
+    /* ONE REMOVAL IS A DOWNLOAD'S OWN FAILED COPY: the file `create_new` made a moment before
        in the same arm, removed when its fill or flush failed, never any other name. */
     expect(engine).toMatch(/match options\.open\(&path\) \{\s*Ok\(mut file\) => \{\s*let written = fill\(&mut file\)[\s\S]{0,900}?drop\(file\);\s*let _ = fs::remove_file\(&path\);/);
     /* THE WINDOW CANNOT NAME A FILE FOR THE ENGINE TO WRITE: the save's target header is dropped
@@ -1942,7 +1949,6 @@ describe("the Rust side", () => {
     expect(engine).toMatch(
       /fn window_headers\(headers: Vec<\(String, String\)>\) -> Vec<\(String, String\)> \{\s*headers\s*\.into_iter\(\)\s*\.filter\(\|\(name, _\)\| !name\.trim\(\)\.eq_ignore_ascii_case\(ATTACHMENT_FILE_TARGET_HEADER\)\)\s*\.collect\(\)\s*\}/,
     );
-    expect(engine).toMatch(/let root = attachment_root\(shell\.paths\.app_data\.as_deref\(\)\)\.map_err\(serde_json::Value::String\)\?;\s*sweep_attachments\(&root, ATTACHMENT_KEEP\);\s*let staged = staging_path\(&root\)/);
     expect(engine).toMatch(/pub\(super\) fn start_ticks_of\(pid: u32\) -> Option<u64> \{[\s\S]{0,140}?File::open\(format!\("\/proc\/\{pid\}\/stat"\)\)/);
     expect(engine).toMatch(/fn tail_lines\(path: &Path, max_bytes: u64\) -> Vec<String> \{[\s\S]{0,120}?File::open\(path\)/);
     expect(engine).toMatch(/fn read_lock\(lock: &Path\) -> io::Result<Option<HeldLock>> \{\s*let mut file = match File::open\(lock\)/);
@@ -1992,7 +1998,7 @@ describe("the Rust side", () => {
      * copy's engine, still running. So a running pid keeps its lock, and the file is read again
      * and compared before it goes. Each fact is asserted below beside the count. */
     expect(engine.match(/fs::read_dir/g)).toHaveLength(1);
-    expect(engine.match(/fs::remove_file/g)).toHaveLength(4);
+    expect(engine.match(/fs::remove_file/g)).toHaveLength(3);
     expect(engine.match(/fs::remove_dir_all/g)).toHaveLength(2);
     expect(engine).toMatch(
       /let lock = dir\.join\("sidecar\.lock"\);\s*let witness = witness::read\(&dir\);\s*remove_unheld_lock\(&lock, process_is_running, &witness\)/,
@@ -2033,10 +2039,9 @@ describe("the Rust side", () => {
     );
     expect(engine).toMatch(/fn sweep_attachments\(root: &Path, keep: Duration\)/);
     expect(engine).toMatch(/let Ok\(entries\) = fs::read_dir\(root\)/);
-    // One caller here, the save's staging, on `attachment_root(...)` just composed (the preview's
-    // is `attachment_preview.rs`, on `attachment_dir`, pinned in "the preview's reach").
-    expect(engine.match(/sweep_attachments\(&root, ATTACHMENT_KEEP\)/g)).toHaveLength(1);
-    expect(engine.match(/let root = attachment_root\([^;]*;\s*(?:\/\/[^\n]*\n\s*)*sweep_attachments\(&root, ATTACHMENT_KEEP\)/g)).toHaveLength(1);
+    // No caller here: a save copies what is staged already. The one caller is `attachment_preview.rs`, on
+    // `attachment_dir`, pinned in "the preview's reach".
+    expect(engine.match(/sweep_attachments\(/g)).toEqual(["sweep_attachments("]);
     expect(engine).toMatch(/const ATTACHMENT_DIR: &str = "opened"/);
     expect(engine).toMatch(/let root = dir\.join\(ATTACHMENT_DIR\)/);
 
