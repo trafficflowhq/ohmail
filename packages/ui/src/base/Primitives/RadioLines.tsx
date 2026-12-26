@@ -24,20 +24,32 @@ export interface RadioLinesProps<V extends string> {
   /**
    * `sheet`: on a sheet of settings each answer is one of the sheet's lines (a plan among the plans): its mark,
    * its name and tag, what it is about beside them and its figure at the line's end; under a finger what it is
-   * about goes under the name. Left out: a line each, with what it is about under it.
+   * about goes under the name. `switch`: one of two short words, on one track where there is room, and a line
+   * each on the phone. Left out: a line each, with what it is about under it.
    */
-  kind?: "sheet";
+  kind?: "sheet" | "switch";
+  /** A write is under way: the group says busy and takes no more presses. */
+  busy?: boolean;
+  disabled?: boolean;
 }
 
 /** Two answers with consequences. The choice takes effect at once; the arrows move it. */
-export function RadioLines<V extends string>({ label, options, value, onChange, kind }: RadioLinesProps<V>) {
+export function RadioLines<V extends string>({
+  label,
+  options,
+  value,
+  onChange,
+  kind,
+  busy,
+  disabled,
+}: RadioLinesProps<V>) {
   const group = useRef<HTMLDivElement | null>(null);
   // The arrows and the tab stop walk the enabled choices only: a disabled button cannot take the focus.
-  const enabled = options.flatMap((option, i) => (option.disabled ? [] : [i]));
+  const enabled = options.flatMap((option, i) => (disabled || option.disabled ? [] : [i]));
   const stop = enabled.find((i) => options[i]!.value === value) ?? enabled[0];
   const move = (e: KeyboardEvent<HTMLDivElement>) => {
     // Ctrl, Meta and Alt with any key belong to the page (scrolling, document navigation).
-    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.ctrlKey || e.metaKey || e.altKey || busy) return;
     if (e.key === "Enter") {
       const form = e.currentTarget.closest("form");
       if (form === null || e.defaultPrevented) return;
@@ -81,6 +93,8 @@ export function RadioLines<V extends string>({ label, options, value, onChange, 
       className="oh-radiolines"
       role="radiogroup"
       aria-label={label}
+      aria-busy={busy || undefined}
+      aria-disabled={busy || undefined}
       data-kind={kind}
       onKeyDown={move}
     >
@@ -93,9 +107,9 @@ export function RadioLines<V extends string>({ label, options, value, onChange, 
             className="oh-control oh-radioline"
             role="radio"
             aria-checked={checked}
-            disabled={option.disabled}
+            disabled={disabled || option.disabled}
             tabIndex={i === stop ? 0 : -1}
-            onClick={() => onChange?.(option.value)}
+            onClick={() => !busy && onChange?.(option.value)}
           >
             {kind === "sheet" ? <i className="oh-radioline-mark" aria-hidden="true" /> : null}
             <span className="oh-radioline-word">

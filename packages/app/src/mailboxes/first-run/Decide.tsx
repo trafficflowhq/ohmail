@@ -1,5 +1,5 @@
 import { useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
-import { Avatar, Button, Menu, MenuItem, Page, Seg, Slot, Tag } from "@ohmail/ui/base";
+import { Avatar, Button, Menu, MenuItem, Page, RadioLines, Slot, Tag } from "@ohmail/ui/base";
 import type { FirstRunSender } from "@ohmail/app-logic/mailboxes/first-run/ground";
 import { DoorSheet } from "../../doors/stage/DoorSheet.js";
 import { SaidWith } from "../../text/Said.js";
@@ -64,7 +64,8 @@ export function Decide({ run, say }: StepProps): ReactNode {
           <Held sender={sender} say={say} />
           {decide.sharedDomain ? null : (
             <div className="mbx-run-row">
-              <Seg<"sender" | "domain">
+              <RadioLines<"sender" | "domain">
+                kind="switch"
                 label={say("screener.barScopeAria")}
                 value={decide.scope}
                 onChange={decide.setScope}

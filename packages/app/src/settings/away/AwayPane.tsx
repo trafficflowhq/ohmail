@@ -1,6 +1,6 @@
 import { useId, useRef, useState } from "react";
 import { Gloss } from "@ohmail/ui/body-parts";
-import { Button, Dialog, Menu, MenuItem, Slot } from "@ohmail/ui/base";
+import { Button, Dialog, Menu, MenuItem, RadioLines, Slot } from "@ohmail/ui/base";
 import { SettingArea, SettingLine, SettingNote, SettingsSheet } from "@ohmail/ui/mail";
 import { useText, type Text } from "../../text/index.js";
 import {
@@ -160,20 +160,16 @@ function AudienceLine({
   const t = useText("away");
   return (
     <SettingLine label={t("audienceLabel")} narrow="under">
-      <span className="away-audience">
-        {AUDIENCES.map((audience) => (
-          <Button
-            key={audience}
-            kind={chosen === audience ? "ink" : "two"}
-            size="s"
-            wrap
-            pressed={chosen === audience}
-            onPress={() => set(audience)}
-          >
-            {t(audience === "everyone" ? "everyone" : "screenedIn")}
-          </Button>
-        ))}
-      </span>
+      <RadioLines
+        kind="switch"
+        label={t("audienceLabel")}
+        value={chosen}
+        onChange={set}
+        options={AUDIENCES.map((audience) => ({
+          value: audience,
+          label: t(audience === "everyone" ? "everyone" : "screenedIn"),
+        }))}
+      />
     </SettingLine>
   );
 }

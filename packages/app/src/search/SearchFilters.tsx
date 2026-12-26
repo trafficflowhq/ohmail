@@ -149,7 +149,6 @@ function FacetMenu({
         label={word}
         title={title}
         portal
-        anchored
         fit="beside"
       >
         {ordered.map((it) => (

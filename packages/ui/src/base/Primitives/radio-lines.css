@@ -164,6 +164,52 @@
   :root[data-device="phone"] .oh-radioline {
     min-height: var(--h-l);
   }
+  /* One of two short words: a track with the taken one filled, as every row of segments; the phone keeps its lines. */
+  :root[data-device="phone"] .oh-radiolines[data-kind="switch"] {
+    --oh-radioline-reach: 0 calc(var(--s3) * -1);
+    width: calc(100% + 2 * var(--s3));
+    margin: var(--oh-radioline-reach);
+    padding-bottom: 0;
+  }
+  :root:not([data-device="phone"]) .oh-radiolines[data-kind="switch"] {
+    --oh-radiotrack-gap: 2px;
+    --oh-radiotrack-pad: 3px;
+    display: inline-flex;
+    gap: var(--oh-radiotrack-gap);
+    max-width: 100%;
+    padding: var(--oh-radiotrack-pad);
+    border-radius: var(--r-pill);
+    background: var(--seg-track);
+    box-shadow: var(--oh-ring-ctl);
+  }
+  :root:not([data-device="phone"]) .oh-radiolines[data-kind="switch"] > .oh-radioline {
+    --oh-radioline-pad: 0 var(--s3);
+    display: inline-flex;
+    justify-content: center;
+    width: auto;
+    min-width: 0;
+    min-height: calc(var(--h-s) - 2 * var(--oh-hair));
+    border-radius: var(--r-pill);
+    color: var(--ink2);
+  }
+  /* Too narrow for both words on one line, they take a second one: neither is cut. */
+  :root:not([data-device="phone"]) .oh-radiolines[data-kind="switch"] .oh-radioline-word {
+    overflow: visible;
+    text-wrap: balance;
+    white-space: normal;
+  }
+  :root:not([data-device="phone"]) .oh-radiolines[data-kind="switch"] > .oh-radioline::before {
+    content: none;
+  }
+  :root:not([data-device="phone"]) .oh-radiolines[data-kind="switch"] > .oh-radioline[aria-checked="true"] {
+    --oh-radioline-ring: var(--oh-ring-pick);
+    background: var(--pick);
+    color: var(--on-pick);
+    font-weight: var(--w-bold);
+  }
+  :root:not([data-device="phone"]) .oh-radiolines[data-kind="switch"] > .oh-radioline:focus-visible {
+    --oh-radioline-ring: var(--oh-ring-focus);
+  }
   :root[data-face="mono"] .oh-radioline:hover {
     background: var(--off);
   }

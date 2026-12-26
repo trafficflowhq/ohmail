@@ -39,6 +39,9 @@ import "./day.css";
 /** The day shows its anchor alone. */
 export const daySpan = (anchor: PlainDate): readonly PlainDate[] => [anchor];
 
+/** The height of the phone's line of earlier or later appointments (`.oh-tg-edge` in the grid's sheet). */
+const EDGE_LINE_PX = 34;
+
 export function DayView(props: CalendarViewProps) {
   const t = useText("day");
   const locale = useLocale();
@@ -52,13 +55,16 @@ export function DayView(props: CalendarViewProps) {
     room: plan,
     fitBehindDock: plan.device === "phone",
     focusMinute: props.cursor,
+    edgePx: plan.device === "phone" ? EDGE_LINE_PX : 0,
     spanKey: isoOfDay(anchor),
     temporarySpan: props.temporaryHours,
     openId,
     revealOpen: props.revealOpen,
-    sight: (view) => sightOf(model.days, view, model.limits.shortest),
+    sight: (view) => sightOf(model.days, view, model.limits.shortest, edgeMinutes),
     openTop: () => model.days[0]!.blocks.find((b) => b.item.id === openId)?.top ?? null,
   });
+  // On the phone what is out of sight is named on a line of its own, over the hours at that edge.
+  const edgeMinutes = plan.device === "phone" ? (EDGE_LINE_PX / hours.hourPx) * 60 : 0;
   const model = useTimeGrid({
     events: props.events,
     hiddenBusy: props.hiddenBusy,
@@ -68,6 +74,7 @@ export function DayView(props: CalendarViewProps) {
     nowMs: clock.nowMs,
     hourPx: hours.hourPx,
     inView: hours.inView,
+    edgeMinutes,
     picked: null,
     free: true,
   });

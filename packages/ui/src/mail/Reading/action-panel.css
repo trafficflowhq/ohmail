@@ -99,54 +99,56 @@
     transform: none;
   }
 
-  /* The place: its sign in a filled circle, its word said and not drawn. */
-  .oh-actionpanel-verb[data-circle] {
-    gap: var(--s1);
-    padding: 0 var(--s2) 0 var(--s1);
-  }
-
-  .oh-actionpanel-verb[data-circle] .oh-actionpanel-label {
-    display: none;
-  }
-
+  /* The place is a filled capsule around its sign, its word and its caret; the Later group stands plain beside it. */
   .oh-actionpanel-circle {
     display: inline-flex;
+    flex: none;
     align-items: center;
     justify-content: center;
     box-sizing: border-box;
-    width: 32px;
-    height: 32px;
     border-radius: var(--r-pill);
-    background: var(--slot-soft);
     color: var(--ink);
-    transition: background-color var(--d-fade) var(--e-std);
   }
 
-  .oh-actionpanel-verb[data-circle]:is(:hover, [data-open]) .oh-actionpanel-circle {
+  .oh-actionpanel-verb[data-circle="fill"]:not([data-short]) {
+    --oh-actionpanel-pad-place: 0 14px 0 12px;
+    padding: var(--oh-actionpanel-pad-place);
+    background: var(--slot-soft);
+  }
+
+  .oh-actionpanel-verb[data-circle="fill"]:not([data-short]):is(:hover, [data-open]) {
     background: var(--slot-soft-on);
   }
 
-  .oh-actionpanel-verb[data-circle="outline"] .oh-actionpanel-circle {
+  /* Short of room the word goes first, and the sign stands in a circle with its caret, never squeezed to an oval. */
+  .oh-actionpanel-verb[data-circle][data-short] {
+    gap: var(--s1);
+    width: auto;
+    padding: 0 var(--s2) 0 var(--s1);
+  }
+
+  .oh-actionpanel-verb[data-circle][data-short]:hover {
+    background: transparent;
+  }
+
+  .oh-actionpanel-verb[data-short] .oh-actionpanel-circle {
+    width: 32px;
+    height: 32px;
+    background: var(--slot-soft);
+    transition: background-color var(--d-fade) var(--e-std);
+  }
+
+  .oh-actionpanel-verb[data-circle][data-short]:is(:hover, [data-open]) .oh-actionpanel-circle {
+    background: var(--slot-soft-on);
+  }
+
+  .oh-actionpanel-verb[data-circle="outline"][data-short] .oh-actionpanel-circle {
     background: transparent;
     --oh-circle-ring: inset 0 0 0 1.5px var(--ctl-ring);
     box-shadow: var(--oh-circle-ring);
   }
 
-  .oh-actionpanel-verb[data-circle]:hover {
-    background: transparent;
-  }
-
-  /* Short of room a circle has no word to give up: it keeps its circle and caret, never squeezed to an oval. */
-  .oh-actionpanel-verb[data-circle][data-short] {
-    width: auto;
-    padding: 0 var(--s2) 0 var(--s1);
-  }
-
-  .oh-actionpanel-circle {
-    flex: none;
-  }
-
-  :root[data-touch="1"] .oh-actionpanel-circle {
+  :root[data-touch="1"] .oh-actionpanel-verb[data-short] .oh-actionpanel-circle {
     width: 36px;
     height: 36px;
   }
@@ -156,7 +158,7 @@
     height: 14px;
   }
 
-  .oh-actionpanel-verb[data-close]:is([data-circle], [data-more]) {
+  .oh-actionpanel-verb[data-close]:is([data-circle][data-short], [data-more]) {
     width: 36px;
     height: 36px;
     padding: 0;
@@ -170,7 +172,7 @@
     display: none;
   }
 
-  .oh-actionpanel-verb[data-close] .oh-actionpanel-circle {
+  .oh-actionpanel-verb[data-close][data-short] .oh-actionpanel-circle {
     background: transparent;
     box-shadow: none;
   }
@@ -339,7 +341,7 @@
     display: none;
   }
 
-  .oh-actionpanel-verb[data-short] {
+  .oh-actionpanel-verb[data-short]:not([data-circle]) {
     width: var(--oh-actionpanel-bare);
     padding: 0;
   }
@@ -352,13 +354,13 @@
 
   /* A quiet verb that gave up its word keeps the padding of a verb with its sign (the sheet's signed verb outranks its
      slim one), as wide as a control; mono on touch, away from the unfolded phone, draws it bare. */
-  .oh-actionpanel-verb[data-short][data-signed]:not([data-kind], [data-counted]) {
+  .oh-actionpanel-verb[data-short][data-signed]:not([data-kind], [data-counted], [data-circle]) {
     width: var(--oh-actionpanel-slim, var(--oh-actionpanel-bare));
     padding: var(--oh-actionpanel-pad-signed);
   }
 
   :root[data-face="mono"][data-touch="1"]:not([data-device="fold"])
-    .oh-actionpanel-verb[data-short][data-signed]:not([data-kind], [data-counted]) {
+    .oh-actionpanel-verb[data-short][data-signed]:not([data-kind], [data-counted], [data-circle]) {
     padding: 0;
   }
 

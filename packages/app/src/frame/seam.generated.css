@@ -34,7 +34,7 @@
   --focus: #F6F1E9;
   --key-focus: color-mix(in srgb,var(--ink3) 88%,var(--sheet));
   --scrim: rgba(0,0,0,.56);
-  --float: 0 18px 48px -12px rgba(0,0,0,.7), 0 0 0 1px rgba(246,241,233,.08);
+  --float: 0 18px 48px -12px rgba(0,0,0,.7), 0 0 0 1px rgba(246,241,233,.16);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -45,7 +45,7 @@
     --focus: #F6F1E9;
     --key-focus: color-mix(in srgb,var(--ink3) 88%,var(--sheet));
     --scrim: rgba(0,0,0,.56);
-    --float: 0 18px 48px -12px rgba(0,0,0,.7), 0 0 0 1px rgba(246,241,233,.08);
+    --float: 0 18px 48px -12px rgba(0,0,0,.7), 0 0 0 1px rgba(246,241,233,.16);
   }
 }
 
