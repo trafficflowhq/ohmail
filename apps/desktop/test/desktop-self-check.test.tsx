@@ -214,7 +214,7 @@ describe("the filings that wait — the desktop's block over the bridge", () => 
       const heading = within(pane).getByRole("heading", { name: /^Waiting to be filed/ });
       const node = heading.closest<HTMLElement>(".mbx-row-lines");
       if (!node) throw new Error("the local Mailboxes screen did not render pending filings");
-      within(node).getByRole("button", { name: en.mailboxFilings.retry });
+      within(node).getByRole("button", { name: `${en.mailboxFilings.retry} · Screened out` });
       return node;
     });
   }
@@ -231,9 +231,9 @@ describe("the filings that wait — the desktop's block over the bridge", () => 
     expect(group.textContent).toMatch(/2 messages wait to be filed into Screened out since [^—.]+/);
     expect(node.textContent).toContain("Why: the folder is not there");
     expect(node.textContent).toContain("They are in Ohbox on your mail server.");
-    fireEvent.click(within(node).getByRole("button", { name: "Try again now" }));
+    fireEvent.click(within(node).getByRole("button", { name: "Try again now · Screened out" }));
     await waitFor(() => expect(node.textContent).toContain("2 messages will be tried again shortly."));
-    fireEvent.click(within(node).getByRole("button", { name: "Leave them where they are" }));
+    fireEvent.click(within(node).getByRole("button", { name: "Leave them where they are · Screened out" }));
     await waitFor(() => expect(node.textContent).toContain("2 messages stay where they are."));
     expect(posted).toEqual([
       { url: "/mailboxes/m1/filings/retry", body: { folder: "ohmail/Screened" } },
@@ -251,14 +251,14 @@ describe("the filings that wait — the desktop's block over the bridge", () => 
     const said = account.textContent ?? "";
     expect(said.indexOf(FACTS[0]!.address)).toBeLessThan(said.indexOf("Waiting to be filed"));
     expect(row?.contains(heading)).toBe(true);
-    expect(row?.contains(within(node).getByRole("button", { name: en.mailboxFilings.retry }))).toBe(true);
+    expect(row?.contains(within(node).getByRole("button", { name: `${en.mailboxFilings.retry} · Screened out` }))).toBe(true);
   });
 
   it("a 409 says another install organizes it now", async () => {
     const node = await renderFilings(engineBy((method) =>
       method === "GET" ? [200, filings] : [409, { error: { code: "conflict", message: "x" } }],
     ));
-    fireEvent.click(within(node).getByRole("button", { name: "Try again now" }));
+    fireEvent.click(within(node).getByRole("button", { name: "Try again now · Screened out" }));
     await waitFor(() => expect(node.textContent).toContain("Another ohmail organizes this mailbox now. Nothing was changed."));
     expect(asked.filter(({ method }) => method === "POST")).toEqual([
       { method: "POST", url: "/mailboxes/m1/filings/retry" },
