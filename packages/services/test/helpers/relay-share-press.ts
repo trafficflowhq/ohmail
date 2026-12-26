@@ -250,7 +250,7 @@ export async function shareActions(ctx: ServiceContext, mailboxId: string) {
   await seed(...words, " ");
   const { dialect } = await import("@trafficflow/db/dialect");
   const offered = await db
-    .select({ id: messages.id, relay: relayShareSql(), quick: relayShareSql(undefined, dialect(ctx.db)) })
+    .select({ id: messages.id, relay: relayShareSql().as("relay"), quick: relayShareSql(undefined, dialect(ctx.db)).as("quick") })
     .from(messages)
     .where(eq(messages.accountId, accountId));
   // Naming the store changes how an address is turned away, never the answer.

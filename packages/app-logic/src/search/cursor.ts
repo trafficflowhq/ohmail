@@ -12,7 +12,7 @@ export interface SearchCursor {
   stepTo(i: number): void;
 }
 
-type Held = { asked: string; i: number; id: string | null; resume?: true };
+type Held = { asked: string; i: number; id: string | null; resume?: true; pending?: true };
 
 export function useSearchCursor(
   asked: string,
@@ -51,9 +51,18 @@ export function useSearchCursor(
         setPos({ asked, i: atSlot, id: openId });
       }
     } else if (pos.asked !== asked) setPos({ asked, i: 0, id: null });
-    else if (pos.i !== atSlot || (pos.id !== null && pos.id !== atId)) {
+    // A deliberate step onto an empty slot waits there until the hit arrives, then holds it, however the list shifts.
+    else if (pos.pending === true && at === pos.i && listed !== null) {
+      setPos({ asked, i: atSlot, id: listed });
+    } else if (pos.i !== atSlot || (pos.id !== null && pos.id !== atId)) {
       setPos({ asked, i: atSlot, id: pos.id === null ? null : atId });
     }
-  }, [pos.asked, pos.i, pos.id, asked, atSlot, atId, openId]);
-  return { at, stepTo: (i) => setPos({ asked, i, id: idAt(i) }) };
+  }, [pos.asked, pos.i, pos.id, pos.pending, asked, atSlot, atId, openId, at, listed]);
+  return {
+    at,
+    stepTo: (i) => {
+      const id = idAt(i);
+      setPos({ asked, i, id, ...(id === null && { pending: true as const }) });
+    },
+  };
 }

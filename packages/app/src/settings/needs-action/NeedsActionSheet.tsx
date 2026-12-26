@@ -80,7 +80,8 @@ export function NeedsActionSheet({
       setInvalid(true);
       return;
     }
-    exclude(value, () => setTyped(""));
+    // Clear only if the field still holds what was submitted; a next sender typed meanwhile stays.
+    exclude(value, () => setTyped((current) => (current === typed ? "" : current)));
   };
   return (
     <>

@@ -27,7 +27,13 @@ export function retryAfterMsOf(res: Response): number | null {
   const seconds = /^\d+\.\d+$/.test(trimmed) ? Number(trimmed) : null;
   if (seconds !== null) return Math.ceil(Number((seconds * 1000).toFixed(3)));
   if (/^\d+$/.test(trimmed)) return Number(trimmed) * 1000;
-  const when = Date.parse(trimmed);
+  // A bare asctime (no zone) is parsed as local time; HTTP dates are UTC, so
+  // only there the GMT suffix is appended for Date.parse.
+  const bareAsctime =
+    /^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun) (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) [ \d]\d \d{2}:\d{2}:\d{2} \d{4}$/.test(
+      trimmed,
+    );
+  const when = Date.parse(bareAsctime ? `${trimmed} GMT` : trimmed);
   if (Number.isNaN(when)) return null;
   return Math.max(0, when - Date.now());
 }

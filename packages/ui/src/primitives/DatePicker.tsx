@@ -277,7 +277,15 @@ export function DatePicker({
       case "ArrowDown": claim(); return move(addDays(cursor, 7));
       case "Home": claim(); return move(addDays(cursor, -((isoWeekday(cursor) - start + 7) % 7)));
       case "End": claim(); return move(addDays(cursor, 6 - ((isoWeekday(cursor) - start + 7) % 7)));
-      case "PageUp": claim(); return move(addMonths(cursor, -1));
+      /* Entering the floor's month from the one after can land on the same day-of-month BEFORE
+         the floor — an undatable cell. Return the first day the floor allows; other months keep
+         the plain step. */
+      case "PageUp": {
+        claim();
+        const back = addMonths(cursor, -1);
+        const landed = minDay && back.y === minDay.y && back.m === minDay.m && compareDays(back, minDay) < 0;
+        return move(landed ? minDay : back);
+      }
       case "PageDown": claim(); return move(addMonths(cursor, 1));
       case "Enter":
       case " ": claim(); if (enabled(cursor)) onPick(dayKey(cursor)); return;

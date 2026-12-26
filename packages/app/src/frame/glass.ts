@@ -117,6 +117,10 @@ export function useGlass(drawn: RefObject<HTMLElement | null>): void {
         return true;
       }
       const { columns } = now.current;
+      if (columns === 1 && route.stage === null && route.place === "address") {
+        commands.closeAddress();
+        return true;
+      }
       const section =
         columns === 1 &&
         route.stage === null &&

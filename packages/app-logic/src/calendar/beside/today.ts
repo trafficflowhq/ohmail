@@ -57,7 +57,7 @@ function rowOf(p: Placed, now: ReaderNow): TodayRow {
   };
 }
 
-/** Whole days first, then by day and minute (one begun before today first), then by title. */
+/** By day first, then whole days first within each day, then by minute (one begun before today first), then by title. */
 function earlier(a: TodayRow, b: TodayRow): number {
   if (a.day !== b.day) return a.day < b.day ? -1 : 1;
   if (a.allDay !== b.allDay) return a.allDay ? -1 : 1;
@@ -75,7 +75,7 @@ export function todayRowsOf(occurrences: readonly ShownOccurrence[], now: Reader
       (p): p is Placed => p !== null && p.span.first <= now.day && p.span.last >= now.day && !ended(p, now),
     )
     .map((p) => rowOf(p, now))
-    .sort(earlier);
+    .sort((a, b) => Number(b.allDay) - Number(a.allDay) || earlier(a, b));
 }
 
 const named = (o: ShownOccurrence, address: string): boolean =>

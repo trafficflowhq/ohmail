@@ -235,7 +235,13 @@ export function WindowKeys() {
     if (product === "mail" || product === "cal") return { kind: product };
     if (!frame || frame.route.stage !== null || frame.over !== null) return null;
     const message = element?.closest<HTMLElement>("[data-message-id], [data-conv-id], [data-read-column]");
-    const id = message?.dataset.messageId ?? message?.dataset.convId ?? message?.dataset.readColumn;
+    const card = element?.matches('.st-item[data-stream-item][tabindex="0"]') ? element : null;
+    const id =
+      message?.dataset.messageId ??
+      message?.dataset.convId ??
+      message?.dataset.readColumn ??
+      card?.getAttribute("data-stream-item") ??
+      undefined;
     if (id && !element?.closest("input, textarea, [contenteditable]")) {
       if (current?.kind === "reader" && current.id === id) return null;
       return readerTarget(id, frame.route.place);

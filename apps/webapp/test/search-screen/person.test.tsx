@@ -289,7 +289,7 @@ describe("the filters beside the words", () => {
     expect(pages(world.asked).at(-1)?.opts.filters).toEqual({ folder: "Archive" });
   });
 
-  it("keeps a typed folder's leaf on the device and asks the store for the selected path", async () => {
+  it("narrows the device to the picked folder's path and asks the store for the same", async () => {
     const first = letter({ id: "first-sample", subject: "Glaze sample", folder: "Winter/Samples" });
     const second = letter({ id: "second-sample", subject: "Glaze sample", folder: "Summer/Samples" });
     const outside = letter({ id: "outside", subject: "Glaze sample" });
@@ -318,7 +318,8 @@ describe("the filters beside the words", () => {
     const choices = within(screen.getByRole("menu", { name: "Place" })).getAllByRole("menuitem", { name: /Samples/ });
     await act(async () => { fireEvent.click(choices[0]!); });
     await settle(200);
-    expect(results().map((li) => li.getAttribute("data-hit")).sort()).toEqual([first.id, second.id].sort());
+    // The place that was picked is a whole path: the other folder of the same leaf stays out at once.
+    expect(results().map((li) => li.getAttribute("data-hit"))).toEqual([first.id]);
     expect(choices.map((choice) => choice.textContent)).toEqual(["Winter/Samples1", "Summer/Samples1"]);
     const asked = pages(world.asked).at(-1)!;
     expect(asked.opts.filters).toEqual({ folder: first.folder });

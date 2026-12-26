@@ -1,5 +1,6 @@
 import { SaveMark, type SaveMarkKind } from "./SaveMark.js";
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useId } from "react";
 import type {
   CSSProperties,
   KeyboardEventHandler,
@@ -176,6 +177,9 @@ function Block(p: EventBlockProps) {
   const hasSecond = !p.tiny && Boolean(p.second || p.was || showStatus);
   const layout = blockLayout(p.place, { dense: p.dense, shortest: p.shortest, hasSecond });
   const handles = p.handles && !p.viewOnly;
+  const detailId = useId();
+  const detail = showStatus ? p.status?.text : p.second;
+  const describedBy = layout.second && p.label && detail && !p.label.includes(detail) ? detailId : undefined;
   const chip = (
     <button
       {...shared(p, layout.style)}
@@ -190,6 +194,7 @@ function Block(p: EventBlockProps) {
       data-before={p.before ? "" : undefined}
       data-after={p.after ? "" : undefined}
       data-fixed={handles || p.timeEdges ? undefined : ""}
+      aria-describedby={describedBy}
       aria-keyshortcuts={
         p.onResizeKey
           ? [
@@ -216,7 +221,7 @@ function Block(p: EventBlockProps) {
         {tail(p)}
       </span>
       {layout.second ? (
-        <span className="oh-ev-p">
+        <span id={describedBy} className="oh-ev-p">
           {showStatus ? <span className="oh-ev-st">{p.status?.text}</span> : null}
           {!showStatus && p.was ? <s className="oh-ev-was">{p.was}</s> : null}
           {!showStatus && p.was && p.second ? " " : null}

@@ -20,7 +20,7 @@ import {
 import { HELD_BODY_STALL_MS } from "@ohmail/app-logic/screener";
 import { displayAddress } from "@ohmail/app-logic/text/idn";
 import { RefusalLine } from "@ohmail/ui/base";
-import { BlockedImages, LetterViews, Message, MessageHead } from "@ohmail/ui/mail";
+import { BlockedImages, LetterHistory, LetterViews, Message, MessageHead } from "@ohmail/ui/mail";
 import { useFrame } from "../../frame/commands.js";
 import { useSignal } from "../../frame/feeds.js";
 import { NONE } from "../../host/index.js";
@@ -55,6 +55,25 @@ const toMessage = (demo: boolean, letter: HeldLetterOf): EngineMessage =>
 
 /** The element id of a held letter's sheet: the kit's jump to a message, which the column's anchor takes. */
 export const heldMark = (id: string): string => `sc-held-${id}`;
+
+/** The body's folded reply behind the handle the reader gives it: nothing while the body is kept out. */
+function historyFold(controls: readonly LetterControl[], kept: boolean) {
+  const history = controls.find((c) => c.id === "history");
+  return history && !kept ? (
+    <LetterHistory label={history.label} open={history.expanded} onPress={history.onPress} />
+  ) : undefined;
+}
+
+/** The letter's picture seams, all closed: a held letter is shown, never read, until the body's own press. */
+const heldSeams = (letter: HeldLetterOf, checked: unknown, letters: HeldParts) =>
+  letterPictures(
+    { id: letter.id, senderCheck: checked },
+    false,
+    letters.pictures,
+    letters.files,
+    false,
+    false,
+  );
 
 interface HeldLetterProps {
   letter: HeldLetterOf;
@@ -138,14 +157,7 @@ function HeldLetterContent({
     const Body = letters.body;
     text = (
       <Body
-        {...letterPictures(
-          { id: letter.id, senderCheck: checked },
-          false,
-          letters.pictures,
-          letters.files,
-          false,
-          false,
-        )}
+        {...heldSeams(letter, checked, letters)}
         messageId={letter.id}
         text={body.text}
         html={body.html}
@@ -193,6 +205,7 @@ function HeldLetterContent({
           ) : null}
         </>
       }
+      after={historyFold(controls, body.state === "withheld")}
       files={
         letters !== NONE && message && !isProtected(message) ? (
           <LetterFiles messageId={letter.id} parts={letters} />

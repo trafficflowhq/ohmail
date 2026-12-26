@@ -78,7 +78,11 @@ export function useCalendarFileOpen(
         return;
       }
       if (parsed.length > 1) setEvents(parsed);
-      else openEvent(parsed[0]!);
+      else {
+        // A single event opens the editor directly; an old chooser must not stay up.
+        setEvents(null);
+        openEvent(parsed[0]!);
+      }
     },
     [calendarPort, calendarText, commands, engine, openEvent, slot],
   );

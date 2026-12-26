@@ -13,7 +13,7 @@ import { dayDelta } from "./calendar-drag-target.js";
 import type { CalendarEventFace } from "./faces.js";
 
 export type Slot = { day: string; minute?: number };
-export type Shift = { days: number; minutes: number };
+export type Shift = { days: number; minutes: number; next?: true };
 
 export function canCopyEvent(record: CalendarEventRecord, calendar: CalendarRecord | undefined) {
   return (
@@ -40,6 +40,9 @@ export function slotShift(
   if (!span) return null;
   if (slot === "next") {
     if (span.allDay) return { days: 0, minutes: 0 };
+    // Two instants advance by their exact length; wall minutes drift across a clock change.
+    if (face.start.kind === "instant" && face.end.kind === "instant" && face.end.epochMs > face.start.epochMs)
+      return { days: 0, minutes: 0, next: true };
     const wall = wallSpanOf(face, zone, zones);
     return wall && { days: 0, minutes: wall.to - wall.from };
   }
@@ -53,14 +56,28 @@ export function copyFields(
   record: CalendarEventRecord,
   face: CalendarEventFace,
   series: boolean,
-  { days, minutes }: Shift,
+  { days, minutes, next }: Shift,
   zone: string,
   zones: ZoneSource,
 ): CalendarEventFields | null {
+  const exact =
+    next &&
+    face.start.kind === "instant" &&
+    face.end.kind === "instant" &&
+    face.end.epochMs > face.start.epochMs
+      ? {
+          start: storedTimeOf(face.end),
+          end: storedTimeOf({
+            kind: "instant",
+            epochMs: face.end.epochMs + (face.end.epochMs - face.start.epochMs),
+          }),
+        }
+      : null;
   const times =
-    days || minutes
+    exact ??
+    (days || minutes
       ? reschedule(face.start, face.end, days, minutes, zone, zones)
-      : { start: storedTimeOf(face.start), end: storedTimeOf(face.end) };
+      : { start: storedTimeOf(face.start), end: storedTimeOf(face.end) });
   if (!times) return null;
   const { title, notes, place, busy, private: privacy } = record;
   return {

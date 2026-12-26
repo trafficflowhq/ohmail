@@ -127,7 +127,7 @@ function FolderColumn({
         <FolderMoveAsk
           move={move}
           source={folderId}
-          letters={model.list.rows.filter(({ id }) => selection.ids.includes(id))}
+          letters={selection.pickedRows}
           at={batchMoveAt}
           close={() => setBatchMoveAt(null)}
           onMoved={selection.clear}

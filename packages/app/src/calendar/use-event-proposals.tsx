@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import {
   clockTime,
   dayShort,
@@ -29,6 +29,9 @@ const addressOf = (address?: string | null) => address?.trim().toLowerCase() ?? 
 const receivedFrom = (letter: MessageDTO, address: string) => addressOf(letter.from.address) === address;
 const sameTimes = (a: InvitationProposalTimes, b: InvitationProposalTimes) =>
   a.start.kind === b.start.kind && a.start.value === b.start.value && a.end.value === b.end.value;
+/* Shift moves the proposal only when no other modifier rides along. */
+const shiftArrow = (event: KeyboardEvent) =>
+  event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey && event.key.startsWith("Arrow");
 
 function projectProposal(
   face: CalendarEventFace,
@@ -366,7 +369,7 @@ export function ProposalQuestion({
           event.preventDefault();
           event.stopPropagation();
           proposal.cancel();
-        } else if (event.shiftKey && event.key.startsWith("Arrow")) {
+        } else if (shiftArrow(event)) {
           const days = event.key === "ArrowLeft" ? -1 : event.key === "ArrowRight" ? 1 : 0;
           const minutes = face.start.kind === "date" || days ? 0 : event.key === "ArrowUp" ? -15 : 15;
           if (days || minutes) proposal.adjust({ kind: "time", days, minutes });
