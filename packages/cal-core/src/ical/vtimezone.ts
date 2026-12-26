@@ -22,6 +22,11 @@ function listLength(value: string): number {
   return count;
 }
 
+/** The first line of this name that holds a value; a file may carry an empty one of the same name before the real line. */
+function firstFilled(c: Component, name: string): Property | null {
+  return c.properties.find((p) => sameName(p.name, name) && p.value.trim() !== "") ?? null;
+}
+
 /** One offset line of a block, as seconds east of UTC: a whole signed clock with an optional `:SS` (some servers spell it with colons) is normalized to the compact form, every other spelling goes to the shared parser. */
 function fileOffsetOf(line: Property | null): number | null {
   const value = (line?.value ?? "").trim();
@@ -30,9 +35,9 @@ function fileOffsetOf(line: Property | null): number | null {
 
 /** One STANDARD or DAYLIGHT block; `null` without its three required lines; `"too_many"` when it lists more dates than `room` is left for. */
 function observanceOf(c: Component, room: number): Observance | null | "too_many" {
-  const start = parseDateTime(propertyOf(c, "DTSTART")?.value.trim() ?? "");
-  const from = fileOffsetOf(propertyOf(c, "TZOFFSETFROM"));
-  const to = fileOffsetOf(propertyOf(c, "TZOFFSETTO"));
+  const start = parseDateTime(firstFilled(c, "DTSTART")?.value.trim() ?? "");
+  const from = fileOffsetOf(firstFilled(c, "TZOFFSETFROM"));
+  const to = fileOffsetOf(firstFilled(c, "TZOFFSETTO"));
   if (start === null || from === null || to === null) return null;
   const rule = propertyOf(c, "RRULE");
   const lists = propertiesOf(c, "RDATE");

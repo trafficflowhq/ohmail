@@ -38,7 +38,7 @@ export function retryAfterIn(raw: string | null | undefined): number | null {
   if (raw === null || raw === undefined) return null;
   const trimmed = raw.trim();
   if (trimmed === "") return null;
-  const named = secondsMs(trimmed);
+  const named = secondsMs(trimmed) ?? joinedRetryAfterMs(trimmed);
   if (named !== null) return named;
   // A bare asctime (no zone) is parsed as local time; HTTP dates are UTC, so
   // only there the GMT suffix is appended for Date.parse.
@@ -82,7 +82,7 @@ function joinedRetryAfterMs(raw: string | null): number | null {
 /** The wait this answer asks for before the same read, or null when it is handed back as it is. */
 function waitAsked(res: Response): number | null {
   if (res.status !== 503 && res.status !== 429) return null;
-  const named = joinedRetryAfterMs(res.headers.get("retry-after")) ?? retryAfterMsOf(res);
+  const named = retryAfterMsOf(res);
   if (named === null) return null;
   if (res.status === 429) return named <= RATE_LIMIT_WAIT_MAX_MS ? named : null;
   return Math.min(named, OUTBOX_BACKOFF_CAP_MS);
