@@ -51,8 +51,10 @@ function numbers(value: string, min: number, max: number, signed: boolean): numb
   const out: number[] = [];
   const seen = new Set<number>();
   for (const part of value.split(",")) {
-    if (!/^[+-]?\d{1,3}$/.test(part.trim())) return null;
-    const n = Number(part);
+    // A calendar may pad a member with leading zeroes for width; they change no value.
+    const member = part.trim().replace(/^([+-]?)0+(?=\d)/, "$1");
+    if (!/^[+-]?\d{1,3}$/.test(member)) return null;
+    const n = Number(member);
     const size = Math.abs(n);
     if (size < min || size > max || (n < 0 && !signed) || (signed && n === 0)) return null;
     if (seen.has(n)) continue;
@@ -66,7 +68,8 @@ function byDays(value: string): ByDay[] | null {
   const out: ByDay[] = [];
   const seen = new Set<string>();
   for (const part of value.split(",")) {
-    const m = /^([+-]?\d{1,2})?(MO|TU|WE|TH|FR|SA|SU)$/.exec(part.trim().toUpperCase());
+    // Leading zeroes after an optional sign are width padding and change no value.
+    const m = /^([+-]?\d{1,2})?(MO|TU|WE|TH|FR|SA|SU)$/.exec(part.trim().replace(/^([+-]?)0+(?=\d)/, "$1").toUpperCase());
     if (!m) return null;
     const ordinal = m[1] === undefined ? 0 : Number(m[1]);
     if (m[1] !== undefined && (ordinal === 0 || Math.abs(ordinal) > 53)) return null;

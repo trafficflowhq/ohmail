@@ -247,11 +247,6 @@ const DEST_OF_FOLDER = new Map<Folder, ScreeningDest | "screener">([
   [FOLDER_OF_VIEW.screener, "screener"],
 ]);
 
-// The queue's clock as a number; a date STRING cannot compare instants (a missing date, another offset).
-const heldTimeOf = (m: EngineMessage): number => heldSortMs(m) ?? -Infinity;
-const byDateDesc = (a: EngineMessage, b: EngineMessage) =>
-  heldTimeOf(a) === heldTimeOf(b) ? 0 : heldTimeOf(a) > heldTimeOf(b) ? -1 : 1;
-
 export interface ScreeningMailboxScope {
   /** Contact cards include the seed mailbox and the sibling folders a sender rule can move. */
   readonly mailbox?: "seed" | "rule-covered";
@@ -311,6 +306,19 @@ export function senderScreening(
     // would be grouped with every other one under the empty domain.
     if (domain !== "" && domainOf(m.from.address) === domain && !self.has(k)) theirs.push(m);
   }
+  // The queue's clock as a number; a date STRING cannot compare instants (a missing date, another
+  // offset). Both sorts order the SAME letters, so one cache per call: a letter is asked once.
+  // `undefined` is not an answer, so a stored zero or -Infinity is still a hit.
+  const instants = new Map<EngineMessage, number>();
+  const heldTimeOf = (m: EngineMessage): number => {
+    const seen = instants.get(m);
+    if (seen !== undefined) return seen;
+    const ms = heldSortMs(m) ?? -Infinity;
+    instants.set(m, ms);
+    return ms;
+  };
+  const byDateDesc = (a: EngineMessage, b: EngineMessage) =>
+    heldTimeOf(a) === heldTimeOf(b) ? 0 : heldTimeOf(a) > heldTimeOf(b) ? -1 : 1;
   mine.sort(byDateDesc);
   theirs.sort(byDateDesc);
 

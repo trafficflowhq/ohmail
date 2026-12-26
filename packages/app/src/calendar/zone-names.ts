@@ -21,6 +21,10 @@ const citySpellings: Record<string, string> = {
   kyiv: "kiev",
   katmandu: "kathmandu",
   kathmandu: "katmandu",
+  kolkata: "calcutta",
+  calcutta: "kolkata",
+  yangon: "rangoon",
+  rangoon: "yangon",
 };
 
 export function zoneForCity(city: string): string | undefined {

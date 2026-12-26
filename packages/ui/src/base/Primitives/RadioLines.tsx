@@ -36,12 +36,14 @@ export function RadioLines<V extends string>({ label, options, value, onChange, 
   const enabled = options.flatMap((option, i) => (option.disabled ? [] : [i]));
   const stop = enabled.find((i) => options[i]!.value === value) ?? enabled[0];
   const move = (e: KeyboardEvent<HTMLDivElement>) => {
-    // Alt with an arrow is the browser's back and forward.
-    if (e.altKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")) return;
+    // Ctrl, Meta and Alt with any key belong to the page (scrolling, document navigation).
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.key === "Enter") {
       const form = e.currentTarget.closest("form");
       if (form === null || e.defaultPrevented) return;
       e.preventDefault();
+      // A held Enter repeats; only its first press submits, and the radio must not click again.
+      if (e.repeat) return;
       const controls = form.ownerDocument.querySelectorAll<HTMLButtonElement | HTMLInputElement>(
         'button, input[type="submit"], input[type="image"]',
       );
@@ -51,8 +53,6 @@ export function RadioLines<V extends string>({ label, options, value, onChange, 
         ?.click();
       return;
     }
-    // Ctrl, Meta and Alt with any key belong to the page (scrolling, document navigation).
-    if (e.ctrlKey || e.metaKey || e.altKey) return;
     const step =
       e.key === "ArrowDown" || e.key === "ArrowRight"
         ? 1

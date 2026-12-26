@@ -43,7 +43,7 @@ export function PaneLines({
   return (
     <>
       {rows === null && list.refused === null ? <RowsShape within rows={4} /> : null}
-      {rows !== null && rows.length === 0 && !list.behind ? (
+      {rows !== null && rows.length === 0 && !list.behind && list.refused === null ? (
         <SettingNote>{say({ key: "noneYet" })}</SettingNote>
       ) : null}
       {list.behind ? (

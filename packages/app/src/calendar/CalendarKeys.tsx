@@ -38,11 +38,17 @@ export function fromCalendarReadCard(event: KeyboardEvent): boolean {
 }
 
 export function invitationsRoute(route: Route): RouteTarget {
+  // The unanswered invitation must survive both destinations, so the word rides along when it names the open letter.
+  const carry =
+    route.place === "day" && route.words.invitation !== "" && route.words.invitation === route.open;
   return {
     place: isView(route.place) || route.place === "agenda" ? route.place : "week",
     sub: dayOfIso(route.sub) === null ? null : route.sub,
     open: route.open,
-    words: route.words.panel === "invitations" ? {} : { panel: "invitations" },
+    words: {
+      ...(route.words.panel === "invitations" ? {} : { panel: "invitations" }),
+      ...(carry ? { invitation: route.words.invitation } : {}),
+    },
   };
 }
 
