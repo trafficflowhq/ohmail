@@ -330,7 +330,10 @@ export function usePaletteOffers(
   const store = useInner().offers;
   const part = useId();
   const latest = useRef(offers);
-  latest.current = offers;
+  /* A suspended render never reaches the store: only a commit lets the newest offers be read. */
+  useLayoutEffect(() => {
+    latest.current = offers;
+  });
   const shape = shapeOf(offers);
   useLayoutEffect(() => {
     store.post(part, { source, onScreen, shape, read: () => latest.current });

@@ -152,7 +152,7 @@ function useMonthScroll(
   current: string | null,
   setAt: (month: string | null) => void,
 ) {
-  const pin = useRef<{ slot: number; keyboard: boolean } | null>(null);
+  const pin = useRef<{ month: string | null; keyboard: boolean } | null>(null);
   const { months, windowed } = model;
   const readTop = useCallback(
     (box: HTMLElement): void => {
@@ -185,14 +185,20 @@ function useMonthScroll(
       readTop(box);
       return;
     }
-    const folded = box.querySelector<HTMLElement>(`[data-folded-row][data-index="${target.slot}"]`);
+    // The slot is not kept: new mail may shift the months. Resolve the month by name, each time.
+    const entry = months.find((candidate) => candidate.month === target.month);
+    if (!entry) {
+      pin.current = null;
+      return;
+    }
+    const folded = box.querySelector<HTMLElement>(`[data-folded-row][data-index="${entry.start}"]`);
     const row = folded
       ? [...box.querySelectorAll<HTMLElement>(".oh-row[data-index]")].find(
-          (candidate) => Number(candidate.dataset.index) > target.slot,
+          (candidate) => Number(candidate.dataset.index) > entry.start,
         )
-      : box.querySelector<HTMLElement>(`.oh-row[data-index="${target.slot}"]`);
+      : box.querySelector<HTMLElement>(`.oh-row[data-index="${entry.start}"]`);
     if (!row) {
-      windowed.window.scrollTo(target.slot);
+      windowed.window.scrollTo(entry.start);
       return;
     }
     const drift = row.getBoundingClientRect().top - box.getBoundingClientRect().top;
@@ -234,7 +240,7 @@ function useMonthScroll(
     const box = scroller.current;
     if (!box) return;
     setAt(month.month);
-    pin.current = { slot: month.start, keyboard };
+    pin.current = { month: month.month, keyboard };
     if (windowed) {
       windowed.jump(month.start);
       windowed.window.scrollTo(month.start);

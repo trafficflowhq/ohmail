@@ -327,7 +327,13 @@ export function edgeOf(
   for (const span of [...held.loaded].sort((a, b) => b.toMs - a.toMs))
     if (span.fromMs < fromMs && span.toMs >= fromMs - MS_PER_DAY) fromMs = span.fromMs;
   const spanFromMs = dayNumber(query.from) * MS_PER_DAY;
-  const lastHeld = dayNumber(today) + held.window.daysAhead;
+  let lastHeld = dayNumber(today) + held.window.daysAhead;
+  // A span loaded past the window's last day carries the edge on, when it starts within a day of what is held.
+  for (const span of [...held.loaded].sort((a, b) => a.fromMs - b.fromMs)) {
+    const first = Math.floor(span.fromMs / MS_PER_DAY);
+    const last = Math.floor(span.toMs / MS_PER_DAY);
+    if (first <= lastHeld + 1 && last > lastHeld) lastHeld = last;
+  }
   return {
     earlier: spanFromMs < fromMs ? dayIdOfNumber(Math.floor(fromMs / MS_PER_DAY)) : null,
     later: dayNumber(query.to) > lastHeld ? dayIdOfNumber(lastHeld) : null,

@@ -25,5 +25,7 @@ export function hostLabelOf(baseUrl: string | null | undefined): string | null {
   const m = /^https?:\/\/([^/?#\s:]+)/i.exec(trimmed);
   const host = m?.[1]?.toLowerCase();
   if (!host) return null;
-  return host.endsWith(".ts.net") ? (host.split(".")[0] ?? host) : host;
+  return host.endsWith(".ts.net") || host.endsWith(".ts.net.")
+    ? (host.split(".")[0] || null)
+    : host;
 }

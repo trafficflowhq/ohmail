@@ -18,7 +18,7 @@ export interface RulesShown {
   /** `published`: the organizer's copy is the list; `local`: this install's own rows, as before. */
   source: "local" | "published";
   rules: RuleDTO[];
-  /** The organizer's name where every copy names the same one, else `null`. */
+  /** The trimmed name where every copy names the same nonempty one, else `null`. */
   holder: string | null;
 }
 
@@ -68,8 +68,9 @@ export function rulesShown(
     else if (p.kind !== "rule.delete") listed(k, variants.get(k) ?? [], (p.target as { destination?: string }).destination);
   }
   for (const [k, list] of variants) if (!held.has(k)) listed(k, list);
-  const names = new Set(profiles.map((p) => p.from.name).filter((n): n is string => n !== null));
-  return { source: "published", rules: newestFirst(rows), holder: names.size === 1 ? [...names][0]! : null };
+  const names = profiles.map((p) => p.from.name?.trim() ?? "");
+  const holder = names.length > 0 && names.every((n) => n !== "" && n === names[0]) ? names[0]! : null;
+  return { source: "published", rules: newestFirst(rows), holder };
 }
 
 /**

@@ -40,7 +40,15 @@ function AvailableChoice({ label, value, items, onPick, find }: AvailableChoiceP
   const [words, setWords] = useState("");
   const typed = words.trim().toLowerCase();
   const shown = find
-    ? items.filter((item) => typed === "" || item.label.toLowerCase().includes(typed)).slice(0, find.most)
+    ? items
+        // Match the key too: a zone pasted from a calendar file uses its identifier, not the shown label.
+        .filter(
+          (item) =>
+            typed === "" ||
+            item.label.toLowerCase().includes(typed) ||
+            item.key.toLowerCase().includes(typed),
+        )
+        .slice(0, find.most)
     : items;
   return (
     <SettingLine label={label}>

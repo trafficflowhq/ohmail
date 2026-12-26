@@ -100,7 +100,9 @@ export function calendarInterval(
     when = dated(span.first, span.startMinute);
     const last = span.allDay ? span.last : end?.first;
     if (last !== undefined && last !== span.first) {
-      when = t("interval", { first: when, last: dated(last, span.endMinute) });
+      // The end's own span knows the true clock; the start span's end minute can be the wrapped 1440 marker.
+      const lastMinute = span.allDay ? null : (end?.startMinute ?? span.endMinute);
+      when = t("interval", { first: when, last: dated(last, lastMinute) });
     } else if (span.endMinute !== null) {
       // On the night the clocks go back an end can show its start's reading, or an earlier one: its length says which.
       const folded = span.startMinute !== null && span.endMinute <= span.startMinute;

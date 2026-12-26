@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from "react";
 import { clockTime } from "@ohmail/app-logic/calendar";
 import { Button } from "@ohmail/ui/base";
 import { SettingLine } from "@ohmail/ui/mail";
@@ -17,6 +18,12 @@ export function Hours({ said, save, step = false }: SettingsRead & { step?: bool
   const locale = useLocale();
   const report = useReport();
   const { from, to } = hoursInView(said);
+  // The report may land after a language switch; the ref holds the newest committed sentence.
+  const notSavedNow = t("notSaved");
+  const notSaved = useRef(notSavedNow);
+  useLayoutEffect(() => {
+    notSaved.current = notSavedNow;
+  }, [notSavedNow]);
   const write = async (which: "from" | "to", pick: (minute: number) => number) => {
     if (save === "none") return;
     const done = await save((current) => {
@@ -26,7 +33,7 @@ export function Hours({ said, save, step = false }: SettingsRead & { step?: bool
       if (start < 0 || start >= end || end > DAY) return null;
       return { dayFromMinute: start, dayToMinute: end };
     });
-    if (!done) report(t("notSaved"));
+    if (!done) report(notSaved.current);
   };
   const choice = (minute: number) => ({
     key: String(minute),

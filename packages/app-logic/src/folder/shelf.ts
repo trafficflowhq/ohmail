@@ -122,7 +122,16 @@ export const LISTED_WHOLE = 10;
 
 /** Does the rail list every folder as it stands: few enough at the first level that no shelf picks among them? */
 export function listsEveryFolder(folders: readonly FolderEntity[]): boolean {
-  return treeRows(folders).filter((row) => row.depth === 0).length <= LISTED_WHOLE;
+  /* Roots by path, no tree: a folder whose immediate parent is missing stands at the first level. */
+  const paths = new Set(folders.map(shelfKeyOf));
+  let roots = 0;
+  for (const { mailboxId, name } of folders) {
+    const parent = folderParentOf(name);
+    if (parent !== null && paths.has(shelfKeyOf({ mailboxId, name: parent }))) continue;
+    roots += 1;
+    if (roots > LISTED_WHOLE) return false;
+  }
+  return true;
 }
 
 export function hasManyFolderRoots(folders: readonly FolderEntity[]): boolean {

@@ -92,12 +92,14 @@ function LoadedLocale({ initial, children }: {
   if (holds.current === null) holds.current = readStoredLocale() !== null;
 
   const request = useRef(0);
-  const apply = useCallback(async (next: AppLocale): Promise<void> => {
+  const apply = useCallback(async (next: AppLocale, automatic = false): Promise<void> => {
     const current = ++request.current;
     setBusy(true);
     try {
       const messages = await loadWholeCatalog(next);
       if (request.current !== current) return;
+      // A language stored while this automatic load was in flight outranks it; a press always applies.
+      if (automatic && readStoredLocale() !== null) return;
       holds.current = true;
       rememberLocale(next);
       setCatalogue({ locale: next, messages });
@@ -106,9 +108,9 @@ function LoadedLocale({ initial, children }: {
     }
   }, []);
   const adopt = useCallback(async (next: AppLocale): Promise<void> => {
-    if (holds.current) return;
+    if (holds.current || readStoredLocale() !== null) return;
     // Automatic adoption has no caller to display a failure. Keep the installed language.
-    await apply(next).catch(() => undefined);
+    await apply(next, true).catch(() => undefined);
   }, [apply]);
 
   const controls = useMemo<LocaleControls>(

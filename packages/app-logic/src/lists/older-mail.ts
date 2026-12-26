@@ -271,13 +271,20 @@ export function useOlderMail(
 
     /* ONE PRESS BRINGS SOMETHING NEW. A page listing nothing (the store re-serving what this
        device holds, a held stranger's letters) is walked past, up to {@link OLDER_HOPS} pages of
-       {@link OLDER_HOP_LIMIT}; every fetched row is kept either way, for the latch's reasons. */
+       {@link OLDER_HOP_LIMIT}; every fetched row is kept either way, for the latch's reasons.
+       The ids the list already shows count as "nothing new": a page repeating them is walked
+       past too, so a repeated row cannot spend a press without reaching new mail. */
+    const visibleIds = new Set(items.map((m) => m.id));
     const shown = (items: readonly EngineMessage[]): boolean => {
       const open = items.filter((m) => (suppressRef.current?.(m.id) ?? "show") === "show" && !p.banned.has(m.id));
       const belong = open.length > 0 ? belongsRef.current?.(open) : undefined;
       const reader = engine.read();
       const kept = open.filter((m) => belong === undefined || belong.has(m.id));
-      return kept.some((m) => reader.get<EngineMessage>("message", m.id) !== undefined || engine.storePageRow(m) !== null);
+      return kept.some(
+        (m) =>
+          !visibleIds.has(m.id) &&
+          (reader.get<EngineMessage>("message", m.id) !== undefined || engine.storePageRow(m) !== null),
+      );
     };
     const ask = (cursor: string | null, hop: number, got: EngineMessage[]): Promise<ListOlderOutcome> => engine
       .listOlder(view, {

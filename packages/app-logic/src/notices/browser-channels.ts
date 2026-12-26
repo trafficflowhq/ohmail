@@ -176,8 +176,12 @@ export async function postCalendarSummaryOnce(
   const run = async () => {
     const { summaryDay } = held();
     if (typeof summaryDay === "string" && summaryDay >= day) return;
-    if ((await post()) === true && current())
-      preferences.set(key, JSON.stringify({ ...held(), summaryDay: day }));
+    if ((await post()) === true && current()) {
+      // The post may have suspended past a later day's write; the record read again has the last say.
+      const latest = held();
+      if (typeof latest.summaryDay === "string" && latest.summaryDay >= day) return;
+      preferences.set(key, JSON.stringify({ ...latest, summaryDay: day }));
+    }
   };
   if (lock) await lock(key, run);
   else await run();

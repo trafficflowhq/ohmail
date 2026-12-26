@@ -417,13 +417,17 @@ export function zipEntryName(filename: string | null | undefined): string {
   // A plain prefix cut drops the extension; keep the final one and shorten only the stem.
   const ext = cleaned.match(/\.[A-Za-z0-9]{1,16}$/)?.[0];
   if (ext && cleaned.length - ext.length > 0) {
-    const stem = cleaned.slice(0, cleaned.length - ext.length).slice(0, 200 - ext.length);
-    // Never end the stem on half a character pair.
-    const lastCode = stem.charCodeAt(stem.length - 1);
-    const wholeStem = lastCode >= 0xd800 && lastCode <= 0xdbff ? stem.slice(0, -1) : stem;
-    return wholeStem + ext;
+    const stem = cleaned.slice(0, cleaned.length - ext.length);
+    return wholePrefix(stem, 200 - ext.length) + ext;
   }
-  return cleaned.slice(0, 200);
+  return wholePrefix(cleaned, 200);
+}
+
+/** A cut at a limit that never ends on half a character pair: drops one trailing high surrogate. */
+function wholePrefix(text: string, limit: number): string {
+  const cut = text.slice(0, limit);
+  const lastCode = cut.charCodeAt(cut.length - 1);
+  return lastCode >= 0xd800 && lastCode <= 0xdbff ? cut.slice(0, -1) : cut;
 }
 
 function partFallbackName(part: { id: string; contentType: string }): string {

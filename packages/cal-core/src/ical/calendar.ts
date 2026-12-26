@@ -132,8 +132,14 @@ export function calendarInfo(calendar: CalObject): CalendarInfo {
     }
     return null;
   };
-  const interval = text("REFRESH-INTERVAL", "X-PUBLISHED-TTL");
-  const refresh = interval === null ? null : parseDuration(interval);
+  // The publisher's ask: REFRESH-INTERVAL alone first; the older line stands in when it is missing,
+  // malformed, negative or says no time at all, and only when that one is a positive length.
+  const usable = (s: string | null): Duration | null => {
+    const d = s === null ? null : parseDuration(s);
+    return d !== null && !d.negative && (d.weeks !== 0 || d.days !== 0 || d.hours !== 0 || d.minutes !== 0 || d.seconds !== 0) ? d : null;
+  };
+  const stated = text("REFRESH-INTERVAL") ?? text("X-PUBLISHED-TTL");
+  const refresh = usable(text("REFRESH-INTERVAL")) ?? usable(text("X-PUBLISHED-TTL")) ?? (stated === null ? null : parseDuration(stated));
   const zone = text("X-WR-TIMEZONE");
   // A name in the first language is blank or an escaped newline often: the first name with words in it wins.
   let name: string | null = null;
