@@ -8,9 +8,10 @@ export function SearchVerdictLine({ model, lines }: { model: SearchListModel; li
   const t = useText("search");
   return (
     <>
+      {/* The key names the press, not its reason: changing the text alone must not unplug the focused control. */}
       {lines.map((line) => (
         <ListLine
-          key={line.say}
+          key={line.again ? "again" : line.further ? "further" : `say:${line.say}`}
           warn={line.warn}
           busy={line.busy}
           said={line.said || line.further}
