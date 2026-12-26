@@ -823,7 +823,9 @@ function leadOf(L: Line[], s: number): string {
 /** The message is a forward by its subject: what its history opens with is the content it delivers. */
 export function isForwardSubject(subject: string | null | undefined): boolean {
   if (typeof subject !== "string") return false;
-  return opensWithForwardPrefix(subject.slice(0, MAX_LINE).replace(/^\s*(?:\[[^\]]{0,40}\]\s*)+/, ""));
+  // A direction mark before the prefix or after a tag is whitespace to the reader, not part of the token.
+  const plain = subject.slice(0, MAX_LINE).replace(/[\u200e\u200f]/g, " ");
+  return opensWithForwardPrefix(plain.replace(/^\s*(?:\[[^\]]{0,40}\]\s*)+/, ""));
 }
 
 /** The Subject value of the header block starting at line `h`, or null. */

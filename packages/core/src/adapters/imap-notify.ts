@@ -94,8 +94,9 @@ export const FOLDER_GATE_DEFAULTS = { debounceMs: 150, burst: 3, refillMs: 3_000
  * so it is tested with fake timers.
  *
  * An INBOX notice whose UIDNEXT grew is an arrival and is left to the mailbox connection's IDLE,
- * which already serves it on its own fast path; an INBOX expunge or flag change is not, and is
- * asked here. A notice for a folder this mailbox's own connection wrote to moments ago is that
+ * which already serves it on its own fast path — unless both message counts are known and did not
+ * grow, a delivery that replaced a removal: such a notice falls to the usual paced change. An
+ * INBOX expunge or flag change is not, and is asked here. A notice for a folder this mailbox's own connection wrote to moments ago is that
  * write's echo. Changes are coalesced, then paced by a small token bucket, so a mailbox that
  * changes continuously costs at most one visit per `refillMs` and never a loop.
  */
@@ -134,7 +135,11 @@ export class FolderChangeGate {
     // Dovecot restates folders that did not move (every folder, once, after the first change).
     if (before !== undefined && stated(notice).every((field) => before[field] === notice[field])) return event("same");
     if (isInbox(notice.path) && before?.uidNext !== undefined && notice.uidNext !== undefined
-      && notice.uidNext > before.uidNext) return event("arrival");
+      && notice.uidNext > before.uidNext
+      && (notice.messages === undefined || before.messages === undefined
+        || notice.messages > before.messages)) {
+      return event("arrival");
+    }
     if (this.o.ownWrite(notice.path, this.now())) return event("echo");
     event("change");
     this.pending = true;

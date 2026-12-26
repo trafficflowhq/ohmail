@@ -107,6 +107,12 @@ export function menuKeys(
       e.stopPropagation();
       return;
     }
+    // With Ctrl, Meta or Alt, Home and End stay browser document jumps: block app
+    // shortcuts but move no focus, and claim nothing twice if dialog or onKey did.
+    if ((e.ctrlKey || e.metaKey || e.altKey) && (e.key === "Home" || e.key === "End")) {
+      if (!dialog && !onKey) e.stopPropagation();
+      return;
+    }
     moveMenuFocus(el, e.key);
     claimKey(e);
   } else if (e.key.length === 1 && e.key !== " " && !e.metaKey && !e.ctrlKey && !e.altKey) {

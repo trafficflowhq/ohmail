@@ -1,5 +1,5 @@
 import { SwipeHeading, type RowSwipe } from "../Lists/row-swipe.js";
-import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "../../base/index.js";
 import "./message.css";
 
@@ -93,10 +93,30 @@ export function Message({
   const waits = Boolean(lead || after || files || clip?.incomplete || clip?.pending);
   const [cut, fits] = useFits(shut, clip?.goes);
   const showClip = clip && !(shut && fits && !waits);
+  // A card that loses its focused control leaves the keys on the body; the article takes them back.
+  const sheet = useRef<HTMLElement>(null);
+  const lostKeys = useRef(false);
+  const keepKeys = useCallback((button: HTMLButtonElement | null) => {
+    if (!button) return;
+    return () => {
+      if (button.ownerDocument.activeElement === button) lostKeys.current = true;
+    };
+  }, []);
+  useLayoutEffect(() => {
+    if (!lostKeys.current) return;
+    lostKeys.current = false;
+    const paper = sheet.current;
+    if (clip && !showClip && paper && paper.ownerDocument.activeElement === paper.ownerDocument.body) {
+      // Focusable from here on only: a click on any other card stays a click.
+      paper.tabIndex = -1;
+      paper.focus({ preventScroll: true });
+    }
+  });
   return (
     <article
       className="oh-message"
       id={id}
+      ref={clip ? sheet : undefined}
       aria-labelledby={named ? subjectId : undefined}
       aria-description={shut ? clip?.description : undefined}
       aria-posinset={position?.at}
@@ -137,6 +157,7 @@ export function Message({
         <div className="oh-message-more" data-open={clip?.open ? "" : undefined}>
           {showClip ? (
             <Button
+              ref={keepKeys}
               kind="two"
               size="s"
               mark={clip.goes ? "go" : "down"}

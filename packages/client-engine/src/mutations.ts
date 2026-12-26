@@ -851,8 +851,11 @@ function effectsOf(reader: EntityReader, m: EngineMutation, ctx: EffectContext):
       const feed = reader
         .list<EngineMessage>("message")
         .filter((msg) => canonicalDestination(msg.folder) === want);
-      const targets = m.messageIds
-        ? feed.filter((msg) => m.messageIds!.includes(msg.id))
+      // The ids ride a Set, not a per-row scan: a long News list with many read cards would
+      // otherwise scan the whole id array once per feed row. Same membership, one lookup each.
+      const wanted = m.messageIds ? new Set(m.messageIds) : null;
+      const targets = wanted
+        ? feed.filter((msg) => wanted.has(msg.id))
         : feed.filter((msg) => msg.unread);
       // `lastReadAt` beside `unread`, exactly as the server writes it: the seen pill reads it, and
       // an overlay that left it alone would disagree with the answer that replaces it.

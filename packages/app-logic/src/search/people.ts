@@ -13,14 +13,19 @@ export interface RestingSearchPerson {
   readonly to: number;
 }
 
+/** Compare two names as NFC, with every whitespace run between words folded to one ordinary space. */
+function foldName(s: string): string {
+  return s.toLowerCase().normalize("NFC").trim().replace(/\s+/g, " ");
+}
+
 /** How near a person is to the text: 0 nearest; null not meant at all. */
 function rankOf(p: Pick<AddressBookEntry, "name" | "address">, t: string): number | null {
   const name = p.name.toLowerCase();
-  const folded = name.normalize("NFC");
-  const q = t.normalize("NFC");
+  const folded = foldName(p.name);
+  const q = foldName(t);
   const address = p.address.toLowerCase();
   if (name.startsWith(t) || folded.startsWith(q)) return 0;
-  if (name.split(/\s+/).some((w) => w.startsWith(t)) || folded.split(/\s+/).some((w) => w.startsWith(q)))
+  if (name.split(/\s+/).some((w) => w.startsWith(t)) || folded.split(" ").some((w) => w.startsWith(q)))
     return 1;
   const domain = address.slice(address.lastIndexOf("@") + 1);
   if (address.startsWith(t) || domain.startsWith(t)) return 2;
@@ -58,11 +63,11 @@ export function sharesName(
 ): boolean {
   const name = (p.name ?? "").toLowerCase();
   if (name === "") return false;
-  const folded = name.normalize("NFC");
+  const folded = foldName(name);
   const address = p.address.toLowerCase();
   for (const other of book) {
     const otherName = other.name.toLowerCase();
-    if (otherName.normalize("NFC") === folded && other.address.toLowerCase() !== address) return true;
+    if (foldName(otherName) === folded && other.address.toLowerCase() !== address) return true;
   }
   return false;
 }
