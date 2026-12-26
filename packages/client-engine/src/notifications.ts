@@ -168,9 +168,16 @@ function calendarNotices(
       const seen = look.event(id);
       const at = clock(stands.startMs);
       if (seen === null || at === null) continue;
+      // A whole day given a time (or the turn) has no former hour: the pair shares no clock, so the
+      // notice says only the new time. Two times keep the reader's clock of the former start.
+      const swapped = (stood.readerTime?.kind === "date") !== seen.allDay;
       keep(cancelled
         ? cancelledNotice(seen.noticed, showTitles, { at, allDay: seen.allDay })
-        : movedNotice(seen.noticed, showTitles, { at, was: look.clock(stood.startMs, stood.readerTime), allDay: seen.allDay }));
+        : movedNotice(seen.noticed, showTitles, {
+          at,
+          was: swapped ? null : look.clock(stood.startMs, stood.readerTime),
+          allDay: seen.allDay,
+        }));
     }
   }
 

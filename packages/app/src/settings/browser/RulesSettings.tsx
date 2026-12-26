@@ -159,6 +159,15 @@ function ruleItem(
     outranked: rank?.kind === "outranked",
     queued: !!q,
     places: changePlaces(rule).map((p) => ({ ...p, name: placeName(p.folder) })),
-    finds: [rule.match, who, subjectTermOf(rule), bodyTermOf(rule)].join(" ").toLowerCase(),
+    // A domain rule also answers to the @ label the card shows, in its readable and stored spelling.
+    finds: [
+      rule.match,
+      who,
+      subjectTermOf(rule),
+      bodyTermOf(rule),
+      ...(rule.kind === "domain" ? [`@${who}`, `@${rule.match}`] : []),
+    ]
+      .join(" ")
+      .toLowerCase(),
   };
 }

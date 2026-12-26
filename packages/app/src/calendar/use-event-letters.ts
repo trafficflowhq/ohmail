@@ -21,10 +21,11 @@ export function useEventLetters(event: CalendarEventFace | undefined) {
   const stamp = mirror?.stampOf("message");
   const letters = useMemo(() => {
     if (!uid || !mirror || stamp === undefined) return [];
-    const messages = mirror.list<MessageDTO>("message");
+    const matched = fromMail?.rows.filter((row) => row.alreadyOn?.event === event?.recordId) ?? [];
+    const all = mirror.list<MessageDTO>("message");
+    const messages = matched.length ? all : all.filter((letter) => !!letter.invitation);
     const tied = eventLetters(uid, messages);
     const known = new Set(tied.map((letter) => letter.id));
-    const matched = fromMail?.rows.filter((row) => row.alreadyOn?.event === event?.recordId) ?? [];
     const found = messages.filter(
       (letter) =>
         !isProtected(letter) &&

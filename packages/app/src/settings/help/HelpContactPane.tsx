@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { MailboxFacts } from "@ohmail/app-logic/mail-state/mail-state";
 import type { SupportSeed } from "@ohmail/app-logic/writing/composer-types";
 import { supportContact, type SupportHost } from "@ohmail/app-logic/writing/support";
@@ -31,14 +31,25 @@ export function HelpContactPane({ host, mailboxes, onWrite, os, copyText, sheet 
     lastSync: t("dLastSync"),
     none: t("dNone"),
   });
+  // A late answer from an earlier press must not undo the confirmation of the latest one.
+  const press = useRef(0);
   const copy = (what: "address" | "diag") => {
+    const turn = ++press.current;
+    const keep = (value: "address" | "diag" | null) => {
+      if (turn === press.current) setCopied(value);
+    };
     try {
-      void copyText(what === "diag" ? seed.diag : seed.to)?.then(
-        (written) => setCopied(written ? what : null),
-        () => setCopied(null),
+      const pending = copyText(what === "diag" ? seed.diag : seed.to);
+      if (pending === undefined) {
+        keep(null);
+        return;
+      }
+      void pending.then(
+        (written) => keep(written ? what : null),
+        () => keep(null),
       );
     } catch {
-      setCopied(null);
+      keep(null);
     }
   };
   const write: HelpWrite =

@@ -1,7 +1,7 @@
 "use client";
 
 import { useAccountDisplay } from "../../mail-state/account-display.js";
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { newFaceEdits, type ApplyFaceAllDevices, type FaceEdits } from "../general/boot-face.js";
 import type { GeneralModel } from "../general/index.js";
 import { useTheme, type FaceName } from "@ohmail/ui/theme";
@@ -11,6 +11,15 @@ export interface FaceSettingsProps {
   accountWrite: { apply: ApplyFaceAllDevices; captureOwner: () => () => boolean } | null;
   holdForAccount?: (face: FaceName) => void;
   edits?: FaceEdits;
+}
+
+/** The pane may switch language while a write is pending, so a late refusal is told in the words open now. */
+function useLatestWords(words: () => string): () => string {
+  const latest = useRef(words);
+  useLayoutEffect(() => {
+    latest.current = words;
+  }, [words]);
+  return () => latest.current();
 }
 
 export function useFaceSettings(
@@ -34,6 +43,7 @@ export function useFaceSettings(
   } = useTheme();
   /** Local, so a rejection can be reported without any shared flag owning the message. */
   const [saving, setSaving] = useState(false);
+  const failWords = useLatestWords(failed);
   const [localEdits] = useState(newFaceEdits);
   const edits = shared ?? localEdits;
 
@@ -73,7 +83,7 @@ export function useFaceSettings(
         if (edits.pending !== work || !stillOwns()) return;
         adoptAccountFace(edits.confirmed);
         setFace(edits.pin, edits.pinExplicit);
-        report(failed());
+        report(failWords());
       } finally {
         if (edits.pending === work) {
           edits.pending = null;

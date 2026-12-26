@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { clockTime } from "@ohmail/app-logic/calendar";
 import type { CalendarNoticeChoices } from "@ohmail/client-engine";
 import type { CalendarChoiceSetter } from "@ohmail/app-logic/notices/browser-channels";
@@ -128,6 +128,10 @@ function SummaryLine({ choices, set }: { choices: CalendarNoticeChoices; set: Ca
   const locale = useLocale();
   const anchor = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
+  // Turning the summary off and on again must not bring the menu back open.
+  useEffect(() => {
+    if (!choices.cal_summary) setOpen(false);
+  }, [choices.cal_summary]);
   return (
     <SettingLine
       label={t("dailySummary")}

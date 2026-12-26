@@ -26,7 +26,7 @@ function Body({ junk, item }: { junk: ScreenerJunk; item: ScreenerJunkItem }) {
   /* Idle is no request at all: nothing is said to be reading. */
   if (body.phase === "idle") return null;
   return (
-    <p className="oh-text" role="status" aria-busy="true">
+    <p className="oh-text" role="status">
       {t("junkBodyLoading")}
     </p>
   );

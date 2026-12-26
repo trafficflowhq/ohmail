@@ -158,6 +158,8 @@ export function PlaceMenu({
       avoidReport
       initialFocus={first}
       onKey={(e) => {
+        // A composing key belongs to the input method: keep it, route nothing, skip the toolbar fallback.
+        if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return true;
         if (armed) armTimer();
         if (e.ctrlKey || e.metaKey || e.altKey) return false;
         const key = e.key.toLowerCase();
