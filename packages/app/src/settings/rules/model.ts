@@ -90,11 +90,15 @@ export function rulesShown(
   const at = facet !== "all" && model.facets.some((f) => f.folder === facet) ? facet : "all";
   // A name pasted from another device may carry its accents in the other writing, so compare precomposed too.
   const nq = q.normalize("NFC");
-  return model.rules.filter(
-    (r) =>
-      (at === "all" || r.folder === at) &&
-      (q === "" || r.finds.includes(q) || r.finds.toLowerCase().normalize("NFC").includes(nq)),
-  );
+  // Pasted text may hold nonbreaking or narrow nonbreaking spaces; compare them as plain blanks.
+  const withBlanks = (s: string): string => s.replace(/[\u00a0\u202f]/g, " ");
+  const bq = withBlanks(nq);
+  return model.rules.filter((r) => {
+    if (at !== "all" && r.folder !== at) return false;
+    if (q === "") return true;
+    const bf = withBlanks(r.finds);
+    return bf.includes(q) || bf.toLowerCase().normalize("NFC").includes(bq);
+  });
 }
 
 /** The person's own rules first, then the ones a confident suggestion decided, each kept in order. */

@@ -115,7 +115,10 @@ function walkKeys({
       label: t("keySelectAll"),
       disabled: order.length === 0,
       when: (e) => computeZone() === "list" && (e.target as Element | null)?.closest?.(".fr-reading") == null,
-      run: () => chooseAll(),
+      // One held press is one choice: a repeat would clear the whole selection again.
+      run: (e) => {
+        if (!e.repeat) chooseAll();
+      },
     },
   ];
 }
@@ -300,7 +303,10 @@ function cursorKeys({
       label: t("keyPick"),
       disabled: selected == null,
       ...noCursor,
-      run: () => selected && togglePick(selected.id),
+      // One held press is one toggle: a repeat would undo the pick it just made.
+      run: (e) => {
+        if (!e.repeat && selected) togglePick(selected.id);
+      },
     },
     {
       /**

@@ -3,7 +3,7 @@
  * the session's scope for what it keeps, and its words in the person's language. Nothing of the letter is built or
  * changed here: the text and the markup are the engine's, the pictures' inputs the shell's.
  */
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useEngineOrNull } from "@ohmail/app-logic/engine";
 import { LetterHistory } from "@ohmail/ui/mail";
 import { MessageBody, previewBlockNotice } from "@ohmail/letter-body";
@@ -21,6 +21,28 @@ export function LetterBody(props: LetterProps) {
   const [openedFor, setOpenedFor] = useState<string | null>(null);
   const open = openedFor === props.messageId;
   const showLetter = useCallback(() => setOpenedFor(props.messageId), [props.messageId]);
+  const hideRef = useRef<HTMLButtonElement | null>(null);
+  const returnFocus = useRef<{ body: HTMLElement; messageId: string } | null>(null);
+  /* Closing takes the button away; if the press came from it, the new collapsed handle takes focus back. */
+  const hideLetter = useCallback(() => {
+    const button = hideRef.current;
+    const body = button?.closest<HTMLElement>("[data-read-body]");
+    if (button && body && button === button.ownerDocument.activeElement) {
+      returnFocus.current = { body, messageId: props.messageId };
+    }
+    setOpenedFor(null);
+  }, [props.messageId]);
+  useLayoutEffect(() => {
+    const request = returnFocus.current;
+    if (!request) return;
+    returnFocus.current = null;
+    const { body } = request;
+    if (request.messageId !== props.messageId || !body.isConnected) return;
+    if (body.ownerDocument.activeElement !== body.ownerDocument.body) return;
+    body
+      .querySelector<HTMLElement>('button.oh-history-handle[aria-expanded="false"]')
+      ?.focus({ preventScroll: true });
+  });
   if (noticeOnly)
     return <PreviewNotice messageId={props.messageId} html={html} onNotice={onNotice} locale={locale} />;
   return (
@@ -33,7 +55,7 @@ export function LetterBody(props: LetterProps) {
         onOpenEnvelope={showLetter}
         fitDesign
       />
-      {open && <LetterHistory open label={bodyText("hide")} onPress={() => setOpenedFor(null)} />}
+      {open && <LetterHistory open label={bodyText("hide")} onPress={hideLetter} buttonRef={hideRef} />}
     </>
   );
 }

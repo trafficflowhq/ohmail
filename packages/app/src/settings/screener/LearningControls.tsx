@@ -165,6 +165,13 @@ function LearningSwitch({
   );
 }
 
+/** A read response counts only when it carries the shape the controls rely on. */
+function usableView(view: ScreenerLearningView | null | undefined): boolean {
+  return (
+    view !== null && view !== undefined && typeof view.enabled === "boolean" && Array.isArray(view.lessons)
+  );
+}
+
 export function LearningControls({ learning }: { readonly learning: ScreenerLearner }) {
   const t = useText("settingsScreener");
   const [selected, setSelected] = useState("");
@@ -185,8 +192,12 @@ export function LearningControls({ learning }: { readonly learning: ScreenerLear
     const read = learning.read;
     void read(id).then(
       (view) => {
-        if (active && typeof view.enabled === "boolean" && Array.isArray(view.lessons))
-          setLoaded({ id, read, view });
+        if (!active) return;
+        if (!usableView(view)) {
+          setFailed(true);
+          return;
+        }
+        setLoaded({ id, read, view });
       },
       () => {
         if (active) setFailed(true);

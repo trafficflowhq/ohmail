@@ -60,6 +60,18 @@ export function useDayKeys(
     days.find(rests)
   )?.id;
   const firstId = days[0]?.id;
+  const pickId = days.find((d) => d.picked && rests(d))?.id;
+  const seenPick = useRef(pickId);
+  /* A new pick while the keys were left for the page: let the new day take the stop, no focus moved. */
+  useEffect(() => {
+    const was = seenPick.current;
+    seenPick.current = pickId;
+    if (was === pickId || !pickId || beyond.current) return;
+    const el = grid.current;
+    const active = el?.ownerDocument.activeElement;
+    if (el && active && el.contains(active)) return;
+    setHeld(null);
+  }, [pickId]);
 
   function moveTo(id: string) {
     setHeld(id);

@@ -157,14 +157,16 @@ function usePrunePicks(shown: EngineMessage[], picked: Set<string>, setPicked: P
       if (prev.size === 0) return prev;
       const live = new Set(shown.map((m) => m.id));
       if ([...prev].every((id) => live.has(id))) return prev;
+      // Index the previous list by id: one pass instead of a scan per dropped id. The first row
+      // per id wins, which is what the scan's find returned.
+      const beforeById = new Map<string, EngineMessage>();
+      for (const m of before) {
+        const key = m.id;
+        if (!beforeById.has(key)) beforeById.set(key, m);
+      }
       const next = new Set<string>();
       for (const id of prev) {
-        const current = live.has(id)
-          ? id
-          : landedSentPick(
-              before.find((m) => m.id === id),
-              shown,
-            );
+        const current = live.has(id) ? id : landedSentPick(beforeById.get(id), shown);
         if (current !== undefined) next.add(current);
       }
       return next;

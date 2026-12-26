@@ -89,7 +89,7 @@ export function moveTime(item: GridItem, delta: number, snap: boolean, zone: str
   const proposed = start + delta;
   const bounded = snap
     ? Math.min(Math.floor(last / step) * step, Math.round(proposed / step) * step)
-    : Math.min(last, proposed);
+    : Math.min(Math.max(last, start), proposed);
   const minute = Math.max(0, bounded);
   return { minute, minutes: minute - start, length };
 }

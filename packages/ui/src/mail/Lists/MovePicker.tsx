@@ -35,6 +35,12 @@ export interface MovePickerProps {
   onMove?: (id: string) => void;
 }
 
+/** The button's name is the full path only where the path already says the leaf (equal, or after a slash); otherwise the leaf and the way stand as they show. */
+function pathLabel(folder: { name: string; path?: string }): string | undefined {
+  if (folder.path === undefined) return undefined;
+  return folder.path === folder.name || folder.path.endsWith(`/${folder.name}`) ? folder.path : undefined;
+}
+
 /** The folder half of a Move menu: a line to find a folder, the mailbox where it has to be said, the folders. */
 export function MovePickerFolders({
   find,
@@ -78,6 +84,7 @@ export function MovePickerFolders({
             type="button"
             className="oh-control oh-menu-item oh-movepicker-folder"
             role="menuitem"
+            aria-label={pathLabel(folder)}
             disabled={folder.disabled}
             onClick={() => onMove?.(folder.id)}
           >

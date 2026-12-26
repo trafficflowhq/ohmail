@@ -156,6 +156,10 @@ export function narrowOlderBody(wire: {
   withheld?: unknown;
   damaged?: unknown;
 }): OlderBodyOutcome {
+  // A malformed envelope is a broken transport, never a letter — rejecting keeps Retry real.
+  if (wire === null || typeof wire !== "object" || Array.isArray(wire)) {
+    throw new Error("the mail engine's stored-body answer is not an object");
+  }
   return {
     kind: "ok",
     text: typeof wire.text === "string" ? wire.text : "",

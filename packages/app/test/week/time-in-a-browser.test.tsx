@@ -433,6 +433,8 @@ describe("calendar arrival motion", () => {
         });
       });
       await page.mouse.click(x, y(812));
+      // The arrival begins with the next frame: the switch pressed before it would take the chip away unseen.
+      await page.waitForFunction(() => document.body.dataset.draftArrivals === "1");
       await editor.getByRole("switch", { name: "All day" }).click();
       const chip = page.getByRole("button", { name: "New event, all day" });
       await chip.evaluate((element) =>

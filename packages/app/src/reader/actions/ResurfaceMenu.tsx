@@ -63,6 +63,12 @@ export function ResurfaceMenu({ phone, open, onClose, anchor, act, stored, store
   const locale = useLocale();
   const [at, setAt] = useState(() => hhmm(stored ?? DEFAULT_RESURFACE_TIME));
   const [picking, setPicking] = useState(false);
+  /* Whether this opening picked an hour: an untouched menu never re-saves the hour it shows. */
+  const [touched, setTouched] = useState(false);
+  const changeAt = (next: string) => {
+    setTouched(true);
+    setAt(next);
+  };
   /* Bumped when a lapsed hour is proposed as itself, so the floor re-reads the clock even without a new hour. */
   const [, setTick] = useState(0);
   const zone = readerZone();
@@ -72,6 +78,7 @@ export function ResurfaceMenu({ phone, open, onClose, anchor, act, stored, store
   useEffect(() => {
     if (open) return;
     setPicking(false);
+    setTouched(false);
     setAt(hhmm(stored ?? DEFAULT_RESURFACE_TIME));
   }, [open, stored]);
 
@@ -86,7 +93,7 @@ export function ResurfaceMenu({ phone, open, onClose, anchor, act, stored, store
    */
   const dated = (mint: () => ResurfaceHorizon) => {
     answer(`resurface:${mint().iso}`);
-    if (!store || at === hhmm(stored ?? DEFAULT_RESURFACE_TIME)) return;
+    if (!store || !touched || at === hhmm(stored ?? DEFAULT_RESURFACE_TIME)) return;
     store(at).catch((err: unknown) => console.warn("the resurface time was not stored", err));
   };
   const { tomorrow, nextWeek } = resurfaceHorizonsIn(now, at, zone);
@@ -99,7 +106,7 @@ export function ResurfaceMenu({ phone, open, onClose, anchor, act, stored, store
         onClose={onClose}
         anchor={anchor}
         at={at}
-        onChangeTime={setAt}
+        onChangeTime={changeAt}
         floor={floor}
         today={today}
         onPick={(id) => {
@@ -111,6 +118,7 @@ export function ResurfaceMenu({ phone, open, onClose, anchor, act, stored, store
             return;
           }
           const hour = `${pad((parseInt(clockTimeAt(Date.now(), zone), 10) + 1) % 24)}:00`;
+          setTouched(true);
           if (hour === at) setTick((n) => n + 1);
           else setAt(hour);
         }}
@@ -128,7 +136,7 @@ export function ResurfaceMenu({ phone, open, onClose, anchor, act, stored, store
       title={t("verb.resurface")}
       up
     >
-      <ResurfaceTime at={at} onChange={setAt} />
+      <ResurfaceTime at={at} onChange={changeAt} />
       <MenuItem onPress={() => answer("resurface_now")}>{t("resurface.now")}</MenuItem>
       <MenuItem
         note={note(tomorrow)}

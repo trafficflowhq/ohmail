@@ -7,7 +7,7 @@ import type { RefObject } from "react";
 import { ariaShortcut, chordKeys } from "@ohmail/app-logic/keys";
 import type { OhboxListModel, useOhboxLive } from "@ohmail/app-logic/ohbox";
 import { useNowAt } from "@ohmail/app-logic/session/day-clock";
-import { dayStamp, tomorrowAt } from "@ohmail/app-logic/text/format";
+import { dayStamp, dayValue, tomorrowAt } from "@ohmail/app-logic/text/format";
 import type { PanelVerb } from "@ohmail/ui/mail";
 import { useFrame, usePaletteOffers } from "../frame/commands.js";
 import { useResurfaceTime } from "../frame/room.js";
@@ -20,8 +20,10 @@ function useResurfacePreview() {
   const zone = useTimeZone();
   const locale = useLocale();
   return () => {
-    const { iso: resurfaceAt, time } = tomorrowAt(nowAt(), stored, zone);
-    return { resurfaceAt, date: dayStamp(resurfaceAt, locale, zone), time };
+    const now = nowAt();
+    const { iso: resurfaceAt, time } = tomorrowAt(now, stored, zone);
+    const sameDay = dayValue(now.toISOString(), zone) === dayValue(resurfaceAt, zone);
+    return { resurfaceAt, date: dayStamp(resurfaceAt, locale, zone), time, sameDay };
   };
 }
 
@@ -56,7 +58,7 @@ export function useSelectionVerbs(
   filingHold: Pick<PanelVerb, "disabled" | "disabledHint">,
 ): PanelVerb[] {
   const preview = useResurfacePreview();
-  const { resurfaceAt, time } = preview();
+  const { resurfaceAt, time, date, sameDay } = preview();
   const { enabled: tagsEnabled } = useTagsPreference();
   const verbs: PanelVerb[] = [
     {
@@ -92,7 +94,7 @@ export function useSelectionVerbs(
     {
       id: "resurface",
       /* The word one letter has, and when the press brings them back: it books at once. */
-      label: `${t("actionResurface")} · ${t("resurfaceHorizonAt", { horizon: t("resurfaceTomorrow"), time })}`,
+      label: `${t("actionResurface")} · ${t("resurfaceHorizonAt", { horizon: sameDay ? date : t("resurfaceTomorrow"), time })}`,
       icon: "resurface",
       rank: 10,
       ...selectionHint(model, t("keySelResurface"), mod),

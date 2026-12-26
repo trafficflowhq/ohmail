@@ -33,7 +33,7 @@ export function readerZone(): string {
 const weekdayOf = (at: Date, zone: string, locale: string): string =>
   weekdayClock(at, zone, locale).split(" ")[0] ?? "";
 /** The year the rule's full form ends its date with, read off that form. */
-const yearIn = (full: string): string => /\b(\d{4}),/.exec(full)?.[1] ?? "";
+const yearIn = (full: string): string => /\b(\d{1,6}),/.exec(full)?.[1] ?? "";
 
 /** The year `now` stands in, kept for the letters of one conversation, which all ask it of the same moment. */
 let thisYear = { of: "", year: "" };

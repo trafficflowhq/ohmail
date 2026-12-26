@@ -64,7 +64,13 @@ function mark(m: TodayListRow["mark"]): ReactNode {
  */
 export function TodayList({ kind, label, heading, rows, more, actions }: TodayListProps) {
   const id = useId();
-  const named = heading ? { "aria-labelledby": id } : { "aria-label": label };
+  /* Coming with a heading: the heading omits the person, so the group takes the supplied label and the count. */
+  const named =
+    kind === "coming" && heading
+      ? { "aria-label": [label, more].filter(Boolean).join(" ") }
+      : heading
+        ? { "aria-labelledby": id }
+        : { "aria-label": label };
   return (
     <div className="oh-today" data-kind={kind} role="group" style={COLOURS} {...named}>
       {heading ? (

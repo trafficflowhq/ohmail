@@ -347,12 +347,23 @@ async function showBrowser(
     lastDisplayTime = stamp;
     const item: BrowserSubmission = { stamp, dated, accepted: false, displaced: false };
     if (open && typeof crypto.randomUUID === "function") item.opening = { handle: crypto.randomUUID(), run: open };
+    const previous = seat.latest.get(tag);
     seat.latest.set(tag, item);
     const data = item.opening ? { stamp, open: item.opening.handle } : stamp;
     const options = dated ? { body, tag, timestamp: stamp, data } : { body, tag };
     track(pending, tag, 1);
     try {
-      await reg.showNotification(title, options);
+      try {
+        await reg.showNotification(title, options);
+      } catch {
+        // The browser refused: the earlier display is still listed, so it keeps its opening.
+        delete item.opening;
+        if (seat === generation && seat.latest.get(tag) === item &&
+            previous !== undefined && previous.accepted && previous.opening) {
+          seat.latest.set(tag, previous);
+        }
+        return false;
+      }
       if (seat !== generation || seat.latest.get(tag) !== item || (dated && current?.() === false)) {
         return await withdrawLate(reg, tag, item, seat, title, body, current);
       }

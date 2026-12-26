@@ -2,10 +2,10 @@
 import { useContext, useEffect, useReducer } from "react";
 import { FACTS_POLL_MS, useLastMailCheck } from "@ohmail/app-logic/mail-state/mail-state-binding";
 import { usePull } from "@ohmail/app-logic/session/pull-new-mail";
-import { clockOf } from "@ohmail/app-logic/text/format";
+import { clockOf, dateTimeStamp, dayValue } from "@ohmail/app-logic/text/format";
 import { FrameContext } from "../frame/commands.js";
 import { useFramePull } from "../frame/rail-pull.js";
-import { useText, useTimeZone } from "../text/index.js";
+import { useLocale, useText, useTimeZone } from "../text/index.js";
 
 export interface ListPull {
   /** What a press does, or what became of the last one ("Checking…", "Up to date"). */
@@ -42,6 +42,7 @@ export function useListPull(ground: boolean): ListPull | null {
 export function useLastMailCheckLabel(shown: boolean): string | undefined {
   const checked = useLastMailCheck(usePull()?.checks);
   const t = useText("ohbox");
+  const locale = useLocale();
   const timeZone = useTimeZone();
   const [, askAgain] = useReducer((asked: number) => asked + 1, 0);
   useEffect(() => {
@@ -50,6 +51,10 @@ export function useLastMailCheckLabel(shown: boolean): string | undefined {
     return () => clearInterval(timer);
   }, [shown]);
   if (!shown || checked === null) return undefined;
-  const when = clockOf(checked, timeZone);
+  /* Another day than now in the reader's zone: the clock alone reads as this morning's. */
+  const when =
+    dayValue(checked, timeZone) === dayValue(new Date().toISOString(), timeZone)
+      ? clockOf(checked, timeZone)
+      : dateTimeStamp(new Date(checked), timeZone, locale);
   return t("list.checked", { when });
 }

@@ -186,7 +186,9 @@ export function useQuickTyped(place: string): string {
 
 /** Lower case, without accents and the invisible soft hyphen: "Zürich" is found by "zurich". */
 export function foldWords(text: string): string {
+  /* Joined letters (U+FB00 to U+FB06) become their plain letters, so a pasted "Confirmation" spelling is found. */
   return text
+    .replace(/[\u{FB00}-\u{FB06}]/gu, (joined) => joined.normalize("NFKD"))
     .normalize("NFD")
     .replace(/\p{Mn}|\u00AD/gu, "")
     .toLowerCase();

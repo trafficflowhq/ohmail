@@ -69,6 +69,8 @@ beforeEach(() => {
   clock = 1_000_000;
   hiddenNow = false;
   vi.spyOn(Date, "now").mockImplementation(() => clock);
+  // The hold is measured on the clock that never steps back.
+  vi.spyOn(performance, "now").mockImplementation(() => clock);
   Object.defineProperty(document, "hidden", { configurable: true, get: () => hiddenNow });
   Object.defineProperty(document, "visibilityState", {
     configurable: true,

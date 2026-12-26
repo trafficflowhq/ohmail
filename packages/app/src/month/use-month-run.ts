@@ -132,7 +132,8 @@ export function useMonthRun(anchor: string | null, weekStart: number, owner: obj
     onScroll: (event) => {
       const current = before.current;
       if (!current || current.first !== first || current.rowHeight !== rowHeight) return;
-      const row = event.currentTarget.scrollTop / rowHeight;
+      // A bounce past either end must not move the heading or the visible weeks.
+      const row = Math.max(0, Math.min(maxRow, event.currentTarget.scrollTop / rowHeight));
       current.row = row;
       setPosition((prev) => (prev?.first === first && prev.row === row ? prev : { first, row }));
     },

@@ -66,11 +66,14 @@ function widgetOccurrence(store: CalendarRows, zone: string, raw: unknown) {
   return hit ?? null;
 }
 
-export function widgetEventFragment(store: CalendarRows, zone: string, raw: unknown): string | null {
-  const hit = widgetOccurrence(store, zone, raw);
+function widgetFragment(hit: ReturnType<typeof widgetOccurrence>): string | null {
   if (!hit) return null;
   const event = hit.key === null ? hit.record.id : (hit.series?.id ?? hit.record.id) + "@" + hit.key;
   return `#/cal/day/${hit.day}/e/${encodeURIComponent(event)}`;
+}
+
+export function widgetEventFragment(store: CalendarRows, zone: string, raw: unknown): string | null {
+  return widgetFragment(widgetOccurrence(store, zone, raw));
 }
 
 /** Native admits the route. The fresh mirror decides whether the occurrence can still open. */
@@ -97,12 +100,12 @@ export async function followWidget(
       if (href && end !== null && now >= target.startMs - 600_000 && now <= end) join?.(href);
       return;
     }
+    const hit = widgetOccurrence(store, zone, target);
     if (generation.split("/")[1] === "e") {
-      const hit = widgetOccurrence(store, zone, target);
       const end = hit ? startMsOf(hit.occurrence.end, zone, readerZones()) : null;
       if ((end ?? target.startMs) < Date.now()) return;
     }
-    const fragment = widgetEventFragment(store, zone, target);
+    const fragment = widgetFragment(hit);
     if (fragment !== null) navigate(fragment);
   } catch {
     // A failed or refused refresh leaves the route untouched.

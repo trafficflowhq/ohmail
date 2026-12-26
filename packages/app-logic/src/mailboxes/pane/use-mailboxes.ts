@@ -106,6 +106,18 @@ function syncSettled(
     }
     const before = byId.get(row.id);
     const imported = importStamp(row);
+    // A recovered mailbox: the error's own count is spent once a newer check and a settled import arrive.
+    const prior = before ? mailboxCheckedAt(before) : null;
+    if (
+      before?.status === "error" &&
+      stamp !== null &&
+      prior !== null &&
+      Date.parse(stamp) > Date.parse(prior) &&
+      imported !== undefined &&
+      imported !== null
+    ) {
+      settled = true;
+    }
     if (previous === null) continue;
     if (imported === undefined) {
       if (stamp && (!before || mailboxCheckedAt(before) === null)) settled = true;

@@ -108,7 +108,14 @@ const press = (key: string): void => {
 };
 const settle = () => act(async () => new Promise((r) => setTimeout(r, 0)));
 /** The sentence the frame's one report slot says now. */
-const said = (): string => screen.queryByRole("status")?.querySelector("span")?.textContent ?? "";
+/** The report of a press: the list keeps an unseen status line of its own beside it. */
+const report = (): HTMLElement =>
+  screen.queryAllByRole("status").find((line) => line.classList.contains("oh-report"))!;
+const said = (): string =>
+  screen
+    .queryAllByRole("status")
+    .find((line) => line.classList.contains("oh-report"))
+    ?.querySelector("span")?.textContent ?? "";
 /** The report's Undo, by its name (the key that presses it too is said beside it). */
 const UNDO = /^Undo\b/;
 
@@ -287,7 +294,7 @@ describe("a folder's own seat, over the mail ground", () => {
     });
     expect(sent(mail)).toEqual(["move a Archive"]);
     await waitFor(() => expect(said()).toBe("“Archive” is no longer on your mail server"));
-    expect(within(screen.getByRole("status")).queryByRole("button", { name: UNDO })).toBeNull();
+    expect(within(report()).queryByRole("button", { name: UNDO })).toBeNull();
   });
 
   it("Undo on a move that stood sends the letter back where it was: the move, then the move back", async () => {
@@ -308,7 +315,7 @@ describe("a folder's own seat, over the mail ground", () => {
     });
     await waitFor(() => expect(said()).toBe("Moved to Archive"));
     await act(async () => {
-      fireEvent.click(within(screen.getByRole("status")).getByRole("button", { name: UNDO }));
+      fireEvent.click(within(report()).getByRole("button", { name: UNDO }));
     });
     expect(sent(mail)).toEqual(["move a Archive", "move a Projects/Clay"]);
   });

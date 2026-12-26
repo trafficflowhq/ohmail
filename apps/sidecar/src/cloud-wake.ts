@@ -68,16 +68,33 @@ async function readEvents(
   const decoder = new TextDecoder();
   let buffer = "";
   let eventName = "";
+  /** A CR ended a line; a following LF (maybe in a later chunk) is part of that same end. */
+  let skipNextLf = false;
   try {
     for (;;) {
       const { done, value } = await reader.read();
       if (done || isStopped()) return;
       buffer += decoder.decode(value, { stream: true });
+      if (skipNextLf && buffer !== "") {
+        if (buffer.startsWith("\n")) buffer = buffer.slice(1);
+        skipNextLf = false;
+      }
       for (;;) {
+        const cr = buffer.indexOf("\r");
         const nl = buffer.indexOf("\n");
-        if (nl < 0) break;
-        const line = buffer.slice(0, nl).replace(/\r$/, "");
-        buffer = buffer.slice(nl + 1);
+        if (cr < 0 && nl < 0) break;
+        const isCr = cr >= 0 && (nl < 0 || cr < nl);
+        const cut = isCr ? cr : nl;
+        const line = buffer.slice(0, cut);
+        if (isCr && cut === buffer.length - 1) {
+          // The LF may still come with the next read; the flag holds until then.
+          buffer = "";
+          skipNextLf = true;
+        } else if (isCr && buffer[cut + 1] === "\n") {
+          buffer = buffer.slice(cut + 2);
+        } else {
+          buffer = buffer.slice(cut + 1);
+        }
         if (line === "") {
           // Dispatch. The default event name is "message"; ours is "sync".
           if (eventName === "sync") onEvent(eventName);

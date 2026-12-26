@@ -9,12 +9,38 @@ export interface PageCatalogue {
   readonly load: LoadCatalogue;
 }
 
+/** The tree with every string leaf named as an iPad. */
+function deviceTree(tree: Messages, locale: Locale): Messages {
+  const out: Record<string, string | Messages> = {};
+  for (const [key, value] of Object.entries(tree)) {
+    out[key] = typeof value === "string" ? deviceNoun(value, locale) : deviceTree(value, locale);
+  }
+  return out;
+}
+
 /** Missing local file at startup. Keep the saved choice for the next launch. */
 export async function openCatalogue(read: LoadCatalogue, locale: Locale, pad = false): Promise<PageCatalogue | null> {
   const load: LoadCatalogue = async (language) => {
     const messages = await read(language);
     if (!pad) return messages;
     let result = messages;
+    const settings = messages.phoneSettings;
+    if (
+      typeof settings === "object" &&
+      settings !== null &&
+      typeof settings.thisPhone === "object" &&
+      settings.thisPhone !== null
+    ) {
+      const prior = result.phoneSettings;
+      result = {
+        ...result,
+        phoneSettings: {
+          ...(typeof prior === "object" && prior !== null ? prior : {}),
+          ...settings,
+          thisPhone: deviceTree(settings.thisPhone, language),
+        },
+      };
+    }
     const devices = messages.accountDevices;
     if (typeof devices === "object" && devices !== null && typeof devices.thisPhone === "string") {
       result = { ...result, accountDevices: { ...devices, thisPhone: deviceNoun(devices.thisPhone, language) } };

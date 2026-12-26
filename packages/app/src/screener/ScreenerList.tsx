@@ -281,7 +281,11 @@ export function ScreenerList(pane: PaneProps) {
   /* An empty Junk folder stands aside for the letters ohmail kept, until words ask it. */
   const shelfFirst =
     providerReady && junk.items.length === 0 && view.rows.length > 0 && !junk.search.query.trim();
-  const spamCount = providerReady && !junk.search.query ? junk.items.length + view.rows.length : undefined;
+  /* The server may cut the held ids at its cap; a partial list keeps the incomplete-page path. */
+  const spamCount =
+    providerReady && !junk.search.query && junk.held?.truncated !== true
+      ? junk.items.length + view.rows.length
+      : undefined;
   /* On a phone an open sender takes the whole screen: while none does, no row is drawn open. */
   const phone = pane.plan.device === "phone";
   const { selection, verbs } = picked;

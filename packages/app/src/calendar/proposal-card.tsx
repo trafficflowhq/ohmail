@@ -50,12 +50,13 @@ export function proposalDetails(
         )}
       </div>
     ) : null;
+  const name = incoming?.from.name?.trim();
   const tags =
     incoming && proposedWhen
       ? [
           {
             text: t("proposal.incoming", {
-              name: incoming.from.name?.trim().split(/\s+/)[0] || incoming.from.address,
+              name: (name && (name.includes(",") ? name : name.split(/\s+/)[0])) || incoming.from.address,
               when: proposedWhen,
             }),
             hot: true,

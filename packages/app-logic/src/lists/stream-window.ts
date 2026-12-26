@@ -313,8 +313,9 @@ export function useStreamWindow({
       const p = pin.current;
       if (p) {
         // The jump's window holds until the landing scroll reaches it (the derived window
-        // contains the pinned index) or the pin expires — see the header.
-        if (desired.start <= p.index && p.index < desired.end) pin.current = null;
+        // contains the pinned index) or the pin expires — see the header. A pile that
+        // shrank past the pinned index holds nothing: the jump's landing can never arrive.
+        if (p.index >= n || (desired.start <= p.index && p.index < desired.end)) pin.current = null;
         else if (Date.now() > p.until) pin.current = null;
         else return false;
       }

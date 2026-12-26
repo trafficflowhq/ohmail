@@ -239,7 +239,7 @@ function InvitationCalendar({
   if (!move) return name;
   return (
     <>
-      <Slot ref={anchor} label={move.label} expanded={open} onPress={() => setOpen(true)}>
+      <Slot ref={anchor} label={move.label} nameValue expanded={open} onPress={() => setOpen(true)}>
         {name}
       </Slot>
       <Menu label={move.label} anchor={anchor} open={open} onClose={() => setOpen(false)}>

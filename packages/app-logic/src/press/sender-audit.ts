@@ -18,7 +18,13 @@ import {
   senderKey,
   type EntityReader,
 } from "@ohmail/client-engine";
-import { compareRules, effectForDestination, ruleMatchKey, type OrderedRule } from "@trafficflow/core/rule-order";
+import {
+  compareRules,
+  effectForDestination,
+  ruleMatchKey,
+  sharedProviderAllowRefusal,
+  type OrderedRule,
+} from "@trafficflow/core/rule-order";
 import { bodyTextOf } from "./subject-rule.js";
 
 export type MailAttribution =
@@ -102,6 +108,7 @@ export function routedRule(rules: readonly RuleDTO[], message: EngineMessage): R
   let standing: RuleDTO | null = null;
   for (const r of rules) {
     if (!ruleMatchesSender(r, message.from.address)) continue;
+    if (sharedProviderAllowRefusal(r) !== null) continue;
     if (r.destination !== FOLDER_OF_VIEW.screener && (standing === null || outranks(r, standing))) standing = r;
     if (!ruleSubjectHolds(r, message.subject ?? "") || !ruleBodyHolds(r, bodyTextOf(message))) continue;
     if (winner === null || outranks(r, winner)) winner = r;

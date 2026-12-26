@@ -131,7 +131,8 @@ export function foundLetterText(letter: FoundLetter, limits: FoundLimits = DEFAU
   while (at !== null) {
     const after: { line: string; next: number } | null = at.next <= body.length ? lineAt(at.next) : null;
     if (isQuoteHead(at.line, after?.line ?? "")) {
-      if (kept.length > 1 && beganHead(kept[kept.length - 1]!)) kept.pop();
+      // A head that began on this line stands whole; only its predecessor from a wrap goes.
+      if (kept.length > 1 && !beganHead(at.line) && beganHead(kept[kept.length - 1]!)) kept.pop();
       break;
     }
     if (!at.line.trimStart().startsWith(">")) kept.push(at.line);

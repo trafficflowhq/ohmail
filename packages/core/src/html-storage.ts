@@ -57,6 +57,16 @@ export const HTML_TRUNCATION_MARKER =
 const DATA_URI = /data:[a-zA-Z0-9!#$&^_.+-]+\/[a-zA-Z0-9!#$&^_.+-]+;base64,[A-Za-z0-9+/=]+/gi;
 
 /**
+ * A quoted `src` whose base64 payload is folded across lines (the MIME fold). DATA_URI admits no
+ * whitespace in its payload, so a folded payload is invisible to stripInlineDataUris and the body
+ * rides into truncation whole, costing every word after the picture. The prefix through the opening
+ * quote, the quote, and the payload are captured separately; the backreference requires the same
+ * quote to close, so no other text between the tags is matched.
+ */
+const WRAPPED_DATA_URI_SRC =
+  /(\ssrc[ \t]*=[ \t]*)(["'])data:image\/[a-zA-Z0-9!#$&^_.+-]+;base64,([A-Za-z0-9+/=\t\r\n ]+)\2/gi;
+
+/**
  * Replace every OVERSIZED base64 `data:` payload with {@link STRIPPED_DATA_URI}, leaving small
  * ones (icons, spacers) exactly as they were.
  *
@@ -89,10 +99,24 @@ function truncateToBytes(s: string, maxBytes: number): string {
 }
 
 /**
+ * Replace an oversized folded inline image `src` with {@link STRIPPED_DATA_URI} in place, keeping
+ * both quotes, the attribute spelling and the surrounding text. Smaller payloads and payloads
+ * with no line break stay exactly as they were.
+ */
+function rescueWrappedImageSrcs(html: string): string {
+  return html.replace(WRAPPED_DATA_URI_SRC, (match, prefix, quote, payload) => {
+    if (Buffer.byteLength(payload, "utf8") <= STORED_HTML_CAP_BYTES) return match;
+    if (!/[\r\n]/.test(payload)) return match;
+    return prefix + quote + STRIPPED_DATA_URI + quote;
+  });
+}
+
+/**
  * The only thing that should ever be written to `message_bodies.html`. Strips oversized inline
- * base64 payloads, then — if what remains is still over the cap — truncates on a character
- * boundary and appends {@link HTML_TRUNCATION_MARKER}. `null` in, `null` out: a body with no
- * html, and a sensitive message whose html is deliberately never stored, both pass unchanged.
+ * base64 payloads, then — if what remains is still over the cap — rescues folded image srcs, then
+ * truncates on a character boundary and appends {@link HTML_TRUNCATION_MARKER}. `null` in, `null`
+ * out: a body with no html, and a sensitive message whose html is deliberately never stored, both
+ * pass unchanged.
  * The result satisfies `octet_length(html) <= STORED_HTML_CAP_BYTES`, the `message_bodies_html_cap`
  * CHECK, and that is checked here rather than assumed: a cut a runtime got wrong stores NO html,
  * where a refused insert would hold the message's whole folder. The text shows instead: the html's words when it has no text part.
@@ -101,7 +125,9 @@ export function prepareHtmlForStorage(html: string | null): string | null {
   if (html === null) return null;
   const stripped = stripInlineDataUris(html);
   if (Buffer.byteLength(stripped, "utf8") <= STORED_HTML_CAP_BYTES) return stripped;
+  const rescued = rescueWrappedImageSrcs(stripped);
+  if (Buffer.byteLength(rescued, "utf8") <= STORED_HTML_CAP_BYTES) return rescued;
   const budget = STORED_HTML_CAP_BYTES - Buffer.byteLength(HTML_TRUNCATION_MARKER, "utf8");
-  const cut = truncateToBytes(stripped, budget) + HTML_TRUNCATION_MARKER;
+  const cut = truncateToBytes(rescued, budget) + HTML_TRUNCATION_MARKER;
   return Buffer.byteLength(cut, "utf8") <= STORED_HTML_CAP_BYTES ? cut : null;
 }

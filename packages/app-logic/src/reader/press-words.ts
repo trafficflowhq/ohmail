@@ -32,6 +32,8 @@ export function pressWords(texts: Readonly<Record<PressNamespace, NamespaceText>
  */
 export function placeLabelOver(viewWord: (view: string) => string): (folder: string) => string {
   return (folder) => {
+    // A folder named like a member of Object's prototype must not read that member as a place.
+    if (!Object.prototype.hasOwnProperty.call(VIEW_OF_FOLDER, folder)) return folderLeaf(folder);
     const view = VIEW_OF_FOLDER[folder as keyof typeof VIEW_OF_FOLDER];
     return (view ? viewWord(view) : "") || folderLeaf(folder);
   };

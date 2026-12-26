@@ -1,8 +1,9 @@
 /**
  * THE KEY SHEET, over every place: every key live where the person was when they asked, read once from the registry
  * as it opens and held until it closes (the kit's overlay then holds the keys, and a live read would list its own).
- * Any key closes it and is taken, but Tab, a bare modifier, the scroll keys, Enter or Space on its close
- * control, and the first auto-repeat of its own key (`?`, declared in the registry), so holding `?` keeps
+ * Any key closes it and is taken, but Tab, a bare modifier, the scroll keys, browser zoom (Ctrl or Meta
+ * with plus, equals, minus or zero, Shift allowed), Enter or Space on its close control, and the first
+ * auto-repeat of its own key (`?`, declared in the registry), so holding `?` keeps
  * help open until the person releases it.
  */
 import { useContext, useLayoutEffect, useState, type KeyboardEvent } from "react";
@@ -32,9 +33,13 @@ const MODIFIER_KEYS: ReadonlySet<string> = new Set([
   "SymbolLock",
 ]);
 
-/** A key that leaves the sheet standing: moving inside it, half a chord, scrolling it, or pressing its close. */
+/** The browser's zoom keys: with Ctrl or Meta the page zooms, so the sheet leaves them be. */
+const ZOOM_KEYS: ReadonlySet<string> = new Set(["+", "=", "-", "0"]);
+
+/** A key that leaves the sheet standing: moving inside it, half a chord, scrolling it, zooming, or pressing its close. */
 function keepsTheSheet(e: KeyboardEvent<HTMLDivElement>): boolean {
   if (e.key === "Tab" || MODIFIER_KEYS.has(e.key) || SCROLL_KEYS.has(e.key)) return true;
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && ZOOM_KEYS.has(e.key)) return true;
   return (e.key === "Enter" || e.key === " ") && e.target instanceof HTMLButtonElement;
 }
 

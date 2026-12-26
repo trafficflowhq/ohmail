@@ -30,5 +30,10 @@ export function useMarkAllRead(): ((ids: readonly string[]) => void) | null {
 
 /** The letters of a list that are unread, by id: what its Mark all read turns read. */
 export function unreadIdsOf(rows: readonly { readonly id: string; readonly unread: boolean }[]): string[] {
-  return rows.filter((m) => m.unread).map((m) => m.id);
+  // A letter under two tags shows twice in the flattened list; its id counts once, in first-seen order.
+  const ids = new Set<string>();
+  for (const row of rows) {
+    if (row.unread) ids.add(row.id);
+  }
+  return [...ids];
 }

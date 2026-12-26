@@ -84,6 +84,8 @@ export function QuickLook(props: QuickLookProps) {
   const keys = (event: KeyboardEvent<HTMLDivElement>): boolean => {
     // Alt+arrow is the browser's own back and forward, not a step to another file.
     if (event.altKey && (event.key === "ArrowLeft" || event.key === "ArrowRight")) return false;
+    // Ctrl+Alt is a screen reader chord; the reader keeps it.
+    if (event.ctrlKey && event.altKey) return false;
     const run =
       event.key === " "
         ? (event.target as HTMLElement).closest("button")

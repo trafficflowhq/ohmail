@@ -10,10 +10,17 @@ export function narrow<T extends { readonly label: string }>(
     .filter((word) => word !== "");
   if (words.length === 0) return rows;
   /* Pasted umlauts may carry a combining mark: also compare the NFC spellings. */
-  const wordForms = words.map((word) => ({ plain: word, nfc: word.normalize("NFC") }));
+  /* ß written as ss (or the other way) is the same word: compare the ss spellings too. */
+  const wordForms = words.map((word) => {
+    const nfc = word.normalize("NFC");
+    return { plain: word, nfc, ss: nfc.replace(/ß/g, "ss") };
+  });
   return rows.filter((row) => {
     const label = row.label.toLowerCase();
     const labelNfc = label.normalize("NFC");
-    return wordForms.every((word) => label.includes(word.plain) || labelNfc.includes(word.nfc));
+    const labelSs = labelNfc.replace(/ß/g, "ss");
+    return wordForms.every(
+      (word) => label.includes(word.plain) || labelNfc.includes(word.nfc) || labelSs.includes(word.ss),
+    );
   });
 }

@@ -219,10 +219,13 @@ export function useSeedReview({
     if (review === null) return [];
     const q = filter.trim().toLowerCase();
     if (!q) return review.candidates;
+    /* One spelling of the query in precomposed form, so a name typed with combining accents still matches. */
+    const nq = q.normalize("NFC");
     return review.candidates.filter(
       (c) =>
         c.address.includes(q) ||
         (c.name ?? "").toLowerCase().includes(q) ||
+        (c.name ?? "").toLowerCase().normalize("NFC").includes(nq) ||
         displayAddress(c.address).toLowerCase().includes(q),
     );
   }, [review, filter]);

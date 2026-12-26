@@ -211,8 +211,11 @@ function looseWords(kept: Buffer, declared: string | undefined): { words: string
 /** How many delimiter lines one source may offer to a second parse before the answer is withheld. */
 const BOUNDARIES_MAX = 100;
 
-/** A part's first header under its opening line. */
+/** A part's first header under its opening line, or a MIME-Version line opening it. */
 const PART_HEADER = /^content-[a-z-]+[ \t]*:/i;
+
+/** A part's opening lines: the MIME-Version, and a content- header under it. */
+const VERSION_FIRST = /^mime-version[ \t]*:[ \t]*1\.0[ \t]*\r?\ncontent-[a-z-]+[ \t]*:/i;
 
 /**
  * The one delimiter a second parse may read by, or undefined: the letter's body begins with it, a
@@ -239,8 +242,8 @@ export function boundaryHintsOf(source: Buffer): string | undefined {
       && /\S/.test(line.charAt(2)) && /\S/.test(line.slice(-1)) && !/\s/.test(line.replace(/ /g, ""));
     const opens = tight || (roomy && (token === undefined || token.includes(" ")));
     if (opens && ++scanned > BOUNDARIES_MAX) return undefined;
-    // The next line alone is asked: a header's name is never longer.
-    const named = opens && PART_HEADER.test(wire.slice(at, at + 200));
+    // The next lines alone are asked: a header's name is never longer.
+    const named = opens && (PART_HEADER.test(wire.slice(at, at + 200)) || (token === undefined && VERSION_FIRST.test(wire.slice(at, at + 200))));
     if (token === undefined) {
       if (named) token = line.slice(2);
       else if (line.trim() !== "" && !USUAL_SENTENCE.test(line.trim())) return undefined;

@@ -1,6 +1,7 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "@ohmail/ui/base";
 import { SettingLine, SettingNote, SettingsSheet } from "@ohmail/ui/mail";
+import { useBrowserOnline } from "@ohmail/app-logic/session/browser-online";
 import { NONE } from "../../host/index.js";
 import { useCalendarDevice } from "../device.js";
 import { useFrame } from "../../frame/commands.js";
@@ -58,22 +59,36 @@ function MailOfferChoices({
   const { host } = useFrame();
   const t = useText("calsettings");
   const [mailboxes, setMailboxes] = useState<Source[] | null>(null);
+  const retry = useRef<(() => void) | null>(null);
   const read = host.reads.mailboxes;
   useEffect(() => {
     // A new reader answers for itself; what the last one said must not stand while it works.
     setMailboxes(null);
+    retry.current = null;
     if (read === NONE) return;
     let live = true;
-    void read().then(
-      (rows) => {
-        if (live) setMailboxes(rows.filter(sourceOf).filter((row) => row.status === "connected"));
-      },
-      () => {},
-    );
+    const start = () => {
+      retry.current = null;
+      void read().then(
+        (rows) => {
+          if (live) setMailboxes(rows.filter(sourceOf).filter((row) => row.status === "connected"));
+        },
+        () => {
+          // A refused read waits for the next return of the network; the retry lives here meanwhile.
+          if (live) retry.current = start;
+        },
+      );
+    };
+    start();
     return () => {
       live = false;
+      retry.current = null;
     };
   }, [read]);
+  const online = useBrowserOnline();
+  useEffect(() => {
+    if (online) retry.current?.();
+  }, [online]);
   const { calendarMailboxesOff, mailEvidenceOff, mailOffers } = device.settings;
   const toggle = (off: readonly string[], key: string, on: boolean) =>
     on ? off.filter((id) => id !== key) : [...off, key];

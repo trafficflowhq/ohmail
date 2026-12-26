@@ -171,7 +171,7 @@ export function useHoursScroller(input: HoursScrollerInput): HoursScroller {
     if (top < el.scrollTop || top + hourPx > el.scrollTop + gridRoom(el).view) {
       el.scrollTop = Math.max(0, top - hourPx);
     }
-  }, [input.focusMinute, hourPx]);
+  }, [input.focusMinute, hourPx, hours.from]);
 
   const onScroll = (e: UIEvent<HTMLDivElement>): void => {
     const el = e.currentTarget;

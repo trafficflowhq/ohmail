@@ -6,10 +6,11 @@ export function calendarInviteeSuggestions(reader: EntityReader, typed: string, 
   const query = typed.trim();
   if (!query) return people.slice(0, 6);
   // Multiword: "lena e" must reach "Lena Eichspan", which per-word matching cannot.
+  // The prefix may start at any word, so "van d" still reaches "Julia van der Meer".
   if (/\s/.test(query)) {
     const prefix = query.toLowerCase().replace(/\s+/g, " ");
     return people
-      .filter((person) => person.name.toLowerCase().replace(/\s+/g, " ").startsWith(prefix))
+      .filter((person) => ` ${person.name.toLowerCase().replace(/\s+/g, " ")}`.includes(` ${prefix}`))
       .slice(0, 6);
   }
   return matchAddresses(people, query, 6);

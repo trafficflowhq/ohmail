@@ -70,14 +70,17 @@ export function useLocalPass(
   trimmed: string,
   alone: SearchPerson | null,
   filtersOnly: boolean,
+  tagId?: string,
 ): LocalPass {
   const key = useIndexKey(engine);
   const asked = useMemo((): LocalPass => {
     if (!trimmed) return { result: null, tookMs: 0, of: key };
     const t0 = performance.now();
-    const r = engine.search(trimmed);
+    const r = tagId
+      ? engine.search(trimmed, { accept: (m) => m.labels?.includes(tagId) === true })
+      : engine.search(trimmed);
     return { result: r, tookMs: Math.max(1, Math.round(performance.now() - t0)), of: key };
-  }, [engine, trimmed, key]);
+  }, [engine, trimmed, key, tagId]);
   const address = alone?.address ?? null;
   const dir = alone?.dir ?? "any";
   const theirs = useMemo((): LocalPass | null => {

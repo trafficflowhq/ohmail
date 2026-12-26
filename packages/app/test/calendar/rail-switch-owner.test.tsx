@@ -1,0 +1,93 @@
+/** @vitest-environment jsdom */
+/** Two accounts each hold a calendar named Work; the switch must say whose it is. */
+import { renderHook } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import type { CalendarConnectionRecord, CalendarRecord } from "@ohmail/wire";
+import type { CalendarMirror } from "../../src/calsetup/index.js";
+import { useRailCalendars } from "../../src/calendar/use-rail-calendars.js";
+
+const state = vi.hoisted(() => ({ mirror: null as CalendarMirror | null }));
+
+vi.mock("../../src/calsetup/index.js", async (o) => {
+  const { NONE } = await import("../../src/host/index.js");
+  return { ...o, useCalendarMirror: () => state.mirror, useSetupPort: () => NONE };
+});
+vi.mock("../../src/frame/commands.js", async (o) => ({ ...o, useReport: () => () => undefined }));
+vi.mock("../../src/calsettings/settings-read.js", async (o) => ({ ...o, useCalendarSettings: () => ({}) }));
+vi.mock("../../src/calendar/check.js", async (o) => ({ ...o, useCalendarCheck: () => null }));
+vi.mock("../../src/calendar/patterns.js", async (o) => ({ ...o, useMailPatterns: () => false }));
+vi.mock("../../src/text/index.js", async (o) => ({
+  ...o,
+  useText: () =>
+    Object.assign(
+      (key: string, values?: Record<string, string>) =>
+        key === "accounts.show" ? `Show ${values?.name ?? ""}` : key,
+      { rich: () => null, has: () => false },
+    ),
+}));
+
+function connection(id: string, label: string, day: string): CalendarConnectionRecord {
+  return {
+    id,
+    label,
+    provider: "google",
+    status: "active",
+    errorCode: null,
+    grantMailboxId: null,
+    serverHost: null,
+    consentedAt: null,
+    lastSyncedAt: null,
+    createdAt: `2026-01-0${day}`,
+    updatedAt: `2026-01-0${day}`,
+  };
+}
+
+function calendar(id: string, connectionId: string, name: string): CalendarRecord {
+  return {
+    id,
+    connectionId,
+    name,
+    color: null,
+    access: "writer",
+    shown: true,
+    timeZone: null,
+    window: null,
+    defaultAlarms: [],
+    lastSyncedAt: null,
+    errorCode: null,
+    updatedAt: "2026-01-01",
+  };
+}
+
+function mirrorWith(calendars: readonly CalendarRecord[]): CalendarMirror {
+  return {
+    port: null,
+    connections: [connection("a", "Home", "1"), connection("b", "Studio", "2")],
+    calendars,
+    tones: new Map(),
+    eventsOn: () => 0,
+  } as unknown as CalendarMirror;
+}
+
+describe("the rail's switch names the account when two accounts hold the same calendar", () => {
+  it("says which account's Work a switch shows", () => {
+    state.mirror = mirrorWith([calendar("work-a", "a", "Work"), calendar("work-b", "b", "Work")]);
+    const { result } = renderHook(() => useRailCalendars());
+    const labels = result.current.rows.map((row) => row.calendars[0]?.switchLabel);
+    expect(labels).toEqual(["Show Work · Home", "Show Work · Studio"]);
+  });
+
+  it("leaves a calendar no other account holds as it was", () => {
+    state.mirror = mirrorWith([
+      calendar("work-a", "a", "Work"),
+      calendar("travel-a", "a", "Travel"),
+      calendar("work-b", "b", "Work"),
+    ]);
+    const { result } = renderHook(() => useRailCalendars());
+    const home = result.current.rows[0];
+    const studio = result.current.rows[1];
+    expect(home?.calendars.map((item) => item.switchLabel)).toEqual(["Show Work · Home", "Show Travel"]);
+    expect(home?.calendars.map((item) => item.name)).toEqual(["Work", "Travel"]);
+    expect(studio?.calendars[0]?.switchLabel).toBe("Show Work · Studio");
+  });
+});

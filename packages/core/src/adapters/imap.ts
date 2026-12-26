@@ -1173,7 +1173,16 @@ function partHeaders(node: MimeStructure): string {
 }
 
 function slimSource(headers: Buffer | undefined, structure: MimeStructure, parts: ReadonlyMap<string, Buffer>): Buffer {
-  const head = (headers ?? Buffer.alloc(0)).toString("latin1").trimEnd();
+  // Trim on the ASCII whitespace of the Latin-1 VIEW only: byte 0xa0 is a no-break space to Unicode,
+  // but here it is the last byte of a UTF-8 character and must survive.
+  const text = (headers ?? Buffer.alloc(0)).toString("latin1");
+  let end = text.length;
+  while (end > 0) {
+    const c = text.charCodeAt(end - 1);
+    if (c !== 13 && c !== 10 && c !== 32 && c !== 9) break;
+    end -= 1;
+  }
+  const head = text.slice(0, end);
   const render = (node: MimeStructure, section: string, includeHeaders: boolean): string => {
     const type = node.type.toLowerCase();
     if (type.startsWith("multipart/") && node.children.length > 0) {

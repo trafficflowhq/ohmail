@@ -51,9 +51,11 @@ export function NoticeHost({
     return () => cancelAnimationFrame(frame);
   }, [presented]);
 
+  const stillStored =
+    front !== undefined && stored.some((n) => n.id === front && (feed === undefined || n.feed === feed));
   useEffect(() => {
-    if (front !== undefined && !standing) setFront(undefined);
-  }, [front, standing]);
+    if (front !== undefined && !stillStored) setFront(undefined);
+  }, [front, stillStored]);
   useEffect(() => {
     if (open && notices.length < 2) setOpen(false);
   }, [open, notices.length]);

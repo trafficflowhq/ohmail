@@ -19,9 +19,16 @@ export function ZoneMenu({
   const zones = [...new Set([zone, "UTC", ...knownZones()])];
   // Spacing like the names, so a pasted id matches too.
   const term = zoneName(query.trim()).toLowerCase();
+  // The same term without accent marks, so an accented fragment still matches.
+  const bare = term.normalize("NFD").replace(/\p{M}/gu, "");
   const city = term && zoneForCity(term);
   const matches = zones
-    .filter((name) => name === city || zoneName(name).toLowerCase().includes(term))
+    .filter(
+      (name) =>
+        name === city ||
+        zoneName(name).toLowerCase().includes(term) ||
+        (bare && bare !== term && zoneName(name).toLowerCase().includes(bare)),
+    )
     .slice(0, 8);
   return (
     <Menu open portal kind="card" anchor={anchor} label={t("create.timeZone")} onClose={close}>

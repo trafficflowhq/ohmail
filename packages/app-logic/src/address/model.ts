@@ -104,12 +104,9 @@ export function useAddressList(input: AddressInput): AddressModel {
       if (seen.has(m.id)) continue;
       seen.add(m.id);
       counts.all += 1;
-      if (pass.direction === "any") {
-        if (same(m.from.address, address)) counts.from += 1;
-        if ([...m.to, ...m.cc].some((p) => same(p.address, address))) counts.to += 1;
-      } else {
-        counts[pass.direction] += 1;
-      }
+      /* Both checks run whatever the direction says: a copied sender counts on each side once. */
+      if (pass.direction === "from" || same(m.from.address, address)) counts.from += 1;
+      if (pass.direction === "to" || [...m.to, ...m.cc].some((p) => same(p.address, address))) counts.to += 1;
     }
   }
   const list = usePlaceList({ ...input, rows });

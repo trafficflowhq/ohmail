@@ -133,7 +133,6 @@ export function createSearchGate(opts: { running?: number; waitMs?: number } = {
   return {
     enter(ask) {
       const set = byAccount.get(ask.accountId) ?? new Set<Entry>();
-      byAccount.set(ask.accountId, set);
       const scope = ask.scope ?? "";
       if (ask.replaces) for (const older of [...set]) if (older.scope === scope && older.question !== ask.question) stopEntry(older);
       let stop: (err: ServiceError) => void = () => undefined;
@@ -142,6 +141,8 @@ export function createSearchGate(opts: { running?: number; waitMs?: number } = {
       stopped.catch(() => undefined);
       const entry: Entry = { accountId: ask.accountId, question: ask.question, scope, stopped: false, waiting: null, stop };
       set.add(entry);
+      // Set after adding: replacing may have dropped the last older entry, and the mapping must stay.
+      byAccount.set(ask.accountId, set);
       let released = false;
       const onAbort = (): void => stopEntry(entry);
       const ticket = (): SearchTicket => {

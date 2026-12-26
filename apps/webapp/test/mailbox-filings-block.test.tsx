@@ -121,9 +121,11 @@ async function render(locale: "en" | "de" = "en"): Promise<HTMLElement> {
   return el;
 }
 
-const button = (name: string): HTMLElement => within(el).getByRole("button", { name });
+/** A filing's button names its folder after its word, so that two groups are told apart aloud. */
+const button = (word: string): HTMLElement =>
+  within(el).getByRole("button", { name: (name) => name === word || name.startsWith(`${word} · `) });
 const filingButtons = (): HTMLElement[] =>
-  within(el).queryAllByRole("button", { name: /^(Try again now|Leave them where they are)$/ });
+  within(el).queryAllByRole("button", { name: /^(Try again now|Leave them where they are) · / });
 const status = (): Array<string | null> => within(el).getAllByRole("status").map((line) => line.textContent);
 
 async function press(label: string): Promise<void> {

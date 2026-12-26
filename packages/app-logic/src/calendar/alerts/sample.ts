@@ -79,9 +79,10 @@ export function calendarSampleOf(input: CalendarSampleInput, before: CalendarSam
     }
     const organizes =
       organizer === null ? record.myAnswer === null : own.has(organizer) || record.ownOrganizer === true;
-    // A verified alias organizer's own seat is not a guest answer.
+    // A verified alias organizer's own seat is not a guest answer, and a booked room is not a guest.
     const invitees = record.invitees.filter(
       (i) =>
+        i.resource !== true &&
         !own.has(addressOf(i.address)) &&
         !(record.ownOrganizer === true && organizer === addressOf(i.address)),
     );

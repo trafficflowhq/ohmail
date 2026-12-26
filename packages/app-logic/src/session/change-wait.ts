@@ -171,7 +171,17 @@ export function phoneChangeWait(send: Send, native = false): () => WakeStreamLik
     if (!answer.ok) return false;
     const hello = await answer.json();
     if (signal.aborted) return false;
-    supported = hello?.features?.syncWait === true;
+    const features = hello?.features;
+    // A greeting without the list is an older server's: settled, and not asked again.
+    if (typeof hello === "object" && hello !== null && !Array.isArray(hello) && features === undefined) {
+      supported = false;
+      return false;
+    }
+    // A malformed greeting is a transient failure: leave support unknown, not settled.
+    if (typeof features !== "object" || features === null || Array.isArray(features)) return false;
+    const syncWait = (features as { syncWait?: unknown }).syncWait;
+    if (syncWait !== undefined && typeof syncWait !== "boolean") return false;
+    supported = syncWait === true;
     return supported;
   };
   return () => (supported === false ? null : changeWait(send, supported ? undefined : check, native));

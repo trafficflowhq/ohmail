@@ -16,7 +16,7 @@
  * the account is out of reach — different facts, said rather than vanished.
  */
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { SettingNote, SettingsSheet } from "@ohmail/ui/mail";
 
@@ -49,26 +49,34 @@ export function DesktopScreeningWords({
   const t = useTranslations("desktopScreener");
   const managed = useManagedService();
   const [read, setRead] = useState<ScreeningRead | null>(null);
+  /* Bumped every time a parent preference is applied, so an opening read that settles afterwards
+     sees it was overtaken and leaves the applied words alone. */
+  const arrival = useRef(0);
 
   useEffect(() => {
     if (door === null) return;
     let cancelled = false;
+    const captured = arrival.current;
     void (async () => {
       try {
         const loaded = await readScreening();
-        if (!cancelled) setRead(loaded);
+        if (!cancelled && arrival.current === captured) setRead(loaded);
       } catch {
         /* A refusal the engine composed — a hosted door with nobody signed in answers one, and so
            does a route that failed for a reason it has already logged. Leave the section undrawn
            rather than showing a broken box: there is no editable value here, and an empty textarea
            over a mailbox that HAS words is the worse failure. */
-        if (!cancelled) setRead(null);
+        if (!cancelled && arrival.current === captured) setRead(null);
       }
     })();
     return () => { cancelled = true; };
   }, [door]);
 
-  useEffect(() => { if (latest) setRead({ state: "ready", pref: latest }); }, [latest]);
+  useEffect(() => {
+    if (!latest) return;
+    arrival.current += 1;
+    setRead({ state: "ready", pref: latest });
+  }, [latest]);
 
   if (read === null || read.state === "not-served") return null;
 

@@ -34,7 +34,9 @@ export interface ContactOf {
 export function useOpenCard(): readonly [ContactOf | null, (next: ContactOf) => void, () => void] {
   const [open, setOpen] = useState<ContactOf | null>(null);
   const press = useCallback(
-    (next: ContactOf) => setOpen((now) => (now?.slot === next.slot ? null : next)),
+    (next: ContactOf) =>
+      // Only a toggle when the old anchor still lives in the document; a remounted row brings a replacement button.
+      setOpen((now) => (now?.slot === next.slot && now.anchor.isConnected ? null : next)),
     [],
   );
   const close = useCallback(() => setOpen(null), []);

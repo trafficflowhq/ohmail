@@ -48,9 +48,16 @@ export function parseOperators(text: string): TypedText {
     if (i >= text.length) break;
     const at = i;
     const startsQuoted = quoted;
+    /* A mark opens after a word's start, a single leading minus or one or more opening parens; else it opens none. */
+    let lead = true;
     while (i < text.length && !isSpace(text[i]!)) {
-      // A mark opens a phrase only where a word begins: the inch in 5" and a value like from:"Anna" open none.
-      if (text[i] === '"') quoted = quoted ? false : i === at || (i === at + 1 && text[at] === "-");
+      if (text[i] === '"') {
+        quoted = quoted ? false : lead;
+        lead = false;
+      } else {
+        const c = text[i]!;
+        lead = i === at ? c === "-" || c === "(" : lead && c === "(";
+      }
       i++;
     }
     const token = text.slice(at, i);

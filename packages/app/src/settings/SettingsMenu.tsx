@@ -57,6 +57,8 @@ export function SettingsMenu({ menu, current, phone, leading, calendarFirst, too
     }
     const resize = new ResizeObserver(reveal);
     resize.observe(scroller);
+    // The row can grow by itself; watch it too so the reveal runs when its height changes.
+    resize.observe(row);
     return () => resize.disconnect();
   }, [current, currentIndex]);
 

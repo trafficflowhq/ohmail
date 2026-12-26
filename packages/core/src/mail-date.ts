@@ -33,12 +33,18 @@ export function mailDate(v: unknown): Date | null {
   return retryClock(v);
 }
 
-/** A second pass for times split by a comment across the clock colon; the long ninth-month spelling reads as Sep. */
+/** A second pass for times split by a comment across the clock colon or after an offset sign; the long ninth-month spelling reads as Sep. */
 function retryClock(v: string): Date | null {
   if (v.length > MAX_READ) return null;
   const s = uncomment(v);
   if (s === null) return null;
-  const m = FORM.exec(s.replace(/\s+/g, " ").trim().replace(/(\d)\s*:\s*(\d)/g, "$1:$2"));
+  const m = FORM.exec(
+    s
+      .replace(/\s+/g, " ")
+      .trim()
+      .replace(/(\d)\s*:\s*(\d)/g, "$1:$2")
+      .replace(/([+-])\s+(\d{2}:?\d{2})$/, "$1$2"),
+  );
   if (m === null) return null;
   if (m[2]!.toLowerCase() === "sept") m[2] = "Sep";
   const read = fromParts(m);

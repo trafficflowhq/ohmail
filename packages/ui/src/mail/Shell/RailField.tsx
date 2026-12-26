@@ -94,11 +94,9 @@ export function RailField({
           onKeyDown={keys}
         />
       </span>
-      {reason ? (
-        <p className="oh-text oh-railnote" id={hint} role="status">
-          {reason}
-        </p>
-      ) : null}
+      <p className={reason ? "oh-text oh-railnote" : "oh-vh"} id={hint} role="status">
+        {reason}
+      </p>
     </>
   );
 }

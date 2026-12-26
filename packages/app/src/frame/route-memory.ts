@@ -133,7 +133,9 @@ export function useRouteMemory(route: Route, home: Route) {
   if (route.stage !== null) return memory;
 
   const saved = memory.current;
-  if (route.place !== "search") saved.searchFrom = route;
+  // A calendar detour under an open mail search must not steal the search's return place.
+  if (route.place !== "search" && !(isCalendarPlace(route.place) && saved.lastMail.place === "search"))
+    saved.searchFrom = route;
   if (isCalendarPlace(route.place)) {
     saved.lastCalendar = route;
     if (route.place !== "calsettings") saved.beforeCalendarSettings = route;

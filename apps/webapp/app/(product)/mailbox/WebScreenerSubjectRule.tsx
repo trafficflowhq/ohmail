@@ -195,14 +195,14 @@ export function WebScreenerSubjectRule({
         subject: available ? <MenuItem icon="plus" onPress={() => begin(anchor.current)}>{t("cardSubject")}</MenuItem> : undefined,
         seeAll: audited?.length ? onAudit : undefined,
       })}
-      {auditOpen && audited ? (
+      {auditOpen && screening && audited ? (
         <SenderAuditPanel
           onClose={onClose}
           onBack={onBack}
           state={{
-            title: domainScope ? displayDomainLabel(senderAddress) : displayAddress(senderAddress),
+            title: domainScope ? displayDomainLabel(screening.address) : displayAddress(screening.address),
             domain: domainScope,
-            name: screening?.name ?? undefined,
+            name: screening.name ?? undefined,
             rows: audited,
           }}
         />

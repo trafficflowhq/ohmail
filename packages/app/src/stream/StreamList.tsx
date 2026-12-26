@@ -77,6 +77,9 @@ function ItemRow({
   const sentAddress = recipient?.extra === 0 && answered?.to?.[0]?.name ? recipient.address : undefined;
   const byline = sent?.label ?? who.name;
   const stamp = stampOf(shown.date, t, locale);
+  /* The total rides with the row's words when the subject does not already carry it, so a reader hears it once. */
+  const amount = model.place === "receipts" ? receiptAmount(m, model.textOf(m.id)) : undefined;
+  const amountSaid = amount && !m.subject?.includes(amount) ? amount : null;
   const pick = selection.rowProps(m.id);
   const { selected, press } = useStagedRow(m.id, (model.openId ?? model.standingId) === m.id);
   const route = useRowRoutes(model.place === "news" ? "reads" : "receipts")(
@@ -99,7 +102,7 @@ function ItemRow({
       preview={shown.snippet ?? undefined}
       when={shown.date ? model.stamp(shown.date) : ""}
       whenTitle={stamp.full}
-      amount={model.place === "receipts" ? receiptAmount(m, model.textOf(m.id)) : undefined}
+      amount={amount}
       file={m.hasAttachments ? t("item.file") : undefined}
       open={selected}
       cursor={selected && !model.openId}
@@ -118,7 +121,9 @@ function ItemRow({
         selected: selection.ids.length ? pick.picked === true : selected,
         stop: selected,
         place: position,
-        spoken: [t("item.keyboardOpen"), unread ? message("rowUnread") : null].filter(Boolean).join(". "),
+        spoken: [t("item.keyboardOpen"), unread ? message("rowUnread") : null, amountSaid]
+          .filter(Boolean)
+          .join(". "),
       }}
       mark={{ id: m.id, index, unseen: m.unread }}
     />
