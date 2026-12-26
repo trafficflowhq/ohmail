@@ -13,7 +13,7 @@ import { NO_DETAILS, refusalOf } from "@ohmail/app-logic/mailboxes/connect/refus
 import { echoes, reveal, type Secret } from "@ohmail/app-logic/mailboxes/connect/secret";
 import { mailboxIdOfAnswer } from "@ohmail/app-logic/mailboxes/connect/subject";
 import {
-  SIGN_IN_FAILURES, SIGN_IN_REFUSALS, type Answered, type ConnectInput, type ConnectPurposeKind, type Refusal,
+  GOOGLE_FAILURES, SIGN_IN_FAILURES, SIGN_IN_REFUSALS, type Answered, type ConnectInput, type ConnectPurposeKind, type Refusal,
   type SignInFailureReason, type SignInProvider, type SignInRefusalReason, type SignInReturn,
 } from "@ohmail/app-logic/mailboxes/connect/types";
 import { NONE, type ConnectWire, type None, type ProviderSignInWire, type Signal } from "@ohmail/app/host";
@@ -22,7 +22,7 @@ import { SELF_HOST_BUILD } from "../../hello";
 import { SessionBusyError } from "../../session-refresh";
 import { readMicrosoftApproval, readMicrosoftDoor } from "./microsoft-door";
 import {
-  oauthOutcome, rememberOAuthLanding, rememberOAuthOwner, subscribeOAuthOutcome, takeJoinOAuthOutcome,
+  oauthOutcome, rememberOAuthLanding, rememberOAuthOwner, standAtMailbox, subscribeOAuthOutcome, takeJoinOAuthOutcome,
   type JoinOAuthOutcome, type OAuthLanding, type OAuthOutcome,
 } from "./oauth-return";
 
@@ -132,17 +132,18 @@ function isProviders(address: string, provider: SignInProvider): boolean {
 const refusalReason = (raw: string): SignInRefusalReason =>
   (SIGN_IN_REFUSALS as readonly string[]).includes(raw) ? (raw as SignInRefusalReason) : "consent_failed";
 const failureReason = (raw: string | null): SignInFailureReason | null =>
-  raw !== null && (SIGN_IN_FAILURES as readonly string[]).includes(raw) ? (raw as SignInFailureReason) : null;
+  raw !== null && ([...SIGN_IN_FAILURES, ...GOOGLE_FAILURES] as readonly string[]).includes(raw) ? (raw as SignInFailureReason) : null;
 
 /** What the page's own return store holds, as the form reads it: reasons narrowed, nothing raw. */
 function ofPage(outcome: OAuthOutcome | null): SignInReturn | null {
   if (outcome === null) return null;
   if (outcome.kind === "running") return { kind: "running" };
-  if (outcome.kind === "connected") return { kind: "connected", created: outcome.created, address: outcome.address };
-  const google = outcome.provider === "google" ? { provider: "google" as const } : {};
+  const whose = outcome.mailbox === undefined ? {} : { mailbox: outcome.mailbox };
+  if (outcome.kind === "connected") return { kind: "connected", created: outcome.created, address: outcome.address, ...whose };
+  const google = { ...(outcome.provider === "google" ? { provider: "google" as const } : {}), ...whose };
   if (outcome.kind === "refused") return { kind: "refused", reason: refusalReason(outcome.reason), ...google };
   return {
-    kind: "failed", reason: null, message: outcome.message.slice(0, SENTENCE_MAX), ...google,
+    kind: "failed", reason: failureReason(outcome.reason ?? null), message: outcome.message.slice(0, SENTENCE_MAX), ...google,
     ...(outcome.calm === true ? { calm: true as const } : {}),
   };
 }
@@ -212,7 +213,8 @@ function signInOf(o: WebConnectWire): ProviderSignInWire {
         if (!stillWanted()) return "retired" as const;
         if (typeof authorizeUrl !== "string" || typeof state !== "string" || !isProviders(authorizeUrl, provider)) throw NO_ANSWER;
         rememberOAuthOwner(state, o.owner());
-        rememberOAuthLanding(landing, state);
+        rememberOAuthLanding(landing, state, mailboxId);
+        if (mailboxId !== undefined && landing === "settings") standAtMailbox(mailboxId);
         (o.leave ?? ((url: string) => window.location.assign(url)))(authorizeUrl);
         return "leaving" as const;
       }),

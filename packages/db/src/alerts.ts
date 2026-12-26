@@ -9,6 +9,7 @@ import {
   apiFaultWindow, poolerRefusalsInWindow, ENTITLEMENTS_FAULT_GRAIN, ENTITLEMENTS_FAULT_ROUTE_PREFIX,
   type ApiFaultArm, type ApiFaultRouteCount,
 } from "./api-faults.js";
+import type { RefusedSignInAccount, RefusedSignInsReader } from "./refused-sign-in-reader.js";
 import { alertRoster, staleBrowserSessions } from "./roster-db.js";
 import type { Tx } from "./change-log.js";
 import type { Alert, AlertClass, AlertKind, AlertSeverity } from "./alert-types.js";
@@ -475,6 +476,11 @@ export interface EvaluateOptions {
    */
   accountsAtCap?: AccountsAtCapReader | null | undefined;
   /**
+   * WHICH PAYING ACCOUNTS HAVE A MAILBOX REFUSED AT SIGN-IN — composed by the host (`refusedSignInsOf`), with
+   * `accountsAtCap`'s three answers: `null` states that nobody pays here, absent is no reader.
+   */
+  refusedSignIns?: RefusedSignInsReader | null | undefined;
+  /**
    * Whether this deployment runs an API alert arm. The worker states it from its `apiCron` config:
    * that pair's secret must match the API host's, so it exists only beside an API host with armed
    * internal routes. Absent ⇒ a single-arm deployment, where an API arm that never ran is a choice
@@ -658,6 +664,8 @@ export const ALERT_KIND_ARMS: { readonly [K in AlertKind]: AlertKindArms } = {
   sync_lag: readHere("sync_lag"),
   // Unread when the host stated no at-cap reader: a pass without one cannot clear another's row.
   storage_at_cap: readHere("storage_at_cap"),
+  // Unread without a reader, for the same reason.
+  sign_in_refused: readHere("sign_in_refused"),
   device_sync_stale: readHere("device_sync_stale"),
   session_sync_stale: readHere("session_sync_stale"),
   session_reuse_revoked: readHere("session_reuse_revoked"),
@@ -1418,6 +1426,21 @@ export async function evaluateAlertsWithScope(
       // than inherit the signal's confirmation.
       signature: `${capWide ? "incident" : "signal"}|${atCapOnDuty.length}`,
     });
+  }
+
+  // 6. A paying account's mailboxes refused at sign-in for an hour, one alert per account. No reader is
+  // UNREAD and a short reading PARTIAL, on rule 5's terms: neither clears a standing row.
+  if (opts.refusedSignIns === undefined) markUnread("sign_in_refused", "no_reader");
+  else if (opts.refusedSignIns !== null) {
+    try {
+      const reading = await opts.refusedSignIns(db, now);
+      if (reading.read < reading.total) markUnread("sign_in_refused", "partial");
+      alerts.push(...reading.refused.map((a) => refusedSignInAlert(a, now)));
+    } catch (err) {
+      const code = (err as { code?: string })?.code ?? (err as { cause?: { code?: string } })?.cause?.code;
+      if (code !== "42501") throw err;
+      markUnread("sign_in_refused", "refused");
+    }
   }
 
   // 8. A paired native device that stopped syncing. The population is `devices.last_synced_at`
@@ -2446,6 +2469,33 @@ export async function evaluateAlertsWithScope(
   };
 }
 
+/** How long a refusal is an incident; past it the row stands on the board as a signal until it is mended. */
+const REFUSED_SIGN_IN_INCIDENT_MS = 12 * 60 * 60 * 1000;
+
+/** One account's alert. The id is shortened where a person reads it, and nothing in it names a person. */
+function refusedSignInAlert(a: RefusedSignInAccount, now: Date): Alert {
+  const age = now.getTime() - a.since.getTime();
+  const incident = age <= REFUSED_SIGN_IN_INCIDENT_MS;
+  const one = a.mailboxes === 1;
+  return {
+    key: `sign_in_refused:${a.accountId}`,
+    kind: "sign_in_refused",
+    severity: incident ? "critical" : "warning",
+    cls: incident ? "incident" : "signal",
+    title: `${a.mailboxes} mailbox${one ? "" : "es"} of paying account ${a.accountId.slice(0, 8)} ${one ? "is" : "are"} refused at sign-in`,
+    detail:
+      `The provider has refused the stored sign-in for an hour or more, and no new mail arrives there. ` +
+      `Provider: ${a.providers.join(", ")}. Refused since ${a.since.toISOString().slice(0, 16).replace("T", " ")} UTC. ` +
+      `Only the person can sign in again; the mail about it goes to them by itself where it is switched on.`,
+    count: a.mailboxes,
+    oldestSeconds: Math.round(age / 1000),
+    affectedAccounts: 1,
+    fixHref: `/accounts/${a.accountId}`,
+    signature: `${incident ? "incident" : "signal"}|${a.mailboxes}`,
+    levels: [a.mailboxes],
+  };
+}
+
 /**
  * The newest cloud migration this bundle ships with — the `when` of the journal's last entry. A
  * pinned constant rather than a read of the journal file, for two reasons: this module rules out
@@ -2455,7 +2505,7 @@ export async function evaluateAlertsWithScope(
  * nothing. `journal-split.test.ts` asserts this equals the journal's true maximum, so a migration
  * added without moving this line is a red test.
  */
-export const CLOUD_JOURNAL_HEAD_WHEN = 1796730019963;
+export const CLOUD_JOURNAL_HEAD_WHEN = 1798304158063;
 
 /** One project's summed traffic over the rule's window. */
 export interface PlatformSignalWindow {

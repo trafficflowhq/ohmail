@@ -41,7 +41,7 @@ import {
   type Parked,
   type Stepped,
 } from "./state.js";
-import type { Answered, Connected, ConnectProbed, MailboxId } from "./types.js";
+import type { Answered, Connected, ConnectPatch, ConnectProbed, MailboxId } from "./types.js";
 
 export * from "./state.js";
 
@@ -140,7 +140,11 @@ function answered(state: ConnectState, answer: Answered<unknown>, facts: Connect
     const done: ConnectOutcome =
       act.verb === "edit"
         ? // The mailbox that was asked: an answer names none.
-          { kind: "saved", mailboxId: act.subject as MailboxId }
+          {
+            kind: "saved",
+            mailboxId: act.subject as MailboxId,
+            ...((act.body as ConnectPatch).imap?.pass ? {} : { nameOnly: true }),
+          }
         : {
             kind: "connected",
             mailboxId: (answer.value as Connected).mailboxId,

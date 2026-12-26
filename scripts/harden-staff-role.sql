@@ -917,6 +917,13 @@ REVOKE ALL ON public.account_closures FROM ohmail_admin;
 GRANT SELECT (account_id, closed_at, closed_by_staff_id, request_id)
   ON public.account_closures TO ohmail_admin;
 
+-- `mailbox_sign_in_refusals` (cloud 0114) — when a mailbox's provider first and last refused its sign-in, and when
+-- a completed sync ended that: two ids and three instants. The API's alert pass reads it. SELECT ONLY, and never
+-- when its person was mailed about it. Cloud 0114 grants the same stanza where this role exists.
+REVOKE ALL ON public.mailbox_sign_in_refusals FROM ohmail_admin;
+GRANT SELECT (account_id, mailbox_id, first_refused_at, last_refused_at, ended_at)
+  ON public.mailbox_sign_in_refusals TO ohmail_admin;
+
 -- ── 11. WHAT IS DELIBERATELY NOT GRANTED, and is enforced by the step-2 blanket revoke ────
 --
 --   messages            the ROW is the oracle; §4 has the argument

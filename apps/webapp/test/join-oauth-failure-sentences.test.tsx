@@ -155,14 +155,14 @@ describe("the wizard words a failed Microsoft sign-in itself", () => {
   });
 
   it("a declined consent is said, and not as an alert", async () => {
-    await signInReturns("oauth=error&reason=consent_declined");
+    await signInReturns("oauth=error&reason=consent_declined&state=STATE-F");
     const ui = await wizard();
     expect(ui.alert()).toBeNull();
     expect(ui.host.querySelector('[role="status"]')?.textContent).toBe(en.mailboxes.oauth_consent_declined);
   });
 
   it("the bounce's own refusal uses its sentence, which names no other screen", async () => {
-    await signInReturns("oauth=error&reason=admin_consent_required");
+    await signInReturns("oauth=error&reason=admin_consent_required&state=STATE-F");
     const ui = await wizard();
     expect(ui.alert()).toBe(en.mailboxes.oauth_admin_consent_required);
   });

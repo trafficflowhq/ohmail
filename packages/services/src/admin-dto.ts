@@ -13,7 +13,7 @@
 
 export type AdminSeverity = "ok" | "warn" | "bad" | "idle";
 export type AdminAlertKind =
-  | "worker_down" | "sends_stuck" | "sync_lag" | "storage_at_cap"
+  | "worker_down" | "sends_stuck" | "sync_lag" | "storage_at_cap" | "sign_in_refused"
   | "device_sync_stale"
   | "session_sync_stale" | "session_reuse_revoked"
   // This union is a MIRROR of `AlertKind` in `alerts.ts`, and a census in the console's own suite

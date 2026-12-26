@@ -85,7 +85,8 @@ export type ConnectOutcome =
       /** A name the server kept although none was asked for (`Connected.nameLeft`): the form says so before it ends. */
       readonly nameLeft?: string;
     }
-  | { readonly kind: "saved"; readonly mailboxId: MailboxId };
+  /** `nameOnly`: the edit carried no new password, so it answers no refused one. */
+  | { readonly kind: "saved"; readonly mailboxId: MailboxId; readonly nameOnly?: true };
 
 export interface ConnectState {
   readonly typed: ConnectTyped;

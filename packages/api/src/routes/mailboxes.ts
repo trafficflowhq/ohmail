@@ -635,6 +635,7 @@ export const mailboxRoutes: Route[] = [
       const dto = await mailbox(deps).update(serviceContext(deps, req), params.id!, body, {
         probe: makeImapProbe(deps),
         smtpProbe: makeSmtpProbe(deps),
+        ...(deps.services?.passwordCoversSending ? { sendingToo: true as const } : {}),
       });
       return jsonResponse(dto);
     },

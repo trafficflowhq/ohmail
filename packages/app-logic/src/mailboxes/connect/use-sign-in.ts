@@ -3,7 +3,13 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { NONE, type ConnectFormInput, type SignInCalls } from "./calls.js";
 import { reasonCodeOf, saidOf, saidOfReturn } from "./refusal.js";
-import { deviceSignInFailureKey, deviceSignInRefusalCode, PRESET_OF_SIGN_IN, WAYS_SHUT } from "./sign-in.js";
+import {
+  deviceSignInFailureKey,
+  deviceSignInRefusalCode,
+  googleStartFailure,
+  PRESET_OF_SIGN_IN,
+  WAYS_SHUT,
+} from "./sign-in.js";
 import type { Answered, CodeCeremony, SignInProvider, SignInReturn, SignInWays } from "./types.js";
 import { NO_ANSWER, type Machine } from "./use-machine.js";
 
@@ -29,10 +35,13 @@ export function useWays(signIn: SignInCalls | "none"): SignInWays | null {
   return answer?.wire === signIn ? answer.ways : null;
 }
 
+/** The returns a mailbox's form has said: a form opened again after them starts afresh. */
+const told = new WeakSet<SignInReturn>();
+
 /**
- * A SIGN-IN THAT CAME BACK WITH NOTHING CONNECTED is said where its landing is this form: the join. Elsewhere the
- * landing is the Mailboxes pane, which draws it. Once per return, and it presses nothing: a refused sign-in is
- * started again only by the person.
+ * A SIGN-IN THAT CAME BACK WITH NOTHING CONNECTED is said where its landing is this form: the join, and the form of
+ * the mailbox whose sign-in it was. Elsewhere the landing is the Mailboxes pane, which draws it. Once per return, and
+ * it presses nothing: a refused sign-in is started again only by the person.
  */
 export function useSignInReturn(input: ConnectFormInput, machine: Machine): boolean {
   const signIn = input.door.signIn;
@@ -43,14 +52,21 @@ export function useSignInReturn(input: ConnectFormInput, machine: Machine): bool
   );
   const said = useRef<SignInReturn | null>(null);
   const { purpose } = input;
+  const mailbox = input.subject?.id;
   const { dispatch } = machine;
   useEffect(() => {
-    if (purpose !== "join" || returned === null || said.current === returned) return;
-    said.current = returned;
+    if (returned === null || said.current === returned) return;
     if (returned.kind !== "refused" && returned.kind !== "failed") return;
+    if (purpose !== "join") {
+      if (mailbox === undefined || returned.mailbox !== mailbox || told.has(returned)) return;
+      told.add(returned);
+      dispatch({ kind: "said", shown: saidOfReturn(returned, purpose), reason: returned.reason });
+      return;
+    }
+    said.current = returned;
     dispatch({ kind: "provider", id: PRESET_OF_SIGN_IN[returned.provider ?? "microsoft"], byHand: true });
     dispatch({ kind: "said", shown: saidOfReturn(returned, purpose), reason: returned.reason });
-  }, [purpose, returned, dispatch]);
+  }, [purpose, mailbox, returned, dispatch]);
   return purpose === "join" && (returned?.kind === "refused" || returned?.kind === "failed");
 }
 
@@ -185,9 +201,13 @@ export function useSignInPress(
         afterFactor: false,
         factor: false,
       };
+      const google = by.provider === "google" ? googleStartFailure(answer.refusal) : null;
       dispatch({
         kind: "said",
-        shown: { said: saidOf(answer.refusal, context), calm: false },
+        shown:
+          google !== null
+            ? saidOfReturn({ kind: "failed", reason: google, message: null, provider: "google" }, purpose)
+            : { said: saidOf(answer.refusal, context), calm: false },
         reason: reasonCodeOf(answer.refusal),
       });
     })();

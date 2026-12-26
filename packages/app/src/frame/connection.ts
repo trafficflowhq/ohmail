@@ -12,13 +12,17 @@ import {
   type StoreRefusals,
 } from "@ohmail/app-logic/mail-state/mail-state";
 import { shortCivilDateStamp } from "@ohmail/app-logic/text/format";
-import { MIRROR_STORE_REFUSED_DETAIL, mailboxErrorKey } from "@ohmail/app-logic/mail-state/mailbox-error-key";
+import {
+  isSignInError,
+  MIRROR_STORE_REFUSED_DETAIL,
+  mailboxErrorKey,
+} from "@ohmail/app-logic/mail-state/mailbox-error-key";
 import type { NoticeAct } from "@ohmail/ui/base";
 import type { HostConnectionState, HostSession } from "../host/index.js";
 import type { ConnectionReason } from "./commands.js";
 import type { FrameNotice, Recover } from "./contract.js";
 import { serviceWords } from "./connection-service.js";
-import { mailboxPress } from "./mailbox-press.js";
+import { mailboxNotice, mailboxPress, severalSignIns } from "./mailbox-press.js";
 import { useLocale, useText, useTimeZone, type Locale, type Text } from "../text/index.js";
 
 export const CONNECTION_KINDS = [
@@ -73,7 +77,7 @@ export function mailboxErrorClass(mail: MailState): "mailServerDown" | "mailboxP
     mail.errorLocalServer,
   );
   if (mail.unreachable === true || SERVER_DOWN.has(key)) return "mailServerDown";
-  if (key.startsWith("err_auth") || key.startsWith("err_credential")) return "mailboxPassword";
+  if (isSignInError(key)) return "mailboxPassword";
   return "mailboxSync";
 }
 
@@ -116,7 +120,7 @@ export interface ConnectionActs {
   readonly follow: (href: string) => void;
   /** Where Connect leads a person with no mailbox; absent, to the mailboxes. */
   readonly connect?: () => void;
-  /** On the Mailboxes page: `mailboxes` opens the form that answers a refused password with the row. */
+  /** `mailboxes` leads to the form that answers a refused sign-in, with the row. */
   readonly signsIn?: boolean;
 }
 
@@ -168,24 +172,12 @@ function mailboxDetails(
     (r) => refusalsFigure(r, locale, tm),
     mail.errorLocalServer,
   );
-  const title = mail.address
-    ? t("connection.mailboxFailed.named", { address: mail.address })
-    : t("connection.mailboxFailed.title");
+  const title = severalSignIns(kind, mail)
+    ? notice.title
+    : mail.address
+      ? t("connection.mailboxFailed.named", { address: mail.address })
+      : t("connection.mailboxFailed.title");
   return { ...notice, title, line: tm(sentence.key, sentence.values) || undefined };
-}
-
-function mailboxNotice(
-  kind: "mailServerDown" | "mailboxPassword" | "mailboxSync",
-  mail: MailState,
-  t: Text,
-): FrameNotice {
-  const key = mail.address ? "named" : "title";
-  return {
-    kind,
-    id: mail.mailboxId,
-    title: t(`connection.${kind}.${key}`, mail.address ? { address: mail.address } : undefined),
-    hot: true,
-  };
 }
 
 /** The calendar day of an instant in a zone, as one comparable string. */

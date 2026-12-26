@@ -54,7 +54,7 @@ import { useDefaultMailNotice } from "./DesktopDefaultMail.js";
 import { AiPane, useAiBudgetSummary, type AiCredits } from "@ohmail/app/settings/ai";
 import { DesktopAiAccount, useDesktopUsage } from "./DesktopAiAccount.js";
 import type { MailboxOperations } from "@ohmail/app/mailboxes";
-import { DesktopMailboxes, indexingPercent, readMirrorFreshness, readSearchIndexVia } from "./DesktopMailboxes.js";
+import { indexingPercent, readMirrorFreshness, readSearchIndexVia } from "./mirror-readings.js";
 import { ownModelAutoSuggest } from "./local-auto-suggest.js";
 import { DesktopScreening, DesktopUnsubscribeSettings, ScreeningOffline } from "./DesktopScreening.js";
 import { AiProviderForm } from "./DesktopAiSettings.js";
@@ -92,6 +92,7 @@ import { lazyView } from "@ohmail/app/frame";
 import { DesktopPairingDevices } from "./desktop-devices-door.js";
 
 const DesktopAbout = lazyView(() => import("./DesktopAbout.js").then((m) => ({ default: m.DesktopAbout })));
+const DesktopMailboxes = lazyView(() => import("./DesktopMailboxes.js").then((m) => ({ default: m.DesktopMailboxes })));
 
 export interface DesktopFrameProps {
   engine: OhmailEngine;

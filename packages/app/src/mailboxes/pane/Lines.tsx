@@ -14,9 +14,12 @@ import { useLine, useSay } from "./say.js";
  */
 export function PaneLines({
   model,
+  told,
   microsoftApproval,
 }: {
   readonly model: PaneModel;
+  /** The last press's outcome is said at a form instead (`Outcome`). */
+  readonly told: boolean;
   readonly microsoftApproval?: () => Promise<string | null>;
 }): ReactNode {
   const say = useSay();
@@ -51,7 +54,7 @@ export function PaneLines({
           <SettingNote>{say({ key: "listBehind" })}</SettingNote>
         </div>
       ) : null}
-      {model.finishing ? (
+      {model.back?.kind === "running" ? (
         <div role="status">
           <SettingNote>{say({ key: "oauthFinishing" })}</SettingNote>
         </div>
@@ -62,11 +65,7 @@ export function PaneLines({
       {gatedLine !== null ? <RefusalLine alert>{gatedLine}</RefusalLine> : null}
       {/* A note that warns is a status by itself. */}
       {lines.nothingRan ? <SettingNote warn>{say({ key: "cancelledNothingChanged" })}</SettingNote> : null}
-      {lines.notice !== null ? (
-        <div role="status">
-          <SettingNote>{line(lines.notice)}</SettingNote>
-        </div>
-      ) : null}
+      {told ? null : <Outcome model={model} />}
       {trying !== null && !list.behind ? (
         <div role="status">
           <SettingNote>
@@ -82,5 +81,16 @@ export function PaneLines({
         </div>
       ) : null}
     </>
+  );
+}
+
+/** What the last press came to: above the rows, or at the form that followed it by itself, where the person now is. */
+export function Outcome({ model }: { readonly model: PaneModel }): ReactNode {
+  const line = useLine();
+  const { notice } = model.lines;
+  return notice === null ? null : (
+    <div role="status">
+      <SettingNote>{line(notice)}</SettingNote>
+    </div>
   );
 }

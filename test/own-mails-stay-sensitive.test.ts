@@ -52,6 +52,10 @@ const STATES: Array<[string, TemplateName, unknown]> = [
     [`subscription-page.${lang}`, "billing_link", { locale: lang, billingUrl: "https://ohmail.app/account/manage", supportEmail: SUPPORT }],
     [`storage-near.${lang}`, "storage_near", STORAGE(lang)],
     [`storage-full.${lang}`, "storage_full", { ...STORAGE(lang), usedBytes: 4_000_000_000, importing: false }],
+    [`mailbox-sign-in.${lang}`, "sign_in_refused", {
+      locale: lang, reminder: false, at: Date.UTC(2026, 11, 14, 12), supportEmail: SUPPORT,
+      mailboxes: [{ address: "studio@brightloom.example", provider: "gmail", byPassword: true, since: Date.UTC(2026, 11, 14, 10, 58) }],
+      mailboxUrl: "https://app.ohmail.app/login#/settings/mailboxes?mailbox=0a000000-0000-4000-8000-000000000001" }],
   ]),
 ];
 

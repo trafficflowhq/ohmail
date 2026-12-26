@@ -131,9 +131,17 @@ describe("ResendMailer — every failure is a value, never an exception", () => 
       const http = recorder({ status, body: `{"message":"nope","name":"validation_error"}` });
       const res = await mailer(http).send("reader@example.com", "waitlist_confirmation", DATA);
       expect(res, `status ${status}`).toEqual({
-        status: "failed", retryable, error: `resend_${status}: validation_error`,
+        status: "failed", retryable, error: `resend_${status}: validation_error`, ...(status < 500 ? { refused: true } : {}),
       });
     }
+  });
+
+  it("says refused only for an answer that means nothing was taken: never a lost one, a server's fault or a key in use", async () => {
+    const said = async (status: number) => mailer(recorder({ status, body: "{}" })).send("r@example.com", "waitlist_confirmation", DATA);
+    for (const no of [400, 401, 403, 422, 429]) expect(await said(no), String(no)).toMatchObject({ status: "failed", refused: true });
+    for (const unsure of [408, 409, 500, 502, 503]) expect(await said(unsure), String(unsure)).not.toHaveProperty("refused");
+    const lost = await mailer(recorder(() => { throw new Error("socket hang up"); })).send("r@example.com", "waitlist_confirmation", DATA);
+    expect(lost).not.toHaveProperty("refused");
   });
 
   it("reduces the provider body to an allow-listed CODE, never prose", async () => {

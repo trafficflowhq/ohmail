@@ -9,8 +9,8 @@ import {
   oauthCeremonySpentBy, pruneOAuthCeremonies, recordGoogleMailSignIn,
 } from "@trafficflow/db/cloud";
 import { mailboxes, mailboxCredentials, type AccessVerdict, type Tx } from "@trafficflow/db";
-import { and, eq, sql } from "drizzle-orm";
-import { ServiceError, throttleKeysFor, withAccountTx } from "@trafficflow/services/mail";
+import { and, eq, ne, sql } from "drizzle-orm";
+import { ServiceError, StartedForAnother, throttleKeysFor, withAccountTx } from "@trafficflow/services/mail";
 import { noteConnectAttempt } from "../connect-attempt-note.js";
 import { serviceContext } from "../context.js";
 import type { ApiDeps } from "../deps.js";
@@ -49,14 +49,16 @@ const invalidState = (): ServiceError => new ServiceError(
 );
 
 /**
- * The session's own account presents a state it already spent: a reloaded page or a restored tab, after a sign-in
- * that was finished. Said as that, calmly, under the same code and status as an unknown state: nothing is wrong
- * with the mailbox, and nothing is to be done but look at the list.
+ * The session's own account presents a state it already spent: a reloaded page or a restored tab. Said as that,
+ * calmly, under the same code and status as an unknown state. That it was spent says nothing of how it ended, so
+ * `connected` is how the mailbox it was for stands now.
  */
-const spentState = (): ServiceError => new ServiceError(
+const spentState = (connected: boolean): ServiceError => new ServiceError(
   "oauth_state_invalid", 400,
-  "That Google sign-in was already used. If the mailbox is in your list, it is connected. If it is not, start again from Settings.",
-  { reason: "state_spent" },
+  connected
+    ? "That Google sign-in was already used. The mailbox is connected."
+    : "That Google sign-in was already used. If the mailbox still needs it, start again from Settings.",
+  { reason: connected ? "state_spent_connected" : "state_spent" },
 );
 
 /**
@@ -83,19 +85,55 @@ async function mayStartGoogleMail(deps: ApiDeps, accountId: string): Promise<boo
   return paidForGoogleSeats(await port.access(accountId));
 }
 
+const mailboxGone = (): ServiceError => new ServiceError(
+  "validation_failed", 409,
+  "The mailbox this Google sign-in was for is no longer connected, so nothing was changed.", { reason: "mailbox_gone" },
+);
+
+const sessionChanged = (): ServiceError => new ServiceError(
+  "validation_failed", 409,
+  "You signed in to ohmail again after starting this Google sign-in, so nothing was changed. Start it again.",
+  { reason: "session_changed" },
+);
+
+/** The mailbox a sign-in was started for, while it is still connected. */
+async function boundMailbox(deps: ApiDeps, accountId: string, id: string): Promise<{ address: string; status: string } | null> {
+  const [m] = await (deps.db as unknown as Tx).select({ address: mailboxes.address, status: mailboxes.status }).from(mailboxes)
+    .where(and(eq(mailboxes.id, id), eq(mailboxes.accountId, accountId), ne(mailboxes.status, "disabled"))).limit(1);
+  return m ?? null;
+}
+
+/** What a state that cannot be spent is answered. A read that fails is the answer it refines: the invalid link. */
+async function unspendable(deps: ApiDeps, accountId: string, state: string): Promise<ServiceError> {
+  try {
+    const own = await oauthCeremonySpentBy(deps.db, { state, accountId, provider: GOOGLE_MAIL_PROVIDER });
+    if (own === null) return invalidState();
+    if (own.mailboxId === null) return spentState(false);
+    const m = await boundMailbox(deps, accountId, own.mailboxId);
+    return m === null ? mailboxGone() : spentState(m.status === "connected");
+  } catch {
+    return invalidState();
+  }
+}
+
+/**
+ * THE ADDRESS, KEYED, BESIDE THE MAILBOX'S ID, in the return path the ceremony keeps: the previous release's finish
+ * reads it there and refuses another address by it. This release's finish goes by the id and takes it off again.
+ */
 function returnToWithReconnectHint(returnTo: string | null, address: string, deps: ApiDeps): string {
   const path = returnTo ?? "/";
   const key = throttleKeysFor(deps.keyProvider).address(address.trim().toLowerCase());
   return `${path}?${RECONNECT_HINT}=${key}`;
 }
 
-function returnToParts(returnTo: string | null): { path: string | null; reconnectKey: string | null } {
-  if (returnTo === null) return { path: null, reconnectKey: null };
+function withoutReconnectHint(returnTo: string | null): string | null {
+  if (returnTo === null) return null;
   const url = new URL(returnTo, "https://ohmail.invalid");
-  const reconnectKey = url.searchParams.get(RECONNECT_HINT);
   url.searchParams.delete(RECONNECT_HINT);
-  return { path: url.search ? `${url.pathname}${url.search}` : url.pathname, reconnectKey };
+  return `${url.pathname}${url.search}`;
 }
+
+const sameAddress = (a: string, b: string): boolean => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 const paidPlanRequired = (billingConfigured: boolean): ServiceError => new ServiceError(
   "payment_required", 402,
@@ -174,10 +212,9 @@ export const googleMailOAuthRoutes: Route[] = [
         const ctx = serviceContext(deps, req);
         const body = await readBody<{ mailboxId?: unknown; returnTo?: unknown }>(req).catch(() => ({} as { mailboxId?: unknown; returnTo?: unknown }));
         // A reconnect's hint, after the ownership read (a cross-account id is a 404, never an oracle).
-        let loginHint: string | undefined;
-        if (typeof body.mailboxId === "string" && body.mailboxId.length > 0) {
-          loginHint = (await mailbox(deps).get(ctx, body.mailboxId)).address;
-        }
+        const bound = typeof body.mailboxId === "string" && body.mailboxId.length > 0
+          ? await mailbox(deps).get(ctx, body.mailboxId) : null;
+        const loginHint = bound?.address;
         // A new Gmail sign-in spends a seat; signing in again where this account already did spends none.
         const again = loginHint !== undefined && await ownGoogleMailbox(deps, ctx.accountId, loginHint);
         if (!again) {
@@ -189,7 +226,6 @@ export const googleMailOAuthRoutes: Route[] = [
         const pkce = pkcePair(randomBytes);
         const sealed = await deps.keyProvider.encrypt(pkce.verifier);
         const returnTo = safeReturnPath(body.returnTo, appOrigin(deps));
-        const storedReturnTo = loginHint === undefined ? returnTo : returnToWithReconnectHint(returnTo, loginHint, deps);
         // Through the erasure fence, as the Microsoft start: sealed ceremony state never lands on an erased account.
         await withAccountTx(ctx, async (tx) => {
           if (!again && await googleMailSeatsTakenLocked(tx as unknown as Tx, client.seatCap, deps.keyProvider)) throw seatsFull();
@@ -199,7 +235,9 @@ export const googleMailOAuthRoutes: Route[] = [
             provider: GOOGLE_MAIL_PROVIDER,
             codeVerifierEnc: sealed.ciphertext,
             codeVerifierKeyVersion: sealed.keyVersion,
-            returnTo: storedReturnTo,
+            returnTo: loginHint === undefined ? returnTo : returnToWithReconnectHint(returnTo, loginHint, deps),
+            mailboxId: bound?.id ?? null,
+            sessionId: ctx.sessionId,
             now: deps.now(),
           });
         });
@@ -233,12 +271,14 @@ export const googleMailOAuthRoutes: Route[] = [
       const state = url.searchParams.get("state") ?? "";
       const code = url.searchParams.get("code") ?? "";
       const error = url.searchParams.get("error");
+      // Which start it answers, where Google said so: the app knows by it whose form to open again.
+      const whose = STATE.test(state) ? { state } : {};
       if (error !== null) {
         const reason = error.length > ERROR_MAX ? "consent_failed" : classifyGoogleConsentFailure(error);
-        return seeOther(bounceUrl(deps, { oauth: "error", reason, provider: "google" }));
+        return seeOther(bounceUrl(deps, { oauth: "error", reason, provider: "google", ...whose }));
       }
       if (!STATE.test(state) || !CODE.test(code)) {
-        return seeOther(bounceUrl(deps, { oauth: "error", reason: "state_invalid", provider: "google" }));
+        return seeOther(bounceUrl(deps, { oauth: "error", reason: "state_invalid", provider: "google", ...whose }));
       }
       return seeOther(bounceUrl(deps, { oauth: "pending", state, code, provider: "google" }));
     },
@@ -261,12 +301,7 @@ export const googleMailOAuthRoutes: Route[] = [
 
         // (1) Single use, first. An unknown and a spent state are one answer, but for the account that spent it.
         const spent = await consumeOAuthCeremony(deps.db, { state, now: deps.now() });
-        if (spent.outcome === "unknown") {
-          // A read that fails is the answer it refines: the invalid link.
-          const own = await oauthCeremonySpentBy(deps.db, { state, accountId: ctx.accountId, provider: GOOGLE_MAIL_PROVIDER })
-            .catch(() => false);
-          throw own ? spentState() : invalidState();
-        }
+        if (spent.outcome === "unknown") throw await unspendable(deps, ctx.accountId, state);
         if (spent.outcome === "expired") {
           throw new ServiceError("oauth_state_expired", 400, "That took too long to complete. Start again from Settings.", { reason: "state_expired" });
         }
@@ -278,6 +313,11 @@ export const googleMailOAuthRoutes: Route[] = [
         if (row.accountId !== ctx.accountId) {
           throw new ServiceError("forbidden", 403, "That Google sign-in was started by a different account.", { reason: "account_mismatch" });
         }
+        // (2b) And by the session that started it, for the mailbox it was started for: a consent outlives neither.
+        // Both are asked once more under the write's own locks.
+        if (row.sessionId === null || row.sessionId !== ctx.sessionId) throw sessionChanged();
+        const bound = row.mailboxId === null ? null : await boundMailbox(deps, ctx.accountId, row.mailboxId);
+        if (row.mailboxId !== null && bound === null) throw mailboxGone();
         const client = deps.googleMail;
         if (!client) throw unconfigured();
         // The plan again, before Google is asked: a ceremony started on a plan that has since lapsed, or
@@ -318,17 +358,13 @@ export const googleMailOAuthRoutes: Route[] = [
             "Google did not say which Gmail address was signed in, so nothing was saved.", { reason: "no_address" });
         }
 
-        const returnTo = returnToParts(row.returnTo);
-        const reconnectMismatch = returnTo.reconnectKey !== null
-          && returnTo.reconnectKey !== throttleKeysFor(deps.keyProvider).address(address.trim().toLowerCase());
-
         // Google has now spent its lifetime grant. Record it before any plan, cap, probe or token
         // refusal. The lock and the pre-insert count make the last free seat a single winner.
         const seat = await withAccountTx(ctx, async (tx) => recordGoogleMailSignIn(
           tx as unknown as Tx, ctx.accountId, address, deps.now(), client.seatCap, deps.keyProvider,
         ));
 
-        if (reconnectMismatch) {
+        if (bound !== null && !sameAddress(bound.address, address)) {
           throw new ServiceError(
             "validation_failed", 409,
             "Google returned a different address from the mailbox you chose. Start again and choose that mailbox.",
@@ -367,11 +403,13 @@ export const googleMailOAuthRoutes: Route[] = [
             imap: GMAIL_OAUTH_PRESET.imap,
             smtp: GMAIL_OAUTH_PRESET.smtp,
           },
-        }, { probe: makeImapProbe(deps) });
+        }, { probe: makeImapProbe(deps), startedFor: { mailboxId: row.mailboxId } }).catch((err: unknown) => {
+          throw err instanceof StartedForAnother ? mailboxGone() : err;
+        });
 
         await noteConnectAttempt(deps, { door: "oauth_complete" });
         return jsonResponse(
-          { mailbox: result.mailbox, created: result.created, returnTo: returnTo.path },
+          { mailbox: result.mailbox, created: result.created, returnTo: withoutReconnectHint(row.returnTo) },
           { status: result.created ? 201 : 200 },
         );
       } catch (err) {

@@ -16,7 +16,7 @@ import { ManualSignIn } from "./ManualSignIn.js";
 import { NameLeftOver } from "./NameLeftOver.js";
 import { ProviderChoice } from "./ProviderChoice.js";
 import { StandaloneCredentials } from "./StandaloneCredentials.js";
-import { FORM_WORDS } from "./words.js";
+import { AGAIN, FORM_WORDS } from "./words.js";
 import "./placement.css";
 
 function editIsDirty(
@@ -68,7 +68,7 @@ function Opened({
 }: ConnectFormProps & { subject: ConnectSubject | null }): ReactNode {
   const text = useTextLookup();
   const kind = ask.purpose.kind;
-  const words = FORM_WORDS[kind];
+  const words = useFormWords(kind, subject);
   const form = useConnectForm({
     purpose: kind,
     subject,
@@ -188,6 +188,17 @@ function insteadOf(
     // The mailbox is connected, so the way back is on from here, the name having been said.
     return { drawn: <NameLeftOver left={form.nameLeft} words={words} />, back: form.nameLeft.keep };
   return null;
+}
+
+/**
+ * The form's words, as it was opened: those of a refused password's exchange stay where the mailbox is mended from
+ * another tab meanwhile, so the form is never swapped under what is typed.
+ */
+function useFormWords(kind: ConnectFormProps["ask"]["purpose"]["kind"], subject: ConnectSubject | null) {
+  const [words] = useState(
+    kind === "edit" && subject?.refused === true && subject.signsIn === "password" ? AGAIN : FORM_WORDS[kind],
+  );
+  return words;
 }
 
 function useConnectStep(

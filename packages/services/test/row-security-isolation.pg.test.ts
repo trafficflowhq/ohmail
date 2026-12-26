@@ -291,7 +291,7 @@ for (const major of PG_MAJORS) {
       String((await mig.unsafe(`select md5(coalesce(string_agg(t::text, '|' order by t::text), '')) as d from ${q(table)} t where "${col}" = $1`, [account]))[0]!.d);
 
     it("every table that names an account holds rows of both accounts, before anything is read", async () => {
-      expect(owned).toHaveLength(99);
+      expect(owned).toHaveLength(100);
       expect(owned.map(({ table }) => table)).toEqual(
         expect.arrayContaining(["needs_action_letters", "needs_action_exclusions", "message_thread_citations"]),
       );

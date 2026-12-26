@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { createApp, apiRoutes, type ApiDeps } from "@trafficflow/api";
 import { eq } from "drizzle-orm";
-import { UNMETERED_ACCESS, users, type AccessLifecycle, type EntitlementsPort } from "@trafficflow/db";
+import { mailboxes, UNMETERED_ACCESS, users, type AccessLifecycle, type EntitlementsPort } from "@trafficflow/db";
 import { accountLifecycleNotices, authThrottle, creditRefundObligations } from "@trafficflow/db/cloud";
 import { throttleKeysFor } from "@trafficflow/services";
 import { makeDeps, seedSession, FIXED_NOW } from "./helpers.js";
@@ -120,6 +120,41 @@ describe("GET /internal/account-lifecycle/run and /erase", () => {
     expect(await res.json()).toEqual({ skipped: "not_due" });
     expect((await H(get("/internal/account-lifecycle/erase"), d)).status).toBe(400);
     expect((await H(get("/internal/account-lifecycle/erase?account=nope"), d)).status).toBe(400);
+  });
+
+  it("the sweep mails a refused mailbox sign-in as the host's switch says, and answers numbers alone", async () => {
+    const { db, deps } = await makeDeps();
+    const s = await seedSession(db, { now: FIXED_NOW });
+    await db.update(users).set({ emailVerifiedAt: FIXED_NOW }).where(eq(users.id, s.userId));
+    const began = new Date(FIXED_NOW.getTime() - 5 * DAY);
+    await db.insert(mailboxes).values({
+      accountId: s.accountId, provider: "gmail", address: "studio@brightloom.example", status: "error", errorCode: "auth",
+      failedAt: began, retryAfter: new Date(began.getTime() + DAY), lastSyncAt: new Date(began.getTime() - 60_000),
+    });
+    const lifecycle: AccessLifecycle = {
+      state: "active", closedReason: null, trialEndsAt: null, graceUntil: null, closedAt: null, erasureAt: null, erasedAt: null, formerlyPaid: true,
+    };
+    const mailed: Array<{ to: string; mailboxes: unknown[] }> = [];
+    const hostWith = (over: Partial<ApiDeps>) => ({
+      ...deps, alerts: { secret: SECRET, sinks: [] },
+      services: {
+        ...deps.services, entitlementsPort: { ...openPort([]), accessOrFault: async () => ({ ...UNMETERED_ACCESS, lifecycle }) },
+        customerMail: { sendSignInRefused: async (_: unknown, m: typeof mailed[number]) => { mailed.push(m); return { status: "sent" }; } },
+      },
+      ...over,
+    }) as unknown as ApiDeps;
+    const run = async (over: Partial<ApiDeps>) => {
+      const res = await H(get("/internal/account-lifecycle/run?only=notices"), hostWith(over));
+      const text = await res.text();
+      expect(text).not.toContain("@");
+      return (JSON.parse(text) as { signInMail: Record<string, unknown> }).signInMail;
+    };
+    const since = new Date(began.getTime() - DAY).toISOString();
+    expect(await run({})).toMatchObject({ mode: "off", owed: 0 });
+    expect(await run({ signInMail: "log", signInMailSince: since })).toMatchObject({ mode: "log", since, owed: 1, mailboxes: 1 });
+    expect(mailed).toEqual([]);
+    expect(await run({ signInMail: "send", signInMailSince: since })).toMatchObject({ mode: "send", owed: 1 });
+    expect(mailed.map((m) => m.mailboxes.length)).toEqual([1]);
   });
 
   /**

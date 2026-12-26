@@ -110,7 +110,8 @@ export function useSignInDoor({ next = null, handoff = null, freshJoinSignIn = f
   /** Once navigation begins, a second session answer moves nothing. */
   const leftRef = useRef(false);
 
-  /** Once a session exists: the approval page's return, else the named continuation, else the app. */
+  /** Once a session exists: the approval page's return, else the named continuation, else the app at the place the
+   *  address names (a mail's link to a settings page), read by the app's own router alone. */
   const proceed = (fallback: string, how: "push" | "replace"): void => {
     if (leftRef.current) return;
     if (handoff !== null) {
@@ -425,7 +426,7 @@ export function useSignInDoor({ next = null, handoff = null, freshJoinSignIn = f
     const { options } = await auth.webauthnAssertOptions({ loginToken: challenge.loginToken });
     const credential = await assertPasskey(options);
     await auth.webauthnAssertVerify({ loginToken: challenge.loginToken, credential });
-    proceed("/", "push");
+    proceed(`/${window.location.hash}`, "push");
   }, "passkey");
 
   const finishWith = (codeNow: string): void => {
@@ -438,7 +439,7 @@ export function useSignInDoor({ next = null, handoff = null, freshJoinSignIn = f
       } else {
         await auth.totpVerify({ loginToken: challenge.loginToken, code: codeNow.trim() });
       }
-      proceed("/", "push");
+      proceed(`/${window.location.hash}`, "push");
     }, FACTOR_OF[method]);
   };
 

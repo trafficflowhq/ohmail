@@ -3542,6 +3542,22 @@
     "oauth_google_consent_declined": "The Google sign-in was cancelled, so nothing was connected.",
     "oauth_google_consent_failed": "Google could not complete the sign-in. Try again.",
     "oauth_google_state_invalid": "That Google sign-in link is no longer valid. Start again from here.",
+    "googleReturn_state_invalid": "That Google sign-in is no longer valid, so nothing was changed. Start it again.",
+    "googleReturn_state_expired": "That Google sign-in took too long, so nothing was changed. Start it again.",
+    "googleReturn_state_spent": "That Google sign-in was already used. If the mailbox still needs it, start it again.",
+    "googleReturn_state_spent_connected": "That Google sign-in was already used. The mailbox is connected.",
+    "googleReturn_account_mismatch": "That Google sign-in was started from another ohmail account, so nothing was changed.",
+    "googleReturn_provider_unavailable": "Google could not be reached, so nothing was changed. Try again in a moment.",
+    "googleReturn_exchange_failed": "Google did not finish the sign-in, so nothing was changed. Start it again.",
+    "googleReturn_no_refresh_token": "Google did not give ohmail lasting access, so nothing was changed. Sign in again.",
+    "googleReturn_no_address": "Google did not say which address signed in, so nothing was changed. Start it again.",
+    "googleReturn_oauth_unconfigured": "Signing in with Google is not set up here, so nothing was changed.",
+    "googleReturn_address_mismatch": "That was another Google account. Sign in with the mailbox's own address; nothing was changed.",
+    "googleReturn_missing_permissions": "ohmail needs the permission to read, send and organise your Gmail. Sign in again and keep that box ticked.",
+    "googleReturn_paid_plan_required": "Signing in with Google is available on paid plans. Connect Gmail with an App Password.",
+    "googleReturn_google_seats_full": "Signing in with Google is not available for new Gmail addresses right now. Connect Gmail with an App Password.",
+    "googleReturn_mailbox_gone": "The mailbox this Google sign-in was for is no longer connected, so nothing was changed.",
+    "googleReturn_session_changed": "You signed in to ohmail again after starting this Google sign-in, so nothing was changed. Start it again.",
     "blocked_email_unverified": "Connecting a mailbox needs a confirmed address. Open the link in the mail we sent when you signed up.",
     "blocked_cannot_add": "This account cannot take on another mailbox right now.",
     "blocked_at_limit": "Every mailbox this plan includes is already connected.",
@@ -6712,7 +6728,8 @@
       },
       "mailboxPassword": {
         "title": "Sign in again to resume syncing this mailbox",
-        "named": "Sign in again to resume syncing {address}"
+        "named": "Sign in again to resume syncing {address}",
+        "many": "Sign in again to resume syncing {count} mailboxes"
       },
       "mailboxSync": {
         "title": "A mailbox is not syncing",

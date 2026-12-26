@@ -35,5 +35,5 @@ export function hardenScriptWithout(...names: string[]): string {
   return script;
 }
 
-/** What the 2.0 window added to the script, for a database whose Cloud journal stops before it: cloud 0102's column and 0104's table. */
-export const SINCE_2_0 = ["alert_state.subject_account_id", "account_closures"] as const;
+/** What 2.0 and later added to the script, for a database whose Cloud journal stops before it: cloud 0102's column, 0104's and 0114's tables. */
+export const SINCE_2_0 = ["alert_state.subject_account_id", "account_closures", "mailbox_sign_in_refusals"] as const;

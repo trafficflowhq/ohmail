@@ -867,6 +867,156 @@ function storageNotice(level: "near" | "full", d: StorageNoticeData): MailDoc {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
+// Template 12 — a mailbox whose sign-in its provider refuses (cloud 0114).
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Sent by the lifecycle pass once two refused tries lie an hour apart, and once more three days on, to the account's confirmed
+ * addresses. The data is the person's own mailboxes, each with its preset, its way in and when its refusal began,
+ * the app's own page of the first one and the support address: no token (the page asks for sign-in). A service
+ * mail, so no List-Unsubscribe; replies reach a person.
+ */
+export interface SignInRefusedData {
+  locale: MailLocale;
+  reminder: boolean;
+  /** When this mail is made, in epoch milliseconds: a date of another year says its year. */
+  at: number;
+  mailboxes: ReadonlyArray<{ address: string; provider: string; byPassword: boolean; since: number }>;
+  /** `<app>/login#/settings/mailboxes?mailbox=<id>` — built from config by `MailService`, never by a caller. */
+  mailboxUrl: string;
+  supportEmail: string;
+}
+
+/**
+ * The provider's name in a sentence, by the preset a mailbox was connected with, and whether it takes an app
+ * password; `test/refusing-providers-are-the-presets.test.ts` holds both to the client's presets. Any other mailbox has no name here.
+ */
+const REFUSING: Readonly<Record<string, { name: string; appPassword?: true }>> = {
+  gmail: { name: "Google", appPassword: true },
+  microsoft: { name: "Microsoft", appPassword: true },
+  icloud: { name: "iCloud", appPassword: true },
+  yahoo: { name: "Yahoo", appPassword: true },
+  fastmail: { name: "Fastmail", appPassword: true },
+  gmx: { name: "GMX" },
+  infomaniak: { name: "Infomaniak" },
+  webde: { name: "WEB.DE" },
+  tonline: { name: "t-online" },
+  bluewin: { name: "bluewin" },
+};
+
+const COUNTED: Record<MailLocale, readonly string[]> = {
+  en: ["", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve"],
+  de: ["", "Ein", "Zwei", "Drei", "Vier", "Fünf", "Sechs", "Sieben", "Acht", "Neun", "Zehn", "Elf", "Zwölf"],
+};
+
+const DAY_LENGTH = 24 * 60 * 60 * 1000;
+const dayNumber = (ms: number): number => Math.floor(ms / DAY_LENGTH);
+
+/** "9 December", "9. Dezember", with the year once it is not this one. The date alone: no zone of the reader is known. */
+function dateWords(ms: number, at: number, lang: MailLocale): string {
+  const d = new Date(ms);
+  const year = d.getUTCFullYear() === new Date(at).getUTCFullYear() ? "" : ` ${d.getUTCFullYear()}`;
+  return `${d.getUTCDate()}${lang === "de" ? "." : ""} ${MONTH_NAMES[lang][d.getUTCMonth()]}${year}`;
+}
+
+/** "a", "a and b", "a, b and c", each in bold. */
+const listed = (words: readonly string[], lang: MailLocale): Run[] => words.flatMap((w, i): Run[] =>
+  [...(i === 0 ? [] : [i === words.length - 1 ? (lang === "de" ? " und " : " and ") : ", "]), { b: w }]);
+
+type RefusedGroup = { name: string | null; way: "app" | "password" | "consent"; boxes: SignInRefusedData["mailboxes"] };
+
+/** The mailboxes told in one sentence: one provider, one way in, one day. */
+function refusedGroups(boxes: SignInRefusedData["mailboxes"]): RefusedGroup[] {
+  const groups = new Map<string, RefusedGroup>();
+  for (const m of boxes) {
+    const known = Object.hasOwn(REFUSING, m.provider) ? REFUSING[m.provider]! : null;
+    const way = !m.byPassword ? "consent" : known?.appPassword ? "app" : "password";
+    const key = [known?.name, way, dayNumber(m.since)].join("|");
+    const group = groups.get(key);
+    if (group) group.boxes = [...group.boxes, m];
+    else groups.set(key, { name: known?.name ?? null, way, boxes: [m] });
+  }
+  return [...groups.values()];
+}
+
+function refusedSentence({ name, way, boxes }: RefusedGroup, at: number, lang: MailLocale): Block {
+  const one = boxes.length === 1;
+  const since = dateWords(boxes[0]!.since, at, lang);
+  const who = listed(boxes.map((m) => m.address), lang);
+  if (lang === "de") {
+    const word = way === "app" ? "App-Passwort" : "Passwort";
+    const of = one ? "dieses Postfachs" : "dieser Postfächer";
+    const said = way === "consent"
+      ? (name ? `${name} lässt ohmail seit dem ${since} nicht mehr in ${one ? "dieses Postfach" : "diese Postfächer"}: `
+        : `Die Anmeldung ${of} gilt seit dem ${since} nicht mehr: `)
+      : name ? `${name} nimmt das ${word} ${of} seit dem ${since} nicht mehr an: `
+        : one ? `Das ${word} ${of} wird seit dem ${since} nicht mehr angenommen: `
+          : `Die Passwörter ${of} werden seit dem ${since} nicht mehr angenommen: `;
+    return p(said, ...who, ".");
+  }
+  const of = one ? "this mailbox" : "these mailboxes";
+  const said = way === "consent"
+    ? (name ? `${name} no longer lets ohmail into ${of}: ` : `the sign-in of ${of} is no longer valid: `)
+    : name ? `${name} no longer accepts the ${way === "app" ? "app password" : "password"} of ${of}: `
+      : `the ${one ? "password" : "passwords"} of ${of} ${one ? "is" : "are"} no longer accepted: `;
+  return p(`Since ${since}, ${said}`, ...who, ".");
+}
+
+/** The usual reasons, never the one of this refusal, which nobody but the provider knows. */
+const USUAL: Record<MailLocale, Record<RefusedGroup["way"] | "mixed", string>> = {
+  en: {
+    app: "The usual reasons are a changed account password, a deleted app password or a new rule at your company.",
+    password: "The usual reason is a changed password.",
+    consent: "The usual reasons are a changed account password or access that was taken back.",
+    mixed: "The usual reasons are a changed password or access that was taken back.",
+  },
+  de: {
+    app: "Übliche Gründe sind ein geändertes Konto-Passwort, ein gelöschtes App-Passwort oder eine neue Vorgabe deiner Firma.",
+    password: "Der übliche Grund ist ein geändertes Passwort.",
+    consent: "Übliche Gründe sind ein geändertes Konto-Passwort oder ein entzogener Zugriff.",
+    mixed: "Übliche Gründe sind ein geändertes Passwort oder ein entzogener Zugriff.",
+  },
+};
+
+function signInRefused(d: SignInRefusedData): MailDoc {
+  const lang = loc(d.locale);
+  const de = lang === "de";
+  const url = safeUrl(d.mailboxUrl);
+  const n = d.mailboxes.length;
+  const groups = refusedGroups(d.mailboxes);
+  const names = new Set(groups.map((g) => g.name));
+  const ways = new Set(groups.map((g) => g.way));
+  const [name] = names;
+  const count = COUNTED[lang][n] ?? String(n);
+  const password = !ways.has("consent");
+  const need = de
+    ? `${count} ${n === 1 ? "Postfach braucht" : "Postfächer brauchen"} ${password ? "ein neues Passwort" : "eine neue Anmeldung"}`
+    : `${count} ${n === 1 ? "mailbox needs" : "mailboxes need"} a new ${password ? "password" : "sign-in"}`;
+  const subject = d.reminder ? `${de ? "Erinnerung" : "Reminder"}: ${need}` : need;
+  const at = names.size === 1 && name ? name : de ? (n === 1 ? "deinem Anbieter" : "deinen Anbietern") : n === 1 ? "your provider" : "your providers";
+  return {
+    lang,
+    subject,
+    title: `${need}.`,
+    blocks: [
+      ...groups.map((g) => refusedSentence(g, d.at, lang)),
+      p(de ? `Neue Mails kommen dort gerade nicht in ohmail an. Sie liegen weiterhin bei ${at} und werden danach nachgeholt.`
+        : `New mail there is not reaching ohmail right now. It is still at ${at}, and ohmail fetches it afterwards.`),
+      p(USUAL[lang][ways.size === 1 ? groups[0]!.way : "mixed"]),
+      strong(NEVER[lang]),
+    ],
+    action: { label: de ? "In ohmail neu anmelden" : "Sign in again in ohmail", url },
+    footer: [
+      noButton(lang, url),
+      ...(d.reminder ? [line(de ? "Das ist die letzte Mail dazu, bis sich etwas ändert." : "This is the last mail about it until something changes.")] : []),
+      human(lang, d.supportEmail),
+      line(COMPANY[lang]),
+    ],
+    replyTo: d.supportEmail,
+  };
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 // The registry — the single place the set is enumerated.
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -892,6 +1042,7 @@ export interface TemplateDataMap {
   connect_reminder: ConnectReminderData;
   storage_near: StorageNoticeData;
   storage_full: StorageNoticeData;
+  sign_in_refused: SignInRefusedData;
 }
 
 export type TemplateName = keyof TemplateDataMap;
@@ -913,6 +1064,7 @@ const RENDERERS: { [K in TemplateName]: (data: TemplateDataMap[K]) => RenderedEm
   connect_reminder: framed(connectReminder),
   storage_near: framed((d: StorageNoticeData) => storageNotice("near", d)),
   storage_full: framed((d: StorageNoticeData) => storageNotice("full", d)),
+  sign_in_refused: framed(signInRefused),
 };
 
 export const TEMPLATE_NAMES = Object.keys(RENDERERS) as TemplateName[];

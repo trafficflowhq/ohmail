@@ -172,15 +172,40 @@ export const SIGN_IN_FAILURES = [
   "no_address",
   "oauth_unconfigured",
 ] as const;
-export type SignInFailureReason = (typeof SIGN_IN_FAILURES)[number];
+/** The further ones of Google's finish, which has a sentence of its own for each of both (`googleReturn_<reason>`). */
+export const GOOGLE_FAILURES = [
+  "state_spent",
+  "state_spent_connected",
+  "address_mismatch",
+  "missing_permissions",
+  "paid_plan_required",
+  "google_seats_full",
+  "mailbox_gone",
+  "session_changed",
+] as const;
+export type SignInFailureReason = (typeof SIGN_IN_FAILURES)[number] | (typeof GOOGLE_FAILURES)[number];
 
-/** What a sign-in started earlier came back with. Reasons are narrowed where the return is read. */
+/**
+ * What a sign-in started earlier came back with. Reasons are narrowed where the return is read. `mailbox`: the mailbox
+ * whose form started it, by the word its start kept; a claim, answered only where the account's own rows hold it.
+ */
 export type SignInReturn =
-  | { readonly kind: "running" }
-  | { readonly kind: "connected"; readonly created: boolean; readonly address: string | null }
-  | { readonly kind: "refused"; readonly reason: SignInRefusalReason; readonly provider?: SignInProvider }
+  | { readonly kind: "running"; readonly mailbox?: undefined }
+  | {
+      readonly kind: "connected";
+      readonly created: boolean;
+      readonly address: string | null;
+      readonly mailbox?: string;
+    }
+  | {
+      readonly kind: "refused";
+      readonly reason: SignInRefusalReason;
+      readonly provider?: SignInProvider;
+      readonly mailbox?: string;
+    }
   | {
       readonly kind: "failed";
+      readonly mailbox?: string;
       readonly reason: SignInFailureReason | null;
       readonly message: string | null;
       readonly provider?: SignInProvider;

@@ -275,6 +275,13 @@ export const CLOUD_SCHEMA_MARKERS: ReadonlyArray<SchemaMarker> = [
   // The password reset notice claim reads both recipient columns, added in one ALTER TABLE.
   ["auth_throttle", "notice_account_id"],
   ["worker_topology", "shards"],
+  // cloud 0114_sign_in_refusals — the table's LAST column; one migration runs in one transaction, so its presence
+  // implies the keys, the CHECKs and the grant. Absent, the lifecycle pass counts a fault for every account and the
+  // operators' alert about refused sign-ins stays unread. The deploy gate names it.
+  ["mailbox_sign_in_refusals", "ended_at"],
+  // cloud 0115_sign_in_ceremony_binding — the second of its two columns. LOUD: every provider sign-in's insert names
+  // them, so an API ahead of the migration 42703s on each start. The deploy gate names it first.
+  ["mailbox_oauth_ceremonies", "session_id"],
 ] as const;
 
 /**
@@ -413,7 +420,7 @@ export const CLOUD_TIER_MARKERS = SCHEMA_MARKERS;
  * A VALIDATE-only one carries none: cloud 0045_attachment_staging_digest_validate flips only
  * `convalidated`, which no class sees. The tag names the newest PROVABLE entry.
  */
-export const CLOUD_SCHEMA_MARKER_JOURNAL_TAG = "0113_client_reports";
+export const CLOUD_SCHEMA_MARKER_JOURNAL_TAG = "0115_sign_in_ceremony_binding";
 
 /** The journal entries {@link SCHEMA_MARKERS} was last reconciled against (asserted by a test). */
 export const SCHEMA_MARKER_JOURNAL_TAG =

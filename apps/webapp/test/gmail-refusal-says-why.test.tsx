@@ -187,9 +187,16 @@ describe("Settings → Mailboxes", () => {
   });
 
   it("control: another provider's row and edit say what they said", async () => {
-    const el = await pane(dto({ provider: "icloud", address: "someone@example.test", status: "error", errorCode: "auth" } as Partial<MailboxDTO>));
-    expect(el.textContent).toContain(M.err_auth);
-    expect(el.textContent).not.toContain(M.err_auth_gmail);
+    const icloud = { provider: "icloud", address: "someone@example.test" };
+    const refused = await pane(dto({ ...icloud, status: "error", errorCode: "auth" } as Partial<MailboxDTO>));
+    expect(refused.textContent).toContain(M.err_auth);
+    expect(refused.textContent).not.toContain(M.err_auth_gmail);
+    // The refused row the address names stands with its form: no Google page beside it.
+    expect(within(refused).getByLabelText(M.signInAgainPassword_gmail!)).toBeTruthy();
+    expect(linked(refused, LINKS.help) + linked(refused, LINKS.prereq)).toBe(0);
+    cleanup();
+    document.body.innerHTML = "";
+    const el = await pane(dto(icloud as Partial<MailboxDTO>));
     fireEvent.click(within(el).getByRole("button", { name: M.edit }));
     await settle();
     expect(el.textContent).toContain(M.editIntro);

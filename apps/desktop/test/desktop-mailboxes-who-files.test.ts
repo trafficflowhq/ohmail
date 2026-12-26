@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { createTranslator } from "use-intl";
@@ -142,6 +142,11 @@ async function render(
   const description = chip?.getAttribute("aria-describedby");
   return (description ? document.getElementById(description)?.textContent : null) ?? "";
 }
+
+/* The window loads this page when it is opened; here it is at hand before the first case opens it. */
+beforeAll(async () => {
+  await import("../src/DesktopMailboxes.js");
+});
 
 beforeEach(() => {
   FACTS = null;
