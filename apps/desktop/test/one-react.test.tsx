@@ -7,6 +7,7 @@ import { cleanup, render } from "@testing-library/react";
 import * as React from "react";
 import { createRoot } from "react-dom/client";
 import { jsx } from "react/jsx-runtime";
+import * as ownNames from "../src/jsx-runtime";
 import { IntlProvider, useTranslations } from "use-intl";
 
 /**
@@ -34,6 +35,13 @@ describe("a desktop file's React", () => {
     expect(React.useState).toBe(fromRoot("react").useState);
     expect(createRoot).toBe(fromRoot("react-dom/client").createRoot);
     expect(jsx).toBe(fromRoot("react/jsx-runtime").jsx);
+  });
+
+  it("draws through React's own functions under the build's names, not through copies of them", () => {
+    const react = fromRoot("react/jsx-runtime");
+    expect([ownNames.jsx, ownNames.jsxs, ownNames.Fragment]).toEqual([react.jsx, react.jsxs, react.Fragment]);
+    expect(ownNames.jsx).toBe(react.jsx);
+    expect(ownNames.jsxs).toBe(react.jsxs);
   });
 
   it("drives hooks through a library the desktop tree also carries, rendered by the root's testing library", () => {

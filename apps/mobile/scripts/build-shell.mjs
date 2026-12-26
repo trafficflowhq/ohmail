@@ -227,11 +227,15 @@ async function page({ out, name, entry, template, define, plugins, splitting = f
     platform: "browser",
     target: ["es2020", "chrome120", "safari15"],
     jsx: "automatic",
+    // The JSX functions stand under names of this build (web/jsx-runtime.js), which the minifier shortens.
+    jsxImportSource: WEB,
     conditions: ["ohmail-source"],
     define: { "process.env.NODE_ENV": '"production"', ...define },
     loader: { ".woff2": "file", ".png": "file", ".svg": "file", ".webp": "file" },
     assetNames: "assets/[name]-[hash]",
     minify: true,
+    // Both pages say they are UTF-8: a letter stands as itself, not as an escape of six signs.
+    charset: "utf8",
     splitting,
     sourcemap: false,
     metafile: true,

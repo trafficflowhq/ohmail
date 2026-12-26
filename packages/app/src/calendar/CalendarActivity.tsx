@@ -5,7 +5,7 @@ import { SyncActivity } from "../frame/SyncActivity.js";
 import { SyncStatus } from "../frame/SyncStatus.js";
 import { useFrame } from "../frame/commands.js";
 import { needsWriteReview } from "./faces.js";
-import { useWriteRecovery } from "./read-card-actions.js";
+import { useWriteRecovery } from "./write-recovery.js";
 import { eventRefString } from "../frame/product.js";
 import { useText, useTimeZone } from "../text/index.js";
 import { useCalendarCheck } from "./check.js";
