@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactNode } from "react";
+import { useLayoutEffect, useRef, type CSSProperties, type ReactNode } from "react";
 import { Icon, type IconName } from "../../icons/Icon.js";
 
 /** The verb a swipe lands on. */
@@ -111,6 +111,18 @@ export function rowSwipe(swipe: RowSwipe | undefined): Swiping {
 }
 
 export function SwipeActions({ swipe, places }: { swipe: RowSwipe; places?: boolean }) {
+  // A keyboard click (detail 0) opens the tray under the button the keys just left; carry the slot to the
+  // next commit so the first choice can take the focus. A finger never saves a slot.
+  const picked = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    const slot = picked.current;
+    if (!slot) return;
+    picked.current = null;
+    if (!swipe.tray?.open) return;
+    slot.querySelector<HTMLElement>("[data-swipe-tray] button:not(:disabled)")?.focus({
+      preventScroll: true,
+    });
+  });
   // A split button already exposes the right swipe and its menu to the keyboard.
   if (!swipe.tray || swipe.tray.open || (places && !swipe.left?.press)) return null;
   return (
@@ -121,7 +133,14 @@ export function SwipeActions({ swipe, places }: { swipe: RowSwipe; places?: bool
         </button>
       )}
       {!places && (
-        <button type="button" onClick={swipe.tray.show}>
+        <button
+          type="button"
+          onClick={(event) => {
+            picked.current =
+              event.detail === 0 ? event.currentTarget.closest<HTMLElement>("[data-swipe-slot]") : null;
+            swipe.tray?.show();
+          }}
+        >
           {swipe.tray.label}
         </button>
       )}

@@ -88,6 +88,8 @@ export function SeedReview({
   const dismissOnEscape: KeyboardEventHandler<HTMLElement> = (event) => {
     if (event.key !== "Escape" || event.defaultPrevented || event.nativeEvent.isComposing) return;
     event.preventDefault();
+    /* A held repeat only widens the list; it must never act as "Not now", nor reach a page below. */
+    if (event.repeat) return;
     /* A narrowed list widens first: the Escape in the field takes back what was typed, the next one is Not now. */
     if (review.filter !== "") {
       review.setFilter("");

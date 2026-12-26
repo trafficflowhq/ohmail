@@ -492,7 +492,7 @@
     "toastRetargetedRetroNone": "Neue Treffer landen in {place}. Nichts aus {from} zu verschieben.",
     "toastRetargetedRetroThere": "Neue Treffer landen in {place}. Bisherige sind schon dort.",
     "toastRetargetedRetroUncounted": "Neue Treffer landen in {place}. Bisherige aus {from} folgen.",
-    "toastRetargetedWalk": "Neue Treffer landen in {place}. {count} frühere Treffer folgen.",
+    "toastRetargetedWalk": "Neue Treffer landen in {place}. {count, plural, one {# früherer Treffer folgt} other {{count} frühere Treffer folgen}}.",
     "toastRetargetedWalkNone": "Neue Treffer landen in {place}. Nichts mehr zu verschieben.",
     "toastRetargetedWalkUncounted": "Neue Treffer landen in {place}. Bisherige folgen.",
     "undo": "Rückgängig",

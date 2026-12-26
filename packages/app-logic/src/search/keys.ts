@@ -48,7 +48,9 @@ export function useSearchKeys(k: SearchKeysInput): void {
       disabled: beside
         ? !(inList || inReader)
         : k.previewOpen || !inList || (k.text === "" && k.onExit === "none"),
-      run: () => {
+      run: (event) => {
+        // Holding a key must not act twice: only the fresh press clears, exits or opens.
+        if (event.repeat) return;
         if (beside) k.closePreview?.();
         else if (k.text !== "" && !(k.straightBack && k.onExit !== "none")) {
           k.onQuery("");
@@ -70,7 +72,10 @@ export function useSearchKeys(k: SearchKeysInput): void {
        */
       disabled: k.cursor < 0 || !inList,
       // The cursor's hit, never the first: the cursor is the whole point of the two bindings above.
-      run: () => k.openAt(k.cursor),
+      run: (event) => {
+        if (event.repeat) return;
+        k.openAt(k.cursor);
+      },
     },
   ];
   if (k.searchBy === "people") {

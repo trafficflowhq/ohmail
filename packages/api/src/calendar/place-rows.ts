@@ -172,7 +172,8 @@ export function placeRowsOf(answer: unknown, limit: number, typed = "", home: st
     const row = rowOf(f);
     if (row === null) continue;
     // The code is part of the key: the lines name no country, and two countries' towns of one name stay two rows.
-    const key = `${row.first}\n${row.second}\n${row.country ?? ""}`.toLowerCase();
+    // NFC after lowercasing: a geocoder may spell one town with the accent as one unit or as a mark.
+    const key = `${row.first}\n${row.second}\n${row.country ?? ""}`.toLowerCase().normalize("NFC");
     if (seen.has(key)) continue;
     seen.add(key);
     (inTypedTown(f, words) ? inTown : home !== null && row.country === home ? atHome : rest).push(row);

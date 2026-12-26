@@ -26,14 +26,15 @@ const IMAGE_TYPES = new Set([
  * Bytes → a `data:` URI, in chunks.
  *
  * `String.fromCharCode(...bytes)` on a whole image overflows the call stack somewhere around a
- * hundred thousand arguments — a picture-sized input, not an exotic one — so the spread is taken
- * in slices. `btoa` is the platform's, and the window is a browser.
+ * hundred thousand arguments — a picture-sized input, not an exotic one — so the call takes bounded
+ * slices, handed as an argument list through `Reflect.apply`; a spread would walk the iterator.
+ * `btoa` is the platform's, and the window is a browser.
  */
 function dataUri(type: string, bytes: Uint8Array): string {
   let binary = "";
   const CHUNK = 0x8000;
   for (let i = 0; i < bytes.length; i += CHUNK) {
-    binary += String.fromCharCode(...bytes.subarray(i, i + CHUNK));
+    binary += Reflect.apply(String.fromCharCode, undefined, bytes.subarray(i, i + CHUNK));
   }
   return `data:${type};base64,${btoa(binary)}`;
 }

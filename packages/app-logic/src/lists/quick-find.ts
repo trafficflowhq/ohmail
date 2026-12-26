@@ -184,11 +184,11 @@ export function useQuickTyped(place: string): string {
   );
 }
 
-/** Lower case, without accents: "Zürich" is found by "zurich". */
+/** Lower case, without accents and the invisible soft hyphen: "Zürich" is found by "zurich". */
 export function foldWords(text: string): string {
   return text
     .normalize("NFD")
-    .replace(/\p{Mn}/gu, "")
+    .replace(/\p{Mn}|\u00AD/gu, "")
     .toLowerCase();
 }
 export function quickTerms(words: string): readonly string[] {

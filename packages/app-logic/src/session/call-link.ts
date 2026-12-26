@@ -22,7 +22,9 @@ export function plainSeparators(text: string): string {
 export function dialled(text: string): string | null {
   const written = plainSeparators(text).trim();
   const international = /^(?:\+|00)/.test(written);
-  const plain = (international ? written.replace(/ ?\(0\) ?/, " ").replace(/^00/, "+") : written)
+  const plain = (
+    international ? written.replace(/ ?\(0\) ?/, " ").replace(/^00(?: (?=[1-9]))?/, "+") : written
+  )
     .replace(/ ?\((\d+)\) ?/, " $1 ")
     .trim();
   // One sign between two groups. Anything else in the row, and it is not one number.

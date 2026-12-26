@@ -111,7 +111,9 @@ export function outrankOf(rule: RuleDTO, rules: readonly RuleDTO[]): Outrank | n
         r.enabled &&
         r.kind === "domain" &&
         ruleMatchKey(r.match) === domain &&
-        canonicalDestination(r.destination) !== mine,
+        canonicalDestination(r.destination) !== mine &&
+        // An inert rule admits nobody, so it cannot be the reason this rule loses.
+        sharedProviderInert(r) === null,
     )
     .sort((a, b) => compareTwins(ordered(a), ordered(b)));
   const top = covering[0];

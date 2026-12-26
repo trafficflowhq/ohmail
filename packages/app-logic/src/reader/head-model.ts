@@ -32,9 +32,16 @@ export function readerZone(): string {
 /** The weekday a stamp of the rule leads with. */
 const weekdayOf = (at: Date, zone: string, locale: string): string =>
   weekdayClock(at, zone, locale).split(" ")[0] ?? "";
-/** The year of a date, kept only when it is four digits, as the full form writes it. */
-const yearOf = (at: Date, zone: string): string =>
-  String(zonedFields(at, zone).year).match(/^\d{4}$/)?.[0] ?? "";
+/** The year the rule's full form ends its date with, read off that form. */
+const yearIn = (full: string): string => /\b(\d{4}),/.exec(full)?.[1] ?? "";
+
+/** The year `now` stands in, kept for the letters of one conversation, which all ask it of the same moment. */
+let thisYear = { of: "", year: "" };
+function yearNow(now: Date, zone: string, locale: string): string {
+  const of = `${now.getTime()}|${zone}|${locale}`;
+  if (thisYear.of !== of) thisYear = { of, year: yearIn(fullDateTime(now, zone, locale)) };
+  return thisYear.year;
+}
 
 /** The day and the month of the rule's dated form ("4 Nov"): its `dateClock` with the clock's part left off. */
 const dayMonthOf = (at: Date, zone: string, locale: string, time: string): string =>
@@ -68,10 +75,10 @@ export function headStamp(
   if (days === 0) return { when: time, full, short: time };
   if (days === 1) return { when: words.yesterday(time), full, short: words.yesterday(time) };
   const short = dayMonthOf(at, zone, locale, time);
-  const year = yearOf(at, zone);
+  const year = yearIn(full);
   const day = `${weekdayOf(at, zone, locale)} ${short}`;
   return {
-    when: year === yearOf(now, zone) ? `${day} ${time}` : `${day} ${year} ${time}`,
+    when: year === yearNow(now, zone, locale) ? `${day} ${time}` : `${day} ${year} ${time}`,
     full,
     short,
   };

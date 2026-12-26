@@ -13,24 +13,10 @@ import type {
   CalendarAct, CalendarEventAct, CalendarRemoveScope, CalendarEventFields, CalendarEventRecord, CalendarWriteMark, CalendarTime, CalendarWriteFault, ISODateTime,
 } from "@ohmail/wire";
 import type { CalendarSettlement, CalendarRefusalWord } from "./calendar-receipts.js";
+import { composeZonedWallClock } from "./zone.js";
 
 /** The instant a record this device made stands at until our server has it. */
 const NOT_YET: ISODateTime = new Date(0).toISOString();
-
-/** How far east of UTC `zone` is at `ms`, in ms, or `null` for a zone the platform does not know. */
-function offsetAt(zone: string, ms: number): number | null {
-  try {
-    const parts = new Intl.DateTimeFormat("en-US", {
-      timeZone: zone, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit",
-    }).formatToParts(new Date(ms));
-    const n = (type: string): number => Number(parts.find((p) => p.type === type)?.value ?? NaN);
-    const wall = Date.UTC(n("year"), n("month") - 1, n("day"), n("hour"), n("minute"), n("second"));
-    return Number.isFinite(wall) ? wall - Math.floor(ms / 1000) * 1000 : null;
-  } catch {
-    // A zone the platform does not know: read as UTC, as every reader of a record's range does.
-    return null;
-  }
-}
 
 /**
  * A time's moment as a record keeps it, for a view's place of an event the server has not ranged
@@ -42,11 +28,11 @@ function momentIso(t: CalendarTime): string | null {
   const asUtc = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4] ?? 0), Number(m[5] ?? 0), Number(m[6] ?? 0));
   let ms = asUtc;
   if (t.kind === "zoned" && t.zone !== undefined) {
-    const first = offsetAt(t.zone, asUtc);
-    if (first !== null) {
-      ms = asUtc - first;
-      const second = offsetAt(t.zone, ms);
-      if (second !== null && second !== first) ms = asUtc - second;
+    try {
+      ms = composeZonedWallClock({ year: Number(m[1]), month: Number(m[2]), day: Number(m[3]), hour: Number(m[4] ?? 0), minute: Number(m[5] ?? 0), second: Number(m[6] ?? 0) }, t.zone).instant.getTime();
+    } catch {
+      // An unknown zone or an impossible reading: read as UTC, as every reader of a record's range does.
+      ms = asUtc;
     }
   }
   return Number.isFinite(ms) ? new Date(ms).toISOString() : null;
