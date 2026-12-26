@@ -38,6 +38,8 @@ export interface FakeSecurityDoor extends SecurityDoor {
   readonly calls: () => readonly string[];
   /** Every code `activate` was handed, as it was handed. */
   readonly codes: () => readonly string[];
+  /** Every passkey a verb was sent for, with the name it was given. */
+  readonly named: () => readonly (readonly string[])[];
 }
 
 /**
@@ -51,16 +53,24 @@ export function fakeSecurityDoor(
     readonly starts?: readonly Handed<{ readonly key: string }>[];
     readonly activates?: readonly Handed<null>[];
     readonly removes?: readonly Handed<null>[];
+    /** Whether this device can make a passkey: its answers. Left out, it cannot. */
+    readonly adds?: readonly Handed<null>[];
+    readonly renames?: readonly Handed<null>[];
+    readonly passkeyRemoves?: readonly Handed<null>[];
   } = {},
 ): FakeSecurityDoor {
   const calls: string[] = [];
   const codes: string[] = [];
+  const named: string[][] = [];
   const answers = {
     read: [...(input.reads ?? [])],
     newCodes: [...(input.newCodes ?? [])],
     startAuthenticator: [...(input.starts ?? [])],
     activate: [...(input.activates ?? [])],
     removeAuthenticator: [...(input.removes ?? [])],
+    addPasskey: [...(input.adds ?? [])],
+    renamePasskey: [...(input.renames ?? [])],
+    removePasskey: [...(input.passkeyRemoves ?? [])],
   };
   function next<T>(member: keyof typeof answers): Promise<Answer<T>> {
     calls.push(member);
@@ -79,6 +89,16 @@ export function fakeSecurityDoor(
       return next<null>("activate");
     },
     removeAuthenticator: () => next<null>("removeAuthenticator"),
+    ...(input.adds === undefined ? {} : { addPasskey: () => next<null>("addPasskey") }),
+    renamePasskey: (id, label) => {
+      named.push([id, label]);
+      return next<null>("renamePasskey");
+    },
+    removePasskey: (id) => {
+      named.push([id]);
+      return next<null>("removePasskey");
+    },
+    named: () => named,
     calls: () => calls,
     codes: () => codes,
   };

@@ -4,6 +4,7 @@
  * list says what it holds. One object for any list, so the column never reads a list's own model.
  */
 import { createContext, useContext, type Context } from "react";
+import { senderKey } from "@ohmail/client-engine";
 import type { EngineMessage, MessageBody } from "@ohmail/wire";
 import type { MessageAction, MoveTarget } from "../press/actions.js";
 import type { ThreadReadWiring } from "./reader-seen.js";
@@ -106,6 +107,9 @@ export type StepPastSender = (letter: EngineMessage, open: (id: string | null) =
 export const StepPastSenderContext = createContext<StepPastSender | null>(null);
 
 export function nextOtherSender(rows: readonly EngineMessage[], index: number, sender: string) {
-  const address = sender.toLowerCase();
-  return rows.slice(index + 1).find((m) => m.from.address.toLowerCase() !== address) ?? null;
+  const key = senderKey(sender);
+  for (let i = index + 1; i < rows.length; i += 1) {
+    if (senderKey(rows[i].from.address) !== key) return rows[i];
+  }
+  return null;
 }

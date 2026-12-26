@@ -1704,7 +1704,7 @@ export function countPlainVanished(client: unknown): boolean {
 }
 
 const IMAP_MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
-const IMAP_DATE_TIME = /^\s*(\d{1,2})-([A-Za-z]{3})-(\d{4}) (\d{2}):(\d{2}):(\d{2}) ([+-])(\d{2}):?(\d{2})\s*$/;
+const IMAP_DATE_TIME = /^\s*(\d{1,2})-([A-Za-z]{3})-(\d{4})[ \t]+(\d{2}):(\d{2}):(\d{2})[ \t]+([+-])(\d{2}):?(\d{2})\s*$/;
 
 /**
  * An RFC 3501 date-time (`dd-Mon-yyyy HH:MM:SS ±HHMM`) as an instant, read by hand. imapflow reads

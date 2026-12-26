@@ -339,13 +339,17 @@ const UNAUTHENTICATED = [
 const CEREMONY = [
   "DELETE /account",
   "DELETE /auth/2fa/totp",
+  // One passkey of several: read, named and removed by its person, as the authenticator above.
+  "DELETE /auth/passkeys/:id",
   "DELETE /devices/:id",
   // Revoking a pairing token (managed device pairing) — `DELETE /devices/:id`'s exact
   // reasoning: credential lifecycle, costs nothing, can only reduce risk, and a verification
   // gate in front of it would keep a leaked token alive. Step-up-gated besides.
   "DELETE /pair/:id",
+  "GET /auth/passkeys",
   "GET /auth/session",
   "GET /oauth/authorize",
+  "PATCH /auth/passkeys/:id",
   "POST /auth/2fa/recovery-codes",
   "POST /auth/2fa/recovery-codes/verify",
   "POST /auth/2fa/totp/activate",
@@ -1009,11 +1013,12 @@ describe("the route table declares what every handler causes", () => {
     // 273 -> 271: so did the two views over the piles.
     // 271 -> 270: and the rename of a conversation, a gated write.
     // 270 -> 274: the files of a draft (mail 0257), one `read` and three `work`.
+    // 274 -> 277: a person's own passkeys, three of `CEREMONY`.
     const conditionalDiscard = apiRoutes.filter((r) => key(r) === CONDITIONAL_DISCARD);
     expect(conditionalDiscard.map((r) => ({
       cost: r.cost, public: r.options?.public === true, anonymous: r.options?.anonymous === true,
     }))).toEqual([{ cost: "work", public: false, anonymous: false }]);
-    expect(apiRoutes.filter((r) => key(r) !== CONDITIONAL_DISCARD)).toHaveLength(274);
+    expect(apiRoutes.filter((r) => key(r) !== CONDITIONAL_DISCARD)).toHaveLength(277);
 
     for (const r of apiRoutes) {
       expect(ALL_CLASSES, `${key(r)} declares an unrecognised cost ${JSON.stringify(r.cost)}`)
@@ -1261,7 +1266,7 @@ describe("the route table declares what every handler causes", () => {
     // Google sign-in adds two gated routes and two exemptions. The public resend adds one exemption.
     expect(gated.filter((r) => key(r) === CONDITIONAL_DISCARD).map(key)).toEqual([CONDITIONAL_DISCARD]);
     expect(gated.filter((r) => key(r) !== CONDITIONAL_DISCARD)).toHaveLength(
-      274 - UNAUTHENTICATED.length - CEREMONY.length - READ.length,
+      277 - UNAUTHENTICATED.length - CEREMONY.length - READ.length,
     );
 
     expect(gated.length).toBeGreaterThan(50);

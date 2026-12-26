@@ -29,6 +29,24 @@ export function connectionName(
   return ((way === "caldav" || way === "ics") && connection.serverHost) || t(`way.${way}`);
 }
 
+/**
+ * Wakes once at the first millisecond past a deadline, so the reading component re-reads the clock when it falls due.
+ * Pass Infinity when nothing is due; the caller drops deadlines that have passed, else the wake would run in circles.
+ */
+export function useCalendarWake(deadline: number): void {
+  const [tick, arm] = useState(0);
+  useEffect(() => {
+    if (!Number.isFinite(deadline)) return;
+    // The counter in the dependencies: a timer that fired before the deadline (the clock moved
+    // back) still re-arms for the remainder. The cap keeps the delay inside the timer's safe range.
+    const timer = setTimeout(
+      () => arm((n) => n + 1),
+      Math.min(2147483647, Math.max(0, deadline - Date.now())),
+    );
+    return () => clearTimeout(timer);
+  }, [deadline, tick]);
+}
+
 function failureDeadline(connection: CalendarConnectionRecord): number {
   if (connection.status !== "failing") return Infinity;
   if (connection.provider === "caldav") return -Infinity;
@@ -46,19 +64,12 @@ export function useCalendarConnectionNotice(
   const t = useText("calsettings");
   const tf = useText("frame");
   const [hidden, setHidden] = useState<ReadonlySet<string>>(() => new Set());
-  const [tick, arm] = useState(0);
   const connections = enabled ? [...sources.connections.values()] : [];
   const now = Date.now();
   const next = Math.min(
     ...connections.flatMap((c) => [calendarCheckDeadline(c), failureDeadline(c)]).filter((at) => at > now),
   );
-  useEffect(() => {
-    if (!Number.isFinite(next)) return;
-    // The counter in the dependencies: a timer that fired before the deadline (the clock moved
-    // back) still re-arms for the remainder. The cap keeps the delay inside the timer's safe range.
-    const timer = setTimeout(() => arm((n) => n + 1), Math.min(2147483647, Math.max(0, next - Date.now())));
-    return () => clearTimeout(timer);
-  }, [next, tick]);
+  useCalendarWake(next);
   /* Every account that has something to say, the most pressing first. A hidden notice lets the next one through. */
   const issues = [
     ...connections

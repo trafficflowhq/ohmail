@@ -5,7 +5,9 @@ import { browserClipboard } from "../../host/browser/index.js";
 import { useText, type Text } from "../../text/index.js";
 import { ACCOUNT_REFUSALS, type FactorSlot, type QrSlot } from "../contract.js";
 import type { GatedRefusal } from "../gated.js";
-import type { SecurityModel } from "./model.js";
+import { passkeyMayGo, type SecurityModel } from "./model.js";
+import { PasskeyQuestion, Passkeys } from "./Passkeys.js";
+import { Verb } from "./Verb.js";
 import "./authenticator.css";
 
 export interface SecurityPaneProps {
@@ -73,6 +75,7 @@ export function SecurityPane({ model, factor, qr, phone }: SecurityPaneProps) {
         }}
         cancel={{ label: t("cancel") }}
       />
+      <PasskeyQuestion model={model} passkeys={enrolled.passkeys ?? []} />
       {asked}
     </>
   );
@@ -81,27 +84,6 @@ export function SecurityPane({ model, factor, qr, phone }: SecurityPaneProps) {
 /** Whether the last refusal is the code's, with the code's field still there to say it at. */
 const saidAtTheCode = (model: SecurityModel): boolean =>
   model.problem !== null && model.problem.with === "activate" && model.authenticator.at === "key";
-
-/** A line's verb: a short word under the full name it has today, or the word that says it is on its way. */
-function Verb(p: {
-  readonly name: string;
-  readonly word: string;
-  readonly working: boolean;
-  readonly off: boolean;
-  readonly press: () => void;
-  readonly phone?: boolean;
-}) {
-  const t = useText("security");
-  return p.working ? (
-    <Button kind="two" size="s" disabled>
-      {t("working")}
-    </Button>
-  ) : (
-    <Button kind={p.phone ? "quiet" : "two"} size="s" label={p.name} disabled={p.off} onPress={p.press}>
-      {p.word}
-    </Button>
-  );
-}
 
 /** The two facts, each with its verb, and what the last verb left to say. One verb at a time: the others are off. */
 function Enrolment({
@@ -154,8 +136,15 @@ function Enrolment({
         )}
       </SettingLine>
       {enrolled.recoveryCodes ? null : <SettingNote warn>{t("codesNone")}</SettingNote>}
-      {/* A factor the account holds is said; there is no way yet to name, remove or add one here. */}
-      {enrolled.passkey ? (
+      {enrolled.passkeys ? (
+        <Passkeys
+          model={model}
+          passkeys={enrolled.passkeys}
+          mayGo={passkeyMayGo(enrolled)}
+          phone={phone}
+          canManage={canManage}
+        />
+      ) : enrolled.passkey ? (
         <SettingLine
           label={own("passkey")}
           icon={phone ? "key" : undefined}
