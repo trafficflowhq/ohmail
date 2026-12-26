@@ -91,14 +91,14 @@ function placePill(
   for (const verb of placed) {
     if (verb.id === "screening" || verb.id === "aside" || verb.id === "resurface") continue;
     if (verb.id === "later") continue;
-    if (verb.id === "read") pill.push({ ...verb, rank: 3, keepLabel: true, wordFirst: false });
+    if (verb.id === "read") pill.push({ ...verb, rank: 3, keepLabel: true, wordFirst: undefined });
     else if (verb.id === "reply_all") pill.push({ ...verb, keepLabel: true });
     else if (verb.id === "forward")
       pill.push({
         ...verb,
         rank: room === "phone" ? 0 : 2,
         keepLabel: room !== "phone",
-        wordFirst: room === "phone",
+        wordFirst: room === "phone" ? 3 : undefined,
       });
     else if (verb.id === "tag" || verb.id === "move") pill.push({ ...verb, behind: true });
     else pill.push(verb);
@@ -115,6 +115,7 @@ function placePill(
       ...hints.later,
       pressed: filedHere,
       circle: "outline",
+      wordFirst: 2,
       opens: "menu",
       onPress: toggle("later"),
     });
@@ -128,6 +129,7 @@ function placePill(
     apart: true,
     rank: 0,
     circle: "fill",
+    wordFirst: 1,
     ...hints.screening,
     opens: "menu",
     onPress: toggle("place"),
@@ -318,7 +320,7 @@ function readVerb(
       apart: true,
       rank: 0,
       wordOrder: 1,
-      wordFirst: room === "fold" || room === "foldl",
+      wordFirst: room === "fold" || room === "foldl" ? 3 : undefined,
       behind: menuOnly || readInMenu || room === "phone",
       ...(menuOnly ? {} : hint),
       widest: t("verb.markUnread"),

@@ -107,7 +107,7 @@ function useCommands(
       if (host.device.address.heldBefore(fragment, () => go(to, how))) return;
       if (next.place !== now.current.place || next.sub !== now.current.sub) beginSwitch(placeSwitchKey(next));
       arrival.moved(now.current, next);
-      updateSearchFocus(searchFocus, layout.current.pointer, now.current, next, how);
+      updateSearchFocus(searchFocus, layout.current, now.current, next, how);
       entered.set(how?.entered === true && next.open !== null ? { fragment, letter: next.open } : null);
       if (how?.entered && next.open !== null && fragment === host.device.address.read()) {
         host.device.address.forgetReaderPosition?.(fragment);

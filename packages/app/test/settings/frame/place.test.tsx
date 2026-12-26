@@ -212,14 +212,14 @@ describe("walking Settings with the keyboard", () => {
 
   it("offers one Save and Discard area for edits in a narrow web window", async () => {
     mount("#/settings/away", "phone", "W-m", { ...ALL, away: paneOf("away", { Body: AwaySettings }) });
-    const audience = await screen.findByRole("button", { name: settingsEn.away.everyone });
+    const audience = await screen.findByRole("radio", { name: settingsEn.away.everyone });
     const save = () => screen.queryAllByRole("button", { name: settingsEn.away.save });
     expect(save()).toHaveLength(0);
     fireEvent.click(audience);
     expect(save()).toHaveLength(1);
     fireEvent.click(screen.getByRole("button", { name: settingsEn.away.leaveDiscard }));
     expect(save()).toHaveLength(0);
-    expect(audience.getAttribute("aria-pressed")).toBe("false");
+    expect(audience.getAttribute("aria-checked")).toBe("false");
   });
 
   it("opens a different section at the top after scrolling General", () => {

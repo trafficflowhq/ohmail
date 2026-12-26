@@ -2,7 +2,7 @@ import type { FrameInner } from "./commands.js";
 import type { LayoutPlan, Route, GoHow } from "./contract.js";
 export function updateSearchFocus(
   focus: FrameInner["searchFocus"],
-  pointer: LayoutPlan["pointer"],
+  { pointer, rail }: Pick<LayoutPlan, "pointer" | "rail">,
   from: Route,
   next: Route,
   how?: GoHow,
@@ -18,8 +18,11 @@ export function updateSearchFocus(
       !select
     )
       return;
-    // A touch navigation press opens Search without summoning the keyboard.
-    focus.set(pointer !== "coarse" || from.place === "search" || select ? { select } : null);
+    // On the phone a press on Search opens it ready to type, as a mouse has it; coming back to it from the calendar
+    // does not. A touch screen with a rail keeps its keyboard down: there it would take half of what is looked at.
+    const pressed = rail === "dock" && how?.whole === true;
+    const ready = pointer !== "coarse" || pressed || from.place === "search" || select;
+    focus.set(ready ? { select } : null);
   } else if (next.place !== "search" && from.place === "search") {
     focus.set(null);
   }

@@ -36,7 +36,7 @@ export function SelectionBar({
     icon: "x",
     rank: 0,
     wordOrder: 1,
-    wordFirst: true,
+    wordFirst: 1,
     counted: { count: count.count, word: count.word, announce: announceCount },
     onPress: count.onClear,
   };

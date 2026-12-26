@@ -32,6 +32,10 @@ const pressedIn = (name: string) =>
     .getAllByRole("button")
     .filter((button) => button.getAttribute("aria-pressed") === "true");
 
+/** The one of two that is taken, on its own switch. */
+const checkedIn = (name: string) =>
+  within(screen.getByRole("radiogroup", { name })).getAllByRole("radio", { checked: true });
+
 /** One stream of draws from a seed, the same everywhere in the walk. */
 function draws(seed: number) {
   let s = seed >>> 0;
@@ -87,9 +91,7 @@ async function walk(seed: number) {
         // A language flip to the other tongue, refused one draw in four.
         const other: Locale = locale === "en" ? "de" : "en";
         const before = languageSet.mock.calls.length;
-        fireEvent.click(
-          within(group(words(locale).languageAria)).getByRole("button", { name: langName(locale, other) }),
-        );
+        fireEvent.click(screen.getByRole("radio", { name: langName(locale, other) }));
         expect(languageSet).toHaveBeenCalledTimes(before + 1);
         expect(languageSet).toHaveBeenLastCalledWith(other);
         const refuses = pick(4) === 0;
@@ -150,10 +152,10 @@ async function walk(seed: number) {
       // of the three segments is pressed, with the label of the current catalogue.
       const w = words(locale);
       expect(screen.getByRole("heading", { name: look(locale).appearance })).toBeTruthy();
-      expect(pressedIn(w.languageAria)).toHaveLength(1);
+      expect(checkedIn(w.languageAria)).toHaveLength(1);
       expect(pressedIn(w.themeAria)).toHaveLength(1);
       expect(pressedIn(w.textSizeAria)).toHaveLength(1);
-      expect(pressedIn(w.languageAria)[0]!.textContent).toBe(langName(locale, locale));
+      expect(checkedIn(w.languageAria)[0]!.textContent).toBe(langName(locale, locale));
       expect(pressedIn(w.themeAria)[0]!.textContent).toBe(themeName(locale, theme));
       expect(pressedIn(w.textSizeAria)[0]!.textContent).toBe(sizeName(locale, size));
     } catch (error) {

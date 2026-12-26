@@ -83,4 +83,32 @@ describe("the action panel at the edge of its room", () => {
     render(<ActionPanel label="Actions" items={verbs} more={{ label: "More", behind: false }} />);
     expect(shown()).toEqual(["Reply", "Later", "Tag"]);
   });
+
+  it("takes the place's word first, then Later's, then Forward's, and folds only after; with room they come back", () => {
+    const pill: PanelVerb[] = [
+      { id: "reply", label: "Reply", kind: "ink", icon: "reply", rank: 0, wordOrder: 2 },
+      { id: "forward", label: "Forward", icon: "forward", rank: 2, wordFirst: 3 },
+      { id: "later", label: "Later", icon: "later", rank: 0, circle: "outline", wordFirst: 2 },
+      { id: "place", label: "Receipts", icon: "receipts", rank: 0, circle: "fill", wordFirst: 1 },
+    ];
+    const at = (width: number) => {
+      room.mockReturnValue(width);
+      const { unmount } = render(
+        <ActionPanel label="Actions" items={pill} more={{ label: "More", behind: true }} />,
+      );
+      const seen = screen
+        .getAllByRole("button")
+        .filter((b) => b.dataset.id !== undefined)
+        .map((b) => (b.dataset.short === undefined ? b.dataset.id : `(${b.dataset.id})`));
+      unmount();
+      return seen;
+    };
+    const all = 80 * 4 + 40;
+    expect(at(all)).toEqual(["reply", "forward", "later", "place"]);
+    expect(at(all - 1)).toEqual(["reply", "forward", "later", "(place)"]);
+    expect(at(all - 41)).toEqual(["reply", "forward", "(later)", "(place)"]);
+    expect(at(all - 81)).toEqual(["reply", "(forward)", "(later)", "(place)"]);
+    expect(at(all - 121)).toEqual(["reply", "(later)", "(place)"]);
+    expect(at(all)).toEqual(["reply", "forward", "later", "place"]);
+  });
 });

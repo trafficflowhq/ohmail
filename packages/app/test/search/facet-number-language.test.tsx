@@ -24,8 +24,12 @@ vi.mock("@ohmail/ui/base", () => ({
       {children}
     </button>
   ),
-  Menu: ({ open, children }: { open?: boolean; children?: ReactNode }) =>
-    open ? <div data-testid="facet-menu">{children}</div> : null,
+  Menu: ({ open, children, anchored }: { open?: boolean; children?: ReactNode; anchored?: boolean }) =>
+    open ? (
+      <div data-testid="facet-menu" data-anchored={anchored ? "" : undefined}>
+        {children}
+      </div>
+    ) : null,
   MenuItem: ({ children, note, onPress }: { children?: ReactNode; note?: string; onPress?: () => void }) => (
     <button type="button" data-note={note ?? undefined} onClick={() => onPress?.()}>
       {children}
@@ -66,6 +70,8 @@ it.each([
   const items = [facetItem("archive", 12345)];
   const view = mount(items);
   openPlaceMenu(view);
+  // From the phone's foot, as every other menu there: never held at its button.
+  expect(view.getByTestId("facet-menu").hasAttribute("data-anchored")).toBe(false);
   expect(view.getByText("archive").getAttribute("data-note")).toBe(grouped);
 });
 

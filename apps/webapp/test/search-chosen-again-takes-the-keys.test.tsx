@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 /**
- * On a phone the first choice from More draws Search without bringing up the keyboard.
+ * On a phone the first choice from More draws Search with the keys in its field, ready to type.
  * Choosing Search again while it is already open returns focus to the existing query.
  */
 import { act, fireEvent, within } from "@testing-library/react";
@@ -31,8 +31,7 @@ it("choosing Search again in the phone's More drawer puts the keys back in the f
 
   await chooseSearch();
   await waitFor(() => field() !== null, "Search opens");
-  expect(document.activeElement).not.toBe(field());
-  field()!.focus();
+  expect(document.activeElement, "Search opens ready to type").toBe(field());
   await act(async () => {
     fireEvent.change(field()!, { target: { value: "Cypress" } });
   });

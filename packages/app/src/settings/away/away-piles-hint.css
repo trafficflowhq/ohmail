@@ -19,7 +19,6 @@
   margin-inline: var(--away-pull);
 }
 
-.away-audience,
 .away-piles {
   display: flex;
   align-items: center;

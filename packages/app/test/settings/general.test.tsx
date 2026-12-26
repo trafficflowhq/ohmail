@@ -102,8 +102,8 @@ describe("General", () => {
       language: { value: "en", choices: ["en", "de"], local: true, busy: false, set },
     });
     expect(screen.getByText(settingsEn.settings.languageHintLocal)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Deutsch" }));
-    fireEvent.click(screen.getByRole("button", { name: "Deutsch" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Deutsch" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Deutsch" }));
     expect(set).toHaveBeenCalledTimes(1);
     await act(async () => write.settle(false));
     expect(screen.getByText(settingsEn.settings.languageFailed, { exact: false })).toBeTruthy();
@@ -112,27 +112,28 @@ describe("General", () => {
   it("withholds the language where the shell keeps none", () => {
     mount({ ...generalState(), language: null });
     expect(screen.queryByRole("group", { name: "Language" })).toBeNull();
+    expect(screen.queryByRole("radio", { name: "Deutsch" })).toBeNull();
   });
 
   it("says where the look applies, and offers it to every device only where it does not yet", () => {
     const applyAll = vi.fn();
     const model = generalState();
     const { again } = mount(model);
-    const all = () => screen.getByRole("button", { name: generalEn.settingsGeneral.allDevices });
-    expect(all().getAttribute("aria-pressed")).toBe("true");
+    const all = () => screen.getByRole("radio", { name: generalEn.settingsGeneral.allDevices });
+    expect(all().getAttribute("aria-checked")).toBe("true");
     again({ ...model, look: { ...model.look, scope: { governs: "device", busy: false, applyAll } } });
-    expect(all().getAttribute("aria-pressed")).toBe("false");
+    expect(all().getAttribute("aria-checked")).toBe("false");
     fireEvent.click(all());
     expect(applyAll).toHaveBeenCalledTimes(1);
     again({ ...model, look: { ...model.look, scope: null } });
-    expect(screen.queryByRole("group", { name: generalEn.settingsGeneral.lookScope })).toBeNull();
+    expect(screen.queryByRole("radiogroup", { name: generalEn.settingsGeneral.lookScope })).toBeNull();
   });
 
   it("switches to this device from the Look scope control", () => {
     const pin = vi.fn();
     const model = generalState();
     mount({ ...model, look: { ...model.look, scope: { governs: "all", pin } } });
-    fireEvent.click(screen.getByRole("button", { name: "This device" }));
+    fireEvent.click(screen.getByRole("radio", { name: "This device" }));
     expect(pin).toHaveBeenCalledOnce();
   });
 

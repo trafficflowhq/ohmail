@@ -2,7 +2,7 @@
  * Fits the action panel to its room, on the nodes themselves: what folds is hidden, what loses its word is
  * marked short. It returns the verbs that folded, by id, in the order they went.
  *
- * The order of giving up: a verb that gives up its word first; then a note that gives way to the verbs
+ * The order of giving up: the verbs that give up their word first, in their own order; then a note that gives way to the verbs
  * (`data-yield`); then verbs fold by rank, the highest first
  * and of equals the later one; then a note that need not stay; then the floor's verbs lose their words in
  * their own order; then every other verb that has an icon, the last first; and only then a note that is to
@@ -36,7 +36,9 @@ export function fitPanel(wrap: HTMLElement): string[] {
   const over = () => bar.scrollWidth > wrap.clientWidth;
 
   for (let guard = 32; guard > 0 && over(); guard--) {
-    const early = verbs.find((v) => shown(v) && v.dataset.wordFirst !== undefined && worded(v));
+    const early = verbs
+      .filter((v) => shown(v) && v.dataset.wordFirst !== undefined && worded(v))
+      .sort((a, b) => Number(a.dataset.wordFirst) - Number(b.dataset.wordFirst))[0];
     if (early) {
       early.dataset.short = "";
       continue;

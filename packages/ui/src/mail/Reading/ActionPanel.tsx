@@ -30,8 +30,8 @@ export interface PanelVerb {
   wordOrder?: number;
   /** The label identifies this action’s target and stays visible in a compact panel. */
   keepLabel?: boolean;
-  /** It gives up its word before anything folds. */
-  wordFirst?: boolean;
+  /** It gives up its word before anything folds: the lowest number first, of equals the earlier one. */
+  wordFirst?: number;
   /** Verbs of one segment stand together; a new segment stands a little apart. */
   segment?: string;
   /** It stands apart whatever its segment: the read slot. */
@@ -46,7 +46,7 @@ export interface PanelVerb {
   /** A menu of its own without the visible caret: the state is only announced. */
   menuOpen?: boolean;
   closeLabel?: string;
-  /** Its sign in a circle, its word said and not drawn: the place (`fill`), the Later group (`outline`). */
+  /** Short of its word its sign stands in a circle: the place (`fill`, a capsule with its word), the Later group. */
   circle?: "fill" | "outline";
   disabled?: boolean;
   /** The reason shown in the pointer hint for a disabled verb. */
@@ -149,6 +149,8 @@ export function ActionPanel({
     if (typeof ResizeObserver !== "function") return;
     const watch = new ResizeObserver(fit);
     watch.observe(el);
+    // The bar itself too: a face that arrives late makes its words wider in the same room.
+    if (el.firstElementChild) watch.observe(el.firstElementChild);
     return () => watch.disconnect();
   }, [drawn, more?.behind, keysShown, wrapLabels]);
 
@@ -235,7 +237,7 @@ function Verb({ verb, apart, keysShown, folded, short }: VerbProps) {
       data-rank={verb.rank ?? 9}
       data-word-order={verb.wordOrder}
       data-keep-label={verb.keepLabel ? "" : undefined}
-      data-word-first={verb.wordFirst ? "" : undefined}
+      data-word-first={verb.wordFirst}
       data-segment={verb.segment}
       data-apart={apart ? "" : undefined}
       data-signed={verb.icon ? "" : undefined}

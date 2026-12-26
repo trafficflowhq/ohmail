@@ -218,9 +218,9 @@
   --sq-mine: #8F877C;
   --ctl-ring: #7D756B;
   --scrim: rgba(0,0,0,.56);
-  --float: 0 18px 48px -12px rgba(0,0,0,.7), 0 0 0 1px rgba(246,241,233,.08);
-  --overlay-shadow: 0 18px 48px -12px rgba(0,0,0,.7), 0 0 0 1px rgba(246,241,233,.08);
-  --lift: 0 8px 24px -8px rgba(0,0,0,.7), 0 0 0 1px rgba(246,241,233,.08);
+  --float: 0 18px 48px -12px rgba(0,0,0,.7), 0 0 0 1px rgba(246,241,233,.16);
+  --overlay-shadow: 0 18px 48px -12px rgba(0,0,0,.7), 0 0 0 1px rgba(246,241,233,.16);
+  --lift: 0 8px 24px -8px rgba(0,0,0,.7), 0 0 0 1px rgba(246,241,233,.16);
   --av-bg: 0.38 0.06;
   --av-fg: 0.91 0.065;
   --tag-dot: 0.74 0.12;
@@ -260,9 +260,9 @@
   --sq-mine: #8F877C;
   --ctl-ring: #7D756B;
   --scrim: rgba(0,0,0,.56);
-  --float: 0 18px 48px -12px rgba(0,0,0,.7), 0 0 0 1px rgba(246,241,233,.08);
-  --overlay-shadow: 0 18px 48px -12px rgba(0,0,0,.7), 0 0 0 1px rgba(246,241,233,.08);
-  --lift: 0 8px 24px -8px rgba(0,0,0,.7), 0 0 0 1px rgba(246,241,233,.08);
+  --float: 0 18px 48px -12px rgba(0,0,0,.7), 0 0 0 1px rgba(246,241,233,.16);
+  --overlay-shadow: 0 18px 48px -12px rgba(0,0,0,.7), 0 0 0 1px rgba(246,241,233,.16);
+  --lift: 0 8px 24px -8px rgba(0,0,0,.7), 0 0 0 1px rgba(246,241,233,.16);
   --av-bg: 0.38 0.06;
   --av-fg: 0.91 0.065;
   --tag-dot: 0.74 0.12;

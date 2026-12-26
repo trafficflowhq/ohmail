@@ -352,12 +352,14 @@ export function SearchList({ route, plan }: PaneProps) {
               named={named}
               focusOnMount={route.open === null && plan.pointer !== "coarse"}
             />
-            {people ? <SearchPersonRow model={model} beside={beside} /> : null}
-            <SearchFilters
-              model={model}
-              beside={beside}
-              more={people ? <SearchRefine model={model} /> : null}
-            />
+            <div className="sr-strip" data-filter-strip="">
+              {people ? <SearchPersonRow model={model} beside={beside} /> : null}
+              <SearchFilters
+                model={model}
+                beside={beside}
+                more={people ? <SearchRefine model={model} /> : null}
+              />
+            </div>
           </div>
         }
       />
