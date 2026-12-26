@@ -86,7 +86,12 @@ export function createNoticeStore(): NoticeStore {
     };
     return more !== null && JSON.stringify(more) === JSON.stringify(next) ? more : next;
   };
-  const openMore = (feed: string, id: string) => () => {
+  const openMore = (feed: string, shown: FrameNotice) => () => {
+    const id = noticeId(shown);
+    const current = latest.get(feed)?.find((notice) => noticeId(notice) === id);
+    /* A late press of a notice that left or changed only opens what stands now under its own press. */
+    if (!current?.title || !current?.more) return;
+    if (current.title !== shown.title || current.more.label !== shown?.more?.label) return;
     openFeed = { feed, id };
     more = readOpen();
     tell();
@@ -136,7 +141,7 @@ export function createNoticeStore(): NoticeStore {
       ...act,
       onPress: press(feed, notice, i, act.label),
     }));
-    if (notice.more) acts.push({ label: notice.more.label, onPress: openMore(feed, noticeId(notice)) });
+    if (notice.more) acts.push({ label: notice.more.label, onPress: openMore(feed, notice) });
     return acts.length ? (acts as unknown as SlotNotice["acts"]) : undefined;
   };
 

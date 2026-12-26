@@ -56,7 +56,13 @@ export function useGridKeys({
         return time.startMinute >= minute && time.startMinute < minute + 60;
       }
       const from = where.anchor === time.first ? (time.startMinute ?? 0) : 0;
-      const to = where.anchor === time.last ? (time.endMinute ?? 1440) : 1440;
+      let to = where.anchor === time.last ? (time.endMinute ?? 1440) : 1440;
+      // A floating meeting ending seconds past a whole minute still runs into the hour that holds that minute.
+      if (where.anchor === time.last && event.end.kind === "floating") {
+        const tailSeconds = event.end.wall.second;
+        const tailMinutes = time.endMinute ?? 1440;
+        if (tailSeconds > 0 && tailMinutes < 1440) to += tailSeconds / 60;
+      }
       return from < minute + 60 && to > minute;
     });
   };

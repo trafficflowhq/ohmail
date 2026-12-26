@@ -86,7 +86,8 @@ function useMarks(field: { readonly current: HTMLElement | null }, words: string
       for (const row of root.querySelectorAll<HTMLElement>(".oh-row[data-listing], [data-quick-row]")) {
         const walker = row.ownerDocument.createTreeWalker(row, NodeFilter.SHOW_TEXT);
         for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
-          const text = (node.nodeValue ?? "").toLowerCase();
+          /* A dotted capital I lower cases to two code units; making it plain i first keeps offsets aligned. */
+          const text = (node.nodeValue ?? "").replaceAll("\u0130", "i").toLowerCase();
           for (const term of terms) {
             for (let at = text.indexOf(term); at !== -1; at = text.indexOf(term, at + term.length)) {
               const range = row.ownerDocument.createRange();

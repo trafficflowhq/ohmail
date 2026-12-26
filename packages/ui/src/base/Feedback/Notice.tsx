@@ -23,6 +23,8 @@ export interface NoticeAct {
 
 type NoticeButton = Omit<NoticeAct, "onPress"> & {
   onPress: MouseEventHandler<HTMLButtonElement>;
+  /** Keeps the slot's key when only the label's count changes; never reaches the DOM. */
+  actionId?: string;
 };
 
 export interface NoticeProps {
@@ -126,7 +128,7 @@ function NoticeCard({
           {!collapsed &&
             acts?.map((act, i) => (
               <Button
-                key={act.label}
+                key={act.actionId ?? act.label}
                 size="s"
                 kind={act.kind ?? (i ? "quiet" : "ink")}
                 onPress={act.onPress}

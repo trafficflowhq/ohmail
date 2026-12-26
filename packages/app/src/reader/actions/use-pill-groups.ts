@@ -61,7 +61,7 @@ export function usePillGroups(
   const hovered = useRef<OpenPanel>(null);
   const leave = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const hold = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const consumed = useRef(false);
+  const consumed = useRef<HTMLButtonElement | null>(null);
   usePointerNotes(stop, enabled && !phone);
   const active = enabled && (menu === "later" || menu === "place" || menu === "more");
   useEffect(() => {
@@ -124,11 +124,11 @@ export function usePillGroups(
         hovering.current = false;
         return;
       }
-      if (consumed.current || (hovering.current && hovered.current === groupOf(trigger))) {
+      if (consumed.current === trigger || (hovering.current && hovered.current === groupOf(trigger))) {
         event.preventDefault();
         event.stopPropagation();
       }
-      consumed.current = false;
+      consumed.current = null;
       hovering.current = false;
     },
     onKeyDownCapture(event) {
@@ -145,7 +145,7 @@ export function usePillGroups(
     onContextMenu(event) {
       const trigger = triggerOf(event.target);
       if (trigger?.dataset.id !== "place" || !card) return;
-      if (consumed.current) {
+      if (consumed.current === trigger) {
         event.preventDefault();
         return;
       }
@@ -155,12 +155,12 @@ export function usePillGroups(
       card(trigger);
     },
     onPointerDown(event) {
-      consumed.current = false;
+      consumed.current = null;
       const trigger = triggerOf(event.target);
       if (event.pointerType !== "touch" || trigger?.dataset.id !== "place" || !card) return;
       clearTimeout(hold.current);
       hold.current = setTimeout(() => {
-        consumed.current = true;
+        consumed.current = trigger;
         setMenu(null);
         card(trigger);
       }, 520);

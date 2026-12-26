@@ -14,14 +14,17 @@ export interface MarkedSubject {
   readonly after: string;
 }
 
-/** Where the whole word stands: a term made only of letters and numbers stands alone between non-word ends. */
+/**
+ * Where the whole word stands: a term made only of letters and numbers stands alone between non-word ends.
+ * Combining marks count as word letters: the accent after "cafe" belongs to that word, not to the gap after it.
+ */
 function wholeWordAt(lower: string, term: string): number {
   if (!/^[\p{L}\p{N}]+$/u.test(term)) return -1;
   for (let i = lower.indexOf(term); i >= 0; i = lower.indexOf(term, i + 1)) {
     const j = i + term.length;
     if (
-      !/[\p{L}\p{N}]$/u.test(lower.slice(Math.max(0, i - 2), i)) &&
-      !/^[\p{L}\p{N}]/u.test(lower.slice(j, j + 2))
+      !/[\p{L}\p{N}\p{M}]$/u.test(lower.slice(Math.max(0, i - 2), i)) &&
+      !/^[\p{L}\p{N}\p{M}]/u.test(lower.slice(j, j + 2))
     ) {
       return i;
     }

@@ -99,7 +99,7 @@ export function SearchRefine({ model }: { model: SearchListModel }) {
         set={model.date}
         word={window !== null ? t(DATE_WORDS[window]) : span}
         pick={model.setDate}
-        today={today}
+        today={day}
       />
     </>
   );
@@ -232,7 +232,7 @@ function DateMenu({
   set: SearchDates | null;
   word: string;
   pick: SearchListModel["setDate"];
-  today: Date;
+  today: Date | typeof NONE;
 }) {
   const t = useText("search");
   const [open, setOpen] = useState(false);
@@ -299,7 +299,7 @@ function DateMenu({
             key={w}
             onPress={() => {
               close();
-              pick(datesOf(w, today));
+              pick(datesOf(w, today === NONE ? new Date() : today));
             }}
           >
             {t(DATE_WORDS[w])}

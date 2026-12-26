@@ -55,7 +55,9 @@ export function TagPicker({
       initialFocusOnTouch={false}
       onKey={(e) => {
         if (e.target !== field.current) return false;
-        if (e.nativeEvent.isComposing || e.key === "Home" || e.key === "End") return true;
+        // keyCode 229 marks an input method that does not set isComposing; its keys stay with the field.
+        if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229 || e.key === "Home" || e.key === "End")
+          return true;
         if (e.key !== "ArrowUp") return false;
         e.preventDefault();
         options.current?.querySelector<HTMLElement>('[role^="menuitem"]:last-child')?.focus();

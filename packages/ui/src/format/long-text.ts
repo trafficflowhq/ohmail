@@ -47,10 +47,15 @@ export function pageEnd(
   const hard = start + size;
   if (hard >= text.length) return text.length;
   const floor = hard - Math.max(1, size >> 3);
-  for (const sep of ["\n\n", "\n", " "]) {
-    const at = text.lastIndexOf(sep, hard - sep.length);
-    if (at >= floor && at > start) return at + sep.length;
-  }
+  const para = text.lastIndexOf("\n\n", hard - 2);
+  if (para >= floor && para > start) return para + 2;
+  // The single line break: the later of the last LF and the last CR — a complete CRLF ends after
+  // its LF, and a bare CR is a break too (the forward scan above counts it), so a link that
+  // follows a CR is not cut in half at the bound.
+  const brk = Math.max(text.lastIndexOf("\n", hard - 1), text.lastIndexOf("\r", hard - 1));
+  if (brk >= floor && brk > start) return brk + 1;
+  const space = text.lastIndexOf(" ", hard - 1);
+  if (space >= floor && space > start) return space + 1;
   const before = text.charCodeAt(hard - 1);
   const after = text.charCodeAt(hard);
   // Never end between the halves of an emoji pair: give the high half back so the pair stays whole.

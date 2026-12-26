@@ -34,6 +34,8 @@ export function RulesPane({
   const [bulkOpen, setBulkOpen] = useState(false);
   const shown = rulesShown(model, query, facet);
   const at = facet !== "all" && model.facets.some((f) => f.folder === facet) ? facet : "all";
+  // A refresh may drop the filtered place and bring it back; while it is gone the filter rests on All and stays.
+  if (facet !== at) setFacet(at);
   const revokable = rulesRevokable(shown);
   const canRevokeGroup = model.locked === null && revokable.length > 0;
   useEffect(() => {

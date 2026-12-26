@@ -10,6 +10,7 @@ import { ConsentContext, PartitionContext } from "@ohmail/app-logic/consent";
 import { NOT_DERIVED_FROM, useDemoMode, useEngineOrNull } from "@ohmail/app-logic/engine";
 import { useMailboxFacts } from "@ohmail/app-logic/mail-state";
 import { contactScreening, screenContact } from "@ohmail/app-logic/press";
+import { senderName } from "@ohmail/app-logic/text/format";
 import { firstImportsOf } from "@ohmail/app-logic/press/consent-options";
 import { isOwnSubject, RETRO_DEFAULT_ON, type ScreeningDest } from "@ohmail/app-logic/press/sender-screening";
 import { PILE_KEY, PILE_VERB_KEY } from "@ohmail/app-logic/screener";
@@ -69,7 +70,7 @@ export function useSenderRoute(): SenderRoute | null {
     firstImports: firstImportsOf(facts),
   });
   const word = (dest: ScreeningDest) => s(PILE_KEY[dest]);
-  const nameOf = (letter: EngineMessage) => letter.from.name || letter.from.address;
+  const nameOf = senderName;
   return {
     can: (letter) =>
       Boolean(letter.from.address && engine.verbRead().get("message", letter.id)) &&

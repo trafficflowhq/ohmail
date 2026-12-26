@@ -1,3 +1,4 @@
+import { useId } from "react";
 import type { ChangeEvent, KeyboardEvent, MouseEvent, Ref } from "react";
 import { Icon, type IconName } from "../../icons/Icon.js";
 import { Avatar } from "./Avatar.js";
@@ -70,6 +71,7 @@ export function FindField(props: FindFieldProps) {
     onFocusChange,
     ref,
   } = props;
+  const chipLabelId = useId();
   const typed = suggests ?? {
     autoComplete: "off",
     value,
@@ -92,7 +94,9 @@ export function FindField(props: FindFieldProps) {
           onClick={chip.onRemove}
         >
           {chip.person ? <Avatar name={chip.person.name} address={chip.person.address} size="xs" /> : null}
-          <b className="oh-findfield-chip-name">{chip.label}</b>
+          <b className="oh-findfield-chip-name" id={chipLabelId}>
+            {chip.label}
+          </b>
           <Icon name="x" size={16} />
         </button>
       ) : null}
@@ -101,6 +105,7 @@ export function FindField(props: FindFieldProps) {
         className="oh-control oh-findfield-input"
         type="text"
         aria-label={label}
+        aria-describedby={chip ? chipLabelId : undefined}
         placeholder={placeholder}
         spellCheck={false}
         {...typed}

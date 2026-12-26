@@ -3,7 +3,7 @@
  * invitation is an event the account was asked to: it carries the account's own answer and an organizer who is none
  * of the account's addresses. Held-back records and hidden calendars are already left out of the occurrences.
  */
-import { momentOrUtc, type ZoneSource } from "@ohmail/cal-core";
+import { instantOfFloating, momentOrUtc, type ZoneSource } from "@ohmail/cal-core";
 import type { CalendarConnectionRecord, CalendarEventRecord, CalendarRecord } from "@ohmail/wire";
 import { calendarOffers, connectionAllowsCalendarWrites, viewOnlyOf } from "../offers.js";
 import { dayOfIso } from "../grid/days.js";
@@ -100,7 +100,13 @@ function rowOf(o: ShownOccurrence, input: InvitationsInput): InvitationRow {
 
 export function invitationsOf(input: InvitationsInput): InvitationGroups {
   const own = new Set(input.ownAddresses.map((a) => a.trim().toLowerCase()));
-  const at = (o: ShownOccurrence) => momentOrUtc(o.occurrence.start, input.zones);
+  // A zoneless clock stands at its written hour on the reader's own clock, so it orders with zoned times by moment.
+  const at = (o: ShownOccurrence) => {
+    const start = o.occurrence.start;
+    if (start.kind === "floating")
+      return instantOfFloating(start, input.zone, input.zones)?.epochMs ?? momentOrUtc(start, input.zones);
+    return momentOrUtc(start, input.zones);
+  };
   const first = new Map<string, ShownOccurrence>();
   for (const o of input.occurrences) {
     if (o.day < input.todayKey || o.calendar.access === "busy" || !invitedByOthers(o.record, own, o.calendar))

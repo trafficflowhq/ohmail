@@ -56,13 +56,24 @@ function Entry({
 }: PaneRowProps & { readonly summary: PaneSummary | null }) {
   const fallback = useMenuSummary(pane.id);
   const details = summary ?? fallback ?? {};
+  /* A calendar pane counts accounts in its time; the spoken line says the count with the state. */
+  const counted = pane.id === "calaccounts" && details.count && details.value;
   return (
     <Row
       entry
       who={name}
       people={[]}
       sign={pane.icon}
-      subject={details.value ?? ""}
+      subject={
+        counted ? (
+          <>
+            <span className="oh-vh">{details.count} </span>
+            {details.value}
+          </>
+        ) : (
+          (details.value ?? "")
+        )
+      }
       preview={details.detail}
       previewWrap={details.whole}
       amount={pane.group === "calendar" ? undefined : details.count}

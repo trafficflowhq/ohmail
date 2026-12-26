@@ -248,7 +248,9 @@ export function ContactDestinations({
     const n = radios.length;
     if (!n) return;
     const at = Math.max(0, radios.indexOf(document.activeElement as HTMLElement));
-    radios[(at + step + n) % n]!.focus({ preventScroll: true });
+    /* No preventScroll: on a short pane the browser must reveal the next place, off the pane
+       otherwise, so the pressed key stays in sight. */
+    radios[(at + step + n) % n]!.focus();
   };
   const taken = goes.places.some((p) => p.value === goes.value);
   /* While the keys rest on a place, that one holds the group's only stop, checked or not. */

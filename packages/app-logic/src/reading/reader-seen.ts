@@ -51,11 +51,12 @@ export { EVIDENCE_WINDOW_MS };
 export const LANDING_REST_MS = 1300;
 
 /**
- * The rule's clock and its dwell timer. Production reads the wall clock; a test that lays the reader
- * out passes the dwell by hand (`test/fixtures/thread-layout.ts`) rather than waiting it out.
+ * The rule's clock and its dwell timer. Production reads the monotonic clock, which a change of the
+ * system clock (a jump forward or back) cannot move; a test that lays the reader out passes the dwell
+ * by hand (`test/fixtures/thread-layout.ts`) rather than waiting it out.
  */
 export const threadReadTime = {
-  now: (): number => Date.now(),
+  now: (): number => performance.now(),
   after: (ms: number, run: () => void): (() => void) => {
     const t = setTimeout(run, ms);
     return () => clearTimeout(t);

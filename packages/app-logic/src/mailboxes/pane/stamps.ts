@@ -24,6 +24,8 @@ export function stampsOf(locale: string, timeZone: string, justNow: string): Sta
       const d = new Date(iso);
       if (Number.isNaN(d.getTime())) return { rel: iso, abs: iso };
       const abs = dateTimeStamp(d, timeZone, locale);
+      // A stamp well past the device clock is a clock difference, not an age: say the time, not "just now".
+      if (d.getTime() - now >= 45_000) return { rel: abs, abs };
       const secs = Math.max(0, Math.round((now - d.getTime()) / 1000));
       if (secs < 45) return { rel: justNow, abs };
       const rtf = new Intl.RelativeTimeFormat(locale, { numeric: "auto" });
