@@ -18,6 +18,7 @@ import {
   currentUpdateOffer,
   isUpdateAnswerKind,
   offerKey,
+  periodElapsed,
   readAskMemory,
   rememberAsk,
   writeAskMemory,
@@ -86,10 +87,13 @@ export function startBuildWatch(options: BuildWatchOptions): () => void {
   const ask = async (): Promise<void> => {
     // One request in flight at a time, and never two inside the floor. Both guards are about
     // the same failure: a foregrounded window firing the visibility handler and the interval in
-    // the same moment.
-    if (stopped || asking || (askedAt !== null && now() - askedAt < BUILD_MIN_GAP_MS)) return;
+    // the same moment. The floor goes through `periodElapsed`, so a clock put back a day counts
+    // as elapsed rather than silencing every ask until the clock catches up.
+    if (stopped || asking) return;
+    const at = now();
+    if (!periodElapsed(askedAt, at, BUILD_MIN_GAP_MS)) return;
     asking = true;
-    askedAt = now();
+    askedAt = at;
     try {
       /* `no-store` on both the request and the cache mode: a cached answer is the answer of the
          build that was serving when it was cached, which is precisely the build this is trying

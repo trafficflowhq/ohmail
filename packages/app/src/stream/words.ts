@@ -24,16 +24,32 @@ export function useStreamText(place: StreamPlace): Text {
   return place === "news" ? news : receipts;
 }
 
-const RECEIPT_TOTAL =
-  /^[ \t\u00a0\u202f]*(?:grand[ \t\u00a0\u202f]+total|order[ \t\u00a0\u202f]+total|total(?:[ \t\u00a0\u202f]+paid)?|amount[ \t\u00a0\u202f]+paid|gesamtbetrag|endbetrag|totalbetrag|betrag[ \t\u00a0\u202f]+bezahlt)[ \t\u00a0\u202f]*:?[ \t\u00a0\u202f]*((?:CHF|EUR|USD|GBP)[ \u00a0\u202f]+(?:\d{1,3}(?:[ '’.,\u00a0\u202f]\d{3})+|\d+)[.,]\d{2})[ \t\u00a0\u202f]*$/gim;
+/** Fragments of the total pattern: the labels, the currency, the gap between currency and number, the number. */
+const LABELS =
+  /grand[ \t\u00a0\u202f]+total|order[ \t\u00a0\u202f]+total|total(?:[ \t\u00a0\u202f]+paid)?|amount[ \t\u00a0\u202f]+paid|gesamtbetrag|endbetrag|totalbetrag|betrag[ \t\u00a0\u202f]+bezahlt/;
+const CURRENCY = /(?:CHF|EUR|USD|GBP)/;
+const CURRENCY_GAP = /[ \u00a0\u202f]+/;
+const NUMBER = /(?:\d{1,3}(?:[ '’.,\u00a0\u202f]\d{3})+|\d+)[.,]\d{2}/;
+
+/** One capture around the whole amount, the currency before the number or after it. */
+const RECEIPT_TOTAL = new RegExp(
+  `^[ \\t\\u00a0\\u202f]*(?:${LABELS.source})[ \\t\\u00a0\\u202f]*(?::[ \\t\\u00a0\\u202f]*)?` +
+    `((?:${CURRENCY.source}${CURRENCY_GAP.source}${NUMBER.source}` +
+    `|${NUMBER.source}${CURRENCY_GAP.source}${CURRENCY.source}))` +
+    `[ \\t\\u00a0\\u202f]*$`,
+  "gim",
+);
 
 /** Show one explicitly stated total from the receipt text already available to the preview. */
 export function receiptAmount(message: EngineMessage, text: string | null): string | undefined {
   if (message.amount) return message.amount;
-  const totals = new Set(
-    Array.from((text ?? message.snippet ?? "").matchAll(RECEIPT_TOTAL), (match) =>
-      match[1]!.replace(/\s+/g, " "),
-    ),
-  );
+  // One amount is one total, whichever side its currency stands on; the first spelling is shown.
+  const totals = new Map<string, string>();
+  for (const match of (text ?? message.snippet ?? "").matchAll(RECEIPT_TOTAL)) {
+    const said = match[1]!.replace(/\s+/g, " ");
+    const currency = CURRENCY.exec(said.toUpperCase())![0];
+    const key = currency + said.toUpperCase().replace(currency, "").trim();
+    if (!totals.has(key)) totals.set(key, said);
+  }
   return totals.size === 1 ? totals.values().next().value : undefined;
 }
