@@ -6,13 +6,14 @@ import {
 } from "@ohmail/app-logic/mailboxes/connect/use-connect-form";
 import { NONE } from "../../host/contract.js";
 import { useDraftLeave } from "../../host/use-draft-leave.js";
-import { useTextLookup } from "../../text/index.js";
+import { useTextLookup, type Text } from "../../text/index.js";
 import type { ConnectFormProps, ConnectSubject } from "./contract.js";
 import type { Drawn } from "./drawn.js";
 import { DeviceSignIn } from "./DeviceSignIn.js";
 import { Credentials, Head } from "./Fields.js";
 import { Acts, Outcome, WaysOut } from "./Lines.js";
 import { ManualSignIn } from "./ManualSignIn.js";
+import { NameLeftOver } from "./NameLeftOver.js";
 import { ProviderChoice } from "./ProviderChoice.js";
 import { StandaloneCredentials } from "./StandaloneCredentials.js";
 import { FORM_WORDS } from "./words.js";
@@ -40,6 +41,9 @@ function editIsDirty(
     [typed.imapHost, typed.imapPort, typed.smtpHost, typed.smtpPort, typed.user].some((value) => value !== "")
   );
 }
+
+/** What the mount hands the form's hook as it stands: the kept words, the guard, and whose letters these are. */
+const handedBy = ({ kept, guard, sender }: ConnectFormProps["ask"]) => ({ kept, guard, sender });
 
 /**
  * THE ONE CONNECT FORM. It stands where five forms stood: the join's mailbox step, the first run's, a further
@@ -71,8 +75,7 @@ function Opened({
     door,
     deviceReady: ask.deviceReady,
     factor: factor !== NONE,
-    kept: ask.kept,
-    guard: ask.guard,
+    ...handedBy(ask),
     onDone: ask.onDone,
     ...(ask.onCodeStarted ? { onCodeStarted: ask.onCodeStarted } : {}),
   });
@@ -103,10 +106,8 @@ function Opened({
   if (subject !== null && door.edit === NONE) return null;
   if (subject?.signsIn === "provider" && kind === "reconnect" && form.way === null) return null;
 
-  if (form.code?.kind === "shown" || form.code?.kind === "checking") {
-    const code = <DeviceSignIn result={form.code} stop={form.stopCode} />;
-    return page ? page(code, form.stopCode) : code;
-  }
+  const instead = insteadOf(form, text("mailboxes"));
+  if (instead !== null) return page ? page(instead.drawn, instead.back) : instead.drawn;
   if (page && step.choosing)
     return <ProviderChoice drawn={d} page={page} onPick={step.pick} returning={step.returning} />;
   const asking = form.asking;
@@ -174,6 +175,19 @@ function Opened({
     </div>
   );
   return page ? page(material, step.back) : material;
+}
+
+/** What stands in place of the form: a sign-in's code while it runs, or a name to settle on the connected mailbox. */
+function insteadOf(
+  form: ConnectModel,
+  words: Text,
+): { readonly drawn: ReactNode; readonly back: () => void } | null {
+  if (form.code?.kind === "shown" || form.code?.kind === "checking")
+    return { drawn: <DeviceSignIn result={form.code} stop={form.stopCode} />, back: form.stopCode };
+  if (form.nameLeft !== null)
+    // The mailbox is connected, so the way back is on from here, the name having been said.
+    return { drawn: <NameLeftOver left={form.nameLeft} words={words} />, back: form.nameLeft.keep };
+  return null;
 }
 
 function useConnectStep(

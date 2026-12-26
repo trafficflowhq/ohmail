@@ -5,7 +5,7 @@
  * It imports no other feature. The second factor's dialog and the calendar's half arrive as slots a shell fills.
  */
 import type { ReactNode } from "react";
-import type { ConnectKept, MailboxId } from "@ohmail/app-logic/mailboxes/connect/types";
+import type { ConnectKept, MailboxId, SenderFacts } from "@ohmail/app-logic/mailboxes/connect/types";
 import type { AskLeave } from "../../host/device.js";
 import type { ConnectWire, None } from "../../host/index.js";
 
@@ -87,6 +87,11 @@ export interface ConnectAsk {
   /** Typed words held by a caller that outlives the form; memory only, and never the password. */
   readonly kept?: ConnectKept;
   readonly guard?: ConnectGuard;
+  /**
+   * Whose letters a new mailbox carries. The name's field then shows the name the mailbox would send under, and the
+   * connect sends what the field shows. Left out: the field is empty, and only a typed name is sent.
+   */
+  readonly sender?: SenderFacts;
   /** The surrounding Settings pane can hold a departure while an inline edit is unsaved. */
   readonly holdLeave?: (ask: AskLeave) => () => void;
   /** "Do this later", where the mount has such a way. */

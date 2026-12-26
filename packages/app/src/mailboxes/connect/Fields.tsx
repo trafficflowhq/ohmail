@@ -24,6 +24,19 @@ export function Username({ d }: { d: Drawn }) {
     />
   ) : null;
 }
+/** The name the mailbox's letters carry: one field on every mount, with the words of that mount. */
+export function SenderName({ d: { form, words, say } }: { d: Drawn }): ReactNode {
+  const at = useWantedKeys<HTMLInputElement | HTMLTextAreaElement>(form.state.shown, "displayName");
+  return words.name ? (
+    <Field
+      ref={at}
+      label={say(words.name.label)}
+      hint={say(words.name.hint)}
+      value={form.senderName}
+      onChange={(value) => form.type("displayName", value)}
+    />
+  ) : null;
+}
 export function Head({
   d,
   hideProviders = false,
@@ -101,14 +114,7 @@ function EditFields({ d, nameOnly = false }: { d: Drawn; nameOnly?: boolean }): 
   const { form, words, say } = d;
   return (
     <>
-      {words.name ? (
-        <Field
-          label={say(words.name.label)}
-          hint={say(words.name.hint)}
-          value={form.state.typed.displayName ?? ""}
-          onChange={(v) => form.type("displayName", v)}
-        />
-      ) : null}
+      <SenderName d={d} />
       {nameOnly ? null : (
         <>
           <PasswordField
@@ -163,14 +169,7 @@ function NewFields({ d }: { d: Drawn }): ReactNode {
         shown={form.state.shown}
         onChange={form.passwordChanged}
       />
-      {words.name ? (
-        <Field
-          label={say(words.name.label)}
-          hint={say(words.name.hint)}
-          value={form.state.typed.displayName ?? ""}
-          onChange={(v) => form.type("displayName", v)}
-        />
-      ) : null}
+      <SenderName d={d} />
     </>
   );
 }

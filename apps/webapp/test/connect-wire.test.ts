@@ -15,6 +15,7 @@ type Sent = { route: string; body: unknown; id?: string };
 let mockSent: Sent[] = [];
 let mockThrow: unknown = null;
 let mockAnswer: unknown = null;
+let mockUpdateThrows: unknown = null;
 let mockAvailability: unknown = { available: true, device: true };
 let mockGoogle: unknown = { available: false };
 
@@ -23,6 +24,7 @@ vi.mock("../app/api-client", async () => {
   const call = (route: string) => async (...args: unknown[]) => {
     mockSent.push(route === "update" ? { route, id: args[0] as string, body: args[1] } : { route, body: args[0] });
     if (mockThrow !== null) throw mockThrow;
+    if (route === "update" && mockUpdateThrows !== null) throw mockUpdateThrows;
     return mockAnswer;
   };
   return {
@@ -72,6 +74,7 @@ beforeEach(() => {
   mockSent = [];
   mockThrow = null;
   mockAnswer = null;
+  mockUpdateThrows = null;
   mockAvailability = { available: true, device: true };
   mockGoogle = { available: false };
 });
@@ -94,6 +97,33 @@ describe("each call reaches its route with the body the shipped forms sent", () 
       + `"imap":{"host":"mail.lichtgrat.example","port":1143,"user":"me@lichtgrat.example","pass":"${MARKER}","allowInsecure":true},`
       + `"smtp":{"host":"smtp.lichtgrat.example","user":"me@lichtgrat.example","pass":"${MARKER}"}}`,
     );
+  });
+
+  it("hands over the name the form showed; none that an older server filled in all the same is taken off again", async () => {
+    mockAnswer = { id: ID, address: "me@lichtgrat.example", displayName: "Anna Berger" };
+    const { wire: w } = await wire();
+    await w.connect({ ...INPUT, displayName: "Anna Berger" }, "add");
+    expect(mockSent.map((s) => [s.route, (s.body as { displayName?: unknown }).displayName])).toEqual([["create", "Anna Berger"]]);
+
+    mockSent = [];
+    expect((await w.connect({ ...INPUT, displayName: null }, "add")).ok).toBe(true);
+    expect(mockSent.map((s) => s.route)).toEqual(["create", "update"]);
+    expect(mockSent[1]).toEqual({ route: "update", id: ID, body: { displayName: null } });
+
+    mockSent = [];
+    mockAnswer = { id: ID, address: "me@lichtgrat.example", displayName: null };
+    await w.connect({ ...INPUT, displayName: null }, "add");
+    expect(mockSent.map((s) => s.route)).toEqual(["create"]);
+  });
+
+  it("a name an older server will not take off again is answered with the connect, never swallowed", async () => {
+    mockAnswer = { id: ID, address: "me@lichtgrat.example", displayName: "Anna Berger" };
+    mockUpdateThrows = new Error("offline");
+    const { wire: w } = await wire();
+    expect(await w.connect({ ...INPUT, displayName: null }, "add")).toEqual({
+      ok: true, value: { mailboxId: ID, address: "me@lichtgrat.example", nameLeft: "Anna Berger" },
+    });
+    expect(mockSent.map((s) => s.route)).toEqual(["create", "update"]);
   });
 
   it("both modes are the one route here: the mode is taken and changes nothing of the body", async () => {

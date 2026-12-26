@@ -49,21 +49,14 @@ export function fitMenuChoices(
   return start;
 }
 
-export function sizeMenuChoices(
-  pane: HTMLElement,
-  height: string,
-  previousHeight: number,
-  openingOffset?: number,
-): number {
+export function sizeMenuChoices(pane: HTMLElement, height: string, openingOffset?: number): void {
   pane.style.height = height;
-  const visibleHeight = pane.clientHeight;
   if (openingOffset !== undefined) pane.scrollTop = openingOffset;
-  else if (visibleHeight < previousHeight) {
+  else {
     const focused = pane.ownerDocument.activeElement;
     if (focused instanceof HTMLElement && pane.contains(focused)) revealMenuRow(pane, focused);
   }
   markMenuScroll(pane);
-  return visibleHeight;
 }
 
 export function revealMenuRow(pane: HTMLElement, row: HTMLElement): void {

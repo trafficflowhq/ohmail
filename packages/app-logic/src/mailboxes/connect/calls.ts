@@ -14,6 +14,7 @@ import type {
   ConnectProbed,
   ConnectPurposeKind,
   MailboxId,
+  SenderFacts,
   SignInProvider,
   SignInReturn,
   SignInWays,
@@ -75,6 +76,8 @@ export interface ConnectFormInput {
   /** The second factor's dialog can be asked. */
   readonly factor: boolean;
   readonly kept?: ConnectKept | undefined;
+  /** Whose letters a new mailbox carries: the name's field then shows the name it would send under, and sends it. */
+  readonly sender?: SenderFacts | undefined;
   /** Whose browser this is: asked before a press leaves; its sentence goes with a press that changes the way in. */
   readonly guard?: { before(): Promise<boolean>; clear(): void } | undefined;
   onDone(outcome: ConnectOutcome): void;

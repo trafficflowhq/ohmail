@@ -226,6 +226,15 @@ describe("the away responder answers a candidate, once", () => {
     expect(fake.delivered).toHaveLength(1);
   });
 
+  it("goes out under the bare address, whatever name the mailbox carries: no screen ever showed one for it", async () => {
+    const w = await world();
+    await w.db.update(mailboxes).set({ displayName: "Mila Brunner", senderNameDecidedAt: NOW }).where(eq(mailboxes.id, w.mailboxId));
+    await arrive(w);
+    const fake = fakeAdapter();
+    await run(w, fake);
+    expect(fake.delivered.map((m) => m.from)).toEqual(["me@away.test"]);
+  });
+
   it("closes the adapter it opened, once per mailbox", async () => {
     const w = await world();
     await arrive(w);

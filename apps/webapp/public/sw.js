@@ -187,16 +187,17 @@ function askNoticeWindow(client, opening) {
     const finish = (accepted) => {
       clearTimeout(timer);
       channel.port1.close();
-      if (accepted) resolve(client);
-      else reject();
+      // Only a true reply resolves and only a false reply means "declined"; silence rejects.
+      if (accepted === true) resolve(client);
+      else reject(accepted);
     };
-    const timer = setTimeout(() => finish(false), 600);
-    channel.port1.onmessage = ({ data }) => finish(data === true);
+    const timer = setTimeout(() => finish(), 600);
+    channel.port1.onmessage = ({ data }) => finish(data);
     try {
       client.postMessage({ type: "ohmail:notice-open", ...opening }, [channel.port2]);
     } catch {
       channel.port2.close();
-      finish(false);
+      finish();
     }
   });
 }
@@ -219,13 +220,20 @@ self.addEventListener("notificationclick", (event) => {
       return withNotifyState(async ({ registration }) => {
         if (data?.wake !== registration.proof || !await liveRegistration(registration)) return false;
         const ohbox = new URL("mailbox#/ohbox", scope).href;
-        const mailbox = windows.find((client) => client.url.split("#")[0] === ohbox.split("#")[0]);
+        const mailbox = windows.filter((client) => client.url.split("#")[0] === ohbox.split("#")[0]);
         const { owner, family } = registration;
-        const accepted = mailbox
-          ? await askNoticeWindow(mailbox, { wake: { owner, family } }).catch(() => null)
-          : null;
+        // A declining tab is skipped in order; only a clear refusal moves on, anything else falls back.
+        for (const client of mailbox) {
+          let accepted = null;
+          try {
+            accepted = await askNoticeWindow(client, { wake: { owner, family } });
+          } catch (declined) {
+            if (declined !== false) break;
+          }
+          if (!await liveRegistration(registration)) return false;
+          if (accepted) return accepted.focus();
+        }
         if (!await liveRegistration(registration)) return false;
-        if (accepted) return accepted.focus();
         const destination = new URL(scope);
         destination.searchParams.set("wake", "1");
         destination.hash = `wake=${registration.proof}`;

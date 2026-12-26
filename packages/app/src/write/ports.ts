@@ -253,6 +253,8 @@ export interface Writing {
   readonly composeSaveRefused: boolean;
   /** The letter came back from the last session. */
   readonly composeResumed: boolean;
+  /** The letter has a draft row. */
+  readonly composeStored?: boolean;
   readonly restoreDeletedDraft?: () => void;
   readonly composeWaitNote: string | null;
   readonly composeCloseRefusal: string | null;

@@ -9,6 +9,7 @@ import {
   type Ref,
 } from "react";
 import { cssPoint } from "../../base/ui-zoom.js";
+import { rowOpenKey } from "../../base/row-open-key.js";
 import { Icon, type IconName } from "../../icons/Icon.js";
 import { cx, toneOf, toneStyle, type CalendarTone } from "../tone.js";
 import { CalendarSquare } from "./CalendarSquare.js";
@@ -96,17 +97,7 @@ export function AgendaRow(p: AgendaRowProps) {
   const own = toneOf(tone);
   const key = (event: KeyboardEvent<HTMLDivElement>) => {
     p.onKeyDown?.(event);
-    // Shift+Space scrolls the list, it does not open the row.
-    if (
-      event.defaultPrevented ||
-      event.target !== event.currentTarget ||
-      event.altKey ||
-      event.ctrlKey ||
-      event.metaKey ||
-      (event.key !== "Enter" && (event.key !== " " || event.shiftKey))
-    )
-      return;
-    event.preventDefault();
+    if (event.altKey || event.ctrlKey || event.metaKey || !rowOpenKey(event)) return;
     p.onOpen?.();
   };
   const menu = p.onMenu

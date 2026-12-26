@@ -10,6 +10,7 @@ import { useLayoutEffect, useMemo, useRef, useState, type RefObject } from "reac
 import { ReadSquares, type SquaresRun } from "@ohmail/ui/mail";
 import { squaresWindow, SQUARES_TAPER } from "@ohmail/ui/squares-window";
 import { squareKindsOf, squareStamp, type ThreadWalk } from "@ohmail/app-logic/reader";
+import { nameOf } from "./conversation-people.js";
 import { useDayClock } from "@ohmail/app-logic/session/day-clock";
 import { useLocale, useText, useTimeZone } from "../text/index.js";
 
@@ -201,7 +202,7 @@ export function Squares({
     };
     return messages.map((message, index) => {
       const own = kinds[index] === "own";
-      const sender = own ? tm("markYou") : message.from.name?.trim() || message.from.address;
+      const sender = own ? tm("markYou") : nameOf(message);
       const when = squareStamp(message, now, zone, locale, words);
       const line = previewOf(message.snippet);
       const position = { position: index + 1, count: messages.length };

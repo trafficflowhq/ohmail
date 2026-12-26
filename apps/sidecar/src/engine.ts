@@ -330,7 +330,10 @@ export async function createSidecar(config: SidecarConfig): Promise<Sidecar> {
         now: now(), log,
       });
     }
-    const world = await ensureLocalWorld(db, { address, ...(config.displayName ? { displayName: config.displayName } : {}), now: now() });
+    const world = await ensureLocalWorld(db, {
+      address, ...(config.displayName ? { displayName: config.displayName } : {}),
+      ...(config.senderName !== undefined ? { senderName: config.senderName } : {}), now: now(),
+    });
     const session = await mintLaunchBearer(db, world, now(), log);
     // The two identity writes, together: the mailbox row this install serves and the launch
     // session the shell will authenticate with. Measured as one phase because they are one

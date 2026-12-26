@@ -116,8 +116,8 @@ export function parseRRule(value: string): RRule | null {
   const whole = (key: string, fallback: number | null): number | null | undefined => {
     const raw = take(key);
     if (raw === undefined) return fallback;
-    // A calendar may pad a number with leading zeroes for width; they change no value.
-    const v = raw.replace(/^0+/, "");
+    // A calendar may pad a number with leading zeroes for width, and may sign it with one plus; they change no value.
+    const v = raw.replace(/^\+?0*/, "");
     return /^\d{1,7}$/.test(v) && Number(v) >= 1 && Number(v) <= MAX_RULE_NUMBER ? Number(v) : undefined;
   };
   const interval = whole("INTERVAL", 1);

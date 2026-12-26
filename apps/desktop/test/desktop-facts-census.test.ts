@@ -73,6 +73,8 @@ describe("the desktop mailbox-facts seam", () => {
       id: "mb-1",
       address: "someone@example.invalid",
       displayName: "Someone",
+      senderNameOffer: "Someone Else",
+      senderNameDecidedAt: new Date(Date.UTC(2026, 8, 2, 10, 44)).toISOString(),
       service: {
         state: "catching_up",
         since: new Date(Date.UTC(2026, 8, 2, 10, 44)).toISOString(),

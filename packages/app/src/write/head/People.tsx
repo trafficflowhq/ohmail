@@ -185,11 +185,11 @@ function RecipientMenu({
   );
 }
 
-interface PeopleProps {
-  /** A reply's people folded into names until they are changed; left out, the lines stand. */
-  folded?: RecipientsProps["folded"];
-  /** The From line (`useFromLine`), or undefined: none is drawn. */
-  from?: RecipientsProps["from"];
+/**
+ * `folded`: a reply's people folded into names until they are changed. `from`: the From line (`useFromLine`), none where
+ * it is undefined. `ask`: the one question about the sender (`useSenderQuestion`). `tools`: what ends the first line.
+ */
+interface PeopleProps extends Pick<RecipientsProps, "folded" | "from" | "ask" | "askSaid" | "tools"> {
   rows: PeopleRows;
   /** What does not parse in each line, as the send's plan reads it. */
   invalid: {
@@ -212,8 +212,6 @@ interface PeopleProps {
   reply?: boolean;
   /** All three lines stand from the first (a reply's people, opened to be changed). */
   allOpen?: boolean;
-  /** What ends the head's first line: the sheet's own controls. */
-  tools?: RecipientsProps["tools"];
 }
 
 function blindCopyNotice(
@@ -290,6 +288,8 @@ export function People({
   locked,
   onRows,
   from,
+  ask,
+  askSaid,
   subject,
   reply,
   allOpen,
@@ -323,6 +323,8 @@ export function People({
   const recipients = (
     <Recipients
       from={from}
+      ask={ask}
+      askSaid={askSaid}
       lines={lines}
       locked={locked}
       suggest={suggest}

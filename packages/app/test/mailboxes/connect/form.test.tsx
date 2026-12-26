@@ -1271,3 +1271,163 @@ it.each(["join", "add"] as const)("keeps the provider ports for %s", async (kind
     input: { imap: { port: 993, secure: true }, smtp: { port: 465, secure: true } },
   });
 });
+
+describe("the name a new mailbox's letters carry", () => {
+  const OWN = "Mila Brunner";
+  const sender = { own: OWN, mailboxes: [] };
+  const MILA = "mila@lichtgrat.example";
+  const field = (): HTMLInputElement =>
+    screen.getByRole<HTMLInputElement>("textbox", { name: M.senderNameLabel });
+  const sentName = (call: { sent: unknown }): unknown =>
+    (call.sent as { input: { displayName?: unknown } }).input.displayName;
+
+  it("stands once after the password, holds the person's own name where the address says it, and sends what it shows", async () => {
+    const { door, of } = fakeDoor({ connect: [CONNECTED], discover: "none" });
+    draw(door, { purpose: { kind: "join" }, sender });
+    fillJoin();
+    expect(screen.getAllByRole("textbox", { name: M.senderNameLabel })).toHaveLength(1);
+    const password = screen.getByLabelText(J.appPasswordLabel);
+    expect(password.compareDocumentPosition(field()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(
+      field().compareDocumentPosition(screen.getByRole("button", { name: J.manualConnect })) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(described(field())).toBe(M.senderNameHint);
+
+    type(J.mailboxAddress, "praxis@lichtgrat.example");
+    expect(field().value).toBe("");
+    type(J.mailboxAddress, MILA);
+    expect(field().value).toBe(OWN);
+    press(J.manualConnect);
+    await settle();
+    expect(of("connect").map(sentName)).toEqual([OWN]);
+  });
+
+  it("a name emptied stays empty for every address, and goes out as none; the test carries no name", async () => {
+    const { door, of } = fakeDoor({
+      probe: [{ ok: true, value: { host: A, user: MILA, folders: 3 } }],
+      connect: [REFUSED_PASSWORD, CONNECTED],
+      discover: "none",
+    });
+    draw(door, { purpose: { kind: "add" }, sender });
+    type(O.address, MILA);
+    press(P.otherLabel);
+    type(O.imapHost, A);
+    type(O.smtpHost, B);
+    type(O.password, MARKER);
+    expect(field().value).toBe(OWN);
+    type(M.senderNameLabel, "");
+    type(O.address, "brunner@lichtgrat.example");
+    expect(field().value).toBe("");
+    press(O.test);
+    await settle();
+    expect(of("probe")[0]!.sent as object).not.toHaveProperty("displayName");
+    press(O.connect);
+    await settle();
+    // Refused: what was decided stands, and the next press says the same.
+    expect(field().value).toBe("");
+    press(O.connect);
+    await settle();
+    expect(of("connect").map(sentName)).toEqual([null, null]);
+  });
+
+  it("an address nobody can be told by is sent without a name, as the empty field says", async () => {
+    const { door, of } = fakeDoor({ connect: [CONNECTED], discover: "none" });
+    draw(door, { purpose: { kind: "join" }, sender: { own: OWN, mailboxes: [] } });
+    fillJoin();
+    type(J.mailboxAddress, "praxis@lichtgrat.example");
+    press(J.manualConnect);
+    await settle();
+    expect(of("connect").map(sentName)).toEqual([null]);
+  });
+
+  it("an address connected before shows what it last sent under, none included", () => {
+    const { door } = fakeDoor({ discover: "none" });
+    const row = (address: string, displayName: string | null) => ({
+      address,
+      displayName,
+      status: "disabled",
+    });
+    draw(door, {
+      purpose: { kind: "join" },
+      sender: { own: OWN, mailboxes: [row("Hello@lichtgrat.example", "Lichtgrat"), row(MILA, null)] },
+    });
+    fillJoin();
+    type(J.mailboxAddress, "hello@lichtgrat.example");
+    expect(field().value).toBe("Lichtgrat");
+    type(J.mailboxAddress, MILA);
+    expect(field().value).toBe("");
+  });
+
+  it("a name that cannot be stored sends nothing, says so, and the field takes the keys", async () => {
+    const { door, of } = fakeDoor({ connect: [CONNECTED], discover: "none" });
+    draw(door, { purpose: { kind: "join" }, sender });
+    fillJoin();
+    type(M.senderNameLabel, "x".repeat(101));
+    press(J.manualConnect);
+    await settle();
+    expect(of("connect")).toEqual([]);
+    expect(screen.getByRole("alert").textContent).toBe(M.senderNameInvalid);
+    expect(document.activeElement).toBe(field());
+    type(M.senderNameLabel, " Mila   B. ");
+    press(J.manualConnect);
+    await settle();
+    expect(of("connect").map(sentName)).toEqual(["Mila B."]);
+  });
+
+  describe("a server that stored a name although none was asked for, and would not take it off", () => {
+    const NAMED = { ok: true as const, value: { mailboxId: id("mbx-new"), address: MILA, nameLeft: OWN } };
+    const said = M.nameLeft.replace("{address}", MILA).replace("{name}", OWN);
+    const connected = async (edit: Parameters<typeof fakeDoor>[0]) => {
+      const fake = fakeDoor({ connect: [NAMED], discover: "none", ...edit });
+      const view = draw(fake.door, { purpose: { kind: "join" }, sender });
+      fillJoin();
+      type(J.mailboxAddress, MILA);
+      type(M.senderNameLabel, "");
+      press(J.manualConnect);
+      await settle();
+      return { ...fake, view };
+    };
+
+    it("says so in place of a success, and one press tries again without connecting again", async () => {
+      const { of, view } = await connected({
+        edit: [no(refusal("internal", {}, 500)), { ok: true, value: null }],
+      });
+      expect(screen.getByRole("alert").textContent).toBe(said);
+      expect(view.done).toEqual([]);
+      expect(screen.queryByLabelText(J.appPasswordLabel)).toBeNull();
+      press(M.nameLeftRetry);
+      await settle();
+      expect(screen.getByRole("alert").textContent).toBe(said);
+      expect(view.done).toEqual([]);
+      press(M.nameLeftRetry);
+      await settle();
+      expect(of("edit").map((call) => call.sent)).toEqual([
+        { mailboxId: "mbx-new", patch: { displayName: null } },
+        { mailboxId: "mbx-new", patch: { displayName: null } },
+      ]);
+      expect(of("connect")).toHaveLength(1);
+      expect(view.done).toEqual([
+        { kind: "connected", mailboxId: id("mbx-new"), address: MILA, created: true },
+      ]);
+    });
+
+    it("the name, seen, may be kept", async () => {
+      const { of, view } = await connected({});
+      press(M.nameLeftKeep.replace("{name}", OWN));
+      await settle();
+      expect(of("edit")).toEqual([]);
+      expect(view.done).toHaveLength(1);
+    });
+  });
+
+  it("a mount that does not say who the person is asks for the name and hands over only what was typed", async () => {
+    const { door, of } = fakeDoor({ connect: [CONNECTED], discover: "none" });
+    draw(door, { purpose: { kind: "join" } });
+    fillJoin();
+    expect(field().value).toBe("");
+    press(J.manualConnect);
+    await settle();
+    expect((of("connect")[0]!.sent as { input: object }).input).not.toHaveProperty("displayName");
+  });
+});

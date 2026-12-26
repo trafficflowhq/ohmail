@@ -23,7 +23,7 @@ import type { WorkerRepo } from "@trafficflow/core/adapters/drizzle-repo";
  *  read-state door its INBOX-copy arm writes through. */
 type SentTxRepo = RepoPort & RoutingPort & Pick<WorkerRepo, "completeFolderState" | "adoptFolderState" | "applyExternalFlag">;
 import { bridgeTx, withAccountTx, type ServiceContext } from "./context.js";
-import { requireDraftContentRevision } from "./draft-revision.js";
+import { appointedName, requireDraftContentRevision, requireSenderName } from "./draft-revision.js";
 import {
   draftFilesChanged, namedDraftFiles, refuseUncarried, type DraftFilesSeen, type DraftFileSource, type HeldDraftFile,
 } from "./draft-files-of-letter.js";
@@ -569,6 +569,8 @@ export interface SendInput {
    * the refusal exists to stop a wrong delivery, not to stop an older client sending its own mail.
    */
   ifContentRevision?: string;
+  /** The sender name on screen at the press, null for none ({@link requireSenderName}). Absent: unstated, and admitted. */
+  ifSenderName?: string | null;
   /**
    * SEND THE HELD MESSAGE AGAIN: the draft's open `unverified` attempt goes again under its own
    * Message-ID and content claim, Sent checked first (`SendService.prepareAgain`). The press's own key
@@ -3410,6 +3412,10 @@ export class SendService {
        * idempotent replay of a settled send gets its stored outcome rather than this.
        */
       requireDraftContentRevision(d, input.ifContentRevision);
+      requireSenderName(mb?.displayName, input.ifSenderName);
+      // AN APPOINTMENT LEAVES UNDER THE NAME ITS SCREEN SHOWED; every other send under the mailbox's own.
+      const appointed = appointedName(d, idempotencyKey);
+      const senderName = appointed === undefined ? mb?.displayName ?? null : appointed;
 
       /* THE FORWARD THIS SEND CARRIES: the request's, else the row's, so a forward kept
          as a draft leaves with its original whichever client sends it, and every reader below —
@@ -3662,7 +3668,7 @@ export class SendService {
       // them is visible. Empty arrays are omitted so a plain send builds the exact same options it
       // always did. The Cc/Bcc round-trip test mutation-watches the invariant.
       const msg: OutboundMessage = {
-        from: outboundAddress({ name: mb?.displayName ?? null, address: mb?.address ?? "" }),
+        from: outboundAddress({ name: senderName, address: mb?.address ?? "" }),
         to: to.map(outboundAddress),
         ...(cc.length ? { cc: cc.map(outboundAddress) } : {}),
         ...(bcc.length ? { bcc: bcc.map(outboundAddress) } : {}),

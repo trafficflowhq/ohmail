@@ -73,6 +73,7 @@
     "saidAgain": "Erneut suchen",
     "saidBounded": "{count, select, 1 {Das ist der beste Treffer.} other {Das sind die {count} besten Treffer.}} Sortiere nach Datum, um alle zu sehen.",
     "saidBoundedEmpty": "In den neueren Mails passt nichts.",
+    "saidOlderMatches": "In älteren Mails kann es weitere Treffer geben.",
     "saidCutShort": "Die Suche hat zu lange gedauert und wurde vorzeitig beendet. Durchsuche ältere Mails oder verwende genauere Wörter.",
     "saidBoundedFurther": "Ältere Mails durchsuchen",
     "saidJunk": "Die Suche erreicht den Spam-Ordner deines Mailservers nicht, weil ohmail keine Kopie davon behält.",

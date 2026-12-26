@@ -73,6 +73,21 @@ describe("a send carries the draft version its own PUT returned", () => {
     expect(sendBodyOf(calls).ifContentRevision).toBe("a".repeat(64));
   });
 
+  it("states the sender name its screen showed, none included, on a send and on an appointment; unseen stays unsaid", async () => {
+    for (const over of [{}, { sendAt: new Date(Date.UTC(2126, 0, 1)).toISOString() }]) {
+      for (const [name, said] of [["Mila Brunner", "Mila Brunner"], [null, null], [undefined, "unsaid"]] as const) {
+        const { calls, fetchImpl } = harness();
+        const a = new HttpAdapter({ baseUrl: "http://localhost", fetch: fetchImpl });
+        await a.mutate(
+          { ...mutation("draft-1"), ...over, ...(name === undefined ? {} : { senderName: name }) } as EngineMutation,
+          { idempotencyKey: `name-${String(name)}` },
+        ).catch(() => undefined);
+        const body = calls.find((c) => /\/(send|schedule)$/.test(c.url))!.body;
+        expect("ifSenderName" in body ? body.ifSenderName : "unsaid").toBe(said);
+      }
+    }
+  });
+
   it("carries the CREATED row's revision when the press brought no row of its own", async () => {
     const { calls, fetchImpl } = harness();
     const a = new HttpAdapter({ baseUrl: "http://localhost", fetch: fetchImpl });

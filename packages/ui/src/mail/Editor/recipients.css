@@ -122,6 +122,34 @@
     min-height: 1lh;
   }
 
+  .oh-recipients-ask {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--s1) var(--s2);
+    min-width: 0;
+    color: var(--ink);
+    font-weight: var(--w-mid);
+    overflow-wrap: anywhere;
+  }
+
+  .oh-recipients-ask > .oh-text {
+    min-width: 0;
+  }
+
+  .oh-recipients-ask-answers {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s1);
+    min-width: 0;
+  }
+
+  .oh-recipients-ask-refusal {
+    flex-basis: 100%;
+    margin: 0;
+    font-size: var(--t-meta);
+  }
+
   .oh-recipients-notice {
     display: flex;
     flex-wrap: wrap;

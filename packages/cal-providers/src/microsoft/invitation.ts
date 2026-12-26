@@ -116,9 +116,10 @@ export function makeExchangeInvitations(deps: MicrosoftDeps): ExchangeInvitation
         return { ok: true, id: restIdOf(ewsId) };
       return refuse(answer.reason, answer.retryAfterMs);
     }
-    const [first] = Array.isArray(answer.json.value) ? answer.json.value : [];
-    const target = isRecord(first) && first.sourceId === ewsId ? first.targetId : undefined;
-    // Graph answers each id it could not translate with an error in its place: the id names nothing here.
+    // Graph answers each id it could not translate with an error in its place; a row for another id may come first.
+    const rows = Array.isArray(answer.json.value) ? answer.json.value : [];
+    const mine = rows.find((row) => isRecord(row) && row.sourceId === ewsId);
+    const target = mine !== undefined && isRecord(mine) ? mine.targetId : undefined;
     if (typeof target !== "string") return refuse("not_found");
     return ITEM_ID.test(target) ? { ok: true, id: target } : refuse("unreadable");
   }

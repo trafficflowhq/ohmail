@@ -34,7 +34,8 @@ export interface FoundInput {
   readonly zones: ZoneSource;
 }
 
-const titleKey = (title: string) => title.trim().toLowerCase();
+// NFC first: the same title typed or copied with a combining accent keys alike.
+const titleKey = (title: string) => title.trim().normalize("NFC").toLowerCase();
 const isDay = (t: EventTime) => t.kind === "date";
 
 /**

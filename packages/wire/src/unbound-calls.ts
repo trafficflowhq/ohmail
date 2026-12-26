@@ -120,6 +120,7 @@ export type UnboundCall =
   | "GET /mailboxes/:id/profile-import/status"
   | "POST /mailboxes/:id/release"
   | "POST /mailboxes/:id/resync"
+  | "POST /mailboxes/:id/sender-name"
   | "GET /mailboxes/:id/self-check"
   | "POST /mailboxes/discover"
   | "GET /mailboxes/oauth/microsoft/availability"

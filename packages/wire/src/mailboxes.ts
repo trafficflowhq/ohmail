@@ -191,6 +191,13 @@ export interface MailboxDTO {
    */
   addressIsOwn?: boolean;
   displayName: string | null;
+  /**
+   * The person's own name, where this mailbox sends none and nobody was ever asked: a new letter may offer it once.
+   * Absent once it was answered either way, and from a server that does not ask.
+   */
+  senderNameOffer?: string;
+  /** When a person last decided this mailbox's sender name, none included. Absent: nobody did, or an older server. */
+  senderNameDecidedAt?: ISODateTime;
   status: "connected" | "error" | "disabled";
   authKind: "password" | "oauth";
   lastSyncAt: ISODateTime | null;

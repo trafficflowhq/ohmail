@@ -136,6 +136,7 @@ export default defineConfig({
       { find: "@trafficflow/core/ui-preferences", replacement: r("./packages/core/src/ui-preferences.ts") },
       { find: "@trafficflow/core/screener-acknowledgements", replacement: r("./packages/core/src/screener-acknowledgements.ts") },
       { find: "@trafficflow/core/seed-filters", replacement: r("./packages/core/src/seed-filters.ts") },
+      { find: "@trafficflow/core/sender-name", replacement: r("./packages/core/src/sender-name.ts") },
       { find: "@trafficflow/core/suggestion-consent", replacement: r("./packages/core/src/suggestion-consent.ts") },
       { find: "@trafficflow/core/ai-transports", replacement: r("./packages/core/src/ai/transports/index.ts") },
       { find: "@trafficflow/core/ai-provider-env", replacement: r("./packages/core/src/ai/transports/host.ts") },

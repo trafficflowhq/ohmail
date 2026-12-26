@@ -74,6 +74,12 @@ export function distinctDeliveryLabel(
 const REGISTRY_PARTS: ReadonlySet<string> = new Set(["co", "com", "org", "net", "ac", "gov", "edu", "or"]);
 const CHIP_LETTERS = 4;
 
+// NFC is the key: two spellings that read alike are one name, and tell no mailbox apart.
+const labelKey = (value: string) => value.trim().normalize("NFC").replace(/\s+/gu, " ");
+
+/** The local name key as a display word: also case-insensitive, where address halves are compared. */
+const shortKey = (value: string) => labelKey(value).toLowerCase();
+
 const halves = (a: string): [string, string] => {
   const at = a.lastIndexOf("@");
   return at < 0 ? [a, ""] : [a.slice(0, at), a.slice(at + 1)];
@@ -120,20 +126,21 @@ export function mailboxChips(addresses: readonly string[]): Map<string, string> 
  */
 function tellingNames(facts: readonly MailboxLabelFact[]): (m: MailboxLabelFact) => string | null {
   const addresses = new Set(facts.map((m) => m.address.trim().toLowerCase()));
-  // NFC is the key: two spellings that read alike are one name, and tell no mailbox apart.
-  const key = (name: string) => name.normalize("NFC");
   const holders = new Map<string, Set<string>>();
   for (const m of facts) {
     const name = m.displayName?.trim();
-    if (name)
-      holders.set(key(name), (holders.get(key(name)) ?? new Set()).add(m.address.trim().toLowerCase()));
+    if (name) {
+      const key = labelKey(name);
+      holders.set(key, (holders.get(key) ?? new Set()).add(m.address.trim().toLowerCase()));
+    }
   }
   return (m) => {
     const name = m.displayName?.trim();
-    if (!name || holders.get(key(name))!.size !== 1) return null;
+    if (!name || holders.get(labelKey(name))!.size !== 1) return null;
     // A name that reads as another address names the wrong mailbox; fall back to the address.
     const own = m.address.trim().toLowerCase();
-    return key(name).toLowerCase() === own || !addresses.has(key(name).toLowerCase()) ? name : null;
+    const folded = name.normalize("NFC");
+    return folded.toLowerCase() === own || !addresses.has(folded.toLowerCase()) ? name : null;
   };
 }
 
@@ -150,9 +157,9 @@ export function mailboxLabelResolver(
   const taken = new Set<string>();
   for (const m of facts) {
     const name = nameOf(m);
-    if (name) taken.add(name.trim().toLowerCase());
+    if (name) taken.add(shortKey(name));
   }
-  const free = (word: string) => !taken.has(word.trim().toLowerCase());
+  const free = (word: string) => !taken.has(shortKey(word));
   const shortById = new Map(
     facts.map((m) => {
       const named = nameOf(m);
@@ -167,12 +174,11 @@ export function mailboxLabelResolver(
   // A removed copy of the same address is the same mailbox to the person, and collides with nothing.
   const saidBy = new Map<string, Set<string>>();
   for (const m of facts) {
-    const word = shortById.get(m.id)!.trim().toLowerCase();
+    const word = shortKey(shortById.get(m.id)!);
     saidBy.set(word, (saidBy.get(word) ?? new Set()).add(m.address.trim().toLowerCase()));
   }
   for (const m of facts)
-    if (!nameOf(m) && saidBy.get(shortById.get(m.id)!.trim().toLowerCase())!.size > 1)
-      shortById.set(m.id, m.address);
+    if (!nameOf(m) && saidBy.get(shortKey(shortById.get(m.id)!))!.size > 1) shortById.set(m.id, m.address);
   const labelById = new Map(facts.map((m) => [m.id, nameOf(m)] as const));
   const chips = mailboxChips(addresses);
   const chipById = new Map(

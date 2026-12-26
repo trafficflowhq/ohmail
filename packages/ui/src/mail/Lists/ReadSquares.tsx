@@ -272,8 +272,8 @@ export function ReadSquares(props: ReadSquaresProps) {
         const slot = (event.target as HTMLElement).closest<HTMLElement>("[data-square]");
         if (!slot) return;
         event.stopPropagation();
-        if (!tip.suppressClick() && !(event.detail && drag.suppressClick()))
-          onJump(Number(slot.dataset.square));
+        if (event.detail && (tip.suppressClick() || drag.suppressClick())) return;
+        onJump(Number(slot.dataset.square));
       }
     : undefined;
   const room =

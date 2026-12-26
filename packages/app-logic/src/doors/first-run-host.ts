@@ -41,6 +41,8 @@ export interface FirstRunProbeOk {
 /** What the form has typed so far, as both the probe and the create want it. */
 export interface FirstRunMailboxInput {
   address: string;
+  /** The name the mailbox's letters carry, null for none: the connect alone takes it. Left out: nobody was asked. */
+  displayName?: string | null;
   provider: string;
   /**
    * `allowInsecure`: the person's plaintext consent for that protocol, a claim the server re-proves.

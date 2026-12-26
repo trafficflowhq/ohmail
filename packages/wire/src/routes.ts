@@ -95,6 +95,11 @@ export interface SendRequestBody {
    */
   ifContentRevision?: string | DraftPressSeen;
   /**
+   * THE SENDER NAME ON SCREEN at the press, null for none. The server sends nothing where the mailbox has another by
+   * then (`sender_name_changed`, 409). Absent: unstated, as from a client predating the field.
+   */
+  ifSenderName?: string | null;
+  /**
    * SEND THE HELD MESSAGE AGAIN under its own Message-ID, Sent checked first. Only `true` counts;
    * with staged files or a forward field it is refused, since the held row names its own original.
    */
@@ -394,13 +399,13 @@ export interface Routes {
   /** A draft written from the person's own words, stored and never sent; 202 with the stored row's id. */
   "POST /drafts/from-text": { params: None; body: DraftFromTextBody; answer: DraftWrittenAnswer | DraftProposalAnswer };
   "POST /drafts/:id/resolve": { params: Id; body: { outcome: SendResolution; ifUpdatedAt?: string }; answer: DraftDTO };
-  "POST /drafts/:id/schedule": { params: Id; body: { sendAt: ISODateTime; schedulePress?: string; ifContentRevision?: string | DraftPressSeen }; answer: DraftDTO };
+  "POST /drafts/:id/schedule": { params: Id; body: { sendAt: ISODateTime; schedulePress?: string; ifContentRevision?: string | DraftPressSeen; ifSenderName?: string | null }; answer: DraftDTO };
   "DELETE /drafts/:id/schedule": { params: Id; body: never; answer: DraftDTO };
   /** The files the appointment keeps, a page at a time (`?after=<next>`), for the person taking it back to edit. */
   "GET /drafts/:id/schedule/files": { params: Id; body: never; answer: ScheduledFilesPage };
   "POST /drafts/:id/schedule-with-files": {
     params: Id;
-    body: { sendAt: ISODateTime; schedulePress?: string; ifContentRevision?: string | DraftPressSeen; attachments?: SendAttachmentWire[]; stagedAttachmentIds?: string[] };
+    body: { sendAt: ISODateTime; schedulePress?: string; ifContentRevision?: string | DraftPressSeen; ifSenderName?: string | null; attachments?: SendAttachmentWire[]; stagedAttachmentIds?: string[] };
     answer: DraftDTO;
   };
   // The files of a draft, where the server keeps them (`/hello` says `draftFiles`): announced, then piece by piece in order.

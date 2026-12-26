@@ -144,19 +144,19 @@ export function CalendarFileChooser({
       cancel={{ label: t("closeEvent") }}
     >
       {events.map((event, index) => {
-        const clock = clockDescriptionOf(event);
+        const description = [clockDescriptionOf(event), event.location?.trim()].filter(Boolean).join(" · ");
         const clockIdHere = `${clockId}-clock-${index}`;
         return (
           <div key={`${event.uid ?? "event"}-${index}`} role="listitem">
-            {clock === null ? null : (
+            {description === "" ? null : (
               <span hidden id={clockIdHere}>
-                {clock}
+                {description}
               </span>
             )}
             <Button
               kind="two"
               wrap
-              describedBy={clock === null ? undefined : clockIdHere}
+              describedBy={description === "" ? undefined : clockIdHere}
               onPress={() => choose(event)}
             >
               {`${event.summary || t("file.untitled")} · ${calendarFileDay(event.start)}`}

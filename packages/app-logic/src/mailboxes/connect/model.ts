@@ -146,6 +146,9 @@ function answered(state: ConnectState, answer: Answered<unknown>, facts: Connect
             mailboxId: (answer.value as Connected).mailboxId,
             address: (answer.value as Connected).address,
             created: true,
+            ...((answer.value as Connected).nameLeft
+              ? { nameLeft: (answer.value as Connected).nameLeft }
+              : {}),
           };
     return { state: cleared, send: null, done, forget: true };
   }

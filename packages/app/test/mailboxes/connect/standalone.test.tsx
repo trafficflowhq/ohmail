@@ -11,7 +11,7 @@ import { sentenceOf } from "../../../src/mailboxes/connect/sentence.js";
 import { TextProvider, useTextLookup, type Messages, type Text } from "../../../src/text/index.js";
 import phoneDe from "../../../messages/phone.de.json" with { type: "json" };
 import phone from "../../../messages/phone.en.json" with { type: "json" };
-import { J, O, P, WORDS, draw, fakeDoor, id, later, no } from "./support.js";
+import { J, M, O, P, WORDS, draw, fakeDoor, id, later, no } from "./support.js";
 
 /*
  * THE ONE FORM OPENED FOR A PHONE'S OWN MAILBOX, over a wire double: the name's field on this mount alone, no
@@ -201,18 +201,18 @@ describe("opened for a phone's own mailbox", () => {
 });
 
 describe("the mounts that stood", () => {
-  it("draw no name field, and keep their username field", () => {
+  it("ask for the name once, and keep their username field", () => {
     const { door } = fakeDoor();
     draw(door, { purpose: { kind: "add" } }, { around: withPhone });
     type(O.address, ADDRESS);
     press(P.otherLabel);
-    expect(screen.queryByLabelText(F.nameLabel)).toBeNull();
+    expect(screen.getAllByLabelText(M.senderNameLabel)).toHaveLength(1);
     expect(screen.getByLabelText(O.user)).toBeTruthy();
     cleanup();
     draw(door, { purpose: { kind: "join" } }, { around: withPhone });
     type(J.mailboxAddress, ADDRESS);
     press(P.otherLabel);
-    expect(screen.queryByLabelText(F.nameLabel)).toBeNull();
+    expect(screen.getAllByLabelText(M.senderNameLabel)).toHaveLength(1);
     expect(screen.getByLabelText(J.mailboxUser)).toBeTruthy();
   });
 

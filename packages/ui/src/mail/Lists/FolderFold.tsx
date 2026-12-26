@@ -1,6 +1,7 @@
 import { Fragment, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { Icon } from "../../icons/Icon.js";
 import { useSaidOnArrival } from "../../base/said-on-arrival.js";
+import { isComposingKey } from "../../base/Overlays/composing-key.js";
 import { RailEntry } from "../Shell/RailEntry.js";
 import "./folder-fold.css";
 import { folderTargetOf, hintedName, type FolderTarget } from "./FolderShelf.js";
@@ -60,8 +61,8 @@ export function FolderFold({ label, narrow, find, groups, none, onOpen, onBranch
   const first = groups.flatMap((group) => group.folders)[0];
   const held = useSaidOnArrival(Boolean(none && !first));
   const keys = (event: KeyboardEvent<HTMLInputElement>) => {
-    // A composition's confirmation keys belong to the name being typed, not the find line.
-    if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
+    // A press the page has already refused belongs elsewhere; so does a composition's confirmation (keyCode 229).
+    if (event.defaultPrevented || isComposingKey(event.nativeEvent)) return;
     if (event.key === "Enter") {
       event.preventDefault();
       if (first) onOpen?.(first.id);

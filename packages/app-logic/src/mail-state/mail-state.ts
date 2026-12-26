@@ -761,6 +761,10 @@ export interface MailboxFacts {
    * absences is the bare address.
    */
   displayName?: string | null;
+  /** The person's own name, while this mailbox sends none and nobody was ever asked: a new letter offers it once. */
+  senderNameOffer?: string;
+  /** When a person last decided that name, none included. Absent: nobody did, or an older server. */
+  senderNameDecidedAt?: string;
   /** The 3-member lifecycle union, widened to `string` because the wire is a string. */
   status: string;
   /** Null unless `status === 'error'`. A stable key; the wording lives in `messages/*.json`. */

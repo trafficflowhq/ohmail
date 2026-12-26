@@ -298,7 +298,6 @@ function useMenuPosition(
     const opener = () => (from && "current" in from ? from.current : from);
     const report = portal || avoidReport ? el.ownerDocument.querySelector(POPOVER_REPORT) : null;
     const selected = content ? checkedStop(content) : undefined;
-    let choiceHeight = 0;
     const position = (opening = false) => {
       const room = cssRect(stage);
       /* On the phone a toolbar's menu stands at the bar's full width, over the bar, whichever control opened it. */
@@ -350,7 +349,7 @@ function useMenuPosition(
       el.style.left = `${to.left}px`;
       el.style.top = `${to.top}px`;
       const maxHeight = to.maxHeight === undefined ? "" : `${to.maxHeight}px`;
-      if (pane) choiceHeight = sizeMenuChoices(pane, maxHeight, choiceHeight, opening ? start : undefined);
+      if (pane) sizeMenuChoices(pane, maxHeight, opening ? start : undefined);
       else if (fit || avoidReport) el.style.maxHeight = maxHeight;
       el.toggleAttribute("data-up", to.up);
     };

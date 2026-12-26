@@ -10,6 +10,7 @@ import type { OnboardingDoor, OnboardingStep } from "@ohmail/app-logic/doors/onb
 import type { FirstRunGround, FirstRunVerbs } from "@ohmail/app-logic/mailboxes/first-run/ground";
 import { useSeedOfferHere } from "@ohmail/app-logic/mailboxes/first-run/seed-offer";
 import { useSeedReviewHere } from "@ohmail/app-logic/mailboxes/first-run/use-seed-review";
+import { useMailboxFacts } from "@ohmail/app-logic/mail-state";
 import { useFirstRun } from "@ohmail/app-logic/mailboxes/first-run/use-first-run";
 import type { MailboxId } from "@ohmail/app-logic/mailboxes/connect/types";
 import { subjectOf } from "@ohmail/app-logic/mailboxes/connect/subject";
@@ -183,7 +184,9 @@ function Walk(p: RunProps & { ground: FirstRunGround; refreshing: boolean }): Re
   /* The keys stand in what was asked last: a step as it opens (`focus.ts`); a question is the kit's dialog, which
      takes them and gives them back (`parts.tsx`); the second factor's dialog keeps its own. */
   useStepEntry(root, run.confirm === null && ask === null ? step : null);
+  const mailboxes = useMailboxFacts();
   if (run.rows === null || step === null) return null;
+  const confirmed = confirmedAccountForScope(host) !== null;
   const Step = STEPS[step];
   const props: StepProps = {
     run,
@@ -193,7 +196,8 @@ function Walk(p: RunProps & { ground: FirstRunGround; refreshing: boolean }): Re
     service: host.capabilities.service,
     slots,
     connect: wire,
-    deviceReady: confirmedAccountForScope(host) !== null,
+    deviceReady: confirmed,
+    sender: { own: confirmed ? host.session.accountDisplayName : null, mailboxes: mailboxes ?? [] },
   };
   return (
     <div

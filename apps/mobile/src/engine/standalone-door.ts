@@ -267,8 +267,8 @@ export type StartPhoneEngine = (deps: {
     smtp?: { host: string; port: number; secure: boolean };
   };
   address: string;
-  /** The name the mailbox's letters carry; seeds its row on first open. Absent: the bare address. */
-  displayName?: string;
+  /** The name the mailbox's letters carry, null for none, as the form was left: the engine keeps either as decided. */
+  displayName?: string | null;
   machineName: string;
   installId: string;
   keks?: Record<number, string>;
@@ -609,7 +609,7 @@ export async function openStandaloneMailbox(
       exec: platform.exec,
       imap,
       address: imap.auth.user,
-      ...(name !== null ? { displayName: name } : {}),
+      displayName: name,
       machineName: deps.machineName(),
       installId: await deps.installId(),
       keks: platform.keks,

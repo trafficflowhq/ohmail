@@ -188,6 +188,7 @@ export type ServiceErrorCode =
   | "send_unreachable"
   | "send_upload_dropped"
   | "send_withdrawn"
+  | "sender_name_changed"
   | "server_error"
   | "session_conflict"
   | "shared_provider_domain"
