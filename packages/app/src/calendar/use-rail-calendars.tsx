@@ -29,6 +29,20 @@ function accountWarning(connection: CalendarAccount["connection"], way: Calendar
   });
 }
 
+/** How often each calendar name appears across all accounts, so equal names can be told apart. */
+function nameCountsOf(accounts: readonly CalendarAccount[]): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const account of accounts)
+    for (const item of account.calendars) counts.set(item.name, (counts.get(item.name) ?? 0) + 1);
+  return counts;
+}
+
+/** The switch's name for one calendar: the account's label beside it when the name repeats across accounts. */
+function spokenNameOf(name: string, count: number, label: string): string {
+  const owned = label.trim();
+  return count > 1 && owned !== "" && owned !== name ? `${name} · ${owned}` : name;
+}
+
 export function useRailCalendars() {
   const ts = useText("calsettings");
   const report = useReport();
@@ -56,6 +70,7 @@ export function useRailCalendars() {
   const saveCalendar = (id: string, change: CalendarChange) =>
     void setCalendar?.(id, change).catch(() => report(ts("notSaved")));
   const patterns = useMailPatterns();
+  const nameCount = nameCountsOf(accounts);
   const rows = accounts.map(({ connection, way, calendars }) => ({
     warning: patterns ? accountWarning(connection, way, ts) : undefined,
     id: connection.id,
@@ -81,7 +96,9 @@ export function useRailCalendars() {
       name: item.name,
       shown: item.shown,
       tone: mirror?.tones.get(item.id) ?? "neutral",
-      switchLabel: ts("accounts.show", { name: item.name }),
+      switchLabel: ts("accounts.show", {
+        name: spokenNameOf(item.name, nameCount.get(item.name) ?? 0, connection.label),
+      }),
       onToggle: setCalendar && ((shown) => saveCalendar(item.id, { shown })),
       viewOnlyLabel: viewOnlyOf(item, connection) ? ts("accounts.viewOnly") : undefined,
       menuOpen: opened?.id === item.id,

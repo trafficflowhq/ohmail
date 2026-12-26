@@ -59,6 +59,8 @@ export function QuickAdd({ label, tone, line, close, onAdd, children, still, bus
   const keys = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.defaultPrevented) return;
     if (event.key === "Escape") {
+      // An Escape mid-composition finishes the candidate, not the form: leave it to the browser.
+      if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
       event.stopPropagation();
       close.onPress?.(event as never);
       return;

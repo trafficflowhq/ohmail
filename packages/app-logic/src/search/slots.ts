@@ -111,11 +111,13 @@ export function useResultSlots(
   pressed: Pressed,
   { narrowing, storeFilters, isNarrowed }: Question,
 ) {
+  const tag = pressed.find((facet) => facet.group === "tag");
   const { result, tookMs } = useLocalPass(
     engine,
     text,
     narrowing.person,
     isNarrowed && !engine.serverSearchAvailable(),
+    tag && !engine.serverSearchAvailable() ? tag.raw : undefined,
   );
   const store = useStorePass(engine, text, sort, storeFilters, result, isNarrowed);
   const { walker, ready } = store;
@@ -124,7 +126,6 @@ export function useResultSlots(
   const similarOn = ready === null ? paint.similarOn : ready.tier === "similar" && storeLength > 0;
   // The store owns sender and attachment matches. Reader actions can change placement or read state.
   const place = pressed.find((facet) => facet.group === "folder");
-  const tag = pressed.find((facet) => facet.group === "tag");
   const before = narrowing.before === undefined ? null : Date.parse(narrowing.before);
   const present = (message: EngineMessage): EngineMessage | null => {
     if (holds?.held.has(message.id) || (message.id !== openId && narrowing.unread && !message.unread))

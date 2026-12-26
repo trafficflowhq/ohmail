@@ -19,11 +19,18 @@ export const sameTime = (a: CalendarTime | null | undefined, b: CalendarTime | n
     (!!a.zone && !!b.zone && (platformZoneName(a.zone) ?? a.zone) === (platformZoneName(b.zone) ?? b.zone)));
 
 // A calendar can store the same appointment in UTC that the letter gives in a named zone.
-function matchesTime(saved: CalendarTime | null, proposed: CalendarTime | null) {
+function matchesTime(saved: CalendarTime | null, proposed: CalendarTime | null, single: boolean) {
   if (!proposed || sameTime(saved, proposed)) return true;
   if (!saved) return false;
   const a = eventTimeOf(saved);
   const b = eventTimeOf(proposed);
+  if (a?.kind === "instant" && b?.kind === "instant") return a.epochMs === b.epochMs;
+  // Two zones can name one appointment; only a single occurrence reads the two walls as equal.
+  if (single && a?.kind === "zoned" && b?.kind === "zoned") {
+    const first = wallInstants(a.wall, a.tzid, zones);
+    const second = wallInstants(b.wall, b.tzid, zones);
+    return first.length === 1 && second.length === 1 && first[0] === second[0];
+  }
   const epoch = a?.kind === "instant" ? a.epochMs : b?.kind === "instant" ? b.epochMs : null;
   const zoned = a?.kind === "zoned" ? a : b?.kind === "zoned" ? b : null;
   return epoch !== null && !!zoned && wallInstants(zoned.wall, zoned.tzid, zones).includes(epoch);
@@ -31,7 +38,14 @@ function matchesTime(saved: CalendarTime | null, proposed: CalendarTime | null) 
 
 function scheduleChanged(props: InvitationLetterProps, copy: CalendarEventRecord) {
   const { start, end, repeat, copyable } = props;
-  if (!matchesTime(copy.start, start) || !matchesTime(copy.end, end)) return true;
+  const single =
+    copyable &&
+    !props.listed &&
+    !repeat &&
+    !copy.repeat &&
+    copy.recurrenceId === "" &&
+    props.invitation.recurrenceId === "";
+  if (!matchesTime(copy.start, start, single) || !matchesTime(copy.end, end, single)) return true;
   // Until the calendar part arrives, a missing rule does not mean the series ended.
   return !!(copyable || repeat) && normalizedRule(repeat) !== normalizedRule(copy.repeat?.rules[0] ?? null);
 }

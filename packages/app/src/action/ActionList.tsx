@@ -67,7 +67,8 @@ export function ActionList({ plan }: PaneProps) {
                   model={model}
                   m={m}
                   index={(g === 0 ? 0 : model.fresh.length) + k}
-                  of={total}
+                  at={k + 1}
+                  of={rows.length}
                   contact={contact}
                   t={t}
                 />
@@ -109,6 +110,7 @@ function ActionRow({
   model,
   m,
   index,
+  at,
   of,
   contact,
   t,
@@ -116,6 +118,7 @@ function ActionRow({
   model: ActionModel;
   m: EngineMessage;
   index: number;
+  at: number;
   of: number;
   contact: RowContact;
   t: Text;
@@ -164,7 +167,7 @@ function ActionRow({
         spoken: [ask?.reason, due, m.unread ? t("row.unread") : t("row.read")].filter(Boolean).join(", "),
         selected: open,
         stop: open,
-        place: { at: index + 1, of },
+        place: { at, of },
       }}
       mark={{ id: m.id, unseen: m.unread, index }}
     />

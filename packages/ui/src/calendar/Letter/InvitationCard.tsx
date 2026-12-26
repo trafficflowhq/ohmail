@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import { Button } from "../../base/Primitives/Button.js";
 import { CalendarSquare } from "../Grids/CalendarSquare.js";
 import type { CalendarTone } from "../tone.js";
@@ -29,6 +29,15 @@ export interface InvitationCardProps {
   date?: { month: string; day: string };
 }
 
+/** The conflict words in a hidden node: readers without aria-description support hear them from it. */
+function ConflictSaid({ id, text }: { id: string; text: string }) {
+  return (
+    <span id={id} className="oh-vh">
+      {text}
+    </span>
+  );
+}
+
 /**
  * An invitation, in the letter it came in: answered where it is read. The answer goes to its
  * sender at once, so there is no second place for it in mail.
@@ -54,6 +63,7 @@ export function InvitationCard({
       <b className="oh-invcard-day">{date.day}</b>
     </span>
   ) : null;
+  const saidId = useId();
   if (compact) {
     const conflict = around?.[0];
     const conflictDescription = conflict && conflict.text ? `${conflict.tag} ${conflict.text}` : undefined;
@@ -63,7 +73,9 @@ export function InvitationCard({
         role="group"
         aria-label={kind}
         aria-description={conflictDescription}
+        aria-describedby={conflictDescription ? saidId : undefined}
       >
+        {conflictDescription ? <ConflictSaid id={saidId} text={conflictDescription} /> : null}
         {leaf}
         <span className="oh-invcard-compact-main">
           <span className="oh-invcard-heading">
@@ -76,7 +88,11 @@ export function InvitationCard({
               </span>
             )}
             {around?.[0] ? (
-              <span className="oh-tag oh-invcard-tag" title={around[0].text}>
+              <span
+                className="oh-tag oh-invcard-tag"
+                title={around[0].text}
+                aria-hidden={conflictDescription ? true : undefined}
+              >
                 {around[0].tag}
               </span>
             ) : null}

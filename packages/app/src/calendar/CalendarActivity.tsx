@@ -66,6 +66,8 @@ function ConnectedActivity({ header }: { header: boolean }) {
   const changes: Change[] = [];
   const listed = new Set<string>();
   for (const item of events) {
+    // Nothing here can become a change; skip the lookup so a quiet event's calendarId is never read.
+    if (!item.stage && !item.refusals && !item.answers?.length && !item.occurrenceEdits?.length) continue;
     const calendar = calendars.find((c) => c.id === item.record.calendarId);
     if (!calendar?.shown || calendar.access === "busy") continue;
     const connection = connections.get(calendar.connectionId);

@@ -16,6 +16,7 @@ import { NONE } from "../host/index.js";
 import { useText, useTimeZone } from "../text/index.js";
 import { useMonthViewport } from "../month/MonthRunScope.js";
 import type { MonthRun } from "../month/use-month-run.js";
+import { weekLayout } from "../week/index.js";
 import { shifted, useFaces, useSettings, useSources, useWhere, type Where } from "./where.js";
 import { useSharedCalendarSettings } from "../calsettings/settings-read.js";
 import {
@@ -114,6 +115,8 @@ function CalendarOn({
     zones,
     events: (panelOn ? beside : found)?.events ?? [],
     panelOn,
+    weekdaysOnly:
+      where?.place === "week" && !panelOn && settings.weekends === false && !weekLayout(plan, panelOn).one,
   });
   const cursor = useGridKeys({
     create,

@@ -28,5 +28,5 @@ export const ARCHIVE_TIMEOUT_MS = STORE_ANSWER_TIMEOUT_MS;
 /** How near the end of the list (px) the next store page is asked for. */
 export const PAGE_AHEAD_PX = 480;
 
-/** One address and nothing else — the query shape whose empty state may offer the address door. */
-export const ADDRESS_QUERY = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+/** One address and nothing else — no http:, https: or mailto: link wearing an address — the query shape whose empty state may offer the address door. */
+export const ADDRESS_QUERY = /^(?!(?:https?|mailto):)[^\s@]+@[^\s@]+\.[^\s@]+$/i;

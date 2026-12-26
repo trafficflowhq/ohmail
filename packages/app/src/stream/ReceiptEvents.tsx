@@ -48,10 +48,13 @@ function ReceiptEventsOn({ port, children }: { port: CalendarPort; children: Rea
     if (own.length === 0) return null;
     return own.map((row) => {
       const on = row.alreadyOn;
+      // Show the end the ticket itself proposed; a start with no end keeps the start alone.
+      const end = source.get(row.id)?.proposed.end ?? null;
+      const span = end === null ? { ...row.when, endMinute: null } : row.when;
       return (
         <FoundEventRow
           key={row.id}
-          when={whenOf({ ...row.when, endMinute: null }, row.day, today, locale, t)}
+          when={whenOf(span, row.day, today, locale, t)}
           title={row.title}
           second={on === null ? (row.place ?? undefined) : t("onCalendar")}
           add={
