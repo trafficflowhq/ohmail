@@ -26,6 +26,9 @@ export interface ColumnWidths {
 export function useColumnWidths(columns: RefObject<HTMLElement | null>): ColumnWidths {
   const [state, setState] = useState<ColumnState>(() => readColumns());
   const keep = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** Names this hook changed since the last save: only these are merged into a fresh read at flush,
+   * so a width another tab saved in between survives. */
+  const touched = useRef<Set<"rail" | "list">>(new Set());
   useEffect(
     () => () => {
       if (keep.current) clearTimeout(keep.current);
@@ -39,8 +42,22 @@ export function useColumnWidths(columns: RefObject<HTMLElement | null>): ColumnW
         if (width === undefined) delete next[column];
         const root = columns.current?.ownerDocument.documentElement;
         if (root) applyColumnVars(root, next);
+        touched.current.add(column);
         if (keep.current) clearTimeout(keep.current);
-        keep.current = setTimeout(() => writeColumns(next), width === undefined ? 0 : KEEP_AFTER_MS);
+        keep.current = setTimeout(
+          () => {
+            const saved = readColumns();
+            const merged: ColumnState = { ...saved };
+            for (const name of touched.current) {
+              const latest = next[name];
+              if (latest === undefined) delete merged[name];
+              else merged[name] = latest;
+            }
+            touched.current.clear();
+            writeColumns(merged);
+          },
+          width === undefined ? 0 : KEEP_AFTER_MS,
+        );
         return next;
       });
     },

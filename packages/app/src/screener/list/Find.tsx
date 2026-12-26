@@ -8,6 +8,7 @@ import { hasRealSuggestion, type ScreenerState } from "@ohmail/app-logic/screene
 import { FindField } from "@ohmail/ui/base";
 import { useText } from "../../text/index.js";
 import { foldWords, quickTerms, useQuickState } from "@ohmail/app-logic/lists/quick-find";
+import { displayAddress } from "@ohmail/app-logic/text/idn";
 import { NONE } from "../../host/index.js";
 import { useQuickReach } from "../../place-list/QuickFind.js";
 import { useScreener, useScreenerBeside, type ScreenerSegment } from "../contract.js";
@@ -69,15 +70,21 @@ export function useScreenedSearch(segment: ScreenerSegment): ScreenedSearch {
       const text = foldWords(fields.join("\n"));
       return terms.every((term) => text.includes(term));
     };
+    /* The card shows a decoded domain, so the words may name it: the readable address joins the raw one. */
     const matches = ({ from, held }: ScreenerState["waiting"][number]) =>
-      includesTerms([from.name, from.address, ...held.map((letter) => letter.subject)]);
+      includesTerms([
+        from.name,
+        from.address,
+        displayAddress(from.address),
+        ...held.map((letter) => letter.subject),
+      ]);
     const waiting = model.waiting.filter(matches);
     const undecided = waiting.filter((sender) => !model.isExiting(sender.id));
     const screenedOut = model.screenedOut.filter(matches);
     const spam = model.spam.filter((row) => matches(row.sender));
     const decided = model.decided.filter(({ sender }) => matches(sender));
     const failedAtGate = model.failedAtGate?.filter(({ from, subject }) =>
-      includesTerms([from.name, from.address, subject]),
+      includesTerms([from.name, from.address, displayAddress(from.address), subject]),
     );
     /* The waiting section's matches are its senders AND its pending decisions and failed checks. */
     const counts = {

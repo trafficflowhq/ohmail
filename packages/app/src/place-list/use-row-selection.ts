@@ -40,7 +40,17 @@ export function useRowSelection<Row extends { readonly id: string }>(
       setPicked((current) => new Set([...current].filter((id) => indices.has(id))));
     }
   }, [anchor, indices, picked, setPicked]);
-  const pickedRows = order.filter(({ id }) => picked.has(id));
+  // A letter shown in several tag groups appears in the order more than once; count and list it once, its first row.
+  const { pickedRows, pickedIds } = useMemo(() => {
+    const seen = new Set<string>();
+    const pickedRows: Row[] = [];
+    for (const row of order) {
+      if (!picked.has(row.id) || seen.has(row.id)) continue;
+      seen.add(row.id);
+      pickedRows.push(row);
+    }
+    return { pickedRows, pickedIds: seen };
+  }, [order, picked]);
   const active = pickedRows.length > 0;
   useOptionalKeyBindings(
     active
@@ -58,7 +68,7 @@ export function useRowSelection<Row extends { readonly id: string }>(
   return {
     active,
     pickedRows,
-    ids: [...new Set(pickedRows.map(({ id }) => id))],
+    ids: [...pickedIds],
     clear: clearPicked,
     rowProps: (id: string): Pick<RowProps, "selection" | "picked"> => {
       return !indices.has(id)

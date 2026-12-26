@@ -73,13 +73,16 @@ function ListOn({ port, route, plan }: PaneProps & { readonly port: CalendarPort
   const item = (row: FoundRow) => {
     const on = row.alreadyOn;
     const calendar = phone ? destination(row.id, found) : target;
+    const time = whenOf(row.when, row.day, today, locale, t);
+    const second = on === null ? (row.sourceWords ?? row.place ?? "") : t("onCalendar");
     return (
       <HeldRow
         key={row.id}
         mark={on === null ? { kind: "found" } : { kind: "calendar", tone: toneOf(onCalendar(row)) }}
         title={row.title}
-        time={whenOf(row.when, row.day, today, locale, t)}
-        second={on === null ? (row.sourceWords ?? row.place ?? "") : t("onCalendar")}
+        time={time}
+        second={second}
+        label={[row.title, time, second].filter(Boolean).join(" ")}
         quiet={on === null}
         open={route.open === row.id}
         onOpen={() => commands.go({ place: "frommail", open: row.id })}

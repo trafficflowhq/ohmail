@@ -31,8 +31,10 @@ export function PaletteSwatches({ label, standard, value, scheme, onChange }: Pa
     row.current?.querySelectorAll<HTMLButtonElement>("[role=radio]")[MONO_PALETTES.indexOf(next)]?.focus();
   };
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    // Alt+arrows are the browser's back and forward; the row leaves them alone.
-    if (event.altKey && (event.key === "ArrowLeft" || event.key === "ArrowRight")) return;
+    // Alt+arrows and Alt+Home are the browser's back, forward and top-of-page; the row leaves them alone.
+    if (event.altKey && (event.key === "ArrowLeft" || event.key === "ArrowRight" || event.key === "Home")) {
+      return;
+    }
     // Ctrl and Command combinations (Ctrl+Home, Command+Up) are the browser's page keys.
     if (event.ctrlKey || event.metaKey) return;
     const step =

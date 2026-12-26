@@ -63,7 +63,8 @@ export function useFolderBranches(
     const parents: string[] = [];
     for (let parent = folderParentOf(open.slice(at + 1)); parent !== null; parent = folderParentOf(parent)) {
       const key = mailbox + "|" + parent;
-      if (folders.has(key)) parents.push(key);
+      /* A parent that joins the map after the visit still reveals; local storage keeps only known parents. */
+      if (change || folders.has(key)) parents.push(key);
     }
     if (change) reveal(parents);
     else for (const parent of parents) keepLocal(parent, true);
@@ -71,7 +72,10 @@ export function useFolderBranches(
   const has = (key: string) => {
     if (key === ALL_FOLDERS_KEY && typeof all === "boolean") return all;
     const id = folders.get(key)?.id;
-    return temporary.includes(key) || (id && Array.isArray(shared) ? shared.includes(id) : opened.has(key));
+    return (
+      (id !== undefined && temporary.includes(key)) ||
+      (id && Array.isArray(shared) ? shared.includes(id) : opened.has(key))
+    );
   };
   const set = (key: string, on: boolean) => {
     if (!change) return keepLocal(key, on);

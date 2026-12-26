@@ -4,9 +4,9 @@
  */
 import { RowPlaceMenu } from "../reader/actions/RowPlaceMenu.js";
 import { useListFind } from "../place-list/QuickFind.js";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useListWindow } from "@ohmail/app-logic/lists";
-import { useQuickState } from "@ohmail/app-logic/lists/quick-find";
+import { useFiltering, useQuickState } from "@ohmail/app-logic/lists/quick-find";
 import { useTagsModel, type TagGroup, type TagsModel } from "@ohmail/app-logic/tags";
 import { Empty } from "@ohmail/ui/base";
 import { GroupHeading, ListHead } from "@ohmail/ui/mail";
@@ -45,6 +45,13 @@ function tagIndexOf(
   return index;
 }
 
+/** Distinct letter ids across every tag group, open or shut: a closed group still matches. */
+function matchingTagIds(groups: readonly TagGroup[]): ReadonlySet<string> {
+  const seen = new Set<string>();
+  for (const group of groups) for (const row of group.rows) seen.add(row.id);
+  return seen;
+}
+
 function TagsColumn({ plan, model }: { plan: PaneProps["plan"]; model: TagsModel }) {
   const scroller = useRef<HTMLDivElement>(null);
   const { rows, cursor } = model.list;
@@ -54,7 +61,13 @@ function TagsColumn({ plan, model }: { plan: PaneProps["plan"]; model: TagsModel
     model.list.openId === null && !selection.active
       ? rows.find((row) => row.id === model.list.walk.menuTarget)
       : undefined;
-  const find = useListFind("tags", rows.length, plan.device === "phone");
+  const filtering = useFiltering("tags");
+  // A closed group keeps its matches: count distinct letter ids across every group.
+  const matched = useMemo(
+    () => (model.tag === null && filtering ? matchingTagIds(model.groups).size : rows.length),
+    [filtering, model.groups, model.tag, rows.length],
+  );
+  const find = useListFind("tags", matched, plan.device === "phone");
   const contact = useRowContact();
   // Each heading takes one measured slot, even when the group is closed.
   const count = rows.length + model.groups.length;

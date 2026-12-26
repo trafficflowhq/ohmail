@@ -137,7 +137,7 @@ const UP_TO_POSTCODE = new RegExp(String.raw`(?<![\p{L}\p{N}])(?:${STREET})(?:, 
 const POSTCODE_SPACE = String.raw`[  \u00A0\u202F]`;
 /** The postcode with its town. What may be a year is no postcode here. */
 const POSTCODE = new RegExp(String.raw`(?<!\d)(?!(?:19|20)\d\d${POSTCODE_SPACE})\d{4,5}${POSTCODE_SPACE}(?=\p{Lu})`, "gu");
-const TOWN = /^(?:\p{Lu}[\p{L}'’]{1,3}\.? )?\p{Lu}[\p{L}'’-]{1,40}/u;
+const TOWN = /^(?:\p{Lu}[\p{L}\p{M}'’]{1,3}\.? )?\p{Lu}[\p{L}\p{M}'’-]{1,40}/u;
 
 const MAPS = "https://www.openstreetmap.org/search";
 

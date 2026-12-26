@@ -1,8 +1,8 @@
 /**
  * SEARCH over what the device holds: titles, places, people and notes. Every typed word must be found,
  * as the start of a word, or (four letters or more) one slip away: one letter wrong, added or left out,
- * or two neighbours swapped. Upcoming first, then what has been, the newest first. A date query
- * selects everything placed on that day in the reader’s time zone.
+ * or two neighbours swapped. Upcoming first, then what has been, the newest first; on a past day the
+ * latest meeting comes first. A date query selects everything placed on that day in the reader’s time zone.
  */
 import type { ZoneSource } from "@ohmail/cal-core";
 import { daySpanOf, type DayId, type Placed } from "./days.js";
@@ -163,6 +163,10 @@ export function searchEvents<T extends Placed>(q: SearchQuery<T>): SearchResult<
     const ub = b.day >= q.today;
     if (ua !== ub) return ua ? -1 : 1;
     if (a.day !== b.day) return (a.day < b.day ? -1 : 1) * (ua ? 1 : -1);
+    // On a past day, the latest meeting comes first; a date query keeps the order of the day.
+    if (!ua && a.day !== q.date && a.startMinute !== null && b.startMinute !== null) {
+      return b.startMinute - a.startMinute;
+    }
     return (a.startMinute ?? -1) - (b.startMinute ?? -1);
   });
   const typedText = typed.join(" ");

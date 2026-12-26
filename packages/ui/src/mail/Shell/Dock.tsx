@@ -105,6 +105,7 @@ function useDockFit({
 }) {
   const rail = useRef<HTMLElement>(null);
   const strip = useRef<HTMLDivElement>(null);
+  const moreButton = useRef<HTMLButtonElement>(null);
   const told = useRef("");
   const [foldedCurrent, setFoldedCurrent] = useState(false);
   const tell = useRef(onFit);
@@ -118,6 +119,8 @@ function useDockFit({
     if (!el || !row) return;
     const fit = () => {
       const entries = [...row.querySelectorAll<HTMLElement>("[data-place]")];
+      /* The room can hide the focused place: its button is kept before hidden is written. */
+      const active = row.ownerDocument.activeElement;
       const limit = shown === undefined ? entries.length : Math.max(shown, floor);
       const across = round && getComputedStyle(el).flexDirection === "row";
       const tooSmall = () =>
@@ -127,6 +130,8 @@ function useDockFit({
       });
       for (let i = Math.min(limit, entries.length) - 1; i >= floor && tooSmall(); i--)
         entries[i]!.hidden = true;
+      if (active instanceof HTMLElement && entries.includes(active) && active.hidden)
+        moreButton.current?.focus({ preventScroll: true });
       setFoldedCurrent(
         entries.some((entry) => entry.hidden && entry.getAttribute("aria-current") === "page"),
       );
@@ -143,7 +148,7 @@ function useDockFit({
     return () => watch.disconnect();
   }, [places, floor, round, shown, searches, writes]);
 
-  return { rail, strip, foldedCurrent };
+  return { rail, strip, moreButton, foldedCurrent };
 }
 
 /** A tap can stop a fling and deliver touch events without delivering a click. */
@@ -211,7 +216,7 @@ export function Dock({
   const round = more?.drawer === true && !upright;
   const morePress = useDockPress(more?.onPress, round);
   const writePress = useDockPress(write?.onPress, !upright);
-  const { rail, strip, foldedCurrent } = useDockFit({
+  const { rail, strip, moreButton, foldedCurrent } = useDockFit({
     places,
     floor,
     shown,
@@ -242,6 +247,7 @@ export function Dock({
         {afterPlaces}
         {more ? (
           <button
+            ref={moreButton}
             type="button"
             className="oh-control oh-dock-entry"
             aria-current={more.current || foldedCurrent ? "page" : undefined}
