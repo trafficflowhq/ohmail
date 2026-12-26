@@ -87,6 +87,8 @@ export function MiniMonth({
   const weeks = Array.from({ length: Math.ceil(days.length / columns) }, (_, r) =>
     days.slice(r * columns, (r + 1) * columns),
   );
+  /* The compact phone month has no head; the grid takes the month's name from the dates it covers. */
+  const range = size === "phone" && compactDays ? rangeLabel(days) : undefined;
 
   return (
     <div
@@ -104,7 +106,7 @@ export function MiniMonth({
           ref={grid}
           className="oh-mini-days"
           role="grid"
-          aria-label={label ?? head?.title}
+          aria-label={label ?? head?.title ?? range}
           onKeyDown={keys}
         >
           {weekdays.map((letter, i) => (
@@ -141,6 +143,15 @@ export function MiniMonth({
       </div>
     </div>
   );
+}
+
+/** The name of the days the grid covers: first and last in order, one alone, none at all left out. */
+function rangeLabel(days: MiniMonthDay[]): string | undefined {
+  const inside = days.filter((d) => !d.outside);
+  const first = inside[0]?.label;
+  const last = inside[inside.length - 1]?.label;
+  if (!first || !last) return undefined;
+  return first === last ? first : `${first} – ${last}`;
 }
 
 /** One day's button, with its run, its disc and its marks. */

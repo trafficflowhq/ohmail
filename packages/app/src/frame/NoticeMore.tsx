@@ -18,6 +18,7 @@ export function NoticeMore({ store }: { store: NoticeStore }) {
       onClose={store.closeMore}
       title={more.title}
       line={more.line}
+      announceLine
       list
       cancel={{ label: t("notice.moreClose") }}
       confirm={more.confirmLabel ? { label: more.confirmLabel, onPress: store.confirmMore } : undefined}

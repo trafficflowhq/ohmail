@@ -35,20 +35,27 @@ function ownPlaces(
   exclude?: string,
 ) {
   const places = new Map<string, { value: string; count: number; last: string }>();
+  // One pass over each distinct spelling: the heavy folding runs once per venue, not once per record.
+  const seen = new Map<string, string | null>();
   const query = words(typed);
   for (const { record } of events) {
-    const value = record.place?.trim() ?? "";
     if (
       record.id === exclude ||
       record.status === "cancelled" ||
       record.heldBack ||
       !readable.has(record.calendarId) ||
-      !physicalPlace(value) ||
-      value === record.callLink?.trim() ||
-      !query.every((part) => words(value).some((word) => word.startsWith(part)))
+      !record.place ||
+      (record.callLink ? record.place.trim() === record.callLink.trim() : false)
     )
       continue;
-    const key = placeKey(value);
+    const value = record.place.trim();
+    if (!seen.has(value)) {
+      const matches =
+        physicalPlace(value) && query.every((part) => words(value).some((word) => word.startsWith(part)));
+      seen.set(value, matches ? placeKey(value) : null);
+    }
+    const key = seen.get(value);
+    if (key === null || key === undefined) continue;
     const prior = places.get(key);
     const last = record.startsAt;
     places.set(

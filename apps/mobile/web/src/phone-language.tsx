@@ -1,4 +1,4 @@
-import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
+import { createContext, useContext, useLayoutEffect, useMemo, useState, type ReactNode } from "react";
 import type { PageCatalogue } from "./page-catalogue";
 import { TextProvider, type Locale } from "@ohmail/app/text";
 import type { GeneralSettingsProps } from "@ohmail/app/settings/browser";
@@ -41,6 +41,10 @@ export function PhoneLanguage({ door, catalogue, timeZone, children }: {
       }
     },
   }), [busy, catalogue, choice, door]);
+  // Screen readers pronounce by the document root's language: it follows the resolved locale, never the pending choice.
+  useLayoutEffect(() => {
+    document.documentElement.lang = locale;
+  }, [locale]);
   return (
     <Language.Provider value={languages}>
       <TextProvider locale={locale} messages={messages} timeZone={timeZone}>{children}</TextProvider>

@@ -1649,8 +1649,12 @@ export function startSyncScheduler(engine: OhmailEngine, options: SyncSchedulerO
    * again from a settled drain once {@link WAKE_STREAM_REASK_MS} has passed, never sooner whatever
    * wakes arrive; cleared by an `open`. Nothing about auth is concluded from it — the poll path's
    * coded envelopes decide that, and only they.
+   *
+   * The stamp is the wall clock AND the monotonic one, taken together; the cooldown reads the
+   * larger elapsed span, so a device clock correction that moves wall time backwards cannot freeze
+   * the re-ask until the wall catches up, and sleep still counts through the wall's span.
    */
-  let streamRefusedAt: number | null = null;
+  let streamRefusedAt: { wall: number; perf: number } | null = null;
   /**
    * A wake arrived while a drain was in flight. Exactly ONE follow-up drain is armed when the
    * drain settles cleanly — a commit that landed after the in-flight drain's read would
@@ -1738,7 +1742,11 @@ export function startSyncScheduler(engine: OhmailEngine, options: SyncSchedulerO
 
   const mayConnectStream = (): boolean => {
     if (streamDead || stopped || standingDown || stream !== null || !visible()) return false;
-    if (streamRefusedAt !== null && Date.now() - streamRefusedAt < WAKE_STREAM_REASK_MS) return false;
+    if (streamRefusedAt !== null) {
+      const wallMs = Date.now() - streamRefusedAt.wall;
+      const perfMs = performance.now() - streamRefusedAt.perf;
+      if (Math.max(wallMs, perfMs) < WAKE_STREAM_REASK_MS) return false;
+    }
     /**
      * AND NOT WHILE THIS MIRROR'S IDENTITY DOES NOT HOLD: `/events` is a SESSION-authenticated stream and the server
      * emits the answering account's sequence on it. Opened without asking, a stale shell for A held a live
@@ -1850,7 +1858,7 @@ export function startSyncScheduler(engine: OhmailEngine, options: SyncSchedulerO
           // an auth-dead session is detected by the poll path's coded envelopes, never inferred
           // from a stream failure.
           closeStream();
-          streamRefusedAt = Date.now();
+          streamRefusedAt = { wall: Date.now(), perf: performance.now() };
         }
         // WHATEVER THE FAILURE — coded refusal, transport death, a reconnect that cannot land,
         // a mid-stream abort — the floor comes back to the cadence for the CURRENT state: a

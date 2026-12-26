@@ -60,7 +60,13 @@ export function YearView({ input, acts, edge }: YearViewProps) {
   const tones = new Map(input.events.map((event) => [event.id, event.tone]));
   return (
     <div className="cal-yr" data-device={input.device}>
-      <HeldNotice edge={edge} first={`${year}-01-01`} today={input.today} className="cal-yr-note" />
+      <HeldNotice
+        edge={edge}
+        first={`${yearOf(input.anchor)}-01-01`}
+        last={`${yearOf(input.anchor)}-12-31`}
+        today={input.today}
+        className="cal-yr-note"
+      />
       <ZoneNotice events={input.events} />
       <div className="cal-yr-grid">
         {data.months.map((m) => {

@@ -3,7 +3,13 @@
  * Add would write and, where the same event already stands on a shown calendar, the way to it. Worked out on every
  * version and kept by nobody. No letter is read here: the words shown are the record's own text.
  */
-import { eventTimeOf, momentOrUtc, type EventTime, type ZoneSource } from "@ohmail/cal-core";
+import {
+  eventTimeOf,
+  instantOfFloating,
+  momentOrUtc,
+  type EventTime,
+  type ZoneSource,
+} from "@ohmail/cal-core";
 import type { EventWithWrites } from "@ohmail/client-engine/calendar-acts";
 import type {
   CalendarConnectionRecord,
@@ -34,9 +40,12 @@ const isDay = (t: EventTime) => t.kind === "date";
 /**
  * The same event on a shown calendar: the same title and the same start, both whole days or both timed. Only the
  * records of the offer's own title are scanned, and each record's start is read at most once across all offers.
+ * A floating clock time read as UTC is not the viewer's clock, so against a start that names a moment it is the
+ * same only when its wall time on the viewer's clock lands on that moment too.
  */
 function alreadyOnOf(
   start: EventTime,
+  zone: string,
   day: string,
   sameTitle: readonly CalendarEventRecord[],
   zones: ZoneSource,
@@ -50,7 +59,15 @@ function alreadyOnOf(
       seen.set(record, own);
     }
     if (own === null || isDay(own) !== isDay(start)) continue;
-    if (momentOrUtc(own, zones) === at) return { event: record.id, occurrence: null, day };
+    if (momentOrUtc(own, zones) !== at) continue;
+    // One side floating: equal as written may be an hour apart on the viewer's clock. Both floating stay as written.
+    if ((start.kind === "floating") !== (own.kind === "floating")) {
+      const floating = start.kind === "floating" ? start : own.kind === "floating" ? own : null;
+      if (floating === null) continue;
+      const onViewerClock = instantOfFloating(floating, zone, zones);
+      if (onViewerClock === null || onViewerClock.epochMs !== at) continue;
+    }
+    return { event: record.id, occurrence: null, day };
   }
   return null;
 }
@@ -109,6 +126,7 @@ export function foundOf(input: FoundInput): FoundRow[] {
         fields,
         alreadyOn: alreadyOnOf(
           times.start,
+          input.zone,
           when.first,
           groupByTitle().get(titleKey(s.proposed.title)) ?? [],
           input.zones,

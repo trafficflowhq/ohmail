@@ -14,6 +14,7 @@ import { Copy } from "../copy";
 import { DISTRIBUTION } from "../distribution";
 import { updateVerbs, type PairedServer, type UpdateVerbId } from "../net/update-verbs";
 import type { UpdateAnswerFacts } from "../net/update-answer";
+import { APP } from "../variant-native";
 import { Button, Screen, Scroller, Txt } from "./base";
 
 const LABEL: Record<UpdateVerbId, () => string> = {
@@ -28,7 +29,7 @@ export function UpdateCard({ answer, server, onRetry }: {
   server: PairedServer | null;
   onRetry: () => void;
 }) {
-  const verbs = answer === "tooOld" ? updateVerbs({ os: Platform.OS, distribution: DISTRIBUTION, server }) : [];
+  const verbs = answer === "tooOld" ? updateVerbs({ os: Platform.OS, distribution: DISTRIBUTION, server, app: APP.app }) : [];
   /* The SYSTEM's own handler: a store page or a browser. A refusal to open is silent by the platform's own
      contract, and nothing here can say more than the platform did. */
   const open = useCallback((url: string) => { void Linking.openURL(url).catch(() => undefined); }, []);

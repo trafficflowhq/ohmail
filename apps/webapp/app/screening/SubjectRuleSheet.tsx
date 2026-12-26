@@ -1,7 +1,7 @@
 "use client";
 
 /** Pick a term and a destination before making a sender rule. The rule planner owns all writes. */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { useTranslations } from "next-intl";
 import { Button, Switch, useOpenLayer } from "@ohmail/ui/base";
 import { ContactCardHeader, ContactDestinations } from "@ohmail/ui/mail";
@@ -143,6 +143,27 @@ export function SubjectRuleSheet({
   useFocusFollows(rootRef, { enter: "root", onEscape: onClose });
   useOpenLayer(true, onClose);
 
+  /* THE ARROW WALK OF THE TERM RADIOS — Right/Down forward, Left/Up back, wrapping; the radio
+     they land on is pressed, so the choice and the cleared destination follow the focus. Only
+     from a radio itself, and only unmodified: the textbox beside them keeps its own arrows for
+     the caret, and modified keys stay the browser's. */
+  const walkTerms = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+    const step = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1
+      : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1
+      : 0;
+    if (step === 0) return;
+    const from = e.target instanceof HTMLElement ? e.target.closest<HTMLElement>('[role="radio"]') : null;
+    if (from === null) return;
+    const radios = Array.from(e.currentTarget.querySelectorAll<HTMLElement>('[role="radio"]'));
+    if (radios.length < 2) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const to = radios[(radios.indexOf(from) + step + radios.length) % radios.length]!;
+    to.focus();
+    to.click();
+  };
+
   return (
     <div
       ref={rootRef}
@@ -170,12 +191,13 @@ export function SubjectRuleSheet({
           ABOVE the destinations, because it changes what pressing one of them writes. It reuses
           `.sm-scope`'s styling for the reason that class exists: this is the same "pick the subject
           of the decision" control the sender sheet's address/domain switch is, one level finer. */}
-      <div className="sm-scope" role="radiogroup" aria-label={t("subjectTermAria")}>
+      <div className="sm-scope" role="radiogroup" aria-label={t("subjectTermAria")} onKeyDown={walkTerms}>
         {ctx.token ? (
           <button
             type="button"
             role="radio"
             aria-checked={choice === "token"}
+            tabIndex={choice === "token" ? 0 : -1}
             className={choice === "token" ? "on" : undefined}
             onClick={() => { setChoice("token"); setPending(null); }}
           >
@@ -210,6 +232,7 @@ export function SubjectRuleSheet({
             type="button"
             role="radio"
             aria-checked={choice === "whole"}
+            tabIndex={choice === "whole" ? 0 : -1}
             className="sm-edit-pick"
             onClick={() => { setChoice("whole"); setPending(null); }}
           >
@@ -261,6 +284,7 @@ export function SubjectRuleSheet({
             type="button"
             role="radio"
             aria-checked={choice === "content"}
+            tabIndex={choice === "content" ? 0 : -1}
             className={choice === "content" ? "on" : undefined}
             onClick={() => { setChoice("content"); setPending(null); }}
           >

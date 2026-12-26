@@ -10,6 +10,8 @@
  *    open it in the browser.
  */
 import type { Distribution } from "../distribution";
+import type { AppId } from "../variant";
+import { VARIANTS } from "../variant";
 import { APP_STORE_PAGE, DOWNLOAD_PAGE, PLAY_STORE_PAGE, WEB_APP_URL } from "./account";
 import { MANAGED_ORIGIN } from "./pairing";
 
@@ -63,12 +65,18 @@ export function updateVerbs(input: {
   /** The server this session is paired with; `null` where there is none. */
   server: PairedServer | null;
   appStoreId?: string;
+  /** Which product this build is, so the Play listing named is the one installed. Absent is the mail app's. */
+  app?: AppId;
 }): UpdateVerb[] {
   const out: UpdateVerb[] = [];
   if (input.distribution === "sideload") {
     out.push({ id: "download", url: DOWNLOAD_PAGE });
   } else {
-    const store = storeUrlOf(input.os, input.appStoreId);
+    // The calendar's Play listing is its own package, not the mail app's: name it from the shared table.
+    const store =
+      input.os === "android" && input.app === "ohcal"
+        ? `${PLAY_STORE_PAGE}${VARIANTS.ohcal.id}`
+        : storeUrlOf(input.os, input.appStoreId);
     if (store !== null) out.push({ id: "store", url: store });
   }
   const web = input.server === null ? null : webAddressOf(input.server);
