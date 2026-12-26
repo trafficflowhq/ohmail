@@ -14,11 +14,11 @@ export function useRowContact() {
   const screen = (m: EngineMessage) => {
     const { address, name } = m.from;
     if (
-      !address ||
+      !address?.trim() ||
       !reader ||
       reader === NONE ||
       (!reader.Screening && host?.features.places.screener === NONE) ||
-      own.some((mine) => mine.toLowerCase() === address.toLowerCase())
+      own.some((mine) => mine.trim().toLowerCase() === address.trim().toLowerCase())
     )
       return undefined;
     return (anchor: HTMLElement) =>

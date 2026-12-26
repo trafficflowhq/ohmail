@@ -3,7 +3,8 @@
 import { useMemo } from "react";
 import { useTranslations } from "next-intl";
 import type { Answer, SecurityDoor } from "@ohmail/app/account";
-import { ApiError, auth } from "../../api-client";
+import { ApiError, auth, createPasskey, webauthnAvailable } from "../../api-client";
+import { deviceLabel } from "../../device-label";
 import { useRefusalSentence } from "../refusal-sentence";
 
 type Refused = Exclude<Answer<never>, { ok: true }>;
@@ -28,7 +29,8 @@ export function securityRefusal(err: unknown, say: (err: unknown) => string): Re
  * is said and nothing is claimed in its place. New recovery codes (`POST /auth/2fa/recovery-codes {}`), an
  * authenticator's enrolment (`POST /auth/2fa/totp/enroll {}`, then `POST /auth/2fa/totp/activate {code}`) and its
  * removal (`DELETE /auth/2fa/totp`) are each one request, tried as they are: the server decides whether the factor
- * is asked. The enrolment's address for a scanner is dropped here; only its key leaves this file.
+ * is asked. A passkey is made by the browser between two requests, and each is listed, renamed and removed by its id
+ * (`/auth/passkeys`). The enrolment's address for a scanner is dropped here; only its key leaves this file.
  */
 export function securityDoor(say: (err: unknown) => string, expectedOwner?: string | null): SecurityDoor {
   const tried = async <T>(call: () => Promise<T>): Promise<Answer<T>> => {
@@ -41,12 +43,17 @@ export function securityDoor(say: (err: unknown) => string, expectedOwner?: stri
   return {
     async read() {
       try {
-        const { user } = await auth.session({ expectedOwner });
+        // The session decides whether this was read: a list that did not come leaves the line that one passkey stands.
+        const [{ user }, passkeys] = await Promise.all([
+          auth.session({ expectedOwner }),
+          auth.passkeys(expectedOwner).then(({ items }) => items, () => null),
+        ]);
         const enrolled = user?.twofaEnrolled;
         return {
           ok: true,
           value: {
             passkey: Boolean(enrolled?.webauthn),
+            ...(passkeys === null ? {} : { passkeys }),
             authenticator: Boolean(enrolled?.totp),
             recoveryCodes: Boolean(enrolled?.recoveryCodes),
             ...(enrolled?.recoveryCount === undefined ? {} : { recoveryCount: enrolled.recoveryCount }),
@@ -69,6 +76,23 @@ export function securityDoor(say: (err: unknown) => string, expectedOwner?: stri
         await auth.totpRemove(expectedOwner);
         return null;
       }),
+    ...(webauthnAvailable() ? {
+      addPasskey: (standing: () => boolean) => tried(async () => {
+        const { options } = await auth.webauthnRegisterOptions({ expectedOwner });
+        if (!standing()) return null;
+        const credential = await createPasskey(options);
+        await auth.webauthnRegisterVerify({ credential, label: deviceLabel() }, { expectedOwner });
+        return null;
+      }),
+    } : {}),
+    renamePasskey: (id: string, label: string) => tried(async () => {
+      await auth.passkeyRename(id, label, expectedOwner);
+      return null;
+    }),
+    removePasskey: (id: string) => tried(async () => {
+      await auth.passkeyRemove(id, expectedOwner);
+      return null;
+    }),
   };
 }
 
@@ -77,6 +101,9 @@ export function useSecurityDoor(expectedOwner?: string | null): SecurityDoor {
   const say = useRefusalSentence();
   const t = useTranslations("accountSecurity");
   return useMemo(() => securityDoor((err) =>
+    err instanceof DOMException && err.name === "InvalidStateError" ? t("passkeyHere") :
+    err instanceof ApiError && err.status === 404 ? t("passkeyGone") :
+    err instanceof ApiError && err.message === "cannot remove the last 2FA method" ? t("lastFactor") :
     err instanceof ApiError &&
     err.status === 422 &&
     err.code === "unprocessable" &&

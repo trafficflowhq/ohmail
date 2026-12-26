@@ -4,6 +4,7 @@
  * mutations fall back to a clock/weekday derived from the ISO date.
  */
 import { avatarLetter, cleanDisplayName } from "@trafficflow/core/mailbox-address";
+import type { AppLocale } from "./locale.js";
 import type { EmailAddress, EngineMessage, TagEntity as TagDTO, WithheldMarker } from "@ohmail/wire";
 import {
   appointmentStamp,
@@ -18,6 +19,7 @@ import {
   JUNK_REFILL_BOUND_MS,
   fullDateTime as stampFullDateTime,
   messageDisplayTime,
+  shortCivilDateStamp,
   morningDayOffset,
   shownDateOf,
   VIEW_OF_FOLDER,
@@ -40,6 +42,8 @@ export {
   shortCivilDateStamp,
   shownDateOf,
   weekdayDateClock,
+  zonedFields,
+  fullDateTime as stampFullDateTime,
 } from "@ohmail/client-engine";
 
 /** An instant's wall clock where the reader is standing — the one call the stamps below share. */
@@ -801,6 +805,18 @@ export function agoStamp(iso: string, now: number): { rel: string; abs: string }
     return { rel: strict.format(-days, "day"), abs };
   }
   return { rel: rtf.format(-days, "day"), abs };
+}
+
+/** The day of a standing fact as a word: today and yesterday on the reader's calendar, "3 Nov" this year, else its {@link dayStamp}. */
+export function standingDayWord(iso: string, now: Date, locale: AppLocale, zone: string): string {
+  const at = new Date(iso);
+  if (Number.isNaN(at.getTime())) return "—";
+  const ago = zonedDayNumber(now, zone) - zonedDayNumber(at, zone);
+  if (ago === 0 || ago === 1)
+    return new Intl.RelativeTimeFormat(locale, { numeric: "auto" }).format(-ago, "day");
+  const day = dayValue(iso, zone);
+  const thisYear = day.slice(0, 4) === dayValue(now.toISOString(), zone).slice(0, 4);
+  return thisYear ? shortCivilDateStamp(day, locale) : dayStamp(iso, locale, zone);
 }
 
 /**

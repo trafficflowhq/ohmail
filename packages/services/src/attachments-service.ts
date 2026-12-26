@@ -413,21 +413,42 @@ export function zipEntryName(filename: string | null | undefined): string {
   /* eslint-disable-next-line no-control-regex -- the point is to remove exactly these */
   const cleaned = lastComponent.replace(/[\u0000-\u001f\u007f]/g, "").trim();
   if (cleaned === "" || cleaned === "." || cleaned === "..") return "";
-  if (cleaned.length <= 200) return cleaned;
+  if (cleaned.length <= NAME_UTF16_LIMIT && Buffer.byteLength(cleaned) <= NAME_BYTE_LIMIT) return cleaned;
   // A plain prefix cut drops the extension; keep the final one and shorten only the stem.
   const ext = cleaned.match(/\.[A-Za-z0-9]{1,16}$/)?.[0];
   if (ext && cleaned.length - ext.length > 0) {
+    // The extension is ASCII, so it counts once against each bound.
     const stem = cleaned.slice(0, cleaned.length - ext.length);
-    return wholePrefix(stem, 200 - ext.length) + ext;
+    return wholePrefix(stem, NAME_UTF16_LIMIT - ext.length, NAME_BYTE_LIMIT - ext.length) + ext;
   }
-  return wholePrefix(cleaned, 200);
+  return wholePrefix(cleaned, NAME_UTF16_LIMIT, NAME_BYTE_LIMIT);
 }
 
-/** A cut at a limit that never ends on half a character pair: drops one trailing high surrogate. */
-function wholePrefix(text: string, limit: number): string {
-  const cut = text.slice(0, limit);
-  const lastCode = cut.charCodeAt(cut.length - 1);
-  return lastCode >= 0xd800 && lastCode <= 0xdbff ? cut.slice(0, -1) : cut;
+/**
+ * Name caps for a zip entry: 200 UTF-16 units and 249 UTF-8 bytes. The byte bound leaves room
+ * for the de-duplication suffix (` (200)`, the widest) inside the filesystem's 255-byte name cap.
+ */
+const NAME_UTF16_LIMIT = 200;
+const NAME_BYTE_LIMIT = 249;
+
+/**
+ * A cut that walks by code point: never ends on half a character pair, and never passes either
+ * bound. The byte count is per point, so multibyte characters cut earlier than a length cut.
+ */
+function wholePrefix(text: string, utf16Limit: number, byteLimit: number): string {
+  let units = 0;
+  let bytes = 0;
+  let end = 0;
+  while (end < text.length) {
+    const code = text.codePointAt(end) ?? 0;
+    const size = code > 0xffff ? 2 : 1;
+    const nextBytes = Buffer.byteLength(text.slice(end, end + size));
+    if (units + size > utf16Limit || bytes + nextBytes > byteLimit) break;
+    units += size;
+    bytes += nextBytes;
+    end += size;
+  }
+  return text.slice(0, end);
 }
 
 function partFallbackName(part: { id: string; contentType: string }): string {

@@ -60,7 +60,6 @@ export function PlaceMenu({
       fit={card ? "beside" : undefined}
       title={card ? undefined : whoOf(sender)}
     >
-      {waiting && words.badge === "aiSpamChip" ? <MenuNote>{t("aiSpamChip")}</MenuNote> : null}
       {waiting && words.badge === "aiHoldChip" ? <MenuNote>{t("aiReviewLine")}</MenuNote> : null}
       {DECISION_ORDER.filter((dest) => dest !== view.segment).map((dest) => {
         const note = [

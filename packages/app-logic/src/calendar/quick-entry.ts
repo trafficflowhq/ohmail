@@ -181,7 +181,19 @@ function clockAt(words: Word[], at: number): Part<ClockPart> | undefined {
     const end = clock(compact[1]!, standalone);
     const start = clock(compact[0]!);
     if (!start || !end || (!headed && !start.explicit && !end.explicit)) return undefined;
-    if (!start.explicit && /^(am|pm)$/.test(end.suffix) && start.hour >= 1 && start.hour <= 12) {
+    // A start written with minutes is not marked am/pm, yet a growing afternoon range still means pm.
+    const inheritsEnd =
+      start.suffix === "" &&
+      end.suffix === "pm" &&
+      start.hour < 12 &&
+      end.hour < 12 &&
+      start.hour * 60 + start.minute < end.hour * 60 + end.minute;
+    if (
+      (!start.explicit || inheritsEnd) &&
+      /^(am|pm)$/.test(end.suffix) &&
+      start.hour >= 1 &&
+      start.hour <= 12
+    ) {
       // An end at noon counts up from morning, so start takes the opposite half.
       start.suffix =
         end.hour === 12 && start.hour <= 11

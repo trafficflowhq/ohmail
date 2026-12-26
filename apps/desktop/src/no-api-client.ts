@@ -381,6 +381,9 @@ export const auth: {
         generation?: string;
     }>;
     totpRemove: () => Promise<void>;
+    passkeys: () => Promise<{ items: { id: string; label: string; createdAt: string; lastUsedAt: string | null }[] }>;
+    passkeyRename: (id: string, label: string) => Promise<void>;
+    passkeyRemove: (id: string) => Promise<void>;
     webauthnAssertOptions: (b: {
         loginToken: string;
     }) => Promise<{

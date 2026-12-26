@@ -224,7 +224,10 @@ const blockedMailbox = (reason: string | null, over: Partial<MailboxFacts> = {})
   });
 
 function stage(): void {
-  vi.useFakeTimers();
+  // The scheduler spaces its polls by the monotonic clock, so that clock moves with the timers.
+  vi.useFakeTimers({
+    toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "setImmediate", "clearImmediate", "Date", "performance"],
+  });
   // The wall clock is pinned to the fixture's own instant, so `createdAt: ISO` means "connected
   // right now" and the `awaiting` elapsed minutes are whatever the test advances.
   vi.setSystemTime(new Date(ISO));

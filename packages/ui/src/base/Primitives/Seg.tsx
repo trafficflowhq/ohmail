@@ -56,6 +56,13 @@ export function useSegFit(fit: SegFit | undefined, again: unknown) {
   return [track, fit ?? FITS[measured]] as const;
 }
 
+/** A name built from the label, " · " and the title already says the title; a description would echo it. */
+function redundantDescription(option: SegOption<string>): string | undefined {
+  const { ariaLabel, label, title } = option;
+  if (ariaLabel === undefined || title === undefined) return title;
+  return ariaLabel === `${label} · ${title}` ? undefined : title;
+}
+
 /** A few choices on one track. A choice takes effect at once. Not for moving between places. */
 export function Seg<V extends string>({
   label,
@@ -85,7 +92,7 @@ export function Seg<V extends string>({
           type="button"
           className="oh-control oh-seg-item"
           aria-label={option.ariaLabel}
-          aria-description={option.title}
+          aria-description={redundantDescription(option)}
           data-tip={option.title}
           aria-pressed={option.value === value}
           disabled={disabled}

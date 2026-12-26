@@ -23,6 +23,8 @@ export interface TimeGridInput<T extends GridItem> {
   readonly hourPx: number;
   /** The minutes of the day the scroller shows now; `null` before it has been measured (nothing is out of sight yet). */
   readonly inView: { readonly from: number; readonly to: number } | null;
+  /** The minutes a line at an edge covers while it names what is out of sight there (the day on a phone). */
+  readonly edgeMinutes?: number;
   /** The day picked, where it is not today. */
   readonly picked: PlainDate | null;
   /** Print the free stretches (the day alone). */
@@ -118,7 +120,9 @@ function gridFrom<T extends GridItem>(input: TimeGridInput<T>, placed: PlacedDay
       nowCrosses: nowHere !== null && l.from < nowHere && l.to > nowHere,
     }));
     const sight =
-      input.inView === null ? { above: [], below: [] } : outOfSight(segments, input.inView, limits.shortest);
+      input.inView === null
+        ? { above: [], below: [] }
+        : outOfSight(segments, input.inView, limits.shortest, input.edgeMinutes);
     return {
       day,
       id: isoOfDay(day),
@@ -152,7 +156,7 @@ export function timeGridModel<T extends GridItem>(input: TimeGridInput<T>): Time
 
 /** The model for a view. Scrolling changes only the shape: the placement waits for new events, days, zone or rules. */
 export function useTimeGrid<T extends GridItem>(input: TimeGridInput<T>): TimeGridModel<T> {
-  const { events, hiddenBusy, days, zone, zones, nowMs, hourPx, inView, picked, free } = input;
+  const { events, hiddenBusy, days, zone, zones, nowMs, hourPx, inView, edgeMinutes, picked, free } = input;
   const from = inView?.from ?? null;
   const to = inView?.to ?? null;
   const placed = useMemo(() => placeDays(events, days, zone, zones), [events, days, zone, zones]);
@@ -168,11 +172,12 @@ export function useTimeGrid<T extends GridItem>(input: TimeGridInput<T>): TimeGr
           nowMs,
           hourPx,
           inView: from === null || to === null ? null : { from, to },
+          edgeMinutes,
           picked,
           free,
         },
         placed,
       ),
-    [events, hiddenBusy, days, zone, zones, nowMs, hourPx, from, to, picked, free, placed],
+    [events, hiddenBusy, days, zone, zones, nowMs, hourPx, from, to, edgeMinutes, picked, free, placed],
   );
 }

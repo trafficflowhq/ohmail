@@ -203,7 +203,14 @@ export function layOutLetter(id: string): void {
 /** The read rule's clock in the test's hand, on a page that has the person's eye. Undone by `vi.useRealTimers()`. */
 export function readerTime(): void {
   vi.useFakeTimers({
-    toFake: ["setTimeout", "clearTimeout", "Date", "requestAnimationFrame", "cancelAnimationFrame"],
+    toFake: [
+      "setTimeout",
+      "clearTimeout",
+      "Date",
+      "performance",
+      "requestAnimationFrame",
+      "cancelAnimationFrame",
+    ],
   });
   vi.setSystemTime(new Date(Date.UTC(2026, 10, 20, 12)));
   document.hasFocus = () => true;

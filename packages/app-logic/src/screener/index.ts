@@ -17,7 +17,6 @@ export {
 export { useScreenerModel, type ScreenerModelInput } from "./model.js";
 export { useScreenerLive, type ScreenerLive, type ScreenerLiveInput } from "./live.js";
 export {
-  acceptDestOf,
   activeFilterOf,
   FILTER_ORDER,
   filterChoices,
@@ -65,6 +64,7 @@ export type { OverlaidSuggestion, SuggestionOverlay } from "./suggestion-overlay
 export {
   APPLY_PILE_ORDER,
   COMMIT_MS,
+  acceptDestOf,
   hasRealSuggestion,
   joinSuggestion,
   useScreenerState,

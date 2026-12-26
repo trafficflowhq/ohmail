@@ -194,15 +194,13 @@ it("opens touch Search with a compact resting view and waits for a tap to edit",
   expect(await field.evaluate((el) => el === document.activeElement)).toBe(true);
 }, 20_000);
 
-it("first entry to Search through More keeps typing idle until the field is tapped", async () => {
+it("first entry to Search through More is ready to type", async () => {
   const page = await open("ohbox", 402, 874, { safari: true });
   await page.getByRole("navigation", { name: "Places" }).getByRole("button", { name: /^More/ }).tap();
   await page.locator(".fr-railsheet").getByRole("button", { name: /^Search/ }).tap();
   const field = page.getByRole("textbox", { name: "Search", exact: true });
   await field.waitFor();
   await capture(page, "search-from-more");
-  expect(await field.evaluate((el) => el === document.activeElement)).toBe(false);
-  await field.tap();
   expect(await field.evaluate((el) => el === document.activeElement)).toBe(true);
 }, 20_000);
 
@@ -280,6 +278,25 @@ it("keeps the Search filters above the keyboard on an Android cover screen", asy
     .toBeLessThanOrEqual(410);
   const filters = (await page.locator(".sr-filters").last().boundingBox())!;
   expect(filters.y + filters.height).toBeLessThan(410);
+}, 20_000);
+
+it("keeps every Search filter on one line that runs on under the finger", async () => {
+  const page = await open("search?q=glaze", 390, 780, { safari: true });
+  const buttons = page.locator(".sr-strip button");
+  await buttons.filter({ hasText: "Date" }).waitFor();
+  const tops = await buttons.evaluateAll((all) => all.map((el) => Math.round(el.getBoundingClientRect().top)));
+  expect(new Set(tops).size, "one line").toBe(1);
+  expect(await buttons.first().textContent()).toBe("From");
+  await buttons.last().scrollIntoViewIfNeeded();
+  const last = (await buttons.last().boundingBox())!;
+  expect(last.x + last.width).toBeLessThanOrEqual(390);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth), "the page itself never runs on").toBe(390);
+  await buttons.filter({ hasText: "Place" }).tap();
+  const menu = page.getByRole("menu", { name: "Place" });
+  await menu.waitFor();
+  await menu.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished.catch(() => undefined))));
+  const box = (await menu.boundingBox())!;
+  expect(box.y + box.height, "the menu stands at the phone's foot").toBeGreaterThan(740);
 }, 20_000);
 
 it("keeps a landscape conversation readable above its reply", async () => {

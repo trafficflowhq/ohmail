@@ -57,6 +57,7 @@ function PileItem({
   const pick = selection.rowProps(row.key);
   const route = useRowRoutes(null)(selection.active ? null : m, m ? contact.screen(m) : undefined);
   const reader = useText("reader");
+  const ohbox = useText("ohbox");
   const read = m && readSide(m.unread, reader, (to) => model.verbs?.bulkVerbs.run(to, [m.id]));
   const swipe = useRowSwipe(row.key, route && read ? { ...route, left: read } : {});
   return (
@@ -91,6 +92,7 @@ function PileItem({
       onOpen={m ? () => model.open(row) : undefined}
       listing={{
         name: `${name}: ${subject}`,
+        spoken: m ? (m.unread ? ohbox("row.unread") : ohbox("row.read")) : undefined,
         selected: selection.ids.length ? pick.picked === true : open,
         stop: open,
         place: { at: index + 1, of: model.rows.length },

@@ -120,13 +120,18 @@ function NewTag({
       placeholder={t("newPlaceholder")}
       hue={tagHue("moss")}
       maxLength={40}
-      problem={(name) => (newTagName(tags, name)?.taken ? t("newTaken", { name }) : undefined)}
+      problem={(name) => {
+        const candidate = newTagName(tags, name);
+        return candidate?.taken ? t("newTaken", { name: candidate.name }) : undefined;
+      }}
       onCancel={() => setEditing(false)}
       onCommit={(name) => {
+        const candidate = newTagName(tags, name);
+        if (candidate === null || candidate.taken) return;
         setEditing(false);
         void press.mutateAndReport(
-          { kind: "tag_create", tagId: crypto.randomUUID(), name },
-          t("toastCreated", { name }),
+          { kind: "tag_create", tagId: crypto.randomUUID(), name: candidate.name },
+          t("toastCreated", { name: candidate.name }),
         );
       }}
     />

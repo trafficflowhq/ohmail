@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { Seg, design, hueStyle } from "@ohmail/ui/base";
+import { RadioLines, Seg, design, hueStyle } from "@ohmail/ui/base";
 import { LookPicture, SettingLine, SettingsSheet, SettingTile, SettingTiles } from "@ohmail/ui/mail";
 import { MONO_PALETTES } from "@ohmail/tokens/mono-palettes";
 import { useText, type Text } from "../../text/index.js";
@@ -20,7 +20,7 @@ export function GeneralPane({ model, showMessages = true }: GeneralPaneProps) {
   return (
     <>
       {model.language ? <LanguageSheet language={model.language} t={t} /> : null}
-      <AppearanceSheet model={model} t={t} g={g} />
+      <AppearanceSheet model={model} mail={showMessages} t={t} g={g} />
       {showMessages ? <MessagesSheet model={model} t={t} g={g} /> : null}
       {model.defaultMail ? <SettingsSheet>{model.defaultMail()}</SettingsSheet> : null}
     </>
@@ -48,8 +48,9 @@ function LanguageSheet({ language, t }: { language: NonNullable<GeneralModel["la
   };
   return (
     <SettingsSheet wants={failed ? { word: t("notSaved"), line: t("languageFailed") } : undefined}>
-      <SettingLine label={t("language")} describedBy={hintId}>
-        <Seg
+      <SettingLine label={t("language")} describedBy={hintId} narrow="under">
+        <RadioLines
+          kind="switch"
           label={t("languageAria")}
           value={language.value}
           onChange={choose}
@@ -64,8 +65,9 @@ function LanguageSheet({ language, t }: { language: NonNullable<GeneralModel["la
   );
 }
 
-function AppearanceSheet({ model, t, g }: { model: GeneralModel; t: Text; g: Text }) {
-  const { theme, look, textSize } = model;
+function AppearanceSheet(props: { model: GeneralModel; mail: boolean; t: Text; g: Text }) {
+  const { model, mail, t, g } = props;
+  const { theme, look, textSize, trashInSidebar } = model;
   const scope = look.scope;
   const rows = [
     { who: g("picture.first"), address: g("picture.first"), time: g("picture.firstTime") },
@@ -97,7 +99,8 @@ function AppearanceSheet({ model, t, g }: { model: GeneralModel; t: Text; g: Tex
       </SettingLine>
       <SettingLine label={t("face")} narrow="under">
         {scope ? (
-          <Seg
+          <RadioLines
+            kind="switch"
             label={g("lookScope")}
             value={scope.governs === "all" ? "all" : "device"}
             disabled={scope.busy}
@@ -139,6 +142,13 @@ function AppearanceSheet({ model, t, g }: { model: GeneralModel; t: Text; g: Tex
           options={textSize.choices.map((n) => ({ value: String(n), label: t("textSizeValue", { n }) }))}
         />
       </SettingLine>
+      {mail ? (
+        <SettingLine
+          label={g("trashInSidebar")}
+          description={g("trashOnPhones")}
+          toggle={{ on: trashInSidebar.value, onChange: trashInSidebar.set }}
+        />
+      ) : null}
     </SettingsSheet>
   );
 }
@@ -190,7 +200,8 @@ function MessagesSheet({ model, t, g }: { model: GeneralModel; t: Text; g: Text 
           </SettingTile>
         </SettingTiles>
         <SettingLine label={g("threadOrder")} narrow="under">
-          <Seg
+          <RadioLines
+            kind="switch"
             label={g("threadOrder")}
             value={threadOrder.value}
             onChange={threadOrder.set}

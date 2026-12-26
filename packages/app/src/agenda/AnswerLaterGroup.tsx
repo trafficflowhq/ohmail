@@ -28,16 +28,17 @@ function AnswerLaterRows({ zone }: { zone: string }) {
         {letters.map((message) => {
           const name = message.from.name?.trim() || message.from.address;
           return (
-            <MailRow
-              key={message.id}
-              messageId={message.id}
-              who={name}
-              people={[{ name, address: message.from.address }]}
-              subject={message.subject}
-              when={displayTime(message, now) || undefined}
-              unread={message.unread}
-              onOpen={() => commands.go({ place: "later", open: message.id }, { entered: true })}
-            />
+            <div key={message.id} role="listitem">
+              <MailRow
+                messageId={message.id}
+                who={name}
+                people={[{ name, address: message.from.address }]}
+                subject={message.subject}
+                when={displayTime(message, now) || undefined}
+                unread={message.unread}
+                onOpen={() => commands.go({ place: "later", open: message.id }, { entered: true })}
+              />
+            </div>
           );
         })}
       </div>

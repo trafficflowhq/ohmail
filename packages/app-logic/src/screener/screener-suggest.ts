@@ -168,7 +168,7 @@ export interface SuggestBatchControl {
   retryable: number;
   /**
    * Waiting senders with NO REAL SUGGESTION — the filter chips' "none" group, holds included,
-   * counted by the view's own selector (`hasRealSuggestion`) and handed in. The resting sentence
+   * counted by the view's own selector (`acceptDestOf`) and handed in. The resting sentence
    * reads THIS, not `resuggestable`: "all N senders have a suggestion" once rested over a queue
    * whose chips read "No suggestion 17", because the sentence and the chips counted different
    * predicates. Defaults to zero, which keeps the sentence — the pre-field behaviour.

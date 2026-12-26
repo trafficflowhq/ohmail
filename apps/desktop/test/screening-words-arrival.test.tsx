@@ -28,7 +28,8 @@ const mock = vi.hoisted(() => {
   return { queue, readScreening, saveOhboxBar };
 });
 
-vi.mock("../src/local-screening.js", () => ({
+vi.mock("../src/local-screening.js", async () => ({
+  ...(await vi.importActual<typeof import("../src/local-screening.js")>("../src/local-screening.js")),
   readScreening: mock.readScreening,
   saveOhboxBar: mock.saveOhboxBar,
 }));

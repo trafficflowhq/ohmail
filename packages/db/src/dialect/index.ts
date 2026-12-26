@@ -512,7 +512,10 @@ export function partWordKept(words: readonly string[], i: number): boolean {
  */
 export function partOperandsOf(q: string): number[][] | null {
   const words = partWordsOf(q);
-  if (words === null || !straddlesParts(queryOperandsOf(q))) return null;
+  if (words === null) return null;
+  const ops = queryOperandsOf(q);
+  // One positive group needs no straddle: the kept-word pass below still sees the stopwords, and out.length > 1 decides whether a split survives.
+  if (ops.any.length !== 1 && !straddlesParts(ops)) return null;
   const out: number[][] = [];
   let at = 0;
   for (const { text } of queryTokens(q)) {

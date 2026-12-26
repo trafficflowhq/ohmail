@@ -8,7 +8,7 @@ import type { OnboardingStep } from "@ohmail/app-logic/doors/onboarding";
 
 /** Where ↵ belongs as a step opens. */
 const STEP_ENTRY =
-  'input:not([type="hidden"]):enabled, [role="radio"][aria-checked="true"]:not(:disabled), button[type="submit"]:enabled';
+  'input:not([type="hidden"]):enabled, [role="radiogroup"]:not([data-kind="switch"]) > [role="radio"][aria-checked="true"]:not(:disabled), button[type="submit"]:enabled';
 
 /** A step's first control that can be pressed, where it has no field and no live forward verb. */
 const FIRST_CONTROL =

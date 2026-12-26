@@ -180,11 +180,17 @@ export const CLOSED_ACCOUNT_REACH = {
     copy: reached(),
   },
   security: {
-    read: reached("GET /auth/session"),
+    read: reached("GET /auth/session", "GET /auth/passkeys"),
     newCodes: reached("POST /auth/2fa/recovery-codes"),
     startAuthenticator: reached("POST /auth/2fa/totp/enroll"),
     activate: reached("POST /auth/2fa/totp/activate"),
     removeAuthenticator: reached("DELETE /auth/2fa/totp"),
+    addPasskey: reached(
+      "POST /auth/2fa/webauthn/register/options",
+      "POST /auth/2fa/webauthn/register/verify",
+    ),
+    renamePasskey: reached("PATCH /auth/passkeys/:id"),
+    removePasskey: reached("DELETE /auth/passkeys/:id"),
   },
   password: { change: reached("POST /auth/password") },
   account: {

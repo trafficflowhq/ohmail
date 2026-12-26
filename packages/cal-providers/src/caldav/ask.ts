@@ -142,15 +142,21 @@ export const propfindOf = (props: string): string => bodyOf("D:propfind", `<D:pr
 /** Text as it stands inside an element. */
 export const xmlText = (text: string): string => text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 
+/** A status inside a report that is no success, as a wait, or `null` when it is no reason to wait. */
+export function retryReadStatus(status: number | null, wait: number | null): Refused | null {
+  if (status === 429 || ((status === 423 || status === 503) && wait !== null)) return refuse("throttled", wait);
+  if (status === 408 || status === 423 || status === 425 || (status !== null && status >= 500))
+    return refuse("unavailable", wait);
+  return null;
+}
+
 /** A status that is no multistatus, as a word. A 503 that says how long to wait is a server that is busy, not one that is broken. */
 function wordOf(res: HttpResponse, wait: number | null): Refused {
   const status = res.status;
   if (status === 401) return refuse("sign_in_refused");
   if (status === 403) return refuse("forbidden");
   if (status === 404 || status === 410) return refuse("not_found");
-  if (status === 429 || (status === 503 && wait !== null)) return refuse("throttled", wait);
-  if (status >= 500) return refuse("unavailable", wait);
-  return refuse("unknown");
+  return retryReadStatus(status, wait) ?? refuse("unknown");
 }
 
 /** `depth`: `null` sends no Depth line (a multiget report is asked without one, RFC 4791 section 7.9). */

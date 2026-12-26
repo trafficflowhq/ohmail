@@ -19,6 +19,14 @@
   min-width: 0;
 }
 
+/* Who, then what: a row each where there is room. */
+.sr-strip {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  min-width: 0;
+}
+
 /* A row of filters folds onto a second line where its width ends: no control is cut. */
 .sr-filters {
   display: flex;
@@ -53,8 +61,29 @@
   visibility: hidden;
 }
 
-/* Keep both refine rows on one line under touch, including when a longer label is selected. */
-:root[data-touch="1"] .sr-list[data-people] .sr-filters {
+/* The phone has one line for all of them, and it runs on under the finger to its last filter. */
+:root[data-device="phone"] .sr-strip {
+  --sr-strip-side: calc(-1 * var(--s2));
+
+  flex-direction: row;
+  align-items: center;
+  gap: var(--s1);
+  margin-inline: var(--sr-strip-side);
+  padding: var(--s1) var(--s2);
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  scroll-padding-inline: var(--s5);
+}
+:root[data-device="phone"] .sr-strip > * {
+  flex: none;
+}
+:root[data-device="phone"] .sr-strip > .sr-filters {
+  flex-wrap: nowrap;
+}
+
+/* Keep both refine rows on one line on an unfolded phone, including when a longer label is selected. */
+:root[data-touch="1"]:not([data-device="phone"]) .sr-list[data-people] .sr-filters {
   flex-wrap: nowrap;
   overflow-x: auto;
   scrollbar-width: none;

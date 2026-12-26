@@ -141,6 +141,13 @@ export function recheckScreenerSnapshot(
   snapshot: ReturnType<typeof screenerAdviceSnapshot>, rationale: string, signals: SenderSignals,
   storedReason: string | null,
 ): ReturnType<typeof screenerAdviceSnapshot> & { rationale: string } {
+  /* Somebody this account wrote to since, or who takes part in what it accepted, is no Spam answer waiting for a word:
+     the hold stays a plain one, for the person to look at. */
+  if (snapshot.modelSpam && isHeldSpamAnswer(snapshot, storedReason) && signals.auth !== "fail" &&
+      (signals.correspondent || signals.conversation || signals.writtenToDomain || signals.protectedSender)) {
+    const { modelSpam: _spam, ...plain } = displayedScreenerAdvice(snapshot);
+    return { ...plain, rationale };
+  }
   if (isHeldSpamAnswer(snapshot, storedReason) && snapshot.modelSpam !== false &&
       (signals.shareLink || signals.unsolicitedMailing || signals.salesPitch || signals.coldOutreach ||
         (storedReason === SPAM_HOLD_REASON && snapshot.modelSpam && (signals.bulkMailing || signals.newCompanyDomain || signals.strangerReply))) &&

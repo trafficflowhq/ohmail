@@ -120,7 +120,7 @@ function Suggest({
         <Button
           kind="quiet"
           size="s"
-          opens="menu"
+          opens="dialog"
           expanded={!c.disabled && open}
           disabled={c.disabled || c.phase === "running"}
           ref={button}

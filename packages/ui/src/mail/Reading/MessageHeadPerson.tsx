@@ -14,6 +14,10 @@ export interface HeadPerson {
 
 export function MessageHeadPerson({ person }: { person: HeadPerson }) {
   const own = person.own ? "" : undefined;
+  const title = person.title === person.name ? undefined : person.title;
+  const description = [person.fieldLabel, title]
+    .filter((part) => part !== undefined && part !== "")
+    .join(" ");
   if (person.textOnly) {
     return (
       <span className="oh-messagehead-person" data-own={own}>
@@ -29,7 +33,7 @@ export function MessageHeadPerson({ person }: { person: HeadPerson }) {
       style={{ "--oh-messagehead-letters": person.name.length } as CSSProperties}
       aria-haspopup="dialog"
       aria-expanded={person.expanded ?? false}
-      aria-description={person.title === person.name ? undefined : person.title}
+      aria-description={description === "" ? undefined : description}
       data-tip={person.title}
       onClick={(event) => person.onPress?.(event.currentTarget)}
     >

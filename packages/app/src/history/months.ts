@@ -24,8 +24,13 @@ export function monthAt(months: readonly HistoryMonth[], id: string): string | n
 }
 
 /* Mid-month, midday UTC: the same month in every zone its name may be written in. */
-const middle = (month: string): Date =>
-  new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)) - 1, 15, 12));
+const middle = (month: string): Date => {
+  const date = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)) - 1, 15, 12));
+  /* Date.UTC reads years 0 to 99 as 1900 and after; a short year goes back to its own century. */
+  const year = Number(month.slice(0, 4));
+  if (year < 100) date.setUTCFullYear(year);
+  return date;
+};
 
 export function railOf(
   months: readonly HistoryMonth[],

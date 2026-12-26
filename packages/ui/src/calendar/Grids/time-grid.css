@@ -5,8 +5,6 @@
     --oh-tg-gutter: var(--cgutter);
     --oh-tg-cols: var(--oh-tg-gutter) repeat(var(--oh-tg-days, 7), minmax(0, 1fr));
     --oh-tg-end: var(--s2);
-    /* Leave room for the nearest local time and an ellipsis beside the arrow and calendar marks. */
-    --cal-jump-lane: calc(54px + 5 * var(--t-meta));
     --oh-tg-foot: var(--cal-grid-foot);
     --oh-tg-air: var(--cal-grid-air);
   }
@@ -320,17 +318,28 @@
     justify-content: flex-end;
     min-width: 0;
   }
-  /* On a phone, jump targets and timed appointments have separate columns. */
-  :root[data-device="phone"] .oh-tg[data-single-day] .oh-oos-item ~ .oh-oos-item .oh-oos-text {
-    display: none;
+  /* The day on a phone: earlier and later appointments stand on a line of their own over the hours' edge, so no
+     appointment shares its place with them and each has the whole width. The line covers what passes behind it. */
+  :root[data-device="phone"] .oh-tg[data-single-day] {
+    --oh-tg-edge-line: 34px;
+    /* A finger's reach fills the line and stops there: beyond it lie the appointments. */
+    --oh-oos-touch-in: -5px;
   }
-  :root[data-device="phone"] .oh-tg[data-single-day] .oh-tg-grid {
-    --oh-tg-jump-end: calc(var(--oh-tg-end) + var(--cal-jump-lane));
-    padding-inline-end: var(--oh-tg-jump-end);
+  :root[data-device="phone"] .oh-tg[data-single-day] .oh-tg-edge:has(.oh-oos)::before {
+    content: "";
+    position: absolute;
+    inset-inline: 0;
+    height: var(--oh-tg-edge-line);
+    background: var(--sheet);
+    pointer-events: auto;
   }
-  :root[data-device="phone"] .oh-tg[data-single-day] .oh-tg-edge {
-    --oh-oos-touch-inline: 0px;
-    grid-template-columns: minmax(0, 1fr) var(--cal-jump-lane);
+  :root[data-device="phone"] .oh-tg[data-single-day] .oh-tg-edge[data-side="below"]:has(.oh-oos)::before {
+    bottom: calc(-1 * var(--oh-tg-foot));
+    height: calc(var(--oh-tg-edge-line) + var(--oh-tg-foot));
+  }
+  :root[data-device="phone"] .oh-tg[data-single-day] .oh-tg-edge-cell {
+    position: relative;
+    justify-content: flex-start;
   }
 }
 

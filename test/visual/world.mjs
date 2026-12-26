@@ -319,6 +319,12 @@ export function world(language, empty, preview = false) {
       sessionExpired: false,
     },
     "/auth/session": { scope: "full", user },
+    "/auth/passkeys": {
+      items: [
+        { id: "key-desk", label: "Desk computer", createdAt: stamp(-2000), lastUsedAt: stamp(-20) },
+        { id: "key-phone", label: "", createdAt: stamp(-900), lastUsedAt: null },
+      ],
+    },
     "/mailboxes": { items: mailboxes },
     "/reports/client": {},
     "/consent/settings": {},

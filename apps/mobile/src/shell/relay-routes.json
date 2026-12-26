@@ -1,6 +1,7 @@
 [
   "DELETE /account",
   "DELETE /auth/2fa/totp",
+  "DELETE /auth/passkeys/:id",
   "DELETE /calendar/connections/:id",
   "DELETE /calendar/writes/:id",
   "DELETE /devices/:id",
@@ -27,6 +28,7 @@
   "GET /account/screening",
   "GET /attachments/:id",
   "GET /auth/audit",
+  "GET /auth/passkeys",
   "GET /auth/session",
   "GET /away-responder",
   "GET /calendar/connect",
@@ -104,6 +106,7 @@
   "PATCH /account/ai",
   "PATCH /account/screening",
   "PATCH /account/storage",
+  "PATCH /auth/passkeys/:id",
   "PATCH /calendar/calendars/:id",
   "PATCH /calendar/settings",
   "PATCH /calendar/suggestions/:id",

@@ -60,6 +60,9 @@ const ADMITTED: Record<string, { pattern: RegExp; count: number }> = {
   // The toolbar keeps editor focus on a pointer press, and the shortcut runs in the editor.
   // In either case TipTap's focus returns without scrolling the focused editor.
   "packages/app/src/write/editor/commands.ts": { pattern: /\.chain\(\)\s*\.focus\(\)/g, count: 9 },
+  // The contact card's places, walked by the person's own arrow key: on a short pane the next place can lie off it, and
+  // only the browser's reveal keeps the pressed key in sight. Nothing moves while the place is in view.
+  "packages/ui/src/mail/Reading/ContactCard.tsx": { pattern: /radios\[\(at \+ step \+ n\) % n\]!\.focus\(\)/g, count: 1 },
 };
 const RAW = /\.scrollTop\s*(?:=(?!=)|\+=|-=)|\.scrollTo\s*\(|\.scrollBy\s*\(|\.scrollIntoView\b/g;
 

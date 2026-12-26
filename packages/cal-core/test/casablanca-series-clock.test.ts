@@ -7,11 +7,28 @@ import { readCalendar } from "../src/ical/calendar.js";
 import { inKnownZones } from "../src/ical/known-zones.js";
 import { DEFAULT_LIMITS } from "../src/limits.js";
 import { instantOf } from "../src/time/arith.js";
-import { instant, wall, zoned } from "../src/time/types.js";
+import { instant, wall, zoned, type ZoneSource } from "../src/time/types.js";
 import { intlZones } from "../src/time/zones.js";
 import { oneEvent } from "./support.js";
 
-const platform = intlZones();
+/** Casablanca's changes about 2026, here by hand: releases of the platform's own table differ in Morocco's days. */
+const CHANGES = [
+  [Date.UTC(2025, 1, 23, 2), 0],
+  [Date.UTC(2025, 3, 6, 2), 1],
+  [Date.UTC(2026, 1, 15, 2), 0],
+  [Date.UTC(2026, 2, 22, 2), 1],
+  [Date.UTC(2027, 1, 7, 2), 0],
+  [Date.UTC(2027, 2, 14, 2), 1],
+  [Date.UTC(2028, 0, 23, 2), 0],
+  [Date.UTC(2028, 2, 5, 2), 1],
+] as const;
+const others = intlZones();
+const platform: ZoneSource = {
+  offsetAt: (tzid, at, left) =>
+    tzid === "Africa/Casablanca"
+      ? (CHANGES.findLast(([from]) => from <= at)?.[1] ?? 1) * 3_600_000
+      : others.offsetAt(tzid, at, left),
+};
 
 function read(start: string): ReturnType<typeof readCalendar> {
   return readCalendar(

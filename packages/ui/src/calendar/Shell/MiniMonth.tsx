@@ -3,7 +3,7 @@ import { Button } from "../../base/Primitives/Button.js";
 import { EndDot } from "../../base/Primitives/EndDot.js";
 import { cx, toneOf, toneStyle, type CalendarTone } from "../tone.js";
 import { CalendarSquare } from "../Grids/CalendarSquare.js";
-import { WeekNumber } from "../Grids/WeekNumber.js";
+import { WeekNumber, type WeekNumberProps } from "../Grids/WeekNumber.js";
 import { useDayKeys } from "./day-keys.js";
 import "./mini-month.css";
 
@@ -54,7 +54,7 @@ export interface MiniMonthProps {
   /** Mark busy days with a dot beneath the date. */
   busyDots?: boolean;
   /** One for each row, where the setting is on; `null` leaves a row without. */
-  weekNumbers?: ({ number: number; label: string } | null)[];
+  weekNumbers?: (Pick<WeekNumberProps, "number" | "label" | "description"> | null)[];
   onDayPointerDown?: (id: string, event: React.PointerEvent<HTMLButtonElement>) => void;
   onDayPress?: (id: string) => void;
   /** A press on a week's number, by its row from 0. */
@@ -135,6 +135,7 @@ export function MiniMonth({
               key={row}
               number={w.number}
               label={w.label}
+              description={w.description}
               style={{ gridRow: `${row + 2} / ${row + 3}` }}
               onPress={onWeekPress ? () => onWeekPress(row) : undefined}
             />

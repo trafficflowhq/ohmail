@@ -18,6 +18,7 @@ import { useReadingChoices } from "../src/settings/browser/GeneralSettings.js";
 import { useSharedAppearance } from "../src/mail/ground/ConsentMount.js";
 import { useFaceSettings } from "../src/settings/browser/face-settings.js";
 import { useTagsPreference, TagsPreference } from "../src/tags/preference.js";
+import { TrashInSidebar, useTrashInSidebar } from "../src/mail-state/trash-in-sidebar.js";
 import { useSearchSort } from "../../app-logic/src/search/order.js";
 
 const theme = vi.hoisted(() => ({
@@ -38,7 +39,9 @@ function fixture() {
     return (
       <TextProvider locale="en" timeZone="UTC" messages={{ settings: { notifyClosedBody: "Mail" } }}>
         <ConsentContext.Provider value={{ preferences: { values: {}, change } } as never}>
-          <TagsPreference scope={scope}>{children}</TagsPreference>
+          <TagsPreference scope={scope}>
+            <TrashInSidebar scope={scope}>{children}</TrashInSidebar>
+          </TagsPreference>
         </ConsentContext.Provider>
       </TextProvider>
     );
@@ -51,6 +54,7 @@ function controls() {
     () => ({
       reading: useReadingChoices(scope),
       tags: useTagsPreference(),
+      trash: useTrashInSidebar(),
       sort: useSearchSort(scope, false),
       look: useFaceSettings(
         { accountWrite: null },
@@ -66,7 +70,7 @@ function controls() {
 it("keeps an account writer at each reading, search, tag and palette control", () => {
   theme.deviceFaceExplicit = false;
   const { result, change, unmount } = controls();
-  const { reading, tags, sort, look } = result.current;
+  const { reading, tags, trash, sort, look } = result.current;
   const check = (member: string, value: unknown, press: () => void) => {
     change.mockClear();
     act(press);
@@ -81,6 +85,7 @@ it("keeps an account writer at each reading, search, tag and palette control", (
   check("subjectHeading", "each", () => reading.subject.set("each"));
   check("threadOrder", "top", () => reading.threadOrder.set("top"));
   check("tagsEnabled", false, () => tags.setEnabled(false));
+  check("trashInSidebar", true, () => trash.set(true));
   check("searchSort", "sender", () => sort[1]("sender"));
   check("palette", "lumon", () => look.palette?.set("lumon"));
   unmount();

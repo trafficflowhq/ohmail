@@ -25,9 +25,12 @@ export function TagRename({
   const t = useText("tags");
   const [draft, setDraft] = useState(tag.name);
   const answer = model.judge(tag.id, draft);
+  /* The service refuses a name over the ceiling after collapsing spaces; a name over it stays
+     unsavable so the field stays open for correction. */
+  const savable = answer.kind === "save" && answer.name.length <= 40 ? answer.name : null;
   const save = () => {
-    if (answer.kind !== "save") return;
-    model.rename(tag.id, answer.name);
+    if (savable === null) return;
+    model.rename(tag.id, savable);
     close();
   };
   const field = useRef<HTMLInputElement | HTMLTextAreaElement | null>(null);
@@ -56,7 +59,7 @@ export function TagRename({
         onEnter={save}
         refusal={answer.kind === "taken" ? t("rename.taken", { name: answer.name }) : undefined}
       />
-      <Button kind="ink" disabled={answer.kind !== "save"} onPress={save}>
+      <Button kind="ink" disabled={savable === null} onPress={save}>
         {t("rename.save")}
       </Button>
       <Button kind="quiet" keyHint="Esc" shortcut="Escape" onPress={close}>

@@ -41,12 +41,8 @@ export function StreamBackToTop({
       to="top"
       shown={far && !lifted}
       lifted={lifted}
-      onPress={(event) => {
-        if (event.currentTarget === event.currentTarget.ownerDocument.activeElement) {
-          scroller?.focus({ preventScroll: true });
-        }
-        onPress();
-      }}
+      focusTarget={scroller}
+      onPress={onPress}
     />
   );
 }

@@ -3,11 +3,13 @@
  * clock and through the calendar's one way of writing days and times.
  */
 import { clockTime, dayShort, isoOfDay, nowIn, readerZones } from "@ohmail/app-logic/calendar";
+import { useDayClock } from "@ohmail/app-logic/session/day-clock";
 import { useLocale, useTimeZone } from "../text/index.js";
 
 export function useWhen(): (iso: string | null) => string | null {
   const locale = useLocale();
   const zone = useTimeZone();
+  useDayClock(null, zone); // a wake only: the day-turn re-renders, the formatter below stays fresh
   return (iso) => {
     if (iso === null) return null;
     const ms = Date.parse(iso);

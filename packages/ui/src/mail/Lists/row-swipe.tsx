@@ -114,14 +114,27 @@ export function SwipeActions({ swipe, places }: { swipe: RowSwipe; places?: bool
   // A keyboard click (detail 0) opens the tray under the button the keys just left; carry the slot to the
   // next commit so the first choice can take the focus. A finger never saves a slot.
   const picked = useRef<HTMLElement | null>(null);
+  // The trigger button, and the slot whose first choice really took the focus; when the tray closes again
+  // the remounted trigger gets the focus back, but only if it is the same slot and nothing holds the focus.
+  const trigger = useRef<HTMLButtonElement | null>(null);
+  const handed = useRef<HTMLElement | null>(null);
   useLayoutEffect(() => {
     const slot = picked.current;
-    if (!slot) return;
     picked.current = null;
-    if (!swipe.tray?.open) return;
-    slot.querySelector<HTMLElement>("[data-swipe-tray] button:not(:disabled)")?.focus({
-      preventScroll: true,
-    });
+    if (swipe.tray?.open) {
+      if (!slot) return;
+      const first = slot.querySelector<HTMLElement>("[data-swipe-tray] button:not(:disabled)");
+      first?.focus({ preventScroll: true });
+      if (first && document.activeElement === first) handed.current = slot;
+      return;
+    }
+    const saved = handed.current;
+    handed.current = null;
+    const button = trigger.current;
+    if (!saved || !button || document.activeElement !== document.body) return;
+    if (saved.isConnected && button.closest("[data-swipe-slot]") === saved) {
+      button.focus({ preventScroll: true });
+    }
   });
   // A split button already exposes the right swipe and its menu to the keyboard.
   if (!swipe.tray || swipe.tray.open || (places && !swipe.left?.press)) return null;
@@ -135,6 +148,7 @@ export function SwipeActions({ swipe, places }: { swipe: RowSwipe; places?: bool
       {!places && (
         <button
           type="button"
+          ref={trigger}
           onClick={(event) => {
             picked.current =
               event.detail === 0 ? event.currentTarget.closest<HTMLElement>("[data-swipe-slot]") : null;

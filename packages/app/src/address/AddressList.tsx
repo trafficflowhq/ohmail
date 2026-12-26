@@ -16,9 +16,12 @@ export function AddressList({ plan }: PaneProps) {
   const t = useText("address");
   const search = useText("search");
   const sides: readonly AddressSide[] = ["all", "from", "to"];
+  /* When no letter named them, the model holds the address itself: show the domain decoded. */
+  const titled =
+    model.name.toLowerCase() === model.address.toLowerCase() ? displayAddress(model.name) : model.name;
   const head = (
     <ListHead
-      title={model.name}
+      title={titled}
       wrapTitle
       meta={
         model.name.toLowerCase() === model.address.toLowerCase() ? undefined : displayAddress(model.address)
@@ -64,8 +67,8 @@ export function AddressList({ plan }: PaneProps) {
             m.from.address.trim().toLowerCase() === model.address.trim().toLowerCase()
               ? m.from.name?.trim()
                 ? m.from.name
-                : m.from.address.trim()
-              : t("row.to", { name: model.name })
+                : displayAddress(m.from.address.trim())
+              : t("row.to", { name: titled })
           }
           where={model.placeOf}
           file={t("row.file")}

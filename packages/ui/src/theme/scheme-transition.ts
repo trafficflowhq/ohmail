@@ -61,7 +61,18 @@ export function resetSchemeTransitionsForTests(): void {
  */
 export function withSchemeTransition(apply: () => void): void {
   const doc = typeof document === "undefined" ? null : document;
-  if (!doc || !armed || prefersReducedMotion()) {
+  if (!doc || !armed) {
+    apply();
+    return;
+  }
+  /* The root's `data-rm` stamp carries the same choice as the media query, and it can flip
+     mid-fallback: clear a running fallback and go instant rather than animate under the stamp. */
+  if (doc.documentElement.dataset.rm === "1" || prefersReducedMotion()) {
+    if (fallbackTimer !== null) {
+      clearTimeout(fallbackTimer);
+      fallbackTimer = null;
+    }
+    doc.documentElement.classList.remove(SHIFT_CLASS);
     apply();
     return;
   }

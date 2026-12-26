@@ -9,6 +9,10 @@
  * system draws none of its own. It never repeats what stands on the control in full: a button with its word shows
  * none, a sign alone does, and so does a name that is cut.
  *
+ * It is short: one to three words on one line (`brief`). Of the words a control offers, its `data-tip` part by part and
+ * then its name, the first short ones stand; a sentence is for a screen reader and is never drawn. A name that is cut
+ * on its control stands in full, whatever its length.
+ *
  * One layer and one set of listeners for the whole window, whatever the number of controls, and nothing is drawn
  * before the first tip. It comes after a short rest, a frame after leaving a neighbour whose tip stood, and goes on
  * leaving, on a press, on a key and when what holds its control scrolls. The keys bring it only while they walk the
@@ -96,6 +100,9 @@ function wordsOn(control: HTMLElement, view: Window): { text: string; cut: boole
 const showsSign = (control: HTMLElement, view: Window) =>
   [...control.querySelectorAll("svg, img")].some((sign) => drawn(sign, view));
 
+/** Few enough for a tip. Numbers and signs are no words: a day with its time is two or three. */
+const brief = (words: string) => words.split(/\s+/).filter((word) => /\p{L}/u.test(word)).length <= 3;
+
 const squash = (words: string) => words.replaceAll(" ", "");
 
 /** A control that opened what it opens says nothing more: its menu or its card stands there. */
@@ -110,25 +117,31 @@ function saying(control: HTMLElement, view: Window): { words: string; key: strin
     printed && [...control.querySelectorAll(".oh-key, kbd")].some((cap) => drawn(cap, view)) ? "" : printed;
   if (control.dataset.tip === "") return null;
   /* The key is drawn as a key, never written out among the words. */
-  const words = (control.dataset.tip ?? "")
+  const parts = (control.dataset.tip ?? "")
     .split(" · ")
-    .filter((part) => part !== hint && (!printed || squash(part) !== squash(printed)))
-    .join(" · ")
-    .trim();
+    .map((part) => part.trim())
+    .filter((part) => part && part !== hint && (!printed || squash(part) !== squash(printed)));
+  const on = wordsOn(control, view);
+  const whole = on.map((part) => part.text).join(" ");
+  const asked = parts.join(" · ");
+  const words =
+    asked === whole || on.some((part) => part.text === asked) || brief(asked)
+      ? asked
+      : (parts.find(brief) ?? "");
   if (!words) {
-    /* No words asked for: its name with its key, or its name alone where it shows a sign and no word. */
-    const on = wordsOn(control, view);
+    /* No short words asked for: its name with its key, or its name alone where it shows a sign and no word. */
     if (!key && (on.length > 0 || !control.matches(NAMED) || !showsSign(control, view))) return null;
-    const name = (
-      control.getAttribute("aria-label") ??
-      control.querySelector(".oh-menu-word")?.textContent ??
-      on.map((part) => part.text).join(" ")
-    ).trim();
+    const names = [
+      control.getAttribute("aria-label"),
+      control.querySelector(".oh-menu-word")?.textContent,
+      whole,
+    ]
+      .flatMap((name) => [name?.trim() ?? "", name?.split(" · ")[0]!.trim() ?? ""])
+      .filter(Boolean);
+    const name = names.find(brief) ?? names[0];
     return name ? { words: name, key } : null;
   }
   if (!key) {
-    const on = wordsOn(control, view);
-    const whole = on.map((part) => part.text).join(" ");
     if (on.some((part) => part.text === words && !part.cut)) return null;
     if (whole === words && !on.some((part) => part.cut)) return null;
   }

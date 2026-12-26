@@ -25,6 +25,7 @@ import { useText } from "../text/index.js";
 import { CalendarLine } from "./CalendarLine.js";
 import { setupFaultKeyOf } from "./setup-fault.js";
 import { readMirror, type CalendarMirror } from "./mirror.js";
+import { useSaveGate } from "./save-gate.js";
 import "./reading.css";
 
 /** How long the calendars may take to be found before the step offers to go on without them. */
@@ -322,9 +323,11 @@ export function DefaultStep({ mirror, connection, port, next }: StepBase & { rea
     picked ?? current ?? ownOf(mirror, connection).find((k) => writable.includes(k))?.id ?? null;
   const chosen = newEventsCalendarOf(proposed, writable);
   const save = port.saveSettings;
+  const gate = useSaveGate(connection);
   const go = () => {
+    if (gate.busy()) return;
     if (save === "none" || chosen === null) return next();
-    save({ newEventsCalendarId: chosen.id }).then(next, () => report(t("default.notSaved")));
+    gate.run(save({ newEventsCalendarId: chosen.id }), next, () => report(t("default.notSaved")));
   };
   return (
     <Page
@@ -343,7 +346,7 @@ export function DefaultStep({ mirror, connection, port, next }: StepBase & { rea
               kind={picked ? "done" : "fill"}
               label={t("default.label")}
               expanded={open}
-              onPress={() => setOpen(true)}
+              onPress={() => !gate.busy() && setOpen(true)}
             >
               {chosen?.name ?? t("default.none")}
             </Slot>

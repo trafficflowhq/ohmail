@@ -1,7 +1,7 @@
 /* A tip: the words of a control beside it, on the ink a report stands on, with its key as a key. */
 @layer oh {
   .oh-tip {
-    --oh-tip-max: min(280px, calc(100dvw / var(--ui-zoom, 1) - 2 * var(--s3)));
+    --oh-tip-max: min(420px, calc(100dvw / var(--ui-zoom, 1) - 2 * var(--s3)));
     position: fixed;
     top: 0;
     left: 0;
@@ -23,9 +23,7 @@
     line-height: var(--oh-lh);
     letter-spacing: 0;
     text-align: left;
-    text-wrap: balance;
-    overflow-wrap: anywhere;
-    white-space: normal;
+    white-space: nowrap;
     pointer-events: none;
     user-select: none;
     visibility: hidden;
@@ -36,8 +34,11 @@
   .oh-tip[data-keyed] {
     padding-right: var(--s1);
   }
+  /* One line, always: words of a control are few, and a long name of a person or a file ends in an ellipsis. */
   .oh-tip-words {
     min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   /* The key stands on the ink, as it does on a report. Over a face's own key, whatever order the sheets load in. */
   :root .oh-tip > .oh-tip-key {

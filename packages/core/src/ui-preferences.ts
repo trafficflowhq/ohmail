@@ -49,6 +49,7 @@ export const preferenceDefaults = {
   tagsEnabled: true,
   tagsOpen: false,
   foldersOpen: true,
+  trashInSidebar: false,
   foldersShowAll: false,
   threadOrder: "bottom",
   folderPins: [] as string[],

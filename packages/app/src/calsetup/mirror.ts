@@ -29,14 +29,14 @@ export function readMirror(engine: Engine, port: CalendarPort): CalendarMirror {
       .entries<T | null>(kind)
       .map((e) => e.entity)
       .filter((c): c is T => c !== null);
-  const events = port.events();
+  let events: ReturnType<CalendarPort["events"]> | undefined;
   const calendars = read<CalendarRecord>("calendar");
   return {
     port,
     connections: read<CalendarConnectionRecord>("calendar_connection"),
     calendars,
     tones: calendarTones(calendars),
-    eventsOn: (ids) => events.filter((e) => ids.has(e.record.calendarId)).length,
+    eventsOn: (ids) => (events ??= port.events()).filter((e) => ids.has(e.record.calendarId)).length,
   };
 }
 

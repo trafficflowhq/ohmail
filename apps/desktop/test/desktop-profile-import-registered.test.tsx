@@ -429,7 +429,7 @@ it("shows the connected Cloud mailbox during the desktop copy's first replay", a
   const desktop = within(hostEl);
   await desktop.findByRole("heading", { name: "Mailboxes" });
   const row = await desktop.findByRole("button", { name: (name) => name.includes(MB.address), expanded: false });
-  expect(within(row).getByText(/^Connected(?: ·)?$/)).toBeTruthy();
+  expect(within(row).getByText(/^Connected(?: ·)?$/, { ignore: "[hidden]" })).toBeTruthy();
 });
 
 it("connects an iCloud calendar from empty desktop settings before Calendar is configured", async () => {

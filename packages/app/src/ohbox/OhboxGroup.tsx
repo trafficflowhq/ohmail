@@ -81,10 +81,9 @@ export function OhboxGroup({
       setMenu({ row, at, anchor: anchor.querySelector<HTMLElement>(".oh-row-open") ?? anchor }),
     [],
   );
-  const squaresBelow = frame?.plan.device === "fold";
   const routes = useHeldRowRoutes("ohbox");
   const windowOf = useMessageWindowOf();
-  const look = useMemo(() => ({ squaresBelow, mailboxChip }), [squaresBelow, mailboxChip]);
+  const look = useMemo(() => ({ mailboxChip }), [mailboxChip]);
   if (displayOnly && menu !== null) setMenu(null);
   const drawn = rows.slice(from, to);
   const hot = rows.some(model.rowUnread);

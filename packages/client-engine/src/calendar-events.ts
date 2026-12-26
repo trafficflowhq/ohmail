@@ -63,11 +63,16 @@ function coveredCalendarParts(
   let ids = NO_IDS;
   if (calendar.length > 1) {
     // Coverage is per revision: two files of one event at different SEQUENCEs are two copies a
-    // person can save, and neither covers the other.
+    // person can save, and neither covers the other. A file carrying a second whole event gets a
+    // disjoint key of its whole text, so only identical multi-event texts cover one another.
     const keyOf = (id: string): string | null => {
       const text = texts.get(id);
-      const event = text === undefined ? null : parseIcsEvent(text);
-      return event ? JSON.stringify([calendarEventKey(event), event.sequence ?? null]) : null;
+      if (text === undefined) return null;
+      const event = parseIcsEvent(text);
+      if (!event) return null;
+      const markers = /^BEGIN:VEVENT[ \t]*$/gim;
+      if (markers.test(text) && markers.test(text)) return `multi:${text}`;
+      return JSON.stringify([calendarEventKey(event), event.sequence ?? null]);
     };
     const named = new Set<string>();
     const hidden = new Set<string>();

@@ -725,7 +725,13 @@ it.each([1440, 1024, 840, 600, 390, 360])(
         const head = (await listHead.boundingBox())!;
         expect(head.y + head.height).toBeLessThan(bounds!.y);
       }
-      for (const circle of await bar.locator(".oh-actionpanel-circle").all()) {
+      const worded = await bar
+        .locator("[data-circle]:not([data-short]) .oh-actionpanel-label")
+        .allTextContents();
+      expect(worded, "the place and Later say their words where they fit").toEqual(
+        width === 1440 || width === 600 ? ["Later", expect.stringMatching(/\S/)] : [],
+      );
+      for (const circle of await bar.locator("[data-short] .oh-actionpanel-circle").all()) {
         const round = (await circle.boundingBox())!;
         expect(round.width, "a circle, never an oval").toBe(round.height);
       }
@@ -751,8 +757,9 @@ it.each([1440, 1024, 840, 600, 390, 360])(
           expect(Math.abs(box.x - openBounds.x), `${group} stands over the bar`).toBeLessThan(2);
           const close = bar.getByRole("button", { name: "Close", exact: true });
           const circle = await close.boundingBox();
-          expect(circle?.width).toBe(36);
-          expect(circle?.height).toBe(36);
+          if (worded.length === 0 || group === "more") expect(circle?.width).toBe(36);
+          else expect(await close.locator(".oh-actionpanel-label").isVisible(), "its word stays").toBe(true);
+          expect(circle?.height).toBe(worded.length === 0 || group === "more" ? 36 : openBounds.height - 12);
           expect((await menu.locator("button").first().boundingBox())?.height).toBe(56);
         }
         await page.keyboard.press("Escape");
@@ -871,16 +878,15 @@ it("routes to the next letter in the dark reader and Undo restores the first", a
     await page.goto(`${routeOrigin}/?routeSender&open=flurina-workshop&scheme=dark`);
     const place = page.locator('.rd-stop button[data-id="place"]');
     const title = await place.getAttribute("aria-label");
-    const circle = place.locator(".oh-actionpanel-circle");
-    /* The circle's colour eases (a background transition that reduced motion keeps), and a loaded runner can read
+    /* The place's colour eases (a background transition that reduced motion keeps), and a loaded runner can read
        it before a frame has moved it. So each colour is read once its transition has ended: at rest, then open. */
     const settled = (el: Element) =>
       Promise.all(el.getAnimations().map((a) => a.finished.catch(() => undefined))).then(
         () => getComputedStyle(el).backgroundColor,
       );
-    const rest = await circle.evaluate(settled);
+    const rest = await place.evaluate(settled);
     await place.press("ArrowUp");
-    expect(await circle.evaluate(settled)).not.toBe(rest);
+    expect(await place.evaluate(settled)).not.toBe(rest);
     await page.keyboard.press("r");
     await page.waitForFunction(
       (name) => {
