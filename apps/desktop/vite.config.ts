@@ -725,7 +725,9 @@ export default defineConfig({
     shellMessagesOnly(),
     windowPdfjs(),
     ...(HOST_CLIENT ? [hostIndexName()] : [updaterProgressPage(), bootStamp()]),
-    react(),
+    /* The window's build calls the JSX functions through names of its own (src/jsx-runtime.ts), which the minifier
+       shortens: thousands of calls through the CommonJS object cost the start some twenty kilobytes. */
+    react(LOCAL_ENGINE && process.env.NODE_ENV === "production" ? { jsxImportSource: r("./src") } : {}),
     {
       /* The webview loads the bundle as an ES module, where `import.meta` is valid; the smoke test
          loads it as a CLASSIC script in jsdom (which cannot run module scripts), where `import.meta`
