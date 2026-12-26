@@ -81,7 +81,8 @@ function clockOnly(v: unknown, zone: string | undefined, zones: ZoneSource): Eve
  */
 export function googleTimeOf(v: unknown, zones: ZoneSource, calendarZone?: string): EventTime | null | "zone_name_too_long" {
   if (!isRecord(v)) return null;
-  if (typeof v.date === "string") return dayOf(v.date);
+  // A blank date field is no day event: a timed event beside one keeps its time.
+  if (typeof v.date === "string" && v.date.trim().length > 0) return dayOf(v.date);
   const zone = text(v.timeZone);
   if (zone !== undefined && zone.length > MAX_ZONE_NAME_CHARS) return "zone_name_too_long";
   const at = typeof v.dateTime === "string" ? instantOfRfc3339(v.dateTime) : null;

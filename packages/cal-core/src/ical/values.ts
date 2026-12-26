@@ -162,7 +162,7 @@ export function timeProperty(name: string, t: EventTime, others: readonly Param[
 
 export function parseDuration(value: string): Duration | null {
   const m =
-    /^([+-])?P(?:(\d{1,9})W)?(?:(\d{1,9})D)?(?:T(?:(\d{1,9})H)?(?:(\d{1,9})M)?(?:(\d{1,9})S)?)?$/.exec(
+    /^([+-])?P(?:(\d{1,9})W)?(?:(\d{1,9})D)?(?:T(?:(\d{1,9})H)?(?:(\d{1,9})M)?(?:(\d{1,9})S)?)?$/i.exec(
       value.trim(),
     );
   if (!m) return null;

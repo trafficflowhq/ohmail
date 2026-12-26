@@ -60,7 +60,15 @@ function fieldFormatter(zone: string): Intl.DateTimeFormat {
 export function zonedFields(instant: Date, zone: string): ZonedFields {
   const ms = instant.getTime();
   if (Number.isFinite(ms)) {
-    const offset = hourOffset(ms, zone);
+    /* A UTC reader needs no offset lookup: its wall clock is the instant itself. Bounded to the
+       full years Date.UTC does not remap; every other zone keeps its cached offset read. */
+    let offset: number | null = null;
+    if (zone === "UTC") {
+      const y = new Date(ms).getUTCFullYear();
+      offset = y >= 100 && y <= 9999 ? 0 : hourOffset(ms, zone);
+    } else {
+      offset = hourOffset(ms, zone);
+    }
     if (offset !== null) {
       const w = new Date(ms + offset);
       return {

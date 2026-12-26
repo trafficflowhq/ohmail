@@ -180,13 +180,20 @@ function alarmOf(c: Component): Alarm {
 }
 
 function addedOf(p: Property): AddedDate[] {
-  if ((paramOf(p, "VALUE") ?? "").toUpperCase() !== "PERIOD") return timesOf(p).map((start) => ({ start, end: null, duration: null }));
+  // The word may arrive with spaces around it; the line itself stays as written.
+  const value = paramOf(p, "VALUE") ?? "";
+  const exact = value.toUpperCase() === "PERIOD";
+  if (!exact && value.trim().toUpperCase() !== "PERIOD") return timesOf(p).map((start) => ({ start, end: null, duration: null }));
   const tzid = paramOf(p, "TZID");
   const at = (x: { wall: Wall; utc: boolean }): EventTime =>
     x.utc ? { kind: "instant", epochMs: wallSeconds(x.wall) * MS_PER_SECOND } : tzid ? { kind: "zoned", wall: x.wall, tzid } : { kind: "floating", wall: x.wall };
   return p.value.split(",").flatMap((v) => {
     const period = parsePeriod(v.trim());
-    return period === null ? [] : [{ start: at(period.start), end: period.end === null ? null : at(period.end), duration: period.duration }];
+    if (period !== null) return [{ start: at(period.start), end: period.end === null ? null : at(period.end), duration: period.duration }];
+    // Only the padded form keeps an unreadable member as a plain start, so a plain value never changes.
+    if (exact) return [];
+    const start = timeOf({ ...p, value: v });
+    return start === null ? [] : [{ start, end: null, duration: null }];
   });
 }
 

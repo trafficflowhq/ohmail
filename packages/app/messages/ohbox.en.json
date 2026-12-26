@@ -206,6 +206,7 @@
       "read": "Read",
       "file": "Has an attachment",
       "marks": "{count} messages, oldest first: {unread, plural, =0 {all read} other {# unread}}",
+      "marksNewest": "{count} messages, newest first: {unread, plural, =0 {all read} other {# unread}}",
       "people": "{count} people: {names}",
       "you": "you",
       "more": "+{count}",

@@ -60,6 +60,6 @@ describe("the head's stamp formats one full form per letter", () => {
       const iso = new Date(NOW.getTime() - i * 37 * 3600000).toISOString();
       headStamp(iso, NOW, ZONE, locale, words);
     }
-    expect(vi.mocked(fullDateTime)).toHaveBeenCalledTimes(300);
+    expect(vi.mocked(fullDateTime)).toHaveBeenCalledTimes(300 + 1); // and once for the year of now
   });
 });

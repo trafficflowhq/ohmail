@@ -43,7 +43,10 @@ const NUMBER = /^\d{1,20}$/;
 /** The parsed `* STATUS <name> (<item> <value> ...)` attributes, or `undefined` for anything else. */
 export function parseStatusNotice(attributes: unknown, utf8: boolean): FolderStatusNotice | undefined {
   if (!Array.isArray(attributes) || attributes.length < 2) return undefined;
-  const name = (attributes[0] as { value?: unknown } | undefined)?.value;
+  const first = attributes[0] as { type?: unknown; value?: unknown } | undefined;
+  const name = first?.type === "LITERAL" && Buffer.isBuffer(first.value)
+    ? first.value.toString("utf8")
+    : first?.value;
   const items = attributes[1];
   if (typeof name !== "string" || !Array.isArray(items)) return undefined;
   const notice: FolderStatusNotice = { path: decodeMailboxName(name, utf8) };

@@ -140,7 +140,8 @@ export function lastCheckedAt(
   factsReadAtMs: number | null,
   nowMs: number,
 ): string | null {
-  if (!rows || factsReadAtMs === null || nowMs - factsReadAtMs > CHECKED_FACTS_MAX_AGE_MS) return null;
+  if (!rows || factsReadAtMs === null || factsReadAtMs > nowMs || nowMs - factsReadAtMs > CHECKED_FACTS_MAX_AGE_MS)
+    return null;
   let oldest: { at: number; iso: string } | null = null;
   for (const r of rows) {
     if (r.status === "disabled") continue;

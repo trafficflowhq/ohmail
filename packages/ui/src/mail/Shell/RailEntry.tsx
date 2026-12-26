@@ -117,6 +117,16 @@ function useCountTick(count: string | undefined) {
   return counted;
 }
 
+/** A sub entry whose spoken label already opens with its name: the title would repeat what is heard. */
+function nameAlreadyHeard(
+  kind: RailEntryProps["kind"],
+  title: string | undefined,
+  name: string,
+  label: string | undefined,
+): boolean {
+  return kind === "sub" && title !== undefined && title === name && Boolean(label?.startsWith(`${name}, `));
+}
+
 export function RailEntry(props: RailEntryProps) {
   const { kind, children, icon, sign, hue, count, keyHint, digit, current, expanded, depth, onPress } = props;
   const descriptionId = useId();
@@ -135,6 +145,7 @@ export function RailEntry(props: RailEntryProps) {
     : undefined;
 
   const shortcutHint = keyHint && !props.disabled && [keyHint, digit].filter(Boolean).join(" / ");
+  const nameHeard = nameAlreadyHeard(kind, props.title, children, props.label);
   const entry = (
     <button
       type="button"
@@ -158,7 +169,7 @@ export function RailEntry(props: RailEntryProps) {
       aria-keyshortcuts={[props.shortcut, digit].filter(Boolean).join(" ") || undefined}
       data-shortcut-hint={shortcutHint || undefined}
       aria-description={
-        props.title && props.title !== (props.label ?? children) && !props.status?.description
+        props.title && !nameHeard && props.title !== (props.label ?? children) && !props.status?.description
           ? props.title
           : undefined
       }

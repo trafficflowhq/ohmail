@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { LOCALES, type AppLocale } from "@ohmail/app-logic/text/locale";
 import { Seg } from "@ohmail/ui/base";
 import type { HostLanguage } from "../host/device.js";
@@ -10,6 +10,11 @@ import { NONE, type None } from "../host/contract.js";
 export function LanguageSwitch({ language }: { language: HostLanguage | None | null }): ReactNode {
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+  const activeLocale: AppLocale | null = language !== null && language !== NONE ? language.locale : null;
+  // Once the host draws the chosen language, a failure note about it is stale.
+  useEffect(() => {
+    setFailed(false);
+  }, [activeLocale]);
   if (language === null || language === NONE || language.setLocale === undefined) return null;
   const changing = busy || language.busy === true;
   const choose = (next: AppLocale): void => {
