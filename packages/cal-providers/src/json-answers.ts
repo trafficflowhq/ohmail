@@ -65,9 +65,9 @@ export function jsonOf(body: Uint8Array): Json | null {
 /** A text that is there and not empty. */
 export const filled = (v: unknown): string | undefined => (typeof v === "string" && v !== "" ? v : undefined);
 
-const RFC3339 = /^(\d{4})-(\d{2})-(\d{2})[Tt](\d{2}):(\d{2}):(\d{2})(?:\.\d{1,9})?([Zz]|[+-]\d{2}:\d{2})$/;
-/** No RFC 3339 time is longer: a date, a clock time, nine fraction digits, an offset. */
-const RFC3339_MAX_CHARS = 35;
+const RFC3339 = /^(\d{4})-(\d{2})-(\d{2})[Tt](\d{2}):(\d{2}):(\d{2})(?:\.\d{1,12})?([Zz]|[+-]\d{2}:\d{2})$/;
+/** No RFC 3339 time this parser takes is longer: a date, a clock time, twelve fraction digits, a numeric offset. */
+const RFC3339_MAX_CHARS = 38;
 
 /** The moment an RFC 3339 time names, in epoch milliseconds to the second, or `null`. No clock and no `Date` is asked. */
 export function instantOfRfc3339(value: string): number | null {
