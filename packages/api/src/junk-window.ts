@@ -188,6 +188,8 @@ async function readJunkPage(
   }
 
   if (active.size > 0) await raced(Promise.all(active), Math.max(1, remaining())).catch(() => undefined);
+  // The merge takes the first input on equal dates; without this the server's answer order decides.
+  pages.sort((x, y) => (x.boxId === y.boxId ? 0 : x.boxId < y.boxId ? -1 : 1));
   // Keep the positions of successful, drained mailboxes while another mailbox still owes a read.
   const deferred = [...states.values()].filter((state) =>
     state.window === "pending" || state.window === "unreachable");

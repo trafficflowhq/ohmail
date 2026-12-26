@@ -23,7 +23,7 @@ export function useRowContact() {
       return undefined;
     return (anchor: HTMLElement) =>
       show({
-        name: name || address,
+        name: name?.trim() ? name : address,
         address,
         displayName: name,
         messageId: m.id,
