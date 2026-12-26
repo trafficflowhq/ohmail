@@ -13,6 +13,7 @@ import {
 import { useReport } from "../frame/commands.js";
 import { NONE } from "../host/index.js";
 import { useText, type Text } from "../text/index.js";
+import { useResultText } from "../text/use-result-text.js";
 import { useCalendarMirror, useSetupPort } from "../calsetup/index.js";
 import { useCalendarSettings } from "../calsettings/settings-read.js";
 import { RemoveCalendarAccountQuestion } from "../calsettings/accounts/AccountLines.js";
@@ -45,7 +46,9 @@ function spokenNameOf(name: string, count: number, label: string): string {
 
 export function useRailCalendars() {
   const ts = useText("calsettings");
+  const words = useResultText(ts);
   const report = useReport();
+  const notSaved = () => report(words.current("notSaved"));
   const mirror = useCalendarMirror();
   const setup = useSetupPort();
   const { said, save } = useCalendarSettings(mirror?.port ?? null, setup);
@@ -67,8 +70,7 @@ export function useRailCalendars() {
     setOpened({ id, at });
   };
   const closeMenu = () => setOpened(null);
-  const saveCalendar = (id: string, change: CalendarChange) =>
-    void setCalendar?.(id, change).catch(() => report(ts("notSaved")));
+  const saveCalendar = (id: string, change: CalendarChange) => void setCalendar?.(id, change).catch(notSaved);
   const patterns = useMailPatterns();
   const nameCount = nameCountsOf(accounts);
   const rows = accounts.map(({ connection, way, calendars }) => ({
@@ -118,6 +120,8 @@ export function useRailCalendars() {
         close={closeMenu}
         shownCalendars={mirror?.calendars ?? []}
         setCalendar={setCalendar}
+        saveCalendar={saveCalendar}
+        notSaved={notSaved}
         check={setup === NONE ? NONE : setup.check}
         remove={remove}
         subscription={
@@ -128,10 +132,7 @@ export function useRailCalendars() {
           save !== NONE && writable.includes(calendar)
             ? {
                 on: calendar.id === preferred?.id,
-                set: () =>
-                  void save({ newEventsCalendarId: calendar.id }).then(
-                    (done) => done || report(ts("notSaved")),
-                  ),
+                set: () => void save({ newEventsCalendarId: calendar.id }).then((done) => done || notSaved()),
               }
             : null
         }

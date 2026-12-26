@@ -43,9 +43,11 @@ export interface AddressModel {
 }
 
 const same = (a: string, b: string): boolean => a.trim().toLowerCase() === b.trim().toLowerCase();
+/* An older row may lack `to` or `cc` entirely; the sender is kept apart from these. */
+const recipientsOf = (m: EngineMessage) => [...(m.to ?? []), ...(m.cc ?? [])];
 function newestName(messages: readonly EngineMessage[], address: string): string {
   for (const message of messages) {
-    for (const person of [message.from, ...message.to, ...message.cc]) {
+    for (const person of [message.from, ...recipientsOf(message)]) {
       if (same(person.address, address) && person.name?.trim()) return person.name.trim();
     }
   }
@@ -68,7 +70,7 @@ export function useAddressList(input: AddressInput): AddressModel {
     const both: EngineMessage[] = [];
     for (const m of sorted) {
       const mine = same(m.from.address, address);
-      const named = [...m.to, ...m.cc].some((p) => same(p.address, address));
+      const named = recipientsOf(m).some((p) => same(p.address, address));
       if (mine) fromThem.push(m);
       if (named) toThem.push(m);
       if (mine || named) both.push(m);
@@ -81,10 +83,7 @@ export function useAddressList(input: AddressInput): AddressModel {
     if (!text) return letters;
     const words = text.split(/\s+/);
     return letters.filter((letter) => {
-      const people = [letter.from, ...letter.to, ...letter.cc].flatMap(({ name, address }) => [
-        name,
-        address,
-      ]);
+      const people = [letter.from, ...recipientsOf(letter)].flatMap(({ name, address }) => [name, address]);
       const written = [letter.subject, letter.snippet, letter.body, letter.attachment?.filename, ...people]
         .join(" ")
         .toLowerCase();
@@ -106,7 +105,7 @@ export function useAddressList(input: AddressInput): AddressModel {
       counts.all += 1;
       /* Both checks run whatever the direction says: a copied sender counts on each side once. */
       if (pass.direction === "from" || same(m.from.address, address)) counts.from += 1;
-      if (pass.direction === "to" || [...m.to, ...m.cc].some((p) => same(p.address, address))) counts.to += 1;
+      if (pass.direction === "to" || recipientsOf(m).some((p) => same(p.address, address))) counts.to += 1;
     }
   }
   const list = usePlaceList({ ...input, rows });

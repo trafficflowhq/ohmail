@@ -791,8 +791,8 @@ export function sqliteDialect(): Dialect {
     },
 
 
-    // The instant is milliseconds here.
-    monthBucket: (instant: SQL): SQL => sql`strftime('%Y-%m', ${instant} / 1000, 'unixepoch')`,
+    // The instant is milliseconds here; divide as a real so negative and fractional seconds survive.
+    monthBucket: (instant: SQL): SQL => sql`strftime('%Y-%m', ${instant} / 1000.0, 'unixepoch')`,
 
     disableLocalJit: async () => {},
     threadJoinSeeds: async () => null,

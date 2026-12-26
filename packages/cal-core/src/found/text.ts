@@ -112,6 +112,75 @@ const beganHead = (line: string): boolean => {
   return lead.startsWith("On ") || lead.startsWith("Am ");
 };
 
+const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] as const;
+
+const isDigit = (c: number): boolean => c >= 48 && c <= 57;
+
+/** "19:30": five characters, a colon in the middle, digits either side of it. */
+const clockOfDay = (s: string): boolean => {
+  if (s.length !== 5 || s.charCodeAt(2) !== 58) return false;
+  for (let i = 0; i < 5; i += 1) if (i !== 2 && !isDigit(s.charCodeAt(i))) return false;
+  return true;
+};
+
+/** A name line a mail program wrapped onto its own: letters and spaces, within the name's own limit. */
+const nameLine = (s: string): boolean => {
+  if (s.length < 1 || s.length > 80) return false;
+  for (let i = 0; i < s.length; i += 1) {
+    const c = s.charCodeAt(i);
+    const letter = (c >= 65 && c <= 90) || (c >= 97 && c <= 122);
+    if (c !== 32 && !letter) return false;
+  }
+  return true;
+};
+
+const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"] as const;
+
+/** "14 Nov 2026" or "Nov 14, 2026": a day, a month's name and a year, and nothing a person wrote beside them. */
+const writtenDate = (s: string): boolean => {
+  if (s.length > 24) return false;
+  const [a = "", b = "", year = "", more] = s.trim().split(" ");
+  if (more !== undefined || !/^\d{4}$/.test(year)) return false;
+  const [day, month] = /^\d/.test(a) ? [a, b] : [b.endsWith(",") ? b.slice(0, -1) : b, a];
+  return /^\d{1,2}$/.test(day) && (MONTHS as readonly string[]).includes(month.slice(0, 3).toLowerCase());
+};
+
+/** "On Sat, 14 Nov 2026 at 19:30," — the first line of a head that wrapped in three. */
+const datedHead = (line: string): boolean => {
+  const lead = line.trimStart();
+  const rest = lead.startsWith("On ") ? lead.slice(3) : "";
+  if (rest.length < 4 || rest[3] !== "," || !(WEEKDAYS as readonly string[]).includes(rest.slice(0, 3)))
+    return false;
+  const date = rest.slice(4).trimEnd();
+  const at = date.lastIndexOf(" at ");
+  if (at < 1) return false;
+  const clock = date.slice(at + 4);
+  return writtenDate(date.slice(0, at)) && clock.endsWith(",") && clockOfDay(clock.slice(0, -1));
+};
+
+/** "<lea@example.invalid> wrote:", the head's own last line. */
+const headTail = (line: string): boolean => {
+  const low = line.trim().toLowerCase();
+  return low.startsWith("<") && low.includes("@") && low.endsWith("> wrote:");
+};
+
+/**
+ * How many kept lines a wrap put before this attribution line, at most two: the dated line and the
+ * name, or the one line a head began on. Only neighbouring physical lines count, so a skipped quote
+ * line never joins unrelated prose to the head.
+ */
+function wrappedHeadBefore(kept: readonly string[], line: string, together: number): number {
+  if (
+    together >= 2 &&
+    headTail(line) &&
+    nameLine(kept[kept.length - 1]!.trim()) &&
+    datedHead(kept[kept.length - 2]!)
+  )
+    return 2;
+  if (kept.length > 1 && !beganHead(line) && beganHead(kept[kept.length - 1]!)) return 1;
+  return 0;
+}
+
 /**
  * Every shape of a line break to one, so that a quote stops at the first of them however the letter
  * arrived: CRLF as a unit, a bare CR, U+2028 and U+2029. Only the reading is changed, never the mail.
@@ -132,21 +201,25 @@ export function foundLetterText(letter: FoundLetter, limits: FoundLimits = DEFAU
     return { line: body.slice(from, end), next: end + 1 };
   };
   let at: { line: string; next: number } | null = lineAt(0);
+  // How many kept body lines stand one after another; a skipped quote line ends the run.
+  let together = 0;
   while (at !== null) {
     const after: { line: string; next: number } | null = at.next <= body.length ? lineAt(at.next) : null;
     const kind = quoteHeadKind(at.line, after?.line ?? "");
     if (kind !== "none") {
-      // A head that began on this line stands whole; only its predecessor from a wrap goes.
-      if (
-        kind === "attribution" &&
-        kept.length > 1 &&
-        !beganHead(at.line) &&
-        beganHead(kept[kept.length - 1]!)
-      )
-        kept.pop();
+      // A head that began on this line stands whole; only the wrap before it goes.
+      if (kind === "attribution") {
+        const wrap = wrappedHeadBefore(kept, at.line, together);
+        for (let cut = 0; cut < wrap; cut += 1) kept.pop();
+      }
       break;
     }
-    if (!at.line.trimStart().startsWith(">")) kept.push(at.line);
+    if (!at.line.trimStart().startsWith(">")) {
+      kept.push(at.line);
+      together += 1;
+    } else {
+      together = 0;
+    }
     at = after;
   }
   return kept.join("\n");

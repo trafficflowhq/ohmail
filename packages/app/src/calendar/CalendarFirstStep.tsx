@@ -13,6 +13,7 @@ import { NONE } from "../host/index.js";
 import { openFace } from "./open-face.js";
 import { calendarInterval } from "./event-words.js";
 import { useLocale, useText, useTimeZone } from "../text/index.js";
+import { useResultText } from "../text/use-result-text.js";
 
 const EmptyCalendar = createContext(false);
 
@@ -115,6 +116,7 @@ export function CalendarFirstStep({ plan, recovery }: Pick<PaneProps, "plan"> & 
   const report = useReport();
   const t = useText("calendar");
   const accounts = useText("calsettings");
+  const reportWords = useResultText(accounts);
   const text = useText("readerInvitation");
   const locale = useLocale();
   const zone = useTimeZone();
@@ -144,7 +146,7 @@ export function CalendarFirstStep({ plan, recovery }: Pick<PaneProps, "plan"> & 
       setConnecting(false);
       if (host.device.address.read() !== current) return;
       if (!ok) {
-        report(accounts("notSaved"));
+        report(reportWords.current("notSaved"));
         return;
       }
     }

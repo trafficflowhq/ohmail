@@ -46,22 +46,25 @@ export function NoticeSlot({ place, notices, front, onFront, more, open, onOpen 
   const line = useRef<HTMLButtonElement | null>(null);
   const root = useRef<HTMLDivElement | null>(null);
   const [first, ...rest] = slotOrder(notices, front);
-  /* With the line gone, the place moves to the first button left in the slot; with the line, none. */
-  const take = useReplacementFocus(
-    root,
-    rest.length ? "[data-oh-no-replacement]" : "button:not(:disabled):not([aria-disabled=true])",
-  );
+  const take = useReplacementFocus(root, "button:not(:disabled):not([aria-disabled=true])");
   if (!first) return null;
   return (
-    <div ref={root} className="oh-noticeslot" data-alone={rest.length ? undefined : ""}>
+    <div
+      ref={root}
+      className="oh-noticeslot"
+      data-alone={rest.length ? undefined : ""}
+      onFocus={(event) => {
+        /* Only focus inside the slot itself; menu items live in a portal. */
+        if (event.currentTarget.contains(event.target as Node)) take.onFocus(event);
+      }}
+      onBlur={take.onBlur}
+    >
       <Notice key={first.id} {...first} place={place} />
       {rest.length ? (
         <>
           <button
             ref={line}
             type="button"
-            onFocus={take.onFocus}
-            onBlur={take.onBlur}
             className="oh-control oh-button oh-noticeslot-more"
             data-kind="quiet"
             data-size="s"

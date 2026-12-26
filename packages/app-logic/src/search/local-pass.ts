@@ -41,9 +41,12 @@ function useIndexKey(engine: OhmailEngine): string {
   return `${derived}:${indexRev}`;
 }
 
+/** The local answer, plus the already newest-first array of the wordless fallback so the paint can reuse it. */
+export type LocalResult = LocalSearchResult & { readonly newestFirstItems?: readonly SearchHit[] };
+
 /** A person's letters on this device as the answer's matches, in the shape of the index's own answer. */
-function filterResult(items: SearchHit[], indexing: boolean): LocalSearchResult {
-  return {
+function filterResult(items: SearchHit[], indexing: boolean, newestFirst: boolean): LocalResult {
+  const base: LocalSearchResult = {
     items,
     similar: [],
     tier: "exact",
@@ -51,10 +54,11 @@ function filterResult(items: SearchHit[], indexing: boolean): LocalSearchResult 
     coverage: { messages: items.length, full: 0 },
     indexing,
   };
+  return newestFirst ? { ...base, newestFirstItems: items } : base;
 }
 
 export interface LocalPass {
-  readonly result: LocalSearchResult | null;
+  readonly result: LocalResult | null;
   /** This device's pass, in ms. */
   readonly tookMs: number;
   /** The stamps the answer is of: a new one asks the index again. */
@@ -100,6 +104,7 @@ export function useLocalPass(
     const result = filterResult(
       theirs === null ? [...orderHits(items, "date_desc")] : items,
       theirs?.indexing ?? false,
+      theirs === null,
     );
     return { result, tookMs: Math.max(1, Math.round(performance.now() - t0)), of: key };
   }, [engine, trimmed, address, dir, key, filtersOnly]);
@@ -163,7 +168,7 @@ export function foldHits(hits: readonly SearchHit[], taken: Set<string> = new Se
 
 /** THE DEVICE'S FIRST PAINT — its two tiers, ordered by the chosen sort. Once the store's page lands the list IS the store's. */
 export function useDevicePaint(
-  result: LocalSearchResult | null,
+  result: LocalResult | null,
   sort: ServerSearchSort,
   pressed: Pressed,
   storeReady: boolean,
@@ -173,7 +178,8 @@ export function useDevicePaint(
   const exactRaw = result?.items ?? NO_HITS;
   const similarRaw = result?.similar ?? NO_HITS;
   const similarOn = showSimilar(exactRaw.length) && similarRaw.length > 0;
-  const merged = useMemo(() => orderHits(exactRaw, sort), [exactRaw, sort]);
+  const reuse = sort === "date_desc" && result?.newestFirstItems === exactRaw;
+  const merged = useMemo(() => (reuse ? exactRaw : orderHits(exactRaw, sort)), [exactRaw, sort, reuse]);
   const mergedSimilar = useMemo(
     () => (!similarOn || storeReady ? NO_HITS : orderHits(similarRaw, sort)),
     [similarRaw, similarOn, sort, storeReady],

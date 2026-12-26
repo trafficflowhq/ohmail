@@ -66,7 +66,8 @@ export function jsonOf(body: Uint8Array): Json | null {
 export const filled = (v: unknown): string | undefined => (typeof v === "string" && v !== "" ? v : undefined);
 
 // Compatibility extension: Graph writes some numeric offsets without the final colon (+0545); only that colon is optional here.
-const RFC3339 = /^(\d{4})-(\d{2})-(\d{2})[Tt](\d{2}):(\d{2}):(\d{2})(?:\.\d{1,12})?([Zz]|[+-]\d{2}:?\d{2})$/;
+// One literal ASCII space is also taken between date and clock time, where odd servers write one instead of T.
+const RFC3339 = /^(\d{4})-(\d{2})-(\d{2})[Tt ](\d{2}):(\d{2}):(\d{2})(?:\.\d{1,12})?([Zz]|[+-]\d{2}:?\d{2})$/;
 /** No RFC 3339 time this parser takes is longer: a date, a clock time, twelve fraction digits, a numeric offset. */
 const RFC3339_MAX_CHARS = 38;
 

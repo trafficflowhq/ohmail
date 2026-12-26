@@ -602,19 +602,25 @@ export function useKeymapStore(): Store {
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => dispatch(event);
-    /* Leaving the window ends a half-typed sequence: the first key was typed in THIS window, so
-       after a blur and return the next key is a fresh keypress, not the end of `g o`. A child's
-       blur does not bubble and does not reach here, so it changes nothing. */
-    const onBlur = () => {
+    /* One cancel for every interruption. Leaving the window ends a half-typed sequence: the first
+       key was typed in THIS window, so after a blur and return the next key is a fresh keypress,
+       not the end of `g o`. A child's blur does not bubble and does not reach here, so it changes
+       nothing. A pointer press ends it too: clicking is a new intent, so the key after the click
+       starts over. In capture, the outermost listener, so a control that stops its own press
+       cannot leave the prefix armed. */
+    const cancelSequence = () => {
       pending.current = null;
     };
     /* By the global object, as the package's other window-level listeners do — the shared tree
-       names no web global. In a browser globalThis IS the window the blur fires on. */
+       names no web global. In a browser globalThis IS the window the blur fires on, and every
+       press on the page passes it on the way down. */
     document.addEventListener("keydown", onKey);
-    globalThis.addEventListener("blur", onBlur);
+    globalThis.addEventListener("blur", cancelSequence);
+    globalThis.addEventListener("pointerdown", cancelSequence, true);
     return () => {
       document.removeEventListener("keydown", onKey);
-      globalThis.removeEventListener("blur", onBlur);
+      globalThis.removeEventListener("blur", cancelSequence);
+      globalThis.removeEventListener("pointerdown", cancelSequence, true);
     };
   }, [dispatch]);
 

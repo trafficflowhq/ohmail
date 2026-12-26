@@ -419,17 +419,22 @@ export function previewWhereTooLong<T>(raw: T): T {
     : raw;
 }
 
-/** Where the meeting is: the singular displayName as it stands, else the first usable name in the array of alternatives. */
+/**
+ * Where the meeting is: the first usable name among the places it could be. The singular displayName
+ * wins when usable; else the first usable name in the array of alternatives; else the singular as it
+ * stands, so a name over the line limit is still left out below. A name is usable when it is a string
+ * within the line ceiling and not blank in trim, and its spelling is kept as written.
+ */
 function locationOf(raw: Json): string | undefined {
+  const usable = (name: unknown): name is string =>
+    typeof name === "string" && name.length <= MAX_LINE_CHARS && name.trim() !== "";
   const singular = isRecord(raw.location) ? filled(raw.location.displayName) : undefined;
-  if (singular !== undefined || !Array.isArray(raw.locations)) return singular;
-  for (const alternative of raw.locations) {
-    if (!isRecord(alternative)) continue;
-    const name = alternative.displayName;
-    if (typeof name !== "string" || name.trim() === "" || name.length > MAX_LINE_CHARS) continue;
-    return name;
+  if (singular !== undefined && usable(singular)) return singular;
+  if (Array.isArray(raw.locations)) {
+    for (const alternative of raw.locations)
+      if (isRecord(alternative) && usable(alternative.displayName)) return alternative.displayName;
   }
-  return undefined;
+  return singular;
 }
 
 /** The event a record's fields make, in the shape its kind gives it. `nowMs` stands in for a stamp the record does not carry. */

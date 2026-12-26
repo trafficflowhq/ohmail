@@ -39,12 +39,12 @@ export function suggestionStore<R extends SuggestionRow = SuggestionRow>(
   return {
     get(text) {
       const found = kept.get(text);
-      if (found && Date.now() - found.at <= keep) return found.groups;
+      if (found && performance.now() - found.at <= keep) return found.groups;
       kept.delete(text);
       return undefined;
     },
     set(text, groups) {
-      const now = Date.now();
+      const now = performance.now();
       for (const [key, was] of kept) if (now - was.at > keep) kept.delete(key);
       kept.set(text, { at: now, groups });
     },
@@ -186,14 +186,14 @@ function useAnswers<R extends SuggestionRow>(options: SuggestionsOptions<R>) {
  * the typing itself.
  */
 function useUnseen(self: string | null, answers: readonly unknown[]): () => boolean {
-  const put = useRef({ id: self, answers, at: 0 });
+  const put = useRef({ id: self, answers, at: Number.NEGATIVE_INFINITY });
   useLayoutEffect(() => {
     const was = put.current;
     if (self === was.id && answers === was.answers) return;
     const landed = self !== null && self !== was.id && answers !== was.answers;
-    put.current = { id: self, answers, at: landed ? Date.now() : was.at };
+    put.current = { id: self, answers, at: landed ? performance.now() : was.at };
   });
-  return () => Date.now() - put.current.at < SEEN;
+  return () => performance.now() - put.current.at < SEEN;
 }
 
 /** The key belongs to an input method: it composes, or the browser reports the method's own Enter (keyCode 229). */

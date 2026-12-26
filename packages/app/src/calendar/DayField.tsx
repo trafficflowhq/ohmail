@@ -69,7 +69,12 @@ export function DayField({
             icon="x"
             label={`${label}: ${clear.label}`}
             tip={clear.label}
-            onPress={clear.onPress}
+            onPress={(event) => {
+              /* The button leaves the page: give the keys to the day's word, keeping a caller's own move. */
+              const button = event.currentTarget;
+              clear.onPress();
+              if (button.ownerDocument.activeElement === button) slot.current?.focus({ preventScroll: true });
+            }}
           />
         ) : null}
         {beside}

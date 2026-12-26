@@ -4,7 +4,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { TextProvider } from "@ohmail/app/text";
 import { NONE } from "@ohmail/app/host";
 import { MailboxesPane } from "@ohmail/app/mailboxes";
-import { mailboxOnTheWeb } from "../../../packages/app/src/mailboxes/pane/sign-in-again.js";
+import { mailboxOnTheWeb } from "../../../packages/app/src/mailboxes/pane/web-form.js";
 import { flushRenderedLinks, setRenderedLinksBatchSink, watchDocumentLinks } from "@ohmail/letter-body/links";
 import { enableExternalLinks, interceptLinkClicks } from "@ohmail/app-logic/session/open-external";
 import accountWords from "../../../packages/app/messages/account.en.json";

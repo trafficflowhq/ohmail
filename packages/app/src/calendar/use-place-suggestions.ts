@@ -78,7 +78,7 @@ function remoteRows(
     const second = placeSecondLine(locality, country, source.region.home, source.locale);
     const value = [first, second].filter(Boolean).join(", ");
     const key = placeKey(value);
-    if (seen.has(key) || seen.has(placeKey(first)) || !physicalPlace(first)) return [];
+    if (seen.has(key) || !physicalPlace(first)) return [];
     seen.add(key);
     return [
       {

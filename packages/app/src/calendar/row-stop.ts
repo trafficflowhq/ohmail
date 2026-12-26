@@ -12,7 +12,12 @@ export function useRowStop(total: number, open: number) {
     if (enabled && open >= 0) setCursor(open);
   }, [enabled, open]);
   return enabled
-    ? (index: number) => ({ position: index + 1, total, stop: index === at, select: () => setCursor(index) })
+    ? (index: number, position: number, size: number) => ({
+        position,
+        total: size,
+        stop: index === at,
+        select: () => setCursor(index),
+      })
     : undefined;
 }
 

@@ -149,7 +149,7 @@ function watchLetterFocus(win: Window, every = LETTER_FOCUS_POLL_MS) {
       }
       collapsedAt = null;
     }
-    if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
+    if (e.ctrlKey === e.metaKey || e.altKey || e.shiftKey) return;
     const key = e.key?.toLowerCase();
     if (key !== "c" && key !== "a") return;
     const inner = last?.isConnected ? last.contentDocument : null;
