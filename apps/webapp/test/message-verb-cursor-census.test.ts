@@ -74,7 +74,7 @@ const naming = declaring.filter((n) => /disabledReason:\s*"no_cursor"/.test(read
  */
 const EXEMPT: Record<string, string> = {
   "reader/actions/RowPlaceMenu.tsx": "The list mounts this binding only for its current letter and opens the menu at that letter’s row.",
-  "place-list/use-row-selection.ts": "Escape clears the rows picked in a list; the binding exists only while at least one row is picked, and it acts on the picks, never on a cursor row",
+  "place-list/use-row-selection.ts": "b and the delete keys act on the rows picked in a list; the bindings exist only while at least one row is picked, and never act on a cursor row",
   "write/draft/Draft.tsx":
     "The draft shortcut acts on the letter already open in the composer, which supplies its message id.",
   "write/send/Outgoing.tsx":
@@ -115,6 +115,8 @@ const PLACED_BY: Record<string, string> = {
   "reader/keys.ts": "../../app-logic/src/ohbox/live.ts",
   "mail/ground/MailKeys.tsx": "../../app-logic/src/ohbox/live.ts",
   "../../app-logic/src/place-list/walk.ts": "../../app-logic/src/place-list/walk.ts",
+  // Every list's `x`: the Ohbox's own placer answers there, the walk's in the lists beside the reader.
+  "../../app-logic/src/lists/selection.ts": "../../app-logic/src/place-list/walk.ts",
 };
 
 const claimsAPlacer = (n: string): boolean =>

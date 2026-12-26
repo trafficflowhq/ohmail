@@ -5,7 +5,8 @@ import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { ConsentContext, useConsentState } from "@ohmail/app-logic/consent";
 import { TextProvider } from "@ohmail/app/text";
-import { useBulkAsk, useDecide } from "../../../packages/app-logic/src/screener/view-parts.js";
+import { useBulkAsk } from "../../../packages/app-logic/src/screener/bulk-ask.js";
+import { useDecide } from "../../../packages/app-logic/src/screener/view-parts.js";
 import type { DecisionDestination } from "../../../packages/app-logic/src/screener/decision.js";
 import { useScreenerWords } from "../../../packages/app/src/screener/words.js";
 import {
@@ -162,7 +163,7 @@ async function mountState(
       left: () => {},
       closeShown: () => {},
     });
-    const bulk = useBulkAsk(state, "waiting", scopeOf, false);
+    const bulk = useBulkAsk(state, "waiting", scopeOf, false, null, state.waiting);
     latest = { one, bulk, state };
     return null;
   }

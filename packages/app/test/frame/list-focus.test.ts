@@ -10,7 +10,7 @@ const stylesheets = [
   "packages/app/src/frame/scrollbars.css",
 ];
 
-const scrollers = ["ob-scroll", "pl-scroll", "sc-scroll", "sr-scroll"];
+const scrollers = ["ob-scroll", "pl-scroll", "sr-scroll"];
 
 it.each([
   { browserName: "Chromium", engine: chromium, device: "desktop", scheme: "light", width: 1280 },

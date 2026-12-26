@@ -26,6 +26,7 @@ export {
   type ScreenerFilterId,
 } from "./filter.js";
 export { nextAfterDecision } from "./next-sender.js";
+export { PICKED_SENDERS } from "./picked-senders.js";
 export { HELD_BODY_STALL_MS, useHeldBodies } from "./view-parts.js";
 export { emptyOf, type ScreenerEmpty, type ScreenerFacts } from "./empty.js";
 export { defaultScopeOf, isSharedDomain } from "./reach.js";

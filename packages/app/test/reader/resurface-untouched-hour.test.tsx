@@ -59,7 +59,7 @@ describe("a stored hour that changes while the menu is open", () => {
     fireEvent.click(screen.getByRole("menuitem", { name: /Tomorrow/ }));
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(act).toHaveBeenCalledTimes(1);
-    expect(act).toHaveBeenCalledWith(`resurface:${dayAtIn("2026-11-11", "09:00", readerZone()).iso}`);
+    expect(act).toHaveBeenCalledWith(dayAtIn("2026-11-11", "09:00", readerZone()).iso);
     expect(store).not.toHaveBeenCalled();
   });
 
@@ -70,7 +70,7 @@ describe("a stored hour that changes while the menu is open", () => {
     expect(timeField().value).toBe("10:30");
     fireEvent.click(screen.getByRole("menuitem", { name: /Tomorrow/ }));
     expect(act).toHaveBeenCalledTimes(1);
-    expect(act).toHaveBeenCalledWith(`resurface:${dayAtIn("2026-11-11", "10:30", readerZone()).iso}`);
+    expect(act).toHaveBeenCalledWith(dayAtIn("2026-11-11", "10:30", readerZone()).iso);
     expect(store).toHaveBeenCalledTimes(1);
     expect(store).toHaveBeenCalledWith("10:30");
   });

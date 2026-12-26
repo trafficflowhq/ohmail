@@ -41,9 +41,35 @@ export function boundariesOf({ start, end }: Placed, zone: string, zones: ZoneSo
   return first === null || last === null || first >= last ? null : { first, last };
 }
 
+const DEVICE_OFFSET = /^([+-])([01][0-9]|2[0-3]):([0-5][0-9])$/;
+
+/**
+ * The platform's rules plus the device's own bare offset, when the device reports one. Only that
+ * exact spelling is answered, with the same offset at any finite moment; every other zone, moment
+ * and refusal stays the platform's own answer.
+ */
+function withDeviceOffset(base: ZoneSource): ZoneSource {
+  let zone = "";
+  try {
+    zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  } catch {
+    // No reading here: keep the platform's rules as they are.
+    return base;
+  }
+  const m = DEVICE_OFFSET.exec(zone);
+  if (m === null) return base;
+  const offset = (Number(m[2]) * 60 + Number(m[3])) * (m[1] === "-" ? -60_000 : 60_000);
+  return {
+    offsetAt(tzid, epochMs, left) {
+      if (tzid === zone && Number.isFinite(epochMs)) return offset;
+      return base.offsetAt(tzid, epochMs, left);
+    },
+  };
+}
+
 let platform: ZoneSource | null = null;
 /** The platform's zone rules, made once: what a view reads days with unless a test hands its own. */
-export const readerZones = (): ZoneSource => (platform ??= intlZones());
+export const readerZones = (): ZoneSource => (platform ??= withDeviceOffset(intlZones()));
 
 const pad = (n: number, w = 2): string => String(n).padStart(w, "0");
 

@@ -1,108 +1,120 @@
-import { useLayoutEffect, useMemo, useRef } from "react";
+import { useMemo } from "react";
 import type { EngineMessage } from "@ohmail/wire";
+import { selectionKeys, useListSelection, type RowMembers } from "@ohmail/app-logic/lists/selection";
 import type { ListVerbs } from "@ohmail/app-logic/place-list";
 import { deleteKeyBindings } from "@ohmail/app-logic/press/delete-undo";
 import { useOptionalKeyBindings } from "@ohmail/app-logic/keys";
-import { useStableCallback } from "@ohmail/app-logic/press/stable-callback";
-import { usePickSet } from "@ohmail/app-logic/ohbox";
 import type { RowProps } from "@ohmail/ui/mail";
+import type { PaneProps } from "../frame/contract.js";
 import { useText } from "../text/index.js";
 
-/** `cursor`: the row the list stands on (its open letter or keyboard cursor), where a Shift-click's range starts. */
-export function useRowSelection<Row extends { readonly id: string }>(
+export interface RowSelectionInput {
+  /** Which list this is, where the same mount shows several: another one starts with nothing picked. */
+  readonly scope?: string;
+  /** The row the list stands on: its open letter, or the keyboard's cursor. */
+  readonly cursor?: string | null;
+  /** Puts the cursor on a row without entering its letter. */
+  readonly moveTo?: (id: string) => void;
+  /** The keys that pick are this list's now: no letter stands over it. */
+  readonly keys?: boolean;
+  /** What a row's circle and `x` pick, where the rows are not letters. */
+  readonly label?: string;
+}
+
+type Pane = Pick<PaneProps, "plan" | "route">;
+
+/** Beside the reading column a list keeps its keys; where the open letter stands over it, the keys are the letter's. */
+export const listHasKeys = ({ plan, route }: Pane): boolean => plan.columns === 2 || route.open === null;
+
+/** The rows of a list, one letter or one sender each, and what is picked among them. */
+export function useRowSelection<Row extends Member, Member extends { readonly id: string } = Row>(
   order: readonly Row[],
-  scope?: string,
-  cursor: string | null = null,
+  { scope, cursor = null, moveTo, keys = true, label: rowLabel }: RowSelectionInput = {},
+  several?: RowMembers<Row, Member>,
 ) {
   const t = useText("ohbox");
-  const label = t("keyPick");
-  const { rows, indices } = useMemo(
-    () => ({
-      rows: order.map((row) => ({ members: [row] })),
-      indices: new Map(order.map((row, index) => [row.id, index])),
-    }),
-    [order],
+  const label = rowLabel ?? t("keyPick");
+  const rows = useMemo(
+    () => order.map((row) => ({ members: several?.of(row) ?? [row], openTarget: row })),
+    [order, several],
   );
-  const indexOf = (id: string | null) => (id === null ? -1 : (indices.get(id) ?? -1));
-  const standing = useRef(cursor);
-  standing.current = cursor;
-  const { picked, setPicked, anchor, clearPicked, togglePick, extendPickTo } = usePickSet(
-    rows,
-    indexOf,
-    () => standing.current,
+  const membersAt = useMemo(
+    () => (several ? new Map(rows.map((row) => [row.openTarget.id, row.members])) : null),
+    [rows, several],
   );
-  const reset = useStableCallback(clearPicked);
-  useLayoutEffect(reset, [scope, reset]);
-  // A row hidden by a filter must not rejoin a later bulk action when the filter clears.
-  useLayoutEffect(() => {
-    if (anchor.current !== null && !indices.has(anchor.current)) anchor.current = null;
-    if (picked.size && [...picked].some((id) => !indices.has(id))) {
-      setPicked((current) => new Set([...current].filter((id) => indices.has(id))));
-    }
-  }, [anchor, indices, picked, setPicked]);
-  // A letter shown in several tag groups appears in the order more than once; count and list it once, its first row.
-  const { pickedRows, pickedIds } = useMemo(() => {
-    const seen = new Set<string>();
-    const pickedRows: Row[] = [];
-    for (const row of order) {
-      if (!picked.has(row.id) || seen.has(row.id)) continue;
-      seen.add(row.id);
-      pickedRows.push(row);
-    }
-    return { pickedRows, pickedIds: seen };
-  }, [order, picked]);
-  const active = pickedRows.length > 0;
-  useOptionalKeyBindings(
-    active
-      ? [
-          {
-            chord: "Escape",
-            group: "message",
-            label: t("keyClear"),
-            inInput: true,
-            run: clearPicked,
-          },
-        ]
-      : [],
-  );
+  const selection = useListSelection<Member>(rows, {
+    scope,
+    cursorOf: () => cursor,
+    successor: several?.successor,
+  });
+  const { picked, pickedIds, pickedRowCount, holds, clearPicked, togglePick, extendPickTo } = selection;
+  const active = pickedRowCount > 0;
+  const bindings = selectionKeys({
+    ...selection,
+    t,
+    pickLabel: label,
+    empty: order.length === 0,
+    cursor: cursor !== null && holds(cursor) ? cursor : null,
+    active,
+    extendPick: (dir) => selection.extendPick(dir, moveTo),
+  });
+  useOptionalKeyBindings(keys ? [bindings.clear, bindings.pick, ...bindings.range] : []);
   return {
     active,
-    pickedRows,
-    ids: [...pickedIds],
+    count: pickedRowCount,
+    ids: pickedIds,
     clear: clearPicked,
-    rowProps: (id: string): Pick<RowProps, "selection" | "picked"> => {
-      return !indices.has(id)
-        ? {}
-        : {
-            picked: picked.has(id),
+    rowProps: (id: string): Pick<RowProps, "selection" | "picked"> =>
+      holds(id)
+        ? {
+            picked: picked.has(id) || (membersAt?.get(id)?.some((member) => picked.has(member.id)) ?? false),
             selection: { label, active, onPress: (extend) => (extend ? extendPickTo : togglePick)(id) },
-          };
-    },
+          }
+        : {},
   };
 }
 
 export type RowSelection = ReturnType<typeof useRowSelection>;
 
+/** A list of letters as its place has it: the rows a pick can hold, the verbs over them, the cursor and its walk. */
+interface MailList {
+  readonly rows: readonly EngineMessage[];
+  readonly verbs?: ListVerbs;
+  readonly cursor: string | null;
+  readonly walk: { readonly select: (id: string) => void };
+}
+
 /** A selection takes precedence over the open letter. A refused move keeps the picks. */
-export function useMailRowSelection(
-  rows: readonly EngineMessage[],
-  verbs: ListVerbs | undefined,
-  cursor: string | null,
-  scope?: string,
-) {
-  const selection = useRowSelection(rows, scope, cursor);
+export function useMailRowSelection({ rows, verbs, cursor, walk }: MailList, pane: Pane, scope?: string) {
+  const selection = useRowSelection(rows, {
+    scope,
+    cursor,
+    moveTo: walk.select,
+    keys: verbs !== undefined && listHasKeys(pane),
+  });
   const ohbox = useText("ohbox");
-  const first = selection.pickedRows[0];
+  const first = selection.active ? rows.find(({ id }) => id === selection.ids[0]) : undefined;
+  const run = (action: "delete" | "resurface") => () => {
+    if (verbs?.bulkVerbs.run(action, selection.ids)) selection.clear();
+  };
   useOptionalKeyBindings(
     first && verbs
-      ? deleteKeyBindings({
-          focused: first,
-          label: ohbox("keySelDelete"),
-          canDelete: true,
-          run: () => {
-            if (verbs.bulkVerbs.run("delete", selection.ids)) selection.clear();
+      ? [
+          /* The quick press books tomorrow without asking; the bar's verb asks when. */
+          {
+            chord: "b",
+            group: "message",
+            place: "lists",
+            label: ohbox("keySelResurface"),
+            run: run("resurface"),
           },
-        })
+          ...deleteKeyBindings({
+            focused: first,
+            label: ohbox("keySelDelete"),
+            canDelete: true,
+            run: run("delete"),
+          }),
+        ]
       : [],
   );
   return selection;

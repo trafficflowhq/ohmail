@@ -316,6 +316,12 @@
       "node": "./dist/lists/quick-find.js",
       "default": "./src/lists/quick-find.ts"
     },
+    "./lists/selection": {
+      "types": "./src/lists/selection.ts",
+      "ohmail-source": "./src/lists/selection.ts",
+      "node": "./dist/lists/selection.js",
+      "default": "./src/lists/selection.ts"
+    },
     "./lists/list-window": {
       "types": "./src/lists/list-window.ts",
       "ohmail-source": "./src/lists/list-window.ts",

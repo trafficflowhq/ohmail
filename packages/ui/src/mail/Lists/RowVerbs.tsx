@@ -1,5 +1,5 @@
 import type { CSSProperties, MouseEvent } from "react";
-import { rowButtonKey, wasAimedAt } from "./row-clicks.js";
+import { pressPicks, rowButtonKey, wasAimedAt } from "./row-clicks.js";
 import { Icon } from "../../icons/Icon.js";
 import type { RowProps } from "./Row.js";
 
@@ -20,9 +20,11 @@ const aimed = (
   press: () => void,
   { onOpen, selection }: Pick<RowProps, "onOpen" | "selection">,
 ) => {
-  // While picking, the row's own press is a pick, and Shift extends it.
-  const row = selection?.active ? () => selection.onPress(event.shiftKey) : onOpen;
-  once(event, row && !wasAimedAt(event) ? row : press);
+  /* The row's own press may be a pick: while picking, or with a key held that picks. Such a key never means a verb. */
+  const pick = pressPicks(event, selection) ? () => selection!.onPress(event.shiftKey) : undefined;
+  const row = pick ?? onOpen;
+  const held = pick && !selection!.active;
+  once(event, held || (row && !wasAimedAt(event)) ? row : press);
 };
 
 /** The row's verbs, beside it: the quick one, and its own button, which travels with a pulled row. */

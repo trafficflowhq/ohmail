@@ -1,5 +1,5 @@
 import type { OhboxListModel } from "@ohmail/app-logic/ohbox";
-import { whoOf } from "@ohmail/app-logic/ohbox/people";
+import { recipientIndex, whoOf } from "@ohmail/app-logic/ohbox/people";
 import type { OhboxRow } from "@ohmail/client-engine";
 import type { OhboxBeside } from "./beside.js";
 /**
@@ -65,10 +65,7 @@ export function rowPeople(
   const face = row.face;
   const who = whoOf(voices, w.name, w.address, sent);
   const to = sent !== null ? face.to[0] : undefined;
-  const lead =
-    to === undefined
-      ? -1
-      : all.findIndex((p) => !p.you && p.letter.from.address.toLowerCase() === to.address.toLowerCase());
+  const lead = to === undefined ? -1 : recipientIndex(all, to.address);
   const ordered = lead > 0 ? [all[lead]!, ...all.slice(0, lead), ...all.slice(lead + 1)] : all;
   const everybody = peopleOf(ordered, w.name, you, locale);
   const alone = to !== undefined && everybody.count === 1 ? to : undefined;

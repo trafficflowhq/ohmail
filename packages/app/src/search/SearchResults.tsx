@@ -12,7 +12,8 @@ import type { SearchHit } from "@ohmail/client-engine";
 import { searchConversationKeyOf, type SearchListModel } from "@ohmail/app-logic/search";
 import { sentRowRecipient } from "@ohmail/app-logic/text/format";
 import { useSentLabel } from "@ohmail/app-logic/text/row-copy";
-import { GroupHeading, ListLine, Row, Rows } from "@ohmail/ui/mail";
+import { GroupHeading, ListLine, Row } from "@ohmail/ui/mail";
+import { RowSlice } from "../place-list/WindowRows.js";
 import { useText } from "../text/index.js";
 import type { SearchBeside } from "./beside.js";
 import { hitWho, markedSubject } from "./row-words.js";
@@ -84,13 +85,17 @@ export function SearchResults({
         {similar ? t("similarHead") : t("results")}
       </GroupHeading>
       {similar && model.partsSaid ? <ListLine fine>{t("saidPart")}</ListLine> : null}
-      <Rows listLabel={similar ? t("similarHead") : t("aria")}>
-        {leading ? <div aria-hidden data-window-top="" style={{ height: model.window.padTop }} /> : null}
-        {rows}
-        {(placed || similar || model.window.end <= exactCount) && model.window.padBottom > 0 ? (
-          <div aria-hidden style={{ height: model.window.padBottom }} />
-        ) : null}
-      </Rows>
+      <RowSlice
+        label={similar ? t("similarHead") : t("aria")}
+        items={rows}
+        drawn={{
+          start: 0,
+          top: leading ? model.window.padTop : undefined,
+          bottom: placed || similar || model.window.end <= exactCount ? model.window.padBottom : undefined,
+        }}
+      >
+        {(row) => row}
+      </RowSlice>
     </Fragment>
   );
 

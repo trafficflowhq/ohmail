@@ -1,9 +1,7 @@
 /**
- * THE RESURFACE HORIZONS, for the reader's chooser: Tomorrow, Next week and a picked day, each at the chosen wall clock
- * in the reader's zone, and the wall clock each booked. Cut from the web shell's `format.ts` word for word, with the
- * zone an argument where that file asks the shell's active one: the same composition (`composeZonedWallClock`), the
- * same small-hours rule (`morningDayOffset`), the same floor for the day picker (`firstDayOffset`), the same 09:00
- * when nothing is stored. Storage is unchanged: `bubbleUpAt` stays a UTC instant.
+ * THE RESURFACE HORIZONS: Tomorrow, Next week and a picked day, each at the chosen wall clock in a zone, and the wall
+ * clock each booked. The one place they are worked out; `text/format.ts` asks it with the shell's active zone. The
+ * arithmetic is zonal and in calendar fields, never an offset. Storage is unchanged: `bubbleUpAt` stays a UTC instant.
  */
 import {
   appointmentStamp,
@@ -80,10 +78,20 @@ export function firstDayAtIn(base: Date, at: string | null | undefined, zone: st
   return clockOn(zone, f.year, f.month, f.day + firstDayOffset(base, zone, resurfaceClock(at)), at);
 }
 
-/** The coming Monday at that time, never "later today": a Monday resolves to the next one. */
-export function nextWeekAtIn(base: Date, at: string | null | undefined, zone: string): ResurfaceHorizon {
+/** The coming `weekday` (0 Sunday) at that time, never "later today": on that weekday it is the next one. */
+export function comingWeekdayAtIn(
+  base: Date,
+  weekday: number,
+  at: string | null | undefined,
+  zone: string,
+): ResurfaceHorizon {
   const f = zonedFields(base, zone);
-  return clockOn(zone, f.year, f.month, f.day + daysUntil(base, zone, 1), at);
+  return clockOn(zone, f.year, f.month, f.day + daysUntil(base, zone, weekday), at);
+}
+
+/** The coming Monday at that time. */
+export function nextWeekAtIn(base: Date, at: string | null | undefined, zone: string): ResurfaceHorizon {
+  return comingWeekdayAtIn(base, 1, at, zone);
 }
 
 /** Resurface's Tomorrow and Next week; `nextWeek` is null when it is the same instant (a Sunday). */

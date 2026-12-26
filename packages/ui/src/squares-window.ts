@@ -56,8 +56,9 @@ export function squaresWindow(o: { n: number; current: number; room: number; pit
     const t = depthOf(b - a);
     const z0 = a + (a > 0 ? t : 0);
     const z1 = b - (b < n ? t : 0);
-    if (f < z0) place(a - (z0 - f));
-    else if (f >= z1) place(a + (f - z1 + 1));
+    const inset = depthOf(K2);
+    if (f < z0) place(f - inset);
+    else if (f >= z1) place(f + 1 - K2 + inset);
   }
   const t = depthOf(b - a);
   const scale = Array<number>(n).fill(0);

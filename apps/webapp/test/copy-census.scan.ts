@@ -397,6 +397,10 @@ export const HANDED_READERS: Record<string, HandedReaders> = {
     readers: { t: "" },
     glue: { mounted: "press" },
   },
+  "packages/app-logic/src/lists/selection.ts": {
+    readers: { t: "ohbox" },
+    glue: { mounted: "ohbox" },
+  },
   "packages/app-logic/src/ohbox/keys.ts": {
     readers: { t: "ohbox" },
     glue: { mounted: "ohbox" },

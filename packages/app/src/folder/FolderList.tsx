@@ -17,6 +17,7 @@ import type { PaneProps } from "../frame/contract.js";
 import { ProductSwitch } from "../frame/ProductSwitch.js";
 import { routeOf } from "../frame/route.js";
 import { LetterRows, ListColumn, ListMenu } from "../place-list/index.js";
+import { drawnOf } from "../place-list/WindowRows.js";
 import { useListFind } from "../place-list/QuickFind.js";
 import { useCursorWindow } from "../place-list/cursor-window.js";
 import { unreadIdsOf } from "../place-list/mark-all-read.js";
@@ -26,19 +27,19 @@ import { MailSelectionFoot } from "../place-list/MailSelectionFoot.js";
 import { useRowContact } from "../place-list/use-row-contact.js";
 import { useMailRowSelection } from "../place-list/use-row-selection.js";
 
-export function FolderList({ plan }: PaneProps) {
+export function FolderList({ plan, route }: PaneProps) {
   const model = useFolderModel();
-  return <FolderColumn key={model.folder?.id ?? ""} plan={plan} model={model} />;
+  return <FolderColumn key={model.folder?.id ?? ""} plan={plan} route={route} model={model} />;
 }
 
 function FolderColumn({
   plan,
+  route,
   model,
-}: {
-  plan: PaneProps["plan"];
+}: Pick<PaneProps, "plan" | "route"> & {
   model: ReturnType<typeof useFolderModel>;
 }) {
-  const selection = useMailRowSelection(model.list.rows, model.list.verbs, model.list.cursor);
+  const selection = useMailRowSelection(model.list, { plan, route });
   const contact = useRowContact();
   const t = useText("folder");
   const moveWord = useText("ohbox");
@@ -73,7 +74,6 @@ function FolderColumn({
       cursor={cursor}
       scrollerRef={scroller}
     >
-      <div aria-hidden data-window-top="" style={{ height: window.padTop }} />
       {visible.length > 0 ? (
         <LetterRows
           verbs={model.list.verbs}
@@ -82,7 +82,7 @@ function FolderColumn({
           contact={contact}
           label={model.path.at(-1) ?? t("way.all")}
           rows={visible}
-          slice={{ index: window.start, first: window.start, total: rows.length }}
+          drawn={drawnOf(window, rows.length)}
           cursor={cursor}
           press={model.list.press}
           stamp={model.stamp}
@@ -101,7 +101,6 @@ function FolderColumn({
           }
         />
       ) : null}
-      {window.padBottom > 0 ? <div aria-hidden style={{ height: window.padBottom }} /> : null}
       {model.goneName !== null ? <Empty label={t("gone", { name: model.goneName })} /> : null}
       {find.tail}
       {!find.filtering && model.empty ? <Empty label={t("emptyTitle")} /> : null}
@@ -123,11 +122,11 @@ function FolderColumn({
           close={() => setAsked(null)}
         />
       ) : null}
-      {batchMoveAt?.isConnected && move && folderId && selection.pickedRows.length > 0 ? (
+      {batchMoveAt?.isConnected && move && folderId && selection.active ? (
         <FolderMoveAsk
           move={move}
           source={folderId}
-          letters={selection.pickedRows}
+          letters={rows.filter(({ id }) => selection.rowProps(id).picked)}
           at={batchMoveAt}
           close={() => setBatchMoveAt(null)}
           onMoved={selection.clear}

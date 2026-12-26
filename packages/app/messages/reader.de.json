@@ -46,6 +46,7 @@
       "draftReply": "Antwort entwerfen"
     },
     "resurface": {
+      "several": "Wieder auftauchen · {count}",
       "now": "Jetzt",
       "tomorrow": "Morgen",
       "nextWeek": "Nächste Woche",

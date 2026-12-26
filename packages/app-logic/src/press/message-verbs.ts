@@ -11,7 +11,7 @@ import { readerMoveRefusal } from "../mail-state/mail-state.js";
 import { PLACE_LABEL, resurfaceLabel, tomorrowAt } from "../text/format.js";
 import type { MessageAction, MoveSubject } from "./actions.js";
 import { decidesAtGate, fileThroughRouting, planMoveToPlace } from "./move-to-place.js";
-import { pressMoveSet, removeSpending, runBulkAction } from "./selection-verbs.js";
+import { pressMoveSet, removeSpending, resurfaceState, runBulkAction, triageSet } from "./selection-verbs.js";
 import { dispatchScreeningChange, moveSubjectIds, screeningToast } from "./sender-screening.js";
 import { rowOf, withRow, type MoveContext, type VerbContext } from "./verb-context.js";
 
@@ -65,20 +65,9 @@ function moveToPlace(cx: MoveContext, m: EngineMessage, view: OhmailView, subjec
 }
 
 /** Resurface on a message; on a pile row, or in the Ohbox on its row, every message of the row, as one press. */
-function resurfaceRow(
-  cx: VerbContext,
-  messageId: string,
-  state: "bubbled_up" | "resurfaced",
-  when: string | null,
-  said: string,
-): void {
+function resurfaceRow(cx: VerbContext, messageId: string, when: string | null, said: string): void {
   const set = cx.pileSetFor?.(messageId, !cx.offOhbox) ?? [messageId];
-  const ms = (set.length > 1 ? set : [messageId]).map((id) => ({
-    kind: "triage_set" as const,
-    messageId: id,
-    state,
-    ...(when ? { bubbleUpAt: when } : {}),
-  }));
+  const ms = triageSet(set.length > 1 ? set : [messageId], resurfaceState(when), when);
   if (ms.length > 1) void cx.press.mutateSetAndReport(ms, () => said);
   else void cx.press.mutateAndReport(ms[0]!, said);
 }
@@ -157,13 +146,7 @@ function pressResurface(cx: VerbContext, m: EngineMessage): void {
     return;
   }
   const when = tomorrowAt(nowAt(), cx.consent.resurfaceTime, cx.zone).iso;
-  resurfaceRow(
-    cx,
-    m.id,
-    "bubbled_up",
-    when,
-    t("ohbox.toastResurface", { when: resurfaceLabel(when, nowAt(), cx.zone) }),
-  );
+  resurfaceRow(cx, m.id, when, t("ohbox.toastResurface", { when: resurfaceLabel(when, nowAt(), cx.zone) }));
 }
 
 /**
@@ -281,8 +264,7 @@ export function runMessageAction(
         cx.closeLetterUp();
       return;
     case "resurface_now":
-      /* "NOW" IS A STATE, NOT A DATE: the mutation asks for the state the schedule exists to reach. */
-      resurfaceRow(cx, m.id, "resurfaced", null, t("ohbox.toastResurfaceNow"));
+      resurfaceRow(cx, m.id, null, t("ohbox.toastResurfaceNow"));
       return;
     case "resurface_done":
       pressDone(cx, m);
@@ -291,13 +273,7 @@ export function runMessageAction(
       // RESURFACE AT A CHOSEN INSTANT: the chooser feeds the day here.
       if (action.startsWith("resurface:")) {
         const when = action.slice("resurface:".length);
-        resurfaceRow(
-          cx,
-          m.id,
-          "bubbled_up",
-          when,
-          t("ohbox.toastResurface", { when: resurfaceLabel(when, nowAt()) }),
-        );
+        resurfaceRow(cx, m.id, when, t("ohbox.toastResurface", { when: resurfaceLabel(when, nowAt()) }));
         return;
       }
       pressMove(cx, action.slice("move:".length) as OhmailView, m, moveSubject);

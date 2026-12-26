@@ -16,13 +16,13 @@ vi.mock("../../src/place-list/use-row-selection.js", async (importOriginal) => {
     useMailRowSelection: (...args: Parameters<typeof real.useMailRowSelection>) => {
       const selection = real.useMailRowSelection(...args);
       /* The first listed row stands picked; the ids' includes reports each scan through the shared spy. */
-      const pickedRows = args[0]?.slice(0, 1) ?? [];
-      const ids = pickedRows.map(({ id }) => id);
+      const ids = args[0].rows.slice(0, 1).map(({ id }) => id);
+      const rowProps = (id: string) => ({ ...selection.rowProps(id), picked: id === ids[0] });
       ids.includes = (id: string) => {
         scan(id);
         return Array.prototype.includes.call(ids, id);
       };
-      return { ...selection, active: true, pickedRows, ids };
+      return { ...selection, active: true, rowProps, ids };
     },
   };
 });

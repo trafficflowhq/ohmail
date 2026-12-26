@@ -3,14 +3,14 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import type { ComponentProps, MouseEvent } from "react";
-import { PickedFoot } from "../../src/place-list/SelectionFoot.js";
+import { SelectionActions } from "../../src/place-list/SelectionFoot.js";
 
 vi.mock("../../src/frame/commands.js", () => ({ useSelectionBar: () => undefined }));
 vi.mock("../../src/text/index.js", () => ({ useText: () => (key: string) => key }));
-vi.mock("../../src/place-list/use-forward-selection.js", () => ({ useForwardSelection: () => null }));
 vi.mock("@ohmail/ui/mail", async () => {
   const { useLayoutEffect } = await import("react");
   interface BarStub {
+    verbs: readonly { id: string }[];
     onFold: (ids: readonly string[]) => void;
     more: {
       label: string;
@@ -18,7 +18,9 @@ vi.mock("@ohmail/ui/mail", async () => {
     };
   }
   return {
-    SelectionBar: ({ onFold, more }: BarStub) => {
+    SelectionBar: ({ onFold, more, verbs }: BarStub) => {
+      // The foot draws what it was given: ticked senders are no letters to forward.
+      expect(verbs.map(({ id }) => id)).toEqual(["archive"]);
       useLayoutEffect(() => onFold(["archive"]), [onFold]);
       return (
         <button type="button" onClick={(event) => more.onPress?.(event.currentTarget, event)}>
@@ -31,15 +33,16 @@ vi.mock("@ohmail/ui/mail", async () => {
 
 afterEach(cleanup);
 
-type FootProps = ComponentProps<typeof PickedFoot>;
+type FootProps = ComponentProps<typeof SelectionActions>;
 
-function seat() {
+function seat({ verb, behind }: { verb?: object; behind?: FootProps["behind"] } = {}) {
   const clear = vi.fn();
   const archive = vi.fn();
   render(
-    <PickedFoot
-      selection={{ ids: ["a"], pickedRows: [{ id: "a" }], clear } as FootProps["selection"]}
-      verbs={[{ id: "archive", label: "Archive", onPress: archive }]}
+    <SelectionActions
+      selection={{ count: 2, clear }}
+      verbs={[{ id: "archive", label: "Archive", onPress: archive, ...verb }]}
+      behind={behind}
     />,
   );
   const more = screen.getByRole("button", { name: "actionMore" });
@@ -69,4 +72,22 @@ it("an answer from the menu gives the keys back to More, and the verb reads the 
   expect(archive.mock.calls[0]![0]).toBe(document.querySelector(".pl-selection-foot"));
   expect(document.activeElement).toBe(more);
   expect(clear).not.toHaveBeenCalled();
+});
+
+it("a verb that folded behind More says its key and why it rests, and what always stands there comes after it", () => {
+  const erase = vi.fn();
+  const { archive, more } = seat({
+    verb: { keyHint: "A", shortcut: "a", disabled: true, disabledHint: "A reply is still on its way" },
+    behind: [{ id: "delete", label: "Delete", shortcut: "d", onPress: erase }],
+  });
+  const items = screen.getAllByRole("menuitem");
+  expect(items.map((each) => each.getAttribute("aria-keyshortcuts"))).toEqual(["a", "d"]);
+  expect(items[0]!.textContent).toContain("A");
+  expect(items[0]!.getAttribute("aria-disabled") ?? items[0]!.hasAttribute("disabled")).toBeTruthy();
+  expect(items[0]!.textContent).toContain("A reply is still on its way");
+  fireEvent.click(items[0]!);
+  expect(archive).not.toHaveBeenCalled();
+  fireEvent.click(items[1]!);
+  expect(erase.mock.calls[0]![0]).toBe(document.querySelector(".pl-selection-foot"));
+  expect(document.activeElement).toBe(more);
 });

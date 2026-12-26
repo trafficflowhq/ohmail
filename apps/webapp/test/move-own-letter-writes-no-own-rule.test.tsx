@@ -376,7 +376,7 @@ describe("Move on our own letter", () => {
     await settle();
     /* The selection's Move, by its name on the bar's foot, and the place by its name in the Move question (studio
        `core.js` `moveMenu` lists the places by name, where the old bar wrote "→ News"). */
-    const move = [...host.querySelectorAll<HTMLButtonElement>(".ob-foot button")].find((b) => (b.textContent ?? "").trim().startsWith("Move"));
+    const move = [...host.querySelectorAll<HTMLButtonElement>(".pl-selection-foot button")].find((b) => (b.textContent ?? "").trim().startsWith("Move"));
     await click(move!);
     const target = [...document.querySelectorAll<HTMLElement>(":is([role=menu], [role=dialog]) [role=menuitem]")].find((b) => (b.textContent ?? "").trim() === "News");
     await click(target!);

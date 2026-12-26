@@ -59,7 +59,8 @@ it.each(folderCases)("%s enters and leaves selection with a single circle", asyn
   if (name === "Search") {
     fireEvent.change(view.getByRole("textbox", { name: en.search.aria }), { target: { value: "workshop" } });
   }
-  const circles = () => view.queryAllByRole("button", { name: new RegExp(`^${en.ohbox.keyPick}`) });
+  const pick = name === "Screener" ? en.screener.pickSender : en.ohbox.keyPick;
+  const circles = () => view.queryAllByRole("button", { name: new RegExp(`^${pick}`) });
   const bar = () => view.queryByRole("toolbar", { name: en.ohbox.bar.label });
   await waitFor(() => circles().length === 2, "both selection circles are available");
   // The phone can mount a new card when the selection toolbar takes the reader's place.

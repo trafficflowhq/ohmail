@@ -296,6 +296,30 @@ describe("Mark all spam in a second tab", () => {
   });
 });
 
+describe("a bulk decided in steps under one Undo", () => {
+  it("is the first tab's for as long as its Undo stands, counted from its last row", async () => {
+    const store = await freshStore();
+    for (const n of [2, 3, 4, 5, 6]) {
+      const more = msg(`h${n}`, `sender${n}@else.example`, "ohmail/Screener");
+      await store.applyChanges([
+        { type: "message", op: "create", id: more.id, seq: ++seq, updatedAt: more.updatedAt, entity: more },
+      ]);
+    }
+    const tabA = await mountTab(engineOver(store));
+    await tabA.settle();
+    await act(async () => { tabA.get().markAllSpam(() => "sender"); });
+    /* Past the first row's own window, inside the one Undo of them all. */
+    await act(async () => { await vi.advanceTimersByTimeAsync(8_100); });
+    const tabB = await mountTab(engineOver(store));
+    await tabB.settle();
+    expect(decides(), "the second tab sent part of a bulk the first tab can still take back").toHaveLength(0);
+    await tabA.undo();
+    await tabB.settle();
+    expect(decides()).toHaveLength(0);
+    expect(tabA.get().waiting).toHaveLength(6);
+  });
+});
+
 describe("the coordinator itself", () => {
   /* A `BroadcastChannel` message is delivered as a TASK, not a microtask, so under this file's
      fake clock it arrives only when the clock is turned. Measured: `await Promise.resolve()` sees

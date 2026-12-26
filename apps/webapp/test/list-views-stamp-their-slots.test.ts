@@ -200,16 +200,15 @@ describe("every windowed list stamps its slots", () => {
     const folder = readFileSync("packages/app/src/folder/FolderList.tsx", "utf8");
     expect(folder).toMatch(/useCursorWindow\(rows,/);
     expect(folder).toContain("rows.slice(window.start, window.end)");
-    expect(folder).toMatch(/<LetterRows[\s\S]*?rows=\{visible\}[\s\S]*?slice=\{\{ index: window\.start, first: window\.start, total: rows\.length \}\}/);
+    expect(folder).toMatch(/<LetterRows[\s\S]*?rows=\{visible\}[\s\S]*?drawn=\{drawnOf\(window, rows\.length\)\}/);
     const letterRows = readFileSync("packages/app/src/place-list/LetterRows.tsx", "utf8");
-    expect(letterRows).toMatch(/index = windowed \? windowed\.start \+ offset/);
-    expect(letterRows).toMatch(/at: windowed\.start \+ offset \+ 1, of: windowed\.total/);
-    expect(letterRows).toMatch(/: slice && slice\.index \+ offset/);
-    expect(letterRows).toMatch(/: slice && \{ at: slice\.first \+ offset \+ 1, of: slice\.total \}/);
+    expect(letterRows).toContain("<RowSlice label={label} items={rows} drawn={drawn ?? WHOLE}>");
+    expect(letterRows).toContain("{(m, slot, place) => {");
+    expect(letterRows).toContain("const index = drawn && slot;");
     expect(letterRows).toContain("mark={{ id: m.id, unseen: m.unread, index }}");
     expect(letterRows).toContain("stop: open,\n              place,");
     const piles = readFileSync("packages/app/src/piles/PilesList.tsx", "utf8");
-    expect(piles).toMatch(/<PileItem[\s\S]*?index=\{win\.start \+ offset\}/);
+    expect(piles).toMatch(/drawn=\{drawnOf\(win, model\.rows\.length\)\}\s*>\s*\{\(row, index\) => \(\s*<PileItem[\s\S]*?\{\.\.\.\{ row, index,/);
     expect(piles).toMatch(/place: \{ at: index \+ 1, of: model\.rows\.length \}/);
     expect(piles).toContain("mark={{ id: row.key, index }}");
     expect(readFileSync(OHBOX_LIST, "utf8"), "useOhboxList mounts no window").toMatch(
@@ -219,7 +218,11 @@ describe("every windowed list stamps its slots", () => {
     const section = readFileSync("packages/app/src/place-list/WindowRows.tsx", "utf8");
     expect(section).toContain("const win = useListWindow(");
     expect(section).toContain("count: items.length");
-    expect(section).toContain("children(item, win.start + offset)");
+    expect(section).toContain("drawn={drawnOf(win, items.length)}");
+    /* The one renderer: a row's slot is the window's first and its own, its place the same in its own list. */
+    expect(section).toContain("start: win.start, total, top: win.padTop, bottom: win.padBottom");
+    expect(section).toContain("drawn: { start, total, slot = start, top, bottom }");
+    expect(section).toMatch(/children\(\s*item,\s*slot \+ offset,\s*total === undefined \? undefined : \{ at: start \+ offset \+ 1, of: total \},?\s*\)/);
     expect(trash).toMatch(/<WindowRows[^>]*items=\{rows\}/);
     expect(trash).toMatch(/<WindowRows[^>]*items=\{live\.rows\}/);
     expect(trash).toContain("place: { at: index + 1, of: live.rows.length }");
@@ -227,8 +230,8 @@ describe("every windowed list stamps its slots", () => {
     expect(trash).toMatch(/place: \{ at: index \+ 1, of: rows\.length \}/);
     expect(trash).toContain("mark={{ id: r.id, index }}");
     const stream = readFileSync("packages/app/src/stream/StreamList.tsx", "utf8");
-    expect(stream).toMatch(/for \(let w = win\.start; w < win\.end; w\+\+\)/);
-    expect(stream).toMatch(/<ItemRow[\s\S]*?index=\{w\}[\s\S]*?position=\{position\}/);
+    expect(stream).toContain("drawn={{ start: from - first, slot: from + slot, total: count }}");
+    expect(stream).toMatch(/\{\(m, index, position\) => \(\s*<ItemRow[\s\S]*?\{\.\.\.\{ m, index, position,/);
     expect(stream).toContain("place: position");
     expect(stream).toContain("mark={{ id: m.id, index, unseen: m.unread }}");
     for (const place of ["news", "receipts"]) {

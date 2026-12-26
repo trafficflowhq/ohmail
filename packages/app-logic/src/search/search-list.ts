@@ -73,7 +73,7 @@ export function useSearchList(input: SearchListInput): SearchListModel {
   const walked = length - rows.offset;
   const { win, want } = useStoreWindow(walker, storeReady, walked, rev, scrollerRef, rows.offset);
   useSearchMembership(input.openId, rows.openMatches, storeReady, walker, rev);
-  const { open, afterAction } = useSearchInteraction(input, {
+  const moves = useSearchInteraction(input, {
     open: (hit, entered) => onOpen(hit, searchLink(query, saved, narrowing), entered),
     length,
     cursor: settled,
@@ -113,6 +113,7 @@ export function useSearchList(input: SearchListInput): SearchListModel {
        the store is still indexing: its older rows are read by subject and sender alone. */
     partsSaid: storeReady && !ready.indexed && substringOpen(trimmed),
     cursor: settled.at,
+    cursorId: idAt(settled.at),
     facets,
     resting,
     restingPeople: overviewPeople,
@@ -133,8 +134,7 @@ export function useSearchList(input: SearchListInput): SearchListModel {
     listing: storeReady ? "store" : "device",
     similarFrom: similarStart(storeReady, similarOn, rows.paint),
     ...q.model,
-    open,
-    afterAction,
+    ...moves,
     type: (typed) => {
       if (!apart && saved.length > (tag ? 1 : 0)) setPressed(tag ? [tag] : NONE_PRESSED);
       trackPreviewEdit(typed);
@@ -353,7 +353,13 @@ function useSearchInteraction(input: SearchListInput, list: SearchInteraction) {
     closePreview: input.dismissPreview ?? closePreview,
     openAt,
   });
-  return { open, afterAction };
+  const stand = (id: string): void => {
+    for (let i = 0; i < length; i++) {
+      const target = hitAt(i);
+      if (target !== null && target !== "gone" && target.message.id === id) return step(1, i);
+    }
+  };
+  return { open, afterAction, stand };
 }
 
 function similarStart(storeReady: boolean, similarOn: boolean, paint: DevicePaint): number | null {

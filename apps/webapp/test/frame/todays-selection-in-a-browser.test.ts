@@ -85,7 +85,7 @@ async function demo(...args: Parameters<typeof openDemo>): Promise<Page> {
   return page;
 }
 
-/** A finger held on the row gets its actions. Only Select starts a selection. */
+/** A finger held on the row picks it, once: no menu opens, and the release does not let it go again. */
 async function hold(page: Page): Promise<void> {
   /* On the row's subject line, as a thumb holds a letter. */
   const subject = page.getByRole("button", { name: ROW }).locator("xpath=parent::*[@data-listing]").getByText(ROW);
@@ -98,12 +98,10 @@ async function hold(page: Page): Promise<void> {
   });
   await page.waitForTimeout(900);
   await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-  const menu = page.getByRole("menu");
-  await menu.getByRole("menuitem", { name: "Screening" }).waitFor({ timeout: 5000 });
-  expect(await picked(page)).toBe(0);
-  await menu.getByRole("menuitem", { name: "Select", exact: true }).tap();
   await expect.poll(() => picked(page), { timeout: 5000 }).toBe(1);
   await page.waitForTimeout(400);
+  expect(await picked(page)).toBe(1);
+  expect(await page.getByRole("menu").count()).toBe(0);
 }
 
 /** How many rows the selection holds, as its bar says it: none while no bar stands. */
@@ -598,6 +596,12 @@ for (const engine of [chromium, webkit]) {
             await name.dispatchEvent("pointerup", touch);
             // A finger's own click counts one press; a click that counts none is a key's, and stays its own.
             await name.dispatchEvent("click", { detail: 1 });
+            /* Under a finger the hold picks the letter; Screening stands in the letter itself. */
+            await expect.poll(() => picked(page)).toBe(1);
+            expect(await page.getByRole("menu").count()).toBe(0);
+            expect(await page.evaluate(() => location.hash)).toBe("#/ohbox");
+            await page.context().close();
+            continue;
           }
           await press(page.getByRole("menuitem", { name: "Screening", exact: true }));
           await sheet.waitFor();

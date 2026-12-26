@@ -1,10 +1,10 @@
-import { memo, useLayoutEffect, useRef, useState, type ComponentProps } from "react";
+import { memo, useLayoutEffect, useRef, useState, type ComponentProps, type PointerEvent } from "react";
 import type { EngineMessage } from "@ohmail/wire";
 import type { ConversationShown } from "@ohmail/app-logic/reader";
 import type { StreamModel } from "@ohmail/app-logic/streams";
 import { displayAddress } from "@ohmail/app-logic/text/idn";
 import { Button, mailContextTrigger } from "@ohmail/ui/base";
-import { Message, MessageHead, type MessageHeadProps } from "@ohmail/ui/mail";
+import { Message, MessageHead, pressPicks, type MessageHeadProps } from "@ohmail/ui/mail";
 import { presentsUnread, useStreamModel } from "@ohmail/app-logic/streams";
 import { useRowRoutes } from "../reader/contact/route-sender.js";
 import { LetterRowMenu, useRowMenuHold, type MenuTarget } from "../place-list/MailRowMenu.js";
@@ -130,7 +130,7 @@ export const StreamItem = memo(function StreamItem(props: StreamItemProps) {
       }}
       data-open={opened ? "" : undefined}
       onPointerDown={(e) => {
-        if (e.button === 0 && !inControl(e.target)) enter();
+        if (e.button === 0 && !inControl(e.target) && !picksHead(e, props.selection)) enter();
       }}
       onClick={(e) => {
         if (inControl(e.target)) return;
@@ -265,6 +265,12 @@ function FoldedCard({
   );
 }
 
+/** A press on the heading that only ticks the letter reads nothing. */
+const picksHead = (event: PointerEvent<HTMLElement>, selection: StreamItemProps["selection"]): boolean =>
+  event.target instanceof Element &&
+  event.target.closest(".oh-messagehead") !== null &&
+  pressPicks(event, selection?.control);
+
 type PhoneActions = Pick<StreamItemProps, "selection"> & { message: EngineMessage; open: () => void };
 
 function StreamPaper({ route, ...paper }: ComponentProps<typeof Message> & { route?: PhoneActions }) {
@@ -278,7 +284,7 @@ function RoutablePaper({
   ...paper
 }: ComponentProps<typeof Message> & PhoneActions) {
   const [target, setTarget] = useState<MenuTarget | null>(null);
-  const hold = useRowMenuHold((at, anchor) => setTarget({ at, anchor }));
+  const hold = useRowMenuHold((at, anchor) => setTarget({ at, anchor }), selection?.control);
   const model = useStreamModel();
   const contact = useRowContact();
   const route = useRowRoutes(model.place === "news" ? "reads" : "receipts")(message, contact.screen(message));

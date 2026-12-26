@@ -87,7 +87,7 @@ function junkOf(over: Partial<ScreenerJunk> = {}, search: Partial<ScreenerJunk["
   return { junk, got };
 }
 
-const SPAM = [sender("spammy", "Spammy Sender", { segment: "spam" })];
+const SPAM = [{ pinned: false, sender: sender("spammy", "Spammy Sender", { segment: "spam" }) }];
 const reading = () => screen.getByRole("region", { name: "Reading" });
 const press = (key: string) =>
   act(() => {
@@ -414,4 +414,22 @@ it("mounts only a window of the provider's junk", () => {
   expect(rows.length).toBeLessThan(40);
   expect(rows[0]?.getAttribute("aria-setsize")).toBe("200");
   expect(rows[0]?.getAttribute("aria-posinset")).toBe("1");
+});
+
+it("the keys that pick leave the Spam shelf alone while the server's Junk is walked; a tick there brings them to it", () => {
+  const { junk } = junkOf({ held: { ids: new Set(["spammy-1"]), truncated: false } as never });
+  mountJunk(junk);
+  const shelf = () => within(screen.getByRole("list", { name: "In ohmail’s Junk folder" }));
+  const tick = () => shelf().getByRole("button", { name: "Select the sender" });
+  for (const init of [{ key: "x" }, { key: "a", ctrlKey: true }, { key: "ArrowDown", shiftKey: true }])
+    act(() => void fireEvent.keyDown(document.body, init));
+  expect(tick().getAttribute("aria-pressed")).toBe("false");
+  fireEvent.click(tick());
+  expect(tick().getAttribute("aria-pressed")).toBe("true");
+  press("x");
+  expect(tick().getAttribute("aria-pressed")).toBe("false");
+  press("x");
+  expect(tick().getAttribute("aria-pressed")).toBe("true");
+  fireEvent.click(screen.getByRole("button", { name: /Offer 1 from Konto/ }));
+  expect(tick().getAttribute("aria-pressed")).toBe("false");
 });

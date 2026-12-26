@@ -18,7 +18,7 @@ import { lineStampOf, presentsUnread, useStreamModel, type StreamModel } from "@
 import { sentRowRecipient } from "@ohmail/app-logic/text/format";
 import { useSentLabel } from "@ohmail/app-logic/text/row-copy";
 import { Empty } from "@ohmail/ui/base";
-import { GroupHeading, ListHead, Rows } from "@ohmail/ui/mail";
+import { GroupHeading, ListHead } from "@ohmail/ui/mail";
 import { ProductSwitch } from "../frame/ProductSwitch.js";
 import { useListPosition } from "../frame/list-position.js";
 import type { PaneProps } from "../frame/contract.js";
@@ -41,6 +41,7 @@ import "./stream.css";
 import { MailSelectionFoot } from "../place-list/MailSelectionFoot.js";
 import { useRowContact, type RowContact } from "../place-list/use-row-contact.js";
 import { useMailRowSelection, type RowSelection } from "../place-list/use-row-selection.js";
+import { RowSlice } from "../place-list/WindowRows.js";
 
 function ItemRow({
   m,
@@ -57,7 +58,7 @@ function ItemRow({
 }: {
   m: EngineMessage;
   index: number;
-  position: { at: number; of: number };
+  position: { at: number; of: number } | undefined;
   model: StreamModel;
   t: Text;
   locale: string;
@@ -130,7 +131,7 @@ function ItemRow({
   );
 }
 
-export function StreamList({ plan, keysHere }: PaneProps) {
+export function StreamList({ plan, route, keysHere }: PaneProps) {
   const model = useStreamModel();
   const t = useStreamText(model.place);
   useStreamKeys(keysHere, model.scroller, model, useStreamStaged());
@@ -138,7 +139,8 @@ export function StreamList({ plan, keysHere }: PaneProps) {
     listFocusSelector: '.pl-list .oh-row-open:is([aria-current="true"], [aria-pressed="true"])',
   });
   const cursor = model.openId ?? model.standingId;
-  const selection = useMailRowSelection(model.items, model.verbs, cursor, model.place);
+  const letters = { rows: model.items, verbs: model.verbs, cursor, walk: { select: model.stepTo } };
+  const selection = useMailRowSelection(letters, { plan, route }, model.place);
   const elsewhere = useQuickElsewhere(model.place);
   const head = (
     <StreamHead
@@ -251,48 +253,32 @@ function StreamRowsList({ plan, model, head, empty, keysHere, selection, elsewhe
     },
   });
   const lineStamp = model.lineAt ? lineStampOf(model.lineAt, new Date(), locale) || undefined : undefined;
-  const above: ReactNode[] = [];
-  const below: ReactNode[] = [];
-  let lineNode: ReactNode = null;
-  for (let w = win.start; w < win.end; w++) {
-    if (line === 1 && w === fresh) {
-      lineNode = (
-        <div data-index={w}>
-          <GroupHeading count={lineStamp}>{t("waterline.label")}</GroupHeading>
-        </div>
-      );
-      continue;
-    }
-    const past = line === 1 && w > fresh;
-    const index = w - (past ? 1 : 0);
-    const m = model.items[index];
-    if (m) {
-      const position = past
-        ? { at: index - fresh + 1, of: seenCount }
-        : { at: index + 1, of: line === 1 ? fresh : model.items.length };
-      (past ? below : above).push(
-        <ItemRow
-          key={m.id}
-          m={m}
-          index={w}
-          position={position}
-          model={model}
-          t={t}
-          locale={locale}
-          answered={reply?.conversations.get(m.id)?.messages.at(-1)}
-          sentLabel={sentLabel}
-          rowPeople={rowPeople}
-          selection={selection}
-          contact={contact}
-        />,
-      );
-    }
-  }
+  /* One run of rows above the line and one under it: the line has a slot of its own between them. */
+  const run = (label: string, first: number, count: number, slot: number) => {
+    const from = Math.max(first, win.start - slot);
+    const to = Math.min(first + count, win.end - slot);
+    return from >= to ? null : (
+      <RowSlice
+        label={label}
+        items={model.items.slice(from, to)}
+        drawn={{ start: from - first, slot: from + slot, total: count }}
+      >
+        {(m, index, position) => (
+          <ItemRow
+            key={m.id}
+            answered={reply?.conversations.get(m.id)?.messages.at(-1)}
+            {...{ m, index, position, model, t, locale, sentLabel, rowPeople, selection, contact }}
+          />
+        )}
+      </RowSlice>
+    );
+  };
   return (
     <ListColumn
       plan={plan}
       label={t("list.label")}
       scrollerRef={attach}
+      picking={selection.active}
       cursor={model.openId}
       head={head}
       foot={
@@ -310,17 +296,13 @@ function StreamRowsList({ plan, model, head, empty, keysHere, selection, elsewhe
       }
     >
       <div aria-hidden data-window-top="" style={{ height: win.padTop }} />
-      {above.length > 0 ? (
-        <Rows label={t("list.label")} many>
-          {above}
-        </Rows>
+      {run(t("list.label"), 0, line ? fresh : model.items.length, 0)}
+      {line && win.start <= fresh && fresh < win.end ? (
+        <div data-index={fresh}>
+          <GroupHeading count={lineStamp}>{t("waterline.label")}</GroupHeading>
+        </div>
       ) : null}
-      {lineNode}
-      {below.length > 0 ? (
-        <Rows label={t("waterline.label")} many>
-          {below}
-        </Rows>
-      ) : null}
+      {line ? run(t("waterline.label"), fresh, seenCount, 1) : null}
       {win.padBottom > 0 ? <div aria-hidden style={{ height: win.padBottom }} /> : null}
       {model.hasOlderReceipts && win.end === model.items.length + line ? (
         <OlderReceipts oldest={model.items.at(-1)} />

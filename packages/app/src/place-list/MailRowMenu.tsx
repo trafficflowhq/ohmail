@@ -100,11 +100,17 @@ interface RowMenuActions {
   conversation?: boolean;
 }
 
-/** A long press on the letter opens the same actions as a right click. */
-export function useRowMenuHold(onMenu: RowProps["onMenu"]) {
+/**
+ * A long press under a finger ticks the row, its picture included, once: what is done to one letter stands in the
+ * letter itself. A row that cannot be ticked opens its menu, as a right click does.
+ */
+export function useRowMenuHold(onMenu: RowProps["onMenu"], selection?: RowProps["selection"]) {
   return useRowHold((event) => {
-    if (!onMenu || (event.target as Element).closest("button, a, input, textarea, select, [data-press]"))
-      return;
+    const target = event.target as Element;
+    const own = target.closest("button, a, input, textarea, select, [data-press]");
+    if (own && !(selection && own.matches(".oh-selection-circle"))) return;
+    if (selection) return () => selection.onPress(false);
+    if (!onMenu) return;
     const row = event.currentTarget as HTMLDivElement;
     const at = cssPoint(event);
     return () => {
@@ -133,7 +139,7 @@ export function MailRow({
       ? (at, row) =>
           setTarget({ at, anchor: row.querySelector<HTMLElement>(".oh-row-open, .oh-row[tabindex]") ?? row })
       : undefined);
-  const hold = useRowMenuHold(onMenu);
+  const hold = useRowMenuHold(onMenu, props.selection);
   return (
     <>
       <Row
@@ -142,7 +148,7 @@ export function MailRow({
         onDoubleOpen={windows?.onPress}
         onMenu={onMenu}
         menuHint={actions?.screen ? screening("rowMenuHint") : props.menuHint}
-        hold={onMenu ? hold : undefined}
+        hold={onMenu || props.selection ? hold : undefined}
       />
       {target?.anchor.isConnected ? (
         <LetterRowMenu

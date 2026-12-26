@@ -136,3 +136,88 @@ it.each([
   fireEvent.change(screen.getByRole("textbox"), { target: { value: "Zed" } });
   expect(screen.getByRole("heading", { name: new RegExp(heading) })).toBeTruthy();
 });
+
+const slots = () => [...document.querySelectorAll<HTMLElement>(".fr-list .oh-row-slot")];
+const tickedRows = () =>
+  slots()
+    .filter((slot) => slot.querySelector('.oh-selection-circle[aria-pressed="true"]'))
+    .map((slot) => slot.querySelector<HTMLElement>(".oh-row")!.dataset.id);
+const press = (init: KeyboardEventInit, at: Element = document.body) => fireEvent.keyDown(at, init);
+const pressNews = () =>
+  fireEvent.click(
+    within(screen.getByRole("toolbar", { name: "Selection" })).getByRole("button", { name: "News" }),
+  );
+
+it("Ctrl+A ticks the senders the words leave, and News is decided for those alone", () => {
+  const applyAll = vi.fn();
+  mountPlace(modelOf({ flushes: 0 }, { ...queue, applyAll }));
+  const field = screen.getByRole("textbox");
+  fireEvent.change(field, { target: { value: "n" } });
+  press({ key: "a", ctrlKey: true }, field);
+  expect(tickedRows()).toEqual([]);
+  field.blur();
+  press({ key: "a", ctrlKey: true });
+  expect(tickedRows()).toEqual(["ben", "ada"]);
+  press({ key: "a", ctrlKey: true, repeat: true });
+  expect(tickedRows()).toEqual(["ben", "ada"]);
+  pressNews();
+  expect([...applyAll.mock.calls[0]![1].keys()]).toEqual(["ben@ben.example", "ada@ada.example"]);
+  expect(applyAll.mock.calls[0]![2]).toBe(true);
+  /* The words let go: a sender they hid is not ticked again. */
+  fireEvent.change(field, { target: { value: "Ada" } });
+  fireEvent.change(field, { target: { value: "" } });
+  expect(tickedRows()).toEqual(["ada"]);
+  field.blur();
+  press({ key: "Escape" });
+  expect(tickedRows()).toEqual([]);
+});
+
+it("Ctrl+A reaches the senders scrolled out of the window and none that is decided already", () => {
+  const applyAll = vi.fn();
+  const many = Array.from({ length: 300 }, (_, at) => sender(`s${at}`, `Sender ${at}`));
+  mountPlace(
+    modelOf({ flushes: 0 }, { waiting: many, waitingCount: 300, applyAll, isExiting: (id) => id === "s1" }),
+  );
+  press({ key: "a", ctrlKey: true });
+  expect(slots().length).toBeLessThan(300);
+  pressNews();
+  const decided = [...applyAll.mock.calls[0]![1].keys()];
+  expect(decided).toHaveLength(299);
+  expect(decided).not.toContain("s1@s1.example");
+  press({ key: "a", ctrlKey: true });
+  expect(tickedRows()).toEqual([]);
+});
+
+it("Shift and an arrow tick from the open sender and take the reader along, on a computer", () => {
+  mountPlace(modelOf({ flushes: 0 }, queue));
+  press({ key: "ArrowDown", shiftKey: true });
+  expect(tickedRows()).toEqual(["club", "ben"]);
+  press({ key: "j", shiftKey: true });
+  expect(tickedRows()).toEqual(["club", "ben", "ada"]);
+  expect(document.querySelector(".oh-row[data-open]")?.getAttribute("data-id")).toBe("ada");
+  press({ key: "ArrowUp", shiftKey: true });
+  expect(tickedRows()).toEqual(["club", "ben", "ada"]);
+});
+
+it("a keyboard on the phone walks its range on without opening a sender", () => {
+  mountPlace(modelOf({ flushes: 0 }, queue), { room: "phone" });
+  press({ key: "ArrowDown", shiftKey: true });
+  expect(tickedRows()).toEqual(["club"]);
+  press({ key: "ArrowDown", shiftKey: true });
+  expect(tickedRows()).toEqual(["club", "ben"]);
+  press({ key: "ArrowDown", shiftKey: true });
+  press({ key: "ArrowDown", shiftKey: true });
+  expect(tickedRows()).toEqual(["club", "ben", "ada"]);
+  expect(document.querySelector("[data-screener-list]")).toBeTruthy();
+});
+
+it("a sender's circle says that it ticks the sender, in both languages", () => {
+  for (const [lang, name] of [
+    ["en", "Select the sender"],
+    ["de", "Absender auswählen"],
+  ] as const) {
+    mountPlace(modelOf({ flushes: 0 }, queue), { lang });
+    expect(screen.getAllByRole("button", { name })).toHaveLength(3);
+    cleanup();
+  }
+});

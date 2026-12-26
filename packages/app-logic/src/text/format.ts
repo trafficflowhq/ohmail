@@ -12,7 +12,6 @@ import {
   composeZonedWallClock,
   dateStamp,
   dateTimeStamp,
-  firstDayOffset,
   folderLeaf,
   isJunkHuskLeaving,
   isOwnSent,
@@ -20,16 +19,25 @@ import {
   fullDateTime as stampFullDateTime,
   messageDisplayTime,
   shortCivilDateStamp,
-  morningDayOffset,
   shownDateOf,
   VIEW_OF_FOLDER,
   zonedDayNumber,
   zonedFields,
   zonedInstant,
-  zonedWeekday,
-  type WallClockVerdict,
   type ZonedComposition,
 } from "@ohmail/client-engine";
+import {
+  comingWeekdayAtIn,
+  dayAtIn,
+  dayValueIn,
+  DEFAULT_RESURFACE_TIME,
+  firstDayAtIn,
+  nextWeekAtIn,
+  resurfaceClock,
+  resurfaceHorizonsIn,
+  tomorrowAtIn,
+  type ResurfaceHorizon,
+} from "../reader/resurface-times.js";
 import { displayAddress } from "./idn.js";
 import { activeFormatLocale, activeFormatZone, liveCopy } from "./format-words.js";
 
@@ -195,118 +203,31 @@ export function resurfaceLabel(when: string, now: Date, zone = activeFormatZone(
   return appointmentStamp(new Date(when), now, zone, activeFormatLocale());
 }
 
-/**
- * The resurface horizons. The action carries a chosen instant, so the presets are computed here.
- * THE INVARIANT: a horizon lands at the chosen wall clock IN THE READER'S ZONE, and the value it
- * hands back says which wall clock that turned out to be — the two nights a year when a chosen
- * time is missing or doubled are resolved by {@link clockOn}, never silently. Storage is unchanged:
- * `bubbleUpAt` stays a UTC instant and the worker compares instants. The arithmetic is zonal, not
- * an offset ("add two hours" is right for half the year), and the day arithmetic stays in calendar
- * fields (`day + diff`, normalized by `Date.UTC`) — nothing counts 86 400 000 ms.
- */
-
-/**
- * THE PRODUCT'S HOUR when nobody has chosen one — 09:00, the hour every horizon below has minted
- * since resurfacing existed. Mirrors the server's `DEFAULT_RESURFACE_TIME`, shared by value
- * because the shell may not import the services package.
- */
-export const DEFAULT_RESURFACE_TIME = "09:00";
-
-/** `'HH:MM'`, 24-hour — the shape a stored resurface time has, the server's own (mail 0110). */
-const RESURFACE_TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
-
-/**
- * A stored or typed `'HH:MM'` as calendar fields, falling back to 09:00 for anything else —
- * `null` ("this account has never chosen"), an older API's absent field, or a value a hand-run
- * UPDATE put in the column. ONE fallback, here, so the strip, the horizons and the day rows
- * cannot disagree about what an unreadable preference means.
- */
-export function resurfaceClock(hhmm: string | null | undefined): { hour: number; minute: number } {
-  const use = hhmm != null && RESURFACE_TIME_RE.test(hhmm) ? hhmm : DEFAULT_RESURFACE_TIME;
-  return { hour: Number(use.slice(0, 2)), minute: Number(use.slice(3, 5)) };
-}
-
-/**
- * A HORIZON: the instant a resurface was booked for, and the wall clock it READS as. `time` comes
- * off the instant, never off the digits that were typed, so a surface labelled from it states the
- * booking; `verdict` says whether the two could differ — see {@link composeZonedWallClock}.
- */
-export interface ResurfaceHorizon {
-  /** The instant to dispatch, as the UTC ISO string every `bubbleUpAt` is stored as. */
-  iso: string;
-  /** `'HH:MM'` where the reader is — what the chooser says, read back off `iso`. */
-  time: string;
-  verdict: WallClockVerdict;
-}
-
-/**
- * A calendar day in the reader's zone AT A CHOSEN WALL CLOCK — the one place the hour enters the
- * arithmetic, and the one place a horizon is composed. Two nights a year the chosen wall clock is
- * not simply writable onto the day: it is missing (the clocks skip it) or it happens twice, and
- * the composition answers with a stated rule rather than an hour nobody asked for. Every horizon
- * below is this function; none of them mints an instant of its own.
- */
-function clockOn(
-  zone: string,
-  year: number,
-  month: number,
-  day: number,
-  at: string | null | undefined,
-): ResurfaceHorizon {
-  const { hour, minute } = resurfaceClock(at);
-  const booked = composeZonedWallClock({ year, month, day, hour, minute }, zone);
-  return {
-    iso: booked.instant.toISOString(),
-    time: `${pad(booked.hour)}:${pad(booked.minute)}`,
-    verdict: booked.verdict,
-  };
-}
-
-/** 09:00 on a calendar day in the reader's zone, as the UTC instant that is. */
-function nineOn(zone: string, year: number, month: number, day: number): string {
-  return clockOn(zone, year, month, day, null).iso;
-}
-
-/** How many days forward from `base` the coming `weekday` is — never 0, so today is next week's. */
-function daysUntil(base: Date, zone: string, weekday: number): number {
-  const diff = (weekday - zonedWeekday(base, zone) + 7) % 7;
-  return diff === 0 ? 7 : diff;
-}
+/* The resurface horizons, where the reader is: `reader/resurface-times.ts` works them out for any zone. */
+export { DEFAULT_RESURFACE_TIME, resurfaceClock, type ResurfaceHorizon };
 
 /** The resurface fallback: the coming Friday, 09:00 where the reader is (keyboard/palette default). */
 export function nextFridayNine(base: Date): string {
-  const zone = activeFormatZone();
-  const f = zonedFields(base, zone);
-  return nineOn(zone, f.year, f.month, f.day + daysUntil(base, zone, 5));
+  return comingWeekdayAtIn(base, 5, null, activeFormatZone()).iso;
 }
 
-/**
- * Tomorrow, at the account's resurface time where the reader is (mail 0110). `at` is the stored
- * `'HH:MM'`, or `null`/an unreadable value for the product's 09:00 — see {@link resurfaceClock}.
- * A {@link ResurfaceHorizon}, not a bare instant: the caller labels the button from the same
- * value it dispatches. In the small hours it is the coming morning (`morningDayOffset`).
- */
+/** Tomorrow at the account's resurface time; in the small hours it is the coming morning. */
 export function tomorrowAt(
   base: Date,
   at: string | null | undefined,
   zone = activeFormatZone(),
 ): ResurfaceHorizon {
-  const f = zonedFields(base, zone);
-  return clockOn(zone, f.year, f.month, f.day + morningDayOffset(base, zone, resurfaceClock(at)), at);
+  return tomorrowAtIn(base, at, zone);
 }
 
 /** The first day `at` is still ahead — today or tomorrow — as the day picker's floor. */
 export function firstDayAt(base: Date, at: string | null | undefined): ResurfaceHorizon {
-  const zone = activeFormatZone();
-  const f = zonedFields(base, zone);
-  return clockOn(zone, f.year, f.month, f.day + firstDayOffset(base, zone, resurfaceClock(at)), at);
+  return firstDayAtIn(base, at, activeFormatZone());
 }
 
 /** The coming Monday at that time — and never "later today": a Monday resolves to the next one. */
 export function nextWeekAt(base: Date, at: string | null | undefined): ResurfaceHorizon {
-  const zone = activeFormatZone();
-  const f = zonedFields(base, zone);
-  return clockOn(zone, f.year, f.month, f.day + daysUntil(base, zone, 1), at);
+  return nextWeekAtIn(base, at, activeFormatZone());
 }
 
 /** Tomorrow, 09:00 where the reader is — {@link tomorrowAt} at the product's hour. */
@@ -323,10 +244,8 @@ export function nextWeekNine(base: Date): string {
 export function resurfaceHorizons(
   base: Date,
   at: string | null | undefined,
-): { tomorrow: ResurfaceHorizon; nextWeek: ResurfaceHorizon | null } {
-  const tomorrow = tomorrowAt(base, at);
-  const nextWeek = nextWeekAt(base, at);
-  return { tomorrow, nextWeek: nextWeek.iso === tomorrow.iso ? null : nextWeek };
+): ReturnType<typeof resurfaceHorizonsIn> {
+  return resurfaceHorizonsIn(base, at, activeFormatZone());
 }
 
 /** Send later's two morning presets, by the same rule: `monday` is null when it is `tomorrow`. */
@@ -417,16 +336,7 @@ export function composedLocalInput(value: string, notBefore?: Date): ZonedCompos
  * time where the reader is — 09:00 when nothing is stored ({@link resurfaceClock}).
  */
 export function dayAt(day: string, at: string | null | undefined): ResurfaceHorizon {
-  const zone = activeFormatZone();
-  const picked = /^(\d{4})-(\d{2})-(\d{2})/.exec(day);
-  /* The input's own format is the fast path and it is already a CALENDAR day — parsing it through
-     `new Date` would read it as UTC midnight and, for a reader far enough east, name the day
-     before. Anything else is treated as an instant and asked which of the reader's days it falls
-     on; an unparseable one throws here exactly as it used to throw on `toISOString`. */
-  const f = picked
-    ? { year: Number(picked[1]), month: Number(picked[2]), day: Number(picked[3]) }
-    : zonedFields(new Date(day), zone);
-  return clockOn(zone, f.year, f.month, f.day, at);
+  return dayAtIn(day, at, activeFormatZone());
 }
 
 /** A picked calendar day at 09:00 where the reader is — {@link dayAt} at the product's hour. */
@@ -461,8 +371,7 @@ export function dayEnd(day: string, zone = activeFormatZone()): string {
  * day early and let a reader there choose a horizon that has already passed.
  */
 export function dayValue(iso: string, zone = activeFormatZone()): string {
-  const f = zonedFields(new Date(iso), zone);
-  return `${String(f.year).padStart(4, "0")}-${pad(f.month)}-${pad(f.day)}`;
+  return dayValueIn(iso, zone);
 }
 
 /**

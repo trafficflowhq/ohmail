@@ -305,13 +305,13 @@ describe("drag-to-file — the drop is the pill's own dispatch", () => {
     expect(moved).toHaveLength(stated);
     expect(new Set(moved.map((m) => m.messageId)).size).toBe(stated);
     for (const m of moved) expect(m.folder).toBe(FOLDER_OF_VIEW.reads);
-    expect(host!.querySelector(".ob-foot"), "the selection survived its own drop").toBeNull();
+    expect(host!.querySelector(".pl-selection-foot"), "the selection survived its own drop").toBeNull();
   });
 
   it("Escape cancels: no dispatch, the selection survives, the release is not a click", async () => {
     await mountShell();
     await key("x");
-    expect(host!.querySelector(".ob-foot")).toBeTruthy();
+    expect(host!.querySelector(".pl-selection-foot")).toBeTruthy();
 
     const row = rows()[3]!;
     sent = [];
@@ -319,7 +319,7 @@ describe("drag-to-file — the drop is the pill's own dispatch", () => {
     expect(lights(rail("news")!)).toBe(true);
     await key("Escape");
     // The drag owned that Escape: nothing cleared the selection, nothing stayed lit.
-    expect(host!.querySelector(".ob-foot"), "Escape fell through to the shell's ladder").toBeTruthy();
+    expect(host!.querySelector(".pl-selection-foot"), "Escape fell through to the shell's ladder").toBeTruthy();
     expect(lit()).toHaveLength(0);
     await pointer("pointerup", window, 60, 60);
     // The release's click arrives in the same task in a browser — before any timer runs.

@@ -683,6 +683,8 @@ describe("the sheet's own table in News, Receipts, Trash and Spam", () => {
             await key("j");
             expect(cursorRow(host!)?.dataset.id).toBe(screenerRows()[1]);
           }
+          /* The walk into the bin stands on its last letter: a range down starts from the one above it. */
+          if (v.name === "Trash" && row.label === messages.ohbox.keyExtendDown) await key("k");
           const goesToTop = row.label === "Back to top" && (v.name === "News" || v.name === "Receipts");
           if (goesToTop) {
             const stream = getByRole(host!, "region", { name: `${v.name} stream` });
@@ -690,10 +692,14 @@ describe("the sheet's own table in News, Receipts, Trash and Spam", () => {
             expect(port).not.toBeNull();
             port!.scrollTop = 200;
           }
+          /* Choosing every row is the list's: in the letter the same press is the browser's own select-all. */
+          const choosesAll = row.label === messages.ohbox.keySelectAll;
+          if (choosesAll) await act(async () => { (document.activeElement as HTMLElement | null)?.blur(); });
           const before = effect();
           for (const s of await strokesOf(chord)) await key(s.key, s.init);
           await tick(50);
           const after = effect();
+          if (choosesAll) expect(pickedRows(host!).length, `${v.name}: every row is picked`).toBeGreaterThan(0);
           if (extendUp) {
             expect(cursorRow(host!)?.dataset.id).toBe(screenerRows()[0]);
             expect(pickedRows(host!).map((item) => item.dataset.id)).toEqual(screenerRows().slice(0, 2));

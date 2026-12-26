@@ -1,5 +1,7 @@
-import { useOptionalKeyBindings, type KeyBinding } from "@ohmail/app-logic/keys";
+import type { KeyBinding } from "@ohmail/app-logic/keys";
 import {
+  DECISION_ORDER,
+  PICKED_SENDERS,
   PILE_VERB_KEY,
   pickedKeys,
   viewSender,
@@ -9,21 +11,15 @@ import {
   type ScreenerView,
 } from "@ohmail/app-logic/screener";
 import type { PanelVerb } from "@ohmail/ui/mail";
-import { useRowSelection } from "../../place-list/use-row-selection.js";
+import { useRowSelection, type RowSelection } from "../../place-list/use-row-selection.js";
 import { useText } from "../../text/index.js";
 import type { ScreenerSegment } from "../contract.js";
 import { keptVerbs } from "../sender/Kept.js";
-
-const PICK_DECISIONS = [
-  { id: "ohbox", icon: "ohbox" },
-  { id: "reads", icon: "news" },
-  { id: "receipts", icon: "receipts" },
-  { id: "screened", icon: "out" },
-] as const;
+import { DECISION_ICON } from "../words.js";
 
 /**
- * THE SENDERS TICKED IN THE LIST. `x` ticks the open one, as it ticks the current letter in every other list. While
- * some are ticked the bar and the keys that file decide those, all in one go, and none of them the open sender.
+ * THE SENDERS TICKED IN THE LIST, by the one selection every list has. While some are ticked the bar and the keys that
+ * file decide those, all in one go, and none of them the open sender.
  */
 export function usePickedSenders({
   view,
@@ -31,6 +27,7 @@ export function usePickedSenders({
   segment,
   phone,
   keysHere,
+  onPick,
   words,
 }: {
   view: ScreenerView;
@@ -38,56 +35,44 @@ export function usePickedSenders({
   all: ScreenerState;
   segment: ScreenerSegment;
   phone: boolean;
+  /** The keys are these rows' now: not the server's own Junk folder's, nor an open sender's over the list. */
   keysHere: boolean;
+  /** These rows stand under the server's own Junk folder: a tick there brings the list's keys to them. */
+  onPick?: () => void;
   words: ScreenerKeyWords;
 }) {
   const t = useText("screener");
-  const ohboxWords = useText("ohbox");
-  const label = ohboxWords("keyPick");
-  const current = phone ? null : view.openId;
-  const selection = useRowSelection(view.rows.map(viewSender), segment, current);
-  const pick = current === null ? undefined : selection.rowProps(current).selection;
-  /* ⇧↓ / ⇧↑ — the Ohbox's extend chords, on this list's own walk: move to the next or previous
-     sender and drag the ticked range with it, through the very press a Shift-click makes. */
-  const extend = (dir: 1 | -1): void => {
-    const ids = view.rows.map(viewSender).map(({ id }) => id);
-    const at = view.openId === null ? -1 : ids.indexOf(view.openId);
-    const next = at < 0 ? ids[dir === 1 ? 0 : ids.length - 1] : ids[at + dir];
-    if (next === undefined) return;
-    selection.rowProps(next).selection?.onPress(true);
-    const step = dir === 1 ? view.step.down : view.step.up;
-    step?.();
-  };
-  useOptionalKeyBindings(
-    keysHere && !view.full
-      ? [
-          {
-            chord: "x",
-            group: "screener",
-            label,
-            disabled: !pick,
-            // One held press is one toggle: a repeat would undo the pick it just made.
-            run: (e) => {
-              if (!e.repeat) pick?.onPress(false);
-            },
-          },
-          {
-            chord: "shift+ArrowDown",
-            group: "screener",
-            label: ohboxWords("keyExtendDown"),
-            disabled: view.rows.length === 0,
-            run: () => extend(1),
-          },
-          {
-            chord: "shift+ArrowUp",
-            group: "screener",
-            label: ohboxWords("keyExtendUp"),
-            disabled: view.rows.length === 0,
-            run: () => extend(-1),
-          },
-        ]
-      : [],
+  /* A sender on the way out is decided already. */
+  const rows = view.rows.map(viewSender).filter(({ id }) => !all.isExiting(id));
+  const picking = useRowSelection(
+    rows,
+    {
+      scope: segment,
+      cursor: phone ? null : view.openId,
+      moveTo: phone ? undefined : view.stand,
+      keys: keysHere,
+      label: t("pickSender"),
+    },
+    PICKED_SENDERS,
   );
+  const selection: RowSelection = {
+    ...picking,
+    rowProps: (id) => {
+      const pick = picking.rowProps(id);
+      if (!onPick || !pick.selection) return pick;
+      const { onPress } = pick.selection;
+      return {
+        ...pick,
+        selection: {
+          ...pick.selection,
+          onPress: (extend) => {
+            onPick();
+            onPress(extend);
+          },
+        },
+      };
+    },
+  };
   const { decidePicked } = view;
   /* One set per call: a large ticked range must not scan the ids array once per row. */
   const pickedIds = new Set(selection.ids);
@@ -102,9 +87,12 @@ export function usePickedSenders({
         );
   const verbs: PanelVerb[] =
     segment === "waiting"
-      ? PICK_DECISIONS.map(({ id, icon }) => ({
+      ? DECISION_ORDER.map((id, at) => ({
           id,
-          icon,
+          /* Every place a sender can go stands on the bar: short of room, the last ones keep their sign alone. */
+          rank: 0,
+          wordOrder: DECISION_ORDER.length - at,
+          icon: DECISION_ICON[id],
           label: t(PILE_VERB_KEY[id]),
           disabled: decidePicked === undefined,
           onPress: () => decidePicked?.(selection.ids, id),

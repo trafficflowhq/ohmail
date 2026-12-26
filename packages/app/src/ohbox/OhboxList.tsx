@@ -22,7 +22,7 @@ import { useListPosition } from "../frame/list-position.js";
 import type { PaneProps } from "../frame/contract.js";
 import { useMovingRows } from "../place-list/use-moving-rows.js";
 import { QuickElsewhere, QuickNone } from "../place-list/QuickFind.js";
-import { SelectionStatus } from "../place-list/SelectionFoot.js";
+import { SelectionFoot } from "../place-list/SelectionFoot.js";
 import { MailboxProfileOffer } from "../profile-import/ground.js";
 import { useText } from "../text/index.js";
 import { ListTouch } from "../touch/index.js";
@@ -260,7 +260,6 @@ function OhboxPresentation({
       data-preparing={preparing ? "" : undefined}
       data-restored-viewport={restored ? "" : undefined}
       inert={(replacing && !held) || undefined}
-      onClickCapture={held ? undefined : model.pointer.onClickCapture}
     >
       {held ? <div className="ob-held">{held}</div> : null}
       {waiting ? null : <MailboxProfileOffer />}
@@ -317,10 +316,11 @@ function OhboxPresentation({
       {!held && !model.picked.size && model.selected ? (
         <RowPlaceMenu key={model.selected.id} letter={model.selected} scroller={scroller} />
       ) : null}
-      {held ? null : <SelectionStatus count={model.pickedRowCount} />}
-      {!held && model.picked.size > 0 ? (
-        <OhboxSelection model={model} beside={beside} phone={plan.device === "phone"} />
-      ) : null}
+      {held ? null : (
+        <SelectionFoot selection={{ count: model.pickedRowCount }}>
+          <OhboxSelection model={model} beside={beside} phone={plan.device === "phone"} />
+        </SelectionFoot>
+      )}
     </div>
   );
 }

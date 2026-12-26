@@ -163,7 +163,7 @@ async function geometry(page: Page): Promise<Geometry> {
       frame: box(frame)!,
       bars,
       dock: box(document.querySelector(".fr-dockbox")),
-      foot: box(document.querySelector(".fr-list :is(.ob-foot, .pl-selection-foot)")),
+      foot: box(document.querySelector(".fr-list .pl-selection-foot")),
       covered: (() => {
         // What the list shows under the report: hit-tested with the report itself out of the way, so a row the list
         // cuts away under it does not count, and a row drawn under it does.

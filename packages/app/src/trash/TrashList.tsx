@@ -17,11 +17,12 @@ import { useRef, type RefObject } from "react";
 import { WindowRows } from "../place-list/WindowRows.js";
 import { useText, type Text } from "../text/index.js";
 
+import { LettersActions } from "../place-list/MailSelectionFoot.js";
 import { SelectionFoot } from "../place-list/SelectionFoot.js";
-import { useRowSelection } from "../place-list/use-row-selection.js";
+import { listHasKeys, useRowSelection } from "../place-list/use-row-selection.js";
 import "./trash.css";
 
-export function TrashList({ plan }: PaneProps) {
+export function TrashList({ plan, route }: PaneProps) {
   const model = useTrashModel();
   const t = useText("trash");
   const { page, rows } = model;
@@ -34,23 +35,22 @@ export function TrashList({ plan }: PaneProps) {
   const find = useListFind("trash", rows.length + liveFound, plan.device === "phone", {
     pending: model.find.pending || liveDue,
   });
-  const selection = useRowSelection(rows, undefined, model.cursor);
+  const selection = useRowSelection(rows, {
+    cursor: model.cursor,
+    moveTo: model.walk.select,
+    keys: listHasKeys({ plan, route }),
+  });
   const restore = () => {
     const ids = new Set(selection.ids);
     if (model.restoreMany?.(rows.filter(({ id }) => ids.has(id)))) selection.clear();
   };
   const foot = (
-    <SelectionFoot
-      selection={selection}
-      verbs={[
-        {
-          id: "restore",
-          label: t("restore"),
-          icon: "history",
-          onPress: restore,
-        },
-      ]}
-    />
+    <SelectionFoot selection={selection}>
+      <LettersActions
+        selection={selection}
+        verbs={[{ id: "restore", label: t("restore"), icon: "history", onPress: restore }]}
+      />
+    </SelectionFoot>
   );
   const scroller = useRef<HTMLDivElement>(null);
   const head = (

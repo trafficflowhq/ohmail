@@ -14,6 +14,7 @@ import type { PaneProps } from "../frame/contract.js";
 import { useFrame } from "../frame/index.js";
 import { ProductSwitch } from "../frame/ProductSwitch.js";
 import { LetterRows, ListColumn, ListMenu, usePlaceLabel } from "../place-list/index.js";
+import { drawnOf } from "../place-list/WindowRows.js";
 import { useText, type Text } from "../text/index.js";
 import { unreadIdsOf } from "../place-list/mark-all-read.js";
 import { TagDelete, TagRename } from "./TagAsks.js";
@@ -22,9 +23,9 @@ import { MailSelectionFoot } from "../place-list/MailSelectionFoot.js";
 import { useRowContact, type RowContact } from "../place-list/use-row-contact.js";
 import { useMailRowSelection, type RowSelection } from "../place-list/use-row-selection.js";
 
-export function TagsList({ plan }: PaneProps) {
+export function TagsList({ plan, route }: PaneProps) {
   const model = useTagsModel();
-  return <TagsColumn key={model.tag?.id ?? ""} plan={plan} model={model} />;
+  return <TagsColumn key={model.tag?.id ?? ""} plan={plan} route={route} model={model} />;
 }
 
 /** The cursor's slot in the window's index space: the letters, with each tag's heading above them. */
@@ -52,10 +53,10 @@ function matchingTagIds(groups: readonly TagGroup[]): ReadonlySet<string> {
   return seen;
 }
 
-function TagsColumn({ plan, model }: { plan: PaneProps["plan"]; model: TagsModel }) {
+function TagsColumn({ plan, route, model }: Pick<PaneProps, "plan" | "route"> & { model: TagsModel }) {
   const scroller = useRef<HTMLDivElement>(null);
   const { rows, cursor } = model.list;
-  const selection = useMailRowSelection(rows, model.list.verbs, cursor);
+  const selection = useMailRowSelection(model.list, { plan, route });
   // While the letter is open its reader already owns the Screening key.
   const selected =
     model.list.openId === null && !selection.active
@@ -188,16 +189,9 @@ function OneTag({
       selection={selection}
       contact={contact}
       label={model.tag?.name ?? t("title")}
-      rows={model.list.rows}
+      rows={model.list.rows.slice(win.start, win.end)}
+      drawn={drawnOf(win, model.list.rows.length)}
       where={(message) => place(message.physicalFolder ?? message.folder)}
-      windowed={{
-        start: win.start,
-        total: model.list.rows.length,
-        top: win.padTop,
-        bottom: win.padBottom,
-        rowHeight: win.rowHeight,
-        slots: model.list.rows.slice(win.start, win.end),
-      }}
       cursor={model.list.cursor}
       press={model.list.press}
       stamp={model.stamp}
@@ -246,7 +240,7 @@ function EveryTag({
                 contact={contact}
                 label={g.tag.name}
                 rows={g.rows.slice(start - base, end - base)}
-                slice={{ index: start, first: start - base, total: g.rows.length }}
+                drawn={{ slot: start, start: start - base, total: g.rows.length }}
                 where={(message) => place(message.physicalFolder ?? message.folder)}
                 cursor={model.list.cursor}
                 press={model.list.press}

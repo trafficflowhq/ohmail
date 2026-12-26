@@ -72,7 +72,7 @@ async function visit(safari: boolean, at: string, width = 1280, options = "") {
   const standardRow = await metrics(standard);
   await page.goto(`${origin}/demo?list=screener&${options}#/${at}`);
   await ready.waitFor();
-  await page.locator(".sc-scroll .oh-row[data-listing]").first().waitFor();
+  await page.locator(".pl-scroll .oh-row[data-listing]").first().waitFor();
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
   expect(await metrics(rows(page).first())).toEqual(standardRow);
   return { p: page, height: standardRow.height };
@@ -82,7 +82,7 @@ const choices = ["o", "r", "c", "n", "x"];
 const chord = (key: string) => (key === "o" || key === "n" ? [key] : ["s", key]);
 const destinations = ["ohbox", "reads", "receipts", "screened", "spam"];
 const reports = [/Ohbox/i, /News/i, /Receipts/i, /screened out/i, /spam/i];
-const rows = (p: Page) => p.locator(".sc-scroll .oh-row[data-listing]");
+const rows = (p: Page) => p.locator(".pl-scroll .oh-row[data-listing]");
 const words = ["Ohbox","News","Receipts","Screen out","Spam"];
 const slot = (p: Page) => rows(p).first().locator("..");
 async function swipe(p: Page, distance = 210) {
@@ -211,7 +211,7 @@ for (const safari of [false, true]) {
       for (const key of available) {
         for (const method of ["row", "keyboard"]) {
           await rows(p).first().click({position:{x:80,y:5}});
-          await expect.poll(() => p.locator(".sc-scroll .oh-row[data-cursor]").getAttribute("data-id")).toBe(original);
+          await expect.poll(() => p.locator(".pl-scroll .oh-row[data-cursor]").getAttribute("data-id")).toBe(original);
           if (method === "keyboard") for (const step of chord(key)) await p.keyboard.press(step);
           else {
             await slot(p).hover({position:{x:80,y:5}});
@@ -232,7 +232,7 @@ for (const safari of [false, true]) {
           await undo(p).waitFor();
           expect(await p.locator(".fr-report .oh-report:not([data-leaving])").last().textContent()).toMatch(reports[choices.indexOf(key)]!);
           await expect.poll(() => ids(p)).not.toContain(original);
-          if (next) expect(await p.locator(".sc-scroll .oh-row[data-cursor]").getAttribute("data-id")).toBe(next);
+          if (next) expect(await p.locator(".pl-scroll .oh-row[data-cursor]").getAttribute("data-id")).toBe(next);
           if (method === "keyboard") await p.keyboard.press("z");
           else await undo(p).click();
           await expect.poll(async () => (await ids(p))[0]).toBe(original);
@@ -244,7 +244,7 @@ for (const safari of [false, true]) {
     const {p}=await visit(safari,"screener",1280,"hold&suspect");
     const held=rows(p).nth(1).locator("..").locator(".oh-row-beside");
     expect(await held.locator(".oh-row-place-word").textContent()).toBe("AI: Spam? Confirm");
-    const stated=await p.locator(".sc-scroll .oh-row-beside .oh-row-place-word[data-kind=fill]").allTextContents();
+    const stated=await p.locator(".pl-scroll .oh-row-beside .oh-row-place-word[data-kind=fill]").allTextContents();
     expect(stated.length).toBeGreaterThan(0);
     const waiting=await ids(p);
     expect(stated.length).toBe(waiting.length-1);
@@ -397,7 +397,7 @@ it("keeps an explicit pick as the start of the range", async () => {
 
 it("picks just the endpoint when no sender is open", async () => {
   const { p } = await visit(false, "screener", 390);
-  expect(await p.locator(".sc-scroll .oh-row[data-open]").count()).toBe(0);
+  expect(await p.locator(".pl-scroll .oh-row[data-open]").count()).toBe(0);
   await circle(p, 2).click({ modifiers: ["Shift"] });
   expect(await pickedRows(p)).toEqual([2]);
 });
