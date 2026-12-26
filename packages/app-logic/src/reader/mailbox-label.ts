@@ -119,6 +119,7 @@ export function mailboxChips(addresses: readonly string[]): Map<string, string> 
  * as recipients see it, so two mailboxes of one person share it, and then only the address tells them apart.
  */
 function tellingNames(facts: readonly MailboxLabelFact[]): (m: MailboxLabelFact) => string | null {
+  const addresses = new Set(facts.map((m) => m.address.trim().toLowerCase()));
   const holders = new Map<string, Set<string>>();
   for (const m of facts) {
     const name = m.displayName?.trim();
@@ -126,7 +127,10 @@ function tellingNames(facts: readonly MailboxLabelFact[]): (m: MailboxLabelFact)
   }
   return (m) => {
     const name = m.displayName?.trim();
-    return name && holders.get(name)!.size === 1 ? name : null;
+    if (!name || holders.get(name)!.size !== 1) return null;
+    // A name that reads as another address names the wrong mailbox; fall back to the address.
+    const own = m.address.trim().toLowerCase();
+    return name.toLowerCase() === own || !addresses.has(name.toLowerCase()) ? name : null;
   };
 }
 

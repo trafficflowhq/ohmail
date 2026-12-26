@@ -1,5 +1,6 @@
 import { Fragment, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { Icon } from "../../icons/Icon.js";
+import { useSaidOnArrival } from "../../base/said-on-arrival.js";
 import { RailEntry } from "../Shell/RailEntry.js";
 import "./folder-fold.css";
 import { folderTargetOf, hintedName, type FolderTarget } from "./FolderShelf.js";
@@ -57,6 +58,7 @@ export interface FolderFoldProps {
 /** All the folders the shelf does not show, opened and shut in place in the sidebar. */
 export function FolderFold({ label, narrow, find, groups, none, onOpen, onBranch, onMenu }: FolderFoldProps) {
   const first = groups.flatMap((group) => group.folders)[0];
+  const held = useSaidOnArrival(Boolean(none && !first));
   const keys = (event: KeyboardEvent<HTMLInputElement>) => {
     // A composition's confirmation keys belong to the name being typed, not the find line.
     if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
@@ -150,7 +152,11 @@ export function FolderFold({ label, narrow, find, groups, none, onOpen, onBranch
               ) : null)}
           </div>
         ))}
-        {none && !first ? <p className="oh-text oh-folderfold-none">{none}</p> : null}
+        {none && !first ? (
+          <p className="oh-text oh-folderfold-none" role="status">
+            <span aria-hidden={held || undefined}>{none}</span>
+          </p>
+        ) : null}
       </div>
     </div>
   );

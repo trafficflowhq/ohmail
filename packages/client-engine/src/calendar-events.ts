@@ -43,7 +43,8 @@ const COVERED = new WeakMap<ReadonlyMap<string, string>, { items: readonly unkno
 /**
  * CALENDAR PARTS ANOTHER LISTED PART ALREADY CARRIES: a body (`AttachmentItem.calendarBody`)
  * is covered when the list holds a calendar part that is not a body (a named or embedded file) and
- * the body's own text either is not in hand or names an event one of those files' texts names too.
+ * the body's own text either is not in hand or names the same revision of an event one of those
+ * files' texts names too.
  * Google and Thunderbird: covered, whether the alternative fetched, failed or never parsed. Exchange
  * and Outlook (the alternative is the only calendar part), or a body whose event no file carries:
  * never, because it is then the one copy the person can retry, save or add to a calendar.
@@ -61,10 +62,12 @@ function coveredCalendarParts(
   const files = calendar.filter((item) => item.calendarBody !== true);
   let ids = NO_IDS;
   if (calendar.length > 1) {
+    // Coverage is per revision: two files of one event at different SEQUENCEs are two copies a
+    // person can save, and neither covers the other.
     const keyOf = (id: string): string | null => {
       const text = texts.get(id);
       const event = text === undefined ? null : parseIcsEvent(text);
-      return event ? calendarEventKey(event) : null;
+      return event ? JSON.stringify([calendarEventKey(event), event.sequence ?? null]) : null;
     };
     const named = new Set<string>();
     const hidden = new Set<string>();

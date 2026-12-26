@@ -27,7 +27,7 @@ export interface Filter {
   label: string;
   /** The store's own key for this facet — the stored folder path or the sender address. */
   raw?: string;
-  /** A Place picked before typing narrows the device to that full path too. */
+  /** A Place picked before typing narrows the device to that full path too; so does a pick that already knows its path. */
   exactPath?: true;
 }
 
@@ -89,7 +89,7 @@ export function filterOf(pick: SearchFacetPick, t: Translator): Filter {
     group: pick.group,
     label: pick.key,
     ...(pick.raw !== null ? { raw: pick.raw } : {}),
-    ...(pick.group === "folder" && pick.exactPath ? { exactPath: true } : {}),
+    ...(pick.group === "folder" && (pick.exactPath || pick.raw !== null) ? { exactPath: true } : {}),
   };
 }
 

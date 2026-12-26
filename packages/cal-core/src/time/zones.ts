@@ -33,7 +33,7 @@ import { WINDOWS_ZONES } from "./windows-zones.js";
 /* ── names ──────────────────────────────────────────────────────────────────────────────────────── */
 
 /** libical's and old Lightning's and Evolution's prefix before an IANA name (`/mozilla.org/20050126_1/Europe/Berlin`). */
-const VENDOR_PREFIX = /^\/(?:freeassociation\.sourceforge\.net\/(?:Tzfile\/)?|mozilla\.org\/[^/]+\/|softwarestudio\.org\/Olson_[^/]+\/)/;
+const VENDOR_PREFIX = /^\/(?:freeassociation\.sourceforge\.net\/(?:Tzfile\/)?|mozilla\.org\/[^/]+\/|softwarestudio\.org\/Olson_[^/]+\/)/i;
 /** No name the platform has is this long (the longest IANA name has 32 characters); a longer one is never asked of it. */
 const PLATFORM_NAME_MAX = 64;
 /** The Windows names by themselves, under their lower-case spelling: a name is looked up among the table's rows whatever case it arrives in, and a word every object has (`constructor`) is none of them. */

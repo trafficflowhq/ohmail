@@ -343,7 +343,7 @@ describe("Calendar accounts", () => {
     const publish = (fields: Partial<typeof outlook>) =>
       act(() => w.put("calendar_connection", outlook.id, { ...outlook, ...fields }));
     publish({ errorCode: "throttled", nextPollAt: new Date(now + 600_000).toISOString() });
-    expect(screen.getByText("In step")).toBeTruthy();
+    expect(screen.getByText("In step", { selector: ".oh-tag" })).toBeTruthy();
     expect(screen.queryByText(/Calendars are behind/)).toBeNull();
 
     publish({ status: "failing", errorCode: "throttled" });
@@ -351,7 +351,7 @@ describe("Calendar accounts", () => {
     expect(screen.queryByText("In step")).toBeNull();
 
     publish({ lastSyncedAt: new Date(now).toISOString() });
-    expect(screen.getByText("In step")).toBeTruthy();
+    expect(screen.getByText("In step", { selector: ".oh-tag" })).toBeTruthy();
     expect(screen.queryByText(/Calendars are behind/)).toBeNull();
   });
 
@@ -366,7 +366,7 @@ describe("Calendar accounts", () => {
         connectionRecord({ status: "failing", errorCode: "host_unresolved" }),
       ),
     );
-    expect(screen.getByText("Not checked")).toBeTruthy();
+    expect(screen.getByText("Not checked", { selector: ".oh-tag" })).toBeTruthy();
     openAll();
     expect(screen.getByText("That server could not be found.")).toBeTruthy();
     act(() =>

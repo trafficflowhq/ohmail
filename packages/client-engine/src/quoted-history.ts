@@ -217,7 +217,10 @@ function weakAttribution(text: string): boolean {
 }
 
 function separatorLine(text: string): boolean {
-  return text.length <= MAX_LINE && (SEPARATOR.test(text) || FORWARD.test(text));
+  if (text.length > MAX_LINE) return false;
+  // Accents may arrive as combining marks (NFD); the regexes only match the composed letter.
+  const banner = text.normalize("NFC");
+  return SEPARATOR.test(banner) || FORWARD.test(banner);
 }
 
 /** The history from line `s` opens with a forward's introducer: the forwarded message is the content. */
@@ -225,7 +228,9 @@ function forwardAt(L: Line[], s: number): boolean {
   let k = s;
   while (k < L.length && (L[k]!.blank || UNDERSCORE_RULE.test(L[k]!.text))) k++;
   const t = k < L.length ? L[k]!.text : "";
-  return t.length <= MAX_LINE && (FORWARD_SEPARATOR.test(t) || FORWARD.test(t));
+  if (t.length > MAX_LINE) return false;
+  const banner = t.normalize("NFC");
+  return FORWARD_SEPARATOR.test(banner) || FORWARD.test(banner);
 }
 
 const NAMED: Record<string, string> = {

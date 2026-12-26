@@ -2505,6 +2505,20 @@ function parkDeclaredRatio(img: HTMLImageElement, size: { width: number; height:
   if (deferred !== null) img.setAttribute(DEFERRED_STYLE_ATTR, `${deferred};--ohmail-parked-ratio:${ratio}`);
 }
 
+/** The picture's name as already sanitized: explicit alt verbatim, else a prose description. */
+function proseNameOf(el: Element): string {
+  const alt = el.getAttribute("alt");
+  if (alt !== null) return alt;
+  const role = (el.getAttribute("role") ?? "").trim().toLowerCase();
+  if (role === "none" || role === "presentation") return "";
+  if (el.getAttribute("aria-hidden") === "true") return "";
+  for (const name of ["aria-label", "title"]) {
+    const prose = (el.getAttribute(name) ?? "").trim();
+    if (prose !== "") return prose;
+  }
+  return "";
+}
+
 /** One element of inline content, in the ink {@link appendInline} settled. */
 function appendElement(el: Element, out: InlineNode[], b: RichBudget, nest: number): void {
   const tag = el.tagName.toLowerCase();
@@ -2519,7 +2533,7 @@ function appendElement(el: Element, out: InlineNode[], b: RichBudget, nest: numb
     const pending = el.getAttribute("data-ohmail-embedded") === "pending";
     if ((pending || (src !== BLANK_GIF && inlineImageAdmitted(src, b.own))) && spend(b)) {
       out.push({
-        kind: "image", src: pending ? null : src, alt: el.getAttribute("alt") ?? "",
+        kind: "image", src: pending ? null : src, alt: proseNameOf(el),
         ...(b.reserveImages && { size: imageSizeOf(el) }),
       });
     }
