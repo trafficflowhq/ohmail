@@ -2534,6 +2534,8 @@
     "resurface": {
       "several": "Resurface · {count}",
       "now": "Now",
+      "thisMorning": "This morning",
+      "today": "Today",
       "tomorrow": "Tomorrow",
       "nextWeek": "Next week",
       "time": "Time",
@@ -6807,6 +6809,7 @@
       "done": "Done"
     },
     "stamp": {
+      "today": "Today {time}",
       "yesterday": "yesterday {time}"
     },
     "step": {

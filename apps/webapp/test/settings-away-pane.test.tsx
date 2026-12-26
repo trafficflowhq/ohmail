@@ -367,10 +367,11 @@ describe("the away responder's end date", () => {
        focusable and refuses its press, so a filter on `.disabled` accepts every cell in the grid
        — including the ones before `min`, which is how this case first picked a day in August. */
     const grid = within(host.ownerDocument.body).getByRole("dialog", { name: messages.away.untilPick });
-    const cells = within(grid).getAllByRole<HTMLButtonElement>("gridcell")
-      .filter((b) => b.getAttribute("aria-disabled") === null);
+    const cells = [...grid.querySelectorAll<HTMLButtonElement>("[role=gridcell] button")]
+      .filter((b) => !b.disabled && b.getAttribute("aria-disabled") !== "true");
     expect(cells.length, "the picker drew no pickable day").toBeGreaterThan(0);
-    const day = cells[0]!.getAttribute("data-day")!;
+    const day = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+    expect(cells[0]!.textContent, "the first day to pick is tomorrow").toContain(String(Number(day.slice(8))));
     await act(async () => {
       cells[0]!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });

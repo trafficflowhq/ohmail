@@ -66,8 +66,8 @@ const MOUNTED_LISTS = [
   ["ohbox", "OhboxList", "ohbox/OhboxList.tsx", "<OhboxGroup"],
 ] as const;
 const MOUNTED_ROWS = [
-  ["stream/StreamList.tsx", "ItemRow", "rowPeople(m, recipient ?? who)", "rowPeople={rowPeople}"],
-  ["piles/PilesList.tsx", "PileItem", "rowPeople(m, who)", "rowPeople={rowPeople}"],
+  ["stream/StreamList.tsx", "ItemRow", "rowPeople(m, recipient ?? who)", "rowPeople, "],
+  ["piles/PilesList.tsx", "PileItem", "rowPeople(m, who)", "rowPeople }"],
   ["place-list/LetterRows.tsx", "LetterRows", "rowPeople(m,", "useRowPeople()"],
 ] as const;
 const app = (file: string) => readFileSync(repo(`packages/app/src/${file}`), "utf8");
@@ -78,7 +78,7 @@ describe("thread circles are wired into every mail list", () => {
       expect(app("piles/place.ts")).toMatch(/\bList: PilesList\b/);
       const piles = app("piles/PilesList.tsx");
       expect(piles).toContain("const rowPeople = useRowPeople()");
-      expect(piles).toMatch(/<PileItem[\s\S]*?rowPeople=\{rowPeople\}/);
+      expect(piles).toMatch(/<PileItem[\s\S]*?\{\.\.\.\{[^}]*\browPeople\b[^}]*\}\}/);
       expect(sliceOfDeclaration(piles, "PileItem")).toContain("rowPeople(m, who)");
       return;
     }
@@ -95,7 +95,7 @@ describe("thread circles are wired into every mail list", () => {
     expect(app(`${place}/place.ts`)).toMatch(/\bList: StreamList\b/);
     const stream = app("stream/StreamList.tsx");
     expect(stream).toContain("const rowPeople = useRowPeople()");
-    expect(stream).toMatch(/<ItemRow[\s\S]*?rowPeople=\{rowPeople\}/);
+    expect(stream).toMatch(/<ItemRow[\s\S]*?\{\.\.\.\{[^}]*\browPeople\b[^}]*\}\}/);
     expect(sliceOfDeclaration(stream, "ItemRow")).toMatch(/<MailRow[\s\S]*?\{\.\.\.rowPeople\(m, recipient \?\? who\)\}/);
   });
 

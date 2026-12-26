@@ -61,6 +61,10 @@ export const EXEMPT: Record<string, Exemption[]> = {
   "packages/ui/src/composites/FocusReplyOverlay.tsx": [
     { text: "esc", why: "keycap — the run's exit hint names the key" },
   ],
+  "packages/ui/src/base/Overlays/Menu.tsx": [
+    { text: "DIV", why: "a tag name compared in code, never drawn" },
+    { text: "BUTTON", why: "a tag name compared in code, never drawn" },
+  ],
   "apps/webapp/app/components/sender-menu/SenderMenu.tsx": [
     { text: "esc", why: "keycap — the resolve step's and the confirm's step-back hint" },
   ],

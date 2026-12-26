@@ -4,11 +4,12 @@
  * arithmetic is zonal and in calendar fields, never an offset. Storage is unchanged: `bubbleUpAt` stays a UTC instant.
  */
 import {
-  appointmentStamp,
   composeZonedWallClock,
   firstDayOffset,
   fullDateTime,
   morningDayOffset,
+  weekdayDateClock,
+  zonedDayNumber,
   zonedFields,
   zonedWeekday,
   type WallClockVerdict,
@@ -120,9 +121,23 @@ export function dayValueIn(iso: string, zone: string): string {
   return `${String(f.year).padStart(4, "0")}-${pad(f.month)}-${pad(f.day)}`;
 }
 
-/** A horizon as a sentence names it: `09:00` today, `Wed 09:00` inside the week, `16 Nov, 09:00` past it. */
-export function horizonStamp(h: ResurfaceHorizon, now: Date, zone: string, locale: string): string {
-  return appointmentStamp(new Date(h.iso), now, zone, locale);
+/** The day a letter comes back, as a line names it. */
+export type ReturnDay = "thisMorning" | "today" | "tomorrow" | "otherDay";
+
+/**
+ * WHICH DAY A BOOKING IS: its calendar day beside today's where the reader is, never the hours between them, so both
+ * nights the clocks change and the small hours name the right one. Today's is this morning before noon.
+ */
+export function returnDayIn(iso: string, now: Date, zone: string): ReturnDay {
+  const booked = new Date(iso);
+  const days = zonedDayNumber(booked, zone) - zonedDayNumber(now, zone);
+  if (days === 0) return zonedFields(booked, zone).hour < 12 ? "thisMorning" : "today";
+  return days === 1 ? "tomorrow" : "otherDay";
+}
+
+/** A horizon with its weekday, date and hour, as Next week says it: `Mon 28 Dec, 09:00`. */
+export function horizonDay(h: ResurfaceHorizon, zone: string, locale: string): string {
+  return weekdayDateClock(new Date(h.iso), zone, locale);
 }
 
 /** A horizon named whole, as a day of a picker says it: `Fri 20 Nov 2026, 09:00`. */

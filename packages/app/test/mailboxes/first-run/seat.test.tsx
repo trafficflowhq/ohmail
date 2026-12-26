@@ -15,7 +15,7 @@
 import type { EngineMessage } from "@ohmail/wire";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { OhmailEngine } from "@ohmail/client-engine";
 import { CONSENT_BOOT_SCOPE } from "@ohmail/app-logic/consent/consent-state";
 import { useKeyBindings } from "@ohmail/app-logic/keys";
@@ -667,6 +667,9 @@ describe("what the run says of the account is what the ground holds of it", () =
   it("uses mailbox-scoped import and History figures through an evicted window", async () => {
     vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval", "setTimeout", "clearTimeout"] });
     vi.setSystemTime(Date.UTC(2026, 10, 1, 12));
+    /* The estimate counts time that passed, on the clock no correction moves: here the same as the faked one. */
+    const clock = vi.spyOn(performance, "now").mockImplementation(() => Date.now());
+    onTestFinished(() => clock.mockRestore());
     const mailboxId = id("mbx-2");
     let imported = 9000;
     let providerTotal = 9500;

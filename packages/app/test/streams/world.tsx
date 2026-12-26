@@ -8,6 +8,8 @@ import { act, render } from "@testing-library/react";
 import { useSyncExternalStore, type ReactNode } from "react";
 import type { TriagePiles } from "@ohmail/client-engine";
 import type { PilesInput } from "@ohmail/app-logic/piles";
+import { readerZone } from "@ohmail/app-logic/reader";
+import { useDayClock } from "@ohmail/app-logic/session/day-clock";
 import type { StreamInput, StreamLeaveCommit } from "@ohmail/app-logic/streams";
 import type { PlaceEntry } from "../../src/frame/contract.js";
 import { Frame } from "../../src/frame/Frame.js";
@@ -214,6 +216,7 @@ function PilesSeat({
     markSeen: (ids) => said.seen.push(ids),
     write: (id) => said.written.push(id),
     stamp: (iso) => `at ${iso.slice(11, 16)}`,
+    now: useDayClock(null, readerZone()),
     walk: {
       columns: 2,
       list: "the list",

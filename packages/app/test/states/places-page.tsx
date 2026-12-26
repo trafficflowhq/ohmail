@@ -343,6 +343,7 @@ function pilesSeat(pile: PileId): Seat {
         markSeen: seen,
         write: NOTHING,
         stamp,
+        now: new Date(),
       };
       return (
         <PilesAbove input={input}>

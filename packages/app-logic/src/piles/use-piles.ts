@@ -55,6 +55,8 @@ export interface PilesInput {
   readonly close?: (messageId: string) => void;
   /** An instant as a row prints it, in the seat's words (as the Ohbox's rows take theirs). */
   readonly stamp: (iso: string) => string;
+  /** The day the rows are read on, turning at the reader's midnight: a Resurface row names its return by it. */
+  readonly now: Date;
   /** What the list's walk reads of the window and the address, and says in the key sheet. */
   readonly walk: ListWalkSeat;
   readonly entered?: PlaceListInput["entered"];
@@ -79,6 +81,8 @@ export interface PilesModel {
   readonly run: ReplyRun;
   /** An instant as a row prints it: when a row's letter came. */
   readonly stamp: (iso: string) => string;
+  /** The day the rows are read on. */
+  readonly now: Date;
   /** A press on a row: the cursor goes there, the letter opens and its visit is entered. */
   open(row: PileRow): void;
   /** A Resurface row's Done. */
@@ -170,6 +174,7 @@ export function usePiles(input: PilesInput): PilesModel {
     visit: list.visit,
     run,
     stamp: input.stamp,
+    now: input.now,
     open,
     done,
     act,

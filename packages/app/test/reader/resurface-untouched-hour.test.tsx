@@ -51,6 +51,18 @@ function openWith(stored: string | null) {
 
 const timeField = () => screen.getByLabelText("Time") as HTMLInputElement;
 
+describe("an untouched menu in the small hours", () => {
+  it("names this morning and its hour, books it, and keeps no hour", () => {
+    vi.setSystemTime(new Date(2026, 10, 10, 1));
+    const { act, store } = openWith("09:00");
+    const first = screen.getByRole("menuitem", { name: /^This morning/ });
+    expect(first.textContent).toBe("This morning09:00");
+    fireEvent.click(first);
+    expect(act.mock.calls).toEqual([[dayAtIn("2026-11-10", "09:00", readerZone()).iso]]);
+    expect(store).not.toHaveBeenCalled();
+  });
+});
+
 describe("a stored hour that changes while the menu is open", () => {
   it("books the displayed hour and stores nothing when the time was not touched", () => {
     const { act, onClose, store, rerender } = openWith("09:00");

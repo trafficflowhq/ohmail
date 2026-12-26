@@ -21,8 +21,8 @@ import { bookedIn, mountResurface, openResurface, resurfaceTime, zoneIs, type Re
  * ── WHAT IS PINNED HERE ─────────────────────────────────────────────────────────────────────
  *
  *  1. The strip opened at 23:59 and pressed after the day has turned books the moment its line
- *     NAMED — read off the dispatched instant, and off the words beside the answer. A menu that
- *     says "Sun 09:00" and books the Monday has told the person something untrue.
+ *     NAMED — read off the dispatched instant, and off the words of the answer. A menu that
+ *     says "Tomorrow" on the Saturday and books the Monday has told the person something untrue.
  *  2. "Next week" keeps to its line the same way.
  *  2b. A moment that has passed while the menu stood open is not booked: the lines are drawn
  *     again from the clock, and the next press books what they then say. The app left open
@@ -160,7 +160,7 @@ describe("an answer books the moment its line names", () => {
     await mountBar();
     await openStrip();
     clockIs(NEXT_MORNING);
-    await press(/^Tomorrow/);
+    await press(/^This morning/);
     expect(readerDay(booked())).toBe("2026-09-13");
   });
 
@@ -194,10 +194,12 @@ describe("an answer books the moment its line names", () => {
     await openStrip();
     // 09:01 on the 13th: what the line named was a minute ago.
     clockIs(new Date(NEXT_MORNING.getTime() + 4 * 60 * 60_000));
-    const named = noteOf(/^Tomorrow/);
-    await press(/^Tomorrow/);
+    // Coming back to the window reads the day anew: the line's morning is this one by now.
+    await act(async () => { fireEvent.focus(window); });
+    expect(noteOf(/^This morning/)).toContain("09:00");
+    await press(/^This morning/);
     expect(world.log).toEqual([]);
-    expect(noteOf(/^Tomorrow/)).not.toBe(named);
+    expect(screen.queryByRole("menuitem", { name: /^This morning/ })).toBeNull();
     await press(/^Tomorrow/);
     expect(readerDay(booked())).toBe("2026-09-14");
   });
