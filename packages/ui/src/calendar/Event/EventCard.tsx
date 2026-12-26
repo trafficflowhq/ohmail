@@ -277,27 +277,32 @@ function CardRows({ status, rows }: Pick<EventCardProps, "status" | "rows">) {
  * the pan, and waits for the calendar's views, which bring the sheet's content and its scroll.
  */
 function useSheetPull(on: boolean, close: Way) {
-  const pull = useRef<{ from: number; by: number } | null>(null);
+  const pull = useRef<{ id: number; from: number; by: number } | null>(null);
   if (!on) return {};
+  /* Only the finger that started the pull may move it, close it or cancel it; no truthiness: older events can carry no id on both ends. */
+  const mine = (event: PointerEvent<HTMLDivElement>) => !!pull.current && pull.current.id === event.pointerId;
   return {
     onPointerDown: (event: PointerEvent<HTMLDivElement>) => {
+      if (pull.current) return;
       if (!(event.target as Element).closest?.(".oh-ecard-grab")) return;
       /* The pull is heard to its end wherever the pointer goes: a mouse that leaves the sheet and lets go there has let go. */
       event.currentTarget.setPointerCapture?.(event.pointerId);
-      pull.current = { from: cssPoint(event).y, by: 0 };
+      pull.current = { id: event.pointerId, from: cssPoint(event).y, by: 0 };
     },
     onPointerMove: (event: PointerEvent<HTMLDivElement>) => {
-      if (!pull.current) return;
-      pull.current.by = Math.max(0, cssPoint(event).y - pull.current.from);
-      event.currentTarget.style.translate = `0 ${pull.current.by}px`;
+      if (!mine(event)) return;
+      pull.current!.by = Math.max(0, cssPoint(event).y - pull.current!.from);
+      event.currentTarget.style.translate = `0 ${pull.current!.by}px`;
     },
     onPointerUp: (event: PointerEvent<HTMLDivElement>) => {
-      const was = pull.current;
+      if (!mine(event)) return;
+      const was = pull.current!;
       pull.current = null;
       event.currentTarget.style.translate = "";
-      if (was && was.by >= PULL_TO_CLOSE) close.onPress?.(event as never);
+      if (was.by >= PULL_TO_CLOSE) close.onPress?.(event as never);
     },
     onPointerCancel: (event: PointerEvent<HTMLDivElement>) => {
+      if (!mine(event)) return;
       pull.current = null;
       event.currentTarget.style.translate = "";
     },

@@ -48,7 +48,11 @@ export function TickList(props: TickListProps) {
   return (
     <div className="oh-ticklist">
       <header className="oh-ticklist-head">
-        <h2 className="oh-text oh-display oh-ticklist-count">
+        <h2
+          className="oh-text oh-display oh-ticklist-count"
+          /* The count is heard when the field changes who matches; the field and the rows stay outside. */
+          {...(find && !settled ? { "aria-live": "polite", "aria-atomic": true } : {})}
+        >
           <span className="oh-ticklist-figure">{figure}</span> {words}
         </h2>
         {find && !settled ? (

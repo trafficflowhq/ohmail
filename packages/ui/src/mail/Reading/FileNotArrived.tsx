@@ -1,3 +1,4 @@
+import { useId } from "react";
 import { Button, mailContextTrigger, type Point } from "../../base/index.js";
 import "./file-not-arrived.css";
 import "./file-tile.css";
@@ -30,13 +31,16 @@ export type FileNotArrivedProps =
 
 /** A file that did not arrive: the tile stays, and its second line says its state. */
 export function FileNotArrived(props: FileNotArrivedProps) {
+  const nameId = useId();
   if (props.state === "list") return <WarnRow way={props.way}>{props.line}</WarnRow>;
   const { state, kind, name, line } = props;
   const inside = (
     <>
       <i className="oh-file-kind">{kind}</i>
       <span className="oh-file-name">
-        <b className="oh-file-title">{name}</b>
+        <b className="oh-file-title" id={nameId}>
+          {name}
+        </b>
         <span className="oh-file-size" role={state === "large" ? undefined : "status"}>
           {line}
         </span>
@@ -62,6 +66,8 @@ export function FileNotArrived(props: FileNotArrivedProps) {
             kind="two"
             size="s"
             label={props.way.full}
+            /* Without a spoken full name, the description says which file the second try fetches. */
+            describedBy={props.way.full ? undefined : nameId}
             busy={props.way.busy}
             onPress={props.way.onPress}
           >

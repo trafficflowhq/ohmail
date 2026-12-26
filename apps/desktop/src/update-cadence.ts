@@ -98,14 +98,20 @@ export function installRefused(report: UpdateReport): boolean {
  * (`installRefused` is the classifier both use). `floor` is the earliest instant a check
  * may be counted from: the WINDOW OPENING for a shell with no last check to report, and the
  * LAST PRESS, which stops a press that produced neither `checking` nor a stamp from being
- * re-pressed every tick. The instant compared is the LATER of the two.
+ * re-pressed every tick. The instant compared is the LATER of the two — except a stamp LATER
+ * THAN NOW, which is a clock that has been put BACK: it is ignored and the floor alone is
+ * counted, so a successful poll still buys its period. The floor is passed as it stands even
+ * when it lies in the future; `periodElapsed` reads a future instant as elapsed, which permits
+ * the first check after the correction.
  */
 export function checkDue(report: UpdateReport, now: number, floor: number): boolean {
   if (!report.canCheck) return false;
   /* A scheduled download that failed waits a day for the next scheduled one: hourly, a broken release would be
      fetched whole every hour. A press still retries at once. */
   const period = scheduledDownloadFailed(report) ? UPDATE_PERIOD_MS : CHECK_EVERY_MS;
-  return periodElapsed(Math.max(report.lastCheckedAt ?? floor, floor), now, period);
+  const stamp = report.lastCheckedAt;
+  const since = stamp !== null && stamp <= now ? stamp : floor;
+  return periodElapsed(Math.max(since, floor), now, period);
 }
 
 /** A scheduled check running, or one that could not reach the feed: neither says anything about the offer. */
@@ -378,7 +384,7 @@ export function startUpdateCadence(options: UpdateCadenceOptions = {}): () => vo
        buys the recovery and stops short of a recurring dialog. */
     const givenUp = installWasRefused && checksSinceRefusal >= INSTALL_RETRIES;
 
-    if (givenUp || !checkDue(report, now(), Math.max(armedAt, askedAt ?? armedAt))) {
+    if (givenUp || !checkDue(report, now(), askedAt ?? armedAt)) {
       /* Nothing was attempted, so a part-spent run of refusals is not carried into a later period:
          it would silently shorten that period's allowance to whatever was left of this one. */
       refusedRequests = 0;

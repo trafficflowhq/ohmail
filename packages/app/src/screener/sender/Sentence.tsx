@@ -224,7 +224,14 @@ export function DecisionLines({ sender }: { sender: ScreenerSenderDTO }) {
     const first = reason.match(/^(.{0,86}?\p{L}{3}[.!?])\s+(\p{Lu}.*)$/su);
     explanation = first?.[2] ?? reason;
     reason =
-      first?.[1] ?? (expanded === sender.id ? null : reason.slice(0, 86).replace(/\s+\S*$/u, "") + "…");
+      first?.[1] ??
+      (expanded === sender.id
+        ? null
+        : reason
+            .slice(0, 86)
+            // A slice can cut a multi-unit character in half; a lone half shows as a broken glyph.
+            .replace(/[\uD800-\uDBFF]$/, "")
+            .replace(/\s+\S*$/u, "") + "…");
   }
   const summary = words.dest !== null && (
     <>

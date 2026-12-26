@@ -47,8 +47,8 @@ export function SettingsMenu({ menu, current, phone, leading, calendarFirst, too
       if (offsetTop < scrollTop) {
         scroller.scrollTop = offsetTop;
       } else if (offsetTop + offsetHeight > scrollTop + clientHeight) {
-        // Leave room for the entry beneath the selected section.
-        scroller.scrollTop = offsetTop + 2 * offsetHeight - clientHeight;
+        // Leave room for the entry beneath the selected section, but never hide the section's own start.
+        scroller.scrollTop = Math.min(offsetTop, offsetTop + 2 * offsetHeight - clientHeight);
       }
     };
     if (typeof ResizeObserver !== "function") {

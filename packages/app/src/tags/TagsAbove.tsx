@@ -8,13 +8,15 @@ export function TagsAbove({ model, children }: { model: TagsModel; children: Rea
   const t = useText("tags");
   const ohbox = useText("ohbox");
   const reader = useText("reader");
-  const unread = model.list.rows.filter((row) => row.unread).length;
-  const label = unread > 0 ? ohbox("blank.unread", { count: unread }) : reader("blank.none");
+  // A letter carrying two tags stands in two groups but is counted once.
+  const unread = new Set<string>();
+  for (const row of model.list.rows) if (row.unread) unread.add(row.id);
+  const label = unread.size > 0 ? ohbox("blank.unread", { count: unread.size }) : reader("blank.none");
   return (
     <TagsModelContext.Provider value={model}>
       <PlaceMeeting
         visit={model.list.visit}
-        blank={model.loading ? null : { label, hot: unread > 0 }}
+        blank={model.loading ? null : { label, hot: unread.size > 0 }}
         steps={{ up: t("step.up"), down: t("step.down") }}
       >
         {children}

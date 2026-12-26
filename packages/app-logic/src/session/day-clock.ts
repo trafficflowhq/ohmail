@@ -46,6 +46,8 @@ export function useDayClock(given: Date | null, zone: string): Date {
         ? prev
         : new Date()));
     };
+    /* A zone chosen late can already be on a new day: refresh once now, not on the next tick. */
+    refresh();
     const id = setInterval(refresh, DAY_WATCH_MS);
     /* A sleeping tab has its timers suspended: coming back must refresh without waiting for the next tick.
        The globals stay behind the host: listeners on the global object, the looking read shared. */

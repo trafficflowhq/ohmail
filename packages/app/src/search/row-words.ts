@@ -14,11 +14,27 @@ export interface MarkedSubject {
   readonly after: string;
 }
 
+/** Where the whole word stands: a term made only of letters and numbers stands alone between non-word ends. */
+function wholeWordAt(lower: string, term: string): number {
+  if (!/^[\p{L}\p{N}]+$/u.test(term)) return -1;
+  for (let i = lower.indexOf(term); i >= 0; i = lower.indexOf(term, i + 1)) {
+    const j = i + term.length;
+    if (
+      !/[\p{L}\p{N}]$/u.test(lower.slice(Math.max(0, i - 2), i)) &&
+      !/^[\p{L}\p{N}]/u.test(lower.slice(j, j + 2))
+    ) {
+      return i;
+    }
+  }
+  return -1;
+}
+
 export function markedSubject(subject: string, hit: Pick<SearchHit, "matches">): MarkedSubject | null {
   const lower = subject.toLowerCase();
   const match = hit.matches.find(({ term }) => term !== "" && lower.includes(term.toLowerCase()));
   if (!match) return null;
-  const at = lower.indexOf(match.term.toLowerCase());
+  const whole = wholeWordAt(lower, match.term.toLowerCase());
+  const at = whole >= 0 ? whole : lower.indexOf(match.term.toLowerCase());
   if (at < 0) return null;
   const limit = at + match.term.toLowerCase().length;
   let start = at;

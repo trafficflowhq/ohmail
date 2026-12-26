@@ -99,6 +99,7 @@ function HeldHead({
   const address = displayAddress(from.address);
   return (
     <MessageHead
+      staticMetadata
       sender={{ name: from.name?.trim() || address, address, onPress: onPerson }}
       note={note}
       stamp={{ when: letter.time, full: false, title: letter.time }}

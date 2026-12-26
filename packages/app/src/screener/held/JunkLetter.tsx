@@ -184,6 +184,7 @@ export function JunkLetter({
       <Message
         head={
           <MessageHead
+            staticMetadata
             sender={{ name: who, address: displayAddress(item.from.address) }}
             stamp={{ when: stamp.when, full: false, title: stamp.when }}
           />

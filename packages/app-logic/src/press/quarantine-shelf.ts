@@ -23,13 +23,19 @@ export function shelfRowMatches(row: SpamRow, query: string): boolean {
   return senderMatches(row.sender, query);
 }
 
+/** One comparison spelling: one case, one NFC form, and the final sigma folded to the plain one. */
+function comparable(text: string): string {
+  return text.toLowerCase().normalize("NFC").replaceAll("ς", "σ");
+}
+
 /** The same rule over a Screener sender of any section: name, address, held subjects. */
 export function senderMatches(sender: Pick<SpamRow["sender"], "from" | "held">, query: string): boolean {
-  // One spelling on both sides: a name can come with its umlaut as two characters.
-  const q = query.trim().toLowerCase().normalize("NFC");
+  // One spelling on both sides: a name can come with its umlaut as two characters, and lower-casing
+  // a prefix can end on a final sigma where the stored text has a plain one.
+  const q = comparable(query.trim());
   if (q.length === 0) return true;
   const { from, held } = sender;
-  return from.address.toLowerCase().normalize("NFC").includes(q)
-    || (from.name?.toLowerCase().normalize("NFC").includes(q) ?? false)
-    || held.some((m) => m.subject.toLowerCase().normalize("NFC").includes(q));
+  return comparable(from.address).includes(q)
+    || (from.name ? comparable(from.name).includes(q) : false)
+    || held.some((m) => comparable(m.subject).includes(q));
 }

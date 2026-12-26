@@ -4,7 +4,7 @@
  * (`moveLettersIntoFolder`: the move every place sends, through the frame's one press seam, one sentence and one
  * Undo). Null where nothing can be moved into a folder here: no folders in the mirror, no press seam, no frame.
  */
-import { useContext, useMemo, useState } from "react";
+import { useContext, useEffect, useMemo, useState } from "react";
 import type { EngineMessage, FolderEntity } from "@ohmail/wire";
 import type { EntityReader } from "@ohmail/client-engine";
 import type { DragSource, RailDropTarget } from "@ohmail/app-logic/lists/drag-source";
@@ -78,6 +78,10 @@ export function useFolderMovePicker(ids: readonly string[], done?: () => void) {
   const offer = useFolderMoveOffer();
   const t = useText("folder");
   const [find, setFind] = useState("");
+  /* A closed menu keeps no typed find: the bulk toolbar stays mounted, so a fresh selection must start clean. */
+  useEffect(() => {
+    if (ids.length === 0) setFind("");
+  }, [ids.length]);
   if (offer === null) return undefined;
   const all = offer.into(ids);
   if (all.length === 0) return undefined;

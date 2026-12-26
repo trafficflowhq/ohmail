@@ -161,7 +161,11 @@ function settleHistory(
       }
     }
   }
-  for (const [id, at] of account.retryAt) if (nowMs >= at) account.retryAt.delete(id);
+  for (const [id, at] of account.retryAt) {
+    if (nowMs >= at) account.retryAt.delete(id);
+    // A clock jump back can leave a deadline far in the future; keep it at one retry away.
+    else if (at - nowMs > INVITATION_RETRY_MS) account.retryAt.set(id, nowMs + INVITATION_RETRY_MS);
+  }
 }
 
 /** The main desktop window shares receipt history and retry deadlines across emitter replacements. */

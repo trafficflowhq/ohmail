@@ -1,5 +1,5 @@
 /** WHEN A LISTED EVENT IS, in words: its day, and its hours or "all day"; a day across many days names its last. */
-import { clockTime, dayLong, dayShort, yearOf } from "@ohmail/app-logic/calendar";
+import { addDays, clockTime, dayLong, dayShort, yearOf } from "@ohmail/app-logic/calendar";
 import type { InvitationRow } from "@ohmail/app-logic/calendar/invitations";
 import type { Text } from "../text/index.js";
 
@@ -20,8 +20,9 @@ export function whenOf(
       : t("span", { from: name(span.first), to: name(span.last) });
   const from = clockTime(span.startMinute ?? 0, locale);
   const to = span.endMinute === null ? null : clockTime(span.endMinute, locale);
-  if (span.endDay && to !== null)
-    return t("span", { from: `${name(span.first)}, ${from}`, to: `${name(span.endDay)}, ${to}` });
+  const endDate = span.endDay ?? (span.endMinute === 1440 ? addDays(span.last, 1) : span.last);
+  if (endDate !== span.first && to !== null)
+    return t("span", { from: `${name(span.first)}, ${from}`, to: `${name(endDate)}, ${to}` });
   const hours = to === null || to === from ? from : t("span", { from, to });
   return `${name(span.first)}, ${hours}`;
 }

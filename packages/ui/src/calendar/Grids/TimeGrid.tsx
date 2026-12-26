@@ -160,7 +160,20 @@ function Column({
   useLayoutEffect(() => {
     const canvas = column.current;
     const owner = canvas?.ownerDocument;
-    if (hasCursor && owner?.activeElement === owner?.body) canvas?.focus({ preventScroll: true });
+    if (!hasCursor || !canvas || !owner) return;
+    const active = owner.activeElement;
+    if (active === owner.body) {
+      canvas.focus({ preventScroll: true });
+      return;
+    }
+    // The old day keeps the keyboard at tabindex -1 when the cursor moves across;
+    // hand it over only when both days share one grid.
+    if (active instanceof HTMLElement && active.matches('.oh-tg-in[tabindex="-1"]')) {
+      const grid = canvas.closest(".oh-tg-grid");
+      if (grid !== null && active.closest(".oh-tg-grid") === grid) {
+        canvas.focus({ preventScroll: true });
+      }
+    }
   }, [hasCursor]);
   const at = (minutes: number): number => minuteTop(minutes, frame.firstHour, frame.hourHeight);
   const { onDayPointerDown, onDayContextMenu, onDayMenuKey } = props;

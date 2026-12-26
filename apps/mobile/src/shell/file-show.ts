@@ -12,6 +12,7 @@
 import type { FileShown, Requests } from "./bridge-kinds";
 import { isAttachmentId } from "./bridge-kinds";
 import { cleanFileName, cleanMime } from "./file-save";
+import { pieceBytes } from "./framing";
 import type { HttpDoor } from "./http-door";
 
 /**
@@ -29,10 +30,26 @@ export const SHOWN_TYPES: ReadonlyMap<string, readonly string[]> = new Map([
   ["text/plain", [".txt"]],
 ]);
 
-/** The sender's name for the file, made plain (`cleanFileName`), ending in one of its type's extensions. */
+/** The most bytes a cached file's name may hold: the phone's file name limit, so a long sender's name fits. */
+const NAME_MAX_BYTES = 255;
+
+/** The sender's name for the file, made plain (`cleanFileName`), ending in one of its type's extensions, cut to
+ * `NAME_MAX_BYTES` UTF-8 bytes: the stem keeps whole characters and the extension always stays. */
 function shownName(raw: string | null, exts: readonly string[]): string {
   const name = cleanFileName(raw ?? "attachment");
-  return exts.some((ext) => name.toLowerCase().endsWith(ext)) ? name : `${name}${exts[0]}`;
+  const lower = name.toLowerCase();
+  const cut = exts.find((ext) => lower.endsWith(ext));
+  const stem = cut === undefined ? name : name.slice(0, name.length - cut.length);
+  const suffix = cut === undefined ? exts[0] : name.slice(stem.length);
+  let room = NAME_MAX_BYTES - (pieceBytes(suffix) ?? suffix.length);
+  let kept = "";
+  for (const ch of stem) {
+    const bytes = pieceBytes(ch);
+    if (bytes === null || bytes > room) break;
+    kept += ch;
+    room -= bytes;
+  }
+  return `${kept}${suffix}`;
 }
 
 export interface FileShowDeps {

@@ -77,8 +77,14 @@ export function calendarSampleOf(input: CalendarSampleInput, before: CalendarSam
       }
       continue;
     }
-    const organizes = organizer === null ? record.myAnswer === null : own.has(organizer);
-    const invitees = record.invitees.filter((i) => !own.has(addressOf(i.address)));
+    const organizes =
+      organizer === null ? record.myAnswer === null : own.has(organizer) || record.ownOrganizer === true;
+    // A verified alias organizer's own seat is not a guest answer.
+    const invitees = record.invitees.filter(
+      (i) =>
+        !own.has(addressOf(i.address)) &&
+        !(record.ownOrganizer === true && organizer === addressOf(i.address)),
+    );
     if (mine || !organizes || invitees.length === 0) continue;
     const [yes, maybe, no] = COUNTED.map((answer) => invitees.filter((i) => i.answer === answer).length);
     answers.set(record.id, [yes!, maybe!, no!]);

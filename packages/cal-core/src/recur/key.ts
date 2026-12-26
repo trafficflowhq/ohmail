@@ -47,7 +47,8 @@ export function recurrenceKeyString(key: RecurrenceKey): string {
 }
 
 const DIGITS = /^-?\d+$/;
-const WALL_KEY = /^([^|]*)\|(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})?\|false$/;
+// The zone is greedy: a name may carry a bar, so it runs up to the anchored clock suffix.
+const WALL_KEY = /^(.*)\|(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})?\|false$/;
 
 /**
  * The time a stored key string names, in the kind the series starts in: the core writes a moment's milliseconds

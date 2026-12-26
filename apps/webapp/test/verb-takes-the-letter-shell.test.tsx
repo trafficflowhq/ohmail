@@ -781,7 +781,7 @@ describe("Answer later, Parked and Resurface hold a conversation as one row", ()
    */
   const rowDone = (host: HTMLElement): HTMLElement => {
     const slot = resurfacedRows(host)[0]?.parentElement;
-    const done = [...(slot?.querySelectorAll<HTMLElement>("button") ?? [])].find((b) => b.textContent?.trim() === "Done");
+    const done = [...(slot?.querySelectorAll<HTMLElement>("button") ?? [])].find((b) => b.getAttribute("aria-label") === "Done");
     expect(done, "the row's Done").toBeTruthy();
     return done!;
   };

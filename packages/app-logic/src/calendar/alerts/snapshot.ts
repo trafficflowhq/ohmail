@@ -89,6 +89,11 @@ function waitsForAnswer(record: CalendarEventRecord, own: ReadonlySet<string>): 
   );
 }
 
+/** An occurrence the widget does not list: called off, a busy-only calendar without a busy block, or declined. */
+function notListed(record: CalendarEventRecord, busyOnly: boolean): boolean {
+  return record.status === "cancelled" || (busyOnly ? !record.busy : shownAnswerOf(record) === "declined");
+}
+
 /** The calendar's snapshot for `scope`, or `null` where the scope is no account's or the reader's zone is not known. */
 export function calendarSnapshotOf(input: SnapshotInput): CalendarSnapshot | null {
   const alerts = aheadSet(input.scope, input.alertsOn ? alertsAhead(input) : [], input.nowMs);
@@ -120,7 +125,7 @@ export function calendarSnapshotOf(input: SnapshotInput): CalendarSnapshot | nul
   for (const o of shown) {
     const { record } = o;
     const busyOnly = o.calendar.access === "busy";
-    if (record.status === "cancelled" || (busyOnly ? !record.busy : record.myAnswer === "declined")) continue;
+    if (notListed(record, busyOnly)) continue;
     const label = busyOnly ? { as: "busy" as const } : eventLabel(record, input.widgetTitles);
     const span = daySpanOf(o.occurrence, input.zone, input.zones);
     const startMs = startMsOf(o.occurrence.start, input.zone, input.zones);

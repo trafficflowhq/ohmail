@@ -29,7 +29,8 @@ export function shelfFacts(
   }
   if (segment === "spam" && sender.held.length > 1)
     labels.push(t("place.heldLabel", { count: sender.held.length }));
-  return { labels };
+  /* The same order and delimiter as a waiting row's sentence, for the row's spoken description. */
+  return { labels, spoken: labels.join(" · ") || undefined };
 }
 
 const places = [...ROUTE_PLACES, { dest: "spam", icon: "spam" }] as const;

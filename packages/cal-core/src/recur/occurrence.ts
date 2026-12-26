@@ -8,7 +8,7 @@ import { sameName } from "../ical/lines.js";
 import { timeProperty } from "../ical/values.js";
 import { isValidWall, wallIn } from "../time/arith.js";
 import type { EventTime, ZoneSource } from "../time/types.js";
-import type { RecurrenceKey } from "./key.js";
+import { recurrenceKeyOf, recurrenceKeyString, type RecurrenceKey } from "./key.js";
 import type { Occurrence } from "./series.js";
 
 /**
@@ -45,6 +45,9 @@ export function changedOccurrence(o: Occurrence, zones: ZoneSource): CalEvent {
   const at = kept.findIndex((p) => sameName(p.name, "DTSTART"));
   let component: Component = { ...from, properties: at < 0 ? [...kept, id] : [...kept.slice(0, at), id, ...kept.slice(at)] };
   component = withProperty(component, "DTSTART", timeProperty("DTSTART", o.start, params("DTSTART")));
+  // An added period may run past the series' own length: its end is written down, for the inherited DURATION would cut it short.
+  const longPeriod = o.source === "rule" && propertyOf(from, "DTEND") === null && base.added.some((a) => (a.end !== null || a.duration !== null) && recurrenceKeyString(recurrenceKeyOf(a.start, zones)) === recurrenceKeyString(o.key));
   if (propertyOf(from, "DTEND") !== null) component = withProperty(component, "DTEND", timeProperty("DTEND", o.end, params("DTEND")));
+  else if (longPeriod) component = withProperty(withProperty(component, "DURATION", null), "DTEND", timeProperty("DTEND", o.end));
   return eventOf(component);
 }

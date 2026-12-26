@@ -1695,12 +1695,13 @@ export function countPlainVanished(client: unknown): boolean {
 }
 
 const IMAP_MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
-const IMAP_DATE_TIME = /^\s*(\d{1,2})-([A-Za-z]{3})-(\d{4}) (\d{2}):(\d{2}):(\d{2}) ([+-])(\d{2})(\d{2})\s*$/;
+const IMAP_DATE_TIME = /^\s*(\d{1,2})-([A-Za-z]{3})-(\d{4}) (\d{2}):(\d{2}):(\d{2}) ([+-])(\d{2}):?(\d{2})\s*$/;
 
 /**
  * An RFC 3501 date-time (`dd-Mon-yyyy HH:MM:SS ±HHMM`) as an instant, read by hand. imapflow reads
  * INTERNALDATE with `new Date(value)` and keeps the raw string when the runtime refuses it, as the
  * phone's engine does; every letter a phone stored then had no arrival time. A valid Date passes.
+ * Some servers put a colon inside the zone offset (`±HH:MM`); one optional colon is allowed there.
  */
 export function imapDateTime(v: unknown): Date | null {
   if (v instanceof Date) return Number.isFinite(v.getTime()) ? v : null;

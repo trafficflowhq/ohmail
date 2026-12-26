@@ -275,7 +275,7 @@
       "brand_mismatch": "The sender’s name does not match their domain.",
       "share_link": "This message contains a shared document link.",
       "personal_letter": "This looks like a personal letter.",
-      "correspondent": "You wrote first.",
+      "correspondent": "You have been in contact before.",
       "conversation": "This person replied in your conversation."
     },
     "aiReasonLine": {

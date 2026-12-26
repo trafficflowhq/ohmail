@@ -101,8 +101,10 @@ export interface SearchResult<T> {
 export function searchEvents<T extends Placed>(q: SearchQuery<T>): SearchResult<T> {
   const typed = wordsOf(q.query);
   if (!typed.length) return { any: false, hits: [], readAs: "", unplaced: 0 };
-  const read: (string | undefined)[] = [];
   const hits: SearchHit<T>[] = [];
+  // One whole reading over all placed text hits; any two hits reading the query differently cancel it.
+  let read: string | null = null;
+  let disagree = false;
   let unplaced = 0;
   for (const item of q.items) {
     const dateSpan = q.date ? daySpanOf(item, q.zone, q.zones) : null;
@@ -144,9 +146,9 @@ export function searchEvents<T extends Placed>(q: SearchQuery<T>): SearchResult<
       unplaced++;
       continue;
     }
-    as.forEach((r, i) => {
-      if (read[i] === undefined || read[i] === typed[i]) read[i] = r;
-    });
+    const whole = as.join(" ");
+    if (read === null) read = whole;
+    else if (read !== whole) disagree = true;
     hits.push({
       key: q.keyOf(item),
       item,
@@ -163,6 +165,6 @@ export function searchEvents<T extends Placed>(q: SearchQuery<T>): SearchResult<
     if (a.day !== b.day) return (a.day < b.day ? -1 : 1) * (ua ? 1 : -1);
     return (a.startMinute ?? -1) - (b.startMinute ?? -1);
   });
-  const said = typed.map((w, i) => read[i] ?? w).join(" ");
-  return { any: true, hits, readAs: said !== typed.join(" ") ? said : "", unplaced };
+  const typedText = typed.join(" ");
+  return { any: true, hits, readAs: disagree || read === null || read === typedText ? "" : read, unplaced };
 }

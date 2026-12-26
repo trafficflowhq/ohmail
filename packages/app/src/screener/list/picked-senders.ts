@@ -80,13 +80,15 @@ export function usePickedSenders({
       : [],
   );
   const { decidePicked } = view;
+  /* One set per call: a large ticked range must not scan the ids array once per row. */
+  const pickedIds = new Set(selection.ids);
   const kept =
     segment === "waiting"
       ? []
       : keptVerbs(
           all,
           segment,
-          view.rows.filter((row) => selection.ids.includes(viewSender(row).id)),
+          view.rows.filter((row) => pickedIds.has(viewSender(row).id)),
           t,
         );
   const verbs: PanelVerb[] =

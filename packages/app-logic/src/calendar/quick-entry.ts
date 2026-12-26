@@ -96,10 +96,12 @@ function namedRange(words: Word[], at: number, today: string): Part<DatePart> | 
   const short = /^(\d{1,2})\.?[-–—](\d{1,2})\.?$/.exec(keyAt(words, at));
   if (short) {
     const month = MONTHS.findIndex((names) => names.includes(keyAt(words, at + 1).replace(/\.$/, "")));
-    const day = civil(Number(short[1]), month + 1, today);
-    const endDay = civil(Number(short[2]), month + 1, day ?? today);
+    const yearWord = keyAt(words, at + 2);
+    const year = /^(?:19|20)\d{2}$/.test(yearWord) ? Number(yearWord) : undefined;
+    const day = civil(Number(short[1]), month + 1, today, year);
+    const endDay = civil(Number(short[2]), month + 1, day ?? today, year);
     return day && endDay && month >= 0 && Number(short[2]) >= Number(short[1])
-      ? found(2, { day, endDay })
+      ? found(year === undefined ? 2 : 3, { day, endDay })
       : undefined;
   }
   const first = namedDate(words, at, today);

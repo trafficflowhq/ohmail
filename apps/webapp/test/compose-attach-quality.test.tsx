@@ -762,7 +762,7 @@ describe("a file on the letter opens in the preview", () => {
     const url = URL as unknown as Mutable;
     url.createObjectURL = (blob: Blob) => { made.push(`blob:http://localhost/${blob.size}-${made.length}`); return made.at(-1)!; };
     url.revokeObjectURL = (value: string) => { letGo.push(value); };
-    // The browsers this runs in have `Blob.text`; the test's document does not.
+    // The browsers this runs in have `Blob.text` and `Blob.arrayBuffer`; the test's document does not.
     (Blob.prototype as unknown as Mutable).text = function text(this: Blob) {
       return new Promise((resolve) => {
         const reader = new FileReader();
@@ -770,11 +770,19 @@ describe("a file on the letter opens in the preview", () => {
         reader.readAsText(this);
       });
     };
+    (Blob.prototype as unknown as Mutable).arrayBuffer = function arrayBuffer(this: Blob) {
+      return new Promise((resolve) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.readAsArrayBuffer(this);
+      });
+    };
   });
   afterEach(() => {
     delete (URL as unknown as Mutable).createObjectURL;
     delete (URL as unknown as Mutable).revokeObjectURL;
     delete (Blob.prototype as unknown as Mutable).text;
+    delete (Blob.prototype as unknown as Mutable).arrayBuffer;
   });
 
   it("the arrows walk every file; one it cannot show and a text it cuts say so without offering a download", async () => {

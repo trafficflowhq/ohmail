@@ -91,7 +91,13 @@ export function useSearchFilterLink(
     previous.current = { pressed, narrowing, linkedTag };
     // A tag read from a new address already has a link.
     if (prior.linkedTag !== linkedTag || (prior.pressed === pressed && prior.narrowing === narrowing)) return;
-    if (narrowed(narrowing) || query.trim() || openId != null || Object.keys(linkWords ?? {}).length > 0) {
+    if (
+      pressed.length > 0 ||
+      narrowed(narrowing) ||
+      query.trim() ||
+      openId != null ||
+      Object.keys(linkWords ?? {}).length > 0
+    ) {
       onRefine?.(searchLink(query, pressed, narrowing));
     }
   }, [pressed, narrowing, query, openId, linkWords, linkedTag, onRefine]);

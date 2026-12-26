@@ -1,7 +1,7 @@
 import { useContext, useState, type ComponentProps } from "react";
 import { ContactCard } from "@ohmail/ui/mail";
 import type { RulesInPlay } from "@ohmail/client-engine";
-import type { Folder } from "@ohmail/wire";
+import type { Folder, RuleEntity } from "@ohmail/wire";
 import { MenuItem } from "@ohmail/ui/base";
 import { placeOfFolder } from "@ohmail/app-logic/reader";
 import { ConsentContext } from "@ohmail/app-logic/consent";
@@ -244,6 +244,14 @@ function auditAction(
   };
 }
 
+/**
+ * The rules the card names while nothing is in play: at the whole domain only rules of the domain itself, because
+ * a person's own rule says nothing of the others writing from there.
+ */
+function fallbackRules(rules: readonly RuleEntity[], scope: ScreeningScope): readonly RuleEntity[] {
+  return scope === "domain" ? rules.filter((rule) => rule.kind === "domain") : rules;
+}
+
 function screeningExtras({
   sender,
   moving,
@@ -284,7 +292,7 @@ function screeningExtras({
   const ruleLines =
     inPlay.lines.length > 0 || inPlay.inside
       ? inPlay.lines.flatMap(({ rules: [rule], count }) => (rule ? [{ rule, count }] : []))
-      : sender.rules.map((rule) => ({ rule, count: null }));
+      : fallbackRules(sender.rules, scopeHere).map((rule) => ({ rule, count: null }));
   const ownPlace = (folder: Folder) =>
     placeName((placeOfFolder(folder) as ScreeningPlace | null) ?? "history");
   return {

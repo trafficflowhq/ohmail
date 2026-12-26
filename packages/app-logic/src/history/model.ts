@@ -83,10 +83,21 @@ export function useHistoryList(input: HistoryInput): HistoryModel {
   };
 }
 
-/** The month an instant stands in on the reader's calendar, "2026-11"; null for no date. */
-function monthIn(iso: string | null | undefined, zone: string): string | null {
+/**
+ * The month an instant stands in on the reader's calendar, "2026-11"; null for no date.
+ * `zoneChecked` means the zone has been validated once already: for a UTC day 2 through 27 the
+ * wall-clock year and month are the UTC ones whatever the offset, because no real zone is more
+ * than a day off — shifting at most a day cannot reach day 1 or the last day of the month.
+ */
+function monthIn(iso: string | null | undefined, zone: string, zoneChecked: boolean): string | null {
   const when = iso ? new Date(iso) : null;
   if (when === null || Number.isNaN(when.getTime())) return null;
+  if (zoneChecked) {
+    const day = when.getUTCDate();
+    const year = when.getUTCFullYear();
+    if (day >= 2 && day <= 27 && year > 0)
+      return `${year}-${String(when.getUTCMonth() + 1).padStart(2, "0")}`;
+  }
   const { year, month } = zonedFields(when, zone);
   return `${year}-${String(month).padStart(2, "0")}`;
 }
@@ -98,8 +109,10 @@ function monthIn(iso: string | null | undefined, zone: string): string | null {
 export function monthsOf(rows: readonly EngineMessage[], zone: string): HistoryMonth[] {
   const out: HistoryMonth[] = [];
   const at = new Map<string | null, number>();
+  let zoneChecked = false;
   for (const [start, m] of rows.entries()) {
-    const month = monthIn(m.sortAt ?? m.date, zone);
+    const month = monthIn(m.sortAt ?? m.date, zone, zoneChecked);
+    if (month !== null) zoneChecked = true;
     const was = at.get(month);
     if (was === undefined) {
       at.set(month, out.length);

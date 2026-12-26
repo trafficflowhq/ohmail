@@ -5,6 +5,9 @@ import { newTagName } from "../settings/tags/model.js";
 import { useText } from "../text/index.js";
 import { tagHue } from "./colours.js";
 
+// An imported name may hold repeated spaces; compare the way the server looks a name up.
+const normalized = (name: string) => name.trim().replace(/\s+/g, " ").toLowerCase();
+
 export function TagPicker({
   anchor,
   point,
@@ -32,8 +35,9 @@ export function TagPicker({
   // The server collapses repeated whitespace before looking up the name.
   const draft = newTagName(tags, query.replace(/\s+/g, " "));
   const sought = draft?.name.toLowerCase() ?? "";
-  const shown = tags.filter(({ name }) => name.toLowerCase().includes(sought));
-  const create = onCreate && draft && !draft.taken ? draft.name : null;
+  const shown = tags.filter(({ name }) => normalized(name).includes(sought));
+  const exact = shown.find(({ name }) => normalized(name) === sought);
+  const create = onCreate && draft && !draft.taken && !exact ? draft.name : null;
   const toggle = (id: string) => onToggle(id, !assigned.includes(id));
 
   return (
@@ -68,7 +72,9 @@ export function TagPicker({
         value={query}
         onChange={setQuery}
         onEnter={() => {
-          const first = shown.find(({ name }) => name.toLowerCase() === sought) ?? shown[0];
+          const typed = query.trim().toLowerCase();
+          const literal = shown.find(({ name }) => name.toLowerCase() === typed);
+          const first = literal ?? exact ?? shown[0];
           if (first) toggle(first.id);
           else if (create) onCreate?.(create);
         }}

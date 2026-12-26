@@ -144,6 +144,8 @@ function useAnswers<R extends SuggestionRow>(options: SuggestionsOptions<R>) {
     giveUp(out);
     setBusy(false);
   };
+  /* Leaving the field empties the offer: the next visit starts clean, whatever the last one was answered. */
+  const clearAnswers = () => setAnswers(NONE);
   const settle = (groups: readonly SuggestionGroup<R>[]) => {
     rest();
     setAnswers(groups);
@@ -174,7 +176,7 @@ function useAnswers<R extends SuggestionRow>(options: SuggestionsOptions<R>) {
       );
     }, pause);
   };
-  return { answers, busy, question, rest };
+  return { answers, busy, question, rest, clearAnswers };
 }
 
 /**
@@ -212,11 +214,32 @@ function stepped<R extends SuggestionRow>(
   return next === -1 ? null : rows[next]!;
 }
 
+/** The rows the field shows: the device's own first, then the answers, cut down to the limit. */
+function visibleGroups<R extends SuggestionRow>(
+  shut: boolean,
+  typed: string,
+  unasked: boolean,
+  text: string,
+  own: ((text: string) => readonly SuggestionGroup<R>[]) | undefined,
+  answers: readonly SuggestionGroup<R>[],
+  limit: number,
+): readonly SuggestionGroup<R>[] {
+  let remaining = limit;
+  return shut
+    ? NONE
+    : [...(own && (typed || unasked) ? own(text) : NONE), ...answers].flatMap((group) => {
+        if (!group.rows.length || remaining <= 0) return [];
+        const rows = group.rows.length > remaining ? group.rows.slice(0, remaining) : group.rows;
+        remaining -= rows.length;
+        return [{ ...group, rows }];
+      });
+}
+
 export function useSuggestions<R extends SuggestionRow = SuggestionRow>(
   options: SuggestionsOptions<R>,
 ): Suggestions<R> {
   const { id, text, onText, own, free, onTake } = options;
-  const { answers, busy, question, rest } = useAnswers(options);
+  const { answers, busy, question, rest, clearAnswers } = useAnswers(options);
   /* Shut until a person types: a field that was filled offers nothing. */
   const [shut, setShut] = useState(true);
   const [unasked, setUnasked] = useState(false);
@@ -230,6 +253,7 @@ export function useSuggestions<R extends SuggestionRow = SuggestionRow>(
 
   const close = () => {
     rest();
+    clearAnswers();
     setShut(true);
     setUnasked(false);
     setAt(null);
@@ -254,15 +278,7 @@ export function useSuggestions<R extends SuggestionRow = SuggestionRow>(
     typing.current = false;
   });
 
-  let remaining = options.limit ?? Infinity;
-  const groups = shut
-    ? NONE
-    : [...(own && (typed || unasked) ? own(text) : NONE), ...answers].flatMap((group) => {
-        if (!group.rows.length || remaining <= 0) return [];
-        const rows = group.rows.length > remaining ? group.rows.slice(0, remaining) : group.rows;
-        remaining -= rows.length;
-        return [{ ...group, rows }];
-      });
+  const groups = visibleGroups(shut, typed, unasked, text, own, answers, options.limit ?? Infinity);
   const rows = groups.flatMap((group) => group.rows);
   const found = at === null ? -1 : rows.findIndex((row) => row.id === at.id);
   /* The first row is on by itself only while the keys were put on none: never in the place of a row that left. */

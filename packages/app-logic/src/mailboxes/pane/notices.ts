@@ -7,7 +7,7 @@
  * Held for the Mailboxes entry's `notice()`: the old shell's feeds of the same two kinds leave in the commit that
  * registers it, so that one kind is never drawn twice.
  */
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   gapOffers,
   organizerNotices,
@@ -160,6 +160,27 @@ export function useGapNotices(input: GapNoticesInput): PaneNotice[] {
   const [answered, setAnswered] = useState<ReadonlySet<string>>(() => new Set());
   // By mailbox, not by the counts: what changed in the meantime is the reason for the word.
   const [said, setSaid] = useState<ReadonlyMap<string, GapSaid>>(() => new Map());
+  // A row that reports no offer (gapLetters null) retires its mailbox's answers, so the
+  // offer can be shown again when the counts return; other mailboxes and missing facts keep their answers.
+  useEffect(() => {
+    const retired = new Set<string>();
+    for (const m of input.facts ?? []) {
+      if (m.status === "connected" && m.organizerRole === "organizer" && m.gapLetters === null) {
+        retired.add(m.id ?? "");
+      }
+    }
+    if (retired.size === 0) return;
+    setAnswered((s) => {
+      let next: Set<string> | null = null;
+      for (const k of s) {
+        const at = k.lastIndexOf("@");
+        if (at >= 0 && retired.has(k.slice(0, at))) {
+          (next ??= new Set(s)).delete(k);
+        }
+      }
+      return next ?? s;
+    });
+  }, [input.facts]);
   const { answer } = input;
   const offers = gapOffers(input.facts);
   if (answer === NONE || offers.length === 0) return [];

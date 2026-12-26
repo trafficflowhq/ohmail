@@ -106,6 +106,9 @@ function FolderColumn({
       {find.tail}
       {!find.filtering && model.empty ? <Empty label={t("emptyTitle")} /> : null}
       {model.loading ? <Empty label={t("loading")} /> : null}
+      <div role="status" className="oh-vh">
+        {find.filtering && model.find.loading && rows.length === 0 ? moveWord("olderLoading") : null}
+      </div>
       {find.filtering ? (
         <FolderFindMore find={model.find} shown={rows.length} />
       ) : (
@@ -170,7 +173,7 @@ function FolderOlder({ older }: { older: ReturnType<typeof useFolderModel>["olde
 /** Under the list's words, past what they found so far: the server is still asked, or a press asks for more. */
 function FolderFindMore({ find, shown }: { find: ReturnType<typeof useFolderModel>["find"]; shown: number }) {
   const olderWords = useText("ohbox");
-  if (find.loading && shown === 0) return <div role="status" aria-busy="true" />;
+  if (find.loading && shown === 0) return null;
   if (find.more === null) return null;
   return (
     <Button kind="quiet" disabled={find.loading} onPress={find.more}>

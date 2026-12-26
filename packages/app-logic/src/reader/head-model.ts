@@ -4,7 +4,6 @@
  * clock this year, the year added before that. The full form is the stamp's other face.
  */
 import {
-  appointmentStamp,
   clock,
   dateClock,
   fullDateTime,
@@ -33,9 +32,9 @@ export function readerZone(): string {
 /** The weekday a stamp of the rule leads with. */
 const weekdayOf = (at: Date, zone: string, locale: string): string =>
   weekdayClock(at, zone, locale).split(" ")[0] ?? "";
-/** The year the rule's full form ends its date with. */
-const yearOf = (at: Date, zone: string, locale: string): string =>
-  /\b(\d{4}),/.exec(fullDateTime(at, zone, locale))?.[1] ?? "";
+/** The year of a date, kept only when it is four digits, as the full form writes it. */
+const yearOf = (at: Date, zone: string): string =>
+  String(zonedFields(at, zone).year).match(/^\d{4}$/)?.[0] ?? "";
 
 /** The day and the month of the rule's dated form ("4 Nov"): its `dateClock` with the clock's part left off. */
 const dayMonthOf = (at: Date, zone: string, locale: string, time: string): string =>
@@ -64,16 +63,15 @@ export function headStamp(
   if (at === null || Number.isNaN(at.getTime())) return { when: "", full: "", short: "" };
   const time = clock(at, zone);
   const full = fullDateTime(at, zone, locale);
-  const near = appointmentStamp(at, now, zone, locale);
-  if (near === time) return { when: time, full, short: time };
-  const short = dayMonthOf(at, zone, locale, time);
   // A day counted on the calendar, not by hours: a clock change makes 24 hours the wrong day.
-  if (zonedDayNumber(now, zone) - zonedDayNumber(at, zone) === 1)
-    return { when: words.yesterday(time), full, short: words.yesterday(time) };
-  const year = yearOf(at, zone, locale);
+  const days = zonedDayNumber(now, zone) - zonedDayNumber(at, zone);
+  if (days === 0) return { when: time, full, short: time };
+  if (days === 1) return { when: words.yesterday(time), full, short: words.yesterday(time) };
+  const short = dayMonthOf(at, zone, locale, time);
+  const year = yearOf(at, zone);
   const day = `${weekdayOf(at, zone, locale)} ${short}`;
   return {
-    when: year === yearOf(now, zone, locale) ? `${day} ${time}` : `${day} ${year} ${time}`,
+    when: year === yearOf(now, zone) ? `${day} ${time}` : `${day} ${year} ${time}`,
     full,
     short,
   };

@@ -10,7 +10,8 @@ export interface SlotProps {
   label?: string;
   /** Include the current choice before the field name. */
   nameValue?: boolean;
-  popup?: "menu" | "dialog";
+  /** What a press opens. null: the press acts at once, nothing opens. */
+  popup?: "menu" | "dialog" | null;
   /** Whether its popup stands open. */
   expanded?: boolean;
   /** It stands on a row of a list. */
@@ -49,8 +50,8 @@ export function Slot({
       data-listed={listed ? "" : undefined}
       aria-label={nameValue && label && label !== children ? `${children} · ${label}` : label}
       data-tip={label}
-      aria-haspopup={popup}
-      aria-expanded={expanded ?? false}
+      aria-haspopup={popup ?? undefined}
+      aria-expanded={popup === null ? undefined : (expanded ?? false)}
       aria-describedby={describedBy}
       aria-description={description}
       disabled={disabled}

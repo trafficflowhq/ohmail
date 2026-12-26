@@ -6,7 +6,7 @@ import { useFrame, useSelectionBar } from "../frame/commands.js";
 import type { PaneProps } from "../frame/contract.js";
 import type { SettingsBeside, SettingsPanes } from "./contract.js";
 import { useSettingsZone } from "./keyboard.js";
-import { menuOf, shownOf } from "./menu.js";
+import { groupsOf, menuOf, shownOf } from "./menu.js";
 import { PaneColumn } from "./PaneColumn.js";
 import { SettingsMenu } from "./SettingsMenu.js";
 
@@ -43,7 +43,13 @@ export function SettingsList({ route, plan, keysHere, panes, beside }: SettingsP
   const oneColumn = plan.columns === 1;
   const over = oneColumn && shown !== null;
   useSelectionBar(over);
-  useSettingsZone(menu, shown?.id ?? null, oneColumn, beside.go);
+  // The keys follow the group order the menu shows, not the menu's list order.
+  useSettingsZone(
+    groupsOf(menu, calendar).flatMap((group) => group.panes),
+    shown?.id ?? null,
+    oneColumn,
+    beside.go,
+  );
   if (over) return <PaneColumn pane={shown} plan={plan} keysHere={keysHere} back={() => beside.go(null)} />;
   return (
     <SettingsMenu

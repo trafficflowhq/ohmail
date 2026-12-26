@@ -1,4 +1,5 @@
 import { useContext, useLayoutEffect, useRef, type RefObject } from "react";
+import { cssRect } from "@ohmail/app-logic/geometry";
 import { useFiltering } from "@ohmail/app-logic/lists/quick-find";
 import { afterPaint } from "@ohmail/app-logic/lists/visit";
 import { scrollProgrammatically } from "@ohmail/app-logic/session/programmatic-scroll";
@@ -36,11 +37,11 @@ export function useFilterPosition(
   useLayoutEffect(() => {
     if (!capture || !scroller || filtering) return;
     capture.current = () => {
-      const edge = scroller.getBoundingClientRect().top;
-      const card = cards(scroller).find((c) => c.getBoundingClientRect().bottom > edge);
+      const edge = cssRect(scroller).top;
+      const card = cards(scroller).find((c) => cssRect(c).bottom > edge);
       mark.current = {
         id: card?.dataset.streamItem,
-        offset: card ? card.getBoundingClientRect().top - edge : 0,
+        offset: card ? cssRect(card).top - edge : 0,
         top: scroller.scrollTop,
         flight: landed.current,
         linked,
@@ -66,10 +67,7 @@ export function useFilterPosition(
     const restore = () => {
       const card = cards(scroller).find((c) => c.dataset.streamItem === before.id);
       const top = card
-        ? scroller.scrollTop +
-          card.getBoundingClientRect().top -
-          scroller.getBoundingClientRect().top -
-          before.offset
+        ? scroller.scrollTop + cssRect(card).top - cssRect(scroller).top - before.offset
         : before.top;
       read.own(() => scrollProgrammatically(scroller, top));
     };

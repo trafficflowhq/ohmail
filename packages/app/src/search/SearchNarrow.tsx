@@ -72,7 +72,10 @@ export function SearchRefine({ model }: { model: SearchListModel }) {
   const locale = useLocale();
   const window = dateWindowOf(model.date?.from ?? null, model.date?.to ?? null, today);
   const { from: start, to: end } = model.date ?? {};
-  const showYears = start && end && start.slice(0, 4) !== end.slice(0, 4);
+  const year = String(today.getFullYear());
+  const pastYear = (day: string | null | undefined) =>
+    day !== null && day !== undefined && day.slice(0, 4) !== year;
+  const showYears = pastYear(start) || pastYear(end);
   const stamp = (day: string) => {
     const short = shortCivilDateStamp(day, locale);
     return showYears ? `${short} ${day.slice(0, 4)}` : short;

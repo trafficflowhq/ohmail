@@ -253,6 +253,8 @@ export function WindowKeys() {
             inInput: true,
             when: (event) => target(event) !== null,
             run: (event) => {
+              // A held key sends repeats of the same press; one press opens one window.
+              if (event.repeat) return;
               const next = target(event);
               if (next) windows.open(next);
             },

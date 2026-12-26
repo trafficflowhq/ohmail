@@ -368,6 +368,17 @@ export function eventsWithWrites(
   receipts: readonly Receipt[] = [],
 ): EventWithWrites[] {
   const original = new Map(records.map((r) => [r.id, r] as const));
+  // A shelf where nothing waits goes back as it stands, rather than through an empty write queue.
+  if (device.length === 0 && receipts.length === 0 && refused.size === 0 &&
+      records.every((r) => r.writes.length === 0 && r.lastApplied === undefined)) {
+    return Array.from(original.values(), (record) => ({
+      record,
+      ...(record.recurrenceId && { providerAnswer: record.myAnswer }),
+      waiting: null,
+      refusal: null,
+      refusedWriteId: null,
+    }));
+  }
   const exceptionMarks = new Map<string, CalendarWriteMark[]>();
   for (const r of records) {
     if (!r.repeat) continue;

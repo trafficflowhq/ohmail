@@ -99,7 +99,7 @@ export function SettingLine(props: SettingLineProps) {
       className="oh-settingline"
       role="group"
       aria-labelledby={labelId}
-      aria-describedby={notes}
+      aria-describedby={toggle ? undefined : notes}
       data-press={pressable ? "" : undefined}
       data-switch={toggle ? "" : undefined}
       data-off={off ? "" : undefined}

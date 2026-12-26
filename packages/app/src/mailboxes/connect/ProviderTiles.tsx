@@ -1,6 +1,7 @@
 import { useState, type ReactNode, type Ref } from "react";
 import { ChoiceTiles } from "@ohmail/ui/base";
 import { SettingNote } from "@ohmail/ui/mail";
+import type { ProviderPreset } from "@ohmail/client-engine/providers";
 import type { ConnectForm } from "@ohmail/app-logic/mailboxes/connect/use-connect-form";
 import type { Text } from "../../text/index.js";
 
@@ -15,6 +16,11 @@ const BRIDGE = "the-bridge-provider";
  */
 export const otherTileName = (picker: Text, compact: boolean): string =>
   picker(compact ? "otherShort" : "otherLabel");
+
+/** Whether a tile answers to the typed words: by its label, and for the tile with no preset also by the name it prints. */
+export const matchesProvider = (preset: ProviderPreset, query: string, picker: Text): boolean =>
+  preset.label.toLowerCase().includes(query) ||
+  (preset.manual === true && otherTileName(picker, true).toLowerCase().includes(query));
 
 /**
  * THE PROVIDERS, one tile each, and among them the one whose mail reaches other apps only through its own bridge:
@@ -63,7 +69,7 @@ export function ProviderTiles({
                 : onPick && preset.id === "icloud"
                   ? picker("icloudShort")
                   : preset.label,
-            dim: query !== "" && !preset.label.toLowerCase().includes(query),
+            dim: query !== "" && !matchesProvider(preset, query, picker),
           })),
           {
             value: BRIDGE,

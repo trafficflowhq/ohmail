@@ -183,9 +183,13 @@ export function writeMailto(doc: Document, href: string): void {
 const QUOTE_PAIRS: ReadonlyArray<[string, string]> = [
   ["'", "'"],
   ["„", "“"],
+  ["‘", "’"],
+  ["‚", "‘"],
   ["“", "”"],
   ["«", "»"],
   ["»", "«"],
+  ["‹", "›"],
+  ["›", "‹"],
 ];
 
 /** Peel sentence punctuation from prose while retaining balanced delimiters in paths and hosts. */

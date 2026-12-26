@@ -18,6 +18,7 @@ export const COMING_ROWS = 3;
 
 export function useRowOf(): (row: TodayRow, withDay: boolean) => TodayListRow {
   const t = useText("calmail");
+  const cal = useText("calendar");
   const locale = useLocale();
   const { commands } = useFrame();
   return (row, withDay) => {
@@ -30,7 +31,7 @@ export function useRowOf(): (row: TodayRow, withDay: boolean) => TodayListRow {
       id: row.id,
       mark: { kind: "calendar", tone: row.hue },
       time: row.now ? t("now") : withDay ? `${dayShort(row.day, locale)} ${hour}` : hour,
-      title: row.title ?? t("busy"),
+      title: row.title === null ? t("busy") : row.title.trim() === "" ? cal("file.untitled") : row.title,
       now: row.now,
       tag: row.toAnswer ? { text: t("toAnswer"), hot: true } : undefined,
       onPress: () => commands.event(row.ref),

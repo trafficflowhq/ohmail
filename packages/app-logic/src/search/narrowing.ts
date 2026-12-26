@@ -14,7 +14,10 @@ function onSide(m: EngineMessage, address: string, dir: "any" | "from" | "to"): 
   // without opening a second list.
   if (dir === "from") return same(m.from.address, address);
   if (dir === "any" && same(m.from.address, address)) return true;
-  return m.to.some((p) => same(p.address, address)) || m.cc.some((p) => same(p.address, address));
+  // `?? []` as `add` does: an older row may lack `to` and `cc` entirely.
+  return (
+    (m.to ?? []).some((p) => same(p.address, address)) || (m.cc ?? []).some((p) => same(p.address, address))
+  );
 }
 
 export function applyNarrowing(

@@ -64,8 +64,8 @@ export function SettingsSheet({
             {aside ? <span className="oh-settingssheet-aside">{aside}</span> : null}
           </header>
         ) : null}
-        {/* It stands before the sheet wants anything, so what the sheet then wants is said when it appears. */}
-        <div className="oh-settingssheet-said" aria-live="polite">
+        {/* It stands before the sheet wants anything, so what the sheet then wants is said when it appears. A want said as an alert keeps the wrapper quiet, so one update gets one announcement. */}
+        <div className="oh-settingssheet-said" aria-live={wants?.alert ? undefined : "polite"}>
           {message ? (
             <div className="oh-settingssheet-say" role={wants?.alert ? "alert" : undefined}>
               <p className="oh-text oh-settingssheet-line">

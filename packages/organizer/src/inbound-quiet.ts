@@ -82,6 +82,24 @@ export async function inboundQuietPass(
   }).from(mailboxes).where(eq(mailboxes.accountId, accountId));
   if (rows.length === 0) return { tripped: 0, cleared: 0 };
 
+  // Every gate a mailbox must hold before it may TRIP (a notice claims "this mailbox syncs
+  // fine", so a broken, blocked, stale, half-imported or week-old mailbox is never judged).
+  const canTrip = (m: (typeof rows)[number]): boolean =>
+    m.status === "connected" &&
+    m.syncBlockedSince === null &&
+    m.initialImportCompletedAt !== null &&
+    m.lastSyncAt !== null &&
+    now.getTime() - m.lastSyncAt.getTime() <= INBOUND_QUIET_SYNC_FRESH_MS &&
+    now.getTime() - m.createdAt.getTime() >= INBOUND_QUIET_MIN_AGE_MS;
+
+  // NOTHING CAN CHANGE THIS PASS: no episode to clear (recovery holds for blocked mailboxes
+  // and never skips a stamped row) and no mailbox eligible to trip — every one mid-import,
+  // too young, blocked, stale or in error. The bounded aggregate below is the pass's only
+  // real cost, so it is bought only when a verdict it could produce exists.
+  if (!rows.some((m) => m.inboundQuietSince !== null || canTrip(m))) {
+    return { tripped: 0, cleared: 0 };
+  }
+
   // ONE bounded aggregate for the whole account. The join applies each mailbox's OWN address to the
   // self-sent exclusion; the `date > absoluteStart` bound is the cost ceiling (a settled account never pays
   // an unbounded scan). TWO CLOCKS in one statement, a review finding not a taste: `created_at` (ingestion,
@@ -155,15 +173,10 @@ export async function inboundQuietPass(
       continue;
     }
 
-    // NOT IN AN EPISODE. Every gate must hold before either arm is even read: the notice's
-    // first claim is "this mailbox syncs fine", and a pass that trips on a broken, blocked,
-    // stale, half-imported or week-old mailbox makes that claim false.
-    if (m.status !== "connected") continue;
-    if (m.syncBlockedSince !== null) continue;
-    if (m.initialImportCompletedAt === null) continue;
-    if (m.lastSyncAt === null) continue;
-    if (now.getTime() - m.lastSyncAt.getTime() > INBOUND_QUIET_SYNC_FRESH_MS) continue;
-    if (now.getTime() - m.createdAt.getTime() < INBOUND_QUIET_MIN_AGE_MS) continue;
+    // NOT IN AN EPISODE. The same gates the roster gate above judges with, re-asserted here:
+    // the notice's first claim is "this mailbox syncs fine", and a pass that trips on a
+    // broken, blocked, stale, half-imported or week-old mailbox makes that claim false.
+    if (!canTrip(m)) continue;
 
     // BOTH arms require zero genuine INGESTION inside the window — mail that is demonstrably
     // arriving (whatever its headers claim, or with none at all) must hold every trip back.

@@ -34,7 +34,8 @@ export async function paintMonoPalette(slug: string | null, alive: () => boolean
   if (!alive()) return null;
   const existing = document.getElementById(MONO_PALETTE_STYLE_ID);
   if (css === null) {
-    if (existing) withSchemeTransition(() => existing.remove());
+    // The callback can run after a newer choice repainted; recheck before touching the element.
+    if (existing) withSchemeTransition(() => alive() && existing.remove());
     return null;
   }
   let style = existing as HTMLStyleElement | null;
@@ -44,6 +45,9 @@ export async function paintMonoPalette(slug: string | null, alive: () => boolean
     document.head.appendChild(style);
   }
   const el = style;
-  if (el.textContent !== css) withSchemeTransition(() => (el.textContent = css));
+  if (el.textContent !== css)
+    withSchemeTransition(() => {
+      if (alive()) el.textContent = css;
+    });
   return css;
 }

@@ -55,6 +55,24 @@ export function ColumnHandle({
   const key = (event: KeyboardEvent<HTMLDivElement>) => {
     /* Alt with an arrow belongs to the browser or window manager (Back, Forward), never to this column. */
     if (event.altKey && (event.key === "ArrowLeft" || event.key === "ArrowRight")) return;
+    /* A lone Enter gives the theme's own width, as a double press does. A modifier, a composing or already
+       refused press belongs elsewhere; a key held down resets once, not again. */
+    if (event.key === "Enter" && onReset) {
+      if (
+        event.repeat ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.shiftKey ||
+        event.altKey ||
+        event.nativeEvent.isComposing ||
+        event.nativeEvent.keyCode === 229 ||
+        event.defaultPrevented
+      )
+        return;
+      event.preventDefault();
+      onReset();
+      return;
+    }
     const to = { ArrowLeft: value - STEP, ArrowRight: value + STEP, Home: min, End: max }[event.key];
     if (to === undefined) return;
     event.preventDefault();
@@ -110,6 +128,7 @@ export function ColumnHandle({
       aria-valuenow={value}
       aria-valuemin={min}
       aria-valuemax={max}
+      aria-keyshortcuts={onReset ? "Enter" : undefined}
       data-column={column}
       data-dragging={dragging ? "" : undefined}
       onKeyDown={key}

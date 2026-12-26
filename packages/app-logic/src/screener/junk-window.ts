@@ -558,7 +558,9 @@ export function useJunkWindow(
       setSearchBoxes(held.mailboxes);
       setTruncated(held.truncated);
       setSearchNextCursor(held.nextCursor ?? null);
-      setSearchPhase("done");
+      // The cached page stays on screen, but while an ask for this term is still out the window
+      // is `searching` — its completion settles this same screen.
+      setSearchPhase(pendingTerms.current.has(term) ? "searching" : "done");
       return;
     }
     setHits([]);

@@ -48,6 +48,8 @@ export function CalendarMiniMonth({
   const [browse, setBrowse] = useState<{ anchor: string; month: string } | null>(null);
   const baseMonth = visibleMonth ?? monthOfDay(anchor);
   const position = `${anchor}/${baseMonth}`;
+  // A month browsed to belongs to the place it was browsed from. Where the place moved, it is dropped.
+  if (browse && browse.anchor !== position) setBrowse(null);
   const month = browse?.anchor === position ? browse.month : baseMonth;
   const first = weekStartOf(firstOfMonth(month), weekStart);
   const span = { first, last: addDays(first, 41) };

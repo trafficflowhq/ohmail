@@ -102,8 +102,12 @@ export function usePickSet(
   /* SHIFT-CLICK RUNS FROM WHERE THE PERSON STANDS: with nothing picked, the cursor's row (the open letter, the
      keyboard's), as ⇧↓ starts there; else the last row picked. Read alone, the anchor picked the clicked row only. */
   const extendPickTo = (id: string) => {
-    const from = picked.size === 0 ? cursorOf() : null;
-    if (from !== null && rowIndexOf(from) >= 0) anchor.current = from;
+    if (picked.size === 0) {
+      // Nothing picked: a cursor the list holds leads the range, else the anchor is cleared so a
+      // stale row from an earlier pick cannot rejoin.
+      const from = cursorOf();
+      anchor.current = from !== null && rowIndexOf(from) >= 0 ? from : null;
+    }
     pickRangeTo(id);
   };
   const verbs = { clearPicked, togglePick, pickRangeTo, extendPickTo };

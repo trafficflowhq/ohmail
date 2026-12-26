@@ -68,7 +68,7 @@ export function RailFoot({ notice, pull, account, tools }: RailFootProps) {
           <button
             type="button"
             className="oh-control oh-railfoot-account"
-            aria-description={account.title}
+            aria-description={account.title !== account.note ? account.title : undefined}
             data-tip={account.title}
             aria-label={[account.name, account.note, account.address]
               .filter((part, index, all) => part !== "" && all.indexOf(part) === index)

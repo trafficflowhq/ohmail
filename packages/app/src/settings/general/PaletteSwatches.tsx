@@ -33,6 +33,8 @@ export function PaletteSwatches({ label, standard, value, scheme, onChange }: Pa
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     // Alt+arrows are the browser's back and forward; the row leaves them alone.
     if (event.altKey && (event.key === "ArrowLeft" || event.key === "ArrowRight")) return;
+    // Ctrl and Command combinations (Ctrl+Home, Command+Up) are the browser's page keys.
+    if (event.ctrlKey || event.metaKey) return;
     const step =
       event.key === "ArrowRight" || event.key === "ArrowDown"
         ? at + 1

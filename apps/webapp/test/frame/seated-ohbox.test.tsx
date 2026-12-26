@@ -830,7 +830,8 @@ describe("the keyboard at the seated Ohbox", () => {
       await press(done(), "Done on the row");
       await waitFor(() => done() === null, "the letter read, its Done gone");
       await rounds(4);
-      if (cursor) expect(document.activeElement, "the keyboard is on the cursor's row").toBe(row("m1"));
+      // The one circle is Mark unread now, and a second press takes the first back: the keyboard stays on it.
+      if (cursor) expect(document.activeElement, "the keyboard is on the row's circle").toBe(within(list).getByRole("button", { name: "Mark unread" }));
       else {
         expect(document.activeElement, "the keyboard did not fall to the page").not.toBe(document.body);
         expect(list.contains(document.activeElement), "it stands in the list").toBe(true);

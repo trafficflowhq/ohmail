@@ -200,6 +200,10 @@ export function useMailboxes(input: MailboxesInput): MailboxesList {
         if (syncSettled(lastRead.current, answer.value, awaitingSync.current) && !counts) {
           countsOwed.current = true;
         }
+        // The first list after a failed opening has no counts to carry, so a count is still owed.
+        if (lastRead.current === null && !counts && answer.value.some((m) => m.messageCount === undefined)) {
+          countsOwed.current = true;
+        }
         lastRead.current = answer.value;
         setRows((prev) => carryCounts(prev, answer.value));
         setRefused(null);

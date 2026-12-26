@@ -75,7 +75,16 @@ export function useScreenedSearch(segment: ScreenerSegment): ScreenedSearch {
     const undecided = waiting.filter((sender) => !model.isExiting(sender.id));
     const screenedOut = model.screenedOut.filter(matches);
     const spam = model.spam.filter((row) => matches(row.sender));
-    const counts = { waiting: undecided.length, screened: screenedOut.length, spam: spam.length };
+    const decided = model.decided.filter(({ sender }) => matches(sender));
+    const failedAtGate = model.failedAtGate?.filter(({ from, subject }) =>
+      includesTerms([from.name, from.address, subject]),
+    );
+    /* The waiting section's matches are its senders AND its pending decisions and failed checks. */
+    const counts = {
+      waiting: undecided.length + decided.length + (failedAtGate?.length ?? 0),
+      screened: screenedOut.length,
+      spam: spam.length,
+    };
     /* With the server's Junk the Spam section keeps its own field and does not narrow to these words: no
        count, and no link, to a list that would not show the match. */
     const beside = SEGMENTS.filter(
@@ -92,10 +101,8 @@ export function useScreenedSearch(segment: ScreenerSegment): ScreenedSearch {
       waitingCount: undecided.length,
       spamAllCount: undecided.length,
       suggestedCount: undecided.filter(hasRealSuggestion).length,
-      decided: model.decided.filter(({ sender }) => matches(sender)),
-      failedAtGate: model.failedAtGate?.filter(({ from, subject }) =>
-        includesTerms([from.name, from.address, subject]),
-      ),
+      decided,
+      failedAtGate,
     };
     return { found, beside };
   }, [model, words, segment, ownJunk, ownField]);

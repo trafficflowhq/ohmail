@@ -140,18 +140,77 @@ async function answerBody(res: Response): Promise<Body | null> {
   return { as: "b64", b64: btoa(bin) };
 }
 
-/** The name a `Content-Disposition` gives a file (`filename*` first, then `filename`), as words; null without one. */
-function nameIn(disposition: string | undefined): string | null {
-  if (disposition === undefined) return null;
-  const extended = /filename\*\s*=\s*UTF-8''([^;]+)/i.exec(disposition)?.[1];
-  if (extended !== undefined) {
-    try {
-      return decodeURIComponent(extended.trim());
-    } catch {
-      /* A malformed escape: the plain spelling below, if any. */
+/** Split a `Content-Disposition` at the semicolons that sit outside double quotes; a name may itself hold a semicolon. */
+function dispositionParts(disposition: string): string[] {
+  const parts: string[] = [];
+  let part = "";
+  let quoted = false;
+  for (let i = 0; i < disposition.length; i += 1) {
+    const ch = disposition[i];
+    if (quoted) {
+      // Inside a quoted section a backslash escapes the next character, so it never ends the section.
+      if (ch === "\\" && i + 1 < disposition.length) {
+        part += ch + disposition[i + 1];
+        i += 1;
+      } else {
+        if (ch === '"') quoted = false;
+        part += ch;
+      }
+    } else if (ch === '"') {
+      quoted = true;
+      part += ch;
+    } else if (ch === ";") {
+      parts.push(part);
+      part = "";
+    } else {
+      part += ch;
     }
   }
-  return /filename\s*=\s*"([^"]*)"/i.exec(disposition)?.[1] ?? null;
+  parts.push(part);
+  return parts;
+}
+
+/** The words inside a quoted parameter value, with escapes resolved; null when the value is not quoted. */
+function unquote(value: string): string | null {
+  if (value.length < 2 || value[0] !== '"' || value[value.length - 1] !== '"') return null;
+  let out = "";
+  for (let i = 1; i < value.length - 1; i += 1) {
+    const ch = value[i];
+    if (ch === "\\" && i + 1 < value.length - 1) {
+      out += value[i + 1];
+      i += 1;
+    } else {
+      out += ch;
+    }
+  }
+  return out;
+}
+
+/** The name a `Content-Disposition` gives a file: the first decodable `filename*`, else the quoted `filename`; null without one. */
+function nameIn(disposition: string | undefined): string | null {
+  if (disposition === undefined) return null;
+  let extended: string | null = null;
+  let quoted: string | null = null;
+  for (const raw of dispositionParts(disposition)) {
+    const part = raw.trim();
+    const eq = part.indexOf("=");
+    if (eq === -1) continue;
+    const name = part.slice(0, eq).trim().toLowerCase();
+    const value = part.slice(eq + 1).trim();
+    if (name === "filename*" && extended === null) {
+      const m = /^UTF-8''(.*)$/i.exec(value);
+      if (m !== null) {
+        try {
+          extended = decodeURIComponent(m[1]);
+        } catch {
+          /* A malformed escape: the plain spelling, if any. */
+        }
+      }
+    } else if (name === "filename" && quoted === null) {
+      quoted = unquote(value);
+    }
+  }
+  return extended ?? quoted;
 }
 
 /** A file's own bytes, never read as text: the part a sender attached, exactly as the server sent it. */

@@ -104,7 +104,7 @@ const WEAK_ATTRIBUTION: RegExp[] = [
   /^op\b.*\bschreef\b.*:$/i,
 ];
 
-const ANSWER = String.raw`(?:answers?|replies|responses?|comments?|notes|remarks|antworten|anmerkungen|kommentare|bemerkungen|notizen|r[ée]ponses?|commentaires|remarques|risposte|commenti|respuestas|comentarios|notas|antwoorden|opmerkingen|commentaar)`;
+const ANSWER = String.raw`(?:answers?|replies|responses?|comments?|notes|remarks|antwort(?:en)?|anmerkungen|kommentare|bemerkungen|notizen|r[ée]ponses?|commentaires|remarques|risposte|commenti|respuestas|comentarios|notas|antwoorden|opmerkingen|commentaar)`;
 const WHERE = String.raw`(?:below|inline|in-line|in the text|at the end|underneath|unten|im text|am ende|darunter|ci-dessous|en dessous|dans le texte|[àa] la fin|sotto|di seguito|nel testo|alla fine|abajo|debajo|a continuaci[óo]n|en el texto|al final|hieronder|in de tekst|aan het eind)`;
 const INK = String.raw`\b(?:in|en|in het)\s+(?:blue|red|green|bold|colou?r|blau|rot|gr[üu]n|fett|farbe|bleu|rouge|vert|gras|blu|rosso|verde|grassetto|azul|rojo|negrita|blauw|rood|groen|vetgedrukt)\b`;
 /** Inside the text: unlike "below", never the place a forward follows. */

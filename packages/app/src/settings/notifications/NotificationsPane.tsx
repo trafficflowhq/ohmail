@@ -141,7 +141,7 @@ function SummaryLine({ choices, set }: { choices: CalendarNoticeChoices; set: Ca
     >
       {choices.cal_summary ? (
         <>
-          <Slot ref={anchor} label={t("summaryTime")} expanded={open} onPress={() => setOpen(true)}>
+          <Slot ref={anchor} label={t("summaryTime")} nameValue expanded={open} onPress={() => setOpen(true)}>
             {clockTime(choices.summaryAt, locale)}
           </Slot>
           <Menu open={open} onClose={() => setOpen(false)} anchor={anchor} label={t("summaryTime")}>

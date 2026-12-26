@@ -100,6 +100,8 @@ export const StreamItem = memo(function StreamItem(props: StreamItemProps) {
       data-expanded={whole || conversation !== undefined ? "" : undefined}
       data-unseen={m.unread ? "" : undefined}
       tabIndex={whole ? 0 : undefined}
+      role={whole ? "group" : undefined}
+      aria-label={whole ? m.subject?.trim() || senderOf(m).name : undefined}
       onFocus={(event) => {
         const card = event.currentTarget;
         if (

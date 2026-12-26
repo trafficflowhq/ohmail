@@ -45,7 +45,7 @@ export function GroupHeading(props: GroupHeadingProps) {
         <button
           type="button"
           className="oh-control oh-groupheading-fold"
-          aria-expanded={opensMenu ? undefined : expanded}
+          aria-expanded={expanded}
           aria-haspopup={opensMenu ? "menu" : undefined}
           onClick={onPress}
         >

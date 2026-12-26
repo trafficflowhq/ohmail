@@ -127,9 +127,15 @@ export function Palette(props: PaletteProps) {
             <PaletteRow key={c.id} id={`${id}-${i}`} command={c} marked={i === at} onRun={onRun} />
           ))
         ) : (
-          <Empty label={empty} />
+          <div aria-hidden>
+            <Empty label={empty} />
+          </div>
         )}
       </div>
+      {/* The empty word for speech only; the visible copy stays silent. */}
+      <span className="oh-vh" role="status">
+        {commands.length ? "" : empty}
+      </span>
       {foot?.length ? (
         <footer className="oh-palette-foot">
           {foot.map((f) => (

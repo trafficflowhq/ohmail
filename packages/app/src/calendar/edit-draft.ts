@@ -49,11 +49,12 @@ function onNewDate(patch: Partial<CalendarEventFields>, master: CalendarEventRec
   const adjusted = movedDateEnd(rule, from, to, readerZones());
   if (!adjusted) return null;
   if (moved === rule && adjusted === rule) return patch;
+  // A rule read with spaces around its equals signs, as parseRRule allows, still gets a compact part back.
   const repeat = text
-    .replace(/\bBYMONTHDAY=\+?\d+/i, "BYMONTHDAY=" + moved.byMonthDay[0])
-    .replace(/\bBYMONTH=\+?\d+/i, "BYMONTH=" + moved.byMonth[0]);
+    .replace(/\bBYMONTHDAY\s*=\s*\+?\d+/i, "BYMONTHDAY=" + moved.byMonthDay[0])
+    .replace(/\bBYMONTH\s*=\s*\+?\d+/i, "BYMONTH=" + moved.byMonth[0]);
   const updated = adjusted.until
-    ? repeat.replace(/\bUNTIL=[^;]+/i, "UNTIL=" + storedTimeOf(adjusted.until).value)
+    ? repeat.replace(/\bUNTIL\s*=\s*[^;]+/i, "UNTIL=" + storedTimeOf(adjusted.until).value)
     : repeat;
   return updated === text ? patch : { ...patch, repeat: updated };
 }

@@ -14,7 +14,8 @@ export function useSaveTimes(events: readonly EventWithWrites[], enabled: boolea
   const [revision, tick] = useState(0);
   const { next, wake, visible } = useMemo(() => {
     void revision;
-    const now = Date.now();
+    // Monotonic: a wall-clock correction must not freeze or skip the wait.
+    const now = performance.now();
     const next = new Map<string, Timing>();
     let wake = Infinity;
     function observe(id: string, stage?: CalendarStage) {
@@ -53,7 +54,7 @@ export function useSaveTimes(events: readonly EventWithWrites[], enabled: boolea
   useEffect(() => {
     prior.current = next;
     if (!Number.isFinite(wake)) return;
-    const timer = setTimeout(() => tick((n) => n + 1), Math.max(0, wake - Date.now()));
+    const timer = setTimeout(() => tick((n) => n + 1), Math.max(0, wake - performance.now()));
     return () => clearTimeout(timer);
   }, [next, wake]);
   return visible;

@@ -73,7 +73,12 @@ export function eventWhen(
     return `${date}, ${from}–${dayShort(finish.first, locale)}, ${clockTime(finish.startMinute, locale)}`;
   }
   if (!length || span.endMinute === null) return `${date}, ${from}`;
-  const range = `${from}–${clockTime(span.endMinute, locale)}`;
+  let range = `${from}–${clockTime(span.endMinute, locale)}`;
+  // On the night the clocks go back an end can show its start's reading, or an earlier one: its length says which.
+  if (b && span.endMinute <= span.startMinute) {
+    const between = boundariesOf({ start: a, end: b }, zone, zones);
+    if (between) range += ` (${elapsedWords((between.last - between.first) / 60_000, locale)})`;
+  }
   return length === "dated" ? `${date}, ${range}` : range;
 }
 

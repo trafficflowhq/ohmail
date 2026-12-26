@@ -110,14 +110,15 @@ export { hopOf, originOf, type Hop } from "./shape.js";
 
 /**
  * How long the answer asks to be left alone (Retry-After, in seconds or as a date), in milliseconds:
- * never below nothing and never above a day. `null` when it does not say, or not readably.
+ * never below nothing and never above a day. A run of digits is seconds however it is padded; a run
+ * past any ceiling is held at the ceiling. `null` when it does not say, or not readably.
  */
 export function retryAfterMs(res: HttpResponse, clock: Clock, ceiling = MAX_RETRY_AFTER_MS): number | null {
   const raw = res.header("retry-after");
   if (raw === null) return null;
   const text = raw.trim();
-  const ms = /^\d{1,9}$/.test(text) ? Number(text) * 1000 : Date.parse(text) - clock.now();
-  return Number.isFinite(ms) ? Math.min(Math.max(ms, 0), ceiling) : null;
+  const ms = /^\d+$/.test(text) ? Number(text) * 1000 : Date.parse(text) - clock.now();
+  return Number.isNaN(ms) ? null : Math.min(Math.max(ms, 0), ceiling);
 }
 
 /** A body as text: UTF-8, a byte-order mark taken off. No other character set is honoured. */

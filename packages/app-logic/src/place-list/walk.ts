@@ -178,7 +178,12 @@ export function useListWalk(input: ListWalkInput): ListWalk {
      column that the next frame fills. */
   useLayoutEffect(() => {
     if (arrived.current === list) return;
-    if (openId === null && first === undefined) return; // no row yet: the arrival waits for the first
+    if (openId === null && first === undefined) {
+      /* No row yet: the arrival waits for the first. Unremember the list that arrived, so this empty list's return
+         owes the arrival again instead of counting as arrived. */
+      arrived.current = null;
+      return;
+    }
     arrived.current = list;
     if (openId === null && first !== undefined && arrival === "first" && !one && !input.readerClosed)
       arrive(first);
