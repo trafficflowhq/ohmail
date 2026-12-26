@@ -124,30 +124,48 @@ function wordsOf(value: string): string[] {
   return value.split(/[^\p{L}\p{M}\p{N}]+/u).filter((w) => w !== "");
 }
 
-/** What the person typed, folded: every word of it, and those of three characters or more. */
-interface Typed { readonly words: ReadonlySet<string>; readonly long: ReadonlySet<string> }
+/** What the person typed: every word of it, those of three characters or more, and the words as one lowercased line. */
+interface Typed { readonly words: ReadonlySet<string>; readonly long: ReadonlySet<string>; readonly line: string }
 
 function typedWords(typed: string): Typed {
   const words = wordsOf(typed);
-  return { words: new Set(words.map(folded)), long: new Set(words.filter((w) => w.length >= 3).map(folded)) };
+  return {
+    words: new Set(words.map(folded)),
+    long: new Set(words.filter((w) => w.length >= 3).map(folded)),
+    line: ` ${words.map((w) => w.toLowerCase()).join(" ")} `,
+  };
 }
 
 /**
  * Is a feature in a town, district, locality or postcode the person typed? A town counts when every
  * one of its folded words of two letters or more was typed ("st. gallen" whole): one word of it never
- * does, so a street named after part of a town's name pulls none of its rows up. A district, a
- * locality or a postcode counts when it was typed as one word of three characters or more. Words are
- * compared with words, one by one: nothing typed is made a pattern.
+ * does, so a street named after part of a town's name pulls none of its rows up. A district or a
+ * locality counts when it was typed as one word of three characters or more; a postcode counts when
+ * its single word was typed, or — when it is two blocks of letters and digits — when both blocks
+ * were typed in order, matched literally. Words are compared with words: nothing typed is made a pattern.
  */
 function inTypedTown(feature: unknown, typed: Typed): boolean {
   if (typed.words.size === 0) return false;
   const p = (feature as { properties: Record<string, unknown> }).properties;
   const town = wordsOf(text(p.city)).map(folded).filter((w) => w.length >= 2);
   if (town.length > 0 && town.every((w) => typed.words.has(w))) return true;
+  const postcode = text(p.postcode).toLowerCase();
+  if (isPaired(postcode) && typed.line.includes(` ${postcode} `)) return true;
   return [p.district, p.locality, p.postcode].some((v) => {
     const name = folded(text(v));
     return name !== "" && typed.long.has(name);
   });
+}
+
+/** Is this postcode two blocks of letters and digits, one space between, three or more of them in all, at least one a digit? */
+function isPaired(postcode: string): boolean {
+  const blocks = postcode.split(" ");
+  if (blocks.length !== 2) return false;
+  const [a, b] = blocks;
+  if (a === undefined || b === undefined) return false;
+  if (!/^[a-z0-9]+$/.test(a) || !/^[a-z0-9]+$/.test(b)) return false;
+  const all = a + b;
+  return all.length >= 3 && /[0-9]/.test(all);
 }
 
 /**

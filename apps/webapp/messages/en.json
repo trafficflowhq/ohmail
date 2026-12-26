@@ -1725,7 +1725,7 @@
     "saidMirror": "ohmail Cloud cannot be reached, so only the mail on this computer was searched.",
     "saidSynced": "Only the mail synced so far was searched. The rest of your mail has not synced yet.",
     "saidAgain": "Search again",
-    "saidBounded": "These are the {count} best matches. Sort by date to see them all.",
+    "saidBounded": "{count, select, 1 {This is the best match.} other {These are the {count} best matches.}} Sort by date to see them all.",
     "saidBoundedEmpty": "Nothing in recent mail matches.",
     "saidCutShort": "The search took too long and stopped before it finished. Search older mail, or use more specific words.",
     "saidBoundedFurther": "Search older mail",

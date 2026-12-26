@@ -75,7 +75,12 @@ export function CalendarRow(p: CalendarRowProps) {
   const context =
     p.onContext &&
     contextTrigger((at) => {
-      const opener = menuButton.current;
+      // A keyboard opening: the focused button inside this row is the opener, not the name's menu button.
+      let opener = menuButton.current;
+      if (at instanceof Element) {
+        const active = at.ownerDocument.activeElement;
+        if (active instanceof HTMLButtonElement && at.contains(active)) opener = active;
+      }
       if (opener) p.onContext?.(at, opener);
     });
   return (

@@ -61,7 +61,16 @@ export function usePickedSenders({
   useOptionalKeyBindings(
     keysHere && !view.full
       ? [
-          { chord: "x", group: "screener", label, disabled: !pick, run: () => pick?.onPress(false) },
+          {
+            chord: "x",
+            group: "screener",
+            label,
+            disabled: !pick,
+            // One held press is one toggle: a repeat would undo the pick it just made.
+            run: (e) => {
+              if (!e.repeat) pick?.onPress(false);
+            },
+          },
           {
             chord: "shift+ArrowDown",
             group: "screener",

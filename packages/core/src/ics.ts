@@ -868,6 +868,11 @@ function drawnTextValue(raw: string, max: number): string | null {
   return v === "" ? null : drawnText(v, max);
 }
 
+/** RFC 6868 in a parameter: `^^` a caret, `^n` a line break, `^'` a double quote; any other pair stays as written. */
+function decodeParamCaret(raw: string): string {
+  return raw.replace(/\^(?:\^|n|')/g, (pair) => (pair === "^'" ? '"' : pair === "^n" ? "\n" : "^"));
+}
+
 /** CAL-ADDRESS value + CN param → a person. Only `mailto:` yields an address; query stripped. */
 function parsePerson(line: ContentLine): IcsPerson {
   const cn = line.params.get("CN") ?? null;
@@ -877,7 +882,7 @@ function parsePerson(line: ContentLine): IcsPerson {
     const addr = v.slice("mailto:".length).split("?")[0]!.trim().toLowerCase();
     if (addr.includes("@") && addr.length <= ADDRESS_MAX) email = addr;
   }
-  return { name: cn ? drawnTextValue(cn, NAME_MAX) : null, email };
+  return { name: cn ? drawnTextValue(decodeParamCaret(cn), NAME_MAX) : null, email };
 }
 
 const FREQ_WORDS = new Set(["DAILY", "WEEKLY", "MONTHLY", "YEARLY"]);

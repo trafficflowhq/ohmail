@@ -42,14 +42,35 @@ export function useQuickReturn(place: string, words: string, input: RefObject<HT
     }
     if (route.open !== before.route.open) return;
     saved.current = null;
+    const wheeled = new Set<HTMLElement>();
     const restore = () => {
       const { list, reading } = panes(input.current);
-      if (list) scrollProgrammatically(list, before.list);
-      if (reading && !capture) scrollProgrammatically(reading, before.reading);
+      if (list && !wheeled.has(list)) scrollProgrammatically(list, before.list);
+      if (reading && !capture && !wheeled.has(reading)) scrollProgrammatically(reading, before.reading);
     };
     restore();
+    // A wheel on a pane is the reader's own scroll: the deferred write skips that pane.
+    const stops: Array<() => void> = [];
+    const onWheel = (pane: HTMLElement) => () => void wheeled.add(pane);
+    const seen = panes(input.current);
+    for (const pane of [seen.list, seen.reading]) {
+      if (!pane) continue;
+      const mark = onWheel(pane);
+      pane.addEventListener("wheel", mark, { capture: true, passive: true });
+      stops.push(() => pane.removeEventListener("wheel", mark, true));
+    }
+    const stopAll = () => {
+      for (const stop of stops) stop();
+    };
     // A restored selection can bring its row into view after the virtual window measures it.
-    return afterPaint(input.current, restore);
+    const cancelPaint = afterPaint(input.current, () => {
+      stopAll();
+      restore();
+    });
+    return () => {
+      stopAll();
+      cancelPaint();
+    };
   }, [scope, words, input, route, capture]);
   return (next: string) => {
     if (quickTerms(next).length) {

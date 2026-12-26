@@ -121,9 +121,10 @@ const CLOSING_ENTITY = /^&(?:quot|apos|gt|#0*(?:34|39|62)|#x0*(?:22|27|3e));/i;
  * reclassifies a REAL file as inline — data loss; a missed match only leaves a logo listed as a
  * file beside a blank box — cosmetic. Case-sensitive because RFC 5322 makes `id-left`
  * case-significant and the two error directions are not symmetric. The id must also START at a
- * boundary: one character of a letter, digit, `+`, `.`, `-` or `/` right before `cid:` means the
- * token is the tail of something longer — a URL path (`https://files.invalid/cid:logo`), a
- * different scheme's id (`acid:logo`) — not a reference, so a skipped match advances the scan.
+ * boundary: one character of a letter, digit, `+`, `.`, `-`, `/`, `#` or `?` right before `cid:`
+ * means the token is the tail of something longer — a URL path (`https://files.invalid/cid:logo`),
+ * a URL fragment or query (`https://files.invalid/#cid:logo`), a different scheme's id
+ * (`acid:logo`) — not a reference, so a skipped match advances the scan.
  * No regular expression over the id: ids are
  * attacker-controlled and `contentId` arrives with its angle brackets already stripped.
  */
@@ -135,7 +136,7 @@ export function referencesCid(html: string | null, contentId: string | null): bo
     const before = at === 0 ? undefined : html[at - 1];
     if (
       before === undefined
-      || !/[A-Za-z0-9+\.\-\/]/.test(before)
+      || !/[A-Za-z0-9+\.\-\/#?]/.test(before)
     ) {
       const next = html[at + token.length];
       if (

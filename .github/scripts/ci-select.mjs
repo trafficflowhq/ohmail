@@ -115,6 +115,14 @@ const oneLine = (s) => String(s).replace(/[^\x20-\x7e]/g, "?").slice(0, 400);
 /** A source without its comments, its strings, template literals and regex literals kept. One pass, so
  *  a `/*` inside a line comment or a string opens nothing (scripts/lib/pg-url-own.mjs's code() does). */
 export function stripComments(src) {
+  // Several plans in one process ask it of the same files; the text is the whole question.
+  let out = STRIPPED.get(src);
+  if (out === undefined) STRIPPED.set(src, (out = withoutComments(src)));
+  return out;
+}
+const STRIPPED = new Map();
+
+function withoutComments(src) {
   let out = "";
   let i = 0;
   let prev = "";
@@ -1104,6 +1112,28 @@ export function namedPaths(root, holder, src, tops, deleted = []) {
 
 const HELPER = /^(?:(?:apps|packages)\/[^/]+\/)?test\//;
 
+const READINGS = new WeakMap();
+/**
+ * What a file's text alone says, kept for each text: its code without comments, whether it reads, spawns, scans, and the
+ * folders it names. Several plans in one process ask it of the same files. The text is read anew each time, so a changed
+ * file is a new question; what depends on the tree (the paths and the imports that exist) is never kept.
+ */
+function readingOf(text, code, tops) {
+  let kept = READINGS.get(code);
+  if (!kept) READINGS.set(code, (kept = new Map()));
+  const names = [...tops].sort().join("\n");
+  let r = kept.get(text);
+  if (!r || r.names !== names) {
+    const src = code(text);
+    r = {
+      names, src, reads: READ.test(src) || SPAWN.test(src) || BUILDS.test(src), git: GIT.test(src), bundle: BUNDLE.test(src), scans: SCAN.test(src), tracked: TRACKED.test(src),
+      treeRoot: holdsTreeRoot(src), tops: [...namedTops(src, tops)],
+    };
+    kept.set(text, r);
+  }
+  return r;
+}
+
 /**
  * Every test file outside root test/ that reads the tree or spawns, with the paths it names. Its own
  * code and the test helpers it imports by relative path count; only its own code anchors it or scans.
@@ -1116,11 +1146,11 @@ export function readersOf(root, files, { code, relativeImports, deleted = [], in
   const memo = new Map();
   const analyse = (rel) => {
     if (memo.has(rel)) return memo.get(rel);
-    let src = "";
-    try { src = code(readFileSync(join(root, rel), "utf8")); } catch { /* gone: names nothing */ }
+    let text = "";
+    try { text = readFileSync(join(root, rel), "utf8"); } catch { /* gone: names nothing */ }
+    const { src, reads, git, bundle, scans, tracked, treeRoot, tops: named } = readingOf(text, code, tops);
     const a = {
-      src, reads: READ.test(src) || SPAWN.test(src) || BUILDS.test(src), git: GIT.test(src), bundle: BUNDLE.test(src), scans: SCAN.test(src), tracked: TRACKED.test(src),
-      treeRoot: holdsTreeRoot(src), paths: namedPaths(root, rel, src, tops, deleted), tops: namedTops(src, tops), deps: relativeImports(src, rel, root),
+      src, reads, git, bundle, scans, tracked, treeRoot, paths: namedPaths(root, rel, src, tops, deleted), tops: new Set(named), deps: relativeImports(src, rel, root),
     };
     memo.set(rel, a);
     return a;
@@ -1130,7 +1160,7 @@ export function readersOf(root, files, { code, relativeImports, deleted = [], in
   const depsOf = (rel) => {
     if (!depsMemo.has(rel)) {
       let d = [];
-      try { d = relativeImports(code(readFileSync(join(root, rel), "utf8")), rel, root); } catch { /* gone */ }
+      try { d = relativeImports(readingOf(readFileSync(join(root, rel), "utf8"), code, tops).src, rel, root); } catch { /* gone */ }
       depsMemo.set(rel, d.filter((x) => !x.includes("node_modules/")));
     }
     return depsMemo.get(rel);
@@ -1271,6 +1301,7 @@ export function readerHits(root, changes, readers, reached = [], { narrow = fals
 /** The test files that import a `deleted` path by a static relative import: vitest relates nothing to a file
  *  that is gone, so a rename's importers left behind are found here, by their own text. */
 export function importersOfDeleted(root, files, deleted) {
+  if (deleted.length === 0) return [];
   const gone = new Set(deleted);
   return files.filter((t) => [...stripComments(readFileSync(join(root, t), "utf8")).matchAll(STATIC_IMPORT)].some((m) => {
     const base = posix.normalize(posix.join(posix.dirname(t), m[1] ?? m[2])).replace(/\.(?:m?js|jsx)$/, "");

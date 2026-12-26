@@ -65,7 +65,8 @@ export function jsonOf(body: Uint8Array): Json | null {
 /** A text that is there and not empty. */
 export const filled = (v: unknown): string | undefined => (typeof v === "string" && v !== "" ? v : undefined);
 
-const RFC3339 = /^(\d{4})-(\d{2})-(\d{2})[Tt](\d{2}):(\d{2}):(\d{2})(?:\.\d{1,12})?([Zz]|[+-]\d{2}:\d{2})$/;
+// Compatibility extension: Graph writes some numeric offsets without the final colon (+0545); only that colon is optional here.
+const RFC3339 = /^(\d{4})-(\d{2})-(\d{2})[Tt](\d{2}):(\d{2}):(\d{2})(?:\.\d{1,12})?([Zz]|[+-]\d{2}:?\d{2})$/;
 /** No RFC 3339 time this parser takes is longer: a date, a clock time, twelve fraction digits, a numeric offset. */
 const RFC3339_MAX_CHARS = 38;
 
@@ -76,7 +77,9 @@ export function instantOfRfc3339(value: string): number | null {
   if (m === null || Number(m[6]) > 60) return null;
   const wall = { year: Number(m[1]), month: Number(m[2]), day: Number(m[3]), hour: Number(m[4]), minute: Number(m[5]), second: Math.min(Number(m[6]), 59) };
   if (!isValidWall(wall)) return null;
-  const offset = m[7]!;
+  // A five-character offset (+0545) gets its colon restored, so the checks below see one form only.
+  const compact = m[7]!;
+  const offset = compact.length === 5 ? `${compact.slice(0, 3)}:${compact.slice(3)}` : compact;
   // Past 23 hours or 59 minutes an offset names no zone, and no provider writes one.
   if (offset.length === 6 && (Number(offset.slice(1, 3)) > 23 || Number(offset.slice(4, 6)) > 59)) return null;
   const east = offset === "Z" || offset === "z" ? 0 : (offset.startsWith("-") ? -1 : 1) * (Number(offset.slice(1, 3)) * 3600 + Number(offset.slice(4, 6)) * 60);
