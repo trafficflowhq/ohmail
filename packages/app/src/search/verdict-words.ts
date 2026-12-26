@@ -56,14 +56,17 @@ export function saidOf(model: SearchListModel, t: Text, locale: string): Said {
   if (model.storeIndexing !== null)
     lines.push({ say: t("saidIndexing", { percent: model.storeIndexing }), busy: true });
   if (model.bounded !== null) {
-    // Under facets, found is the count left; unfiltered, found may be the archive total.
-    const left = model.filtered ? model.found : model.bounded;
-    lines.push(
-      model.found === 0
-        ? // The store cut its pages short: not "nothing matches", the search did not finish.
-          { say: t(model.cutShort ? "saidCutShort" : "saidBoundedEmpty"), further: true }
-        : { say: t("saidBounded", { count: left.toLocaleString(locale) }) },
-    );
+    // An unfinished walk keeps its offer to continue, even with matches already found.
+    if (v.kind === "unfinished" || model.found === 0) {
+      lines.push({
+        say: t(model.cutShort ? "saidCutShort" : model.found === 0 ? "saidBoundedEmpty" : "saidOlderMatches"),
+        further: true,
+      });
+    } else {
+      // Under facets, found is the count left; unfiltered, found may be the archive total.
+      const left = model.filtered ? model.found : model.bounded;
+      lines.push({ say: t("saidBounded", { count: left.toLocaleString(locale) }) });
+    }
   }
   if (v.kind === "matched") {
     const count = v.count.kind === "atLeast" ? t("saidCountAtLeast", { total }) : total;

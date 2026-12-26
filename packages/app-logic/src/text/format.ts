@@ -648,8 +648,16 @@ export function recipientRows(m: EngineMessage, ownAddresses: readonly string[])
 }
 
 /** Tag lookup helpers over the mirror's tag entities. */
+const EMPTY_LABELS: readonly string[] = [];
+
+/** The label ids a row carries; a row written by an older build can lack the property entirely. */
+export function labelIdsOf(m: Pick<EngineMessage, "labels">): readonly string[] {
+  return m.labels ?? EMPTY_LABELS;
+}
+
 export function tagsOfMessage(m: EngineMessage, tags: TagDTO[]): TagDTO[] {
-  return tags.filter((t) => m.labels.includes(t.id));
+  const ids = labelIdsOf(m);
+  return tags.filter((t) => ids.includes(t.id));
 }
 
 /**
