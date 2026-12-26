@@ -8,3 +8,18 @@ export function mailWidgetFragment(action: string, letter?: string): string | nu
   // The alphabet above has no path or query delimiters, so the letter goes in as it stands.
   return `#/${action.startsWith("a") ? "later" : "ohbox"}/m/${letter}`;
 }
+
+export function makeMailWidgetOpener(
+  resolve: (generation: string, action: string) => Promise<string | undefined>,
+  push: (fragment: string) => void,
+): (generation: string, action: string) => Promise<void> {
+  // A newer tap supersedes an older one, even when the older finishes after it.
+  let taps = 0;
+  return async (generation, action) => {
+    const tap = ++taps;
+    const letter = await resolve(generation, action).catch(() => undefined);
+    if (tap !== taps || !letter) return;
+    const fragment = mailWidgetFragment(action, letter);
+    if (fragment !== null) push(fragment);
+  };
+}

@@ -2,13 +2,14 @@
  * SEARCH: a field, and the events it finds among what this device holds, by day, upcoming first. A slip
  * in a word is forgiven and said as what it was read as; the span searched is said. A press on a hit
  * takes the calendar to its day with the event open. The field sends nothing by itself: there is no form.
+ * Clearing with the keyboard puts the caret back into the field; a pointer press does not.
  */
 import { ZoneNotice } from "../calendar/ZoneNotice.js";
 import { useCalendarHold, useRowDescription } from "../calendar/row-stop.js";
 import { CalendarList, useMailPatterns } from "../calendar/patterns.js";
 import { useCalendarMenu } from "../calendar/event-menu-trigger.js";
 import { usePendingEvents } from "../calendar/CalendarFirstStep.js";
-import { useId, useMemo, useState, type KeyboardEvent } from "react";
+import { useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { Button, Empty, Icon, KeyHint, Tag } from "@ohmail/ui/base";
 import { GroupHeading } from "@ohmail/ui/mail";
 import { AgendaRow } from "@ohmail/ui/calendar";
@@ -59,6 +60,7 @@ export function SearchView({ input, acts, query, onQuery, held }: SearchViewProp
   const { at, setCursor, preview, listing, openDate, keys, firstHit } = useSearchCursor(found, acts);
   const readAsId = useId();
   const countId = useId();
+  const inputRef = useRef<HTMLInputElement>(null);
   const describedBy = [found.readAs ? readAsId : null, found.any ? countId : null].filter(Boolean).join(" ");
   const days = groupHits(found.hits);
   let n = firstHit - 1;
@@ -69,6 +71,7 @@ export function SearchView({ input, acts, query, onQuery, held }: SearchViewProp
         <label className="cal-sr-field">
           <Icon name="search" size={20} />
           <input
+            ref={inputRef}
             type="search"
             className="oh-text cal-sr-input"
             value={query}
@@ -104,7 +107,8 @@ export function SearchView({ input, acts, query, onQuery, held }: SearchViewProp
               size="s"
               icon="x"
               label={t("clear")}
-              onPress={() => {
+              onPress={(event) => {
+                if (event.detail === 0) inputRef.current?.focus({ preventScroll: true });
                 setCursor(0);
                 onQuery("");
               }}

@@ -29,7 +29,9 @@ export function zoneForCity(city: string): string | undefined {
   if (word === "zürich") return "Europe/Zurich";
   if (word === "gmt" || word === "utc") return "UTC";
   const zones = knownZones();
-  const exact = zones.find((zone) => zoneName(zone).split("/").at(-1)?.toLowerCase() === word);
+  // The list carries accents as plain letters; people search with the accents they are written with.
+  const bare = word.normalize("NFD").replace(/\p{M}/gu, "");
+  const exact = zones.find((zone) => zoneName(zone).split("/").at(-1)?.toLowerCase() === bare);
   if (exact) return exact;
   const sibling = citySpellings[word];
   return sibling

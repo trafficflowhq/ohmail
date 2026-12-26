@@ -17,7 +17,7 @@ import {
   walkOwed,
 } from "@ohmail/client-engine";
 import { holderIsLive } from "@trafficflow/core/reader-refusal";
-import { routedRule } from "./sender-audit.js";
+import { ruleMatchesSender, routedRule } from "./sender-audit.js";
 import type { RosterState } from "../mail-state/mail-state.js";
 
 const PLACES: readonly Folder[] = Object.values(FOLDER_OF_VIEW);
@@ -72,6 +72,9 @@ export function rulePastMail(
   const after =
     destination === null ? rules : rules.map((r) => (r.id === rule.id ? { ...r, destination } : r));
   const enabled = after.filter((r) => r.enabled);
+  // The list at press time can be newer than the displayed rule: test its entry, not the display.
+  const entry = enabled.find((r) => r.id === rule.id);
+  if (entry === undefined) return 0;
   const from = pileOf(rule);
   // A walk still owed goes to the new place whole (`RulesService.update`): count the walk.
   const would = walkOwed(rule)
@@ -80,9 +83,10 @@ export function rulePastMail(
   let n = 0;
   for (const m of messages) {
     if (walked !== null && !walked.has(m.mailboxId)) continue;
-    // Movement first, router second: a mail the pass cannot move is never asked of the router.
+    // Movement, then the sender the entry claims, then the router: mail none of these accept is
+    // never asked of the router. All enabled rules still rank, so a higher rule's mail is not claimed.
     const movable = destination === null ? PLACES.some((p) => would(m, p)) : would(m, destination);
-    if (movable && routedRule(enabled, m)?.id === rule.id) n += 1;
+    if (movable && ruleMatchesSender(entry, m.from.address) && routedRule(enabled, m)?.id === rule.id) n += 1;
   }
   return n;
 }

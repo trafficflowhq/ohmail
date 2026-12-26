@@ -167,7 +167,8 @@ export function createProxiedImageQueue(max = PROXIED_IMAGES_IN_FLIGHT): Proxied
   const reports = new WeakMap<Document, (failed: boolean) => void>();
 
   const pump = (): void => {
-    const now = Date.now();
+    // Monotonic time: a wall clock correction must not age flights out or in.
+    const now = performance.now();
     for (const [flight, task] of flying) {
       const { image, at, refused } = flight;
       const gone = !live(task.owner);

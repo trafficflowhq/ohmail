@@ -25,6 +25,7 @@ import type { ScreenerState } from "./screener-state.js";
 import type { SpamRow } from "./spam-row.js";
 import { firstOf, refused, useBulkAsk, useDecide, useShown, walk } from "./view-parts.js";
 import { useRetryBody } from "./view-conversation.js";
+import { useReleasedFilter } from "./view-release.js";
 
 export type ViewRow = ScreenerSenderDTO | SpamRow;
 
@@ -267,6 +268,7 @@ export function useScreenerView(input: ScreenerViewInput): ScreenerView {
   const [enteredLetter, setEnteredLetter] = useState<string | null>(null);
   const [failedId, setFailedId] = useState<string | null>(null);
   const { counts, active, rows, decided, ids, selectable, split } = useRows(state, segment, filter, selected);
+  useReleasedFilter(segment, state.queueSettled, filter, active, setFilter);
   const failedOpen = segment === "waiting" && (!oneColumn || full) ? failedOf(state, failedId) : null;
   const openId = usePickedSender(input, selectable, unpicked, setUnpicked);
   const { shown, setShown, openWith } = useShown(openId, segment);

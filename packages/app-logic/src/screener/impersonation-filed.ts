@@ -130,15 +130,21 @@ function useAutoFiledPage(engine: OhmailEngine, spamMark: string) {
 
 function useFilingLine(recent: AutoFiledItemWire[], unseen: AutoFiledItemWire[], now: number) {
   const [dwell, setDwell] = useState<ReadonlyMap<string, number>>(() => new Map());
-  const [focused, hold] = useState(false);
+  // The moment the review button took focus, if it has; only deadlines after it are frozen.
+  const [focusedAt, setFocusedAt] = useState<number | null>(null);
   const [, advanceClock] = useReducer((n: number) => n + 1, 0);
+  const hold = useCallback(
+    (focused: boolean) => setFocusedAt((current) => (focused ? (current ?? Date.now()) : null)),
+    [],
+  );
   const leave = useCallback(() => {
     hold(false);
     setDwell((current) => (current.size ? new Map() : current));
-  }, []);
+  }, [hold]);
   const dwellUntil = (item: AutoFiledItemWire): number => {
     const until = dwell.get(item.messageId);
-    return until === undefined ? 0 : focused ? Infinity : until;
+    if (until === undefined) return 0;
+    return focusedAt !== null && until > focusedAt ? Infinity : until;
   };
   const line = recent.filter((item) => dwellUntil(item) > now || unseen.includes(item));
   const deadline = Math.min(
@@ -155,7 +161,7 @@ function useFilingLine(recent: AutoFiledItemWire[], unseen: AutoFiledItemWire[],
 
   const start = (items: AutoFiledItemWire[], visibleAt: number): void => {
     setDwell((current) => {
-      const next = new Map([...current].filter(([, until]) => focused || until > visibleAt));
+      const next = new Map([...current].filter(([, until]) => until > (focusedAt ?? visibleAt)));
       for (const item of items) next.set(item.messageId, visibleAt + NOTICE_DWELL);
       return next;
     });

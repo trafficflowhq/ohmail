@@ -32,7 +32,7 @@ import { calendarRecordClearer, calendarRecordSender, followWidget } from "./cal
 import { companionSwitch } from "./companion-switch";
 import { calendarWidgetSelection } from "../../src/calendar/opened";
 import type { LinkInTarget } from "../../src/shell/bridge-kinds";
-import { mailWidgetFragment } from "./mail-widget";
+import { makeMailWidgetOpener } from "./mail-widget";
 import { otherAppDoor } from "./other-app";
 import { note, type Bridge } from "./bridge";
 import { readCalendarDevice } from "./calendar-device";
@@ -149,14 +149,14 @@ async function start(bridge: Bridge, kept: KeptStorage, root: Root): Promise<voi
     ? `#/cal/${readCalendarDevice(config.scope).opensIn}`
     : config.place;
   const frame = phoneFrameSupplies(mountedPlaces, place, (fragment) => void bridge.request("place", { fragment }).catch(() => {}), window, appearance);
+  const openMailWidget = makeMailWidgetOpener(
+    (generation, action) => bridge.request("act", { act: "mail.widget.open", generation, action })
+      .then(({ mailLetter }) => mailLetter),
+    (fragment) => frame.address.write(fragment, "push"),
+  );
   bridge.on((event) => {
     if (calendarOnly || event.type !== "mailWidget") return;
-    const { generation, action } = event;
-    void bridge.request("act", { act: "mail.widget.open", generation, action }).then(({ mailLetter }) => {
-      if (!mailLetter) return;
-      const fragment = mailWidgetFragment(action, mailLetter);
-      if (fragment !== null) frame.address.write(fragment, "push");
-    }).catch(() => undefined);
+    void openMailWidget(event.generation, event.action);
   });
   const signals = phoneSignals(bridge, config.facts, () => unsentDraftsOf(engine.read()).length, frame.address);
   const glassFrame = { ...frame, window: postureWindow(frame.window, signals.posture) };
