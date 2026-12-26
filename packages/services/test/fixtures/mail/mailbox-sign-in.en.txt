@@ -1,0 +1,20 @@
+Subject: One mailbox needs a new password
+
+ohmail.
+
+One mailbox needs a new password.
+
+Since 14 December, Google no longer accepts the app password of this mailbox: studio@brightloom.example.
+
+New mail there is not reaching ohmail right now. It is still at Google, and ohmail fetches it afterwards.
+
+The usual reasons are a changed account password, a deleted app password or a new rule at your company.
+
+We never ask you for a code, a password or a recovery code by mail.
+
+Sign in again in ohmail:
+https://app.ohmail.app/login#/settings/mailboxes?mailbox=0a000000-0000-4000-8000-000000000001
+
+--
+Write to support@ohmail.app and a person answers.
+TrafficFlow GmbH, Zürich, Switzerland

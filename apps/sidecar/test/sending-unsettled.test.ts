@@ -96,7 +96,7 @@ function dialer() {
          working code for a reason that had nothing to do with the product. */
       const host = smtp.host ?? "";
       smtpDialled.push(host);
-      if (host === BAD_SMTP) {
+      if (host === BAD_SMTP || refusing.has(host)) {
         const err = new Error("authentication failed") as Error & { authenticationFailed?: boolean };
         err.authenticationFailed = true;
         throw err;
@@ -110,6 +110,9 @@ function dialer() {
 
 /** Every submission host this composition dialled — see the case that asserts on it. */
 let dialledHosts: string[] = [];
+/** Submission servers that took a sign-in once and refuse one now. */
+const refusing = new Set<string>();
+afterEach(() => refusing.clear());
 const dialled = (): string[] => dialledHosts;
 
 async function boot(): Promise<Sidecar> {
@@ -212,6 +215,36 @@ describe("connecting a mailbox whose submission server refuses", () => {
     expect(dto.sendingUnsettledReason ?? null).toBeNull();
     const rows = await creds(s, dto.id);
     expect(rows.map((r) => r.transport).sort()).toEqual(["imap", "smtp"]);
+  });
+
+  it("a new password recovers receiving while the submission server refuses it, whichever way the press names it", async () => {
+    const s = await boot();
+    const user = "sixth@example.test";
+    const added = await add(s, {
+      provider: "imap", address: user,
+      imap: { host: HOST, port: 993, secure: true, user, pass: "right", smtpUnsettled: "" },
+      smtp: { host: GOOD_SMTP, port: 465, secure: true, user, pass: "right" },
+    });
+    const { id } = await added.json() as { id: string };
+    refusing.add(GOOD_SMTP);
+    const secrets = async () => (await s.db.execute(
+      `select transport, secret_enc from mailbox_credentials where mailbox_id = '${id}' order by transport` as never,
+    )).rows as Array<{ transport: string; secret_enc: string }>;
+    const press = (body: unknown) => s.handle(new Request(`http://local/local/mailboxes/${id}`, {
+      method: "PATCH", headers: auth(s), body: JSON.stringify(body),
+    }));
+    for (const [what, body, tries] of [
+      ["the password alone", { imap: { pass: "right" } }, 1],
+      ["both servers", { imap: { pass: "right" }, smtp: { pass: "right" } }, 1],
+    ] as const) {
+      const [before, dials] = [await secrets(), dialled().length];
+      const res = await press(body);
+      expect(res.status, `${what}: ${await res.clone().text()}`).toBe(200);
+      const after = await secrets();
+      expect(after[0]!.secret_enc, `${what}: the incoming password was not exchanged`).not.toBe(before[0]!.secret_enc);
+      expect(after[1], `${what}: the outgoing one was touched`).toEqual(before[1]);
+      expect(dialled().length - dials, what).toBe(tries);
+    }
   });
 
   /* A REFUSAL THE PERSON CAN ANSWER IS ASKED, NOT SWALLOWED: an outgoing server with no encryption

@@ -59,3 +59,6 @@ export function mailboxErrorKey(
   }
   return { key: errorCode ? `err_${errorCode}` : "syncError" };
 }
+
+/** A sign-in the mail server refused, or a stored one this install cannot use: only signing in again mends it. */
+export const isSignInError = (key: string): boolean => /^err_(auth|credential|oauth)/.test(key);

@@ -166,6 +166,7 @@ export const MAP_2_0: Readonly<Record<string, MappedTable>> = {
   login_tokens: t("cloud", true),
   mailbox_oauth_ceremonies: t("cloud", true),
   mailbox_oauth_device_ceremonies: t("cloud", true),
+  mailbox_sign_in_refusals: { ...t("cloud", true, "empty"), afterWindow: true }, // cloud migration 0114
   mailbox_storage_stats: t("cloud", true),
   oauth_auth_codes: t("cloud", true),
   oauth_provider_config: t("cloud", false),

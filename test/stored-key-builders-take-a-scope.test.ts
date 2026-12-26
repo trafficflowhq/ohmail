@@ -98,6 +98,7 @@ const HOSTS_OWN: Record<string, string> = {
   "ohmail.resume-attempted.": "the resume page marks that this tab tried to resume the session's account",
   "ohmail.session.scopeCleanup.": "the sign-out keeps the cleanup it still owes, named by the signed-out session's account or an isolated scope (apps/webapp/app/pending-sign-out-storage.ts)",
   "ohmail.session.lateWatch.": "the session client watches for a late renewal answer, per session",
+  "ohmail.oauth.landing.": "a provider's sign-in remembers which place its start left from",
   "ohmail.oauth.owner.": "a provider's sign-in remembers which session's account started it",
   "ohmail.notifications.subscription": "the push registration names the session's account it was made for",
 };

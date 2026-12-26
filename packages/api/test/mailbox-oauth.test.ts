@@ -424,6 +424,21 @@ describe("cloud 0009 — GET /mailboxes/oauth/microsoft/callback (the bounce)", 
     expect(res.headers.get("location")).not.toContain("abc-123");
     expect(res.headers.get("location")).not.toContain("Trace");
   });
+
+  it("a refusal says which sign-in it was, by a value of a state's own shape alone", async () => {
+    const w = await world();
+    const { state } = await start(w);
+    const stateOf = async (qs: string): Promise<string | null> => {
+      const res = await w.H(req("GET", `/mailboxes/oauth/microsoft/callback?${qs}`));
+      expect(new URL(res.headers.get("location")!).searchParams.get("oauth"), qs).toBe("error");
+      return new URL(res.headers.get("location")!).searchParams.get("state");
+    };
+    expect(await stateOf(`error=access_denied&state=${state}`)).toBe(state);
+    expect(await stateOf(`state=${state}`), "no code came with it").toBe(state);
+    for (const bad of ["", "&state=", "&state=%3Cscript%3E", "&state=a%0d%0ab", `&state=${"a".repeat(4096)}`]) {
+      expect(await stateOf(`error=access_denied${bad}`), bad.slice(0, 40)).toBeNull();
+    }
+  });
 });
 
 describe("cloud 0009 — POST /mailboxes/oauth/microsoft/complete", () => {

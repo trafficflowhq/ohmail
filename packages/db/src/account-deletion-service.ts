@@ -91,6 +91,7 @@ import {
   invites,
   loginTokens,
   mailboxOauthCeremonies,
+  mailboxSignInRefusals,
   mailboxOauthDeviceCeremonies,
   oauthAuthCodes,
   pushSubscriptions,
@@ -951,6 +952,8 @@ async function sweepAccount(
     await drop("account_storage_holds", tx.delete(accountStorageHolds).where(page(accountStorageHolds, eq(accountStorageHolds.accountId, accountId))));
     // The storage estimate's snapshot, the card's dismissal and mail switch, and the storage mails
     // sent (cloud 0057): counts, limits and instants, keyed by the account, the same reason.
+    // When its mailboxes' sign-ins were refused and what it was mailed about them (cloud 0114).
+    await drop("mailbox_sign_in_refusals", tx.delete(mailboxSignInRefusals).where(page(mailboxSignInRefusals, eq(mailboxSignInRefusals.accountId, accountId))));
     await drop("mailbox_storage_stats", tx.delete(mailboxStorageStats).where(page(mailboxStorageStats, eq(mailboxStorageStats.accountId, accountId))));
     await drop("account_storage_prefs", tx.delete(accountStoragePrefs).where(page(accountStoragePrefs, eq(accountStoragePrefs.accountId, accountId))));
     await drop("storage_mail_sent", tx.delete(storageMailSent).where(page(storageMailSent, eq(storageMailSent.accountId, accountId))));

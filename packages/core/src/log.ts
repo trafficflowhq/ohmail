@@ -305,6 +305,9 @@ export const ALLOWED_FIELDS: readonly string[] = [
   // The account sweep's counts (`account_lifecycle_pass`): accounts with a lifecycle
   // block, notices owed with no mailer configured, and erasures it named for the erase door.
   "withLifecycle", "unmailable", "due",
+  // The mail about a refused mailbox sign-in: its start date or a refusal's start (an ISO instant), and counts of
+  // mailboxes refused before that date, mended between the mark and the send, and accounts with no confirmed address.
+  "since", "older", "mended", "unconfirmed", "reminded",
   // AND WHAT ONE BOOTSTRAP PAGE COST THE SERVER (`snapshot_page`), added WITH its call site. One
   // `Date.now()` delta beside the frame's own `bytes`, which is already above: together they are
   // the page count, the page size and the server's time per page that a shipped build could not

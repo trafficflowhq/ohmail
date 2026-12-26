@@ -21,6 +21,8 @@ export interface ConnectSubject {
   readonly displayName?: string | null;
   /** How it signs in: with a password the form takes, or at its provider. */
   readonly signsIn: "password" | "provider";
+  /** Its stored sign-in is refused: the form asks for the new password, and folds everything else away. */
+  readonly refused?: boolean;
 }
 
 /**
@@ -43,8 +45,8 @@ export type ConnectResult =
       readonly address: string | null;
       readonly created: boolean;
     }
-  /** An edit was stored for the mailbox that was asked. */
-  | { readonly kind: "saved"; readonly mailboxId: MailboxId }
+  /** An edit was stored for the mailbox that was asked. `nameOnly`: it carried no new password. */
+  | { readonly kind: "saved"; readonly mailboxId: MailboxId; readonly nameOnly?: true }
   /** The person closed the form; nothing was sent after that press. */
   | { readonly kind: "left" };
 

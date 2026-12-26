@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button, EndDot } from "@ohmail/ui/base";
 import { Gloss } from "@ohmail/ui/body-parts";
 import { SettingActs, SettingLine, SettingNote } from "@ohmail/ui/mail";
@@ -16,6 +16,7 @@ import { NONE } from "../../host/index.js";
 import { ConnectForm } from "../connect/index.js";
 import type { ConnectResult, ConnectSubject } from "../connect/contract.js";
 import { Checks, RowActs, WaitingFilings } from "./Checks.js";
+import { Outcome } from "./Lines.js";
 import { Organizing, StandDown } from "./Organizer.js";
 import { formOf, signInRefused, type RowProps } from "./Row.js";
 import { useFigure, useSay, useStamps } from "./say.js";
@@ -56,7 +57,9 @@ function Status(props: Opened): ReactNode {
         : m.errorCode === "connect" || m.errorCode === "tls"
           ? say({ key: "serverSettingsAction" })
           : null;
-  const canSync = verbs.resync && m.status !== "disabled" && !m.erasure;
+  // A sync cannot answer a refused sign-in, so none is offered beside the form that does.
+  const answering = editing === m.id && signInRefused(m);
+  const canSync = verbs.resync && m.status !== "disabled" && !m.erasure && !answering;
   const ours =
     m.service?.state === "updating"
       ? "checksAfterUpdate"
@@ -90,9 +93,15 @@ function Status(props: Opened): ReactNode {
   const elsewhere = signInRefused(m) && !props.actions?.signIn && formOf(m, verbs, props.connect) === null;
   const act =
     elsewhere && props.out ? (
-      <Button kind="ink" size="s" icon="go" onPress={props.out.open}>
-        {props.out.label}
-      </Button>
+      "href" in props.out ? (
+        <Button kind="ink" size="s" href={props.out.href} outside>
+          {props.out.label}
+        </Button>
+      ) : (
+        <Button kind="ink" size="s" icon="go" onPress={props.out.open}>
+          {props.out.label}
+        </Button>
+      )
     ) : fix ? (
       <Button
         kind={state.kind === "bad" ? "ink" : "two"}
@@ -159,7 +168,7 @@ function Presses(props: Opened): ReactNode {
     local?.signIn || local?.setup || organize ? (
       <>
         {local?.signIn ? (
-          <Button kind="two" size="s" onPress={local.signIn}>
+          <Button kind="two" size="s" onPress={() => local.signIn?.(() => props.onAnswered(m))}>
             {say({ key: "signInAgainAction" })}
           </Button>
         ) : null}
@@ -216,7 +225,7 @@ function Presses(props: Opened): ReactNode {
 /**
  * AN OPENED ROW'S LINES, in groups: its status with the one press that answers it; its details (provider, messages,
  * an earlier entry it stands in front of, who holds it and who organizes it, the quiet facts, its last server check);
- * then its presses in one row under a rule, the removal apart; the connect form for an edit or a reconnect, its
+ * then its presses in one row under a rule, the removal apart; the connect form for an edit, its
  * filings that wait, and the calendar's half where a shell has one. The removal's confirmation is the pane's dialog
  * over the window.
  */
@@ -229,12 +238,12 @@ export function RowLines(props: Opened): ReactNode {
   const now = model.list.now;
   const quiet = verbs.dismissQuiet ? quietSaid(m, { now, stamps }) : null;
   const late = notCheckedOf(m, { now, stamps });
-  const [editing, setEditing] = props.editing;
-  const form = formOf(m, verbs, props.connect);
+  const [first, form] = useRowForm(props);
   const erasing = Boolean(m.erasure);
   return (
     <div className="mbx-row-lines" data-mailbox="" role="group" aria-label={m.address}>
       <Status {...props} />
+      {first ? form : null}
       <p className="mbx-section-label">{say({ key: "details" })}</p>
       <SettingLine label={say({ key: "lineProvider" })} value={providerName(m) ?? picker("otherLabel")} />
       {typeof m.messageCount === "number" && !erasing ? (
@@ -285,20 +294,7 @@ export function RowLines(props: Opened): ReactNode {
         <SettingNote>{say({ key: "reconnectWithSameAddress" })}</SettingNote>
       ) : null}
       <Presses {...props} />
-      {form !== null && props.connect !== NONE && (form === "reconnect" || editing === m.id) ? (
-        <InSight when={props.pressed}>
-          <ConnectForm
-            ask={{
-              purpose: { kind: form, mailbox: subjectOf(m) },
-              deviceReady: props.deviceReady,
-              holdLeave: props.holdEdit,
-              onDone: (result) => done(result, props, () => setEditing((e) => (e === m.id ? null : e))),
-            }}
-            door={props.connect}
-            factor={props.factor}
-          />
-        </InSight>
-      ) : null}
+      {first ? null : form}
       {props.actions?.confirmation}
       {verbs.filings ? <WaitingFilings {...props} /> : null}
       {props.calendar !== NONE ? props.calendar({ mailboxId: m.id, provider: m.provider }) : null}
@@ -306,15 +302,51 @@ export function RowLines(props: Opened): ReactNode {
   );
 }
 
-/** The form a notice's press opened comes into sight: on a phone the row's own lines fill the window above it. */
+/**
+ * The row's connect form while it stands, and whether it stands first, right under the status: it does where it answers
+ * a refused sign-in, and it keeps its place while it stands, so a mailbox mended meanwhile loses nothing typed.
+ */
+function useRowForm(props: Opened): readonly [first: boolean, form: ReactNode] {
+  const { m, verbs, connect } = props;
+  const [editing, setEditing] = props.editing;
+  const kind = formOf(m, verbs, connect);
+  const stands = kind !== null && (kind === "reconnect" || editing === m.id);
+  const refused = signInRefused(m);
+  const [first, setFirst] = useState(refused);
+  if (!stands && first !== refused) setFirst(refused);
+  if (!stands || connect === NONE) return [first, null];
+  return [
+    first,
+    <InSight when={props.pressed}>
+      {props.pressed ? <Outcome model={props.model} /> : null}
+      <ConnectForm
+        ask={{
+          purpose: { kind, mailbox: subjectOf(m) },
+          deviceReady: props.deviceReady,
+          holdLeave: props.holdEdit,
+          onDone: (result) => done(result, props, () => setEditing((e) => (e === m.id ? null : e))),
+        }}
+        door={connect}
+        factor={props.factor}
+      />
+    </InSight>,
+  ];
+}
+
+/** A form that came by itself comes into sight and takes the keys: on a phone the row's own lines fill the window above it. */
 function InSight({ when, children }: { readonly when: boolean; readonly children: ReactNode }): ReactNode {
   const at = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     if (!when) return;
-    const field = at.current?.querySelector('input[type="password"]') ?? at.current;
-    field?.scrollIntoView?.({ block: "center" });
+    const field = at.current?.querySelector<HTMLInputElement>('input[type="password"]');
+    (field ?? at.current)?.scrollIntoView?.({ block: "center" });
+    field?.focus({ preventScroll: true });
   }, [when]);
-  return <div ref={at}>{children}</div>;
+  return (
+    <div ref={at} className="mbx-row-form">
+      {children}
+    </div>
+  );
 }
 
 /** The mailbox an edit or a reconnect is about: its own row's id, never a word of the route. */
@@ -325,18 +357,29 @@ function subjectOf(m: RowProps["m"]): ConnectSubject {
     provider: m.provider,
     displayName: m.displayName ?? null,
     signsIn: m.authKind === "oauth" ? "provider" : "password",
+    refused: signInRefused(m),
   };
 }
 
-/** The connect form in a row ended: a write the server took is read back and told; the form leaves. */
+/**
+ * The connect form in a row ended: a write the server took is read back and told; the form leaves, and where it
+ * answered a refused sign-in the next refused mailbox's follows.
+ */
 function done(result: ConnectResult, props: RowProps, close: () => void): void {
   const { model } = props;
-  if (result.kind === "connected") {
-    const address = result.address ?? props.m.address;
+  /* A sign-in is answered by a provider's word or by a new password that was tried, never by a new name. */
+  const answered = result.kind === "connected" || (result.kind === "saved" && result.nameOnly !== true);
+  if (answered && (result.kind === "connected" || signInRefused(props.m))) {
+    const { created, address } = result.kind === "connected" ? result : { created: false, address: null };
     model.lines.tell({
-      said: { key: result.created ? "oauthConnected" : "oauthReconnected", values: { address } },
+      said: {
+        key: created ? "oauthConnected" : "oauthReconnected",
+        values: { address: address ?? props.m.address },
+      },
     });
   }
-  if (result.kind !== "left") model.wrote();
   close();
+  if (result.kind === "left") return;
+  model.wrote();
+  if (answered) props.onAnswered(props.m);
 }

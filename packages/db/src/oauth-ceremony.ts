@@ -40,6 +40,8 @@ export interface OAuthCeremonyRow {
   codeVerifierEnc: string;
   codeVerifierKeyVersion: number;
   returnTo: string | null;
+  mailboxId: string | null;
+  sessionId: string | null;
   createdAt: Date;
   consumedAt: Date | null;
 }
@@ -52,6 +54,9 @@ export interface CreateOAuthCeremonyInput {
   codeVerifierEnc: string;
   codeVerifierKeyVersion: number;
   returnTo?: string | null;
+  /** The mailbox whose form started it, and the session that did: what the finish compares. */
+  mailboxId?: string | null;
+  sessionId?: string | null;
   purpose?: "mailbox" | "calendar";
   now: Date;
 }
@@ -66,6 +71,8 @@ export async function createOAuthCeremony(tx: Tx, input: CreateOAuthCeremonyInpu
     codeVerifierEnc: input.codeVerifierEnc,
     codeVerifierKeyVersion: input.codeVerifierKeyVersion,
     returnTo: input.returnTo ?? null,
+    mailboxId: input.mailboxId ?? null,
+    sessionId: input.sessionId ?? null,
     createdAt: input.now,
   });
 }
@@ -131,6 +138,8 @@ export async function consumeOAuthCeremony(
     codeVerifierEnc: row.codeVerifierEnc,
     codeVerifierKeyVersion: row.codeVerifierKeyVersion,
     returnTo: row.returnTo,
+    mailboxId: row.mailboxId,
+    sessionId: row.sessionId,
     createdAt: row.createdAt,
     consumedAt: row.consumedAt,
   };
@@ -140,23 +149,23 @@ export async function consumeOAuthCeremony(
 }
 
 /**
- * Did THIS ACCOUNT already spend this state? Asked only after {@link consumeOAuthCeremony} answered `unknown`, so
- * the account that finished a sign-in and presents its address again (a reloaded page, a restored tab) is told
- * that, and not that its link is invalid. The account is in the predicate: to anybody else a spent state and one
+ * Did THIS ACCOUNT already spend this state, and for which mailbox (null for a new one)? Asked only after
+ * {@link consumeOAuthCeremony} answered `unknown`, so the account that presents its return again (a reloaded page, a
+ * restored tab) is told that, and not that its link is invalid. The account is in the predicate: to anybody else a spent state and one
  * that never existed stay the same answer, which is the consume's rule. A read; it spends and changes nothing.
  */
 export async function oauthCeremonySpentBy(
   tx: Tx, input: { state: string; accountId: string; provider: string },
-): Promise<boolean> {
-  if (!input.state || !input.accountId) return false;
+): Promise<{ mailboxId: string | null } | null> {
+  if (!input.state || !input.accountId) return null;
   const table = mailboxOauthCeremonies;
-  const [row] = await tx.select({ consumedAt: table.consumedAt }).from(table).where(and(
+  const [row] = await tx.select({ consumedAt: table.consumedAt, mailboxId: table.mailboxId }).from(table).where(and(
     eq(table.state, input.state),
     eq(table.accountId, input.accountId),
     eq(table.provider, input.provider),
     eq(table.purpose, "mailbox"),
   )).limit(1);
-  return row !== undefined && row.consumedAt !== null;
+  return row === undefined || row.consumedAt === null ? null : { mailboxId: row.mailboxId };
 }
 
 /**

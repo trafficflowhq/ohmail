@@ -41,6 +41,8 @@ export const MAIL_POLICY: { readonly [K in AlertKind]: (a: Alert) => MailVerdict
   worker_down: page,
   worker_degraded: page,
   sends_stuck: page,
+  // A paying account whose mail stands still.
+  sign_in_refused: page,
   credential_replay_wide: page,
   api_5xx_rate: page,
   pooler_refusals: page,

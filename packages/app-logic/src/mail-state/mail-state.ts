@@ -30,7 +30,7 @@
    alternative to a second copy of a rule that must never diverge — see `address-key.ts`. */
 import type { FilingRefusalReason } from "@ohmail/wire";
 import { addressKey } from "./address-key.js";
-import { MIRROR_STORE_REFUSED_DETAIL, mailboxErrorKey } from "./mailbox-error-key.js";
+import { isSignInError, MIRROR_STORE_REFUSED_DETAIL, mailboxErrorKey } from "./mailbox-error-key.js";
 import {
   FILING_REFUSAL_REASONS, IMPORT_FLOOR_MAX_MS, filingRefusalReason, importFloorInWindow,
 } from "@ohmail/client-engine";
@@ -1112,8 +1112,7 @@ export function noticeDelayPassed(since: string | null | undefined, now: number)
 
 export function mailboxErrorNeedsAction(m: Pick<MailboxFacts, "errorCode" | "errorDetail">): boolean {
   const { key } = mailboxErrorKey(m.errorCode, m.errorDetail);
-  return key.startsWith("err_auth") || key.startsWith("err_credential") ||
-    key === "err_storage" || key === "err_host_refused" || key === "err_port_refused" ||
+  return isSignInError(key) || key === "err_storage" || key === "err_host_refused" || key === "err_port_refused" ||
     key === "err_plaintext_refused";
 }
 
@@ -1629,6 +1628,8 @@ export interface MailState {
   errorLocalServer?: boolean;
   /** `mailboxError` only — the mailbox's server cannot be reached from here right now. */
   unreachable?: boolean;
+  /** `mailboxError` only — how many of the account's mailboxes have to be signed in to again. */
+  refusedSignIns?: number;
   /** `mailboxError` only — the refused-row count beside `errorCode: "storage"`, when stated. */
   storeRefusals?: StoreRefusals;
   /**
@@ -2294,7 +2295,11 @@ function climb(input: MailStateInputs): MailState {
   // service that is not running is the healthy look this state exists to end. `clock`: the
   // sentence turns to its day form by time alone.
   const immediate = live.find((m) => m.status === "error" && mailboxErrorNeedsAction(m));
-  if (immediate) return mailboxFailureState(immediate, now, mirrored);
+  if (immediate) {
+    const refusedSignIns = live.filter((m) =>
+      m.status === "error" && isSignInError(mailboxErrorKey(m.errorCode, m.errorDetail).key)).length;
+    return { ...mailboxFailureState(immediate, now, mirrored), refusedSignIns };
+  }
   /* Read off any row, a disabled one too: it is the account's fact, never the first mailbox's. */
   const service = mailboxes.find((m) => m.service != null)?.service ?? null;
   if (service !== null && service.state !== "ok") {

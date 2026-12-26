@@ -231,6 +231,7 @@ export function heartbeatSection(scope: WorkerScope): void {
           // at-cap reader is this driver's to run: a pass is periodic, a console request is not.
           parkedAccounts: scope.parkedAccountsReader,
           accountsAtCap: scope.alertReaders.accountsAtCap,
+          refusedSignIns: scope.alertReaders.refusedSignIns,
           // THE DRIVER'S OWN NAME, which is what makes two of the rules possible.
           //
           // `alert_driver_dark` looks at the OTHER driver's row — never its own — because a

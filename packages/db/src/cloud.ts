@@ -205,6 +205,13 @@ export {
   type AlertReaders,
 } from "./at-cap-reader.js";
 
+/* A mailbox whose provider refuses its sign-in, as its person's mail (cloud 0114) and the operators' alert read it. */
+export {
+  MAILBOX_RETRY_MAX_MS, SIGN_IN_REFUSAL_KEPT_MS, SIGN_IN_REFUSED_FOR_MS, noteRefusedSignIn, refusedForAnHour,
+  standingRefusals, tendRefusedSignIns,
+} from "./refused-sign-in.js";
+export { refusedSignInsOf, type RefusedSignInsReader } from "./refused-sign-in-reader.js";
+
 /* A lower storage limit waits 14 days (cloud 0055): every metered cap reader applies the hold. */
 export {
   heldStorageLimitOf, nextStorageHold, planOwn, preservesTrialBodies, storageHoldsOf, storageLimitFrom, storageLimitReason, utcDayCeil,

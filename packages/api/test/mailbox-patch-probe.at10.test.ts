@@ -157,6 +157,38 @@ describe("a credential rewrite is tried before it is stored", () => {
     expect(JSON.stringify(wire)).not.toContain("mistyped-entry-password");
   });
 
+  it("a server's edit exchanges the password for sending too; a host that does not say so changes receiving alone", async () => {
+    for (const server of [true, false]) {
+      const { db, deps, token } = await connected();
+      const smtp = { host: "submission.example.invalid", port: 465, secure: true };
+      const made = await H(req("POST", "/mailboxes", {
+        bearer: token, headers: { "content-type": "application/json" },
+        body: body({ provider: "imap", address: "both@example.invalid", imap: IMAP, smtp }),
+      }), deps);
+      expect(made.status, await made.clone().text()).toBe(201);
+      const { id } = await made.json() as { id: string };
+      const host = { ...deps, services: { ...deps.services!, ...(server ? { passwordCoversSending: true as const } : {}) } };
+      expect((await H(patch(token, id, { imap: { pass: "exchanged-password" } }), host)).status).toBe(200);
+      const stored = await db.select().from(mailboxCredentials).where(eq(mailboxCredentials.mailboxId, id));
+      const secret = (transport: "imap" | "smtp") =>
+        decryptMailboxCredential(KP, { ...stored.find((r) => r.transport === transport)!, transport });
+      expect(await secret("imap")).toBe("exchanged-password");
+      expect(await secret("smtp"), String(server)).toBe(server ? "exchanged-password" : "before-rotation-password");
+    }
+  });
+
+  it("a server's edit whose person signed out of ohmail while the password was tried changes nothing", async () => {
+    const { db, deps, token, id } = await connected();
+    const host = { ...deps, services: { ...deps.services!, passwordCoversSending: true as const } };
+    const before = await imapCred(db, id);
+    const dial = spyDial(async () => {
+      expect((await H(req("POST", "/auth/logout", { bearer: token }), host)).status).toBe(204);
+    });
+    const res = await H(patch(token, id, { imap: { pass: "exchanged-password" } }), host);
+    expect([dial.dialed(), res.status]).toEqual([1, 401]);
+    expect(await imapCred(db, id)).toEqual(before);
+  });
+
   /**
    * The probe must not become a tax on every PATCH. A rename carries no secret, so there is
    * nothing to try and nobody's connection budget to spend.

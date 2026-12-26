@@ -583,9 +583,9 @@ export const STORED_KEYS = [
     words: false, erased: "never", mark: "kept",
   },
   {
-    key: "ohmail.oauth.landing", store: "sessionStorage", owner: "web",
+    key: "ohmail.oauth.landing.", family: true, store: "sessionStorage", owner: "web",
     at: ["apps/webapp/app/(product)/mailbox/oauth-return.ts"],
-    holds: "where to land after a provider's sign-in returns",
+    holds: "where to land after a provider's sign-in returns, per state value",
     words: false, erased: "never", mark: "kept",
   },
   {

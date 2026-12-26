@@ -30,6 +30,22 @@ describe("TF_CONNECT_REMINDER on the managed host", () => {
     }
   });
 
+  it("TF_SIGN_IN_MAIL is off unless it says log or send; its start date reaches the pass as written", () => {
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    const url = "https://ohmail.app/internal/account-lifecycle/run";
+    for (const [value, mode] of [
+      [null, "off"], ["", "off"], ["off", "off"], ["1", "off"], ["on", "off"], ["SEND", "off"],
+      ["log", "log"], [" log ", "log"], ["send", "send"], [" send ", "send"],
+    ] as const) {
+      const cfg = cfgWith(value === null ? {} : { TF_SIGN_IN_MAIL: value });
+      expect(buildDeps(new Request(url), cfg).signInMail, String(value)).toBe(mode);
+    }
+    for (const [value, since] of [[null, null], ["  ", null], [" 2026-12-14 ", "2026-12-14"]] as const) {
+      const cfg = cfgWith({ TF_SIGN_IN_MAIL: "send", ...(value === null ? {} : { TF_SIGN_IN_MAIL_SINCE: value }) });
+      expect(buildDeps(new Request(url), cfg).signInMailSince, String(value)).toBe(since);
+    }
+  });
+
   it("TF_CONNECT_ATTEMPTS: record composes the connect recorder; unset, empty or any other word composes none", () => {
     vi.spyOn(console, "log").mockImplementation(() => {});
     for (const [value, mode] of [

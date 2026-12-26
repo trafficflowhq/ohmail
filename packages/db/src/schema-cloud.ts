@@ -749,9 +749,9 @@ export const staffAuditEvents = pgTable("staff_audit_events", {
  * owning account, consumed exactly once. `state` is the PRIMARY KEY because it is the consumption
  * key: 256 bits of `randomBytes`, the redirect's CSRF token and the key the single-use UPDATE
  * turns on. The verifier is envelope-encrypted; both columns NOT NULL together, so the
- * half-sealed state is unrepresentable. Deliberately NO `mailbox_id`: the address comes from the
- * `id_token` claim and the live-address unique index resolves the target — a stored id would let
- * a reconnect started for A be repointed at B.
+ * half-sealed state is unrepresentable. The mailbox written is always the one the `id_token`'s address
+ * resolves to; `mailbox_id` only narrows it: a sign-in started for a mailbox finishes for that one or
+ * for none.
  */
 export const mailboxOauthCeremonies = pgTable("mailbox_oauth_ceremonies", {
   /** 256-bit random, base64url. The CSRF token of the redirect AND the single-use consumption key. */
@@ -767,6 +767,10 @@ export const mailboxOauthCeremonies = pgTable("mailbox_oauth_ceremonies", {
   codeVerifierKeyVersion: integer("code_verifier_key_version").notNull(),
   /** Where to send the browser afterwards. Validated as a SAME-SITE relative path by the reader. */
   returnTo: text("return_to"),
+  /** The mailbox whose form started it (cloud 0115); null for a new connection. */
+  mailboxId: uuid("mailbox_id"),
+  /** The session that started it (cloud 0115): the finish asks that it is the one finishing, and that it still lives. */
+  sessionId: uuid("session_id"),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   /**
    * When this ceremony was spent. A timestamp and not a boolean: a replay attempt is worth being
@@ -1124,6 +1128,26 @@ export const mailboxStorageStats = pgTable("mailbox_storage_stats", {
 }));
 
 /**
+ * A MAILBOX'S REFUSED SIGN-IN (cloud 0114), one row per mailbox and refusal: when its provider first and last
+ * refused a try, each at the try's own time, when the first mail and the reminder named the mailbox, and when a
+ * completed sync ended it. `refused-sign-in.ts` writes the tries, the lifecycle pass the mails.
+ */
+export const mailboxSignInRefusals = pgTable("mailbox_sign_in_refusals", {
+  accountId: uuid("account_id").notNull().references(() => accounts.id, { onDelete: "cascade" }),
+  mailboxId: uuid("mailbox_id").notNull(),
+  firstRefusedAt: timestamp("first_refused_at", { withTimezone: true }).notNull(),
+  lastRefusedAt: timestamp("last_refused_at", { withTimezone: true }).notNull(),
+  mailedAt: timestamp("mailed_at", { withTimezone: true }),
+  remindedAt: timestamp("reminded_at", { withTimezone: true }),
+  endedAt: timestamp("ended_at", { withTimezone: true }),
+}, (t) => ({
+  pk: primaryKey({ name: "mailbox_sign_in_refusals_pk", columns: [t.accountId, t.mailboxId, t.firstRefusedAt] }),
+  uqStanding: uniqueIndex("mailbox_sign_in_refusals_standing").on(t.mailboxId).where(sql`${t.endedAt} is null`),
+  ckOrder: check("mailbox_sign_in_refusals_in_order", sql`${t.lastRefusedAt} >= ${t.firstRefusedAt}`),
+  ckReminded: check("mailbox_sign_in_refusals_reminded_after", sql`${t.remindedAt} is null or ${t.mailedAt} is not null`),
+}));
+
+/**
  * THE PERSON'S STORAGE CHOICES (cloud 0057): the card they dismissed, with the cap, the emptied
  * count and the drop's date it was dismissed at, and when they turned the storage mails off.
  */
@@ -1246,5 +1270,5 @@ export const cloudSchema = {
   oauthProviderConfig, attachmentStaging, invites,
   creditRefundObligations, screenerSuggestOwed, accountLifecycleNotices, erasedBearers, connectAttempts,
   accountStorageHolds, mailboxStorageStats, accountStoragePrefs, storageMailSent,
-  accountClosures, calPushChannels,
+  accountClosures, calPushChannels, mailboxSignInRefusals,
 };

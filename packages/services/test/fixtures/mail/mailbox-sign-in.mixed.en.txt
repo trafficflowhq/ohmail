@@ -1,0 +1,24 @@
+Subject: Three mailboxes need a new sign-in
+
+ohmail.
+
+Three mailboxes need a new sign-in.
+
+Since 13 December, GMX no longer accepts the password of this mailbox: studio@brightloom.example.
+
+Since 9 December, the password of this mailbox is no longer accepted: orders@brightloom.example.
+
+Since 14 December, Microsoft no longer lets ohmail into this mailbox: team@brightloom.example.
+
+New mail there is not reaching ohmail right now. It is still at your providers, and ohmail fetches it afterwards.
+
+The usual reasons are a changed password or access that was taken back.
+
+We never ask you for a code, a password or a recovery code by mail.
+
+Sign in again in ohmail:
+https://app.ohmail.app/login#/settings/mailboxes?mailbox=0a000000-0000-4000-8000-000000000001
+
+--
+Write to support@ohmail.app and a person answers.
+TrafficFlow GmbH, Zürich, Switzerland

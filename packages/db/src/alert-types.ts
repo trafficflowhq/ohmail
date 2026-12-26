@@ -4,7 +4,7 @@
  * reads them here, which keeps alert-mail-policy.ts and alerts.ts out of an import cycle.
  */
 
-/** The conditions, twenty-six of them. Stable strings — they are the alert identity in `alert_state`. */
+/** The conditions, twenty-seven of them. Stable strings — they are the alert identity in `alert_state`. */
 export type AlertKind =
   /** No leader heartbeat for a shard within the threshold: nothing is syncing. */
   | "worker_down"
@@ -24,6 +24,12 @@ export type AlertKind =
    * accounts), and the two-driver design already survives the worker being down.
    */
   | "storage_at_cap"
+  /**
+   * Mailboxes of one PAYING account whose provider has refused their sign-in for an hour, keyed per account. Only the
+   * person can mend it; the operators learn that a customer's mail stands still. Who pays is the entitlements
+   * program's word, so the population is the host's reader, as the storage cap's is.
+   */
+  | "sign_in_refused"
   /**
    * A paired native device (kind ≠ 'web') that used to reach the sync horizon has gone quiet past
    * the threshold while its account kept changing. Read from `devices.last_synced_at` (mail 0064)

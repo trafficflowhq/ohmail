@@ -111,6 +111,33 @@ function said(
 }
 const status = () => screen.queryAllByRole("status").map((el) => el.textContent);
 
+describe("a refused sign-in is answered from where it is said", () => {
+  const refused = (more: Partial<MailState> = {}) =>
+    input(ladder("mailboxError", { errorCode: "auth", address: "box", mailboxId: "mbx-b", ...more }));
+  const WORDS = { signInAgainAction: "Sign in again" };
+
+  it("names the one mailbox, and its press leads to the form where this device has one", () => {
+    MAILBOXES.en = { mailboxes: { ...(MAILBOXES.en.mailboxes as Messages), ...WORDS } };
+    const { acts } = said(refused({ refusedSignIns: 1 }), "en", NONE, { signsIn: true });
+    expect(status()).toEqual(["Sign in again to resume syncing boxSign in again"]);
+    fireEvent.click(screen.getByRole("button", { name: "Sign in again" }));
+    expect(acts.mailboxes).toHaveBeenCalledTimes(1);
+  });
+
+  it("says how many where there is more than one", () => {
+    said(refused({ refusedSignIns: 2 }));
+    expect(status()).toEqual(["Sign in again to resume syncing 2 mailboxesOpen Mailboxes"]);
+    cleanup();
+    said(refused({ refusedSignIns: 3 }), "de");
+    expect(status()[0]).toContain("Melde dich erneut an, damit 3 Postfächer wieder synchronisiert werden");
+  });
+
+  it("an ended consent is a sign-in too, said at once", () => {
+    said(refused({ errorDetail: "OAUTH_INVALID_GRANT", minutes: 0 }));
+    expect(status()).toEqual(["Sign in again to resume syncing boxOpen Mailboxes"]);
+  });
+});
+
 describe("the connection states: one closed set", () => {
   const AT = "2026-11-14T08:10:00Z";
   const TABLE: [string, ConnectionInput, string, string][] = [

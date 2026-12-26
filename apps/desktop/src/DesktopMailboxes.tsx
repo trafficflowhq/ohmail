@@ -55,7 +55,7 @@ import { LOCAL_SERVER_CALL_DEADLINE_MS } from "./local-server-deadline.js";
 import type { MailboxOperations } from "@ohmail/app/mailboxes";
 import type { HostCapabilities } from "@ohmail/app/host";
 import { mailboxIdOfAnswer } from "@ohmail/app-logic/mailboxes/connect/subject";
-import { Consents } from "@ohmail/app/mailboxes/connect";
+import { Consents, NewPasswordPages } from "@ohmail/app/mailboxes/connect";
 import { senderNameOf } from "@ohmail/app-logic/mailboxes/connect/sender-name";
 import {
   certificateOfferOf, certificateConsentLines, plaintextClaims, plaintextConsentLines, trustClaims, type TrustOffer,
@@ -63,6 +63,11 @@ import {
 import { refusalCopy } from "../../webapp/app/shell/server-refusal";
 import { openWeb } from "./native.js";
 import { linksOutToBilling } from "./distribution.js";
+import { indexingPercent, readSearchIndexVia, type SearchIndexReading } from "./mirror-readings.js";
+
+export {
+  indexingPercent, readMirrorFreshness, readSearchIndexVia, SEARCH_INDEX_ROUTE, type SearchIndexReading,
+} from "./mirror-readings.js";
 
 const SIGN_IN_CONSENT_ID = { plain: "mbx-sign-in-insecure", certificate: "mbx-sign-in-trust" } as const;
 
@@ -469,69 +474,6 @@ export async function readMailboxReachVia(
      that landed out of order, and a stamp taken at the setter would make that stale answer look
      like the newest thing this pane knows. */
   return { rows: out, state: "verdict", reason: null, status: res.status, detail: null, at: Date.now() };
-}
-
-/** The local engine's search index, as `GET /local/search-index` answers it. */
-export type SearchIndexReading =
-  | { state: "indexing"; done: number; total: number }
-  | { state: "built" }
-  | { state: "silent" };
-
-export const SEARCH_INDEX_ROUTE = "/local/search-index";
-
-/**
- * HOW FAR THE LOCAL SEARCH INDEX HAS GOT — the store's own counts, read over the bridge. Any
- * answer that is not one of the two shapes is SILENCE and renders nothing: an engine older than
- * the route, a refusal, a body that is not a count. A progress sentence is only ever the engine's
- * own numbers, never a guess.
- */
-export async function readSearchIndexVia(
-  fetchImpl: (url: string, init?: unknown) => Promise<Response>,
-): Promise<SearchIndexReading> {
-  try {
-    const res = await fetchImpl(SEARCH_INDEX_ROUTE);
-    if (!res.ok) return { state: "silent" };
-    const b = (await res.json()) as { built?: unknown; done?: unknown; total?: unknown } | null;
-    if (b?.built === true) return { state: "built" };
-    const { done, total } = b ?? {};
-    if (b?.built !== false || !Number.isInteger(done) || !Number.isInteger(total)) return { state: "silent" };
-    if ((total as number) <= 0 || (done as number) >= (total as number) || (done as number) < 0) return { state: "built" };
-    return { state: "indexing", done: done as number, total: total as number };
-  } catch {
-    return { state: "silent" };
-  }
-}
-
-/** The whole percent shown: floored, and never 100 while a row is still unindexed. */
-export function indexingPercent(r: { done: number; total: number }): number {
-  return Math.min(99, Math.floor((r.done * 100) / r.total));
-}
-
-/**
- * THE DESKTOP'S FRESHNESS SOURCE — `GET /mirror/freshness` over the bridge, for the shared
- * shell's "As of <time> · catching up" arm (INSTANT-ARCH §6.6). The window's engine drains
- * the sidecar's LOCAL feed and is always current relative to it; this asks how old the
- * sidecar's mirror is against the hosted account — the only honest answer here. Anything not
- * one of the ladder's three states (a 404 route, a 409 signed-out door, a non-verdict body)
- * REJECTS, per the `FreshnessProbe` contract: the provider keeps the last answer, and an
- * unanswerable question must not be dressed as "current" or "stale". The LOCAL door has no
- * such route yet (404): its organizer syncs in-process, the label stays silent — parked.
- */
-export async function readMirrorFreshness(): Promise<{
-  state: "unknown" | "stale" | "current";
-  asOf: string | null;
-  catchingUp?: boolean;
-}> {
-  const res = await bridgeFetch("/mirror/freshness");
-  if (!res.ok) throw new Error(`the mail engine answered ${res.status} for the mirror freshness`);
-  const wire = (await res.json()) as { state?: unknown; asOf?: unknown; catchingUp?: unknown };
-  if (wire.state !== "unknown" && wire.state !== "stale" && wire.state !== "current") {
-    throw new Error("the mail engine answered something that is not a freshness verdict");
-  }
-  return {
-    state: wire.state, asOf: typeof wire.asOf === "string" ? wire.asOf : null,
-    ...(typeof wire.catchingUp === "boolean" ? { catchingUp: wire.catchingUp } : {}),
-  };
 }
 
 /**
@@ -963,8 +905,9 @@ export function DesktopMailboxes(
     return () => { signInListeners.delete(tell); };
   }, []);
   const signInHeld = signInBusy || (signingIn !== null && signInsInFlight.has(signingIn.id));
-  /** The mailbox this pane just re-sealed — the sentence saying the press landed. */
-  const [signedIn, setSignedIn] = useState<string | null>(null);
+  /** The mailbox this pane just re-sealed: said on its row, and by its address once another one's form `followed`. */
+  const [signedIn, setSignedIn] = useState<{ id: string; address: string; followed: boolean } | null>(null);
+  const signInAnswered = useRef<(() => void) | null>(null);
   /** The standalone mailbox whose sender name is being edited. */
   const [naming, setNaming] = useState<MailboxFacts | null>(null);
   const [nameValue, setNameValue] = useState("");
@@ -1111,8 +1054,10 @@ export function DesktopMailboxes(
         setNewPassword("");
         setServerAsk(null);
         setPlaintextAsk(null);
-        setSignedIn(m.id);
+        setSignedIn({ id: m.id, address: m.address, followed: false });
         refresh();
+        // The next refused mailbox's form follows by itself; Cancel, which never comes here, ends it.
+        signInAnswered.current?.();
       } catch (err) {
         setProblem(err instanceof Error ? err.message : String(err));
       } finally {
@@ -2087,10 +2032,13 @@ export function DesktopMailboxes(
   });
   const local = capabilities.mailboxes === "here";
   const setup = local && firstRunDoorFor(statusOf(door)) === "local";
+  /* Said at the form that followed, where the person now is, and above the rows once that form is gone. */
+  const answeredBefore = signedIn?.followed
+    ? <SettingNote said afterAction>{t("oauthReconnected", { address: signedIn.address })}</SettingNote> : null;
   return (
     <>
     <h2 className="oh-vh">{heading}</h2>
-    {listed.length === 0 || (problem && !removing) ? <SettingsSheet>
+    {listed.length === 0 || (problem && !removing) || (answeredBefore && signingIn === null) ? <SettingsSheet>
       {listed.length === 0 ? (
         <p className="oh-text">
           {paired
@@ -2114,6 +2062,7 @@ export function DesktopMailboxes(
       ) : null}
       {/* Browser and device failures belong above the affected rows. */}
       {problem && !removing ? <RefusalLine alert>{problem}</RefusalLine> : null}
+      {signingIn === null ? answeredBefore : null}
 
     </SettingsSheet> : null}
 
@@ -2141,9 +2090,10 @@ export function DesktopMailboxes(
             onComputer: capabilities.service === "ownComputer",
             ...(specific ? { reach: state } : {}),
             ...(local ? {
-              signIn: () => {
+              signIn: (answered: () => void) => {
+                signInAnswered.current = answered;
                 setProblem(null);
-                setSignedIn(null);
+                setSignedIn((was) => (was === null || was.id === shown.id ? null : { ...was, followed: true }));
                 setNewPassword("");
                 setServerAsk(null);
                 setPlaintextAsk(null);
@@ -2200,6 +2150,7 @@ export function DesktopMailboxes(
               aria-label={t("signInAgainTitle", { address: shown.address })}
               onSubmit={(e) => { e.preventDefault(); signInAgain(shown, newPassword); }}
             >
+              {answeredBefore}
               <p className="oh-text">
                 {serverAsk?.id === shown.id ? t("signInAgainAskWhy")
                   : t(signsInWithAppPassword(shown.address) ? "signInAgainWhy_gmail" : "signInAgainWhy")}
@@ -2262,6 +2213,7 @@ export function DesktopMailboxes(
                   onChange={setNewPassword}
                   disabled={signInHeld}
                   />
+              <NewPasswordPages of={shown} />
               {plaintextAsk?.id === shown.id ? (
                 <Consents
                   lines={[
@@ -2309,7 +2261,7 @@ export function DesktopMailboxes(
             </form>
             </SettingsSheet>
           ) : null}
-          {signedIn === shown.id ? <SettingNote>{t("signInAgainDone")}</SettingNote> : null}
+          {signedIn?.id === shown.id && !signedIn.followed ? <SettingNote>{t("signInAgainDone")}</SettingNote> : null}
           {removing?.id === shown.id ? (
             <Dialog
               open
