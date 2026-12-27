@@ -23,7 +23,6 @@ export const TAIL_SECTION_PLAN = [
   { name: "ohbox_tidy", need: "change", passes: ["ohbox_tidy"] },
   { name: "thread_join_heal", need: "clock", passes: ["thread_join_heal"] },
   { name: "inbound_quiet", need: "clock", passes: ["inbound_quiet"] },
-  { name: "away_reply_flag_redeliver", need: "clock", passes: ["away_reply_flag_redeliver"] },
   { name: "storage_evict", need: "clock", passes: ["storage_evict"] },
   // After the trim: a snapshot taken then counts what the trim left.
   { name: "storage_stats", need: "clock", passes: ["storage_stats"] },

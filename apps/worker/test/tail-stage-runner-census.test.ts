@@ -144,7 +144,7 @@ function sectionsOffRunner(region: string, names: readonly string[]): string[] {
 const read = (p: string): string => readSource(join(REPO, p));
 const tailModules = [
   ...new Set(WORKER_PASSES.filter((p) => p.triggers.includes("cycle-tail")).map((p) => p.module)),
-  "apps/worker/src/away-reply-sweep.ts", "apps/worker/src/retention-prune.ts", "apps/worker/src/refund-obligation-drain.ts",
+  "apps/worker/src/retention-prune.ts", "apps/worker/src/refund-obligation-drain.ts",
 ].filter((m) => m !== ENTRY);
 
 describe("every cycle-tail catch goes through the runner", () => {

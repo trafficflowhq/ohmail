@@ -106,7 +106,6 @@ import { bubbleUpPass } from "./bubble-up-cron.js";
 import { threadJoinHealPass } from "@ohmail/organizer/thread-join-heal";
 import { makeThreadJoinHealWalk } from "./thread-join-heal-walk.js";
 import { inboundQuietPass } from "@ohmail/organizer/inbound-quiet";
-import { makeAwayReplySweep } from "./away-reply-sweep.js";
 import { ruleRetroPass } from "@ohmail/organizer/rule-retro";
 import { gapCatchupPass, gapOpenStart, NO_FOLDER_READ, type TravelledGap } from "@ohmail/organizer/gap-catchup";
 import { dialect } from "@trafficflow/db/dialect";
@@ -187,7 +186,7 @@ import { cycleTailSection } from "./start/cycle-tail.js";
 import { heartbeatSection } from "./start/heartbeat.js";
 
 export {
-  JUNK_SWEEP_PER_CYCLE, BUBBLE_UP_EVERY_MS, INBOUND_QUIET_EVERY_MS, AWAY_REPLY_REDELIVER_RETRY_MS,
+  JUNK_SWEEP_PER_CYCLE, BUBBLE_UP_EVERY_MS, INBOUND_QUIET_EVERY_MS,
 } from "./start/limits.js";
 export { sample } from "./start/sample.js";
 
@@ -1042,14 +1041,6 @@ export async function startWorkerWithLock(
      */
     scope.lastInboundQuietAt = 0;
     /**
-     * The per-process sweep. It owns the gate AND every account's resume point, so an attempt that
-     * could not finish is continued rather than restarted — see its own docblock for why that used
-     * to be two locals here and why review was right to call that untestable.
-     */
-    const awayReplySweep = makeAwayReplySweep();
-    /** Starts DUE. Only paces the RETRY; the gate is the sweep's. */
-    scope.lastAwayReplySweepAt = 0;
-    /**
      * ACCOUNTS WHOSE INGEST HELD A SENDER THIS PROCESS'S CYCLE HAS NOT VISITED YET — the
      * in-process half of the suggest-owed mark (cloud 0039). The DURABLE half is the table; this
      * set is what makes the mark visible to the SAME cycle that ingested the hold (the writer is
@@ -1192,7 +1183,7 @@ export async function startWorkerWithLock(
       retryMaxMs, maxSyncFailures, syncBlockGraceMs, leaseUnavailableDetachMs, selection, makeAdapter, dialHostGuard,
       environment, startedAt, log, leaderToken, fence, alertSinks, alertDeliveryStreak, alertLastResort,
       alertHeartbeat, alertHeartbeatLogged, visitStarts, maintenanceDue, stagingStorage, correspondentRetroAt, knownAtGateOwed,
-      actAdmissionsRetired, actAdmissionCursor, goneLettersTidied, joinHealWalk, awayReplySweep, suggestOwedHints,
+      actAdmissionsRetired, actAdmissionCursor, goneLettersTidied, joinHealWalk, suggestOwedHints,
       impersonationSettled, impersonationWalks, noteScreenerHold, quarantine, awaitingCreds, leaseBlocked,
       capDropped, readLimited, parkedBlocked, closureDropped, aiFor, screeningFor, kickCycle, handleLockLoss,
     } satisfies Partial<WorkerScope>);

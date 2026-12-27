@@ -15,16 +15,10 @@ import type { OpenSendAdapter, OutboundMessage } from "@trafficflow/core";
 // passes production actually runs leave a user verb's effect standing, so a hand-rolled UPDATE
 // here would assert nothing (the rule `contract.test.ts` states for `bubbleUpPass`).
 //
-// `bubble-up` rides the package's exports map because the sidecar genuinely shares it; the
-// other three are worker-internal (nothing at runtime imports them from outside `apps/worker`),
-// so widening the exports map for a test would put test-only doors on a published package —
-// they are imported relatively instead, exactly as this suite already imports
-// `../../api/test/helpers.js` across package lines.
+// Use the shared export for bubble-up and import the internal passes directly so the test
+// needs no new package exports.
 import { bubbleUpPass } from "@ohmail/organizer/bubble-up";
 import { ruleRetroPass } from "../../../organizer/src/rule-retro.js";
-import {
-  awayReplyFlagRedeliverPass, type AwayReplyRedeliverResult,
-} from "../../../../apps/worker/src/away-reply-flag-redeliver.js";
 import { ohboxTidyPass } from "../../../../apps/worker/src/ohbox-tidy.js";
 import { FIXED_NOW, makeDeps, seedMessage, seedScreenerHeld, seedSession, type TestClock } from "../../../api/test/helpers.js";
 import {
@@ -180,17 +174,6 @@ export interface VerbWorld {
     ruleRetro(): Promise<{ moved: number; completed: number }>;
     ohboxTidy(): Promise<{ ran: boolean; examined: number; moved: number; kept: number }>;
     scheduledSend(at: Date): Promise<{ claimed: number; sent: number }>;
-    /**
-     * The one-time `autoReplyByUs` re-delivery — see `away-reply-flag-redeliver.ts`.
-     *
-     * The PASS'S OWN RESULT TYPE, not a restatement of its shape. It was written out here as
-     * `{ examined, redelivered, capped }` and then the pass replaced `capped` with `exhausted`
-     * plus a `cursor` — so the declaration and the implementation disagreed, and nothing local
-     * said so: `pnpm typecheck` does not reach this directory, and the run that would have caught
-     * it (`typecheck-test-dirs.mjs`) was made before that rename and not after. Naming the type
-     * makes the next such rename a compile error here instead of a ratchet breach two lanes later.
-     */
-    awayReplyFlagRedeliver(): Promise<AwayReplyRedeliverResult>;
   };
 }
 
@@ -483,9 +466,6 @@ export async function verbWorld(): Promise<VerbWorld> {
     pass: {
       async bubbleUp(at) {
         return bubbleUpPass(db as unknown as Tx, at, { accountId: s.accountId, mailboxIds: [mailboxId] });
-      },
-      async awayReplyFlagRedeliver() {
-        return awayReplyFlagRedeliverPass(db as unknown as Tx, { accountId: s.accountId });
       },
       async ruleRetro() {
         return ruleRetroPass(db as unknown as Tx, {

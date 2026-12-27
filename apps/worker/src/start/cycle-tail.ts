@@ -5,7 +5,7 @@ import { and, eq, gt, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { type Tx, accounts, auditLog, passProgress, pruneIdempotencyKeys, outboundSendFingerprints } from "@trafficflow/db";
 import {
   owedSuggestAccounts, clearScreenerSuggestOwed, pruneErasedBearers, pruneErasedNotices, pruneAuthThrottle,
-  sweepDraftFiles, sweepExpiredStagingFor, reconcileStagingOrphansFor, StagingListingUnsupportedError, accountRows,
+  sweepDraftFiles, sweepExpiredStagingFor, reconcileStagingOrphansFor, StagingListingUnsupportedError,
 } from "@trafficflow/db/cloud";
 import { repairThreadAnchors, mailboxProviderAuthservIds } from "@trafficflow/core/adapters/drizzle-repo";
 import { resolveTailTurn, TAIL_SLICE_BUDGET_MS } from "../config.js";
@@ -48,7 +48,7 @@ import { storageStatsPass } from "../storage-stats.js";
 import {
   type EnabledMailbox, loadEnabledMailboxes, organizedMailboxIdsOf, accountShardFilter, shardFilter, accountsOf,
 } from "../mailboxes.js";
-import { BUBBLE_UP_EVERY_MS, INBOUND_QUIET_EVERY_MS, AWAY_REPLY_REDELIVER_RETRY_MS } from "./limits.js";
+import { BUBBLE_UP_EVERY_MS, INBOUND_QUIET_EVERY_MS } from "./limits.js";
 import type { TailWalk, WorkerScope } from "./scope.js";
 
 /** The worker's start function, one section: the cycle's tail: the maintenance sections, walked in slices between cycles. */
@@ -662,56 +662,6 @@ export function cycleTailSection(scope: WorkerScope): void {
                 "re-reads reality — syncing is untouched",
             });
           });
-        },
-      },
-      away_reply_flag_redeliver: {
-        // Re-deliver `autoReplyByUs` to mirrors that predate it. The flag is computed at materialize
-        // time, so it reaches a message only when a change_log row for that message does — and every
-        // responder reply already in somebody's Ohbox was written before the flag existed, so without
-        // this pass the client filters on a field those rows do not carry and the replies stay in
-        // "Earlier" for ever, the fix invisible on exactly the mailboxes that reported the bug (found by
-        // review as a HIGH). ONCE PER PROCESS, on the first cycle (see the gate's docblock for why no
-        // durable marker). Its OWN runner call and loop, and it must never abort a cycle: it writes no
-        // state of its own, moves nothing and touches no message row — a change_log row is a re-read
-        // instruction — so the next gated run simply re-reads reality.
-        shard: true,
-        gate: () => {
-          if (scope.awayReplySweep.done || Date.now() - scope.lastAwayReplySweepAt < AWAY_REPLY_REDELIVER_RETRY_MS) return false;
-          scope.lastAwayReplySweepAt = Date.now();
-          return true;
-        },
-        run: async (_accountId, walk) => {
-          /* A throw past `runOnce` reaches the slice net, which is on the runner; one account's
-             throw INSIDE it is the per-account catch's, handed to the hook. */
-          const awayReplyFault = scope.tailFaultNote("cycle.awayReplySweep");
-          // The GATE IS THE SWEEP'S, closed after its own loop and only on a clean full pass. It
-          // used to be a boolean set here, before the accounts were walked, which retired the whole
-          // fleet's sweep on one account's failure. Its per-account try/catch keeps that shape — one
-          // account's failure must not skip the rest — and reports through `onError`.
-          const r = await asDatabaseFault("cycle.awayReplySweep",
-            // The sweep walks the accounts itself: it is handed the way to each one's handle, never one handle for all.
-            () => scope.awayReplySweep.runOnce((accountId) => scope.forAccount(accountId).db as unknown as Tx, [...walk.accounts], {
-              readRelations: accountRows,
-              log: scope.log,
-              onError: (accountId, err) => {
-                awayReplyFault(err);
-                scope.log.error("away_reply_flag_redeliver_failed", {
-                  accountId, err,
-                  reason: "no change row for this account committed partially — each page is one " +
-                    "transaction — the account keeps its cursor, the sweep stays owed, and the " +
-                    "next attempt resumes there; no message was moved or altered",
-                });
-              },
-            }));
-          if (r.redelivered > 0 || r.failed > 0) {
-            // `capped` carries "the sweep is still owed", NOT a field named `done`:
-            // `ALLOWED_FIELDS` drops an unregistered key silently, so `done` would vanish from the
-            // line. Inverted rather than renamed, because `capped` already means "the walk did not
-            // reach the end" everywhere else in this cycle.
-            scope.log.info("away_reply_sweep", {
-              accounts: r.accounts, marked: r.redelivered, failed: r.failed, capped: !r.done,
-            });
-          }
         },
       },
       storage_evict: {

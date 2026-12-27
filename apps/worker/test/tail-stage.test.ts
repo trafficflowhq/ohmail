@@ -6,7 +6,6 @@ import { DatabaseFaultError } from "@ohmail/organizer/dead-letter";
 import { isShardConnectionFault } from "../src/db-fault.js";
 import { tailStageRunner } from "../src/tail-stage.js";
 import { senderCheckRetirement } from "@ohmail/organizer/sender-check-backfill";
-import { makeAwayReplySweep } from "../src/away-reply-sweep.js";
 
 /**
  * THE TAIL RUNNER'S DECIDING LINES, in process. Only a CONNECTION fault announces the shard: a refused
@@ -118,16 +117,5 @@ describe("the in-pass catches hand a dead database to the hook", () => {
     const back = await tail.enter(await deadDb(), ["acct-1"], undefined, r.tailFaultNote("fixture.rearm"));
     expect(back, "a failed read re-armed the retired account").toEqual([]);
     expect(r.lines).toEqual(["announce:DatabaseFaultError"]);
-  });
-
-  it("the away-reply sweep's per-account catch", async () => {
-    const r = recorded();
-    const note = r.tailFaultNote("fixture.away");
-    const dead = await deadDb();
-    const run = await makeAwayReplySweep().runOnce(() => dead, ["acct-1", "acct-2"], {
-      onError: (_a, err) => { note(err); r.lines.push("away_failed"); },
-    });
-    expect(run.failed, "the sweep did not go on to the second account").toBe(2);
-    expect(r.lines).toEqual(["announce:DatabaseFaultError", "away_failed", "announce:DatabaseFaultError", "away_failed"]);
   });
 });
