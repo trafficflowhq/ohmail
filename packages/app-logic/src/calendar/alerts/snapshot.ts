@@ -83,6 +83,21 @@ function notListed(record: CalendarEventRecord, busyOnly: boolean): boolean {
 
 /** The calendar's snapshot for `scope`, or `null` where the scope is no account's or the reader's zone is not known. */
 export function calendarSnapshotOf(input: SnapshotInput): CalendarSnapshot | null {
+  return makeSnapshot(input, input.zone);
+}
+
+/**
+ * The day's summary for the in-memory reads alone. A device can report its zone as a bare signed offset
+ * ("+05:30"), which the record validator refuses; here the offset is written without its colon, an
+ * equivalent spelling of the same offset, so the record checks and the summary reaches the phone. Nothing
+ * about the reading changes: every calculation still uses `input.zone`.
+ */
+export function localSummaryOf(input: SnapshotInput): SnapshotSummary | null {
+  const compact = input.zone.replace(/^([+-](?:[01][0-9]|2[0-3])):([0-5][0-9])$/, "$1$2");
+  return makeSnapshot(input, compact)?.summary ?? null;
+}
+
+function makeSnapshot(input: SnapshotInput, recordZone: string): CalendarSnapshot | null {
   const alerts = aheadSet(input.scope, input.alertsOn ? alertsAhead(input) : [], input.nowMs);
   const today = nowIn(input.nowMs, input.zone, input.zones);
   if (alerts === null || today === null) return null;
@@ -187,7 +202,7 @@ export function calendarSnapshotOf(input: SnapshotInput): CalendarSnapshot | nul
     v: CALENDAR_SNAPSHOT_VERSION,
     scope: alerts.scope,
     writtenAt: input.nowMs,
-    zone: input.zone,
+    zone: recordZone,
     alerts: alerts.alerts,
     days,
     month: { year, month, ...monthMarks(listed, monthFrom, monthTo) },

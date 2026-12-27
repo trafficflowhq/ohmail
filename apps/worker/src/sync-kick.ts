@@ -275,10 +275,15 @@ export function startSyncKickBell(deps: SyncKickBellDeps): SyncKickBell {
   /** A signal was heard that no scan started since has answered. */
   let owed = false;
   let owedTimer: ReturnType<typeof setTimeout> | null = null;
+  /**
+   * Elapsed time, not wall time: an NTP-style correction of Date must not stretch or collapse
+   * the gap, the recovery deadline or the floor. Every time reading inside the bell uses this.
+   */
+  const elapsed = () => performance.now();
   /** When the last scan a signal started began; the gap is counted from it. */
   let lastSignalScanAt = Number.NEGATIVE_INFINITY;
   const adaptive = (deps.quietFloorMs ?? 0) > deps.floorMs;
-  let lastScan = Date.now();
+  let lastScan = elapsed();
   let continuous: (() => boolean) | undefined;
   let recoverUntil = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -288,16 +293,16 @@ export function startSyncKickBell(deps: SyncKickBellDeps): SyncKickBell {
     if (off() || inFlight) return;
     inFlight = true;
     if (adaptive) {
-      lastScan = Date.now();
+      lastScan = elapsed();
       continuous = deps.source?.checkpoint?.(true);
     }
     owed = false;
     if (owedTimer !== null) { clearTimeout(owedTimer); owedTimer = null; }
-    if (by === "signal") lastSignalScanAt = Date.now();
+    if (by === "signal") lastSignalScanAt = elapsed();
     void (async () => {
       try {
         const missed = await deps.pass(by);
-        if (adaptive && by === "floor" && missed === true) recoverUntil = Date.now() + 600_000;
+        if (adaptive && by === "floor" && missed === true) recoverUntil = elapsed() + 600_000;
       } catch (err) {
         if (adaptive) continuous = undefined;
         log.warn(`${label}_failed`, { err });
@@ -311,7 +316,7 @@ export function startSyncKickBell(deps: SyncKickBellDeps): SyncKickBell {
   /** The owed scan: now when the gap has passed, else once it has. */
   const serveOwed = (): void => {
     if (off() || inFlight || owedTimer !== null) return;
-    const wait = lastSignalScanAt + deps.gapMs - Date.now();
+    const wait = lastSignalScanAt + deps.gapMs - elapsed();
     if (wait <= 0) { scan("signal"); return; }
     owedTimer = setTimeout(() => { owedTimer = null; if (owed) scan("signal"); }, wait);
   };
@@ -328,7 +333,7 @@ export function startSyncKickBell(deps: SyncKickBellDeps): SyncKickBell {
   const floor = adaptive ? undefined : setInterval(() => { scan("floor"); }, deps.floorMs);
   function checkFloor() {
     if (off()) return;
-    const now = Date.now();
+    const now = elapsed();
     const delay = continuous?.() && now >= recoverUntil ? deps.quietFloorMs! : deps.floorMs;
     const remaining = lastScan + delay - now;
     if (remaining <= 0) scan("floor");

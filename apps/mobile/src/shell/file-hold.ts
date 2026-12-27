@@ -9,6 +9,7 @@
  * while the door itself would still answer that page (`HttpDoor.stands`, the account binding included), asks that at
  * every use, and forgets everything once it would not and with the page. Imports nothing native.
  */
+import { imageDimensions } from "@ohmail/client-engine";
 import type { FileFault, Refused, Requests } from "./bridge-kinds";
 import { isAttachmentId } from "./bridge-kinds";
 import { cleanMime } from "./file-save";
@@ -143,10 +144,7 @@ export function pictureSize(b: Uint8Array): { readonly width: number; readonly h
     return null;
   }
   if (be16(0) !== 0xffd8) return null;
-  for (let i = 2; i + 9 < b.length && u8(i) === 0xff; i += 2 + be16(i + 2)) {
-    const marker = u8(i + 1);
-    // A frame header: every marker of that row of sixteen but the tables among them.
-    if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) return sized(be16(i + 7), be16(i + 5));
-  }
-  return null;
+  // Stray fill bytes before a marker: the shared read skips them the way a decoder does.
+  const size = imageDimensions(b);
+  return size ? sized(size.w, size.h) : null;
 }

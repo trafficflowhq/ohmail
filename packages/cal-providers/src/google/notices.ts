@@ -26,7 +26,7 @@ const STOP = `${GOOGLE_CALENDAR_BASE}/channels/stop`;
 
 /** A whole number of milliseconds as Google writes one: digits, as a text or a number. */
 function millisOf(v: unknown): number | null {
-  const text = typeof v === "number" ? String(v) : v;
+  const text = typeof v === "string" ? v.trim() : typeof v === "number" ? String(v) : v;
   return typeof text === "string" && /^\d{1,15}$/.test(text) ? Number(text) : null;
 }
 

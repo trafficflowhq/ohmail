@@ -6,6 +6,7 @@ import { useFocusFollows } from "@ohmail/app-logic/keys/focus-follows";
 import { dayValueIn, letterStampInstant } from "@ohmail/app-logic/reader";
 import { Button, useOpenLayer } from "@ohmail/ui/base";
 import { ContactCardHeader } from "@ohmail/ui/mail";
+import { drawsNoWords } from "@ohmail/client-engine";
 import type { EngineMessage } from "@ohmail/wire";
 import { placeLabel } from "../shell/format";
 import "../shell/sender-sheet.css";
@@ -55,7 +56,7 @@ export function SenderAuditPanel({ state, onClose, onBack }: {
       <div className="sa" ref={panelRef} role="dialog" aria-modal="true" aria-label={t("auditAria", { subject: state.title })}>
         <ContactCardHeader
           heading
-          title={state.domain ? t("auditTitleDomain", { domain: state.title }) : (state.name?.trim() ? state.name : state.title)}
+          title={state.domain ? t("auditTitleDomain", { domain: state.title }) : (state.name != null && !drawsNoWords(state.name) ? state.name : state.title)}
           note={t("scopeCountOne", { count: state.rows.length })}
           lead={
             <Button ref={closeRef} icon="back" kind="quiet" size="s"
@@ -71,7 +72,7 @@ export function SenderAuditPanel({ state, onClose, onBack }: {
               const stamp = stampOf(message);
               return (
                 <li key={message.id}>
-                  <div className="sa-line"><b>{message.subject?.trim() ? message.subject : t("auditNoSubject")}</b></div>
+                  <div className="sa-line"><b>{message.subject != null && !drawsNoWords(message.subject) ? message.subject : t("auditNoSubject")}</b></div>
                   <div className="sa-meta">
                     {stamp
                       ? t("auditPlaceWhen", { place: placeLabel(message.folder), when: dayOf(stamp, zone) })

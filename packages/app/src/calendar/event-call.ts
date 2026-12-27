@@ -1,5 +1,7 @@
+import { useRef } from "react";
 import type { CalendarRecord } from "@ohmail/app-logic/calendar";
 import { useFrame, useReport } from "../frame/commands.js";
+import { copyOnce } from "../host/clipboard.js";
 import { NONE } from "../host/index.js";
 import { useText } from "../text/index.js";
 import { useResultText } from "../text/use-result-text.js";
@@ -13,6 +15,7 @@ export function useEventCall(event: CalendarEventFace) {
   const report = useReport();
   const t = useText("calendar");
   const words = useResultText(t);
+  const pendingCopy = useRef<{ text: string } | null>(null);
   const port = host.wires.calendar;
   if (port === NONE || event.letter?.cancelled) return null;
   const record = port.events().find(({ record }) => record.id === event.recordId)?.record;
@@ -32,10 +35,9 @@ export function useEventCall(event: CalendarEventFace) {
       ? {
           label: t("call.copy"),
           onPress: () => {
-            const settled = (copied: boolean) => {
+            void copyOnce(pendingCopy, href, clipboard, (copied) => {
               report(words.current(copied ? "call.copied" : "call.copyFailed"));
-            };
-            void clipboard(href).then(settled, () => settled(false));
+            });
           },
         }
       : undefined,
