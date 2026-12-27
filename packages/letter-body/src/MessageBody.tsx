@@ -2877,7 +2877,8 @@ function blocksOf(container: Element, depth: number, b: RichBudget, nest: number
       if (spend(b)) out.push({ kind: "rule" });
     } else if (/^h[1-6]$/.test(tag)) {
       const children = inlineOf(el, b, nest);
-      if (!drawsNoWords(textOfInline(children)) && spend(b)) {
+      // A heading holding a picture is content even with no words: keep it, like a paragraph does.
+      if ((!drawsNoWords(textOfInline(children)) || holdsImage(children)) && spend(b)) {
         out.push({
           kind: "heading",
           level: Number(tag[1]) as 1 | 2 | 3 | 4 | 5 | 6,

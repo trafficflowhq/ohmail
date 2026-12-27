@@ -55,7 +55,7 @@ function dayOf(value: string): EventTime | null {
   return isValidDate(year, month, day) ? plainDate(year, month, day) : null;
 }
 
-const CLOCK_ONLY = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d{1,9})?$/;
+const CLOCK_ONLY = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,9})?)?$/;
 
 /**
  * A clock time Google wrote without an offset, which it takes "if a time zone is explicitly
@@ -66,8 +66,10 @@ const CLOCK_ONLY = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d{1,9}
  */
 function clockOnly(v: unknown, zone: string | undefined, zones: ZoneSource): EventTime | null {
   const m = typeof v === "string" && v.length <= 29 ? CLOCK_ONLY.exec(v) : null;
-  if (m === null || Number(m[6]) > 60) return null;
-  const clock = { year: Number(m[1]), month: Number(m[2]), day: Number(m[3]), hour: Number(m[4]), minute: Number(m[5]), second: Math.min(Number(m[6]), 59) };
+  if (m === null) return null;
+  const second = Number(m[6] ?? 0);
+  if (second > 60) return null;
+  const clock = { year: Number(m[1]), month: Number(m[2]), day: Number(m[3]), hour: Number(m[4]), minute: Number(m[5]), second: Math.min(second, 59) };
   if (!isValidWall(clock)) return null;
   if (zone === undefined) return floating(clock);
   return resolveWall(clock, zone, zones) === null ? null : zoned(clock, zone);
@@ -84,8 +86,9 @@ export function googleTimeOf(v: unknown, zones: ZoneSource, calendarZone?: strin
   // A blank date field is no day event: a timed event beside one keeps its time. Padded fields name the same day and moment.
   const date = text(v.date)?.trim();
   if (date) return dayOf(date);
-  const zone = text(v.timeZone);
-  if (zone !== undefined && zone.length > MAX_ZONE_NAME_CHARS) return "zone_name_too_long";
+  const rawZone = text(v.timeZone);
+  if (rawZone !== undefined && rawZone.length > MAX_ZONE_NAME_CHARS) return "zone_name_too_long";
+  const zone = rawZone?.trim() || undefined;
   const dateTime = text(v.dateTime)?.trim();
   const at = dateTime ? instantOfRfc3339(dateTime) : null;
   if (at === null) return clockOnly(dateTime, zone ?? calendarZone, zones);

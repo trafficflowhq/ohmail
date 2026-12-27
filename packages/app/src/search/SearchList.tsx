@@ -14,6 +14,7 @@ import { quickSearchFromName, useQuickSearchFrom } from "../place-list/QuickFind
 import { useLayoutEffect, useMemo, useRef, useState, type UIEvent } from "react";
 import type { AddressBookEntry } from "@ohmail/client-engine";
 import { useFocusFollows } from "@ohmail/app-logic/keys";
+import { pageModal } from "@ohmail/app-logic/session/modal-gate";
 import { useStableCallback } from "@ohmail/app-logic/press/stable-callback";
 import {
   justFinished,
@@ -159,7 +160,7 @@ function fieldActions(model: SearchListModel, beside: SearchBeside, people: bool
   return { typed, pickPerson, enter, typing };
 }
 
-function useSearchResultFocus(
+export function useSearchResultFocus(
   openId: string | null,
   beside: boolean,
   scrollerRef: SearchListModel["scrollerRef"],
@@ -171,6 +172,8 @@ function useSearchResultFocus(
     previousOpen.current = openId;
     const scroller = scrollerRef.current;
     if (before === openId || !scroller) return;
+    /* A dialog on screen owns the focus: moving it to a row behind would land it outside the dialog. */
+    if (pageModal(scroller.ownerDocument) !== null) return;
     const rowOf = (id: string) =>
       Array.from(scroller.querySelectorAll<HTMLElement>("[data-hit]"))
         .find((hit) => hit.dataset.hit === id)

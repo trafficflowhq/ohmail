@@ -49,7 +49,9 @@ function decodeWideText(view: DataView, little: boolean): string {
 
 function TextPreview({ blob, download, list }: { blob: Blob; download: boolean; list: boolean }) {
   const t = useText("attachmentPreview");
-  const [result, setResult] = useState<{ text: string; truncated: boolean } | "failed" | null>(null);
+  const [result, setResult] = useState<{ text: string; tail: string; truncated: boolean } | "failed" | null>(
+    null,
+  );
   useEffect(() => {
     let live = true;
     const bounded = blob.slice(0, MAX_TEXT_CHARS * 4);
@@ -68,12 +70,28 @@ function TextPreview({ blob, download, list }: { blob: Blob; download: boolean; 
         });
     void read.then(
       (text) => {
-        if (live)
-          setResult({
-            // Drop a lone high surrogate so the cut never ends in half a character.
-            text: text.slice(0, MAX_TEXT_CHARS).replace(/[\uD800-\uDBFF]$/, ""),
-            truncated: text.length > MAX_TEXT_CHARS || blob.size > MAX_TEXT_CHARS * 4,
-          });
+        if (!live) return;
+        // Drop a lone high surrogate so the cut never ends in half a character.
+        const cut = text.slice(0, MAX_TEXT_CHARS).replace(/[\uD800-\uDBFF]$/, "");
+        let tail = "";
+        // A list cut inside one destination would link a wrong prefix; keep the fragment out.
+        const boundary = text[cut.length];
+        if (
+          list &&
+          cut.length > 0 &&
+          boundary !== undefined &&
+          /\S/.test(boundary) &&
+          /\S/.test(cut[cut.length - 1])
+        ) {
+          let end = cut.length;
+          while (end > 0 && /\S/.test(cut[end - 1])) end -= 1;
+          tail = cut.slice(end);
+        }
+        setResult({
+          text: tail === "" ? cut : cut.slice(0, cut.length - tail.length),
+          tail,
+          truncated: text.length > MAX_TEXT_CHARS || blob.size > MAX_TEXT_CHARS * 4,
+        });
       },
       () => {
         if (live) setResult("failed");
@@ -88,6 +106,7 @@ function TextPreview({ blob, download, list }: { blob: Blob; download: boolean; 
   return (
     <pre data-file-text="">
       {list ? linkedText(result.text, true) : result.text}
+      {result.tail}
       {result.truncated ? `\n\n${download ? t("textTruncated") : t("textTruncatedHere")}` : null}
     </pre>
   );

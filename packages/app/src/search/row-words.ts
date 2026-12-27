@@ -60,6 +60,8 @@ export function markedSubject(subject: string, hit: Pick<SearchHit, "matches">):
       folded = next;
     }
   }
+  /* The accents that follow belong to the word: take the marks right behind the span into the mark. */
+  end += /^\p{M}+/u.exec(subject.slice(end))?.[0].length ?? 0;
   return { before: subject.slice(0, start), marked: subject.slice(start, end), after: subject.slice(end) };
 }
 

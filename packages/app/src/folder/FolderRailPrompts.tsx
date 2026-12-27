@@ -22,6 +22,12 @@ export interface FolderMenu {
   opener?: HTMLElement;
 }
 
+/** The name a folder menu goes by: the folder's whole path, and its mailbox so identical paths stand apart. */
+function folderMenuName(t: Text, folder: FolderEntity | undefined): string {
+  if (folder === undefined) return t("rail.menu", { name: "" });
+  return t("rail.menu", { name: folder.mailbox ? `${folder.name}, ${folder.mailbox}` : folder.name });
+}
+
 interface FolderRailPromptsProps {
   menu: FolderMenu | null;
   target: FolderEntity | undefined;
@@ -57,7 +63,7 @@ export function FolderRailPrompts({
         anchor={menu?.at}
         returnFocus={menu?.opener}
         kind="context"
-        label={menu === null ? "" : t("rail.menu", { name: folderLeafOf(target?.name ?? "") })}
+        label={menu === null ? "" : folderMenuName(t, target)}
       >
         {menu && target ? (
           <>
@@ -210,7 +216,8 @@ export function folderRowCommands({
             size="s"
             icon="more"
             opens="menu"
-            label={t("rail.menu", { name: folderLeafOf(folder.name) })}
+            label={folderMenuName(t, folder)}
+            tip={t("rail.menu", { name: folderLeafOf(folder.name) })}
             expanded={menu?.key === key && menu.fromShelf === fromShelf}
             onPress={({ currentTarget }) => {
               const { right, bottom } = cssRect(currentTarget);

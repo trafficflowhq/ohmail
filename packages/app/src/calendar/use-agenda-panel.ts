@@ -36,8 +36,7 @@ export function useAgendaPanel(route: Route, plan: LayoutPlan) {
     route.place !== "agenda" &&
     (agendaOpen(route.words) || (wideDay && !closed && (!route.words.panel || route.words.panel === "new")));
   const toggle = () => {
-    if (visible && wideDay) setClosed(true);
-    else if (!visible && closed) setClosed(false);
+    if (wideDay && visible !== closed) setClosed(visible);
     // An unanswered invitation must survive both destinations, so the word rides along when it names the open letter.
     const carry =
       route.place === "day" && route.words.invitation !== "" && route.words.invitation === route.open;
