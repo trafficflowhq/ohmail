@@ -154,8 +154,10 @@ function saysStateGone(body: Uint8Array): boolean {
   function visit(value: unknown, depth: number): boolean {
     if (depth >= ERROR_DEPTH || !isRecord(value)) return false;
     if (typeof value.code === "string" && value.code.trim().toLowerCase() === STATE_GONE) return true;
-    // Two spellings may stand side by side; one that is no object must not hide the other.
-    return visit(value.innererror, depth + 1) || visit(value.innerError, depth + 1);
+    // Three branches may stand side by side: the inner spellings and a details list; one that is no
+    // object or holds no such entry must not hide the others.
+    if (visit(value.innererror, depth + 1) || visit(value.innerError, depth + 1)) return true;
+    return Array.isArray(value.details) && value.details.some((detail) => visit(detail, depth + 1));
   }
 
   return visit(jsonOf(body)?.error, 0);

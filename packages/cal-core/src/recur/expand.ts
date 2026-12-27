@@ -128,6 +128,10 @@ const named = (list: ReadonlySet<number>, n: number, length: number): boolean =>
 
 /** Is this day one the rule names? `inMonth`: a numbered weekday counts within its month, else within its year. */
 function dayIsIn(plan: Plan, days: number, inMonth: boolean): boolean {
+  const weekday = plan.weekdays?.[weekdayOf(days)];
+  if (plan.weekdays !== null && (weekday === null || weekday === undefined)) return false;
+  // Nothing else names a day: an every-weekday entry or no weekday list at all needs no calendar date.
+  if (plan.months === null && plan.monthDays === null && plan.yearDays === null && plan.weekNos === null && (plan.weekdays === null || weekday?.every)) return true;
   const { year, month, day } = civilFromDays(days);
   if (plan.months !== null && !plan.months.has(month)) return false;
   const monthLength = daysInMonth(year, month);
@@ -139,14 +143,10 @@ function dayIsIn(plan: Plan, days: number, inMonth: boolean): boolean {
     const { weekYear, week } = weekOf(days, plan.weekStart);
     if (!named(plan.weekNos, week, weeksInYear(weekYear, plan.weekStart))) return false;
   }
-  if (plan.weekdays !== null) {
-    const weekday = plan.weekdays[weekdayOf(days)];
-    if (weekday === null || weekday === undefined) return false;
-    if (!weekday.every) {
-      const [position, length] = inMonth ? [day, monthLength] : [ofYear, yearLength];
-      // The first Monday is 1, the last is -1: which one this day is, counted from either end.
-      if (!weekday.ordinals.has(Math.floor((position - 1) / 7) + 1) && !weekday.ordinals.has(-(Math.floor((length - position) / 7) + 1))) return false;
-    }
+  if (weekday && !weekday.every) {
+    const [position, length] = inMonth ? [day, monthLength] : [ofYear, yearLength];
+    // The first Monday is 1, the last is -1: which one this day is, counted from either end.
+    if (!weekday.ordinals.has(Math.floor((position - 1) / 7) + 1) && !weekday.ordinals.has(-(Math.floor((length - position) / 7) + 1))) return false;
   }
   return true;
 }

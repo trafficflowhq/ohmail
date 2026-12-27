@@ -3,14 +3,12 @@ import type { TagEntity as TagDTO } from "@ohmail/wire";
 import { Field, Menu, MenuItem, MenuNote, type MenuProps } from "@ohmail/ui/base";
 import { newTagName } from "../settings/tags/model.js";
 import { useText } from "../text/index.js";
+import { searchForms } from "../text/search-forms.js";
 import { tagHue } from "./colours.js";
 
 // An imported name may hold repeated spaces; compare the way the server looks a name up.
-// The NFC form catches names whose accent was typed as a combining mark.
-const normalized = (name: string) => {
-  const plain = name.trim().replace(/\s+/g, " ").toLowerCase();
-  return { plain, nfc: plain.normalize("NFC") };
-};
+// The NFC form catches names whose accent was typed as a combining mark; folded catches sigma and ss spellings.
+const normalized = (name: string) => searchForms(name.trim().replace(/\s+/g, " "));
 
 export function TagPicker({
   anchor,
@@ -37,10 +35,14 @@ export function TagPicker({
   const options = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState("");
   const draft = newTagName(tags, query);
-  const sought = draft ? normalized(draft.name) : { plain: "", nfc: "" };
+  const sought = searchForms(draft?.name ?? "");
   const shown = tags.filter(({ name }) => {
     const form = normalized(name);
-    return form.plain.includes(sought.plain) || form.nfc.includes(sought.nfc);
+    return (
+      form.plain.includes(sought.plain) ||
+      form.nfc.includes(sought.nfc) ||
+      form.folded.includes(sought.folded)
+    );
   });
   const exact = shown.find(({ name }) => normalized(name).nfc === sought.nfc);
   const create = onCreate && draft && !draft.taken && !exact ? draft.name : null;

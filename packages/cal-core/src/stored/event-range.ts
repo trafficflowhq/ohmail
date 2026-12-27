@@ -14,7 +14,7 @@ import { keyTimeOf } from "../recur/key.js";
 import { parseRRule, type Until } from "../recur/rrule.js";
 import { atClock, clockOf, UNKNOWN_ZONE_BEHIND_MS } from "../recur/span.js";
 import { resolveWall, wallSeconds } from "../time/arith.js";
-import { exactSeconds, nominalDays } from "../time/duration.js";
+import { exactSeconds, nominalDays, shiftWall } from "../time/duration.js";
 import type { EventTime, Wall, ZoneSource } from "../time/types.js";
 import { intlZones } from "../time/zones.js";
 import { DAY_MS, eventTimeOf, momentOrUtc, type StoredTime } from "./time.js";
@@ -82,7 +82,17 @@ function lengthOf(start: EventTime, startMs: number, input: EventRangeInput, zon
   }
   if (input.duration !== null) {
     const d = parseDuration(input.duration);
-    if (d !== null) return Math.max(0, nominalDays(d) * DAY_MS + exactSeconds(d) * 1000);
+    if (d !== null) {
+      const days = nominalDays(d);
+      // Whole days on a zoned start: keep the wall clock, so a day-long appointment ends at the
+      // same local time the day after, even across a clock change. Exact seconds come after.
+      if (days > 0 && start.kind === "zoned" && input.rules.length === 0 && input.added.length === 0) {
+        const moved = shiftWall(start.wall, days, 0);
+        const movedMs = moved.year >= 1 && moved.year <= 9999 ? resolveWall(moved, start.tzid, zones) : null;
+        if (movedMs !== null) return Math.max(0, movedMs - startMs + exactSeconds(d) * 1000);
+      }
+      return Math.max(0, days * DAY_MS + exactSeconds(d) * 1000);
+    }
   }
   return start.kind === "date" ? DAY_MS : 0;
 }

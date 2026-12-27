@@ -133,16 +133,28 @@ export function scheduleNoticeWake(
     caller.wake(scope, reader);
     arm();
   };
+  const schedule = (at: number): void => {
+    if (timer !== null) {
+      clearTimeout(timer);
+      timer = null;
+    }
+    dueAtMs = at;
+    timer = setTimeout(fire, Math.min(Math.max(at - Date.now(), 0), 2_147_483_647));
+  };
   const arm = (): void => {
     if (stopped) return;
     const at = caller.nextAtMs();
     if (at === null) return;
-    dueAtMs = at;
-    timer = setTimeout(fire, Math.min(Math.max(at - Date.now(), 0), 2_147_483_647));
+    schedule(at);
   };
   // A frozen page: the timer does not run while it is suspended, but the deadline still passed.
+  // Coming back early still rings at the same absolute minute: reschedule for that deadline.
   const thaw = (): void => {
-    if (stopped || timer === null || dueAtMs === null || Date.now() < dueAtMs) return;
+    if (stopped || timer === null || dueAtMs === null) return;
+    if (Date.now() < dueAtMs) {
+      schedule(dueAtMs);
+      return;
+    }
     fire();
   };
   globalThis.addEventListener?.("pageshow", thaw);

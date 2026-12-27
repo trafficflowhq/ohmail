@@ -1,4 +1,5 @@
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
+import { useReplacementFocus } from "../../base/use-replacement-focus.js";
 import "./month-rail.css";
 
 /** One step of the rail: a year, or a month of the year on show. */
@@ -32,6 +33,9 @@ export interface MonthRailProps {
  * take, the list stands as if alone: its boxes are there and draw nothing.
  */
 export function MonthRail({ label, entries, current, spaced, onPick, children }: MonthRailProps) {
+  /* A scroll can take the step under the keys away; the new current step then takes the place. */
+  const steps = useRef<HTMLElement | null>(null);
+  const keys = useReplacementFocus(steps, 'button[aria-current="true"]');
   /* The same box with and without steps: rows that stand before the steps arrive keep their nodes, and the keys. */
   if (entries.length === 0)
     return (
@@ -44,7 +48,13 @@ export function MonthRail({ label, entries, current, spaced, onPick, children }:
   return (
     <div className="oh-monthrail" data-spaced={spaced ? "" : undefined}>
       <div key="keep" className="oh-monthrail-keep">
-        <nav className="oh-monthrail-steps" aria-label={label}>
+        <nav
+          ref={steps}
+          className="oh-monthrail-steps"
+          aria-label={label}
+          onFocus={keys.onFocus}
+          onBlur={keys.onBlur}
+        >
           {entries.map((entry) => (
             <button
               key={entry.id}

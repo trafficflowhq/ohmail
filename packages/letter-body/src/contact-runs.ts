@@ -125,14 +125,17 @@ function phoneRuns(text: string, lead: string, tail: string): ContactRun[] {
   return runs;
 }
 
+/** A street's name characters: letters, marks of their own, apostrophes and hyphen; with the periods that shorten. */
+const NAME = String.raw`[\p{L}\p{M}'’-]`;
+const NAME_DOT = String.raw`[\p{L}\p{M}.'’-]`;
 /** The street's name with its number, by the words streets are called by. */
 const STREET = [
-  String.raw`(?:\p{Lu}[\p{L}'’-]{0,40}(?:strasse|straße|str\.|weg|gasse|platz|allee|ufer|damm|graben|steig|halde|rain)|\p{Lu}[\p{L}'’-]{1,40} (?:Strasse|Straße|Weg|Gasse|Platz|Allee|Ring|Ufer|Damm))[ \u00A0\u202F]\d{1,4} ?[a-z]?`,
-  String.raw`\d{1,4}(?: ?bis)?,? (?:[Rr]ue|[Aa]venue|[Cc]hemin|[Rr]oute|[Bb]oulevard|[Pp]lace|[Qq]uai) (?:[\p{L}.'’-]{1,20} ){0,4}[\p{L}'’-]{1,30}`,
-  String.raw`(?:[Rr]ue|[Aa]venue|[Cc]hemin|[Rr]oute|[Bb]oulevard|[Pp]lace|[Qq]uai|[Vv]iale?|[Pp]iazza|[Cc]orso) (?:[\p{L}.'’-]{1,20} ){1,4}\d{1,4}`,
+  String.raw`(?:\p{Lu}${NAME}{0,40}(?:strasse|straße|str\.|weg|gasse|platz|allee|ufer|damm|graben|steig|halde|rain)|\p{Lu}${NAME}{1,40} (?:Strasse|Straße|Weg|Gasse|Platz|Allee|Ring|Ufer|Damm))[ \u00A0\u202F]\d{1,4} ?[a-z]?`,
+  String.raw`\d{1,4}(?: ?bis)?,? (?:[Rr]ue|[Aa]venue|[Cc]hemin|[Rr]oute|[Bb]oulevard|[Pp]lace|[Qq]uai) (?:${NAME_DOT}{1,20} ){0,4}${NAME}{1,30}`,
+  String.raw`(?:[Rr]ue|[Aa]venue|[Cc]hemin|[Rr]oute|[Bb]oulevard|[Pp]lace|[Qq]uai|[Vv]iale?|[Pp]iazza|[Cc]orso) (?:${NAME_DOT}{1,20} ){1,4}\d{1,4}`,
 ].join("|");
 /** A street, after a comma or on the line before, right up to the postcode. */
-const UP_TO_POSTCODE = new RegExp(String.raw`(?<![\p{L}\p{N}])(?:${STREET})(?:, ?|,?\n)(?:[A-Z]{1,2}-)?$`, "u");
+const UP_TO_POSTCODE = new RegExp(String.raw`(?<![\p{L}\p{N}\p{M}])(?:${STREET})(?:, ?|,?\n)(?:[A-Z]{1,2}-)?$`, "u");
 /** The one space a letter may carry after the digits: plain, unbreakable or narrow unbreakable. */
 const POSTCODE_SPACE = String.raw`[  \u00A0\u202F]`;
 /** The postcode with its town. What may be a year is no postcode here. */

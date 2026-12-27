@@ -18,6 +18,22 @@ export function useNowAt(): () => Date {
 const currentInstant = (): Date => new Date();
 
 /**
+ * REFRESH ON A RESTORED PAGE: a tab thawed from the bfcache arrives by a persisted pageshow, with its
+ * timers asleep since. `refresh` runs for that event and nothing else; the returned disposer takes the
+ * listener off again. The persisted flag is read from the event, not checked against a global class.
+ */
+export function watchClockRestore(refresh: () => void): () => void {
+  if (typeof globalThis.addEventListener !== "function") return () => {};
+  const wake = (event: Event) => {
+    if ((event as PageTransitionEvent).persisted === true) refresh();
+  };
+  globalThis.addEventListener("pageshow", wake);
+  return () => {
+    globalThis.removeEventListener("pageshow", wake);
+  };
+}
+
+/**
  * THE SHELL'S RENDERED CLOCK, AND IT MOVES.
  *
  * It was `useMemo(() => new Date(), [])`: frozen at mount, so an app left open overnight kept
@@ -52,10 +68,12 @@ export function useDayClock(given: Date | null, zone: string): Date {
     const onReturn = () => {
       if (!documentHidden()) look();
     };
+    const stopRestore = watchClockRestore(look);
     globalThis.addEventListener("focus", look);
     globalThis.addEventListener("visibilitychange", onReturn);
     return () => {
       clearTimeout(timer);
+      stopRestore();
       globalThis.removeEventListener("focus", look);
       globalThis.removeEventListener("visibilitychange", onReturn);
     };

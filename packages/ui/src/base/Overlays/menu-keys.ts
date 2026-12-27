@@ -91,17 +91,18 @@ export function menuKeys(
     if (dialog) cycleTab(e, el);
     else onClose();
   } else if (e.key === "ArrowDown" || e.key === "ArrowUp" || e.key === "Home" || e.key === "End") {
-    if (e.target instanceof HTMLInputElement && (e.target.type === "date" || e.target.type === "time")) {
-      e.stopPropagation();
-      return;
-    }
-    // Home and End in a text or search field move the caret, not the selection.
-    if (
-      e.target instanceof HTMLInputElement &&
+    // A number, time or date field and a native select own all four keys; a text
+    // or search field owns only Home and End, to move the caret, not the selection.
+    const target = e.target;
+    const ownsAll =
+      target instanceof HTMLSelectElement ||
+      (target instanceof HTMLInputElement && ["number", "time", "date"].includes(target.type));
+    const ownsCaret =
+      target instanceof HTMLInputElement &&
       (e.key === "Home" || e.key === "End") &&
-      (e.target.type === "text" || e.target.type === "search")
-    ) {
-      e.stopPropagation();
+      (target.type === "text" || target.type === "search");
+    if (ownsAll || ownsCaret) {
+      if (!dialog && !onKey) e.stopPropagation();
       return;
     }
     // With Ctrl, Meta or Alt, Home and End stay browser document jumps: block app

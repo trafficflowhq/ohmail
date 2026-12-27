@@ -81,7 +81,7 @@ export function ContactDetails({
     return () => {
       pendingCopy.current = null;
     };
-  }, [person]);
+  }, [person?.slot, person?.address, person?.anchor, person?.messageId, person?.cardId]);
   if (person === null) return null;
   const copy =
     clipboard === "none"

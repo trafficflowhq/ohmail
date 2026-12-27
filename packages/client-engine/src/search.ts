@@ -163,15 +163,16 @@ function personWords(person: EmailAddress): string {
 }
 
 /** A typed path, filename, domain, or address prefix. A period on a single word is sentence punctuation. */
-function compoundPrefixOf(text: string): { text: string; first: string } | null {
+function compoundPrefixOf(text: string): { text: string; anchor: string } | null {
   if (!/^\/?[\p{L}\p{N}][\p{L}\p{N}./@+_-]*$/u.test(text)) return null;
-  const first = /^\/?([\p{L}\p{N}]+)/u.exec(text)?.[1];
-  if (first === undefined || first.length < 2) return null;
+  // The first run at tokenize's length, wherever it starts: `j@site.exa` anchors on `site`, not on the lone `j`.
+  const anchor = /[\p{L}\p{N}]{2,}/u.exec(text)?.[0];
+  if (anchor === undefined) return null;
   const shape = text.endsWith(".") ? text.slice(0, -1) : text;
   if (!/[./@+]/u.test(shape)) return null;
   // The existing lexical arm owns decimals and other digit-only compounds.
   if (!/\p{L}/u.test(shape)) return null;
-  return { text: text.toLowerCase(), first: first.toLowerCase() };
+  return { text: text.toLowerCase(), anchor: anchor.toLowerCase() };
 }
 
 /** pg_trgm-style padded trigrams: "  t", " te", "ter", …, "rm " */
@@ -493,12 +494,12 @@ export class SearchIndex {
     return hits;
   }
 
-  /** A typed compound is checked in the source field after a lookup by its first word. */
+  /** A typed compound is checked in the source field after a lookup by its first indexable run. */
   private compoundHits(prefix: NonNullable<ReturnType<typeof compoundPrefixOf>>): Map<string, { score: number; match: SearchMatch }> {
     const hits = new Map<string, { score: number; match: SearchMatch }>();
     const literal = prefix.text.replace(/[.+]/g, "\\$&");
     const pattern = new RegExp(`(^|[^\\p{L}\\p{N}])(${literal})`, "iu");
-    for (const id of this.literalHits(prefix.first).keys()) {
+    for (const id of this.literalHits(prefix.anchor).keys()) {
       const m = this.messages.get(id)!;
       // Subject first: when it carries the compound, the recipient strings are never built.
       if (pattern.test(m.subject)) {
