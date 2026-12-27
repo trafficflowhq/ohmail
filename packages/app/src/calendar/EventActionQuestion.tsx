@@ -1,4 +1,4 @@
-import { parseRRule, type CalendarEventRecord } from "@ohmail/app-logic/calendar";
+import { parseRRule, platformZoneName, type CalendarEventRecord } from "@ohmail/app-logic/calendar";
 import { dateLocale, dateStamp } from "@ohmail/app-logic/text/format";
 import { QuestionBeforeAct } from "@ohmail/ui/calendar";
 import { useLocale, useText, type Text } from "../text/index.js";
@@ -136,9 +136,20 @@ export function repeatLine(
   if (rule.count !== null) return t("actions.repeat.count", { frequency: description, count: rule.count });
   const until = rule.until;
   if (!until) return description;
-  const stamp =
-    until.kind === "instant" ? new Date(until.epochMs) : dateOf(until.kind === "date" ? until : until.wall);
-  const date = dateStamp(stamp, until.kind === "instant" ? zone : "UTC", locale);
+  if (until.kind === "instant") {
+    // A Windows zone name is not a zone the platform formats; its IANA name is. The original zone stays as fallback.
+    const zoneOfEnd = platformZoneName(zone) ?? zone;
+    let date: string;
+    try {
+      date = dateStamp(new Date(until.epochMs), zoneOfEnd, locale);
+    } catch (err) {
+      // A zone the platform itself does not know: the whole rule is still readable.
+      if (!(err instanceof RangeError)) throw err;
+      return t("actions.repeat.rule", { rule: value });
+    }
+    return t("actions.repeat.until", { frequency: description, date });
+  }
+  const date = dateStamp(dateOf(until.kind === "date" ? until : until.wall), "UTC", locale);
   return t("actions.repeat.until", { frequency: description, date });
 }
 

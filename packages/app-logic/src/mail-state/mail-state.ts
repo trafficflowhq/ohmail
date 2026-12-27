@@ -1166,11 +1166,13 @@ export function showInboundQuiet(m: {
   status: string;
   lastSyncAt: string | null;
   syncBlockedSince?: string | null;
+  unreachableSince?: string | null;
   inboundQuietSince?: string | null;
   inboundQuietDismissedAt?: string | null;
 }, now: number): boolean {
   if (!m.inboundQuietSince) return false;
   if (m.status !== "connected" || m.lastSyncAt === null || m.syncBlockedSince) return false;
+  if (hasMailboxFailure(m)) return false;
   const syncedAt = Date.parse(m.lastSyncAt);
   const sinceAt = Date.parse(m.inboundQuietSince);
   if (!Number.isFinite(syncedAt) || !Number.isFinite(sinceAt)) return false;

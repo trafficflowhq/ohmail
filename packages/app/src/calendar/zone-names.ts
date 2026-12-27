@@ -56,21 +56,22 @@ export function zoneCity(zone: string, locale: string): string | null {
 }
 
 export function zoneForCity(city: string): string | undefined {
-  const typed = city.toLowerCase();
-  const german = Object.entries(germanCities).find(([, name]) => name.toLowerCase() === typed);
-  const word = german ? german[0].toLowerCase() : typed;
-  if (word === "gmt" || word === "utc") return "UTC";
+  const typed = city.toLowerCase().normalize("NFC");
+  if (typed === "gmt" || typed === "utc") return "UTC";
   const zones = knownZones();
-  // The list carries accents as plain letters; people search with the accents they are written with.
-  const bare = word.normalize("NFD").replace(/\p{M}/gu, "");
   // The term may carry its region; the prefix stays, and each spelling is tried against it.
-  const split = bare.lastIndexOf("/");
-  const prefix = split === -1 ? "" : bare.slice(0, split + 1);
-  const cityPart = split === -1 ? bare : bare.slice(split + 1);
-  for (const spelling of [cityPart, citySpellings[cityPart]]) {
+  const split = typed.lastIndexOf("/");
+  const prefix = split === -1 ? "" : typed.slice(0, split + 1);
+  const word = split === -1 ? typed : typed.slice(split + 1);
+  // German names name the city alone, so the lookup applies to the part after the slash.
+  const german = Object.entries(germanCities).find(([, name]) => name.toLowerCase() === word);
+  // The list carries accents as plain letters; people search with the accents they are written with.
+  const bareCity = (german ? german[0] : word).toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
+  const barePrefix = prefix.normalize("NFD").replace(/\p{M}/gu, "");
+  for (const spelling of [bareCity, citySpellings[bareCity]]) {
     if (!spelling) continue;
     const match = prefix
-      ? zones.find((zone) => zoneName(zone).toLowerCase() === prefix + spelling)
+      ? zones.find((zone) => zoneName(zone).toLowerCase() === barePrefix + spelling)
       : zones.find((zone) => zoneName(zone).split("/").at(-1)?.toLowerCase() === spelling);
     if (match) return match;
   }

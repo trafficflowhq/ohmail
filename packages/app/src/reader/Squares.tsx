@@ -25,6 +25,35 @@ function previewOf(snippet: string | undefined): string {
   return `${text.slice(0, cut)}…`;
 }
 
+/** One square's tip. Stamping happens here, so only a tip that is drawn formats its letter's time. */
+function LetterTip({
+  message,
+  sender,
+  now,
+  zone,
+  locale,
+  words,
+}: {
+  message: EngineMessage;
+  sender: string;
+  now: Date;
+  zone: string;
+  locale: string;
+  words: Parameters<typeof squareStamp>[4];
+}) {
+  const when = squareStamp(message, now, zone, locale, words);
+  const line = previewOf(message.snippet);
+  return (
+    <>
+      <span className="oh-square-tip-head">
+        <b className="oh-text oh-display oh-square-tip-from">{sender}</b>
+        {when ? <time className="oh-square-tip-time">{when}</time> : null}
+      </span>
+      {line ? <span>{line}</span> : null}
+    </>
+  );
+}
+
 interface Fit {
   readonly room: number;
   readonly pitch: number;
@@ -203,8 +232,6 @@ export function Squares({
     return messages.map((message, index) => {
       const own = kinds[index] === "own";
       const sender = own ? tm("markYou") : nameOf(message);
-      const when = squareStamp(message, now, zone, locale, words);
-      const line = previewOf(message.snippet);
       const position = { position: index + 1, count: messages.length };
       const name = own
         ? tm("markMine", position)
@@ -212,13 +239,7 @@ export function Squares({
       return {
         name,
         tip: (
-          <>
-            <span className="oh-square-tip-head">
-              <b className="oh-text oh-display oh-square-tip-from">{sender}</b>
-              {when ? <time className="oh-square-tip-time">{when}</time> : null}
-            </span>
-            {line ? <span>{line}</span> : null}
-          </>
+          <LetterTip message={message} sender={sender} now={now} zone={zone} locale={locale} words={words} />
         ),
       };
     });

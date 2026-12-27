@@ -482,30 +482,21 @@ export function candidateSections(structure: MimeStructure, row: CandidateRow): 
   const name = row.filename?.trim() || null;
   if (name !== null) {
     const base = baseTypeOf(row.contentType);
-    for (const s of sections) {
-      if (s.kind === "multipart" || nameOf(s.node) !== name) continue;
-      const t = baseTypeOf(s.node.type);
-      if (t === base || t === "application/octet-stream") add(s.section);
-    }
-    // A disposition filename present but blank must not hide the file: fall back to the part's
-    // own params.name, appended after every ordinary candidate so the cap cannot drop it.
-    for (const s of sections) {
-      if (s.kind === "multipart" || nameOf(s.node) === name) continue;
-      const blank = s.node.disposition?.params.filename;
-      if (blank === undefined || blank.trim() !== "" || (s.node.params.name ?? "").trim() !== name) continue;
-      const t = baseTypeOf(s.node.type);
-      if (t === base || t === "application/octet-stream") add(s.section);
-    }
-    // A server may spell one accent in two characters: a name equal under NFC but not literally
-    // still names the file, appended after the exact candidates so the cap cannot drop it.
     const nfc = name.normalize("NFC");
+    // Four ordered buckets, document order inside each: an exact disposition name first, a
+    // fallback (blank disposition) name after it, then NFC-equal spellings, likewise fallback
+    // last — so recovery comes after every ordinary candidate and the cap cannot drop it.
+    const buckets: string[][] = [[], [], [], []];
     for (const s of sections) {
       if (s.kind === "multipart") continue;
-      const other = nameOf(s.node);
-      if (other === null || other === name || other.normalize("NFC") !== nfc) continue;
+      const primary = nameOf(s.node);
+      const other = primary ?? s.node.params.name?.trim() ?? null;
+      if (other === null || other === "" || other.normalize("NFC") !== nfc) continue;
       const t = baseTypeOf(s.node.type);
-      if (t === base || t === "application/octet-stream") add(s.section);
+      if (t !== base && t !== "application/octet-stream") continue;
+      buckets[(other === name ? 0 : 2) + (primary === null ? 1 : 0)]!.push(s.section);
     }
+    for (const bucket of buckets) for (const section of bucket) add(section);
   }
   return out;
 }

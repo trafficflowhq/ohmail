@@ -14,7 +14,7 @@ import {
   type MonthId,
   type Placed,
 } from "./days.js";
-import { weekOf } from "@ohmail/cal-core";
+import { weekOf, instantOf, instantOfFloating } from "@ohmail/cal-core";
 import type { ZoneSource } from "@ohmail/cal-core";
 
 export interface MonthQuery<T extends Placed> {
@@ -92,6 +92,8 @@ interface Laid<T> {
   endMinute: number | null;
   first: number;
   last: number;
+  /** Minutes since the epoch: the true order when the reader's clock shows an hour twice. */
+  orderMinute: number;
 }
 
 function weekOfItems<T>(
@@ -125,7 +127,7 @@ function weekOfItems<T>(
   const timed: Laid<T>[][] = Array.from({ length: 7 }, () => []);
   for (const x of inWeek) if (!x.run) timed[x.first - start]!.push(x);
   for (let k = 0; k < 7; k++) {
-    timed[k]!.sort((p, q) => (p.minute ?? -1) - (q.minute ?? -1));
+    timed[k]!.sort((p, q) => p.orderMinute - q.orderMinute);
     total[k]! += timed[k]!.length;
   }
   const room = total.map((t) => (compact || t > LINES ? LINES - 1 : LINES));
@@ -230,7 +232,15 @@ export function layItems<T extends Placed>(
     }
     const first = dayNumberOf(s.first)!;
     const last = dayNumberOf(s.last)!;
+    const moment =
+      item.start.kind === "floating"
+        ? instantOfFloating(item.start, zone, zones)
+        : item.start.kind === "date"
+          ? null
+          : instantOf(item.start, zones);
     laid.push({
+      orderMinute:
+        moment === null ? first * 1440 + (s.startMinute ?? 0) : Math.floor(moment.epochMs / 60_000),
       key: keyOf(item),
       item,
       a: first,

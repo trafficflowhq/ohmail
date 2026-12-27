@@ -11,7 +11,7 @@ import { normalizeMime } from "@trafficflow/core/mail";
 import { ServiceError, requireImapUint32 } from "@trafficflow/services/mail";
 import {
   WINDOW_CURSOR_MAX_CHARS, mergeWindowLanes, midKey, mintWindowCursor, parseWindowCursor,
-  requireRealEpoch, requireWindowFolders, windowMailboxesOf, type CursorEntry,
+  requireRealEpoch, requireWindowFolders, windowDateOf, windowMailboxesOf, type CursorEntry,
 } from "./folder-window.js";
 import { IMAP_DOOR_DEADLINE_MS, withinDoorBudget } from "./imap-door.js";
 import type { ApiDeps } from "./deps.js";
@@ -266,10 +266,10 @@ export async function searchServerTrash(
   const pages = (await Promise.all(reads))
     .filter((p): p is { boxId: string; page: FolderSearchPage } => p !== null);
 
-  const dateOf = (r: FolderPageItem): number => (r.date !== null ? Date.parse(r.date) || 0 : 0);
+  // The rank is computed once per row: undated or unreadable dates sort behind every finite date.
   const all = pages.flatMap(({ boxId, page }) =>
-    page.items.map((row) => ({ boxId, uidValidity: page.uidValidity, row })));
-  all.sort((a, b) => dateOf(b.row) - dateOf(a.row));
+    page.items.map((row) => ({ boxId, uidValidity: page.uidValidity, row, ms: windowDateOf(row) })));
+  all.sort((a, b) => b.ms - a.ms);
   if (all.length > FOLDER_PAGE_MAX) truncated = true;
   const items: TrashItem[] = all.slice(0, FOLDER_PAGE_MAX).map(({ boxId, uidValidity, row }) => {
     const { seq: _seq, ...header } = row;

@@ -75,8 +75,10 @@ function journals(): Record<string, number> {
   for (let i = 0; i < window.localStorage.length; i++) {
     const k = window.localStorage.key(i)!;
     if (!k.startsWith(SCREENER_INTENTS_PREFIX)) continue;
-    const held = JSON.parse(window.localStorage.getItem(k) ?? "[]") as unknown;
-    out[k] = Array.isArray(held) ? held.length : Object.keys(held as object).length;
+    // A press has a record of its own under its account's name: counted by the account.
+    const { rows } = JSON.parse(window.localStorage.getItem(k)!) as { rows: unknown[] };
+    const account = k.slice(0, k.lastIndexOf("."));
+    out[account] = (out[account] ?? 0) + rows.length;
   }
   return out;
 }

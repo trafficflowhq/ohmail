@@ -81,16 +81,13 @@ export type {
   WaitingMore,
 } from "./screener-state.js";
 export {
-  armScreenerIntent,
-  disarmScreenerIntent,
   INTENT_EXPIRED_CLASS,
   INTENT_HELD_IDS_MAX,
   INTENT_TTL_MS,
   SCREENER_INTENTS_PREFIX,
   screenerIntentsKey,
-  takeScreenerIntents,
 } from "./screener-intents.js";
-export type { ScreenerIntent, ScreenerIntentSweep } from "./screener-intents.js";
+export type { ScreenerIntent } from "./screener-intents.js";
 export { givenUpRowIds } from "./screener-given-up.js";
 export {
   IMPERSONATION_SEEN_PREFIX,

@@ -17,9 +17,12 @@ import {
 import { TextProvider } from "@ohmail/app/text";
 import { useScreenerWords } from "../../../packages/app/src/screener/words.js";
 import en from "../messages/en.json";
+import { flushSync } from "react-dom";
+import { journalled, tabWorlds, type TabWorld } from "../../../test/support/screener-tabs.js";
 import { settleFirstPaint } from "./_first-paint.js";
 import { screenerIntentsKey } from "@ohmail/app-logic/screener/screener-intents";
 import { INTENT_ASK_MS } from "@ohmail/app-logic/press/intent-windows";
+import { COMMIT_MS } from "@ohmail/app-logic/screener/screener-state";
 
 /**
  * A card decision replayed after a restart moves only the INBOX letters that are still the card's:
@@ -64,8 +67,12 @@ function engineOver(store: MirrorStore, server?: Map<string, string>): OhmailEng
         changes: { creates: [], updates: [], moves: [], deletes: [] },
         cursor: store.getCursor(), hasMore: false, serverTime: NOW.toISOString(),
       }),
-      mutate: async (m) => {
-        sent.push(m);
+      mutate: async (m, opts) => {
+        // The server's one answer under a key, however often it is asked.
+        const key = opts?.idempotencyKey ?? "";
+        if (!had.has(key)) sent.push(m);
+        had.add(key);
+        await hold;
         if (server && m.kind === "move") {
           if (m.from !== undefined && server.get(m.messageId) !== m.from) {
             throw new MutationRejectedError("stale", { status: 409, code: "stale_press", retryable: false });
@@ -111,8 +118,9 @@ async function mountState(engine: OhmailEngine): Promise<{ get: () => StateLike;
   host = document.createElement("div");
   document.body.appendChild(host);
   root = createRoot(host);
+  const world = (tab = tabs.tab("tab"));
   await act(async () => {
-    root!.render(h(NextIntlClientProvider, { locale: "en", messages: en as never, timeZone: "UTC", now: NOW, children: h(TextProvider, { locale: "en", messages: en as never, timeZone: "UTC", children: h(Probe) }) }));
+    tabs.as(world, () => flushSync(() => root!.render(h(NextIntlClientProvider, { locale: "en", messages: en as never, timeZone: "UTC", now: NOW, children: h(TextProvider, { locale: "en", messages: en as never, timeZone: "UTC", children: h(Probe) }) }))));
   });
   await settleFirstPaint();
   return {
@@ -124,8 +132,16 @@ async function mountState(engine: OhmailEngine): Promise<{ get: () => StateLike;
   };
 }
 
+let had = new Set<string>();
+/** The answer the server owes, held back until let go. */
+let hold: Promise<void> | null = null;
+let tabs = tabWorlds();
+let tab: TabWorld | null = null;
+
 /** The tab dies inside the undo window: nothing was sent, the journal is on disk. */
 async function killTab(): Promise<void> {
+  if (tab) tabs.kill(tab);
+  tab = null;
   if (root) await act(async () => root!.unmount());
   host?.remove();
   root = null;
@@ -142,7 +158,7 @@ async function replayAfter(between: (store: MirrorStore) => Promise<void>): Prom
   const first = await mountState(engineOver(store));
   expect(first.get().waiting[0]?.held.map((x) => x.id).sort()).toEqual(["h1", "i1"]);
   await act(async () => { first.get().decide(first.get().waiting[0], "reads", { read: false, scope: "sender" }); });
-  const rows = JSON.parse(window.localStorage.getItem(screenerIntentsKey(null))!) as Array<{ inboxIds?: string[] }>;
+  const rows = JSON.parse(journalled(null)!) as Array<{ inboxIds?: string[] }>;
   expect(rows[0]!.inboxIds).toEqual(["i1"]);
   await killTab();
   expect(sent).toEqual([]);
@@ -162,11 +178,16 @@ beforeEach(() => {
   vi.setSystemTime(NOW);
   seq = 0;
   sent = [];
+  had = new Set();
+  hold = null;
   window.localStorage.clear();
+  tabs = tabWorlds();
+  tabs.install();
 });
 
 afterEach(async () => {
   await killTab();
+  tabs.uninstall();
   vi.useRealTimers();
 });
 
@@ -197,5 +218,26 @@ describe("a replayed card decision reads its letters again", () => {
 
   it("a letter moved by hand since the press stays where it was put", async () => {
     expect(await replayAfter((s) => update(s, msg("i1", "ohmail/Receipts")))).toEqual([]);
+  });
+
+  it("an answer that comes after the Screener has left is the next one's to act on: one decision, one move", async () => {
+    const store = new MemoryMirrorStore();
+    await store.load();
+    await put(store, [msg("h1", "ohmail/Screener"), msg("i1", "INBOX")]);
+    const first = await mountState(engineOver(store));
+    await act(async () => { first.get().decide(first.get().waiting[0], "reads", { read: false, scope: "sender" }); });
+    let answer = (): void => {};
+    hold = new Promise((done) => { answer = done; });
+    await act(async () => { await vi.advanceTimersByTimeAsync(COMMIT_MS + 100); });
+    expect(sent.map((m) => m.kind)).toEqual(["screener_decide"]);
+    // The Screener leaves with its session, the tab stays.
+    await act(async () => { flushSync(() => root!.unmount()); });
+    host?.remove();
+    const again = await mountState(engineOver(store));
+    await again.bump();
+    await act(async () => { answer(); });
+    for (let i = 0; i < 4; i++) await again.bump();
+    expect(sent.map((m) => (m.kind === "move" ? `${m.messageId}>${m.folder}` : m.kind))).toEqual(["screener_decide", "i1>ohmail/News"]);
+    expect(journalled(null)).toBeNull();
   });
 });

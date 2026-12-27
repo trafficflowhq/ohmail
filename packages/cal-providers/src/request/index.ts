@@ -109,8 +109,8 @@ export { fixedHostRequest } from "./fixed-host.js";
 export { hopOf, originOf, type Hop } from "./shape.js";
 
 const SECONDS = /^\d+$/;
-const WEEKDAY = /^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)$/;
-const HTTP_DATE = /^[A-Z][a-z]{2}, \d{2} [A-Z][a-z]{2} \d{4} \d{2}:\d{2}:\d{2} GMT$/;
+const WEEKDAY = /^(?:Mon(?:day)?|Tue(?:sday)?|Wed(?:nesday)?|Thu(?:rsday)?|Fri(?:day)?|Sat(?:urday)?|Sun(?:day)?)$/i;
+const HTTP_DATE = /^[a-z]+, \d{1,2}(?:[ \t]+[a-z]{3}[ \t]+\d{4}|-[a-z]{3}-\d{2})[ \t]+\d{2}:\d{2}:\d{2}[ \t]+GMT$/i;
 
 /**
  * How long the answer asks to be left alone (Retry-After, in seconds or as a date), in milliseconds:

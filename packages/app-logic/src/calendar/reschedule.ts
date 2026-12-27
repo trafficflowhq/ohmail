@@ -97,10 +97,11 @@ export function moveTime(item: GridItem, delta: number, snap: boolean, zone: str
   const length = span.to - span.from;
   const last = start + length > dayMinutes ? dayMinutes - step : dayMinutes - length;
   const proposed = start + delta;
-  const bounded = snap
-    ? Math.min(Math.floor(last / step) * step, Math.round(proposed / step) * step)
-    : Math.min(Math.max(last, start), proposed);
-  const minute = Math.max(0, bounded);
+  // Target and ceiling stand apart: a drag never pulls the meeting across its own start.
+  const target = snap ? Math.round(proposed / step) * step : proposed;
+  const ceiling = snap ? Math.floor(last / step) * step : Math.max(last, start);
+  const bounded = Math.min(Math.max(target, 0), ceiling);
+  const minute = delta > 0 ? Math.max(bounded, start) : delta < 0 ? Math.min(bounded, start) : start;
   return { minute, minutes: minute - start, length };
 }
 

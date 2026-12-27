@@ -2,7 +2,7 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { usePileNote, type PileNoteDoor } from "@ohmail/app-logic/lists/pile-note";
-import { disarmScreenerIntent, screenerIntentsKey } from "@ohmail/app-logic/screener/screener-intents";
+import { handOff, writePress } from "../../../packages/app-logic/src/screener/screener-presses.js";
 
 /**
  * A NOTE ON NEWS THAT A DECISION IS ABOUT TO CHANGE SAYS NOTHING.
@@ -43,17 +43,23 @@ beforeEach(() => {
 afterEach(() => { vi.useRealTimers(); });
 
 it("says nothing while a decision taken here waits out its Undo, and asks again once its rule lands", async () => {
-  window.localStorage.setItem(screenerIntentsKey(SCOPE), JSON.stringify([{
-    v: 1, id: "rep-1", dest: "reads", read: false, scope: "sender", quiet: false, at: Date.now(), derived: true,
-    heldIds: ["m1"], from: { address: ["news", "beacon.example"].join("@") },
-  }]));
+  writePress({
+    v: 2, press: "press-1", owner: "this tab", at: Date.now(),
+    rows: [{
+      key: "key-1",
+      intent: {
+        v: 1, id: "rep-1", dest: "reads", read: false, scope: "sender", quiet: false, at: Date.now(), derived: true,
+        heldIds: ["m1"], from: { name: null, address: ["news", "beacon.example"].join("@") },
+      },
+    }],
+  }, SCOPE);
   const hook = renderHook(() => usePileNote(door, "news", true, () => {}, SCOPE));
   await act(async () => { await vi.advanceTimersByTimeAsync(10); });
   expect(asks).toBe(1);
   expect(hook.result.current, "a count the decision is about to change was offered").toBeNull();
 
   // The Undo ran out: the decision is sent, the journal empties, and its rule arrives.
-  disarmScreenerIntent("rep-1", SCOPE);
+  handOff("press-1", "rep-1", SCOPE);
   total = 0;
   rules = [{ id: "rule-1", updatedAt: "2026-11-30T22:00:00.000Z" }];
   await act(async () => { notify(); await vi.advanceTimersByTimeAsync(1100); });

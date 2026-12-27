@@ -17,13 +17,15 @@ export function conversationPeople(
   const own = new Set(ownAddresses.map(key));
   const heard = new Map<string, { address: string; name?: string }>();
   for (const m of messages) {
-    const k = key(m.from.address);
-    if (own.has(k)) continue;
-    const entry = heard.get(k) ?? { address: m.from.address };
-    entry.address = m.from.address;
-    const name = m.from.name?.trim();
-    if (name) entry.name = name;
-    heard.set(k, entry);
+    for (const author of m.authors?.length ? m.authors : [m.from]) {
+      const k = key(author.address);
+      if (own.has(k)) continue;
+      const entry = heard.get(k) ?? { address: author.address };
+      entry.address = author.address;
+      const name = author.name?.trim();
+      if (name) entry.name = name;
+      heard.set(k, entry);
+    }
   }
   return [...heard.values()].map((entry) => ({ name: readerName(entry), address: entry.address }));
 }

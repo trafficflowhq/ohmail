@@ -185,8 +185,9 @@ export function ruleOfRecurrence(recurrence: unknown): RRule | null {
 
 /* ── times ──────────────────────────────────────────────────────────────────────────────────────── */
 
-/** Microsoft's two names for the clock that is no zone's. */
-const UTC_NAMES: ReadonlySet<string> = new Set(["UTC", "tzone://Microsoft/Utc"]);
+/** Microsoft's names for the clock that is no zone's, however the provider spells them. */
+const UTC_NAME = /^(?:UTC|Etc\/UTC|tzone:\/\/Microsoft\/Utc)$/i;
+const isUtc = (name: string): boolean => UTC_NAME.test(name);
 /** Windows' name for a zone as the name every calendar knows it by; any other name as it stands. */
 const zoneNameOf = (name: string): string =>
   Object.hasOwn(WINDOWS_ZONES, name) ? WINDOWS_ZONES[name]! : name;
@@ -209,7 +210,7 @@ function writtenOf(v: unknown): Written | null | "zone_name_too_long" {
   const m = GRAPH_TIME.exec(v.dateTime);
   if (m === null) return null;
   // Graph closes a UTC time with Z or +00:00; on any other zone's clock that wall is refused.
-  if (m[7] !== undefined && !UTC_NAMES.has(zone)) return null;
+  if (m[7] !== undefined && !isUtc(zone)) return null;
   const wall = {
     year: Number(m[1]),
     month: Number(m[2]),
@@ -224,9 +225,7 @@ function writtenOf(v: unknown): Written | null | "zone_name_too_long" {
 
 /** The moment a written time names, or `null` where its zone is one nobody knows. */
 const momentOf = (w: Written, zones: ZoneSource): number | null =>
-  UTC_NAMES.has(w.zone)
-    ? wallSeconds(w.wall) * MS_PER_SECOND
-    : resolveWall(w.wall, zoneNameOf(w.zone), zones);
+  isUtc(w.zone) ? wallSeconds(w.wall) * MS_PER_SECOND : resolveWall(w.wall, zoneNameOf(w.zone), zones);
 
 const isMidnight = (w: Wall): boolean => w.hour === 0 && w.minute === 0 && w.second === 0;
 
@@ -241,7 +240,7 @@ function onClock(
   zones: ZoneSource,
 ): { readonly time: EventTime; readonly known: boolean } {
   if (zoneName === undefined) return { time: instant(ms), known: false };
-  if (UTC_NAMES.has(zoneName)) return { time: instant(ms), known: true };
+  if (isUtc(zoneName)) return { time: instant(ms), known: true };
   const zone = zoneNameOf(zoneName);
   const wall = wallIn(ms, zone, zones);
   if (wall === null) return { time: instant(ms), known: false };
@@ -260,9 +259,7 @@ function dayOnClock(w: Written, zoneName: string | undefined, zones: ZoneSource)
   if (isMidnight(w.wall)) return plainDate(w.wall.year, w.wall.month, w.wall.day);
   const ms = momentOf(w, zones);
   const own =
-    ms === null || zoneName === undefined || UTC_NAMES.has(zoneName)
-      ? null
-      : wallIn(ms, zoneNameOf(zoneName), zones);
+    ms === null || zoneName === undefined || isUtc(zoneName) ? null : wallIn(ms, zoneNameOf(zoneName), zones);
   return own !== null && isMidnight(own) ? plainDate(own.year, own.month, own.day) : null;
 }
 
@@ -604,7 +601,7 @@ export function seriesOfRecord(
   const zone =
     start.kind === "zoned"
       ? start.tzid
-      : start.kind === "date" && clock !== undefined && !UTC_NAMES.has(clock)
+      : start.kind === "date" && clock !== undefined && !isUtc(clock)
         ? zoneNameOf(clock)
         : null;
   return { item, series: { uid, wholeDays: start.kind === "date", zone } };

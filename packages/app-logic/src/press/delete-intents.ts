@@ -148,7 +148,7 @@ export function readDeleteIntent(pressId: string, scope: StorageScope): DeleteIn
 }
 
 /**
- * WRITE THE JOURNAL, AND SAY WHETHER IT LANDED — `screener-intents.ts#save`'s reason.
+ * WRITE THE JOURNAL, AND SAY WHETHER IT LANDED for the reason the Screener's presses do.
  *
  * It never throws at the press; what changed is that a refusal is no longer silent. `remove`
  * deletes at once on a `lost` write instead of opening an undo window it cannot honour.

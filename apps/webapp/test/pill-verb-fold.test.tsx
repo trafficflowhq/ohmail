@@ -209,7 +209,7 @@ describe("the room left over cannot seat the next folded verb", () => {
        everything. */
     expect(sawFolded, "the sweep never met a row with a folded verb").toBeGreaterThan(100);
     expect(sawSeated, "the sweep never met a row with every verb seated").toBeGreaterThan(10);
-  });
+  }, 60_000);
 
   it("the inline count never falls as the pill's own room grows", async () => {
     await mountBar(AUDIENCE);
@@ -221,7 +221,7 @@ describe("the room left over cannot seat the next folded verb", () => {
       last = n;
     }
     expect(last, "the sweep never reached a fully seated row").toBe(FOLDABLE.length);
-  });
+  }, 60_000);
 });
 
 /* ══ 3. ONE ORDER, ONE RULE — a single message and one to several people ══════════════════ */

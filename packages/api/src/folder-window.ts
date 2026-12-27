@@ -153,6 +153,13 @@ export interface WindowLanePage { boxId: string; page: FolderPage }
 /** One row the merge took, carrying the lane it belongs to. */
 export interface TakenWindowRow { boxId: string; uidValidity: string; row: FolderPageItem }
 
+// A missing date must not masquerade as midnight: undated rows rank behind every finite date.
+export function windowDateOf(row: FolderPageItem): number {
+  if (row.date === null) return Number.NEGATIVE_INFINITY;
+  const parsed = Date.parse(row.date);
+  return Number.isFinite(parsed) ? parsed : Number.NEGATIVE_INFINITY;
+}
+
 /**
  * THE K-WAY MERGE AND THE PER-MAILBOX CURSORS — newest date first, at most
  * {@link FOLDER_PAGE_MAX} rows whatever the mailbox count, with a PER-MAILBOX SEQ-PREFIX
@@ -176,18 +183,12 @@ export function mergeWindowLanes(
     adapterNext: page.nextBeforeSeq,
   }));
   const taken: Array<{ lane: (typeof lanes)[number]; row: FolderPageItem }> = [];
-  // A missing date must not masquerade as midnight: undated rows rank behind every finite date.
-  const dateOf = (r: FolderPageItem): number => {
-    if (r.date === null) return Number.NEGATIVE_INFINITY;
-    const parsed = Date.parse(r.date);
-    return Number.isFinite(parsed) ? parsed : Number.NEGATIVE_INFINITY;
-  };
   while (taken.length < FOLDER_PAGE_MAX) {
     let best: (typeof lanes)[number] | null = null;
     for (const lane of lanes) {
       if (lane.at >= lane.rows.length) continue;
       // Read once per head: it changes only when its lane is taken from.
-      lane.headDate ??= dateOf(lane.rows[lane.at]!);
+      lane.headDate ??= windowDateOf(lane.rows[lane.at]!);
       if (best === null || lane.headDate > best.headDate!) best = lane;
     }
     if (best === null) break;

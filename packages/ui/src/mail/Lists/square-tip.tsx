@@ -37,6 +37,7 @@ export function useSquareTip() {
       if (!held.current && element.matches(":focus-visible")) setAnchor(element);
     },
     down: (event: PointerEvent<HTMLElement>) => {
+      if (!event.isPrimary) return;
       clear();
       held.current = false;
       setAnchor(null);
@@ -47,7 +48,8 @@ export function useSquareTip() {
         setAnchor(target);
       }, HOLD_MS);
     },
-    up: () => {
+    up: (event: PointerEvent<HTMLElement>) => {
+      if (!event.isPrimary) return;
       clear();
       if (!held.current) return;
       timer.current = setTimeout(() => {
@@ -55,7 +57,8 @@ export function useSquareTip() {
         setAnchor(null);
       }, STAY_MS);
     },
-    cancel: () => {
+    cancel: (event?: PointerEvent<HTMLElement>) => {
+      if (event && !event.isPrimary) return;
       clear();
       held.current = false;
       setAnchor(null);

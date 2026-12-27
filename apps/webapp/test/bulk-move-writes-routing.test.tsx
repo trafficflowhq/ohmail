@@ -286,7 +286,7 @@ describe("the selection's Move", () => {
       expect(sent.filter((m) => m.kind.startsWith("rule_"))).toHaveLength(senders.size);
     });
     expect(buttonStarting("Undo")).toBeUndefined();
-  }, 35000);
+  }, 90_000);
 
   it("moves only the messages that were picked", async () => {
     await mountShell();

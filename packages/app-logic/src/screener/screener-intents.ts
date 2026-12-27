@@ -23,7 +23,6 @@
  */
 
 import type { DecisionDestination, DecisionScope } from "./decision.js";
-import { durableRemove, durableSet, type DurableWrite } from "../storage/durable.js";
 import { scopeSuffix, type StorageScope } from "../storage/scope.js";
 
 /**
@@ -99,7 +98,7 @@ function isSeed(x: unknown): x is NonNullable<ScreenerIntent["seed"]> {
   return typeof s.id === "string" && typeof s.folder === "string" && (s.from === null || typeof s.from === "string");
 }
 
-function isIntent(x: unknown): x is ScreenerIntent {
+export function isIntent(x: unknown): x is ScreenerIntent {
   if (typeof x !== "object" || x === null) return false;
   const r = x as Record<string, unknown>;
   return r.v === 1
@@ -120,8 +119,8 @@ function isIntent(x: unknown): x is ScreenerIntent {
     && typeof (r.from as Record<string, unknown>).address === "string";
 }
 
-/** The journal as stored, unfiltered by age. Never throws: a blocked or corrupt jar reads empty. */
-function load(scope: StorageScope): ScreenerIntent[] {
+/** The journal as the version before the record by press stored it, unfiltered by age. A blocked or corrupt jar reads empty. */
+export function earlierIntents(scope: StorageScope): ScreenerIntent[] {
   const key = screenerIntentsKey(scope);
   try {
     const raw = window.localStorage.getItem(key);
@@ -133,43 +132,9 @@ function load(scope: StorageScope): ScreenerIntent[] {
   }
 }
 
-/** Whether any decision taken on this device still waits out its Undo (or its boot's commit). */
-export function screenerIntentsArmed(scope: StorageScope): boolean {
-  return load(scope).length > 0;
-}
-
-/**
- * WRITE THE JOURNAL, AND SAY WHETHER IT LANDED.
- *
- * This used to swallow, on the argument that a refused jar left the decision "as durable as the
- * tab, exactly as before" — which is true and is not the whole of it: the undo window was still
- * offered over a record nobody held, so the product went on promising a decision it had no way
- * to keep. The answer travels to `decide`, which commits at once rather than offering an undo it
- * cannot honour.
- */
-function save(rows: ScreenerIntent[], scope: StorageScope): DurableWrite {
-  const key = screenerIntentsKey(scope);
-  return rows.length === 0
-    ? durableRemove(key, "screener.intents")
-    : durableSet(key, JSON.stringify(rows), "screener.intents");
-}
-
-/**
- * ARM ONE DECISION — synchronous, and the FIRST thing `decide()` does.
- *
- * Same-id replacement rather than append: `decide` refuses a second press on a row already in
- * `s.pending`, so two live intents for one id cannot both be the reader's word. Replacing also
- * makes the write idempotent under a re-press after an expiry, which is the only way the two can
- * meet.
- */
-export function armScreenerIntent(intent: ScreenerIntent, scope: StorageScope): DurableWrite {
-  const rows = load(scope).filter((r) => r.id !== intent.id);
-  rows.push({
-    ...intent,
-    heldIds: intent.heldIds.slice(0, INTENT_HELD_IDS_MAX),
-    ...(intent.inboxIds ? { inboxIds: intent.inboxIds.slice(0, INTENT_HELD_IDS_MAX) } : {}),
-  });
-  return save(rows, scope);
+/** Whether an entry of the journal before the record by press still waits (`screenerIntentsArmed` has the rest). */
+export function earlierIntentsArmed(scope: StorageScope): boolean {
+  return earlierIntents(scope).length > 0;
 }
 
 /**
@@ -184,59 +149,5 @@ export function armScreenerIntent(intent: ScreenerIntent, scope: StorageScope): 
  */
 export const INTENT_HELD_IDS_MAX = 500;
 
-/**
- * DISARM ONE — Undo, and the commit's own settle.
- *
- * Called by the commit only AFTER `engine.mutate` has settled, never before it is dispatched: the
- * engine persists the verb to its outbox ahead of the wire, so between the press and that write
- * this journal is the only durable copy and dropping it early would reopen the whole defect one
- * step further along.
- */
-export function disarmScreenerIntent(id: string, scope: StorageScope): void {
-  const rows = load(scope);
-  const kept = rows.filter((r) => r.id !== id);
-  if (kept.length !== rows.length) save(kept, scope);
-}
-
-/**
- * WHAT A SWEEP FOUND — what this boot should act on, and what died at the horizon.
- *
- * The expired half used to be dropped inside the sweep and never mentioned again: a decision the
- * reader took, that survived a crash, removed with no word to anybody — the silent loss this file
- * exists to close, arriving at the file's own edge. The signature has room for it now, and the
- * caller owes the reader a sentence.
- */
-export interface ScreenerIntentSweep {
-  /** Still the reader's decision, oldest press first. */
-  live: ScreenerIntent[];
-  /** Past {@link INTENT_TTL_MS}: off the journal, and owed a sentence. */
-  expired: ScreenerIntent[];
-}
-
 /** The class an expiry is counted under — one name, so the log line and its guard cannot drift. */
 export const INTENT_EXPIRED_CLASS = "screener.intent.expired";
-
-/**
- * EVERY INTENT THIS BOOT SHOULD ACT ON, and the expired ones reported in the same pass.
- *
- * `nowMs` is injected, so the TTL is testable without a fake clock over the whole suite.
- *
- * The sweep WRITES: an expired intent is removed rather than re-read and re-rejected on every
- * boot for ever. It is also RETURNED and COUNTED — removal is not the fact, a press that will
- * never be carried out is — and the line carries the class and how many, never a sender.
- */
-export function takeScreenerIntents(nowMs: number, scope: StorageScope): ScreenerIntentSweep {
-  const rows = load(scope);
-  if (rows.length === 0) return { live: [], expired: [] };
-  const live: ScreenerIntent[] = [];
-  const expired: ScreenerIntent[] = [];
-  for (const r of rows) (nowMs - r.at <= INTENT_TTL_MS ? live : expired).push(r);
-  if (expired.length > 0) {
-    save(live, scope);
-    console.warn("ohmail: screener intents expired", {
-      class: INTENT_EXPIRED_CLASS,
-      count: expired.length,
-    });
-  }
-  return { live: live.slice().sort((a, b) => a.at - b.at), expired };
-}

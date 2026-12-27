@@ -108,6 +108,8 @@ describe("the place in the open letter's pill", () => {
   });
 
   it("opens the selected place from the keyboard and keeps a group shortcut local", async () => {
+    // By day: before the morning's hour the same choice reads "This morning".
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 11, 9, 11) });
     open();
     const place = pill().querySelector<HTMLButtonElement>('[data-id="place"]')!;
     fireEvent.keyDown(place, { key: " " });

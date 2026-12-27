@@ -52,10 +52,8 @@ export function fitMenuChoices(
 export function sizeMenuChoices(pane: HTMLElement, height: string, openingOffset?: number): void {
   pane.style.height = height;
   if (openingOffset !== undefined) pane.scrollTop = openingOffset;
-  else {
-    const focused = pane.ownerDocument.activeElement;
-    if (focused instanceof HTMLElement && pane.contains(focused)) revealMenuRow(pane, focused);
-  }
+  const focused = pane.ownerDocument.activeElement;
+  if (focused instanceof HTMLElement && pane.contains(focused)) revealMenuRow(pane, focused);
   markMenuScroll(pane);
 }
 

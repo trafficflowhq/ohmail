@@ -21,6 +21,8 @@ export interface RailFieldProps {
   maxLength?: number;
   /** Escape, or Enter on nothing: nothing is named. */
   onCancel: () => void;
+  /** The blur on an empty field ends the naming; a holder may give it another way back than the key's. */
+  onBlurCancel?: () => void;
 }
 
 /**
@@ -35,6 +37,7 @@ export function RailField({
   value = "",
   onCommit,
   onCancel,
+  onBlurCancel = onCancel,
   problem,
   maxLength,
 }: RailFieldProps) {
@@ -88,7 +91,7 @@ export function RailField({
             const input = event.currentTarget;
             setTimeout(() => {
               if (input.isConnected && input.ownerDocument.activeElement !== input && !input.value.trim())
-                onCancel();
+                onBlurCancel();
             }, 0);
           }}
           spellCheck={false}
