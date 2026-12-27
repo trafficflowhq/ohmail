@@ -248,15 +248,15 @@ export function withCalendarMethod(baseType: string, method: unknown): string {
 /**
  * ONE PART'S TEXT. UTF-8 first, one UTF-8 mark removed, as the card's `Blob.text()` decodes it. One byte
  * order is derived from the first two bytes, marked or not: a UTF-16 mark (FF FE, FE FF), or an unmarked
- * opening pair 0x42 0x00 / 0x00 0x42 — the "B" of BEGIN in that order. Then re-decode the whole Buffer as
- * utf-16le or utf-16be, and take it only when it opens with BEGIN:VCALENDAR; on any failure keep the
- * UTF-8 text, so one bad part never costs the letter. The charset label is never consulted.
+ * ASCII opening pair, where the zero high byte beside a nonzero low byte names the order. Then re-decode
+ * the whole Buffer as utf-16le or utf-16be, and take it only when it opens with BEGIN:VCALENDAR; on any
+ * failure keep the UTF-8 text, so one bad part never costs the letter. The charset label is never consulted.
  */
 function calendarPartText(bytes: Buffer): string {
   const text = bytes.toString("utf8");
   const plain = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
-  const little = (bytes[0] === 0xff && bytes[1] === 0xfe) || (bytes[0] === 0x42 && bytes[1] === 0x00);
-  const big = (bytes[0] === 0xfe && bytes[1] === 0xff) || (bytes[0] === 0x00 && bytes[1] === 0x42);
+  const little = (bytes[0] === 0xff && bytes[1] === 0xfe) || (bytes[1] === 0 && bytes[0] !== 0);
+  const big = (bytes[0] === 0xfe && bytes[1] === 0xff) || (bytes[0] === 0 && bytes[1] !== 0);
   if ((!little && !big) || !text.includes(NUL) || /begin:(vcalendar|vevent)/i.test(text)) return plain;
   try {
     const decoded = new TextDecoder(little ? "utf-16le" : "utf-16be", { fatal: true }).decode(bytes);

@@ -72,6 +72,18 @@ export function orderHits(
   }
   // One date resolution per message per ordering: the sort compares the same letters repeatedly.
   const resolve = stampsResolver();
+  // Like the date sorts above: fold case once per hit, sort the decorated copies, map back.
+  if (sort === "sender") {
+    const decorated = items.map((hit) => ({ hit, key: hit.message.from.address.toLowerCase() }));
+    decorated.sort((x, y) => {
+      const a = x.hit.message;
+      const b = y.hit.message;
+      // Newest-first WITHIN a sender: address-major with arbitrary dates inside a block is not
+      // a list anybody reads. Matches the server arm's own tiebreak.
+      return x.key.localeCompare(y.key) || byDate(a, b, -1, resolve) || b.id.localeCompare(a.id);
+    });
+    return decorated.map((d) => d.hit);
+  }
   // `toSorted` is not available on every target this bundle supports; copy first so the memo
   // input is never mutated in place (React would not see the change, and the next render would
   // sort an already-sorted array — stable, but only by luck).
@@ -79,12 +91,6 @@ export function orderHits(
   out.sort((x, y) => {
     const a = x.message;
     const b = y.message;
-    if (sort === "sender") {
-      const cmp = a.from.address.toLowerCase().localeCompare(b.from.address.toLowerCase());
-      // Newest-first WITHIN a sender: address-major with arbitrary dates inside a block is not
-      // a list anybody reads. Matches the server arm's own tiebreak.
-      return cmp || byDate(a, b, -1, resolve) || b.id.localeCompare(a.id);
-    }
     // mailbox — see the note above on why this is a rank and not a comparison of addresses.
     const ra = mailboxRank.get(a.mailboxId) ?? Number.MAX_SAFE_INTEGER;
     const rb = mailboxRank.get(b.mailboxId) ?? Number.MAX_SAFE_INTEGER;

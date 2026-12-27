@@ -1,5 +1,13 @@
-import { useId, useLayoutEffect, useRef, type CSSProperties, type MouseEvent } from "react";
+import {
+  useId,
+  useLayoutEffect,
+  useRef,
+  type CSSProperties,
+  type KeyboardEvent,
+  type MouseEvent,
+} from "react";
 import { KeyHint } from "../../base/index.js";
+import { contextTrigger } from "../../base/Overlays/menu-place.js";
 import { design } from "../../base/tokens.js";
 import { cssRect, type CssRect } from "../../base/ui-zoom.js";
 import { Icon } from "../../icons/Icon.js";
@@ -41,7 +49,10 @@ export interface SwitcherProps {
   /** The round button stands in an upright rail of icons. */
   onRail?: boolean;
   onSwitch?: (to: SwitcherProduct) => void;
-  onWindowMenu?: (to: SwitcherProduct, event: MouseEvent<HTMLButtonElement>) => void;
+  onWindowMenu?: (
+    to: SwitcherProduct,
+    event: MouseEvent<HTMLButtonElement> | KeyboardEvent<HTMLButtonElement>,
+  ) => void;
 }
 
 function wordmarkName({ word, label }: SwitcherSide) {
@@ -94,6 +105,12 @@ function sideEvents(
       else onSwitch?.(to);
     },
     onContextMenu: onWindowMenu && ((event: MouseEvent<HTMLButtonElement>) => onWindowMenu(to, event)),
+    onKeyDown:
+      onWindowMenu &&
+      ((event: KeyboardEvent<HTMLButtonElement>) => {
+        if (event.defaultPrevented) return;
+        contextTrigger(() => onWindowMenu(to, event)).onKeyDown(event);
+      }),
     "data-window-product": onWindowMenu ? to : undefined,
   };
 }

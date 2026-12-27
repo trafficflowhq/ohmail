@@ -155,9 +155,9 @@ export function Window({ run, say }: StepProps): ReactNode {
   useEffect(() => {
     if (bulkCount || !exact || historyCount === undefined) return;
     let current = true;
-    void historyCount(agree.win).then((count) => {
-      if (current) setPreview({ window: agree.win, count });
-    });
+    const show = (count: Awaited<ReturnType<typeof historyCount>>) =>
+      current && setPreview({ window: agree.win, count });
+    void historyCount(agree.win).then(show, () => show(null));
     return () => {
       current = false;
     };

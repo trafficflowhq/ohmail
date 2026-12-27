@@ -10,6 +10,7 @@ import { Fragment, useRef } from "react";
 import type { EngineMessage } from "@ohmail/wire";
 import { useActionModel, type ActionModel } from "@ohmail/app-logic/action";
 import { letterStampInstant } from "@ohmail/app-logic/reader";
+import { senderName } from "@ohmail/app-logic/text/format";
 import { Empty } from "@ohmail/ui/base";
 import { GroupHeading, ListHead, Rows } from "@ohmail/ui/mail";
 import type { PaneProps } from "../frame/contract.js";
@@ -126,7 +127,7 @@ function ActionRow({
 }) {
   const locale = useLocale();
   const rowPeople = useRowPeople();
-  const name = m.from.name ?? m.from.address;
+  const name = senderName(m);
   const open = m.id === model.list.cursor;
   const ask = m.needsAction;
   const due = ask?.deadline ? t("row.by", { date: dueDay(locale, ask.deadline) }) : undefined;

@@ -89,6 +89,7 @@ export function verdictModel(
   | "storeIndexing"
   | "syncing"
   | "bounded"
+  | "walkPaused"
   | "cutShort"
   | "headMs"
   | "similarSynced"
@@ -111,6 +112,7 @@ export function verdictModel(
       (ready?.bounded || atBound) && (atEnd || atBound) && !(ready?.totalExact && ready.total === 0)
         ? walked
         : null,
+    walkPaused: atBound && !atEnd,
     cutShort: passState === "unfinished" && reading.cause === STORE_CUT_SHORT,
     headMs: ready === null ? tookMs : ready.waitedMs,
     similarSynced: ready !== null && ready.importing && !ready.fromMirror,

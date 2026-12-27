@@ -85,6 +85,7 @@ export function AnswerSwitch({ label, answers, acts, propose, on = "soft", fit, 
           data-kind="quiet"
           data-size="s"
           aria-label={propose.label}
+          aria-haspopup="dialog"
           disabled={propose.disabled}
           onClick={propose.onPress}
         >

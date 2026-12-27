@@ -129,11 +129,12 @@ function phoneRuns(text: string, lead: string, tail: string): ContactRun[] {
 const NAME_CHARS = String.raw`\p{L}\p{M}’‐‑'-`;
 const NAME = String.raw`[${NAME_CHARS}]`;
 const NAME_DOT = String.raw`[.${NAME_CHARS}]`;
+const HOUSE = String.raw`\d{1,4}(?:[-–]\d{1,4})?`;
 /** The street's name with its number, by the words streets are called by. */
 const STREET = [
-  String.raw`(?:\p{Lu}${NAME}{0,40}(?:strasse|straße|str\.|weg|gasse|platz|allee|ufer|damm|graben|steig|halde|rain)|\p{Lu}${NAME}{1,40} (?:Strasse|Straße|Weg|Gasse|Platz|Allee|Ring|Ufer|Damm))[ \u00A0\u202F]\d{1,4} ?[a-z]?`,
-  String.raw`\d{1,4}(?: ?bis)?,? (?:[Rr]ue|[Aa]venue|[Cc]hemin|[Rr]oute|[Bb]oulevard|[Pp]lace|[Qq]uai) (?:${NAME_DOT}{1,20} ){0,4}${NAME}{1,30}`,
-  String.raw`(?:[Rr]ue|[Aa]venue|[Cc]hemin|[Rr]oute|[Bb]oulevard|[Pp]lace|[Qq]uai|[Vv]iale?|[Pp]iazza|[Cc]orso) (?:${NAME_DOT}{1,20} ){1,4}\d{1,4}`,
+  String.raw`(?:\p{Lu}${NAME}{0,40}(?:strasse|straße|str\.|weg|gasse|platz|allee|ufer|damm|graben|steig|halde|rain)|\p{Lu}${NAME}{1,40} (?:Strasse|Straße|Weg|Gasse|Platz|Allee|Ring|Ufer|Damm))[ \u00A0\u202F]${HOUSE} ?[a-z]?`,
+  String.raw`${HOUSE}(?: ?bis)?,? (?:[Rr]ue|[Aa]venue|[Cc]hemin|[Rr]oute|[Bb]oulevard|[Pp]lace|[Qq]uai) (?:${NAME_DOT}{1,20} ){0,4}${NAME}{1,30}`,
+  String.raw`(?:[Rr]ue|[Aa]venue|[Cc]hemin|[Rr]oute|[Bb]oulevard|[Pp]lace|[Qq]uai|[Vv]iale?|[Pp]iazza|[Cc]orso) (?:${NAME_DOT}{1,20} ){1,4}${HOUSE}`,
 ].join("|");
 /** A street, after a comma or on the line before, right up to the postcode. */
 const UP_TO_POSTCODE = new RegExp(String.raw`(?<![\p{L}\p{N}\p{M}])(?:${STREET})(?:, ?|,?\n)(?:[A-Z]{1,2}-)?$`, "u");
