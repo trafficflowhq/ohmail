@@ -33,6 +33,8 @@ export const SEEN_MAX_IDS = 100;
 export interface SeenBatcher {
   /** Buffer one id. Duplicates while pending are dropped. */
   add: (id: string) => void;
+  /** Drop exactly one pending id — an unread press — leaving the rest of the batch and its timers as they were. */
+  discard: (id: string) => void;
   /** Drain synchronously — the leave/pagehide seam. No-op when nothing is pending. */
   flushNow: () => void;
   /** Pending count — for tests and for callers that want to know if a flush is owed. */
@@ -79,5 +81,14 @@ export function createSeenBatcher(
     if (deadlineTimer === null) deadlineTimer = setTimeout(flushNow, maxLatencyMs);
   };
 
-  return { add, flushNow, pending: () => pending.size };
+  /**
+   * An id pulled back out of the batch: the withdrawal itself has already gone on the wire, so
+   * the flush must not carry the id again. Emptying the batch clears the timers; the rest keep them.
+   */
+  const discard = (id: string): void => {
+    pending.delete(id);
+    if (pending.size === 0) clearTimers();
+  };
+
+  return { add, discard, flushNow, pending: () => pending.size };
 }

@@ -21,6 +21,7 @@ import { readerName as nameOf } from "./conversation-people.js";
 import { useFrame } from "../frame/commands.js";
 import { useMailboxName, useMailboxWord, useOwnAddresses } from "../frame/room.js";
 import { DeliveryLabel } from "../place-list/DeliveryLabel.js";
+import { usePlaceLabel } from "../place-list/own.js";
 import { useLocale, useText, useTimeZone, type Text } from "../text/index.js";
 import { LetterMenu } from "./actions/LetterMenu.js";
 import type { ContactOf } from "./contact/Contact.js";
@@ -183,7 +184,7 @@ function useLetterHead(props: LetterHeadProps) {
   const { preview = false, streamCard, pending, detailsState } = props;
   const t = useText("reader");
   const tm = useText("message");
-  const tp = useText("place");
+  const placeLabel = usePlaceLabel();
   const locale = useLocale();
   const timeZone = useTimeZone();
   const own = useOwnAddresses();
@@ -264,8 +265,9 @@ function useLetterHead(props: LetterHeadProps) {
         : hasFolder
           ? tm("moreRecipientsAriaFolder")
           : tm("moreRecipientsAriaOnly");
+  const location = placeLabel(message.physicalFolder ?? message.folder);
   const lines = details
-    ? detailLines({ message, bcc: recipients.bcc, place, mailbox, t, tp, date: stamp.full })
+    ? detailLines({ message, bcc: recipients.bcc, location, mailbox, t, date: stamp.full })
     : [];
   return {
     t,
@@ -365,21 +367,18 @@ function recipientGroups(
 function detailLines({
   message,
   bcc,
-  place,
+  location,
   mailbox,
   t,
-  tp,
   date,
 }: {
   message: EngineMessage;
   bcc: RecipientRows["bcc"];
-  place: ReturnType<typeof placeOfFolder>;
+  location: string;
   mailbox: string | null;
   t: Text;
-  tp: Text;
   date: string;
 }) {
-  const location = place !== null && tp.has(place) ? tp(place) : message.folder;
   const to = message.to ?? [];
   const cc = message.cc ?? [];
   const inFolder = mailbox ? t("detail.where", { place: location, mailbox }) : location;

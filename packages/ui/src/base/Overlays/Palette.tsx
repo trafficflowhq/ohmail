@@ -94,9 +94,9 @@ export function Palette(props: PaletteProps) {
     /* Mid-composition the browser owns the key: leave it alone, no preventDefault. */
     if (isComposingKey(e.nativeEvent)) return true;
     if (onKey?.(e)) return true;
+    /* A chord belongs to the browser or the assistive technology: only plain keys act here. */
+    if (e.defaultPrevented || e.shiftKey || e.altKey || e.ctrlKey || e.metaKey) return false;
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-      /* Shifted, the arrows extend the selection in the line: leave them to the browser. */
-      if (e.shiftKey && e.target instanceof HTMLInputElement) return false;
       e.preventDefault();
       if (commands.length) {
         const next = commands[(at + (e.key === "ArrowDown" ? 1 : commands.length - 1)) % commands.length]!;

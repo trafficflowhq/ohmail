@@ -928,6 +928,7 @@ export class SyncService {
       }
     }
 
+    const profiles = new Map<string, unknown>();
     const prefetched2 = new Map<EntityType, Map<string, unknown>>([
       ["message_state", prefetchedStates],
       ["routing_decision", prefetchedDecisions],
@@ -935,6 +936,7 @@ export class SyncService {
       ["rule", prefetchedRules],
       ["draft", prefetchedDrafts],
       ["tag", prefetchedTags],
+      ["mailbox_profile", profiles],
     ]);
 
     /**
@@ -982,6 +984,10 @@ export class SyncService {
       // Re-materialize the live entity. If it is gone, emit a delete tombstone
       // instead — regardless of the original op. A message or thread absent from its
       // prefetch is absent for the same reason the per-row call returned null.
+      /* The arrangement is read once per page: catching up after several organizer changes used
+         to re-read the same mailbox per log row. Local to this page; null is a read too. */
+      if (type === "mailbox_profile" && !profiles.has(id))
+        profiles.set(id, await materialize(db, accountId, type, id));
       const batched = prefetched2.get(type);
       const entity = isCalendarRecordKind(type)
         ? (builtCalendar.get(type)?.get(id) ?? null)

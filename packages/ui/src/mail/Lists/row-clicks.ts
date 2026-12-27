@@ -5,6 +5,7 @@ import {
   keepsNativeMenuOnPress,
   noteContextPress,
 } from "../../base/Overlays/menu-place.js";
+import { consumeFirstPress } from "../../base/Overlays/composing-key.js";
 import { cssPoint, cssRect } from "../../base/ui-zoom.js";
 import { rowOpenKey } from "../../base/row-open-key.js";
 import type { RowProps } from "./Row.js";
@@ -91,7 +92,7 @@ function rowContextMenu(onMenu: RowProps["onMenu"]) {
   const openKeyMenu = (event: KeyboardEvent<HTMLDivElement>) => {
     if (!onMenu || event.defaultPrevented || !isContextMenuKey(event) || keepsNativeContextMenu(event.target))
       return;
-    event.preventDefault();
+    if (!consumeFirstPress(event)) return;
     const target = event.target instanceof HTMLElement ? event.target : event.currentTarget;
     const rect = cssRect(target);
     onMenu({ x: rect.left, y: rect.bottom }, event.currentTarget);

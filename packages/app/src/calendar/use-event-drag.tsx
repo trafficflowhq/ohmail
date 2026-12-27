@@ -288,6 +288,8 @@ export function useEventDrag(
     origin?: TimedSegment | string,
   ) {
     if (press.button !== 0 || stop.current) return;
+    // A second finger that already cancelled the first must not start a fresh drag.
+    if (press.pointerType === "touch" && press.isPrimary === false) return;
     const expected = local ? undefined : actions.moveVersion(face);
     const chip = press.currentTarget;
     const edge = (press.target as HTMLElement).closest<HTMLElement>("[data-cal-resize]")?.dataset.calResize;

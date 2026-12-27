@@ -29,9 +29,10 @@ export const ARCHIVE_TIMEOUT_MS = STORE_ANSWER_TIMEOUT_MS;
 export const PAGE_AHEAD_PX = 480;
 
 /**
- * One bare mailbox and nothing else: no scheme (`http:`, `ftp:` …), no angle brackets, no quotes or parentheses around
- * it, no trailing comma. The host is at least two labels joined by dots, in any script and with its own marks (the
- * middle dot of `col·legi`). The query shape whose empty state may offer the address door.
+ * One mailbox and nothing else: no scheme (`http:`, `ftp:` …), no angle brackets, no parentheses around it, no
+ * trailing comma. The local part is one quoted string (a space or an @ inside is fine) or one unquoted name; the
+ * whole address still may not wear quotes. The host is at least two labels joined by dots, in any script and with
+ * its own marks (the middle dot of `col·legi`). The query shape whose empty state may offer the address door.
  */
 export const ADDRESS_QUERY =
-  /^(?![a-z][a-z0-9+.-]*:)[^\s@<>]+@[^\s@<>/?#.,;:!"'()[\]“”„«»]+(?:\.[^\s@<>/?#.,;:!"'()[\]“”„«»]+)+$/iu;
+  /^(?![a-z][a-z0-9+.-]*:)(?:"(?:[^"\\\r\n]|\\[^\r\n])+"|[^\s@<>(),;:"\[\]\\]+)@[^\s@<>/?#.,;:!"'()[\]“”„«»]+(?:\.[^\s@<>/?#.,;:!"'()[\]“”„«»]+)+$/iu;

@@ -142,13 +142,18 @@ const ZERO_CLOCK = (): number => 0;
  */
 const PHRASE_BONUS = { subject: 2, from: 1 } as const;
 
+/** Pasted text mixes the composed and the decomposed umlaut spelling; one spelling, so index and query agree. */
+function canon(text: string): string {
+  return text.normalize("NFC");
+}
+
 /**
  * Text to terms. A hyphenated compound is indexed whole beside its parts (`compoundForms` in core: `d-u-n-s` beside
  * `your` and `number`), as the stores do, so this first answer never finds what the store's drops. The query runs
  * through the same function. Compounds come first so `matches[0]` is the form the subject shows.
  */
 function tokenize(text: string): string[] {
-  const lower = text.toLowerCase();
+  const lower = canon(text).toLowerCase();
   const words = (lower.match(/[\p{L}\p{N}]+/gu) ?? []).filter((t) => t.length >= 2);
   const forms = compoundForms(lower);
   if (forms.length === 0) return words;
@@ -504,13 +509,13 @@ export class SearchIndex {
     for (const id of this.literalHits(prefix.anchor).keys()) {
       const m = this.messages.get(id)!;
       // Subject first: when it carries the compound, the recipient strings are never built.
-      if (pattern.test(m.subject)) {
+      if (pattern.test(canon(m.subject))) {
         hits.set(id, { score: FIELD_WEIGHT.subject * 0.7, match: { token: prefix.text, term: prefix.text, fuzzy: false } });
         continue;
       }
       const people = [m.from, ...(m.to ?? []), ...(m.cc ?? [])].map(personWords).join(" ");
       for (const [value, weight] of [[people, FIELD_WEIGHT.from], [m.snippet, FIELD_WEIGHT.text]] as const) {
-        if (!pattern.test(value)) continue;
+        if (!pattern.test(canon(value))) continue;
         hits.set(id, { score: weight * 0.7, match: { token: prefix.text, term: prefix.text, fuzzy: false } });
         break;
       }
@@ -634,9 +639,9 @@ export class SearchIndex {
     const rows: RankedRow[] = [];
     for (const [id, m] of this.messages) {
       // Subject first, so a letter that matches both scores as the stronger one.
-      const weight = m.subject.toLowerCase().includes(needle)
+      const weight = canon(m.subject).toLowerCase().includes(needle)
         ? FIELD_WEIGHT.subject
-        : `${m.from.name ?? ""} ${m.from.address}`.toLowerCase().includes(needle)
+        : canon(`${m.from.name ?? ""} ${m.from.address}`).toLowerCase().includes(needle)
           ? FIELD_WEIGHT.from
           : 0;
       if (weight === 0 || leftOut?.(id) === true) continue;
@@ -659,8 +664,9 @@ export class SearchIndex {
   search(query: string, opts: { limit?: number; accept?: (message: EngineMessage) => boolean; compare?: (a: EngineMessage, b: EngineMessage) => number } = {}): LocalSearchResult {
     // AN EXCLUDED WORD ONLY LEAVES LETTERS OUT, as in the stores: the words asked are searched, and
     // a letter holding an excluded word is left out of both tiers. Excluded words alone paint nothing.
-    const asked = positiveText(query);
-    const excluded = this.holding(excludedOperands(query));
+    const typed = canon(query);
+    const asked = positiveText(typed);
+    const excluded = this.holding(excludedOperands(typed));
     const { accept, compare } = opts;
     const leftOut = accept ? (id: string) => {
       const message = this.messages.get(id);
@@ -747,7 +753,7 @@ function stampOf(m: EngineMessage): number | null {
  * evening " is not found in "unglazed evenings".
  */
 function phraseField(text: string): string {
-  return ` ${(text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).join(" ")} `;
+  return ` ${(canon(text).toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).join(" ")} `;
 }
 
 /**

@@ -186,6 +186,8 @@ export interface StoredRow {
   readonly callLink?: string | null;
   /** The row's notes, read only where the reading compares them ({@link ApplyContext.notesCompared}). */
   readonly notes?: string | null;
+  /** The row's place, read only where the reading compares them ({@link ApplyContext.notesCompared}). */
+  readonly place?: string | null;
 }
 
 /** One person as invitees are compared; name optional so callers that carry none still fit. */
@@ -257,6 +259,9 @@ const unknownGoogleExclusions = sql<boolean>`
   case when ${calEvents.googleExclusionSources} is null then ${calEvents.excludedDates} is not null
   else ${calEvents.googleExclusionSources} ? 'legacy' end`;
 
+/** The revised reader's projection: the record's own text and its place, read where {@link ApplyContext.notesCompared} is set. */
+const revisedProjection = { notes: calEvents.notes, place: calEvents.place };
+
 type GoogleExclusionRow = { readonly excludedDates: unknown; readonly googleExclusionSources: unknown };
 
 function googleSources(ctx: ApplyContext, row: GoogleExclusionRow | undefined): GoogleExclusionSources {
@@ -292,7 +297,7 @@ function united(a: readonly StoredTime[], b: readonly StoredTime[], zones: ZoneS
  * Is an object as a page names it already stored as it is? Every stored row carries the
  * provider's same version, which is not empty, and the rows are the same occurrences.
  */
-export function storedAsIs(rows: readonly MappedRow[], stored: readonly Pick<StoredRow, "versionTag" | "providerModifiedAt" | "recurrenceId" | "partial" | "portableCopy" | "googleDefaultEvent" | "calendarOrganizer" | "myAnswer" | "alarms" | "invitees" | "times" | "callLink" | "notes">[], keepOutlookRevision = false, notesCompared = false): boolean {
+export function storedAsIs(rows: readonly MappedRow[], stored: readonly Pick<StoredRow, "versionTag" | "providerModifiedAt" | "recurrenceId" | "partial" | "portableCopy" | "googleDefaultEvent" | "calendarOrganizer" | "myAnswer" | "alarms" | "invitees" | "times" | "callLink" | "notes" | "place">[], keepOutlookRevision = false, notesCompared = false): boolean {
   const version = rows[0]?.values.versionTag ?? null;
   if (version === null || stored.length !== rows.length) return false;
   const byDay = new Map(rows.map((mapped) => [mapped.values.recurrenceId, mapped]));
@@ -303,9 +308,9 @@ export function storedAsIs(rows: readonly MappedRow[], stored: readonly Pick<Sto
       row.googleDefaultEvent === s.googleDefaultEvent && row.calendarOrganizer === s.calendarOrganizer && row.myAnswer === s.myAnswer &&
       // A provider's version need not move with a reminder (Google's does not): the reminders are compared too.
       (mapped!.keepAlarms === true || alarmKey(mapped!.alarms) === s.alarms) &&
-      // Nor need it move when this program reads the same record better (a room, a meeting link, a calendar's zone): what it reads is compared.
+      // Nor need it move when this program reads the same record better (a room, a meeting link, a calendar's zone): its notes and its place are compared too, under the gate.
       inviteeKey(mapped!.invitees) === s.invitees && timesKey(row) === s.times && (row.callLink ?? null) === (s.callLink ?? null) &&
-      (!notesCompared || (row.notes ?? null) === (s.notes ?? null)) &&
+      (!notesCompared || ((row.notes ?? null) === (s.notes ?? null) && (row.place ?? null) === (s.place ?? null))) &&
       (!keepOutlookRevision || row.providerModifiedAt === null ||
         (s.providerModifiedAt !== null && s.providerModifiedAt >= row.providerModifiedAt));
   });
@@ -549,7 +554,7 @@ export async function storedRowsOf(
       versionTag: calEvents.versionTag, uid: calEvents.uid, callLink: calEvents.callLink, myAnswer: calEvents.myAnswer, repeats: sql<boolean>`${calEvents.repeatRule} is not null`, partial: calEvents.partial, portableCopy: calEvents.portableCopy, googleDefaultEvent: calEvents.googleDefaultEvent, calendarOrganizer: calEvents.calendarOrganizer, excludes: sql<boolean>`${calEvents.excludedDates} is not null`, unknownGoogleExclusions,
       startKind: calEvents.startKind, startLocal: calEvents.startLocal, startZone: calEvents.startZone,
       endKind: calEvents.endKind, endLocal: calEvents.endLocal, endZone: calEvents.endZone,
-      ...(ctx.notesCompared && { notes: calEvents.notes }),
+      ...(ctx.notesCompared && revisedProjection),
     };
     const mine = and(eq(calEvents.accountId, ctx.key.accountId), eq(calEvents.calendarId, ctx.calendar.id));
     const found = new Map<string, Omit<StoredRow, "alarms" | "invitees" | "times"> & Parameters<typeof timesKey>[0]>();
@@ -734,7 +739,7 @@ async function lockedRows(tx: Tx, ctx: ApplyContext, where: ReturnType<typeof an
     startKind: calEvents.startKind, startLocal: calEvents.startLocal, startZone: calEvents.startZone,
     endKind: calEvents.endKind, endLocal: calEvents.endLocal, endZone: calEvents.endZone,
     updatedAt: calEvents.updatedAt, seenInReading: calEvents.seenInReading,
-    ...(ctx.notesCompared && { notes: calEvents.notes }),
+    ...(ctx.notesCompared && revisedProjection),
     googleExclusionSources: calEvents.googleExclusionSources, unknownGoogleExclusions,
   }).from(calEvents).where(and(eq(calEvents.accountId, ctx.key.accountId), eq(calEvents.calendarId, ctx.calendar.id), where));
   return dialect(tx).forUpdate(limit === undefined ? query : query.limit(limit), { mode: "update" });

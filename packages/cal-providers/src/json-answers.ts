@@ -67,7 +67,8 @@ export const filled = (v: unknown): string | undefined => (typeof v === "string"
 
 // Compatibility extension: Graph writes some numeric offsets without the final colon (+0545); only that colon is optional here.
 // One literal ASCII space is also taken between date and clock time, where odd servers write one instead of T.
-const RFC3339 = /^(\d{4})-(\d{2})-(\d{2})[Tt ](\d{2}):(\d{2}):(\d{2})(?:\.\d{1,12})?([Zz]|[+-]\d{2}:?\d{2})$/;
+// Another: Google writes some times to the minute only; seconds and fraction go optional together, the offset stays required.
+const RFC3339 = /^(\d{4})-(\d{2})-(\d{2})[Tt ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,12})?)?([Zz]|[+-]\d{2}:?\d{2})$/;
 /** No RFC 3339 time this parser takes is longer: a date, a clock time, twelve fraction digits, a numeric offset. */
 const RFC3339_MAX_CHARS = 38;
 
@@ -76,8 +77,11 @@ export function instantOfRfc3339(value: string): number | null {
   if (value.length > RFC3339_MAX_CHARS) return null;
   // Padding a server may write around the time is not part of it: the trim reads the time itself.
   const m = RFC3339.exec(value.trim());
-  if (m === null || Number(m[6]) > 60) return null;
-  const wall = { year: Number(m[1]), month: Number(m[2]), day: Number(m[3]), hour: Number(m[4]), minute: Number(m[5]), second: Math.min(Number(m[6]), 59) };
+  if (m === null) return null;
+  // A minute-only time writes no seconds at all; it stands for the start of its minute.
+  const second = Number(m[6] ?? 0);
+  if (second > 60) return null;
+  const wall = { year: Number(m[1]), month: Number(m[2]), day: Number(m[3]), hour: Number(m[4]), minute: Number(m[5]), second: Math.min(second, 59) };
   if (!isValidWall(wall)) return null;
   // A five-character offset (+0545) gets its colon restored, so the checks below see one form only.
   const compact = m[7]!;

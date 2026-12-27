@@ -94,7 +94,23 @@ const foldBetweenBytes = (body: Uint8Array, at: number): number => {
   return marker + 1 - at;
 };
 
+/** A feed may open with a byte order mark: those two byte pairs name utf-16le or utf-16be, else UTF-8. */
+const markEncoding = (body: Uint8Array): "utf-16le" | "utf-16be" | null => {
+  if (body[0] === 0xff && body[1] === 0xfe) return "utf-16le";
+  if (body[0] === 0xfe && body[1] === 0xff) return "utf-16be";
+  return null;
+};
+
 function readBody(body: Uint8Array): string {
+  const marked = markEncoding(body);
+  if (marked !== null) {
+    // The decoder strips the mark itself; a throw falls through to the plain byte path.
+    try {
+      return new TextDecoder(marked, { fatal: true }).decode(body);
+    } catch {
+      // Fall through.
+    }
+  }
   const plain = textOf(body);
   if (!plain.includes("\uFFFD")) return plain;
   const written = new Uint8Array(body.length);

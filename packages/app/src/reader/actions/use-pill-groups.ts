@@ -81,6 +81,14 @@ const finishHold = (
   card(trigger);
 };
 
+/* Only the first finger's touch on Place arms a hold; every other pointer just ends what was pending. */
+function armsHold(
+  event: { pointerType: string; isPrimary: boolean },
+  trigger: HTMLButtonElement | null,
+): trigger is HTMLButtonElement {
+  return event.pointerType === "touch" && event.isPrimary !== false && trigger?.dataset.id === "place";
+}
+
 interface PillMenus {
   stop: RefObject<HTMLElement | null>;
   menu: OpenPanel;
@@ -194,10 +202,9 @@ export function usePillGroups(
       card(trigger);
     },
     onPointerDown(event) {
-      consumed.current = null;
+      cancelHold(endHold, consumed);
       const trigger = triggerOf(event.target);
-      if (event.pointerType !== "touch" || trigger?.dataset.id !== "place" || !card) return;
-      clearTimeout(hold.current);
+      if (!card || !armsHold(event, trigger)) return;
       hold.current = setTimeout(() => finishHold(hold, consumed, setMenu, card, trigger), 520);
     },
     onPointerOut: endHold,

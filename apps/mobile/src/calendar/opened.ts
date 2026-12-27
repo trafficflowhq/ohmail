@@ -107,9 +107,12 @@ export function captureWidgetLink(path: string, routerInitial = false): boolean 
   if (mail) {
     const [generation, action, extra] = mail[1]!.split("/");
     if (extra === undefined && generation !== undefined && action !== undefined && mailWidgetSelection(generation, action)) {
-      lastWidgetPath = path;
-      // A delayed startup URL older than a destination this queue already took must not reopen it.
-      if (!routerInitial || !mailArrivals.hasReceived()) mailArrivals.receive({ generation, action }, routerInitial);
+      // A delayed startup URL older than a destination this queue already took must not reopen it,
+      // and must not replace the accepted destination the next restore compares against.
+      if (!routerInitial || !mailArrivals.hasReceived()) {
+        lastWidgetPath = path;
+        mailArrivals.receive({ generation, action }, routerInitial);
+      }
       return true;
     }
     return true;
@@ -118,8 +121,10 @@ export function captureWidgetLink(path: string, routerInitial = false): boolean 
   if (!scheme) return false;
   const generation = widgetGeneration(path, scheme);
   if (generation !== null) {
-    lastWidgetPath = path;
-    if (!routerInitial || !calendarArrivals.hasReceived()) calendarArrivals.receive(generation, routerInitial);
+    if (!routerInitial || !calendarArrivals.hasReceived()) {
+      lastWidgetPath = path;
+      calendarArrivals.receive(generation, routerInitial);
+    }
   }
   return true;
 }

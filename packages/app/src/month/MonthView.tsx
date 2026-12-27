@@ -30,6 +30,7 @@ import {
 import type { CalendarEventDrag, CalendarViewProps } from "../calendar/view.js";
 import { useCalendarMenu } from "../calendar/event-menu-trigger.js";
 import { monthSelection } from "./month-selection.js";
+import { withSaveFailure } from "../calendar/chip-label.js";
 import { spokenLine, spokenRun } from "./spoken-run.js";
 import { useCalendarSwipe } from "../calendar/use-calendar-swipe.js";
 import { HeldNotice } from "../calendar/HeldNotice.js";
@@ -223,6 +224,15 @@ function monthWeekNumber(number: MonthWeek<ViewEvent>["number"], t: Text) {
   return number ? { number: number.week, label: t("weekLabel", { number: number.week }) } : null;
 }
 
+/** A run's name for the month, with the words of a failed save after it when the save did fail. */
+const runLabel = (
+  piece: Parameters<typeof spokenRun>[0],
+  span: Parameters<typeof spokenRun>[1],
+  calendar: Text,
+  locale: string,
+  thisYear: string,
+): string | undefined => withSaveFailure(spokenRun(piece, span, calendar, locale, thisYear), piece.item);
+
 /** The desktop's weeks: runs across the week, timed lines on their day, +N. */
 type GridMonthProps = {
   input: RangeInput;
@@ -263,7 +273,7 @@ function GridMonth(props: GridMonthProps) {
           run
           time={p.startMinute === null ? undefined : clockTime(p.startMinute, locale)}
           title={p.item.title}
-          label={spokenRun(p, daySpanOf(p.item, input.zone, input.zones), calendar, locale, thisYear)}
+          label={runLabel(p, daySpanOf(p.item, input.zone, input.zones), calendar, locale, thisYear)}
           recordId={p.item.ref.event}
           saveMark={p.item.status?.mark}
           saving={!!p.item.status && !p.item.status.confirmed && !p.item.status.failed}
@@ -307,7 +317,7 @@ function GridMonth(props: GridMonthProps) {
               size="line"
               compact={phone}
               title={p.item.title}
-              label={spokenLine(p, d.id, calendar, locale, thisYear)}
+              label={withSaveFailure(spokenLine(p, d.id, calendar, locale, thisYear), p.item)}
               recordId={p.item.ref.event}
               saveMark={p.item.status?.mark}
               saving={!!p.item.status && !p.item.status.confirmed && !p.item.status.failed}

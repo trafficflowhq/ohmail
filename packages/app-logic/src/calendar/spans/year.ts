@@ -7,6 +7,7 @@ import {
   addDays,
   dayIdOf,
   dayNumberOf,
+  daySpanOf,
   firstOfMonth,
   monthOfDay,
   weekStartOf,
@@ -14,7 +15,6 @@ import {
   type MonthId,
   type Placed,
 } from "./days.js";
-import { layItems } from "./month.js";
 
 export interface YearQuery<T extends Placed> {
   readonly year: number;
@@ -65,14 +65,23 @@ export interface YearData {
 }
 
 export function yearMonths<T extends Placed>(q: YearQuery<T>): YearData {
-  const { laid, unplaced } = layItems(q.items, q.keyOf, q.zone, q.zones);
   const count = new Map<number, number>();
   /* The first run that covers a day, the longest first: one line under a day. */
   const runOn = new Map<number, { key: string; first: number; last: number }>();
-  const runs = laid
-    .filter((x) => x.last > x.first)
-    .sort((a, b) => b.last - b.first - (a.last - a.first) || a.first - b.first);
-  for (const x of laid) for (let d = x.first; d <= x.last; d++) count.set(d, (count.get(d) ?? 0) + 1);
+  const runs: { key: string; first: number; last: number }[] = [];
+  let unplaced = 0;
+  for (const item of q.items) {
+    const span = daySpanOf(item, q.zone, q.zones);
+    if (span === null) {
+      unplaced++;
+      continue;
+    }
+    const first = dayNumberOf(span.first)!;
+    const last = dayNumberOf(span.last)!;
+    for (let d = first; d <= last; d++) count.set(d, (count.get(d) ?? 0) + 1);
+    if (last > first) runs.push({ key: q.keyOf(item), first, last });
+  }
+  runs.sort((a, b) => b.last - b.first - (a.last - a.first) || a.first - b.first);
   for (const r of runs) for (let d = r.first; d <= r.last; d++) if (!runOn.has(d)) runOn.set(d, r);
   const months: YearMonth[] = [];
   for (let m = 1; m <= 12; m++) {
