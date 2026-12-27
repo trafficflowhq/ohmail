@@ -10,7 +10,7 @@ import type {
 } from "react";
 import { Icon, type IconName } from "../../icons/Icon.js";
 import { cx } from "../tone.js";
-import { useDescriptionWords } from "../DescriptionWords.js";
+import { useDescriptionWords } from "../../base/DescriptionWords.js";
 import { NowLine } from "./NowLine.js";
 import { dayColumn, hourGivesWay, minuteTop } from "./time-grid-layout.js";
 import "./grid-sheet.css";

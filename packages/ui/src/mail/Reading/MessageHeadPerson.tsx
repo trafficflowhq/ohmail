@@ -1,5 +1,5 @@
 import type { CSSProperties } from "react";
-import { useDescriptionWords } from "../../calendar/DescriptionWords.js";
+import { useDescriptionWords } from "../../base/DescriptionWords.js";
 
 /** Somebody the head names, optionally with a contact action. */
 export interface HeadPerson {

@@ -2,7 +2,7 @@ import { useId, type CSSProperties, type ReactNode } from "react";
 import { Dot } from "../../base/Primitives/Dot.js";
 import { design } from "../../base/tokens.js";
 import { Icon } from "../../icons/Icon.js";
-import { DescriptionWords } from "../DescriptionWords.js";
+import { DescriptionWords } from "../../base/DescriptionWords.js";
 import { CalendarSquare } from "../Grids/CalendarSquare.js";
 import type { CalendarTone } from "../tone.js";
 import "./today-list.css";

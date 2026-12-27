@@ -12,7 +12,7 @@ import type {
 import { Icon } from "../../icons/Icon.js";
 import { cx, toneOf, toneStyle, type CalendarTone } from "../tone.js";
 import { useEventTitle } from "../use-event-title.js";
-import { DescriptionWords, useDescriptionWords } from "../DescriptionWords.js";
+import { DescriptionWords, useDescriptionWords } from "../../base/DescriptionWords.js";
 import { CalendarSquare } from "./CalendarSquare.js";
 import { blockLayout, type BlockPlace } from "./chip-layout.js";
 import "./event-chip.css";

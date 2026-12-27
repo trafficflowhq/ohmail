@@ -1,6 +1,6 @@
 import { useId, type CSSProperties, type MouseEventHandler } from "react";
 import { Icon, type IconName } from "../../icons/Icon.js";
-import { DescriptionWords } from "../DescriptionWords.js";
+import { DescriptionWords } from "../../base/DescriptionWords.js";
 import type { CalendarTone } from "../tone.js";
 import { CalendarSquare } from "./CalendarSquare.js";
 import "./out-of-sight-capsule.css";

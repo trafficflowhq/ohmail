@@ -2054,13 +2054,15 @@ export function useScreenerState(
    */
   const sendOnce = async (m: EngineMutation, key: string): Promise<MutationResult> => {
     const r = await engine.mutate(m, { key });
-    if (r.status !== "rolled_back" || r.error?.code !== "idempotency_replay") return r;
-    // The engine has it on its list of what the server refused, and it is not.
-    await engine.discardAbandoned(r.id);
-    // What it did is not in the mirror yet.
-    void engine.syncOnce().catch(() => {});
-    const { error: _had, ...answer } = r;
-    return { ...answer, status: "confirmed" };
+    if (r.status === "rolled_back" && r.error?.code === "idempotency_replay") {
+      // The engine has it on its list of what the server refused, and it is not.
+      await engine.discardAbandoned(r.id);
+      // What it did is not in the mirror yet.
+      void engine.syncOnce().catch(() => {});
+      const { error: _had, ...answer } = r;
+      return { ...answer, status: "confirmed" };
+    }
+    return r;
   };
 
   const dispatchDecision = (

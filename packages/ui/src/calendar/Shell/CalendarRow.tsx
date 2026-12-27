@@ -2,7 +2,7 @@ import { useId, useRef, type MouseEventHandler } from "react";
 import { contextTrigger, type Point } from "../../base/Overlays/menu-place.js";
 import { Dot } from "../../base/Primitives/Dot.js";
 import { Icon, type IconName } from "../../icons/Icon.js";
-import { DescriptionWords } from "../DescriptionWords.js";
+import { DescriptionWords } from "../../base/DescriptionWords.js";
 import { CalendarSquare } from "../Grids/CalendarSquare.js";
 import type { CalendarTone } from "../tone.js";
 import "./calendar-row.css";

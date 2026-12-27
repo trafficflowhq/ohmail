@@ -42,8 +42,8 @@ const BARE_DISPATCH = /\bvoid\s+engine\s*\.\s*mutate\s*\(/g;
  * a success sentence over a verdict it discarded, which is the property the seam defends.
  */
 const REMAINDER: ReadonlyArray<readonly [string, number, string]> = [
-  ["app-logic/screener/screener-state.ts", 2,
-   "the watched decision at the gate and the seen-only follow-up for mail already filed"],
+  ["app-logic/screener/screener-state.ts", 1,
+   "the seen-only follow-up for mail already filed"],
   ["app-logic/writing/mail-send.ts", 1,
    "a settled reply's one after-effect — clearing the answered message's Answer Later. Nothing is "
    + "claimed about it: the sentence the person reads is the send's own"],
@@ -77,9 +77,14 @@ const REPORTED = [
     steps: [
       /dispatchScreeningChange\(\s*plan,\s*\[\.\.\.cardMoves, \.\.\.seedMoves\],\s*async \(m\) =>/,
       /const press = over \? outrankCoveringDomains\(over, m\) : m/,
-      /const r = await engine\.mutate\(\s*press\.kind === "rule_create"\s*\?\s*\{\s+\.\.\.press,\s+screenerMessageId: id,[\s\S]*?\}\s*:\s*press,?\s*\)/,
+      /const said: EngineMutation =\s*press\.kind === "rule_create"\s*\?\s*\{\s+\.\.\.press,\s+screenerMessageId: id,[\s\S]*?\}\s*:\s*press;/,
+      /const r = await \(first \? sendOnce\(said, kept\.key\) : engine\.mutate\(said\)\)/,
       /if \(r\.status === "rolled_back"/,
     ],
+  },
+  {
+    file: "screener/screener-state.ts", declaration: "sendOnce",
+    steps: [/const r = await engine\.mutate\(m, \{ key \}\)/, /return r;/],
   },
   {
     file: "screener/screener-state.ts", declaration: "allowScreened",
@@ -235,7 +240,7 @@ describe("the shell's dispatch seam", () => {
       for (const step of row.steps) expect(code, row.declaration).toMatch(step);
     }
     const decision = read("screener/screener-state.ts", "dispatchDecision");
-    expect(decision).toMatch(/if \(res\.status === "rolled_back"\) \{\s*refuse\(d, res\.error\)/);
+    expect(decision).toMatch(/if \(res\.status === "rolled_back"\) \{\s*done\(\);\s*refuse\(d, res\.error\)/);
     expect(decision).toMatch(/\(\) => \{\s*done\(\);\s*forgetDecision\?\.\(\);\s*refuse\(d\)/);
     const folderNotice = read("../../app/src/folder/FolderRailPrompts.tsx", "folderRowCommands");
     expect(folderNotice).toContain("writable.run(folderCommands.dismiss(folder.id), folder)");
