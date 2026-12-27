@@ -1,5 +1,6 @@
 import type { KeyboardEvent, MouseEventHandler, ReactNode, Ref } from "react";
 import { Button } from "../../base/index.js";
+import { isComposingKey } from "../../base/Overlays/composing-key.js";
 import { cx, toneOf, toneStyle, type CalendarTone } from "../tone.js";
 import "./quick-add.css";
 
@@ -57,23 +58,13 @@ function marked(value: string, found: readonly (readonly [number, number])[]): R
 export function QuickAdd({ label, tone, line, close, onAdd, children, still, busy, ref }: QuickAddProps) {
   const own = toneOf(tone);
   const keys = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.defaultPrevented) return;
+    if (event.defaultPrevented || isComposingKey(event.nativeEvent)) return;
     if (event.key === "Escape") {
-      // An Escape mid-composition finishes the candidate, not the form: leave it to the browser.
-      if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
       event.stopPropagation();
       close.onPress?.(event as never);
       return;
     }
-    if (
-      event.key !== "Enter" ||
-      event.shiftKey ||
-      event.altKey ||
-      event.ctrlKey ||
-      event.metaKey ||
-      event.nativeEvent.isComposing
-    )
-      return;
+    if (event.key !== "Enter" || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return;
     const on = event.target as HTMLElement;
     if (on.tagName !== "INPUT") return;
     event.preventDefault();

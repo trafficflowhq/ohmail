@@ -22,6 +22,8 @@ export interface CalendarEventFace extends CalendarEventView {
   readonly people: readonly string[];
   /** Addresses of participants who also carry a name, so search still finds them by address. */
   readonly searchAddresses?: readonly string[];
+  /** The place kept for search, where a later letter's word stands on the shown second line. */
+  readonly searchPlace?: string | null;
   readonly notes: string | null;
   readonly viewOnlyReason?: "busy" | "subscription" | "permission";
   readonly localRefusal?: string;
@@ -205,7 +207,7 @@ export function faceOf(
     timeEditable: !viewOnly && !failedCreate && timeEditableOf(o, connection, own, proposals),
     waits,
     ...(answered ? saidOf(o, answer) : {}),
-    ...(letter && { letter }),
+    ...(letter && { letter, searchPlace: o.record.place }),
     status,
     ...(unsupported && { repliesUnsupported: true }),
     ...(invited && refusal !== null && { answerRefusal: refusal }),

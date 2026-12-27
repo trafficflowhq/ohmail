@@ -1868,6 +1868,7 @@ test/service-gate-ci.test.ts	source-text	reads source as text (ts)	layer 5	unass
 test/service-gate.test.ts	source-text	reads source as text (mjs, ts)	layer 5	unassigned	
 test/service-needs.test.ts	source-text	reads source as text (mjs, ts)	layer 5	unassigned	
 test/shipped-binary-inspection.test.ts	data	reads data files (sh, yml)	none	unassigned	
+test/side-by-side.test.ts	source-text	reads source as text (ts)	layer 5	unassigned	
 test/signed-out-meta-census.test.ts	source-text	reads source as text (ts)	layer 5	unassigned	
 test/silent-catch-census.test.ts	source-text	walks source files	layer 5	unassigned	
 test/snapshot-page-1-definition.test.ts	source-text	reads source as text (ts)	layer 5	unassigned	

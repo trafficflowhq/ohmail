@@ -42,6 +42,8 @@ export interface YearDay {
   readonly outside: boolean;
   readonly today: boolean;
   readonly picked: boolean;
+  /** How many items cover the day; zero when it lies outside its month. */
+  readonly count: number;
   readonly busy: boolean;
   readonly run: YearRun | null;
 }
@@ -64,13 +66,13 @@ export interface YearData {
 
 export function yearMonths<T extends Placed>(q: YearQuery<T>): YearData {
   const { laid, unplaced } = layItems(q.items, q.keyOf, q.zone, q.zones);
-  const busy = new Set<number>();
+  const count = new Map<number, number>();
   /* The first run that covers a day, the longest first: one line under a day. */
   const runOn = new Map<number, { key: string; first: number; last: number }>();
   const runs = laid
     .filter((x) => x.last > x.first)
     .sort((a, b) => b.last - b.first - (a.last - a.first) || a.first - b.first);
-  for (const x of laid) for (let d = x.first; d <= x.last; d++) busy.add(d);
+  for (const x of laid) for (let d = x.first; d <= x.last; d++) count.set(d, (count.get(d) ?? 0) + 1);
   for (const r of runs) for (let d = r.first; d <= r.last; d++) if (!runOn.has(d)) runOn.set(d, r);
   const months: YearMonth[] = [];
   for (let m = 1; m <= 12; m++) {
@@ -89,7 +91,8 @@ export function yearMonths<T extends Placed>(q: YearQuery<T>): YearData {
         outside,
         today: id === q.today,
         picked: id === q.picked && id !== q.today,
-        busy: !outside && busy.has(n),
+        count: outside ? 0 : (count.get(n) ?? 0),
+        busy: !outside && (count.get(n) ?? 0) > 0,
         run: r
           ? { key: r.key, first: n === r.first || i % 7 === 0, last: n === r.last || i % 7 === 6 }
           : null,

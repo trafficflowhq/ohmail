@@ -41,10 +41,30 @@ function linkedDay(day: string | undefined): string | null {
   return day !== undefined && dayBounds(day) !== null ? day : null;
 }
 
+// A link cutoff must be one whole moment: a real day, a time of day and a zone. Anything looser is dropped,
+// because a lenient parse would roll (a short year to 2000, February 30 to March) and silently cut the archive.
+const BEFORE_SHAPE =
+  /^(?:\d{4}|[+-]\d{6})-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:Z|[+-]\d{2}:?[0-5]\d)$/i;
+
+/** The cutoff as an instant string, or null: only a whole ISO day, time and zone counts. */
+function linkedBefore(word: string | undefined): string | null {
+  if (word === undefined || !BEFORE_SHAPE.test(word)) return null;
+  const instant = new Date(word);
+  if (!Number.isFinite(instant.getTime())) return null;
+  // The written day must be real: checked on its own UTC midnight, since the offset above could hide a roll.
+  const day = word.slice(0, word.toUpperCase().indexOf("T"));
+  // A day alone reads as its own UTC midnight.
+  const midnight = new Date(day);
+  if (!Number.isFinite(midnight.getTime()) || !midnight.toISOString().startsWith(`${day}T`)) {
+    return null;
+  }
+  return instant.toISOString();
+}
+
 export function narrowingFromLink(words: LinkWords): SearchNarrowing {
   const from = linkedDay(words.since);
   const to = linkedDay(words.until);
-  const before = words.before ? new Date(words.before) : null;
+  const before = linkedBefore(words.before);
   return {
     person: words.who
       ? {
@@ -55,7 +75,7 @@ export function narrowingFromLink(words: LinkWords): SearchNarrowing {
       : null,
     unread: words.unread === "1",
     date: from === null && to === null ? null : { from, to },
-    ...(before && Number.isFinite(before.getTime()) ? { before: before.toISOString() } : {}),
+    ...(before === null ? {} : { before }),
   };
 }
 

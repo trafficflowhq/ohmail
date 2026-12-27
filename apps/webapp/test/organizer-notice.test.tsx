@@ -199,9 +199,10 @@ describe("the organizer notice, on screen — one block per kind", () => {
   it("A ROW WHOSE WRITE WAS REFUSED COMES BACK ALONE — the truthful, smaller block", async () => {
     const el = await mountNotice(five(), async (id) => { if (id === "e2") throw new Error("402"); });
     await press(await showNotice(el, "elsewhere"), en.mailboxes.noticeDismiss);
-    const back = blocks(el).find((b) => noticeKind(b) === "elsewhere");
-    expect(back, "a stamp that was never written was reported as one").toBeDefined();
-    expect(back!.textContent).toContain("Another ohmail organizes home@example.com now");
+    /* A smaller pair is another notice to the slot, so it may stand behind the one in front: there, or under "more". */
+    const back = await showNotice(el, "elsewhere");
+    expect(back.textContent, "a stamp that was never written was reported as one")
+      .toContain("Another ohmail organizes home@example.com now");
   });
 
   it("A NEW CHANGE ON A MAILBOX DISMISSED EARLIER SHOWS AGAIN while another block keeps the notice mounted", async () => {

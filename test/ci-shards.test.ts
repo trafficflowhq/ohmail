@@ -305,11 +305,10 @@ describe("the suite workflow", () => {
   ] as const)("records resources for the full VM shard (shard %s, part %s, %s, selected files %s)", (shard, part, runner, files, diagnostic) => {
     const run = wf.jobs.suite.steps.find((s) => s.name?.startsWith("Test shard "))!.run!;
     const script = [
-      'node() { printf "%s\\n" test/first.test.ts test/second.test.ts; }',
+      'node() { case "$1" in *side-by-side.mjs) shift; printf "arg=%s\\n" "$@" ;; *) printf "%s\\n" test/first.test.ts test/second.test.ts ;; esac; }',
       'mkdir() { :; }',
       'awk() { printf "guest memory\\n"; }',
       'df() { printf "guest disk\\n"; }',
-      'npx() { printf "arg=%s\\n" "$@"; }',
       run,
     ].join("\n");
     const output = execFileSync("bash", ["-c", script], {
@@ -320,7 +319,7 @@ describe("the suite workflow", () => {
     expect(output.includes("guest disk\n")).toBe(diagnostic);
     const args = output.split("\n").filter((line) => line.startsWith("arg=")).map((line) => line.slice(4));
     expect(args).toEqual([
-      "vitest", "run", "--reporter=default", "--reporter=json", `--outputFile=build/ci-suite-${shard}${part}.json`,
+      `build/ci-suite-${shard}${part}.json`,
       ...(files ? [files] : ["test/first.test.ts", "test/second.test.ts"]),
     ]);
   });

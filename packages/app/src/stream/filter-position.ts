@@ -14,6 +14,8 @@ type Mark = {
   flight: Landing | null;
   linked: string | null;
   route: string | null;
+  /** The stream's hand count when this mark became eligible; a change means the reader moved. */
+  hands?: number;
 };
 
 function cards(port: HTMLElement) {
@@ -59,6 +61,12 @@ export function useFilterPosition(
     landed.current = before.flight;
     setLinked(before.linked);
     if (!scroller || !armed || !ids.length) return;
+    before.hands ??= read.hands?.() ?? 0;
+    // A hand scroll after the mark kept its first count: the reader's newer place is theirs.
+    if ((read.hands?.() ?? 0) !== before.hands) {
+      if (mark.current === before) mark.current = null;
+      return;
+    }
     const index = before.id === undefined ? -1 : ids.indexOf(before.id);
     if (index >= 0 && (index < start || index >= end)) {
       ensure(index);
@@ -73,6 +81,11 @@ export function useFilterPosition(
     };
     restore();
     const cancel = afterPaint(scroller, () => {
+      if (mark.current !== before) return;
+      if ((read.hands?.() ?? 0) !== before.hands) {
+        mark.current = null;
+        return;
+      }
       restore();
       mark.current = null;
     });

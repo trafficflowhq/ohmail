@@ -1,5 +1,6 @@
-import { useId } from "react";
+import { useId, useRef } from "react";
 import { Button } from "../../base/Primitives/Button.js";
+import { useReplacementFocus } from "../../base/use-replacement-focus.js";
 import { Icon } from "../../icons/Icon.js";
 import { CalendarSquare } from "../Grids/CalendarSquare.js";
 import type { CalendarTone } from "../tone.js";
@@ -32,8 +33,17 @@ export interface FoundEventRowProps {
 export function FoundEventRow({ when, title, second, tag, add, dismiss, on }: FoundEventRowProps) {
   // Repeated rows say which appointment a button belongs to through this one description.
   const wordsId = useId();
+  // Offer to added takes the buttons away; the Show that replaces them keeps the place.
+  const root = useRef<HTMLDivElement | null>(null);
+  const replacement = useReplacementFocus(root, ":scope > button");
   return (
-    <div className="oh-found" data-on={on ? "" : undefined}>
+    <div
+      ref={root}
+      onFocus={replacement.onFocus}
+      onBlur={replacement.onBlur}
+      className="oh-found"
+      data-on={on ? "" : undefined}
+    >
       {on ? (
         <CalendarSquare tone={on.tone} size={12} />
       ) : (
