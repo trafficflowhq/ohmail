@@ -155,7 +155,9 @@ function inTypedTown(feature: unknown, typed: Typed): boolean {
   const p = (feature as { properties: Record<string, unknown> }).properties;
   const town = wordsOf(text(p.city)).map(folded).filter((w) => w.length >= 2);
   if (town.length > 0 && town.every((w) => typed.words.has(w))) return true;
-  const postcode = text(p.postcode).toLowerCase();
+  // One ASCII hyphen reads as the space between two blocks: "30-001" is "30 001". The typed side
+  // already splits words, so "Park 00-001" and "Park 00 001" arrive here the same.
+  const postcode = text(p.postcode).toLowerCase().replace(/-/g, " ");
   if (isPaired(postcode) && typed.line.includes(` ${postcode} `)) return true;
   return [p.district, p.locality, p.postcode].some((v) => {
     const name = folded(text(v));

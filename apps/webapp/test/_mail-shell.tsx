@@ -205,6 +205,7 @@ export function hostFromTodaysInputs(
       /* Whose partition the views write in: the scope the test hands, else the storage owner it named (the demo's own
          where it mounts the demo), else the harness's own account. */
       scope: props.scope !== undefined ? props.scope : storageOwner() ?? HARNESS_SCOPE,
+      scopeAccount: null,
       mirrorAccount: null,
       account: support?.accountId ?? null, accountAddress: null, accountDisplayName: null, signOut: NONE, recover: frame.recover,
       today: props.demo === true ? DEMO_DAY : NONE,

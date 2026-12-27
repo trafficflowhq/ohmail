@@ -12,11 +12,11 @@ describe("an older mirror letter on the day the head shows", () => {
     expect(arrives({ date: null, arrivedAt: bounds.first } as EngineMessage)).toBe(true);
   });
 
-  it("dates a letter by the day the head shows when a later header lies outside the day", () => {
-    const laterHeader = narrowingMatch({ ...NO_NARROWING, date: { from: day, to: day } });
-    expect(laterHeader({ date: "2026-11-15T09:00:00Z", arrivedAt: bounds.first } as EngineMessage)).toBe(
-      true,
-    );
+  it("lets the header decide where there is one and no sort instant", () => {
+    const matches = narrowingMatch({ ...NO_NARROWING, date: { from: day, to: day } });
+    const earlier = dayBounds("2026-11-02")!.first;
+    expect(matches({ date: bounds.first, arrivedAt: earlier } as EngineMessage)).toBe(true);
+    expect(matches({ date: earlier, arrivedAt: bounds.first } as EngineMessage)).toBe(false);
   });
 
   it("still refuses a letter the head dates before the day, on its own sort instant", () => {

@@ -110,6 +110,8 @@ export function phoneHost(engine: Engine, facts: PhoneFacts, has: PhoneSupplies)
       scope: facts.scope,
       // A hosted account stands behind a phone paired to a server; a desktop's door and the phone's own engine have none.
       account: setting === "managed" || setting === "selfHosted" ? facts.accountId : null,
+      // Paired for this account and checked against it at every start, so the scope is this account's.
+      scopeAccount: setting === "managed" || setting === "selfHosted" ? facts.accountId : null,
       // The keeper scope names this installation. Synced letters carry the account checked by the adapter.
       mirrorAccount: facts.accountId,
       accountAddress: null, accountDisplayName: null,

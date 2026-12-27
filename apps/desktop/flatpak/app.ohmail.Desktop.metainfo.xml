@@ -78,6 +78,14 @@
   </screenshots>
 
   <releases>
+    <release version="2.2.35" date="2026-12-27">
+      <description>
+        <ul>
+          <li>Security, Devices and Account show their details in the desktop app</li>
+          <li>Settings says the same on the desktop and the phone as on the web</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.2.34" date="2026-12-27">
       <description>
         <ul>
@@ -107,16 +115,6 @@
           <li>Mending a mailbox whose password is refused</li>
           <li>A letter that comes back names the right day after midnight</li>
           <li>Your name on the mail you send</li>
-        </ul>
-      </description>
-    </release>
-    <release version="2.2.30" date="2026-12-26">
-      <description>
-        <ul>
-          <li>A file that stops loading is asked for again by itself</li>
-          <li>Names, dates and links are read as they are written</li>
-          <li>One way to pick a day</li>
-          <li>Pick several rows in every list, the Screener too</li>
         </ul>
       </description>
     </release>

@@ -258,6 +258,8 @@ export class FolderWatch {
   private client: Driver | undefined;
   private closed = false;
   private failures = 0;
+  /** The one initial baseline: the first connection's STATUS answers seed the gate, later ones do not. */
+  private seeding = true;
   /** When the current connection's NOTIFY was accepted; its loss forgives the failures only after `stableMs`. */
   private upSince: number | undefined;
   private retry: ReturnType<typeof setTimeout> | undefined;
@@ -329,11 +331,10 @@ export class FolderWatch {
         return void this.stop(own);
       }
       const utf8 = sessionUsesUtf8Names(own);
-      let seeding = true;
       own.untaggedHandlers.STATUS = (untagged) => {
         const notice = parseStatusNotice(untagged.attributes, utf8);
         if (!notice) return;
-        if (seeding) this.gate.seed(notice);
+        if (this.seeding) this.gate.seed(notice);
         else this.gate.notice(notice);
       };
       try {
@@ -346,7 +347,7 @@ export class FolderWatch {
         }
         throw err;
       }
-      seeding = false;
+      this.seeding = false;
       this.upSince = Date.now();
       clearInterval(this.keepalive);
       this.keepalive = setInterval(() => { own.noop().catch(() => { /* a dead socket closes */ }); }, keepaliveMs);

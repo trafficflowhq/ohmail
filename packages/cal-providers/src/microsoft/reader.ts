@@ -163,6 +163,11 @@ function saysStateGone(body: Uint8Array): boolean {
   return visit(jsonOf(body)?.error, 0);
 }
 
+/** The closing decision a refusal reaches: a server's own fault, or no word of the page at all. */
+export function graphReadFailure(status: number, wait: number | null, fixes = false): Refused {
+  return refuse(status >= 500 ? "unavailable" : "unknown", fixes ? wait : null);
+}
+
 /**
  * A status that is no page, as a word. The adapter leans on the status, and on one code of
  * Microsoft's only. `continued`: the request carried the state of an earlier answer (a token, a next
@@ -177,8 +182,7 @@ function refusalOf(answer: HttpResponse, wait: number | null, continued: boolean
   if (status === 404 || status === 410) return refuse("not_found");
   // 429, and 509 for a spent bandwidth allowance; a busy service that names a wait asks to be left alone as well.
   if (status === 429 || status === 509 || (status === 503 && wait !== null)) return refuse("throttled", wait);
-  if (status >= 500) return refuse("unavailable", fixes ? wait : null);
-  return refuse("unknown");
+  return graphReadFailure(status, wait, fixes);
 }
 
 type Asked = { readonly ok: true; readonly json: Json } | (Refused & { readonly status: number | null });

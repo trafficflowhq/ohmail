@@ -6717,10 +6717,10 @@ fn set_badge<R: tauri::Runtime>(app: tauri::AppHandle<R>, count: u32) -> Result<
 /// asserted to name no host at all, which is the claim the whole preview artifact rests on.
 #[cfg(feature = "local-engine")]
 const LINKS: [(&str, &str); 15] = [
-    ("account", "https://ohmail.app/mailbox#/settings"),
-    ("security", "https://ohmail.app/mailbox#/settings"),
-    ("billing", "https://ohmail.app/mailbox#/settings"),
-    // THE ONE ENTRY THAT CARRIES A QUERY, and it is a constant of this table like every other
+    ("account", "https://ohmail.app/mailbox#/settings/account"),
+    ("security", "https://ohmail.app/mailbox#/settings/security"),
+    ("billing", "https://ohmail.app/mailbox#/settings/billing"),
+    // THE ENTRY THAT CARRIES A QUERY, and it is a constant of this table like every other
     // character in it. `?settings=<pane>` is how the web client picks which Settings pane it opens
     // on (`initialPaneFromUrl`, read once at mount); the fragment alone only gets as far as the
     // Settings view's first pane, which is not the one somebody pressing "Manage mailboxes on the
@@ -6729,8 +6729,7 @@ const LINKS: [(&str, &str); 15] = [
     // `engine_tests.rs` admits this query by name and refuses any other.
     ("mailboxes", "https://ohmail.app/mailbox?settings=mailboxes#/settings"),
     ("calendar", "https://ohmail.app/mailbox#/cal/cal-setup?step=signin&way=icloud"),
-    // THE SECOND ENTRY THAT CARRIES A QUERY, and the same constant-of-this-table rule applies to
-    // every character of it. Settings → Devices on the hosted door is a way out to the account's
+    // The same constant-of-this-table rule applies to every character of this one. Settings → Devices on the hosted door is a way out to the account's
     // own device list, whose mint and revoke are step-up gated; landing on the web client's first
     // Settings pane instead of Devices would leave the person to find it, which is the thing the
     // `?settings=` parameter exists to prevent. The page passes the KEY `devices` and this line
@@ -6738,7 +6737,7 @@ const LINKS: [(&str, &str); 15] = [
     ("devices", "https://ohmail.app/mailbox?settings=devices#/settings"),
     // Settings → Storage, for `devices`' reason: Change plan and Add storage are step-up gated, so
     // the window's press opens the pane in the browser. Same constant-of-this-table rule.
-    ("storage", "https://ohmail.app/mailbox?settings=storage#/settings"),
+    ("storage", "https://ohmail.app/mailbox#/settings/storage"),
     // The browser half of signing in to a hosted account: the page mints a one-use code and the
     // person types it into the window that opened it. It is the ONE entry here the app opens
     // BEFORE it has a session — the rest are administration of an account it is already serving

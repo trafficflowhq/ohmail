@@ -20,22 +20,25 @@ function rows(n: number): Array<Pick<EngineMessage, "time" | "date">> {
   return Array.from({ length: n }, (_, i) => ({ date: new Date(NOW.getTime() - (30 + (i % 90)) * DAY - i * 1000).toISOString() }));
 }
 
+/** A variant whose month words no table keeps, so every row that is worked out formats. */
+const SPOKEN = "en-GB";
+
 describe("messageDisplayTime's per-entity memo", () => {
   it("many rows stamped twice in one day format once; the next day formats again", () => {
     const list = rows(10_000);
     // `format` is an accessor returning a bound function: each read of it is one call site's use.
     const spy = vi.spyOn(Intl.DateTimeFormat.prototype as unknown as { format: unknown }, "format", "get");
     try {
-      const first = list.map((m) => messageDisplayTime(m, NOW, ZONE, "en"));
+      const first = list.map((m) => messageDisplayTime(m, NOW, ZONE, SPOKEN));
       const formattedFirst = spy.mock.calls.length;
       expect(formattedFirst).toBeGreaterThanOrEqual(list.length);
       spy.mockClear();
-      const again = list.map((m) => messageDisplayTime(m, new Date(NOW.getTime() + 3_600_000), ZONE, "en"));
+      const again = list.map((m) => messageDisplayTime(m, new Date(NOW.getTime() + 3_600_000), ZONE, SPOKEN));
       expect(spy.mock.calls.length, "a warm run in the same day formatted").toBe(0);
       expect(again).toEqual(first);
       spy.mockClear();
       const tomorrow = new Date(NOW.getTime() + DAY);
-      list.map((m) => messageDisplayTime(m, tomorrow, ZONE, "en"));
+      list.map((m) => messageDisplayTime(m, tomorrow, ZONE, SPOKEN));
       expect(spy.mock.calls.length).toBeGreaterThanOrEqual(list.length);
     } finally {
       spy.mockRestore();

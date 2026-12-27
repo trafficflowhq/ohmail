@@ -4,10 +4,11 @@
  * `useOpenLayer`. The phone's Back, the browser's Back and Escape all close the newest first.
  *
  * Escape closes the topmost open overlay of the kit (a dialog, a menu, a card, an ask, a sheet), once,
- * wherever the keys are. A key inside an open overlay is heard by that overlay's box, which keeps it
- * from the page underneath and asks its own fields first. A key anywhere else, the page under it or
+ * wherever the keys are. A key anywhere else, the page under it or
  * nowhere (as when the control that had the keys turned disabled while it works), is heard by the one
  * listener kept here on the document while anything is open: in the capture phase, before the page.
+ * A fresh key inside an open overlay is heard by that overlay's box, which keeps it
+ * from the page underneath and asks its own fields first; a repeat of a held key is kept here instead.
  */
 import { useLayoutEffect, useRef, type RefObject } from "react";
 import { isComposingKey } from "./composing-key.js";
@@ -42,7 +43,8 @@ function outside(event: KeyboardEvent): void {
   // Key code 229 is the input method's Escape: it ends a composition, not the layer.
   if (event.key !== "Escape" || isComposingKey(event) || !opened.at(-1)?.box) return;
   const at = event.target instanceof Node ? event.target : null;
-  if (at && opened.some((o) => o.box?.current?.contains(at))) return;
+  // A fresh key inside a box reaches that box; a repeat of a held key never does.
+  if (at && !event.repeat && opened.some((o) => o.box?.current?.contains(at))) return;
   event.preventDefault();
   event.stopPropagation();
   // A held key acts once: repeats still keep the key from the page, but never close a second layer.

@@ -13,6 +13,7 @@ import type { useMaps } from "./use-place-suggestions.js";
 import { reminderLine } from "./repeat.js";
 import { repeatLine } from "./EventActionQuestion.js";
 import { displayAddressee } from "@ohmail/app-logic/text/idn";
+import { contactAddressKey as keyOf } from "@ohmail/app-logic/calendar/beside";
 
 function peopleRows(
   record: CalendarEventRecord,
@@ -22,15 +23,9 @@ function peopleRows(
 ): EventCardRow[] {
   const rows: EventCardRow[] = [];
   const { organizer } = record;
-  const invitees = record.invitees.filter(
-    ({ address }) => address.toLowerCase() !== organizer?.address.toLowerCase(),
-  );
-  if (
-    organizer &&
-    !record.ownOrganizer &&
-    own &&
-    !own.some((address) => address.toLowerCase() === organizer.address.toLowerCase())
-  ) {
+  const hostKey = organizer ? keyOf(organizer.address) : null;
+  const invitees = record.invitees.filter(({ address }) => keyOf(address) !== hostKey);
+  if (organizer && !record.ownOrganizer && own && !own.some((address) => keyOf(address) === hostKey)) {
     rows.push({ label: t("edit.from"), text: displayAddressee(organizer.name, organizer.address) });
   }
   if (!invitees.length) return rows;

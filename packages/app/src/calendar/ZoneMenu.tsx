@@ -1,7 +1,10 @@
 import { useState } from "react";
 import { Field, Menu, MenuItem } from "@ohmail/ui/base";
 import { useText } from "../text/index.js";
-import { knownZones, zoneForCity, zoneName } from "./zone-names.js";
+import { knownZones, zoneCity, zoneForCity, zoneName } from "./zone-names.js";
+
+/** One form of a name or id to compare: spaced, lowercase, without accent marks. */
+const fold = (text: string) => text.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
 
 export function ZoneMenu({
   anchor,
@@ -18,17 +21,17 @@ export function ZoneMenu({
   const [query, setQuery] = useState("");
   const zones = [...new Set([zone, "UTC", ...knownZones()])];
   // Spacing like the names, so a pasted id matches too.
-  const term = zoneName(query.trim()).toLowerCase();
-  // The same term without accent marks, so an accented fragment still matches.
-  const bare = term.normalize("NFD").replace(/\p{M}/gu, "");
-  const city = term && zoneForCity(term);
+  const spaced = zoneName(query.trim()).toLowerCase();
+  const term = fold(spaced);
+  const city = term && zoneForCity(spaced);
   const matches = zones
-    .filter(
-      (name) =>
-        name === city ||
-        zoneName(name).toLowerCase().includes(term) ||
-        (bare && bare !== term && zoneName(name).toLowerCase().includes(bare)),
-    )
+    .filter((name) => {
+      if (name === city) return true;
+      const german = zoneCity(name, "de");
+      const parts = zoneName(name).split("/");
+      const spelled = german && parts.at(-1) !== german ? [...parts.slice(0, -1), german].join("/") : "";
+      return fold(zoneName(name)).includes(term) || fold(spelled).includes(term);
+    })
     .slice(0, 8);
   return (
     <Menu open portal kind="card" anchor={anchor} label={t("create.timeZone")} onClose={close}>

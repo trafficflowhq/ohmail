@@ -122,6 +122,7 @@ export function webHost(engine: Engine, facts: WebFacts, has: WebSupplies): Host
       confirmed: has.session.confirmed,
       state: "live",
       scope: facts.isolatedScope ?? facts.scope,
+      scopeAccount: null,
       mirrorAccount: facts.scope,
       account: facts.account,
       accountAddress: facts.account && facts.account === facts.scope ? facts.accountAddress ?? null : null,

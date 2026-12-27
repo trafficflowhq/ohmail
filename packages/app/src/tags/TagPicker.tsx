@@ -32,7 +32,6 @@ export function TagPicker({
 }) {
   const t = useText("tag");
   const field = useRef<HTMLInputElement>(null);
-  const options = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState("");
   const draft = newTagName(tags, query);
   const sought = searchForms(draft?.name ?? "");
@@ -61,16 +60,9 @@ export function TagPicker({
       fit="whole"
       initialFocus={field}
       initialFocusOnTouch={false}
-      onKey={(e) => {
-        if (e.target !== field.current) return false;
-        // keyCode 229 marks an input method that does not set isComposing; its keys stay with the field.
-        if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229 || e.key === "Home" || e.key === "End")
-          return true;
-        if (e.key !== "ArrowUp") return false;
-        e.preventDefault();
-        options.current?.querySelector<HTMLElement>('[role^="menuitem"]:last-child')?.focus();
-        return true;
-      }}
+      // menuKeys owns the field keys (composition, caret, arrows); a false keeps the
+      // menu propagation boundary without claiming any key.
+      onKey={() => false}
       onClose={onClose}
     >
       <Field
@@ -89,7 +81,7 @@ export function TagPicker({
           else if (create) onCreate?.(create);
         }}
       />
-      <div ref={options} onFocus={(e) => (e.target as HTMLElement).scrollIntoView?.({ block: "nearest" })}>
+      <div onFocus={(e) => (e.target as HTMLElement).scrollIntoView?.({ block: "nearest" })}>
         {shown.map((tag) => (
           <MenuItem
             key={tag.id}

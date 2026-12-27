@@ -11,6 +11,7 @@ import type { HostCapabilities } from "../../host/index.js";
 import type { PaneSheet } from "../../settings/contract.js";
 import { useText } from "../../text/index.js";
 import { ACCOUNT_REFUSALS, type FactorSlot } from "../contract.js";
+import { nameWith, type Outside } from "../way-out/index.js";
 import type { AccountModel } from "./model.js";
 import type { PasswordModel } from "./password.js";
 import { PasswordForm } from "./PasswordForm.js";
@@ -29,6 +30,11 @@ export type AccountPaneProps =
       readonly sharedCalendarAccount?: boolean;
       readonly service?: HostCapabilities["service"];
       readonly sheet?: PaneSheet;
+      /**
+       * The password and the erase leave for the browser. `signsOut`: the model's sign-out leads to where this
+       * computer signs out; without it none is drawn.
+       */
+      readonly outside?: Outside & { readonly signsOut: boolean };
     }
   | {
       /** The sign-out alone, where a host has nothing else of the account to show. */
@@ -70,6 +76,7 @@ function Whole({
   sharedCalendarAccount,
   service,
   sheet,
+  outside,
 }: Extract<AccountPaneProps, { body: "pane" }>) {
   const t = useText("account");
   const own = useText("accountOwn");
@@ -105,6 +112,8 @@ function Whole({
         {who.at === "signedIn" ? <SettingLine label={own("signedInLabel")} value={who.address} /> : null}
         {password && factor ? (
           <Password model={password} factor={factor} formOpen={formOpen === true} />
+        ) : outside ? (
+          <PasswordOutside outside={outside} />
         ) : null}
       </SettingsSheet>
       {who.at === "signedIn" ? (
@@ -113,22 +122,28 @@ function Whole({
           note={{
             line: sharedCalendarAccount ? `${t("sharedCalendarLead")} ${t("lead")}` : t("lead"),
             acts: (
-              <Button kind="quiet" size="s" onPress={model.toErase}>
+              <Button
+                kind="quiet"
+                size="s"
+                mark={outside && "go"}
+                label={outside && nameWith(t("begin"), outside)}
+                onPress={model.toErase}
+              >
                 {t("begin")}
               </Button>
             ),
           }}
         />
       ) : null}
-      {who.at === "signedIn" ? (
+      {who.at === "signedIn" && !outside ? (
         <p className="oh-vh">{onPhone ? own("signOutOnPhone") : t("signOutBody")}</p>
       ) : null}
     </>
   );
   const foot =
-    who.at === "signedIn" ? (
+    who.at === "signedIn" && (!outside || outside.signsOut) ? (
       <ActionPanel
-        label={own(onPhone ? "thisPhone" : "thisBrowser")}
+        label={own(outside ? "ownComputer" : onPhone ? "thisPhone" : "thisBrowser")}
         items={[
           {
             id: "sign-out",
@@ -170,6 +185,18 @@ function SignOutLine(p: {
       </SettingLine>
       <SettingNote>{p.said}</SettingNote>
     </>
+  );
+}
+
+/** The password's line where its form is in the browser. */
+function PasswordOutside({ outside }: { readonly outside: Outside }) {
+  const change = useText("passwordChange")("submit");
+  return (
+    <SettingLine label={useText("accountOwn")("changeLabel")}>
+      <Button kind="quiet" size="s" mark="go" label={nameWith(change, outside)} onPress={outside.open}>
+        {change}
+      </Button>
+    </SettingLine>
   );
 }
 

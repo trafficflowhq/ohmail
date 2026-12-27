@@ -1,5 +1,6 @@
-import { useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
+import { useRef, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { Avatar, Button, Menu, MenuItem, Page, RadioLines, Slot, Tag } from "@ohmail/ui/base";
+import { useDecisionChoice } from "@ohmail/app-logic/mailboxes/first-run/use-decide";
 import type { FirstRunSender } from "@ohmail/app-logic/mailboxes/first-run/ground";
 import { DoorSheet } from "../../doors/stage/DoorSheet.js";
 import { SaidWith } from "../../text/Said.js";
@@ -13,8 +14,12 @@ export function Decide({ run, say }: StepProps): ReactNode {
   const onboarding = useText("onboarding");
   const anchor = useRef<HTMLButtonElement>(null);
   const placeOf = usePlaceKey(sender?.address, run.mailbox?.id);
-  const [open, setOpen] = useState(false);
-  const [place, setPlace] = useState<(typeof PLACES)[number]>(PLACES[0]);
+  const [open, setOpen] = useDecisionChoice(run.mailbox?.id, sender?.address, false);
+  const [place, setPlace] = useDecisionChoice<(typeof PLACES)[number]>(
+    run.mailbox?.id,
+    sender?.address,
+    PLACES[0],
+  );
   const other = place.to === "screened" ? PLACES[0] : PLACES[3];
   if (sender === null || run.wait.awaiting) {
     return (

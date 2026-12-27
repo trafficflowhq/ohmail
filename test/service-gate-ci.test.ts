@@ -37,8 +37,11 @@ function started(job: Job): { name: keyof typeof TEST_SERVICES; when?: string }[
   return out;
 }
 
+/** How a step runs tests: by vitest itself, or by the script that runs a shard's files side by side. */
+const RUNS_TESTS = /\bnpx vitest run\b|\bside-by-side\.mjs\b/;
+
 describe("the jobs that run the suite", () => {
-  const vitestJobs = Object.entries(ci.jobs).filter(([, j]) => (j.steps ?? []).some((s) => /\bnpx vitest run\b/.test(s.run ?? "")));
+  const vitestJobs = Object.entries(ci.jobs).filter(([, j]) => (j.steps ?? []).some((s) => RUNS_TESTS.test(s.run ?? "")));
 
   it("are found, and the shard job starts all four services", () => {
     expect(vitestJobs.map(([k]) => k)).toEqual(expect.arrayContaining(["suite", "alone", "sqlite", "desktop"]));
@@ -48,7 +51,7 @@ describe("the jobs that run the suite", () => {
   it("require every service they start, a conditional one under the same condition", () => {
     const problems: string[] = [];
     for (const [key, job] of vitestJobs) {
-      const testSteps = (job.steps ?? []).filter((s) => /\bnpx vitest run\b/.test(s.run ?? ""));
+      const testSteps = (job.steps ?? []).filter((s) => RUNS_TESTS.test(s.run ?? ""));
       for (const svc of started(job)) {
         const v = TEST_SERVICES[svc.name].require;
         for (const step of testSteps) {

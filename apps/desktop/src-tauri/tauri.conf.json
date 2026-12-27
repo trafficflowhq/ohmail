@@ -1,6 +1,6 @@
 {
   "productName": "ohmail",
-  "version": "2.2.34",
+  "version": "2.2.35",
   "identifier": "io.ohmail.desktop",
   "build": {
     "frontendDist": "../dist"

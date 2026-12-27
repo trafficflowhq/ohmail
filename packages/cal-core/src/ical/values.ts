@@ -77,9 +77,9 @@ export function parseDate(value: string): PlainDate | null {
   return isValidDate(year, month, day) ? { kind: "date", year, month, day } : null;
 }
 
-/** A clock reading and whether it carries the trailing Z. Seconds may be left out; a leap second reads as :59. The T and Z may be lower case. Seconds may carry a decimal tail of nothing but zeros, one digit or more. */
+/** A clock reading and whether it is an instant: the trailing Z or an explicit zero offset, `+0000` or `+00:00`. Seconds may be left out; a leap second reads as :59. The T and Z may be lower case. Seconds may carry a decimal tail of nothing but zeros, one digit or more. */
 export function parseDateTime(value: string): { wall: Wall; utc: boolean } | null {
-  const m = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(?:(\d{2})(?:\.0+)?)?(Z)?$/i.exec(value);
+  const m = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(?:(\d{2})(?:\.0+)?)?(Z|\+00:?00)?$/i.exec(value);
   if (!m) return null;
   const [year, month, day, hour, minute] = [
     Number(m[1]),

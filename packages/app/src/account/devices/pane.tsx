@@ -9,11 +9,12 @@
  */
 import { useEffect, useSyncExternalStore, type ReactNode } from "react";
 import { useFrame } from "../../frame/index.js";
-import { confirmedAccountForScope, type HostContract } from "../../host/index.js";
+import { accountInView, type HostContract } from "../../host/index.js";
 import type { PaneBodyProps, PaneSheet, SettingsPane } from "../../settings/contract.js";
 import { PANE_FACTS, paneOf } from "../../settings/facts.js";
 import { accountBodies } from "../bodies.js";
 import type { FactorSlot, QrSlot } from "../contract.js";
+import { useStandingRead } from "../../settings/standing-read.js";
 import { useDeviceLine, type DeviceLabel } from "../../settings/values.js";
 import { lazyView } from "../../frame/lazy-view.js";
 import type { DevicesDoor } from "./model.js";
@@ -56,33 +57,24 @@ export function devicesPane(parts: DevicesPaneParts): SettingsPane {
   };
   function useSummary() {
     const { host, route } = useFrame();
-    const owner = confirmedAccountForScope(host);
+    const owner = accountInView(host);
     const open = route.sub === "devices";
     const seen = useSyncExternalStore(subscribe, read, () => null);
     const watch = parts.useWatch?.();
-    useEffect(() => {
-      const readSessions = parts.readSessions;
-      if (!owner || !readSessions || open) return;
-      let current = true;
-      let asked = 0;
-      const refresh = () => {
+    const { readSessions } = parts;
+    useStandingRead(
+      open || !readSessions ? null : owner,
+      async (account) => {
         const before = snapshot;
-        const mine = ++asked;
-        void readSessions(owner)
-          .then((devices) => {
-            if (!current || mine !== asked || before !== snapshot) return;
-            snapshot = { owner, devices, browsers: 0, pairing: false };
-            for (const listener of listeners) listener();
-          })
-          .catch(() => {});
-      };
-      refresh();
-      const stop = watch?.(refresh);
-      return () => {
-        current = false;
-        stop?.();
-      };
-    }, [owner, watch, open]);
+        const devices = await readSessions!(account);
+        return () => {
+          if (before !== snapshot) return;
+          snapshot = { owner: account, devices, browsers: 0, pairing: false };
+          for (const listener of listeners) listener();
+        };
+      },
+      watch,
+    );
     const own = seen?.owner === owner ? seen : null;
     const line = useDeviceLine(own?.devices ?? null, own?.browsers);
     return line ? { ...line, hot: own?.pairing } : null;
@@ -92,7 +84,7 @@ export function devicesPane(parts: DevicesPaneParts): SettingsPane {
     const watch = parts.useWatch?.();
     const model = useDevices(door, watch);
     const { host } = useFrame();
-    const owner = confirmedAccountForScope(host);
+    const owner = accountInView(host);
     const pairing = model.made !== null;
     useEffect(() => {
       if (owner === null || model.list.at !== "read") return;
