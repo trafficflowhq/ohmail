@@ -333,6 +333,15 @@ export async function buildEvents(db: Db, accountId: string, ids: readonly strin
   }).from(calEvents)
     .where(and(eq(calEvents.accountId, accountId), inArray(calEvents.id, dav.map(({ id }) => id))));
   const textById = new Map(originals.map(({ id, original }) => [id, original] as const));
+  // The same stored object can back many rows (a shared calendar); read it once for the organizer.
+  const organizerByText = new Map<string, string | null>();
+  const organizerOf = (text: string): string | null => {
+    const shown = organizerByText.get(text);
+    if (shown !== undefined) return shown;
+    const value = storedObjectFacts(text, null).organizer;
+    organizerByText.set(text, value);
+    return value;
+  };
   const sourcesById = new Map(sources.map((item) => [item.id, item] as const));
   const records = new Map<string, CalendarEventRecord>();
   const own = detailed.some((r) => r.organizer !== null)
@@ -377,7 +386,7 @@ export async function buildEvents(db: Db, accountId: string, ids: readonly strin
     const text = textById.get(r.id);
     const projected = text == null
       ? (r.provider === "caldav" && r.recurrenceId !== "" && r.organizer !== null ? "" : r.organizer)
-      : storedObjectFacts(text, null).organizer;
+      : organizerOf(text);
     const organizer = addressKey(projected);
     const connectionAddress = organizerPrincipalAddress(r.principal);
     const ownOrganizer = copy ? copy.ownOrganizer === true : (r.access !== "busy" && !!organizer && !r.partial &&

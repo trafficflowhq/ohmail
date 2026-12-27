@@ -16,6 +16,7 @@ import { NONE } from "../host/index.js";
 import { useFrame, useReport } from "../frame/commands.js";
 import { useCalendarOwnAddresses } from "../calendar/own-addresses.js";
 import { useText } from "../text/index.js";
+import { useResultText } from "../text/use-result-text.js";
 import type { CalendarEventFace } from "../calendar/faces.js";
 import { CalendarRecordScope } from "../calendar/EventActionQuestion.js";
 import type { AnswerSwitchProps } from "@ohmail/ui/calendar";
@@ -29,8 +30,8 @@ export function useInvitationAnswer(port: CalendarPort | typeof NONE) {
   const calendarOnly = host.capabilities.products === "calendar";
   const own = useMemo(() => addresses && new Set(addresses.map((a) => a.trim().toLowerCase())), [addresses]);
   const report = useReport();
-  const e = useText("event");
-  const t = useText("invitations");
+  const e = useResultText(useText("event"));
+  const t = useResultText(useText("invitations"));
   const pending = useRef(new Map<string, symbol>());
   useLayoutEffect(
     () => () => {
@@ -74,7 +75,7 @@ export function useInvitationAnswer(port: CalendarPort | typeof NONE) {
     const current = invitation(recordId);
     if (pending.current.has(recordId)) return;
     if (reviewed.base !== current?.updatedAt) {
-      report(e("refusal.changed"));
+      report(e.current("refusal.changed"));
       return;
     }
     if (!current?.myAnswer || (current.myAnswer === value && !reviewed.answerAgain)) return;
@@ -91,10 +92,10 @@ export function useInvitationAnswer(port: CalendarPort | typeof NONE) {
           reviewed.occurrence === null ? { kind: "record" } : { kind: "occurrence", at: reviewed.occurrence },
       });
       if (pending.current.get(recordId) !== request) return;
-      if (outcome.verdict?.kind === "taken") report(t(`answer.${value}`));
-      else if (outcome.say !== null) report(e(outcome.say));
+      if (outcome.verdict?.kind === "taken") report(t.current(`answer.${value}`));
+      else if (outcome.say !== null) report(e.current(outcome.say));
     } catch {
-      if (pending.current.get(recordId) === request) report(e("refusal.unknown"));
+      if (pending.current.get(recordId) === request) report(e.current("refusal.unknown"));
     } finally {
       if (pending.current.get(recordId) === request) pending.current.delete(recordId);
     }
@@ -102,7 +103,7 @@ export function useInvitationAnswer(port: CalendarPort | typeof NONE) {
   const answerRecord = (record: CalendarEventRecord, value: InvitationAnswer, seriesBase?: string) => {
     const occurrence = record.recurrenceId || null;
     if (occurrence !== null && !seriesBase) {
-      report(e("refusal.changed"));
+      report(e.current("refusal.changed"));
       return;
     }
     return answer(record.id, value, {

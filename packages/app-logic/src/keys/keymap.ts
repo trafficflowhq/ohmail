@@ -378,8 +378,8 @@ export function useKeymapStore(): Store {
     return [...of("overlay"), ...of("view"), ...of("global")];
   }, []);
 
-  /** The half-typed sequence (`g`, waiting for `o`), and its expiry. */
-  const pending = useRef<{ key: string; at: number } | null>(null);
+  /** The half-typed sequence (`g`, waiting for `o`), its expiry, and the crossing mark below. */
+  const pending = useRef<{ key: string; at: number; crossing?: boolean } | null>(null);
 
   /**
    * How many writing surfaces are mounted right now. A COUNT, not a boolean, for the same
@@ -427,6 +427,9 @@ export function useKeymapStore(): Store {
 
   const dispatch = useCallback(
     (e: KeyboardEvent, inModalOnly = false) => {
+      /* A prefix marked as crossed survived a key that never reached this walk — the mark is
+         spent now that one has, so the next key cannot read it as a stolen key. */
+      if (pending.current) pending.current.crossing = false;
       /* A KEY OF A WORD BEING COMPOSED is the input method's: Escape takes back a candidate and Enter picks one.
          No binding runs and a chord in flight ends. One browser says so by the key code alone. */
       if (e.isComposing || e.keyCode === 229) {
@@ -613,11 +616,22 @@ export function useKeymapStore(): Store {
     /* By the global object, as the package's other window-level listeners do — the shared tree
        names no web global. In a browser globalThis IS the window the blur fires on, and every
        press on the page passes it on the way down. */
+    /* A CONTROL'S OWN KEY, SEEN ON THE WAY DOWN. A capture listener on the global object sees
+       every keydown before the bubble walk. A prefix already marked means the previous key never
+       reached `dispatch` — a control stopped it, like the conversation squares taking an arrow —
+       so the sequence is over. Otherwise mark the prefix: if this very key is then stopped before
+       the walk, the mark stands, and the next key cancels. */
+    const onCapture = () => {
+      if (pending.current?.crossing) cancelSequence();
+      else if (pending.current) pending.current.crossing = true;
+    };
     document.addEventListener("keydown", onKey);
+    globalThis.addEventListener("keydown", onCapture, true);
     globalThis.addEventListener("blur", cancelSequence);
     globalThis.addEventListener("pointerdown", cancelSequence, true);
     return () => {
       document.removeEventListener("keydown", onKey);
+      globalThis.removeEventListener("keydown", onCapture, true);
       globalThis.removeEventListener("blur", cancelSequence);
       globalThis.removeEventListener("pointerdown", cancelSequence, true);
     };

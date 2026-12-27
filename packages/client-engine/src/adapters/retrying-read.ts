@@ -38,17 +38,16 @@ export function retryAfterIn(raw: string | null | undefined): number | null {
   if (raw === null || raw === undefined) return null;
   const trimmed = raw.trim();
   if (trimmed === "") return null;
-  const named = secondsMs(trimmed) ?? joinedRetryAfterMs(trimmed);
-  if (named !== null) return named;
+  const seconds = secondsMs(trimmed);
+  if (seconds !== null) return seconds;
+  const now = Date.now();
+  const listed = listOfDelaysMs(trimmed, now);
+  if (listed !== null) return listed;
   // A bare asctime (no zone) is parsed as local time; HTTP dates are UTC, so
   // only there the GMT suffix is appended for Date.parse.
-  const bareAsctime =
-    /^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun) (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) [ \d]\d \d{2}:\d{2}:\d{2} \d{4}$/.test(
-      trimmed,
-    );
-  const when = Date.parse(bareAsctime ? `${trimmed} GMT` : trimmed);
+  const when = Date.parse(ASCETIME.test(trimmed) ? `${trimmed} GMT` : trimmed);
   if (Number.isNaN(when)) return null;
-  return Math.max(0, when - Date.now());
+  return Math.max(0, when - now);
 }
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => { setTimeout(resolve, ms); });
@@ -60,41 +59,51 @@ const sleep = (ms: number): Promise<void> => new Promise((resolve) => { setTimeo
  */
 export const RATE_LIMIT_WAIT_MAX_MS = 60_000;
 
-const WEEKDAY = /^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)$/;
-const HTTP_DATE = /^[A-Z][a-z]{2}, \d{2} [A-Z][a-z]{2} \d{4} \d{2}:\d{2}:\d{2} GMT$/;
+const WEEKDAY = /^(?:Mon(?:day)?|Tue(?:sday)?|Wed(?:nesday)?|Thu(?:rsday)?|Fri(?:day)?|Sat(?:urday)?|Sun(?:day)?)$/i;
+const HTTP_DATE = /^[a-z]+, \d{1,2}(?:[ \t]+[a-z]{3}[ \t]+\d{4}|-[a-z]{3}-\d{2})[ \t]+\d{2}:\d{2}:\d{2}[ \t]+GMT$/i;
+/** A bare asctime carries no zone but means UTC; the day is space-padded when under ten. */
+const ASCETIME =
+  /^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun) (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) [ \d]\d \d{2}:\d{2}:\d{2} \d{4}$/;
 
 /**
- * Two proxies or gates can each add a `Retry-After`, and the answer arrives joined
- * ("5, 5", "1.5, 3", or seconds beside a whole date). The shared parser would read that
- * string as a date and find no interval, so a joined list is read here: each field is
- * seconds — whole or fractional — or a complete IMF-fixdate whose weekday, held before a
- * comma, belongs to the date that follows. One reading of the clock serves the whole
- * list; any field that does not read, or fewer than two values, hands the line back to
- * the whole-header parse.
+ * Several delays asked for at once: proxies or gates can each add a `Retry-After`, so the answer
+ * arrives joined ("5, 5", "1.5, 3", or seconds beside a whole date). Each comma field is seconds —
+ * whole or fractional — or a date; a lone weekday field belongs to the date that follows. Empty
+ * fields are set aside before pairing. The longest wait is returned when every field reads, a
+ * single complete delay included; null leaves the whole line to the reading it had.
  */
-function joinedRetryAfterMs(raw: string | null): number | null {
-  if (raw === null || !raw.includes(",")) return null;
-  const fields = raw.split(",");
-  if (fields.length < 2) return null;
-  const now = Date.now();
-  let best = 0;
-  let count = 0;
+function listOfDelaysMs(text: string, now: number): number | null {
+  const fields = text
+    .split(",")
+    .map((field) => field.trim())
+    .filter((field) => field !== "");
+  let longest: number | null = null;
   for (let at = 0; at < fields.length; at++) {
-    let field = fields[at]!.trim();
+    let field = fields[at]!;
     if (WEEKDAY.test(field) && at + 1 < fields.length) {
-      field = `${field}, ${fields[at + 1]!.trim()}`;
+      field = `${field}, ${fields[at + 1]!}`;
       at++;
     }
-    let ms: number | null = secondsMs(field);
-    if (ms === null && HTTP_DATE.test(field)) {
-      const when = Date.parse(field);
-      ms = Number.isNaN(when) ? null : when - now;
-    }
+    const ms = fieldMs(field, now);
     if (ms === null) return null;
-    best = Math.max(best, ms);
-    count++;
+    if (longest === null || ms > longest) longest = ms;
   }
-  return count >= 2 ? best : null;
+  return longest === null ? null : Math.max(0, longest);
+}
+
+/** One field as a wait in milliseconds from `now`: seconds, or a date — bare asctime read as UTC — minus `now`. */
+function fieldMs(field: string, now: number): number | null {
+  const seconds = secondsMs(field);
+  if (seconds !== null) return seconds;
+  if (HTTP_DATE.test(field)) {
+    const parsed = Date.parse(field);
+    return Number.isNaN(parsed) ? null : parsed - now;
+  }
+  if (ASCETIME.test(field)) {
+    const parsed = Date.parse(`${field} GMT`);
+    return Number.isNaN(parsed) ? null : parsed - now;
+  }
+  return null;
 }
 
 /** The wait this answer asks for before the same read, or null when it is handed back as it is. */

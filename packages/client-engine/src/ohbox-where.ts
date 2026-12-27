@@ -119,6 +119,7 @@ export function filedSinceVisit(
 export interface CheckedRow {
   status: string | null;
   syncBlockedSince?: string | null;
+  unreachableSince?: string | null;
   lastSyncAt?: string | null;
   /** Cloud-paired desktop only: Cloud's own scan. Present-but-null is "not known yet". */
   hostedLastSyncAt?: string | null;
@@ -132,8 +133,8 @@ export function mailboxCheckedAt(row: Pick<CheckedRow, "hostedLastSyncAt" | "las
 /**
  * WHEN EVERY MAILBOX WAS LAST CHECKED — the oldest scan stamp, so "Checked" holds for each one.
  * `null` unless the facts were read within {@link CHECKED_FACTS_MAX_AGE_MS} and every mailbox that
- * is not disabled is connected, unblocked and stamped. A row carrying `hostedLastSyncAt` is read by
- * it alone, so a Cloud-paired desktop never shows its own pull as a check.
+ * is not disabled is connected, unblocked, reachable and stamped. A row carrying `hostedLastSyncAt`
+ * is read by it alone, so a Cloud-paired desktop never shows its own pull as a check.
  */
 export function lastCheckedAt(
   rows: readonly CheckedRow[] | null | undefined,
@@ -145,7 +146,7 @@ export function lastCheckedAt(
   let oldest: { at: number; iso: string } | null = null;
   for (const r of rows) {
     if (r.status === "disabled") continue;
-    if (r.status !== "connected" || r.syncBlockedSince) return null;
+    if (r.status !== "connected" || r.syncBlockedSince || typeof r.unreachableSince === "string") return null;
     const checked = mailboxCheckedAt(r);
     if (!checked) return null;
     const at = Date.parse(checked);

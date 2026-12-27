@@ -185,7 +185,7 @@ async function pullOnce(
             row.syncBlockedReason === "awaiting_credentials" ||
             row.syncBlockedReason === "provider_unavailable");
         if (failed) failing.add(row.id);
-        else if (!retrying) failing.delete(row.id);
+        else if (check ? !retrying && pullChecked(row, check.since) : !retrying) failing.delete(row.id);
         // A paired desktop's local pull cannot settle a hosted request.
         if (check && (failed || (!retrying && pullChecked(row, check.since)))) {
           requested.set(row.id, { ...check, answer: row });

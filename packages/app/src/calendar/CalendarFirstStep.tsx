@@ -3,6 +3,8 @@ import { useBrowserOnline } from "@ohmail/app-logic/session/browser-online";
 import { calendarOf } from "../frame/product.js";
 import { createContext, useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { readerZones, type CalendarPort } from "@ohmail/app-logic/calendar";
+import { useDayClock } from "@ohmail/app-logic/session/day-clock";
+import { dayValue } from "@ohmail/app-logic/text/format";
 import { Empty } from "@ohmail/ui/base";
 import { CalendarHead, InvitationCard } from "@ohmail/ui/calendar";
 import type { PaneProps } from "../frame/contract.js";
@@ -122,6 +124,7 @@ export function CalendarFirstStep({ plan, recovery }: Pick<PaneProps, "plan"> & 
   const text = useText("readerInvitation");
   const locale = useLocale();
   const zone = useTimeZone();
+  const today = dayValue(useDayClock(null, zone).toISOString(), zone);
   const pending = openFace(route, [], undefined, useCalendarInvitation().current);
   const words: Record<string, string> = pending ? { invitation: pending.id } : {};
   const preview = useMailPatterns();
@@ -162,7 +165,7 @@ export function CalendarFirstStep({ plan, recovery }: Pick<PaneProps, "plan"> & 
         <InvitationCard
           kind={text("invitation")}
           title={pending.title}
-          when={calendarInterval(pending, zone, readerZones(), pending.ref.day, locale, t)}
+          when={calendarInterval(pending, zone, readerZones(), today, locale, t)}
         />
       )}
       <Empty

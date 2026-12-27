@@ -44,6 +44,7 @@ import {
   ruleMatchKey,
 } from "@ohmail/client-engine";
 import type { DecisionDestination } from "../screener/decision.js";
+import { labelKey } from "../text/label-key.js";
 import { canonicalDestination } from "@trafficflow/core/folder-name";
 import { heldSortMs } from "@trafficflow/core/consent-placement";
 import { ruleMatchesSender } from "./sender-audit.js";
@@ -215,17 +216,27 @@ export function ownFolderName(
 ): string {
   const folders = among.map(ownFolderOf).filter((o): o is { mailboxId: string; path: string } => o !== null);
   const twoOf = (path: string) => path.split("/").filter(Boolean).slice(-2).join("/");
+  // One branch across mailboxes when spellings read alike; within a mailbox only the exact path is the same branch.
+  const sameBranch = (f: { mailboxId: string; path: string }, o: { mailboxId: string; path: string }) =>
+    f.mailboxId === o.mailboxId ? f.path === o.path : labelKey(f.path) === labelKey(o.path);
   const nameOf = (o: { mailboxId: string; path: string }): string => {
     const leaf = folderLeaf(o.path);
-    const others = folders.filter((f) => f.path !== o.path && folderLeaf(f.path) === leaf);
+    const others = folders.filter(
+      (f) => !sameBranch(f, o) && labelKey(folderLeaf(f.path)) === labelKey(leaf),
+    );
     if (others.length === 0) return leaf;
     const two = twoOf(o.path);
-    return others.some((f) => f.mailboxId === o.mailboxId && twoOf(f.path) === two) ? o.path : two;
+    return others.some((f) => f.mailboxId === o.mailboxId && labelKey(twoOf(f.path)) === labelKey(two))
+      ? o.path
+      : two;
   };
   const name = nameOf(place);
-  const leaf = folderLeaf(place.path);
+  const leaf = labelKey(folderLeaf(place.path));
   const twin = folders.some(
-    (o) => o.mailboxId !== place.mailboxId && folderLeaf(o.path) === leaf && nameOf(o) === name,
+    (o) =>
+      o.mailboxId !== place.mailboxId &&
+      labelKey(folderLeaf(o.path)) === leaf &&
+      labelKey(nameOf(o)) === labelKey(name),
   );
   return twin && inMailbox ? inMailbox(name, place.mailboxId) : name;
 }

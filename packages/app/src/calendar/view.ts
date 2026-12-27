@@ -6,7 +6,7 @@
 import type { ComponentType, KeyboardEvent, PointerEvent, ReactNode } from "react";
 import type { GridEvent, GridItem, HeldEdge, PlainDate, ZoneSource } from "@ohmail/app-logic/calendar";
 import type { EventRef, LayoutPlan } from "../frame/contract.js";
-import { calendarComposing } from "./event-card-keys.js";
+import { calendarCommandBlocked } from "./event-card-keys.js";
 
 export type { EventRef };
 
@@ -113,7 +113,7 @@ export function timedResizeProps(
     onResizeKey:
       start || end
         ? (event: KeyboardEvent<HTMLButtonElement>) => {
-            if (calendarComposing(event.nativeEvent)) return;
+            if (calendarCommandBlocked(event.repeat, event.nativeEvent)) return;
             if (!event.altKey || event.ctrlKey || event.metaKey) return;
             if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
             if (event.shiftKey ? !start : !end) return;

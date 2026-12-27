@@ -5,6 +5,7 @@
 import type { RefObject } from "react";
 import type { OhboxRow } from "@ohmail/client-engine";
 import type { OhboxListModel } from "@ohmail/app-logic/ohbox";
+import { mayMarkUnread } from "@ohmail/app-logic/reader";
 import type { RowSides, SideVerb } from "../touch/index.js";
 import type { useText } from "../text/index.js";
 
@@ -26,6 +27,7 @@ export function ohboxRowSides(
     icon: "unread",
     press: () => model.current.markUnread(row.openTarget),
   };
-  if (route) return { right: route, left: unread ? markRead : markUnread };
-  return unread ? { left: markRead } : { right: markUnread };
+  if (unread) return route ? { right: route, left: markRead } : { left: markRead };
+  if (!mayMarkUnread(row.openTarget)) return route ? { right: route } : {};
+  return route ? { right: route, left: markUnread } : { right: markUnread };
 }
