@@ -168,26 +168,35 @@ function useFolderFind(
           })
       : null,
   );
-  const extra = useMemo(() => {
-    if (!filtering || folder === null || whole.rows.length === 0) return [];
-    const have = new Set(surface.map((m) => m.id));
-    const out: EngineMessage[] = [];
+  const extra = useMemo((): { hits: EngineMessage[]; added: EngineMessage[] } => {
+    if (!filtering || folder === null || whole.rows.length === 0) return { hits: [], added: [] };
+    const byId = new Map(surface.map((m): [string, EngineMessage] => [m.id, m]));
+    const seen = new Set(local.map((m) => m.id));
+    const hits: EngineMessage[] = [];
+    const added: EngineMessage[] = [];
     for (const r of whole.rows) {
-      if (have.has(r.id) || held.has(r.id)) continue;
+      if (seen.has(r.id) || held.has(r.id)) continue;
       const own = atStamp(derived, presented.get<EngineMessage>("message", r.id));
-      if (own === undefined) out.push(r);
-      else if (own.mailboxId === folder.mailboxId && own.folder === folder.name) out.push(own);
+      const chosen = own ?? byId.get(r.id) ?? r;
+      /* The check stands on the chosen row, so a stale move keeps a letter out. */
+      if (chosen.mailboxId !== folder.mailboxId || chosen.folder !== folder.name) continue;
+      seen.add(r.id);
+      hits.push(chosen);
+      if (!byId.has(r.id)) added.push(chosen);
     }
-    return out;
-  }, [filtering, folder, whole.rows, surface, held, presented, derived]);
-  const rows = useMemo(() => (filtering ? [...local, ...extra] : null), [filtering, local, extra]);
+    return { hits, added };
+  }, [filtering, folder, whole.rows, surface, local, held, presented, derived]);
+  const rows = useMemo(() => (filtering ? [...local, ...extra.hits] : null), [filtering, local, extra]);
   const asking = filtering && !whole.local;
   return {
     rows,
-    surface: useMemo(() => (extra.length === 0 ? surface : [...surface, ...extra]), [surface, extra]),
+    surface: useMemo(
+      () => (extra.added.length === 0 ? surface : [...surface, ...extra.added]),
+      [surface, extra],
+    ),
     find: {
       filtering,
-      pending: asking && !whole.done && local.length + extra.length === 0,
+      pending: asking && !whole.done && local.length + extra.hits.length === 0,
       loading: asking && whole.loading,
       more: asking && !whole.done ? whole.more : null,
     },

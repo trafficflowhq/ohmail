@@ -275,6 +275,17 @@ interface FilingFacts {
   stuckRefusalClass: string | null;
 }
 
+/**
+ * The servers of a mailbox reached WITHOUT ENCRYPTION, as the last proof stored it and never as a port or a refusal
+ * suggests: the marker on each transport's own credential. A sign-out forgets it, and the next sign-in asks anew.
+ */
+function plaintextServersOf(facts: MailboxFacts): ProbeTransport[] {
+  return (["imap", "smtp"] as const).filter((leg) => {
+    const meta = (leg === "imap" ? facts.imapMeta : facts.smtpMeta) as { insecureConsent?: unknown } | null | undefined;
+    return meta?.insecureConsent === true;
+  });
+}
+
 /** What `toDTO` reads beside a mailbox row (`factsFor`). */
 interface MailboxFacts {
   readonly setAside: number;
@@ -283,12 +294,14 @@ interface MailboxFacts {
     "folder" | "highestmodseq" | "updatedAt" | "serverExists" | "budgetStopUid">>;
   /** The `imap` credential's meta; `undefined` when the mailbox has no such row. */
   readonly imapMeta: unknown;
+  /** The `smtp` credential's, on that rule. */
+  readonly smtpMeta: unknown;
   readonly pending: FilingFacts | undefined;
 }
 
 /** The facts of a mailbox with no failure, folder, credential or filing row. */
 const NO_FACTS: MailboxFacts = Object.freeze({
-  setAside: 0, folders: Object.freeze([]), imapMeta: undefined, pending: undefined,
+  setAside: 0, folders: Object.freeze([]), imapMeta: undefined, smtpMeta: undefined, pending: undefined,
 });
 
 /** A per-transport secret + its non-secret connection params (host/port/user/secure). */
@@ -692,9 +705,13 @@ interface PasswordBasis {
   signedOutAt: Date | null;
 }
 
-/** The edit gives a new incoming password, at most with its login, and says nothing of either server. */
+/**
+ * The edit gives a new incoming password, at most with its login, and moves neither server. A permission to give it to
+ * the incoming server without encryption is that server's alone: it never rides to the outgoing one.
+ */
+const WITH_A_PASSWORD: ReadonlySet<string> = new Set(["pass", "user", "allowInsecure"]);
 const namesPasswordAlone = ({ imap, smtp }: UpdateMailboxBody): boolean => smtp === undefined && Boolean(imap?.pass)
-  && Object.entries(imap!).every(([key, value]) => value === undefined || key === "pass" || key === "user");
+  && Object.entries(imap!).every(([key, value]) => value === undefined || WITH_A_PASSWORD.has(key));
 
 const sameCredential = (a: CredentialRow | undefined, b: CredentialRow | undefined): boolean =>
   a?.secretEnc === b?.secretEnc && a?.keyVersion === b?.keyVersion && stableJson(a?.meta ?? null) === stableJson(b?.meta ?? null);
@@ -1407,13 +1424,13 @@ export class MailboxService {
     ctx: ServiceContext, now: Date, ids: readonly string[], db: Db = ctx.db,
   ): Promise<Map<string, MailboxFacts>> {
     type Facts = {
-      setAside: number; folders: Array<MailboxFacts["folders"][number]>; imapMeta: unknown; pending: FilingFacts | undefined;
+      setAside: number; folders: Array<MailboxFacts["folders"][number]>; imapMeta: unknown; smtpMeta: unknown; pending: FilingFacts | undefined;
     };
     const out = new Map<string, Facts>();
     const entry = (id: string): Facts => {
       let f = out.get(id);
       if (!f) {
-        f = { setAside: 0, folders: [], imapMeta: undefined, pending: undefined };
+        f = { setAside: 0, folders: [], imapMeta: undefined, smtpMeta: undefined, pending: undefined };
         out.set(id, f);
       }
       return f;
@@ -1451,13 +1468,16 @@ export class MailboxService {
        * stored, so there is no `smtp` row to ask; the marker rides the imap row beside `smtpHost`.
        * Read from the credential rather than a column on `mailboxes`: the fact belongs to the
        * credential and must be rewritten by the same patch that stores a proven `smtp` row, or
-       * the two could disagree. At most one `imap` row per mailbox (the primary key). The meta
-       * alone: never `secret_enc`.
+       * the two could disagree. The outgoing row is read for one fact, whether it is reached without
+       * encryption. At most one row per mailbox and transport (the primary key). The meta alone:
+       * never `secret_enc`.
        */
-      const creds = db.select({ mailboxId: mailboxCredentials.mailboxId, meta: mailboxCredentials.meta })
+      const creds = db.select({
+        mailboxId: mailboxCredentials.mailboxId, transport: mailboxCredentials.transport, meta: mailboxCredentials.meta,
+      })
         .from(mailboxCredentials)
         .innerJoin(mailboxes, eq(mailboxes.id, mailboxCredentials.mailboxId))
-        .where(and(scope, eq(mailboxCredentials.transport, "imap")));
+        .where(and(scope, inArray(mailboxCredentials.transport, ["imap", "smtp"])));
 
       // Our own filings the mail server has not applied yet (see `MailboxDTO.pendingMoves`). A
       // COUNT, never the rows. Joined through `messages` because `folder_state` carries no mailbox
@@ -1533,7 +1553,7 @@ export class MailboxService {
       const [asideRows, folderRows, credentialRows, filingRows] = await Promise.all([aside, folders, creds, filings]);
       for (const a of asideRows) entry(a.mailboxId).setAside = a.n;
       for (const { mailboxId, ...f } of folderRows) entry(mailboxId).folders.push(f);
-      for (const c of credentialRows) entry(c.mailboxId).imapMeta = c.meta;
+      for (const c of credentialRows) entry(c.mailboxId)[c.transport === "smtp" ? "smtpMeta" : "imapMeta"] = c.meta;
       for (const { mailboxId, ...p } of filingRows) entry(mailboxId).pending = p;
     }
     return out;
@@ -3656,6 +3676,7 @@ export class MailboxService {
     const providerConfirms = typeof imapHost === "string" && imapHost.trim() !== ""
       ? providerAuthservIds(imapHost).size > 0 || this.deps.signatureChecks === true
       : undefined;
+    const plaintextServers = plaintextServersOf(facts);
     const folders: MailboxFolderSummary[] = fRows.map((f) => ({
       folder: f.folder,
       hasSyncCursor: f.highestmodseq != null,
@@ -3809,6 +3830,8 @@ export class MailboxService {
       organizedByThisInstall: this.deps.installId !== undefined
         && m.organizedByInstallId !== null
         && m.organizedByInstallId === this.deps.installId,
+      // Only where the last proof found one: an answer without it is a mailbox with none, or an older server.
+      ...(plaintextServers.length > 0 ? { plaintextServers } : {}),
       // UNCONDITIONAL, `pendingMoves`' rule: a set-aside message sits in a `connected` mailbox.
       setAside: facts.setAside,
       // THE CONSENT STAMP, beside the role rather than derived from it — the two are independent

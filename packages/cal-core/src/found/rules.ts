@@ -21,7 +21,7 @@ import {
   type DayMatch,
   type FormContext,
 } from "./grammar.js";
-import { lexiconOf, type HalfWord, type Lexicon } from "./lexicon.js";
+import { lexiconOf, NOON_WORDS, type HalfWord, type Lexicon } from "./lexicon.js";
 import {
   FoundStepsSpent,
   foundLetterText,
@@ -331,12 +331,10 @@ function endsSentence(w: Walk, i: number, t: Token, before: Token | undefined): 
   const { r, lex } = w;
   if (t.kind === "break") {
     const label = look(r, i + 1);
-    return !(
-      label?.kind === "word" &&
-      lex.timeLabels.has(label.low) &&
-      isStop(look(r, i + 2), ":") &&
-      look(r, i + 3)?.kind === "num"
-    );
+    if (!(label?.kind === "word" && lex.timeLabels.has(label.low) && isStop(look(r, i + 2), ":")))
+      return true;
+    const value = look(r, i + 3);
+    return !(value?.kind === "num" || (value?.kind === "word" && NOON_WORDS.has(value.low)));
   }
   if (t.kind !== "mark") return false;
   if (t.low === "!" || t.low === "?" || t.low === ";") return true;

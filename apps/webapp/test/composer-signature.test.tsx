@@ -283,8 +283,8 @@ describe("both send paths derive with effectiveSignature and seal with withSigna
     expect(compose).toContain(hasContent);
     expect(compose).toContain(seal);
     expect(compose.indexOf(hasContent)).toBeLessThan(compose.indexOf(seal));
-    // Between the seal and the send stand the files alone, which touch no words.
-    expect(compose).toContain("const composeLeaves = composeFiles.press(composePressed);");
+    // Between the seal and the send stand the sender's name as its line shows it and the files: neither touches a word.
+    expect(compose).toContain("shownUnder(composePressed, composeFrom.mailboxId, senderNameShown)");
     expect(compose).toContain("mailSend.send(composeLeaves, pressOpts)");
     // The fresh-send branch is GONE by ruling: after an unverified send nothing may re-send under
     // a new key, so that second sealed call site no longer exists. Its absence is the assertion.
@@ -295,10 +295,10 @@ describe("both send paths derive with effectiveSignature and seal with withSigna
     ).not.toContain("withSignature(fresh, sigText)");
     // The reply arm: seal wraps the mutation literal; the forward arm seals the same text.
     expect(src).toMatch(/const replyPressed = withSignature<MailSendMutation>\(\s*\{/);
-    expect(src).toContain("const replyLeaves = replyFiles.press(replyPressed);");
+    expect(src).toContain("shownUnder(replyPressed, from.mailboxId ?? parentMailbox, senderNameShown)");
     expect(src).toMatch(/mailSend\.send\(\s*replyLeaves,\s*withDone\(/);
     expect(src).toMatch(/const fwdPressed = withLaneRow\(\s*fwdRow,\s*fwdBase,\s*withSignature\(\s*forwardSend\(parent, \{/);
-    expect(src).toContain("const fwdLeaves = replyFiles.press(fwdPressed);");
+    expect(src).toContain("shownUnder(fwdPressed, from.mailboxId ?? parent.mailboxId, senderNameShown)");
     expect(src).toMatch(/mailSend\.send\(\s*fwdLeaves,\s*withDone\(/);
     // Both derive through effectiveSignature over the server-confirmed map. Counted on the
     // exact name so `effectiveSignatureHtml` cannot pad the total — they are two derivations

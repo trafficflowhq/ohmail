@@ -56,8 +56,9 @@ export async function openSettingsConnect(
       }),
     }));
   });
-  const mailboxes = await within(host).findByRole("region", { name: words.settings.mailboxes });
-  const add = await within(mailboxes).findByRole("button", { name: words.mailboxes.connect });
+  await within(host).findByRole("region", { name: words.settings.mailboxes });
+  // The page's own press stands at its foot, outside the scrolled region.
+  const add = await within(host).findByRole("button", { name: words.mailboxes.connect });
   await act(async () => { fireEvent.click(add); });
   const dialog = await within(host).findByRole<HTMLDivElement>("dialog");
   await within(dialog).findByRole("button", { name: words.providerPicker.otherShort });

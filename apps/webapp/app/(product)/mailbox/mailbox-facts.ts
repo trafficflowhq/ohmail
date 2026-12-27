@@ -111,6 +111,8 @@ export function toMailboxFacts(m: MailboxDTO, service?: MailboxFacts["service"])
     // absent is a server that cannot say, and it withholds one sentence rather than guessing at
     // a limitation that may not apply.
     authKind: m.authKind,
+    // SPREAD: absent is none, or a server older than the field, and the edit form then asks after a refusal.
+    ...("plaintextServers" in m ? { plaintextServers: m.plaintextServers } : {}),
     lastSyncAt: m.lastSyncAt,
     ...("inboxCheckedAt" in m ? { inboxCheckedAt: m.inboxCheckedAt } : {}),
     // WHEN the first import finished (mail 0038), or null while it has not. The ladder in

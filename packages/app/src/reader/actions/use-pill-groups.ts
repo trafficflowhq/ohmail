@@ -1,10 +1,22 @@
-import { useEffect, useRef, type DOMAttributes, type RefObject } from "react";
+import { useEffect, useRef, type DOMAttributes, type KeyboardEvent, type RefObject } from "react";
+import { chordMatches } from "@ohmail/app-logic/keys";
+import { isComposingKey } from "@ohmail/ui/base";
 import type { OpenPanel } from "./panel-verbs.js";
+
+/* The keys the bar's menu buttons claim; every other gesture is left to whoever else wants it. */
+const PILL_KEYS = ["ArrowUp", "Enter", " "];
 
 const triggerOf = (target: EventTarget | null) =>
   target instanceof Element
     ? target.closest<HTMLButtonElement>("button[data-circle], button[data-more]")
     : null;
+
+/** The button to open a menu for, or null: not a trigger, already claimed, mid-composition, or another chord. */
+function pillTrigger(event: KeyboardEvent<HTMLDivElement>): HTMLButtonElement | null {
+  const trigger = triggerOf(event.target);
+  if (!trigger || event.defaultPrevented || isComposingKey(event.nativeEvent)) return null;
+  return PILL_KEYS.some((chord) => chordMatches(chord, event.nativeEvent)) ? trigger : null;
+}
 
 function groupOf(button: HTMLButtonElement) {
   return button.hasAttribute("data-more") ? "more" : button.dataset.id === "later" ? "later" : "place";
@@ -138,8 +150,8 @@ export function usePillGroups(
       hovering.current = false;
     },
     onKeyDownCapture(event) {
-      const trigger = triggerOf(event.target);
-      if (!trigger || !["ArrowUp", "Enter", " "].includes(event.key)) return;
+      const trigger = pillTrigger(event);
+      if (!trigger) return;
       event.preventDefault();
       event.stopPropagation();
       clearTimeout(leave.current);

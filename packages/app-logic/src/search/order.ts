@@ -52,6 +52,24 @@ export function orderHits(
   mailboxRank: SortRank = NO_RANK,
 ): readonly SearchHit[] {
   if (sort === "relevance") return items;
+  // Date sorts read each message once: stamp it up front, sort the decorated copies, map back.
+  if (sort === "date_desc" || sort === "date_asc") {
+    const dir = sort === "date_desc" ? -1 : 1;
+    const decorated = items.map((hit) => {
+      const message = hit.message;
+      return {
+        hit,
+        id: message.id,
+        at: stampOf(message) ?? (dir === -1 ? Number.NEGATIVE_INFINITY : Number.POSITIVE_INFINITY),
+      };
+    });
+    decorated.sort((x, y) => {
+      const byTime = dir === -1 ? y.at - x.at : x.at - y.at;
+      const byId = dir === -1 ? y.id.localeCompare(x.id) : x.id.localeCompare(y.id);
+      return byTime || byId;
+    });
+    return decorated.map((d) => d.hit);
+  }
   // One date resolution per message per ordering: the sort compares the same letters repeatedly.
   const resolve = stampsResolver();
   // `toSorted` is not available on every target this bundle supports; copy first so the memo
@@ -61,8 +79,6 @@ export function orderHits(
   out.sort((x, y) => {
     const a = x.message;
     const b = y.message;
-    if (sort === "date_desc") return byDate(a, b, -1, resolve) || b.id.localeCompare(a.id);
-    if (sort === "date_asc") return byDate(a, b, 1, resolve) || a.id.localeCompare(b.id);
     if (sort === "sender") {
       const cmp = a.from.address.toLowerCase().localeCompare(b.from.address.toLowerCase());
       // Newest-first WITHIN a sender: address-major with arbitrary dates inside a block is not

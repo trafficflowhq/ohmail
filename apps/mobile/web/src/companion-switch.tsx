@@ -24,8 +24,8 @@ export function companionSwitch(
     signals.online.subscribe(() => { if (signals.online.read()) void refresh(); });
   }
 
-  return function CompanionSwitch({ kind, onRail }: Pick<SwitcherProps, "kind" | "onRail">) {
-    const available = useSyncExternalStore(offered.subscribe, offered.read);
+  // Ask, failure and pressing belong to a shown offer: a withdrawn offer must not keep them for later.
+  function OfferedSwitch({ kind, onRail }: Pick<SwitcherProps, "kind" | "onRail">) {
     const products = useText("frame");
     const t = useText("phoneSettings");
     const state = useSyncExternalStore(door.state.subscribe, door.state.read);
@@ -69,7 +69,6 @@ export function companionSwitch(
         setFailed(false);
       }
     }, [state, os]);
-    if (!available) return null;
     const app = door.product;
     const store = { label: t(os === "ios" ? "companion.appStore" : "companion.playStore"), onPress: () => void get() };
     return (
@@ -90,5 +89,10 @@ export function companionSwitch(
         ) : null}
       </>
     );
+  }
+
+  return function CompanionSwitch({ kind, onRail }: Pick<SwitcherProps, "kind" | "onRail">) {
+    const available = useSyncExternalStore(offered.subscribe, offered.read);
+    return available ? <OfferedSwitch kind={kind} onRail={onRail} /> : null;
   };
 }

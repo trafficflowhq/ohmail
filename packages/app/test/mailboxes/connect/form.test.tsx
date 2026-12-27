@@ -327,6 +327,45 @@ describe("each purpose sends what its shipped form sent", () => {
     expect(view.done).toEqual([{ kind: "saved", mailboxId: id("mbx-7") }]);
   });
 
+  it("an edit of a mailbox reached without encryption asks for that from the start, off, and sends only what was switched on", async () => {
+    const { door, of } = fakeDoor({ edit: [{ ok: true, value: null }] });
+    draw(door, { purpose: { kind: "edit", mailbox: { ...SUBJECT, plaintextServers: ["imap", "smtp"] } } });
+    const line = (name: string): HTMLElement => screen.getByRole("switch", { name });
+    for (const name of [M.insecureConsentLabel, M.insecureConsentLabelSmtp])
+      expect(line(name).getAttribute("aria-checked"), name).toBe("false");
+    expect(screen.getByText(M.insecureConsentWarning)).toBeTruthy();
+    expect(of("edit")).toEqual([]);
+    type(M.passwordLabel, MARKER);
+    fireEvent.click(line(M.insecureConsentLabelSmtp));
+    press(M.continue);
+    await settle();
+    expect(of("edit").map((call) => call.sent)).toEqual([
+      { mailboxId: "mbx-7", patch: { imap: { pass: MARKER }, smtp: { pass: MARKER, allowInsecure: true } } },
+    ]);
+  });
+
+  it("an outgoing server that refuses the shared password for want of encryption gets its own line, and the incoming one keeps its", async () => {
+    const { door, of } = fakeDoor({ edit: [noEncryption("smtp"), { ok: true, value: null }] });
+    draw(door, { purpose: { kind: "edit", mailbox: { ...SUBJECT, plaintextServers: ["imap"] } } });
+    type(M.passwordLabel, MARKER);
+    fireEvent.click(screen.getByRole("switch", { name: M.insecureConsentLabel }));
+    press(M.continue);
+    await settle();
+    const checked = (name: string): string | null =>
+      screen.getByRole("switch", { name }).getAttribute("aria-checked");
+    expect([checked(M.insecureConsentLabel), checked(M.insecureConsentLabelSmtp)]).toEqual(["true", "false"]);
+    fireEvent.click(screen.getByRole("switch", { name: M.insecureConsentLabelSmtp }));
+    press(M.continue);
+    await settle();
+    expect(of("edit").map((call) => call.sent)).toEqual([
+      { mailboxId: "mbx-7", patch: { imap: { pass: MARKER, allowInsecure: true } } },
+      {
+        mailboxId: "mbx-7",
+        patch: { imap: { pass: MARKER, allowInsecure: true }, smtp: { pass: MARKER, allowInsecure: true } },
+      },
+    ]);
+  });
+
   it("the real Settings edit form shows and saves the mailbox sender name", async () => {
     const { door, of } = fakeDoor({ edit: [{ ok: true, value: null }] });
     const view = draw(door, {
@@ -1224,6 +1263,9 @@ it("places the plaintext warning between the two kinds of consent", async () => 
   const plain = view.getByRole("switch", { name: "insecureConsentLabel" });
   const trust = view.getByRole("switch", { name: "trustCertificateLabelSmtp" });
   const warning = view.getByText("insecureConsentWarning");
+  expect(warning.closest("p")?.id).toBeTruthy();
+  expect(plain.getAttribute("aria-describedby")).toBe(warning.closest("p")?.id);
+  expect(trust.getAttribute("aria-describedby")).not.toBe(plain.getAttribute("aria-describedby"));
   expect(plain.compareDocumentPosition(warning) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(warning.compareDocumentPosition(trust) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(

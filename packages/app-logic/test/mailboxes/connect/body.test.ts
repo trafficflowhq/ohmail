@@ -166,6 +166,17 @@ describe("what an edit sends", () => {
     expect(patch.imap.allowInsecure).toBe(true);
     expect(patch.smtp).not.toHaveProperty("allowInsecure");
   });
+
+  it("a permission for the stored outgoing server sends that server's own block, though no field of it was touched", () => {
+    const claim = { imap: {}, smtp: { allowInsecure: true as const } };
+    expect(patchOf(typed({ user: "u" }), PASS, claim)).toEqual({
+      imap: { pass: PASS, user: "u" },
+      smtp: { pass: PASS, user: "u", allowInsecure: true },
+    });
+    expect(patchOf(typed({}), undefined, claim), "a permission without a password writes nothing").toEqual(
+      {},
+    );
+  });
 });
 
 describe("the small rules beside them", () => {

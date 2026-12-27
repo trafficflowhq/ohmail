@@ -74,12 +74,19 @@ export type ConsentOffer =
   | { readonly kind: "certificate"; readonly leg: Leg; readonly host: string; readonly sha256: string };
 
 export interface Consents {
-  /** What the server offered, each for the server a press dialled. Nothing typed, stored or routed makes one. */
+  /**
+   * What the server offered, each for the server a press dialled, and what the last proof stored of a server the form
+   * keeps ({@link offersOfStored}). Nothing typed or routed makes one.
+   */
   readonly offers: readonly ConsentOffer[];
   /** What the person ticked: the same record, so a tick is for one server and, for a certificate, one fingerprint. */
   readonly ticks: readonly ConsentOffer[];
 }
 export const NO_CONSENTS: Consents = Object.freeze({ offers: Object.freeze([]), ticks: Object.freeze([]) });
+
+const LEGS = ["imap", "smtp"] as const;
+/** What an edit that types no server names (`body.ts`, `sentOf`). */
+const STORED = "stored";
 
 /** The servers a press dialled, each as the form named it; `null`: that leg was not dialled. */
 export type Dialled = { readonly imap: string | null; readonly smtp: string | null };
@@ -113,6 +120,19 @@ export function offersOfProbed(ok: ConnectProbed, sent: Dialled): ConsentOffer[]
     : [];
 }
 
+/**
+ * What a STORED server is known to need, at the opening of its form: it is reached without encryption by a permission
+ * the last proof stored. An offer and never a tick, for the server as an edit names it while no other is typed: each
+ * new password asks for the permission again, and the server proves again that it has no encryption to give.
+ */
+export function offersOfStored(known: readonly Leg[], now: HostsNow): ConsentOffer[] {
+  return LEGS.filter((leg) => known.includes(leg) && now[leg] === STORED).map((leg) => ({
+    kind: "plain",
+    leg,
+    host: STORED,
+  }));
+}
+
 /** New offers take the place of older ones of their kind and leg. A tick is untouched: it stands for what it was given for. */
 export function withOffers(consents: Consents, offers: readonly ConsentOffer[]): Consents {
   if (offers.length === 0) return consents;
@@ -130,8 +150,7 @@ export function afterRefusal(consents: Consents, offers: readonly ConsentOffer[]
 
 /** One server on both legs, as the form names them now. A stored server is never said to be the other. */
 const oneHost = (now: HostsNow): boolean =>
-  now.imap !== "" && !now.imap.startsWith("stored") && now.imap === now.smtp;
-const LEGS = ["imap", "smtp"] as const;
+  now.imap !== "" && !now.imap.startsWith(STORED) && now.imap === now.smtp;
 
 /** No encryption, per leg, for the servers the form holds now: offered, and ticked. */
 function plainNow(consents: Consents, now: HostsNow): { offer: Protocols; checked: Protocols } {

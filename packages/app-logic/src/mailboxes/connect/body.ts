@@ -84,7 +84,8 @@ export function imapPatchOf<P = string>(e: EditForm<P>): PatchBlock<P> {
 }
 
 /**
- * The SMTP half of the same PATCH — or `undefined` when no SMTP field was touched, so an edit that
+ * The SMTP half of the same PATCH — or `undefined` when no SMTP field was touched and no permission given for
+ * the stored server, so an edit that
  * only rotates the password dials no SMTP server at all: the server probes the `smtp` block
  * whenever one arrives with a `pass`, and an unasked-for dial against a working submission server
  * is a way to fail a save about something else. When a field WAS touched, `pass` rides along
@@ -95,7 +96,7 @@ export function imapPatchOf<P = string>(e: EditForm<P>): PatchBlock<P> {
 export function smtpPatchOf<P = string>(e: EditForm<P>): PatchBlock<P> | undefined {
   const host = e.smtpHost.trim();
   const port = e.smtpPort.trim();
-  if (!host && !port) return undefined;
+  if (!host && !port && !e.allowInsecureSmtp) return undefined;
   const smtp: PatchBlock<P> = { pass: e.pass };
   if (host) smtp.host = host;
   if (port) smtp.port = Number(port);

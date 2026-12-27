@@ -12,7 +12,7 @@ import {
   offersOfRefusal,
   withOffers,
   withTick,
-  NO_CONSENTS,
+  type ConsentOffer,
 } from "./consents.js";
 import { GATED_IDLE, gatedStep, type GatedAnswer } from "./gate.js";
 import { movedPressEnds } from "./gate-moved.js";
@@ -34,6 +34,7 @@ import {
   initialState,
   newServerPortFields,
   presetOf,
+  storedConsents,
   type ConnectEvent,
   type ConnectFacts,
   type ConnectOutcome,
@@ -41,7 +42,7 @@ import {
   type Parked,
   type Stepped,
 } from "./state.js";
-import type { Answered, Connected, ConnectPatch, ConnectProbed, MailboxId } from "./types.js";
+import type { Answered, Connected, ConnectPatch, ConnectProbed, Leg, MailboxId } from "./types.js";
 
 export * from "./state.js";
 
@@ -75,16 +76,24 @@ function changed(state: ConnectState): ConnectState {
   return { ...state, gate, moved: state.gate.at === "trying", tested: null, shown: null };
 }
 
-/** A server's name or port changed, or the provider: everything known about the old server goes. */
-const forgetServer = (state: ConnectState): ConnectState => ({
+/**
+ * A server's name or port changed, or the provider: everything learned about the old server goes. A stored server the
+ * form names no other for is known as it was, so its line stands again, off.
+ */
+const forgetServer = (state: ConnectState, facts: ConnectFacts): ConnectState => ({
   ...state,
-  consents: NO_CONSENTS,
+  consents: storedConsents(state.typed, facts),
   suggestion: null,
   offerHosts: false,
 });
 
-function provider(state: ConnectState, id: string | null, byHand: boolean): ConnectState {
-  const base = forgetServer(changed({ ...state, signIns: state.signIns + 1, leaving: false }));
+function provider(
+  state: ConnectState,
+  id: string | null,
+  byHand: boolean,
+  facts: ConnectFacts,
+): ConnectState {
+  const base = forgetServer(changed({ ...state, signIns: state.signIns + 1, leaving: false }), facts);
   if (id === null)
     return {
       ...base,
@@ -107,6 +116,21 @@ function provider(state: ConnectState, id: string | null, byHand: boolean): Conn
     },
     authChoice: null,
   };
+}
+
+/**
+ * The consents after a refusal. One that offers nothing takes every tick away; what is known of the stored servers is
+ * offered again, but for the server whose encryption this refusal spoke of itself: there its word is the newer one.
+ */
+function refusedConsents(
+  state: ConnectState,
+  facts: ConnectFacts,
+  offers: Parameters<typeof afterRefusal>[1],
+  spokeOf: Leg | null,
+): ConnectState["consents"] {
+  if (offers.length > 0) return afterRefusal(state.consents, offers);
+  const known = storedConsents(state.typed, facts);
+  return { offers: known.offers.filter((o) => o.leg !== spokeOf), ticks: [] };
 }
 
 /** The wire answered the press on its way. */
@@ -192,7 +216,7 @@ function answered(state: ConnectState, answer: Answered<unknown>, facts: Connect
           : saidOf(refusal, { ...contextOf(state, facts, afterFactor), testing: act.verb === "test" }),
       calm: false,
     },
-    consents: afterRefusal(state.consents, offersOfRefusal(refusal, act.sent)),
+    consents: refusedConsents(state, facts, offersOfRefusal(refusal, act.sent), tls?.transport ?? null),
     suggestion:
       tls?.kind === "hostname_mismatch" && tls.suggestedHost !== null
         ? { leg: tls.transport, host: tls.suggestedHost }
@@ -232,10 +256,10 @@ export function connectStep(state: ConnectState, event: ConnectEvent, facts: Con
       const next = changed({ ...state, typed });
       // An address, a username and a name are no server's: what is known of the servers stays.
       const noServers = event.field === "address" || event.field === "user" || event.field === "displayName";
-      return still(noServers ? next : forgetServer(next));
+      return still(noServers ? next : forgetServer(next, facts));
     }
     case "provider":
-      return still(provider(state, event.id, event.byHand));
+      return still(provider(state, event.id, event.byHand, facts));
     case "password":
       return still(changed(state));
     case "byPassword":
@@ -270,6 +294,13 @@ export function connectStep(state: ConnectState, event: ConnectEvent, facts: Con
           ),
         }),
       );
+    case "known": {
+      // What is newly known is offered beside what stands, and nothing ticked is touched.
+      const stands = (o: ConsentOffer): boolean =>
+        state.consents.offers.some((s) => s.kind === o.kind && s.leg === o.leg);
+      const known = storedConsents(state.typed, facts).offers.filter((o) => !stands(o));
+      return still(known.length === 0 ? state : { ...state, consents: withOffers(state.consents, known) });
+    }
     case "suggestionTaken": {
       const s = state.suggestion;
       if (s === null) return still(state);
@@ -281,7 +312,7 @@ export function connectStep(state: ConnectState, event: ConnectEvent, facts: Con
         smtpHost: s.leg === "smtp" || both ? s.host : state.typed.smtpHost,
       };
       // It rewrites a host, so everything learned about the old one goes: the verdict, the consents, the offers.
-      return still(forgetServer(changed({ ...state, typed })));
+      return still(forgetServer(changed({ ...state, typed }), facts));
     }
     case "hostsTaken": {
       const typed = {
@@ -289,7 +320,7 @@ export function connectStep(state: ConnectState, event: ConnectEvent, facts: Con
         imapHost: event.imap ?? state.typed.imapHost,
         smtpHost: event.smtp ?? state.typed.smtpHost,
       };
-      return still(forgetServer(changed({ ...state, typed })));
+      return still(forgetServer(changed({ ...state, typed }), facts));
     }
     case "press": {
       const stepped = gatedStep(state.gate, { kind: "try", act: event.act });

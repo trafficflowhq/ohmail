@@ -131,6 +131,7 @@ export type {
 export { Dialog } from "./Overlays/Dialog.js";
 export type { DialogProps } from "./Overlays/Dialog.js";
 export { guardRepeatPress } from "./Overlays/repeat-press.js";
+export { isComposingKey } from "./Overlays/composing-key.js";
 export { armTips, placeTip, TIP_REST_MS, tipKeys } from "./Overlays/tip.js";
 export type { TipSide } from "./Overlays/tip.js";
 export { PhoneSheet } from "./Overlays/PhoneSheet.js";
