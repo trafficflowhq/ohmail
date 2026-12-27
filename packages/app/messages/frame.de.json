@@ -444,7 +444,7 @@
       "summaryTitle": "Heute im Kalender",
       "summaryAllDay": "Ganztägig",
       "summaryLine": "{at} · {name}",
-      "summaryMore": "+{count} weitere",
+      "summaryMore": "{count, plural, one {+1 weiterer Termin} other {+{count} weitere}}",
       "summaryEmpty": "Heute keine Termine",
       "ohboxTitle": "Neue Mail",
       "ohboxBody": "{count, plural, one {Eine neue Nachricht für dich.} other {# neue Nachrichten für dich.}}",

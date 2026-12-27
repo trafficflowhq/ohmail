@@ -23,7 +23,13 @@ export function useShortcutsMenu(close: () => void) {
       return true;
     },
     item: (
-      <MenuItem icon="key" shortcut={binding.chord} className="fr-shortcut-menuitem" onPress={open}>
+      <MenuItem
+        icon="key"
+        opens="dialog"
+        shortcut={binding.chord}
+        className="fr-shortcut-menuitem"
+        onPress={open}
+      >
         {t("title")}
       </MenuItem>
     ),

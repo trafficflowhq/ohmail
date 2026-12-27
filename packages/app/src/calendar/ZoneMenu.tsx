@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { fold } from "@ohmail/app-logic/calendar";
 import { Field, Menu, MenuItem } from "@ohmail/ui/base";
 import { useText } from "../text/index.js";
@@ -17,6 +17,7 @@ export function ZoneMenu({
 }) {
   const t = useText("calendar");
   const [query, setQuery] = useState("");
+  const searchRef = useRef<HTMLInputElement | HTMLTextAreaElement>(null);
   const zones = [...new Set([zone, "UTC", ...knownZones()])];
   // Spacing like the names, so a pasted id matches too.
   const spaced = zoneName(query.trim()).toLowerCase();
@@ -32,8 +33,24 @@ export function ZoneMenu({
     })
     .slice(0, 8);
   return (
-    <Menu open portal kind="card" anchor={anchor} label={t("create.timeZone")} onClose={close}>
-      <Field label={t("create.findZone")} value={query} onChange={setQuery} bare sign="search" />
+    <Menu
+      open
+      portal
+      kind="card"
+      anchor={anchor}
+      label={t("create.timeZone")}
+      onClose={close}
+      initialFocus={searchRef}
+      initialFocusOnTouch={false}
+    >
+      <Field
+        ref={searchRef}
+        label={t("create.findZone")}
+        value={query}
+        onChange={setQuery}
+        bare
+        sign="search"
+      />
       {/* One standing status node, so readers watch changes instead of an absent region. */}
       <p role="status" className={matches.length ? "oh-vh" : "oh-menu-note"}>
         {matches.length ? null : t("create.noZoneMatch")}

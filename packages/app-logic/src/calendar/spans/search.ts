@@ -11,10 +11,10 @@ import { daySpanOf, type DayId, type Placed } from "./days.js";
 export const fold = (s: string): string =>
   s.toLowerCase().replaceAll("ς", "σ").normalize("NFD").replace(/\p{M}/gu, "").replace(/ß/g, "ss");
 
-export const wordsOf = (s: string): string[] =>
-  fold(s)
-    .split(/[^\p{L}\p{N}]+/u)
-    .filter(Boolean);
+export const wordsOf = (s: string): string[] => splitWords(fold(s));
+
+/** Folded text broken into word units; called only when a match must be decided. */
+const splitWords = (folded: string): string[] => folded.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
 
 /** Text as comparable units: the string itself while all letters are plain, one entry per letter once a supplementary letter joins. */
 function units(text: string): string | readonly string[] {
@@ -129,8 +129,8 @@ export interface SearchResult<T> {
 export function searchEvents<T extends Placed>(q: SearchQuery<T>): SearchResult<T> {
   const typed = wordsOf(q.query);
   if (!typed.length) return { any: false, hits: [], readAs: "", unplaced: 0 };
-  // The same field text recurs across events; fold and match each one once per call.
-  const cache = new Map<string, { words: string[]; matches: (string | null)[] }>();
+  // The field text recurs across events; fold each once per call, split only when a match is asked for.
+  const cache = new Map<string, { folded: string; words?: string[]; matches: (string | null)[] }>();
   const hits: SearchHit<T>[] = [];
   // One whole reading over all placed text hits; any two hits reading the query differently cancel it.
   let read: string | null = null;
@@ -160,9 +160,9 @@ export function searchEvents<T extends Placed>(q: SearchQuery<T>): SearchResult<
     }
     if (q.date && !q.includeText) continue;
     const fields = q.textOf(item);
-    // Every field is folded at once, as before; only the readAs results wait to be asked for.
+    // Every field is folded at once, as before; the split into words waits until a match is asked for.
     for (const field of fields) {
-      if (field && !cache.has(field)) cache.set(field, { words: wordsOf(field), matches: [] });
+      if (field && !cache.has(field)) cache.set(field, { folded: fold(field), matches: [] });
     }
     const as: string[] = [];
     let all = true;
@@ -173,7 +173,8 @@ export function searchEvents<T extends Placed>(q: SearchQuery<T>): SearchResult<
         if (!field) continue;
         const entry = cache.get(field)!;
         let match = entry.matches[i];
-        if (match === undefined) match = entry.matches[i] = readAs(w, entry.words);
+        if (match === undefined)
+          match = entry.matches[i] = readAs(w, (entry.words ??= splitWords(entry.folded)));
         if (match === null) continue;
         if (match === w) {
           r = w;

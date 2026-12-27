@@ -63,7 +63,7 @@ export function useSearchList(input: SearchListInput): SearchListModel {
     selectedTag: tag?.raw,
     t,
   });
-  const asked = `${trimmed}\u0000${sort}\u0000${pressed.map((f) => `${f.group}:${f.label}`).join("\u0001")}\u0000${JSON.stringify(narrowing)}`;
+  const asked = JSON.stringify([trimmed, sort, pressed, narrowing]);
   const idAt = (i: number) => {
     const x = hitAt(i);
     return x === null || x === "gone" ? null : x.message.id;
