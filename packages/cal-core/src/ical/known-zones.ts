@@ -182,19 +182,24 @@ export function inKnownZones(
   definitions: readonly ZoneDefinition[],
   platform: ZoneSource,
 ): readonly CalEvent[] {
-  const own = new Map<string, number[]>();
+  const own = new Map<string, { from: number; to: number }>();
   const defined = fileZones(definitions);
   for (const t of events.flatMap(timesOf)) {
     if (t?.kind !== "zoned") continue;
-    const at = platform.offsetAt(t.tzid, 0) === null ? resolveWall(t.wall, t.tzid, defined) : null;
-    if (at !== null) own.set(t.tzid, [...(own.get(t.tzid) ?? []), at]);
+    const asked = own.has(t.tzid) || platform.offsetAt(t.tzid, 0) === null;
+    const at = asked ? resolveWall(t.wall, t.tzid, defined) : null;
+    if (at === null) continue;
+    const span = own.get(t.tzid);
+    if (span === undefined) own.set(t.tzid, { from: at, to: at });
+    else {
+      span.from = Math.min(span.from, at);
+      span.to = Math.max(span.to, at);
+    }
   }
   if (own.size === 0) return events;
   const repeats = events.some((e) => e.recurrenceId !== null || e.rules.length > 0 || e.added.length > 0);
   const names = new Map<string, string | null>();
-  for (const [tzid, at] of own) {
-    const from = at.reduce((a, b) => Math.min(a, b));
-    const to = at.reduce((a, b) => Math.max(a, b));
+  for (const [tzid, { from, to }] of own) {
     const zone = definitions.find((d) => d.tzid === tzid)!;
     // A definition written for one event says nothing true of the time before it: then its own days alone are compared.
     const until = Math.min(

@@ -99,12 +99,20 @@ export function usePilesModel(): PilesModel {
   return model;
 }
 
-const lettersOfRow = (row: PileRow) => [row.message];
-
 const NO_ENTERED: PlaceListInput["entered"] = { letter: null, taken: () => undefined };
 
 export function usePiles(input: PilesInput): PilesModel {
   const { piles, pile, messageOf, openId, open: openLetter } = input;
+  /** A row's letters: every id the row covers, so a folded row is found by any of its letters. */
+  const lettersOfRow = useMemo(
+    () =>
+      (row: PileRow): readonly (EngineMessage | null)[] => {
+        const ids = row.entry.memberIds;
+        if (ids === undefined || ids.length === 0) return [row.message];
+        return ids.map((id) => (id === row.message?.id ? row.message : messageOf(id)));
+      },
+    [messageOf],
+  );
   const whole = useMemo(
     () =>
       piles[PILE_OF[pile]].map((entry): PileRow => {

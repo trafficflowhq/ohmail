@@ -108,9 +108,14 @@ function NewTag({
   const label = useText("rail")("tagNew");
   const t = useText("tag");
   const press = usePress();
+  const [back, setBack] = useState(false);
+  const finish = (returnFocus: boolean) => {
+    setBack(returnFocus);
+    setEditing(false);
+  };
   if (!editing)
     return (
-      <RailEntry kind="sub" icon="plus" quiet onPress={() => setEditing(true)}>
+      <RailEntry kind="sub" icon="plus" quiet autoFocus={back} onPress={() => setEditing(true)}>
         {label}
       </RailEntry>
     );
@@ -124,11 +129,12 @@ function NewTag({
         const candidate = newTagName(tags, name);
         return candidate?.taken ? t("newTaken", { name: candidate.name }) : undefined;
       }}
-      onCancel={() => setEditing(false)}
+      onCancel={() => finish(true)}
+      onBlurCancel={() => finish(false)}
       onCommit={(name) => {
         const candidate = newTagName(tags, name);
         if (candidate === null || candidate.taken) return;
-        setEditing(false);
+        finish(true);
         void press.mutateAndReport(
           { kind: "tag_create", tagId: crypto.randomUUID(), name: candidate.name },
           t("toastCreated", { name: candidate.name }),

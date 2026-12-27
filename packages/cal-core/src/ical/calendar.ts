@@ -126,26 +126,42 @@ export interface CalendarInfo {
 
 export function calendarInfo(calendar: CalObject): CalendarInfo {
   // A blank first line (an escaped newline, an empty value) must not hide the words in a later
-  // one: the first line of the requested names that holds words wins, whatever order they are in.
-  const text = (...names: string[]): string | null => {
+  // one: the scan walks the names in order, then the file, and yields each nonblank value, lazily.
+  function* scan(...names: string[]): Generator<string, void, void> {
     for (const name of names) {
       for (const p of calendar.tree.properties) {
         if (sameName(p.name, name)) {
           const value = unescapeText(p.value).trim();
-          if (value !== "") return value;
+          if (value !== "") yield value;
         }
       }
     }
+  }
+  const text = (...names: string[]): string | null => {
+    for (const value of scan(...names)) return value;
     return null;
   };
-  // The publisher's ask: REFRESH-INTERVAL alone first; the older line stands in when it is missing,
-  // malformed, negative or says no time at all, and only when that one is a positive length.
-  const usable = (s: string | null): Duration | null => {
-    const d = s === null ? null : parseDuration(s);
-    return d !== null && !d.negative && (d.weeks !== 0 || d.days !== 0 || d.hours !== 0 || d.minutes !== 0 || d.seconds !== 0) ? d : null;
-  };
-  const stated = text("REFRESH-INTERVAL") ?? text("X-PUBLISHED-TTL");
-  const refresh = usable(text("REFRESH-INTERVAL")) ?? usable(text("X-PUBLISHED-TTL")) ?? (stated === null ? null : parseDuration(stated));
+  // The publisher's ask: REFRESH-INTERVAL first, then the older line, each value parsed once. The
+  // first positive length wins; when none is positive the first stated value stands in, as before.
+  let firstStated: Duration | null = null;
+  let seen = false;
+  let refresh: Duration | null = null;
+  for (const value of scan("REFRESH-INTERVAL", "X-PUBLISHED-TTL")) {
+    const d = parseDuration(value);
+    if (!seen) {
+      seen = true;
+      firstStated = d;
+    }
+    if (
+      d !== null &&
+      !d.negative &&
+      (d.weeks !== 0 || d.days !== 0 || d.hours !== 0 || d.minutes !== 0 || d.seconds !== 0)
+    ) {
+      refresh = d;
+      break;
+    }
+  }
+  if (refresh === null) refresh = firstStated;
   const zone = text("X-WR-TIMEZONE");
   return {
     name: text("NAME", "X-WR-CALNAME"),

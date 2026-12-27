@@ -22,12 +22,12 @@ import {
 import { useFrame, useReport } from "../frame/commands.js";
 import { useSharedCalendarSettings } from "../calsettings/settings-read.js";
 import { useText } from "../text/index.js";
+import { useResultText } from "../text/use-result-text.js";
 import { CalendarLine } from "./CalendarLine.js";
 import { setupFaultKeyOf } from "./setup-fault.js";
 import { readMirror, type CalendarMirror } from "./mirror.js";
 import { useSaveGate } from "./save-gate.js";
 import "./reading.css";
-
 /** How long the calendars may take to be found before the step offers to go on without them. */
 export const SLOW_AFTER_MS = 8_000;
 
@@ -80,12 +80,13 @@ function ReadLines({
   readonly way: CalendarWay | null;
 }) {
   const t = useText("calsetup");
+  const words = useResultText(t);
   const report = useReport();
   const id = useId();
   const setCalendar = port.setCalendar;
   const show = (k: CalendarRecord, shown: boolean) => {
     if (setCalendar === "none") return;
-    setCalendar(k.id, { shown }).catch(() => report(t("calendars.notSaved")));
+    setCalendar(k.id, { shown }).catch(() => report(words.current("calendars.notSaved")));
   };
   const why = (fault: string) => t(way === null ? connectFaultKeyOf(fault) : setupFaultKeyOf(fault, way));
   return (
@@ -313,6 +314,7 @@ function sayWhenRead(
 
 export function DefaultStep({ mirror, connection, port, next }: StepBase & { readonly next: () => void }) {
   const t = useText("calsetup");
+  const words = useResultText(t);
   const report = useReport();
   const anchor = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
@@ -327,7 +329,7 @@ export function DefaultStep({ mirror, connection, port, next }: StepBase & { rea
   const go = () => {
     if (gate.busy()) return;
     if (save === "none" || chosen === null) return next();
-    gate.run(save({ newEventsCalendarId: chosen.id }), next, () => report(t("default.notSaved")));
+    gate.run(save({ newEventsCalendarId: chosen.id }), next, () => report(words.current("default.notSaved")));
   };
   return (
     <Page

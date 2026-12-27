@@ -149,7 +149,7 @@ export function lastCheckedAt(
     const checked = mailboxCheckedAt(r);
     if (!checked) return null;
     const at = Date.parse(checked);
-    if (!Number.isFinite(at)) return null;
+    if (!Number.isFinite(at) || at > nowMs) return null;
     if (oldest === null || at < oldest.at) oldest = { at, iso: checked };
   }
   return oldest?.iso ?? null;

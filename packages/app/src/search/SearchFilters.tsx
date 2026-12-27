@@ -114,9 +114,12 @@ function FacetMenu({
   const [openedWith, setOpenedWith] = useState<readonly string[] | null>(null);
   const locale = useLocale();
   const number = new Intl.NumberFormat(locale);
-  const open = openedWith !== null;
   const opener = useRef<HTMLButtonElement>(null);
   const set = items.find((it) => it.pressed);
+  const available = items.length > 0 && !set;
+  const open = available && openedWith !== null;
+  // A refresh that emptied the list must not leave an open menu over nothing; the guard ends the reset next render.
+  if (!available && openedWith !== null) setOpenedWith(null);
   if (set) {
     return (
       <Button kind="two" size="s" mark="x" pressed onPress={() => pick(set.pick)}>

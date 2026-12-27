@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { MemoryMirrorStore, mutationEffects, OhmailEngine, type SyncChange } from "@ohmail/client-engine";
 import type { EngineMessage, EngineMutation } from "@ohmail/wire";
 import { INTENT_ASK_MS } from "@ohmail/app-logic/press/intent-windows";
-import { screenerIntentsKey } from "@ohmail/app-logic/screener/screener-intents";
+import { journalled, tabWorlds } from "../../../test/support/screener-tabs.js";
 import { COMMIT_MS, useScreenerState, type ScreenerText } from "@ohmail/app-logic/screener/screener-state";
 import { createSyncGate, registerSyncGate } from "@ohmail/app-logic/session/sync-scheduler";
 import { phoneHost, type PhoneSupplies } from "../web/src/host";
@@ -32,6 +32,8 @@ let seq: number;
 const decisions: EngineMutation[] = [];
 beforeEach(async () => {
   vi.useFakeTimers();
+  pages = tabWorlds();
+  pages.install();
   decisions.length = 0;
   seq = 0;
   store = new MemoryMirrorStore();
@@ -41,12 +43,17 @@ beforeEach(async () => {
 
 afterEach(() => {
   cleanup();
+  pages.uninstall();
   vi.useRealTimers();
   vi.restoreAllMocks();
   localStorage.clear();
 });
 
+/** The app's one page, and the next after it. */
+let pages = tabWorlds();
+
 function open(scope = phoneScope, account?: string) {
+  const page = pages.tab("the app");
   const engine = new OhmailEngine({
     store,
     adapter: {
@@ -72,7 +79,7 @@ function open(scope = phoneScope, account?: string) {
   const session = scope === phoneScope ? phoneHost(engine, {
     setting: "managed", scope, accountId, build: { version: null, commit: null },
   }, { frame: {}, signals: {} } as PhoneSupplies).session : { scope, mirrorAccount: account };
-  const { result, unmount } = renderHook(() => {
+  const { result, unmount } = pages.as(page, () => renderHook(() => {
     const [version, bump] = useReducer((v: number) => v + 1, 0);
     useEffect(() => engine.subscribe(bump), []);
     return useScreenerState(
@@ -80,12 +87,12 @@ function open(scope = phoneScope, account?: string) {
       undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined,
       session.mirrorAccount ?? undefined,
     );
-  });
+  }));
   act(() => { vi.advanceTimersByTime(0); });
   const spam = () => act(() => {
     result.current.decide(result.current.waiting[0]!, "spam", { read: false, scope: "sender" });
   });
-  return { engine, result, spam, quit() { unmount(); vi.clearAllTimers(); } };
+  return { engine, result, spam, quit() { pages.kill(page); unmount(); vi.clearAllTimers(); } };
 }
 
 const wait = async (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
@@ -100,7 +107,7 @@ it.each(["Spam", "Apply All", "restart"])("the phone sends %s once under its syn
   } else first.spam();
   if (action === "restart") {
     expect(decisions).toHaveLength(0);
-    expect(localStorage.getItem(screenerIntentsKey(phoneScope))).toContain(held.id);
+    expect(journalled(phoneScope)).toContain(held.id);
   } else {
     await wait(COMMIT_MS + 2000);
     expect(decisions).toHaveLength(1);
@@ -111,7 +118,7 @@ it.each(["Spam", "Apply All", "restart"])("the phone sends %s once under its syn
   expect(decisions).toHaveLength(1);
   expect(decisions[0]).toMatchObject({ dest: action === "Apply All" ? "screened" : "spam", confirmedIds: [held.id] });
   expect(again.result.current.waitingCount).toBe(0);
-  expect(localStorage.getItem(screenerIntentsKey(phoneScope))).toBeNull();
+  expect(journalled(phoneScope)).toBeNull();
   again.quit();
   const last = open();
   await wait(INTENT_ASK_MS + 10);
@@ -141,6 +148,6 @@ it.each(["different account", "unconfirmed", "empty replay"])("reports a skipped
   expect(decisions).toHaveLength(0);
   expect(live.result.current.refused(held.id)).toBe(true);
   expect(live.result.current.waitingCount).toBe(1);
-  expect(localStorage.getItem(screenerIntentsKey(scope))).toBeNull();
+  expect(journalled(scope)).toBeNull();
   expect(warned.mock.calls.filter(([line]) => line === "ohmail: screener decision not applied")).toHaveLength(1);
 });

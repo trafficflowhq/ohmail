@@ -78,9 +78,11 @@ export function FindField(props: FindFieldProps) {
     readOnly: !onChange,
     onChange: (event: ChangeEvent<HTMLInputElement>) => onChange?.(event.currentTarget.value),
   };
-  /* A press on the box itself is a press on the field: the keys go to the words. */
+  /* A press on the field's noninteractive area is a press on the field: the keys go to the words, not a control. */
   const toWords = (event: MouseEvent<HTMLDivElement>) => {
-    if (event.target === event.currentTarget) event.currentTarget.querySelector("input")?.focus();
+    if (event.defaultPrevented) return;
+    if (event.target instanceof Element && event.target.closest("button, input")) return;
+    event.currentTarget.querySelector("input")?.focus();
   };
   return (
     <div className="oh-findfield" data-chip={chip ? "" : undefined} data-size={size} onClick={toWords}>

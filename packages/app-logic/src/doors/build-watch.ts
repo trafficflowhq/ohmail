@@ -79,20 +79,19 @@ export function startBuildWatch(options: BuildWatchOptions): () => void {
   if (call === null || typeof document === "undefined") return () => {};
 
   let stopped = false;
-  let asking = false;
+  let active: AbortController | null = null;
   let askedAt: number | null = null;
   // The last offer THIS watch announced, so a return to the tab's own build can withdraw it.
   let announced: UpdateOffer | null = null;
 
   const ask = async (): Promise<void> => {
-    // One request in flight at a time, and never two inside the floor. Both guards are about
-    // the same failure: a foregrounded window firing the visibility handler and the interval in
-    // the same moment. The floor goes through `periodElapsed`, so a clock put back a day counts
-    // as elapsed rather than silencing every ask until the clock catches up.
-    if (stopped || asking) return;
+    if (stopped) return;
     const at = now();
-    if (!periodElapsed(askedAt, at, BUILD_MIN_GAP_MS)) return;
-    asking = true;
+    // A read under way gets a whole period to answer before the next check takes its place; never two inside the floor.
+    if (!periodElapsed(askedAt, at, active ? every : BUILD_MIN_GAP_MS)) return;
+    active?.abort();
+    const controller = new AbortController();
+    active = controller;
     askedAt = at;
     try {
       /* `no-store` on both the request and the cache mode: a cached answer is the answer of the
@@ -102,10 +101,11 @@ export function startBuildWatch(options: BuildWatchOptions): () => void {
         cache: "no-store",
         headers: { accept: "application/json" },
         credentials: "omit",
+        signal: controller.signal,
       });
-      if (!response.ok) return;
+      if (!response.ok || controller.signal.aborted) return;
       const served = servedTokenOf(await response.json());
-      if (stopped || served === null) return;
+      if (stopped || controller.signal.aborted || served === null) return;
       if (served === token) {
         // A rollback: the build the origin serves is the one this tab already runs, so an offer
         // of a reload — which would fetch that very build — no longer means anything. Withdraw
@@ -140,7 +140,7 @@ export function startBuildWatch(options: BuildWatchOptions): () => void {
          reach the origin has nothing to report, and reporting the failure would be noise about
          a thing nobody asked for. */
     } finally {
-      asking = false;
+      if (active === controller) active = null;
     }
   };
 
@@ -159,6 +159,8 @@ export function startBuildWatch(options: BuildWatchOptions): () => void {
 
   return () => {
     stopped = true;
+    active?.abort();
+    active = null;
     clearInterval(timer);
     document.removeEventListener("visibilitychange", onVisible);
   };

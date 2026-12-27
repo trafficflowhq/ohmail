@@ -6,6 +6,7 @@
 import { eventTimeOf, namesOccurrence, storedTimeOf, type ZoneSource } from "@ohmail/cal-core";
 import type { CalendarEventRecord, CalendarTime, EngineMessage, MessageInvitationDTO } from "@ohmail/wire";
 import { placeOfFolder } from "../../reader/head-model.js";
+import { displayAddressee } from "../../text/idn.js";
 import { daySpanOf } from "../spans/days.js";
 import type { InvitationRow } from "./contract.js";
 
@@ -138,10 +139,10 @@ export function letterInvitations(input: LetterInvitationsInput): InvitationRow[
       updatedAt: "",
       title: letter.subject,
       day: when.first,
-      organizer:
-        folded(letter.from.address) === folded(invitation.organizer) && letter.from.name
-          ? letter.from.name
-          : invitation.organizer,
+      organizer: displayAddressee(
+        folded(letter.from.address) === folded(invitation.organizer) ? letter.from.name : null,
+        invitation.organizer,
+      ),
       calendarId: "",
       answer: invitation.answer ?? "none",
       cancelled: false,

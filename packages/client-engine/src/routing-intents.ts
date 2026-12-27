@@ -302,7 +302,7 @@ function load(door: StorageDoor, key: string): {
   };
 }
 
-/** Write one jar, and SAY WHETHER IT LANDED — `screener-intents.ts#save`'s reason. */
+/** Write one jar, and SAY WHETHER IT LANDED for the reason the Screener's presses do. */
 function save(door: StorageDoor, key: string, rows: readonly JarIntent[]): DurableWrite {
   return rows.length === 0
     ? door.remove(key)

@@ -3,7 +3,7 @@
  * The frame holds which one a press brought to the front and whether the others are listed; once the
  * one in front is gone, the order stands again.
  */
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { NoticeSlot, slotOrder } from "@ohmail/ui/base";
 import type { NoticeStore } from "./notice-store.js";
 import { useText, useTextPending } from "../text/index.js";
@@ -22,7 +22,12 @@ export function NoticeHost({
   feed?: string;
 }) {
   const t = useText("frame");
-  const stored = useSyncExternalStore(store.subscribe, store.read, store.read);
+  const raw = useSyncExternalStore(store.subscribe, store.read, store.read);
+  /* Give every slot its own identity: the same kind in two feeds must not share one id. */
+  const stored = useMemo(
+    () => raw.map((n) => ({ ...n, sourceId: n.id, id: JSON.stringify([n.feed, n.id]) })),
+    [raw],
+  );
   /* While the catalogue is on its way a notice may have no title yet: it waits, and is drawn with its words. */
   const pending = useTextPending();
   const notices = stored.filter(
@@ -43,8 +48,9 @@ export function NoticeHost({
   const [front, setFront] = useState<string | undefined>(undefined);
   const [open, setOpen] = useState(false);
   const standing = front !== undefined && notices.some((n) => n.id === front);
-  const visible = slotOrder(notices, standing ? front : undefined)[0];
-  const presented = notices.find((notice) => notice.id === visible?.id)?.onPresented;
+  const firstId = slotOrder(notices, standing ? front : undefined)[0]?.id;
+  const visible = notices.find((n) => n.id === firstId);
+  const presented = visible?.onPresented;
   useEffect(() => {
     if (!presented) return;
     const frame = requestAnimationFrame(presented);
@@ -62,7 +68,7 @@ export function NoticeHost({
 
   const count = Math.max(0, notices.length - 1);
   /* The kit's notice is a status. Signed out is said at once, as today's stopped strip was: an alert. */
-  const alert = notices.find((n) => n.id === "signedOut");
+  const alert = notices.find((n) => n.sourceId === "signedOut");
   const slot = (
     <>
       <NoticeSlot
@@ -73,7 +79,9 @@ export function NoticeHost({
           return {
             ...notice,
             title:
-              collapsed && notice.id === "notSent" && notice.line ? t("notice.sendFailed") : notice.title,
+              collapsed && notice.sourceId === "notSent" && notice.line
+                ? t("notice.sendFailed")
+                : notice.title,
             disclosure: {
               collapsed,
               label: t(collapsed ? "notice.show" : "notice.collapse"),
@@ -106,7 +114,11 @@ export function NoticeHost({
   );
   if (place !== "dock") return slot;
   return (
-    <div className={visible?.id === "firstSync:calendar" ? "fr-noticebar fr-dock-progress" : "fr-noticebar"}>
+    <div
+      className={
+        visible?.sourceId === "firstSync:calendar" ? "fr-noticebar fr-dock-progress" : "fr-noticebar"
+      }
+    >
       {slot}
     </div>
   );

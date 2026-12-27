@@ -24,17 +24,14 @@ export function useEventLetters(event: CalendarEventFace | undefined) {
     const matched = fromMail?.rows.filter((row) => row.alreadyOn?.event === event?.recordId) ?? [];
     const all = mirror.list<MessageDTO>("message");
     const messages = matched.length ? all : all.filter((letter) => !!letter.invitation);
-    const tied = eventLetters(uid, messages);
-    const known = new Set(tied.map((letter) => letter.id));
-    const found = messages.filter(
+    return eventLetters(
+      uid,
+      messages,
       (letter) =>
         !isProtected(letter) &&
-        !known.has(letter.id) &&
         (letter.invitation?.calendarEventId === event?.recordId ||
           matched.some((row) => row.messageId === letter.id && row.mailboxId === letter.mailboxId)),
     );
-    const time = (message: MessageDTO) => Date.parse(message.sortAt ?? message.date ?? "") || 0;
-    return [...tied, ...found].sort((a, b) => time(b) - time(a) || a.id.localeCompare(b.id));
   }, [mirror, stamp, uid, fromMail, event?.recordId]);
   const openLetter = useOpenCalendarLetter();
   const links = letters.flatMap((letter) => {
