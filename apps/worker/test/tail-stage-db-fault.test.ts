@@ -92,7 +92,6 @@ vi.mock("../src/ohbox-tidy.js", (load) => fault.mocked({ ohboxTidyPass: "ohbox_t
 vi.mock("@ohmail/organizer/thread-join-heal", (load) => fault.mocked({ threadJoinHealPass: "thread_join_heal" },
   { threadJoinHealPass: (a, db) => [{ ...(a[0] as object), db }] })(load));
 vi.mock("@ohmail/organizer/inbound-quiet", (load) => fault.mocked({ inboundQuietPass: "inbound_quiet" })(load));
-vi.mock("../src/away-reply-flag-redeliver.js", (load) => fault.mocked({ awayReplyFlagRedeliverPass: "away_reply_flag_redeliver" })(load));
 // The test worker meters nothing, so the evictor would stop at the cap; armed, it is handed one.
 vi.mock("@ohmail/organizer/storage-evict", (load) => fault.mocked({ storageEvictPass: "storage_evict" },
   { storageEvictPass: (a, db) => [db, { ...(a[1] as object), storageCap: async () => 1_000_000 }, a[2]] })(load));
@@ -121,7 +120,6 @@ const STAGES = [
   ["ohbox_tidy", "ohbox_tidy_failed"],
   ["thread_join_heal", "thread_join_heal_failed"],
   ["inbound_quiet", "inbound_quiet_failed"],
-  ["away_reply_flag_redeliver", "away_reply_flag_redeliver_failed"],
   ["storage_evict", "storage_evict_failed"],
   ["screener_correspondent_retro", "screener_correspondent_retro_failed"],
   ["screener_auto_act", "screener_auto_act_failed"],

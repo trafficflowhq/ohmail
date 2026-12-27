@@ -39,7 +39,6 @@ export const workerCostReasons = [
   "tail.ohbox_tidy",
   "tail.thread_join_heal",
   "tail.inbound_quiet",
-  "tail.away_reply_flag_redeliver",
   "tail.storage_evict",
   "tail.storage_stats",
   "tail.screener_correspondent_retro",

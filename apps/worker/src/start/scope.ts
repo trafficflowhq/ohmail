@@ -12,7 +12,6 @@ import type { ClassifierCircuit } from "../ai-circuit.js";
 import type { AiUsageBuffer } from "../ai-usage.js";
 import type { ApiCronHandle } from "../api-cron.js";
 import type { AttachPool, AttachTicket } from "../attach-pool.js";
-import type { AwayReplySweep } from "../away-reply-sweep.js";
 import type { AiUsageRelay, WorkerConfig } from "../config.js";
 import type { DialHostGuard } from "../dial-host-guard.js";
 import type { DegradedCauses, UnservedBreakdown } from "../health.js";
@@ -154,8 +153,6 @@ export interface WorkerScope {
   goneLettersTidied: Set<string>;
   joinHealWalk: ThreadJoinHealWalk;
   lastInboundQuietAt: number;   // changes
-  awayReplySweep: AwayReplySweep;
-  lastAwayReplySweepAt: number;   // changes
   suggestOwedHints: Set<string>;
   impersonationSettled: Map<string, string>;
   impersonationWalks: Map<string, ImpersonationWalk>;
