@@ -35,57 +35,61 @@ export function companionSwitch(
     const [ask, setAsk] = useState(false);
     // Which sentence names the failure: the app never opened, or the store never opened.
     const [failed, setFailed] = useState<null | "companion.failed" | "companion.storeFailed">(null);
-    const pressing = useRef(false);
-    async function open() {
-      if (pressing.current) return;
+    // The token marks the one press the dialog listens to: a dismissed or replaced press may no longer answer.
+    const press = useRef<object | null>(null);
+    function dismiss() {
+      press.current = null;
+      setAsk(false);
       setFailed(null);
-      pressing.current = true;
-      try {
-        const missing = absent || (await door.open({ to: "last" }) === "absent");
-        if (!missing || (os !== "ios" && door.state.read() === "here")) setAsk(false);
-        else if (!ask) setAsk(true);
-      } catch {
-        setFailed("companion.failed");
-        if (!ask) setAsk(true);
-      } finally {
-        pressing.current = false;
-      }
     }
-    async function get() {
-      if (pressing.current) return;
-      pressing.current = true;
+    async function handle(kind: "open" | "store") {
+      if (press.current) return;
+      const token = (press.current = {});
+      if (kind === "open") setFailed(null);
       try {
-        if (await door.get()) setAsk(false);
-        else setFailed("companion.storeFailed");
+        if (kind === "open") {
+          const missing = absent || (await door.open({ to: "last" }) === "absent");
+          if (press.current !== token) return;
+          if (!missing || (os !== "ios" && door.state.read() === "here")) setAsk(false);
+          else if (!ask) setAsk(true);
+        } else {
+          const opened = await door.get();
+          if (press.current !== token) return;
+          if (opened) setAsk(false);
+          else setFailed("companion.storeFailed");
+        }
       } catch {
-        setFailed("companion.storeFailed");
+        if (press.current !== token) return;
+        if (kind === "open") {
+          setFailed("companion.failed");
+          if (!ask) setAsk(true);
+        } else {
+          setFailed("companion.storeFailed");
+        }
       } finally {
-        pressing.current = false;
+        if (press.current === token) press.current = null;
       }
     }
     // The other app arrived (installed from the store, say): the store question no longer fits.
     useEffect(() => {
-      if (os !== "ios" && state === "here") {
-        setAsk(false);
-        setFailed(null);
-      }
+      if (os !== "ios" && state === "here") dismiss();
     }, [state, os]);
     const app = door.product;
-    const store = { label: t(os === "ios" ? "companion.appStore" : "companion.playStore"), onPress: () => void get() };
+    const store = { label: t(os === "ios" ? "companion.appStore" : "companion.playStore"), onPress: () => void handle("store") };
     return (
       <>
         <Switcher kind={kind} current={mail ? "cal" : "mail"} onRail={onRail}
           label={products("products.label")}
           mail={{ word: "ohmail", label: products("products.mail"), absent: mail && absent }}
           cal={{ word: "ohcal", label: products("products.cal"), absent: !mail && absent }}
-          onSwitch={(to) => { if (to === (mail ? "mail" : "cal")) void open(); }}
+          onSwitch={(to) => { if (to === (mail ? "mail" : "cal")) void handle("open"); }}
         />
         {ask ? (
           <Dialog open title={t("companion.title", { app })} line={os === "ios" ? (failed ? t(failed, { os }) : t("companion.failed")) : t("companion.line", { app })} keysOn="cancel"
             said={failed && os !== "ios" ? { line: t(failed, { os }), refused: true } : undefined}
-            confirm={os === "ios" ? { label: error("tryAgain"), onPress: () => void open() } : store}
+            confirm={os === "ios" ? { label: error("tryAgain"), onPress: () => void handle("open") } : store}
             second={os === "ios" ? store : undefined}
-            cancel={{ label: t("companion.cancel") }} onClose={() => setAsk(false)}
+            cancel={{ label: t("companion.cancel") }} onClose={dismiss}
           />
         ) : null}
       </>

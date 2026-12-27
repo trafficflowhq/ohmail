@@ -97,28 +97,36 @@ export function zonedFields(instant: Date, zone: string): ZonedFields {
 }
 
 /**
- * THE OFFSET, READ ONCE PER UTC HOUR. `formatToParts` is the expensive call — on the phone it is a
- * native round trip per row — and a zone's offset is constant between transitions. The hour's first
+ * THE OFFSET, READ ONCE PER BUCKET. `formatToParts` is the expensive call — on the phone it is a
+ * native round trip per row — and a zone's offset is constant between transitions. A bucket's first
  * and last whole second are read; equal, every instant inside it is `utc + offset`; unequal (a
- * transition inside the hour, at :30 or :45 in some zones), `null`, and the caller formats that
- * instant itself. Bounded: the map is dropped whole at its ceiling.
+ * transition inside the bucket, at :30 or :45 in some zones), `null`, and the next-wider-or-narrower
+ * bucket answers. Bounded: the map is dropped whole at its ceiling.
+ *
+ * A quiet UTC day needs the day read once for the whole day, not once per hour — the day's ends
+ * agreeing is proof no transition fell on it. That shortcut assumes at most one offset change per
+ * UTC day; when a day's ends disagree, the hour buckets answer, still probing whole seconds.
  */
 const HOUR_MS = 3_600_000;
-const HOUR_OFFSETS = new Map<string, number | null>();
-const HOUR_OFFSETS_MAX = 20_000;
+const OFFSET_BUCKETS = new Map<string, number | null>();
+const OFFSET_BUCKETS_MAX = 20_000;
 
-function hourOffset(ms: number, zone: string): number | null {
-  const start = Math.floor(ms / HOUR_MS) * HOUR_MS;
-  const key = `${zone}|${start}`;
-  let offset = HOUR_OFFSETS.get(key);
+function bucketOffset(ms: number, zone: string, width: number): number | null {
+  const start = Math.floor(ms / width) * width;
+  const key = `${zone}|${width}|${start}`;
+  let offset = OFFSET_BUCKETS.get(key);
   if (offset === undefined) {
     const first = formattedOffsetAt(start, zone);
-    const last = formattedOffsetAt(start + HOUR_MS - 1000, zone);
+    const last = formattedOffsetAt(start + width - 1000, zone);
     offset = first === last ? first : null;
-    if (HOUR_OFFSETS.size >= HOUR_OFFSETS_MAX) HOUR_OFFSETS.clear();
-    HOUR_OFFSETS.set(key, offset);
+    if (OFFSET_BUCKETS.size >= OFFSET_BUCKETS_MAX) OFFSET_BUCKETS.clear();
+    OFFSET_BUCKETS.set(key, offset);
   }
   return offset;
+}
+
+function hourOffset(ms: number, zone: string): number | null {
+  return bucketOffset(ms, zone, DAY_MS) ?? bucketOffset(ms, zone, HOUR_MS);
 }
 
 function formattedOffsetAt(utcMs: number, zone: string): number {

@@ -23,6 +23,7 @@ export {
   awaitsAnyReplyCopy,
   awaitsReplyCopy,
   continuedReply,
+  drawsNoWords,
   isForwardedByUs,
   landsOnFiledIn,
   pileSubjectIds,

@@ -56,17 +56,17 @@ export function ColumnHandle({
   const key = (event: KeyboardEvent<HTMLDivElement>) => {
     /* A press the page has already refused, or one that ends a word being composed (keyCode 229), belongs elsewhere. */
     if (event.defaultPrevented || isComposingKey(event.nativeEvent)) return;
-    /* Alt or Command with an arrow belongs to the browser or window manager (Back, Forward, tab moves), never to this column. */
-    if ((event.altKey || event.metaKey) && (event.key === "ArrowLeft" || event.key === "ArrowRight")) return;
+    /* Alt or Command belongs to the browser or window manager (Back, Forward, tab moves), never to this column. */
+    if (event.altKey || event.metaKey) return;
     /* A lone Enter gives the theme's own width, as a double press does; a key held down resets once, not again. */
     if (event.key === "Enter" && onReset) {
-      if (event.repeat || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      if (event.repeat || event.ctrlKey || event.shiftKey) return;
       event.preventDefault();
       onReset();
       return;
     }
-    /* Ctrl or Meta with Home or End is the document's own navigation (start and end of the page), never this column's. */
-    if ((event.ctrlKey || event.metaKey) && (event.key === "Home" || event.key === "End")) return;
+    /* Ctrl with Home or End is the document's own navigation (start and end of the page), never this column's. */
+    if (event.ctrlKey && (event.key === "Home" || event.key === "End")) return;
     const to = { ArrowLeft: value - STEP, ArrowRight: value + STEP, Home: min, End: max }[event.key];
     if (to === undefined) return;
     event.preventDefault();

@@ -375,12 +375,29 @@ function candidatesFor(reader: EntityReader, threadId: string): readonly EngineM
  * groups the mirror. Later lookups inspect only that thread.
  */
 export function threadOf(reader: EntityReader, messageId: string): EngineMessage[] {
+  return conversationMembers(reader, messageId, false);
+}
+
+/**
+ * {@link threadOf}'s body. `requireOutbound` is the reply check's ask: with no own outbound
+ * member the conversation cannot hold an answer, so it answers empty BEFORE the hold claims
+ * and the date sort — the sort is the cost an incoming-only thread should never pay.
+ */
+function conversationMembers(
+  reader: EntityReader,
+  messageId: string,
+  requireOutbound: boolean,
+): EngineMessage[] {
   const self = reader.get<EngineMessage>("message", messageId);
   if (!self?.threadId) return [];
+  const candidates = candidatesFor(reader, self.threadId);
+  if (requireOutbound && !candidates.some((m) => m.threadId === self.threadId && isOwnOutbound(m))) {
+    return [];
+  }
   const claims = winningStates(reader);
   const all = standsHeld(self, claims);
   const members = collapseTwins(
-    candidatesFor(reader, self.threadId)
+    candidates
       .filter((m) => m.threadId === self.threadId && (all || !standsHeld(m, claims)))
       .sort(byDateAsc),
     messageId,
@@ -400,7 +417,7 @@ export function threadOf(reader: EntityReader, messageId: string): EngineMessage
  */
 export function weAnswered(reader: EntityReader, m: EngineMessage): boolean {
   return m.threadId !== null &&
-    threadOf(reader, m.id).some(
+    conversationMembers(reader, m.id, true).some(
       (sent) =>
         isOwnOutbound(sent) &&
         sent.autoReplyByUs !== true &&

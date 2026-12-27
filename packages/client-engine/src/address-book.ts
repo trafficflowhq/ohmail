@@ -367,28 +367,25 @@ export function matchAddresses(
 ): AddressBookEntry[] {
   const q = query.trim().toLowerCase();
   if (q === "") return [];
-  // A keyboard can spell the same umlaut one way or as a combining mark; names
-  // are compared in NFC as well, addresses only as typed.
-  const qn = q.normalize("NFC");
   // Phrase mode folds both operands the same way: lowercase, final sigma as
   // plain sigma (the last capital Σ becomes ς), one space per whitespace run,
   // and a leading space so the prefix may start at any word.
   const fold = (value: string) => ` ${value.toLowerCase().replace(/ς/g, "σ").replace(/\s+/g, " ")}`;
   const prefix = fold(q);
   const prefixNfc = prefix.normalize("NFC");
+  // A query with a space reads as a phrase only: no single name word can
+  // start with all of it.
+  const words = !phrase && /\s/.test(q);
 
   const hit = (e: AddressBookEntry): boolean => {
     if (e.address.startsWith(q)) return true;
     const at = e.address.indexOf("@");
     if (at > 0 && e.address.slice(at + 1).startsWith(q)) return true;
-    if (phrase) {
-      const name = fold(e.name);
-      return name.includes(prefix) || name.normalize("NFC").includes(prefixNfc);
-    }
-    return e.name
-      .toLowerCase()
-      .split(/\s+/)
-      .some((word) => word !== "" && (word.startsWith(q) || word.normalize("NFC").startsWith(qn)));
+    if (words) return false;
+    // Both modes compare names through the fold: a keyboard can spell the
+    // same letter as a plain one or as a capital with a tonos, NFC included.
+    const name = fold(e.name);
+    return name.includes(prefix) || name.normalize("NFC").includes(prefixNfc);
   };
 
   const out: AddressBookEntry[] = [];

@@ -227,21 +227,21 @@ export function eventOf(component: Component): CalEvent {
   const prop = (name: string): Property | null => lines.get(name)?.[0] ?? null;
   // A caption repeated by the writer may hold blanks first; the view shows the first with a word.
   const displayText = (name: string): string | null => text(all(name).find((p) => p.value.trim() !== "") ?? prop(name));
-  // A broken time line before the real one must not blind the reader: first line that reads wins.
-  const time = (name: string): EventTime | null => {
+  // A broken line before the real one must not blind the reader: first line that reads wins.
+  const firstRead = <T>(name: string, read: (p: Property) => T | null): T | null => {
     for (const p of all(name)) {
-      const t = timeOf(p);
+      const t = read(p);
       if (t !== null) return t;
     }
     return null;
   };
+  const time = (name: string): EventTime | null => firstRead(name, timeOf);
   const recurrence = prop("RECURRENCE-ID");
   const sequenceText = prop("SEQUENCE")?.value.trim() ?? "";
   const sequenceNumber = /^\d{1,10}$/.test(sequenceText) ? Number(sequenceText) : NaN;
   const organizer = prop("ORGANIZER");
   const status = word(prop("STATUS"));
   const transparency = word(prop("TRANSP"));
-  const durationText = prop("DURATION");
   const uid = text(prop("UID"))?.trim() ?? "";
   return {
     component,
@@ -254,7 +254,7 @@ export function eventOf(component: Component): CalEvent {
     lastModified: moment(prop("LAST-MODIFIED")),
     start: time("DTSTART"),
     end: time("DTEND"),
-    duration: durationText === null ? null : parseDuration(durationText.value),
+    duration: firstRead("DURATION", (p) => parseDuration(p.value)),
     summary: displayText("SUMMARY"),
     description: displayText("DESCRIPTION"),
     location: displayText("LOCATION"),

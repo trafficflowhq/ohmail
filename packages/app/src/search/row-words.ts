@@ -34,11 +34,17 @@ function wholeWordAt(lower: string, term: string): number {
   return -1;
 }
 
-export function markedSubject(subject: string, hit: Pick<SearchHit, "matches">): MarkedSubject | null {
+const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+
+/** The literal cut: where a term stands in this spelling of the subject, as offsets. Null where none appears. */
+function literalCut(
+  subject: string,
+  matches: Pick<SearchHit, "matches">["matches"],
+): { start: number; end: number } | null {
   const lower = subject.toLowerCase();
   let at = -1;
   let termLength = 0;
-  for (const { term } of hit.matches) {
+  for (const { term } of matches) {
     if (term === "") continue;
     const lowered = term.toLowerCase();
     const start = lower.indexOf(lowered);
@@ -77,7 +83,42 @@ export function markedSubject(subject: string, hit: Pick<SearchHit, "matches">):
   }
   /* The accents that follow belong to the word: take the marks right behind the span into the mark. */
   end += /^\p{M}+/u.exec(subject.slice(end))?.[0].length ?? 0;
+  return { start, end };
+}
+
+/**
+ * An offset in the composed spelling back onto the subject's original characters: one pass of graphemes, each
+ * carrying its composed length. Where the offset meets a cluster, the whole cluster joins the mark.
+ */
+function composedToSubject(subject: string, composed: string, at: number, isEnd: boolean): number {
+  let folded = 0;
+  for (const { index, segment } of graphemes.segment(subject)) {
+    const next = folded + segment.normalize("NFC").length;
+    if (at < next) return isEnd && at > folded ? index + segment.length : index;
+    folded = next;
+  }
+  return subject.length;
+}
+
+function sliceMarked(subject: string, start: number, end: number): MarkedSubject {
   return { before: subject.slice(0, start), marked: subject.slice(start, end), after: subject.slice(end) };
+}
+
+export function markedSubject(subject: string, hit: Pick<SearchHit, "matches">): MarkedSubject | null {
+  if (hit.matches.length === 0) return null;
+  const direct = literalCut(subject, hit.matches);
+  if (direct !== null) return sliceMarked(subject, direct.start, direct.end);
+  /* The engine indexes composed (NFC); a subject spelled with decomposed marks misses above and retries composed,
+     mapping both cut edges back onto the original characters. */
+  const composed = subject.normalize("NFC");
+  if (composed === subject) return null;
+  const found = literalCut(composed, hit.matches);
+  if (found === null) return null;
+  return sliceMarked(
+    subject,
+    composedToSubject(subject, composed, found.start, false),
+    composedToSubject(subject, composed, found.end, true),
+  );
 }
 
 export interface HitWho {

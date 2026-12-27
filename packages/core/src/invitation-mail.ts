@@ -278,7 +278,8 @@ function instantOf(ms: number | null, more = 0): Date | null {
 
 function proposedTime(line: ContentLine | undefined): CalendarTime | null {
   if (!line) return null;
-  const raw = line.value.trim();
+  // A minute-shaped value (no seconds) is allowed: expand it to :00 before the shape test.
+  const raw = line.value.trim().replace(/^(\d{8}T\d{4})(Z?)$/, (_, minute, zone) => minute + "00" + zone);
   if (!START_SHAPE.test(raw)) return null;
   const time = parseIcsDate(raw, line.params.get("TZID") ?? null, line.params.get("VALUE") ?? null);
   if (!time) return null;

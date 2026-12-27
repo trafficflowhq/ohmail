@@ -17,8 +17,15 @@ export const WEEK = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"] as const;
 
 export function normalizedRule(value: string | null, comparePositions = false) {
   if (!value) return null;
-  const rule = parseRRule(value);
-  if (!rule) return value.trim();
+  const parsed = parseRRule(value);
+  if (!parsed) return value.trim();
+  // A plain weekly or monthly repeat falls in whole weeks, so a week start cannot change which days it hits.
+  const rule =
+    comparePositions &&
+    parsed.byWeekNo.length === 0 &&
+    (parsed.freq !== "WEEKLY" || (parsed.interval === 1 && parsed.bySetPos.length === 0))
+      ? { ...parsed, weekStart: "MO" as const }
+      : parsed;
   // The formatter orders the fields, but keeps each list in the order it was written.
   return formatRRule(comparePositions ? normalizeRepeatPosition(rule) : rule)
     .split(";")

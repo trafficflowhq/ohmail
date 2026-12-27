@@ -78,7 +78,7 @@ async function start(bridge: DoorBridge, element: HTMLElement): Promise<void> {
       return;
     }
   }
-  const catalogue = await openCatalogue(load, config.language);
+  const catalogue = await openCatalogue(load, config.language, config.pad);
   const root = createRoot(element);
   if (!catalogue) {
     root.render(<p role="alert">{recovery[config.language]}</p>);

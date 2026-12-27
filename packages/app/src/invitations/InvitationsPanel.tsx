@@ -181,13 +181,19 @@ function walkSteps(
   show: (row: InvitationRow) => void,
 ): (by: number) => void {
   return (by) => {
-    const to = stepIn(all, openIndex + by, !phone);
+    /* On the desktop, step from the row the keyboard stands on, not from the open one. */
+    const buttons = phone
+      ? []
+      : Array.from(
+          rows.current?.querySelectorAll<HTMLElement>(
+            `:scope > section > [role="list"] > [role="listitem"] > [role="button"]`,
+          ) ?? [],
+        );
+    const from = buttons.findIndex((button) => button === button.ownerDocument.activeElement);
+    const to = stepIn(all, (from < 0 ? openIndex : from) + by, !phone);
     if (!to) return;
     if (!phone && !to.letter) {
-      const buttons = rows.current?.querySelectorAll<HTMLElement>(
-        `:scope > section > [role="list"] > [role="listitem"] > [role="button"]`,
-      );
-      buttons?.[all.indexOf(to)]?.focus();
+      buttons[all.indexOf(to)]?.focus();
     }
     show(to);
   };

@@ -136,13 +136,16 @@ const STREET = [
   String.raw`${HOUSE}(?: ?bis)?,? (?:[Rr]ue|[Aa]venue|[Cc]hemin|[Rr]oute|[Bb]oulevard|[Pp]lace|[Qq]uai) (?:${NAME_DOT}{1,20} ){0,4}${NAME}{1,30}`,
   String.raw`(?:[Rr]ue|[Aa]venue|[Cc]hemin|[Rr]oute|[Bb]oulevard|[Pp]lace|[Qq]uai|[Vv]iale?|[Pp]iazza|[Cc]orso) (?:${NAME_DOT}{1,20} ){1,4}${HOUSE}`,
 ].join("|");
+/** The one space a letter may carry in an address: plain, unbreakable or narrow unbreakable. */
+const ADDRESS_SPACE = String.raw`[  \u00A0\u202F]`;
 /** A street, after a comma or on the line before, right up to the postcode. */
-const UP_TO_POSTCODE = new RegExp(String.raw`(?<![\p{L}\p{N}\p{M}])(?:${STREET})(?:, ?|,?\n)(?:[A-Z]{1,2}-)?$`, "u");
-/** The one space a letter may carry after the digits: plain, unbreakable or narrow unbreakable. */
-const POSTCODE_SPACE = String.raw`[  \u00A0\u202F]`;
+const UP_TO_POSTCODE = new RegExp(String.raw`(?<![\p{L}\p{N}\p{M}])(?:${STREET})(?:,${ADDRESS_SPACE}?|,?\n)(?:[A-Z]{1,2}-)?$`, "u");
 /** The postcode with its town. What may be a year is no postcode here. */
-const POSTCODE = new RegExp(String.raw`(?<!\d)(?!(?:19|20)\d\d${POSTCODE_SPACE})\d{4,5}${POSTCODE_SPACE}(?=\p{Lu})`, "gu");
-const TOWN = new RegExp(String.raw`^(?:(?:St|Sta|Ste|Sto|Skt)\. |\p{Lu}[\p{L}\p{M}'’]{1,3} )?\p{Lu}${NAME}{1,40}`, "u");
+const POSTCODE = new RegExp(String.raw`(?<!\d)(?!(?:19|20)\d\d${ADDRESS_SPACE})\d{4,5}${ADDRESS_SPACE}(?=\p{Lu})`, "gu");
+const TOWN = new RegExp(
+  String.raw`^(?:(?:St|Sta|Ste|Sto|Skt)\.${ADDRESS_SPACE}|\p{Lu}[\p{L}\p{M}'’]{1,3}${ADDRESS_SPACE})?\p{Lu}${NAME}{1,40}`,
+  "u",
+);
 
 const MAPS = "https://www.openstreetmap.org/search";
 
