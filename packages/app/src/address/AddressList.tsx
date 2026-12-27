@@ -8,6 +8,7 @@ import { ListHead, ListLine } from "@ohmail/ui/mail";
 import type { PaneProps } from "../frame/contract.js";
 import { LetterRows, ListColumn } from "../place-list/index.js";
 import { displayAddress } from "@ohmail/app-logic/text/idn";
+import { correspondentName } from "@ohmail/app-logic/text/format";
 import { useText, type Text } from "../text/index.js";
 import { addressEmpty } from "./empty-label.js";
 import "../search/search.css";
@@ -66,9 +67,7 @@ export function AddressList({ plan }: PaneProps) {
           stamp={model.stamp}
           who={(m) =>
             m.from.address.trim().toLowerCase() === model.address.trim().toLowerCase()
-              ? m.from.name?.trim()
-                ? m.from.name
-                : displayAddress(m.from.address.trim())
+              ? correspondentName(m.from) || displayAddress(m.from.address.trim())
               : t("row.to", { name: titled })
           }
           where={model.placeOf}

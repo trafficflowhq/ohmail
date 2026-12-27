@@ -1,6 +1,6 @@
 /** Reports at the foot, each drawn as its own announcement. */
 import { useLayoutEffect } from "react";
-import { openLayers, Report, watchLayers } from "@ohmail/ui/base";
+import { cssRect, openLayers, Report, watchLayers } from "@ohmail/ui/base";
 import type { ReportSlotApi, SlotReport } from "./report-slot.js";
 
 interface ColumnBox {
@@ -224,8 +224,8 @@ function measureRoom(node: HTMLDivElement | null) {
       // Over a band of its own no row stands under the report.
       const row = current && band === null && frame.querySelector(REPORT_ROW);
       if (row) {
-        const item = row.getBoundingClientRect();
-        const box = node.getBoundingClientRect();
+        const item = cssRect(row);
+        const box = cssRect(node);
         const lift = box.bottom - item.top + 8;
         if (
           box.right > item.left &&

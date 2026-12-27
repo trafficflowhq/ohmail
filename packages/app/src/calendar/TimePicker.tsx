@@ -79,12 +79,23 @@ export function TimePicker({ anchor, value, choices, label, onPick, onClose }: T
 
   useEffect(() => {
     const document = anchor.ownerDocument;
-    const onDown = (event: MouseEvent) => {
+    let dismissed = false;
+    const onAway = (event: Event) => {
+      if (dismissed) return;
       const target = event.target as Node;
-      if (!root.current?.contains(target) && !anchor.contains(target)) onClose();
+      if (!root.current?.contains(target) && !anchor.contains(target)) {
+        dismissed = true;
+        document.removeEventListener("mousedown", onAway);
+        document.removeEventListener("focusin", onAway);
+        onClose();
+      }
     };
-    document.addEventListener("mousedown", onDown);
-    return () => document.removeEventListener("mousedown", onDown);
+    document.addEventListener("mousedown", onAway);
+    document.addEventListener("focusin", onAway);
+    return () => {
+      document.removeEventListener("mousedown", onAway);
+      document.removeEventListener("focusin", onAway);
+    };
   }, [anchor, onClose]);
 
   useLayoutEffect(() => {

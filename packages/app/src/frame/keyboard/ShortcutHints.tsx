@@ -125,6 +125,7 @@ function watchHold(
   );
   view.addEventListener("blur", reset, { signal: capture.signal });
   view.addEventListener("pagehide", reset, { signal: capture.signal });
+  view.document.addEventListener("visibilitychange", reset, { signal: capture.signal });
   return reset;
 }
 

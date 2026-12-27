@@ -31,6 +31,19 @@ const same = (a: WindowFacts, b: WindowFacts): boolean =>
   a.posture === b.posture &&
   a.reducedMotion === b.reducedMotion;
 
+/** Window signals that mark a changed view: a resize, and a page shown again from the browser's cache. */
+export function watchViewport(win: Window, refresh: () => void): () => void {
+  const restored = (event: PageTransitionEvent): void => {
+    if (event.persisted) refresh();
+  };
+  win.addEventListener("resize", refresh);
+  win.addEventListener("pageshow", restored);
+  return () => {
+    win.removeEventListener("resize", refresh);
+    win.removeEventListener("pageshow", restored);
+  };
+}
+
 /** The window's facts, read again on a resize and on a change of pointer or motion; one object while nothing moved. */
 export function browserWindowFacts(win: Window): Signal<WindowFacts> {
   let held = factsOf(win);
@@ -54,16 +67,11 @@ export function browserWindowFacts(win: Window): Signal<WindowFacts> {
           if (cssViewport(win).width !== layoutWidth) refresh();
         });
       observer?.observe(win.document.documentElement, { attributes: true, attributeFilter: ["style"] });
-      const restored = (event: PageTransitionEvent): void => {
-        if (event.persisted) refresh();
-      };
-      win.addEventListener("resize", refresh);
-      win.addEventListener("pageshow", restored);
+      const stopViewport = watchViewport(win, refresh);
       for (const q of queries) q.addEventListener("change", changed);
       return () => {
         observer?.disconnect();
-        win.removeEventListener("resize", refresh);
-        win.removeEventListener("pageshow", restored);
+        stopViewport();
         for (const q of queries) q.removeEventListener("change", changed);
       };
     },

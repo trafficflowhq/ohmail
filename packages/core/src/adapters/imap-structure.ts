@@ -26,7 +26,8 @@ function paramsOf(v: unknown, content: boolean): Record<string, string> {
     });
   const params = Object.fromEntries(pairs);
   if (!content || winner === undefined) return params;
-  return { ...params, charset: QUOTED_CHARSET.exec(winner[1])?.[2] ?? winner[1] };
+  const folded = winner[1].replace(/\r?\n[ \t]+/g, " ");
+  return { ...params, charset: QUOTED_CHARSET.exec(folded)?.[2] ?? winner[1] };
 }
 
 /** A matching pair of single or double quotes around a charset token is a label some servers add; strip that pair only. */
