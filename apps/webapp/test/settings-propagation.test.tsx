@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { fullRailWindow } from "./fixtures/full-rail-window.js";
-import { queryByRole } from "@testing-library/react";
+import { queryAllByRole, queryByRole } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   ISO, answerConsentWith, answerSyncWith, installShellEnv, mailbox, mountShell,
@@ -73,6 +73,10 @@ beforeEach(() => {
 afterEach(async () => {
   await teardownShellEnv();
 });
+
+/** The rail says that the folders are still being read. */
+const loadingFolders = (el: HTMLElement): boolean =>
+  queryAllByRole(el, "status").some((note) => note.textContent === "Loading folders");
 
 describe("a consent read outliving the hook's active era applies nothing", () => {
   /**
@@ -208,13 +212,13 @@ describe("settings changes propagate through the sync channel to an open shell",
     // UNSETTLED: the group stands (the flag is on), its content is the skeleton — and the
     // sentence only a settled mirror may say is nowhere.
     expect(foldersToggle(el)).toBe("Folders");
-    expect.soft(queryByRole(el, "status", { name: "Loading folders" }), "no skeleton over the unsettled mirror").not.toBeNull();
+    expect.soft(loadingFolders(el), "no sign over the unsettled mirror").toBe(true);
     expect(textOf(el)).not.toContain("No folders on your mail server yet.");
 
     // A settled inventory drops the loading state and needs no explanatory line.
     release!(pageOf([], [], "c1"));
     await tick(30_000);
-    expect(queryByRole(el, "status", { name: "Loading folders" })).toBeNull();
+    expect(loadingFolders(el)).toBe(false);
     expect(textOf(el)).not.toContain("No folders on your mail server yet.");
   });
 });
