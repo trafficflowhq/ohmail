@@ -168,7 +168,6 @@ function placedRows({
     if (day.day > span.last) break;
     if (weekdaysOnly && weekdayOfDay(dayOfIso(day.day)!) >= 5) continue;
     for (const row of day.rows) {
-      if (placed.has(row.item.id)) continue;
       const upcoming =
         day.day > where.anchor ||
         (day.day === where.anchor &&
@@ -176,6 +175,13 @@ function placedRows({
             row.allDay ||
             row.lastDay > day.day ||
             (row.endMinute ?? row.startMinute ?? 0) > where.now.minutes));
+      const seen = placed.get(row.item.id);
+      if (seen) {
+        // A run started in the past is still running on a later day: that day stands, not the ended first one.
+        if (!agenda && !seen.upcoming && upcoming)
+          placed.set(row.item.id, { id: row.item.id, day: day.day, upcoming });
+        continue;
+      }
       placed.set(row.item.id, { id: row.item.id, day: day.day, upcoming });
     }
   }

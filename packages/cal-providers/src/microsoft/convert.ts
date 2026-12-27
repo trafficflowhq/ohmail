@@ -403,6 +403,11 @@ function idOf(raw: Json): string | Left {
   return id.length > MAX_PROVIDER_ID_CHARS ? leftOut(id, "uid_too_long") : id;
 }
 
+/** A body of the kind Graph names text, however the letters of that word are written. */
+function isTextKind(kind: unknown): boolean {
+  return typeof kind === "string" && kind.toLowerCase() === "text";
+}
+
 /**
  * A body asked for as text may be longer than a line of an event may be, which leaves the whole event
  * out; in markup the same event was always read, by its preview. Such a record is read by its preview
@@ -411,7 +416,7 @@ function idOf(raw: Json): string | Left {
 export function previewWhereTooLong<T>(raw: T): T {
   if (!isRecord(raw) || !isRecord(raw.body)) return raw;
   const { contentType, content } = raw.body;
-  return contentType === "text" && typeof content === "string" && content.length > MAX_LINE_CHARS
+  return isTextKind(contentType) && typeof content === "string" && content.length > MAX_LINE_CHARS
     ? ({ ...raw, body: null } as T)
     : raw;
 }
@@ -437,9 +442,12 @@ function locationOf(raw: Json): string | undefined {
 /** The event a record's fields make, in the shape its kind gives it. `nowMs` stands in for a stamp the record does not carry. */
 function upsertOf(raw: Json, id: string, shape: Shape, nowMs: number): Upsert | LeftReason {
   const body = isRecord(raw.body) ? raw.body : null;
+  const kind = body?.contentType;
+  const text = isTextKind(kind) ? filled(body?.content) : undefined;
   // A body in markup is read as Microsoft's own plain preview of it: nothing here takes markup apart.
+  // Only the small-letter spelling keeps its refusal over the ceiling; another reads the preview.
   const description =
-    (body !== null && body.contentType === "text" ? filled(body.content) : undefined) ??
+    (text !== undefined && (text.length <= MAX_LINE_CHARS || kind === "text") ? text : undefined) ??
     filled(raw.bodyPreview);
   const [summary, location] = [filled(raw.subject), locationOf(raw)];
   for (const value of [summary, description, location])

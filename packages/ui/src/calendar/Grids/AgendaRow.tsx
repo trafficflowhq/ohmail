@@ -93,6 +93,8 @@ export function AgendaRow(p: AgendaRowProps) {
   /* A reader without aria-description keeps the description only where a hidden node carries it. */
   const saidId = useId();
   const said = !p.draft && p.listing?.description ? saidId : undefined;
+  /* With a tail and no given label, the name is the drawn words alone, not the controls. */
+  const named = p.tail && !p.label && !p.draft ? [`${saidId}-first`, `${saidId}-second`] : undefined;
   const tone = p.mark.kind === "draft" || (p.tinted && p.mark.kind === "calendar") ? p.mark.tone : null;
   const own = toneOf(tone);
   const key = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -118,6 +120,7 @@ export function AgendaRow(p: AgendaRowProps) {
         onFocus: p.listing?.select,
         "aria-expanded": p.open ?? false,
         "aria-label": p.label,
+        "aria-labelledby": named?.join(" "),
         onClick: p.onOpen,
         onKeyDown: key,
         onPointerDown: p.onPointerDown,
@@ -143,7 +146,7 @@ export function AgendaRow(p: AgendaRowProps) {
       {...press}
     >
       <span className="oh-erow-mark">{gutter(p.mark)}</span>
-      <span className="oh-erow-first">
+      <span id={named?.[0]} className="oh-erow-first">
         <span className="oh-erow-title">{p.title}</span>
         <span className="oh-erow-room" />
         {p.saveMark ? (
@@ -156,7 +159,11 @@ export function AgendaRow(p: AgendaRowProps) {
         <time className="oh-erow-time">{p.time}</time>
       </span>
       {/* With nothing to say below, the title stands level with its mark. */}
-      {p.second || p.tail ? <span className="oh-erow-second">{p.second}</span> : null}
+      {p.second || p.tail ? (
+        <span id={named?.[1]} className="oh-erow-second">
+          {p.second}
+        </span>
+      ) : null}
       {p.dayEdges && <DayGrips {...p.dayEdges} />}
       {p.tail ? (
         <span

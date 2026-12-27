@@ -38,6 +38,7 @@ export function SearchFilters({
       items={from?.items ?? []}
       nameOf={nameOf}
       pick={model.pick}
+      {...(more !== null ? { clearFocus: model.boxRef } : {})}
     />
   );
   return (
@@ -103,6 +104,7 @@ function FacetMenu({
   nameOf,
   selected,
   pick,
+  clearFocus,
 }: {
   word: string;
   title: string;
@@ -110,6 +112,8 @@ function FacetMenu({
   nameOf: (it: SearchFacetItem) => string;
   selected?: (name: string) => string;
   pick: SearchListModel["pick"];
+  /** Where focus goes when the set chip is cleared by keyboard and the people row then removes it. */
+  clearFocus?: SearchListModel["boxRef"];
 }) {
   const [openedWith, setOpenedWith] = useState<readonly string[] | null>(null);
   const locale = useLocale();
@@ -122,7 +126,23 @@ function FacetMenu({
   if (!available && openedWith !== null) setOpenedWith(null);
   if (set) {
     return (
-      <Button kind="two" size="s" mark="x" pressed onPress={() => pick(set.pick)}>
+      <Button
+        kind="two"
+        size="s"
+        mark="x"
+        pressed
+        onPress={(event) => {
+          // A keyboard clear lifts this chip and the people row removes it; hand the focus to the field first.
+          if (
+            clearFocus &&
+            event.detail === 0 &&
+            event.currentTarget === event.currentTarget.ownerDocument.activeElement
+          ) {
+            clearFocus.current?.focus({ preventScroll: true });
+          }
+          pick(set.pick);
+        }}
+      >
         {selected ? selected(nameOf(set)) : nameOf(set)}
       </Button>
     );

@@ -29,7 +29,6 @@ import { useMailboxFacts } from "@ohmail/app-logic/mail-state/mail-state-binding
 import { readerHolder, screenerMode } from "@ohmail/app-logic/mail-state/mail-state";
 import { mailboxRowWhy } from "./install-role.js";
 import { useEngineOrNull } from "@ohmail/app-logic/engine/context";
-import { writeDesktopDiagnostics } from "./local-diagnostics.js";
 import { selfChecksThisSession } from "./local-self-check.js";
 
 /**
@@ -50,6 +49,7 @@ export function DiagnosticFileRow() {
       const reader = engine?.read();
       const counts = Object.fromEntries(MIRROR_ENTITY_TYPES.map((t) => [t, reader ? reader.list(t).length : 0]));
       const selfChecks = selfChecksThisSession();
+      const { writeDesktopDiagnostics } = await import("./local-diagnostics.js");
       setSaid({ k: "written", path: await writeDesktopDiagnostics({ counts, mailboxes: facts ?? [], selfChecks }) });
     } catch {
       setSaid({ k: "failed" });

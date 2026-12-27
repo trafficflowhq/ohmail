@@ -5,7 +5,7 @@
  */
 import type { CalEvent } from "../ical/event.js";
 import { addDays, dayNumber, MS_PER_DAY, MS_PER_SECOND, resolveWall, wallFromSeconds, wallIn, wallSeconds } from "../time/arith.js";
-import { addDuration, exactSeconds, nominalDays, shiftWall, type Duration } from "../time/duration.js";
+import { addDuration, elapsedEnd, exactSeconds, nominalDays, shiftWall, type Duration } from "../time/duration.js";
 import type { EventTime, Wall, ZoneSource } from "../time/types.js";
 import type { Until } from "./rrule.js";
 
@@ -93,7 +93,7 @@ export function endOf(start: EventTime, length: Length, endLike: EventTime | nul
     case "days":
       return start.kind === "date" ? addDays(start, length.days) : start;
     case "nominal":
-      return addDuration(start, length.duration, zones) ?? start;
+      return addDuration(start, length.duration, zones, "occurrence") ?? start;
     case "wall":
       return start.kind === "floating" || start.kind === "zoned" ? { ...start, wall: shiftWall(start.wall, 0, length.seconds) } : start;
     case "exact": {
@@ -102,9 +102,7 @@ export function endOf(start: EventTime, length: Length, endLike: EventTime | nul
       const zone = endLike !== null && endLike.kind === "zoned" ? endLike.tzid : start.kind === "zoned" ? start.tzid : null;
       const epochMs = at + length.ms;
       const shown = zone === null ? null : wallIn(epochMs, zone, zones);
-      return shown !== null && zone !== null && resolveWall(shown, zone, zones) === epochMs
-        ? { kind: "zoned", wall: shown, tzid: zone }
-        : { kind: "instant", epochMs };
+      return shown !== null && zone !== null ? elapsedEnd(shown, zone, epochMs, zones) : { kind: "instant", epochMs };
     }
   }
 }

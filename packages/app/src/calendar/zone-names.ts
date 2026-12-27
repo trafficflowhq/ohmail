@@ -62,7 +62,7 @@ export function zoneForCity(city: string): string | undefined {
   // The term may carry its region; the prefix stays, and each spelling is tried against it.
   const split = typed.lastIndexOf("/");
   const prefix = split === -1 ? "" : typed.slice(0, split + 1);
-  const word = split === -1 ? typed : typed.slice(split + 1);
+  const word = (split === -1 ? typed : typed.slice(split + 1)).replace(/[.'\u2019]/gu, "");
   // German names name the city alone, so the lookup applies to the part after the slash.
   const german = Object.entries(germanCities).find(([, name]) => name.toLowerCase() === word);
   // The list carries accents as plain letters; people search with the accents they are written with.

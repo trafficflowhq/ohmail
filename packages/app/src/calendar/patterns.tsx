@@ -1,4 +1,12 @@
-import { createContext, useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
 import { listSurface } from "@ohmail/app-logic/calendar";
 import { useEngineOrNull, useSyncStatus } from "@ohmail/app-logic/engine";
 import { useLoadingGrace } from "@ohmail/app-logic/session/loading-grace";
@@ -45,8 +53,25 @@ export function CalendarPatterns({ pending, children }: { pending: boolean; chil
   };
   const outcome = useSyncExternalStore((listener) => engine.subscribe(listener), state, state);
   useEffect(() => engine.observeCalendar?.(), [engine]);
+  const owed = useRef<typeof engine | null>(null);
   useEffect(() => {
-    if (pending && online && outcome === undefined) void engine.readCalendar?.();
+    if (owed.current && owed.current !== engine) owed.current = null;
+    if (!pending || outcome === "ok" || outcome === "sign_in_refused") {
+      owed.current = null;
+      return;
+    }
+    if (!online) {
+      if (outcome === undefined || outcome === "pending" || outcome === "failed" || outcome === "stalled")
+        owed.current = engine;
+      return;
+    }
+    if (
+      outcome === undefined ||
+      ((outcome === "failed" || outcome === "stalled") && owed.current === engine)
+    ) {
+      owed.current = null;
+      void engine.readCalendar?.();
+    }
   }, [pending, online, engine, outcome]);
   const failure =
     pending && (outcome === "failed" || outcome === "stalled" || outcome === "sign_in_refused")

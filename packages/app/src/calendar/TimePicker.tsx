@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import "./time-picker.css";
 
 import { useOpenLayer } from "@ohmail/ui/base";
+import { popoverHost } from "@ohmail/ui/portal-renderer";
 import { cssRect, cssViewport } from "@ohmail/ui/viewport";
 import { placeByAnchor } from "@ohmail/ui/place-by-anchor";
 import { parseTimeInput, clockValue, cleanTimeQuery, type TimeChoice } from "./time-picker-options.js";
@@ -128,5 +129,6 @@ export function TimePicker({ anchor, value, choices, label, onPick, onClose }: T
       </div>
     </div>
   );
-  return createPortal(body, anchor.ownerDocument.body);
+  /* Into the modal that holds the field, as Menu does, so the choices stay in the modal's walk; else the page. */
+  return createPortal(body, popoverHost(anchor)!);
 }

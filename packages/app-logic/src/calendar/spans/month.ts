@@ -239,8 +239,7 @@ export function layItems<T extends Placed>(
           ? null
           : instantOf(item.start, zones);
     laid.push({
-      orderMinute:
-        moment === null ? first * 1440 + (s.startMinute ?? 0) : Math.floor(moment.epochMs / 60_000),
+      orderMinute: moment === null ? first * 1440 + (s.startMinute ?? 0) : moment.epochMs / 60_000,
       key: keyOf(item),
       item,
       a: first,

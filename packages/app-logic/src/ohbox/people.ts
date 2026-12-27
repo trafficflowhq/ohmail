@@ -1,4 +1,4 @@
-import { firstNameOf } from "../text/first-name.js";
+import { firstNames } from "../text/first-name.js";
 import { arrivalMs, isOwnOutbound, senderKey, type OhboxRow as OhboxRowGroup } from "@ohmail/client-engine";
 import type { EngineMessage } from "@ohmail/wire";
 
@@ -93,8 +93,9 @@ export interface RowWho {
 }
 
 /**
- * Who a row speaks for. Two or more voices: their first names, no address. One: the whole name and its address.
- * An own reply leading a read conversation speaks for its recipient (`sentTo`), in the words `to` makes.
+ * Who a row speaks for. Two or more voices: their first names — two voices of one first name keep the whole one, so
+ * they stay tellable apart — no address. One: the whole name and its address. An own reply leading a read
+ * conversation speaks for its recipient (`sentTo`), in the words `to` makes.
  */
 export function whoOf(
   voices: readonly EngineMessage[],
@@ -103,10 +104,13 @@ export function whoOf(
   sentTo: { label: string } | null,
 ): RowWho {
   if (sentTo !== null) return { who: sentTo.label, address: undefined, names: sentTo.label, byline: [] };
-  const byline = voices.map((letter) => {
-    const whole = name(letter);
-    return { letter, name: whole, text: voices.length > 1 ? firstNameOf(whole) : whole };
-  });
+  const full = voices.map((letter) => name(letter));
+  const shorten = voices.length > 1 ? firstNames(full) : undefined;
+  const byline = full.map((whole, i) => ({
+    letter: voices[i]!,
+    name: whole,
+    text: shorten?.(whole) ?? whole,
+  }));
   const one = voices.length === 1 ? voices[0] : undefined;
   return {
     who: byline.map(({ text }) => text).join(", "),

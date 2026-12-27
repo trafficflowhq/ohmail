@@ -1070,6 +1070,7 @@ export class StoreSearchWalker {
     const signal = this.asking.signal;
     void this.engine.searchServer(key.query, { parts: "estimate", limit: HISTORY_PAGE_ROWS, group: "conversation", ...filters, lane, signal }).then((est) => {
       if (epoch !== this.epoch || this.meta === null) return;
+      if (est.state === "ready" && sameStore(est) && est.tier !== this.meta.tier) return;
       // An older store counts letters: of its answer the progress is read, and its facets with their counts unsaid (a
       // count of letters is no chip's count, but From still filters on the store); no summary is asked.
       if (est.state === "ready" && sameStore(est) && est.grouped !== true) {
@@ -1095,7 +1096,7 @@ export class StoreSearchWalker {
         if (est.totalExact) return;
       }
       void this.engine.searchServer(key.query, { parts: "summary", group: "conversation", ...filters, lane, signal }).then((sum) => {
-        if (epoch !== this.epoch || sum.state !== "ready" || this.meta === null || !sameStore(sum) || sum.grouped !== true) return;
+        if (epoch !== this.epoch || sum.state !== "ready" || this.meta === null || !sameStore(sum) || sum.grouped !== true || sum.tier !== this.meta.tier) return;
         const total = sum.conversations ?? 0;
         this.meta = {
           ...this.meta,

@@ -18,7 +18,7 @@ const ZONES: Record<string, number> = {
   hst: -600, akst: -540, akdt: -480, adt: -180, nst: -210, ndt: -150, brt: -180, art: -180,
 };
 const FORM =
-  /^(?:[a-z]+,?\s*)?(\d{1,2})[\s-]+([a-z]{3,9})\.?[\s-]+(\d{2,4})\s+(\d{1,2}):(\d{2})(?::(\d{2}))?(?:[.,](\d+))?\s*(?:([a-z]{1,5})?\s*(?:([+-])(\d{2}):?(\d{2}))?)$/i;
+  /^(?:[a-z]+,?\s*)?(\d{1,2})[\s-]+([a-z]{3,9})\.?[\s-]+(\d{2,4})\s+(\d{1,2}):(\d{2})(?::(\d{2}))?(?:[.,](\d+))?\s*(?:([a-z]{1,5})?\s*(?:([+-])(\d{2}):?(\d{2})(?:\s+([a-z]{1,5}))?)?)$/i;
 /** No real Date header is longer; a longer one goes straight to the runtime. */
 const MAX_READ = 300;
 
@@ -100,6 +100,8 @@ function fromParts(m: RegExpExecArray): Date | null | "impossible" {
   const word = m[8]?.toLowerCase();
   // No zone, a clock word or an unknown name: left to the runtime, as before.
   if (word === "am" || word === "pm" || (m[9] === undefined && (word === undefined || ZONES[word] === undefined))) return null;
+  // A zone word after the offset is read only when it stands alone and names a known zone; else the runtime.
+  if (m[12] !== undefined && (word !== undefined || ZONES[m[12]!.toLowerCase()] === undefined)) return null;
   // Years 0-99 of any width are two-digit years, as Node reads them; a 3-digit one is 1900 + it (RFC 5322 §4.3).
   let year = Number(m[3]);
   if (year < 100) year += year < 50 ? 2000 : 1900;

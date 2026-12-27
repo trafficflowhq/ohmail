@@ -16,7 +16,7 @@ import type {
 } from "@ohmail/wire";
 import type { SignatureState } from "@ohmail/client-engine";
 import { fnv1a, sendFingerprint } from "@ohmail/client-engine/send-fingerprint";
-import { sha256Hex } from "@trafficflow/core/diagnostics";
+import { sha256Hex } from "@trafficflow/core/diagnostics/light";
 import { draftForwardSourceTuples, draftRevisionInput } from "@trafficflow/core/outbound-text";
 import {
   durableRemove,

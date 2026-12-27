@@ -201,11 +201,11 @@ export function useSearchLive(args: PlaceLiveArgs, own: SearchLiveOwn): SearchLi
     carry,
   );
   const openResult = carried?.id === openId ? carried : null;
-  /* The letter the reader shows: the one opened from the list, or after a reload the mirror's copy the link names. */
-  const openShown =
-    openResult ?? (openId === null ? null : (presented.get<EngineMessage>("message", openId) ?? null));
+  /* The letter the reader shows: the mirror's current copy if one stands for this id, else the row as opened.
+     One row serves the list and the refine check alike. */
+  const openShown = openId === null ? null : (presented.get<EngineMessage>("message", openId) ?? openResult);
   const onRefine = useStableCallback((words: PlaceLiveArgs["route"]["words"]) => {
-    const message = openId === null ? null : (presented.get<EngineMessage>("message", openId) ?? openResult);
+    const message = openShown;
     const matches =
       message !== null &&
       filtersFromLink(words, own.t).every(

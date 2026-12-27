@@ -5,18 +5,17 @@
  * is the directory the backup exclusion covers. Nothing here opens a connection; the person shares
  * the file from the share sheet if they choose. `diagnostics-native.ts` supplies the doors.
  */
+import { MIRROR_ENTITY_TYPES, type EntityReader } from "@ohmail/client-engine";
 import {
   DIAGNOSTIC_FILE_NAME,
-  MIRROR_ENTITY_TYPES,
   buildDiagnosticBundle,
   diagnosticInstall,
   renderDiagnosticBundle,
   type DiagnosticMailboxInput,
-  type EntityReader,
-} from "@ohmail/client-engine";
+} from "@ohmail/client-engine/diagnostics";
 
 /* The support mail's block helpers, for `ui/help-contact.ts`: this file is the package's one importer here. */
-export { SUPPORT_ADDRESS, supportBody, supportMailto, withSupportBlock, withoutSupportBlock } from "@ohmail/client-engine";
+export { SUPPORT_ADDRESS, supportBody, supportMailto, withSupportBlock, withoutSupportBlock } from "@ohmail/client-engine/diagnostics";
 
 import type { SecureKV } from "../state/servers";
 import { MOBILE_WINDOW } from "./boot";
