@@ -5,6 +5,7 @@ import { browserClipboard } from "../../host/browser/index.js";
 import { useText, type Text } from "../../text/index.js";
 import { ACCOUNT_REFUSALS, type FactorSlot, type QrSlot } from "../contract.js";
 import type { GatedRefusal } from "../gated.js";
+import type { Outside } from "../way-out/index.js";
 import { passkeyMayGo, type SecurityModel } from "./model.js";
 import { PasskeyQuestion, Passkeys } from "./Passkeys.js";
 import { Verb } from "./Verb.js";
@@ -16,6 +17,8 @@ export interface SecurityPaneProps {
   /** The factor's dialog, filled by the shell: drawn while a verb is parked behind it. */
   readonly factor?: FactorSlot;
   readonly qr?: QrSlot;
+  /** The verbs leave for the browser: the lines stand as they do here, and no factor is asked in this window. */
+  readonly outside?: Outside;
 }
 
 type Wants = NonNullable<SettingsSheetProps["wants"]>;
@@ -33,7 +36,7 @@ const refusalSaid = (refusal: GatedRefusal, t: Text): string =>
  * nothing, and over a read that failed it draws the reason and nothing below it. A failed read can appear beside
  * a fresh recovery set or authenticator key. The pane draws the model and hands each action back to it.
  */
-export function SecurityPane({ model, factor, qr, phone }: SecurityPaneProps) {
+export function SecurityPane({ model, factor, qr, phone, outside }: SecurityPaneProps) {
   const t = useText("security");
   const own = useText("accountSecurity");
   const { enrolled } = model;
@@ -61,7 +64,12 @@ export function SecurityPane({ model, factor, qr, phone }: SecurityPaneProps) {
       {fresh}
       {superseded ? <p role="alert">{superseded}</p> : null}
       {key}
-      <Enrolment model={model} phone={phone} canManage={factor !== undefined} />
+      <Enrolment
+        model={model}
+        phone={phone}
+        canManage={factor !== undefined || outside !== undefined}
+        outside={outside}
+      />
       <Dialog
         open={model.codes.at === "asked"}
         onClose={model.cancelNewCodes}
@@ -90,10 +98,12 @@ function Enrolment({
   model,
   phone,
   canManage,
+  outside,
 }: {
   readonly model: SecurityModel;
   readonly phone?: boolean;
   readonly canManage: boolean;
+  readonly outside?: Outside;
 }) {
   const t = useText("security");
   const own = useText("accountSecurity");
@@ -132,6 +142,7 @@ function Enrolment({
             working={working === "newCodes"}
             off={off}
             press={model.askNewCodes}
+            outside={outside}
           />
         )}
       </SettingLine>
@@ -143,6 +154,7 @@ function Enrolment({
           mayGo={passkeyMayGo(enrolled)}
           phone={phone}
           canManage={canManage}
+          outside={outside}
         />
       ) : enrolled.passkey ? (
         <SettingLine
@@ -167,6 +179,7 @@ function Enrolment({
               working={working === "startAuthenticator"}
               off={off}
               press={model.startAuthenticator}
+              outside={outside}
             />
             {/* Offered only while another factor would survive it. */}
             {enrolled.authenticator && enrolled.passkey ? (
@@ -177,6 +190,7 @@ function Enrolment({
                 working={working === "removeAuthenticator"}
                 off={off}
                 press={model.removeAuthenticator}
+                outside={outside}
               />
             ) : null}
           </>

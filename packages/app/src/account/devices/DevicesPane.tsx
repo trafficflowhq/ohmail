@@ -10,6 +10,7 @@ import {
 import type { PaneSheet } from "../../settings/contract.js";
 import { useLocale, useText, type Text } from "../../text/index.js";
 import { ACCOUNT_REFUSALS, type FactorSlot, type QrSlot } from "../contract.js";
+import { nameWith, type Outside } from "../way-out/index.js";
 import type { DeviceSession, DevicesModel } from "./model.js";
 import { KIND } from "./device-kind.js";
 import "./placement.css";
@@ -18,10 +19,12 @@ export interface DevicesPaneProps {
   readonly phone?: boolean;
   readonly model: DevicesModel;
   /** The factor's dialog, filled by the shell: drawn while a verb is parked behind it. */
-  readonly factor: FactorSlot;
+  readonly factor?: FactorSlot;
   /** The picture of the pairing link to scan, filled by the shell. */
   readonly qr?: QrSlot;
   readonly sheet?: PaneSheet;
+  /** The verbs leave for the browser: a link is made, named and shown there, so no name is asked here. */
+  readonly outside?: Outside;
 }
 
 type Wants = NonNullable<SettingsSheetProps["wants"]>;
@@ -38,7 +41,7 @@ function nameOf(device: DeviceSession, t: Text): string {
  * in, each with its way back. It holds no state and reaches nothing: it draws its model, and its verbs are the
  * model's. A removal is asked about before it is sent.
  */
-export function DevicesPane({ model, factor, qr, sheet, phone }: DevicesPaneProps) {
+export function DevicesPane({ model, factor, qr, sheet, phone, outside }: DevicesPaneProps) {
   const t = useText("devices");
   const locale = useLocale();
   const body = (
@@ -48,32 +51,36 @@ export function DevicesPane({ model, factor, qr, sheet, phone }: DevicesPaneProp
           {model.made === null ? <NewDevice model={model} /> : <MadeLink model={model} qr={qr} />}
           <CodesNotUsed model={model} />
         </>
+      ) : outside ? (
+        <CodesNotUsed model={model} outside={outside} />
       ) : model.problem || model.nothingRan || model.told ? (
         <FirstSheet model={model} />
       ) : null}
-      <SignedIn model={model} phone={phone} />
+      <SignedIn model={model} phone={phone} outside={outside} />
       <Question model={model} />
-      {model.ask ? factor(model.ask) : null}
+      {model.ask ? factor?.(model.ask) : null}
     </>
   );
-  const foot = qr ? (
-    <ActionPanel
-      label={t("title")}
-      items={[
-        model.made === null
-          ? {
-              id: "add",
-              icon: "plus",
-              label: model.working?.kind === "add" ? t("working") : t("addAction"),
-              kind: "ink",
-              disabled: model.working !== null,
-              onPress: model.add,
-              guardRepeat: true,
-            }
-          : { id: "done", icon: "check", label: t("mintedDone"), kind: "ink", onPress: model.done },
-      ]}
-    />
-  ) : undefined;
+  const foot =
+    qr || outside ? (
+      <ActionPanel
+        label={t("title")}
+        items={[
+          model.made === null
+            ? {
+                id: "add",
+                icon: outside ? "go" : "plus",
+                label: model.working?.kind === "add" ? t("working") : t("addAction"),
+                name: outside && nameWith(t("addAction"), outside),
+                kind: "ink",
+                disabled: model.working !== null,
+                onPress: model.add,
+                guardRepeat: true,
+              }
+            : { id: "done", icon: "check", label: t("mintedDone"), kind: "ink", onPress: model.done },
+        ]}
+      />
+    ) : undefined;
   const count =
     model.list.at === "read"
       ? new Intl.NumberFormat(locale).format(model.list.devices.length + (model.list.webGroup?.count ?? 0))
@@ -192,7 +199,7 @@ function MadeLink({ model, qr }: { readonly model: DevicesModel; readonly qr: Qr
 }
 
 /** The codes not used yet, each with the time it works until and its way back. No code, no sheet. */
-function CodesNotUsed({ model }: { readonly model: DevicesModel }) {
+function CodesNotUsed({ model, outside }: { readonly model: DevicesModel; readonly outside?: Outside }) {
   const t = useText("devices");
   const { codes, working } = model;
   const unused = codes.filter((code) => code.id !== model.made?.id);
@@ -207,7 +214,14 @@ function CodesNotUsed({ model }: { readonly model: DevicesModel }) {
           value={t("codeMeta", { time: code.until })}
           narrow="detail"
         >
-          <Button kind="two" size="s" disabled={working !== null} onPress={() => model.revokeCode(code.id)}>
+          <Button
+            kind="two"
+            size="s"
+            mark={outside && "go"}
+            label={outside && nameWith(t("revoke"), outside)}
+            disabled={working !== null}
+            onPress={() => model.revokeCode(code.id)}
+          >
             {working?.kind === "revokeCode" && working.id === code.id ? t("working") : t("revoke")}
           </Button>
         </SettingLine>
@@ -221,9 +235,18 @@ function CodesNotUsed({ model }: { readonly model: DevicesModel }) {
  * read again, never an empty list. Then this device first, marked and with no verb; every other with its way out;
  * and, where the server groups them, the other browser sessions as one line.
  */
-function SignedIn({ model, phone }: { readonly model: DevicesModel; readonly phone?: boolean }) {
+function SignedIn({
+  model,
+  phone,
+  outside,
+}: {
+  readonly model: DevicesModel;
+  readonly phone?: boolean;
+  readonly outside?: Outside;
+}) {
   const t = useText("devices");
   const own = useText("accountDevices");
+  const computer = useText("accountOwn")("ownComputer");
   const { list, working } = model;
   const title = t("devicesTitle");
   if (list.at === "loading") {
@@ -270,7 +293,9 @@ function SignedIn({ model, phone }: { readonly model: DevicesModel; readonly pho
             icon={kind.sign}
             tag={
               device.current
-                ? own(device.kind === "ios" || device.kind === "android" ? "thisPhone" : "thisOne")
+                ? outside
+                  ? computer
+                  : own(device.kind === "ios" || device.kind === "android" ? "thisPhone" : "thisOne")
                 : undefined
             }
           >
@@ -279,6 +304,8 @@ function SignedIn({ model, phone }: { readonly model: DevicesModel; readonly pho
               <Button
                 kind={phone ? "quiet" : "two"}
                 size="s"
+                mark={outside && "go"}
+                label={outside && nameWith(t("remove"), outside)}
                 disabled={off}
                 onPress={() => model.askRemove(device.id)}
               >
@@ -295,7 +322,14 @@ function SignedIn({ model, phone }: { readonly model: DevicesModel; readonly pho
             description={webGroup.seen ? own("lastUsed", { date: webGroup.seen }) : undefined}
             icon="desktop"
           >
-            <Button kind={phone ? "quiet" : "two"} size="s" disabled={off} onPress={model.askSignOutWeb}>
+            <Button
+              kind={phone ? "quiet" : "two"}
+              size="s"
+              mark={outside && "go"}
+              label={outside && nameWith(t("webGroupAction"), outside)}
+              disabled={off}
+              onPress={model.askSignOutWeb}
+            >
               {working?.kind === "signOutWeb" ? t("working") : t("webGroupAction")}
             </Button>
           </SettingLine>

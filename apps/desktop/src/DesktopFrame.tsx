@@ -7,15 +7,15 @@ import type { CloudSessionWire } from "./cloud-session.js";
  * mount had (`status`, the first run standing). Everything is memoized on its parts, so a poll of the gate that
  * changes nothing hands the frame the same record (`todays-host-is-stable.test.tsx`).
  *
- * WHAT THE WINDOW HANDS OF ITS OWN: the reader over the letter's renderer, and the hosted Account section's
- * native action for opening the browser.
+ * WHAT THE WINDOW HANDS OF ITS OWN: the reader over the letter's renderer, and the hosted account's facts with the
+ * native action that opens the browser for every change to them.
  */
 import {
   BrowserGeneralSettings, BrowserSettingsAbove,
   BrowserFoldersPane, BrowserNotificationsPane, BrowserRulesPane, BrowserSignaturesPane, BrowserTagsPane,
   useScreenerLearningSettings, useScreenerWindowSetting, useSuggestionSettings, useUnsubscribeSetting,
 } from "@ohmail/app/settings/browser";
-import { useDeviceLine, usePlanLine, useStandingRead, SessionFactors, type DeviceLabel, type FactorFacts, type PlanFacts, type PaneBodyProps } from "@ohmail/app/settings";
+import { usePlanLine, SessionFactors, type FactorFacts, type PlanFacts, type PaneBodyProps } from "@ohmail/app/settings";
 import { ScreenerPane, useFiledLetters } from "@ohmail/app/settings/screener";
 import { calendarNoticeFragment, fragmentOf, SearchIndexProgress, useFrame, useStandingNotice, type AccountStanding, type FrameNotice } from "@ohmail/app/frame";
 import { type WayOutDoor, type WayOutSection } from "@ohmail/app/account/way-out";
@@ -59,7 +59,6 @@ import { ownModelAutoSuggest } from "./local-auto-suggest.js";
 import { DesktopScreening, DesktopUnsubscribeSettings, ScreeningOffline } from "./DesktopScreening.js";
 import { AiProviderForm } from "./DesktopAiSettings.js";
 import { desktopStatusSummary, DesktopSettings } from "./DesktopSettings.js";
-import { DesktopWebSection } from "./DesktopWebSection.js";
 import { DesktopStorageNotice } from "./DesktopStorageNotice.js";
 import { useDesktopStorageDoor, type DesktopStorageInput, type StorageFacts, DesktopSubscription } from "./DesktopSubscription.js";
 import { useAppLocale } from "./DesktopLocale.js";
@@ -89,7 +88,8 @@ import { reuseSweepsOverBridge } from "./reuse-sweeps-wire.js";
 import type { ReuseSweepLine } from "../../webapp/app/shell/reuse-sweeps";
 import { useRecheckWhileShown, useSweepsAnswer, useSweepsFrameNotice } from "../../webapp/app/shell/ReuseSweepNotice";
 import { lazyView } from "@ohmail/app/frame";
-import { DesktopPairingDevices } from "./desktop-devices-door.js";
+import { DesktopPairingDevices, DesktopWebSection } from "./desktop-devices-door.js";
+import { AccountDevices, readPasskeys, useDesktopDevicesSummary } from "./account-devices.js";
 
 const DesktopAbout = lazyView(() => import("./DesktopAbout.js").then((m) => ({ default: m.DesktopAbout })));
 const DesktopMailboxes = lazyView(() => import("./DesktopMailboxes.js").then((m) => ({ default: m.DesktopMailboxes })));
@@ -255,33 +255,18 @@ const DesktopPlanContext = createContext<PlanFacts>({});
 function useDesktopBillingSummary() {
   return usePlanLine({ ...useContext(DesktopPlanContext), self: useFrame().host.capabilities.service === "self" });
 }
-function useDesktopDevicesSummary() {
-  const { host, route } = useFrame();
-  const { scope, state } = host.session;
-  const local = host.capabilities.pairing === "hostMode";
-  const open = local && route.sub === "devices";
-  const owner = local ? scope : state === "live" ? accountInView(host) : null;
-  const [seen, setSeen] = useState<{owner: string; items: DeviceLabel[]} | null>(null);
-  useStandingRead(open ? null : owner, async (account) => {
-    const response = await bridgeFetch("/devices");
-    if (!response.ok) throw new Error("devices unread");
-    const { items } = await response.json();
-    if (!Array.isArray(items)) throw new Error("devices unread");
-    return () => setSeen({ owner: account, items });
-  });
-  return useDeviceLine(seen && seen.owner === owner ? seen.items : null);
+function DesktopDevicesPane({ sheet }: PaneBodyProps) {
+  const { capabilities } = useFrame().host;
+  const door = useDevicesBrowserDoor();
+  /* The record of panes says the section places its own foot, so the column always hands its sheet. */
+  if (!sheet) return null;
+  return capabilities.pairing === "hostMode"
+    ? sheet(<DesktopPairingDevices />)
+    : <DesktopWebSection door={door} onServer={capabilities.service === "self"} sheet={sheet} />;
 }
-
-function DesktopDevicesPane() {
-  const { host } = useFrame();
-  return host.capabilities.pairing === "hostMode" ? <DesktopPairingDevices /> : <BrowserDevicesPane />;
-}
-DesktopDevicesPane.preload = DesktopPairingDevices.preload;
-
-function BrowserDevicesPane() {
-  const { host } = useFrame();
-  return <DesktopWebSection door={useDevicesBrowserDoor()} onServer={host.capabilities.service === "self"} />;
-}
+DesktopDevicesPane.preload = async () => {
+  await Promise.all([DesktopPairingDevices.preload(), DesktopWebSection.preload()]);
+};
 
 function DesktopBillingPane() {
   const subscription = useFrame().host.features.subscription;
@@ -364,6 +349,7 @@ const DESKTOP_PANE_PARTS = {
   ai: DesktopAiPane,
   useAiSummary: useDesktopAiSummary,
   devices: DesktopDevicesPane,
+  devicesHasFoot: true,
   useDevicesSummary: useDesktopDevicesSummary,
   billing: DesktopBillingPane,
   useBillingSummary: useDesktopBillingSummary,
@@ -392,13 +378,18 @@ function browserDoorFor(section: WayOutSection) {
 const useAccountBrowserDoor = browserDoorFor("account");
 const useSecurityBrowserDoor = browserDoorFor("security");
 const useDevicesBrowserDoor = browserDoorFor("devices");
+/** This computer signs out in its own section, which asks first. */
+function useSignOutSection() {
+  const { commands } = useFrame();
+  return useCallback(() => commands.go({ place: "settings", sub: "desktop" }), [commands]);
+}
 const HOSTED_MAIL_PARTS = {
   ...DESKTOP_MAIL_PARTS,
   paneParts: {
     ...DESKTOP_PANE_PARTS,
     useAiUsage: () => useDesktopUsage()?.usage,
-    account: { useBrowserDoor: useAccountBrowserDoor },
-    security: { useBrowserDoor: useSecurityBrowserDoor },
+    account: { useBrowserDoor: useAccountBrowserDoor, useSignOut: useSignOutSection },
+    security: { useBrowserDoor: useSecurityBrowserDoor, readPasskeys },
   },
 };
 
@@ -708,7 +699,9 @@ export function DesktopFrame(p: DesktopFrameProps) {
       <DesktopPlanContext.Provider value={{ ...p.planFacts, state: p.lifecycleState ?? undefined }}>
       <SessionFactors.Provider value={accountInView(host) === null ? undefined : p.factors}>
         <SearchIndexProgress.Provider value={status.mode === "local" ? readIndexProgress : null}>
-          <MailFrame host={host} reserve={reserveDesktopWindow} close={closeSecondaryWindow} title={titleSecondaryWindow} focusComposer={focusSecondaryComposer} />
+          <AccountDevices>
+            <MailFrame host={host} reserve={reserveDesktopWindow} close={closeSecondaryWindow} title={titleSecondaryWindow} focusComposer={focusSecondaryComposer} />
+          </AccountDevices>
         </SearchIndexProgress.Provider>
       </SessionFactors.Provider>
       </DesktopPlanContext.Provider>

@@ -113,6 +113,7 @@
       "@ohmail/letter-body": ["../../packages/letter-body/src/index.ts"],
       "@ohmail/app/calendar": ["../../packages/app/src/calendar/index.ts"],
       "@ohmail/app/account": ["../../packages/app/src/account/index.ts"],
+      "@ohmail/app/account/devices": ["../../packages/app/src/account/devices/index.ts"],
       "@ohmail/app/account/way-out": ["../../packages/app/src/account/way-out/index.ts"],
       "@ohmail/app/doors/signed-out": ["../../packages/app/src/doors/signed-out/index.ts"],
       "@ohmail/app/doors/stage": ["../../packages/app/src/doors/stage/index.ts"],

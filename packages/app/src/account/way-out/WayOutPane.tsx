@@ -2,6 +2,7 @@ import { Button, type IconName } from "@ohmail/ui/base";
 import { SettingNote, SettingsSheet } from "@ohmail/ui/mail";
 import { useText } from "../../text/index.js";
 import type { WayOutModel, WayOutSection } from "./model.js";
+import { NoBrowser } from "./outside.js";
 
 /**
  * Each section's sign and its sentences, by their keys in `settings`, where every shell that draws the card already
@@ -20,7 +21,6 @@ const SAYS: Readonly<
 
 export interface WayOutPaneProps {
   readonly model: WayOutModel;
-  readonly openLabel?: string;
   readonly onServer?: boolean;
 }
 
@@ -29,7 +29,7 @@ export interface WayOutPaneProps {
  * and the reason, said before the press. When this computer started no browser the sheet says so and where the page
  * is, and the verb stays.
  */
-export function WayOutPane({ model, openLabel, onServer }: WayOutPaneProps) {
+export function WayOutPane({ model, onServer }: WayOutPaneProps) {
   const t = useText("settings");
   const says = SAYS[model.section];
   const note = onServer && model.section === "account" ? "webAccountNoteServer" : says.note;
@@ -40,13 +40,11 @@ export function WayOutPane({ model, openLabel, onServer }: WayOutPaneProps) {
       hot={model.noBrowser}
       aside={
         <Button kind="two" size="s" icon="go" onPress={model.open}>
-          {openLabel ?? t(onServer ? "webOpenServer" : "webOpen")}
+          {t(onServer ? "webOpenServer" : "webOpen")}
         </Button>
       }
     >
-      {model.noBrowser ? (
-        <SettingNote warn>{t(onServer ? "webNoBrowserServer" : "webNoBrowser")}</SettingNote>
-      ) : null}
+      {model.noBrowser ? <NoBrowser onServer={onServer} /> : null}
       <SettingNote>{t(says.why)}</SettingNote>
       {note === null ? null : <SettingNote>{t(note)}</SettingNote>}
     </SettingsSheet>
