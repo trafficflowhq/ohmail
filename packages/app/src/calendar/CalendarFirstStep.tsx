@@ -1,4 +1,5 @@
 import { CalendarPatterns, useMailPatterns } from "./patterns.js";
+import { useBrowserOnline } from "@ohmail/app-logic/session/browser-online";
 import { calendarOf } from "../frame/product.js";
 import { createContext, useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { readerZones, type CalendarPort } from "@ohmail/app-logic/calendar";
@@ -51,6 +52,7 @@ export function CalendarFirstStepScope({ port, children }: { port: CalendarPort;
     () => undefined,
   );
   const enabledAt = said?.enabledAt;
+  const online = useBrowserOnline();
   const pending = () => port.ready?.(enabledAt) === false;
   const loading = useSyncExternalStore(port.subscribe, pending, pending);
   // Once the mirror knows the switch, an outstanding read invalidates its previous rows.
@@ -64,7 +66,7 @@ export function CalendarFirstStepScope({ port, children }: { port: CalendarPort;
       setEmpty(null);
       return;
     }
-    if (!check || typeof enabledAt !== "string") return;
+    if (!online || !check || typeof enabledAt !== "string") return;
     let live = true;
     // A mirror still catching up does not prove the account has no connections.
     void check().then(
@@ -76,7 +78,7 @@ export function CalendarFirstStepScope({ port, children }: { port: CalendarPort;
     return () => {
       live = false;
     };
-  }, [check, enabledAt, heldConnection]);
+  }, [check, enabledAt, heldConnection, online]);
   const unconnected =
     !heldConnection &&
     ((!said && mirroredSwitch === null) ||

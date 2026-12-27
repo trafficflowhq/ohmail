@@ -25,7 +25,7 @@ import type { Answer, Connection } from "../port.js";
 import { retryAfterMs, type HttpResponse } from "../request/index.js";
 import { recordOf } from "./convert.js";
 import { graphBaseOf } from "./graph.js";
-import { graphAuthorization, type MicrosoftDeps } from "./reader.js";
+import { graphAuthorization, graphReadFailure, type MicrosoftDeps } from "./reader.js";
 
 /** The person's own answer to the event, as Graph's `responseStatus` says it; `null` for none yet. */
 export type ExchangeAnswer = "accepted" | "tentative" | "declined";
@@ -73,8 +73,7 @@ export function makeExchangeInvitations(deps: MicrosoftDeps): ExchangeInvitation
     if (status === 400 || status === 404 || status === 410) return refuse("not_found");
     if (status === 429 || status === 509 || status === 503)
       return refuse("throttled", retryAfterMs(answer, deps.clock));
-    if (status >= 500) return refuse("unavailable", deps.fixes ? retryAfterMs(answer, deps.clock) : null);
-    return refuse("unknown");
+    return graphReadFailure(status, retryAfterMs(answer, deps.clock), deps.fixes);
   }
 
   async function asked(

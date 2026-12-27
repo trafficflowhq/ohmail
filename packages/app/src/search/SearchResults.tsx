@@ -58,7 +58,7 @@ export function SearchResults({
         className="sr-hit"
         data-hit={hit.message.id}
         data-index={i}
-        aria-setsize={rank === undefined ? fallback : model.found}
+        aria-setsize={fallback}
         aria-posinset={rank ?? (placed || i < exactCount ? i + 1 : i + 1 - exactCount)}
         aria-current={(openId === null ? i === model.cursor : open) ? "true" : undefined}
         data-similar={similar ? "hit" : undefined}

@@ -561,6 +561,9 @@ const trashCursorOf = (r: TrashWalkRow): string => encodeListCursor(`${r.trashed
 /** Read at most this many folder members before choosing the account's arrival walk. */
 const FOLDER_CANDIDATE_LIMIT = 512;
 
+/** Zone names that are UTC itself, case-insensitively: their months need no re-count. */
+const UTC_MONTHS = /^(?:Etc\/)?(?:UTC|GMT)$/i;
+
 /**
  * MessageService — the read/patch/move surface over `messages`.
  * Reads are account-scoped (a cross-account id is a 404). Every client-visible
@@ -943,7 +946,7 @@ export class MessageService {
       months.push({ month: r[3] === undefined ? date.slice(0, 7) : String(r[3]),
         count: Number(r[0] ?? 0), first: { date, id: String(r[2]) } });
     }
-    if (lockedGroups === null && zone !== "UTC" && months.length > 0) {
+    if (lockedGroups === null && !UTC_MONTHS.test(zone) && months.length > 0) {
       months.splice(0, months.length, ...await this.zonedMonths(ctx, months, zone));
     }
     months.sort((a, b) => (a.month < b.month ? 1 : a.month > b.month ? -1 : 0));

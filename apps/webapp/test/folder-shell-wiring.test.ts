@@ -62,7 +62,7 @@ describe("search hits route to the folder view only when it can show them", () =
     const open = source("packages/app-logic/src/search/live-open.ts");
     expect(live).toMatch(/useSearchOpen\(\s*args,\s*\(id\) => presented\.get<EngineMessage>\("message", id\),/);
     expect(open).toMatch(/readerMessageFor\(hit\.message\.id, fromMirror, hit\.message, isGone\)/);
-    expect(open).toMatch(/args\.commands\.go\(\s*\{ \.\.\.args\.route, open: message\.id, words \}/);
+    expect(open).toContain("{ place: args.route.place, sub: args.route.sub, open: message.id, words },");
 
     const { readerMessageFor } = await import("@ohmail/app-logic/search/open-target");
     const hit = letter("m1", { folder: "Projects/Acme" as EngineMessage["folder"] });

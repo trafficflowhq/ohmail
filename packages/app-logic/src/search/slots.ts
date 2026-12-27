@@ -84,7 +84,7 @@ function prependHit(slots: Slots, hit: SearchHit, similar: boolean): Slots {
   };
 }
 
-/** In a finished tag search the spoken places count the matches only; the gaps keep their slots, uncounted. */
+/** In a finished store walk the spoken places count the matches only; the gaps keep their slots, uncounted. */
 function speakRanks(listed: Slots, ranks: readonly number[], offset: number, spoken: boolean): Slots {
   if (!spoken) return listed;
   return {
@@ -120,7 +120,7 @@ function countSlots(
   walked: number,
   openId: SearchListInput["openId"],
   openKey: string | null,
-  tagged: boolean,
+  finished: boolean,
 ) {
   let removed = 0;
   let confirmed = 0;
@@ -134,7 +134,7 @@ function countSlots(
     else {
       confirmed++;
       // Past the first gap, a match keeps its own spoken place; the gaps are not counted.
-      if (tagged && removed > 0) ranks[i] = confirmed;
+      if (finished && removed > 0) ranks[i] = confirmed;
       if (hit.message.id === openId || (openKey !== null && searchConversationKeyOf(hit.message) === openKey))
         openShown = true;
     }
@@ -182,8 +182,8 @@ export function useResultSlots(
   const slots = useSlots(result, walker, ready !== null, paint, similarOn, present);
   const walked = ready === null ? paint.shown.length : storeLength;
   const conv = openResult && openResult.id === openId ? searchConversationKeyOf(openResult) : null;
-  const tagged = tag !== undefined && ready !== null;
-  const { removed, confirmed, openShown, hasOwed, ranks } = countSlots(slots, walked, openId, conv, tagged);
+  const finished = ready !== null && walker.atEnd();
+  const { removed, confirmed, openShown, hasOwed, ranks } = countSlots(slots, walked, openId, conv, finished);
   const liveOpen =
     ready !== null && narrowing.unread && !openShown && openResult && openResult.id === openId
       ? engine.storePageRow(openResult)
@@ -236,7 +236,7 @@ export function useResultSlots(
       walked: storeLength,
     },
   );
-  const spoken = tagged && walker.atEnd() && !hasOwed && removed > 0;
+  const spoken = finished && !hasOwed && removed > 0;
   return {
     result,
     tookMs,
@@ -256,6 +256,8 @@ export function useResultSlots(
     offset,
     openKey: conv,
     openMatches,
+    /* The spoken places count the matches only, so the list's size is the matches plus any kept opening row. */
+    spokenSize: spoken ? confirmed + offset : undefined,
     ...speakRanks(retained === null ? slots : prependHit(slots, retained, similarOn), ranks, offset, spoken),
   };
 }

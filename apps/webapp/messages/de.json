@@ -7603,6 +7603,7 @@
       "theirs": "Andere Fassung"
     },
     "call": {
+      "copyFailed": "Der Link ließ sich nicht kopieren. Versuche es erneut.",
       "label": "Anruf",
       "video": "Videoanruf",
       "link": "Anruflink",

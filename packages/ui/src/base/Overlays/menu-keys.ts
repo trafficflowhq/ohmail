@@ -92,15 +92,16 @@ export function menuKeys(
     else onClose();
   } else if (e.key === "ArrowDown" || e.key === "ArrowUp" || e.key === "Home" || e.key === "End") {
     // A number, time or date field and a native select own all four keys; a text
-    // or search field owns only Home and End, to move the caret, not the selection.
+    // or search field owns Home, End and any Shift-held arrow, to move the caret or
+    // extend a selection, not the choice.
     const target = e.target;
     const ownsAll =
       target instanceof HTMLSelectElement ||
       (target instanceof HTMLInputElement && ["number", "time", "date"].includes(target.type));
     const ownsCaret =
       target instanceof HTMLInputElement &&
-      (e.key === "Home" || e.key === "End") &&
-      (target.type === "text" || target.type === "search");
+      (target.type === "text" || target.type === "search") &&
+      (e.key === "Home" || e.key === "End" || e.shiftKey);
     if (ownsAll || ownsCaret) {
       if (!dialog && !onKey) e.stopPropagation();
       return;

@@ -2,11 +2,11 @@ import { externalTargetOf, mailtoTargetOf, proseDestination } from "@ohmail/app-
 
 /**
  * One or two closing marks at the end of the text before a prose URL, reversed back to the opener order.
- * The marks must follow whitespace or an opening punctuation character (a bracket or brace that may open
- * the prose), so a URL after plain letters keeps its trailing marks.
+ * The marks must follow whitespace, an opening bracket or brace, a quotation mark or an apostrophe
+ * (a bracket or quote that may open the prose), so a URL after plain letters keeps its trailing marks.
  */
 function closingInlineMark(before: string): string | null {
-  const marks = /(?:^|[\s\p{Ps}])((?:\*\*|`){1,2})$/u.exec(before)?.[1];
+  const marks = /(?:^|[\s\p{Ps}\p{Pi}\p{Pf}'])((?:\*\*|`){1,2})$/u.exec(before)?.[1];
   // Repeated identical marks (four stars or two backticks) are no paired opener.
   if (marks === undefined || marks === "****" || marks === "``") return null;
   return marks.split("").reverse().join("");
@@ -24,10 +24,14 @@ export function linkedText(text: string, list = false) {
     const indent = list ? part.slice(0, part.length - part.trimStart().length) : "";
     const before = parts[index - 1] ?? "";
     let label = list ? part.slice(indent.length) : proseDestination(part, before.at(-1));
-    // Prose http(s) links may sit inside inline code or bold marks; drop only a matched closing sequence.
+    // Prose http(s) links may sit inside inline code or bold marks, itself inside quotation marks:
+    // peel the closing quote with proseDestination from the character before the marks, then the marks.
     if (!list && /^https?:/i.test(part)) {
       const closer = closingInlineMark(before);
-      if (closer !== null && label.endsWith(closer)) label = label.slice(0, -closer.length);
+      if (closer !== null) {
+        const candidate = proseDestination(part, before.at(-closer.length - 1));
+        if (candidate.endsWith(closer)) label = candidate.slice(0, -closer.length);
+      }
     }
     const href = externalTargetOf(label) ?? mailtoTargetOf(label);
     if (!href) return part;
