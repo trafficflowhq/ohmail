@@ -104,15 +104,20 @@ interface Drawn {
 type Listen = [type: string, listener: (event: never) => void, options: AddEventListenerOptions];
 const PASSIVE = { capture: true, passive: true } as const;
 
+/** The swipe in flight ends where it stands: the row goes back and nothing was pressed. */
+function stopSwipe(press: Press, drawn: Drawn): void {
+  press.swiping = null;
+  drawn.row(null);
+  press.swallow = false;
+}
+
 /** A row's swipe, read from pointer events on the scroller. */
 function swipeListeners(scroller: HTMLElement, press: Press, drawn: Drawn, live: () => ListLive): Listen[] {
   const down = (event: PointerEvent) => {
     /* A second finger ends the swipe in flight: nothing is pressed and the row goes back. */
     if (press.swiping) {
       const sameFinger = press.swiping.pointer === event.pointerId;
-      press.swiping = null;
-      drawn.row(null);
-      press.swallow = false;
+      stopSwipe(press, drawn);
       /* A missed release lets the same finger press again; a second finger arms no row. */
       if (!sameFinger) return;
     }
@@ -316,6 +321,11 @@ export function createListTouch(): ListTouchStore {
     attach(scroller, live, enabled) {
       const press: Press = { swiping: null, pulling: null, swallow: false };
       const outside = (event: PointerEvent) => {
+        /* A finger that lands off the list ends the swipe in flight too. */
+        if (press.swiping && event.pointerType === "touch" && event.pointerId !== press.swiping.pointer) {
+          const touched = event.target;
+          if (touched instanceof Node && !scroller.contains(touched)) stopSwipe(press, drawn);
+        }
         if (!tray || !(event.target instanceof Element)) return;
         if (event.target.closest("[data-swipe-tray]")) return;
         const row = event.target.closest("[data-id]");

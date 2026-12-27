@@ -17,8 +17,7 @@ const SITES: Record<string, ReadonlyArray<"refusal-only" | "says-done" | "via-pr
   "../../packages/app-logic/src/press/press-verdict.ts": ["says-done"],           // moveInBatches — the moved count
   "../../packages/app-logic/src/writing/reply-autosave.ts": ["refusal-only"],       // a refused save ends the attempt
   "../../packages/app-logic/src/screener/screener-state.ts": [
-    "via-pressVerdict",
-    "refusal-only",     // the rule press's refusal capture
+    "refusal-only",     // a decision sent again under its own key: only the answer "already done" is turned
     "refusal-only",     // releaseHeld tallies refusals and records outstanding organizing installs
   ],
   "../../packages/app-logic/src/writing/scheduled-take-back.ts": ["says-done"],     // cancel send and edit, answered in `ended`
@@ -70,7 +69,7 @@ describe("the web's press readers", () => {
       expect(body).toContain(`decide(${args}, { read: false, scope: "sender" })`);
       expect(body).not.toMatch(/\b(?:mutate|dispatch)\s*\(/);
     }
-    expect(src).toContain("commitTimer: setTimeout(() => commit(id), COMMIT_MS)");
+    expect(src).toContain("entry.commitTimer = setTimeout(() => commit(id), COMMIT_MS)");
     expect(src).toContain('settleOnward(pressVerdict(res).kind !== "refused")');
   });
 

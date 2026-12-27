@@ -47,9 +47,14 @@ const oneSpace = (text: string) => text.replace(/\s+/g, " ");
 function saysTotal(words: string, total: string): boolean {
   const text = oneSpace(words);
   const sought = oneSpace(total);
-  for (let at = text.indexOf(sought); at !== -1; at = text.indexOf(sought, at + 1))
-    if (!/^[.,'’ ]?\d/.test(text.slice(at + sought.length)) && !/\d[.,'’ ]?$/.test(text.slice(0, at)))
+  const startsNumeric = /^\d/.test(sought);
+  const endsNumeric = /\d$/.test(sought);
+  for (let at = text.indexOf(sought); at !== -1; at = text.indexOf(sought, at + 1)) {
+    const before = text.slice(0, at);
+    const after = text.slice(at + sought.length);
+    if ((!endsNumeric || !/^[.,'’ ]?\d/.test(after)) && (!startsNumeric || !/\d[.,'’ ]?$/.test(before)))
       return true;
+  }
   return false;
 }
 function ItemRow({

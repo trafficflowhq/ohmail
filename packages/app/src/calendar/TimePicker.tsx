@@ -52,6 +52,7 @@ export function TimePicker({ anchor, value, choices, label, onPick, onClose }: T
             Math.abs(option.minutes - current) < Math.abs(near.minutes - current) ? option : near,
           options[0]!,
         );
+  const activeIndex = active ? options.indexOf(active) : -1;
 
   useLayoutEffect(() => {
     const view = anchor.ownerDocument.defaultView;
@@ -89,7 +90,7 @@ export function TimePicker({ anchor, value, choices, label, onPick, onClose }: T
     const item = list.current?.querySelector<HTMLElement>(`[data-time="${active?.minutes ?? ""}"]`);
     if (item && list.current)
       list.current.scrollTop = item.offsetTop - (list.current.clientHeight - item.offsetHeight) / 2;
-  }, [active, anchor]);
+  }, [active, activeIndex, options.length, anchor]);
 
   const body = (
     <div

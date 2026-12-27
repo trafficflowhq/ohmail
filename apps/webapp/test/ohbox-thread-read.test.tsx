@@ -755,6 +755,8 @@ describe("the walk: the ring follows the reading line, the row's strip follows t
     expect(el, `nothing to touch (${type})`).toBeTruthy();
     const e = new MouseEvent(type, { bubbles: true });
     Object.defineProperty(e, "pointerType", { value: "touch" });
+    // The first finger down, as a browser marks it.
+    Object.defineProperty(e, "isPrimary", { value: true });
     await act(async () => { el!.dispatchEvent(e); });
   };
 

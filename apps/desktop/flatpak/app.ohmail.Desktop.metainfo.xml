@@ -78,6 +78,13 @@
   </screenshots>
 
   <releases>
+    <release version="2.2.34" date="2026-12-27">
+      <description>
+        <ul>
+          <li>A decision in the Screener is safe between several windows</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.2.33" date="2026-12-27">
       <description>
         <ul>
@@ -110,17 +117,6 @@
           <li>Names, dates and links are read as they are written</li>
           <li>One way to pick a day</li>
           <li>Pick several rows in every list, the Screener too</li>
-        </ul>
-      </description>
-    </release>
-    <release version="2.2.29" date="2026-12-26">
-      <description>
-        <ul>
-          <li>Fake parcel and bank mail goes to Spam without asking</li>
-          <li>Your passkeys, each by its name</li>
-          <li>Short tooltips and one calm list</li>
-          <li>The phone uses its room, and choices look alike</li>
-          <li>Trash can stand in the sidebar</li>
         </ul>
       </description>
     </release>

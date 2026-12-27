@@ -67,6 +67,7 @@ export function watchPreviewDwell(
     );
   };
   const lostAttention = (): void => {
+    enteredAt = Number.NEGATIVE_INFINITY;
     judgement.suspend();
     clear();
   };
@@ -79,10 +80,7 @@ export function watchPreviewDwell(
     entered: () => {
       enteredAt = now();
     },
-    blurred: () => {
-      enteredAt = Number.NEGATIVE_INFINITY;
-      lostAttention();
-    },
+    blurred: lostAttention,
     observe(look?: StreamLook): void {
       if (!stable()) return;
       read(look ?? measure());

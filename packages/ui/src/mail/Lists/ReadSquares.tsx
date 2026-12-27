@@ -10,6 +10,7 @@ import {
   type Ref,
 } from "react";
 import { cssPoint, cssRect, type CssRect } from "../../base/ui-zoom.js";
+import { isComposingKey, consumeFirstPress } from "../../base/Overlays/composing-key.js";
 import { animate } from "../../motion/motion.js";
 import { SquareTip, useSquareTip } from "./square-tip.js";
 import "./read-squares.css";
@@ -76,11 +77,11 @@ function useSquareKeys(count: number, here: number | undefined, on: boolean, pro
   const keys = (event: KeyboardEvent<HTMLElement>) => {
     const slot = (event.target as HTMLElement).closest<HTMLElement>("[data-square]");
     if (!on || !slot || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (event.defaultPrevented || isComposingKey(event.nativeEvent)) return;
     const from = Number(slot.dataset.square);
     if (event.key === "Enter" || event.key === " ") {
-      event.preventDefault();
       event.stopPropagation();
-      props.onJump?.(from);
+      if (consumeFirstPress(event)) props.onJump?.(from);
       return;
     }
     const back = props.axis === "column" ? "ArrowUp" : "ArrowLeft";

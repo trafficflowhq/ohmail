@@ -945,7 +945,7 @@ describe("several ticked senders are decided in one press", () => {
       await rows.wait(EXPIRED);
       expect(sent).toEqual([]);
       expect(rows.latest().waiting).toHaveLength(4);
-      expect(window.localStorage.getItem("ohmail.screener.intents.acct") ?? "[]").toBe("[]");
+      expect(Object.keys(window.localStorage).filter((k) => k.startsWith("ohmail.screener.intents"))).toEqual([]);
       await act(async () => root!.unmount());
       host!.remove();
       root = null;
@@ -1073,13 +1073,13 @@ describe("several ticked senders are decided in one press", () => {
     const keep = Storage.prototype.setItem;
     let writes = 0;
     const jar = vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, key, value) {
-      if (key.includes("intents") && ++writes > 1) throw new DOMException("full", "QuotaExceededError");
+      if (key.includes("intents") && ++writes > 0) throw new DOMException("full", "QuotaExceededError");
       keep.call(this, key, value);
     });
     await rows.choose("News");
     await rows.wait(EXPIRED);
     jar.mockRestore();
-    expect(writes).toBeGreaterThan(1);
+    expect(writes).toBeGreaterThan(0);
     expect(sent).toEqual([]);
     expect(said.at(-1)).toBe("Decisions not saved. Try again.");
     expect(rows.latest().waiting).toHaveLength(4);

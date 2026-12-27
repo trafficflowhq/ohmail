@@ -75,6 +75,20 @@ function tagEnd(head: string, from: number, strict = false): number {
 }
 
 /**
+ * Steps past whitespace and whole `<!-- ... -->` comments, so a build stamp before a tag does not
+ * hide it. Stops at the first sign that is neither: an unclosed comment or any other markup.
+ */
+function skip(head: string, at: number): number {
+  let i = at;
+  for (;;) {
+    while (i < head.length && /\s/.test(head[i]!)) i++;
+    const close = head.indexOf("-->", i + 4);
+    if (!head.startsWith("<!--", i) || close < 0) return i;
+    i = close + 3;
+  }
+}
+
+/**
  * The charset an html part declares in its opening: after the doctype, the html and the head tag, if
  * the page has them, comes the meta — its own charset, or the one in the content of its
  * Content-Type. Words that only look like it, in another attribute, declare nothing.
@@ -85,14 +99,14 @@ function metaCharset(bytes: Buffer): string | undefined {
   let at = start.index + start[0].length;
   // A wrapper may carry attributes; only its own end, never a `>` inside a value, steps past it.
   for (const name of ["html", "head"]) {
-    while (at < head.length && /\s/.test(head[at]!)) at++;
+    at = skip(head, at);
     const open = new RegExp(`^<${name}(?=[\\s>])`, "i").exec(head.slice(at));
     if (open === null) continue;
     const end = tagEnd(head, at + open[0].length, true);
     if (end < 0) return undefined;
     at = end + 1;
   }
-  while (at < head.length && /\s/.test(head[at]!)) at++;
+  at = skip(head, at);
   const meta = /^<meta\s/i.exec(head.slice(at));
   if (meta === null) return undefined;
   const from = at + meta[0].length;

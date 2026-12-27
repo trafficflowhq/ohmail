@@ -18,7 +18,7 @@ const ZONES: Record<string, number> = {
   hst: -600, akst: -540, akdt: -480, adt: -180, nst: -210, ndt: -150, brt: -180, art: -180,
 };
 const FORM =
-  /^(?:[a-z]+,?\s*)?(\d{1,2})[\s-]+([a-z]{3,9})\.?[\s-]+(\d{2,4})\s+(\d{1,2}):(\d{2})(?::(\d{2}))?(?:\.(\d+))?\s*(?:([a-z]{1,5})?\s*(?:([+-])(\d{2}):?(\d{2}))?)$/i;
+  /^(?:[a-z]+,?\s*)?(\d{1,2})[\s-]+([a-z]{3,9})\.?[\s-]+(\d{2,4})\s+(\d{1,2}):(\d{2})(?::(\d{2}))?(?:[.,](\d+))?\s*(?:([a-z]{1,5})?\s*(?:([+-])(\d{2}):?(\d{2}))?)$/i;
 /** No real Date header is longer; a longer one goes straight to the runtime. */
 const MAX_READ = 300;
 

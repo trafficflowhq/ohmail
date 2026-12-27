@@ -280,7 +280,14 @@ type ListedAnswer = { readonly ok: true; readonly listing: Listing } | (Refused 
 function memberStatus(response: DavResponse, ns: string, local: string): number | null {
   if (response.status !== null && (response.status < 200 || response.status >= 300)) return response.status;
   if (propOf(response, ns, local) !== null) return null;
-  return response.propstats.find((block) => block.props.some((p) => p.ns === ns && p.local === local))?.status ?? null;
+  // A temporary failure in any block naming this property is worth a wait, whatever the blocks' order.
+  let fallback: number | null = null;
+  for (const block of response.propstats) {
+    if (!block.props.some((p) => p.ns === ns && p.local === local)) continue;
+    fallback ??= block.status;
+    if (retryReadStatus(block.status, null) !== null) return block.status;
+  }
+  return fallback;
 }
 
 /**

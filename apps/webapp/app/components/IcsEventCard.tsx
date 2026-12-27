@@ -21,7 +21,7 @@ import { calendarFileDay, calendarFileSeed, useNewEvent } from "@ohmail/app/read
 import { useText } from "@ohmail/app/text";
 import { Button, cssRect } from "@ohmail/ui/base";
 import { InvitationCard } from "@ohmail/ui/calendar";
-import { useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 import type { DistinctCalendarEvent } from "@ohmail/client-engine";
 import {
   formatIcsWhen, icsDateGlyph, icsKicker, icsPeople, icsRecurrence, icsWeekdayName,
@@ -209,10 +209,7 @@ export function IcsEventCard({ event, action, compactTarget, fallbackTitle, stat
   const glyph = icsDateGlyph(event.start, formatOpts());
   const when = formatWhen(event.start, event.end);
   // Old → new, only where the COUNTER carried the time it proposes to replace.
-  const previously = useMemo(
-    () => (event.oldStart ? formatWhen(event.oldStart, event.oldEnd) : null),
-    [event],
-  );
+  const previously = event.oldStart ? formatWhen(event.oldStart, event.oldEnd) : null;
   const repeat = recurrenceLine(event.recurrence);
   const people = peopleLine(event);
 

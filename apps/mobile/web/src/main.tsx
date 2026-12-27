@@ -177,9 +177,12 @@ async function start(bridge: Bridge, kept: KeptStorage, root: Root): Promise<voi
     },
     async open(generation: string, zone: string) {
       if (!calendar) return;
+      // The active tap is taken; a queued calendar tap now supersedes it, even while publication is awaited.
+      const current = () => widget === null;
       const action = generation.split("/")[1];
       if (action === "invitations" || action?.startsWith("d") || action?.startsWith("m")) {
         const { widgetDay, widgetPlace } = await bridge.request("act", { act: "calendar.resolve", generation });
+        if (!current()) return;
         if (widgetPlace) frame.address.write(widgetPlace, "push");
         else if (widgetDay) frame.address.write(`#/cal/day/${widgetDay}`, "push");
         return;
@@ -193,6 +196,7 @@ async function start(bridge: Bridge, kept: KeptStorage, root: Root): Promise<voi
           if (engine.lastDriveAt() < started) await engine.syncOnce();
         }, store, zone, (fragment) => frame.address.write(fragment, "push"),
         (href) => { void bridge.request("act", { act: "calendar.join", href }).catch(() => undefined); },
+        current,
       );
     },
   } : undefined;

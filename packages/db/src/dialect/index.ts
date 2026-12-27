@@ -303,12 +303,19 @@ const QUERY_SEPARATOR = /[\s!&|()<:]/u;
 /** A join the server's parser keeps inside one token (`sign-in`, `3.14`, `and/or`, an address). */
 const WORD_JOIN = /^[-./@]$/;
 
+/** The letter-and-digit runs of `text` as NFC, so a decomposed umlaut cannot split a word: the normalized text, and the run matches in it. */
+function nfcRuns(text: string) {
+  const nfc = text.normalize("NFC");
+  return { text: nfc, matches: [...nfc.matchAll(/[\p{L}\p{N}]+/gu)] };
+}
+
 /** One typed operand's letter-and-digit runs, a stopword at either end dropped unless joined; null if none stay. */
 export function operandRuns(text: string): string[] | null {
-  const runs = [...text.matchAll(/[\p{L}\p{N}]+/gu)].map((m) => ({ w: m[0], at: m.index, end: m.index + m[0].length }));
+  const { text: nfc, matches } = nfcRuns(text);
+  const runs = matches.map((m) => ({ w: m[0], at: m.index, end: m.index + m[0].length }));
   const bound = (i: number): boolean =>
-    (i > 0 && WORD_JOIN.test(text.slice(runs[i - 1]!.end, runs[i]!.at)))
-    || (i < runs.length - 1 && WORD_JOIN.test(text.slice(runs[i]!.end, runs[i + 1]!.at)));
+    (i > 0 && WORD_JOIN.test(nfc.slice(runs[i - 1]!.end, runs[i]!.at)))
+    || (i < runs.length - 1 && WORD_JOIN.test(nfc.slice(runs[i]!.end, runs[i + 1]!.at)));
   const drop = (i: number): boolean => ENGLISH_STOPWORDS.has(runs[i]!.w.toLowerCase()) && !bound(i);
   let lo = 0;
   let hi = runs.length - 1;
@@ -472,7 +479,7 @@ export function compoundOperandsOf(ops: QueryOperands, reads = compoundPrefixOf)
  * are more than {@link PART_MAX_WORDS}. Both stores' `partWords` take their words from here.
  */
 export function partWordsOf(q: string): string[] | null {
-  const words = q.match(/[\p{L}\p{N}]+/gu) ?? [];
+  const words = nfcRuns(q).matches.map((m) => m[0]);
   if (words.length === 0 || words.length > PART_MAX_WORDS) return null;
   return words.some((w) => [...w].length >= PART_PREFIX_MIN_CHARS) ? words : null;
 }
@@ -519,7 +526,7 @@ export function partOperandsOf(q: string): number[][] | null {
   const out: number[][] = [];
   let at = 0;
   for (const { text } of queryTokens(q)) {
-    const n = (text.match(/[\p{L}\p{N}]+/gu) ?? []).length;
+    const n = nfcRuns(text).matches.length;
     const kept = Array.from({ length: n }, (_, j) => at + j).filter((i) => partWordKept(words, i));
     if (kept.length > 0) out.push(kept);
     at += n;

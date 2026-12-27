@@ -9,11 +9,24 @@ import type { AddedDate, CalEvent } from "../ical/event.js";
 import type { Limits } from "../limits.js";
 import { MS_PER_SECOND, resolveWall, wallFromSeconds, wallIn, wallSeconds } from "../time/arith.js";
 import { addDuration } from "../time/duration.js";
-import type { EventTime, StepsLeft, ZoneSource } from "../time/types.js";
+import type { EventTime, StepsLeft, Wall, ZoneSource } from "../time/types.js";
 import { walkRule } from "./expand.js";
 import { recurrenceKeyOf, recurrenceKeyString } from "./key.js";
 import type { ExpansionStop, ExpansionWindow, Occurrence, Series } from "./series.js";
-import { atClock, clockOf, clockSeconds, endOf, lengthOf, pastUntil, reachOf, shifted, UNKNOWN_ZONE_AHEAD_MS, UNKNOWN_ZONE_BEHIND_MS, type Length } from "./span.js";
+import {
+  atClock,
+  clockOf,
+  clockSeconds,
+  endOf,
+  lengthOf,
+  momentOf,
+  pastUntil,
+  reachOf,
+  shifted,
+  UNKNOWN_ZONE_AHEAD_MS,
+  UNKNOWN_ZONE_BEHIND_MS,
+  type Length,
+} from "./span.js";
 
 const SECONDS_PER_DAY = 86_400;
 /** Slack around a window when a rule is walked on the clock: two days cover any zone and any clock change. */
@@ -95,6 +108,19 @@ interface Range {
   readonly event: CalEvent;
 }
 
+/**
+ * The clock reading of a time in the zone a change was named in, so an hour asked for in one clock
+ * moves the later occurrences by the same hour from wherever the series' own clock stands. The
+ * time's own reading where there is no zone to ask, or the answer is refused.
+ */
+function clockIn(pass: Pass, t: EventTime, tzid: string | null): Wall {
+  if (tzid === null || t.kind === "date" || t.kind === "floating" || (t.kind === "zoned" && t.tzid === tzid))
+    return clockOf(t);
+  const ms = momentOf(t, pass.zones);
+  const wall = ms === null ? null : wallIn(ms, tzid, pass.zones);
+  return wall ?? clockOf(t);
+}
+
 /** The series' ranges in order of where they begin. One far before the window still governs the days in it, so each is placed. */
 function rangesOf(pass: Pass): Range[] {
   const ranges: Range[] = [];
@@ -103,9 +129,11 @@ function rangesOf(pass: Pass): Range[] {
     if (!resolveOne(pass)) break;
     const was = o.recurrenceId;
     const start = o.start ?? was;
-    const wasClock = was.kind === "instant" && start.kind === "zoned" ? (wallIn(was.epochMs, start.tzid, pass.zones) ?? clockOf(was)) : clockOf(was);
-    // A change written as an instant moves the later occurrences on the clock the changed one was named in, so the hour it asks for is kept.
-    const startClock = was.kind === "zoned" && start.kind === "instant" ? wallIn(start.epochMs, was.tzid, pass.zones) ?? clockOf(start) : clockOf(start);
+    // A change names the clock the later occurrences keep their new hour on: the id's zone, or the start's zone when the id is an instant and the start is zoned.
+    const target =
+      was.kind === "zoned" ? was.tzid : was.kind === "instant" && start.kind === "zoned" ? start.tzid : null;
+    const wasClock = clockIn(pass, was, target);
+    const startClock = clockIn(pass, start, target);
     const range: Range = { from: place(pass, was).ms, cancelled: o.status === "CANCELLED", shiftSeconds: wallSeconds(startClock) - wallSeconds(wasClock), length: lengthOf(o, pass.zones), event: o };
     if (cutShort(pass)) break;
     ranges.push(range);

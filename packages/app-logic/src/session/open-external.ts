@@ -180,7 +180,7 @@ export function writeMailto(doc: Document, href: string): void {
 }
 
 /** Sentence punctuation, ASCII and full-width, that ends a destination in prose. */
-const PROSE_PUNCTUATION = ".,;:!?．，；：！？。、";
+const PROSE_PUNCTUATION = ".,;:!?．，；：！？。、…";
 
 /** Opening marks paired with the closer that ends them; a URL may sit inside one of these. */
 const QUOTE_PAIRS: ReadonlyArray<[string, string]> = [

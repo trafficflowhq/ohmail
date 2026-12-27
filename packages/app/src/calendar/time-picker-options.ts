@@ -9,10 +9,13 @@ const MINUTES = Array.from({ length: 1440 / TIME_PICKER_STEP }, (_, i) => i * TI
 /** One query shape for parsing and filtering: no spaces, a dotted meridian folded in. */
 export function cleanTimeQuery(value: string): string {
   return value
-    .trim()
     .toLowerCase()
     .replace(/\s+/g, "")
-    .replace(/([ap])\.m\.$/, "$1m")
+    .replace(
+      /(\d)([ap]\.m\.|uhr)$/,
+      (_: string, digit: string, suffix: string) =>
+        digit + (suffix === "uhr" ? "" : suffix.replace(/\./g, "")),
+    )
     .replace(/^([0-9]{1,2})\.([0-9]{2})([ap]m?)?$/, "$1:$2$3");
 }
 

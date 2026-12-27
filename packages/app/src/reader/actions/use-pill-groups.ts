@@ -61,6 +61,26 @@ const cancelHold = (endHold: () => void, consumed: RefObject<HTMLButtonElement |
   consumed.current = null;
 };
 
+/* Retiring the hold ends a pending touch: no timer left and no pending mark left. */
+const retireHold = (hold: RefObject<ReturnType<typeof setTimeout> | undefined>) => {
+  clearTimeout(hold.current);
+  hold.current = undefined;
+};
+
+/* One way to finish the touch on Place: retire the timer, mark the trigger consumed, close the menu, open its contact once. */
+const finishHold = (
+  hold: RefObject<ReturnType<typeof setTimeout> | undefined>,
+  consumed: RefObject<HTMLButtonElement | null>,
+  setMenu: (which: OpenPanel) => void,
+  card: (at: HTMLElement) => void,
+  trigger: HTMLButtonElement,
+) => {
+  retireHold(hold);
+  consumed.current = trigger;
+  setMenu(null);
+  card(trigger);
+};
+
 interface PillMenus {
   stop: RefObject<HTMLElement | null>;
   menu: OpenPanel;
@@ -102,14 +122,14 @@ export function usePillGroups(
     doc?.addEventListener("pointerdown", outside, true);
     return () => doc?.removeEventListener("pointerdown", outside, true);
   }, [active, anchor, setMenu]);
+  const endHold = () => retireHold(hold);
   useEffect(
     () => () => {
       clearTimeout(leave.current);
-      clearTimeout(hold.current);
+      endHold();
     },
     [],
   );
-  const endHold = () => clearTimeout(hold.current);
   /* A hold that outlives the bar would still open the contact: retire it the moment the bar goes. */
   useEffect(() => {
     if (!enabled) endHold();
@@ -168,7 +188,8 @@ export function usePillGroups(
         return;
       }
       event.preventDefault();
-      clearTimeout(hold.current);
+      /* A context gesture while the touch is still pending ends the hold and claims the follow-up click. */
+      if (hold.current !== undefined) return finishHold(hold, consumed, setMenu, card, trigger);
       setMenu(null);
       card(trigger);
     },
@@ -177,11 +198,7 @@ export function usePillGroups(
       const trigger = triggerOf(event.target);
       if (event.pointerType !== "touch" || trigger?.dataset.id !== "place" || !card) return;
       clearTimeout(hold.current);
-      hold.current = setTimeout(() => {
-        consumed.current = trigger;
-        setMenu(null);
-        card(trigger);
-      }, 520);
+      hold.current = setTimeout(() => finishHold(hold, consumed, setMenu, card, trigger), 520);
     },
     onPointerOut: endHold,
     onPointerUp: endHold,

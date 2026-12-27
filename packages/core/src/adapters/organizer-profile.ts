@@ -2547,7 +2547,7 @@ function planTidy(
   const C = view.current;
   if (view.newerV !== null || C === null) return { counts, refs: [] };
   counts.current = 1;
-  counts.unseenCurrent = C.msg.flags !== undefined && !C.msg.flags.includes("\\Seen") ? 1 : 0;
+  counts.unseenCurrent = C.msg.flags !== undefined && !C.msg.flags.some((flag) => flag.toLowerCase() === "\\seen") ? 1 : 0;
   const cDoc = (C.record as ParsedProfileMessage).doc!;
   const cFingerprint = profileFingerprint(cDoc);
   const cKey = profileCopyKey(cDoc, (C.record as ParsedProfileMessage).installId);

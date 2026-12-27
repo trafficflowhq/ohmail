@@ -645,10 +645,36 @@ function zoneAt(c: FormContext, j: number): number | null {
   return k;
 }
 
-/** The face read in the half the end marker names, taken only when it sits strictly before the end. */
-function hourInHalf(f: Face, marker: Half, end: Clock, lone: Clock): Clock {
+/** The face read in the half the end marker names, taken only when it sits strictly before (as a
+ * start) or after (as an end) the boundary clock the other end settled on. */
+function hourInHalf(f: Face, marker: Half, boundary: Clock, lone: Clock, asEnd: boolean): Clock {
   const at = onClock({ ...f, half: marker });
-  return minutesOf(at) < minutesOf(end) ? at : lone;
+  const held = asEnd ? minutesOf(at) > minutesOf(boundary) : minutesOf(at) < minutesOf(boundary);
+  return held ? at : lone;
+}
+
+/** An English unmarked colon hour from 1 to 12, no word naming a half; zero-padded 01 to 09 stay as written. */
+function unmarkedColonHour(c: FormContext, f: Face): boolean {
+  if (c.lex.language !== "en") return false;
+  if (f.half !== null || !f.colon || f.hour < 1 || f.hour > 12) return false;
+  return f.oneDigit || f.hour >= 10;
+}
+
+/** "6am–7:30", "7pm–8:30": an unmarked colon end of a range whose start names a half keeps that half,
+ * so the end stays in the morning or evening instead of jumping to the guessed afternoon or falling
+ * before the start and being dropped. A word of the letter that names the half ("in the evening") goes first. */
+function endInStartHalf(
+  c: FormContext,
+  f: Face,
+  start: Settled,
+  range: Range | null,
+  half: HalfWord | null,
+  end: Clock | null,
+): Clock | null {
+  if (range === null || end === null || half !== null) return end;
+  if (f.half !== "am" && f.half !== "pm") return end;
+  if (!unmarkedColonHour(c, range.face)) return end;
+  return hourInHalf(range.face, f.half, start.at, end, true);
 }
 
 /**
@@ -665,11 +691,10 @@ function tailHalf(
   half: HalfWord | null,
   end: Clock | null,
 ): Settled {
-  if (range === null || end === null || half !== null || c.lex.language !== "en") return start;
-  if (first.half !== null || !first.colon || first.hour < 1 || first.hour > 12) return start;
-  if (!first.oneDigit && first.hour < 10) return start;
+  if (range === null || end === null || half !== null) return start;
+  if (!unmarkedColonHour(c, first)) return start;
   if (range.face.half !== "am" && range.face.half !== "pm") return start;
-  return { ...start, at: hourInHalf(first, range.face.half, end, start.at) };
+  return { ...start, at: hourInHalf(first, range.face.half, end, start.at, false) };
 }
 
 /** A clock time starting at token `i`, with its end when a range gives one, or `null`. */
@@ -701,11 +726,14 @@ export function readClockAt(c: FormContext, i: number): ClockMatch | null {
     if (nightUnsure(first, half)) return null;
     const start = settled(c, first, half);
     const end = range === null ? null : settled(c, range.face, half).at;
+    // Each takes its own turns: one reads the half a marked end names into an unmarked start, the
+    // other reads the unmarked end into the half a marked start names.
+    const kept = tailHalf(c, first, start, range, half, end);
     return finish(
       c,
       i,
-      tailHalf(c, first, start, range, half, end),
-      end,
+      kept,
+      endInStartHalf(c, first, kept, range, half, end),
       after?.next ?? range?.next ?? first.next,
     );
   }
@@ -759,7 +787,7 @@ export function readClockAt(c: FormContext, i: number): ClockMatch | null {
   // An `Uhr` end keeps the half a word beside it applies; an am or pm end names the hour's half.
   const marked = range.face.half === "am" || range.face.half === "pm";
   let at = marked
-    ? hourInHalf(lone, range.face.half, end, onClock({ ...lone, half: null }))
+    ? hourInHalf(lone, range.face.half, end, onClock({ ...lone, half: null }), false)
     : settled(c, { ...lone, half: range.face.half }, half).at;
   if (!marked && minutesOf(at) >= minutesOf(end)) at = onClock({ ...lone, half: null });
   return finish(c, i, { at, cap: false, either: false }, end, after?.next ?? range.next);

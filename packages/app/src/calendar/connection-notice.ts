@@ -1,11 +1,14 @@
 import { calendarNoticesKey, usePersistedIdSet } from "@ohmail/app-logic/storage/persisted-ui";
 import { useMailPatterns } from "./patterns.js";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { NOTICE_DELAY_MS } from "@ohmail/app-logic/mail-state/mail-state";
 import { wayOfConnection } from "@ohmail/app-logic/calendar/setup";
 import type { CalendarConnectionRecord } from "@ohmail/wire";
 import { useFrame, useNotice } from "../frame/commands.js";
 import { useText } from "../text/index.js";
+import { useCheckDeadline as useCalendarWake } from "../frame/use-check-deadline.js";
+
+export { useCalendarWake };
 
 /** First millisecond past the grace period for a scheduled check that has not succeeded. */
 export function calendarCheckDeadline(connection: CalendarConnectionRecord): number {
@@ -27,24 +30,6 @@ export function connectionName(
   if (own) return own;
   const way = wayOfConnection(connection);
   return ((way === "caldav" || way === "ics") && connection.serverHost) || t(`way.${way}`);
-}
-
-/**
- * Wakes once at the first millisecond past a deadline, so the reading component re-reads the clock when it falls due.
- * Pass Infinity when nothing is due; the caller drops deadlines that have passed, else the wake would run in circles.
- */
-export function useCalendarWake(deadline: number): void {
-  const [tick, arm] = useState(0);
-  useEffect(() => {
-    if (!Number.isFinite(deadline)) return;
-    // The counter in the dependencies: a timer that fired before the deadline (the clock moved
-    // back) still re-arms for the remainder. The cap keeps the delay inside the timer's safe range.
-    const timer = setTimeout(
-      () => arm((n) => n + 1),
-      Math.min(2147483647, Math.max(0, deadline - Date.now())),
-    );
-    return () => clearTimeout(timer);
-  }, [deadline, tick]);
 }
 
 function failureDeadline(connection: CalendarConnectionRecord): number {

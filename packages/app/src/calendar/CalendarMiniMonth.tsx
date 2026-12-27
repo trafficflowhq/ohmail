@@ -42,6 +42,7 @@ export function CalendarMiniMonth({
   onWeek?: (day: string) => void;
 }) {
   const t = useText("calendar");
+  const st = useText("calsearch");
   const locale = useLocale();
   const zone = useTimeZone();
   const { host, route, plan } = useFrame();
@@ -81,6 +82,7 @@ export function CalendarMiniMonth({
         week.days.flatMap((d, index) => {
           if (!weekdayVisible(index)) return [];
           const pieces = week.pieces.filter((piece) => piece.from <= index && index <= piece.to);
+          const count = pieces.length + d.more;
           const run =
             mode === "rail"
               ? pieces.find(
@@ -91,7 +93,8 @@ export function CalendarMiniMonth({
             ...miniDay(d, anchor, locale, yearOf(today)),
             weekend: mode !== "picker" && (weekStart + index) % 7 >= 5,
             outside: !strip && d.outside,
-            busy: d.more > 0 || pieces.length > 0,
+            busy: count > 0,
+            description: count > 0 && st.has("count") ? st("count", { count }) : undefined,
             run: run && { tone: run.item.tone, first: index === run.from, last: index === run.to },
             band:
               bands && week.id === start ? (index === 0 ? "start" : index === 6 ? "end" : "in") : undefined,

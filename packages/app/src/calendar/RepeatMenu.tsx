@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import {
   isoOfDay,
@@ -41,6 +41,7 @@ export function RepeatMenu({
   const deviceZone = useTimeZone();
   const zone = draft.zone ?? deviceZone;
   const [custom, setCustom] = useState(false);
+  const intervalRef = useRef<HTMLInputElement>(null);
   const [refused, setRefused] = useState(false);
   const startTime = draftTimes(draft, zone).times?.start;
   const supports = (value: string) => repeatFits(value, startTime, repeatShapes);
@@ -65,6 +66,8 @@ export function RepeatMenu({
       up
       label={t(custom ? "repeat.custom" : "edit.repeatLabel")}
       kind={custom ? "card" : "context"}
+      initialFocus={custom ? intervalRef : undefined}
+      initialFocusOnTouch={false}
       onClose={close}
       fit="beside"
     >
@@ -74,7 +77,7 @@ export function RepeatMenu({
           {draft.repeat && <MenuItem onPress={() => save(null)}>{words(null)}</MenuItem>}
         </>
       ) : custom ? (
-        <CustomRepeat {...{ draft, today, presets, zone, words, save, start, supports }} />
+        <CustomRepeat {...{ draft, today, presets, zone, words, save, start, supports, intervalRef }} />
       ) : (
         <>
           {presets.map((rule) => (
@@ -91,7 +94,9 @@ export function RepeatMenu({
               {t("repeat.unsupported")}
             </p>
           )}
-          <MenuItem onPress={() => setCustom(true)}>{t("repeat.custom")}</MenuItem>
+          <MenuItem onPress={() => setCustom(true)} opens="dialog">
+            {t("repeat.custom")}
+          </MenuItem>
         </>
       )}
     </Menu>
@@ -142,6 +147,7 @@ interface CustomProps {
   save: (rule: string) => void;
   start: string;
   supports: (value: string) => boolean;
+  intervalRef: RefObject<HTMLInputElement | null>;
 }
 function useRepeatFields({ draft, zone, presets, start, supports }: CustomProps) {
   const day = WEEK[weekdayOfDay(dayOfIso(draft.day)!)]!;
@@ -253,6 +259,7 @@ function CustomRepeat(props: CustomProps) {
             min="1"
             value={interval}
             onChange={setInterval}
+            ref={props.intervalRef}
           />
         </div>
         <Seg

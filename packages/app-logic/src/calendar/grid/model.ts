@@ -4,7 +4,7 @@
  * kept by nobody: the hook memoises on its inputs alone.
  */
 import { useMemo } from "react";
-import { wall, wallInstants, type PlainDate, type ZoneSource } from "@ohmail/cal-core";
+import { shiftWall, wall, wallInstants, type PlainDate, type ZoneSource } from "@ohmail/cal-core";
 import { allDayLane, type AllDayLane } from "./all-day.js";
 import { isoOfDay, nowIn, sameDay } from "./days.js";
 import { freeStretches, outOfSight, type FreeStretch } from "./edges.js";
@@ -72,21 +72,13 @@ const px = (minutes: number, hourPx: number): number => (minutes * hourPx) / 60;
  * stays where it was.
  */
 function realMinutes(day: PlainDate, stretch: FreeStretch, zone: string, zones: ZoneSource): number | null {
-  const left = stretch.at - stretch.minutes / 2;
-  const right = stretch.at + stretch.minutes / 2;
-  if (
-    !Number.isInteger(left) ||
-    !Number.isInteger(right) ||
-    left < 0 ||
-    left > 1439 ||
-    right < 0 ||
-    right > 1439
-  )
-    return null;
-  const leftWall = wall(day.year, day.month, day.day, Math.floor(left / 60), left % 60);
-  const rightWall = wall(day.year, day.month, day.day, Math.floor(right / 60), right % 60);
-  const leftTimes = wallInstants(leftWall, zone, zones);
-  const rightTimes = wallInstants(rightWall, zone, zones);
+  const leftSeconds = Math.round((stretch.at - stretch.minutes / 2) * 60);
+  const rightSeconds = Math.round((stretch.at + stretch.minutes / 2) * 60);
+  if (!Number.isFinite(leftSeconds) || !Number.isFinite(rightSeconds)) return null;
+  if (leftSeconds < 0 || leftSeconds >= 86_400 || rightSeconds < 0 || rightSeconds >= 86_400) return null;
+  const midnight = wall(day.year, day.month, day.day);
+  const leftTimes = wallInstants(shiftWall(midnight, 0, leftSeconds), zone, zones);
+  const rightTimes = wallInstants(shiftWall(midnight, 0, rightSeconds), zone, zones);
   if (leftTimes.length !== 1 || rightTimes.length !== 1) return null;
   return (rightTimes[0]! - leftTimes[0]!) / 60_000;
 }

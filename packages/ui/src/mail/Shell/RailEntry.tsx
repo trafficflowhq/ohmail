@@ -93,6 +93,8 @@ export interface RailEntryProps {
   /** The whole name, where the entry may cut it. */
   title?: string;
   disabled?: boolean;
+  /** The entry takes the focus as it mounts, where the key or a naming just left it. */
+  autoFocus?: boolean;
   onPress?: () => void;
   /** A right click, or the key that opens the context menu: the entry's own menu, where the pointer is. */
   onMenu?: (at: { x: number; y: number }, entry: HTMLButtonElement) => void;
@@ -150,6 +152,7 @@ export function RailEntry(props: RailEntryProps) {
     <button
       type="button"
       disabled={props.disabled}
+      autoFocus={props.autoFocus}
       className="oh-railentry"
       data-kind={kind}
       data-wrap-label={props.wrapLabel ? "" : undefined}

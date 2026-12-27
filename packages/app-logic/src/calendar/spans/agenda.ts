@@ -71,18 +71,21 @@ export function agendaDays<T extends Placed>(q: AgendaQuery<T>): AgendaData<T> {
   const out: AgendaDay<T>[] = [];
   for (let n = from; n < stop; n++) {
     const day = dayIdOf(n);
-    const rows = (buckets.get(n) ?? [])
-      .map((x) => ({
-        key: x.key,
-        item: x.item,
-        allDay: x.run && x.minute === null,
-        startMinute: x.first === n ? x.minute : null,
-        endMinute: x.endMinute,
-        first: x.first === n,
-        lastDay: dayIdOf(x.last),
-      }))
-      /* Whole days first, then by the hour; ties stay in input order. */
-      .sort((a, b) => Number(b.allDay) - Number(a.allDay) || (a.startMinute ?? -1) - (b.startMinute ?? -1));
+    const rank = (x: { minute: number | null; first: number }) =>
+      x.minute === null ? 0 : x.first !== n ? 1 : 2;
+    /* Whole days first, then runs still going, then starts today by the moment it really is;
+       ties stay in input order. */
+    const bucket = (buckets.get(n) ?? []).slice();
+    bucket.sort((p, q) => rank(p) - rank(q) || (rank(p) === 2 ? p.orderMinute - q.orderMinute : 0));
+    const rows = bucket.map((x) => ({
+      key: x.key,
+      item: x.item,
+      allDay: x.run && x.minute === null,
+      startMinute: x.first === n ? x.minute : null,
+      endMinute: x.endMinute,
+      first: x.first === n,
+      lastDay: dayIdOf(x.last),
+    }));
     const today = day === q.today;
     if (rows.length || today || (q.keepFirst && n === from)) out.push({ day, today, rows });
   }

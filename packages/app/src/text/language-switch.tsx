@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { LOCALES, type AppLocale } from "@ohmail/app-logic/text/locale";
 import { Seg } from "@ohmail/ui/base";
 import type { HostLanguage } from "../host/device.js";
@@ -11,8 +11,11 @@ export function LanguageSwitch({ language }: { language: HostLanguage | None | n
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const activeLocale: AppLocale | null = language !== null && language !== NONE ? language.locale : null;
+  // Marks each drawn language; a failure belongs only to the language it was raised for.
+  const drawn = useRef(0);
   // Once the host draws the chosen language, a failure note about it is stale.
   useEffect(() => {
+    drawn.current += 1;
     setFailed(false);
   }, [activeLocale]);
   if (language === null || language === NONE || language.setLocale === undefined) return null;
@@ -21,12 +24,13 @@ export function LanguageSwitch({ language }: { language: HostLanguage | None | n
     if (changing || next === language.locale) return;
     setFailed(false);
     setBusy(true);
+    const drawnWhenChosen = drawn.current;
     // The setter may throw before it returns a promise; catch covers both.
     void (async () => {
       try {
         await language.setLocale!(next);
       } catch {
-        setFailed(true);
+        if (drawnWhenChosen === drawn.current) setFailed(true);
       } finally {
         setBusy(false);
       }

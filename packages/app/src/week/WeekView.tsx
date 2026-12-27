@@ -20,8 +20,6 @@ import {
   blockChip,
   clockOf,
   dayHead,
-  dayOfIso,
-  daySpanOf,
   monthName,
   monthOfDay,
   hourLabels,
@@ -37,7 +35,7 @@ import {
   type PlainDate,
   type TimeGridDay,
 } from "@ohmail/app-logic/calendar";
-import { freeHours } from "../day/DayView.js";
+import { freeHours, pillDescription } from "../day/DayView.js";
 import { useCalendarMenu } from "../calendar/event-menu-trigger.js";
 import { timedResizeProps } from "../calendar/view.js";
 import type {
@@ -226,20 +224,6 @@ function capsule(
       onPress={() => show(nearest.top, side)}
     />
   );
-}
-
-/** What a pill says of its own days: one day, or its first and last joined as the form joins a span. */
-function pillDescription(
-  item: CalendarEventView,
-  props: CalendarViewProps,
-  calendar: ReturnType<typeof useText>,
-  locale: string,
-): string | undefined {
-  const span = daySpanOf(item, props.clock.zone, props.clock.zones);
-  if (span === null || !span.allDay) return undefined;
-  const first = dayHead(dayOfIso(span.first)!, locale).label;
-  if (span.first === span.last) return first;
-  return `${first} ${calendar("create.toWord")} ${dayHead(dayOfIso(span.last)!, locale).label}`;
 }
 
 function weekPills(

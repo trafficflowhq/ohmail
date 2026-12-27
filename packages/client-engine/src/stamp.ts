@@ -36,25 +36,36 @@ export function named(
 
 /**
  * German abbreviations differ when a month is used beside a day. `month` is the row's local month
- * number (1–12) from the caller's zone — never UTC's. The plain `de` locale caches each month word
- * once, so a long list formats twelve words instead of one per row.
+ * number (1–12) from the caller's zone — never UTC's. The plain `en` and `de` locales each cache
+ * their twelve month words once, so a long list formats twelve words instead of one per row;
+ * variants such as en-GB and de-CH stay uncached.
  */
-const DE_MONTH_WORDS: (string | undefined)[] = new Array(13);
+const MONTH_WORDS = new Map<string, (string | undefined)[]>([
+  ["en", new Array(13)],
+  ["de", new Array(13)],
+]);
 
-function datedMonth(instant: Date, zone: string, locale: string, month: number): string {
-  if (!locale.startsWith("de")) return named(locale, { month: "short" }, instant, zone);
-  if (locale === "de") {
-    const known = DE_MONTH_WORDS[month];
-    if (known !== undefined) return known;
-  }
+/** The month word from a day-and-month formatter — German context decides the abbreviation. */
+function contextualMonth(instant: Date, zone: string, locale: string): string {
   const key = `${locale}|${zone}|day-month`;
   let formatter = NAMERS.get(key);
   if (!formatter) {
     formatter = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", timeZone: zone });
     NAMERS.set(key, formatter);
   }
-  const word = formatter.formatToParts(instant).find((part) => part.type === "month")!.value;
-  if (locale === "de") DE_MONTH_WORDS[month] = word;
+  return formatter.formatToParts(instant).find((part) => part.type === "month")!.value;
+}
+
+function datedMonth(instant: Date, zone: string, locale: string, month: number): string {
+  const words = MONTH_WORDS.get(locale);
+  if (words) {
+    const known = words[month];
+    if (known !== undefined) return known;
+  }
+  const word = locale.startsWith("de")
+    ? contextualMonth(instant, zone, locale)
+    : named(locale, { month: "short" }, instant, zone);
+  if (words) words[month] = word;
   return word;
 }
 

@@ -169,6 +169,18 @@ function callLinkOf(url: string | null): string | null {
   return new URL(url).protocol === "https:" ? url : null;
 }
 
+/** The meeting link as written: the event's own URL where that is a usable link, else Google's conference property. */
+function callLinkOfEvent(e: CalEvent): string | null {
+  const own = callLinkOf(e.url);
+  if (own !== null) return own;
+  for (const p of e.component.properties) {
+    if (p.name.toUpperCase() !== "X-GOOGLE-CONFERENCE") continue;
+    const link = callLinkOf(p.value.trim());
+    if (link !== null) return link;
+  }
+  return null;
+}
+
 /** Invitees by mail address only, each once, in the order written; an address past the store's bound is not kept. */
 function inviteesOf(attendees: readonly Attendee[]): InviteeValues[] {
   const out = new Map<string, InviteeValues>();
@@ -285,7 +297,7 @@ function rowOf(item: Upsert, ctx: MapContext, original: string | null): MappedRo
       title: e.summary ?? "",
       notes: e.description,
       place: e.location,
-      callLink: callLinkOf(e.url),
+      callLink: callLinkOfEvent(e),
       startKind: start.kind,
       startLocal: start.value,
       startZone: start.zone ?? null,

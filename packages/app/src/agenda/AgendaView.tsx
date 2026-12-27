@@ -310,7 +310,7 @@ function Row({
   const cancelled = e.state === "off" && !("letter" in e && e.letter);
   const context = useCalendarMenu();
   const description = useRowDescription(e.waits && !("letter" in e), e.status);
-  return (
+  const content = (
     <AgendaRow
       listing={listing && { ...listing, description }}
       hold={useCalendarHold(e.id, day)}
@@ -336,6 +336,8 @@ function Row({
       {...context.eventProps<HTMLDivElement>(e, day)}
     />
   );
+  /* Without a listing the row wears no wrapper, so the day's count would name rows it never shows. */
+  return listing ? content : <div role="listitem">{content}</div>;
 }
 
 /** The phone's month over the list: a press picks the day the list starts from. */

@@ -9,6 +9,7 @@ import { useListFind } from "../place-list/QuickFind.js";
 import { Fragment, useRef } from "react";
 import type { EngineMessage } from "@ohmail/wire";
 import { useActionModel, type ActionModel } from "@ohmail/app-logic/action";
+import { letterStampInstant } from "@ohmail/app-logic/reader";
 import { Empty } from "@ohmail/ui/base";
 import { GroupHeading, ListHead, Rows } from "@ohmail/ui/mail";
 import type { PaneProps } from "../frame/contract.js";
@@ -129,6 +130,7 @@ function ActionRow({
   const open = m.id === model.list.cursor;
   const ask = m.needsAction;
   const due = ask?.deadline ? t("row.by", { date: dueDay(locale, ask.deadline) }) : undefined;
+  const instant = letterStampInstant(m);
   const done = model.doneOffered(m) ? { label: t("row.done"), icon: "check" as const } : null;
   const notAction = model.answers ? { label: t("row.notAction"), icon: "x" as const } : null;
   const swipe = useRowSwipe(m.id, {
@@ -147,7 +149,7 @@ function ActionRow({
       subject={m.subject}
       ask={ask ? { what: ask.reason, due } : undefined}
       preview={ask ? undefined : (m.snippet ?? undefined)}
-      when={m.date === null ? undefined : model.stamp(m.date)}
+      when={instant ? model.stamp(instant) : undefined}
       where={model.origin(m)}
       file={m.hasAttachments ? t("row.file") : undefined}
       unread={m.unread}

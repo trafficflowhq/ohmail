@@ -209,6 +209,8 @@ export function useStoreLetterBody(message: EngineMessage | null) {
   const engine = useEngineOrNull();
   const id = message?.body === undefined && !isProtectedMessage(message) ? (message?.id ?? null) : null;
   const [attempt, retry] = useState(0);
+  /* The last read this hook made: a retry over the SAME letter asks fresh, over a hung read. */
+  const seen = useRef<{ engine: typeof engine; id: string | null; attempt: number } | null>(null);
   const [answer, setAnswer] = useState<{
     engine: NonNullable<typeof engine>;
     id: string;
@@ -216,9 +218,18 @@ export function useStoreLetterBody(message: EngineMessage | null) {
     body: Awaited<ReturnType<NonNullable<typeof engine>["readBodyOffMirror"]>>;
   } | null>(null);
   useEffect(() => {
+    const previous = seen.current;
+    seen.current = { engine, id, attempt };
     if (id === null || engine === null || engine.messageIsGone(id)) return;
+    const askFresh =
+      previous !== null &&
+      previous.engine === engine &&
+      previous.id === id &&
+      previous.attempt !== attempt &&
+      id !== null &&
+      engine !== null;
     let current = true;
-    void engine.readBodyOffMirror(id).then((body) => {
+    void engine.readBodyOffMirror(id, askFresh ? { retry: true } : {}).then((body) => {
       if (current && !engine.messageIsGone(id)) setAnswer({ engine, id, attempt, body });
     });
     return () => {

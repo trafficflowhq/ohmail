@@ -3,7 +3,8 @@
  * day, else today, else the month's first that can be pressed). The arrows move a day and a week,
  * Home and End to the week's ends, PageUp and PageDown a month, over the days that can be pressed;
  * past the days on screen the keys go on by the head's way on, to the same weekday (an arrow) or the
- * same date (a page), as today's picker did. Enter and Space press the day.
+ * same date (a page); a page from a day of the month beside the head's keys off that day, not the head.
+ * Enter and Space press the day.
  */
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { onTouch } from "../../base/Overlays/overlay-focus.js";
@@ -21,6 +22,8 @@ type Way = {
   land: (shown: { day: MiniMonthDay; at: number }[]) => MiniMonthDay | undefined;
   /** For the arrows that leave the last week: the day they left and its stride, carried on past the month's end. */
   carry?: { id: string; stride: number };
+  /** Once: the way on is pressed twice, for a page from a day of the month beside the head's. */
+  extra?: boolean;
 };
 const first: Way["land"] = (shown) => shown[0]?.day;
 const last: Way["land"] = (shown) => shown[shown.length - 1]?.day;
@@ -34,6 +37,50 @@ const date =
   (n: number): Way["land"] =>
   (shown) =>
     shown.find((s) => Number(s.day.number) >= n)?.day ?? last(shown);
+/** Where a page lands: the day's own date, else the month's first. */
+const landOf = (day: MiniMonthDay | undefined): Way["land"] => {
+  const n = Number(day?.number);
+  return Number.isNaN(n) ? first : date(n);
+};
+/** The days shown that can be pressed, with their place on screen — what a way's land reads. */
+const shownOf = (days: MiniMonthDay[], rests: (d: MiniMonthDay | undefined) => boolean) =>
+  days.flatMap((day, at) => (!day.outside && rests(day) ? [{ day, at }] : []));
+/** How a page from the day at `at` goes: "here" when it pages toward the month on screen (land on it at
+ * once), "two" when away from it (the way on pressed twice), "one" for a day of the month shown. */
+const pageKind = (days: MiniMonthDay[], at: number, to: "before" | "after"): "here" | "two" | "one" => {
+  if (!days[at]?.outside) return "one";
+  const lead = days.findIndex((d) => !d.outside);
+  return to === (lead > at ? "after" : "before") ? "here" : "two";
+};
+/** The day the keys rest on: the held one, else the picked, else today, else the month's first that can be pressed. */
+const stopOf = (days: MiniMonthDay[], held: string | null, rests: (d: MiniMonthDay | undefined) => boolean) =>
+  (
+    days.find((d) => d.id === held && rests(d)) ??
+    days.find((d) => d.picked && rests(d)) ??
+    days.find((d) => d.today && rests(d)) ??
+    days.find((d) => !d.outside && rests(d)) ??
+    days.find(rests)
+  )?.id;
+/** Once the way on drew its month: the day the keys left, its stride on from its new place; else the way's land. */
+const settle = (
+  b: Way,
+  days: MiniMonthDay[],
+  rests: (d: MiniMonthDay | undefined) => boolean,
+  moveTo: (id: string) => void,
+) => {
+  const shown = shownOf(days, rests);
+  const carry = b.carry;
+  const from = carry ? days.findIndex((d) => d.id === carry.id) : -1;
+  if (carry && from >= 0 && rests(days[from])) {
+    for (let i = from + carry.stride; i >= 0 && i < days.length; i += carry.stride)
+      if (rests(days[i])) {
+        moveTo(days[i]!.id);
+        return;
+      }
+  }
+  const to = b.land(shown) ?? days.find(rests);
+  if (to) moveTo(to.id);
+};
 
 export function useDayKeys(
   days: MiniMonthDay[],
@@ -52,14 +99,8 @@ export function useDayKeys(
   const [moved, setMoved] = useState(0);
   /** A way on pressed by the keys, and the first day on screen when it was. */
   const beyond = useRef<(Way & { from: string }) | null>(null);
-  const stopId = (
-    days.find((d) => d.id === held && rests(d)) ??
-    days.find((d) => d.picked && rests(d)) ??
-    days.find((d) => d.today && rests(d)) ??
-    days.find((d) => !d.outside && rests(d)) ??
-    days.find(rests)
-  )?.id;
   const firstId = days[0]?.id;
+  const stopId = stopOf(days, held, rests);
   const pickId = days.find((d) => d.picked && rests(d))?.id;
   const seenPick = useRef(pickId);
   /* A new pick while the keys were left for the page: let the new day take the stop, no focus moved. */
@@ -77,23 +118,37 @@ export function useDayKeys(
     setHeld(id);
     setMoved((n) => n + 1);
   }
-  /* Once the way on drew its month: the day the keys left, its stride on from its new place; else the way's own land. */
+  const go = (way: Way) => {
+    const control = way.to === "before" ? before.current : after.current;
+    if (!control || control.disabled || !firstId) return;
+    beyond.current = { ...way, from: firstId };
+    control.click();
+  };
+  /* A page keys off the day under the keys, not off the head: toward the head's month it lands on the
+     month shown at once, away from it the way on is pressed for two months in a row. */
+  const page = (to: "before" | "after") => {
+    const control = to === "before" ? before.current : after.current;
+    if (!control || control.disabled || !firstId) return;
+    const at = days.findIndex((d) => d.id === stopId);
+    const kind = pageKind(days, at, to);
+    const land = landOf(days[at]);
+    const hit = kind === "here" ? (land(shownOf(days, rests)) ?? days.find(rests)) : undefined;
+    if (hit) moveTo(hit.id);
+    else go({ to, land, extra: kind === "two" });
+  };
+  /* Once the way on drew its month: settle on the day it lands, or press the way on once more. */
   useEffect(() => {
     const b = beyond.current;
     if (!b || b.from === firstId) return;
     beyond.current = null;
-    const shown = days.flatMap((day, at) => (!day.outside && rests(day) ? [{ day, at }] : []));
-    const carry = b.carry;
-    const from = carry ? days.findIndex((d) => d.id === carry.id) : -1;
-    if (carry && from >= 0 && rests(days[from])) {
-      for (let i = from + carry.stride; i >= 0 && i < days.length; i += carry.stride)
-        if (rests(days[i])) {
-          moveTo(days[i]!.id);
-          return;
-        }
+    if (b.extra) {
+      const control = b.to === "before" ? before.current : after.current;
+      if (control && !control.disabled) {
+        go({ to: b.to, land: b.land });
+        return;
+      }
     }
-    const to = b.land(shown) ?? days.find(rests);
-    if (to) moveTo(to.id);
+    settle(b, days, rests, moveTo);
   });
   useEffect(() => {
     if (moved) toStop(grid.current)?.focus();
@@ -114,12 +169,6 @@ export function useDayKeys(
     toStop(el)?.focus({ preventScroll: true });
   }, []);
 
-  const go = (way: Way) => {
-    const control = way.to === "before" ? before.current : after.current;
-    if (!control || control.disabled || !firstId) return;
-    beyond.current = { ...way, from: firstId };
-    control.click();
-  };
   /* From `from` by `by` until a day the keys can rest on; past the days on screen, the month beside. */
   const walk = (from: number, by: number, past?: Way) => {
     for (let i = from; i >= 0 && i < days.length; i += by) if (rests(days[i])) return moveTo(days[i]!.id);
@@ -128,8 +177,6 @@ export function useDayKeys(
   const keys = (e: KeyboardEvent<HTMLDivElement>) => {
     const at = days.findIndex((d) => d.id === stopId);
     const row = at - (at % 7);
-    const n = Number(days[at]?.number);
-    const same = Number.isNaN(n) ? first : date(n);
     const moves: Record<string, () => void> = {
       ArrowLeft: () => walk(at - 1, -1, { to: "before", land: last, carry: { id: stopId!, stride: -1 } }),
       ArrowRight: () => walk(at + 1, 1, { to: "after", land: first, carry: { id: stopId!, stride: 1 } }),
@@ -139,8 +186,8 @@ export function useDayKeys(
         walk(at + 7, 7, { to: "after", land: column(at % 7, first), carry: { id: stopId!, stride: 7 } }),
       Home: () => walk(row, 1),
       End: () => walk(Math.min(row + 6, days.length - 1), -1),
-      PageUp: () => go({ to: "before", land: same }),
-      PageDown: () => go({ to: "after", land: same }),
+      PageUp: () => page("before"),
+      PageDown: () => page("after"),
       Enter: () => stopId && onDayPress?.(stopId),
       " ": () => stopId && onDayPress?.(stopId),
     };

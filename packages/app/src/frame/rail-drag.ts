@@ -21,6 +21,7 @@ import {
   type RailDropTarget,
 } from "@ohmail/app-logic/lists/drag-source";
 import { cssPoint, cssRect } from "@ohmail/app-logic/geometry";
+import { motionReduced } from "@ohmail/ui/base";
 import { useDragFeed, useFrame } from "./commands.js";
 import { useSignal, type Feed } from "./feeds.js";
 
@@ -92,7 +93,6 @@ interface Gesture {
   ghost: HTMLElement | null;
   /** The legal target under the pointer, or none. */
   over: RailDropTarget | null;
-  readonly reducedMotion: boolean;
 }
 
 /** The element under the pointer: optional on purpose; absent reads as "over nothing". */
@@ -158,7 +158,8 @@ function useGhosts() {
       const el = g.ghost;
       g.ghost = null;
       if (!el) return;
-      if (g.reducedMotion || !el.isConnected) return remove(el);
+      /* Reduced motion asks for no play at all: the ghost is out at once, on either leaving. */
+      if (motionReduced(el) || !el.isConnected) return remove(el);
       const r = how === "spring" && g.rowEl.isConnected ? cssRect(g.rowEl) : null;
       const ms = how === "spring" ? SPRING_MS : 140;
       el.style.transition =
@@ -209,7 +210,6 @@ function gestureOf(e: PointerLike, rows: string, engine: OhmailEngine): Gesture 
     cancelled: false,
     ghost: null,
     over: null,
-    reducedMotion: win.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false,
   };
 }
 

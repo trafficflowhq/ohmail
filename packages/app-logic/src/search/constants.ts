@@ -28,5 +28,10 @@ export const ARCHIVE_TIMEOUT_MS = STORE_ANSWER_TIMEOUT_MS;
 /** How near the end of the list (px) the next store page is asked for. */
 export const PAGE_AHEAD_PX = 480;
 
-/** One bare mailbox and nothing else — no scheme (`http:`, `ftp:` …) and no angle brackets — the query shape whose empty state may offer the address door. */
-export const ADDRESS_QUERY = /^(?![a-z][a-z0-9+.-]*:)[^\s@<>]+@[^\s@<>/?#]+\.[^\s@<>/?#.]+$/i;
+/**
+ * One bare mailbox and nothing else: no scheme (`http:`, `ftp:` …), no angle brackets, no quotes or parentheses around
+ * it, no trailing comma. The host is at least two labels joined by dots, in any script and with its own marks (the
+ * middle dot of `col·legi`). The query shape whose empty state may offer the address door.
+ */
+export const ADDRESS_QUERY =
+  /^(?![a-z][a-z0-9+.-]*:)[^\s@<>]+@[^\s@<>/?#.,;:!"'()[\]“”„«»]+(?:\.[^\s@<>/?#.,;:!"'()[\]“”„«»]+)+$/iu;

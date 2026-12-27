@@ -34,6 +34,8 @@ export interface PileRow {
   readonly key: string;
   readonly entry: TriagePileEntry;
   readonly message: EngineMessage | null;
+  /** The letters a folded row covers; absent where it covers its own alone. */
+  readonly letters?: readonly (EngineMessage | null)[] | undefined;
 }
 
 /** What a host hands the piles, under today's names (`TriageView`'s props). */
@@ -99,9 +101,11 @@ export function usePilesModel(): PilesModel {
   return model;
 }
 
-const lettersOfRow = (row: PileRow) => [row.message];
-
 const NO_ENTERED: PlaceListInput["entered"] = { letter: null, taken: () => undefined };
+
+/** A row's letters: every one it covers, so a folded row is found by any of them. */
+const lettersOfRow = (row: PileRow): readonly (EngineMessage | null)[] =>
+  row.letters?.length ? row.letters : [row.message];
 
 export function usePiles(input: PilesInput): PilesModel {
   const { piles, pile, messageOf, openId, open: openLetter } = input;
@@ -109,7 +113,8 @@ export function usePiles(input: PilesInput): PilesModel {
     () =>
       piles[PILE_OF[pile]].map((entry): PileRow => {
         const message = entry.messageId ? messageOf(entry.messageId) : null;
-        return { key: entry.messageId ?? entry.title, entry, message };
+        const letters = entry.memberIds?.map((id) => (id === message?.id ? message : messageOf(id)));
+        return { key: entry.messageId ?? entry.title, entry, message, letters };
       }),
     [piles, pile, messageOf],
   );

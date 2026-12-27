@@ -19,14 +19,14 @@ import { useCalendarSettings } from "../calsettings/settings-read.js";
 import { RemoveCalendarAccountQuestion } from "../calsettings/accounts/AccountLines.js";
 import { useCalendarCheck } from "./check.js";
 import { RailCalendarMenu } from "./RailCalendarMenu.js";
+import { connectionName } from "./connection-notice.js";
 
 type RailCalendar = CalendarRailProps["calendars"]["accounts"][number]["calendars"][number];
 
-function accountWarning(connection: CalendarAccount["connection"], way: CalendarAccount["way"], t: Text) {
+function accountWarning(connection: CalendarAccount["connection"], t: Text) {
   if (connection.status !== "failing" && connection.status !== "reconnect") return undefined;
-  const name = connection.label || t(`way.${way}`);
   return t(connection.status === "reconnect" ? "accounts.noticeSignIn" : "accounts.noticeConnection", {
-    name,
+    name: connectionName(connection, t),
   });
 }
 
@@ -74,7 +74,7 @@ export function useRailCalendars() {
   const patterns = useMailPatterns();
   const nameCount = nameCountsOf(accounts);
   const rows = accounts.map(({ connection, way, calendars }) => ({
-    warning: patterns ? accountWarning(connection, way, ts) : undefined,
+    warning: patterns ? accountWarning(connection, ts) : undefined,
     id: connection.id,
     name: ts(`way.${way}`),
     action:

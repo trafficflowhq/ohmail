@@ -9,6 +9,7 @@
  */
 
 import { isSharedProviderDomain } from "@trafficflow/core/rule-order";
+import { labelKey } from "../text/label-key.js";
 
 /** What the resolver reads of a mailbox — `MailboxFacts`' three relevant fields, structurally. */
 export interface MailboxLabelFact {
@@ -73,9 +74,6 @@ export function distinctDeliveryLabel(
 /** Registry parts that stand before a country's top-level part, as in `co.uk`. */
 const REGISTRY_PARTS: ReadonlySet<string> = new Set(["co", "com", "org", "net", "ac", "gov", "edu", "or"]);
 const CHIP_LETTERS = 4;
-
-// NFC is the key: two spellings that read alike are one name, and tell no mailbox apart.
-const labelKey = (value: string) => value.trim().normalize("NFC").replace(/\s+/gu, " ");
 
 /** The local name key as a display word: also case-insensitive, where address halves are compared. */
 const shortKey = (value: string) => labelKey(value).toLowerCase();

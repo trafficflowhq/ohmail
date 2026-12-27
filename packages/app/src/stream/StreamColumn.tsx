@@ -58,7 +58,7 @@ function cardEstimate(
     width,
     subject: m.subject || "",
     preview: text ?? m.snippet ?? "",
-    recipients: m.to.length + m.cc.length > 1,
+    recipients: (m.to?.length ?? 0) + (m.cc?.length ?? 0) > 1,
     touch: phone,
     clamped: text === null,
   });
@@ -176,17 +176,6 @@ function StreamColumnBody({ phone, keysHere, selection, children }: StreamColumn
       {children}
     </Sheet>
   );
-}
-
-function previewHeight(m: StreamModel["items"][number], text: string | null, width: number, phone: boolean) {
-  return estimateCardHeight({
-    width,
-    subject: m.subject || "",
-    preview: text ?? m.snippet ?? "",
-    recipients: m.to.length + m.cc.length > 1,
-    touch: phone,
-    clamped: text === null,
-  });
 }
 
 function backToTop(model: StreamModel): void {

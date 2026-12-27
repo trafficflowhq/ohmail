@@ -17,6 +17,8 @@ import {
   blockChip,
   clockOf,
   dayHead,
+  dayOfIso,
+  daySpanOf,
   hourLabels,
   otherHourLabels,
   isoOfDay,
@@ -118,7 +120,7 @@ export function DayView(props: CalendarViewProps) {
     )),
   }));
 
-  const lane = dayPills(model.lane.pills, props, t, calendar, context.eventProps);
+  const lane = dayPills(model.lane.pills, props, t, calendar, context.eventProps, locale);
 
   return (
     <section className="cd-day" aria-label={t("hours")}>
@@ -165,6 +167,7 @@ function dayPills(
   t: ReturnType<typeof useText>,
   calendar: ReturnType<typeof useText>,
   eventProps: ReturnType<typeof useCalendarMenu>["eventProps"],
+  locale: string,
 ) {
   const { openId } = props;
   return pills.map((p) => (
@@ -172,6 +175,7 @@ function dayPills(
       key={p.item.id}
       size="pill"
       {...pillChip(p, p.item.id === openId)}
+      description={pillDescription(p.item, props, calendar, locale)}
       dayEdges={
         props.onDrag && (openId === null || openId === p.item.id) && !p.item.viewOnly
           ? {
@@ -190,6 +194,20 @@ function dayPills(
 }
 
 export const dayView: CalendarView = { View: DayView, span: (anchor) => daySpan(anchor) };
+
+/** What a pill says of its own days: one day, or its first and last joined as the form joins a span. */
+export function pillDescription(
+  item: CalendarEventView,
+  props: CalendarViewProps,
+  calendar: ReturnType<typeof useText>,
+  locale: string,
+): string | undefined {
+  const span = daySpanOf(item, props.clock.zone, props.clock.zones);
+  if (span === null || !span.allDay) return undefined;
+  const first = dayHead(dayOfIso(span.first)!, locale).label;
+  if (span.first === span.last) return first;
+  return `${first} ${calendar("create.toWord")} ${dayHead(dayOfIso(span.last)!, locale).label}`;
+}
 
 export function freeHours(t: ReturnType<typeof useText>, minutes: number): string {
   const total = Math.round(minutes);

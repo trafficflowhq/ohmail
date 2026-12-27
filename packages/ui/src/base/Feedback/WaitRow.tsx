@@ -1,11 +1,11 @@
-import { useId } from "react";
+import { useId, type ReactNode } from "react";
 import { Icon } from "../../icons/Icon.js";
 import { Button } from "../Primitives/Button.js";
 import "./wait-row.css";
 
 export interface WaitRowProps {
   /** What waits. */
-  what: string;
+  what: ReactNode;
   /** About which letter, where it is about one. */
   about?: string;
   /** Why it waits, or why it was not applied. */

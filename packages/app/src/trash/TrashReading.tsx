@@ -5,6 +5,7 @@
  */
 import { useState } from "react";
 import { useTrashModel } from "@ohmail/app-logic/trash";
+import { displayAddressee } from "@ohmail/app-logic/text/idn";
 import { RefusalLine } from "@ohmail/ui/base";
 import { ActionPanel, BlankColumn, Message, MessageHead, ReadingHead, Sheet } from "@ohmail/ui/mail";
 import type { PaneProps } from "../frame/contract.js";
@@ -25,7 +26,7 @@ export function TrashReading({ keysHere, plan, route }: PaneProps) {
   useRestoreBinding(true, t("restoreKey"), keysHere && row !== null ? () => model.restore(row) : undefined);
   useTrashKeys(keysHere, root, row === null ? null : { read: () => model.flipRead(row) });
   if (row !== null) {
-    const who = row.from.name ?? row.from.address;
+    const who = displayAddressee(row.from.name, row.from.address);
     const unread = model.unreadOf(row);
     return (
       <Sheet
@@ -81,7 +82,7 @@ export function TrashReading({ keysHere, plan, route }: PaneProps) {
   }
   const live = model.openLive;
   if (live !== null) {
-    const who = live.from.name ?? live.from.address;
+    const who = displayAddressee(live.from.name, live.from.address);
     const body = model.live.bodyFor(live);
     return (
       <Sheet

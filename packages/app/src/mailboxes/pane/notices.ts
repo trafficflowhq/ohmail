@@ -42,12 +42,9 @@ function said(t: Text, n: PaneNotice): FrameNotice {
     onPress: a.press,
   });
   const [first, second] = n.acts.map(action);
-  /* A grouped roster notice stands for one pair of mailbox changes; its name in the slot follows them, so a saved
-     press cannot answer a later pair that took its place. */
-  const named = n.id ?? (n.mailboxes ? JSON.stringify(n.mailboxes.map(({ id, at }) => [id, at])) : undefined);
   const face = {
     kind: n.kind,
-    ...(named === undefined ? {} : { id: named }),
+    ...(n.id === undefined ? {} : { id: n.id }),
     title: title.markup
       ? plainOf(t.rich(title.key, { ...title.values, b: plain, c: plain }))
       : t(title.key, title.values),

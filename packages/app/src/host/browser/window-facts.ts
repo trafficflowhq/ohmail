@@ -54,11 +54,16 @@ export function browserWindowFacts(win: Window): Signal<WindowFacts> {
           if (cssViewport(win).width !== layoutWidth) refresh();
         });
       observer?.observe(win.document.documentElement, { attributes: true, attributeFilter: ["style"] });
+      const restored = (event: PageTransitionEvent): void => {
+        if (event.persisted) refresh();
+      };
       win.addEventListener("resize", refresh);
+      win.addEventListener("pageshow", restored);
       for (const q of queries) q.addEventListener("change", changed);
       return () => {
         observer?.disconnect();
         win.removeEventListener("resize", refresh);
+        win.removeEventListener("pageshow", restored);
         for (const q of queries) q.removeEventListener("change", changed);
       };
     },

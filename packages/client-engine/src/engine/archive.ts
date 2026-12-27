@@ -202,7 +202,11 @@ export abstract class EngineArchive extends EngineLocalSearch {
     if (inFlight) return inFlight;
 
     const ask = { ...opts, direction };
-    const request = fn(address, ask)
+    // Through a resolved promise, so a transport that throws SYNCHRONOUSLY lands in the `catch`
+    // below as a failed outcome — called bare, the throw rejected this method, which never rejects.
+    // The request is registered below before that microtask runs, so a waiter joining meanwhile joins it.
+    const request = Promise.resolve()
+      .then(() => fn(address, ask))
       .catch((err: unknown) => {
         // A server before mail 0154: asked by sender instead, once, and labelled `from`.
         if (direction === "from" || (err as { code?: unknown } | null)?.code !== DIRECTION_UNSUPPORTED) throw err;

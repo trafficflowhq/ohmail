@@ -7,7 +7,7 @@
  */
 import { useMemo, useState } from "react";
 import type { EngineMessage } from "@ohmail/wire";
-import { atStamp, useDerivedVersion, useEngine, useSearchIndexRevision } from "../engine/context.js";
+import { atStamp, useDerivedVersion, useEngine } from "../engine/context.js";
 import type { PlaceLiveArgs } from "../lists/place-live.js";
 import { usePlaceListFeed, usePlaceListKeys, type PlaceListLiveOwn } from "../place-list/live.js";
 import { useStableCallback } from "../press/stable-callback.js";
@@ -28,27 +28,19 @@ export interface AddressLiveOwn extends PlaceListLiveOwn {
 export function useAddressLive(args: PlaceLiveArgs, own: AddressLiveOwn): AddressModel {
   const engine = useEngine();
   const derived = useDerivedVersion();
-  const revision = useSearchIndexRevision();
   const now = useDayClock(null, own.zone);
   /* The route names the address; a link that names none is an answered question with nothing in it. */
   const address = args.route.sub ?? "";
   const [choice, setChoice] = useState<{ address: string; side: AddressSide }>({ address, side: "all" });
   const side = choice.address === address ? choice.side : "all";
   if (choice.address !== address) setChoice({ address, side });
-  const archive = useAddressView({
+  /* Only device letters enter the list; From and To keep the whole device set for names and counts. */
+  const { deviceMessages: messages, ...archive } = useAddressView({
     engine,
     version: derived,
     address,
     direction: side === "all" ? "any" : side,
   });
-  const messages = useMemo(
-    () =>
-      atStamp(
-        derived,
-        atStamp(revision, engine.messagesWith(address, "any")).items.map((hit) => hit.message),
-      ),
-    [engine, address, derived, revision],
-  );
   const archiveRows = useMemo(
     () =>
       atStamp(

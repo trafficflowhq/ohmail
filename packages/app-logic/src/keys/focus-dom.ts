@@ -4,6 +4,8 @@ const TABBABLE = [
   'input:not([disabled]):not([type="hidden"])',
   "select:not([disabled])",
   "textarea:not([disabled])",
+  // A folded section's first summary is its keyboard entry: the fold opens with it.
+  "details > summary:first-of-type",
   "[tabindex]",
   '[contenteditable="true"]',
 ].join(", ");
@@ -19,6 +21,11 @@ function containerShown(el: HTMLElement, root: HTMLElement): boolean {
   const view = el.ownerDocument.defaultView;
   for (let node: HTMLElement | null = el.parentElement; node; node = node.parentElement) {
     if (view?.getComputedStyle(node).display === "none") return false;
+    /* A closed fold admits only its first summary; the fields inside stay out. */
+    if (node.matches("details:not([open])")) {
+      const fold = node.querySelector<HTMLElement>(":scope > summary:first-of-type");
+      if (!fold?.contains(el)) return false;
+    }
     if (node === root) return true;
   }
   return true;
