@@ -3,7 +3,7 @@
  * invitation is an event the account was asked to: it carries the account's own answer and an organizer who is none
  * of the account's addresses. Held-back records and hidden calendars are already left out of the occurrences.
  */
-import { instantOfFloating, momentOrUtc, type ZoneSource } from "@ohmail/cal-core";
+import { instantOfFloating, momentOrUtc, type EventTime, type ZoneSource } from "@ohmail/cal-core";
 import type { CalendarConnectionRecord, CalendarEventRecord, CalendarRecord } from "@ohmail/wire";
 import { calendarOffers, connectionAllowsCalendarWrites, viewOnlyOf } from "../offers.js";
 import { dayOfIso } from "../grid/days.js";
@@ -24,12 +24,15 @@ export interface InvitationsInput {
   readonly zones: ZoneSource;
 }
 
+/** A row that also carries the moment it stands for, so the order survives a repeated local hour. */
+export type TimedRow = InvitationRow & { readonly orderMs?: number };
+
 export interface InvitationGroups {
-  readonly toAnswer: readonly InvitationRow[];
+  readonly toAnswer: readonly TimedRow[];
   /** Cancelled by its organizer: struck, with no answer to give. */
-  readonly changed: readonly InvitationRow[];
-  readonly unsupported: readonly InvitationRow[];
-  readonly answered: readonly InvitationRow[];
+  readonly changed: readonly TimedRow[];
+  readonly unsupported: readonly TimedRow[];
+  readonly answered: readonly TimedRow[];
   /** How many wait for an answer. */
   readonly waiting: number;
 }
@@ -63,7 +66,26 @@ export function repliesUnsupported(
   return connection?.provider === "caldav" && !calendarOffers(connection, calendar, "guests");
 }
 
-function rowOf(o: ShownOccurrence, input: InvitationsInput): InvitationRow {
+/**
+ * The moment a start stands for, by the reader's clock. A zoneless clock stands at its written hour on the
+ * reader's own clock, so it orders with zoned times by moment. A whole day has no moment: it stands before any
+ * timed meeting, even one just after midnight.
+ */
+export function invitationMoment(start: EventTime, zone: string, zones: ZoneSource): number {
+  if (start.kind === "date") return Number.MIN_SAFE_INTEGER;
+  if (start.kind === "floating")
+    return instantOfFloating(start, zone, zones)?.epochMs ?? momentOrUtc(start, zones);
+  return momentOrUtc(start, zones);
+}
+
+/** Same day first; then by the real moment, so letters and calendar agree when an hour repeats. */
+export function compareInvitations(a: TimedRow, b: TimedRow): number {
+  if (a.day !== b.day) return a.day < b.day ? -1 : 1;
+  if (a.orderMs !== undefined && b.orderMs !== undefined) return a.orderMs - b.orderMs;
+  return (a.when?.startMinute ?? -1) - (b.when?.startMinute ?? -1);
+}
+
+function rowOf(o: ShownOccurrence, input: InvitationsInput): TimedRow {
   const { record, writes, calendar } = o;
   const connection = input.connections.get(calendar.connectionId);
   const viewOnly = viewOnlyOf(calendar, connection);
@@ -72,6 +94,7 @@ function rowOf(o: ShownOccurrence, input: InvitationsInput): InvitationRow {
   const end = o.occurrence.end;
   const finish = span && !span.allDay ? daySpanOf({ start: end, end }, input.zone, input.zones) : null;
   return {
+    orderMs: invitationMoment(o.occurrence.start, input.zone, input.zones),
     ref: { event: (o.series ?? record).id, occurrence: o.key, day: o.day },
     recordId: record.id,
     updatedAt: record.updatedAt,
@@ -101,13 +124,7 @@ function rowOf(o: ShownOccurrence, input: InvitationsInput): InvitationRow {
 
 export function invitationsOf(input: InvitationsInput): InvitationGroups {
   const own = new Set(input.ownAddresses.map((a) => a.trim().toLowerCase()));
-  // A zoneless clock stands at its written hour on the reader's own clock, so it orders with zoned times by moment.
-  const at = (o: ShownOccurrence) => {
-    const start = o.occurrence.start;
-    if (start.kind === "floating")
-      return instantOfFloating(start, input.zone, input.zones)?.epochMs ?? momentOrUtc(start, input.zones);
-    return momentOrUtc(start, input.zones);
-  };
+  const at = (o: ShownOccurrence) => invitationMoment(o.occurrence.start, input.zone, input.zones);
   const first = new Map<string, ShownOccurrence>();
   for (const o of input.occurrences) {
     // An occurrence still covering today stands, even when it began before: the span's own last day decides.
@@ -122,16 +139,8 @@ export function invitationsOf(input: InvitationsInput): InvitationGroups {
     if (before === undefined || o.day < before.day || (o.day === before.day && at(o) < at(before)))
       first.set(o.record.id, o);
   }
-  // On a shared day the whole day stands before any timed meeting, even one just after midnight.
-  const rows = [...first.values()]
-    .sort((a, b) => {
-      if (a.day !== b.day) return a.day < b.day ? -1 : 1;
-      const aDate = a.occurrence.start.kind === "date";
-      const bDate = b.occurrence.start.kind === "date";
-      if (aDate !== bDate) return aDate ? -1 : 1;
-      return at(a) - at(b);
-    })
-    .map((o) => rowOf(o, input));
+  // On a shared day the whole day stands before any timed meeting: it carries no moment, and sorts first.
+  const rows = [...first.values()].map((o) => rowOf(o, input)).sort(compareInvitations);
   const unanswered = rows.filter((r) => !r.cancelled && r.answer === "none");
   const toAnswer = unanswered.filter((r) => !r.repliesUnsupported);
   return {

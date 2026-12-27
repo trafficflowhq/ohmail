@@ -12,18 +12,14 @@ import { KeymapContext, SCROLL_KEYS, useKeyBindings, type BoundKey } from "@ohma
 import { useFrame, usePaletteOffers } from "../../frame/commands.js";
 import type { OverProps } from "../../frame/contract.js";
 import { useText } from "../../text/index.js";
-import { MODIFIER_KEYS } from "../modifier-keys.js";
+import { keepsPositionKey } from "../modifier-keys.js";
 import { sheetColumns } from "./rows.js";
 
 import { runSheetKey, SHEET_CHORD, useKeyboardHelpAvailable } from "../../frame/keyboard/availability.js";
 
-/** The browser's zoom keys: with Ctrl or Meta the page zooms, so the sheet leaves them be. */
-const ZOOM_KEYS: ReadonlySet<string> = new Set(["+", "=", "-", "0"]);
-
 /** A key that leaves the sheet standing: moving inside it, half a chord, scrolling it, zooming, or pressing its close. */
 function keepsTheSheet(e: KeyboardEvent<HTMLDivElement>): boolean {
-  if (e.key === "Tab" || MODIFIER_KEYS.has(e.key) || SCROLL_KEYS.has(e.key)) return true;
-  if ((e.ctrlKey || e.metaKey) && !e.altKey && ZOOM_KEYS.has(e.key)) return true;
+  if (e.key === "Tab" || keepsPositionKey(e) || SCROLL_KEYS.has(e.key)) return true;
   return (e.key === "Enter" || e.key === " ") && e.target instanceof HTMLButtonElement;
 }
 

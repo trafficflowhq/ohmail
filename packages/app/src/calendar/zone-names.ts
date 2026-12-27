@@ -2,16 +2,23 @@ import { readerZones } from "@ohmail/app-logic/calendar";
 
 /** The zones the platform names and this device can place a time in, read once. */
 let known: readonly string[] | null = null;
-export function knownZones(): readonly string[] {
-  if (known) return known;
-  const zones = readerZones();
+/** The platform's zone names, read once; the usability filter sits apart so a lookup pays for one zone. */
+let names: readonly string[] | null = null;
+
+function usable(zone: string): boolean {
+  return readerZones().offsetAt(zone, Date.now()) !== null;
+}
+
+function candidateZones(): readonly string[] {
+  if (names) return names;
   const listed = typeof Intl.supportedValuesOf === "function" ? Intl.supportedValuesOf("timeZone") : [];
-  const usable = listed.filter((z) => zones.offsetAt(z, Date.now()) !== null);
   // Some platforms leave UTC out of their names; append it once so the lists can still offer it.
-  const withUtc =
-    usable.includes("UTC") || zones.offsetAt("UTC", Date.now()) === null ? usable : [...usable, "UTC"];
-  known = withUtc;
-  return known;
+  names = listed.includes("UTC") ? listed : [...listed, "UTC"];
+  return names;
+}
+
+export function knownZones(): readonly string[] {
+  return (known ??= candidateZones().filter(usable));
 }
 export const zoneName = (zone: string) => zone.replaceAll("_", " ");
 
@@ -56,9 +63,9 @@ export function zoneCity(zone: string, locale: string): string | null {
 }
 
 export function zoneForCity(city: string): string | undefined {
-  const typed = city.toLowerCase().normalize("NFC");
+  const typed = zoneName(city).toLowerCase().normalize("NFC");
   if (typed === "gmt" || typed === "utc") return "UTC";
-  const zones = knownZones();
+  const zones = known ?? candidateZones();
   // The term may carry its region; the prefix stays, and each spelling is tried against it.
   const split = typed.lastIndexOf("/");
   const prefix = split === -1 ? "" : typed.slice(0, split + 1);
@@ -70,9 +77,13 @@ export function zoneForCity(city: string): string | undefined {
   const barePrefix = prefix.normalize("NFD").replace(/\p{M}/gu, "");
   for (const spelling of [bareCity, citySpellings[bareCity]]) {
     if (!spelling) continue;
-    const match = prefix
-      ? zones.find((zone) => zoneName(zone).toLowerCase() === barePrefix + spelling)
-      : zones.find((zone) => zoneName(zone).split("/").at(-1)?.toLowerCase() === spelling);
+    const match = zones.find(
+      (zone) =>
+        (prefix
+          ? zoneName(zone).toLowerCase() === barePrefix + spelling
+          : zoneName(zone).split("/").at(-1)?.toLowerCase() === spelling) &&
+        (known !== null || usable(zone)),
+    );
     if (match) return match;
   }
   return undefined;

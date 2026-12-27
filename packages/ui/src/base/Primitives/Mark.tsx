@@ -18,7 +18,7 @@ export interface MarkProps {
 
 /** The product's mark: its letters and its full stop, as large as the face sets a mark. What holds it places it. */
 export function Mark({ children, hot, bell, ringing }: MarkProps) {
-  const own = useRef<HTMLParagraphElement>(null);
+  const own = useRef<HTMLDivElement>(null);
   /* Whether a press rang it; until the first press it rings as it is told. `false`: a press let the ring go. */
   const [rung, setRung] = useState<boolean | null>(null);
   /* The ring that was playing is let go and seen gone before anything is painted, so that a press is played from its start. */
@@ -32,13 +32,13 @@ export function Mark({ children, hot, bell, ringing }: MarkProps) {
     bell?.onRing?.();
   };
   return (
-    <p ref={own} className="oh-text oh-mark" aria-label={`${children}.`}>
-      {children}
+    <div ref={own} className="oh-text oh-mark" role={bell ? "group" : "img"} aria-label={`${children}.`}>
+      {bell ? <span aria-hidden="true">{children}</span> : children}
       <Dot
         kind={hot ? "hot" : "ink"}
         ringing={rung ?? ringing}
         press={bell ? { label: bell.label, onPress: ring } : undefined}
       />
-    </p>
+    </div>
   );
 }

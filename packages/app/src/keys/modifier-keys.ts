@@ -15,3 +15,12 @@ export const MODIFIER_KEYS: ReadonlySet<string> = new Set([
   "Symbol",
   "SymbolLock",
 ]);
+
+/** The browser's zoom keys: with Ctrl or Meta the page zooms, so the place stays. */
+const ZOOM_KEYS: ReadonlySet<string> = new Set(["+", "=", "-", "0"]);
+
+/** A key that leaves the place standing: a lone modifier or lock key, or a zoom chord (Ctrl or Meta, Alt excluded). */
+export function keepsPositionKey(e: Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" | "altKey">): boolean {
+  if (MODIFIER_KEYS.has(e.key)) return true;
+  return (e.ctrlKey || e.metaKey) && !e.altKey && ZOOM_KEYS.has(e.key);
+}

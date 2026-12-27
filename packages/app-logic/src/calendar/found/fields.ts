@@ -34,7 +34,8 @@ export function timesOf(
     const end = eventTimeOf(s.proposed.end);
     return end === null || (end.kind === "date") !== (start.kind === "date") ? null : { start, end };
   }
-  const end = start.kind === "date" ? addDays(start, 1) : addDuration(start, DEFAULT_LENGTH, zones);
+  const end =
+    start.kind === "date" ? addDays(start, 1) : addDuration(start, DEFAULT_LENGTH, zones, "occurrence");
   return end === null ? null : { start, end };
 }
 

@@ -1,5 +1,12 @@
 import type { EngineMessage } from "@ohmail/wire";
-import { isResurfaced, threadMarkOf, threadOf, type EntityReader } from "@ohmail/client-engine";
+import {
+  drawsNoWords,
+  isResurfaced,
+  threadMarkOf,
+  threadOf,
+  threadSubject,
+  type EntityReader,
+} from "@ohmail/client-engine";
 
 /**
  * THE CONVERSATION A PANEL SHOWS — read off the PRESENTED mirror, the reader the Ohbox rows come
@@ -10,6 +17,17 @@ import { isResurfaced, threadMarkOf, threadOf, type EntityReader } from "@ohmail
  */
 export function conversationOnScreen(presented: EntityReader, raw: EntityReader, messageId: string): EngineMessage[] {
   return threadOf(presented.get<EngineMessage>("message", messageId) ? presented : raw, messageId);
+}
+
+/**
+ * THE CONVERSATION'S STORED TITLE, read off the given reader — or `null` when the thread row has not
+ * synced or its name draws no words (a zero-width space is not a name): the caller falls back to a
+ * member's own subject. Used where the engine's `threadSubject` was read, so the panel title and the
+ * Ohbox row title agree.
+ */
+export function conversationTitle(reader: EntityReader, threadId: string): string | null {
+  const title = threadSubject(reader, threadId);
+  return title === null || drawsNoWords(title) ? null : title;
 }
 
 /**
