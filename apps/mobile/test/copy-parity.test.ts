@@ -214,7 +214,6 @@ const SAME_AS_WEBAPP: Record<string, string> = {
   deleteFailed: "ohbox.deleteFailed",
   resurfaceWhen: "ohbox.resurfaceWhen",
   resurfaceNow: "ohbox.resurfaceNow",
-  resurfaceTomorrow: "ohbox.resurfaceTomorrow",
   resurfaceNextWeek: "ohbox.resurfaceNextWeek",
   resurfacePick: "ohbox.resurfacePick",
   moveCancel: "ohbox.moveCancel",

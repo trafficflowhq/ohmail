@@ -776,7 +776,8 @@ describe("the walk: the ring follows the reading line, the row's strip follows t
     await act(async () => { railButton("p2")!.dispatchEvent(menu); });
     expect(menu.defaultPrevented, "the held square suppresses the native menu").toBe(true);
     await touch(railButton("p2"), "pointerup");
-    await click(railButton("p2"), "the click that ends the hold");
+    // A finger's click counts itself (`detail`); a key's has none, and presses whatever the chip shows.
+    await act(async () => { railButton("p2")!.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 })); });
     expect(layout.scroller().scrollTop, "the hold pressed the square").toBe(at);
     expect(ring()).toBe(was);
     expect(chip(), "the chip stays a moment after the finger").not.toBeNull();
