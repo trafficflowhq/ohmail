@@ -212,13 +212,16 @@ export function inKnownZones(
     }
   }
   if (own.size === 0) return events;
-  const repeats = events.some((e) => e.recurrenceId !== null || e.rules.length > 0 || e.added.length > 0);
+  const series = new Set<string | CalEvent>();
+  for (const e of events) {
+    if (e.recurrenceId !== null || e.rules.length > 0 || e.added.length > 0) series.add(e.uid ?? e);
+  }
   const names = new Map<string, string | null>();
   for (const [tzid, { from, to }] of own) {
     const zone = definitions.find((d) => d.tzid === tzid)!;
     // A definition written for one event says nothing true of the time before it: then its own days alone are compared.
     const until = Math.min(
-      repeats ? Math.max(to, from + COMPARED_YEARS * YEAR_MS) : to,
+      series.size > 0 ? Math.max(to, from + COMPARED_YEARS * YEAR_MS) : to,
       from + COMPARED_YEARS_MAX * YEAR_MS,
     );
     names.set(
@@ -228,20 +231,25 @@ export function inKnownZones(
         fixedName(zone, platform),
     );
   }
-  const told = (t: ZonedTime): EventTime => {
+  const told = (t: ZonedTime, inSeries: boolean): EventTime => {
     const name = names.get(t.tzid);
     if (name === undefined) return t;
     if (name !== null) return { ...t, tzid: name };
-    const at = repeats ? null : resolveWall(t.wall, t.tzid, defined);
+    // A one-off event's times are answered by the file's own definition, even when another event in the file repeats.
+    const at = inSeries ? null : resolveWall(t.wall, t.tzid, defined);
     return at === null ? t : { kind: "instant", epochMs: at };
   };
-  const time = <T extends EventTime | null>(t: T): T | EventTime => (t?.kind === "zoned" ? told(t) : t);
-  return events.map((e) => ({
-    ...e,
-    start: time(e.start),
-    end: time(e.end),
-    recurrenceId: time(e.recurrenceId),
-    excluded: e.excluded.map(time),
-    added: e.added.map((a) => ({ ...a, start: time(a.start), end: time(a.end) })),
-  }));
+  return events.map((e) => {
+    const inSeries = series.has(e.uid ?? e);
+    const time = <T extends EventTime | null>(t: T): T | EventTime =>
+      t?.kind === "zoned" ? told(t, inSeries) : t;
+    return {
+      ...e,
+      start: time(e.start),
+      end: time(e.end),
+      recurrenceId: time(e.recurrenceId),
+      excluded: e.excluded.map(time),
+      added: e.added.map((a) => ({ ...a, start: time(a.start), end: time(a.end) })),
+    };
+  });
 }

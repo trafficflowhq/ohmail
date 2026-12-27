@@ -1,5 +1,6 @@
-import { useRef } from "react";
+import { useId, useRef } from "react";
 import { Button, type IconName } from "../../base/index.js";
+import { DescriptionWords } from "../../base/DescriptionWords.js";
 import { useReplacementFocus } from "../../base/use-replacement-focus.js";
 import "./letter-views.css";
 
@@ -7,6 +8,8 @@ import "./letter-views.css";
 export interface LetterView {
   id: string;
   label: string;
+  /** The whole sentence the way acts on, where the short label only names it. */
+  title?: string;
   icon?: IconName;
   /** Offered under a finger only: with a pointer the way stands where the letter has no layout of its own. */
   touchOnly?: boolean;
@@ -22,6 +25,7 @@ export interface LetterViewsProps {
 /** The ways to see a letter: quiet words at the trailing edge, above it. */
 export function LetterViews({ label, views }: LetterViewsProps) {
   const root = useRef<HTMLDivElement | null>(null);
+  const prefix = useId();
   const replacement = useReplacementFocus(root, ".oh-letterviews-way:not([data-touch-only]) button");
   if (!views.length) return null;
   return (
@@ -33,13 +37,21 @@ export function LetterViews({ label, views }: LetterViewsProps) {
       onFocus={replacement.onFocus}
       onBlur={replacement.onBlur}
     >
-      {views.map((view) => (
-        <span key={view.id} className="oh-letterviews-way" data-touch-only={view.touchOnly ? "" : undefined}>
-          <Button kind="quiet" size="s" icon={view.icon} onPress={view.onPress}>
-            {view.label}
-          </Button>
-        </span>
-      ))}
+      {views.map((view, index) => {
+        const said = view.title && view.title !== view.label ? `${prefix}-${index}` : undefined;
+        return (
+          <span
+            key={view.id}
+            className="oh-letterviews-way"
+            data-touch-only={view.touchOnly ? "" : undefined}
+          >
+            <Button kind="quiet" size="s" icon={view.icon} onPress={view.onPress} describedBy={said}>
+              {view.label}
+            </Button>
+            {said && view.title ? <DescriptionWords id={said} text={view.title} /> : null}
+          </span>
+        );
+      })}
     </div>
   );
 }

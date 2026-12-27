@@ -126,9 +126,9 @@ export function makeReader(deps: AdapterDeps): CalendarReader {
         const id = text(e.id, MAX_PROVIDER_ID_CHARS);
         // A calendar that shows only when its owner is busy holds no event that could be read.
         if (id === null || e.deleted === true || e.accessRole === "freeBusyReader") continue;
-        // A custom label that holds only blank space is no label: the calendar keeps Google's own name.
+        // A custom label with no character outside whitespace, controls and default ignorables is no label: the calendar keeps Google's own name.
         const override = text(e.summaryOverride, MAX_CALENDAR_NAME_CHARS);
-        const name = override !== null && override.trim() !== "" ? override : text(e.summary, MAX_CALENDAR_NAME_CHARS);
+        const name = override !== null && /[^\s\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}]/u.test(override) ? override : text(e.summary, MAX_CALENDAR_NAME_CHARS);
         calendars.push({
           id,
           name,

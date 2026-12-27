@@ -263,6 +263,18 @@ const displayFromPieces = (values: readonly string[]): string =>
     .map((v, i) => (i < values.length - 1 && v.endsWith("\\") && !v.endsWith("\\\\") ? v.slice(0, -1) : v))
     .join(",");
 
+/** A person's CN as one display value: the first piece holds it when it has text; an empty one skips ahead to the first piece that does. */
+const cnDisplay = (param: Param): string | null => {
+  if (param.values.length === 1) return param.values[0] ?? null;
+  if (param.values[0] === undefined || param.values[0].trim() !== "") {
+    if (param.raw.includes('"')) return param.values.join(",");
+    return displayFromPieces(param.values);
+  }
+  const start = param.values.findIndex((v) => v.trim() !== "");
+  if (start < 0) return param.values[0] ?? null;
+  return displayFromPieces(param.values.slice(start)).trimStart();
+};
+
 /** Names are compared without regard to case (RFC 5545 section 3.1), and kept as written. */
 export const sameName = (a: string, b: string): boolean => a === b || a.toUpperCase() === b.toUpperCase();
 
@@ -296,11 +308,7 @@ export function paramOf(p: Property, name: string): string | null {
     }
 
     // A CN is one display string: a single value is it; at split commas an escaping backslash comes off each unquoted piece.
-    if (namedCN) {
-      if (param.values.length === 1) return param.values[0]!;
-      if (param.raw.includes('"')) return param.values.join(",");
-      return displayFromPieces(param.values);
-    }
+    if (namedCN) return cnDisplay(param);
 
     // Padding: a single zone value with outer spaces or tabs in the raw spelling is trimmed and reparsed.
     if (isZone && param.values.length === 1 && !param.bare && param.raw.length > 0) {
@@ -330,6 +338,6 @@ export function paramOf(p: Property, name: string): string | null {
 
     return param.values[0] ?? null;
   }
-  // No named one: the first match as it stands, empty or bare.
-  return first?.values[0] ?? null;
+  // No named one: the first match as it stands, empty or bare; a person's CN stays one display value.
+  return first === null || !namedCN ? (first?.values[0] ?? null) : cnDisplay(first);
 }

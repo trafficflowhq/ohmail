@@ -257,9 +257,15 @@ function fromMaster(pass: Pass, master: CalEvent, first: EventTime, gone: Readon
       const before = left.steps;
       const start = atClock(first, w);
       // The start is the first occurrence whatever the rule's end says.
-      if (seconds !== startSeconds && pastUntil(rule.until, start, w, zones)) break;
-      if (!resolveOne(pass)) break;
-      instance(start, null);
+      if (seconds !== startSeconds && pastUntil(rule.until, start, w, zones)) {
+        // The walk is ordered by wall time and a skipped reading resolves past a later valid one,
+        // so an instant cutoff may still cover this wall reading: fall through, unemitted.
+        const shown = start.kind === "zoned" && rule.until?.kind === "instant" ? wallIn(rule.until.epochMs, start.tzid, zones) : null;
+        if (shown === null || seconds > wallSeconds(shown)) break;
+      } else {
+        if (!resolveOne(pass)) break;
+        instance(start, null);
+      }
       if (left.unpaid) break;
       // The zone took the steps the walk still counted on.
       if (left.steps < before && left.steps <= 0) {

@@ -33,18 +33,22 @@ function fileOffsetOf(line: Property | null): number | null {
   return parseUtcOffset(value.replace(/^([+-]\d{2}):(\d{2})(?::(\d{2}))?$/, "$1$2$3"));
 }
 
-/** One STANDARD or DAYLIGHT block; `null` without its three required lines; `"too_many"` when it lists more dates than `room` is left for. */
-function observanceOf(c: Component, room: number): Observance | null | "too_many" {
-  const start = parseDateTime(firstFilled(c, "DTSTART")?.value.trim() ?? "");
+/** One STANDARD or DAYLIGHT block; `null` without its three required lines; `"too_many"` when it lists more dates than `room` is left for. `alone` is set when this is the zone's only block and a STANDARD. */
+function observanceOf(c: Component, room: number, alone: boolean): Observance | null | "too_many" {
+  const raw = firstFilled(c, "DTSTART")?.value.trim() ?? "";
   const from = fileOffsetOf(firstFilled(c, "TZOFFSETFROM"));
   const to = fileOffsetOf(firstFilled(c, "TZOFFSETTO"));
+  const rule = firstFilled(c, "RRULE");
+  const lists = propertiesOf(c, "RDATE");
+  // A lone fixed block whose date alone gives no reading takes midnight of that day as its onset,
+  // and only with equal valid offsets and no rules: a clock transition is never invented.
+  const lone = alone && rule === null && lists.length === 0 && from !== null && from === to;
+  const start = parseDateTime(lone && /^\d{8}$/.test(raw) ? `${raw}T000000` : raw);
   if (start === null || from === null || to === null) return null;
   // A reading in UTC is a wall clock in the UTC zone: shift it by this block's own offset, so the
   // engine still subtracts the offset exactly once and the onset lands on the same instant.
   const inZone = (r: { wall: Wall; utc: boolean }): Wall =>
     r.utc ? wallFromSeconds(wallSeconds(r.wall) + from) : r.wall;
-  const rule = firstFilled(c, "RRULE");
-  const lists = propertiesOf(c, "RDATE");
   // Counted on the text, before a list is cut into its dates.
   if (lists.reduce((sum, p) => sum + listLength(p.value), 0) > room) return "too_many";
   const extra: Wall[] = lists.flatMap((p) =>
@@ -67,10 +71,11 @@ export function zoneDefinitionOf(c: Component): ZoneDefinition | null {
   const tzid = firstFilled(c, "TZID")?.value.trim() ?? "";
   if (tzid === "" || tzid.length > MAX_ZONE_NAME_CHARS) return null;
   const observances: Observance[] = [];
+  const blocks = c.components.filter((k) => sameName(k.name, "STANDARD") || sameName(k.name, "DAYLIGHT"));
+  const alone = blocks.length === 1 && sameName(blocks[0]!.name, "STANDARD");
   let onsets = 0;
-  for (const k of c.components) {
-    if (!sameName(k.name, "STANDARD") && !sameName(k.name, "DAYLIGHT")) continue;
-    const block = observanceOf(k, MAX_ZONE_ONSETS - onsets - 1);
+  for (const k of blocks) {
+    const block = observanceOf(k, MAX_ZONE_ONSETS - onsets - 1, alone);
     if (block === "too_many") return null;
     if (block === null) continue;
     onsets += 1 + block.extra.length;
@@ -97,19 +102,29 @@ function unescapeZoneName(name: string): string | null {
 
 /**
  * Every zone a calendar component defines, in order. A definition whose name holds an escaped comma
- * or semicolon gains one alias with just those escapes decoded, sharing the same observances, so an
- * event may name the zone decoded while the definition keeps the text as written. An alias whose
- * name is already taken by a definition of the file is skipped.
+ * or semicolon gains one alias with just those escapes decoded, and one wrapped in a single pair of
+ * outer double quotes gains its interior (and its escapes decoded), each sharing the same
+ * observances, so an event may name the zone decoded or unquoted while the definition keeps the
+ * text as written. An alias whose name is empty or already taken by a definition of the file is
+ * skipped, so the literals keep precedence.
  */
 export const zoneDefinitionsOf = (calendar: Component): ZoneDefinition[] => {
   const originals = componentsOf(calendar, "VTIMEZONE").flatMap((c) => zoneDefinitionOf(c) ?? []);
   const out: ZoneDefinition[] = [...originals];
   const taken = new Set(out.map((d) => d.tzid));
+  const addAlias = (d: ZoneDefinition, candidate: string | null): void => {
+    if (candidate === null || candidate === "" || taken.has(candidate)) return;
+    taken.add(candidate);
+    out.push({ tzid: candidate, observances: d.observances });
+  };
+  for (const d of originals) addAlias(d, unescapeZoneName(d.tzid));
   for (const d of originals) {
-    const decoded = unescapeZoneName(d.tzid);
-    if (decoded === null || taken.has(decoded)) continue;
-    taken.add(decoded);
-    out.push({ tzid: decoded, observances: d.observances });
+    const name = d.tzid;
+    if (!name.startsWith('"') || !name.endsWith('"') || name.length < 2) continue;
+    const interior = name.slice(1, -1);
+    if (interior.includes('"')) continue;
+    addAlias(d, interior);
+    addAlias(d, unescapeZoneName(interior));
   }
   return out;
 };

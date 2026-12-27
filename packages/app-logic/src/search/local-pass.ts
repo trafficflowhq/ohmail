@@ -41,8 +41,31 @@ function useIndexKey(engine: OhmailEngine): string {
   return `${derived}:${indexRev}`;
 }
 
-/** The local answer, plus the already newest-first array of the wordless fallback so the paint can reuse it. */
-export type LocalResult = LocalSearchResult & { readonly newestFirstItems?: readonly SearchHit[] };
+/** The local answer, plus the already newest-first array of the wordless fallback so the paint can reuse it, plus
+ * the mailbox addresses in order — built on demand, never kept. */
+export type LocalResult = LocalSearchResult & {
+  readonly newestFirstItems?: readonly SearchHit[];
+  readonly mailboxRanks?: () => ReadonlyMap<string, number>;
+};
+
+/** Each mailbox's id at the rank of its lowercased address, equal addresses sharing a rank. No cache: the list is
+ * small and read once per paint that asks. */
+function mailboxRanksOf(engine: OhmailEngine): ReadonlyMap<string, number> {
+  const rows = engine.read().list<{ id: string; address?: string }>("mailbox");
+  const keys = new Set<string>();
+  const pairs: { id: string; key: string }[] = [];
+  for (const row of rows) {
+    const key = row.address?.trim().toLowerCase();
+    if (key === undefined || key === "") continue;
+    keys.add(key);
+    pairs.push({ id: row.id, key });
+  }
+  const order = new Map<string, number>();
+  [...keys].sort().forEach((key, index) => order.set(key, index));
+  const ranks = new Map<string, number>();
+  for (const { id, key } of pairs) ranks.set(id, order.get(key) ?? 0);
+  return ranks;
+}
 
 /** A person's letters on this device as the answer's matches, in the shape of the index's own answer. */
 function filterResult(items: SearchHit[], indexing: boolean, newestFirst: boolean): LocalResult {
@@ -83,7 +106,8 @@ export function useLocalPass(
     const r = tagId
       ? engine.search(trimmed, { accept: (m) => m.labels?.includes(tagId) === true })
       : engine.search(trimmed);
-    return { result: r, tookMs: Math.max(1, Math.round(performance.now() - t0)), of: key };
+    const withRanks: LocalResult = { ...r, mailboxRanks: () => mailboxRanksOf(engine) };
+    return { result: withRanks, tookMs: Math.max(1, Math.round(performance.now() - t0)), of: key };
   }, [engine, trimmed, key, tagId]);
   const address = alone?.address ?? null;
   const dir = alone?.dir ?? "any";
@@ -179,10 +203,15 @@ export function useDevicePaint(
   const similarRaw = result?.similar ?? NO_HITS;
   const similarOn = showSimilar(exactRaw.length) && similarRaw.length > 0;
   const reuse = sort === "date_desc" && result?.newestFirstItems === exactRaw;
-  const merged = useMemo(() => (reuse ? exactRaw : orderHits(exactRaw, sort)), [exactRaw, sort, reuse]);
+  // Only the mailbox order needs the ranks; a date order reads no mailbox list at all.
+  const ranks = useMemo(() => (sort === "mailbox" ? result?.mailboxRanks?.() : undefined), [result, sort]);
+  const merged = useMemo(
+    () => (reuse ? exactRaw : orderHits(exactRaw, sort, ranks)),
+    [exactRaw, sort, reuse, ranks],
+  );
   const mergedSimilar = useMemo(
-    () => (!similarOn || storeReady ? NO_HITS : orderHits(similarRaw, sort)),
-    [similarRaw, similarOn, sort, storeReady],
+    () => (!similarOn || storeReady ? NO_HITS : orderHits(similarRaw, sort, ranks)),
+    [similarRaw, similarOn, sort, storeReady, ranks],
   );
   // The open letter exempts rows only where the question asks for unread; otherwise a fixed id, so stepping through
   // previews does not redo the narrowing and the fold.

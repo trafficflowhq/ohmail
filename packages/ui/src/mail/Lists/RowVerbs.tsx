@@ -27,6 +27,13 @@ const aimed = (
   once(event, held || (row && !wasAimedAt(event)) ? row : press);
 };
 
+/** The name and what the press covers. The tip is drawn for the eye and said to nobody; the keyboard hears it here instead. */
+const said = ({ label, tip }: { label: string; tip?: string }) => ({
+  "aria-label": label,
+  "aria-description": tip && tip !== label ? tip : undefined,
+  "data-tip": tip ?? label,
+});
+
 /** The row's verbs, beside it: the quick one, and its own button, which travels with a pulled row. */
 export function RowVerbs({
   quick,
@@ -77,10 +84,7 @@ export function RowVerbs({
                   className="oh-control oh-row-verb"
                   data-place-verb=""
                   data-hot={verb.hot ? "" : undefined}
-                  aria-label={verb.label}
-                  /* The tip is drawn for the eye and said to nobody; the keyboard hears it here instead. */
-                  aria-description={verb.tip && verb.tip !== verb.label ? verb.tip : undefined}
-                  data-tip={verb.tip ?? verb.label}
+                  {...said(verb)}
                   data-shortcut-hint={verb.keyHint}
                   onClick={(event) =>
                     atEnd ? aimed(event, verb.onPress, { onOpen, selection }) : once(event, verb.onPress)
@@ -109,8 +113,7 @@ export function RowVerbs({
               type="button"
               className="oh-control oh-row-verb"
               data-turn={turn.icon}
-              aria-label={turn.label}
-              data-tip={turn.tip ?? turn.label}
+              {...said(turn)}
               onClick={(event) => aimed(event, turn.onPress, { onOpen, selection })}
               onKeyDown={rowButtonKey}
             >
