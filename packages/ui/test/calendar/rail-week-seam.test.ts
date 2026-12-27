@@ -38,6 +38,7 @@ function press(result: ReturnType<typeof picker>, key: string) {
   act(() =>
     result.current.keys({
       key,
+      nativeEvent: new KeyboardEvent("keydown", { key }),
       preventDefault: vi.fn(),
       stopPropagation: vi.fn(),
     } as unknown as Parameters<typeof result.current.keys>[0]),

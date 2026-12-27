@@ -4804,6 +4804,7 @@
     "stillWaitingForOrganizer": "Still waiting for the ohmail that organizes this mailbox.",
     "auditOpen": "See all",
     "auditOpenAria": "See all messages to and from this address",
+    "auditOpenCountAria": "See all {count, plural, one {1 message} other {# messages}}",
     "auditAria": "Messages from {subject}, and where each one sits",
     "auditTitleDomain": "Everyone at {domain}",
     "auditClose": "Close",
