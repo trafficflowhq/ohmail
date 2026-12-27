@@ -4,6 +4,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import * as React from "react";
 import { createRoot } from "react-dom/client";
 import * as screener from "@ohmail/app/screener";
+import * as above from "../../../packages/app/src/screener/ScreenerAbove.js";
 import { NONE } from "@ohmail/app/host";
 import { PairedScreenerSettings } from "@ohmail/app/settings/browser";
 import { noSuggestionReason } from "@ohmail/app-logic/screener/no-suggestion";
@@ -48,7 +49,7 @@ let accessReply: () => Response;
 let purchases = 0;
 let host: HTMLElement | null = null;
 let selected: string;
-let model: React.ComponentProps<typeof screener.ScreenerAbove>;
+let model: React.ComponentProps<typeof above.ScreenerAbove>;
 
 beforeAll(warmCloudShell);
 beforeEach(async () => {
@@ -81,8 +82,8 @@ async function mountView(
     saveAutomatic?: (body: unknown) => void; pairedSettings?: boolean;
   } = {},
 ): Promise<void> {
-  const Above = screener.ScreenerAbove;
-  vi.spyOn(screener, "ScreenerAbove").mockImplementation((props) => {
+  const Above = above.ScreenerAbove;
+  vi.spyOn(above, "ScreenerAbove").mockImplementation((props) => {
     model = props;
     return <><Above {...props} />{opts.pairedSettings ? <PairedScreenerSettings /> : null}</>;
   });
