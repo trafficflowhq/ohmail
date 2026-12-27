@@ -123,7 +123,8 @@ function swipeListeners(scroller: HTMLElement, press: Press, drawn: Drawn, live:
     }
     press.swallow = false;
     press.swiping = null;
-    if (event.pointerType !== "touch") return;
+    /* Only the first touch arms a row: a finger resting on the other pane is not this list's press. */
+    if (event.pointerType !== "touch" || event.isPrimary === false) return;
     const target = event.target as Element | null;
     const picture = target?.closest(PICTURE);
     if (!target || (!picture && target.closest(CONTROLS))) return;
