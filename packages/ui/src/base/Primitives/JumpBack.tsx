@@ -1,4 +1,5 @@
 import type { MouseEventHandler, Ref } from "react";
+import { useLayoutEffect, useRef } from "react";
 import { Icon } from "../../icons/Icon.js";
 import "./button.css";
 import "./jump-back.css";
@@ -20,8 +21,21 @@ export interface JumpBackProps {
   ref?: Ref<HTMLButtonElement>;
 }
 
+/** The keys go to the scroll box only while they stand on the button; a missing button or target takes nothing. */
+function giveFocusToBox(button: HTMLElement | null, target: HTMLElement | null | undefined): void {
+  if (button && target && button === button.ownerDocument.activeElement) {
+    target.focus({ preventScroll: true });
+  }
+}
+
 /** The way back to a column's start. The column that holds it is its frame: it stands at that foot's right corner. */
 export function JumpBack({ label, to, shown, title, lifted, focusTarget, onPress, ref }: JumpBackProps) {
+  const held = useRef<HTMLButtonElement | null>(null);
+  useLayoutEffect(() => {
+    if (!shown) {
+      giveFocusToBox(held.current, focusTarget);
+    }
+  }, [shown, focusTarget]);
   return (
     <button
       ref={ref}
@@ -36,10 +50,14 @@ export function JumpBack({ label, to, shown, title, lifted, focusTarget, onPress
       data-tip={title ?? label}
       aria-hidden={shown ? undefined : true}
       tabIndex={shown ? undefined : -1}
+      onFocus={(event) => {
+        held.current = event.currentTarget;
+      }}
+      onBlur={() => {
+        held.current = null;
+      }}
       onClick={(event) => {
-        if (event.currentTarget === event.currentTarget.ownerDocument.activeElement) {
-          focusTarget?.focus({ preventScroll: true });
-        }
+        giveFocusToBox(event.currentTarget, focusTarget);
         onPress?.(event);
       }}
     >

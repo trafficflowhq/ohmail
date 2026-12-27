@@ -127,15 +127,8 @@ export interface SearchResult<T> {
 export function searchEvents<T extends Placed>(q: SearchQuery<T>): SearchResult<T> {
   const typed = wordsOf(q.query);
   if (!typed.length) return { any: false, hits: [], readAs: "", unplaced: 0 };
-  // The same field text recurs across events; fold each one once per call.
-  const folded = new Map<string, string[]>();
-  const tokens = (s: string): string[] => {
-    const cached = folded.get(s);
-    if (cached) return cached;
-    const w = wordsOf(s);
-    folded.set(s, w);
-    return w;
-  };
+  // The same field text recurs across events; fold and match each one once per call.
+  const cache = new Map<string, { words: string[]; matches: (string | null)[] }>();
   const hits: SearchHit<T>[] = [];
   // One whole reading over all placed text hits; any two hits reading the query differently cancel it.
   let read: string | null = null;
@@ -164,11 +157,28 @@ export function searchEvents<T extends Placed>(q: SearchQuery<T>): SearchResult<
       continue;
     }
     if (q.date && !q.includeText) continue;
-    const words = q.textOf(item).flatMap((t) => (t ? tokens(t) : []));
+    const fields = q.textOf(item);
+    // Every field is folded at once, as before; only the readAs results wait to be asked for.
+    for (const field of fields) {
+      if (field && !cache.has(field)) cache.set(field, { words: wordsOf(field), matches: [] });
+    }
     const as: string[] = [];
     let all = true;
     for (const w of typed) {
-      const r = readAs(w, words);
+      const i = as.length;
+      let r: string | null = null;
+      for (const field of fields) {
+        if (!field) continue;
+        const entry = cache.get(field)!;
+        let match = entry.matches[i];
+        if (match === undefined) match = entry.matches[i] = readAs(w, entry.words);
+        if (match === null) continue;
+        if (match === w) {
+          r = w;
+          break;
+        }
+        r ??= match;
+      }
       if (r === null) {
         all = false;
         break;

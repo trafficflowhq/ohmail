@@ -64,10 +64,10 @@ export function useFolderBranches(
     for (let parent = folderParentOf(open.slice(at + 1)); parent !== null; parent = folderParentOf(parent)) {
       const key = mailbox + "|" + parent;
       /* A parent that joins the map after the visit still reveals; local storage keeps only known parents. */
-      if (change || folders.has(key)) parents.push(key);
+      if (!change && folders.has(key)) keepLocal(key, true);
+      parents.push(key);
     }
-    if (change) reveal(parents);
-    else for (const parent of parents) keepLocal(parent, true);
+    reveal(parents);
   }, [open, visitId, folders, change, keepLocal]);
   const has = (key: string) => {
     if (key === ALL_FOLDERS_KEY && typeof all === "boolean") return all;
@@ -78,8 +78,8 @@ export function useFolderBranches(
     );
   };
   const set = (key: string, on: boolean) => {
-    if (!change) return keepLocal(key, on);
     reveal((previous) => (previous.includes(key) ? previous.filter((k) => k !== key) : previous));
+    if (!change) return keepLocal(key, on);
     if (key === ALL_FOLDERS_KEY)
       return change({ member: "foldersShowAll", action: "set", value: on, mode: "edit" });
     const id = folders.get(key)?.id;

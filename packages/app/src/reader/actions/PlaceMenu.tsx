@@ -164,18 +164,17 @@ export function PlaceMenu({
         if (e.ctrlKey || e.metaKey || e.altKey) return false;
         const key = e.key.toLowerCase();
         const hit = place.places.find((p) => p.key === key);
-        if (hit || key === SPAM_KEY) {
-          e.preventDefault();
-          choose(hit ? hit.dest : "spam");
-          return true;
-        }
-        if (key !== "s") return false;
-        /* A held s is one press: keep consuming the repeats, never open again. */
+        if (!hit && key !== SPAM_KEY && key !== "s") return false;
+        /* A held key is one press: consume the repeats, act only on the first. */
         if (e.repeat) {
           e.preventDefault();
           return true;
         }
         e.preventDefault();
+        if (hit || key === SPAM_KEY) {
+          choose(hit ? hit.dest : "spam");
+          return true;
+        }
         const at = anchor.current;
         close();
         if (at) place.openCard(at);

@@ -20,6 +20,8 @@ type Props = {
   close: () => void;
   shownCalendars: readonly CalendarRecord[];
   setCalendar?: Exclude<CalendarSetupPort["setCalendar"], typeof NONE>;
+  saveCalendar: (id: string, change: CalendarChange) => void;
+  notSaved: () => void;
   check: CalendarSetupPort["check"];
   remove?: Exclude<CalendarSetupPort["remove"], typeof NONE>;
   subscription: boolean;
@@ -33,6 +35,8 @@ export function RailCalendarMenu({
   close: closeMenu,
   shownCalendars,
   setCalendar,
+  saveCalendar,
+  notSaved,
   check,
   remove,
   subscription,
@@ -44,8 +48,6 @@ export function RailCalendarMenu({
   const [renaming, setRenaming] = useState(false);
   const [unsubscribe, setUnsubscribe] = useState(false);
   const [colours, setColours] = useState(false);
-  const saveCalendar = (id: string, change: CalendarChange) =>
-    void setCalendar?.(id, change).catch(() => report(ts("notSaved")));
   const run = (act: () => void) => () => {
     closeMenu();
     act();
@@ -98,7 +100,7 @@ export function RailCalendarMenu({
               const changes = shownCalendars.filter((item) => item.shown !== (item.id === calendar.id));
               void Promise.all(
                 changes.map((item) => setCalendar(item.id, { shown: item.id === calendar.id })),
-              ).catch(() => report(ts("notSaved")));
+              ).catch(notSaved);
             })}
           >
             {ts("accounts.showOnlyCalendar")}

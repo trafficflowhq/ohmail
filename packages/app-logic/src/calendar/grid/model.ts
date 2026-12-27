@@ -121,11 +121,9 @@ function gridFrom<T extends GridItem>(input: TimeGridInput<T>, placed: PlacedDay
       picked: input.picked !== null && sameDay(day, input.picked) && i !== todayAt,
       blocks,
       free: input.free
-        ? freeStretches(hidden ? [...segments, ...hidden[i]!] : segments).flatMap((s) => {
-            const real = realMinutes(day, s, input.zone, input.zones);
-            if (real === null) return [s];
-            return real >= 60 ? [{ at: s.at, minutes: real }] : [];
-          })
+        ? freeStretches(hidden ? [...segments, ...hidden[i]!] : segments, (s) =>
+            realMinutes(day, s, input.zone, input.zones),
+          )
         : [],
       above: sight.above,
       below: sight.below,

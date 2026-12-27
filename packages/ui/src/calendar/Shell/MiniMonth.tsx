@@ -23,6 +23,8 @@ export interface MiniMonthDay {
   disabled?: boolean;
   /** A day with something: its date is bold. */
   busy?: boolean;
+  /** A spoken note about the day beyond its name, read after it. */
+  description?: string;
   marks?: readonly CalendarTone[];
   run?: { readonly tone: CalendarTone; readonly first: boolean; readonly last: boolean };
   /** The week on screen stands on one band: where this day lies in it. */
@@ -188,6 +190,7 @@ function miniDay(
         (d.run ? (d.run.first ? (d.run.last ? "only" : "start") : d.run.last ? "end" : "in") : undefined)
       }
       aria-label={d.label}
+      aria-description={d.description}
       aria-current={d.today ? "date" : undefined}
       tabIndex={d.id === stopId ? 0 : -1}
       onFocus={() => rest(d.id)}

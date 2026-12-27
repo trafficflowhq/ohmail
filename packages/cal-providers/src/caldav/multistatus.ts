@@ -206,7 +206,7 @@ function decodeMarked(body: Uint8Array): string {
 function readDav(body: Uint8Array, limits: MultistatusLimits, complete?: CompleteDavAnswer, conditions?: string[]): ReadMultistatus {
   let text: string;
   try {
-    text = conditions === undefined ? decodeMarked(body) : new TextDecoder("utf-8", { fatal: true }).decode(body);
+    text = decodeMarked(body);
   } catch {
     return { ok: false, reason: "unreadable" };
   }

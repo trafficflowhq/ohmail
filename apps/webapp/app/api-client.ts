@@ -1674,6 +1674,8 @@ export interface MailboxDTO {
    * behaviour, and the one that offers the form rather than withholding it.
    */
   authKind?: "password" | "oauth";
+  /** Its servers reached without encryption, as the last proof found them. Absent: none, or an older server. */
+  plaintextServers?: readonly ("imap" | "smtp")[];
   /**
    * WHO ORGANIZES THIS MAILBOX, AND WHETHER IT WAS EVER AGREED TO (mail 0083): `organizer` is this install; `reader`
    * is somebody else's, or nobody's. A reader is CONNECTED and its mirror is growing — what it does not do is move,

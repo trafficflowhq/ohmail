@@ -1,6 +1,6 @@
 import { useContext, type KeyboardEvent } from "react";
 import { chordMatches, useBinding } from "@ohmail/app-logic/keys";
-import { MenuItem } from "@ohmail/ui/base";
+import { MenuItem, isComposingKey } from "@ohmail/ui/base";
 import { FrameContext } from "../frame/commands.js";
 import { SHEET_CHORD } from "../frame/keyboard/availability.js";
 import { useText } from "../text/index.js";
@@ -17,13 +17,7 @@ export function useShortcutsMenu(close: () => void) {
   };
   return {
     onKey: (event: KeyboardEvent<HTMLDivElement>) => {
-      /* keyCode 229: some input methods report neither isComposing, yet still own the key. */
-      if (
-        event.nativeEvent.isComposing ||
-        event.nativeEvent.keyCode === 229 ||
-        !chordMatches(binding.chord, event.nativeEvent)
-      )
-        return false;
+      if (isComposingKey(event.nativeEvent) || !chordMatches(binding.chord, event.nativeEvent)) return false;
       event.preventDefault();
       open();
       return true;

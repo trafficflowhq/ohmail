@@ -84,6 +84,8 @@ export interface CalendarLook {
   invitationEndMs?(id: string): number | null | undefined;
   /** When something a letter seems to propose starts, as a moment; `null` where that cannot be said. */
   found(id: string): number | null;
+  /** Whether that start is on a day strictly before today on the reader's clock; unset never refuses. */
+  beforeToday?(startMs: number): boolean;
   /** A start on the reader's clock, as a notice drawn now says it. */
   clock(startMs: number, readerTime?: ReaderTime): Clock | null;
 }

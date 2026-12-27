@@ -85,7 +85,9 @@ export function eventWhen(
 }
 
 // On the night the clocks go back an end can show its start's reading, or an earlier one: its length says which.
-// A start alone (equal or earlier reading with no elapsed time) keeps just its start clock.
+// Where the zone's offset shifts between the ends (back or spring), a reading that moves forward can
+// still cover a different span; there too the length says which. A start alone (equal or earlier
+// reading with no elapsed time) keeps just its start clock.
 function endClockSuffix(
   event: Parameters<typeof boundariesOf>[0],
   startMinute: number | null,
@@ -95,10 +97,22 @@ function endClockSuffix(
   locale: string,
 ): string {
   const folded = startMinute !== null && endMinute <= startMinute;
-  if (!folded) return `–${clockTime(endMinute, locale)}`;
+  const suffix = `–${clockTime(endMinute, locale)}`;
   const between = boundariesOf(event, zone, zones);
-  if (!between || between.last <= between.first) return "";
-  return `–${clockTime(endMinute, locale)} (${elapsedWords((between.last - between.first) / 60_000, locale)})`;
+  if (folded) {
+    if (!between || between.last <= between.first) return "";
+    return `${suffix} (${elapsedWords((between.last - between.first) / 60_000, locale)})`;
+  }
+  if (!between) return suffix;
+  const { start, end } = event;
+  const pinned =
+    (start.kind === "instant" || start.kind === "zoned") && (end.kind === "instant" || end.kind === "zoned");
+  const first = zones.offsetAt(zone, between.first);
+  const last = zones.offsetAt(zone, between.last);
+  const moved = first !== null && last !== null && first !== last;
+  return pinned && moved
+    ? `${suffix} (${elapsedWords((between.last - between.first) / 60_000, locale)})`
+    : suffix;
 }
 
 export function calendarInterval(

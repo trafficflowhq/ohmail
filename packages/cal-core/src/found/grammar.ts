@@ -213,11 +213,11 @@ function resolve(w: Written["readings"][number], letterDay: PlainDate): PlainDat
 
 const yearOf = (t: Token): number => (t.end - t.start === 2 ? 2000 + t.value : t.value);
 
-/** A year after a named date: four digits that are no clock. */
+/** A year after a named date: four digits, which no clock hour can be. */
 function yearAt(c: FormContext, i: number): { year: number | null; next: number } {
   const comma = isMark(look(c.r, i), ",") ? 1 : 0;
   const t = look(c.r, i + comma);
-  if (!digits(t, 4, 4) || isMark(look(c.r, i + comma + 1), ":")) return { year: null, next: i };
+  if (!digits(t, 4, 4)) return { year: null, next: i };
   return { year: t!.value, next: i + comma + 1 };
 }
 

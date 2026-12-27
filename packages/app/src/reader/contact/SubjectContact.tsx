@@ -50,7 +50,8 @@ export function SubjectContact({
       input.press.fileAndRefresh(input.engine.mutate(mutation));
     void Promise.all(plan.mutations.map(send)).then((results) => {
       const key = subjectRuleToast(plan, results[0]?.status ?? null, queuedWaitOf(results, browserOffline()));
-      if (key) report(t(key, { term: plan.term, place, count: plan.matched }));
+      if (key)
+        report(t(key, { sender: displayAddress(live.address), term: plan.term, place, count: plan.matched }));
     });
   };
   const where = t("subjectMatchCount", {

@@ -652,7 +652,8 @@ describe("sign-out clears the durable decision stores", () => {
     expect(signIn).toContain('if (by.by === "code" && !ready) return;');
     expect(signIn).toMatch(/if \(!resumes \|\| !ready\) return;\s*if \(door\.signIn === NONE/);
     const stage = readFileSync(`${APP_PARTS}/mailboxes/first-run/stage.tsx`, "utf8");
-    expect(stage).toContain("deviceReady: confirmedAccountForScope(host) !== null");
+    expect(stage).toContain("const confirmed = confirmedAccountForScope(host) !== null;");
+    expect(stage).toContain("deviceReady: confirmed,");
     expect(readFileSync(`${APP_PARTS}/mailboxes/pane/MailboxesPane.tsx`, "utf8")).toContain(
       "deviceReady={props.deviceReady}",
     );

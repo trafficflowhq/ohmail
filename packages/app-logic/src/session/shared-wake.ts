@@ -233,6 +233,8 @@ class SharedWake implements WakeStreamLike {
 
   private dial = () => {
     if (!this.current() || !this.visible()) return;
+    if (this.state === 1) this.connecting();
+    if (this.readyState === 2) return;
     clearTimeout(this.fallback);
     this.drop();
     let s: WakeStreamLike;
@@ -303,10 +305,7 @@ class SharedWake implements WakeStreamLike {
           });
           clearTimeout(this.fallback);
           this.page.independent = false;
-          if (!this.source) {
-            if (this.state === 1) this.connecting();
-            this.dial();
-          }
+          if (!this.source) this.dial();
           if (this.release)
             this.pulse = setInterval(() => {
               if (this.current() && (this.refused || (this.proven && this.source?.readyState === 1)))

@@ -64,7 +64,7 @@ const DATA_URI = /data:[a-zA-Z0-9!#$&^_.+-]+\/[a-zA-Z0-9!#$&^_.+-]+;base64,[A-Za
  * quote to close, so no other text between the tags is matched.
  */
 const WRAPPED_DATA_URI_SRC =
-  /(\ssrc[ \t]*=[ \t]*)(["'])data:image\/[a-zA-Z0-9!#$&^_.+-]+;base64,([A-Za-z0-9+/=\t\r\n ]+)\2/gi;
+  /(\ssrc[ \t\r\n\f]*=[ \t\r\n\f]*)(["'])[ \t\r\n\f]*data:image\/[a-zA-Z0-9!#$&^_.+-]+;base64,([A-Za-z0-9+/=\t\r\n ]+)\2/gi;
 
 /**
  * Replace every OVERSIZED base64 `data:` payload with {@link STRIPPED_DATA_URI}, leaving small

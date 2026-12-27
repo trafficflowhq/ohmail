@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef } from "react";
+import { useRef } from "react";
 import type { CalendarStage, EventWithWrites } from "@ohmail/client-engine/calendar-acts";
 import { MenuRule, WaitRow } from "@ohmail/ui/base";
 import { SyncActivity } from "../frame/SyncActivity.js";
@@ -9,7 +9,7 @@ import { useWriteRecovery } from "./write-recovery.js";
 import { eventRefString } from "../frame/product.js";
 import { useText, useTimeZone } from "../text/index.js";
 import { useCalendarCheck } from "./check.js";
-import { connectionName, calendarCheckDeadline } from "./connection-notice.js";
+import { connectionName, calendarCheckDeadline, useCalendarWake } from "./connection-notice.js";
 import { useMailPatterns, useChooseChange } from "./patterns.js";
 import { useSources } from "./where.js";
 import { saveStatus } from "./save-status.js";
@@ -41,17 +41,15 @@ function ConnectedActivity({ header }: { header: boolean }) {
   const accounts = useText("calsettings");
   const e = useText("event");
   const zone = useTimeZone();
-  const [, tick] = useState(0);
-  useEffect(() => {
-    const timer = setInterval(() => tick((n) => n + 1), 60_000);
-    return () => clearInterval(timer);
-  }, []);
   const now = Date.now();
+  let next = now + 60_000;
   const rows = [...connections.values()].map((c) => {
+    const deadline = calendarCheckDeadline(c);
+    if (deadline > now && deadline < next) next = deadline;
     const issue =
       c.status === "reconnect" || c.errorCode === "token_gone" || c.errorCode === "consent_needed"
         ? t("waitingSignIn")
-        : c.status === "failing" || c.errorCode || calendarCheckDeadline(c) <= now
+        : c.status === "failing" || c.errorCode || deadline <= now
           ? t("serverUnavailable")
           : undefined;
     const age = c.lastSyncedAt ? now - Date.parse(c.lastSyncedAt) : null;
@@ -63,6 +61,7 @@ function ConnectedActivity({ header }: { header: boolean }) {
       live: !issue && c.status === "active" && !!c.lastSyncedAt && !c.nextPollAt,
     };
   });
+  useCalendarWake(next);
   const changes: Change[] = [];
   const listed = new Set<string>();
   for (const item of events) {

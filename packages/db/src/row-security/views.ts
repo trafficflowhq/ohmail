@@ -167,6 +167,7 @@ export const INDEX_READS: Readonly<Record<string, IndexRead>> = {
   mailboxes_active_address_uq: { table: "mailboxes", read: "small",
     bound: "the Cloud's mailbox allowance (`mailboxLimit` from the entitlements port, services' mailbox-allowance.ts): its predicate holds the slots the allowance counts" },
   mailboxes_erasure_owed_idx: { table: "mailboxes", read: "kept", why: PREDICATE },
+  mailbox_sign_in_refusals_standing: { table: "mailbox_sign_in_refusals", read: "kept", why: PREDICATE },
   // The rule-admission audit probes retain the account and action prefix under the policy.
   audit_log_account_action_letter_idx: { table: "audit_log", read: "kept",
     why: UNBOUNDED("the message identifier in the audit payload") },

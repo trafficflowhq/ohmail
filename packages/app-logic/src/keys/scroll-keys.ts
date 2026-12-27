@@ -16,3 +16,6 @@ export const SCROLL_KEYS: ReadonlySet<string> = new Set([
   " ",
   "Spacebar",
 ]);
+
+/** A vertical wheel with no modifier is a scroll the person's own hand made: a Ctrl wheel is the browser's zoom. */
+export const verticalReadingWheel = (e: WheelEvent): boolean => !e.ctrlKey && e.deltaY !== 0;

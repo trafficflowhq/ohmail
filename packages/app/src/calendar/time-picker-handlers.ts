@@ -2,6 +2,7 @@ import type { KeyboardEvent } from "react";
 import { endTimeEdit, clockValue, parseTimeInput, TIME_PICKER_STEP } from "./time-picker-options.js";
 import { moveDraftStart, draftTimes, type EventDraft } from "./event-draft.js";
 import type { MenuAnchor } from "./when-rows.js";
+import { calendarComposing } from "./event-card-keys.js";
 
 interface TimeKeys {
   /** The text in the field. */
@@ -24,7 +25,7 @@ export function timeKeys(
   { value, active, show, close, commit, skips }: TimeKeys,
 ): void {
   // While the input method builds a candidate, its keys belong to it alone; a chord belongs to what holds the field.
-  if (event.nativeEvent?.isComposing || event.ctrlKey || event.metaKey || event.altKey) return;
+  if (calendarComposing(event.nativeEvent) || event.ctrlKey || event.metaKey || event.altKey) return;
   if (active && event.key === "Tab") close();
   const step = event.key === "ArrowDown" ? TIME_PICKER_STEP : event.key === "ArrowUp" ? -TIME_PICKER_STEP : 0;
   const typed = parseTimeInput(value);

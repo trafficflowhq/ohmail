@@ -240,16 +240,15 @@ for (const safari of [false, true]) {
       }
     }, 90000);
   }
-  it(`leaves unconfirmed Spam out of Apply, WebKit ${safari}`, async ()=>{
+  it(`takes Spam that waited for a word into Apply all, and one Undo brings every row back, WebKit ${safari}`, async ()=>{
     const {p}=await visit(safari,"screener",1280,"hold&suspect");
     const held=rows(p).nth(1).locator("..").locator(".oh-row-beside");
-    expect(await held.locator(".oh-row-place-word").textContent()).toBe("AI: Spam? Confirm");
-    const stated=await p.locator(".pl-scroll .oh-row-beside .oh-row-place-word[data-kind=fill]").allTextContents();
-    expect(stated.length).toBeGreaterThan(0);
+    expect(await held.locator(".oh-row-place-word").textContent()).toBe("Spam");
     const waiting=await ids(p);
-    expect(stated.length).toBe(waiting.length-1);
+    const stated=await p.locator(".pl-scroll .oh-row-beside .oh-row-place-word").allTextContents();
+    expect(stated.length).toBe(waiting.length);
     await p.getByRole("button",{name:"Apply "+stated.length,exact:true}).click();
-    await expect.poll(()=>ids(p)).toEqual([waiting[1]]);
+    await expect.poll(()=>ids(p)).toEqual([]);
     const report=await p.locator(".fr-report .oh-report:not([data-leaving])").last().textContent();
     for(const word of new Set(stated)){
       const count=stated.filter(value=>value===word).length;
@@ -306,10 +305,12 @@ for (const safari of [false, true]) {
     await sender.dispatchEvent("pointerup", touch);
     // A finger's click counts one press; the synthetic default of none reads as a key's.
     await sender.dispatchEvent("click", { detail: 1 });
-    await p.getByRole("menuitem").first().waitFor({ timeout: 3000 });
-    expect(await p.getByRole("menuitem").count()).toBe(5);
-    await p.keyboard.press("Escape");
-    await p.getByRole("menu").waitFor({ state: "hidden" });
+    // A held press ticks the row, as in every list; its places stay with the row's own button.
+    const clear=p.getByRole("button",{name:/^1 selected/});
+    await clear.waitFor({ timeout: 3000 });
+    expect(await p.getByRole("menuitem").count()).toBe(0);
+    await clear.tap();
+    await clear.waitFor({ state: "hidden" });
     expect((await ids(p))[0]).toBe(first);
     await caret.tap();
     const sheet=p.getByRole("menuitem");

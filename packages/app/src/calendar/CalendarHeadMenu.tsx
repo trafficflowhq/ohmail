@@ -190,7 +190,7 @@ function MoreItems({
           <MenuItem icon="calendar" onPress={run(today)}>
             {t("today")}
           </MenuItem>
-          <MenuItem icon="day" onPress={() => onOpen("date")}>
+          <MenuItem icon="day" opens="dialog" onPress={() => onOpen("date")}>
             {t("goToDate")}
           </MenuItem>
         </>
@@ -224,6 +224,7 @@ function MoreItems({
       {timed ? (
         <MenuItem
           icon="clock"
+          opens="dialog"
           note={ts("view.hourRange", {
             from: clockTime(settings.hours.from, locale),
             to: settings.hours.to === 1440 ? "24:00" : clockTime(settings.hours.to, locale),

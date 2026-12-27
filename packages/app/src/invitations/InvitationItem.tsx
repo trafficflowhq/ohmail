@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import { HeldRow } from "../calendar/HeldRow.js";
 /**
  * ONE INVITATION IN THE PANEL: its row, with the answers on the open row, and under the open one its facts. A
@@ -39,6 +40,7 @@ export function InvitationItem(p: InvitationItemProps) {
   const e = useText("event");
   const locale = useLocale();
   const { row } = p;
+  const rowRef = useRef<HTMLDivElement>(null);
   const organizer = row.organizer.trim();
   const calendarName = p.calendar.name.trim();
   const unverified = row.refusal === "answer_unverified";
@@ -65,6 +67,7 @@ export function InvitationItem(p: InvitationItemProps) {
   return (
     <>
       <HeldRow
+        ref={rowRef}
         mark={{ kind: "calendar", tone: p.calendar.tone }}
         title={row.title}
         time=""
@@ -92,7 +95,14 @@ export function InvitationItem(p: InvitationItemProps) {
               ? [{ text: e(row.connectionStopped ? "refusal.connection" : "refusal.readOnly") }]
               : []),
           ]}
-          close={{ label: t("close"), onPress: p.onClose }}
+          close={{
+            label: t("close"),
+            /* The keyboard returns to the row the details came from, before they go. */
+            onPress: () => {
+              rowRef.current?.focus({ preventScroll: true });
+              p.onClose();
+            },
+          }}
           rows={[
             ...(organizer ? [{ label: t("from"), text: organizer }] : []),
             ...(calendarName ? [{ label: t("calendar"), tone: p.calendar.tone, text: calendarName }] : []),

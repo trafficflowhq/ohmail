@@ -5,7 +5,7 @@
  */
 import type { AuthHint } from "@ohmail/client-engine";
 import { sentOf } from "./body.js";
-import { NO_CONSENTS, type Consents, type Dialled, type HostsNow } from "./consents.js";
+import { NO_CONSENTS, offersOfStored, type Consents, type Dialled, type HostsNow } from "./consents.js";
 import { GATED_IDLE, type GatedState } from "./gate.js";
 import { providerById, type ProviderPreset } from "./providers.js";
 import type { Said } from "./refusal.js";
@@ -31,6 +31,8 @@ export interface ConnectFacts {
     readonly provider: string;
     readonly displayName?: string | null;
     readonly signsIn: "password" | "provider";
+    /** The stored servers known to be reached without encryption. Absent: none, or nobody knows. */
+    readonly plaintextServers?: readonly Leg[];
   } | null;
   /** The second factor's dialog can be asked. */
   readonly factor: boolean;
@@ -136,6 +138,8 @@ export type ConnectEvent =
       readonly on: boolean;
     }
   | { readonly kind: "suggestionTaken" }
+  /** The account's list said something newer of the mailbox this form edits. */
+  | { readonly kind: "known" }
   /** The looked-up servers taken: each fills its field, as one host field holds it. */
   | { readonly kind: "hostsTaken"; readonly imap: string | null; readonly smtp: string | null }
   | { readonly kind: "press"; readonly act: Parked }
@@ -169,6 +173,15 @@ export const EMPTY_TYPED: ConnectTyped = Object.freeze({
   byPassword: false,
 });
 
+/** What the form offers of the stored servers while it names no others: nothing ticked. */
+export function storedConsents(typed: ConnectTyped, facts: ConnectFacts): Consents {
+  const known = facts.subject?.plaintextServers ?? [];
+  const edits = facts.purpose === "edit" || facts.purpose === "reconnect";
+  if (!edits || known.length === 0 || facts.subject?.signsIn !== "password") return NO_CONSENTS;
+  const offers = offersOfStored(known, hostsNow(typed, facts));
+  return offers.length === 0 ? NO_CONSENTS : { offers, ticks: [] };
+}
+
 /** The form as it opens: the kept words where a caller kept them, nothing ticked, nothing parked. */
 export function initialState(kept: ConnectTyped | null, facts: ConnectFacts): ConnectState {
   const typed =
@@ -176,7 +189,7 @@ export function initialState(kept: ConnectTyped | null, facts: ConnectFacts): Co
     (facts.subject === null ? EMPTY_TYPED : { ...EMPTY_TYPED, displayName: facts.subject.displayName ?? "" });
   return {
     typed,
-    consents: NO_CONSENTS,
+    consents: storedConsents(typed, facts),
     gate: GATED_IDLE,
     seq: 0,
     moved: false,

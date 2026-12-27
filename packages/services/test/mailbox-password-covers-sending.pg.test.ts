@@ -39,6 +39,8 @@ async function world(script: Script = {}) {
     db: dbFor(api.db, a!.id), accountId: a!.id, userId: u!.id, sessionId: session!.id, now: () => KEPT_AT, requestId: randomUUID(),
   };
   const dials: Array<[Leg, string, string]> = [];
+  /** The servers a dial may give the password to without encryption, as it was asked. */
+  const inTheClear: Leg[] = [];
   const once = async (what: Leg | "reading") => {
     const act = script.during?.[what];
     if (script.during) delete script.during[what];
@@ -52,12 +54,14 @@ async function world(script: Script = {}) {
     },
   });
   const svc = makeMailboxService({ keyProvider: kp, allowance: async () => { /* unmetered here */ } });
-  const probe = async (p: { imap: { host: string; pass?: string } }) => {
+  const probe = async (p: { imap: { host: string; pass?: string; allowInsecure?: boolean } }) => {
+    if (p.imap.allowInsecure) inTheClear.push("imap");
     dials.push(["imap", p.imap.host, p.imap.pass!]);
     if (live) await once("imap");
     return { verdict: "ok" as const };
   };
-  const smtpProbe = async (p: { smtp: { host: string; pass?: string } }) => {
+  const smtpProbe = async (p: { smtp: { host: string; pass?: string; allowInsecure?: boolean } }) => {
+    if (p.smtp.allowInsecure) inTheClear.push("smtp");
     dials.push(["smtp", p.smtp.host, p.smtp.pass!]);
     if (live) await once("smtp");
     return live && script.refuseSmtp ? { verdict: "refuse" as const, code: "auth" as const } : { verdict: "ok" as const };
@@ -95,7 +99,7 @@ async function world(script: Script = {}) {
   };
   const change = (patch: object, opts: object = { probe, smtpProbe, sendingToo: true }, over: Partial<ServiceContext> = {}) =>
     svc.update({ ...ctx, ...over }, made.id, patch, opts as never);
-  return { imap, dials, secrets, status, elsewhere, signOut, endSession, row, change, probe, smtpProbe, during: (d: Script["during"]) => { script.during = d; } };
+  return { imap, dials, inTheClear, secrets, status, elsewhere, signOut, endSession, row, change, probe, smtpProbe, during: (d: Script["during"]) => { script.during = d; } };
 }
 
 describe.skipIf(!PG_UP)("a mailbox's new password, where the edit asks for the sending one too", () => {
@@ -103,6 +107,14 @@ describe.skipIf(!PG_UP)("a mailbox's new password, where the edit asks for the s
     const w = await world();
     await w.change({ imap: { pass: NEW } });
     expect(w.dials).toEqual([["imap", w.imap.host, NEW], ["smtp", SMTP.host, NEW]]);
+    expect([await w.secrets(), await w.status()]).toEqual([[NEW, NEW], "connected"]);
+  });
+
+  it("reaches the outgoing server too where the incoming one is allowed to have no encryption, and that permission stays there", async () => {
+    const w = await world();
+    await w.change({ imap: { pass: NEW, allowInsecure: true } });
+    expect(w.dials).toEqual([["imap", w.imap.host, NEW], ["smtp", SMTP.host, NEW]]);
+    expect(w.inTheClear, "the outgoing server was given the incoming one's permission").toEqual(["imap"]);
     expect([await w.secrets(), await w.status()]).toEqual([[NEW, NEW], "connected"]);
   });
 

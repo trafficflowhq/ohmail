@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Button } from "@ohmail/ui/base";
 import type { CalendarEventRecord } from "@ohmail/app-logic/calendar";
+import { displayAddressee } from "@ohmail/app-logic/text/idn";
 import { useText } from "../text/index.js";
 
 export function InvitationGuests({ invitees }: Pick<CalendarEventRecord, "invitees">) {
@@ -10,7 +11,7 @@ export function InvitationGuests({ invitees }: Pick<CalendarEventRecord, "invite
   return (
     <>
       {(all ? invitees : invitees.slice(0, 3))
-        .map((person) => (person.name?.trim() ? person.name : person.address))
+        .map((person) => displayAddressee(person.name, person.address))
         .join(", ")}
       {remaining > 0 && (
         <>

@@ -41,11 +41,11 @@ export function useSearchCursor(
   })();
   // An empty list, still being read, keeps the hit the cursor holds, unless the row a person opened is the one listed.
   const listed = at < 0 ? null : idAt(at);
-  const waiting =
-    held.resume === true && held.id !== null && listed !== held.id && !(openId !== null && listed === openId);
+  const opened = openId !== null && listed === openId;
+  const waiting = held.resume === true && held.id !== null && listed !== held.id && !opened;
   const atId = waiting ? held.id : (listed ?? held.id);
-  // A step still waiting on its empty slot keeps that slot in the effect, so a later list finds the hit again.
-  const atSlot = at < 0 && held.pending ? held.i : Math.max(at, 0);
+  // A step whose slot the list does not reach yet keeps that slot, unless the person opened the listed row.
+  const atSlot = held.pending && held.i >= count && !opened ? held.i : Math.max(at, 0);
   useEffect(() => {
     if (openId !== null && atId === openId) {
       if (pos.asked !== asked || pos.i !== atSlot || pos.id !== openId) {

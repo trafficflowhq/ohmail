@@ -12,6 +12,7 @@ import type {
 import { Icon } from "../../icons/Icon.js";
 import { cx, toneOf, toneStyle, type CalendarTone } from "../tone.js";
 import { useEventTitle } from "../use-event-title.js";
+import { DescriptionWords } from "../DescriptionWords.js";
 import { CalendarSquare } from "./CalendarSquare.js";
 import { blockLayout, type BlockPlace } from "./chip-layout.js";
 import "./event-chip.css";
@@ -179,8 +180,8 @@ function Block(p: EventBlockProps) {
   const handles = p.handles && !p.viewOnly;
   const detailId = useId();
   const detail = showStatus ? p.status?.text : p.second;
-  const describedBy =
-    layout.second && p.label && detail && !`, ${p.label}, `.includes(`, ${detail}, `) ? detailId : undefined;
+  /* Decided without layout.second: a short block still speaks its detail, through a hidden node. */
+  const describedBy = p.label && detail && !`, ${p.label}, `.includes(`, ${detail}, `) ? detailId : undefined;
   const chip = (
     <button
       {...shared(p, layout.style)}
@@ -228,6 +229,8 @@ function Block(p: EventBlockProps) {
           {!showStatus && p.was && p.second ? " " : null}
           {showStatus ? null : p.second}
         </span>
+      ) : describedBy && detail ? (
+        <DescriptionWords id={describedBy} text={detail} />
       ) : null}
       {!p.viewOnly && (p.timeEdges?.start || (handles && layout.height >= 28)) ? (
         <span

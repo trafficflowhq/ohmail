@@ -1,5 +1,5 @@
 import type { EngineMessage } from "@ohmail/wire";
-import { comingUpOf } from "@ohmail/app-logic/calendar/beside";
+import { comingUpOf, contactAddressKey as keyOf } from "@ohmail/app-logic/calendar/beside";
 import { addDays } from "@ohmail/app-logic/calendar";
 import { MenuItem } from "@ohmail/ui/base";
 import { TodayList, type TodayListRow } from "@ohmail/ui/calendar";
@@ -16,7 +16,6 @@ import { COMING_DAYS, COMING_ROWS, useRowOf } from "./parts.js";
 import { useOccurrencesAhead } from "./use-occurrences.js";
 
 type Props = { person: ContactOf; onClose: () => void };
-const keyOf = (address: string) => address.trim().toLowerCase();
 
 function useCalendarFor(person: ContactOf) {
   const { host } = useFrame();
@@ -43,12 +42,11 @@ function ContactEventsOn({ person, onClose }: Props) {
   const found = useFound(host.wires.calendar);
   const rowOf = useRowOf();
   if (!around) return null;
-  const address = keyOf(person.address);
   const read = host.engine.verbRead();
   const seed = person.messageId ? read.get<EngineMessage>("message", person.messageId) : undefined;
   const today = around.now.day;
   const last = addDays(today, COMING_DAYS);
-  const calendarRows = comingUpOf(around.shown, address, Infinity, around.now);
+  const calendarRows = comingUpOf(around.shown, person.address, Infinity, around.now);
   const rows: { day: string; minute: number; face: TodayListRow }[] = calendarRows.map((row) => ({
     day: row.day,
     minute: row.startMinute ?? -1,
@@ -69,7 +67,7 @@ function ContactEventsOn({ person, onClose }: Props) {
         source.accountId !== seed.accountId ||
         source.mailboxId !== seed.mailboxId ||
         row.mailboxId !== seed.mailboxId ||
-        keyOf(source.from.address) !== address
+        keyOf(source.from.address) !== keyOf(person.address)
       )
         continue;
       const span = row.when;

@@ -48,28 +48,40 @@ const DEVICE_OFFSET = /^([+-])([01][0-9]|2[0-3]):([0-5][0-9])$/;
  * exact spelling is answered, with the same offset at any finite moment; every other zone, moment
  * and refusal stays the platform's own answer.
  */
-function withDeviceOffset(base: ZoneSource): ZoneSource {
-  let zone = "";
-  try {
-    zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  } catch {
-    // No reading here: keep the platform's rules as they are.
-    return base;
-  }
-  const m = DEVICE_OFFSET.exec(zone);
-  if (m === null) return base;
-  const offset = (Number(m[2]) * 60 + Number(m[3])) * (m[1] === "-" ? -60_000 : 60_000);
+function withDeviceOffset(base: ZoneSource, spelling: string, offset: number): ZoneSource {
   return {
     offsetAt(tzid, epochMs, left) {
-      if (tzid === zone && Number.isFinite(epochMs)) return offset;
+      if (tzid === spelling && Number.isFinite(epochMs)) return offset;
       return base.offsetAt(tzid, epochMs, left);
     },
   };
 }
 
 let platform: ZoneSource | null = null;
-/** The platform's zone rules, made once: what a view reads days with unless a test hands its own. */
-export const readerZones = (): ZoneSource => (platform ??= withDeviceOffset(intlZones()));
+let lastSpelling: string | null | undefined;
+let lastSource: ZoneSource | null = null;
+
+/** The platform's zone rules with the device's current bare offset, read again on every call. */
+export const readerZones = (): ZoneSource => {
+  const rules = (platform ??= intlZones());
+  let spelling: string | null = null;
+  let offset = 0;
+  try {
+    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const m = DEVICE_OFFSET.exec(zone);
+    if (m !== null) {
+      spelling = zone;
+      offset = (Number(m[2]) * 60 + Number(m[3])) * (m[1] === "-" ? -60_000 : 60_000);
+    }
+  } catch {
+    // No reading here: keep the platform's rules as they are.
+  }
+  if (spelling !== lastSpelling) {
+    lastSpelling = spelling;
+    lastSource = spelling === null ? null : withDeviceOffset(rules, spelling, offset);
+  }
+  return lastSource ?? rules;
+};
 
 const pad = (n: number, w = 2): string => String(n).padStart(w, "0");
 

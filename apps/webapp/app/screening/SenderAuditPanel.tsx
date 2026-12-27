@@ -55,7 +55,7 @@ export function SenderAuditPanel({ state, onClose, onBack }: {
       <div className="sa" ref={panelRef} role="dialog" aria-modal="true" aria-label={t("auditAria", { subject: state.title })}>
         <ContactCardHeader
           heading
-          title={state.domain ? t("auditTitleDomain", { domain: state.title }) : (state.name || state.title)}
+          title={state.domain ? t("auditTitleDomain", { domain: state.title }) : (state.name?.trim() ? state.name : state.title)}
           note={t("scopeCountOne", { count: state.rows.length })}
           lead={
             <Button ref={closeRef} icon="back" kind="quiet" size="s"
@@ -71,7 +71,7 @@ export function SenderAuditPanel({ state, onClose, onBack }: {
               const stamp = stampOf(message);
               return (
                 <li key={message.id}>
-                  <div className="sa-line"><b>{message.subject || t("auditNoSubject")}</b></div>
+                  <div className="sa-line"><b>{message.subject?.trim() ? message.subject : t("auditNoSubject")}</b></div>
                   <div className="sa-meta">
                     {stamp
                       ? t("auditPlaceWhen", { place: placeLabel(message.folder), when: dayOf(stamp, zone) })

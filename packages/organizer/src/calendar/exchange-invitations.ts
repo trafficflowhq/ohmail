@@ -201,6 +201,9 @@ export async function exchangeInvitationPass(input: ExchangeInvitationInput): Pr
     asked += 1;
     const answer = await lookup.eventOfItem(input.connection, itemId, input.signal);
     if (!answer.ok) {
+      // A timeout the stopping of the turn caused is no failed attempt by this letter: the next
+      // turn, with its own signal, asks again.
+      if (answer.reason === "timeout" && input.signal.aborted) break;
       if (answer.reason === "not_found") settle(memory, at);
       else failedOnce(memory, at);
       // Graph asked to be left alone, or the sign-in no longer opens: nothing more is asked this turn.

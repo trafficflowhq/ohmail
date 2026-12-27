@@ -774,6 +774,7 @@ apps/webapp/test/approve-family-owner-absent-census.test.ts	source-text	an impor
 apps/webapp/test/attachment-list-state.at6.test.ts	source-text	reads source as text (tsx)	layer 2	ohbox	
 apps/webapp/test/attachment-preview-stage-geometry.test.ts	source-text	reads source as text (css)	stylelint:declaration-property-value-allowed-list	removals	
 apps/webapp/test/attachments-wired.test.ts	source-text	reads source as text (ts, tsx)	layer 2	removals	
+apps/webapp/test/auditemptywords.test.tsx	data	reads data files (json): the two catalogues	none	removals	
 apps/webapp/test/away-mark.test.tsx	source-text	reads source as text (ts, tsx)	layer 2	removals	
 apps/webapp/test/away-notice-wiring.test.ts	source-text	reads Away registration and notice source (css, ts, tsx)	layer 2	notices	
 apps/webapp/test/away-notice.test.tsx	source-text	reads banner styles (css)	layer 2	notices	
@@ -1868,6 +1869,7 @@ test/service-gate-ci.test.ts	source-text	reads source as text (ts)	layer 5	unass
 test/service-gate.test.ts	source-text	reads source as text (mjs, ts)	layer 5	unassigned	
 test/service-needs.test.ts	source-text	reads source as text (mjs, ts)	layer 5	unassigned	
 test/shipped-binary-inspection.test.ts	data	reads data files (sh, yml)	none	unassigned	
+test/side-by-side.test.ts	source-text	reads source as text (ts)	layer 5	unassigned	
 test/signed-out-meta-census.test.ts	source-text	reads source as text (ts)	layer 5	unassigned	
 test/silent-catch-census.test.ts	source-text	walks source files	layer 5	unassigned	
 test/snapshot-page-1-definition.test.ts	source-text	reads source as text (ts)	layer 5	unassigned	

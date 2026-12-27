@@ -85,6 +85,19 @@ export const MAX_SUBJECT_SCAN = 300;
  */
 const EMPTY_BRACKET_PAIR = /^[\[\(\{]\s*[\]\)\}]$/;
 
+/** A candidate whose brackets do not pair is a cut fragment of an unclosed tag, not a label. */
+function bracketsBalanced(candidate: string): boolean {
+  const open: string[] = [];
+  for (const ch of candidate) {
+    if (ch === "[" || ch === "(" || ch === "{") {
+      open.push(ch === "[" ? "]" : ch === "(" ? ")" : "}");
+    } else if (ch === "]" || ch === ")" || ch === "}") {
+      if (open.pop() !== ch) return false;
+    }
+  }
+  return open.length === 0;
+}
+
 /** The shared candidate scanner: bracketed runs, plus (when `labels`) the leading label. */
 function candidatesOf(line: string, labels: boolean): string[] {
   /** `0` = a bracketed tag the sender wrote, `1` = a label inferred from punctuation. */
@@ -92,27 +105,24 @@ function candidatesOf(line: string, labels: boolean): string[] {
 
   // Bracketed runs, in order of appearance. The inner class excludes the openers so a nested or
   // unclosed bracket cannot make one token swallow the rest of the line.
-  // Where each bracketed tag sits, so a separator INSIDE one cannot cut a label out of it.
-  const tagSpans: Array<[number, number]> = [];
   for (const m of line.matchAll(/\[([^[\]]{1,80})\]|\(([^()]{1,80})\)|\{([^{}]{1,80})\}/g)) {
-    tagSpans.push([m.index!, m[0]!.length]);
     const token = m[0]!.trim();
     if (token.length >= MIN_SUBJECT_TOKEN_CHARS && !EMPTY_BRACKET_PAIR.test(token)) {
       out.push({ token, rank: 0 });
     }
   }
 
-  // The leading label, if the line opens with one — but never a fragment cut inside a bracketed
-  // tag: `[Order-123]` would otherwise offer `[Order`, matching every order of the sender.
-  // The body scan asks for no labels: prose's first colon is a greeting, not a label.
+  // The leading label, if the line opens with one. The body scan asks for no labels: prose's first
+  // colon is a greeting, not a label. A label with unbalanced brackets is a fragment cut from an
+  // unclosed or oversized tag — `[Order` from `[Order-123` — and would offer every order.
   const sep = labels ? line.search(/[:–—|»-]/) : -1;
-  const sepInsideTag = tagSpans.some(([start, len]) => sep >= start && sep < start + len);
-  if (sep > 0 && !sepInsideTag) {
+  if (sep > 0) {
     const label = line.slice(0, sep).trim();
     if (
       label.length >= MIN_SUBJECT_TOKEN_CHARS &&
       label.length <= 80 &&
-      !EMPTY_BRACKET_PAIR.test(label)
+      !EMPTY_BRACKET_PAIR.test(label) &&
+      bracketsBalanced(label)
     ) {
       out.push({ token: label, rank: 1 });
     }

@@ -54,7 +54,7 @@ function cutBefore(bytes: Buffer): number {
  * Where the tag ends: the first `>` outside a value's quotes. Only a quote that stands right after
  * `=` and spaces opens a value, so a `>` inside one is no end. Unbalanced input keeps the old first `>`.
  */
-function tagEnd(head: string, from: number): number {
+function tagEnd(head: string, from: number, strict = false): number {
   let quote = "";
   for (let i = from; i < head.length; i++) {
     const ch = head[i]!;
@@ -69,6 +69,8 @@ function tagEnd(head: string, from: number): number {
       if (head[back] === "=") quote = ch;
     }
   }
+  // A wrapper with an unclosed value is no end at all; the meta keeps the old first `>`.
+  if (strict && quote !== "") return -1;
   return head.indexOf(">", from);
 }
 
@@ -79,9 +81,21 @@ function tagEnd(head: string, from: number): number {
  */
 function metaCharset(bytes: Buffer): string | undefined {
   const head = bytes.toString("latin1", 0, 1024);
-  const first = /^\s*(?:<!doctype\s+html\s*>\s*)?(?:<html\s*>\s*)?(?:<head\s*>\s*)?<meta\s/i.exec(head);
-  if (first === null) return undefined;
-  const from = first.index + first[0].length;
+  const start = /^\s*(?:<!doctype\s+html\s*>\s*)?/i.exec(head)!;
+  let at = start.index + start[0].length;
+  // A wrapper may carry attributes; only its own end, never a `>` inside a value, steps past it.
+  for (const name of ["html", "head"]) {
+    while (at < head.length && /\s/.test(head[at]!)) at++;
+    const open = new RegExp(`^<${name}(?=[\\s>])`, "i").exec(head.slice(at));
+    if (open === null) continue;
+    const end = tagEnd(head, at + open[0].length, true);
+    if (end < 0) return undefined;
+    at = end + 1;
+  }
+  while (at < head.length && /\s/.test(head[at]!)) at++;
+  const meta = /^<meta\s/i.exec(head.slice(at));
+  if (meta === null) return undefined;
+  const from = at + meta[0].length;
   const end = tagEnd(head, from);
   if (end < 0) return undefined;
   const said = new Map<string, string>();

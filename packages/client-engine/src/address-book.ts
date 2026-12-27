@@ -355,23 +355,36 @@ function byRank(a: AddressBookEntry, b: AddressBookEntry, now: number): number {
  * reachable (`eich` → "Lena Eichspan"); the address matches whole and from
  * its local part, so `example.com` finds the domain's people and `lena`
  * finds `lena@example.com`. An empty query returns nothing: the field is
- * not a browsable directory.
+ * not a browsable directory. With `phrase`, the query matches as a prefix
+ * starting at any name word (`lena e` → "Lena Eichspan", `van d` →
+ * "Julia van der Meer") instead of per word.
  */
 export function matchAddresses(
   book: readonly AddressBookEntry[],
   query: string,
   limit = 6,
+  phrase = false,
 ): AddressBookEntry[] {
   const q = query.trim().toLowerCase();
   if (q === "") return [];
   // A keyboard can spell the same umlaut one way or as a combining mark; names
   // are compared in NFC as well, addresses only as typed.
   const qn = q.normalize("NFC");
+  // Phrase mode folds both operands the same way: lowercase, final sigma as
+  // plain sigma (the last capital Σ becomes ς), one space per whitespace run,
+  // and a leading space so the prefix may start at any word.
+  const fold = (value: string) => ` ${value.toLowerCase().replace(/ς/g, "σ").replace(/\s+/g, " ")}`;
+  const prefix = fold(q);
+  const prefixNfc = prefix.normalize("NFC");
 
   const hit = (e: AddressBookEntry): boolean => {
     if (e.address.startsWith(q)) return true;
     const at = e.address.indexOf("@");
     if (at > 0 && e.address.slice(at + 1).startsWith(q)) return true;
+    if (phrase) {
+      const name = fold(e.name);
+      return name.includes(prefix) || name.normalize("NFC").includes(prefixNfc);
+    }
     return e.name
       .toLowerCase()
       .split(/\s+/)

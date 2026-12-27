@@ -386,7 +386,7 @@ async function mount(...items: MailboxDTO[]): Promise<HTMLDivElement> {
 
 /** The pane's rows: one button a mailbox, named by its address (the kit's account row). */
 const rowsOf = (el: HTMLElement): HTMLElement[] =>
-  [...el.querySelectorAll<HTMLElement>("button[aria-expanded]")];
+  [...el.querySelectorAll<HTMLElement>(".oh-accountrow-row[aria-expanded]")];
 
 /** A person opens a row by pressing it: what the row says beyond its one line stands in it, opened. */
 async function open(row: HTMLElement): Promise<void> {

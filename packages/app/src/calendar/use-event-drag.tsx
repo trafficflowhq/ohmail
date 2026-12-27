@@ -98,8 +98,8 @@ function trackDrag(
   const holdToMove = touch && !(edge && kind === "time");
   let held = false;
   let aborted = false;
+  let drawn = false;
   let target: HTMLElement | null = null;
-  let drop: Destination | null = null;
   const activate = () => {
     held = true;
     lift.start(down);
@@ -111,7 +111,6 @@ function trackDrag(
     scroller?.stop();
     if (target) delete target.dataset.calDropActive;
     target = null;
-    drop = null;
     lift.clear();
     preview(null);
   };
@@ -121,14 +120,18 @@ function trackDrag(
     done();
   };
 
+  const resolveDrop = (point: PointerEvent, cell: HTMLElement | null) => {
+    const day = cell?.dataset.calDropDay;
+    const delta = cell && kind === "time" ? verticalDelta(down, point, start, cell) : null;
+    if (!day || (delta !== null && !Number.isFinite(delta))) return null;
+    return destination(dayDelta(sourceDay, day), delta);
+  };
+
   const draw = (point: PointerEvent) => {
     if (target) delete target.dataset.calDropActive;
     target = dayTarget(view, point, kind);
-    const day = target?.dataset.calDropDay;
-    const delta = target && kind === "time" ? verticalDelta(down, point, start, target) : null;
-    drop =
-      day && (delta === null || Number.isFinite(delta)) ? destination(dayDelta(sourceDay, day), delta) : null;
-    const copy = drop?.preview;
+    drawn = true;
+    const copy = resolveDrop(point, target)?.preview;
     if (!copy) {
       preview(null);
       return;
@@ -155,13 +158,13 @@ function trackDrag(
   };
   const end = (point: PointerEvent) => {
     if (point.pointerId !== down.pointerId) return;
-    // Use the last tracked change, including targets the action must refuse.
+    // The day under the pointer at release decides, not the last drawn one.
     const duplicate = canCopy && point.altKey;
-    const valid = held && !aborted && (!point.altKey || duplicate) && dayTarget(view, point, kind);
-    const change =
-      valid && drop
-        ? (drop.change ?? (duplicate ? { kind: "time" as const, days: 0, minutes: 0 } : null))
-        : null;
+    const allowed = drawn && held && !aborted && (!point.altKey || duplicate);
+    const drop = allowed ? resolveDrop(point, dayTarget(view, point, kind)) : null;
+    const change = drop
+      ? (drop.change ?? (duplicate ? { kind: "time" as const, days: 0, minutes: 0 } : null))
+      : null;
     cleanup();
     if (held) absorbClick();
     if (change) commit(change, duplicate);

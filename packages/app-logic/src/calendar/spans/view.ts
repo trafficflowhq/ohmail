@@ -44,6 +44,8 @@ export interface ViewEvent extends Placed {
   readonly people: readonly string[];
   /** Addresses of participants who also carry a name, kept so search still finds them by address. */
   readonly searchAddresses?: readonly string[];
+  /** The place kept for search, where a later letter's word stands on the shown second line. */
+  readonly searchPlace?: string | null;
   readonly notes: string | null;
 }
 

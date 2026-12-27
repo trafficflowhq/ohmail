@@ -21,6 +21,8 @@ export interface ConnectSubject {
   readonly displayName?: string | null;
   /** How it signs in: with a password the form takes, or at its provider. */
   readonly signsIn: "password" | "provider";
+  /** Its servers known to be reached without encryption. Absent: none, or an older server. */
+  readonly plaintextServers?: readonly ("imap" | "smtp")[];
   /** Its stored sign-in is refused: the form asks for the new password, and folds everything else away. */
   readonly refused?: boolean;
 }

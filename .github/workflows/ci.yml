@@ -449,7 +449,8 @@ jobs:
           mapfile -t files <<< "$list"
           echo "shard $SHARD runs ${#files[@]} file(s)"
           mkdir -p build
-          npx vitest run --reporter=default --reporter=json --outputFile="build/ci-suite-$SHARD${SHARD_PART:-}.json" "${files[@]}"
+          # `vitest run` twice: the files that need no shared service several at a time, the rest one after another.
+          node test/support/side-by-side.mjs "build/ci-suite-$SHARD${SHARD_PART:-}.json" "${files[@]}"
 
       # vitest runs the paths it can match and says nothing of one it cannot, so the report is
       # read back: every file the shard named ran, and nothing else did.

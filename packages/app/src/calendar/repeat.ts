@@ -52,11 +52,14 @@ export function repeatPresets(day: string): (string | null)[] {
 export function repeatOnDay(value: string | null | undefined, from: string, to: string) {
   const rule = value ? parseRRule(value) : null;
   if (!rule || from === to || !dayOfIso(from) || !dayOfIso(to)) return value;
-  const plain = normalizedRule(formatRRule({ ...rule, count: null, until: null }));
+  // Match the pattern alone: any stride follows the ordinary weekly or monthly preset, and the stride returns after.
+  const plain = normalizedRule(formatRRule({ ...rule, interval: 1, count: null, until: null }));
   const at = repeatPresets(from).findIndex((preset) => normalizedRule(preset) === plain);
   const next = at < 0 ? null : repeatPresets(to)[at];
   const moved = next ? parseRRule(next) : null;
-  return moved ? formatRRule({ ...moved, count: rule.count, until: rule.until }) : value;
+  return moved
+    ? formatRRule({ ...moved, interval: rule.interval, count: rule.count, until: rule.until })
+    : value;
 }
 
 export function untilForDay(day: string, allDay: boolean, from: string, zone: string): string | null {

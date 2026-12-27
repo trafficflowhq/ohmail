@@ -8,7 +8,7 @@
  * gone through. Left out, not carried: the provider's echo of the person's own move then meets no entry to compare
  * with, and the next real change is compared with the event as the echo left it.
  */
-import { eventTimeOf, type ZoneSource } from "@ohmail/cal-core";
+import { dayNumber, eventTimeOf, type ZoneSource } from "@ohmail/cal-core";
 import type { CalendarLook, CalendarSample, CalendarStanding } from "@ohmail/client-engine";
 import type { EventWithWrites } from "@ohmail/client-engine/calendar-acts";
 import type {
@@ -18,6 +18,7 @@ import type {
   CalendarSuggestionRecord,
 } from "@ohmail/wire";
 import { noticeClockOf, startMsOf } from "./ahead.js";
+import { nowIn } from "../grid/days.js";
 import { shownAnswerOf } from "../invitations/model.js";
 
 export interface CalendarSampleInput {
@@ -79,6 +80,8 @@ export function calendarSampleOf(input: CalendarSampleInput, before: CalendarSam
     }
     const organizes =
       organizer === null ? record.myAnswer === null : own.has(organizer) || record.ownOrganizer === true;
+    // A cancelled event announces no guest answers; the next active sample starts fresh.
+    if (mine || !organizes || record.status === "cancelled") continue;
     // A verified alias organizer's own seat is not a guest answer, and a booked room is not a guest.
     const invitees = record.invitees.filter(
       (i) =>
@@ -86,7 +89,7 @@ export function calendarSampleOf(input: CalendarSampleInput, before: CalendarSam
         !own.has(addressOf(i.address)) &&
         !(record.ownOrganizer === true && organizer === addressOf(i.address)),
     );
-    if (mine || !organizes || invitees.length === 0) continue;
+    if (invitees.length === 0) continue;
     const [yes, maybe, no] = COUNTED.map((answer) => invitees.filter((i) => i.answer === answer).length);
     answers.set(record.id, [yes!, maybe!, no!]);
   }
@@ -107,6 +110,9 @@ export interface CalendarLookInput {
 export function calendarLookOf(input: CalendarLookInput): CalendarLook {
   const events = new Map(input.events.map((e) => [e.record.id, e.record] as const));
   const proposed = new Map(input.suggestions.map((s) => [s.id, s] as const));
+  // The reader's day once: a late sync must not announce a start on an earlier day, whatever UTC says.
+  const shown = nowIn(input.nowMs, input.zone, input.zones);
+  const today = shown === null ? null : dayNumber(shown.day);
   return {
     event(id) {
       const r = events.get(id);
@@ -128,6 +134,11 @@ export function calendarLookOf(input: CalendarLookInput): CalendarLook {
       const s = proposed.get(id);
       const start = s === undefined ? null : eventTimeOf(s.proposed.start);
       return start === null ? null : startMsOf(start, input.zone, input.zones);
+    },
+    beforeToday(startMs) {
+      if (today === null) return false;
+      const at = nowIn(startMs, input.zone, input.zones);
+      return at !== null && dayNumber(at.day) < today;
     },
     clock(startMs, readerTime) {
       if (readerTime === undefined) return noticeClockOf(startMs, input.nowMs, input.zone, input.zones);

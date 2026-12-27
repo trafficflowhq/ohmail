@@ -7,6 +7,7 @@
  */
 import { useLayoutEffect, useRef, type KeyboardEvent } from "react";
 import type { SearchListModel } from "@ohmail/app-logic/search";
+import { chordMatches } from "@ohmail/app-logic/keys";
 import { FindField } from "@ohmail/ui/base";
 import { useText } from "../text/index.js";
 import { useSearchFocus } from "../frame/commands.js";
@@ -45,13 +46,17 @@ export function SearchField({
   }, [boxRef, searchFocus]);
   const keys = (event: KeyboardEvent<HTMLInputElement>) => {
     /* keyCode 229: some input methods report neither isComposing, yet still own the key. */
-    if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
+    if (event.defaultPrevented || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
     /* A held Enter asks once: its repeats are not new questions. */
-    if (event.key === "Enter") {
+    if (chordMatches("Enter", event.nativeEvent)) {
       /* Only a picked person swallows the key: the registry skips prevented events, so its Enter
          binding cannot also open the previous result in the same press. */
       if (!event.repeat && onEnter()) event.preventDefault();
-    } else if (event.key === "Backspace" && person !== null && event.currentTarget.value === "") {
+    } else if (
+      chordMatches("Backspace", event.nativeEvent) &&
+      person !== null &&
+      event.currentTarget.value === ""
+    ) {
       event.preventDefault();
       /* A held Backspace drops the person once: its repeats are not new wishes. */
       if (!event.repeat) model.setPerson(null);

@@ -634,6 +634,8 @@ async function materializeRows(
     else if (r.tagId !== null && !seen.tags.includes(r.tagId)) seen.tags.push(r.tagId);
   }
   const out: MaterializedRow[] = [];
+  // One page repeats few From lines many times; each distinct line is read once for this page.
+  const peopleCache = new Map<string, EmailAddress[]>();
   for (const { row: r, tags: labels } of byId.values()) {
     const invitation = r.inv?.messageId == null ? undefined : invitationFieldOf(r.inv);
     // SQLite returns the object as text and stores the instant in milliseconds.
@@ -668,7 +670,7 @@ async function materializeRows(
       dto: {
         ...dto, to: openGroups(dto.to, r.headerTo), cc: openGroups(dto.cc, r.headerCc),
         // A paired desktop holds no headers: its row carries what the account's server said (`cloud-mirror.ts`).
-        ...headerFacts({ from: r.headerFrom, replyTo: r.headerReplyTo, answers: r.headerAnswers }), ...mirroredPeople(r.m.nativeLocator),
+        ...headerFacts({ from: r.headerFrom, replyTo: r.headerReplyTo, answers: r.headerAnswers }, peopleCache), ...mirroredPeople(r.m.nativeLocator),
         ...(r.sentBcc?.length ? { sentBcc: cleanPeople(r.sentBcc) } : {}),
       },
       keys: (source?.keys ?? []).map((_, i) => r[`k${i}`]),

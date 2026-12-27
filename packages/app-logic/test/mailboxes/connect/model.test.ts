@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { linesOf } from "../../../src/mailboxes/connect/consents.js";
+import { claimsOf, linesOf } from "../../../src/mailboxes/connect/consents.js";
 import {
   connectStep,
+  hostsNow,
   initialState,
   type ConnectEvent,
   type ConnectFacts,
@@ -519,5 +520,100 @@ describe("the form's state holds no password", () => {
     ]);
     expect(keyOf(signIn.state)).toBe("devices.stepUpExpired");
     expect(JSON.stringify(signIn.state)).not.toContain("[secret]");
+  });
+});
+
+describe("a stored server known to be reached without encryption", () => {
+  const PLAIN: ConnectFacts = { ...EDIT, subject: { ...EDIT.subject!, plaintextServers: ["imap", "smtp"] } };
+  const now = (typed: ConnectState["typed"], facts: ConnectFacts) =>
+    linesOf(open(facts, typed).consents, hostsNow(typed, facts));
+  const open = (facts: ConnectFacts, typed: ConnectState["typed"] | null = null): ConnectState =>
+    initialState(typed, facts);
+  const lines = (state: ConnectState, facts = PLAIN) => linesOf(state.consents, hostsNow(state.typed, facts));
+  const step = (state: ConnectState, ...events: ConnectEvent[]): ConnectState =>
+    events.reduce((at, event) => connectStep(at, event, PLAIN).state, state);
+  const refused = (state: ConnectState, answer: Answered<never>): ConnectState => {
+    const pressed = step(state, {
+      kind: "press",
+      act: { ...act("edit"), sent: { imap: "stored", smtp: null } },
+    });
+    return step(pressed, { kind: "answered", seq: pressed.seq, answer });
+  };
+  const OFF = [
+    { kind: "plain", legs: "imap", on: false },
+    { kind: "plain", legs: "smtp", on: false },
+  ];
+
+  it("is asked for from the start, one line a server, and always off", () => {
+    expect(lines(open(PLAIN))).toEqual(OFF);
+    expect(open(PLAIN).consents.ticks).toEqual([]);
+    expect(lines(open({ ...PLAIN, purpose: "reconnect" }), { ...PLAIN, purpose: "reconnect" })).toEqual(OFF);
+  });
+
+  it("is not asked for where nobody knows it, for a new mailbox, or for one that signs in at its provider", () => {
+    for (const facts of [
+      EDIT,
+      { ...EDIT, subject: { ...EDIT.subject!, plaintextServers: [] } },
+      { ...ADD, subject: null },
+      { ...PLAIN, subject: { ...PLAIN.subject!, signsIn: "provider" as const } },
+    ])
+      expect(open(facts).consents).toEqual({ offers: [], ticks: [] });
+  });
+
+  it("goes with the server it was known for, once another one or another port is typed, and every tick with it", () => {
+    for (const [field, left] of [
+      ["imapHost", 1],
+      ["imapPort", 1],
+      ["smtpHost", 0],
+      ["smtpPort", 0],
+    ] as const) {
+      const ticked = step(
+        open(PLAIN),
+        { kind: "tick", consent: "plain", leg: "imap", on: true },
+        { kind: "tick", consent: "plain", leg: "smtp", on: true },
+      );
+      const moved = step(ticked, { kind: "typed", field, value: "1143" });
+      expect(lines(moved), field).toEqual([OFF[left]]);
+      expect(claimsOf(moved.consents, hostsNow(moved.typed, PLAIN)), field).toEqual({ imap: {}, smtp: {} });
+      expect(lines(step(moved, { kind: "typed", field, value: "" })), `${field} erased again`).toEqual(OFF);
+    }
+    const kept = { ...open(PLAIN).typed, imapHost: "elsewhere.home.arpa" };
+    expect(now(kept, PLAIN)).toEqual([OFF[1]]);
+  });
+
+  it("claims only the server that was ticked, and a name typed beside it changes nothing", () => {
+    const ticked = step(
+      open(PLAIN),
+      { kind: "tick", consent: "plain", leg: "smtp", on: true },
+      { kind: "typed", field: "displayName", value: "Ava" },
+    );
+    expect(claimsOf(ticked.consents, hostsNow(ticked.typed, PLAIN))).toEqual({
+      imap: {},
+      smtp: { allowInsecure: true },
+    });
+  });
+
+  it("is asked for again, off, after a wrong password: each try is a permission of its own", () => {
+    const ticked = step(open(PLAIN), { kind: "tick", consent: "plain", leg: "imap", on: true });
+    expect(
+      lines(refused(ticked, no(refusal("mailbox_probe_failed", { reason: "auth", transport: "imap" })))),
+    ).toEqual(OFF);
+  });
+
+  it("is asked for no more once the server's own answer speaks against it, and the other server's line stays", () => {
+    expect(lines(refused(open(PLAIN), noTls("imap", "not_private")))).toEqual([OFF[1]]);
+    expect(lines(refused(open(PLAIN), noTls("smtp", "not_private")))).toEqual([OFF[0]]);
+  });
+
+  it("stands beside what the form holds once the list says it, and changes no tick", () => {
+    const facts = { ...EDIT, subject: { ...EDIT.subject!, plaintextServers: ["imap" as const] } };
+    const ticked = connectStep(
+      open(facts),
+      { kind: "tick", consent: "plain", leg: "imap", on: true },
+      facts,
+    ).state;
+    const now = connectStep(ticked, { kind: "known" }, PLAIN).state;
+    expect(lines(now)).toEqual([{ kind: "plain", legs: "imap", on: true }, OFF[1]]);
+    expect(connectStep(now, { kind: "known" }, PLAIN).state, "nothing new was said").toBe(now);
   });
 });

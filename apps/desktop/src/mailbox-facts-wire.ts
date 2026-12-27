@@ -140,6 +140,8 @@ interface MailboxWire extends FirstReadProjection {
   organizerAcceptsRequests?: boolean;
   /** How this mailbox is signed in — it decides one sentence about why a refusal is permanent. */
   authKind?: "password" | "oauth";
+  /** Its servers reached without encryption, as the last proof found them. Absent: none, or an older server. */
+  plaintextServers?: readonly ("imap" | "smtp")[];
   /** OUR filings this mailbox has not applied yet — the strip's `filing` arm reads it. */
   pendingMoves?: number;
   /**
@@ -370,6 +372,8 @@ function mailboxFactsOf(m: MailboxWire): MailboxFacts & FirstReadProjection {
     ...("addressIsOwn" in m ? { addressIsOwn: m.addressIsOwn } : {}),
     ...("organizerAcceptsRequests" in m ? { organizerAcceptsRequests: m.organizerAcceptsRequests } : {}),
     ...("authKind" in m ? { authKind: m.authKind } : {}),
+    // Absent is none, or an engine older than the field: the form then asks only once a server has refused.
+    ...("plaintextServers" in m ? { plaintextServers: m.plaintextServers } : {}),
     ...("pendingMoves" in m ? { pendingMoves: m.pendingMoves } : {}),
     // The filing SPLIT, by the same `in` spread and the same rule: an engine that predates it
     // must arrive with no key at all, so the strip falls back to the count alone rather than

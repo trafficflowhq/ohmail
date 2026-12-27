@@ -63,10 +63,16 @@ export function zoneForCity(city: string): string | undefined {
   const zones = knownZones();
   // The list carries accents as plain letters; people search with the accents they are written with.
   const bare = word.normalize("NFD").replace(/\p{M}/gu, "");
-  const exact = zones.find((zone) => zoneName(zone).split("/").at(-1)?.toLowerCase() === bare);
-  if (exact) return exact;
-  const sibling = citySpellings[word];
-  return sibling
-    ? zones.find((zone) => zoneName(zone).split("/").at(-1)?.toLowerCase() === sibling)
-    : undefined;
+  // The term may carry its region; the prefix stays, and each spelling is tried against it.
+  const split = bare.lastIndexOf("/");
+  const prefix = split === -1 ? "" : bare.slice(0, split + 1);
+  const cityPart = split === -1 ? bare : bare.slice(split + 1);
+  for (const spelling of [cityPart, citySpellings[cityPart]]) {
+    if (!spelling) continue;
+    const match = prefix
+      ? zones.find((zone) => zoneName(zone).toLowerCase() === prefix + spelling)
+      : zones.find((zone) => zoneName(zone).split("/").at(-1)?.toLowerCase() === spelling);
+    if (match) return match;
+  }
+  return undefined;
 }

@@ -229,6 +229,13 @@ export interface TwofaChallenge {
 
 export type LoginResult = EnrollmentSession | TwofaChallenge;
 
+export interface PasskeyRow {
+    id: string;
+    label: string;
+    createdAt: string;
+    lastUsedAt: string | null;
+}
+
 export interface AuthenticatedSession {
     status: "authenticated";
     user: SessionUser;
@@ -248,6 +255,8 @@ export interface MailboxDTO {
     lastSyncAt: string | null;
     inboxCheckedAt?: string | null;
     authKind?: "password" | "oauth";
+    /** Its servers reached without encryption, as the last proof found them. Absent: none, or an older server. */
+    plaintextServers?: readonly ("imap" | "smtp")[];
     organizerRole?: "organizer" | "reader";
     organizedBy?: { kind: string | null; name: string | null; since: string | null } | null;
     organizerState?: "held" | "stopped" | null;
@@ -385,7 +394,7 @@ export const auth: {
         generation?: string;
     }>;
     totpRemove: () => Promise<void>;
-    passkeys: () => Promise<{ items: { id: string; label: string; createdAt: string; lastUsedAt: string | null }[] }>;
+    passkeys: () => Promise<{ items: PasskeyRow[] }>;
     passkeyRename: (id: string, label: string) => Promise<void>;
     passkeyRemove: (id: string) => Promise<void>;
     webauthnAssertOptions: (b: {

@@ -182,6 +182,11 @@ function held(it: Extract<EventFormItem, { kind: "person" | "file" }>, key: numb
   }
 }
 
+/** A value that adds something to its label: shown as a description only when it differs. */
+function descriptionOf(value: string, label: string): string | undefined {
+  return value && value !== label ? value : undefined;
+}
+
 function item(it: EventFormItem, key: number): ReactNode {
   switch (it.kind) {
     case "slot":
@@ -193,7 +198,7 @@ function item(it: EventFormItem, key: number): ReactNode {
           popup={it.popup}
           expanded={it.expanded}
           disabled={it.disabled}
-          description={it.value && it.value !== it.label ? it.value : undefined}
+          description={descriptionOf(it.value, it.label)}
           onPress={it.onPress}
         >
           {it.value}
@@ -225,6 +230,7 @@ function item(it: EventFormItem, key: number): ReactNode {
           className="oh-control oh-evform-field"
           data-kind="open-text"
           aria-label={it.label}
+          aria-description={descriptionOf(it.value, it.label)}
           aria-haspopup="dialog"
           ref={it.ref}
           onClick={it.onPress}

@@ -35,15 +35,20 @@ interface Reading {
   readonly epochMs: number | null;
 }
 
-function readingOf(t: EventTime, zone: string, zones: ZoneSource): Reading | null {
+function readingOf(
+  t: EventTime,
+  zone: string,
+  zones: ZoneSource,
+  precision: "minute" | "second",
+): Reading | null {
   if (t.kind === "date") return null;
   if (t.kind === "floating") return { wallMinutes: wallSeconds(t.wall) / SECONDS_PER_MINUTE, epochMs: null };
   const at = instantOf(t, zones);
   if (at === null) return null;
   const shown = wallIn(at.epochMs, zone, zones);
-  return shown === null
-    ? null
-    : { wallMinutes: Math.floor(wallSeconds(shown) / SECONDS_PER_MINUTE), epochMs: at.epochMs };
+  if (shown === null) return null;
+  const minutes = wallSeconds(shown) / SECONDS_PER_MINUTE;
+  return { wallMinutes: precision === "second" ? minutes : Math.floor(minutes), epochMs: at.epochMs };
 }
 
 /** A timed event's span on the reader's clock, in wall minutes on the one scale; `null` when it cannot be read here. */
@@ -51,9 +56,10 @@ export function wallSpanOf(
   item: GridItem,
   zone: string,
   zones: ZoneSource,
+  precision: "minute" | "second" = "minute",
 ): { from: number; to: number; fold?: { to: number; minutes: number } } | null {
-  const a = readingOf(item.start, zone, zones);
-  const z = readingOf(item.end, zone, zones);
+  const a = readingOf(item.start, zone, zones, precision);
+  const z = readingOf(item.end, zone, zones, precision);
   if (a === null || z === null) return null;
   if (z.wallMinutes > a.wallMinutes) return { from: a.wallMinutes, to: z.wallMinutes };
   /* The clock went back inside the event (02:30 summer time to 02:15 winter time): the end's reading is not after the

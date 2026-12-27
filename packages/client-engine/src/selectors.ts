@@ -1216,6 +1216,7 @@ export function resurfacedThreads(reader: EntityReader): ResurfacedThreadRow[] {
     };
   });
   const rows: ResurfacedThreadRow[] = [];
+  const ranks = new Map<string, number>();
   for (const fold of resurfacedFolds(members)) {
     const group = fold.members.map((x) => x.msg);
     const pinned = fold.pinned.map((x) => x.msg);
@@ -1247,21 +1248,21 @@ export function resurfacedThreads(reader: EntityReader): ResurfacedThreadRow[] {
       badge: newSince.length > 0,
       pulledForward: fold.pulledForward,
     });
+
+    // The rank is the fold's own numbers: the newest pin moment (already a number, `sinceMs`) and
+    // any later arrival among the members — no re-reading of the pin text per comparison.
+    let rank = fold.sinceMs ?? 0;
+    for (const x of fold.members) {
+      if (x.arrivedMs !== null && x.arrivedMs > rank) rank = x.arrivedMs;
+    }
+    ranks.set(fold.key, rank);
   }
 
-  // Newest claim on attention first, and that is either ask ({@link resurfacedAt}) or arrival —
-  // which is what makes the pull-forward visible: a thread written to a minute ago outranks a pin
-  // raised this morning.
-  const rankOf = (r: ResurfacedThreadRow): number => {
-    let best = msOf(r.resurfacedAt) ?? 0;
-    for (const m of r.members) {
-      const t = arrivalMs(m);
-      if (t !== null && t > best) best = t;
-    }
-    return best;
-  };
+  // Newest claim on attention first, and that is either ask (the pin) or arrival — which is what
+  // makes the pull-forward visible: a thread written to a minute ago outranks a pin raised this
+  // morning.
   rows.sort((a, b) => {
-    const d = rankOf(b) - rankOf(a);
+    const d = ranks.get(b.key)! - ranks.get(a.key)!;
     return d !== 0 ? d : (a.key < b.key ? 1 : a.key > b.key ? -1 : 0);
   });
 
