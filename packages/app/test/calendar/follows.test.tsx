@@ -1752,7 +1752,7 @@ it("opens the exact refusal from the activity list", async () => {
 });
 
 it.each([
-  ["agenda/2026-11-16", ".cal-ag-list", "a412cd57b5eb65ee5d048c543e14056666bdd31da54c77fbc81ca594454a9a92"],
+  ["agenda/2026-11-16", ".cal-ag-list", "cf5642568629877e5c3b7458a583b9addc3740f0d9f5cbef43e06e31da1fc106"],
   ["find?q=Workshop", ".cal-sr-list", "38cfed4198b3ec8e0cd2820332ccea9830d65d5bbf81e73acb0df6c9a098aa2c"],
   ["month/2026-11-16", ".cal-mo", "3a774a421a5f7d69486e43201c1a85f45c9ad1cfbfe43f09e1e705fed1b6394c"],
   ["agenda/2026-11-16/e/0", ".oh-ecard", "c8566af3ce2f43b190f42b0dd88915efb220db7513fad3ff5dc7044f32b0f878"],
