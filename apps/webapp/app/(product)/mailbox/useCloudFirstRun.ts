@@ -50,6 +50,7 @@ function createBody(input: FirstRunMailboxInput) {
   return {
     provider: input.provider,
     address: input.address,
+    ...(input.displayName !== undefined ? { displayName: input.displayName } : {}),
     /* THE USERNAME DEFAULTS TO THE ADDRESS, and it is defaulted HERE because the create's wire
        requires one while the probe's does not — the service fills the probe's in itself, with
        the note that says why: a test that quietly proved a DIFFERENT username than the create

@@ -39,7 +39,7 @@ export function useListPosition({
   const address = host?.device.address;
   const fragment = address?.read();
   const storage = address?.listPosition;
-  const [saved] = useState(() => {
+  const [saved, setSaved] = useState(() => {
     const position = storage?.read();
     return enabled && position?.key === key ? position : undefined;
   });
@@ -47,6 +47,7 @@ export function useListPosition({
   const requested = useRef<string | null>(null);
   const finish = useRef<(() => void) | null>(null);
   useLayoutEffect(() => () => finish.current?.(), [enabled]);
+  useLayoutEffect(() => (enabled ? undefined : setSaved(undefined)), [enabled]);
 
   useLayoutEffect(() => {
     const list = scroller.current;

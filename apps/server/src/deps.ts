@@ -4,10 +4,10 @@ import {
   type SpendPort, type Tx,
 } from "@trafficflow/db";
 import { storeClientReport } from "@trafficflow/db/cloud";
-import type { AccountsAtCapReader, PlaneOpsReader, RetiredKekReferences } from "@trafficflow/db/cloud";
+import type { AccountsAtCapReader, PlaneOpsReader, RefusedSignInsReader, RetiredKekReferences } from "@trafficflow/db/cloud";
 import {
   HOSTED_IMAP_ADMISSION, webhookAlertSink, telegramAlertSink, refusingAlertSink,
-  recordApiFault, recordApiFaultBatch, POOLER_REFUSAL_ERROR_CLASSES, entitlementsFaultRecorder, accountsAtCapOf, planeOpsReaderOf, ALERT_PARKED_READ_BOUND,
+  recordApiFault, recordApiFaultBatch, POOLER_REFUSAL_ERROR_CLASSES, entitlementsFaultRecorder, accountsAtCapOf, refusedSignInsOf, planeOpsReaderOf, ALERT_PARKED_READ_BOUND,
   resolveOAuthProviderConfig, rotateMailboxOAuthSecret, MICROSOFT_PROVIDER,
   makeSupabaseStagingStorage, makeS3StagingStorage,
   // How the organizer stands: its last completed pass (mail 0097), and whether fetching is behind.
@@ -457,6 +457,7 @@ export function buildServices(cfg: Wiring, door: DoorInput, parts: BagParts): Ap
     // organizer) that share no lock. With it, the connect probes' budget over time: nobody tries
     // passwords at a mail server back to back.
     imapAdmission: HOSTED_IMAP_ADMISSION,
+    passwordCoversSending: true,
     // The add-time IMAP/SMTP probe's SSRF gate. ENFORCING: the probe dials a host the caller typed,
     // so a private/loopback/link-local target or a non-mail port is refused before the socket opens.
     // The resolver is required at construction so the gate's DNS port can never quietly default.
@@ -746,6 +747,7 @@ export function serverAiPorts(
 export interface AlertReaders {
   parkedAccounts: ParkedAccountsReader | null;
   accountsAtCap: AccountsAtCapReader | null;
+  refusedSignIns: RefusedSignInsReader | null;
   planeOps: PlaneOpsReader | null;
 }
 
@@ -766,6 +768,7 @@ export function alertReadersFor(cfg: Wiring, services: () => ApiServices, logger
     // Nobody is parked and nobody has a cap, and the rules say so rather than "no reader".
     return {
       parkedAccounts: parkedAccountsOf(UNMETERED), accountsAtCap: accountsAtCapOf(UNMETERED),
+      refusedSignIns: refusedSignInsOf(UNMETERED),
       planeOps: planeOpsReaderOf(UNMETERED),
     };
   }
@@ -779,6 +782,10 @@ export function alertReadersFor(cfg: Wiring, services: () => ApiServices, logger
     accountsAtCap: (db, now) => {
       const read = accountsAtCapOf(port());
       return read ? read(db, now) : Promise.resolve({ atCap: [], read: 0, total: 0 });
+    },
+    refusedSignIns: (db, now) => {
+      const read = refusedSignInsOf(port());
+      return read ? read(db, now) : Promise.resolve({ refused: [], read: 0, total: 0 });
     },
     // The plane's own failures, one read per pass, over the same client; never recorded as a fault.
     planeOps: () => {
@@ -1234,6 +1241,8 @@ export function depsFor(req: Request, rt: Runtime): ApiDeps {
         cronSecret: cfg.cronSecret,
         connectReminder: cfg.lifecycle.connectReminder,
         connectReminderSince: cfg.lifecycle.connectReminderSince,
+        signInMail: cfg.lifecycle.signInMail,
+        signInMailSince: cfg.lifecycle.signInMailSince,
         // How connecting a mailbox ended (cloud 0054), composed only on `TF_CONNECT_ATTEMPTS=record`.
         // On the request's handle as it stands when an ending is recorded: the row is the session's account's.
         ...(cfg.lifecycle.connectAttempts === "record"
@@ -1261,6 +1270,7 @@ export function depsFor(req: Request, rt: Runtime): ApiDeps {
         ...(cfg.alerts.shards ? { shards: cfg.alerts.shards } : {}),
         parkedAccounts: rt.alertReaders.parkedAccounts,
         accountsAtCap: rt.alertReaders.accountsAtCap,
+        refusedSignIns: rt.alertReaders.refusedSignIns,
         planeOps: rt.alertReaders.planeOps,
         // The pass's own handle, where the server has one role and no content-blind one
         // (`AlertsConfig.db`). With a staff door the pass runs on `adminDb` and this stays unset.

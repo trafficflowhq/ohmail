@@ -1,6 +1,12 @@
 import type { EngineMessage } from "@ohmail/wire";
+import { displayAddressee } from "@ohmail/app-logic/text/idn";
 
-export const nameOf = (m: EngineMessage): string => m.from.name?.trim() || m.from.address;
+/** A voice's shown name: its name when it has one, else the address with the domain read for humans. */
+export function readerName(person: { name?: string | null; address: string }): string {
+  return displayAddressee(person.name?.trim(), person.address);
+}
+
+export const nameOf = (m: EngineMessage): string => readerName(m.from);
 
 /** Who is in a conversation, oldest voice first: the account's own addresses are not among them. */
 export function conversationPeople(
@@ -19,5 +25,5 @@ export function conversationPeople(
     if (name) entry.name = name;
     heard.set(k, entry);
   }
-  return [...heard.values()].map((entry) => ({ name: entry.name ?? entry.address, address: entry.address }));
+  return [...heard.values()].map((entry) => ({ name: readerName(entry), address: entry.address }));
 }

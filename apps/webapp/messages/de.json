@@ -1726,6 +1726,7 @@
     "saidAgain": "Erneut suchen",
     "saidBounded": "{count, select, 1 {Das ist der beste Treffer.} other {Das sind die {count} besten Treffer.}} Sortiere nach Datum, um alle zu sehen.",
     "saidBoundedEmpty": "In den neueren Mails passt nichts.",
+    "saidOlderMatches": "In älteren Mails kann es weitere Treffer geben.",
     "saidCutShort": "Die Suche hat zu lange gedauert und wurde vorzeitig beendet. Durchsuche ältere Mails oder verwende genauere Wörter.",
     "saidBoundedFurther": "Ältere Mails durchsuchen",
     "saidJunk": "Die Suche erreicht den Spam-Ordner deines Mailservers nicht, weil ohmail keine Kopie davon behält.",
@@ -1890,6 +1891,7 @@
     "statusUploadDropped": "Nicht gesendet. Die Verbindung brach ab. Sende den Entwurf erneut.",
     "statusNotSignedIn": "Nicht gesendet. Melde dich unter Postfächer an und sende den Entwurf erneut.",
     "statusDraftChanged": "Nicht gesendet. Prüfe die Änderungen aus einem anderen Fenster oder Gerät.",
+    "statusSenderNameChanged": "Nicht gesendet. Der Absendername hat sich geändert. Prüfe „Von“, bevor du erneut sendest.",
     "statusNotSavedFirst": "Nicht gesendet. Speichere zuerst den Entwurf und versuche es erneut.",
     "statusDraftUnsaved": "Nicht gesendet. Änderungen nicht gespeichert. Prüfe sie und sende erneut.",
     "statusScheduleUnconfirmed": "Wir konnten nicht bestätigen, dass der Versand geplant ist. Vielleicht ist die Nachricht schon weg. Schau in „Gesendet“ und unter „Geplant“ nach, bevor du die Zeit neu wählst.",
@@ -2532,6 +2534,8 @@
     "resurface": {
       "several": "Wieder auftauchen · {count}",
       "now": "Jetzt",
+      "thisMorning": "Heute Morgen",
+      "today": "Heute",
       "tomorrow": "Morgen",
       "nextWeek": "Nächste Woche",
       "time": "Uhrzeit",
@@ -3538,6 +3542,22 @@
     "oauth_google_consent_declined": "Die Google-Anmeldung wurde abgebrochen, darum wurde nichts verbunden.",
     "oauth_google_consent_failed": "Google konnte die Anmeldung nicht abschließen. Versuch es noch einmal.",
     "oauth_google_state_invalid": "Dieser Google-Anmeldelink gilt nicht mehr. Fang von hier neu an.",
+    "googleReturn_state_invalid": "Diese Google-Anmeldung gilt nicht mehr, darum wurde nichts geändert. Starte sie noch einmal.",
+    "googleReturn_state_expired": "Diese Google-Anmeldung hat zu lange gedauert, darum wurde nichts geändert. Starte sie noch einmal.",
+    "googleReturn_state_spent": "Diese Google-Anmeldung wurde schon benutzt. Wenn das Postfach sie noch braucht, starte sie noch einmal.",
+    "googleReturn_state_spent_connected": "Diese Google-Anmeldung wurde schon benutzt. Das Postfach ist verbunden.",
+    "googleReturn_account_mismatch": "Diese Google-Anmeldung wurde von einem anderen ohmail-Account gestartet, darum wurde nichts geändert.",
+    "googleReturn_provider_unavailable": "Google war nicht erreichbar, darum wurde nichts geändert. Versuch es gleich noch einmal.",
+    "googleReturn_exchange_failed": "Google hat die Anmeldung nicht abgeschlossen, darum wurde nichts geändert. Starte sie noch einmal.",
+    "googleReturn_no_refresh_token": "Google hat ohmail keinen dauerhaften Zugriff gegeben, darum wurde nichts geändert. Melde dich noch einmal an.",
+    "googleReturn_no_address": "Google hat nicht gesagt, welche Adresse sich angemeldet hat, darum wurde nichts geändert. Starte die Anmeldung noch einmal.",
+    "googleReturn_oauth_unconfigured": "Die Anmeldung mit Google ist hier nicht eingerichtet, darum wurde nichts geändert.",
+    "googleReturn_address_mismatch": "Das war ein anderes Google-Konto. Melde dich mit der Adresse des Postfachs an; geändert wurde nichts.",
+    "googleReturn_missing_permissions": "ohmail braucht die Erlaubnis, dein Gmail zu lesen, zu senden und zu ordnen. Melde dich noch einmal an und lass das Häkchen stehen.",
+    "googleReturn_paid_plan_required": "„Mit Google anmelden“ gibt es in den bezahlten Tarifen. Verbinde Gmail mit einem App-Passwort.",
+    "googleReturn_google_seats_full": "„Mit Google anmelden“ ist für neue Gmail-Adressen gerade nicht möglich. Verbinde Gmail mit einem App-Passwort.",
+    "googleReturn_mailbox_gone": "Das Postfach, für das du diese Google-Anmeldung gestartet hast, ist nicht mehr verbunden. Es wurde nichts geändert.",
+    "googleReturn_session_changed": "Du hast dich nach dem Start dieser Google-Anmeldung neu bei ohmail angemeldet, darum wurde nichts geändert. Starte sie noch einmal.",
     "blocked_email_unverified": "Ein Postfach zu verbinden braucht eine bestätigte Adresse. Öffne den Link in der Mail, die wir bei der Registrierung geschickt haben.",
     "blocked_cannot_add": "Dieser Account kann derzeit kein weiteres Postfach aufnehmen.",
     "blocked_at_limit": "Alle Postfächer, die dieser Tarif enthält, sind schon verbunden.",
@@ -3557,6 +3577,10 @@
     "senderNameLabel": "Dein Name",
     "senderNamePlaceholder": "Leer lassen, um nur mit der Adresse zu senden",
     "senderNameNote": "Empfänger sehen ihn neben der Postfachadresse. Lass ihn leer, um nur mit der Adresse zu senden.",
+    "senderNameHint": "Andere sehen ihn neben deiner Adresse.",
+    "nameLeft": "{address} ist verbunden. Der Server hat den Namen {name} eingetragen und nicht wieder entfernt.",
+    "nameLeftRetry": "Erneut versuchen",
+    "nameLeftKeep": "{name} behalten",
     "senderNameUnset": "Kein Name festgelegt",
     "senderNameInvalid": "Dein Name darf bis zu 100 Zeichen haben, in einer Zeile.",
     "senderNameSaving": "Wird gespeichert …",
@@ -4889,6 +4913,7 @@
     "statusUploadDropped": "Nicht gesendet. Die Verbindung brach ab. Sende den Entwurf erneut.",
     "statusNotSignedIn": "Nicht gesendet. Melde dich unter Postfächer an und sende den Entwurf erneut.",
     "statusDraftChanged": "Nicht gesendet. Prüfe die Änderungen aus einem anderen Fenster oder Gerät.",
+    "statusSenderNameChanged": "Nicht gesendet. Der Absendername hat sich geändert. Prüfe „Von“, bevor du erneut sendest.",
     "statusNotSavedFirst": "Nicht gesendet. Speichere zuerst den Entwurf und versuche es erneut.",
     "statusDraftUnsaved": "Nicht gesendet. Änderungen nicht gespeichert. Prüfe sie und sende erneut.",
     "statusScheduleUnconfirmed": "Wir konnten nicht bestätigen, dass der Versand geplant ist. Vielleicht ist die Nachricht schon weg. Schau in „Gesendet“ und unter „Geplant“ nach, bevor du die Zeit neu wählst.",
@@ -5933,15 +5958,13 @@
       "providerChosen": "Mein Postfach ist bei {provider}.",
       "iAm": "Ich bin <address></address> mit dem Passwort <password></password>.",
       "iAmAppPassword": "Ich bin <address></address> mit dem App-Passwort <password></password>.",
-      "seenAs": "Andere sehen mich als <name></name>.",
       "addressLabel": "E-Mail-Adresse des Postfachs",
       "addressBlank": "E-Mail-Adresse",
       "passwordLabel": "Passwort des Postfachs",
       "hiddenBlank": "eintippen",
       "appHiddenBlank": "16 Buchstaben",
-      "nameLabel": "Dein Name (freiwillig)",
-      "nameHint": "Wird den Empfängern neben deiner Adresse angezeigt.",
-      "nameBlank": "Name",
+      "nameLabel": "Dein Name",
+      "nameHint": "Andere sehen ihn neben deiner Adresse.",
       "imapHost": "Eingangsserver (IMAP)",
       "imapPort": "IMAP-Port",
       "smtpHost": "Ausgangsserver (SMTP)",
@@ -6705,7 +6728,8 @@
       },
       "mailboxPassword": {
         "title": "Melde dich erneut an, damit dieses Postfach wieder synchronisiert wird",
-        "named": "Melde dich erneut an, damit {address} wieder synchronisiert wird"
+        "named": "Melde dich erneut an, damit {address} wieder synchronisiert wird",
+        "many": "Melde dich erneut an, damit {count} Postfächer wieder synchronisiert werden"
       },
       "mailboxSync": {
         "title": "Ein Postfach synchronisiert nicht",
@@ -6802,6 +6826,7 @@
       "done": "Erledigt"
     },
     "stamp": {
+      "today": "Heute {time}",
       "yesterday": "gestern {time}"
     },
     "step": {
@@ -6900,6 +6925,7 @@
       "noRecipientsWhy": "Das sind die neueren Mails an diese Adresse. Ältere Mails an diese Adresse lassen sich noch nicht auflisten.",
       "bySenderWhy": "Dein ganzes Postfach wird nur nach Absender durchsucht. Ältere Mails an diese Adresse werden deshalb noch nicht mitgezählt.",
       "shown": "die ersten {shown} werden gezeigt",
+      "filteredLimit": "Nur die ersten {shown} Archivtreffer wurden durchsucht.",
       "importing": "Der Rest deiner Mails ist noch nicht synchronisiert.",
       "empty": {
         "all": "Nichts von oder an {address}.",
@@ -8143,6 +8169,7 @@
       "tooLarge": "Nicht gesendet. Die Nachricht ist zu groß zum Senden. Kürze sie und sende sie nochmal.",
       "stagingRefused": "Nicht gesendet. Entferne die größten Anhänge und sende den Entwurf erneut.",
       "draftChanged": "Nicht gesendet. Prüfe die Änderungen aus einem anderen Fenster oder Gerät.",
+      "senderNameChanged": "Nicht gesendet. Der Absendername hat sich geändert. Prüfe „Von“, bevor du erneut sendest.",
       "notSavedFirst": "Nicht gesendet. Speichere zuerst den Entwurf und versuche es erneut.",
       "draftUnsaved": "Nicht gesendet. Änderungen nicht gespeichert. Prüfe sie und sende erneut.",
       "scheduleUnconfirmed": "Wir konnten nicht bestätigen, dass der Versand geplant ist. Vielleicht ist die Nachricht schon weg. Schau in „Gesendet“ und unter „Geplant“ nach, bevor du die Zeit neu wählst.",
@@ -8269,6 +8296,12 @@
       "embedded": "{filename} (eingebettet)",
       "tooLarge": "Die weitergeleiteten Dateien sind über {limit}. Entferne einige, um sie zu senden.",
       "totalTooLarge": "Das ist über den {limit}, die dein Mailserver annimmt. Entferne einige Dateien, um sie zu senden."
+    },
+    "sendAs": {
+      "question": "Als {name} senden?",
+      "use": "Namen verwenden",
+      "leave": "So lassen",
+      "failed": "Der Absendername konnte nicht gespeichert werden. Versuche es erneut."
     },
     "from": {
       "label": "Von",

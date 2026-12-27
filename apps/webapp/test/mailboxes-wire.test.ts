@@ -47,6 +47,7 @@ vi.mock("../app/api-client", async () => {
       organize: call("organize"),
       release: call("release"),
       dismissInboundQuiet: call("dismissInboundQuiet"),
+      answerSenderName: call("answerSenderName"),
       selfCheck: call("selfCheck"),
       filings: call("filings"),
       retryFilings: call("retryFilings"),
@@ -115,6 +116,12 @@ describe("toMailboxRow narrows a row at the seam", () => {
     expect(toMailboxRow({ ...DTO, id: raw } as MailboxDTO)).toBeNull();
   });
 
+  it("the name a new letter may offer passes through; absent stays absent, as from an older server", async () => {
+    const { toMailboxRow } = await load();
+    expect(toMailboxRow({ ...DTO, senderNameOffer: "Mila Brunner" })).toMatchObject({ displayName: null, senderNameOffer: "Mila Brunner" });
+    expect("senderNameOffer" in toMailboxRow(DTO)!).toBe(false);
+  });
+
   it("an unknown role is read as an organizer, as every older server meant", async () => {
     const { toMailboxRow } = await load();
     expect(toMailboxRow({ ...DTO, organizerRole: "something-new" } as unknown as MailboxDTO)!.organizerRole).toBe("organizer");
@@ -133,6 +140,30 @@ describe("the account's service status reaches every row of the list", () => {
     mockAnswer = { items: ids.map((id) => ({ ...DTO, id })) };
     const plain = await wire.list({ counts: false });
     expect(plain.ok && plain.value.every((r) => !("service" in r))).toBe(true);
+  });
+});
+
+describe("the answer to a new letter's question about the sender name", () => {
+  it("goes to the mailbox asked as yes or no, no name with it, and answers the name that stands there", async () => {
+    const { wire, member } = await web();
+    const answer = member(wire.answerSenderName);
+    mockAnswer = { ...DTO, displayName: "Mila Brunner" };
+    expect(await answer(ID, true)).toEqual({ ok: true, value: { displayName: "Mila Brunner" } });
+    mockAnswer = DTO;
+    expect(await answer(ID, false)).toEqual({ ok: true, value: { displayName: null } });
+    expect(mockSent).toEqual([
+      { route: "answerSenderName", args: [ID, true] },
+      { route: "answerSenderName", args: [ID, false] },
+    ]);
+  });
+
+  it("a refusal and an id that is none are answers, never a throw", async () => {
+    const { wire, member, ApiError } = await web();
+    const answer = member(wire.answerSenderName);
+    expect((await answer("../x" as MailboxId, false)).ok).toBe(false);
+    expect(mockSent).toEqual([]);
+    mockThrow = new ApiError(409, "conflict", "the name changed; ask again");
+    expect(await answer(ID, true)).toMatchObject({ ok: false, refusal: { status: 409, code: "conflict" } });
   });
 });
 

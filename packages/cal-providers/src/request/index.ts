@@ -109,39 +109,54 @@ export { fixedHostRequest } from "./fixed-host.js";
 export { hopOf, originOf, type Hop } from "./shape.js";
 
 const SECONDS = /^\d+$/;
+const WEEKDAY = /^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)$/;
+const HTTP_DATE = /^[A-Z][a-z]{2}, \d{2} [A-Z][a-z]{2} \d{4} \d{2}:\d{2}:\d{2} GMT$/;
 
 /**
  * How long the answer asks to be left alone (Retry-After, in seconds or as a date), in milliseconds:
  * never below nothing and never above a day. A run of digits is seconds however it is padded; a run
- * past any ceiling is held at the ceiling. Two or more runs after commas are seconds too, and the
- * longest of them is the wait. `null` when it does not say, or not readably.
+ * past any ceiling is held at the ceiling. Several delays may be listed after commas, seconds and
+ * whole dates mixed, and the longest of them is the wait. `null` when it does not say, or not readably.
  */
 export function retryAfterMs(res: HttpResponse, clock: Clock, ceiling = MAX_RETRY_AFTER_MS): number | null {
   const raw = res.header("retry-after");
   if (raw === null) return null;
   const text = raw.trim();
-  const pair = pairOfSeconds(text);
+  const now = clock.now();
+  const list = listOfDelays(text, now);
   let ms: number;
-  if (pair !== null) ms = pair;
+  if (list !== null) ms = list;
   else if (SECONDS.test(text)) ms = Number(text) * 1000;
-  else ms = Date.parse(text) - clock.now();
+  else ms = Date.parse(text) - now;
   return Number.isNaN(ms) ? null : Math.min(Math.max(ms, 0), ceiling);
 }
 
 /**
- * Several delays asked for at once: one comma-separated sequence of two or more runs of digits. Any
- * piece that is not a run — a date among them — leaves the whole line to the reading it had.
+ * Several delays asked for at once: comma-separated values, each seconds or a whole date, a bare
+ * weekday field belonging to the date that follows it. The longest wait is returned only when every
+ * value reads and there are at least two; `null` leaves the whole line to the reading it had.
  */
-function pairOfSeconds(text: string): number | null {
-  const pieces = text.split(",");
-  if (pieces.length < 2) return null;
-  const values: number[] = [];
-  for (const piece of pieces) {
-    const cut = piece.trim();
-    if (!SECONDS.test(cut)) return null;
-    values.push(Number(cut));
+function listOfDelays(text: string, now: number): number | null {
+  const fields = text.split(",");
+  let longest: number | null = null;
+  let count = 0;
+  for (let at = 0; at < fields.length; at++) {
+    let field = fields[at]!.trim();
+    if (WEEKDAY.test(field) && at + 1 < fields.length) {
+      field = `${field}, ${fields[at + 1]!.trim()}`;
+      at++;
+    }
+    let ms: number;
+    if (SECONDS.test(field)) ms = Number(field) * 1000;
+    else if (HTTP_DATE.test(field)) {
+      const parsed = Date.parse(field);
+      if (!Number.isFinite(parsed)) return null;
+      ms = parsed - now;
+    } else return null;
+    count++;
+    if (longest === null || ms > longest) longest = ms;
   }
-  return values.reduce((longest, value) => Math.max(longest, value), 0) * 1000;
+  return count >= 2 ? longest : null;
 }
 
 /** A body as text: UTF-8, a byte-order mark taken off. No other character set is honoured. */

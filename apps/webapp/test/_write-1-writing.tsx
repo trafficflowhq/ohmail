@@ -22,6 +22,8 @@ import {
 } from "@ohmail/client-engine";
 import type { EngineDraft, EngineMessage, EngineMutation } from "@ohmail/wire";
 import { EngineContext } from "@ohmail/app-logic/engine";
+import { MailStateContext } from "@ohmail/app-logic/mail-state";
+import { useSenderNames, type AnswerSenderName } from "@ohmail/app-logic/writing/sender-names";
 import { KeymapContext, useKeymapStore } from "@ohmail/app-logic/keys";
 import { SYNC_SETTLED } from "@ohmail/app-logic/session/sync-scheduler";
 import type { ToastOptions } from "@ohmail/app-logic/press/report";
@@ -72,6 +74,15 @@ export interface WritingWorld {
   unmount(): Promise<void>;
 }
 
+/** The account's mailboxes as the server has them, and its door for the answer to "Send as …?". */
+export interface AskedAccount {
+  /** What the roster read answers now. */
+  rows(): typeof ROSTER;
+  readonly answer: AnswerSenderName;
+}
+
+const NOBODY_ASKED: AnswerSenderName = () => new Promise(() => undefined);
+
 const roots: Root[] = [];
 /** The account with a second address beside the first. */
 const TWO = [...ROSTER, { ...ROSTER[0]!, id: "mb2", address: "me2@example.invalid", createdAt: "2026-09-02T00:00:00.000Z" }];
@@ -111,7 +122,7 @@ function Bare({
   view,
   consent,
   pictures,
-  roster,
+  roster: standing,
   send,
   replySend,
   heldReply,
@@ -119,8 +130,10 @@ function Bare({
   draftWire,
   metered,
   noCredits,
+  asked,
   entry,
 }: {
+  asked: AskedAccount | undefined;
   draftWire: DraftReplyWire | undefined;
   metered: boolean;
   noCredits: boolean;
@@ -139,6 +152,10 @@ function Bare({
   entry: typeof WRITE;
 }) {
   const t = GROUND_CATALOGUE;
+  const [read, setRead] = React.useState(() => asked?.rows());
+  const roster = read ?? standing;
+  const reread = React.useCallback(async () => setRead(asked?.rows()), [asked]);
+  const senderNames = useSenderNames(roster, asked?.answer ?? NOBODY_ASKED, reread);
   const subscribe = React.useCallback((cb: () => void) => engine.subscribe(cb), [engine]);
   React.useSyncExternalStore(subscribe, () => engine.read().version());
   const reader = engine.read();
@@ -197,6 +214,7 @@ function Bare({
     onMailtoDraftSeeded: undefined,
     scope,
     draftReplyWire: draftWire ?? "none",
+    ...(asked ? { senderNameShown: senderNames.shown, rereadMailboxes: () => void reread() } : {}),
   } as never);
   if (!view && sheet === undefined) return null;
   const options = optionsFromFacts(roster);
@@ -220,10 +238,13 @@ function Bare({
   return h(Keys, {
     children: h(WriteAbove, {
       writing: writing as never,
-      beside: { ...writeBesideOf(engine, scope, "strict", metered, fileSize, ONLINE), ...(pictures ? { pictures } : {}) },
+      beside: { ...writeBesideOf(engine, scope, "strict", metered, fileSize, ONLINE), ...(pictures ? { pictures } : {}), ...(asked ? { senderNames } : {}) },
       children:
         sheet === undefined
-          ? h(entry.Letter, { route, plan: PLAN, keysHere: true } as never)
+          ? h(MailStateContext.Provider, {
+              value: asked ? ({ mailboxes: roster } as never) : null,
+              children: h(entry.Letter, { route, plan: PLAN, keysHere: true } as never),
+            })
           : h(React.Fragment, null, h(entry.reply.Sheet, { letters: sheet }), h(Panel, { entry })),
     }),
   });
@@ -255,6 +276,8 @@ export async function mountWriting(
     draftWire?: DraftReplyWire;
     metered?: boolean;
     noCredits?: boolean;
+    /** An account whose mailboxes may still have the question about their sender name. */
+    asked?: AskedAccount;
     /** The language the screen is in (Write's words read in it; the composition's own words stay the ground's English). */
     locale?: "en" | "de";
   } = {},
@@ -311,6 +334,7 @@ export async function mountWriting(
               draftWire: o.draftWire,
               metered: o.metered ?? true,
               noCredits: o.noCredits ?? false,
+              asked: o.asked,
               entry: WRITE,
             }),
           }),

@@ -51,7 +51,7 @@ function PileItem({
 }) {
   const m = row.message;
   const who = m ? { name: m.from.name?.trim() || m.from.address, address: m.from.address } : null;
-  const back = row.entry.resurfaceAt ? backStamp(row.entry.resurfaceAt, tl, locale) : null;
+  const back = row.entry.resurfaceAt ? backStamp(row.entry.resurfaceAt, tl, locale, model.now) : null;
   const name = who?.name ?? row.entry.title;
   const subject = m?.subject || row.entry.subtitle || row.entry.title;
   const open = m !== null && model.cursor === m.id;
@@ -93,7 +93,8 @@ function PileItem({
       onOpen={m ? () => model.open(row) : undefined}
       listing={{
         name: `${name}: ${subject}`,
-        spoken: m ? (m.unread ? ohbox("row.unread") : ohbox("row.read")) : undefined,
+        /* The day and the hour stand beside the button, not in it: said here, as an Ohbox row says when it came. */
+        spoken: [back, m && (m.unread ? ohbox("row.unread") : ohbox("row.read"))].filter(Boolean).join(" · "),
         selected: selection.ids.length ? pick.picked === true : open,
         stop: open,
         place: { at: index + 1, of: model.rows.length },

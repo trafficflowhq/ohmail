@@ -1648,6 +1648,10 @@ export interface MailboxDTO {
   provider: string;
   address: string;
   displayName: string | null;
+  /** The person's own name, where this mailbox sends none and nobody was ever asked: a new letter may offer it once. */
+  senderNameOffer?: string;
+  /** When a person last decided this mailbox's sender name, none included. Absent: nobody did, or an older server. */
+  senderNameDecidedAt?: string;
   status: string;
   /**
    * Last successful worker cycle, ISO-8601, or `null` for a mailbox that has never synced.
@@ -2451,7 +2455,8 @@ export const devices = {
 export interface CreateMailboxBody {
   provider: string;
   address: string;
-  displayName?: string;
+  /** The name letters carry; `null`: none, as the form showed it. Left out, the server decides. */
+  displayName?: string | null;
   /**
    * `port`/`secure` OMITTED asks the server's probe to auto-detect: 993 implicit TLS first,
    * then 143 STARTTLS, storing whichever it proved. Presets keep sending their known pair.
@@ -2509,6 +2514,9 @@ export const mailboxes = {
    */
   dismissInboundQuiet: (id: string) =>
     api<MailboxDTO>(`/mailboxes/${id}/inbound-quiet/dismiss`, { method: "POST", body: {} }),
+  /** The answer to a new letter's one question, "Send as …?": yes writes the person's own name, no writes none. */
+  answerSenderName: (id: string, use: boolean) =>
+    api<MailboxDTO>(`/mailboxes/${id}/sender-name`, { method: "POST", body: { use } }),
   /**
    * `POST /mailboxes` is `stepUp`-gated — it writes envelope-encrypted credentials. During
    * onboarding the passkey/TOTP enrollment that just happened IS the fresh second factor, so

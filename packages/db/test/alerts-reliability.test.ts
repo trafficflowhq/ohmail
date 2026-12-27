@@ -1784,6 +1784,8 @@ describe("the rule census", () => {
   const EVERY_KIND: readonly AlertKind[] = [
     "worker_down", "worker_degraded",
     "sends_stuck", "sync_lag", "storage_at_cap",
+    // Driven firing, clear and through the mail policy in `sign-in-refused-alert.test.ts`.
+    "sign_in_refused",
     "device_sync_stale", "session_sync_stale", "session_reuse_revoked",
     "credential_replay_wide",
     // Rule 9c, reachable from `evaluateAlerts` and driven at, below and outside its window in

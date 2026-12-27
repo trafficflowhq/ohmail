@@ -40,6 +40,26 @@ fn an_address_no_renderer_drew_is_refused_at_the_door() {
     assert_eq!(popup_route(PROBE, Some(&set), Activation::Person), PopupRoute::Browser(PROBE.to_string()));
 }
 
+/// A REFUSED MAILBOX'S FORM ON THE WEB, which a copy of a hosted account links: the address the window composes is
+/// refused until the row that draws it is on screen, opens on the person's click with its mailbox whole, and lends
+/// nothing to another mailbox's. Mutation: admit it by host or up to its fragment → the last row is admitted.
+#[test]
+fn a_mailbox_form_on_the_web_opens_only_as_the_link_its_row_drew() {
+    let form = "https://ohmail.app/login#/settings/mailboxes?mailbox=0a000000-0000-4000-8000-000000000001";
+    let other = "https://ohmail.app/login#/settings/mailboxes?mailbox=0a000000-0000-4000-8000-000000000002";
+    let empty = Rendered::default();
+    assert_eq!(
+        popup_route(form, Some(&empty), Activation::Person),
+        PopupRoute::Refused { url: form.to_string(), why: Why::Unrendered }
+    );
+    let set = reported("row", &[form]);
+    assert_eq!(popup_route(form, Some(&set), Activation::Person), PopupRoute::Browser(form.to_string()));
+    assert_eq!(
+        popup_route(other, Some(&set), Activation::Person),
+        PopupRoute::Refused { url: other.to_string(), why: Why::Unrendered }
+    );
+}
+
 /// A SCRIPT OPENS NOTHING, reported or the shell's own: the refusal names the gesture, in its own
 /// word. Mutation: open on the set alone → red; name the refusal `unrendered` → red.
 #[test]

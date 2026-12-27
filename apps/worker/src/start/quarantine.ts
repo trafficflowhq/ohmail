@@ -1,6 +1,8 @@
 import { isImapBoundExceeded, type MailboxAdapter, ImapConnectionClosedError, MAX_PROVIDER_WAIT_MS, providerRefusal } from "@trafficflow/core/adapters/imap";
 import { LeaseUnavailableError } from "@ohmail/organizer/lease";
 import { breachSetAside } from "@ohmail/organizer/dead-letter";
+import type { Tx } from "@trafficflow/db";
+import { noteRefusedSignIn } from "@trafficflow/db/cloud";
 import {
   type MailboxErrorPhase, classifyMailboxError, isProviderRefusal, markMailboxReadLimited,
   markMailboxProviderUnavailable, markMailboxFailed, mailboxErrorDetail, markMailboxConnected,
@@ -43,7 +45,8 @@ export function quarantineSection(scope: WorkerScope): void {
         ? Math.min(scope.retryBaseMs * 16, scope.retryMaxMs) : scope.retryMaxMs;
       const wait = Math.max(Math.min(scope.backoffFor(attempts), limit),
         soft === "provider_unavailable" ? Math.min(hint, scope.retryMaxMs) : Math.min(hint, limit));
-      const retryAt = Date.now() + wait;
+      const at = new Date();
+      const retryAt = at.getTime() + wait;
       scope.quarantine.set(mailboxId, {
         attempts, retryAt,
         reason: reason instanceof Error ? reason.message : String(reason),
@@ -53,7 +56,7 @@ export function quarantineSection(scope: WorkerScope): void {
         // Mail migration 0039: the same statement now also records WHEN. That is what makes this backoff
         // survive a restart and — the point of the column — releasable by an operator, because
         // until now the only exits from quarantine were the ladder expiring and a redeploy.
-        const opts = { fence: scope.fence, retryAfter: new Date(retryAt), kickAsRead, preserveOrganizerFolderBlock: true };
+        const opts = { fence: scope.fence, retryAfter: new Date(retryAt), kickAsRead, preserveOrganizerFolderBlock: true, now: at };
         const written = soft === "read_limited"
           ? await markMailboxReadLimited(scope.forAccount(accountId).db, mailboxId, opts)
           : soft === "provider_unavailable"
@@ -71,6 +74,7 @@ export function quarantineSection(scope: WorkerScope): void {
           if (held) held.persisted = true;
         }
         if (written && soft) scope.noteBlock(scope.readLimited, mailboxId, soft);
+        if (written && !soft && code === "auth") await noteRefused(mailboxId, accountId, at);
         if (!written) {
           scope.quarantine.delete(mailboxId);
           // A newer sign-in, a disconnect or a leader change supersedes this attempt.
@@ -94,6 +98,20 @@ export function quarantineSection(scope: WorkerScope): void {
         ...(soft ? { syncBlockedReason: soft } : { errorCode: code }),
         ...(bounded ? { ceiling: reason.bound, ceilingLimit: reason.limit } : {}),
       });
+    }
+
+    /**
+     * Note one try the provider refused, at its own time, for the mail and the operators' alert about a refused
+     * sign-in (cloud 0114). Only where a plan is metered: nobody reads it elsewhere. Bookkeeping, so its failure is
+     * one line: the next refused try is noted again, and the lifecycle pass makes up for a missing one.
+     */
+    async function noteRefused(mailboxId: string, accountId: string, at: Date): Promise<void> {
+      if (!scope.spend) return;
+      try {
+        await noteRefusedSignIn(scope.forAccount(accountId).db as unknown as Tx, { accountId, mailboxId, at });
+      } catch (err) {
+        scope.log.warn("refused_sign_in_note_failed", { mailboxId, accountId, err, reason: "the refused try could not be noted; the next one is" });
+      }
     }
 
     /**

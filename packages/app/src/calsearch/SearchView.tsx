@@ -225,7 +225,8 @@ function EventHit({
   const locale = useLocale();
   const menu = useCalendarMenu();
   const { item, startMinute, endMinute } = hit;
-  const description = useRowDescription(item.waits, item.status);
+  // A later letter says its word on the second line already, so the row does not also ask to answer.
+  const description = useRowDescription(item.waits && !("letter" in item), item.status);
   const time =
     startMinute === null
       ? t("allDay")
@@ -270,6 +271,8 @@ function useSearchCursor(found: ReturnType<typeof useFound>, acts: RangeActs) {
   const firstHit = found.date ? 1 : 0;
   const lastRow = Math.max(0, found.hits.length + firstHit - 1);
   const at = Math.min(cursor, lastRow);
+  /* A list that shrinks pulls the cursor back at once, so Enter never stands on a row that is gone. */
+  if (cursor !== at) setCursor(at);
   const preview = useMailPatterns();
   const listing = (index: number) =>
     preview

@@ -37,6 +37,8 @@ const mailboxes = ["workshop", "personal", "association"].map((id) => ({
   organizeConsentedAt: stamp(-180),
   initialImportCompletedAt: stamp(-180),
   createdAt: stamp(-8000),
+  // The mailbox a new letter goes from sends without a name, and nobody was asked about it yet.
+  ...(id === "association" ? { displayName: null, senderNameOffer: "Mila Sommer" } : {}),
 }));
 
 function letter(id, index) {
@@ -326,6 +328,8 @@ export function world(language, empty, preview = false) {
       ],
     },
     "/mailboxes": { items: mailboxes },
+    "/mailboxes/oauth/microsoft/availability": { available: false },
+    "/mail/oauth/google/availability": { available: false },
     "/reports/client": {},
     "/consent/settings": {},
     "/consent": {

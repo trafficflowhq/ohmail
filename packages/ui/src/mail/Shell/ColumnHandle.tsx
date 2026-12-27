@@ -7,6 +7,7 @@ import {
   type RefObject,
 } from "react";
 import { cssPoint, cssRect } from "../../base/ui-zoom.js";
+import { isComposingKey } from "../../base/Overlays/composing-key.js";
 import "./column-handle.css";
 
 export interface ColumnHandleProps {
@@ -53,22 +54,13 @@ export function ColumnHandle({
   useLayoutEffect(() => () => from.current?.release(), []);
 
   const key = (event: KeyboardEvent<HTMLDivElement>) => {
+    /* A press the page has already refused, or one that ends a word being composed (keyCode 229), belongs elsewhere. */
+    if (event.defaultPrevented || isComposingKey(event.nativeEvent)) return;
     /* Alt or Command with an arrow belongs to the browser or window manager (Back, Forward, tab moves), never to this column. */
     if ((event.altKey || event.metaKey) && (event.key === "ArrowLeft" || event.key === "ArrowRight")) return;
-    /* A lone Enter gives the theme's own width, as a double press does. A modifier, a composing or already
-       refused press belongs elsewhere; a key held down resets once, not again. */
+    /* A lone Enter gives the theme's own width, as a double press does; a key held down resets once, not again. */
     if (event.key === "Enter" && onReset) {
-      if (
-        event.repeat ||
-        event.ctrlKey ||
-        event.metaKey ||
-        event.shiftKey ||
-        event.altKey ||
-        event.nativeEvent.isComposing ||
-        event.nativeEvent.keyCode === 229 ||
-        event.defaultPrevented
-      )
-        return;
+      if (event.repeat || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
       event.preventDefault();
       onReset();
       return;

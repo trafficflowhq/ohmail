@@ -82,7 +82,9 @@ export function connectWireOver(
     /* The mode is the caller's, stated: `seed` reconfigures the install, `add` writes a row beside it. */
     connect: (input, mode) =>
       answered(async (): Promise<Connected> => {
-        const made = await old.connect(inputOf(input), mode);
+        const body = inputOf(input);
+        if (input.displayName !== undefined) body.displayName = input.displayName;
+        const made = await old.connect(body, mode);
         const mailboxId = mailboxIdOfAnswer((made as { id?: unknown } | null)?.id);
         if (mailboxId === null) throw NO_ID;
         return { mailboxId, address: null };

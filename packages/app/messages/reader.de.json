@@ -48,6 +48,8 @@
     "resurface": {
       "several": "Wieder auftauchen · {count}",
       "now": "Jetzt",
+      "thisMorning": "Heute Morgen",
+      "today": "Heute",
       "tomorrow": "Morgen",
       "nextWeek": "Nächste Woche",
       "time": "Uhrzeit",

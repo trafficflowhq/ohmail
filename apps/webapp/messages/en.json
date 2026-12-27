@@ -1726,6 +1726,7 @@
     "saidAgain": "Search again",
     "saidBounded": "{count, select, 1 {This is the best match.} other {These are the {count} best matches.}} Sort by date to see them all.",
     "saidBoundedEmpty": "Nothing in recent mail matches.",
+    "saidOlderMatches": "Older mail may contain more matches.",
     "saidCutShort": "The search took too long and stopped before it finished. Search older mail, or use more specific words.",
     "saidBoundedFurther": "Search older mail",
     "saidJunk": "Search does not reach your mail server’s Junk folder, because ohmail keeps no copy of it.",
@@ -1890,6 +1891,7 @@
     "statusUploadDropped": "Not sent. The connection dropped. Your draft is kept, so try again.",
     "statusNotSignedIn": "Not sent. Sign in again under Mailboxes, then send your draft.",
     "statusDraftChanged": "Not sent. Review edits from another window or device before sending.",
+    "statusSenderNameChanged": "Not sent. The sender name changed. Check From before you send again.",
     "statusNotSavedFirst": "Not sent. Save the draft first and try again.",
     "statusDraftUnsaved": "Not sent. Your edits weren’t saved. Check the draft and retry.",
     "statusScheduleUnconfirmed": "We couldn’t confirm that this was scheduled, and it may have gone already. Look in Sent and under Scheduled before you set a time again.",
@@ -2532,6 +2534,8 @@
     "resurface": {
       "several": "Resurface · {count}",
       "now": "Now",
+      "thisMorning": "This morning",
+      "today": "Today",
       "tomorrow": "Tomorrow",
       "nextWeek": "Next week",
       "time": "Time",
@@ -3538,6 +3542,22 @@
     "oauth_google_consent_declined": "The Google sign-in was cancelled, so nothing was connected.",
     "oauth_google_consent_failed": "Google could not complete the sign-in. Try again.",
     "oauth_google_state_invalid": "That Google sign-in link is no longer valid. Start again from here.",
+    "googleReturn_state_invalid": "That Google sign-in is no longer valid, so nothing was changed. Start it again.",
+    "googleReturn_state_expired": "That Google sign-in took too long, so nothing was changed. Start it again.",
+    "googleReturn_state_spent": "That Google sign-in was already used. If the mailbox still needs it, start it again.",
+    "googleReturn_state_spent_connected": "That Google sign-in was already used. The mailbox is connected.",
+    "googleReturn_account_mismatch": "That Google sign-in was started from another ohmail account, so nothing was changed.",
+    "googleReturn_provider_unavailable": "Google could not be reached, so nothing was changed. Try again in a moment.",
+    "googleReturn_exchange_failed": "Google did not finish the sign-in, so nothing was changed. Start it again.",
+    "googleReturn_no_refresh_token": "Google did not give ohmail lasting access, so nothing was changed. Sign in again.",
+    "googleReturn_no_address": "Google did not say which address signed in, so nothing was changed. Start it again.",
+    "googleReturn_oauth_unconfigured": "Signing in with Google is not set up here, so nothing was changed.",
+    "googleReturn_address_mismatch": "That was another Google account. Sign in with the mailbox's own address; nothing was changed.",
+    "googleReturn_missing_permissions": "ohmail needs the permission to read, send and organise your Gmail. Sign in again and keep that box ticked.",
+    "googleReturn_paid_plan_required": "Signing in with Google is available on paid plans. Connect Gmail with an App Password.",
+    "googleReturn_google_seats_full": "Signing in with Google is not available for new Gmail addresses right now. Connect Gmail with an App Password.",
+    "googleReturn_mailbox_gone": "The mailbox this Google sign-in was for is no longer connected, so nothing was changed.",
+    "googleReturn_session_changed": "You signed in to ohmail again after starting this Google sign-in, so nothing was changed. Start it again.",
     "blocked_email_unverified": "Connecting a mailbox needs a confirmed address. Open the link in the mail we sent when you signed up.",
     "blocked_cannot_add": "This account cannot take on another mailbox right now.",
     "blocked_at_limit": "Every mailbox this plan includes is already connected.",
@@ -3557,6 +3577,10 @@
     "senderNameLabel": "Your name",
     "senderNamePlaceholder": "Leave blank to send with the address alone",
     "senderNameNote": "Recipients see this beside the mailbox address. Leave it blank to send with the address alone.",
+    "senderNameHint": "People see it beside your address.",
+    "nameLeft": "{address} is connected. The server added the name {name} and wouldn’t remove it.",
+    "nameLeftRetry": "Try again",
+    "nameLeftKeep": "Keep {name}",
     "senderNameUnset": "No name set",
     "senderNameInvalid": "Your name can hold up to 100 characters, on one line.",
     "senderNameSaving": "Saving…",
@@ -4889,6 +4913,7 @@
     "statusUploadDropped": "Not sent. The connection dropped. Your draft is kept, so try again.",
     "statusNotSignedIn": "Not sent. Sign in again under Mailboxes, then send your draft.",
     "statusDraftChanged": "Not sent. Review edits from another window or device before sending.",
+    "statusSenderNameChanged": "Not sent. The sender name changed. Check From before you send again.",
     "statusNotSavedFirst": "Not sent. Save the draft first and try again.",
     "statusDraftUnsaved": "Not sent. Your edits weren’t saved. Check the draft and retry.",
     "statusScheduleUnconfirmed": "We couldn’t confirm that this was scheduled, and it may have gone already. Look in Sent and under Scheduled before you set a time again.",
@@ -5933,15 +5958,13 @@
       "providerChosen": "My mail is with {provider}.",
       "iAm": "I’m <address></address> with password <password></password>.",
       "iAmAppPassword": "I’m <address></address> with app password <password></password>.",
-      "seenAs": "People see me as <name></name>.",
       "addressLabel": "Mailbox email address",
       "addressBlank": "email address",
       "passwordLabel": "Mailbox password",
       "hiddenBlank": "type it",
       "appHiddenBlank": "16 letters",
-      "nameLabel": "Your name (optional)",
-      "nameHint": "Shown to the people you write to, beside your address.",
-      "nameBlank": "name",
+      "nameLabel": "Your name",
+      "nameHint": "People see it beside your address.",
       "imapHost": "Incoming server (IMAP)",
       "imapPort": "IMAP port",
       "smtpHost": "Outgoing server (SMTP)",
@@ -6705,7 +6728,8 @@
       },
       "mailboxPassword": {
         "title": "Sign in again to resume syncing this mailbox",
-        "named": "Sign in again to resume syncing {address}"
+        "named": "Sign in again to resume syncing {address}",
+        "many": "Sign in again to resume syncing {count} mailboxes"
       },
       "mailboxSync": {
         "title": "A mailbox is not syncing",
@@ -6802,6 +6826,7 @@
       "done": "Done"
     },
     "stamp": {
+      "today": "Today {time}",
       "yesterday": "yesterday {time}"
     },
     "step": {
@@ -6900,6 +6925,7 @@
       "noRecipientsWhy": "This is the recent mail sent to this address. Older mail sent to it cannot be listed yet.",
       "bySenderWhy": "Your whole mailbox is searched by sender only, so older mail sent to this address is not counted yet.",
       "shown": "showing the first {shown}",
+      "filteredLimit": "Only the first {shown} archive results were searched.",
       "importing": "The rest of your mail has not synced yet.",
       "empty": {
         "all": "Nothing from or to {address}.",
@@ -8140,6 +8166,7 @@
       "tooLarge": "Not sent. It's too large to send. Shorten it and send again.",
       "stagingRefused": "Not sent. Remove the largest attachments from your draft and try again.",
       "draftChanged": "Not sent. Review edits from another window or device before sending.",
+      "senderNameChanged": "Not sent. The sender name changed. Check From before you send again.",
       "notSavedFirst": "Not sent. Save the draft first and try again.",
       "draftUnsaved": "Not sent. Your edits weren’t saved. Check the draft and retry.",
       "scheduleUnconfirmed": "We couldn’t confirm that this was scheduled, and it may have gone already. Look in Sent and under Scheduled before you set a time again.",
@@ -8266,6 +8293,12 @@
       "embedded": "{filename} (embedded)",
       "tooLarge": "The forwarded files are over {limit}. Remove some to send it.",
       "totalTooLarge": "This is over the {limit} your mail server takes. Remove some files to send it."
+    },
+    "sendAs": {
+      "question": "Send as {name}?",
+      "use": "Use the name",
+      "leave": "Leave it",
+      "failed": "Couldn’t save the sender name. Try again."
     },
     "from": {
       "label": "From",

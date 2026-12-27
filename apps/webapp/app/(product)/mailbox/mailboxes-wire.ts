@@ -133,6 +133,8 @@ export function webMailboxesWire(): MailboxesWire {
         if (row === null || row.id !== id) throw new TypeError("another mailbox");
         return row;
       }),
+    answerSenderName: (id, use) =>
+      byId(id, async () => ({ displayName: (await mailboxApi.answerSenderName(id, use)).displayName ?? null })),
     selfCheck: (id) => byId(id, () => mailboxApi.selfCheck(id)),
     filings: {
       read: (id) => byId(id, () => mailboxApi.filings(id)),

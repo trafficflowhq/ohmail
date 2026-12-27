@@ -1,7 +1,7 @@
 import type { Dispatch, ReactNode, SetStateAction } from "react";
 import { AccountRow } from "@ohmail/ui/mail";
 import { displayAddress } from "@ohmail/app-logic/text/idn";
-import { mailboxErrorKey } from "@ohmail/app-logic/mail-state/mailbox-error-key";
+import { isSignInError, mailboxErrorKey } from "@ohmail/app-logic/mail-state/mailbox-error-key";
 import { drawsTakeover } from "@ohmail/app-logic/mailboxes/pane/organizer";
 import { statusKey } from "@ohmail/app-logic/mailboxes/pane/rows";
 import { rowStateOf, standingOf } from "@ohmail/app-logic/mailboxes/pane/said";
@@ -16,7 +16,8 @@ import { useFigure, useSay, useStamps } from "./say.js";
 /** Host operations that need a local confirmation or a server-specific form. */
 export interface MailboxActions {
   readonly onComputer: boolean;
-  readonly signIn?: () => void;
+  /** Opens the host's own form for this row; `answered` is told once the sign-in was taken. */
+  readonly signIn?: (answered: () => void) => void;
   readonly setup?: () => void;
   readonly remove?: (button: HTMLButtonElement) => void;
   readonly sender?: { edit(): void; readonly form: ReactNode } | null;
@@ -44,10 +45,15 @@ export interface RowProps {
   readonly canAdd: boolean;
   readonly importingSole: boolean;
   /** The way to where this host's mailboxes are changed, if it has one. */
-  readonly out: { readonly label: string; open(): void } | null;
+  readonly out:
+    { readonly label: string; open(): void } | { readonly label: string; readonly href: string } | null;
   readonly service: HostCapabilities["service"];
-  /** The page's notice was pressed for this mailbox's sign-in: its form comes into sight. */
+  /** This mailbox's form came by itself (the notice, the route's word, the one before it): it comes into sight. */
   readonly pressed: boolean;
+  /** Signed in again here, and its first sync since is still to come. */
+  readonly syncing: boolean;
+  /** The row's connect form ended with a write the server took. */
+  onAnswered(m: MailboxRow): void;
   readonly open: boolean;
   onToggle(): void;
   /** The one row whose connect form stands, if any. */
@@ -70,7 +76,7 @@ export function Row(props: RowProps): ReactNode {
     figure,
     filer: props.filer,
     queued: model.acts.queued.has(m.id),
-    importingSole: props.importingSole,
+    importingSole: props.importingSole || props.syncing,
   });
   const standing = standingOf(m);
   const counted = typeof m.messageCount === "number" && !m.erasure;
@@ -121,10 +127,7 @@ export function Row(props: RowProps): ReactNode {
 /** A sign-in the mail server refused, or a password this install cannot use: only signing in again mends it. */
 export function signInRefused(m: MailboxRow): boolean {
   if (m.syncBlockedReason === "awaiting_credentials") return true;
-  return (
-    m.status === "error" &&
-    /^err_(auth|credential|oauth)/.test(mailboxErrorKey(m.errorCode, m.errorDetail).key)
-  );
+  return m.status === "error" && isSignInError(mailboxErrorKey(m.errorCode, m.errorDetail).key);
 }
 
 /** Whether a row's connect form can stand: an edit the shell can store, or a sign-in the shell can run. */

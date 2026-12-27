@@ -969,6 +969,10 @@ export const MAIL_SCHEMA_MARKERS: ReadonlyArray<SchemaMarker> = [
   ["draft_files", "expires_at"],
   // mail 0258_draft_saved_by: every save of a draft writes it
   ["drafts", "saved_by"],
+  // mail 0259_mailbox_sender_name_decided: every whole read of a mailbox names it
+  ["mailboxes", "sender_name_decided_at"],
+  // the same migration: every appointment writes it, and every whole read of a draft names it
+  ["drafts", "send_name"],
 ] as const;
 
 /**
@@ -1415,7 +1419,7 @@ export const MAIL_EXPECTED_MARKERS =
 // mail 0165_account_storage_recount (one recount of the accounts with an erased mailbox) adds no
 // object: no marker.
 // mail 0220_caldav_host_retry resets poll times without changing the schema.
-export const MAIL_SCHEMA_MARKER_JOURNAL_TAG = "0258_draft_saved_by";
+export const MAIL_SCHEMA_MARKER_JOURNAL_TAG = "0259_mailbox_sender_name_decided";
 
 /** The whole mail tier, in one frozen record: what a mail-tier Postgres host is probed against. */
 export interface MailTier {

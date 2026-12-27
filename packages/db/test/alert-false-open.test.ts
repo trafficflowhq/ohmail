@@ -162,6 +162,10 @@ const KIND_CASES: readonly KindCase[] = [
     kind: "storage_at_cap", key: "storage_at_cap",
     notEvaluated: { pass: W }, evaluatedClear: { pass: { ...W, accountsAtCap: async () => ({ atCap: [], read: 0, total: 0 }) } },
   },
+  {
+    kind: "sign_in_refused", key: "sign_in_refused:a1",
+    notEvaluated: { pass: W }, evaluatedClear: { pass: { ...W, refusedSignIns: async () => ({ refused: [], read: 0, total: 0 }) } },
+  },
   { kind: "device_sync_stale", key: "device_sync_stale:d1", notEvaluated: { pass: W, refuse: [devices] }, evaluatedClear: { pass: W } },
   { kind: "session_sync_stale", key: "session_sync_stale:s1", notEvaluated: { pass: W, refuse: [sessions] }, evaluatedClear: { pass: W } },
   { kind: "session_reuse_revoked", key: "session_reuse_revoked:a1", notEvaluated: { pass: W, refuse: [authEvents] }, evaluatedClear: { pass: W } },

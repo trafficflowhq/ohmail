@@ -1,8 +1,12 @@
 import type { ReactNode } from "react";
 import { Button, Icon } from "@ohmail/ui/base";
-import { SettingActs, SettingNote } from "@ohmail/ui/mail";
-import type { ProviderPreset } from "@ohmail/app-logic/mailboxes/connect/providers";
-import type { Text } from "../../text/index.js";
+import { SettingNote } from "@ohmail/ui/mail";
+import {
+  appPasswordPresetFor,
+  providerById,
+  type ProviderPreset,
+} from "@ohmail/app-logic/mailboxes/connect/providers";
+import { useText, type Text } from "../../text/index.js";
 
 /**
  * The preset's own two links, its prerequisite first: opened only by the person's own press, beside the form and
@@ -10,20 +14,31 @@ import type { Text } from "../../text/index.js";
  */
 export function ProviderHelp({ preset, picker }: { preset: ProviderPreset; picker: Text }): ReactNode {
   if (!preset.helpUrl && !preset.prereqUrl) return null;
-  return (
-    <SettingActs>
-      {preset.prereqUrl ? (
-        <Button kind="quiet" size="s" href={preset.prereqUrl} outside>
-          {picker(`prereq_${preset.id}`)}
-        </Button>
-      ) : null}
-      {preset.helpUrl ? (
-        <Button kind="quiet" size="s" href={preset.helpUrl} outside>
-          {picker(`help_${preset.id}`)}
-        </Button>
-      ) : null}
-    </SettingActs>
+  const link = (href: string, word: string) => (
+    <Button kind="quiet" size="s" href={href} outside wrap>
+      {picker(word)}
+    </Button>
   );
+  return (
+    <div className="mbx-provider-help">
+      {preset.prereqUrl ? link(preset.prereqUrl, `prereq_${preset.id}`) : null}
+      {preset.helpUrl ? link(preset.helpUrl, `help_${preset.id}`) : null}
+    </div>
+  );
+}
+
+/** The preset of a connected mailbox that takes an app password: its stored one, else its address's. */
+export function appPasswordPresetOf(m: { provider: string; address: string }): ProviderPreset | null {
+  const stored = providerById(m.provider);
+  const preset = stored.manual ? appPasswordPresetFor(m.address) : stored;
+  return preset?.appPassword ? preset : null;
+}
+
+/** Beside a connected mailbox's new password: its provider's own pages for one, where it takes an app password. */
+export function NewPasswordPages({ of }: { of: { provider: string; address: string } }): ReactNode {
+  const picker = useText("providerPicker");
+  const preset = appPasswordPresetOf(of);
+  return preset ? <ProviderHelp preset={preset} picker={picker} /> : null;
 }
 
 /**

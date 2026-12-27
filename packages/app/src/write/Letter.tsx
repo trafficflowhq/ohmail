@@ -27,7 +27,7 @@ import { useForwarded } from "./files/Forwarded.js";
 import { letterCap } from "@ohmail/app-logic/write/files";
 import { letterDiscardHeld, letterGoing, Verbs, type SendSaid } from "./verbs/Verbs.js";
 import { Later } from "./verbs/Later.js";
-import { composeStamp, useComposeFromLine, withStamp } from "./head/From.js";
+import { composeStamp, useComposeFromLine, useSenderQuestion, withStamp } from "./head/From.js";
 import { useLetterKeys, useLetterWriting } from "./keys.js";
 import { useSignature } from "./text/Signature.js";
 import { LetterText } from "./text/LetterText.js";
@@ -60,9 +60,10 @@ function LetterWriting({ keysHere, plan }: PaneProps) {
   const { sheet, first } = useComposeFocus(focusFirst, w.compose, t, plan.device === "phone");
   const detach = useDetachCompose(w, keysHere, files.model.attaching.length > 0, sheet);
   const fromLine = useComposeFromLine(w, locked);
+  const sender = useSenderQuestion(w, locked);
   const [laterAnchor, setLaterAnchor] = useState<HTMLElement | null>(null);
   const { mayGo, long, empty, went, pressable, signature, then } = useLetterSend(
-    files.model.attaching.length > 0 || Boolean(w.composeForwardSelection),
+    files.model.attaching.length > 0 || Boolean(w.composeForwardSelection) || sender.holds,
   );
   const [handle, setHandle] = useState<EditorHandle | null>(null);
   const marks = useMarks(handle, !locked, plan.pointer !== "coarse");
@@ -71,12 +72,9 @@ function LetterWriting({ keysHere, plan }: PaneProps) {
   const drafting = draft?.drafting === true;
   const previewing = draft?.preview !== undefined;
   const placeholder = draft?.control ? t("draft.placeholder") : t("placeholder");
-  useLetterKeys(
-    keysHere,
-    pressable && !previewing && laterAnchor === null,
-    () => then("send"),
-    () => then("leave"),
-  );
+  const keysSend = pressable && !previewing && laterAnchor === null;
+  const leave = () => then("leave");
+  useLetterKeys(keysHere, keysSend, () => then("send"), leave);
   useLetterWriting(keysHere);
   const { saving, reassurance } = useLetterSaveLines(long.line !== null, fromLine !== undefined);
   const emoji = useEmoji(handle, locked || drafting);
@@ -89,7 +87,7 @@ function LetterWriting({ keysHere, plan }: PaneProps) {
         inert={files.previewOpen}
         kind="reading"
         label={t("letter")}
-        back={plan.device === "phone" ? { word: t("back"), onPress: () => then("leave") } : undefined}
+        back={plan.device === "phone" ? { word: t("back"), onPress: leave } : undefined}
         foot={
           <Verbs
             compact={compact}
@@ -119,7 +117,7 @@ function LetterWriting({ keysHere, plan }: PaneProps) {
           draftPreview={draft?.preview}
           tabs={draft?.tabs}
           status={lines.top}
-          head={<LetterPeople from={from} locked={locked} />}
+          head={<LetterPeople from={from} ask={sender.ask} askSaid={sender.askSaid} locked={locked} />}
           marks={marks.strip}
           signature={signature}
           forwarded={forwarded.forwarded}
@@ -150,9 +148,9 @@ function LetterWriting({ keysHere, plan }: PaneProps) {
             editable={!locked && !drafting}
             focusAtMount={focusFirst && first === "text"}
             onSendKey={() => {
-              if (pressable && !previewing && laterAnchor === null && !modalIsOpen()) then("send");
+              if (keysSend && !modalIsOpen()) then("send");
             }}
-            onLeaveKey={() => then("leave")}
+            onLeaveKey={leave}
             onHandle={setHandle}
           />
         </Composer>
@@ -356,9 +354,10 @@ function useFirstField(
 /** Who the letter goes to, from whom, and its subject: the composition's lines and its plan's refusals. */
 function LetterPeople({
   from,
+  ask,
+  askSaid,
   locked,
-}: {
-  readonly from: RecipientsProps["from"];
+}: Pick<RecipientsProps, "from" | "ask" | "askSaid"> & {
   readonly locked: boolean;
 }) {
   const w = useWriting();
@@ -366,6 +365,8 @@ function LetterPeople({
   return (
     <People
       from={from}
+      ask={ask}
+      askSaid={askSaid}
       rows={compose}
       invalid={{ to: plan.invalid, cc: plan.cc.invalid, bcc: plan.bcc.invalid }}
       locked={locked}

@@ -166,6 +166,7 @@ interface Seated {
   readonly at?: string;
   readonly settings?: PlaceEntry | None;
   readonly mailboxCapability?: FrameHost["capabilities"]["mailboxes"];
+  readonly openLink?: (href: string) => void;
   readonly managed?: boolean;
   /** The account's mailboxes as the ground's mail state reads them, by account. */
   readonly facts?: (scope: string) => readonly MailboxFacts[];
@@ -225,6 +226,7 @@ async function seated(o: Seated) {
     });
     return {
       ...made.host,
+      ...(o.openLink ? { device: { ...made.host.device, openLink: o.openLink } } : {}),
       capabilities: {
         ...made.host.capabilities,
         mailboxes: o.mailboxCapability ?? "here",
@@ -651,13 +653,22 @@ describe("a mailbox whose password is refused, over the ground", () => {
 
   it.each([
     ["resyncAndOut", true, mailboxesEn.mailboxes.signInAtWeb],
+    ["resyncOnly", true, mailboxesEn.mailboxes.signInAtWeb],
+    ["resyncAndOut", false, mailboxesEn.mailboxes.signInAtServer],
     ["resyncOnly", false, mailboxesEn.mailboxes.signInAtServer],
   ] as const)(
-    "a copy (%s) offers Details, and the row says where to sign in again",
+    "a copy (%s, managed: %s) offers Details, and the row says where to sign in again and leads there",
     async (capability, managed, where) => {
       const { pane, facts } = listed();
       const out = vi.fn();
-      await seated({ pane: () => ({ ...pane.wire, out }), facts, managed, mailboxCapability: capability });
+      const left = vi.fn();
+      await seated({
+        pane: () => ({ ...pane.wire, out }),
+        facts,
+        managed,
+        mailboxCapability: capability,
+        openLink: left,
+      });
       await answered();
       expect(screen.queryByRole("button", { name: signInAgain })).toBeNull();
       press(mailboxesEn.mailboxes.details);
@@ -665,9 +676,17 @@ describe("a mailbox whose password is refused, over the ground", () => {
       expect(rowOf(B).getAttribute("aria-expanded")).toBe("true");
       const lines = within(section().getByRole("group", { name: B }));
       expect(lines.getByText(where)).toBeTruthy();
-      const way = lines.queryByRole("button", { name: mailboxesEn.mailboxes.desktopOpenSetup });
-      if (managed) fireEvent.click(way!);
-      expect(out).toHaveBeenCalledTimes(managed ? 1 : 0);
+      const web = lines.queryByRole("link", { name: signInAgain });
+      const setup = lines.queryByRole("button", { name: mailboxesEn.mailboxes.desktopOpenSetup });
+      // A managed copy links this very mailbox's form on the web; a server's own copy the page its host knows.
+      expect([web?.getAttribute("href"), web?.getAttribute("target")]).toEqual(
+        managed
+          ? ["https://ohmail.app/login#/settings/mailboxes?mailbox=mbx-b", "_blank"]
+          : [undefined, undefined],
+      );
+      if (setup) fireEvent.click(setup);
+      expect(left).not.toHaveBeenCalled();
+      expect(out).toHaveBeenCalledTimes(!managed && capability === "resyncAndOut" ? 1 : 0);
     },
   );
 

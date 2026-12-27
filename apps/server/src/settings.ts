@@ -182,7 +182,11 @@ export interface Settings {
     probeAllowPrivate: boolean; pushAllowPrivate: boolean;
   };
   push: { vapidPublicKey: string | null };
-  lifecycle: { connectReminder: "log" | "send"; connectReminderSince: string | null; connectAttempts: "off" | "record" };
+  lifecycle: {
+    connectReminder: "log" | "send"; connectReminderSince: string | null;
+    signInMail: "off" | "log" | "send"; signInMailSince: string | null;
+    connectAttempts: "off" | "record";
+  };
   /** `TF_API_CLOCKS=1`: the passes a scheduler pokes run on this program's own clock. Off by default. */
   healthDetailSecret?: string | null;
   clocks: { inProcess: boolean };
@@ -638,6 +642,7 @@ export function loadSettings(env: NodeJS.ProcessEnv, door: SettingsDoorInput, pu
   const cronSecret = chosen.sendClock === "poked" ? atLeast24(env, "CRON_SECRET") : null;
   const alertsEnv = loadAlertsEnv(env, customerMail !== null);
   const alerts = alertsEnv === null ? null : { ...alertsEnv, cronSecret };
+  const signInMail = trimmed(env, "TF_SIGN_IN_MAIL");
 
   const allowances = loadAllowances(env);
   const dials = chosen.privateDials === "operator-switch";
@@ -699,6 +704,9 @@ export function loadSettings(env: NodeJS.ProcessEnv, door: SettingsDoorInput, pu
       // Customer mail ships log-only: a mistyped value logs, it never sends.
       connectReminder: chosen.funnel && trimmed(env, "TF_CONNECT_REMINDER") === "send" ? "send" : "log",
       connectReminderSince: chosen.funnel ? trimmed(env, "TF_CONNECT_REMINDER_SINCE") || null : null,
+      // The mail about a refused mailbox sign-in is off unless its variable says one of its two words.
+      signInMail: chosen.funnel && (signInMail === "log" || signInMail === "send") ? signInMail : "off",
+      signInMailSince: chosen.funnel ? trimmed(env, "TF_SIGN_IN_MAIL_SINCE") || null : null,
       // Records only on the exact word, as the reminder sends only on its own.
       connectAttempts: chosen.funnel && trimmed(env, "TF_CONNECT_ATTEMPTS") === "record" ? "record" : "off",
     },

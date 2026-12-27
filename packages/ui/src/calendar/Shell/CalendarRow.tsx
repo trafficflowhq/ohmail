@@ -2,6 +2,7 @@ import { useId, useRef, type MouseEventHandler } from "react";
 import { contextTrigger, type Point } from "../../base/Overlays/menu-place.js";
 import { Dot } from "../../base/Primitives/Dot.js";
 import { Icon, type IconName } from "../../icons/Icon.js";
+import { DescriptionWords } from "../DescriptionWords.js";
 import { CalendarSquare } from "../Grids/CalendarSquare.js";
 import type { CalendarTone } from "../tone.js";
 import "./calendar-row.css";
@@ -120,16 +121,8 @@ export function CalendarRow(p: CalendarRowProps) {
           {name}
         </span>
       )}
-      {p.viewOnlyLabel ? (
-        <span id={lockWordsId} className="oh-vh">
-          {p.viewOnlyLabel}
-        </span>
-      ) : null}
-      {p.onMenu && p.defaultLabel ? (
-        <span id={defaultWordsId} className="oh-vh">
-          {p.defaultLabel}
-        </span>
-      ) : null}
+      {p.viewOnlyLabel ? <DescriptionWords id={lockWordsId} text={p.viewOnlyLabel} /> : null}
+      {p.onMenu && p.defaultLabel ? <DescriptionWords id={defaultWordsId} text={p.defaultLabel} /> : null}
     </div>
   );
 }

@@ -73,6 +73,7 @@
     "saidAgain": "Search again",
     "saidBounded": "{count, select, 1 {This is the best match.} other {These are the {count} best matches.}} Sort by date to see them all.",
     "saidBoundedEmpty": "Nothing in recent mail matches.",
+    "saidOlderMatches": "Older mail may contain more matches.",
     "saidCutShort": "The search took too long and stopped before it finished. Search older mail, or use more specific words.",
     "saidBoundedFurther": "Search older mail",
     "saidJunk": "Search does not reach your mail server’s Junk folder, because ohmail keeps no copy of it.",

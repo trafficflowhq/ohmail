@@ -4,6 +4,7 @@
  * sheet leaves them where they are when a finger is used.
  */
 import { useLayoutEffect, useRef, type KeyboardEvent, type RefObject } from "react";
+import { isComposingKey } from "./composing-key.js";
 
 const CAN_FOCUS =
   ':is(a[href],button,input,textarea,select,[tabindex]):not(:disabled,input[type="hidden"]),details > summary:first-of-type';
@@ -97,7 +98,8 @@ export function useOverlayFocus(
 
 /** Tab and Shift+Tab stay inside `box`: past its last stop comes its first, and with no stop at all Tab is taken and held. */
 export function cycleTab(e: KeyboardEvent<HTMLElement>, box: HTMLElement): void {
-  if (e.key !== "Tab") return;
+  /* One claim decides it here: not a Tab, already prevented, or fired mid-composition. */
+  if (e.key !== "Tab" || e.defaultPrevented || isComposingKey(e.nativeEvent ?? e)) return;
   const stops = reachable(box);
   if (!stops.length) {
     e.preventDefault();

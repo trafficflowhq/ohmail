@@ -396,6 +396,11 @@ const ENGINE_IMPORTERS = new Set([
    */
   "src/engine/diagnostics.ts",
   /**
+   * THE PAGE'S FILE SHELL: a named consumer of the refusal's type and the one reading of `Retry-After`. The file is
+   * fetched and held by native; this one hands on its name, its size and why it did not come.
+   */
+  "web/src/file-shell.ts",
+  /**
    * THE STANDALONE DOOR'S TWO FILES — named consumers of the PROVIDER TABLE, and nothing else.
    *
    * Both take pure functions over `packages/client-engine/src/providers.ts`: `serverGuessFor` and

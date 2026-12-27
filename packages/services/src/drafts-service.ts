@@ -404,6 +404,7 @@ export class DraftsService {
     if (movesMailbox) {
       try {
         set.mailboxId = await this.validMailbox(ctx, patch.mailboxId);
+        set.sendName = null; // an appointment's name was about the mailbox the draft leaves
       } catch (e) {
         if (!(e instanceof ServiceError) || typeof patch.mailboxId !== "string" || patch.mailboxId === "") throw e;
         refusedMove = e;

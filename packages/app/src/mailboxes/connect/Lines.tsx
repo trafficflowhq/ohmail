@@ -28,7 +28,10 @@ export function Outcome({ d }: { d: Drawn }): ReactNode {
     shown !== null && !calm ? shown : null,
     guarded !== null || state.shown?.wants === undefined,
   );
-  const needsApproval = guarded === null && state.lastReason === "admin_consent_required";
+  /* Microsoft's administrators approve by a link of its own; Google's sentence says all there is to do. */
+  const said = state.shown?.said;
+  const ofGoogle = said !== undefined && "key" in said && said.key === "oauth_google_admin_consent_required";
+  const needsApproval = guarded === null && state.lastReason === "admin_consent_required" && !ofGoogle;
   const approval = door.signIn === NONE ? undefined : door.signIn.microsoftApproval;
   const picker = text("providerPicker");
   const suggestion = guarded === null ? state.suggestion : null;
@@ -150,7 +153,19 @@ export function Acts({ d, manual, atFoot }: { d: Drawn; manual?: boolean; atFoot
       ) : null}
     </SettingActs>
   );
-  return manual || atFoot ? <div data-page-form-submit="">{actions}</div> : actions;
+  if (manual || atFoot) return <div data-page-form-submit="">{actions}</div>;
+  if (subject === null || form.insteadProvider === null) return actions;
+  // The mailbox has a password and its provider signs people in here: the second way, for this mailbox alone.
+  return (
+    <>
+      {actions}
+      <SettingActs>
+        <Button kind="quiet" disabled={busy !== null || form.state.leaving} onPress={form.signIn}>
+          {d.text("mailboxes")(form.insteadProvider === "google" ? "googleContinue" : "oauthContinue")}
+        </Button>
+      </SettingActs>
+    </>
+  );
 }
 
 /** The ways out a mount hands in: later, and a mail to support that carries the tile's id and a closed word alone. */

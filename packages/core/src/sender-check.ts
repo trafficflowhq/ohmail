@@ -4,6 +4,7 @@ import { BRANDS, UMBRELLA_DOMAINS, type Brand } from "./brands.js";
 import { campaignMail, salesPitchText, transactionalText } from "./campaign-mail.js";
 import { foldForMatch, INVISIBLE, SOFT_HYPHEN } from "./text-fold.js";
 import { isSharedProviderDomain } from "./rule-order.js";
+import { GENERIC_NAME_TOKENS } from "./sender-name.js";
 import type { ScreenerLearningContext } from "./classifier-port.js";
 import type { ScreenerTopic, SenderReasonCode } from "@ohmail/wire";
 import { declineNeedsReview, rationaleHoldsAtGate, type ClassifierHeaderFacts } from "./classify-prompt.js";
@@ -293,15 +294,6 @@ const URGENCY = [
   "verify your", "bestätigen sie", "bestaetigen sie", "action required", "handeln sie",
   "immediately", "sofort", "innerhalb von", "within 24", "last warning", "letzte warnung",
 ];
-
-/** Generic service words a display name wears; never evidence of a claimed ORGANISATION. */
-export const GENERIC_NAME_TOKENS: ReadonlySet<string> = new Set([
-  "support", "kundensupport", "kundendienst", "kundenservice", "service", "team", "info",
-  "news", "newsletter", "noreply", "no-reply", "mail", "mailer", "admin", "administrator",
-  "account", "accounts", "konto", "billing", "invoice", "rechnung", "abrechnung", "buchhaltung",
-  "security", "sicherheit", "notification", "notifications", "benachrichtigung", "hilfe", "help",
-  "office", "kontakt", "contact", "shop", "store", "sales", "verkauf", "marketing",
-]);
 
 /** The service words a short gate needle must stand beside to claim a brand ("UBS Sicherheit"). */
 const SERVICE_WORDS: ReadonlySet<string> = new Set([

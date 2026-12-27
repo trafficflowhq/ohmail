@@ -242,10 +242,10 @@ async function expectDatedResurface(): Promise<void> {
   await click(within(chooser()).getByRole("menuitem", { name: en.reader.resurface.cancel }));
   expect(sent.filter(({ kind }) => kind === "triage_set"), "asking when booked something").toEqual([]);
   expect(pickedRows()).toHaveLength(1);
+  /* The chooser reads the device's clock as it opens, and books what its line says: here the day before the 30th. */
+  vi.setSystemTime(new Date(Date.UTC(2026, 6, 29, 12)));
   await click(within(pill()!).getByRole("button", { name: en.ohbox.actionMore }));
   await click(screen.getByRole("menuitem", { name: /^Resurface/ }));
-  /* The chooser reads the device's clock and zone at the press, as the reader's own does: here the day before the 30th. */
-  vi.setSystemTime(new Date(Date.UTC(2026, 6, 29, 12)));
   await click(within(chooser()).getByRole("menuitem", { name: /^Tomorrow.*09:00/ }));
   expect(sent.filter(({ kind }) => kind === "triage_set")).toEqual([
     expect.objectContaining({

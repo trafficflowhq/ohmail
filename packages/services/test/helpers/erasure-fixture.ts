@@ -117,6 +117,7 @@ import {
   screenerSuggestOwed,
   accountStorageHolds,
   accountStoragePrefs,
+  mailboxSignInRefusals,
   mailboxStorageStats,
   storageMailSent,
   totpSecrets,
@@ -562,6 +563,8 @@ export async function seedFullAccount(db: Db, name = "Mila Brunner"): Promise<Se
   await db.insert(connectAttempts).values({
     accountId, at: NOW, door: "connect", preset: "gmail", outcome: "refused", reason: "auth", transport: "imap",
   });
+  // When the mailbox's sign-in was refused and what its person was mailed about it (cloud 0114).
+  await db.insert(mailboxSignInRefusals).values({ accountId, mailboxId, firstRefusedAt: NOW, lastRefusedAt: NOW, mailedAt: NOW });
   // The storage estimate's snapshot, the card's dismissal and mail switch, a storage mail sent
   // (cloud 0057), each keyed by the account.
   await db.insert(mailboxStorageStats).values({

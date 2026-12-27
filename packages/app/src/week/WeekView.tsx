@@ -111,41 +111,39 @@ export function WeekView(props: CalendarViewProps) {
   const dayWords = useText("day");
   const context = useCalendarMenu();
   const slot = context.slot;
-  const kitDays: KitDay[] = model.days.map((d) => ({
-    ...dayHead(d.day, locale),
-    monthAndYear: monthName(monthOfDay(d.id), locale, null),
-    id: d.id,
-    today: d.today,
-    weekend: weekdayOfDay(d.day) >= 5,
-    cursor:
-      slot?.day === d.id
-        ? { minutes: slot.from, length: slot.to - slot.from }
-        : props.cursor != null && sameDay(d.day, anchor)
-          ? { minutes: props.cursor, length: 60 }
-          : undefined,
-    picked: d.picked,
-    above: capsule(d, "above", hours.show, t),
-    below: capsule(d, "below", hours.show, t),
-    free: d.free.map((gap) => ({
-      minutes: gap.at,
-      text: dayWords("free", { length: freeHours(dayWords, gap.minutes) }),
-    })),
-    children: d.blocks.map((b) => (
-      <EventChip
-        key={b.item.id}
-        size="block"
-        {...blockChip(b, b.item.id === openId)}
-        dense={dense}
-        label={timedLabel(b, t, calendar, locale)}
-        onPress={() => props.onOpen(b.item.ref)}
-        {...context.eventProps<HTMLButtonElement>(b.item)}
-        {...timedResizeProps(props, b, {
-          start: calendar("actions.resizeTimeStart"),
-          end: calendar("actions.resizeTimeEnd"),
-        })}
-      />
-    )),
-  }));
+  const kitDays: KitDay[] = model.days.map((d) => {
+    const head = dayHead(d.day, locale);
+    return {
+      ...head,
+      monthAndYear: monthName(monthOfDay(d.id), locale, null),
+      id: d.id,
+      today: d.today,
+      weekend: weekdayOfDay(d.day) >= 5,
+      cursor: dayCursor(d.id, d.day, slot, props.cursor, anchor),
+      picked: d.picked,
+      above: capsule(d, "above", hours.show, t, head.label),
+      below: capsule(d, "below", hours.show, t, head.label),
+      free: d.free.map((gap) => ({
+        minutes: gap.at,
+        text: dayWords("free", { length: freeHours(dayWords, gap.minutes) }),
+      })),
+      children: d.blocks.map((b) => (
+        <EventChip
+          key={b.item.id}
+          size="block"
+          {...blockChip(b, b.item.id === openId)}
+          dense={dense}
+          label={timedLabel(b, t, calendar, locale)}
+          onPress={() => props.onOpen(b.item.ref)}
+          {...context.eventProps<HTMLButtonElement>(b.item)}
+          {...timedResizeProps(props, b, {
+            start: calendar("actions.resizeTimeStart"),
+            end: calendar("actions.resizeTimeEnd"),
+          })}
+        />
+      )),
+    };
+  });
 
   const lane = weekPills(model.lane.pills, crease, props, t, calendar, context.eventProps, locale);
 
@@ -194,11 +192,25 @@ export function WeekView(props: CalendarViewProps) {
   );
 }
 
+/** Where a day's cursor marks its hours: a picked slot first, else the frame's cursor on the anchor's day. */
+function dayCursor(
+  id: string,
+  day: PlainDate,
+  slot: ReturnType<typeof useCalendarMenu>["slot"],
+  cursor: number | null | undefined,
+  anchor: PlainDate,
+): { minutes: number; length: number } | undefined {
+  if (slot !== null && slot.day === id) return { minutes: slot.from, length: slot.to - slot.from };
+  if (cursor != null && sameDay(day, anchor)) return { minutes: cursor, length: 60 };
+  return undefined;
+}
+
 function capsule(
   d: TimeGridDay<CalendarEventView>,
   side: "above" | "below",
   show: ReturnType<typeof useHoursScroller>["show"],
   t: ReturnType<typeof useText>,
+  dayLabel: string,
 ) {
   const list = side === "above" ? d.above : d.below;
   const nearest = list.length > 0 ? d.blocks.find((b) => b.item.id === list[0]!.item.id) : undefined;
@@ -210,7 +222,7 @@ function capsule(
           ? { kind: "outlined" as const }
           : { kind: "calendar" as const, tone: s.item.tone },
       )}
-      label={t(side, { count: list.length })}
+      label={`${dayLabel} · ${t(side, { count: list.length })}`}
       onPress={() => show(nearest.top, side)}
     />
   );

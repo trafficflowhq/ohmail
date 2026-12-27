@@ -1,16 +1,16 @@
 import type { ReactNode } from "react";
-import { Button, Field, FieldStack, RadioLines } from "@ohmail/ui/base";
+import { Button, Field, FieldStack, Icon, RadioLines } from "@ohmail/ui/base";
 import { SettingActs, SettingNote } from "@ohmail/ui/mail";
 import { displayAddress } from "@ohmail/app-logic/text/idn";
 import { Consents } from "./Consents.js";
 import type { Drawn } from "./drawn.js";
 import { PasswordField } from "./PasswordField.js";
-import { GmailPasswordGuide, ProviderNote } from "./ProviderNote.js";
+import { appPasswordPresetOf, GmailPasswordGuide, NewPasswordPages, ProviderNote } from "./ProviderNote.js";
 import { otherTileName, ProviderTiles } from "./ProviderTiles.js";
 import { ServerFields } from "./ServerFields.js";
 import { SignInWay } from "./SignInWay.js";
-import { useWantedKeys } from "./wanted.js";
-import { EDIT_WORDS } from "./words.js";
+import { useOpensFor, useWantedKeys } from "./wanted.js";
+import { AGAIN, EDIT_WORDS } from "./words.js";
 
 export function Username({ d }: { d: Drawn }) {
   const { form, words, say } = d;
@@ -21,6 +21,19 @@ export function Username({ d }: { d: Drawn }) {
       value={typed.user}
       placeholder={typed.address || (words.userPlaceholder ? say(words.userPlaceholder) : undefined)}
       onChange={(value) => form.type("user", value)}
+    />
+  ) : null;
+}
+/** The name the mailbox's letters carry: one field on every mount, with the words of that mount. */
+export function SenderName({ d: { form, words, say } }: { d: Drawn }): ReactNode {
+  const at = useWantedKeys<HTMLInputElement | HTMLTextAreaElement>(form.state.shown, "displayName");
+  return words.name ? (
+    <Field
+      ref={at}
+      label={say(words.name.label)}
+      hint={say(words.name.hint)}
+      value={form.senderName}
+      onChange={(value) => form.type("displayName", value)}
     />
   ) : null;
 }
@@ -101,14 +114,7 @@ function EditFields({ d, nameOnly = false }: { d: Drawn; nameOnly?: boolean }): 
   const { form, words, say } = d;
   return (
     <>
-      {words.name ? (
-        <Field
-          label={say(words.name.label)}
-          hint={say(words.name.hint)}
-          value={form.state.typed.displayName ?? ""}
-          onChange={(v) => form.type("displayName", v)}
-        />
-      ) : null}
+      <SenderName d={d} />
       {nameOnly ? null : (
         <>
           <PasswordField
@@ -117,28 +123,75 @@ function EditFields({ d, nameOnly = false }: { d: Drawn; nameOnly?: boolean }): 
             shown={form.state.shown}
             onChange={form.passwordChanged}
           />
-          <ServerFields
-            form={form}
-            labels={{ imap: say(words.imapHost), smtp: say(words.smtpHost) }}
-            ports={{
-              imap: say(EDIT_WORDS.imapPort),
-              smtp: say(EDIT_WORDS.smtpPort),
-              keep: say(EDIT_WORDS.keep),
-            }}
-          />
-          {words.user ? (
-            <Field
-              label={say(words.user)}
-              value={form.state.typed.user}
-              placeholder={say(EDIT_WORDS.keep)}
-              onChange={(v) => form.type("user", v)}
-            />
-          ) : null}
+          <StoredServers d={d} />
         </>
       )}
     </>
   );
 }
+
+/** An edit's servers and user name: a blank keeps what is stored. */
+function StoredServers({ d: { form, words, say } }: { d: Drawn }): ReactNode {
+  return (
+    <>
+      <ServerFields
+        form={form}
+        labels={{ imap: say(words.imapHost), smtp: say(words.smtpHost) }}
+        ports={{
+          imap: say(EDIT_WORDS.imapPort),
+          smtp: say(EDIT_WORDS.smtpPort),
+          keep: say(EDIT_WORDS.keep),
+        }}
+      />
+      {words.user ? (
+        <Field
+          label={say(words.user)}
+          value={form.state.typed.user}
+          placeholder={say(EDIT_WORDS.keep)}
+          onChange={(v) => form.type("user", v)}
+        />
+      ) : null}
+    </>
+  );
+}
+
+/**
+ * A REFUSED PASSWORD, EXCHANGED: the new one, with the provider's own page beside it where the provider takes an app
+ * password; the name, the servers and the user name folded, and open for a refusal they can mend.
+ */
+function AgainFields({ d }: { d: Drawn }): ReactNode {
+  const { form, subject, say } = d;
+  const { shown, lastReason } = form.state;
+  const [open, setOpen] = useOpensFor(shown, shown?.calm === false && SERVER_REASONS.has(lastReason ?? ""));
+  const app = subject !== null && appPasswordPresetOf(subject) !== null;
+  return (
+    <>
+      <PasswordField
+        label={say(app ? EDIT_WORDS.newAppPassword : EDIT_WORDS.newPassword)}
+        handle={form.password}
+        shown={shown}
+        onChange={form.passwordChanged}
+      />
+      {subject ? <NewPasswordPages of={subject} /> : null}
+      <details
+        className="mbx-manual-ports"
+        open={open}
+        onToggle={(event) => setOpen(event.currentTarget.open)}
+      >
+        <summary className="mbx-manual-disclosure">
+          {say(EDIT_WORDS.rest)} <Icon name="down" size={16} className="mbx-manual-arrow" />
+        </summary>
+        <FieldStack>
+          <StoredServers d={d} />
+          <SenderName d={d} />
+        </FieldStack>
+      </details>
+    </>
+  );
+}
+
+/** The refusals of a try that the folded servers can mend. */
+const SERVER_REASONS: ReadonlySet<string> = new Set(["connect", "timeout", "tls"]);
 
 export function NewServers({ d: { form, words, say } }: { d: Drawn }): ReactNode {
   return (
@@ -163,14 +216,7 @@ function NewFields({ d }: { d: Drawn }): ReactNode {
         shown={form.state.shown}
         onChange={form.passwordChanged}
       />
-      {words.name ? (
-        <Field
-          label={say(words.name.label)}
-          hint={say(words.name.hint)}
-          value={form.state.typed.displayName ?? ""}
-          onChange={(v) => form.type("displayName", v)}
-        />
-      ) : null}
+      <SenderName d={d} />
     </>
   );
 }
@@ -223,7 +269,13 @@ export function Credentials({ d }: { d: Drawn }): ReactNode {
   if (form.microsoftOnly || (subject === null && form.preset === null)) return null;
   return (
     <FieldStack>
-      {subject !== null ? <EditFields d={d} /> : <NewFields d={d} />}
+      {words === AGAIN ? (
+        <AgainFields d={d} />
+      ) : subject !== null ? (
+        <EditFields d={d} />
+      ) : (
+        <NewFields d={d} />
+      )}
       <Consents lines={form.lines} tick={form.tick} words={mailboxes} />
     </FieldStack>
   );

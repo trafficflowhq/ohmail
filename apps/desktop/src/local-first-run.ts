@@ -67,6 +67,7 @@ export function addMailboxBody(input: FirstRunMailboxInput): Record<string, unkn
   return {
     provider: input.provider,
     address: input.address.trim(),
+    ...(input.displayName !== undefined ? { displayName: input.displayName } : {}),
     imap: {
       host: input.imap.host,
       ...(input.imap.port === undefined ? {} : { port: input.imap.port }),
@@ -251,6 +252,7 @@ function doorFields(input: FirstRunMailboxInput): LocalDoorFields {
     smtpHost: input.smtp?.host ?? "",
     smtpPort: input.smtp?.port === undefined ? "" : String(input.smtp.port),
     password: input.imap.pass,
+    ...(input.displayName !== undefined ? { displayName: input.displayName } : {}),
   };
 }
 

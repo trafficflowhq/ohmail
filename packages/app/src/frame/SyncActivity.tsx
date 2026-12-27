@@ -1,4 +1,4 @@
-import { useContext, useMemo, useSyncExternalStore } from "react";
+import { useContext, useId, useMemo, useSyncExternalStore } from "react";
 import { useMailState } from "@ohmail/app-logic/mail-state";
 import {
   PULL_KEY,
@@ -25,6 +25,7 @@ import {
   useSyncNotice,
   type SyncNotice,
 } from "./sync-activity.js";
+import { useRailLabel } from "./sync-rail-label.js";
 import { SyncStatus } from "./SyncStatus.js";
 import { ActivityCard, type ActivitySource } from "./ActivityCard.js";
 import "./sync-activity.css";
@@ -187,33 +188,6 @@ function manualFeedback(pull: PullBinding, t: Text, canConfirm: boolean, name?: 
   return undefined;
 }
 
-function useRailLabel(rows: ActivityRow[], notice: SyncNotice, loading: boolean, current: boolean) {
-  const t = useText("sync");
-  const box = useText("mailboxes");
-  if (notice === "signedOutHere") return t("signedOutLabel");
-  if (notice === "staleCopy") return t("staleLabel");
-  if (notice === "checksDelayed") return t("delayed");
-  if (notice === "statusUnavailable") return box("status_error");
-  if (notice) return t(notice);
-  const problems = rows.filter((row) => row.issue);
-  const count = problems.length;
-  if (count) {
-    const total = rows.length;
-    if (problems.every((row) => row.issue === "waitingSignIn"))
-      return count === total ? t("signInLabel") : t("needSignInCount", { count });
-    if (
-      problems.every(
-        ({ issue }) =>
-          issue === "timedOut" || issue === "serverUnavailable" || issue === "certificateRefused",
-      )
-    )
-      return count === total ? t("unreachableLabel") : t("unreachableCount", { count, total });
-    return count === total ? box("status_error") : t("affectedCount", { count, total });
-  }
-  if (loading) return t("loadingMail");
-  return current ? box("upToDate") : t("pull");
-}
-
 interface SyncDetailsProps {
   pull: PullBinding;
   active: ActivityRow[];
@@ -237,6 +211,7 @@ function SyncDetails({
   snapshot,
   close,
 }: SyncDetailsProps) {
+  const uid = useId();
   const t = useText("sync");
   const { mailboxes } = useMailState();
   const format = useCountFormat();
@@ -283,8 +258,11 @@ function SyncDetails({
           )}
         </div>
       ) : null}
-      {active.map((row) => {
+      {active.map((row, slot) => {
         const { m, issue, loading, percent, due } = row;
+        // The address, not the mailbox: the id names the row only, so a screen reader can tie
+        // the button of a row to the address drawn in it.
+        const nameId = `${uid}-row-${slot}`;
         const check = pull.checks?.get(m.id);
         const checked = check && pullChecked(m, check.since);
         const prior = mailboxes?.find((item) => item.id === m.id);
@@ -294,7 +272,7 @@ function SyncDetails({
         const confirmed = checked && !issue && (!check.answer || !prior || !pullChecked(prior, check.since));
         return (
           <div className="sync-entry sync-line" key={m.id}>
-            <b className="sync-name" dir="ltr" title={m.address}>
+            <b id={nameId} className="sync-name" dir="ltr" title={m.address}>
               {m.address}
             </b>
             {(issue || unanswered) && !waiting ? (
@@ -302,6 +280,7 @@ function SyncDetails({
                 row={row}
                 snapshot={snapshot}
                 close={close}
+                nameId={nameId}
                 manualRetry={check ? (pull.retry ?? pull.pull) : undefined}
               />
             ) : !waiting && loading ? (
@@ -335,11 +314,13 @@ function SyncDetails({
 
 function Problem({
   manualRetry,
+  nameId,
   row,
   snapshot,
   close,
 }: {
   manualRetry?: () => void;
+  nameId: string;
   row: ActivityRow;
   snapshot: ReturnType<typeof useActivitySnapshot>;
   close: () => void;
@@ -377,6 +358,7 @@ function Problem({
           icon="pull"
           label={box("tryAgain")}
           disabled={!!retry?.erasure}
+          describedBy={nameId}
           onPress={press}
         />
       </span>
@@ -391,6 +373,7 @@ function Problem({
       <Button
         kind="inline"
         disabled={!auth && (!!retry?.erasure || (!manualRetry && (!retry || wire === NONE)))}
+        describedBy={nameId}
         onPress={press}
       >
         {auth ? t("signInAction") : box("tryAgain")}

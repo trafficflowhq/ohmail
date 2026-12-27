@@ -984,6 +984,9 @@ function unfencedCalls(): Record<string, string[]> {
  * above: a written ruling, keyed by file, operation and table, never a suppression.
  */
 const MAILBOX_ALLOWLIST: Record<string, string> = {
+  "packages/db/src/refused-sign-in.ts insert mailboxSignInRefusals":
+    "two ids and instants: the lifecycle pass's own next look ends the refusal of an erased mailbox and forgets it " +
+    "three days on, which is as long as a mail about it holds the account's next one back",
   "packages/services/src/send-service.ts insert outboundSendFingerprints":
     "the reserve transaction refuses a `status = 'disabled'` mailbox BEFORE this claim, and a "
     + "mailbox erasure writes exactly that status — so an erased mailbox never reaches the write. "

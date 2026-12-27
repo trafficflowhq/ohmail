@@ -50,6 +50,15 @@ export function readContentRevision(raw: unknown): string | undefined {
   return raw;
 }
 
+/** The sender name a press states it saw, null for none; undefined: unstated. Compared only, never written to a mailbox. */
+export function readSenderName(raw: unknown): string | null | undefined {
+  if (raw === undefined || raw === null) return raw;
+  if (typeof raw !== "string" || raw.length > 400) {
+    throw new ServiceError("validation_failed", 400, "ifSenderName must be the name shown, or null");
+  }
+  return raw;
+}
+
 /**
  * Why both lists are counted here, at the door: the byte ceiling bounds neither list's length — a
  * staged reference weighs whatever its ticket declared (the floor is one byte), an inline entry
@@ -397,7 +406,7 @@ export const draftsRoutes: Route[] = [
       const press = readPressSeen(body.ifContentRevision);
       const { draft, seq } = await schedules(deps).schedule(
         serviceContext(deps, req), params.id!, body.sendAt, undefined, press.revision,
-        schedulePress(req, body.schedulePress), press.files,
+        schedulePress(req, body.schedulePress), press.files, readSenderName(body.ifSenderName),
       );
       return answer<"POST /drafts/:id/schedule">()(draft, { status: 200, seq });
     },
@@ -517,6 +526,7 @@ export const draftsRoutes: Route[] = [
           ...(forwardZone ? { forwardZone } : {}),
           ...(forwardLocale ? { forwardLocale } : {}),
           ...(press.revision ? { ifContentRevision: press.revision } : {}),
+          ifSenderName: readSenderName(body.ifSenderName),
           ...(again ? { again: true } : {}) },
       );
       switch (result.status) {

@@ -83,11 +83,7 @@ export function Columns({
           aria-modal={modal || undefined}
           tabIndex={over ? -1 : undefined}
           onKeyDown={
-            modal
-              ? (event: KeyboardEvent<HTMLElement>) => {
-                  if (!event.defaultPrevented) cycleTab(event, event.currentTarget);
-                }
-              : undefined
+            modal ? (event: KeyboardEvent<HTMLElement>) => cycleTab(event, event.currentTarget) : undefined
           }
         >
           {reading}

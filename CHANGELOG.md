@@ -21,6 +21,43 @@ release gathers those files into its own section below.
 Signed installers — a real Apple Developer ID and an Authenticode certificate. See
 [Roadmap](README.md#roadmap).
 
+## [2.2.31] — 2026-12-27
+
+### Mending a mailbox whose password is refused
+
+When a mail provider stops accepting a mailbox's password, ohmail Cloud now
+tells you by email after about an hour, once for all affected mailboxes, with
+one reminder after three days. The button in the email and the notice in the
+app open the mailbox with one field for the new password, and the provider's
+own page for app passwords is linked beside it. If several mailboxes are
+affected, the next one follows by itself. A mailbox at Google can switch to
+"Sign in with Google" there, where that is offered. A new password now also
+replaces the one used for sending.
+
+### A letter that comes back names the right day after midnight
+
+Shortly after midnight, Resurface called the coming morning Tomorrow. It now says This morning, or Today where the hour
+is in the afternoon, with the hour beside it. Next week always shows its weekday, date and hour. In the Resurface list, a
+letter that is back today says Today and the hour. When letters come back has not changed. This holds on the desktop, on
+the web and on the phone, in English and German.
+
+The words change at midnight itself, also in a menu that stands open, and Send later follows the day in the same way. A
+time that has passed while Send later stood open sends nothing: the card offers the next times instead. A screen reader
+now says when a letter in the Resurface list is back.
+
+On a phone, Done on a row in Resurface is a little easier to hit.
+
+### Your name on the mail you send
+
+When you connect a mailbox, a field now shows the name people will see beside
+your address. It holds your own name where the address clearly says it, and is
+empty otherwise. Change it or clear it before you connect. If a mailbox you
+already have sends without a name, a new message asks once whether to send with
+yours. Your answer counts on every device, and you can still change the name in
+Settings. A mailbox you connect through Google or Microsoft no longer takes a
+name by itself; the first message asks. A message only goes out under the name
+you saw when you sent or scheduled it.
+
 ## [2.2.30] — 2026-12-26
 
 ### A file that stops loading is asked for again by itself
@@ -26043,7 +26080,8 @@ no network in any of them.
   Gatekeeper, SmartScreen and the AppImage's executable bit all need a manual
   step, and that is a real cost of a preview rather than something to gloss over.
 
-[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.30...HEAD
+[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.31...HEAD
+[2.2.31]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.31
 [2.2.30]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.30
 [2.2.29]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.29
 [2.2.28]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.28

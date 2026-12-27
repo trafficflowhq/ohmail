@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Editor } from "@tiptap/react";
 import type { EngineMessage } from "@ohmail/wire";
 import { listSeat, sent } from "../places/list-seat.js";
@@ -191,6 +191,21 @@ describe("the three triage piles in the shared mail frame", () => {
     await settled();
     expect(reply().textContent).toBe("Keep these reply words");
   });
+
+  it.each(["#/later", "#/parked", "#/resurface"])(
+    "mounts one day clock beside the ground's own (%s)",
+    async (first) => {
+      /* A day clock is the one wait that lasts for hours: to the reader's next midnight. */
+      vi.useFakeTimers({ toFake: ["Date"], now: new Date(Date.UTC(2026, 10, 20, 12)) });
+      const armed = vi.spyOn(globalThis, "setTimeout");
+      listSeat({ letters: LETTERS, first });
+      await settled();
+      const clocks = armed.mock.calls.filter(([, ms]) => (ms ?? 0) > 3_600_000).length;
+      armed.mockRestore();
+      vi.useRealTimers();
+      expect(clocks).toBe(2);
+    },
+  );
 
   it("Done in Resurface clears the selected booking before the deliberate read", async () => {
     const { mail } = listSeat({ letters: LETTERS, first: "#/resurface" });

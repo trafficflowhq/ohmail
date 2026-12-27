@@ -407,6 +407,20 @@
       "when": 1797587834470,
       "tag": "0113_client_reports",
       "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1798290337494,
+      "tag": "0114_sign_in_refusals",
+      "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1798304158063,
+      "tag": "0115_sign_in_ceremony_binding",
+      "breakpoints": true
     }
   ]
 }

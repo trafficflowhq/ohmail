@@ -132,6 +132,7 @@ export function fakePane(script: PaneScript = {}) {
       "dismissForwardingNotice",
       (mailboxId: MailboxId) => (note("dismiss", mailboxId), next(script.dismiss)),
     ),
+    answerSenderName: NONE,
     selfCheck: member(
       "selfCheck",
       (mailboxId: MailboxId) => (note("selfCheck", mailboxId), next(script.selfCheck)),

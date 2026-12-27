@@ -10,7 +10,7 @@ import { bridgeTx, withAccountTx, type ServiceContext } from "./context.js";
 import { ServiceError } from "./errors.js";
 import { SEND_MAX_ATTACHMENT_PARTS } from "@trafficflow/core/attachment-limits";
 import { draftForwardSourceTuples } from "@trafficflow/core/outbound-text";
-import { requireDraftContentRevision } from "./draft-revision.js";
+import { requireDraftContentRevision, requireSenderName, sendNameFor } from "./draft-revision.js";
 import { instantRefusal, readInstant } from "./instant.js";
 import { draftAsWritten, type DraftMutation } from "./drafts-service.js";
 import {
@@ -42,8 +42,9 @@ export const SCHEDULE_MAX_AHEAD_MS = 365 * 24 * 60 * 60 * 1000;
 
 /** Stand-down takes the mailbox before the draft. Hold it here through the organizer check. */
 async function lockScheduleMailbox(tx: Tx, d: Dialect, accountId: string, mailboxId: string) {
-  const [mb] = await d.forUpdate(tx.select({ status: mailboxes.status, smtpMaxSizeBytes: mailboxes.smtpMaxSizeBytes })
-    .from(mailboxes).where(and(eq(mailboxes.accountId, accountId), eq(mailboxes.id, mailboxId))).limit(1),
+  const [mb] = await d.forUpdate(tx.select({
+    status: mailboxes.status, smtpMaxSizeBytes: mailboxes.smtpMaxSizeBytes, displayName: mailboxes.displayName,
+  }).from(mailboxes).where(and(eq(mailboxes.accountId, accountId), eq(mailboxes.id, mailboxId))).limit(1),
   { mode: "share" });
   return mb;
 }
@@ -199,6 +200,8 @@ export class ScheduleService {
     press?: string,
     /** The draft's files on the server as the press saw them, each by id and checksum, as the send compares them (`namedDraftFiles`). */
     seenFiles?: DraftFilesSeen,
+    /** The sender name on screen at the press, null for none: compared now, and kept for the letter to leave under. */
+    ifSenderName?: string | null,
   ): Promise<DraftMutation> {
     // Check before time and file rules, then again under the draft lock for concurrent copies.
     const key = this.receiptKey(draftId, sendAtRaw, press);
@@ -207,7 +210,7 @@ export class ScheduleService {
     const sendAt = this.validSendAt(sendAtRaw, ctx.now());
     const keeping = withFiles?.keeping ?? SCHEDULED_FILES_PLAIN;
     if (withFiles !== undefined && keeping.atRest === "sealed") {
-      return this.scheduleSealed(ctx, draftId, sendAt, withFiles, keeping, ifContentRevision, key, seenFiles);
+      return this.scheduleSealed(ctx, draftId, sendAt, withFiles, keeping, ifContentRevision, key, seenFiles, ifSenderName);
     }
     if ((withFiles?.staged?.ids.length ?? 0) > 0) {
       // A store that keeps plain rows has no staging: refused, never scheduled without the files.
@@ -281,6 +284,7 @@ export class ScheduleService {
         throw draftFilesChanged();
       }
       refuseDisabled(mb);
+      requireSenderName(mb?.displayName, ifSenderName);
       await assertOrganizerRole(tx, d0, ctx.accountId, d.mailboxId);
 
       // A PLAIN MOVE NEVER DROPS FILES: an appointment that carries files is moved only by a
@@ -326,6 +330,7 @@ export class ScheduleService {
         // A FRESH key per appointment — see the class header. `randomUUID` and not anything
         // derived from the time: two appointments at the same instant are still two intents.
         sendKey,
+        sendName: sendNameFor(sendKey, d.mailboxId, ifSenderName),
         sendFiles: letterFiles.length,
         ...(letterFiles.length > 0 ? { attachmentNames: pickedNames(d.forwardSources, letterFiles) } : {}),
         // A new appointment answers an old failure; a stale sentence over a live schedule
@@ -358,6 +363,7 @@ export class ScheduleService {
     ifContentRevision: string | undefined,
     key: string | undefined,
     seenFiles: DraftFilesSeen | undefined,
+    ifSenderName: string | null | undefined,
   ): Promise<DraftMutation> {
     const d0 = dialect(ctx.db);
     const inline = withFiles.files ?? [];
@@ -487,6 +493,7 @@ export class ScheduleService {
       if (JSON.stringify(draftForwardSourceTuples(sources)) !== sourceSnapshot) throw forwardAttachmentsUnavailable();
       requireDraftForwardAttachments(sources, rows.filter(({ seq }) => seq === 0));
       refuseDisabled(mb);
+      requireSenderName(mb?.displayName, ifSenderName);
       await assertOrganizerRole(bridgeTx(tx), d0, ctx.accountId, d.mailboxId);
       refuseOverCap(riding, capFor(mb?.smtpMaxSizeBytes));
       await ownFiles(bridgeTx(tx), riding, mb?.smtpMaxSizeBytes);
@@ -506,6 +513,7 @@ export class ScheduleService {
       // scoped-by: d is the draft loaded by (id, accountId) above; the organizer was just asserted
       await tx.update(drafts).set({
         status: "scheduled", sendAt, sendKey, sendFiles: count, sendError: null, updatedAt: ctx.now(),
+        sendName: sendNameFor(sendKey, d.mailboxId, ifSenderName),
         attachmentNames: pickedNames(sources, rows.filter(({ seq }) => seq === 0)),
       }).where(eq(drafts.id, draftId));
       return this.finishSchedule(ctx, tx, draftId, d.mailboxId, sendAt, key);
@@ -540,7 +548,7 @@ export class ScheduleService {
       // The predicate IS the race guard — see the class header. No prior read: a read-then-write
       // would decide on a snapshot the worker's claim can overtake.
       const cancelled = await tx.update(drafts).set({
-        status: "draft", sendAt: null, sendKey: null, updatedAt: ctx.now(),
+        status: "draft", sendAt: null, sendKey: null, sendName: null, updatedAt: ctx.now(),
       })
         .where(and(
           eq(drafts.id, draftId), eq(drafts.accountId, ctx.accountId),

@@ -1,0 +1,21 @@
+Subject: Erinnerung: Zwei Postfächer brauchen ein neues Passwort
+
+ohmail.
+
+Zwei Postfächer brauchen ein neues Passwort.
+
+Google nimmt das App-Passwort dieser Postfächer seit dem 14. Dezember nicht mehr an: studio@brightloom.example und orders@brightloom.example.
+
+Neue Mails kommen dort gerade nicht in ohmail an. Sie liegen weiterhin bei Google und werden danach nachgeholt.
+
+Übliche Gründe sind ein geändertes Konto-Passwort, ein gelöschtes App-Passwort oder eine neue Vorgabe deiner Firma.
+
+Wir fragen dich nie per Mail nach einem Code, einem Passwort oder einem Wiederherstellungscode.
+
+In ohmail neu anmelden:
+https://app.ohmail.app/login#/settings/mailboxes?mailbox=0a000000-0000-4000-8000-000000000001
+
+--
+Das ist die letzte Mail dazu, bis sich etwas ändert.
+Schreib an support@ohmail.app, und ein Mensch antwortet.
+TrafficFlow GmbH, Zürich, Schweiz

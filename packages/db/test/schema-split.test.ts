@@ -232,7 +232,8 @@ describe("the schema split matches the journal split", () => {
     // 39 → 40: `cal_push_channels` (cloud 0105) — a calendar's notice channels, as above.
     // 40 → 41: `worker_topology` (cloud 0108) holds the verified host worker width.
     // 41 -> 42: client_reports (cloud 0113) counts reports across installations.
-    expect(declaredTables("schema-cloud.ts").size).toBe(42);
+    // 42 -> 43: mailbox_sign_in_refusals (cloud 0114), a refused sign-in's two tries and two mails, as above.
+    expect(declaredTables("schema-cloud.ts").size).toBe(43);
   });
 
   /**

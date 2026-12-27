@@ -33,6 +33,7 @@ import {
   invites,
   loginTokens,
   mailboxOauthCeremonies,
+  mailboxSignInRefusals,
   mailboxOauthDeviceCeremonies,
   oauthAuthCodes,
   recoveryCodes,
@@ -220,6 +221,9 @@ describe("account deletion — Art. 17 erasure by anonymisation", () => {
     // How connecting a mailbox ended (cloud 0054): by count and by row, for the reason above.
     expect(result.deleted.connect_attempts).toBe(1);
     expect(await db.select().from(connectAttempts)).toHaveLength(0);
+    // A refused mailbox sign-in (cloud 0114): by count and by row, for the reason above.
+    expect(result.deleted.mailbox_sign_in_refusals).toBe(1);
+    expect(await db.select().from(mailboxSignInRefusals)).toHaveLength(0);
     // A lower storage limit's hold (cloud 0055): by count and by row, for the reason above.
     expect(result.deleted.account_storage_holds).toBe(1);
     expect(await db.select().from(accountStorageHolds)).toHaveLength(0);

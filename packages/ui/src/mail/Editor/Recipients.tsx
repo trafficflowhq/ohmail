@@ -4,6 +4,7 @@ import { Icon } from "../../icons/Icon.js";
 import { RecipientChip, type RecipientPerson } from "./RecipientChip.js";
 import { RecipientType, type RecipientTypeProps, type RecipientSuggest } from "./recipient-type.js";
 import { FoldedLine } from "./RecipientsFolded.js";
+import { SenderAsk, type SenderQuestion } from "./SenderAsk.js";
 import "./recipients.css";
 import { useRecipientDrag, type Landing } from "./recipient-drag.js";
 
@@ -37,6 +38,9 @@ export interface RecipientsProps {
     /** The send state of this letter, held in the From row so the editor and action bar keep their place. */
     sendState?: ReactNode;
   };
+  /** One question about the sender, under the From line, and what is said once it was answered. */
+  ask?: SenderQuestion;
+  askSaid?: string;
   lines: readonly RecipientLine[];
   /** A reply's recipients, folded into names until they are changed. */
   folded?: {
@@ -134,6 +138,7 @@ export function Recipients(props: RecipientsProps) {
       {...drag.root}
     >
       {from ? <FromLine from={from} tools={tools} /> : null}
+      <SenderAsk ask={props.ask} said={props.askSaid} root={root} />
       {folded ? (
         <FoldedLine folded={folded} tools={from ? null : tools} />
       ) : (
@@ -187,12 +192,7 @@ export function Recipients(props: RecipientsProps) {
           </div>
         ))
       )}
-      {refusal && !folded ? (
-        <p id={said} className="oh-text oh-recipients-refusal">
-          <Icon name="warn" size={18} />
-          <span>{refusal}</span>
-        </p>
-      ) : null}
+      {refusal && !folded ? <Refused id={said}>{refusal}</Refused> : null}
       {notice && !folded ? (
         <div className="oh-recipients-notice">
           <p role="status" className="oh-text">
@@ -215,6 +215,16 @@ export function Recipients(props: RecipientsProps) {
         </>
       ) : null}
     </div>
+  );
+}
+
+/** What was refused, under the people: each refused person points at it. */
+function Refused({ id, children }: { id: string; children: string }) {
+  return (
+    <p id={id} className="oh-text oh-recipients-refusal">
+      <Icon name="warn" size={18} />
+      <span>{children}</span>
+    </p>
   );
 }
 

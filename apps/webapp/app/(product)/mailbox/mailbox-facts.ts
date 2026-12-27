@@ -25,6 +25,9 @@ export function toMailboxFacts(m: MailboxDTO, service?: MailboxFacts["service"])
     // The label the "me" recipient chip wears as the account's name. Nullable on the
     // wire and forwarded as such; the chip's fallback is the bare address.
     displayName: m.displayName ?? null,
+    // Absent once the question was answered, and from a server that does not ask.
+    ...(typeof m.senderNameOffer === "string" ? { senderNameOffer: m.senderNameOffer } : {}),
+    ...(typeof m.senderNameDecidedAt === "string" ? { senderNameDecidedAt: m.senderNameDecidedAt } : {}),
     status: m.status,
     errorCode: m.errorCode ?? null,
     errorDetail: m.errorDetail ?? null,

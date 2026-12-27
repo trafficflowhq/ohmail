@@ -55,6 +55,8 @@ export interface Parked {
 
 /** What a new connection needs before it can be sent, in the order the form asks for it. */
 export type NeededField = "address" | "password" | "imapHost" | "smtpHost";
+/** The field a sentence puts the keys on: a blank to fill, or the name that cannot be stored. */
+export type WantedField = NeededField | "displayName";
 
 /** The servers a lookup found for the typed address, where the form does not hold them yet. */
 export interface ServersOffer {
@@ -68,7 +70,7 @@ export interface Shown {
   readonly said: Said;
   readonly calm: boolean;
   /** The blank the sentence asks for: a press found it empty and sent nothing. It takes the keys. */
-  readonly wants?: NeededField;
+  readonly wants?: WantedField;
   /** What is known of the address instead, as one press: its servers, or the provider that runs its mail. */
   readonly offers?: ServersOffer | { readonly kind: "provider"; readonly id: string; readonly label: string };
 }
@@ -80,8 +82,11 @@ export type ConnectOutcome =
       readonly mailboxId: MailboxId;
       readonly address: string | null;
       readonly created: boolean;
+      /** A name the server kept although none was asked for (`Connected.nameLeft`): the form says so before it ends. */
+      readonly nameLeft?: string;
     }
-  | { readonly kind: "saved"; readonly mailboxId: MailboxId };
+  /** `nameOnly`: the edit carried no new password, so it answers no refused one. */
+  | { readonly kind: "saved"; readonly mailboxId: MailboxId; readonly nameOnly?: true };
 
 export interface ConnectState {
   readonly typed: ConnectTyped;

@@ -3729,6 +3729,8 @@ export class HttpAdapter implements EngineAdapter {
 
       const body = {
         sendAt: m.sendAt, ...(seen ? { ifContentRevision: seen } : {}),
+        // The name on screen: the appointment is refused under another, and the letter leaves under this one.
+        ...(m.senderName !== undefined ? { ifSenderName: m.senderName } : {}),
         ...(schedulePress ? { schedulePress: schedulePress.id } : {}),
       };
       /* THE ASK IS ON DISK BEFORE THE REQUEST: a lost answer replays knowing the request may have
@@ -3772,7 +3774,7 @@ export class HttpAdapter implements EngineAdapter {
         /* The row moved off the version this press wrote, or the files it holds are not the ones
            this press saw: the row is named either way, and neither is retried by itself. */
         if (refusal.code === "draft_changed" || refusal.code === "draft_files_changed"
-          || refusal.code === "draft_files_unseen") {
+          || refusal.code === "draft_files_unseen" || refusal.code === "sender_name_changed") {
           throw new MutationRejectedError(refusal.message, { ...refusal, entityId: draftId });
         }
         throw refusal;
@@ -3818,12 +3820,14 @@ export class HttpAdapter implements EngineAdapter {
       forwardZone?: string;
       forwardLocale?: string;
       ifContentRevision?: string | DraftPressSeen;
+      ifSenderName?: string | null;
       again?: true;
     } = again ? { again: true } : {};
     // WHAT THE PRESS SAW — the row's version (see `revisionForKey`), and the draft's files it named
     // beside it. Absent only where neither is stated; the server reads absence as unstated and
     // sends, which is what keeps this client working against an API that predates the field.
     if (seen) sendBody.ifContentRevision = seen;
+    if (m.senderName !== undefined) sendBody.ifSenderName = m.senderName;
     /* THE KEY GOES FIRST ON A STAGED SEND. A reservation under it means this press has already
        been answered once, so nothing is re-uploaded: the request below carries no files and the
        server answers from the reservation it already holds. See {@link keyWasPresented} for why

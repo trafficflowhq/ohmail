@@ -98,6 +98,7 @@
     "statusUploadDropped": "Nicht gesendet. Die Verbindung brach ab. Sende den Entwurf erneut.",
     "statusNotSignedIn": "Nicht gesendet. Melde dich unter Postfächer an und sende den Entwurf erneut.",
     "statusDraftChanged": "Nicht gesendet. Prüfe die Änderungen aus einem anderen Fenster oder Gerät.",
+    "statusSenderNameChanged": "Nicht gesendet. Der Absendername hat sich geändert. Prüfe „Von“, bevor du erneut sendest.",
     "statusNotSavedFirst": "Nicht gesendet. Speichere zuerst den Entwurf und versuche es erneut.",
     "statusDraftUnsaved": "Nicht gesendet. Änderungen nicht gespeichert. Prüfe sie und sende erneut.",
     "statusScheduleUnconfirmed": "Wir konnten nicht bestätigen, dass der Versand geplant ist. Vielleicht ist die Nachricht schon weg. Schau in „Gesendet“ und unter „Geplant“ nach, bevor du die Zeit neu wählst.",
@@ -311,6 +312,7 @@
     "statusUploadDropped": "Nicht gesendet. Die Verbindung brach ab. Sende den Entwurf erneut.",
     "statusNotSignedIn": "Nicht gesendet. Melde dich unter Postfächer an und sende den Entwurf erneut.",
     "statusDraftChanged": "Nicht gesendet. Prüfe die Änderungen aus einem anderen Fenster oder Gerät.",
+    "statusSenderNameChanged": "Nicht gesendet. Der Absendername hat sich geändert. Prüfe „Von“, bevor du erneut sendest.",
     "statusNotSavedFirst": "Nicht gesendet. Speichere zuerst den Entwurf und versuche es erneut.",
     "statusDraftUnsaved": "Nicht gesendet. Änderungen nicht gespeichert. Prüfe sie und sende erneut.",
     "statusScheduleUnconfirmed": "Wir konnten nicht bestätigen, dass der Versand geplant ist. Vielleicht ist die Nachricht schon weg. Schau in „Gesendet“ und unter „Geplant“ nach, bevor du die Zeit neu wählst.",
@@ -412,6 +414,7 @@
       "tooLarge": "Nicht gesendet. Die Nachricht ist zu groß zum Senden. Kürze sie und sende sie nochmal.",
       "stagingRefused": "Nicht gesendet. Entferne die größten Anhänge und sende den Entwurf erneut.",
       "draftChanged": "Nicht gesendet. Prüfe die Änderungen aus einem anderen Fenster oder Gerät.",
+      "senderNameChanged": "Nicht gesendet. Der Absendername hat sich geändert. Prüfe „Von“, bevor du erneut sendest.",
       "notSavedFirst": "Nicht gesendet. Speichere zuerst den Entwurf und versuche es erneut.",
       "draftUnsaved": "Nicht gesendet. Änderungen nicht gespeichert. Prüfe sie und sende erneut.",
       "scheduleUnconfirmed": "Wir konnten nicht bestätigen, dass der Versand geplant ist. Vielleicht ist die Nachricht schon weg. Schau in „Gesendet“ und unter „Geplant“ nach, bevor du die Zeit neu wählst.",
@@ -538,6 +541,12 @@
       "embedded": "{filename} (eingebettet)",
       "tooLarge": "Die weitergeleiteten Dateien sind über {limit}. Entferne einige, um sie zu senden.",
       "totalTooLarge": "Das ist über den {limit}, die dein Mailserver annimmt. Entferne einige Dateien, um sie zu senden."
+    },
+    "sendAs": {
+      "question": "Als {name} senden?",
+      "use": "Namen verwenden",
+      "leave": "So lassen",
+      "failed": "Der Absendername konnte nicht gespeichert werden. Versuche es erneut."
     },
     "from": {
       "label": "Von",

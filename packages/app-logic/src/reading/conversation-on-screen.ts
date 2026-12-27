@@ -1,5 +1,5 @@
 import type { EngineMessage } from "@ohmail/wire";
-import { isResurfaced, threadOf, type EntityReader } from "@ohmail/client-engine";
+import { isResurfaced, threadMarkOf, threadOf, type EntityReader } from "@ohmail/client-engine";
 
 /**
  * THE CONVERSATION A PANEL SHOWS — read off the PRESENTED mirror, the reader the Ohbox rows come
@@ -23,7 +23,7 @@ export function conversationReadSet(presented: EntityReader, raw: EntityReader, 
   const opened = presented.get<EngineMessage>("message", messageId) ?? raw.get<EngineMessage>("message", messageId);
   const members = panels.length > 0 ? panels : opened ? [opened] : [];
   return members
-    .filter((m) => m.unread === true && !isResurfaced(m))
+    .filter((m) => threadMarkOf(m) === "unread" && !isResurfaced(m))
     .map((m) => m.id);
 }
 

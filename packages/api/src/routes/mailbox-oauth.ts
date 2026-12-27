@@ -114,7 +114,7 @@ export function appOrigin(deps: ApiDeps): string {
  */
 type BounceParams = (
   | { oauth: "pending"; state: string; code: string }
-  | { oauth: "error"; reason: OAuthOutcomeCode }
+  | { oauth: "error"; reason: OAuthOutcomeCode; state?: string }
 ) & {
   /** Which provider's complete the app posts to. Absent is Microsoft, the door every older link names. */
   provider?: "google";
@@ -397,15 +397,17 @@ export const mailboxOAuthRoutes: Route[] = [
         return seeOther(new URL(`/microsoft-approval?oauth=${error ? "declined" : "approved"}`, appOrigin(deps)).toString());
       }
 
+      // Which start it answers, where Microsoft said so: the app knows by it where that sign-in began.
+      const whose = state && URL_SAFE_STATE.test(state) ? { state } : {};
       // THE PROVIDER'S OWN REFUSAL, classified. Checked before the shape tests below, because an
       // error redirect carries no `code` and would otherwise be reported as a malformed callback.
       if (error) {
         const reason = classifyConsentFailure(error, q(url, "error_description"), q(url, "error_subcode"));
-        return seeOther(bounceUrl(deps, { oauth: "error", reason }));
+        return seeOther(bounceUrl(deps, { oauth: "error", reason, ...whose }));
       }
 
       if (!state || !URL_SAFE_STATE.test(state) || !code || !URL_SAFE_CODE.test(code)) {
-        return seeOther(bounceUrl(deps, { oauth: "error", reason: "state_invalid" }));
+        return seeOther(bounceUrl(deps, { oauth: "error", reason: "state_invalid", ...whose }));
       }
 
       /* The two values are handed to the CLIENT, which immediately POSTs them back same-site. They

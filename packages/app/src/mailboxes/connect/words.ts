@@ -45,6 +45,12 @@ export interface FormWords {
   readonly name: { readonly label: Word; readonly hint: Word } | null;
 }
 
+/** A new mailbox's name: said shorter than an edit's, whose field may stand empty on purpose. */
+const NEW_NAME: FormWords["name"] = {
+  label: word("mailboxes", "senderNameLabel"),
+  hint: word("mailboxes", "senderNameHint"),
+};
+
 const JOIN: FormWords = {
   lead: word("join", "step_mailbox_lead"),
   note: word("join", "appPasswordReady"),
@@ -62,7 +68,7 @@ const JOIN: FormWords = {
   codeElsewhere: word("join", "mailboxMicrosoftAfterSetup"),
   signInInstead: word("mailboxes", "oauthContinue"),
   test: null,
-  name: null,
+  name: NEW_NAME,
 };
 
 /* The password's own hint differs by whose service this is; the stage that mounts the form says it. */
@@ -89,7 +95,7 @@ const RUN: FormWords = {
     again: word("onboarding", "testAgain"),
     factorLine: word("onboarding", "mailboxStepUp"),
   },
-  name: null,
+  name: NEW_NAME,
 };
 
 const EDIT: FormWords = {
@@ -113,6 +119,15 @@ const EDIT: FormWords = {
     label: word("mailboxes", "senderNameLabel"),
     hint: word("mailboxes", "senderNameNote"),
   },
+};
+
+/** A refused password, exchanged: the edit's body and gate, the words of signing in, and the one field they stand for. */
+export const AGAIN: FormWords = {
+  ...EDIT,
+  lead: null,
+  address: word("mailboxes", "signInAgainTitle"),
+  submit: word("mailboxes", "signInAgainConfirm"),
+  working: word("mailboxes", "signInAgainWorking"),
 };
 
 /*
@@ -155,4 +170,7 @@ export const EDIT_WORDS = {
   keep: word("mailboxes", "keepCurrent"),
   cancel: word("mailboxes", "cancel"),
   leadAppPassword: word("mailboxes", "editIntro_gmail"),
+  newPassword: word("mailboxes", "signInAgainPassword"),
+  newAppPassword: word("mailboxes", "signInAgainPassword_gmail"),
+  rest: word("mailboxes", "serverSettingsAction"),
 } as const;

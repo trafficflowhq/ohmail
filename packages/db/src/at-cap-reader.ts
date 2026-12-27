@@ -7,6 +7,7 @@ import {
   type ParkedAccountsReader, type PlaneOpsReader, type PlaneReadBound,
 } from "./entitlements-port.js";
 import { planeOpsReaderOf } from "./plane-ops.js";
+import { refusedSignInsOf, type RefusedSignInsReader } from "./refused-sign-in-reader.js";
 import { storageHoldsOf, storageLimitFrom } from "./storage-hold.js";
 
 /**
@@ -64,6 +65,8 @@ export function accountsAtCapOf(
 export interface AlertReaders {
   parkedAccounts: ParkedAccountsReader | null;
   accountsAtCap: AccountsAtCapReader | null;
+  /** The paying accounts with a mailbox refused at sign-in. */
+  refusedSignIns: RefusedSignInsReader | null;
   /** The program's own failures (`/v1/ops`): `null` where nothing meters or the port cannot ask. */
   planeOps: PlaneOpsReader | null;
 }
@@ -73,6 +76,7 @@ export function alertReadersOf(entitlements: EntitlementsComposition): AlertRead
   return {
     parkedAccounts: parkedAccountsOf(entitlements),
     accountsAtCap: accountsAtCapOf(entitlements),
+    refusedSignIns: refusedSignInsOf(entitlements),
     planeOps: planeOpsReaderOf(entitlements),
   };
 }

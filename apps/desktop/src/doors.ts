@@ -24,6 +24,7 @@
 
 import { originNeedsPin, parsePairLink, updateAnswerOf, type PairLink } from "@ohmail/client-engine";
 
+import { senderNameOf } from "@ohmail/app-logic/mailboxes/connect/sender-name";
 import { refusalCopy } from "../../webapp/app/shell/server-refusal";
 import { updateAnswerSentence } from "../../webapp/app/shell/update-answer";
 import { BUILD_PLATFORM } from "./platform.js";
@@ -493,6 +494,11 @@ export interface LocalDoorFields {
   smtpPort: string;
   /** Never stored by the shell, never written to its settings file. See the header. */
   password: string;
+  /**
+   * The name this mailbox's letters carry, `null` for none: written on its row with the password, never into the
+   * settings file. Left out where nobody touched it, and the row keeps the name it has.
+   */
+  displayName?: string | null;
 }
 
 export const EMPTY_LOCAL: LocalDoorFields = {
@@ -533,6 +539,7 @@ export function localProblem(f: LocalDoorFields): string | null {
   if (!f.address.includes("@")) return "That does not look like a mailbox address.";
   if (!f.imapHost.trim()) return "The incoming mail server's address is missing.";
   if (!f.password) return "Your mailbox password is missing.";
+  if (senderNameOf(f.displayName ?? "") === undefined) return "Your name can hold up to 100 characters, on one line.";
   return null;
 }
 
@@ -1447,6 +1454,8 @@ async function sealLocalPassword(
    * press. The engine re-proves "no TLS, this network" before it stores the consent.
    */
   consent: DoorConsent,
+  /** The name the letters carry, in the same write as the password; left out keeps the row's own. */
+  displayName: string | null | undefined,
 ): Promise<(DoorRefusal & { refusal: { code: string | null; details: unknown } }) | null> {
   try {
     /* -- `/local/…`, AND THAT IS NOT A STYLE CHOICE ------------------------------------------
@@ -1463,6 +1472,7 @@ async function sealLocalPassword(
       headers: { "content-type": "application/json" },
       deadlineMs: LOCAL_SERVER_CALL_DEADLINE_MS,
       body: JSON.stringify({
+        ...(displayName === undefined ? {} : { displayName: senderNameOf(displayName ?? "") }),
         /* `smtpUnsettled: ""` SETTLES IT, and it is stated on every seal that carries a submission
            block. The engine's local route retries without that block when the submission dial is
            refused, writing the probe's reason into this key instead — so a repair has to say
@@ -1643,7 +1653,7 @@ export async function enterLocalDoor(
 
     /* SEAL, THEN COMMIT. Nothing about this install has changed yet, so a refusal here returns
        with the mailbox still on the configuration that was working. */
-    const refused = await sealLocalPassword(standing.mailboxId, imap, f.password, smtp, smtpHost, consent);
+    const refused = await sealLocalPassword(standing.mailboxId, imap, f.password, smtp, smtpHost, consent, f.displayName);
     if (refused !== null) {
       return {
         status: standing, problem: refused.sentence, suggestion: refused.suggestion, engineRefusal: refused.refusal,
@@ -1735,7 +1745,7 @@ export async function enterLocalDoor(
 
   /* THE PASSWORD, AND THE ONLY PLACE IT IS WRITTEN DOWN IS THE ENGINE'S OWN STORE. See
      {@link sealLocalPassword} for what the body carries and why it carries all of it. */
-  const refused = await sealLocalPassword(settled.mailboxId, imap, f.password, smtp, smtpHost, consent);
+  const refused = await sealLocalPassword(settled.mailboxId, imap, f.password, smtp, smtpHost, consent, f.displayName);
   if (refused !== null) {
     return {
       status: settled, problem: refused.sentence, suggestion: refused.suggestion, engineRefusal: refused.refusal,

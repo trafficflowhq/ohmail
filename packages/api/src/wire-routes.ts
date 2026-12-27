@@ -73,6 +73,7 @@ export const UNBOUND_CALLS = [
   "GET /mailboxes/:id/profile-import", "POST /mailboxes/:id/profile-import",
   "POST /mailboxes/:id/profile-import/decline", "POST /mailboxes/:id/profile-import/replace",
   "GET /mailboxes/:id/profile-import/status", "POST /mailboxes/:id/release", "POST /mailboxes/:id/resync",
+  "POST /mailboxes/:id/sender-name",
   "GET /mailboxes/:id/self-check", "POST /mailboxes/discover", "GET /mailboxes/oauth/microsoft/availability",
   "GET /mailboxes/oauth/microsoft/callback", "POST /mailboxes/oauth/microsoft/complete",
   "POST /mailboxes/oauth/microsoft/device/poll", "POST /mailboxes/oauth/microsoft/device/start",

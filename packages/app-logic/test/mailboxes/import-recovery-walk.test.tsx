@@ -22,6 +22,8 @@ function drawer(seed: number) {
 
 function walk(seed: number): void {
   vi.useFakeTimers({ now: 0 });
+  /* The estimate counts time that passed, on the clock no correction moves: here the same as the faked one. */
+  vi.spyOn(performance, "now").mockImplementation(() => Date.now());
   const draw = drawer(seed);
   const fail = (step: number, what: string, expected: unknown, actual: unknown): never => {
     throw new Error(

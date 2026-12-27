@@ -30,6 +30,7 @@ const EVERY_KIND: ReadonlyArray<{ kind: AlertKind; count: number }> = [
   { kind: "sends_stuck", count: 7 },
   { kind: "sync_lag", count: 41 },
   { kind: "storage_at_cap", count: 5 },
+  { kind: "sign_in_refused", count: 2 },
   { kind: "device_sync_stale", count: 9 },
   { kind: "session_sync_stale", count: 4 },
   { kind: "session_reuse_revoked", count: 6 },

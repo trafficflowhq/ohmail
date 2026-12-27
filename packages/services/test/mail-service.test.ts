@@ -248,6 +248,32 @@ describe("MailService — the connect reminder", () => {
   });
 });
 
+describe("MailService — a refused mailbox sign-in", () => {
+  it("one mail names the mailboxes and opens the first in the app; keyed on the person, the kind and the mail", async () => {
+    const h = await harness();
+    const input = {
+      to: "Ana@brightloom.example", locale: "de", kind: "sign_in_refused", markedAt: START,
+      mailboxes: [
+        { id: "0a000000-0000-4000-8000-000000000001", address: "studio@brightloom.example", provider: "gmail", byPassword: true, since: START },
+        { id: "0a000000-0000-4000-8000-000000000002", address: "orders@brightloom.example", provider: "gmail", byPassword: true, since: START },
+      ],
+    } as const;
+    expect((await h.svc.sendSignInRefused(h.ctx, input)).status).toBe("sent");
+    expect((await h.svc.sendSignInRefused(h.ctx, { ...input, kind: "sign_in_reminder" })).status).toBe("sent");
+    const [first, reminder] = h.spy.ofTemplate("sign_in_refused");
+    expect(first!.data).toMatchObject({
+      locale: "de", reminder: false, supportEmail: "support@ohmail.app",
+      mailboxUrl: "https://app.ohmail.app/login#/settings/mailboxes?mailbox=0a000000-0000-4000-8000-000000000001",
+    });
+    expect(first!.data.mailboxes.map((m) => Object.keys(m).sort())).toEqual(
+      Array.from({ length: 2 }, () => ["address", "byPassword", "provider", "since"]));
+    expect(first!.rendered.replyTo).toBe("support@ohmail.app");
+    expect(reminder!.data.reminder).toBe(true);
+    const key = (kind: string) => `mailbox-sign-in:${hashToken(`ana@brightloom.example|${kind}|${START.toISOString()}`)}`;
+    expect([first!.idempotencyKey, reminder!.idempotencyKey]).toEqual([key("sign_in_refused"), key("sign_in_reminder")]);
+  });
+});
+
 describe("MailService — recipient hygiene", () => {
   it("refuses an address that cannot be a recipient, without touching the mailer", async () => {
     const h = await harness();

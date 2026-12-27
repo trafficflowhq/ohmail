@@ -65,9 +65,9 @@ describe("ranking parses each date once", () => {
       const res = idx.search("invoice");
       // Three letters carry a date. A per-comparison parse would call it many more times.
       expect(spy.mock.calls.length).toBeLessThanOrEqual(3);
-      // The same order the comparator gives: newest first, a and b tied on date by their id,
-      // the older one after, the undated last.
-      expect(res.items.map((h) => h.message.id)).toEqual(["a", "b", "c", "d"]);
+      // The same order the comparator gives: newest first, a and b tied on date by their id as the archive
+      // ties them, the older one after, the undated last.
+      expect(res.items.map((h) => h.message.id)).toEqual(["b", "a", "c", "d"]);
     } finally {
       spy.mockRestore();
     }
@@ -75,11 +75,11 @@ describe("ranking parses each date once", () => {
 
   it("a limit cuts to hits that are still plain hits", () => {
     const idx = corpus();
-    const a = idx.search("invoice").items[0]!;
+    const first = idx.search("invoice").items[0]!;
     const res = idx.search("invoice", { limit: 2 });
-    expect(res.items.map((h) => h.message.id)).toEqual(["a", "b"]);
+    expect(res.items.map((h) => h.message.id)).toEqual(["b", "a"]);
     // The original message references, and nothing from the ranking rows on the hits.
-    expect(res.items[0]!.message).toBe(a.message);
+    expect(res.items[0]!.message).toBe(first.message);
     for (const hit of res.items) {
       expect(Object.keys(hit).sort()).toEqual(["matches", "message", "score"]);
     }

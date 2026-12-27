@@ -38,6 +38,16 @@ export function phoneMailboxWires(bridge: Bridge, scope: string, standalone: boo
       const answer = await request(`/mailboxes/${encodeURIComponent(id)}/resync`, { method: "POST" });
       if (!answer.ok) throw { status: answer.status };
     },
+    /* The phone's own mailbox is asked for its name where it is connected. */
+    ...(standalone ? {} : {
+      async answerSenderName(id: string, use: boolean) {
+        const answer = await request(`/mailboxes/${encodeURIComponent(id)}/sender-name`, {
+          method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ use }),
+        });
+        if (!answer.ok) throw { status: answer.status };
+        return (await answer.json()) as { displayName?: string | null };
+      },
+    }),
   }, standalone, NONE);
   if (!standalone) return { mailboxes: roster, connect: NONE } as const;
   const mailboxes: MailboxesWire = {

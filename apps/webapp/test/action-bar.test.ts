@@ -321,7 +321,7 @@ describe("the resurface horizon chooser", () => {
   it("picking a calendar day dispatches that day at 09:00 in the reader's zone", async () => {
     const { actions } = mountPanel();
     await openPicker();
-    await press(dayCell(/^Thu 20 Aug 2026/));
+    await press(dayCell(/^Thursday 20 August, 09:00$/));
     expect(actions).toEqual(["resurface:2026-08-20T09:00:00.000Z"]);
     expect(picker(), "the picker outlived its answer").toBeNull();
   });
@@ -329,7 +329,7 @@ describe("the resurface horizon chooser", () => {
   it("a day before the floor dispatches NOTHING, and the picker stays open", async () => {
     const { actions } = mountPanel();
     await openPicker();
-    await press(dayCell(/^Tue 4 Aug 2026/));
+    await press(dayCell(/^Tuesday 4 August$/));
     expect(actions, "a past day was accepted").toEqual([]);
     expect(picker(), "the picker closed on a day it refused — the press looked like it worked").not.toBeNull();
   });
@@ -337,10 +337,10 @@ describe("the resurface horizon chooser", () => {
   it("the grid roves with the arrows, and Enter picks the day the cursor is on", async () => {
     const { actions } = mountPanel();
     await openPicker();
-    expect((document.activeElement?.getAttribute("aria-label") ?? "").startsWith("Wed 5 Aug 2026")).toBe(true);
+    expect((document.activeElement?.getAttribute("aria-label") ?? "").startsWith("Wednesday 5 August, 09:00")).toBe(true);
     await key(document.activeElement!, "ArrowRight");
     await key(document.activeElement!, "ArrowDown");
-    expect(document.activeElement?.getAttribute("aria-label") ?? "").toMatch(/^Thu 13 Aug 2026/);
+    expect(document.activeElement?.getAttribute("aria-label") ?? "").toMatch(/^Thursday 13 August, 09:00$/);
     await key(document.activeElement!, "Enter");
     expect(actions).toEqual(["resurface:2026-08-13T09:00:00.000Z"]);
   });

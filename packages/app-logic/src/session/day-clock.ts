@@ -1,15 +1,8 @@
 "use client";
 
 import { createContext, useContext, useEffect, useState } from "react";
-import { dayValueIn } from "../reader/resurface-times.js";
+import { dayValueIn, firstDayAtIn } from "../reader/resurface-times.js";
 import { documentHidden } from "./document-hidden.js";
-
-/**
- * How often the shell asks whether the calendar day has turned. A day change moves every
- * relative label and every resurface horizon; nothing else here is worth a re-render, so the
- * watch compares the day and leaves the state alone when it has not changed.
- */
-export const DAY_WATCH_MS = 60_000;
 
 /**
  * THE DAY A HOST SAYS IT IS, where it says one: the demo's frozen day (its invented letters are dated around it). Null on
@@ -30,9 +23,9 @@ const currentInstant = (): Date => new Date();
  * It was `useMemo(() => new Date(), [])`: frozen at mount, so an app left open overnight kept
  * yesterday and "Tomorrow" was minted from a day that had already passed. `fixed` is the fixture
  * world's instant — a demo whose clock moves changes under a frame — and it arms no timer at
- * all. Otherwise the value is re-read only when the calendar DAY in the reader's zone differs
- * from the one on screen: one re-render at midnight rather than 1 440 a day. `zone` is that
- * zone, told by whoever mounts the clock: this file reads no shell's own.
+ * all. Otherwise one timer waits for the next midnight of the reader's zone, and the value moves
+ * only when the calendar DAY there differs from the one on screen: one re-render a day. `zone` is
+ * that zone, told by whoever mounts the clock: this file reads no shell's own.
  */
 export function useDayClock(given: Date | null, zone: string): Date {
   /* The day a host says it is (the demo's), handed above the panes, stands where the caller hands none. */
@@ -41,27 +34,37 @@ export function useDayClock(given: Date | null, zone: string): Date {
   const [now, setNow] = useState<Date>(() => fixed ?? new Date());
   useEffect(() => {
     if (fixed !== null) return undefined;
-    const refresh = () => {
-      setNow((prev) => (dayValueIn(prev.toISOString(), zone) === dayValueIn(new Date().toISOString(), zone)
-        ? prev
-        : new Date()));
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    /* The look, and the wait for the midnight ahead: the first instant of the next day, also where its 00:00 is skipped.
+       Both read one instant: two could stand on either side of midnight, and the day between them would be missed. */
+    const look = () => {
+      clearTimeout(timer);
+      const now = new Date();
+      const day = dayValueIn(now.toISOString(), zone);
+      setNow((prev) => (dayValueIn(prev.toISOString(), zone) === day ? prev : now));
+      timer = setTimeout(look, Math.max(1, Date.parse(firstDayAtIn(now, "00:00", zone).iso) - now.getTime()));
     };
-    /* A zone chosen late can already be on a new day: refresh once now, not on the next tick. */
-    refresh();
-    const id = setInterval(refresh, DAY_WATCH_MS);
-    /* A sleeping tab has its timers suspended: coming back must refresh without waiting for the next tick.
+    /* A zone chosen late can already be on a new day: look once now, not at the next midnight. */
+    look();
+    /* A sleeping tab has its timers suspended: coming back must look at once, and aim at midnight again.
        The globals stay behind the host: listeners on the global object, the looking read shared. */
-    if (typeof globalThis.addEventListener !== "function") return () => clearInterval(id);
+    if (typeof globalThis.addEventListener !== "function") return () => clearTimeout(timer);
     const onReturn = () => {
-      if (!documentHidden()) refresh();
+      if (!documentHidden()) look();
     };
-    globalThis.addEventListener("focus", refresh);
+    globalThis.addEventListener("focus", look);
     globalThis.addEventListener("visibilitychange", onReturn);
     return () => {
-      clearInterval(id);
-      globalThis.removeEventListener("focus", refresh);
+      clearTimeout(timer);
+      globalThis.removeEventListener("focus", look);
       globalThis.removeEventListener("visibilitychange", onReturn);
     };
   }, [fixed, zone]);
   return fixed ?? now;
+}
+
+/** Today for a line worked out at `drawn`: the day the line stands on, turned with the reader's midnight since. */
+export function useTodayFrom(drawn: Date, zone: string): Date {
+  const turned = useDayClock(null, zone);
+  return turned > drawn ? turned : drawn;
 }
