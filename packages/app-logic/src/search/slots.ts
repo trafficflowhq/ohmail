@@ -84,23 +84,62 @@ function prependHit(slots: Slots, hit: SearchHit, similar: boolean): Slots {
   };
 }
 
+/** In a finished tag search the spoken places count the matches only; the gaps keep their slots, uncounted. */
+function speakRanks(listed: Slots, ranks: readonly number[], offset: number, spoken: boolean): Slots {
+  if (!spoken) return listed;
+  return {
+    ...listed,
+    slotAt: (i: number): SearchSlot => {
+      const slot = listed.slotAt(i);
+      if (slot.kind !== "hit") return slot;
+      const j = i - offset;
+      return { ...slot, spokenRank: (ranks[j] ?? j + 1) + offset };
+    },
+  };
+}
+
+/** The open letter kept with the list when the Unread answer left it out. */
+function retainedHit(
+  kept: EngineMessage | null,
+  pressed: Pressed,
+  narrowing: SearchNarrowing,
+  result?: LocalSearchResult | null,
+) {
+  return keepOpenedUnread(kept, pressed, narrowing)
+    ? {
+        message: kept,
+        score: 0,
+        matches: result?.items.find((hit) => hit.message.id === kept.id)?.matches ?? [],
+      }
+    : null;
+}
+
 /** `openKey`: the open letter's conversation — a row stands for it whichever of its letters is open. */
-function countSlots(slots: Slots, walked: number, openId: SearchListInput["openId"], openKey: string | null) {
+function countSlots(
+  slots: Slots,
+  walked: number,
+  openId: SearchListInput["openId"],
+  openKey: string | null,
+  tagged: boolean,
+) {
   let removed = 0;
   let confirmed = 0;
   let openShown = false;
   let hasOwed = false;
+  const ranks: number[] = [];
   for (let i = 0; i < walked; i++) {
     const hit = slots.hitAt(i);
     if (hit === "gone") removed++;
     else if (hit === null) hasOwed = true;
     else {
       confirmed++;
+      // Past the first gap, a match keeps its own spoken place; the gaps are not counted.
+      if (tagged && removed > 0) ranks[i] = confirmed;
       if (hit.message.id === openId || (openKey !== null && searchConversationKeyOf(hit.message) === openKey))
         openShown = true;
     }
   }
-  return { removed, confirmed, openShown, hasOwed };
+  return { removed, confirmed, openShown, hasOwed, ranks };
 }
 
 /** Keep the store's slot positions and apply the latest scope to rows the reader may have changed. */
@@ -142,20 +181,15 @@ export function useResultSlots(
   };
   const slots = useSlots(result, walker, ready !== null, paint, similarOn, present);
   const walked = ready === null ? paint.shown.length : storeLength;
-  const openKey = openResult && openResult.id === openId ? searchConversationKeyOf(openResult) : null;
-  const { removed, confirmed, openShown, hasOwed } = countSlots(slots, walked, openId, openKey);
+  const conv = openResult && openResult.id === openId ? searchConversationKeyOf(openResult) : null;
+  const tagged = tag !== undefined && ready !== null;
+  const { removed, confirmed, openShown, hasOwed, ranks } = countSlots(slots, walked, openId, conv, tagged);
   const liveOpen =
     ready !== null && narrowing.unread && !openShown && openResult && openResult.id === openId
       ? engine.storePageRow(openResult)
       : null;
   const kept = liveOpen === null ? null : present(liveOpen);
-  const retained = keepOpenedUnread(kept, pressed, narrowing)
-    ? {
-        message: kept,
-        score: 0,
-        matches: result?.items.find((hit) => hit.message.id === kept.id)?.matches ?? [],
-      }
-    : null;
+  const retained = retainedHit(kept, pressed, narrowing, result);
   const asked = store.askedText.current;
   const currentAnswer = asked?.text === text && asked.filters === storeFilters;
   const deviceOnly =
@@ -202,6 +236,7 @@ export function useResultSlots(
       walked: storeLength,
     },
   );
+  const spoken = tagged && walker.atEnd() && !hasOwed && removed > 0;
   return {
     result,
     tookMs,
@@ -219,8 +254,8 @@ export function useResultSlots(
       bounded: awaitingTagRows && found === 0 ? null : emptyTagPage ? storeLength : verdict.bounded,
     },
     offset,
-    openKey,
+    openKey: conv,
     openMatches,
-    ...(retained === null ? slots : prependHit(slots, retained, similarOn)),
+    ...speakRanks(retained === null ? slots : prependHit(slots, retained, similarOn), ranks, offset, spoken),
   };
 }

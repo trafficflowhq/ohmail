@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { createApp, apiRoutes, connectAttemptRecorder, type ApiDeps } from "@trafficflow/api";
 import {
-  mailboxes, mailboxCredentials, type Db, type Tx,
+  mailboxes, mailboxCredentials, refreshTokens, sessions, type Db, type Tx,
 } from "@trafficflow/db";
 import {
   connectAttempts, mailboxOauthCeremonies, oauthProviderConfig, OAUTH_CEREMONY_TTL_MS,
@@ -10,7 +10,8 @@ import { ImapAdapter } from "@trafficflow/core/adapters/imap";
 import { MS_AUTHORIZE_SCOPES, type FetchLike } from "@trafficflow/core";
 import { decryptMailboxCredential } from "@trafficflow/core/mail";
 import { and, eq } from "drizzle-orm";
-import { makeDeps, seedSession, req, FIXED_NOW } from "./helpers.js";
+import { generateToken, hashToken } from "@trafficflow/services/mail";
+import { makeDeps, seedSession, seedSessionFor, req, FIXED_NOW } from "./helpers.js";
 
 /**
  * EXCHANGE / WEB ONBOARDING — the guards, each one written to fail first.
@@ -30,6 +31,9 @@ import { makeDeps, seedSession, req, FIXED_NOW } from "./helpers.js";
  *     reconnect path leaves the existing credential untouched.
  *  6. **RECONNECT TARGETS THE SAME ROW** — a second consent for an address that already has a live
  *     mailbox updates that row rather than creating a duplicate, and the credential is the new one.
+ *
+ *  7. **A SIGN-IN FOR A CHOSEN MAILBOX CHANGES THAT ONE OR NOTHING**, and only the session that began
+ *     it finishes it: before Microsoft is asked, and again when it is stored.
  *
  * Plus: the registration is read from the config store with env as the fallback, a disabled row
  * refuses, and the bounce is not an open redirect.
@@ -750,8 +754,9 @@ describe("cloud 0009 — POST /mailboxes/oauth/microsoft/complete", () => {
 
   it("a reconnect of a PASSWORD mailbox drops its dead smtp credential row", async () => {
     const w = await world();
+    // Typed in by hand, so under no provider's name.
     const [mb] = await w.db.insert(mailboxes).values({
-      accountId: w.accountId, provider: "microsoft", address: "oauth-user@contoso-com.example", authKind: "password",
+      accountId: w.accountId, provider: "imap", address: "oauth-user@contoso-com.example", authKind: "password",
     }).returning();
     const enc = await w.deps.keyProvider.encrypt("the-old-password");
     for (const transport of ["imap", "smtp"] as const) {
@@ -771,6 +776,165 @@ describe("cloud 0009 — POST /mailboxes/oauth/microsoft/complete", () => {
     expect(creds.map((c) => c.transport)).toEqual(["imap"]);
     const [row] = await w.db.select().from(mailboxes).where(eq(mailboxes.id, mb!.id));
     expect(row!.authKind).toBe("oauth");
+    // The form it is signed in again from goes by this name.
+    expect(row!.provider).toBe("microsoft");
+  });
+});
+
+describe("what a Microsoft sign-in is bound to", () => {
+  const ADDRESS = "oauth-user@contoso-com.example";
+  const reasonOf = async (res: Response): Promise<unknown> =>
+    ((await res.json()) as { error: { details?: { reason?: unknown } } }).error.details?.reason;
+  /** What a refused finish may leave behind of this account's mailboxes: nothing new, nothing changed. */
+  const everything = async (w: World) => [
+    await w.db.select().from(mailboxes).where(eq(mailboxes.accountId, w.accountId)).orderBy(mailboxes.id),
+    await w.db.select().from(mailboxCredentials).where(eq(mailboxCredentials.accountId, w.accountId)),
+  ];
+  /** A mailbox this account signed in with Microsoft before. */
+  const connected = async (w: World): Promise<string> => {
+    const { state } = await start(w);
+    expect((await w.H(completeReq(w.token, state))).status).toBe(201);
+    const [m] = await w.db.select({ id: mailboxes.id }).from(mailboxes).where(eq(mailboxes.address, ADDRESS));
+    w.endpoint.calls.length = 0;
+    return m!.id;
+  };
+  /** Removed by its person, who has just confirmed it is them. */
+  const remove = async (w: World, id: string): Promise<void> => {
+    await w.db.update(sessions).set({ lastTwofaAt: FIXED_NOW }).where(eq(sessions.accountId, w.accountId));
+    const res = await w.H(req("DELETE", `/mailboxes/${id}`, { bearer: w.token }));
+    expect(res.status, await res.clone().text()).toBe(204);
+  };
+  const answering = (address: string) => fakeTokenEndpoint(() => ({
+    ok: true, status: 200,
+    body: { access_token: "ACCESS-TOKEN-2", refresh_token: "REFRESH-TOKEN-2", expires_in: 3600, id_token: idToken({ preferred_username: address }) },
+  })).fetch;
+
+  it("another address than the chosen mailbox's changes nothing and connects no second mailbox", async () => {
+    const w = await world();
+    const id = await connected(w);
+    const { state } = await start(w, { mailboxId: id });
+    const before = await everything(w);
+    const res = await w.H(completeReq(w.token, state), { oauthFetch: answering("somebody-else@contoso-com.example") });
+    expect(res.status, await res.clone().text()).toBe(409);
+    // An account's primary name is what Microsoft says: a mailbox under another name of it needs the other way on.
+    const { error } = (await res.json()) as { error: { message: string; details?: { reason?: unknown } } };
+    expect(error.details?.reason).toBe("oauth_address_mismatch");
+    expect(error.message).toContain("add the other address as a mailbox of its own");
+    expect(await everything(w)).toEqual(before);
+  });
+
+  it("a session renewed while Microsoft was open is the same session, and finishes it", async () => {
+    const w = await world();
+    const id = await connected(w);
+    const { state } = await start(w, { mailboxId: id });
+    const [session] = await w.db.select().from(sessions).where(eq(sessions.accountId, w.accountId));
+    const spending = generateToken();
+    await w.db.insert(refreshTokens).values({
+      accountId: w.accountId, userId: session!.userId, sessionId: session!.id, familyId: session!.familyId,
+      tokenHash: hashToken(spending), expiresAt: new Date(FIXED_NOW.getTime() + 60 * 60_000),
+    });
+    const renewed = await w.H(req("POST", "/auth/refresh", { body: JSON.stringify({ refreshToken: spending }) }));
+    expect(renewed.status, await renewed.clone().text()).toBe(200);
+    const { accessToken } = ((await renewed.json()) as { tokens: { accessToken: string } }).tokens;
+    expect((await w.H(completeReq(w.token, state))).status, "the token before the renewal").toBe(401);
+    const res = await w.H(completeReq(accessToken, state));
+    expect(res.status, await res.clone().text()).toBe(200);
+  });
+
+  it("a sign-in begun before the session was written down is started again", async () => {
+    const w = await world();
+    const { state } = await start(w);
+    await w.db.update(mailboxOauthCeremonies).set({ sessionId: null }).where(eq(mailboxOauthCeremonies.state, state));
+    const res = await w.H(completeReq(w.token, state));
+    expect([res.status, await reasonOf(res)]).toEqual([409, "session_changed"]);
+    expect(w.endpoint.calls).toHaveLength(0);
+  });
+
+  it("the chosen mailbox's own address in other capitals is that mailbox", async () => {
+    const w = await world();
+    const id = await connected(w);
+    const { state } = await start(w, { mailboxId: id });
+    const res = await w.H(completeReq(w.token, state), { oauthFetch: answering("OAuth-User@Contoso-Com.example") });
+    expect(res.status, await res.clone().text()).toBe(200);
+    expect(await w.db.select({ id: mailboxes.id }).from(mailboxes)).toEqual([{ id }]);
+  });
+
+  it("CONTROL: a sign-in that chose no mailbox connects whichever address signed in", async () => {
+    const w = await world();
+    await connected(w);
+    const { state } = await start(w);
+    const res = await w.H(completeReq(w.token, state), { oauthFetch: answering("somebody-else@contoso-com.example") });
+    expect(res.status, await res.clone().text()).toBe(201);
+    expect(await w.db.select().from(mailboxes)).toHaveLength(2);
+  });
+
+  it("a mailbox removed meanwhile is not brought back, and Microsoft is not asked", async () => {
+    const w = await world();
+    const id = await connected(w);
+    const { state } = await start(w, { mailboxId: id });
+    await remove(w, id);
+    const before = await everything(w);
+    const res = await w.H(completeReq(w.token, state));
+    expect([res.status, await reasonOf(res)]).toEqual([409, "mailbox_gone"]);
+    expect(w.endpoint.calls).toHaveLength(0);
+    expect(await everything(w)).toEqual(before);
+  });
+
+  it("nor one removed while Microsoft was being asked, nor another one connected meanwhile at the same address", async () => {
+    for (const again of [false, true]) {
+      const w = await world();
+      const id = await connected(w);
+      const { state } = await start(w, { mailboxId: id });
+      let before: unknown;
+      const res = await w.H(completeReq(w.token, state), {
+        oauthFetch: async (...args) => {
+          await remove(w, id);
+          if (again) await w.db.insert(mailboxes).values({ accountId: w.accountId, provider: "microsoft", address: ADDRESS, authKind: "oauth" });
+          before = await everything(w);
+          return w.endpoint.fetch(...args);
+        },
+      });
+      expect([res.status, await reasonOf(res)], String(again)).toEqual([409, "mailbox_gone"]);
+      expect(await everything(w), String(again)).toEqual(before);
+    }
+  });
+
+  it("only the session that started it finishes it, with a mailbox chosen or none", async () => {
+    for (const named of [true, false]) {
+      const w = await world();
+      const id = await connected(w);
+      const { state } = await start(w, named ? { mailboxId: id } : {});
+      const [first] = await w.db.select().from(sessions).where(eq(sessions.accountId, w.accountId));
+      await w.db.update(sessions).set({ revokedAt: FIXED_NOW }).where(eq(sessions.id, first!.id));
+      const next = await seedSessionFor(w.db, { accountId: w.accountId, userId: first!.userId, now: FIXED_NOW, lastTwofaAt: FIXED_NOW });
+      const before = await everything(w);
+      const res = await w.H(completeReq(next.token, state));
+      expect([res.status, await reasonOf(res)], String(named)).toEqual([409, "session_changed"]);
+      expect(w.endpoint.calls).toHaveLength(0);
+      expect(await everything(w)).toEqual(before);
+    }
+  });
+
+  it("a session ended while Microsoft was being asked stores nothing", async () => {
+    const w = await world();
+    const { state } = await start(w);
+    const res = await w.H(completeReq(w.token, state), {
+      oauthFetch: async (...args) => {
+        await w.db.update(sessions).set({ revokedAt: FIXED_NOW }).where(eq(sessions.accountId, w.accountId));
+        return w.endpoint.fetch(...args);
+      },
+    });
+    expect(res.status, await res.clone().text()).toBe(401);
+    expect(await everything(w)).toEqual([[], []]);
+  });
+
+  it("another provider's sign-in is refused as unknown before Microsoft sees its verifier", async () => {
+    const w = await world();
+    const { state } = await start(w);
+    await w.db.update(mailboxOauthCeremonies).set({ provider: "google" }).where(eq(mailboxOauthCeremonies.state, state));
+    const res = await w.H(completeReq(w.token, state));
+    expect([res.status, await reasonOf(res)]).toEqual([400, "state_invalid"]);
+    expect(w.endpoint.calls).toHaveLength(0);
   });
 });
 

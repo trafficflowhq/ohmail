@@ -56,9 +56,8 @@ const RETURN_TO: Record<OAuthLanding, string> = { settings: "/", join: "/join", 
 /**
  * BEGIN the Microsoft consent — one call, then a TOP-LEVEL navigation. `window.location.assign` and not a
  * `fetch` that follows a redirect: a fetch cannot change the top-level document, Microsoft's consent screen
- * refuses to be framed, and a popup is blocked in the common case. `mailboxId` is a reconnect's, and only
- * preselects the account at the consent screen; the address in Microsoft's `id_token` decides which row is
- * written. Refusals are thrown for the caller to say in the server's own words (a 503 `oauth_unconfigured`
+ * refuses to be framed, and a popup is blocked in the common case. `mailboxId` is a reconnect's: it
+ * preselects the account at the consent screen and binds the sign-in, so another address changes nothing. Refusals are thrown for the caller to say in the server's own words (a 503 `oauth_unconfigured`
  * is an operator who has not finished the registration, never "Microsoft refused you").
  *
  * Before leaving, it WRITES DOWN WHOSE CEREMONY THIS IS and WHERE IT LANDS, both keyed by the `state` the

@@ -9,7 +9,7 @@ import {
   oauthCeremonySpentBy, pruneOAuthCeremonies, recordGoogleMailSignIn,
 } from "@trafficflow/db/cloud";
 import { mailboxes, mailboxCredentials, type AccessVerdict, type Tx } from "@trafficflow/db";
-import { and, eq, ne, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { ServiceError, StartedForAnother, throttleKeysFor, withAccountTx } from "@trafficflow/services/mail";
 import { noteConnectAttempt } from "../connect-attempt-note.js";
 import { serviceContext } from "../context.js";
@@ -18,6 +18,7 @@ import { makeImapProbe } from "../imap-probe.js";
 import { jsonResponse } from "../responses.js";
 import type { Route } from "../router.js";
 import { appOrigin, bounceUrl, safeReturnPath, seeOther } from "./mailbox-oauth.js";
+import { addressMismatch, bindingOf, boundMailbox, mailboxGone, sameAddress } from "./oauth-binding.js";
 import { accessPortOf, mailbox, readBody } from "./shared.js";
 
 /**
@@ -85,24 +86,6 @@ async function mayStartGoogleMail(deps: ApiDeps, accountId: string): Promise<boo
   return paidForGoogleSeats(await port.access(accountId));
 }
 
-const mailboxGone = (): ServiceError => new ServiceError(
-  "validation_failed", 409,
-  "The mailbox this Google sign-in was for is no longer connected, so nothing was changed.", { reason: "mailbox_gone" },
-);
-
-const sessionChanged = (): ServiceError => new ServiceError(
-  "validation_failed", 409,
-  "You signed in to ohmail again after starting this Google sign-in, so nothing was changed. Start it again.",
-  { reason: "session_changed" },
-);
-
-/** The mailbox a sign-in was started for, while it is still connected. */
-async function boundMailbox(deps: ApiDeps, accountId: string, id: string): Promise<{ address: string; status: string } | null> {
-  const [m] = await (deps.db as unknown as Tx).select({ address: mailboxes.address, status: mailboxes.status }).from(mailboxes)
-    .where(and(eq(mailboxes.id, id), eq(mailboxes.accountId, accountId), ne(mailboxes.status, "disabled"))).limit(1);
-  return m ?? null;
-}
-
 /** What a state that cannot be spent is answered. A read that fails is the answer it refines: the invalid link. */
 async function unspendable(deps: ApiDeps, accountId: string, state: string): Promise<ServiceError> {
   try {
@@ -110,7 +93,7 @@ async function unspendable(deps: ApiDeps, accountId: string, state: string): Pro
     if (own === null) return invalidState();
     if (own.mailboxId === null) return spentState(false);
     const m = await boundMailbox(deps, accountId, own.mailboxId);
-    return m === null ? mailboxGone() : spentState(m.status === "connected");
+    return m === null ? mailboxGone("Google") : spentState(m.status === "connected");
   } catch {
     return invalidState();
   }
@@ -132,8 +115,6 @@ function withoutReconnectHint(returnTo: string | null): string | null {
   url.searchParams.delete(RECONNECT_HINT);
   return `${url.pathname}${url.search}`;
 }
-
-const sameAddress = (a: string, b: string): boolean => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 const paidPlanRequired = (billingConfigured: boolean): ServiceError => new ServiceError(
   "payment_required", 402,
@@ -315,9 +296,7 @@ export const googleMailOAuthRoutes: Route[] = [
         }
         // (2b) And by the session that started it, for the mailbox it was started for: a consent outlives neither.
         // Both are asked once more under the write's own locks.
-        if (row.sessionId === null || row.sessionId !== ctx.sessionId) throw sessionChanged();
-        const bound = row.mailboxId === null ? null : await boundMailbox(deps, ctx.accountId, row.mailboxId);
-        if (row.mailboxId !== null && bound === null) throw mailboxGone();
+        const bound = await bindingOf(deps, "Google", ctx, row);
         const client = deps.googleMail;
         if (!client) throw unconfigured();
         // The plan again, before Google is asked: a ceremony started on a plan that has since lapsed, or
@@ -364,13 +343,7 @@ export const googleMailOAuthRoutes: Route[] = [
           tx as unknown as Tx, ctx.accountId, address, deps.now(), client.seatCap, deps.keyProvider,
         ));
 
-        if (bound !== null && !sameAddress(bound.address, address)) {
-          throw new ServiceError(
-            "validation_failed", 409,
-            "Google returned a different address from the mailbox you chose. Start again and choose that mailbox.",
-            { reason: "oauth_address_mismatch" },
-          );
-        }
+        if (bound !== null && !sameAddress(bound.address, address)) throw addressMismatch("Google");
 
         // (5) Gmail itself must be granted: Google's consent lets a person untick it.
         if (!grantsGoogleMail(tokens.scope)) {
@@ -404,7 +377,7 @@ export const googleMailOAuthRoutes: Route[] = [
             smtp: GMAIL_OAUTH_PRESET.smtp,
           },
         }, { probe: makeImapProbe(deps), startedFor: { mailboxId: row.mailboxId } }).catch((err: unknown) => {
-          throw err instanceof StartedForAnother ? mailboxGone() : err;
+          throw err instanceof StartedForAnother ? mailboxGone("Google") : err;
         });
 
         await noteConnectAttempt(deps, { door: "oauth_complete" });

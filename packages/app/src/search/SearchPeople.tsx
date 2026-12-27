@@ -22,6 +22,7 @@ export function SearchPeople({
   beside,
   open,
   words,
+  sideMatches,
   onPick,
 }: {
   model: SearchListModel;
@@ -30,6 +31,8 @@ export function SearchPeople({
   open: TypedOperator | null;
   /** The words typed, without the operators. */
   words: string;
+  /** The open side's people, ranked once for this render where the caller keeps one (Enter reads the same array). */
+  sideMatches?: () => AddressBookEntry[];
   onPick: (p: AddressBookEntry, dir: "any" | "from" | "to") => void;
 }) {
   const side = open !== null && (open.key === "from" || open.key === "to") ? open.key : null;
@@ -38,9 +41,10 @@ export function SearchPeople({
   const overview = new Map(model.restingPeople.map((entry) => [entry.person.address, entry]));
   const who = model.resting
     ? model.restingPeople
-    : peopleFor(side !== null ? open!.value : words, beside.people()).map(
-        (person) => overview.get(person.address) ?? { person, from: 0, to: 0 },
-      );
+    : (side !== null && sideMatches !== undefined
+        ? sideMatches()
+        : peopleFor(side !== null ? open!.value : words, beside.people())
+      ).map((person) => overview.get(person.address) ?? { person, from: 0, to: 0 });
   if (who.length === 0) return null;
   // The rows hold All themselves, so pressing it rerenders them alone, not the ranking above.
   return <PeopleRows who={who} side={side} resting={model.resting} onPick={onPick} />;

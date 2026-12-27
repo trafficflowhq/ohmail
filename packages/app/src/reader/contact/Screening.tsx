@@ -341,7 +341,7 @@ function screeningExtras({
               scopeHere === "sender" && openAudit
                 ? {
                     label: t("auditOpen"),
-                    ariaLabel: t("auditOpenAria", { count: model.messages.length }),
+                    ariaLabel: t("auditOpenAria"),
                     onPress: openAudit,
                   }
                 : undefined,

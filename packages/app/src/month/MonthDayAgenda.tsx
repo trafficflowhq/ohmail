@@ -81,8 +81,11 @@ export function PickedDay({
                   : r.item.waits
                     ? calendar("toAnswer")
                     : undefined;
-            const parts = [r.item.title, words, r.item.second, ...r.item.people, suffix];
-            const label = suffix === undefined ? undefined : parts.filter(Boolean).join(" · ");
+            const parts = [r.item.title, words, r.item.second, ...r.item.people, suffix, r.item.status?.text];
+            const label =
+              suffix === undefined && r.item.status?.text === undefined
+                ? undefined
+                : parts.filter(Boolean).join(" · ");
             return (
               <div key={r.key} role="listitem">
                 <HeldRow

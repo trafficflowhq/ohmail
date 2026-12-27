@@ -118,11 +118,12 @@ function syncSettled(
       settled = true;
     }
     const imported = importStamp(row);
-    // A recovered mailbox: the error's own count is spent once a newer check and a settled import arrive.
+    // A recovered mailbox: the error's own count is spent once a newer check arrives. An older server
+    // omits the import stamp entirely, so only an explicit null (import still in progress) holds it back.
     const saved = recovery.get(row.id);
     if (saved !== undefined && stamp !== null) {
       const at = Date.parse(stamp);
-      if (Number.isFinite(at) && at > saved && imported !== undefined && imported !== null) {
+      if (Number.isFinite(at) && at > saved && imported !== null) {
         recovery.delete(row.id);
         settled = true;
       }

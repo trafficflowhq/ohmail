@@ -793,9 +793,11 @@ function facetsOf(items: SearchHit[]): SearchFacets {
       ? VIEW_OF_FOLDER[m.folder]
       : folderLeaf(m.folder);
     facets.folder[view] = (facets.folder[view] ?? 0) + 1;
-    const s = senders.get(m.from.address) ?? { address: m.from.address, name: m.from.name, count: 0 };
+    // The facet keys by the filter's own equality, so both case spellings of one address count together.
+    const key = addressMatchKey(m.from.address);
+    const s = senders.get(key) ?? { address: m.from.address, name: m.from.name, count: 0 };
     s.count++;
-    senders.set(m.from.address, s);
+    senders.set(key, s);
     facets.hasAttachment[m.hasAttachments ? "true" : "false"]++;
     facets.unread[m.unread ? "true" : "false"]++;
   }

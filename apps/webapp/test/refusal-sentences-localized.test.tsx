@@ -290,6 +290,7 @@ describe("a connect refusal the server words, in the reader's language", () => {
   async function raised(): Promise<Raised[]> {
     const { MailboxAllowanceError } = await import("../../../packages/services/src/mailbox-allowance.js");
     const { MailboxService, MAILBOX_REFUSALS, ServiceError } = await import("@trafficflow/services/mail");
+    const { addressMismatch, mailboxGone, sessionChanged } = await import("../../../packages/api/src/routes/oauth-binding.js");
     const { clearedFor, plaintextDialPin } = await import("../../../packages/api/src/dial-host-guard.js");
     const { withStepUp } = await import("../../../packages/api/src/middleware.js");
     const { hostChangeRefusal, sameLoginRefusal } = await import("../../sidecar/src/composition-passes.js");
@@ -327,6 +328,9 @@ describe("a connect refusal the server words, in the reader's language", () => {
       { name: "a host this service does not dial", wire: await caught(clearedFor(refusingGuard, "mail.example.test", 587, "smtp")), key: "refused_mailbox_host_refused", values: { transport: "smtp" } },
       { name: "plaintext off this network", wire: await caught(plaintextDialPin(undefined, "mail.example.test", "imap")), key: "refused_mailbox_host_plaintext", values: { transport: "imap" } },
       { name: "a second factor to renew", wire: ((await stepUp.json()) as { error: Wire }).error, key: "refused_step_up_required" },
+      { name: "Microsoft's sign-in for a mailbox since removed", wire: wireOf(mailboxGone("Microsoft")), key: "refused_microsoft_mailbox_gone" },
+      { name: "Microsoft's sign-in begun in another session", wire: wireOf(sessionChanged("Microsoft")), key: "refused_microsoft_session_changed" },
+      { name: "another Microsoft account", wire: wireOf(addressMismatch("Microsoft")), key: "refused_microsoft_oauth_address_mismatch" },
       { name: "no address", wire: await caught(svc.probeConnection(ctx, { address: "", imap: IMAP }, { probe })), key: "refused_field_address" },
       { name: "no incoming server to test", wire: await caught(svc.probeConnection(ctx, { address: ADDRESS, imap: { ...IMAP, host: " " } }, { probe })), key: "refused_field_imap_host" },
       { name: "no password to test", wire: await caught(svc.probeConnection(ctx, { address: ADDRESS, imap: { ...IMAP, pass: "" } }, { probe })), key: "refused_field_imap_pass" },
