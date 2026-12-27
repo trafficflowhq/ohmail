@@ -263,9 +263,11 @@ const STAMP_SECONDS = /^\d{8}T\d{4}(\d{2})Z$/;
  */
 function stampOf(line: ContentLine | undefined): Date | null {
   if (line === undefined) return null;
-  const t = parseIcsDate(line.value, null, null);
+  // One spelling for both reads: the standard's letters may arrive in either case.
+  const spelling = line.value.trim().toUpperCase();
+  const t = parseIcsDate(spelling, null, null);
   if (t === null || !t.utc) return null;
-  const seconds = STAMP_SECONDS.exec(line.value.trim())?.[1];
+  const seconds = STAMP_SECONDS.exec(spelling)?.[1];
   return instantOf(t.epochMs, seconds === undefined ? 0 : Number(seconds) * 1000);
 }
 

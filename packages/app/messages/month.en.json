@@ -1,6 +1,7 @@
 {
   "month": {
     "title": "Month",
+    "pickedDate": "{day}, selected",
     "back": "Back to month",
     "moreAgenda": "{count, plural, one {# more} other {# more}} on {day}, Agenda",
     "more": "+{count}",

@@ -61,6 +61,12 @@ function linkedBefore(word: string | undefined): string | null {
   return instant.toISOString();
 }
 
+/** The picker's ordering: two nulls give null; ends written in reverse are put back in order. */
+export function orderedSearchDates(from: string | null, to: string | null) {
+  if (from === null && to === null) return null;
+  return from && to && from > to ? { from: to, to: from } : { from, to };
+}
+
 export function narrowingFromLink(words: LinkWords): SearchNarrowing {
   const from = linkedDay(words.since);
   const to = linkedDay(words.until);
@@ -74,7 +80,7 @@ export function narrowingFromLink(words: LinkWords): SearchNarrowing {
         }
       : null,
     unread: words.unread === "1",
-    date: from === null && to === null ? null : { from, to },
+    date: orderedSearchDates(from, to),
     ...(before === null ? {} : { before }),
   };
 }

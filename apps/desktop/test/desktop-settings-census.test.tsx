@@ -417,8 +417,8 @@ const MATRIX: Record<PaneId, Record<Door, Cell>> = {
     desktopCloud: {
       state: "present",
       why:
-        "`DesktopWebSection` — a door out. Every control behind it needs a second factor asserted " +
-        "in the last few minutes and nothing this window can do asserts one",
+        "the web's rows over the session's own answer, each verb a door out to the browser. Every control needs " +
+        "a second factor asserted in the last few minutes and nothing this window can do asserts one",
     },
     /* THE DOOR OUT IS A CONSTANT IN THE SHELL'S TABLE, and the table names ohmail.app. On this
        door the person's account is on their OWN server, so the button opens a sign-in page for a
@@ -427,7 +427,7 @@ const MATRIX: Record<PaneId, Record<Door, Cell>> = {
     desktopSelfHost: {
       state: "inert",
       why:
-        "`DesktopWebSection` opens `https://ohmail.app/…` from the shell's constant `LINKS` table, " +
+        "the door out opens `https://ohmail.app/…` from the shell's constant `LINKS` table, " +
         "because the window names a PLACE and never a URL — the safety rule that makes the table " +
         "possible is the same rule that makes it unable to name somebody's own server. The account " +
         "behind this door is on their origin, so the door goes to the wrong service. Closed by the " +
@@ -438,7 +438,7 @@ const MATRIX: Record<PaneId, Record<Door, Cell>> = {
   account: {
     managedWeb: { state: "present", why: "the account details and the erase ceremony" },
     selfHostWeb: { state: "present", why: "the same pane against this server" },
-    desktopCloud: { state: "present", why: "`DesktopWebSection` — a door out, for security's reason" },
+    desktopCloud: { state: "present", why: "who is signed in, and a door out for every change, for security's reason" },
     desktopSelfHost: {
       state: "inert",
       why:
@@ -463,7 +463,7 @@ const MATRIX: Record<PaneId, Record<Door, Cell>> = {
     desktopCloud: {
       state: "present",
       why:
-        "`DesktopWebSection` — a door out to the account's own device list. `POST /pair` and " +
+        "`DesktopWebSection` — the account's own device list, and a door out for every change. `POST /pair` and " +
         "`DELETE /devices/:id` are step-up gated, so a form here would collect a password and be " +
         "refused; the absence that stood before this was worse, because it read as 'this product " +
         "does not have that'",

@@ -117,6 +117,7 @@ export function pairedHost(engine: Engine, facts: PairedFacts, has: PairedSuppli
       confirmed: NONE,
       state: NONE,
       scope: facts.scope,
+      scopeAccount: null,
       mirrorAccount: facts.mirrorAccount,
       account: null,
       accountAddress: null,

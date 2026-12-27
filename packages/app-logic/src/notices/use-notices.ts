@@ -121,7 +121,8 @@ export class NoticeCaller {
         ? (cleanNoticeText(message.from.name ?? "") ?? cleanNoticeText(message.from.address))
         : null;
       const subject = message ? cleanNoticeText(message.subject) : null;
-      const current = this.deliveryGuard(notice, scope, before);
+      const allowed = this.deliveryGuard(notice, scope, before);
+      const current = () => allowed() && (letter === undefined || !!this.before?.unreadIds.has(letter));
       const taken = this.invitations.post(scope, notice, nowMs, endOf, () =>
         sender && subject
           ? this.emitter.post(

@@ -60,7 +60,10 @@ function scheduleChanged(props: InvitationLetterProps, copy: CalendarEventRecord
     props.invitation.recurrenceId === "";
   if (!matchesTime(copy.start, start, single) || !matchesTime(copy.end, end, single)) return true;
   // Until the calendar part arrives, a missing rule does not mean the series ended.
-  return !!(copyable || repeat) && normalizedRule(repeat) !== normalizedRule(copy.repeat?.rules[0] ?? null);
+  return (
+    !!(copyable || repeat) &&
+    normalizedRule(repeat, true) !== normalizedRule(copy.repeat?.rules[0] ?? null, true)
+  );
 }
 
 export function unansweredChange(props: InvitationLetterProps, copy?: CalendarEventRecord) {

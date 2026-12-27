@@ -5,6 +5,7 @@ import { GroupHeading } from "@ohmail/ui/mail";
 import type { CalendarAnswer, CalendarInvitee } from "@ohmail/wire";
 import type { CalendarEventRecord } from "@ohmail/app-logic/calendar";
 import { displayAddressee, displayAddress } from "@ohmail/app-logic/text/idn";
+import { contactAddressKey as keyOf } from "@ohmail/app-logic/calendar/beside";
 import { useText } from "../text/index.js";
 import { sentInvitees } from "./edit-draft.js";
 import "./event-invitees.css";
@@ -93,15 +94,15 @@ export function EventInvitees({
   const details = useId();
   const summary = useId();
   const title = t("edit.invitees");
-  const sent = new Map(sentInvitees(confirmed).map(({ address, answer }) => [address.toLowerCase(), answer]));
+  const sent = new Map(sentInvitees(confirmed).map(({ address, answer }) => [keyOf(address), answer]));
   /* A room or a resource is booked, not invited: listed apart, and out of the guests' counts. */
   const rooms = guests.filter(({ resource }) => resource === true);
-  const roomRows = rooms.map((person) => ({ person, answer: sent.get(person.address.toLowerCase()) }));
+  const roomRows = rooms.map((person) => ({ person, answer: sent.get(keyOf(person.address)) }));
   const guestRows = guests
     .filter(({ resource }) => resource !== true)
     .map((person) => ({
       person,
-      answer: sent.get(person.address.toLowerCase()),
+      answer: sent.get(keyOf(person.address)),
       organizer: false,
       optional: person.role === "optional",
     }));
@@ -115,7 +116,7 @@ export function EventInvitees({
     ? [
         {
           person: organizer,
-          answer: sent.get(organizer.address.toLowerCase()),
+          answer: sent.get(keyOf(organizer.address)),
           organizer: true,
           optional: false,
         },

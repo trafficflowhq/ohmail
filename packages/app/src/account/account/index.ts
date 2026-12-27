@@ -6,6 +6,7 @@
  */
 export { AccountPane, type AccountPaneProps } from "./AccountPane.js";
 export { accountPane, type AccountPaneParts } from "./pane.js";
+export type { AccountBrowserParts } from "./AccountInBrowser.js";
 export {
   accountStart,
   accountStep,

@@ -1,8 +1,9 @@
 /**
- * The "handled in your browser" card, as data: what a window draws in place of Devices, Security or Account when it
- * cannot ask a second factor again. Every verb of those panes is guarded by a fresh factor, so the card offers one
- * thing: the same section in the browser, where the person is already signed in. It draws a {@link WayOutModel}
- * and reaches nothing; its hook opens the browser through a {@link WayOutDoor}.
+ * The way to the browser, as data, for a window that cannot ask a second factor again. Every verb of Devices, Security
+ * and Account is guarded by a fresh factor, so there is one thing to offer: the same section in the browser, where the
+ * person is already signed in. Where the account's facts are known the pane draws its own rows and each verb leaves
+ * this way (`./outside.tsx`); where they are not, the "handled in your browser" card stands in the pane's place. It
+ * draws a {@link WayOutModel} and reaches nothing; its hook opens the browser through a {@link WayOutDoor}.
  *
  * The card names a section, never an address: which page a section opens is the shell's.
  */

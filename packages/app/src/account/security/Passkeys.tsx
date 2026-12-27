@@ -4,6 +4,7 @@ import { Button, Dialog, Field, Menu, MenuItem } from "@ohmail/ui/base";
 import { SettingLine } from "@ohmail/ui/mail";
 import { useLocale, useText, useTimeZone, type Text } from "../../text/index.js";
 import { passkeyMayGo, type Passkey, type SecurityModel } from "./model.js";
+import { nameWith, type Outside } from "../way-out/index.js";
 import { Verb } from "./Verb.js";
 
 /** A passkey's name: its person's word for it, or what it is where nobody named it. */
@@ -16,12 +17,14 @@ export function Passkeys({
   mayGo,
   phone,
   canManage,
+  outside,
 }: {
   readonly model: SecurityModel;
   readonly passkeys: readonly Passkey[];
   readonly mayGo: boolean;
   readonly phone?: boolean;
   readonly canManage: boolean;
+  readonly outside?: Outside;
 }) {
   const own = useText("accountSecurity");
   const { working } = model;
@@ -37,6 +40,7 @@ export function Passkeys({
           mayGo={mayGo}
           phone={phone}
           canManage={canManage}
+          outside={outside}
         />
       ))}
       {canManage && model.addPasskey ? (
@@ -52,6 +56,7 @@ export function Passkeys({
             working={working === "addPasskey"}
             off={working !== null}
             press={model.addPasskey}
+            outside={outside}
           />
         </SettingLine>
       ) : null}
@@ -66,6 +71,7 @@ function PasskeyLine({
   mayGo,
   phone,
   canManage,
+  outside,
 }: {
   /** The menu buttons that stand: a line that goes hands the keys to another one's. */
   readonly menus: RefObject<Set<HTMLButtonElement>>;
@@ -74,6 +80,7 @@ function PasskeyLine({
   readonly mayGo: boolean;
   readonly phone?: boolean;
   readonly canManage: boolean;
+  readonly outside?: Outside;
 }) {
   const own = useText("accountSecurity");
   const locale = useLocale();
@@ -124,12 +131,18 @@ function PasskeyLine({
             open={open}
             onClose={() => setOpen(false)}
           >
-            <MenuItem icon="write" opens="dialog" onPress={press(model.askRenamePasskey)}>
+            <MenuItem
+              icon={outside ? "go" : "write"}
+              label={outside && nameWith(own("rename"), outside)}
+              opens={outside ? undefined : "dialog"}
+              onPress={press(model.askRenamePasskey)}
+            >
               {own("rename")}
             </MenuItem>
             <MenuItem
-              icon="trash"
-              opens="dialog"
+              icon={outside ? "go" : "trash"}
+              label={outside && nameWith(own("remove"), outside)}
+              opens={outside ? undefined : "dialog"}
               disabled={!mayGo}
               description={mayGo ? undefined : own("lastFactor")}
               onPress={press(model.askRemovePasskey)}

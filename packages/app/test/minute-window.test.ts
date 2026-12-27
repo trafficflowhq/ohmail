@@ -121,7 +121,10 @@ it("answers every drawn change with the clock's own reading, works out only on a
     expect(at, message).not.toBeNull();
     if (answer === null || at === null) return;
     const day = isoOfDay(at.day);
-    expect(answer.now, message).toEqual({ day, minute: at.minutes, zone: mockZoneName, zones });
+    const { nowMs, ...clock } = answer.now;
+    expect(clock, message).toEqual({ day, minute: at.minutes, zone: mockZoneName, zones });
+    // The moment behind the clock: the same minute, which a repeated hour cannot tell by itself.
+    expect(Math.floor(nowMs! / 60_000), message).toBe(Math.floor(Date.now() / 60_000));
     expect(answer.shown, message).toBe(mockEvents);
     const key = `${day}|${mockZoneName}|${days}|${mockVersion}`;
     const done = work.mock.calls.length;

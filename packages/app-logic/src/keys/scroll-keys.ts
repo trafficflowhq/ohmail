@@ -17,5 +17,8 @@ export const SCROLL_KEYS: ReadonlySet<string> = new Set([
   "Spacebar",
 ]);
 
-/** A vertical wheel with no modifier is a scroll the person's own hand made: a Ctrl wheel is the browser's zoom. */
-export const verticalReadingWheel = (e: WheelEvent): boolean => !e.ctrlKey && e.deltaY !== 0;
+/**
+ * A vertical wheel with no modifier is a scroll the person's own hand made: a Ctrl wheel is the browser's
+ * zoom and a Shift wheel a sideways scroll, neither a reading hand. A plain trackpad diagonal still counts.
+ */
+export const verticalReadingWheel = (e: WheelEvent): boolean => !e.ctrlKey && !e.shiftKey && e.deltaY !== 0;

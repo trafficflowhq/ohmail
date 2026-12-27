@@ -244,6 +244,10 @@ function GridMonth(props: GridMonthProps) {
   const calendar = useText("calendar");
   const locale = useLocale();
   const thisYear = yearOf(input.today);
+  const dateLabel = (id: string, first: boolean, picked: boolean) => {
+    const day = (!phone && first ? dayShort : dayLong)(id, locale, thisYear);
+    return picked ? t("pickedDate", { day }) : day;
+  };
   const weeks: MonthGridWeek[] = grid.weeks.map((w, index) => ({
     id: w.id,
     at: run ? run.start + index : undefined,
@@ -288,7 +292,7 @@ function GridMonth(props: GridMonthProps) {
     days: w.days.map((d, i) => ({
       id: d.id,
       number: !phone && d.day === 1 ? dayAndMonth(d.id, locale) : String(d.day),
-      label: (!phone && d.day === 1 ? dayShort : dayLong)(d.id, locale, thisYear),
+      label: dateLabel(d.id, d.day === 1, d.picked),
       today: d.today,
       picked: d.picked,
       outside: d.outside,

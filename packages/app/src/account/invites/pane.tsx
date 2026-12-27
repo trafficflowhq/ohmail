@@ -4,10 +4,11 @@
  * The account pane's pattern (`account/account/pane.tsx`, its header's four points), copied. Listed where the host's
  * answer is the pane (`accountBodies(host).invites`).
  */
-import { useEffect, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { useFrame } from "../../frame/index.js";
+import { useStandingRead } from "../../settings/standing-read.js";
 import { useInviteLine } from "../../settings/values.js";
-import { confirmedAccountForScope, type HostContract } from "../../host/index.js";
+import { accountInView, type HostContract } from "../../host/index.js";
 import type { PaneBodyProps, PaneSheet, SettingsPane } from "../../settings/contract.js";
 import { PANE_FACTS, paneOf } from "../../settings/facts.js";
 import { accountBodies } from "../bodies.js";
@@ -35,22 +36,14 @@ export function invitesPane(parts: InvitesPaneParts): SettingsPane {
   function useSummary() {
     const door = parts.useDoor();
     const { host, route } = useFrame();
-    const owner = confirmedAccountForScope(host);
+    const owner = accountInView(host);
     const open = route.sub === "invites";
     const [seen, setSeen] = useState<{ owner: string; count: number } | null>(null);
-    useEffect(() => {
-      if (!owner || open) return;
-      let current = true;
-      void door
-        .read()
-        .then((answer) => {
-          if (current && answer.ok) setSeen({ owner, count: answer.value.length });
-        })
-        .catch(() => {});
-      return () => {
-        current = false;
-      };
-    }, [door, owner, open]);
+    useStandingRead(open ? null : owner, async (account) => {
+      const answer = await door.read();
+      if (!answer.ok) throw new Error("invites unread");
+      return () => setSeen({ owner: account, count: answer.value.length });
+    });
     return useInviteLine(seen?.owner === owner ? seen.count : null);
   }
   function Drawn({ sheet }: { sheet?: PaneSheet }): ReactNode {

@@ -43,7 +43,8 @@ export function narrowingMatch(
     if (n.person !== null && !onSide(m, n.person.address, n.person.dir)) return false;
     if (m.id !== openId && n.unread && !m.unread) return false;
     if (from !== null || to !== null) {
-      const date = letterStampInstant(m);
+      // Without a sort instant the header decides, as in every list; without a header, the day the mailbox recorded it.
+      const date = m.sortAt == null && m.date != null ? m.date : letterStampInstant(m);
       if (date === null) return false;
       const at = Date.parse(date);
       if (!Number.isFinite(at)) return false;

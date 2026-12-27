@@ -1,7 +1,7 @@
 /**
  * SETTINGS › ACCOUNT, REGISTERED: the section over what a host alone can hand it, its doors. It is the way out: who
  * is signed in, the password, sign this browser out, and the way to the page that deletes the account. A host can
- * also offer the sign-out alone or hand account management to the browser.
+ * also offer the sign-out alone, or show who is signed in and open the browser for every change.
  *
  * THE PATTERN OF A PANE OVER A HOST'S OWN PARTS (the first of its kind; a pane's mount copies it):
  * 1. The pane's folder types what only a host can hand it (`<Pane>PaneParts`): each member a hook that answers a
@@ -15,21 +15,19 @@
  */
 import type { ReactNode } from "react";
 import { useFrame } from "../../frame/index.js";
-import { confirmedAccountForScope } from "../../host/session.js";
+import { accountInView } from "../../host/session.js";
 import { NONE, type HostCapabilities, type HostContract, type None } from "../../host/index.js";
 import type { PaneSheet, SettingsPane } from "../../settings/contract.js";
 import { PANE_FACTS, paneOf } from "../../settings/facts.js";
 import { accountBodies } from "../bodies.js";
 import type { FactorSlot } from "../contract.js";
-import { useWayOut, WayOutPane, type WayOutDoor } from "../way-out/index.js";
 import type { AccountPaneProps } from "./AccountPane.js";
-import { lazyView } from "../../frame/lazy-view.js";
+import { AccountInBrowser, type AccountBrowserParts } from "./AccountInBrowser.js";
+import { AccountPane } from "./lazy-pane.js";
 import type { AccountDoor } from "./model.js";
 import type { PasswordDoor } from "./password.js";
 import { useAccount } from "./use-account.js";
 import { usePassword } from "./use-password.js";
-
-const AccountPane = lazyView(() => import("./AccountPane.js").then((m) => ({ default: m.AccountPane })));
 
 interface SessionParts {
   /** The session's door on this host: who is signed in, sign-out, the ways out of the page. The same door at every draw. */
@@ -43,10 +41,8 @@ interface SessionParts {
   readonly identityOnly?: true;
 }
 
-type BrowserParts = { readonly useBrowserDoor: () => WayOutDoor };
-
-/** The session controls or the browser action this host supplies to the Account section. */
-export type AccountPaneParts = SessionParts | BrowserParts;
+/** The session controls or the way to the browser this host supplies to the Account section. */
+export type AccountPaneParts = SessionParts | AccountBrowserParts;
 
 type AccountDetails = Extract<AccountPaneProps, { body: "pane" }>;
 type PasswordPart = Exclude<SessionParts["password"], None>;
@@ -96,24 +92,11 @@ function SignOutOnly({ parts }: { readonly parts: SessionParts }): ReactNode {
   return <AccountPane body="signOutOnly" model={useAccount(parts.useDoor(), "signOutOnly")} />;
 }
 
-function InBrowser({ parts }: { readonly parts: BrowserParts }): ReactNode {
-  const { host } = useFrame();
-  return (
-    <WayOutPane
-      model={useWayOut(parts.useBrowserDoor(), "account")}
-      onServer={host.capabilities.service === "self"}
-    />
-  );
-}
-
 /** The Account section over one host's doors. Call it once per mount: a registration made again is a pane mounted again. */
 export function accountPane(parts: AccountPaneParts): SettingsPane {
   function useSummary() {
     const { host } = useFrame();
-    const { account, mirrorAccount } = host.session;
-    // A desktop's scope names its mailbox; its mirror names the account the confirmed session is for.
-    const own = confirmedAccountForScope(host) !== null || (account !== null && mirrorAccount === account);
-    return own && host.session.accountAddress
+    return accountInView(host) !== null && host.session.accountAddress
       ? host.session.accountDisplayName
         ? { value: host.session.accountDisplayName, detail: host.session.accountAddress }
         : { value: host.session.accountAddress }
@@ -132,12 +115,8 @@ export function accountPane(parts: AccountPaneParts): SettingsPane {
         />
       );
     }
-    const content =
-      "useBrowserDoor" in parts && body === "card" ? (
-        <InBrowser parts={parts} />
-      ) : "useDoor" in parts && body === "signOutOnly" ? (
-        <SignOutOnly parts={parts} />
-      ) : null;
+    if ("useBrowserDoor" in parts && body === "card") return <AccountInBrowser parts={parts} sheet={sheet} />;
+    const content = "useDoor" in parts && body === "signOutOnly" ? <SignOutOnly parts={parts} /> : null;
     return sheet ? sheet(content) : content;
   }
   return {

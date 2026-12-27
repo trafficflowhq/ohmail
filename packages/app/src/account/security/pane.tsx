@@ -1,7 +1,7 @@
 /**
  * SETTINGS › SECURITY, REGISTERED over what a host alone can hand it: its door (the recovery codes, the authenticator)
  * and the second factor's dialog. The account pane's pattern (`account/account/pane.tsx`, its header's four points),
- * copied. The host hands either the form or the action that opens Security in a browser.
+ * copied. The host hands either the form or the way to Security in a browser, which each verb of its lines then takes.
  */
 import type { ReactNode } from "react";
 import { useFrame } from "../../frame/index.js";
@@ -10,12 +10,10 @@ import type { SettingsPane } from "../../settings/contract.js";
 import { PANE_FACTS, paneOf } from "../../settings/facts.js";
 import { accountBodies } from "../bodies.js";
 import type { FactorSlot, QrSlot } from "../contract.js";
-import { useWayOut, WayOutPane, type WayOutDoor } from "../way-out/index.js";
 import type { SecurityDoor } from "./model.js";
-import { lazyView } from "../../frame/lazy-view.js";
+import { SecurityPane } from "./lazy-pane.js";
+import { securityInBrowser, type SecurityBrowserParts } from "./SecurityInBrowser.js";
 import { useSecurity } from "./use-security.js";
-
-const SecurityPane = lazyView(() => import("./SecurityPane.js").then((m) => ({ default: m.SecurityPane })));
 
 /** What only a host can hand the Security section. */
 interface SecurityFormParts {
@@ -26,24 +24,13 @@ interface SecurityFormParts {
   readonly qr?: QrSlot;
 }
 
-type BrowserParts = { readonly useBrowserDoor: () => WayOutDoor };
-
-export type SecurityPaneParts = SecurityFormParts | BrowserParts;
-
-function InBrowser({ parts }: { readonly parts: BrowserParts }): ReactNode {
-  const { host } = useFrame();
-  return (
-    <WayOutPane
-      model={useWayOut(parts.useBrowserDoor(), "security")}
-      onServer={host.capabilities.service === "self"}
-    />
-  );
-}
+export type SecurityPaneParts = SecurityFormParts | SecurityBrowserParts;
 
 /** The Security section over one host's parts. Call it once per mount: a registration made again is a pane mounted again. */
 export function securityPane(parts: SecurityPaneParts): SettingsPane {
   const draws = (host: HostContract): boolean =>
     accountBodies(host).security === ("useBrowserDoor" in parts ? "card" : "pane");
+  const InBrowser = "useBrowserDoor" in parts ? securityInBrowser(parts) : null;
   function Form({ form }: { readonly form: SecurityFormParts }): ReactNode {
     return (
       <SecurityPane
@@ -56,7 +43,8 @@ export function securityPane(parts: SecurityPaneParts): SettingsPane {
   }
   function Body(): ReactNode {
     if (!draws(useFrame().host)) return null;
-    return "useBrowserDoor" in parts ? <InBrowser parts={parts} /> : <Form form={parts} />;
+    if (InBrowser) return <InBrowser />;
+    return "useDoor" in parts ? <Form form={parts} /> : null;
   }
   return {
     ...paneOf("security", { preload: SecurityPane.preload, Body }),

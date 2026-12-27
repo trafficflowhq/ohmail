@@ -482,7 +482,14 @@ export function createThreadReadDom(o: ThreadReadDomOptions): ThreadReadDom {
     poke();
   };
 
-  const onPress = (e: Event): void => { if (pressEnters(scroller, e.target, names)) enter(); };
+  /* A context press (right or middle button) opens a menu, not a look: it ends the landing rest and enters nothing. */
+  const onPress = (e: Event): void => {
+    if (e instanceof MouseEvent && e.button > 0) {
+      endRest();
+      return;
+    }
+    if (pressEnters(scroller, e.target, names)) enter();
+  };
   const onTouch = (e: Event): void => { if (pressEnters(scroller, e.target, names)) onHand(); };
   /* A press on a control in the reader, or anywhere outside it (the list, a drag, the rail), ends the rest. */
   const onAnyPress = (e: Event): void => {

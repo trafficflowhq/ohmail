@@ -52,6 +52,7 @@ type WidgetListener<T> = (value: T) => unknown;
 
 class WidgetArrival<T> {
   private pending: T | null = null;
+  private received = false;
   private listeners = new Set<WidgetListener<T>>();
 
   readonly flush = () => {
@@ -66,7 +67,12 @@ class WidgetArrival<T> {
 
   readonly hasPending = () => this.pending !== null;
 
-  receive(value: T) {
+  readonly hasReceived = () => this.received;
+
+  // The mark says a destination arrived outside the router's startup: only a tap or a recovery sets
+  // it, and a startup link finding the mark is the older one this guard drops.
+  receive(value: T, fromStart = false) {
+    if (!fromStart) this.received = true;
     this.pending = value;
     this.flush();
   }
@@ -95,22 +101,26 @@ export function captureInitialWidgetLink(path: string): boolean {
   return path === lastWidgetPath || captureWidgetLink(path);
 }
 
-export function captureWidgetLink(path: string): boolean {
+export function captureWidgetLink(path: string, routerInitial = false): boolean {
   if (typeof path !== "string") return false;
   const mail = /^(?:ohmail|ohmail-preview):\/\/mail-widget\/(.*)$/.exec(path);
   if (mail) {
-    lastWidgetPath = path;
     const [generation, action, extra] = mail[1]!.split("/");
     if (extra === undefined && generation !== undefined && action !== undefined && mailWidgetSelection(generation, action)) {
-      mailArrivals.receive({ generation, action });
+      lastWidgetPath = path;
+      // A delayed startup URL older than a destination this queue already took must not reopen it.
+      if (!routerInitial || !mailArrivals.hasReceived()) mailArrivals.receive({ generation, action }, routerInitial);
+      return true;
     }
     return true;
   }
   const scheme = ["ohcal", "ohcal-preview"].find((name) => path.startsWith(name + "://calendar-widget/"));
   if (!scheme) return false;
-  lastWidgetPath = path;
   const generation = widgetGeneration(path, scheme);
-  if (generation !== null) calendarArrivals.receive(generation);
+  if (generation !== null) {
+    lastWidgetPath = path;
+    if (!routerInitial || !calendarArrivals.hasReceived()) calendarArrivals.receive(generation, routerInitial);
+  }
   return true;
 }
 

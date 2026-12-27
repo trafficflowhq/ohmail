@@ -171,7 +171,7 @@ export const OhboxRowItem = memo(function OhboxRowItem({
     newestFirst,
   );
   const marks = walked?.marks ?? (newestFirst && own ? [...own].reverse() : own);
-  const run = useSquaresRun(marks?.length ?? 0, walked?.here ?? -1);
+  const run = useSquaresRun(marks?.length ?? 0, walked?.here ?? -1, newestFirst);
   const marksWords = marksWordsOf(marks, newestFirst, t);
   const file = row.members.some((m) => m.hasAttachments) ? t("row.file") : null;
   const stamp = rowStamp(w.stamp, face);

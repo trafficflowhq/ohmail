@@ -3,6 +3,7 @@ import { InvitationLetterCard, LinkedInvitation, type InvitationLetterProps, typ
 import type { DistinctCalendarEvent } from "@ohmail/client-engine";
 import { useDemoMode } from "@ohmail/app-logic/engine";
 import { useDoors } from "@ohmail/app-logic/reader/doors";
+import { displayAddressee } from "@ohmail/app-logic/text/idn";
 import type { CalendarTime, InvitationAnswerBody, InvitationAnswerResult, MessageInvitationDTO } from "@ohmail/wire";
 import { linkedOutlookEvent, owaInvitationStub, owaStubDrawn, type IcsEventPreview, type IcsTime } from "@trafficflow/core/ics";
 import { useFrame } from "@ohmail/app/frame";
@@ -68,8 +69,10 @@ function detailsOf(
     title: event?.summary || message.subject,
     when: event ? formatWhen(event.start, event.end) : null,
     place: event?.location ?? null,
-    from: event?.organizer?.name || (sameAddress(message.from.address, invitation.organizer) && message.from.name) ||
-      invitation.organizer,
+    from:
+      (event?.organizer?.name?.trim() && event.organizer.name) ||
+      (sameAddress(message.from.address, invitation.organizer) && message.from.name?.trim() && message.from.name) ||
+      (invitation.organizer ? displayAddressee(null, invitation.organizer) : null),
     start: event ? storedTime(event.start) : retainedStart(invitation),
     end: event ? (event.end ? storedTime(event.end) : dayEnd(event.start)) : null,
     repeat: event?.rule ?? null,

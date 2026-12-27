@@ -29,5 +29,7 @@ export {
 } from "./model.js";
 export { useDevices } from "./use-devices.js";
 export { devicesPane, type DevicesPaneParts } from "./pane.js";
+export { DevicesInBrowser } from "./DevicesInBrowser.js";
+export { codesOf, sessionOf, type CodeRow, type DeviceRow } from "./rows.js";
 export { devicesStates, type DevicesShown } from "./states.js";
 export { DEVICES_NAMESPACE } from "./namespace.js";

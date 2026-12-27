@@ -125,9 +125,10 @@ function phoneRuns(text: string, lead: string, tail: string): ContactRun[] {
   return runs;
 }
 
-/** A street's name characters: letters, marks of their own, apostrophes and hyphen; with the periods that shorten. */
-const NAME = String.raw`[\p{L}\p{M}'’-]`;
-const NAME_DOT = String.raw`[\p{L}\p{M}.'’-]`;
+/** A street's name characters: letters, marks of their own, apostrophes, the two dashes and the hyphen last; with the period that shortens in NAME_DOT. */
+const NAME_CHARS = String.raw`\p{L}\p{M}’‐‑'-`;
+const NAME = String.raw`[${NAME_CHARS}]`;
+const NAME_DOT = String.raw`[.${NAME_CHARS}]`;
 /** The street's name with its number, by the words streets are called by. */
 const STREET = [
   String.raw`(?:\p{Lu}${NAME}{0,40}(?:strasse|straße|str\.|weg|gasse|platz|allee|ufer|damm|graben|steig|halde|rain)|\p{Lu}${NAME}{1,40} (?:Strasse|Straße|Weg|Gasse|Platz|Allee|Ring|Ufer|Damm))[ \u00A0\u202F]\d{1,4} ?[a-z]?`,
@@ -140,7 +141,7 @@ const UP_TO_POSTCODE = new RegExp(String.raw`(?<![\p{L}\p{N}\p{M}])(?:${STREET})
 const POSTCODE_SPACE = String.raw`[  \u00A0\u202F]`;
 /** The postcode with its town. What may be a year is no postcode here. */
 const POSTCODE = new RegExp(String.raw`(?<!\d)(?!(?:19|20)\d\d${POSTCODE_SPACE})\d{4,5}${POSTCODE_SPACE}(?=\p{Lu})`, "gu");
-const TOWN = /^(?:(?:St|Sta|Ste|Sto|Skt)\. |\p{Lu}[\p{L}\p{M}'’]{1,3} )?\p{Lu}[\p{L}\p{M}'’-]{1,40}/u;
+const TOWN = new RegExp(String.raw`^(?:(?:St|Sta|Ste|Sto|Skt)\. |\p{Lu}[\p{L}\p{M}'’]{1,3} )?\p{Lu}${NAME}{1,40}`, "u");
 
 const MAPS = "https://www.openstreetmap.org/search";
 

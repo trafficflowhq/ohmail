@@ -10,4 +10,5 @@ export {
   type WayOutState,
 } from "./model.js";
 export { useWayOut } from "./use-way-out.js";
+export { nameWith, OutsideRows, useOutside, type Outside } from "./outside.js";
 export { WAY_OUT_STATES } from "./states.js";

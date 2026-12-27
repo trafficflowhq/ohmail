@@ -61,6 +61,7 @@ export class CalendarSummary {
         const held = this.reads.calendar;
         const next = this.reads.choices();
         return (
+          this.claim === claim &&
           remains() &&
           held !== "none" &&
           held.liveScope() === scope &&

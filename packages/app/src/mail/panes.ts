@@ -73,6 +73,7 @@ export interface MailPaneParts {
   readonly billing: SettingsPane["Body"] | None;
   readonly billingHasFoot?: boolean;
   readonly useAiSummary?: NonNullable<SettingsPane["useSummary"]>;
+  readonly devicesHasFoot?: boolean;
   readonly useDevicesSummary?: SettingsPane["useSummary"];
   readonly useStorageSummary?: SettingsPane["useSummary"];
   readonly useSecuritySummary?: SettingsPane["useSummary"];
@@ -159,7 +160,11 @@ export function mailPanes(parts: MailPaneParts): SettingsPanes {
       parts.devices === NONE
         ? NONE
         : typeof parts.devices === "function"
-          ? paneOf("devices", { Body: parts.devices, useSummary: parts.useDevicesSummary })
+          ? paneOf("devices", {
+              Body: parts.devices,
+              useSummary: parts.useDevicesSummary,
+              hasFoot: parts.devicesHasFoot,
+            })
           : devicesPane(parts.devices),
     billing:
       parts.billing === NONE

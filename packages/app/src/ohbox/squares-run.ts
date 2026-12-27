@@ -58,12 +58,22 @@ export function useSquaresRoom(scroller: RefObject<HTMLElement | null>): Squares
 export const SquaresRoomContext = createContext<SquaresRoom | null | undefined>(null);
 
 /** The run for `n` squares around square `current` (-1: the newest), or undefined where they all fit. */
-export function useSquaresRun(n: number, current: number): SquaresRun | null | undefined {
+export function useSquaresRun(
+  n: number,
+  current: number,
+  newestFirst = false,
+): SquaresRun | null | undefined {
   const fit = useContext(SquaresRoomContext);
   return useMemo(() => {
     if (fit === undefined) return null;
     if (fit === null || n * fit.pitch <= fit.room) return undefined;
-    const w = squaresWindow({ n, current, room: fit.room, pitch: fit.pitch, count: fit.count });
+    const w = squaresWindow({
+      n,
+      current: current < 0 && newestFirst ? 0 : current,
+      room: fit.room,
+      pitch: fit.pitch,
+      count: fit.count,
+    });
     return { from: w.from, to: w.to, scale: w.scale };
-  }, [fit, n, current]);
+  }, [fit, n, current, newestFirst]);
 }

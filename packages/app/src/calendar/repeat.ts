@@ -5,6 +5,7 @@ import {
   parseRRule,
   formatRRule,
   draftRepeatShape,
+  normalizeRepeatPosition,
   addDays,
   dayOfIso,
   readerZones,
@@ -14,12 +15,12 @@ import {
 
 export const WEEK = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"] as const;
 
-export function normalizedRule(value: string | null) {
+export function normalizedRule(value: string | null, comparePositions = false) {
   if (!value) return null;
   const rule = parseRRule(value);
   if (!rule) return value.trim();
   // The formatter orders the fields, but keeps each list in the order it was written.
-  return formatRRule(rule)
+  return formatRRule(comparePositions ? normalizeRepeatPosition(rule) : rule)
     .split(";")
     .map((field) => {
       const [name, list] = field.split("=");

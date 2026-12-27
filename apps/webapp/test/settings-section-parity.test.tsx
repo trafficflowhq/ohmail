@@ -140,15 +140,15 @@ const DESKTOP_CLOUD_DOOR: Record<PaneId, Ruling> = {
      and Account there is nothing about it this window cannot do. */
   ai: { kind: "wired", prop: "aiSection", via: "DesktopAiAccount" },
 
-  // ── LINK-OUT: the pane is present and its content lives in a browser. Security and Account
-  //    because the ceremony behind them is step-up gated; Subscription because the page belongs
-  //    to whoever operates the service. Not an omission papered over — see `DesktopWebSection`
+  // ── LINK-OUT: the pane is present and its changes are made in a browser. Security and Account
+  //    show the web's rows, the ceremony behind them being step-up gated; Subscription because the page belongs
+  //    to whoever operates the service. Not an omission papered over — see `outside.tsx`
   //    and `DesktopSubscription`. ─────────────────────────────────────────────────────────────
   billing: { kind: "wired", prop: "billingSection", via: "DesktopSubscription" },
   /* What is stored, what the mail needs and the plans: the account's own access read, forwarded. */
   storage: { kind: "wired", prop: "storageSection", via: "DesktopStorage" },
-  security: { kind: "wired", prop: "securitySection", via: "DesktopWebSection" },
-  account: { kind: "wired", prop: "accountSection", via: "DesktopWebSection" },
+  security: { kind: "wired", prop: "securitySection", via: "SecurityInBrowser" },
+  account: { kind: "wired", prop: "accountSection", via: "AccountInBrowser" },
 
   // ── The mirror image, and the only entry that is an absence on the WEB ─────────────────────
   desktop: {

@@ -20,10 +20,12 @@ export function guestNames(names: readonly string[], locale: string, t: Text, sh
 }
 
 export function elapsedWords(minutes: number, locale: string) {
+  const total = Math.round(minutes * 60);
   const units = [
-    ["day", Math.floor(minutes / 1440)],
-    ["hour", Math.floor(minutes / 60) % 24],
-    ["minute", minutes % 60],
+    ["day", Math.floor(total / 86400)],
+    ["hour", Math.floor(total / 3600) % 24],
+    ["minute", Math.floor(total / 60) % 60],
+    ["second", total % 60],
   ] as const;
   return new Intl.ListFormat(locale, { type: "unit" }).format(
     units.flatMap(([unit, value]) =>

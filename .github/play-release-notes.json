@@ -1,10 +1,10 @@
 [
   {
     "language": "en-US",
-    "text": "Undo in the Screener holds, also with several windows open.\nRead mail stays read, and more letters show their whole text.\nInvitations open their letter in the right folder.\nMany small corrections for the calendar, search and reading."
+    "text": "Settings says the same in the desktop app as on the web.\nMail in new folders is caught at once.\nMeetings count their guests right, and time zones are found by city.\nMany small corrections for the calendar, search and reading."
   },
   {
     "language": "de-DE",
-    "text": "Rückgängig im Screener gilt, auch mit mehreren offenen Fenstern.\nGelesene Mails bleiben gelesen, und mehr Mails zeigen ihren ganzen Text.\nEinladungen öffnen ihre Mail im richtigen Ordner.\nViele kleine Korrekturen für Kalender, Suche und Lesen."
+    "text": "Die Einstellungen sagen in der Desktop-App dasselbe wie im Web.\nMails in neuen Ordnern kommen sofort an.\nTermine zählen ihre Gäste richtig, und Zeitzonen findet man nach Stadt.\nViele kleine Korrekturen für Kalender, Suche und Lesen."
   }
 ]

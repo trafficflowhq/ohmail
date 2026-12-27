@@ -240,27 +240,20 @@ const DOOR_ONLY: Record<string, string> = {
 };
 
 /**
- * ── THE ACCOUNT GROUP'S PANES ARE SCANNED, AND THE DESKTOP MOUNTS NONE OF THEM YET ─────────────────────────────────
+ * ── THE ACCOUNT GROUP'S PANES ARE SCANNED, AND THE DESKTOP MOUNTS SOME OF THEM ─────────────────────────────────────
  *
- * The six panes of Settings' Account group live in the same package (`packages/app/src/account`), built and seated
- * nowhere the window reaches: the window draws its own Devices and Subscription, Storage through the web shell's
- * shared pane, and the browser card for Security and Account (`DesktopWebSection`). So a namespace read only by the
- * account folder does not ship; each is named here with the pane that reads it. As the doors' exception, it covers
- * that folder alone, and a row leaves when the window mounts its pane and ships its words.
+ * The six panes of Settings' Account group live in the same package (`packages/app/src/account`). The window draws
+ * Devices, Security and Account from there and ships their words; Invites is never its own, and Subscription and
+ * Storage it words from `settings`. So a namespace read only by those three does not ship; each is named here with
+ * the pane that reads it. As the doors' exception, it covers that folder alone, and a row leaves when the window
+ * mounts its pane and ships its words.
  */
 const ACCOUNT = "packages/app/src/account/";
 const ACCOUNT_ONLY: Record<string, string> = {
-  account: "the Account pane's sheet (who is signed in, sign-out, the way to erase): the window's Account is the card",
-  accountDevices: "the Devices pane's own words: the window draws its own Devices pane",
   accountInvites: "the Invites pane's own words: a self-hosted web build's pane, never the window's",
-  accountOwn: "the Account pane's and the password form's own words: the window's Account is the card",
-  accountSecurity: "the Security pane's own words: the window's Security is the card",
   accountStorage: "the Storage pane's own words: the window draws Storage with the web shell's shared pane",
   accountSubscription: "the Subscription pane's own words: the window draws its own Subscription",
-  devices: "the Devices pane, and the factor's 'nothing ran' Storage says: the window draws its own Devices pane",
   invites: "the Invites pane: a self-hosted web build's pane, never the window's",
-  passwordChange: "the password form: the window's Account is the card, and the wall that mounts it is a web route",
-  security: "the Security pane: the window's Security is the card",
 };
 
 /**
@@ -519,11 +512,11 @@ describe("desktop message filter", () => {
     ]);
     // The account panes' exception is the account folder's alone, as the doors' is theirs.
     expect(unexplained(planted(`${ACCOUNT}devices/Planted.tsx`, "plantedPane"))).toEqual(["plantedPane"]);
-    expect(unexplained(planted("apps/desktop/src/Planted.tsx", "accountDevices"))).toEqual([
-      "accountDevices in apps/desktop/src/Planted.tsx",
+    expect(unexplained(planted("apps/desktop/src/Planted.tsx", "accountInvites"))).toEqual([
+      "accountInvites in apps/desktop/src/Planted.tsx",
     ]);
-    expect(unexplained(planted(`${DOORS}sign-in/Planted.tsx`, "security"))).toEqual([
-      `security in ${DOORS}sign-in/Planted.tsx`,
+    expect(unexplained(planted(`${DOORS}sign-in/Planted.tsx`, "invites"))).toEqual([
+      `invites in ${DOORS}sign-in/Planted.tsx`,
     ]);
   });
 

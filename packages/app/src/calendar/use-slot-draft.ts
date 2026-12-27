@@ -29,7 +29,12 @@ export function useSlotDraft(
   const step = useRef(stepDay);
   step.current = stepDay;
   const enabled = create !== null;
-  useLayoutEffect(() => () => stop.current?.(), [page, enabled]);
+  // The date menu belongs to the month on a phone; a view or device change closes it.
+  const dateMenu = phone && enabled && page === "month";
+  useLayoutEffect(() => () => stop.current?.(), [page, enabled, phone]);
+  useLayoutEffect(() => {
+    if (!dateMenu) openMenu(null);
+  }, [dateMenu]);
 
   const startSlot = create
     ? (day: string, event: ReactPointerEvent<HTMLElement>) => {
@@ -47,7 +52,7 @@ export function useSlotDraft(
           create,
           stepDay && ((direction) => step.current?.(direction)),
           showPreview,
-          phone ? openMenu : undefined,
+          dateMenu ? openMenu : undefined,
           () => {
             stop.current = null;
             endDrag?.();
@@ -55,7 +60,11 @@ export function useSlotDraft(
         );
       }
     : undefined;
-  return { startSlot, preview, menu: { context, close: () => openMenu(null) } };
+  return {
+    startSlot,
+    preview,
+    menu: { context: dateMenu ? context : null, close: () => openMenu(null) },
+  };
 }
 
 function trackSlot(

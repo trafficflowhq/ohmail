@@ -56,7 +56,11 @@ const PLACE = new Set(["in", "at", "@", "im", "bei"]);
 const NEXT = new Set(["next", "nächsten", "naechsten", "kommenden"]);
 const EVERY = new Set(["every", "jeden", "jede", "jedes"]);
 const clockWord = (word = ""): boolean => ["am", "pm", "uhr"].includes(word);
-const dayNumber = (word = "") => Number(/^\d{1,2}\.?$/.test(word) ? word.replace(".", "") : NaN);
+const stripOrdinals = (word: string) => word.replace(/\b(\d{1,2})(?:st|nd|rd|th)\b/g, "$1");
+const dayNumber = (word = "") => {
+  const plain = stripOrdinals(word);
+  return Number(/^\d{1,2}\.?$/.test(plain) ? plain.replace(".", "") : NaN);
+};
 const found = <T>(size: number, value: T, keep = false): Part<T> => ({ size, value, keep });
 const keyAt = (words: Word[], index: number): string => words[index]?.key ?? "";
 
@@ -257,7 +261,7 @@ export function readDateQuery(line: string, today: string): string | null {
   if (weekday) return weekday;
   const startOfYear = today.slice(0, 4) + "-01-01";
   const numeric = /^(\d{1,2})\.(\d{1,2})$/.test(text) ? text + "." : text;
-  const ordinal = numeric.replace(/\b(\d{1,2})(?:st|nd|rd|th)\b/g, "$1");
+  const ordinal = stripOrdinals(numeric);
   const words = entryWords(ordinal);
   const reading = dateAt(words, 0, today, startOfYear);
   return reading && reading.size === words.length && !reading.keep && !reading.value.endDay

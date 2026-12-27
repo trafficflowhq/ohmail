@@ -7027,6 +7027,7 @@
     "capped": "Dieser Tag enthält mehr, als auf einmal berechnet werden kann. Einige Termine werden vielleicht nicht gezeigt."
   },
   "month": {
+    "pickedDate": "{day}, ausgewählt",
     "title": "Monat",
     "back": "Zurück zum Monat",
     "moreAgenda": "{count, plural, one {# weiterer} other {# weitere}} am {day}, Agenda",
@@ -7603,6 +7604,7 @@
       "theirs": "Andere Fassung"
     },
     "call": {
+      "copyFailed": "Der Link ließ sich nicht kopieren. Versuche es erneut.",
       "label": "Anruf",
       "video": "Videoanruf",
       "link": "Anruflink",

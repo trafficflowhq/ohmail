@@ -74,8 +74,11 @@ export const usePdfLook: PdfLook = (blob) => {
     step: (delta) => {
       const current = pipe.current;
       if (current?.instance !== instance || !reply || reply === "failed") return;
-      current.target = Math.min(reply.total, Math.max(1, current.target + delta));
-      current.port.postMessage(current.target);
+      const next = Math.min(reply.total, Math.max(1, current.target + delta));
+      // Compare against the last requested page, not the older displayed one.
+      if (next === current.target) return;
+      current.target = next;
+      current.port.postMessage(next);
     },
     content:
       reply === "failed" ? (

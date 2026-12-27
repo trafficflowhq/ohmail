@@ -480,6 +480,11 @@ export const ZONE_WORDS: ReadonlySet<string> = set(
   "sgt",
   "aest",
   "aedt",
+  "nzdt",
+  "nzst",
+  "awst",
+  "acst",
+  "acdt",
 );
 
 /** After a number, a length of time, not a clock. */

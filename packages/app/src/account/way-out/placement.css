@@ -1,0 +1,5 @@
+/* The way out's own placement. A note that stands on a sheet alone has no line to hang under: it keeps the sheet's step
+   above it. It draws no look. Own classes: `account-`. */
+.account-no-browser {
+  padding-top: var(--s4);
+}
