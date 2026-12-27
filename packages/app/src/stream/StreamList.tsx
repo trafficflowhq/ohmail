@@ -34,7 +34,7 @@ import { StreamColumn } from "./StreamColumn.js";
 import { StreamReplyContext, useStagedRow, useStreamStaged } from "./StreamAbove.js";
 import { useRowsWindow } from "./RowsWindow.js";
 import { useStreamKeys } from "./keys.js";
-import { receiptAmount, senderOf, stampOf, useStreamText } from "./words.js";
+import { receiptAmount, saysTotal, senderOf, stampOf, useStreamText } from "./words.js";
 import "./stream.css";
 
 import { MailSelectionFoot } from "../place-list/MailSelectionFoot.js";
@@ -42,22 +42,6 @@ import { useRowContact, type RowContact } from "../place-list/use-row-contact.js
 import { useMailRowSelection, type RowSelection } from "../place-list/use-row-selection.js";
 import { RowSlice } from "../place-list/WindowRows.js";
 
-/** A text as it reads for comparing totals: any case, single spaces. */
-const forCompare = (text: string) => text.toLowerCase().replace(/\s+/g, " ");
-/** Whether the words carry this very total, not the first figures of a larger one. */
-function saysTotal(words: string, total: string): boolean {
-  const text = forCompare(words);
-  const sought = forCompare(total);
-  const startsNumeric = /^\d/.test(sought);
-  const endsNumeric = /\d$/.test(sought);
-  for (let at = text.indexOf(sought); at !== -1; at = text.indexOf(sought, at + 1)) {
-    const before = text.slice(0, at);
-    const after = text.slice(at + sought.length);
-    if ((!endsNumeric || !/^[.,'’ ]?\d/.test(after)) && (!startsNumeric || !/\d[.,'’ ]?$/.test(before)))
-      return true;
-  }
-  return false;
-}
 function ItemRow({
   m,
   index,

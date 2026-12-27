@@ -97,8 +97,8 @@ export function useGlass(drawn: RefObject<HTMLElement | null>): void {
     if (back !== NONE || !byTouch) return;
     return address.layers?.({ open: openLayers, close: closeLayers, watch: watchLayers });
   }, [back, byTouch, address]);
-  const now = useRef({ railOpen, route, columns: plan.columns });
-  now.current = { railOpen, route, columns: plan.columns };
+  const now = useRef({ railOpen, route, plan });
+  now.current = { railOpen, route, plan };
   useEffect(() => {
     if (back === NONE) return;
     return back.subscribe(() => {
@@ -116,7 +116,7 @@ export function useGlass(drawn: RefObject<HTMLElement | null>): void {
         commands.open(null);
         return true;
       }
-      const { columns } = now.current;
+      const { columns, device } = now.current.plan;
       if (columns === 1 && route.stage === null) {
         switch (route.place) {
           case "search":
@@ -128,7 +128,8 @@ export function useGlass(drawn: RefObject<HTMLElement | null>): void {
           case "calsearch":
           case "frommail":
             // Back on a calendar search or its from-mail list leaves for the calendar, as tapping the product does.
-            if (route.words.panel === undefined) {
+            // The agenda panel cannot stand on a phone, so its word counts as absent there.
+            if (route.words.panel === undefined || (route.words.panel === "agenda" && device === "phone")) {
               commands.switchProduct("cal");
               return true;
             }

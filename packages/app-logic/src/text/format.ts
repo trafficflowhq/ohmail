@@ -38,7 +38,7 @@ import {
   tomorrowAtIn,
   type ResurfaceHorizon,
 } from "../reader/resurface-times.js";
-import { displayAddress } from "./idn.js";
+import { displayAddress, hasVisibleName } from "./idn.js";
 import { activeFormatLocale, activeFormatZone, liveCopy } from "./format-words.js";
 
 export {
@@ -377,7 +377,7 @@ export function dayValue(iso: string, zone = activeFormatZone()): string {
 /** A person's shown name, or "" when it only repeats the address — then there is nothing to remember. */
 export function correspondentName(person: { name?: string | null; address: string }): string {
   const name = cleanDisplayName(person.name);
-  return name === person.address.trim() ? "" : name;
+  return !hasVisibleName(name) || name === person.address.trim() ? "" : name;
 }
 
 /**

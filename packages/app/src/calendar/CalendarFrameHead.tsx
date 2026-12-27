@@ -1,20 +1,6 @@
 import { CalendarActivity } from "./CalendarActivity.js";
 import { useMemo, useRef, useState } from "react";
-import {
-  addDays,
-  dayLong,
-  dayShort,
-  dayNumberOf,
-  firstOfMonth,
-  isoOfDay,
-  monthName,
-  monthOfDay,
-  spanOfView,
-  weekOf,
-  weekTitle,
-  yearOf,
-  type CalendarPort,
-} from "@ohmail/app-logic/calendar";
+import { addDays, firstOfMonth, monthOfDay, type CalendarPort } from "@ohmail/app-logic/calendar";
 import { CalendarHead, ViewSwitch } from "@ohmail/ui/calendar";
 import { Doorbell } from "@ohmail/ui/mail";
 import { ProductSwitch } from "../frame/ProductSwitch.js";
@@ -22,10 +8,10 @@ import type { CalendarPlaceId, FrameCommands, LayoutPlan, Route } from "../frame
 import type { MonthRun } from "../month/use-month-run.js";
 import { useInvitations } from "../invitations/index.js";
 import { useLocale, useText } from "../text/index.js";
-import { weekLayout, weekSpan } from "../week/index.js";
 import { CalendarHeadMenu, type HeadMenu } from "./CalendarHeadMenu.js";
 import { CALENDAR_KEYS, invitationsRoute, useCalendarNavigationKeys } from "./CalendarKeys.js";
 import { CalendarMiniMonth } from "./CalendarMiniMonth.js";
+import { headingOf } from "./head-heading.js";
 import { titleSamples } from "./head-title-samples.js";
 import { shifted, type Where, VIEWS, isView } from "./where.js";
 import { useCalendarSwipe } from "./use-calendar-swipe.js";
@@ -118,56 +104,17 @@ export function CalendarFrameHead(props: CalendarFrameHeadProps) {
   );
 }
 
-function headingOf(
-  where: Where,
-  plan: LayoutPlan,
-  panelOn: boolean,
-  settings: CalendarViewSettings,
-  monthRun: MonthRun | null,
-  locale: ReturnType<typeof useLocale>,
-  t: ReturnType<typeof useText>,
-) {
-  const { place, anchor, anchorDay, today } = where;
-  const { one } = weekLayout(plan, panelOn);
-  const phone = plan.device === "phone";
-  const span = spanOfView(
-    place === "week" && one ? "day" : isView(place) ? place : "day",
-    anchor,
-    settings.weekStart,
-  );
-  /* The head names the days the week actually shows, so weekends hidden leave them out of the dates too. */
-  const shown = place === "week" && !one ? weekSpan(anchorDay, settings) : null;
-  const shownFirst = shown ? isoOfDay(shown[0]!) : span.first;
-  const shownLast = shown ? isoOfDay(shown[shown.length - 1]!) : span.last;
-  const visibleMonth = monthRun?.month ?? monthOfDay(anchor);
-  const hot = monthRun ? visibleMonth === monthOfDay(today) : span.first <= today && today <= span.last;
-  const dated = isView(place) || place === "agenda";
-  const thisYear = yearOf(today);
-  const single = place === "day" || (place === "week" && one);
-  const title = !dated
-    ? t("search")
-    : single
-      ? phone
-        ? dayShort(anchor, locale, thisYear)
-        : dayLong(anchor, locale, thisYear)
-      : place === "week"
-        ? weekTitle(shownFirst, shownLast, locale, thisYear)
-        : place === "year"
-          ? yearOf(anchor)
-          : monthName(visibleMonth, locale, phone ? thisYear : null);
-
-  const shortTitle = single
-    ? dayShort(anchor, locale, thisYear)
-    : place === "week"
-      ? weekTitle(shownFirst, shownLast, locale, thisYear, true)
-      : undefined;
-  const weekNumber =
-    settings.weekNumbers && !phone && (place === "day" || place === "week")
-      ? weekOf(dayNumberOf(anchor)!, settings.weekStart).week
-      : null;
-  const todayNumber =
-    single && !phone && hot ? new Intl.NumberFormat(locale).format(Number(today.slice(-2))) : undefined;
-  return { one, phone, hot, dated, single, title, shortTitle, todayNumber, weekNumber, visibleMonth };
+/* Walking follows the weeks on screen: a route day left in the scroll is clamped to the visible ones. */
+function walkAnchor(
+  day: string,
+  origin: string,
+  run: MonthRun | null,
+  place: CalendarPlaceId,
+  open: Route["open"],
+): string {
+  if (!run || place !== "month" || open !== null) return day;
+  if (day >= run.visibleFirst && day <= run.visibleLast) return day;
+  return origin < run.visibleFirst ? run.visibleFirst : origin > run.visibleLast ? run.visibleLast : origin;
 }
 
 function useCalendarHead({
@@ -216,6 +163,8 @@ function useCalendarHead({
       : visibleMonth === monthOfDay(today)
         ? null
         : firstOfMonth(visibleMonth);
+  /* The date menu's origin: the month shown, else where the body stands. */
+  const dateOrigin = monthRun ? (carried ?? today) : anchor;
   const select = (view: CalendarPlaceId) => {
     if (view === place) return;
     go({ place: view, sub: carried });
@@ -233,7 +182,7 @@ function useCalendarHead({
     enabled: keysHere && menu === null && route.words.panel !== "new",
     eventOpen: route.open !== null,
     place,
-    anchor,
+    anchor: walkAnchor(anchor, dateOrigin, monthRun, place, route.open),
     dated,
     panelOn,
     views,
@@ -259,7 +208,7 @@ function useCalendarHead({
     anchor,
     today,
     /** The date menu's origin: the month shown, else where the body stands. */
-    menuDate: { today, anchor: monthRun ? (carried ?? today) : anchor },
+    menuDate: { today, anchor: dateOrigin },
     menu,
     anchors: { date: dateAnchor, more: moreAnchor, views: viewsAnchor },
     openDate,

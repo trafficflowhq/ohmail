@@ -29,9 +29,10 @@ import type { LetterControl, LetterDetailsState, LetterNotice } from "./ports.js
 
 const CARD_RECIPIENT_CHIPS = 2;
 
-/** The folded reader's spoken list says each shown name as the line prints it: a blind copy keeps its field label. */
-const spokenNames = (shown: readonly { fieldLabel?: string; name: string }[]): string =>
-  shown.map((p, at) => (at > 0 && p.fieldLabel ? `${p.fieldLabel} ${p.name}` : p.name)).join(", ");
+/** The folded reader's spoken list says each shown name with its field: a blind copy keeps its label. */
+const spokenFieldOf = (p: { fieldLabel?: string; spokenField?: string }) => p.spokenField ?? p.fieldLabel;
+const spokenNames = (shown: readonly { fieldLabel?: string; spokenField?: string; name: string }[]): string =>
+  shown.map((p, at) => (at > 0 && spokenFieldOf(p) ? `${spokenFieldOf(p)} ${p.name}` : p.name)).join(", ");
 /** Everybody who wrote it: a joint letter names several, and shows them all. */
 const authorsOf = (message: EngineMessage) => message.authors ?? [message.from];
 
@@ -353,9 +354,10 @@ function recipientGroups(
     }));
   // Keep the field order and contact actions. Details restores the separate delivery fields.
   if (compact && groups[0]) {
-    const people = groups.flatMap((group) =>
-      group.blind ? group.people.map((person) => ({ ...person, fieldLabel: group.word })) : group.people,
-    );
+    const people = groups.flatMap((group, at) => {
+      const mark = group.blind ? { fieldLabel: group.word } : at > 0 ? { spokenField: group.word } : {};
+      return group.people.map((person) => ({ ...person, ...mark }));
+    });
     const own = people.findIndex((person) => person.own);
     if (own >= 3) people.splice(2, 0, ...people.splice(own, 1));
     return [{ word: groups[0].word, people }];

@@ -186,8 +186,9 @@ function newLine(text: string, depth: number, raw = ""): Line {
   };
 }
 
+/** Detector text: spaces tidied, then accents composed, since the regexes match the composed letter. */
 function normalize(s: string): string {
-  return s.replace(/ /g, " ").replace(/\s+/g, " ").trim();
+  return s.replace(/ /g, " ").replace(/\s+/g, " ").trim().normalize("NFC");
 }
 
 function labelOf(text: string): Label | null {
@@ -223,9 +224,7 @@ function forwardBanner(banner: string): boolean {
 
 function separatorLine(text: string): boolean {
   if (text.length > MAX_LINE) return false;
-  // Accents may arrive as combining marks (NFD); the regexes only match the composed letter.
-  const banner = text.normalize("NFC");
-  return SEPARATOR.test(banner) || forwardBanner(banner);
+  return SEPARATOR.test(text) || forwardBanner(text);
 }
 
 /** The history from line `s` opens with a forward's introducer: the forwarded message is the content. */
@@ -234,8 +233,7 @@ function forwardAt(L: Line[], s: number): boolean {
   while (k < L.length && (L[k]!.blank || UNDERSCORE_RULE.test(L[k]!.text))) k++;
   const t = k < L.length ? L[k]!.text : "";
   if (t.length > MAX_LINE) return false;
-  const banner = t.normalize("NFC");
-  return forwardBanner(banner);
+  return forwardBanner(t);
 }
 
 const NAMED: Record<string, string> = {

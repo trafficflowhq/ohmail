@@ -124,7 +124,6 @@ type Left = { readonly id: string; readonly reason: LeftReason };
 
 /** One listed member as what a page holds of it. */
 function take(member: Listed, found: FoundMembers, items: ChangeItem[], left: Left[], zones: ZoneSource): Refused | null {
-  if (member.retry !== undefined) return member.retry;
   if (member.kind === "removed") items.push({ kind: "gone", id: member.id });
   else if (member.kind !== "changed") left.push({ id: member.id, reason: "unreadable" });
   else {
@@ -366,6 +365,9 @@ export function makeReader(deps: AdapterDeps): CalendarReader {
       const begins = after === null ? 0 : countUpTo(listing.members, after);
       const rest = listing.members.slice(begins);
       const wanted = rest.slice(0, limit);
+      // A wait the page itself names ends it whole: no object is asked for after the server said to wait.
+      const wait = wanted.find((m) => m.retry !== undefined)?.retry;
+      if (wait !== undefined) return wait;
 
       const items: ChangeItem[] = [];
       const left: Left[] = [];

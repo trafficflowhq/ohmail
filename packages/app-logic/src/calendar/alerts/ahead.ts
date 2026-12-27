@@ -76,17 +76,18 @@ export function startMsOf(start: EventTime, zone: string, zones: ZoneSource): nu
  * The alerts the calendar wants from `nowMs` less what may ring late to `nowMs` and eight days, unsorted: `aheadSet`
  * sorts, bounds and dedupes them for a surface. The occurrences are read from the reader's yesterday as far as an
  * alarm four weeks ahead of the window's last day reaches back into it. An expansion that stopped at its ceiling still
- * answers what it found. A calendar in which no event holds an alarm and no day waits for a change can never ring:
- * the expansion is skipped for it.
+ * answers what it found. Only whole series can ring — the ones that hold an alarm or wait for a change — so the
+ * expansion sees just those series; when none remains it is skipped.
  */
 export function alertsAhead(input: AheadInput): NoticeAhead[] {
-  const silent = input.events.every(
-    (event) =>
-      Array.isArray(event.record.alarms) &&
-      event.record.alarms.length === 0 &&
-      !event.occurrenceEdits?.length,
-  );
-  if (silent) return [];
+  const loudSeries = new Set<string>();
+  for (const event of input.events) {
+    const { alarms } = event.record;
+    if (!Array.isArray(alarms) || alarms.length > 0 || event.occurrenceEdits?.length) {
+      loudSeries.add(recordSeriesKey(event.record));
+    }
+  }
+  if (loudSeries.size === 0) return [];
   const today = nowIn(input.nowMs, input.zone, input.zones);
   if (today === null) return [];
   const from = input.nowMs - AHEAD_LATE_MS;
@@ -95,7 +96,8 @@ export function alertsAhead(input: AheadInput): NoticeAhead[] {
   // must not push that day past the window.
   const lastDay = nowIn(until + NOTICE_LEAD_MAX_MIN * 60_000, input.zone, input.zones);
   const { shown } = occurrencesIn({
-    events: input.events,
+    // The whole series of a sounding or waiting record, silent members included, and nothing else.
+    events: input.events.filter((event) => loudSeries.has(recordSeriesKey(event.record))),
     calendars: input.calendars.filter((calendar) => calendar.access !== "busy"),
     query: {
       from: addDays(today.day, -1),
