@@ -287,7 +287,7 @@ async function advance(
   }
   for (;;) {
     if (round.walk === null) {
-      const mailboxId = round.walks.shift();
+      const mailboxId = round.walks[0];
       if (mailboxId === undefined) return { written, more: false };
       const marks = await marksOf(db, accountId);
       const [m] = await liveMailboxesOf(db, accountId, mailboxId);
@@ -295,6 +295,8 @@ async function advance(
         mailboxId, startedAt: now, imported: m?.imported ?? false, marks, after: null,
         sums: { letters: 0, textLetters: 0, emptied: 0, textBytes: 0, instances: 0 },
       };
+      // Only once the walk is whole: a failed init leaves the mailbox to the retry.
+      round.walks.shift();
     }
     const walk = round.walk;
     const page = await countPage(db, accountId, walk.mailboxId, walk.after, pageLetters, timeoutMs);

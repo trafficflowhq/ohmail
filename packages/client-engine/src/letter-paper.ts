@@ -738,19 +738,31 @@ function resolveSheet(css: string, cond: Conditions, meter?: Meter): string {
     }
     return j;
   };
+  // Old mail editors hide whole sheets in HTML comments; a marker at a top-level rule boundary
+  // (no block open, buffer holding only CSS whitespace since its reset) is read as whitespace.
+  let boundary = true;
   let i = 0;
   while (i < css.length) {
     const past = pastToken(css, i);
     if (meter) meter.visited += Math.max(past - i, 1);
     if (past > i) {
       buf += css[i] === "/" && css[i + 1] === "*" ? " " : css.slice(i, past);
+      boundary = boundary && css[i] === "/" && css[i + 1] === "*";
       i = past;
       continue;
     }
     const ch = css[i]!;
+    if (stack.length === 0 && boundary && (css.startsWith("<!--", i) || css.startsWith("-->", i))) {
+      const mark = ch === "<" ? 4 : 3;
+      out.push(" ");
+      if (meter) meter.visited += mark - 1;
+      i += mark;
+      continue;
+    }
     if (ch === ";") {
       statement(`${buf};`);
       buf = "";
+      boundary = true;
       i++;
       continue;
     }
@@ -758,6 +770,7 @@ function resolveSheet(css: string, cond: Conditions, meter?: Meter): string {
       if (buf.trim().length > 0) statement(buf);
       else out.push(buf);
       buf = "";
+      boundary = true;
       const frame = stack.pop();
       // A stray `}` would join the next rule's selector and void it: it goes.
       out.push(frame?.keep === true ? "}" : " ");
@@ -766,11 +779,13 @@ function resolveSheet(css: string, cond: Conditions, meter?: Meter): string {
     }
     if (ch !== "{") {
       buf += ch;
+      boundary = boundary && isSpace(ch);
       i++;
       continue;
     }
     const prelude = buf;
     buf = "";
+    boundary = true;
     let keep: { keep: boolean; inAt: boolean; levels: number } | null = null;
     if (stack.length < LETTER_BLOCK_DEPTH) {
       const at = levels();

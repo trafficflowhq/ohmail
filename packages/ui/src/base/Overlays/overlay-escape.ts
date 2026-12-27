@@ -88,7 +88,17 @@ function useLayer(open: boolean, box: Open["box"], onClose: () => void): void {
   useLayoutEffect(() => {
     if (!open) return;
     const it: Open = { box, close: () => close.current() };
-    opened.push(it);
+    // A child counts itself before its parent panel, so a panel over counted boxes slots in beneath them.
+    const panel = box?.current;
+    let at = opened.length;
+    if (panel) {
+      const nested = opened.findIndex((o) => {
+        const node = o.box?.current;
+        return !!node && node !== panel && panel.contains(node);
+      });
+      if (nested >= 0) at = nested;
+    }
+    opened.splice(at, 0, it);
     if (opened.length === 1) document.addEventListener("keydown", outside, true);
     for (const changed of watchers) changed();
     return () => {

@@ -86,7 +86,15 @@ export function useWrites({ step, rerun, setAt, refresh, factor }: WritesInput):
   const [slow, setSlow] = useState(false);
   const [problem, setProblem] = useState<Said | null>(null);
   const active = useRef<AbortController | null>(null);
-  useEffect(() => () => active.current?.abort(), []);
+  useEffect(
+    () => () => {
+      /* Clear before abort, so the run this ends sees it is no longer the current one. */
+      const last = active.current;
+      active.current = null;
+      last?.abort();
+    },
+    [],
+  );
   const run = useCallback(
     async (
       write: (signal: AbortSignal) => Promise<void>,
@@ -98,6 +106,8 @@ export function useWrites({ step, rerun, setAt, refresh, factor }: WritesInput):
       active.current?.abort();
       const controller = new AbortController();
       active.current = controller;
+      /* Ownership of the presentation: only this run may clear or change what a later run set. */
+      const current = (): boolean => active.current === controller;
       setBusy(true);
       setSlow(false);
       setProblem(null);
@@ -114,7 +124,9 @@ export function useWrites({ step, rerun, setAt, refresh, factor }: WritesInput):
       let slowTimer: ReturnType<typeof setTimeout> | undefined;
       let timeoutTimer: ReturnType<typeof setTimeout> | undefined;
       try {
-        slowTimer = setTimeout(() => setSlow(true), WRITE_SLOW_MS);
+        slowTimer = setTimeout(() => {
+          if (current()) setSlow(true);
+        }, WRITE_SLOW_MS);
         const writePromise = write(controller.signal);
         if (opts.boundsItsCalls === true) await writePromise;
         else {
@@ -127,19 +139,21 @@ export function useWrites({ step, rerun, setAt, refresh, factor }: WritesInput):
           await Promise.race([writePromise, timeout]);
         }
         await settle();
-        setAt(keepCursor ?? null);
+        if (current()) setAt(keepCursor ?? null);
         return true;
       } catch (thrown) {
-        setProblem(saidOfThrown(thrown, factor));
+        if (current()) setProblem(saidOfThrown(thrown, factor));
         await settle();
-        setAt(rerun || opts.stayOnFailure === true ? here : null);
+        if (current()) setAt(rerun || opts.stayOnFailure === true ? here : null);
         return false;
       } finally {
         clearTimeout(slowTimer);
         clearTimeout(timeoutTimer);
-        if (active.current === controller) active.current = null;
-        setSlow(false);
-        setBusy(false);
+        if (current()) {
+          active.current = null;
+          setSlow(false);
+          setBusy(false);
+        }
       }
     },
     [factor, refresh, rerun, setAt, step],

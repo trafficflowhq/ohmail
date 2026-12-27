@@ -10,6 +10,7 @@ import { formatRecipientLine } from "@ohmail/app-logic/writing/compose-from";
 import { MenuItem } from "@ohmail/ui/base";
 import { ContactCard, type ContactCardProps } from "@ohmail/ui/mail";
 import { useFrame } from "../../frame/commands.js";
+import { copyOnce } from "../../host/clipboard.js";
 import { NONE } from "../../host/index.js";
 import { ContactEvents, ContactNewEvent } from "../../calmail/contact.js";
 import { useText } from "../../text/index.js";
@@ -75,7 +76,7 @@ export function ContactDetails({
   const t = useText("message");
   const { host, commands } = useFrame();
   const [copyFailed, setCopyFailed] = useState(false);
-  const pendingCopy = useRef<symbol | null>(null);
+  const pendingCopy = useRef<{ text: string } | null>(null);
   useLayoutEffect(() => {
     setCopyFailed(false);
     return () => {
@@ -88,21 +89,12 @@ export function ContactDetails({
       ? undefined
       : {
           label: t("copyAddress"),
-          onPress: async () => {
-            if (pendingCopy.current !== null) return;
-            const attempt = Symbol();
-            pendingCopy.current = attempt;
+          onPress: () => {
             setCopyFailed(false);
-            let copied = false;
-            try {
-              copied = await clipboard(person.address);
-            } catch {
-              // The address stays available when the host refuses the write.
-            }
-            if (pendingCopy.current !== attempt) return;
-            pendingCopy.current = null;
-            if (copied) onClose();
-            else setCopyFailed(true);
+            void copyOnce(pendingCopy, person.address, clipboard, (copied) => {
+              if (copied) onClose();
+              else setCopyFailed(true);
+            });
           },
         };
   // A nameless row falls back to its address, so the heading and label must read it decoded too.

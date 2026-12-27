@@ -11,7 +11,7 @@ import type { CalendarRecord, CalendarSuggestionRecord } from "@ohmail/wire";
 import type { CalendarReads } from "../../notices/use-notices.js";
 import { mayOffer } from "../found/gate.js";
 import { calendarLookOf, calendarSampleOf } from "./sample.js";
-import { calendarSnapshotOf } from "./snapshot.js";
+import { localSummaryOf } from "./snapshot.js";
 import { alertsAhead, noticeClockOf } from "./ahead.js";
 import { explicitlyHidden } from "../window.js";
 
@@ -84,7 +84,7 @@ export function calendarReadsOf(source: CalendarReadsSource): CalendarReads {
       ),
     summary: (scope, nowMs, summaryAt) => {
       const zone = source.zone();
-      const copy = calendarSnapshotOf({
+      const summary = localSummaryOf({
         scope,
         nowMs,
         zone,
@@ -100,7 +100,7 @@ export function calendarReadsOf(source: CalendarReadsSource): CalendarReads {
         summaryAt,
         summaryTitles: source.showTitles(),
       });
-      return copy?.summary ? { summary: copy.summary, zone } : null;
+      return summary ? { summary, zone } : null;
     },
     clock: (startMs, nowMs) => noticeClockOf(startMs, nowMs, source.zone(), source.zones),
   };

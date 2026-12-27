@@ -27,9 +27,8 @@ import { CalendarLine } from "./CalendarLine.js";
 import { setupFaultKeyOf } from "./setup-fault.js";
 import { readMirror, type CalendarMirror } from "./mirror.js";
 import { useSaveGate } from "./save-gate.js";
+import { useSlowWait } from "./slow-wait.js";
 import "./reading.css";
-/** How long the calendars may take to be found before the step offers to go on without them. */
-export const SLOW_AFTER_MS = 8_000;
 
 interface StepBase {
   readonly mirror: CalendarMirror;
@@ -146,12 +145,7 @@ export function CalendarsStep({
   // The connection's first listing has ended without a calendar: there is nothing more to wait for.
   const none = own.length === 0 && !record?.errorCode && record?.lastSyncedAt != null;
   const finding = waiting || (own.length === 0 && !record?.errorCode && !none);
-  const [slow, setSlow] = useState(false);
-  useEffect(() => {
-    if (!finding) return;
-    const timer = setTimeout(() => setSlow(true), SLOW_AFTER_MS);
-    return () => clearTimeout(timer);
-  }, [finding]);
+  const slow = useSlowWait(finding, connection);
   if (!waiting && record?.errorCode) {
     return (
       <Page

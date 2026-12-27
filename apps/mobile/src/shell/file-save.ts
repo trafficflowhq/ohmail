@@ -37,6 +37,11 @@ export function cleanFileName(raw: string): string {
   const last = raw.split(/[\\/]/).pop() ?? "";
   let name = last.replace(UNSAFE, "").replace(/\s+/g, " ").trim().replace(/^[. ]+/, "").trim();
   if (name === "" || name === "." || name === "..") return FALLBACK;
+  if (name.length > NAME_MAX || (pieceBytes(name) ?? 0) > PICKER_MAX_BYTES) {
+    // two pieces for one letter may spell a fitting name in one: try the composed spelling before cutting
+    const composed = name.normalize("NFC");
+    if (composed.length <= NAME_MAX && (pieceBytes(composed) ?? Infinity) <= PICKER_MAX_BYTES) return composed;
+  }
   if (name.length > NAME_MAX) {
     const dot = name.lastIndexOf(".");
     const ext = dot > 0 && name.length - dot <= 16 ? name.slice(dot) : "";

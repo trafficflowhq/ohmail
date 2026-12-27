@@ -13,7 +13,7 @@ import { walkRule } from "../recur/expand.js";
 import { keyTimeOf } from "../recur/key.js";
 import { parseRRule, type Until } from "../recur/rrule.js";
 import { atClock, clockOf, UNKNOWN_ZONE_BEHIND_MS } from "../recur/span.js";
-import { resolveWall, wallSeconds } from "../time/arith.js";
+import { resolveWall, wallIn, wallSeconds } from "../time/arith.js";
 import { exactSeconds, nominalDays, shiftWall } from "../time/duration.js";
 import type { EventTime, Wall, ZoneSource } from "../time/types.js";
 import { intlZones } from "../time/zones.js";
@@ -50,18 +50,18 @@ export function derivedRange(input: EventRangeInput, zones: ZoneSource = intlZon
   const start = eventTimeOf(input.start);
   if (start === null) return null;
   const startMs = momentOrUtc(start, zones);
-  const length = lengthOf(start, startMs, input, zones);
+  const { length, endOf } = lengthOf(start, startMs, input, zones);
   let firstMs = startMs;
-  let lastEndMs: number | null = startMs + length;
+  let lastEndMs: number | null = endOf(start, startMs);
   for (const a of input.added) {
     const t = eventTimeOf(a);
     if (t === null) continue;
     const at = momentOrUtc(t, zones);
     firstMs = Math.min(firstMs, at);
-    lastEndMs = Math.max(lastEndMs, at + length);
+    lastEndMs = Math.max(lastEndMs, endOf(t, at));
   }
   if (input.rules.length > 0) {
-    const lastEnd = lastEndOf(input, start, startMs, length, zones);
+    const lastEnd = lastEndOf(input, start, startMs, length, endOf, zones);
     lastEndMs = lastEnd === null ? null : Math.max(lastEndMs, lastEnd);
   }
   const occurrenceAt = input.recurrenceId === "" ? null : occurrenceMoment(input.recurrenceId, zones);
@@ -74,27 +74,47 @@ export function derivedRange(input: EventRangeInput, zones: ZoneSource = intlZon
   };
 }
 
-/** How long one occurrence lasts: to its end, for its length, or a day for a day with neither. */
-function lengthOf(start: EventTime, startMs: number, input: EventRangeInput, zones: ZoneSource): number {
+/** How long one occurrence lasts, and its end wherever it starts: a day for a day with neither. */
+function lengthOf(
+  start: EventTime,
+  startMs: number,
+  input: EventRangeInput,
+  zones: ZoneSource,
+): { length: number; endOf: (t: EventTime, at: number) => number } {
   if (input.end !== null) {
     const end = eventTimeOf(input.end);
-    if (end !== null) return Math.max(0, momentOrUtc(end, zones) - startMs);
+    if (end !== null) {
+      const fixed = Math.max(0, momentOrUtc(end, zones) - startMs);
+      return { length: fixed, endOf: (_, at) => at + fixed };
+    }
   }
   if (input.duration !== null) {
     const d = parseDuration(input.duration);
     if (d !== null) {
       const days = nominalDays(d);
-      // Whole days on a zoned start: keep the wall clock, so a day-long appointment ends at the
+      const seconds = exactSeconds(d) * 1000;
+      const length = Math.max(0, days * DAY_MS + seconds);
+      // Whole days on a zoned time: keep the wall clock, so a day-long appointment ends at the
       // same local time the day after, even across a clock change. Exact seconds come after.
-      if (days > 0 && start.kind === "zoned" && input.rules.length === 0 && input.added.length === 0) {
-        const moved = shiftWall(start.wall, days, 0);
-        const movedMs = moved.year >= 1 && moved.year <= 9999 ? resolveWall(moved, start.tzid, zones) : null;
-        if (movedMs !== null) return Math.max(0, movedMs - startMs + exactSeconds(d) * 1000);
+      if (days > 0) {
+        return {
+          length,
+          endOf: (t, at) => {
+            if (t.kind === "zoned") {
+              const moved = shiftWall(t.wall, days, 0);
+              const movedMs =
+                moved.year >= 1 && moved.year <= 9999 ? resolveWall(moved, t.tzid, zones) : null;
+              if (movedMs !== null) return Math.max(at, movedMs + seconds);
+            }
+            return at + length;
+          },
+        };
       }
-      return Math.max(0, days * DAY_MS + exactSeconds(d) * 1000);
+      return { length, endOf: (_, at) => at + length };
     }
   }
-  return start.kind === "date" ? DAY_MS : 0;
+  const length = start.kind === "date" ? DAY_MS : 0;
+  return { length, endOf: (_, at) => at + length };
 }
 
 /**
@@ -108,9 +128,10 @@ function lastEndOf(
   start: EventTime,
   startMs: number,
   length: number,
+  endOf: (t: EventTime, at: number) => number,
   zones: ZoneSource,
 ): number | null {
-  let last = startMs + length;
+  let last = endOf(start, startMs);
   for (const text of input.rules) {
     const rule = parseRRule(text);
     if (rule === null || (rule.count === null && rule.until === null)) return null;
@@ -118,11 +139,12 @@ function lastEndOf(
       if (rule.until.kind === "floating" && start.kind === "zoned") {
         const cutoff = atClock(start, rule.until.wall);
         const at = momentOrUtc(cutoff, zones);
-        const one =
-          input.end === null ? lengthOf(cutoff, at, { ...input, rules: [], added: [] }, zones) : length;
-        last = Math.max(last, at + one);
+        last = Math.max(last, endOf(cutoff, at));
       } else {
-        last = Math.max(last, untilMoment(rule.until, zones) + length);
+        // An UNTIL in UTC is read on the start's own clock too, so a day-long last occurrence keeps its local end.
+        const at = untilMoment(rule.until, zones);
+        const wall = start.kind === "zoned" ? wallIn(at, start.tzid, zones) : null;
+        last = Math.max(last, at + length, wall === null ? 0 : endOf(atClock(start, wall), at));
       }
       continue;
     }
@@ -131,8 +153,10 @@ function lastEndOf(
       maxSteps: MAX_STEPS_PER_EXPANSION,
       maxPerPeriod: MAX_OCCURRENCES_PER_EXPANSION,
     });
-    for (let w = walk.next(); w !== null; w = walk.next())
-      last = Math.max(last, momentOrUtc(atClock(start, w), zones) + length);
+    for (let w = walk.next(); w !== null; w = walk.next()) {
+      const at = atClock(start, w);
+      last = Math.max(last, endOf(at, momentOrUtc(at, zones)));
+    }
     if (walk.capped) return null;
   }
   return last;

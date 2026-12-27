@@ -9,9 +9,11 @@ type Piece = { readonly item: ViewEvent; readonly startMinute: number | null };
 /** The word a state asks to have said after the name; when none, the change a drawn letter writes on the second line. */
 const tailOf = (piece: Piece, t: Text): string | null => {
   const item: ViewEvent & { readonly letter?: CalendarEventView["letter"] } = piece.item;
-  const spoken = spokenState(item.state, Boolean("letter" in piece.item && piece.item.letter), t);
-  if (spoken !== null) return spoken;
-  return item.letter && item.second === item.letter.text ? item.second : null;
+  const stateOrLetter =
+    spokenState(item.state, Boolean(item.letter), t) ??
+    (item.letter && item.second === item.letter.text ? item.second : null);
+  const parts = [stateOrLetter, item.viewOnly ? t("edit.readOnlyCalendar") : null].filter(Boolean);
+  return parts.length === 0 ? null : parts.join(", ");
 };
 
 /** One naming for every spoken line: the clock when there is one, the name, its days, then the state's word. */
