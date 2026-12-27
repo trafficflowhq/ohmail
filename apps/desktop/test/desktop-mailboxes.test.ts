@@ -5115,6 +5115,45 @@ describe("the row takes a new password without the mailbox being removed", () =>
     expect(consentBox(el, "imap"), "the consent line outlived the sign-in").toBeNull();
   });
 
+  it("a mailbox known to be reached without encryption asks for that when the form opens, off, before any refusal", async () => {
+    FACTS = [{ ...MAILBOX, plaintextServers: ["imap"] }];
+    bridgeReply = sealsAnswer();
+    const el = await render("local");
+    await openAndType(el, "the-new-one");
+    const box = consentBox(el, "imap");
+    expect(box, "the form waited for a refusal").not.toBeNull();
+    expect(box!.checked, "a permission given with the old password was taken over").toBe(false);
+    expect(consentBox(el, "smtp"), "a line for a server nobody knows it of").toBeNull();
+    await tick(box!);
+    await submitSignIn(el);
+    expect(sentBodies.map((b) => JSON.parse(b.body) as unknown)).toEqual([
+      { imap: { pass: "the-new-one", allowInsecure: true } },
+    ]);
+    expect(el.textContent).toContain(copy.signInAgainDone!);
+  });
+
+  it("two lines that turn out to be one server become one line, off, and no earlier tick is sent from under it", async () => {
+    FACTS = [{ ...MAILBOX, plaintextServers: ["imap", "smtp"] }];
+    const oneServer = (): Response => new Response(JSON.stringify({
+      error: {
+        code: "mailbox_probe_failed", message: "the server offers no encryption",
+        details: { reason: "tls", transport: "smtp", sameHost: true, tls: { kind: "tls_unavailable", plaintext: "offered" } },
+      },
+    }), { status: 400, headers: { "content-type": "application/json" } });
+    bridgeReply = sealsAnswer(oneServer, oneServer);
+    const el = await render("local");
+    await openAndType(el, "pw");
+    await tick(consentBox(el, "imap")!);
+    await submitSignIn(el);
+    const both = el.querySelector<HTMLInputElement>("#mbx-sign-in-insecure-both");
+    expect(both?.checked, "the one line does not say what the next press sends").toBe(false);
+    await submitSignIn(el);
+    expect(sentBodies.map((b) => JSON.parse(b.body) as unknown)).toEqual([
+      { imap: { pass: "pw", allowInsecure: true } },
+      { imap: { pass: "pw" } },
+    ]);
+  });
+
   it("an outgoing server with no encryption adds its own line, and the press carries both", async () => {
     FACTS = [MAILBOX];
     bridgeReply = sealsAnswer(() => plaintextOffered("imap"), () => plaintextOffered("smtp"));

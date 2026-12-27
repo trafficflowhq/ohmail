@@ -69,6 +69,14 @@ export {
   indexingPercent, readMirrorFreshness, readSearchIndexVia, SEARCH_INDEX_ROUTE, type SearchIndexReading,
 } from "./mirror-readings.js";
 
+/** The permission asked for from the start, always off: for the servers the last proof found without encryption. */
+function storedPlaintext(m: MailboxFacts) {
+  const known = m.plaintextServers ?? [];
+  if (known.length === 0) return null;
+  const offer = { imap: known.includes("imap"), smtp: known.includes("smtp") };
+  return { id: m.id, offer, checked: { imap: false, smtp: false } };
+}
+
 const SIGN_IN_CONSENT_ID = { plain: "mbx-sign-in-insecure", certificate: "mbx-sign-in-trust" } as const;
 
 /** Whether this install can reach ONE mailbox's server right now — see {@link MailboxReachSlice}. */
@@ -1030,12 +1038,16 @@ export function DesktopMailboxes(
             setPlaintextAsk((a) => {
               const none = { imap: false, smtp: false };
               const kept = a?.id === m.id ? a : { id: m.id, offer: none, checked: none };
+              const oneServer = kept.sameHost === true || sameHost;
+              // The two lines become one: it stands for both servers or for none, and so does what the next press sends.
+              const both = kept.checked.imap && kept.checked.smtp;
               return {
                 ...kept,
+                checked: oneServer && !both ? none : kept.checked,
                 offer: offered !== null ? { ...kept.offer, [offered]: true } : kept.offer,
                 trustOffer: certificate !== null
                   ? { ...kept.trustOffer, [certificate.transport]: certificate.sha256 } : kept.trustOffer,
-                sameHost: kept.sameHost === true || sameHost,
+                sameHost: oneServer,
               };
             });
             throw new Error(refusal.message);
@@ -2096,7 +2108,7 @@ export function DesktopMailboxes(
                 setSignedIn((was) => (was === null || was.id === shown.id ? null : { ...was, followed: true }));
                 setNewPassword("");
                 setServerAsk(null);
-                setPlaintextAsk(null);
+                setPlaintextAsk(storedPlaintext(shown));
                 setSigningIn(shown);
               },
               remove: (button: HTMLButtonElement) => {

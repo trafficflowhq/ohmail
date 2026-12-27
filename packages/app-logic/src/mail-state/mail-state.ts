@@ -946,6 +946,8 @@ export interface MailboxFacts {
    * Absent says nothing, which is right for a build that cannot tell.
    */
   authKind?: "password" | "oauth";
+  /** Its servers reached without encryption, as the last proof found them. Absent: none, or an older server. */
+  plaintextServers?: readonly ("imap" | "smtp")[];
   /**
    * How many of the user's own filings this mailbox has not applied yet. The API never opens
    * IMAP: a decision writes `folder_state` and the worker moves the mail — a window that does

@@ -2,7 +2,7 @@ import { useModGlyph } from "@ohmail/app-logic/keys";
 import { copyHint } from "./copy-keys.js";
 import type { Slot } from "./event-copy.js";
 import type { EventClipboard } from "./use-event-clipboard.js";
-import { clockTime, dayShort } from "@ohmail/app-logic/calendar";
+import { clockTime, dayHead, dayOfIso, dayShort } from "@ohmail/app-logic/calendar";
 import { useLocale, useText } from "../text/index.js";
 import type { useNewEvent } from "./use-new-event.js";
 import { createContext, useContext, type KeyboardEvent, type MouseEvent } from "react";
@@ -126,13 +126,21 @@ export function SlotMenu({
 }) {
   const t = useText("calendar");
   const locale = useLocale();
+  const viewName = t(context.kind === "date" ? "view.month" : `view.${place}`);
+  const parsed = dayOfIso(context.day);
+  const when =
+    parsed === null
+      ? null
+      : context.kind === "time"
+        ? t("atTime", { day: dayHead(parsed, locale).label, time: clockTime(context.from, locale) })
+        : dayHead(parsed, locale).label;
   return (
     <Menu
       open
       kind="context"
       anchor={context.at}
       returnFocus={context.opener}
-      label={t(context.kind === "date" ? "view.month" : `view.${place}`)}
+      label={when === null ? viewName : `${viewName} · ${when}`}
       onClose={close}
     >
       {create && (

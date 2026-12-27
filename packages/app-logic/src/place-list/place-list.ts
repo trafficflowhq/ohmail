@@ -23,11 +23,18 @@ import { useListWalk, type ListArrival, type ListWalk, type ListWalkSeat } from 
    whose arrival changes is parsed again. Rows are never matched by id — a fresh copy of a letter is parsed again. */
 const arrivalCache = new WeakMap<EngineMessage, { iso: string | null; ms: number }>();
 
+/** A time as one finite number: a present value is kept as parsed, zero and negatives included; missing or unparseable stands last. */
+export function listTime(iso: string | null | undefined): number {
+  if (iso === null || iso === undefined) return Number.NEGATIVE_INFINITY;
+  const ms = Date.parse(iso);
+  return Number.isFinite(ms) ? ms : Number.NEGATIVE_INFINITY;
+}
+
 function arrivalAt(m: EngineMessage): number {
   const iso = m.sortAt ?? m.date;
   const cached = arrivalCache.get(m);
   if (cached !== undefined && cached.iso === iso) return cached.ms;
-  const ms = iso === null ? Number.NEGATIVE_INFINITY : Date.parse(iso) || 0;
+  const ms = listTime(iso);
   arrivalCache.set(m, { iso, ms });
   return ms;
 }
@@ -39,9 +46,7 @@ export function newestFirst(a: EngineMessage, b: EngineMessage): number {
 
 /** Newest first by the letter's own date, as the server pages a folder: rows of a later page never stand above the earlier ones. */
 export function newestDated(a: EngineMessage, b: EngineMessage): number {
-  const at = (m: EngineMessage): number =>
-    m.date === null ? Number.NEGATIVE_INFINITY : Date.parse(m.date) || 0;
-  return at(b) - at(a) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+  return listTime(b.date) - listTime(a.date) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 }
 
 export interface PlaceListInput {

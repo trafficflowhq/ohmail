@@ -388,6 +388,12 @@ export interface MailboxDTO {
    */
   providerConfirms?: boolean;
   /**
+   * The servers this mailbox is reached at WITHOUT ENCRYPTION, by a permission its person gave and the last probe
+   * proved: its edit form asks for that permission again from the start, always off. Names no server and carries no
+   * address. ABSENT: none, or an older server, and the form asks only once a server has refused.
+   */
+  plaintextServers?: readonly ("imap" | "smtp")[];
+  /**
    * The provider's OWN Junk folder, canonical path, as discovery resolved it at the last attach
    * (mail 0065 — SPECIAL-USE `\Junk` first, then the well-known leaf names). It is on the wire
    * for one reason: ohmail never mirrors that folder, so mail the provider junked is in no list

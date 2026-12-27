@@ -102,6 +102,15 @@ export function useMachine(input: ConnectFormInput, facts: ConnectFacts): Machin
     machine.current = { dispatch, send };
   }
 
+  /* The list is read again while a form stands open: what it newly says of the mailbox's servers reaches the form. */
+  const known = facts.subject?.plaintextServers?.join("+") ?? "";
+  const heard = useRef(known);
+  useEffect(() => {
+    if (heard.current === known) return;
+    heard.current = known;
+    machine.current?.dispatch({ kind: "known" });
+  }, [known]);
+
   return {
     held,
     state: held.current,

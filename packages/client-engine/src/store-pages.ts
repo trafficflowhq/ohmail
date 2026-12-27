@@ -162,9 +162,12 @@ function positionOf(items: readonly EngineMessage[], at?: number): number {
   return Number.isFinite(t) ? t : Number.NEGATIVE_INFINITY;
 }
 
+/** Distance between two positions: two undated positions are as near as it gets (zero), and any
+ * other distance is capped so only another list's page can score past it. */
 function distance(a: number, b: number): number {
   const d = Math.abs(a - b);
-  return Number.isNaN(d) ? 0 : d;
+  if (Number.isNaN(d)) return 0;
+  return Math.min(d, Number.MAX_VALUE);
 }
 
 /** A row's update as an instant; missing or invalid counts as the far past. */
@@ -197,6 +200,7 @@ export class StorePageCache {
     const at = positionOf(page.items, slot);
     this.pages.set(key, { page, at, used: ++this.tick, list });
     this.rev += 1;
+    // Positive infinity is the other lists' score alone; `distance` caps its own values below it.
     while (this.rows() > this.ceiling && this.pages.size > 1) {
       let victim: string | null = null;
       let far = -1;

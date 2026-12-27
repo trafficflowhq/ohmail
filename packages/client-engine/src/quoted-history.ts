@@ -73,9 +73,9 @@ const LABELS: Array<[Label, RegExp]> = [
   ["other", /^(?:reply-to|antwort an|r[ée]pondre [àa]|rispondi a|responder a|wichtigkeit|importance|priorit[äa]t|anlagen|attachments|pi[èe]ces jointes|allegati|datos adjuntos|bijlagen)\s?:\s*(.*)$/i],
 ];
 
-const SEPARATOR = /^-{2,}\s*(?:original message|urspr[üu]ngliche nachricht|original-nachricht|message d.origine|messaggio originale|mensaje original|oorspronkelijk bericht|forwarded message|weitergeleitete nachricht|message transf[ée]r[ée]|messaggio inoltrato|mensaje reenviado|doorgestuurd bericht|urspr[üu]ngliche mail)\s*-{2,}$/i;
+const SEPARATOR = /^-{2,}\s*(?:original message|urspr[üu]ngliche nachricht|original-nachricht|message d.origine|messaggio originale|mensaje original|oorspronkelijk bericht|urspr[üu]ngliche mail)\s*:?\s*-{2,}$/i;
 /** A forward's own introducer (never a reply's "Original Message"): what follows is the forward's content. */
-const FORWARD_SEPARATOR = /^-{2,}\s*(?:forwarded message|weitergeleitete nachricht|message transf[ée]r[ée]|messaggio inoltrato|mensaje reenviado|doorgestuurd bericht)\s*-{2,}$/i;
+const FORWARD_SEPARATOR = /^-{2,}\s*(?:forwarded message|weitergeleitete nachricht|message transf[ée]r[ée]|messaggio inoltrato|mensaje reenviado|doorgestuurd bericht)\s*:?\s*-{2,}$/i;
 const FORWARD = /^(?:begin forwarded message|anfang der weitergeleiteten nachricht|d[ée]but du message r[ée]exp[ée]di[ée]|inizio messaggio inoltrato|comienzo del mensaje reenviado|begin doorgestuurd bericht)\s?:$/i;
 const UNDERSCORE_RULE = /^_{10,}$/;
 const FOOTER_RULE = /^(?:_{20,}|={20,})$/;
@@ -216,11 +216,16 @@ function weakAttribution(text: string): boolean {
   return WEAK_ATTRIBUTION.some((re) => re.test(text));
 }
 
+/** The one forward-banner reading, over an NFC banner: the dashed introducer or the bare heading. */
+function forwardBanner(banner: string): boolean {
+  return FORWARD_SEPARATOR.test(banner) || FORWARD.test(banner);
+}
+
 function separatorLine(text: string): boolean {
   if (text.length > MAX_LINE) return false;
   // Accents may arrive as combining marks (NFD); the regexes only match the composed letter.
   const banner = text.normalize("NFC");
-  return SEPARATOR.test(banner) || FORWARD.test(banner);
+  return SEPARATOR.test(banner) || forwardBanner(banner);
 }
 
 /** The history from line `s` opens with a forward's introducer: the forwarded message is the content. */
@@ -230,7 +235,7 @@ function forwardAt(L: Line[], s: number): boolean {
   const t = k < L.length ? L[k]!.text : "";
   if (t.length > MAX_LINE) return false;
   const banner = t.normalize("NFC");
-  return FORWARD_SEPARATOR.test(banner) || FORWARD.test(banner);
+  return forwardBanner(banner);
 }
 
 const NAMED: Record<string, string> = {

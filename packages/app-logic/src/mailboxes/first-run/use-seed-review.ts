@@ -221,12 +221,13 @@ export function useSeedReview({
     if (!q) return review.candidates;
     /* One spelling of the query in precomposed form, so a name typed with combining accents still matches. */
     const nq = q.normalize("NFC");
+    /* Lowercase a value once and test both spellings of the query against it. */
+    const includesQuery = (value: string): boolean => {
+      const v = value.toLowerCase();
+      return v.includes(q) || v.normalize("NFC").includes(nq);
+    };
     return review.candidates.filter(
-      (c) =>
-        c.address.includes(q) ||
-        (c.name ?? "").toLowerCase().includes(q) ||
-        (c.name ?? "").toLowerCase().normalize("NFC").includes(nq) ||
-        displayAddress(c.address).toLowerCase().includes(q),
+      (c) => c.address.includes(q) || includesQuery(c.name ?? "") || includesQuery(displayAddress(c.address)),
     );
   }, [review, filter]);
   const actionable = useMemo(() => shown.filter((c) => !c.alreadyDecided), [shown]);

@@ -3,10 +3,25 @@ import { htmlWords } from "./html-text.js";
 
 // A document or a leading HTML block, never an angle bracket in prose or source code.
 // Markup counts only with its closing tag: a lone <em> or <pre> in prose stays as written.
-const PAIRED_LEADING_TAG = /^\s*<(pre|em|i|tbody|thead|tfoot)(?=[\s/>])[\s\S]*?<\/\1\s*>/i;
+const LEADING_TAG_NAME = /^\s*<([a-z][a-z0-9]*)(?=[\s/>])/i;
+
+// Fragment names whose closing pair marks the text as markup, grouped by role.
+const PAIRED_FRAGMENT_ROLES = {
+  lists: ["li", "dl", "dt", "dd"],
+  tables: ["caption", "th", "tbody", "thead", "tfoot"],
+  inline: ["em", "i", "u", "s", "small", "sub", "sup", "mark"],
+  blocks: ["pre"],
+};
+const PAIRED_FRAGMENT_CLOSES = new Map<string, RegExp>(
+  Object.values(PAIRED_FRAGMENT_ROLES)
+    .flat()
+    .map((name) => [name, new RegExp(`<\\/${name}\\s*>`, "i")]),
+);
 
 export function looksLikeHtmlPreview(text: string): boolean {
-  return /^\s*<(?:!doctype\s+html\b|!--|\?xml\b|(?:html|head|body|meta|link|title|style|script|table|tr|td|o:p|h[1-6]|div|p|center|section|article|span|font|br|img|a|strong|b|ul|ol|blockquote)(?=[\s/>]))/i.test(text) || PAIRED_LEADING_TAG.test(text);
+  const name = LEADING_TAG_NAME.exec(text)?.[1].toLowerCase() ?? "";
+  const doc = /^\s*<(?:!doctype\s+html\b|!--|\?xml\b|(?:html|head|body|meta|link|title|style|script|table|tr|td|o:p|h[1-6]|div|p|center|section|article|span|font|br|img|a|strong|b|ul|ol|blockquote)(?=[\s/>]))/i.test(text);
+  return doc || PAIRED_FRAGMENT_CLOSES.get(name)?.test(text) === true;
 }
 
 /** Extract words before truncation. The head alone can fill the entire preview. */

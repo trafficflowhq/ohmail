@@ -357,6 +357,7 @@ function subjectOf(m: RowProps["m"]): ConnectSubject {
     provider: m.provider,
     displayName: m.displayName ?? null,
     signsIn: m.authKind === "oauth" ? "provider" : "password",
+    ...(m.plaintextServers ? { plaintextServers: m.plaintextServers } : {}),
     refused: signInRefused(m),
   };
 }

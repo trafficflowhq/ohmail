@@ -49,6 +49,9 @@ const KEPT = {
   withheldTooLarge: "tooLarge",
 } as const;
 
+/** The sheet's heading: the letter's own subject when it has words, else the column's caption. */
+const sheetHeading = (own: string, caption: string | undefined, wanted: boolean): string | undefined =>
+  (wanted && own.trim() ? own : undefined) ?? (caption && caption.trim() ? caption : undefined);
 export function Letter(props: LetterViewProps) {
   const {
     message,
@@ -126,7 +129,7 @@ export function Letter(props: LetterViewProps) {
         readerCard
         clip={clip}
         compactSubject={compactSubject}
-        subject={clip || showSubject ? message.subject || undefined : subject}
+        subject={sheetHeading(message.subject, subject, Boolean(clip || showSubject))}
         amount={clip || streamCard ? message.amount : undefined}
         head={
           <LetterHead

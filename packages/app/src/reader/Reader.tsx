@@ -250,7 +250,7 @@ const Conversation = memo(function Conversation(props: ConversationProps) {
                 eachSubject || (threaded && separateSubject(m, subject, phone && index === latest))
               }
               compactSubject={eachSubject}
-              subject={phone && threaded && index === latest ? m.subject || shownSubject : undefined}
+              subject={phone && threaded && index === latest ? shownSubject : undefined}
             />
           ),
         )}

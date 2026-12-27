@@ -194,7 +194,8 @@ function byText(el: HTMLElement, name: string): HTMLElement | null {
 }
 
 const pane = (el: HTMLElement) => within(within(el).getByRole("region", { name: messages.settings.mailboxes }));
-const connect = (el: HTMLElement) => pane(el).queryByRole("button", { name: copy.connect });
+/* The page's own press stands at its foot, outside the scrolled region. */
+const connect = (el: HTMLElement) => within(el).queryByRole("button", { name: copy.connect });
 const continueInSettings = (el: HTMLElement) => pane(el).queryByRole("button", { name: copy.oauthContinue });
 
 async function click(el: HTMLElement | null): Promise<void> {

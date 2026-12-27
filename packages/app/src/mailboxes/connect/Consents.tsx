@@ -1,4 +1,4 @@
-import { Fragment, type ReactNode } from "react";
+import { Fragment, useId, type ReactNode } from "react";
 import { CheckLine, Switch } from "@ohmail/ui/base";
 import { SettingNote } from "@ohmail/ui/mail";
 import type { ConsentLine } from "@ohmail/app-logic/mailboxes/connect/consents";
@@ -30,6 +30,7 @@ interface ConsentsProps {
 
 /** The inline choices drawn under the connection fields that received the offer. */
 export function Consents({ lines, tick, words, checkboxId }: ConsentsProps): ReactNode {
+  const warningId = useId();
   if (lines.length === 0) return null;
   const label = (line: ConsentLine): string =>
     line.kind === "plain" ? words(PLAIN[line.legs]) : words(TRUST[line.legs]);
@@ -38,11 +39,12 @@ export function Consents({ lines, tick, words, checkboxId }: ConsentsProps): Rea
   const renderLine = (line: ConsentLine) => {
     const key = `${line.kind}-${line.legs}`;
     const printId = `${checkboxId?.(line) ?? key}-print`;
+    const describedBy = line.kind === "plain" ? warningId : printId;
     const control = checkboxId ? (
       <CheckLine
         key={key}
         id={checkboxId(line)}
-        describedBy={printId}
+        describedBy={describedBy}
         checked={line.on}
         onChange={(on) => tick(line, on)}
       >
@@ -52,7 +54,7 @@ export function Consents({ lines, tick, words, checkboxId }: ConsentsProps): Rea
       <Switch
         key={key}
         label={label(line)}
-        describedBy={printId}
+        describedBy={describedBy}
         labelled
         on={line.on}
         onChange={(on) => tick(line, on)}
@@ -75,7 +77,7 @@ export function Consents({ lines, tick, words, checkboxId }: ConsentsProps): Rea
     <>
       {plain.map(renderLine)}
       {plain.length > 0 ? (
-        <SettingNote warn silent={checkboxId !== undefined}>
+        <SettingNote id={warningId} warn silent={checkboxId !== undefined}>
           {words("insecureConsentWarning")}
         </SettingNote>
       ) : null}

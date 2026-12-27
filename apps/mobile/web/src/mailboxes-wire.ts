@@ -32,7 +32,8 @@ export function phoneMailboxWires(bridge: Bridge, scope: string, standalone: boo
       if (!standalone) return readPhoneMailboxes(request, counts);
       const answer = await bridge.request("phone.mailbox", { do: "list", counts });
       if (answer.rows === undefined) throw new Error("Mailbox list unavailable");
-      return answer.rows;
+      /* The native door takes no permission to send a password without encryption, so the form is not told to ask for one. */
+      return answer.rows.map(({ plaintextServers: _known, ...row }) => row);
     },
     async resync(id) {
       const answer = await request(`/mailboxes/${encodeURIComponent(id)}/resync`, { method: "POST" });

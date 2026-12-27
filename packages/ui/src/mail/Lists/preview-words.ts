@@ -9,7 +9,8 @@ export function previewWords(text: string): string {
         /* A mask that hides card digits is content: * or • straight before a digit, or a space before its last four.
            "***** 50% off" stays a separator. */
         const end = offset + match.length;
-        const keeps = /^(?:[0-9]|[\p{Zs}\t][0-9]{4}(?![0-9]))/u.test(text.slice(end, end + 6));
+        /* 11 units cover one space and five two-unit digits plus the lookahead. */
+        const keeps = /^(?:\p{Nd}|[\p{Zs}\t]\p{Nd}{4}(?!\p{Nd}))/u.test(text.slice(end, end + 11));
         return symbol === "*" || symbol === "•" ? (keeps ? match : " ") : " ";
       })
       .replace(/\s+/g, " ")
