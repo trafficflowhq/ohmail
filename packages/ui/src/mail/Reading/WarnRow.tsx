@@ -1,6 +1,20 @@
+import type { Ref } from "react";
 import { Button } from "../../base/index.js";
 import { Icon } from "../../icons/Icon.js";
 import "./warn-row.css";
+
+/**
+ * When the way on goes away while it still holds the keys (a refusal becoming a loading line), the keys land on
+ * the reading scroller: the letter keeps the keyboard. Where the keys have moved on, nothing is touched.
+ */
+const keepTheKeys: Ref<HTMLButtonElement> = (button) => {
+  if (!button) return;
+  return () => {
+    if (button === button.ownerDocument.activeElement) {
+      button.closest<HTMLElement>("[data-reading-scroll]")?.focus({ preventScroll: true });
+    }
+  };
+};
 
 export interface WarnRowProps {
   /** What went wrong, as one whole sentence. */
@@ -21,7 +35,7 @@ export function WarnRow({ children, way }: WarnRowProps) {
   return (
     <div className="oh-warnrow" aria-busy={way.busy || undefined}>
       {warn}
-      <Button kind="two" size="s" busy={way.busy} onPress={way.onPress}>
+      <Button kind="two" size="s" busy={way.busy} onPress={way.onPress} ref={keepTheKeys}>
         {way.label}
       </Button>
     </div>

@@ -1154,34 +1154,6 @@ export {
   autoUnsubscribeConfirms, unsubscribeClaim, unsubscribeLetterOf, unsubscribeMayAsk, unsubscribePostureOf,
   type UnsubscribeClaim, type UnsubscribeLetter,
 } from "./unsubscribe-claim.js";
-// The local diagnostic file — core's one builder, for the phone. See `diagnostics.ts`.
-export {
-  DIAGNOSTIC_FILE_NAME,
-  DIAGNOSTIC_LOG_LINES,
-  buildDiagnosticBundle,
-  diagnosticInstall,
-  readSelfCheck,
-  renderDiagnosticBundle,
-  selfCheckSaid,
-  supportBlock,
-  supportBody,
-  supportFacts,
-  supportMailto,
-  withSupportBlock,
-  withoutSupportBlock,
-  SUPPORT_ADDRESS,
-  type SupportFacts,
-  type SupportMailboxInput,
-  type SupportWords,
-  type DiagnosticBundle,
-  type DiagnosticInput,
-  type DiagnosticInstallRecord,
-  type DiagnosticMailboxInput,
-  type SelfCheck,
-  type SelfCheckDiffer,
-  type SelfCheckSaid,
-  type SelfCheckUnreadable,
-} from "./diagnostics.js";
 // The filing refusal classes every client words, and their narrowing. See `filing-reasons.ts`.
 export { FILING_REFUSAL_REASONS, filingRefusalReason } from "./filing-reasons.js";
 // The first-import floor's bounded window, read by the web strip and the phone Screener alike.

@@ -5,6 +5,7 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { isTypingTarget } from "../keys/keymap.js";
 import { SCROLL_KEYS } from "../keys/scroll-keys.js";
+import { releasesReaderPosition } from "../session/programmatic-scroll.js";
 
 /** What may be a person's intent, heard first (capture) on the column's own window. */
 const HANDOVER = ["wheel", "touchmove", "keydown", "pointerdown"] as const;
@@ -42,6 +43,7 @@ export function useAnchorRelease(
         if (key === "Tab" || (SCROLL_KEYS.has(key) && !isTypingTarget(event.target))) release();
         return;
       }
+      if (!releasesReaderPosition(event)) return;
       const own = !scroller || event.composedPath().includes(scroller);
       if (own || !(event.target instanceof win.Element)) release();
     };

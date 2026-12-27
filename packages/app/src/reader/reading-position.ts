@@ -1,5 +1,8 @@
 import { useLayoutEffect, useRef } from "react";
-import { scrollProgrammatically } from "@ohmail/app-logic/session/programmatic-scroll";
+import {
+  releasesReaderPosition,
+  scrollProgrammatically,
+} from "@ohmail/app-logic/session/programmatic-scroll";
 import { MODIFIER_KEYS } from "../keys/modifier-keys.js";
 /** A cleared filter returns to the original scroll position, even while the body loads. */
 export function useFilterPosition(scroller: HTMLElement | null, top: number | undefined) {
@@ -15,8 +18,9 @@ export function useFilterPosition(scroller: HTMLElement | null, top: number | un
       for (const event of gestures) scroller.removeEventListener(event, stop);
       scroller.removeEventListener("keydown", onKey);
     };
-    const stop = () => {
+    const stop = (event?: Event) => {
       if (disposed) return;
+      if (event && !releasesReaderPosition(event)) return;
       applied.current = true;
       dispose();
     };

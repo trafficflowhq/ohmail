@@ -2,6 +2,7 @@ import { useContext, useEffect, useRef, type RefObject } from "react";
 import { StepPastSenderContext, useListVisit } from "@ohmail/app-logic/reading";
 import { PILE_VERB_KEY } from "@ohmail/app-logic/screener";
 import type { ScreeningDest } from "@ohmail/app-logic/press/sender-screening";
+import { displayAddress } from "@ohmail/app-logic/text/idn";
 import { Menu, MenuItem, MenuRule, isComposingKey, type IconName } from "@ohmail/ui/base";
 import type { EngineMessage } from "@ohmail/wire";
 import { useFrame } from "../../frame/commands.js";
@@ -46,8 +47,9 @@ export function usePlaceMenu(
   const s = useText("screener");
   if (!routing || !sender || !onScreen || !routing.can(sender)) return null;
   const current = routing.placeOf(sender);
-  /* The sender by address: the local part shortened where it is long, the domain whole. */
-  const name = shortAddress(sender.from.address, phone ? 30 : 34);
+  /* The sender as a person reads it: the domain decoded, then the local part shortened where it is long. */
+  const address = displayAddress(sender.from.address);
+  const name = shortAddress(address, phone ? 30 : 34);
   const at = ROUTE_PLACES.find((p) => p.dest === current);
   const word = current === null ? screening("action") : routing.word(current);
   return {
@@ -57,15 +59,15 @@ export function usePlaceMenu(
       /* The action, with the address whole: the name may shorten it. */
       tooltip:
         current === null
-          ? screening("goesTo", { sender: sender.from.address })
-          : screening("goesToPlace", { sender: sender.from.address, place: word }),
+          ? screening("goesTo", { sender: address })
+          : screening("goesToPlace", { sender: address, place: word }),
       name:
         current === null
           ? screening("goesTo", { sender: name })
           : screening("goesToPlace", { sender: name, place: word }),
     },
     menu: {
-      address: sender.from.address,
+      address,
       heading: screening("goesTo", { sender: name }),
       current,
       places: ROUTE_PLACES.map((p) => ({ ...p, label: s(PILE_VERB_KEY[p.dest]) })),

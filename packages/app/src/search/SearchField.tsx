@@ -32,18 +32,20 @@ export function SearchField({
   const t = useText("search");
   const { boxRef, person } = model;
   const focusInitially = useRef(focusOnMount);
-  const searchFocus = useSignal(useSearchFocus());
-  const seenFocus = useRef<typeof searchFocus>(null);
+  const feed = useSearchFocus();
+  const request = useSignal(feed);
   useLayoutEffect(() => {
-    const request = searchFocus !== seenFocus.current ? searchFocus : null;
     const first = focusInitially.current;
     focusInitially.current = false;
-    seenFocus.current = searchFocus;
-    if (!first && request === null) return;
+    /* One request is one focus: taken once, a request never raises the keyboard on a later mount. */
+    const fresh = feed.read() === request ? request : null;
+    if (!first && fresh === null) return;
     const box = boxRef.current;
-    box?.focus({ preventScroll: true });
-    if (first || request?.select) box?.select();
-  }, [boxRef, searchFocus]);
+    if (!box) return;
+    if (fresh !== null) feed.set(null);
+    box.focus({ preventScroll: true });
+    if (first || fresh?.select) box.select();
+  }, [boxRef, feed, request]);
   const keys = (event: KeyboardEvent<HTMLInputElement>) => {
     /* keyCode 229: some input methods report neither isComposing, yet still own the key. */
     if (event.defaultPrevented || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;

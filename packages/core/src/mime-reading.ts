@@ -95,8 +95,10 @@ function skip(head: string, at: number): number {
  */
 function metaCharset(bytes: Buffer): string | undefined {
   const head = bytes.toString("latin1", 0, 1024);
-  const start = /^\s*(?:<!doctype\s+html\s*>\s*)?/i.exec(head)!;
-  let at = start.index + start[0].length;
+  // A doctype may hold PUBLIC or SYSTEM with one or two quoted identifiers; only its whole form steps past.
+  let at = skip(head, 0);
+  const doc = /^<!doctype\s+html(?:\s+public\s+(?:"[^"]*"|'[^']*')(?:\s+(?:"[^"]*"|'[^']*'))?|\s+system\s+(?:"[^"]*"|'[^']*'))?\s*>/i.exec(head.slice(at));
+  if (doc !== null) at = skip(head, at + doc[0].length);
   // A wrapper may carry attributes; only its own end, never a `>` inside a value, steps past it.
   for (const name of ["html", "head"]) {
     at = skip(head, at);

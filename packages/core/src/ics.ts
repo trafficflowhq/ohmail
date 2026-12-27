@@ -76,6 +76,8 @@ export interface IcsEventPreview {
   attendeeCount: number;
   /** On METHOD:REPLY — the replying attendee's PARTSTAT ("Mit Vorbehalt" is TENTATIVE). */
   replyStatus: IcsReplyStatus | null;
+  /** On METHOD:REPLY with an answer — the guest whose PARTSTAT set `replyStatus`, even past the cap. */
+  replyPerson?: IcsPerson;
   /** METHOD:CANCEL or STATUS:CANCELLED — the framing, precomputed so no consumer re-derives it. */
   cancelled: boolean;
   /**
@@ -968,6 +970,7 @@ export function parseIcsEvent(text: string): IcsEventPreview | null {
   const attendees: IcsPerson[] = [];
   let attendeeCount = 0;
   let replyStatus: IcsReplyStatus | null = null;
+  let replyPerson: IcsPerson | null = null;
   let statusCancelled = false;
   let oldStart: IcsTime | null = null;
   let oldEnd: IcsTime | null = null;
@@ -1042,10 +1045,15 @@ export function parseIcsEvent(text: string): IcsEventPreview | null {
         break;
       case "ATTENDEE": {
         attendeeCount++;
-        if (attendees.length < MAX_ATTENDEES) attendees.push(parsePerson(line));
+        // One parse per retained guest, reused for the answerer's line even when past the cap.
+        const person = attendees.length < MAX_ATTENDEES ? parsePerson(line) : null;
+        if (person) attendees.push(person);
         if (replyStatus === null) {
           const p = (line.params.get("PARTSTAT") ?? "").toUpperCase();
-          if (p === "ACCEPTED" || p === "DECLINED" || p === "TENTATIVE") replyStatus = p;
+          if (p === "ACCEPTED" || p === "DECLINED" || p === "TENTATIVE") {
+            replyStatus = p;
+            replyPerson = person ?? parsePerson(line);
+          }
         }
         break;
       }
@@ -1136,6 +1144,7 @@ export function parseIcsEvent(text: string): IcsEventPreview | null {
     // A reply's PARTSTAT names the replier's answer; on any other method the attendees' states
     // describe the roster, not an answer, so the field stays null there.
     replyStatus: method === "REPLY" ? replyStatus : null,
+    ...(method === "REPLY" && replyPerson !== null && { replyPerson }),
     cancelled: method === "CANCEL" || statusCancelled,
     oldStart: method === "COUNTER" ? oldStart : null,
     oldEnd: method === "COUNTER" ? oldEnd : null,
@@ -1157,7 +1166,10 @@ export function parseIcsEvents(text: string): IcsEventPreview[] {
   if (text.length > ICS_PARSE_MAX_CHARS) return [];
   const normalized = crOnlyToLf(text);
   // Whole marker lines first: a description may quote a marker, and a split at the words would cut the event there.
-  const whole = eventsOfMarkerLines(normalized);
+  // Padded or folded markers: unfold, then rewrite whole marker lines only.
+  const markers = unfoldIcs(normalized).replace(/^(BEGIN|END)[ \t]*:[ \t]*VEVENT[ \t]*$/gim, "$1:VEVENT");
+  let whole = eventsOfMarkerLines(markers);
+  if (whole.length === 0 && markers !== normalized) whole = eventsOfMarkerLines(normalized);
   if (whole.length > 0) return whole;
   const blocks = [...normalized.matchAll(/BEGIN:VEVENT[\s\S]*?END:VEVENT/gi)].map(([block]) => `BEGIN:VCALENDAR\n${block}\nEND:VCALENDAR`);
   if (blocks.length === 0) {
@@ -1418,6 +1430,6 @@ export function icsWeekdayName(code: IcsWeekday, locale: string): string {
  */
 export function icsPeople(ev: IcsEventPreview): { who: string | null; invited: number | null } {
   const nameOf = (p: IcsPerson | null): string | null => (p ? p.name || p.email : null);
-  if (ev.method === "REPLY") return { who: nameOf(ev.attendees[0] ?? null) ?? nameOf(ev.organizer), invited: null };
+  if (ev.method === "REPLY") return { who: nameOf(ev.replyPerson ?? ev.attendees[0] ?? null) ?? nameOf(ev.organizer), invited: null };
   return { who: nameOf(ev.organizer), invited: ev.attendeeCount > 0 ? ev.attendeeCount : null };
 }

@@ -1,4 +1,4 @@
-import { readSelfCheck, selfCheckSaid, type SelfCheckDiffer, type SelfCheckSaid } from "@ohmail/client-engine";
+import { readSelfCheck, selfCheckSaid, type SelfCheckDiffer, type SelfCheckSaid } from "@ohmail/client-engine/diagnostics";
 import { faultDetail, refuse, sayArg, type Refusal } from "../refusal";
 import type { PhoneServer } from "../engine/standalone-door";
 import type { ConnectedSession } from "./pairing.js";

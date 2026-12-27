@@ -10,6 +10,12 @@
       "node": "./dist/index.js",
       "default": "./src/index.ts"
     },
+    "./diagnostics": {
+      "types": "./src/diagnostics.ts",
+      "ohmail-source": "./src/diagnostics.ts",
+      "node": "./dist/diagnostics.js",
+      "default": "./src/diagnostics.ts"
+    },
     "./durable": {
       "types": "./src/durable.ts",
       "ohmail-source": "./src/durable.ts",
