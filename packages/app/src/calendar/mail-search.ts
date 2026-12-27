@@ -40,13 +40,22 @@ export function useCalendarMatches(): SearchBeside["events"] {
 
   return useMemo(() => {
     if (!reads || today === null) return NONE;
+    let previous: { text: string; count: number } | undefined;
     return (text: string) => {
-      const found = text.trim() === "" ? null : faces();
-      // Count the events as the calendar's views draw them, so the count is what opening shows.
-      const count =
-        found === null
-          ? 0
-          : findCalendarEvents(text, found.events.map(asLetterSays), today, zone, zones).hits.length;
+      if (text.trim() === "") return null;
+      // The same words answer again from the saved count; new words scan once and are saved, even a zero.
+      if (previous === undefined || previous.text !== text) {
+        const found = faces();
+        // Count the events as the calendar's views draw them, so the count is what opening shows.
+        previous = {
+          text,
+          count:
+            found === null
+              ? 0
+              : findCalendarEvents(text, found.events.map(asLetterSays), today, zone, zones).hits.length,
+        };
+      }
+      const count = previous.count;
       return count === 0
         ? null
         : {

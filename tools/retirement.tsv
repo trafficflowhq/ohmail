@@ -6,6 +6,7 @@ apps/desktop/test/action-views.test.tsx	data	reads the web and shared mail catal
 apps/desktop/test/ai-provider-draft-disclosure.test.ts	source-text	reads source as text (ts, tsx)	layer 2	desktop-layer	
 apps/desktop/test/attachment-preview-renderer-memory.test.ts	source-text	reads source as text (js, mjs, ts)	layer 2	desktop-layer	
 apps/desktop/test/boot-sync-line-frames.test.ts	source-text	reads source as text (css, js, tsx)	layer 2	desktop-layer	
+apps/desktop/test/calendar-drag-entry.test.ts	source-text	reads source as text (tsx): the window's entry, which no test can load, holds the listener	layer 5	unassigned	
 apps/desktop/test/cargo-lock-carries-manifest-deps.test.ts	data	reads data files (lock, toml)	none	desktop-layer	
 apps/desktop/test/desktop-attach-cap.test.ts	source-text	reads source as text (js, ts, tsx)	layer 2	desktop-layer	
 apps/desktop/test/desktop-away-wiring.test.ts	source-text	reads source as text (ts, tsx)	layer 2	desktop-layer	
@@ -438,6 +439,7 @@ apps/mobile/test/verbs-announce.test.ts	source-text	reads source as text (ts, ts
 apps/mobile/test/waiting-on-the-organizer.test.ts	data	reads data files (json): the message catalogue	none	phone-web-views	gone:apps/mobile/src/state/live.ts
 apps/mobile/test/waterline-moved-in.test.ts	behaviour	the phone: a read letter moved in on top of a pile it never visited	none	phone-web-views	gone:apps/mobile/src/state/live.ts
 apps/mobile/test/welcome-landscape.test.tsx	behaviour	keeps all welcome actions above the home indicator after rotating to the short phone window	none	phone-web-views	gone:apps/mobile/app/welcome.tsx
+apps/mobile/test/widget-local-minutes.test.ts	source-text	reads source as text (kt): the widget's hour condition, which runs only on a phone	layer 2	unassigned	
 apps/mobile/test/world-clock.test.ts	behaviour	a send that died mid-flight reaches Drafts as interrupted	none	phone-web-views	gone:apps/mobile/src/state/world-clock.ts
 apps/mobile/test/world-derivation-ratchet.test.ts	behaviour	the world	none	phone-web-views	gone:apps/mobile/src/state/drain-reads.ts
 apps/mobile/test/world-memo-owner.test.ts	source-text	reads source as text (ts): the phone	none	phone-web-views	gone:apps/mobile/src/state/world-projection.ts

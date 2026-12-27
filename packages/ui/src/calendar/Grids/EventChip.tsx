@@ -15,6 +15,7 @@ import { useEventTitle } from "../use-event-title.js";
 import { DescriptionWords, useDescriptionWords } from "../../base/DescriptionWords.js";
 import { CalendarSquare } from "./CalendarSquare.js";
 import { blockLayout, type BlockPlace } from "./chip-layout.js";
+import { ResizeEdge } from "./ResizeEdge.js";
 import "./event-chip.css";
 
 /**
@@ -267,6 +268,7 @@ function Block(p: EventBlockProps) {
                 edge={edge}
                 label={label}
                 name={p.label ?? p.title}
+                describedBy={describedBy}
                 onResizeKey={p.onResizeKey}
               />
             )
@@ -290,40 +292,6 @@ function useSlowSave(saving: boolean): boolean {
     return () => clearTimeout(timer);
   }, [saving]);
   return slow;
-}
-
-function ResizeEdge({
-  edge,
-  label,
-  name,
-  onResizeKey,
-}: {
-  edge: "start" | "end";
-  label: string;
-  name: string;
-  onResizeKey?: EventBlockProps["onResizeKey"];
-}) {
-  return (
-    <button
-      type="button"
-      className="oh-control oh-ev-hd"
-      data-edge={edge}
-      aria-label={`${label} ${name}`}
-      aria-keyshortcuts="ArrowUp ArrowDown"
-      onKeyDown={(event) => {
-        if (event.altKey || event.shiftKey || event.ctrlKey || event.metaKey) return;
-        if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
-        // Use the same resize action and cancellation as the shortcut on the event button.
-        onResizeKey?.({
-          ...event,
-          altKey: true,
-          shiftKey: edge === "start",
-          preventDefault: () => event.preventDefault(),
-          stopPropagation: () => event.stopPropagation(),
-        });
-      }}
-    />
-  );
 }
 
 /** One arrival for the editor's draft, across every position and size in the grid. */

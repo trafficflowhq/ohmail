@@ -109,6 +109,8 @@ function refocusPlace(frame: Element, stillHere: () => boolean) {
   });
 }
 
+const CARD_KEY = "s";
+
 /**
  * THE PLACE'S POPOVER, upward from the pill: whose mail, the four places with their keys (the current one checked),
  * and the sender card. o r c n choose, x is Spam, s opens the card; nothing moves mail but a choice.
@@ -166,7 +168,7 @@ export function PlaceMenu({
         if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return false;
         const key = e.key.toLowerCase();
         const hit = place.places.find((p) => p.key === key);
-        if (!hit && key !== SPAM_KEY && key !== "s") return false;
+        if (!hit && key !== SPAM_KEY && key !== CARD_KEY) return false;
         e.preventDefault();
         /* A held key is one press: consume the repeats, act only on the first. */
         if (e.repeat) return true;
@@ -199,6 +201,7 @@ export function PlaceMenu({
       <MenuItem
         opens="dialog"
         icon="screener"
+        shortcut={CARD_KEY}
         onPress={() => {
           const at = anchor.current;
           close();

@@ -117,15 +117,14 @@ export function layerHistory(
   let installed = false;
 
   /** The address wrote on the entry that stands: known here for the way back over the entries under it. */
-  const note = (pushed = false) => {
-    if (pushed) onward.cancelWait();
+  function rememberEntry(pushed = false) {
     last = entryOf(window);
     const before = stood?.sequence;
     stood = position.current();
     // A new entry, or a new counting whose indices share no order with the old, takes the place of what lay ahead.
     const crossed = before !== undefined && before !== stood.sequence;
     top = pushed || crossed ? stood.index : Math.max(top, stood.index);
-  };
+  }
 
   /** One entry for each open layer: asked after the paint that opened it, when a menu's next step stands. */
   function settle() {
@@ -135,7 +134,7 @@ export function layerHistory(
     const open = stack.open();
     if (open > 0) onward.cancelWait();
     top = pushEntries(window, history, position, open, top);
-    note();
+    rememberEntry();
   }
 
   function later() {
@@ -172,13 +171,13 @@ export function layerHistory(
     else if (page !== null && page === last.page && depth < last.depth && !travelling()) under(last, at);
     else if (depth > 0 && open < depth && at && stood && counted && at.index > stood.index)
       onward.pass(depth, top > at.index, at.index);
-    note();
+    rememberEntry();
     later();
   }
 
   const stand: NonNullable<HostAddress["layers"]> = (next) => {
     stack = next;
-    note();
+    rememberEntry();
     // Each stand keeps a watcher of its own: dropping this one leaves the later registration still watched.
     const mine: () => void = () => void (current === mine && later());
     current = mine;
@@ -200,6 +199,12 @@ export function layerHistory(
       due = null;
       stack = null;
     };
+  };
+
+  /** An external write ends any wait for a step that leads nowhere: the address has taken the entry with it. */
+  const note = (pushed = false) => {
+    onward.cancelWait();
+    rememberEntry(pushed);
   };
 
   return { stand, note, depth: () => entryOf(window).depth };

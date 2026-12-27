@@ -23,9 +23,9 @@ function openScreening(root: HTMLElement | null, fallback?: () => void): void {
   else fallback?.();
 }
 
+const isPicker = (id: string): boolean => id === "resurface" || id === "tag" || id === "move";
 function menuAnchor(root: HTMLElement | null, which: PanelMenu): HTMLElement | null {
-  const target =
-    which === "resurface" || which === "tag" || which === "move" || which === "place" ? which : null;
+  const target = isPicker(which) || which === "place" ? which : null;
   const own = target ? root?.querySelector<HTMLElement>(`[data-id="${target}"]:not([hidden])`) : null;
   return own ?? root?.querySelector<HTMLElement>("[data-more]") ?? null;
 }
@@ -345,6 +345,7 @@ function BehindMore({
   more: RefObject<HTMLElement | null>;
   rule: boolean;
 }) {
+  const picker = isPicker(verb.id);
   return (
     <>
       {rule ? <MenuRule /> : null}
@@ -352,12 +353,13 @@ function BehindMore({
         icon={verb.icon}
         keyHint={verb.keyHint ?? (verb.id === "tag" ? "t" : verb.id === "move" ? "m" : undefined)}
         shortcut={verb.shortcut ?? (verb.id === "tag" ? "t" : verb.id === "move" ? "m" : undefined)}
+        opens={picker ? "menu" : undefined}
         label={verb.name}
         disabled={verb.disabled}
         description={verb.disabledHint}
         onPress={() => {
           const at = more.current;
-          if (verb.id !== "resurface" && verb.id !== "tag" && verb.id !== "move") close();
+          if (!picker) close();
           if (at !== null) verb.onPress?.(at);
         }}
       >

@@ -11,7 +11,7 @@ const TABBABLE = [
 ].join(", ");
 
 export function showing(el: HTMLElement): boolean {
-  if (el.hidden || el.getAttribute("aria-hidden") === "true") return false;
+  if (el.closest('[hidden], [inert], [aria-hidden="true"]')) return false;
   const style = el.ownerDocument.defaultView?.getComputedStyle(el);
   return !style || (style.display !== "none" && style.visibility !== "hidden");
 }
@@ -36,13 +36,7 @@ export function tabbables(root: HTMLElement): HTMLElement[] {
   // A control under a hidden or display:none container is skipped as well: in a browser the
   // focus on it fails and the entry would fall through to the root, past the marked action.
   return [...root.querySelectorAll<HTMLElement>(TABBABLE)].filter(
-    (el) =>
-      el.tabIndex >= 0 &&
-      !el.matches(":disabled") &&
-      !el.closest("[inert]") &&
-      !el.parentElement?.closest("[hidden]") &&
-      showing(el) &&
-      containerShown(el, root),
+    (el) => el.tabIndex >= 0 && !el.matches(":disabled") && showing(el) && containerShown(el, root),
   );
 }
 
