@@ -370,6 +370,9 @@ export const WINDOW_ONLY_NAMESPACES = [
   // the served host client reaches a paired computer, not a hosted account, and has no refusal to
   // meet. Without it the one screen a refused account ever sees renders `accessLock.title`.
   "accessLock",
+  // The rows of Settings › Devices, Security and Account on a window signed in to an account: the web's own panes
+  // (`packages/app/src/account`), whose verbs open the browser. WINDOW-ONLY for `accessLock`'s reason.
+  "account", "accountDevices", "accountOwn", "accountSecurity", "devices", "passwordChange", "security",
 ] as const;
 
 /**
@@ -949,6 +952,7 @@ export default defineConfig({
       { find: "@ohmail/letter-body/letter-focus", replacement: r("../../packages/letter-body/src/letter-focus.ts") },
       { find: /^@ohmail\/letter-body$/, replacement: r("../../packages/letter-body/src/index.ts") },
       { find: "@ohmail/app/calendar", replacement: r("../../packages/app/src/calendar/index.ts") },
+      { find: "@ohmail/app/account/devices", replacement: r("../../packages/app/src/account/devices/index.ts") },
       { find: "@ohmail/app/account/way-out", replacement: r("../../packages/app/src/account/way-out/index.ts") },
       { find: "@ohmail/app/account", replacement: r("../../packages/app/src/account/index.ts") },
       { find: "@ohmail/app/doors/signed-out", replacement: r("../../packages/app/src/doors/signed-out/index.ts") },

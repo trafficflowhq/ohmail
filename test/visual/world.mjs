@@ -285,7 +285,14 @@ export function world(language, empty, preview = false) {
           : null,
       updatedAt,
     }));
-  const user = { userId: "mila", accountId, email: address("workshop"), locale: language, verified: true };
+  const user = {
+    userId: "mila",
+    accountId,
+    email: address("workshop"),
+    locale: language,
+    verified: true,
+    twofaEnrolled: { totp: true, webauthn: true, recoveryCodes: true, recoveryCount: 9 },
+  };
   const routes = {
     "/hello": {
       product: "ohmail",
@@ -374,8 +381,26 @@ export function world(language, empty, preview = false) {
     },
     "/account/access": { metered: false },
     "/local/window/outbox": { rows: [], next: null },
-    "/devices": { items: [] },
-    "/pair": { items: [] },
+    "/devices": {
+      items: [
+        ["desk", "desktop-linux", "ohmail for Linux", true, -20],
+        ["phone", "mobile-ios", "Travel phone", true, -1800],
+        ["reading-room", "web", "", false, -3000],
+      ].map(([id, kind, label, named, seen]) => ({
+        id,
+        kind,
+        label,
+        named,
+        current: id === "desk",
+        createdAt: stamp(-2000),
+        lastSeenAt: stamp(seen),
+      })),
+    },
+    "/pair": {
+      items: [
+        { id: "code", grant: "device-pair", status: "live", label: "Kitchen", createdAt: stamp(0), expiresAt: stamp(4) },
+      ],
+    },
     "/trash/window": {
       mailboxes: mailboxes.map((m) => ({ ...m, window: "ok" })),
       items: [],

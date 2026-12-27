@@ -28,7 +28,6 @@ apps/desktop/src/DesktopSubscription.tsx	ohmail/declared-dependency	2	desktop-la
 apps/desktop/src/DesktopSubscription.tsx	ohmail/package-borders:apps/webapp	3	desktop-layer
 apps/desktop/src/DesktopUpdate.tsx	ohmail/declared-dependency	1	desktop-layer
 apps/desktop/src/DesktopUpdate.tsx	ohmail/package-borders:apps/webapp	1	desktop-layer
-apps/desktop/src/DesktopWebSection.tsx	ohmail/declared-dependency	1	desktop-layer
 apps/desktop/src/DoorChooser.tsx	eslint:unused-directive	3	desktop-layer
 apps/desktop/src/DoorChooser.tsx	ohmail/package-borders:apps/webapp	6	desktop-layer
 apps/desktop/src/DoorProblem.tsx	ohmail/package-borders:apps/webapp	2	desktop-layer

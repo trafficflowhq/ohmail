@@ -4,12 +4,13 @@
  * never the build, the service or the surface.
  *
  * The answers that withhold a pane are the guard. `inBrowser` is a window that cannot ask a second factor again, so
- * every gated verb stays behind the card. A build that may not link out shows no figure and offers no way to pay.
+ * every gated verb is done in the browser: the body shows the account's rows, whose verbs lead there, and the card
+ * alone while the account's facts are not known. A build that may not link out shows no figure and offers no way to pay.
  */
 import { NONE, panesOf, type HostContract, type None } from "../host/index.js";
 
 export interface AccountBodies {
-  /** `pane`: the pane. `card`: the way out to the browser. `hostPane`: the host's own pane, where this computer serves. */
+  /** `pane`: the pane. `card`: the rows or the card, every verb the way to the browser. `hostPane`: the host's own pane, where this computer serves. */
   readonly devices: "pane" | "card" | "hostPane" | None;
   /** Subscription. Built only where the build links out to where prices are. */
   readonly billing: "pane" | None;
