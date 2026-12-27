@@ -265,10 +265,6 @@ const CLASSIFIED: Record<string, Row> = {
     terms: ["messageIdHeader"], classes: ["display"],
     why: "a run of new letters is committed before a letter whose Message-ID or cited ids name one of its letters, so each plan reads what one commit per letter leaves; it decides when a batch commits, never what a letter is or joins",
   },
-  "apps/worker/src/away-reply-flag-redeliver.ts": {
-    terms: ["messageIdHeader"], classes: ["display"],
-    why: "selects the column into the away-reply projection",
-  },
   "packages/organizer/src/junk-restore.ts": {
     terms: ["messageIdHeader"], classes: ["dedup-content"],
     why: "a junk husk is restored only by bytes whose id and dedup key match the stored husk",

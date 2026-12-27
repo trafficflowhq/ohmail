@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type ReactNode, type TouchEvent } from "react";
+import { useId, useLayoutEffect, useRef, useState, type ReactNode, type TouchEvent } from "react";
 import { Icon, type IconName } from "../../icons/Icon.js";
 import { mailContextTrigger, type Point } from "../../base/Overlays/menu-place.js";
 import { KeyHint } from "../../base/Primitives/KeyHint.js";
@@ -65,8 +65,11 @@ function DockEntry({ place, hidden }: { place: DockPlace; hidden: boolean }) {
   const counted = useCount();
   const count = counted?.count ?? place.count;
   const hot = counted?.hot ?? place.countHot;
+  /* Every entry keeps its own id, so More can point its description at the folded current place. */
+  const id = useId();
   return (
     <button
+      id={id}
       type="button"
       className="oh-control oh-dock-entry"
       data-place={place.id}
@@ -107,7 +110,7 @@ function useDockFit({
   const strip = useRef<HTMLDivElement>(null);
   const moreButton = useRef<HTMLButtonElement>(null);
   const told = useRef("");
-  const [foldedCurrent, setFoldedCurrent] = useState(false);
+  const [foldedCurrent, setFoldedCurrent] = useState<string | undefined>(undefined);
   const tell = useRef(onFit);
   tell.current = onFit;
   /* The way to search and the way to write take room too: the rail fits again when either comes or goes. */
@@ -132,8 +135,9 @@ function useDockFit({
         entries[i]!.hidden = true;
       if (active instanceof HTMLElement && entries.includes(active) && active.hidden)
         moreButton.current?.focus({ preventScroll: true });
+      /* The id of the folded current place, or none when it stands: More describes itself with it. */
       setFoldedCurrent(
-        entries.some((entry) => entry.hidden && entry.getAttribute("aria-current") === "page"),
+        entries.find((entry) => entry.hidden && entry.getAttribute("aria-current") === "page")?.id,
       );
       const ids = entries.filter((entry) => !entry.hidden).map((entry) => entry.dataset.place ?? "");
       if (ids.join("\n") === told.current) return;
@@ -251,6 +255,7 @@ export function Dock({
             type="button"
             className="oh-control oh-dock-entry"
             aria-current={more.current || foldedCurrent ? "page" : undefined}
+            aria-describedby={foldedCurrent}
             data-drawer-toggle={more.drawer ? "" : undefined}
             aria-haspopup={more.drawer ? "dialog" : "menu"}
             aria-expanded={more.drawer ? undefined : more.expanded}

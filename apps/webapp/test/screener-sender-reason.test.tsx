@@ -135,6 +135,8 @@ async function mount(
     const page = within(host);
     const rail = await vi.waitFor(() => page.getByRole("navigation", { name: catalogue.frame.landmark.places }));
     await click(within(rail).getByRole("button", { name: /^Screener/ }));
+    // The Screener arrives with its own download.
+    await vi.dynamicImportSettled();
     await tick(1000);
   }
 }

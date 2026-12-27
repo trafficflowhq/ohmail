@@ -146,6 +146,7 @@ function hasLetterId(id: unknown): id is string {
 /** A message tail names the chosen letter; a thread tail names any member of the conversation. */
 function cutTail(path: string): { path: string; open: string | null; wholeThread?: true } {
   const parts = path.split("/");
+  if (parts[parts.length - 1] === "") parts.pop(); /* a copied link may end in a slash */
   const id = parts[parts.length - 1];
   const kind = parts[parts.length - 2];
   if (parts.length >= 3 && (kind === "m" || kind === "t") && id)

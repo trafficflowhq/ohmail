@@ -5,6 +5,7 @@ import { Icon } from "../../icons/Icon.js";
 import { HeadStamp } from "./MessageHeadStamp.js";
 import { MessageHeadPerson, type HeadPerson } from "./MessageHeadPerson.js";
 import { recipientDisclosuresOverflow, recipientFit } from "./recipient-fit.js";
+import { disclosureFor, fieldPlace } from "./recipient-focus.js";
 import { AddressText } from "../AddressText.js";
 import { SelectionCircle, SelectionMark, type CircleSelection } from "../Lists/SelectionCircle.js";
 import { pickClickProps } from "../Lists/row-clicks.js";
@@ -279,6 +280,7 @@ function Recipients({ groups, details }: { groups: readonly HeadGroup[]; details
   const line = useRef<HTMLParagraphElement>(null);
   const returnTo = useRef<string | null>(null);
   const pressed = useRef<HTMLButtonElement | null>(null);
+  const focusedField = useRef<string | null>(null);
   const [fits, setFits] = useState<Readonly<Record<string, number>>>({});
   const [singleDisclosure, setSingleDisclosure] = useState(false);
   const open = details?.open ?? false;
@@ -322,12 +324,10 @@ function Recipients({ groups, details }: { groups: readonly HeadGroup[]; details
     const was = pressed.current;
     pressed.current = null;
     if (!was || was.isConnected || !line.current) return;
-    const candidates = [...line.current.querySelectorAll<HTMLButtonElement>("button[data-details]")];
-    (candidates.find((candidate) => candidate.dataset.details === returnTo.current) ?? candidates[0])?.focus({
-      preventScroll: true,
-    });
+    disclosureFor(line.current, returnTo.current)?.focus({ preventScroll: true });
   }, [open]);
-  const place = useReplacementFocus(line, "button[data-details]"); // a cut name passes its place on
+  // a cut name passes its place on
+  const place = useReplacementFocus(line, (host) => disclosureFor(host, focusedField.current));
   function disclosure(event: MouseEvent<HTMLButtonElement>) {
     pressed.current = event.currentTarget;
     if (!open) returnTo.current = event.currentTarget.dataset.details ?? null;
@@ -341,7 +341,8 @@ function Recipients({ groups, details }: { groups: readonly HeadGroup[]; details
       className="oh-text oh-messagehead-to"
       data-folded={capped ? "" : undefined}
       data-single-disclosure={combined ? "" : undefined}
-      {...place}
+      onFocus={fieldPlace(focusedField, place)}
+      onBlur={place.onBlur}
     >
       {groups.map((group, index) => {
         const people = shown[index]!;

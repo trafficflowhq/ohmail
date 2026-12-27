@@ -6,7 +6,6 @@ import type { EngineMessage } from "@ohmail/wire";
 import { useMemo } from "react";
 import {
   searchConversationKeyOf,
-  shownDateOf,
   type LocalSearchResult,
   type SearchHit,
   type ServerSearchSort,
@@ -14,7 +13,7 @@ import {
 } from "@ohmail/client-engine";
 import { matchesFacet, matchesFolder, type Pressed } from "./facets.js";
 import { useDevicePaint, useLocalPass, type DevicePaint } from "./local-pass.js";
-import { narrowingMatch } from "./narrowing.js";
+import { narrowingMatch, searchDateOf } from "./narrowing.js";
 import type { Question, SearchNarrowing } from "./question.js";
 import { useStorePass } from "./store-pass.js";
 import type { SearchListInput, SearchSlot } from "./types.js";
@@ -171,7 +170,7 @@ export function useResultSlots(
     if (holds?.held.has(message.id) || (message.id !== openId && narrowing.unread && !message.unread))
       return null;
     if (before !== null) {
-      const date = shownDateOf(message);
+      const date = searchDateOf(message);
       if (date === null || !(Date.parse(date) < before)) return null;
     }
     const folder = holds?.places.get(message.id);

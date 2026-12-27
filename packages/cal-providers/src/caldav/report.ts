@@ -14,7 +14,7 @@
  * A report may name the collection it was asked of among its members, and an address outside the
  * collection; the first is no member, the second is listed as what it is and never fetched.
  */
-import { eventOf, exactSeconds, nominalDays, parseComponents, DEFAULT_LIMITS, MAX_ZONE_NAME_CHARS, readCalendar } from "@ohmail/cal-core";
+import { eventOf, exactSeconds, nominalDays, parseComponents, DEFAULT_LIMITS, MAX_ZONE_NAME_CHARS, zoneDefinitionOf, zoneDefinitionsOf, sameName } from "@ohmail/cal-core";
 import { MAX_CALENDAR_NAME_CHARS, MAX_PAGE_LIMIT, MAX_VALIDATOR_CHARS, TOKEN_MAX_CHARS } from "../limits.js";
 import type { CalendarInfo } from "../port.js";
 import { addressOf, ask, askDiscovery, bodyOf, collectionOptions, davCapabilities, finding, isSelf, isUnder, knownAt, offersMove, offersScheduling, propfindOf, refuse, retryReadStatus, sameMemberKey, schedulingAnswer, scopeOf, xmlText, type Asked, type Refused, type Session } from "./ask.js";
@@ -114,8 +114,16 @@ function zoneOf(response: DavResponse): string | null {
   if (named !== "" && named.length <= MAX_ZONE_NAME_CHARS) return named;
   const definition = propOf(response, CALDAV, "calendar-timezone")?.text ?? "";
   if (definition.trim() === "") return null;
-  const read = readCalendar(definition, DEFAULT_LIMITS);
-  return read.ok ? (read.calendar.timezones[0]?.tzid ?? null) : null;
+  // A server may give the definition bare, without a calendar around it; then the lone zone component itself is the source.
+  const parsed = parseComponents(definition, DEFAULT_LIMITS);
+  if (!parsed.ok) return null;
+  const calendars = parsed.components.filter((c) => sameName(c.name, "VCALENDAR"));
+  if (calendars.length > 1) return null;
+  if (calendars.length === 1) return zoneDefinitionsOf(calendars[0]!)[0]?.tzid ?? null;
+  const root = parsed.components.length === 1 ? parsed.components[0]! : undefined;
+  return root !== undefined && parsed.dropped.length === 0 && sameName(root.name, "VTIMEZONE")
+    ? (zoneDefinitionOf(root)?.tzid ?? null)
+    : null;
 }
 
 /**

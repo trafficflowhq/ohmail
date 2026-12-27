@@ -1,4 +1,11 @@
-import { useId, useRef, type MouseEventHandler, type ReactNode } from "react";
+import {
+  useId,
+  useRef,
+  useState,
+  type FocusEventHandler,
+  type MouseEventHandler,
+  type ReactNode,
+} from "react";
 import { Button } from "../Primitives/Button.js";
 import { useReplacementFocus } from "../use-replacement-focus.js";
 import { EndDot } from "../Primitives/EndDot.js";
@@ -27,6 +34,36 @@ type NoticeButton = Omit<NoticeAct, "onPress"> & {
   /** Keeps the slot's key when only the label's count changes; never reaches the DOM. */
   actionId?: string;
 };
+
+function actKey(act: NoticeButton): string {
+  return act.actionId ?? act.label;
+}
+
+/** The open answer button at its place among the notice's own answers. */
+function openAt(index: number): string {
+  return (
+    ":scope > .oh-notice-acts:not(.oh-notice-related) > button:nth-child(" +
+    (index + 1) +
+    "):not(:disabled):not([aria-disabled=true])"
+  );
+}
+
+/** The focused button's answer key when it is one of the open answers, else undefined. */
+function focusedActKey(
+  root: HTMLElement | null,
+  target: EventTarget,
+  acts: NoticeProps["acts"],
+  collapsed: boolean,
+): string | undefined {
+  if (collapsed || !acts || !(target instanceof HTMLButtonElement)) return undefined;
+  const box = root?.querySelector(":scope > .oh-notice-acts:not(.oh-notice-related)");
+  if (!box) return undefined;
+  const buttons = Array.from(box.children).filter(
+    (child): child is HTMLButtonElement => child instanceof HTMLButtonElement,
+  );
+  const act = acts[buttons.indexOf(target)];
+  return act ? actKey(act) : undefined;
+}
 
 export interface NoticeProps {
   /** Where the one slot is: the rail's foot, or the bar over a list where no rail stands. */
@@ -79,17 +116,26 @@ function NoticeCard({
   const small = compact === true;
   const titleId = useId();
   const root = useRef<HTMLDivElement>(null);
+  /* The answer that had focus, so a load gives its place back to it, not to the first one. */
+  const [lastAnswer, setLastAnswer] = useState<string | undefined>(undefined);
+  const collapsed = disclosure?.collapsed === true;
+  const firstOpen = ".oh-notice-acts button:not(:disabled):not([aria-disabled=true])";
+  const rememberedIndex = collapsed || !acts ? -1 : acts.findIndex((act) => actKey(act) === lastAnswer);
+  const answerSelector = rememberedIndex >= 0 ? openAt(rememberedIndex) : firstOpen;
   const replacement = useReplacementFocus(
     root,
-    progressPercent !== undefined
-      ? ".oh-notice-meter"
-      : ".oh-notice-acts button:not(:disabled):not([aria-disabled=true])",
+    progressPercent !== undefined ? ".oh-notice-meter" : answerSelector,
+    firstOpen,
   );
-  const collapsed = disclosure?.collapsed === true;
+  const onRootFocus: FocusEventHandler<HTMLDivElement> = (event) => {
+    replacement.onFocus(event);
+    const key = focusedActKey(root.current, event.target, acts, collapsed);
+    if (key !== undefined) setLastAnswer(key);
+  };
   return (
     <div
       ref={root}
-      onFocus={replacement.onFocus}
+      onFocus={onRootFocus}
       onBlur={replacement.onBlur}
       className="oh-notice"
       role="status"

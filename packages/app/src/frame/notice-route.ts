@@ -1,10 +1,11 @@
 import { readerZones, reminderOccurrence, startMsOf } from "@ohmail/app-logic/calendar/alerts";
 import { daySpanOf, eventTimeOf, type CalendarPort } from "@ohmail/app-logic/calendar";
+import type { calendarPortOf } from "@ohmail/app-logic/calendar";
 import { fragmentOf } from "./route.js";
 
 /** A notification can only open an event still held by the calendar serving this frame. */
 export function calendarNoticeFragment(
-  port: CalendarPort,
+  port: CalendarPort & Partial<Pick<ReturnType<typeof calendarPortOf>, "zonesRead">>,
   id: string,
   zone: string,
   startMs?: number,
@@ -21,7 +22,7 @@ export function calendarNoticeFragment(
     at = start === null ? null : startMsOf(start, zone, zones);
   }
   if (at !== undefined && at !== null) {
-    const occurrence = reminderOccurrence(events, id, at, zone, zones);
+    const occurrence = reminderOccurrence(events, id, at, zone, zones, port.zonesRead?.(event.calendarId));
     if (occurrence)
       return fragmentOf({
         place: "week",

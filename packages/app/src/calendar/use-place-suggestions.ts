@@ -1,6 +1,6 @@
 import type { PlaceSuggestAnswer } from "@ohmail/wire";
 import { createElement, useId, useMemo, useRef, useState } from "react";
-import type { CalendarEventRecord, CalendarRecord } from "@ohmail/app-logic/calendar";
+import { fold, type CalendarEventRecord, type CalendarRecord } from "@ohmail/app-logic/calendar";
 import { Icon, suggestionStore, useSuggestions, type SuggestionRow } from "@ohmail/ui/base";
 import { useFrame } from "../frame/commands.js";
 import { NONE } from "../host/index.js";
@@ -17,7 +17,6 @@ interface PlaceRow extends SuggestionRow {
   readonly source: object;
 }
 
-const fold = (text: string) => text.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replace(/ß/g, "ss");
 // One place is one key, wherever it came from: a saved "Grand  Hall" and a found "Grand Hall" are the same place.
 const placeKey = (value: string) => fold(value.trim()).replace(/\s+/gu, " ");
 const words = (text: string) =>

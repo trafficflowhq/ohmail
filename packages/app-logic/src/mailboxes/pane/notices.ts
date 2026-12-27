@@ -93,10 +93,14 @@ export function useOrganizerNotices(input: OrganizerNoticesInput): PaneNotice[] 
   const [acknowledged, setAcknowledged] = useState<ReadonlySet<string>>(() => new Set());
   const [refused, setRefused] = useState<ReadonlyMap<string, Refused>>(() => new Map());
   const { acknowledge, open } = input;
+  // One object per press; only the newest press's answers still match, so a late earlier press cannot overwrite.
+  const pressOf = useRef(new Map<string, object>());
   const changes = organizerNotices(input.facts);
   if (acknowledge === NONE || changes.length === 0) return [];
   const live = changes.filter((n) => !acknowledged.has(changeKey(n)));
   const dismiss = (rows: readonly OrganizerNotice[]): void => {
+    const press: object = {};
+    for (const n of rows) pressOf.current.set(changeKey(n), press);
     void Promise.all(
       rows.map((n) => {
         const key = changeKey(n);
@@ -110,9 +114,11 @@ export function useOrganizerNotices(input: OrganizerNoticesInput): PaneNotice[] 
       }),
     ).then((answers) => {
       input.refresh();
+      const mine = answers.filter(({ key }) => pressOf.current.get(key) === press);
+      for (const { key } of mine) pressOf.current.delete(key);
       setRefused((m) => {
         const next = new Map(m);
-        for (const { key, why } of answers) {
+        for (const { key, why } of mine) {
           if (why === null) next.delete(key);
           else next.set(key, why);
         }

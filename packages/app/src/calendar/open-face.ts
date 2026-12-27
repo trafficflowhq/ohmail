@@ -13,5 +13,12 @@ export function openFace(
   if (selected || pending?.id !== route.open || pending.id !== route.words.invitation) return selected;
   // The earlier appointment can still be on this day while its new time awaits an answer.
   if (pending.waits) return pending;
-  return events.find((event) => event.recordId === pending.invitation?.invitation.calendarEventId) ?? pending;
+  // Two shifts of one record share a day: open the face standing on the invitation's own day.
+  let first: CalendarEventFace | undefined;
+  for (const event of events) {
+    if (event.recordId !== pending.invitation?.invitation.calendarEventId) continue;
+    first ??= event;
+    if (event.ref.day === pending.ref.day) return event;
+  }
+  return first ?? pending;
 }

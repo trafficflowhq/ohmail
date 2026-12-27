@@ -1567,6 +1567,7 @@ packages/services/test/attachment-part-id-not-synced.test.ts	source-text	reads s
 packages/services/test/auth-crypto-cost.test.ts	data	reads data files (json)	none	services-proof	
 packages/services/test/auth-entry-census.test.ts	source-text	an import census: reads source as text (js, ts)	ohmail/package-borders	tools	
 packages/services/test/auth-fenced-openers.test.ts	source-text	reads source as text (ts)	layer 1	services-proof	
+packages/services/test/away-reply-warm-mirror.test.ts	behaviour	one-time delivery of the automatic reply flag to existing mirrors	none	services-proof	gone:apps/worker/src/away-reply-flag-redeliver.ts
 packages/services/test/away-responder-pass-hosts.test.ts	source-text	an import census: reads source as text (ts)	ohmail/package-borders	tools	
 packages/services/test/away-send-sites-census.test.ts	source-text	reads source as text (ts)	layer 1	services-proof	
 packages/services/test/brand-surfaces.test.ts	source-text	reads source as text (ts)	layer 1	services-proof	

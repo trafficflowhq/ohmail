@@ -101,6 +101,7 @@ function useSchemeTool(): NonNullable<RailFootModel["tools"]>[number] | null {
     if (resolved === undefined || preference === undefined || setTheme === undefined) return null;
     const next = preference === "light" ? "dark" : preference === "dark" ? "system" : "light";
     return {
+      id: "scheme",
       icon: preference === "system" ? "desktop" : preference === "dark" ? "moon" : "sun",
       label:
         preference === "system"

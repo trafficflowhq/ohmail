@@ -1076,8 +1076,6 @@ packages/services/src/send-service.ts	eslint:unused-directive	1	services-proof
 packages/services/test/_pile-gone-letter.ts	eslint:unused-directive	1	services-proof
 packages/services/test/_screener-waiting-count.ts	eslint:unused-directive	1	services-proof
 packages/services/test/attachments-part-gate.test.ts	ohmail/package-borders:api	1	services-proof
-packages/services/test/away-reply-warm-mirror.test.ts	ohmail/package-borders:apps/worker	2	services-proof
-packages/services/test/away-reply-warm-mirror.test.ts	ohmail/package-borders:client-engine	1	services-proof
 packages/services/test/consent-cutline-filed.pg.test.ts	ohmail/package-borders:client-engine	1	services-proof
 packages/services/test/consent-cutline.pg.test.ts	ohmail/package-borders:client-engine	1	services-proof
 packages/services/test/draft-forward-of.test.ts	ohmail/package-borders:api	1	services-proof
@@ -1153,7 +1151,7 @@ packages/testing/test/verb-parity/registry.ts	prettier	1	engine
 packages/testing/test/verb-parity/verb-parity.census.test.ts	prettier	1	engine
 packages/testing/test/verb-parity/verb-parity.matrix.test.ts	prettier	1	engine
 packages/testing/test/verb-parity/world.ts	ohmail/declared-dependency	7	engine
-packages/testing/test/verb-parity/world.ts	ohmail/package-borders:apps/worker	2	engine
+packages/testing/test/verb-parity/world.ts	ohmail/package-borders:apps/worker	1	engine
 packages/testing/test/verb-parity/world.ts	prettier	1	engine
 packages/testing/test/verify026-probe-mixed-undo.test.ts	ohmail/declared-dependency	6	engine
 packages/testing/test/verify026-probe-mixed-undo.test.ts	prettier	1	engine

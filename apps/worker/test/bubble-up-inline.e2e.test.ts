@@ -9,7 +9,6 @@ import { StaticKeyProvider, createLogger, type DraftPort, type Logger } from "@t
 import { runWorkerSupervised } from "../src/supervisor.js";
 import { DEFAULT_POLL_INTERVAL_MS, type WorkerConfig } from "../src/config.js";
 import {
-  AWAY_REPLY_REDELIVER_RETRY_MS,
   BUBBLE_UP_EVERY_MS,
   INBOUND_QUIET_EVERY_MS,
   JUNK_SWEEP_PER_CYCLE,
@@ -163,9 +162,8 @@ describe("bubble-up runs INLINE in the worker cycle", () => {
     expect({
       bubbleUp: BUBBLE_UP_EVERY_MS,
       inboundQuiet: INBOUND_QUIET_EVERY_MS,
-      awayReplyRetry: AWAY_REPLY_REDELIVER_RETRY_MS,
       junkSweep: JUNK_SWEEP_PER_CYCLE,
-    }).toEqual({ bubbleUp: 60_000, inboundQuiet: 21_600_000, awayReplyRetry: 900_000, junkSweep: 200 });
+    }).toEqual({ bubbleUp: 60_000, inboundQuiet: 21_600_000, junkSweep: 200 });
     expect(sample([])).toBe("");
   });
 

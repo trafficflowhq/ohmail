@@ -36,6 +36,8 @@ export function laneLimits(hourPx: number): LaneLimits {
 
 interface Working<T extends GridItem> {
   readonly seg: Segment<T>;
+  /** The end it fills, drawn foot included; private, the event's own time is `seg.to`. */
+  readonly end: number;
   column: number;
   columns: number;
   lap: boolean;
@@ -43,7 +45,7 @@ interface Working<T extends GridItem> {
 }
 
 const overlaps = <T extends GridItem>(a: Working<T>, b: Working<T>): boolean =>
-  a.seg.from < b.seg.to && a.seg.to > b.seg.from;
+  a.seg.from < b.end && a.end > b.seg.from;
 
 /** One day's segments (in order of start, as `placeDays` gives them) set out side by side or lapping. */
 export function lanesOf<T extends GridItem>(segments: readonly Segment<T>[], limits: LaneLimits): Laned<T>[] {
@@ -75,7 +77,7 @@ export function lanesOf<T extends GridItem>(segments: readonly Segment<T>[], lim
     let column = 0;
     while (columnEnds[column] !== undefined && columnEnds[column]! > seg.from) column++;
     columnEnds[column] = end;
-    const w: Working<T> = { seg, column, columns: 1, lap: false, room: null };
+    const w: Working<T> = { seg, end, column, columns: 1, lap: false, room: null };
     cluster.push(w);
     all.push(w);
     clusterEnd = Math.max(clusterEnd, end);

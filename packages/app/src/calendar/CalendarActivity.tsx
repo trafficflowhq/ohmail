@@ -185,13 +185,23 @@ function ChangeRow({
   const anchor = useRef<HTMLDivElement>(null);
   const { item, key, label, refusal, viewOnly } = change;
   const { record } = item;
-  const act = record.writes.find((mark) => mark.key === key)?.act;
+  const mark = record.writes.find((write) => write.key === key);
+  const act = mark?.act;
   const scope = act && "scope" in act ? act.scope : undefined;
   const first = eventTimeOf(record.start);
   const seriesKey =
     record.repeat && first ? recurrenceKeyString(recurrenceKeyOf(first, readerZones())) : null;
-  const occurrence =
-    change.dayKey ?? (scope?.kind === "occurrence" ? scope.at : record.recurrenceId || seriesKey);
+  // A refused first half of a following change still names its own occurrence while the master stands.
+  const scopedDay =
+    scope?.kind === "occurrence" ||
+    (act?.kind === "calendar_event_update" &&
+      scope?.kind === "following" &&
+      mark?.part === 1 &&
+      record.repeat &&
+      !record.recurrenceId)
+      ? scope?.at
+      : undefined;
+  const occurrence = change.dayKey ?? scopedDay ?? (record.recurrenceId || seriesKey);
   const master =
     record.recurrenceId &&
     events.find(

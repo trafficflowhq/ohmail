@@ -7,6 +7,8 @@ import "./sync-trigger.css";
 
 /** A quiet icon at the end of the account's line: the command palette, the light and dark switch. */
 export interface RailFootTool {
+  /** A steady seat for this tool: when the sign changes the same button keeps the focus. */
+  id?: string;
   icon: IconName;
   /** Its name, with its key where it has one: "Command palette · Ctrl K". */
   label: string;
@@ -89,7 +91,7 @@ export function RailFoot({ notice, pull, account, tools }: RailFootProps) {
           <span className="oh-railfoot-end">
             {tools.map((tool) => (
               <Button
-                key={tool.icon}
+                key={tool.id ?? tool.icon}
                 kind="quiet"
                 size="s"
                 icon={tool.icon}

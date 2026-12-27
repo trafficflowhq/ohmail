@@ -290,7 +290,8 @@ export function useFocusFollows(ref: RefObject<HTMLElement | null>, opts: FocusF
       } else if (!surfaceRoot.contains(at) && at !== surface.opener.el) return;
       e.preventDefault();
       e.stopPropagation();
-      escape.current?.();
+      // A repeat is the held key, not a new press: the first one already asked the callback.
+      if (!e.repeat) escape.current?.();
     };
     root.addEventListener("keydown", onTab);
     if (closes) page.addEventListener("keydown", onEscape, true);

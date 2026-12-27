@@ -186,7 +186,7 @@ describe("/login draws the sign-in's page over its ceremony", () => {
   it("the password step: the heading the journeys find, the two blanks by their names, ids and fill names", async () => {
     const c = await mount();
     await waitFor(() => blank(c, L.emailLabel) !== null, "the password step");
-    expect(c.querySelector("h1")?.textContent).toMatch(/^I’m .* with password /);
+    expect(c.querySelector("h1")?.textContent).toMatch(/^I’m signing in with .* and /);
     const email = blank(c, L.emailLabel)!;
     const password = blank(c, L.passwordLabel)!;
     /* No name on a blank, as the card's had none: a press before the page's script runs sends nothing typed. */

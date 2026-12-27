@@ -46,10 +46,12 @@ function startDrag(event: PointerEvent, open: boolean): Drag {
 }
 
 function snapDestination(drag: Drag, event: PointerEvent): boolean {
+  // Judge the release where the finger let go; a slow last move must not hide it.
+  const travel = Math.max(0, Math.min(drag.width, (event.clientX - drag.x) * drag.direction));
   const flip =
     event.type !== "pointercancel" &&
-    (drag.travel >= drag.width / 3 ||
-      (drag.travel >= FLICK_TRAVEL && drag.velocity > FLICK && event.timeStamp - drag.time < FLICK_AGE));
+    (travel >= drag.width / 3 ||
+      (travel >= FLICK_TRAVEL && drag.velocity > FLICK && event.timeStamp - drag.time < FLICK_AGE));
   return drag.direction === 1 ? flip : !flip;
 }
 

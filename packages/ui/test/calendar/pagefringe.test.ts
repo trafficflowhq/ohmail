@@ -49,6 +49,7 @@ async function press(result: ReturnType<typeof rail>, key: string) {
   await act(async () =>
     result.current.keys({
       key,
+      nativeEvent: new KeyboardEvent("keydown", { key }),
       preventDefault: vi.fn(),
       stopPropagation: vi.fn(),
     } as unknown as Parameters<typeof result.current.keys>[0]),

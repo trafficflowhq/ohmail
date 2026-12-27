@@ -169,16 +169,19 @@ function callLinkOf(url: string | null): string | null {
   return new URL(url).protocol === "https:" ? url : null;
 }
 
-/** The meeting link as written: the event's own URL where that is a usable link, else Google's conference property. */
+/** The meeting link as written: the event's own URL where that is a usable link, else Google's conference property, else the first usable standard conference one. */
 function callLinkOfEvent(e: CalEvent): string | null {
   const own = callLinkOf(e.url);
   if (own !== null) return own;
+  let conference: string | null = null;
   for (const p of e.component.properties) {
-    if (p.name.toUpperCase() !== "X-GOOGLE-CONFERENCE") continue;
-    const link = callLinkOf(p.value.trim());
-    if (link !== null) return link;
+    const name = p.name.toUpperCase();
+    if (name === "X-GOOGLE-CONFERENCE") {
+      const link = callLinkOf(p.value.trim());
+      if (link !== null) return link;
+    } else if (name === "CONFERENCE" && conference === null) conference = callLinkOf(p.value.trim());
   }
-  return null;
+  return conference;
 }
 
 /** Invitees by mail address only, each once, in the order written; an address past the store's bound is not kept. */

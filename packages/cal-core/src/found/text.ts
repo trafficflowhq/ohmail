@@ -125,17 +125,29 @@ const clockOfDay = (s: string): boolean => {
 
 /**
  * A name line a mail program wrapped onto its own: letters (with marks or in any script, as the
- * token's own class says), spaces, and hyphens that stand between two letters, within the name's
- * own limit.
+ * token's own class says), spaces, hyphens and straight or curly apostrophes between two letters,
+ * and a period after a single-letter initial at a word boundary, within the name's own limit.
  */
 const nameLine = (s: string): boolean => {
   if (s.length < 1 || s.length > 80) return false;
+  const between = (i: number): boolean =>
+    i > 0 &&
+    classOf(s.charCodeAt(i - 1)) === LETTER &&
+    i + 1 < s.length &&
+    classOf(s.charCodeAt(i + 1)) === LETTER;
   for (let i = 0; i < s.length; i += 1) {
     const c = s.charCodeAt(i);
     if (classOf(c) === LETTER || c === 32) continue;
-    if (c !== 45) return false;
-    if (i === 0 || classOf(s.charCodeAt(i - 1)) !== LETTER) return false;
-    if (i + 1 >= s.length || classOf(s.charCodeAt(i + 1)) !== LETTER) return false;
+    if (c === 45 || c === 39 || c === 8217) {
+      if (!between(i)) return false;
+      continue;
+    }
+    if (c !== 46) return false;
+    // A period stands only after a single-letter initial: a letter whose left is the line's start
+    // or a space, and which is itself followed by a space or the end.
+    if (i < 1 || classOf(s.charCodeAt(i - 1)) !== LETTER) return false;
+    if (i > 1 && s.charCodeAt(i - 2) !== 32) return false;
+    if (i + 1 < s.length && s.charCodeAt(i + 1) !== 32) return false;
   }
   return true;
 };

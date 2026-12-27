@@ -23,6 +23,7 @@ import { useFaces, useSettings, useSources } from "../calendar/where.js";
 import { countsForOverlap } from "../calendar/overlap-tags.js";
 import { isAnswer } from "../invitations/AnswerChoices.js";
 import { useStanding } from "./invitation-standing.js";
+import { useToday } from "./use-today.js";
 import { invitationChanged, sameTime, unansweredChange } from "./invitation-change.js";
 export { sameTime } from "./invitation-change.js";
 import { draftCalendars } from "../calendar/event-draft.js";
@@ -201,6 +202,7 @@ export function useLetterView(props: InvitationLetterProps & { port: CalendarPor
   const calendarText = useText("calendar");
   const locale = useLocale();
   const zone = useTimeZone();
+  const today = useToday(zone);
   const sources = useSources(port);
   const settings = useSettings(port);
   const calendars = draftCalendars(sources.calendars, sources.connections);
@@ -283,7 +285,7 @@ export function useLetterView(props: InvitationLetterProps & { port: CalendarPor
     compactWhen: compactClock(span, locale),
     when:
       face && endTime && day
-        ? calendarInterval(face, zone, zones, day, locale, calendarText)
+        ? calendarInterval(face, zone, zones, today, locale, calendarText)
         : ((saved ? null : props.when) ?? eventWhen({ start, end }, zone, zones, locale)),
     calendars,
     choose,

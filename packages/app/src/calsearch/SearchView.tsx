@@ -28,6 +28,7 @@ import {
   type ViewEvent,
 } from "@ohmail/app-logic/calendar";
 import { revealInScroller } from "@ohmail/app-logic/lists/list-window";
+import { chordMatches } from "@ohmail/app-logic/keys";
 import { findCalendarEvents } from "./find.js";
 import { useLocale, useText } from "../text/index.js";
 import "./calsearch.css";
@@ -296,14 +297,15 @@ function useSearchCursor(found: ReturnType<typeof useFound>, acts: RangeActs) {
   const keys = (e: KeyboardEvent<HTMLInputElement>) => {
     // While an input method composes, its arrows belong to it, not to the cursor.
     if (calendarComposing(e.nativeEvent)) return;
-    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    const down = chordMatches("ArrowDown", e.nativeEvent);
+    if (down || chordMatches("ArrowUp", e.nativeEvent)) {
       e.preventDefault();
-      const next = Math.max(0, Math.min(lastRow, at + (e.key === "ArrowDown" ? 1 : -1)));
+      const next = Math.max(0, Math.min(lastRow, at + (down ? 1 : -1)));
       if (next !== at) {
         setCursor(next);
         pendingReveal.current = true;
       }
-    } else if (e.key === "Enter") {
+    } else if (chordMatches("Enter", e.nativeEvent)) {
       e.preventDefault();
       if (found.date && at === 0) return openDate(found.date);
       const hit = found.hits[at - firstHit];

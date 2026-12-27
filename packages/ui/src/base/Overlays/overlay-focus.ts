@@ -7,7 +7,7 @@ import { useLayoutEffect, useRef, type KeyboardEvent, type RefObject } from "rea
 import { isComposingKey } from "./composing-key.js";
 
 const CAN_FOCUS =
-  ':is(a[href],button,input,textarea,select,[tabindex]):not(:disabled,input[type="hidden"]),details > summary:first-of-type';
+  ':is(a[href],button,input,textarea,select,iframe,[tabindex]):not(:disabled,input[type="hidden"]),details > summary:first-of-type';
 
 /**
  * No one sees a control that is hidden, or that lies in something hidden or closed. The browser says so itself, a closed
@@ -139,6 +139,25 @@ export function cycleTab(e: KeyboardEvent<HTMLElement>, box: HTMLElement): void 
   } else {
     to = at >= stops.length - 1 ? 0 : at + 1;
   }
+  const stop = stops[to]!;
+  /* A letter's frame between two ordinary stops: on the approach side the browser walks into it
+     itself, link by link — no claim, no focus here. Elsewhere (no neighbour, wrong side) it is
+     just another stop. */
+  const between =
+    stop instanceof HTMLIFrameElement &&
+    to > 0 &&
+    to < stops.length - 1 &&
+    !(stops[to - 1] instanceof HTMLIFrameElement) &&
+    !(stops[to + 1] instanceof HTMLIFrameElement) &&
+    active !== null &&
+    box.contains(active);
+  if (
+    between &&
+    (e.shiftKey
+      ? (stop.compareDocumentPosition(active) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
+      : (stop.compareDocumentPosition(active) & Node.DOCUMENT_POSITION_PRECEDING) !== 0)
+  )
+    return;
   e.preventDefault();
-  stops[to]!.focus();
+  stop.focus();
 }

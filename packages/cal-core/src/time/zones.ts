@@ -133,7 +133,7 @@ export function intlZones(): ZoneSource {
       let bc = false;
       try {
         for (const part of formatter.formatToParts(whole)) {
-          if (part.type === "era") bc = !/^AD$/i.test(part.value);
+          if (part.type === "era") bc = part.value.toUpperCase() !== "AD";
           else if (part.type !== "literal") f[part.type] = Number(part.value);
         }
       } catch {

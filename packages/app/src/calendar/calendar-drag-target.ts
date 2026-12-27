@@ -158,6 +158,11 @@ export function listenDrag(
   doc.addEventListener("pointerup", end);
   doc.addEventListener("pointercancel", cancel);
   if (touchmove) doc.addEventListener("touchmove", touchmove, { passive: false });
+  // A second finger on another spot means the first drag is a pinch, not a move.
+  const secondFinger = (event: PointerEvent) => {
+    if (event.pointerType === "touch" && event.isPrimary === false) cleanup();
+  };
+  if (touchmove) doc.addEventListener("pointerdown", secondFinger, true);
   doc.addEventListener("keydown", escape, true);
   view?.addEventListener("blur", cleanup);
   view?.addEventListener("pagehide", cleanup);
@@ -171,6 +176,7 @@ export function listenDrag(
     doc.removeEventListener("pointerup", end);
     doc.removeEventListener("pointercancel", cancel);
     if (touchmove) doc.removeEventListener("touchmove", touchmove);
+    if (touchmove) doc.removeEventListener("pointerdown", secondFinger, true);
     doc.removeEventListener("keydown", escape, true);
     view?.removeEventListener("blur", cleanup);
     view?.removeEventListener("pagehide", cleanup);

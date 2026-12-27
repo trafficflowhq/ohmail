@@ -1,7 +1,7 @@
 import type { KeyboardEvent } from "react";
 import { revealMenuRow } from "./menu-choices.js";
 import { closeTopmost } from "./overlay-escape.js";
-import { isComposingKey } from "./composing-key.js";
+import { isComposingKey, consumeFirstPress } from "./composing-key.js";
 import { cycleTab } from "./overlay-focus.js";
 import type { MenuProps } from "./Menu.js";
 
@@ -51,6 +51,22 @@ function claimKey(e: KeyboardEvent<HTMLDivElement>): void {
   e.nativeEvent.stopImmediatePropagation();
 }
 
+// A link menu item (the join row of a meeting menu) has no button activation:
+// plain Space must click it once instead of scrolling the page.
+function activateLinkItem(e: KeyboardEvent<HTMLDivElement>, menu: HTMLElement, dialog: boolean): boolean {
+  if (e.key !== " " || e.defaultPrevented || dialog || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey)
+    return false;
+  const target = e.target;
+  if (!(target instanceof HTMLAnchorElement)) return false;
+  if (target.getAttribute("role") !== "menuitem" || !target.hasAttribute("href")) return false;
+  if (!menu.contains(target)) return false;
+  const first = consumeFirstPress(e);
+  e.stopPropagation();
+  e.nativeEvent.stopImmediatePropagation();
+  if (first) target.click();
+  return true;
+}
+
 export function menuKeys(
   e: KeyboardEvent<HTMLDivElement>,
   dialog: boolean,
@@ -66,6 +82,7 @@ export function menuKeys(
   }
   if (dialog || onKey) e.stopPropagation();
   if (onKey?.(e)) return;
+  if (activateLinkItem(e, el, dialog)) return;
   if (
     toolbarMenu &&
     /^[a-z]$/i.test(e.key) &&

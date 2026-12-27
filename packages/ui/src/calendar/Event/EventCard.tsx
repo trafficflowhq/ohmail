@@ -278,10 +278,12 @@ function CardRows({ status, rows }: Pick<EventCardProps, "status" | "rows">) {
  * the pan, and waits for the calendar's views, which bring the sheet's content and its scroll.
  */
 function useSheetPull(on: boolean, close: Way) {
-  const pull = useRef<{ id: number; from: number; by: number } | null>(null);
+  const pull = useRef<{ id: number; from: number } | null>(null);
   if (!on) return {};
   /* Only the finger that started the pull may move it, close it or cancel it; no truthiness: older events can carry no id on both ends. */
   const mine = (event: PointerEvent<HTMLDivElement>) => !!pull.current && pull.current.id === event.pointerId;
+  /* How far the pull has come since it began; read only after mine() said the finger owns it. */
+  const pulled = (event: PointerEvent<HTMLDivElement>) => Math.max(0, cssPoint(event).y - pull.current!.from);
   /* Losing the pointer ends the pull too: a browser that takes the capture back would leave the sheet stuck translated. */
   const end = (event: PointerEvent<HTMLDivElement>) => {
     if (!mine(event)) return;
@@ -294,19 +296,18 @@ function useSheetPull(on: boolean, close: Way) {
       if (!(event.target as Element).closest?.(".oh-ecard-grab")) return;
       /* The pull is heard to its end wherever the pointer goes: a mouse that leaves the sheet and lets go there has let go. */
       event.currentTarget.setPointerCapture?.(event.pointerId);
-      pull.current = { id: event.pointerId, from: cssPoint(event).y, by: 0 };
+      pull.current = { id: event.pointerId, from: cssPoint(event).y };
     },
     onPointerMove: (event: PointerEvent<HTMLDivElement>) => {
       if (!mine(event)) return;
-      pull.current!.by = Math.max(0, cssPoint(event).y - pull.current!.from);
-      event.currentTarget.style.translate = `0 ${pull.current!.by}px`;
+      event.currentTarget.style.translate = `0 ${pulled(event)}px`;
     },
     onPointerUp: (event: PointerEvent<HTMLDivElement>) => {
       if (!mine(event)) return;
-      const was = pull.current!;
-      pull.current = null;
-      event.currentTarget.style.translate = "";
-      if (was.by >= PULL_TO_CLOSE) close.onPress?.(event as never);
+      /* The release decides: the last move may precede the final position. */
+      const closes = pulled(event) >= PULL_TO_CLOSE;
+      end(event);
+      if (closes) close.onPress?.(event as never);
     },
     onPointerCancel: end,
     onLostPointerCapture: end,

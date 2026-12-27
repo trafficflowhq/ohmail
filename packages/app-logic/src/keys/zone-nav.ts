@@ -108,7 +108,7 @@ function noReaderOverlay(): boolean {
 const LAYER = '[role="dialog"], [role="alertdialog"], [role="menu"]';
 
 function inReaderSheet(sheet: Element, element: Element): boolean {
-  if (sheet.contains(element)) return true;
+  if (sheet.contains(element)) return element.closest(LAYER) === sheet.closest(LAYER);
   const dialog = sheet.closest('[role="dialog"]');
   return dialog !== null && element.closest(LAYER) === dialog;
 }

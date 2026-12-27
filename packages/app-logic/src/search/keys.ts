@@ -30,13 +30,15 @@ export function useSearchKeys(k: SearchKeysInput): void {
   const beside = k.previewOpen && k.walkPreview;
   const canWalk = k.count > 0 && inList;
   const canWalkLetters = k.count > 0 && ((beside && inReader) || (inList && (!k.previewOpen || beside)));
+  // Only the box itself may open, clear or walk; another text field keeps its own keys.
+  const inBox = (event: KeyboardEvent) => !isTypingTarget(event.target) || event.target === k.boxRef.current;
   const walk = (chord: string, direction: -1 | 1, arrow: boolean): KeyBinding => ({
     chord,
     group: "navigate",
     label: t(direction === 1 ? "keyNext" : "keyPrev"),
     inInput: arrow,
     disabled: !(arrow ? canWalk : canWalkLetters),
-    when: (event) => !isTypingTarget(event.target) || (arrow && event.target === k.boxRef.current),
+    when: arrow ? inBox : (event) => !isTypingTarget(event.target),
     run: () => k.step(direction),
   });
   const keys: KeyBinding[] = [
@@ -45,6 +47,7 @@ export function useSearchKeys(k: SearchKeysInput): void {
       group: "navigate",
       label: t(beside ? "keyClosePreview" : "keyClose"),
       inInput: true,
+      when: inBox,
       disabled: beside
         ? !(inList || inReader)
         : k.previewOpen || !inList || (k.text === "" && k.onExit === "none"),
@@ -67,6 +70,7 @@ export function useSearchKeys(k: SearchKeysInput): void {
       group: "message",
       label: t("keyOpen"),
       inInput: true,
+      when: inBox,
       /**
        * The box also submits the query to the store on Enter. Open the hit at the current cursor.
        */

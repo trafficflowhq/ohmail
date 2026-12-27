@@ -34,12 +34,23 @@ export interface RadioLinesProps<V extends string> {
   disabled?: boolean;
 }
 
-/** The arrow step a key asks for; null when the key belongs to the page or to an IME composition. */
-export function choiceStep(e: KeyboardEvent<HTMLDivElement>): number | null {
+/** The step a key asks for: an arrow moves ±1, Home/End 'first'/'last'; null when the key belongs to the page or to an IME composition. */
+export type ChoiceStep = -1 | 0 | 1 | "first" | "last";
+
+export function choiceStep(e: KeyboardEvent<HTMLDivElement>): ChoiceStep | null {
   if (e.defaultPrevented || isComposingKey(e.nativeEvent) || e.ctrlKey || e.metaKey || e.altKey) return null;
   if (e.key === "ArrowDown" || e.key === "ArrowRight") return 1;
   if (e.key === "ArrowUp" || e.key === "ArrowLeft") return -1;
+  if (e.key === "Home") return "first";
+  if (e.key === "End") return "last";
   return 0;
+}
+
+/** The index a step lands on: the first or last place, or the arrow's wrap around the list. */
+export function choiceIndex(step: ChoiceStep, at: number, length: number): number {
+  if (step === "first") return 0;
+  if (step === "last") return length - 1;
+  return (at + step + length) % length;
 }
 
 /** Two answers with consequences. The choice takes effect at once; the arrows move it. */
@@ -73,8 +84,7 @@ export function RadioLines<V extends string>({
         ?.click();
       return;
     }
-    const edge = e.key === "Home" ? 0 : e.key === "End" ? options.length - 1 : null;
-    if (!step && edge === null) return;
+    if (!step) return;
     if (stop === undefined) return;
     e.preventDefault();
     const radios = Array.from(group.current?.querySelectorAll<HTMLElement>('[role="radio"]') ?? []);
@@ -84,8 +94,7 @@ export function RadioLines<V extends string>({
       taking !== null && enabled.indexOf(radios.indexOf(taking)) >= 0
         ? enabled.indexOf(radios.indexOf(taking))
         : Math.max(0, enabled.indexOf(stop));
-    const index = edge !== null ? (edge === 0 ? enabled[0]! : enabled[enabled.length - 1]!) : null;
-    const to = index ?? enabled[(at + step + enabled.length) % enabled.length]!;
+    const to = enabled[choiceIndex(step, at, enabled.length)]!;
     onChange?.(options[to]!.value);
     radios[to]?.focus();
   };

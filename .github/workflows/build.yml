@@ -617,7 +617,10 @@ jobs:
               # the product name, which is what makes it a good placeholder.
               'https://ohmail.example.com'*) : ;;
               'https://ohmail.app') : ;; # Hosted origin used to open calendar settings.
-              'https://ohmail.app/mailbox#/settings'*) : ;;
+              'https://ohmail.app/mailbox#/settings/account'*) : ;;
+              'https://ohmail.app/mailbox#/settings/security'*) : ;;
+              'https://ohmail.app/mailbox#/settings/billing'*) : ;;
+              'https://ohmail.app/mailbox#/settings/storage'*) : ;;
               'https://ohmail.app/mailbox#/cal/cal-setup?step=signin&way=icloud') : ;;
               # The mailboxes pane hand-off: a hosted install manages mailbox
               # ceremonies on the web, and the Settings pane opens this address
@@ -627,7 +630,6 @@ jobs:
               # revoking a device is a step-up ceremony on the hosted door, and the
               # Settings pane reaches that pane by key through the same fixed table.
               'https://ohmail.app/mailbox?settings=devices#/settings'*) : ;;
-              'https://ohmail.app/mailbox?settings=storage#/settings'*) : ;;
               'https://ohmail.app/link-desktop'*) : ;;
               'https://ohmail.app/approve'*) : ;;
               'https://ohmail.app/privacy'*) : ;;
@@ -1607,7 +1609,10 @@ jobs:
               # the product name, which is what makes it a good placeholder.
               'https://ohmail.example.com'*) : ;;
               'https://ohmail.app') : ;; # Hosted origin used to open calendar settings.
-              'https://ohmail.app/mailbox#/settings'*) : ;;
+              'https://ohmail.app/mailbox#/settings/account'*) : ;;
+              'https://ohmail.app/mailbox#/settings/security'*) : ;;
+              'https://ohmail.app/mailbox#/settings/billing'*) : ;;
+              'https://ohmail.app/mailbox#/settings/storage'*) : ;;
               'https://ohmail.app/mailbox#/cal/cal-setup?step=signin&way=icloud') : ;;
               # The mailboxes pane hand-off: a hosted install manages mailbox
               # ceremonies on the web, and the Settings pane opens this address
@@ -1617,7 +1622,6 @@ jobs:
               # revoking a device is a step-up ceremony on the hosted door, and the
               # Settings pane reaches that pane by key through the same fixed table.
               'https://ohmail.app/mailbox?settings=devices#/settings'*) : ;;
-              'https://ohmail.app/mailbox?settings=storage#/settings'*) : ;;
               'https://ohmail.app/link-desktop'*) : ;;
               'https://ohmail.app/approve'*) : ;;
               'https://ohmail.app/privacy'*) : ;;
@@ -2462,7 +2466,10 @@ jobs:
               # the product name, which is what makes it a good placeholder.
               'https://ohmail.example.com'*) : ;;
               'https://ohmail.app') : ;; # Hosted origin used to open calendar settings.
-              'https://ohmail.app/mailbox#/settings'*) : ;;
+              'https://ohmail.app/mailbox#/settings/account'*) : ;;
+              'https://ohmail.app/mailbox#/settings/security'*) : ;;
+              'https://ohmail.app/mailbox#/settings/billing'*) : ;;
+              'https://ohmail.app/mailbox#/settings/storage'*) : ;;
               'https://ohmail.app/mailbox#/cal/cal-setup?step=signin&way=icloud') : ;;
               # The mailboxes pane hand-off: a hosted install manages mailbox
               # ceremonies on the web, and the Settings pane opens this address
@@ -2472,7 +2479,6 @@ jobs:
               # revoking a device is a step-up ceremony on the hosted door, and the
               # Settings pane reaches that pane by key through the same fixed table.
               'https://ohmail.app/mailbox?settings=devices#/settings'*) : ;;
-              'https://ohmail.app/mailbox?settings=storage#/settings'*) : ;;
               'https://ohmail.app/link-desktop'*) : ;;
               'https://ohmail.app/approve'*) : ;;
               'https://ohmail.app/privacy'*) : ;;
@@ -3644,11 +3650,13 @@ jobs:
               # the product name, which is what makes it a good placeholder.
               'https://ohmail.example.com'*) : ;;
               'https://ohmail.app') : ;; # Hosted origin used to open calendar settings.
-              'https://ohmail.app/mailbox#/settings'*) : ;;
+              'https://ohmail.app/mailbox#/settings/account'*) : ;;
+              'https://ohmail.app/mailbox#/settings/security'*) : ;;
+              'https://ohmail.app/mailbox#/settings/billing'*) : ;;
+              'https://ohmail.app/mailbox#/settings/storage'*) : ;;
               'https://ohmail.app/mailbox#/cal/cal-setup?step=signin&way=icloud') : ;;
               'https://ohmail.app/mailbox?settings=mailboxes#/settings'*) : ;;
               'https://ohmail.app/mailbox?settings=devices#/settings'*) : ;;
-              'https://ohmail.app/mailbox?settings=storage#/settings'*) : ;;
               'https://ohmail.app/link-desktop'*) : ;;
               'https://ohmail.app/approve'*) : ;;
               'https://ohmail.app/privacy'*) : ;;

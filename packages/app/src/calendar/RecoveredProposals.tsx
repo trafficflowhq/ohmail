@@ -1,6 +1,8 @@
 import { Button } from "@ohmail/ui/base";
 import { useSyncExternalStore } from "react";
 import { daySpanOf, eventTimeOf, readerZones, type CalendarPort } from "@ohmail/app-logic/calendar";
+import { useDayClock } from "@ohmail/app-logic/session/day-clock";
+import { dayValue } from "@ohmail/app-logic/text/format";
 import { useReport } from "../frame/commands.js";
 import { useLocale, useText, useTimeZone } from "../text/index.js";
 import { calendarInterval } from "./event-words.js";
@@ -9,6 +11,7 @@ export function RecoveredProposals({ port }: { port: CalendarPort }) {
   const t = useText("calendar");
   const locale = useLocale();
   const zone = useTimeZone();
+  const today = dayValue(useDayClock(null, zone).toISOString(), zone);
   const report = useReport();
   useSyncExternalStore(port.subscribe, port.version, port.version);
   const rows = port.recoveredProposals?.() ?? [];
@@ -38,7 +41,7 @@ export function RecoveredProposals({ port }: { port: CalendarPort }) {
                   },
                   zone,
                   zones,
-                  span.first,
+                  today,
                   locale,
                   t,
                 )

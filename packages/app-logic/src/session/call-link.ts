@@ -25,7 +25,7 @@ export function dialled(text: string): string | null {
   const plain = (
     international ? written.replace(/ ?\(0\) ?/, " ").replace(/^00(?: (?=[1-9]))?/, "+") : written
   )
-    .replace(/ ?\((\d+)\)([ ./-]?)/, (_, area, sign) => ` ${area}${sign || " "}`)
+    .replace(/([ ./-]?)\((\d+)\)([ ./-]?)/, (_, left, area, right) => (left || " ") + area + (right || " "))
     .trim();
   // One sign between two groups. Anything else in the row, and it is not one number.
   if (!/^\+?\d+(?:[ ./-]\d+)*$/.test(plain)) return null;

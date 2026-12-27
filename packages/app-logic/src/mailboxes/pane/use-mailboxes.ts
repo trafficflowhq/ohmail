@@ -230,11 +230,11 @@ export function useMailboxes(input: MailboxesInput): MailboxesList {
         lastRead.current = answer.value;
         setRows((prev) => carryCounts(prev, answer.value));
         setRefused(null);
-      }
-      // A read issued after the last answered write settles it, whichever read that is.
-      if (epoch === writes.current && owed.current) {
-        owed.current = false;
-        if (alive.current) setBehind(false);
+        // Only an applied list settles the write: a superseded read says nothing.
+        if (epoch === writes.current && owed.current) {
+          owed.current = false;
+          if (alive.current) setBehind(false);
+        }
       }
       if (!counts && accepted && countsOwed.current && !counting.current) {
         countsOwed.current = false;

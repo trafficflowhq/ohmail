@@ -60,19 +60,31 @@ export function useActivitySnapshot(
     if (!open || mailboxes === NONE) return;
     let closed = false;
     let timer: ReturnType<typeof setTimeout>;
+    let waiting: Document | null = null;
+    const wake = () => {
+      const doc = waiting;
+      waiting = null;
+      doc?.removeEventListener("visibilitychange", wake);
+      if (!closed) void read();
+    };
     async function read() {
       if (closed || mailboxes === NONE || !syncMayRead(engine)) return;
-      if (!trigger.current?.ownerDocument.hidden) {
-        try {
-          const [result, index] = await Promise.all([
-            mailboxes.list({ counts: true }),
-            readIndex?.().catch(() => null) ?? null,
-          ]);
-          if (!closed && syncMayRead(engine))
-            setSnapshot(result.ok ? { engine, rows: result.value, index } : null);
-        } catch {
-          if (!closed) setSnapshot(null);
-        }
+      const doc = trigger.current?.ownerDocument;
+      if (doc?.hidden) {
+        // Due but hidden: the document itself wakes the next read, no timer is armed.
+        waiting = doc;
+        doc.addEventListener("visibilitychange", wake);
+        return;
+      }
+      try {
+        const [result, index] = await Promise.all([
+          mailboxes.list({ counts: true }),
+          readIndex?.().catch(() => null) ?? null,
+        ]);
+        if (!closed && syncMayRead(engine))
+          setSnapshot(result.ok ? { engine, rows: result.value, index } : null);
+      } catch {
+        if (!closed) setSnapshot(null);
       }
       if (!closed) timer = setTimeout(read, POLL_MS);
     }
@@ -80,6 +92,7 @@ export function useActivitySnapshot(
     return () => {
       closed = true;
       clearTimeout(timer);
+      waiting?.removeEventListener("visibilitychange", wake);
     };
   }, [engine, mailboxes, open, readIndex, trigger]);
   return open && snapshot?.engine === engine && syncMayRead(engine) ? snapshot : null;

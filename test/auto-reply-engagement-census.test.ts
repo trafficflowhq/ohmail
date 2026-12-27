@@ -228,10 +228,7 @@ describe("the engagement census: an auto-reply is not the person's engagement", 
   });
 
   /**
-   * THE FRAGMENT CONSUMERS, by path. It was three until the re-delivery pass landed, four until
-   * the gate release did, five until the undecided-sender screen, and five again once the three
-   * passes' own copies collapsed into `we-answered.ts`; this assertion is what made each lane
-   * declare it: every one consults the same fragment to decide WHICH rows it acts on, so a site
+   * Every consumer consults the same fragment to decide which rows it acts on, so a site
    * that disagreed with the flag would act on the wrong rows and leave the right ones behind.
    * One fragment, one answer.
    */
@@ -240,7 +237,6 @@ describe("the engagement census: an auto-reply is not the person's engagement", 
       .filter((f) => f.path !== HOME && f.path !== BARREL && /\bautoReplyByUsWhere\s*\(/.test(f.text))
       .map((f) => f.path).sort();
     expect(consumers).toEqual([
-      "apps/worker/src/away-reply-flag-redeliver.ts",
       // The correspondent predicate (FIX-023): an automatic reply in the Sent folder is not the
       // person writing to anybody, so it makes nobody a correspondent.
       "packages/core/src/correspondent.ts",
@@ -256,56 +252,6 @@ describe("the engagement census: an auto-reply is not the person's engagement", 
     const drafting = FILES.find((f) => f.path === "packages/services/src/drafting-service.ts")!.text;
     expect(drafting).toMatch(/const autoReply = autoReplyByUsWhere\(/);
     expect(drafting).toMatch(/writtenByOwner: and\(exists\(sentCopy\), not\(autoReply\)\)/);  });
-
-  /**
-   * THE DELIVERY ARM EXISTS AT ALL — the HIGH this pass answers.
-   *
-   * `autoReplyByUs` is computed at materialize time, so without something that re-emits a change
-   * for the rows written before the flag shipped, the client filter reads `undefined` on every
-   * reply already sitting in an Ohbox and the fix is invisible on exactly the mailboxes that
-   * reported the bug. Deleting the pass leaves every other test in this file green.
-   */
-  it("a pass exists that re-delivers the flag to rows written before it", () => {
-    const pass = FILES.find((f) => f.path === "apps/worker/src/away-reply-flag-redeliver.ts");
-    expect(pass, "the re-delivery pass is gone — warm mirrors would never see the flag").toBeDefined();
-    // It emits a change_log row and NOTHING else: no message write, no folder_state write.
-    expect(pass!.text).toMatch(/recordChanges\(/);
-    expect(pass!.text).not.toMatch(/\.update\(messages\)|\.update\(folderState\)/);
-    // THE WALK REACHES THE END. The page budget it shipped with left everything past the first
-    // thousand rows permanently stale, so the exhaustion contract is asserted here too: the result
-    // carries `exhausted`, and the safety bound is a bound rather than a budget.
-    expect(pass!.text).toMatch(/result\.exhausted = rows\.length < limit/);
-    expect(pass!.text).toMatch(/AWAY_REPLY_REDELIVER_MAX_PAGES = 5_000/);
-
-    /**
-     * THE SWEEP LIVES IN ITS OWN FILE, and that is a property rather than a preference.
-     *
-     * While `makeAwayReplySweep` sat beside the pass, the pass's only caller was inside the pass's
-     * own file — and `every-pass-has-a-producer.test.ts` reports exactly that as `entry-only`, a
-     * pass with no producer, because a caller in the defining file cannot answer "who runs this".
-     * Re-inlining the sweep would put that census back to red, so the split is asserted here too:
-     * the file that reds is not the file somebody would be editing.
-     */
-    const sweep = FILES.find((f) => f.path === "apps/worker/src/away-reply-sweep.ts");
-    expect(sweep, "the sweep's own file is gone — the pass would read as producerless").toBeDefined();
-    expect(sweep!.text).toMatch(/awayReplyFlagRedeliverPass\(/);
-    // The DEFINITION, not the name: the pass's docblock legitimately cross-references the sweep,
-    // and an assertion on the bare name fires on that comment — the same fire-on-innocent-content
-    // mistake this file already corrected once, in its own subject-arm check below.
-    expect(pass!.text, "the sweep moved back in beside the pass")
-      .not.toMatch(/export function makeAwayReplySweep/);
-
-    // And the cycle actually runs it, through the sweep that owns the gate — which a pass nobody
-    // runs would not. The gate closes after its loop and only on a clean pass; `makeAwayReplySweep`
-    // is where that is asserted (`away-reply-warm-mirror.test.ts`), and this is the wiring.
-    // readSource includes the sections that the worker's startup actually calls.
-    const cycle = FILES.find((f) => f.path === "apps/worker/src/index.ts")!;
-    expect(cycle.text).toMatch(/makeAwayReplySweep\(\)/);
-    expect(cycle.text).toMatch(/awayReplySweep\.runOnce\(/);
-    // The gate is the sweep's own, never a boolean the cycle sets before walking the accounts —
-    // that shape retired the whole fleet's sweep on one account's failure.
-    expect(cycle.text).not.toMatch(/awayReplyRedeliverDone/);
-  });
 
   it("the ONE flag consumer is the Ohbox view, and it reads the flag the compatible way", () => {
     // The READ-AS-A-DECISION form, and only that. `materialize.ts` carries

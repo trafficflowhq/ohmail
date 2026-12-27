@@ -156,7 +156,7 @@ describe("the desktop's first-party addresses are written down identically in fo
   // clothes of a pass.
   it("the Rust table is the non-empty source of the other two", () => {
     expect(engine.length).toBeGreaterThanOrEqual(6);
-    expect(engine).toContain("https://ohmail.app/mailbox#/settings");
+    expect(engine).toContain("https://ohmail.app/mailbox#/settings/account");
     expect(engine).toContain("https://ohmail.app/mailbox?settings=mailboxes#/settings");
     expect(engine).toContain("https://ohmail.app/mailbox?settings=devices#/settings");
   });

@@ -7,12 +7,16 @@
  * Enter and Space press the day.
  */
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { consumeFirstPress } from "../../base/Overlays/composing-key.js";
+import { consumeFirstPress, isComposingKey } from "../../base/Overlays/composing-key.js";
 import { onTouch } from "../../base/Overlays/overlay-focus.js";
 import type { MiniMonthDay, MiniMonthProps } from "./MiniMonth.js";
 
 /** The day Tab stops on. */
 const toStop = (grid: HTMLElement | null) => grid?.querySelector<HTMLElement>('[tabindex="0"]');
+
+/** The keys the month lets go: one with a modifier held, or one of a running composition. */
+const ignoreKey = (e: KeyboardEvent<HTMLDivElement>) =>
+  e.altKey || e.ctrlKey || e.metaKey || isComposingKey(e.nativeEvent);
 
 /**
  * Where the keys go past the days on screen: into the month before or after, by its way on, and which of its days
@@ -192,7 +196,7 @@ export function useDayKeys(
       PageDown: () => page("after"),
     };
     const move = moves[e.key];
-    if (at < 0 || e.altKey || e.ctrlKey || e.metaKey || (!move && !press)) return;
+    if (at < 0 || ignoreKey(e) || (!move && !press)) return;
     if (press && !consumeFirstPress(e)) return;
     e.preventDefault();
     e.stopPropagation();

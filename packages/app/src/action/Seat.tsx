@@ -8,13 +8,12 @@ import type { EngineMessage } from "@ohmail/wire";
 import { ActionModelContext, useActionLive, type ActionModel } from "@ohmail/app-logic/action";
 import { useStableCallback } from "@ohmail/app-logic/press/stable-callback";
 import { useSwitchEnded } from "@ohmail/app-logic/session/ui-vitals";
+import { senderName } from "@ohmail/app-logic/text/format";
 import { usePlaceLiveArgs } from "../frame/place-live.js";
 import { PlaceMeeting } from "../place-list/index.js";
 import { usePlaceLabel, usePlaceListOwn } from "../place-list/own.js";
 import { useText } from "../text/index.js";
 import { useActionWire } from "./wire.js";
-
-const sender = (m: EngineMessage) => m.from.name ?? m.from.address;
 
 export function ActionSeat({ children }: { readonly children: ReactNode }): ReactNode {
   const args = usePlaceLiveArgs();
@@ -37,7 +36,7 @@ export function ActionSeat({ children }: { readonly children: ReactNode }): Reac
     [t],
   );
   const origin = useStableCallback((m: EngineMessage) => placeLabel(m.needsAction?.place ?? m.folder ?? ""));
-  const model = useActionLive(args, { ...own, wire, actionWords, sender, origin });
+  const model = useActionLive(args, { ...own, wire, actionWords, sender: senderName, origin });
   useSwitchEnded(args.route, model.list.rows.length > 0 || model.empty);
   return <ActionAbove model={model}>{children}</ActionAbove>;
 }

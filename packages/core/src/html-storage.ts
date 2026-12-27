@@ -102,13 +102,23 @@ function truncateToBytes(s: string, maxBytes: number): string {
  * Replace a folded image `src` the stripper would leave residue in — over the cap, or starting
  * with a full strip-minimum base64 run — with {@link STRIPPED_DATA_URI} in place, keeping both
  * quotes and the surrounding text. Payloads with no line break stay exactly as they were.
+ * `lastChance` is the second pass, used only when the body still exceeds the cap: a folded
+ * payload whose first line is under the minimum counts across its whole fold and is stripped
+ * when the total base64 reaches the minimum, because many small-looking folds fill the body too.
  */
-function rescueWrappedImageSrcs(html: string): string {
+function rescueWrappedImageSrcs(html: string, lastChance = false): string {
   return html.replace(WRAPPED_DATA_URI_SRC, (match, prefix, quote, payload) => {
     const run = /^[A-Za-z0-9+/=]+/.exec(payload.slice(0, STRIP_DATA_URI_MIN_CHARS))?.[0] ?? "";
-    const strippable =
+    let strippable =
       Buffer.byteLength(payload, "utf8") > STORED_HTML_CAP_BYTES ||
       run.length >= STRIP_DATA_URI_MIN_CHARS;
+    if (!strippable && lastChance) {
+      let seen = 0;
+      for (let i = 0; i < payload.length && seen < STRIP_DATA_URI_MIN_CHARS; i++) {
+        if (/[A-Za-z0-9+/=]/.test(payload[i]!)) seen++;
+      }
+      strippable = seen >= STRIP_DATA_URI_MIN_CHARS;
+    }
     if (!strippable) return match;
     if (!/[\r\n]/.test(payload)) return match;
     return prefix + quote + STRIPPED_DATA_URI + quote;
@@ -131,7 +141,11 @@ export function prepareHtmlForStorage(html: string | null): string | null {
   const rescued = /[\r\n]/.test(html) ? rescueWrappedImageSrcs(html) : html;
   const stripped = stripInlineDataUris(rescued);
   if (Buffer.byteLength(stripped, "utf8") <= STORED_HTML_CAP_BYTES) return stripped;
+  // Over the cap after stripping: fold-wrapped payloads too short for the first pass get one
+  // retry that counts each fold's whole base64; only the rescue can clear them.
+  const retried = /[\r\n]/.test(stripped) ? rescueWrappedImageSrcs(stripped, true) : stripped;
+  if (Buffer.byteLength(retried, "utf8") <= STORED_HTML_CAP_BYTES) return retried;
   const budget = STORED_HTML_CAP_BYTES - Buffer.byteLength(HTML_TRUNCATION_MARKER, "utf8");
-  const cut = truncateToBytes(stripped, budget) + HTML_TRUNCATION_MARKER;
+  const cut = truncateToBytes(retried, budget) + HTML_TRUNCATION_MARKER;
   return Buffer.byteLength(cut, "utf8") <= STORED_HTML_CAP_BYTES ? cut : null;
 }

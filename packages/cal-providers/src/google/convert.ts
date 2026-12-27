@@ -83,9 +83,9 @@ function clockOnly(v: unknown, zone: string | undefined, zones: ZoneSource): Eve
  */
 export function googleTimeOf(v: unknown, zones: ZoneSource, calendarZone?: string): EventTime | null | "zone_name_too_long" {
   if (!isRecord(v)) return null;
-  // A blank date field is no day event: a timed event beside one keeps its time. Padded fields name the same day and moment.
-  const date = text(v.date)?.trim();
-  if (date) return dayOf(date);
+  // A readable day in the date field wins. A blank, a timestamp or an impossible day is no day event: a timed event beside one keeps its time.
+  const day = dayOf(text(v.date)?.trim() ?? "");
+  if (day !== null) return day;
   const rawZone = text(v.timeZone);
   if (rawZone !== undefined && rawZone.length > MAX_ZONE_NAME_CHARS) return "zone_name_too_long";
   const zone = rawZone?.trim() || undefined;
