@@ -95,7 +95,7 @@ export function YearView({ input, acts, edge }: YearViewProps) {
                 label={`${name} ${m.month.slice(0, 4)}`}
                 weekdays={letters}
                 days={m.days.map((d, index) => ({
-                  ...miniDay(d, input.anchor, locale, thisYear),
+                  ...miniDay(d, m.month === pickedMonth ? input.anchor : null, locale, thisYear),
                   weekend: (input.weekStart + index) % 7 >= 5,
                   busy: d.busy,
                   description: d.count > 0 ? st("count", { count: d.count }) : undefined,

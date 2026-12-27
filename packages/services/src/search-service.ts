@@ -2,6 +2,7 @@ import { sql, type SQL } from "drizzle-orm";
 import { exactAsked, positiveText, showSimilar, substringOpen, type SearchTier } from "@trafficflow/core/search-rank";
 import { searchIndexBuilt, searchIndexProgress } from "@trafficflow/core/mail";
 import { HELD_FOLDERS } from "@trafficflow/core/destinations";
+import { cleanDisplayName } from "@trafficflow/core/mailbox-address";
 import { messageSearch, messages, passDone, poolKeyOf, readFlightOf, type AccountRelations } from "@trafficflow/db";
 import type { ServiceContext, Db } from "./context.js";
 import { boolLiteral, dialect, orSidesOf, pgOnly, queryOperandsOf, partSidesOf, type Dialect, type SearchArm } from "@trafficflow/db/dialect";
@@ -890,7 +891,8 @@ export class SearchService {
     const rows = await this.inSession(ctx, d, { tier: "exact", preferIndexes: false, statementTimeoutMs: SUMMARY_EXACT_TIMEOUT_MS },
       (db) => d.exec(db, query));
     return rows.map(([address, name, count, last]) => ({
-      address: String(address), name: String(name), count: Number(count), lastAt: millisOf(last) ?? 0,
+      address: String(address), name: cleanDisplayName(String(name)),
+      count: Number(count), lastAt: millisOf(last) ?? 0,
     }));
   }
 

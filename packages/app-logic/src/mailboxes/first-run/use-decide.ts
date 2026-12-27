@@ -28,8 +28,30 @@ export interface Decide {
   decide(to: DecideTo, markRead: boolean): void;
 }
 
+/**
+ * A choice that belongs to one mailbox and one sender address: when either primitive changes, the choice falls back to
+ * the initial during the same render, so a return to the first sender never revives its old choice.
+ */
+export function useDecisionChoice<T>(
+  mailboxId: string | null | undefined,
+  address: string | undefined,
+  initial: T,
+): readonly [T, (next: T) => void] {
+  const [held, setHeld] = useState<{
+    mailboxId: string | null | undefined;
+    address: string | undefined;
+    value: T;
+  }>({ mailboxId, address, value: initial });
+  const same = held.mailboxId === mailboxId && held.address === address;
+  const current = same ? held : { mailboxId, address, value: initial };
+  // Let go of the other sender's choice, or a return to them would find it again.
+  if (!same) setHeld(current);
+  const choose = (next: T): void => setHeld({ mailboxId, address, value: next });
+  return [current.value, choose] as const;
+}
+
 export function useDecide({ mailboxId, sender, takeover }: DecideInput): Decide {
-  const [scope, setScope] = useState<DecideScope>("sender");
+  const [scope, setScope] = useDecisionChoice<DecideScope>(mailboxId, sender?.address, "sender");
   const [decidedName, setDecidedName] = useState<string | null>(null);
   const [reasked, setReasked] = useState<string | null>(null);
   const decidedUnder = useRef<{ mailboxId: MailboxId | null; again: () => void } | null>(null);

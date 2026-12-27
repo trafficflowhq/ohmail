@@ -89,7 +89,8 @@ describe("the windowed lists reveal an externally-set cursor", () => {
     for (const place of ["news", "receipts"]) {
       expect(read(`../../../packages/app/src/${place}/place.ts`)).toContain("List: StreamList");
     }
-    const streams = read("../../../packages/app/src/stream/StreamList.tsx");
+    expect(read("../../../packages/app/src/stream/StreamList.tsx")).toContain("useRowsWindow(model, ");
+    const streams = read("../../../packages/app/src/stream/RowsWindow.ts");
     expect(streams).toMatch(/model\.items\.findIndex\(\(item\) => item\.id === model\.openId\)/);
     expect(streams).toMatch(/useListWindow\(\{[\s\S]*?cursor: model\.openId === null \? undefined : \{ id: model\.openId, index: slot \}/);
     const scroller = document.createElement("div");

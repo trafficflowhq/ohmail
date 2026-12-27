@@ -194,7 +194,12 @@ function InvitationContent({
         {calendar?.name ? (
           <span className="cal-invitation-calendar">
             <CalendarSquare tone={calendar.tone} />
-            <InvitationCalendar name={calendar.name} move={compact?.move} />
+            {/* The move control belongs to the occurrence on screen: a new key remounts it closed. */}
+            <InvitationCalendar
+              key={JSON.stringify([row.calendarId, row.recordId, row.ref.event, row.ref.occurrence])}
+              name={calendar.name}
+              move={compact?.move}
+            />
           </span>
         ) : null}
       </div>
