@@ -7,7 +7,7 @@
  * zone). The time starts at the account's stored hour where one is handed, else the product's.
  */
 import { useEffect, useId, useState, type ComponentProps } from "react";
-import { Menu, MenuItem, MenuRule } from "@ohmail/ui/base";
+import { cycleTab, Menu, MenuItem, MenuRule } from "@ohmail/ui/base";
 import {
   dayAtIn,
   dayValueIn,
@@ -35,6 +35,13 @@ function hhmm(stored: string | null | undefined): string {
 }
 
 type MenuAnchor = ComponentProps<typeof Menu>["anchor"];
+
+/* Tab walks the time field with the choices inside the menu; a plain Tab must not close it. */
+const tabKeys: NonNullable<ComponentProps<typeof Menu>["onKey"]> = (event) => {
+  if (event.key !== "Tab") return false;
+  cycleTab(event, event.currentTarget);
+  return true;
+};
 
 interface ResurfaceMenuProps {
   phone: boolean;
@@ -65,7 +72,7 @@ export function ResurfaceMenu({
 }: ResurfaceMenuProps) {
   const t = useText("reader");
   const title = count === undefined ? t("verb.resurface") : t("resurface.several", { count });
-  const menu = { portal: phone, open, onClose, anchor, returnFocus, title, up: true };
+  const menu = { portal: phone, open, onClose, onKey: tabKeys, anchor, returnFocus, title, up: true };
   const locale = useLocale();
   const standing = hhmm(stored ?? DEFAULT_RESURFACE_TIME);
   const typed = useHour(standing);

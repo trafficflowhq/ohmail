@@ -160,7 +160,7 @@ async function pullOnce(
     checking(incomplete ? rang.requested : requested.size, new Map(requested));
     if (!probe) return;
     const remaining = new Set(requested.keys());
-    let failure: PullBinding["result"];
+    const failing = new Set<string>();
     while (active()) {
       await new Promise<void>((resolve) => setTimeout(resolve, SETTLE_POLL_MS));
       if (!active()) return;
@@ -184,13 +184,17 @@ async function pullOnce(
             row.status === "error" ||
             row.syncBlockedReason === "awaiting_credentials" ||
             row.syncBlockedReason === "provider_unavailable");
-        if (failed) failure ??= { key: "pullMailboxFailed", mailboxId: row.id };
+        if (failed) failing.add(row.id);
+        else if (!retrying) failing.delete(row.id);
         // A paired desktop's local pull cannot settle a hosted request.
         if (check && (failed || (!retrying && pullChecked(row, check.since)))) {
           requested.set(row.id, { ...check, answer: row });
           remaining.delete(row.id);
         }
       }
+      const firstFailing = [...failing][0];
+      const failure: PullBinding["result"] =
+        firstFailing === undefined ? undefined : { key: "pullMailboxFailed", mailboxId: firstFailing };
       checking(remaining.size + missing, new Map(requested));
       const waitingFor =
         !incomplete && remaining.size === 1 ? facts.find((row) => remaining.has(row.id))?.id : undefined;

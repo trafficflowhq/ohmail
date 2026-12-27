@@ -21,25 +21,25 @@ export function OhboxEmpty({ model, beside }: { model: OhboxListModel; beside: O
     const way = href !== undefined ? { href } : { onPress: connectMailbox ?? mailboxes };
     return <Empty label={t("connectTitle")} act={{ label: t("connectAction"), ...way }} />;
   }
-  if (owed) {
-    return (
-      <>
-        <div className="ob-wait" role="status" aria-busy={!speak}>
-          {speak ? <Empty label={t("empty.loading")} /> : null}
-        </div>
-        {beside.shape ?? shape ?? (beside.mail.quietPull ? <RowsShape within /> : null)}
-      </>
-    );
-  }
-  if (!beside.mail.screenerCandidate) return <Empty label={t("empty.nothing")} />;
-  const waiting = beside.doorbell.count;
-  return waiting > 0 ? (
-    <Empty
-      label={t("empty.nothingYet")}
-      hot
-      act={{ label: places("screener"), onPress: beside.go.screener }}
-    />
-  ) : (
-    <Empty label={t("empty.nothing")} />
+  const waiting = beside.mail.screenerCandidate && beside.doorbell.count > 0;
+  return (
+    <>
+      <div className="ob-wait" role="status" aria-busy={owed && !speak}>
+        {owed ? (
+          speak ? (
+            <Empty label={t("empty.loading")} />
+          ) : null
+        ) : waiting ? (
+          <Empty
+            label={t("empty.nothingYet")}
+            hot
+            act={{ label: places("screener"), onPress: beside.go.screener }}
+          />
+        ) : (
+          <Empty label={t("empty.nothing")} />
+        )}
+      </div>
+      {owed ? (beside.shape ?? shape ?? (beside.mail.quietPull ? <RowsShape within /> : null)) : null}
+    </>
   );
 }

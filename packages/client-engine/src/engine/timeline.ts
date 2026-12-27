@@ -108,10 +108,12 @@ export abstract class EngineTimeline extends EngineArchive {
    * RETURNED, never written: a body record without its message row is exactly what the mirror's
    * bounds forbid. A mirror row takes `hydrateBody` instead. Never rejects.
    */
-  readBodyOffMirror(messageId: string): Promise<OffMirrorBody> {
+  readBodyOffMirror(messageId: string, opts: { retry?: boolean } = {}): Promise<OffMirrorBody> {
     const current = this.offMirrorBodyCalls.get(messageId);
-    if (current) return current;
-    const call = this.fetchOffMirrorBody(messageId).finally(() => this.offMirrorBodyCalls.delete(messageId));
+    if (current && !opts.retry) return current;
+    const call: Promise<OffMirrorBody> = this.fetchOffMirrorBody(messageId).finally(() => {
+      if (this.offMirrorBodyCalls.get(messageId) === call) this.offMirrorBodyCalls.delete(messageId);
+    });
     this.offMirrorBodyCalls.set(messageId, call);
     return call;
   }

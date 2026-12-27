@@ -50,13 +50,13 @@ export function useFolderBranches(
   const revealed = useRef(visitId);
   const [temporary, reveal] = useState<string[]>([]);
   useEffect(() => {
-    if (visitId === null) {
+    if (revealed.current === visitId) return;
+    if (visitId === null || open === null) {
       if (revealed.current === null) return;
       revealed.current = null;
       reveal([]);
       return;
     }
-    if (open === null || revealed.current === visitId) return;
     revealed.current = visitId;
     const at = open.indexOf("|");
     const mailbox = open.slice(0, at);

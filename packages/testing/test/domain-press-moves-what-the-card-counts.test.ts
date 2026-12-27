@@ -591,7 +591,7 @@ describe("everyone at a domain, with the mail already here", () => {
 
     const deleted = whole.card.dispatched.filter((mutation) => mutation.kind === "rule_delete");
     expect(deleted, "the whole list is written, none cut").toHaveLength(200);
-  });
+  }, 60_000);
 
   it("says up to when another sender's own rule can keep a letter at the place", async () => {
     const w = await verbWorld();

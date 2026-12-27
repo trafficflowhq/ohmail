@@ -174,7 +174,7 @@ export function useAddressView({
   address: string;
   direction?: AddressDirection;
   limit?: number;
-}): AddressView {
+}): AddressView & { deviceMessages: EngineMessage[] } {
   // A sliced build can finish while the mirror stamp stays unchanged.
   const subscribe = useCallback((notify: () => void) => engine.subscribe(notify), [engine]);
   const revision = useSyncExternalStore(
@@ -182,10 +182,19 @@ export function useAddressView({
     () => engine.searchIndexRevision(),
     () => 0,
   );
-  const device = useMemo(
-    () => atStamp(version, atStamp(revision, engine.messagesWith(address, direction))),
-    [engine, address, direction, version, revision],
+  // One pass over the address index serves the all-directions view; a single direction still asks.
+  const all = useMemo(
+    () => atStamp(version, atStamp(revision, engine.messagesWith(address, "any"))),
+    [engine, address, version, revision],
   );
+  const device = useMemo(
+    () =>
+      direction === "any"
+        ? all
+        : atStamp(version, atStamp(revision, engine.messagesWith(address, direction))),
+    [all, engine, address, direction, version, revision],
+  );
+  const deviceMessages = useMemo(() => all.items.map((hit) => hit.message), [all.items]);
   const archive = useArchivePass(engine, address, direction, limit);
 
   const items = useMemo<AddressHit[]>(() => {
@@ -230,7 +239,14 @@ export function useAddressView({
   const coverage: AddressCoverage =
     asked && archive.state === "ready" && archive.direction !== direction ? "senders-only" : "complete";
 
-  return { items, counts: device.counts, archive, coverage, indexing: device.indexing };
+  return {
+    items,
+    counts: device.counts,
+    archive,
+    coverage,
+    indexing: device.indexing,
+    deviceMessages,
+  };
 }
 
 const SEARCHING: AddressArchive = { state: "searching" };

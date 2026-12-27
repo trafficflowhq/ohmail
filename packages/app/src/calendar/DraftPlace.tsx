@@ -3,6 +3,7 @@ import { Button, Icon, Overlay, SuggestionCredit, SuggestionList } from "@ohmail
 import type { EventFormItem, EventFormRow } from "@ohmail/ui/calendar";
 import { useFrame } from "../frame/commands.js";
 import { useText } from "../text/index.js";
+import { calendarComposing } from "./event-card-keys.js";
 import { PLACE_CREDIT, useMaps, usePlaceSuggestions } from "./use-place-suggestions.js";
 import "./draft-place.css";
 
@@ -32,7 +33,7 @@ export function useDraftPlace(
   const field = {
     ...places.field,
     onKeyDown: (event: KeyboardEvent<HTMLElement>) => {
-      if (places.keys(event) || event.key !== "Enter" || event.nativeEvent.isComposing) return;
+      if (calendarComposing(event.nativeEvent) || places.keys(event) || event.key !== "Enter") return;
       event.preventDefault();
       close();
     },

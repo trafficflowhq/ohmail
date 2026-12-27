@@ -10,7 +10,7 @@ const PAIRED_FRAGMENT_ROLES = {
   lists: ["li", "dl", "dt", "dd"],
   tables: ["caption", "th", "tbody", "thead", "tfoot"],
   inline: ["em", "i", "u", "s", "small", "sub", "sup", "mark"],
-  blocks: ["pre"],
+  blocks: ["pre", "header", "main", "footer"],
 };
 const PAIRED_FRAGMENT_CLOSES = new Map<string, RegExp>(
   Object.values(PAIRED_FRAGMENT_ROLES)

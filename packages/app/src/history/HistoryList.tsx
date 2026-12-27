@@ -45,9 +45,9 @@ export function HistoryList({ plan, route }: PaneProps) {
   const squareRoom = useSquaresRoom(scroller);
   const selection = useMailRowSelection(model.list, { plan, route });
   const contact = useRowContact();
-  /* The month on show: the one pressed, else the one the list's top stands in. */
-  const [at, setAt] = useState<string | null>(null);
-  const shown = months.some((m) => m.month === at) ? at : (months[0]?.month ?? null);
+  /* The month on show: the one pressed (null is the undated selection), else the list's top. Undefined: no read yet. */
+  const [at, setAt] = useState<string | null | undefined>(undefined);
+  const shown = at !== undefined && months.some((m) => m.month === at) ? at : (months[0]?.month ?? null);
   /* The unfolded phone's list is too narrow for a rail beside its rows: there the years stand in the head. */
   const inHead = plan.device === "fold" && plan.pose === null;
   const byFinger = plan.pointer === "coarse";
@@ -142,7 +142,7 @@ export function HistoryList({ plan, route }: PaneProps) {
 function useMonthScroll(
   scroller: RefObject<HTMLDivElement | null>,
   model: HistoryModel,
-  current: string | null,
+  current: string | null | undefined,
   setAt: (month: string | null) => void,
 ) {
   const pin = useRef<{ month: string | null; keyboard: boolean } | null>(null);

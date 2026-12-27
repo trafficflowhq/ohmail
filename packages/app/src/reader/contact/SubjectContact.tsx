@@ -15,9 +15,11 @@ import {
   subjectMatchCount,
   subjectRuleToast,
 } from "@ohmail/app-logic/press/subject-rule";
+import { PILE_KEY } from "@ohmail/app-logic/screener";
 import { displayAddress } from "@ohmail/app-logic/text/idn";
 import { Dialog, Field, RadioLines, Switch } from "@ohmail/ui/base";
 import { useReport } from "../../frame/index.js";
+import { useResultLookup } from "../../text/reader.js";
 import { useText } from "../../text/index.js";
 
 export function SubjectContact({
@@ -35,6 +37,7 @@ export function SubjectContact({
 }) {
   const t = useText("screening");
   const report = useReport();
+  const lookup = useResultLookup();
   const [term, setTerm] = useState(context.token ?? context.subject);
   const [dest, setDest] = useState<ScreeningDest | null>(null);
   const [retro, setRetro] = useState(RETRO_DEFAULT_ON);
@@ -50,8 +53,17 @@ export function SubjectContact({
       input.press.fileAndRefresh(input.engine.mutate(mutation));
     void Promise.all(plan.mutations.map(send)).then((results) => {
       const key = subjectRuleToast(plan, results[0]?.status ?? null, queuedWaitOf(results, browserOffline()));
-      if (key)
-        report(t(key, { sender: displayAddress(live.address), term: plan.term, place, count: plan.matched }));
+      if (key) {
+        const words = lookup?.current;
+        report(
+          (words?.("screening") ?? t)(key, {
+            sender: displayAddress(live.address),
+            term: plan.term,
+            place: words ? words("screener")(PILE_KEY[dest]) : place,
+            count: plan.matched,
+          }),
+        );
+      }
     });
   };
   const where = t("subjectMatchCount", {

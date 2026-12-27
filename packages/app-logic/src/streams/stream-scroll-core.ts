@@ -5,6 +5,7 @@
  * is `read-rule.ts`'s.
  */
 import { cssRect } from "../geometry/index.js";
+import { escapeId } from "./escape-id.js";
 import type { StreamAnchor } from "./stream-scroll-hold.js";
 
 /** The reading line: the scroll-spy's current card is the last one whose top is at or above it. */
@@ -59,12 +60,6 @@ export interface StreamRange {
 
 /** A screen of the stream: its top and bottom visible cards, by id. */
 type Screen = { top: string; bottom: string };
-
-/** An id spelled for an attribute selector (the page's own escape where it has one). */
-const escapeId = (id: string): string =>
-  typeof CSS !== "undefined" && typeof CSS.escape === "function"
-    ? CSS.escape(id)
-    : id.replace(/["\\]/g, "\\$&");
 
 export class StreamScrollCore {
   el: HTMLElement | null = null;
@@ -366,6 +361,8 @@ export class StreamScrollCore {
       box != null && box.top - port.top <= READING_LINE_PX && box.bottom - port.top > READING_LINE_PX;
     if (inPile && (port.height <= 0 || head || line)) {
       this.quiet = false; // the hold took the visit's reset reading
+      // A successful held reading settles a pending owed measurement, as an ordinary spy reading would.
+      if (port.height > 0 && box != null && box.height > 0) this.owed = false;
       if (this.cur !== held) {
         this.cur = held;
         this.inputs.onCurrentChange(held);

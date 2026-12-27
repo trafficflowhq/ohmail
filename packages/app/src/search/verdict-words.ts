@@ -56,16 +56,19 @@ export function saidOf(model: SearchListModel, t: Text, locale: string): Said {
   if (model.storeIndexing !== null)
     lines.push({ say: t("saidIndexing", { percent: model.storeIndexing }), busy: true });
   if (model.bounded !== null) {
-    // An unfinished walk keeps its offer to continue, even with matches already found.
-    if (v.kind === "unfinished" || model.found === 0) {
-      lines.push({
-        say: t(model.cutShort ? "saidCutShort" : model.found === 0 ? "saidBoundedEmpty" : "saidOlderMatches"),
-        further: true,
-      });
-    } else {
+    // A finished walk over ranked rows is told its rank; every other case can still go further.
+    const ranked = (model.sort ?? "relevance") === "relevance";
+    if (ranked && v.kind !== "unfinished" && model.found > 0 && !model.cutShort) {
       // Under facets, found is the count left; unfiltered, found may be the archive total.
       const left = model.filtered ? model.found : model.bounded;
       lines.push({ say: t("saidBounded", { count: left.toLocaleString(locale) }) });
+    } else {
+      let key: "saidCutShort" | "saidMorePages" | "saidBoundedEmpty" | "saidOlderMatches";
+      if (model.cutShort) key = "saidCutShort";
+      else if (!ranked) key = "saidMorePages";
+      else if (model.found === 0) key = "saidBoundedEmpty";
+      else key = "saidOlderMatches";
+      lines.push({ say: t(key), further: true });
     }
   }
   if (v.kind === "matched") {

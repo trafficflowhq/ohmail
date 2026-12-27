@@ -13,7 +13,11 @@ import { ColumnHandle, Sheet } from "@ohmail/ui/mail";
 import type { ColumnsProps } from "./contract.js";
 import { useColumnWidths } from "./column-widths.js";
 
-const focusReading = (reading: HTMLElement): HTMLElement => reading;
+/* A control inside the letter that holds focus keeps them as the column narrows; else the dialog itself takes them. */
+const focusReading = (reading: HTMLElement): HTMLElement => {
+  const held = reading.ownerDocument.activeElement;
+  return held instanceof HTMLElement && reading.contains(held) ? held : reading;
+};
 
 export function Columns({
   plan,

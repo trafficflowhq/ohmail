@@ -48,7 +48,7 @@ export function receiptAmount(message: EngineMessage, text: string | null): stri
   for (const match of (text ?? message.snippet ?? "").matchAll(RECEIPT_TOTAL)) {
     const said = match[1]!.replace(/\s+/g, " ");
     const currency = CURRENCY.exec(said.toUpperCase())![0];
-    const key = currency + said.toUpperCase().replace(currency, "").trim();
+    const key = currency + said.replace(/\D/g, "");
     if (!totals.has(key)) totals.set(key, said);
   }
   return totals.size === 1 ? totals.values().next().value : undefined;

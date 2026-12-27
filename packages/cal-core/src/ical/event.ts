@@ -180,11 +180,9 @@ function alarmOf(c: Component): Alarm {
 }
 
 function addedOf(p: Property): AddedDate[] {
-  // The word may arrive with spaces around it; the line itself stays as written. A line with no word
-  // but a slash in its value is a period list too.
+  // Periods are told by the slash in the value, not by the word; a list without one reads as plain times.
   const value = (paramOf(p, "VALUE") ?? "").trim().toUpperCase();
-  if (value !== "PERIOD" && !(value === "" && p.value.includes("/")))
-    return timesOf(p).map((start) => ({ start, end: null, duration: null }));
+  if (value === "DATE" || !p.value.includes("/")) return timesOf(p).map((start) => ({ start, end: null, duration: null }));
   const tzid = paramOf(p, "TZID");
   const at = (x: { wall: Wall; utc: boolean }): EventTime =>
     x.utc ? { kind: "instant", epochMs: wallSeconds(x.wall) * MS_PER_SECOND } : tzid ? { kind: "zoned", wall: x.wall, tzid } : { kind: "floating", wall: x.wall };
@@ -227,6 +225,8 @@ export function eventOf(component: Component): CalEvent {
   const lines = linesOf(component);
   const all = (name: string): readonly Property[] => lines.get(name) ?? NO_LINES;
   const prop = (name: string): Property | null => lines.get(name)?.[0] ?? null;
+  // A caption repeated by the writer may hold blanks first; the view shows the first with a word.
+  const displayText = (name: string): string | null => text(all(name).find((p) => p.value.trim() !== "") ?? prop(name));
   const time = (name: string): EventTime | null => {
     const p = prop(name);
     return p === null ? null : timeOf(p);
@@ -251,9 +251,9 @@ export function eventOf(component: Component): CalEvent {
     start: time("DTSTART"),
     end: time("DTEND"),
     duration: durationText === null ? null : parseDuration(durationText.value),
-    summary: text(prop("SUMMARY")),
-    description: text(prop("DESCRIPTION")),
-    location: text(prop("LOCATION")),
+    summary: displayText("SUMMARY"),
+    description: displayText("DESCRIPTION"),
+    location: displayText("LOCATION"),
     status: status === "TENTATIVE" || status === "CONFIRMED" || status === "CANCELLED" ? status : null,
     transparency: transparency === "OPAQUE" || transparency === "TRANSPARENT" ? transparency : null,
     classification: word(prop("CLASS")),

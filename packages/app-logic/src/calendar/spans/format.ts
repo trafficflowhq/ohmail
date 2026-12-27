@@ -91,12 +91,19 @@ export function weekTitle(
   thisYear: string,
   short = false,
 ): string {
-  const said = formatter(locale, {
+  const f = formatter(locale, {
     day: "numeric",
     month: short || monthOfDay(first) !== monthOfDay(last) ? "short" : "long",
     ...(yearOf(first) !== thisYear || yearOf(last) !== thisYear ? { year: "numeric" } : {}),
-  })
-    .formatRange(atNoon(first), atNoon(last))
-    .replace(/\s*–\s*/g, " – ");
+  });
+  const from = atNoon(first);
+  const to = atNoon(last);
+  /* Some formatters carry no range formatting; then each end is written on its own. */
+  const said =
+    typeof f.formatRange === "function"
+      ? f.formatRange(from, to).replace(/\s*–\s*/g, " – ")
+      : first === last
+        ? f.format(from)
+        : `${f.format(from)} – ${f.format(to)}`;
   return listed(said, locale);
 }

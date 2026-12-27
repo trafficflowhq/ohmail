@@ -106,8 +106,23 @@ function timeEditableOf(
   );
 }
 
-// A name of only spaces leaves the person unfindable, so the address stands in its place.
-const named = (p: { name?: string | null; address: string }) => (p.name?.trim() ? p.name : p.address);
+// Each name is read once. A name of only spaces leaves the person unfindable, so the address stands in its
+// place; a named participant stays findable by address too: the name displaces it in people, not in search.
+function guestPeople(o: ShownOccurrence) {
+  const people: string[] = [];
+  const searchAddresses: string[] = [];
+  const add = ({ name, address }: { name?: string | null; address: string }) => {
+    if (name?.trim()) {
+      people.push(name);
+      searchAddresses.push(address);
+    } else {
+      people.push(address);
+    }
+  };
+  if (o.record.organizer) add(o.record.organizer);
+  for (const invitee of o.record.invitees) add(invitee);
+  return { people, searchAddresses };
+}
 
 export function faceOf(
   o: ShownOccurrence,
@@ -193,10 +208,7 @@ export function faceOf(
   const failedCreate = pendingShape && refusal !== null ? refusal : null;
   const letter = words.later?.(o);
   const status = statusOf(o, words, id, !!refusal, replyUnconfirmed || checkingReply || replyUnverified);
-  // A named participant stays findable by address too: the name displaces it in people, not in search.
-  const participants = [...(o.record.organizer ? [o.record.organizer] : []), ...o.record.invitees];
-  const people = participants.map(named);
-  const searchAddresses = participants.filter((p) => p.name?.trim()).map((p) => p.address);
+  const { people, searchAddresses } = guestPeople(o);
   return {
     ...time,
     title: o.record.title,

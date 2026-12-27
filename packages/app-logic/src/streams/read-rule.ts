@@ -25,11 +25,13 @@ export const STREAM_TOUCH_HAND_MS = 1500;
 /** Its first lines stand wholly in the view from `top` to `foot`. */
 const firstLinesIn = (item: StreamItemBox, top: number, foot: number): boolean =>
   item.height > 0 && item.top >= top - 4 && firstLinesBottom(item, STREAM_FIRST_LINES_PX) <= foot;
+/** The whole scrollport, where a panel may cover part of the readable view. */
+const physicalOf = (l: StreamLook): number => l.physicalHeight ?? l.viewHeight;
 /** The look stands at the end the stream is going to. */
 const atTheEnd = (l: StreamLook, up: boolean): boolean =>
   up
     ? l.scrollTop <= STREAM_END_SLACK_PX
-    : l.scrollTop >= l.scrollHeight - l.viewHeight - STREAM_END_SLACK_PX;
+    : l.scrollTop >= l.scrollHeight - physicalOf(l) - STREAM_END_SLACK_PX;
 /** A look from `top` to `foot` has carried it past the reading line, going up or down. */
 const carriedPast = (item: StreamItemBox, up: boolean, top: number, foot: number): boolean =>
   up ? item.top >= foot - STREAM_READING_LINE_PX : item.top + item.height <= top + STREAM_READING_LINE_PX;
@@ -257,7 +259,7 @@ function streamObservation(
   return {
     look(l, attended, flight, receiptAttended) {
       const previous = visit.lastTop ?? l.scrollTop;
-      const height = l.physicalHeight ?? l.viewHeight;
+      const height = physicalOf(l);
       const resized = visit.lastHeight !== null && visit.lastHeight !== height;
       const delta = l.scrollTop - previous;
       visit.lastTop = l.scrollTop;
@@ -290,8 +292,7 @@ function streamObservation(
     still(l, _by) {
       band.sample(l);
       rememberShown(l, shownIds, shownPreviews);
-      if (l.viewHeight <= 0 || l.scrollHeight - (l.physicalHeight ?? l.viewHeight) > STREAM_END_SLACK_PX)
-        return [];
+      if (l.viewHeight <= 0 || l.scrollHeight - physicalOf(l) > STREAM_END_SLACK_PX) return [];
       visit.driven = true;
       visit.textDriven = true;
       visit.bandDriven = true;
@@ -311,7 +312,7 @@ function streamObservation(
     },
     settled(l) {
       visit.lastTop = l.scrollTop;
-      visit.lastHeight = l.physicalHeight ?? l.viewHeight;
+      visit.lastHeight = physicalOf(l);
       rememberShown(l, shownIds, shownPreviews);
     },
     rest(l, restingId, openId) {

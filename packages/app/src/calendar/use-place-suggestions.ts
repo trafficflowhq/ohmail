@@ -123,7 +123,7 @@ export function usePlaceSuggestions(
     }),
     [engine, locale, zone, deviceZone],
   );
-  const [unavailable, setUnavailable] = useState<string | null>(null);
+  const [unavailable, setUnavailable] = useState<{ source: object; text: string } | null>(null);
   const own = (typed: string) => {
     const port = host.wires.calendar;
     if (port === NONE) return [];
@@ -160,7 +160,7 @@ export function usePlaceSuggestions(
       if (signal.aborted) return [];
       if (answer?.state !== "ok") {
         if (answer?.state === "failed" || answer?.state === "down" || answer?.state === "offline") {
-          setUnavailable(text);
+          setUnavailable({ source, text });
         }
         // A limit or outage is not an answer to this prefix. The next visit may succeed.
         throw new Error("No place suggestions");
@@ -190,7 +190,7 @@ export function usePlaceSuggestions(
       avoid: ".cal-edit-panel",
     },
     anchor,
-    unavailable: unavailable !== null && unavailable === place?.trim(),
+    unavailable: unavailable !== null && unavailable.source === source && unavailable.text === place?.trim(),
     credit: groups.some((group) => group.rows.some((row) => row.credit === "osm")),
   };
 }

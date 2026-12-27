@@ -238,6 +238,7 @@
       "title": "{app} öffnen",
       "line": "Du findest {app} im App Store dieses Handys.",
       "failed": "Dieses Handy konnte die App nicht öffnen.",
+      "storeFailed": "{os, select, ios {Der App Store konnte nicht geöffnet werden.} other {Google Play konnte nicht geöffnet werden.}}",
       "appStore": "App Store öffnen",
       "playStore": "Google Play öffnen",
       "cancel": "Abbrechen"

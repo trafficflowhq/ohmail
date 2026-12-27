@@ -9,6 +9,7 @@ import {
   type TranslationValues,
 } from "use-intl/core";
 import type { Messages } from "./fill.js";
+import { useResultText } from "./use-result-text.js";
 
 export type Locale = "en" | "de";
 export type TranslationValue = TranslationValues[string];
@@ -33,6 +34,8 @@ interface Shelf {
  */
 export const DisplayZone = createContext<string | null>(null);
 const TextContext = createContext<Shelf | null>(null);
+/** One namespace lookup that always reads the newest shelf: for a report that lands after the press began. */
+const ResultContext = createContext<{ readonly current: Shelf["textOf"] } | null>(null);
 
 /** The catalogue is filled over English already (`fillOver`), so a key it lacks is missing in English too. */
 function report(error: IntlError): void {
@@ -109,7 +112,12 @@ export function TextProvider(props: {
     () => shelfOf(locale, messages, timeZone, now, pending),
     [locale, messages, timeZone, now, pending],
   );
-  return createElement(TextContext.Provider, { value: shelf }, props.children);
+  const lookup = useResultText(shelf.textOf);
+  return createElement(
+    ResultContext.Provider,
+    { value: lookup },
+    createElement(TextContext.Provider, { value: shelf }, props.children),
+  );
 }
 
 function useShelf(asked: string): Shelf {
@@ -126,6 +134,11 @@ export function useText(namespace: string): Text {
 /** Any namespace's sentences by name, from one read of the reader: for a list of namespaces read in a loop. */
 export function useTextLookup(): (namespace: string) => Text {
   return useShelf("useTextLookup()").textOf;
+}
+
+/** The namespace lookup a result reads when it lands: the language on screen then, not when the press began. */
+export function useResultLookup(): { readonly current: Shelf["textOf"] } | null {
+  return useContext(ResultContext);
 }
 
 /** Whether a `TextProvider` stands above: a shell that brings its own leaves an outer one in charge. */

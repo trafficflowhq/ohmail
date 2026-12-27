@@ -77,6 +77,11 @@ export interface RecordSeries {
   readonly masterOf: (event: CalEvent) => CalendarEventRecord | undefined;
 }
 
+/** The series a record falls in: a record with no uid stands alone under its own id, the rest by calendar and uid. */
+export function recordSeriesKey(r: CalendarEventRecord): string {
+  return r.uid === "" ? `id\u0000${r.id}` : `uid\u0000${r.calendarId}\u0000${r.uid}`;
+}
+
 /** The records grouped into series by calendar and uid; a record with no uid stands alone. */
 export function seriesOfRecords(
   records: readonly CalendarEventRecord[],
@@ -84,7 +89,7 @@ export function seriesOfRecords(
 ): RecordSeries {
   const groups = new Map<string, CalendarEventRecord[]>();
   for (const r of records) {
-    const group = r.uid === "" ? `id\u0000${r.id}` : `uid\u0000${r.calendarId}\u0000${r.uid}`;
+    const group = recordSeriesKey(r);
     const list = groups.get(group);
     if (list) list.push(r);
     else groups.set(group, [r]);

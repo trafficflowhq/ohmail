@@ -18,7 +18,6 @@ import { usePresentedMirror } from "@ohmail/app-logic/reading";
 import { useLocale, useText, useTimeZone } from "../text/index.js";
 import type { CalendarEventView } from "./view.js";
 
-const zones = readerZones();
 type Span = ReturnType<typeof daySpanOf>;
 /** Where a move lands in words: null where nothing moved. The year is said wherever the day leaves it. */
 function movedWhen(now: Span, next: Span, locale: string): string | null {
@@ -34,6 +33,8 @@ export function useLaterLetters(connections: ReadonlyMap<string, CalendarConnect
   const t = useText("calendar");
   const locale = useLocale();
   const zone = useTimeZone();
+  // Read on every render: a device that changes its own offset must be answered with the new rules.
+  const zones = readerZones();
   return useMemo(() => {
     if (!mirror || stamp === undefined) return undefined;
     const words = laterWordsIn(mirror, zones);
@@ -49,5 +50,5 @@ export function useLaterLetters(connections: ReadonlyMap<string, CalendarConnect
       const when = movedWhen(now, next, locale);
       return { id, cancelled, text: when === null ? t("letterChanged") : t("letterMoved", { when }) };
     };
-  }, [mirror, stamp, connections, t, locale, zone]);
+  }, [mirror, stamp, connections, t, locale, zone, zones]);
 }

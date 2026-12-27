@@ -42,15 +42,13 @@ export function needsActionExclusionOf(typed: string): string | null {
   return host === "" ? null : host;
 }
 
+/** Complete wrapper pairs: a name that starts and ends with one pair loses exactly that pair. */
+const NAME_WRAPPERS = new Set(["''", '""', "‘’", "“”", "„“", "‚‘"]);
+
 /** Remove one matching wrapper, leaving apostrophes inside a name alone. */
 export function cleanDisplayName(raw: string | null | undefined): string {
   const name = raw?.trim() ?? "";
-  const first = name[0];
-  const last = name.at(-1);
-  if (name.length >= 2 && (
-    ((first === "'" || first === '"') && first === last) ||
-    (first === "‘" && last === "’") || (first === "“" && last === "”")
-  )) return name.slice(1, -1).trim();
+  if (name.length >= 2 && NAME_WRAPPERS.has(name.charAt(0) + name.charAt(name.length - 1))) return name.slice(1, -1).trim();
   return name;
 }
 

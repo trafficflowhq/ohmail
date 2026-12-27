@@ -10,7 +10,6 @@
  */
 import {
   bearerOf,
-  isRecord,
   jsonOf,
   MAX_PROVIDER_ID_CHARS,
   pathSegment,
@@ -21,21 +20,9 @@ import { GOOGLE_NOTICE_MAX_MS, MAX_NOTICE_ID_CHARS, NOTICE_MIN_LIFE_MS } from ".
 import type { Answer, CalendarNotices, NoticeChannel } from "../port.js";
 import { retryAfterMs, type AdapterDeps, type HttpResponse } from "../request/index.js";
 import { GOOGLE_CALENDAR_BASE } from "./hosts.js";
-import { googleAuthorization } from "./reader.js";
+import { googleAuthorization, quotaSpent } from "./reader.js";
 
 const STOP = `${GOOGLE_CALENDAR_BASE}/channels/stop`;
-const QUOTA_REASONS: ReadonlySet<string> = new Set([
-  "rateLimitExceeded",
-  "userRateLimitExceeded",
-  "quotaExceeded",
-  "dailyLimitExceeded",
-]);
-
-function quotaSpent(body: Uint8Array): boolean {
-  const error = jsonOf(body)?.error;
-  const listed = isRecord(error) && Array.isArray(error.errors) ? error.errors : [];
-  return listed.some((e) => isRecord(e) && typeof e.reason === "string" && QUOTA_REASONS.has(e.reason));
-}
 
 /** A whole number of milliseconds as Google writes one: digits, as a text or a number. */
 function millisOf(v: unknown): number | null {

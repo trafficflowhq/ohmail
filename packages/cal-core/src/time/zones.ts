@@ -100,7 +100,7 @@ export function intlZones(): ZoneSource {
     if (held !== undefined) return held;
     if (unknown.get(zone) !== undefined) return null;
     try {
-      const made = new Intl.DateTimeFormat("en-US", { timeZone: zone, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" });
+      const made = new Intl.DateTimeFormat("en-US", { timeZone: zone, hourCycle: "h23", era: "short", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" });
       formatters.set(spelling, made);
       return made;
     } catch {
@@ -130,12 +130,18 @@ export function intlZones(): ZoneSource {
       const held = offsets.get(key);
       if (held !== undefined) return held;
       const f: Record<string, number> = {};
+      let bc = false;
       try {
-        for (const part of formatter.formatToParts(whole)) if (part.type !== "literal") f[part.type] = Number(part.value);
+        for (const part of formatter.formatToParts(whole)) {
+          if (part.type === "era") bc = !/^AD$/i.test(part.value);
+          else if (part.type !== "literal") f[part.type] = Number(part.value);
+        }
       } catch {
         return null;
       }
-      const shown: Wall = { year: f.year!, month: f.month!, day: f.day!, hour: f.hour!, minute: f.minute!, second: f.second! };
+      // A BC year shows as 1 minus the displayed one, so the year before 1 is 0.
+      const year = bc ? 1 - f.year! : f.year!;
+      const shown: Wall = { year, month: f.month!, day: f.day!, hour: f.hour!, minute: f.minute!, second: f.second! };
       if (!Object.values(shown).every(Number.isFinite)) return null;
       const answer = wallSeconds(shown) * MS_PER_SECOND - whole;
       offsets.set(key, answer);

@@ -148,7 +148,8 @@ function settler(core: StreamScrollCore, el: HTMLElement, f: Flight): () => void
   const settle = (): void => {
     core.anchor = 0;
     const c = find();
-    if (!c || core.hands() !== hands || ((near || smooth) && core.held !== id)) return cancel();
+    if (!c || core.hands() !== hands || (core.held !== id && (core.held !== null || near || smooth)))
+      return cancel();
     const { offset, height, raw, top: aim } = streamLandingOf(el, c, align);
     const atLine = Math.abs(raw - el.scrollTop) <= ANCHOR_TOLERANCE_PX;
     const onScreen = offset < el.clientHeight - 1 && offset + height > 1;

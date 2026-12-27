@@ -88,22 +88,31 @@ export function usePersistedIdSet(
     setIds((prev) => (read.length === 0 && prev.length === 0 ? prev : read));
     // Another tab's dismissal must reach a mounted hook: reread the record (the event value can
     // be stale), and only for notice keys — every other id set stays untouched.
-    const onStorage = (event: StorageEvent) => {
-      if (
-        event.key !== null &&
-        !event.key.startsWith(ORGANIZING_NOTICE_PREFIX) &&
-        !event.key.startsWith(CALENDAR_NOTICE_PREFIX)
-      )
-        return;
-      if (event.key !== null && event.key !== key) return;
+    if (!key.startsWith(ORGANIZING_NOTICE_PREFIX) && !key.startsWith(CALENDAR_NOTICE_PREFIX))
+      return undefined;
+    const refresh = () => {
       if (writeLost.current) return;
       const latest = readIds(key, cap);
       if (latest === null) return;
       setIds(latest);
     };
+    const onStorage = (event: StorageEvent) => {
+      if (event.key !== null && event.key !== key) return;
+      refresh();
+    };
+    // A page restored from the browser's cache after suspension keeps its storage but hears no
+    // storage event, so a persisted pageshow rereads too.
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (!event.persisted) return;
+      refresh();
+    };
     // globalThis, not window: the shell-global name is restricted here, the event target is not.
     globalThis.addEventListener("storage", onStorage);
-    return () => globalThis.removeEventListener("storage", onStorage);
+    globalThis.addEventListener("pageshow", onPageShow);
+    return () => {
+      globalThis.removeEventListener("storage", onStorage);
+      globalThis.removeEventListener("pageshow", onPageShow);
+    };
   }, [key, cap]);
 
   const set = useCallback(

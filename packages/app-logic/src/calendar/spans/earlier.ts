@@ -4,11 +4,14 @@
  * Where the host cannot read a span (`load: "none"`), it says so and offers no press.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { addDays, type DayId } from "./days.js";
+import { addDays, dayNumberOf, type DayId } from "./days.js";
 import type { HeldEdge } from "./view.js";
 
 /** How far back one press reads, at the least: four weeks before the edge. */
 export const EARLIER_DAYS = 28;
+
+/** The longest span one press asks for, in days. The server cuts a named calendar span to one year (`NAMED_CALENDAR_SPAN_MAX_MS`). */
+const MAX_PRESS_DAYS = 366;
 
 export type Earlier =
   | { readonly kind: "none" }
@@ -22,11 +25,25 @@ export type Earlier =
       readonly failed: boolean;
     };
 
-/** The span one press reads: from the view's first day (or four weeks back, whichever is earlier) to the day before the edge. */
-export const earlierSpan = (edge: DayId, viewFirst: DayId): { from: DayId; to: DayId } => {
-  const back = addDays(edge, -EARLIER_DAYS);
-  return { from: viewFirst < back ? viewFirst : back, to: addDays(edge, -1) };
+/**
+ * The span one press reads: from just past the edge towards the view's side, out to the view's first day but never
+ * further than the server will serve in one named span. Direction: `1` past the later edge, `-1` before the earlier.
+ */
+const pressSpan = (edge: DayId, viewFirst: DayId, direction: 1 | -1): { from: DayId; to: DayId } => {
+  const edgeDay = dayNumberOf(edge);
+  const viewDay = dayNumberOf(viewFirst);
+  const days =
+    edgeDay === null || viewDay === null
+      ? EARLIER_DAYS
+      : Math.min(Math.max((viewDay - edgeDay) * direction, EARLIER_DAYS), MAX_PRESS_DAYS);
+  const near = addDays(edge, direction);
+  const far = addDays(edge, direction * days);
+  return { from: far < near ? far : near, to: far < near ? near : far };
 };
+
+/** The span one press reads back from the earlier edge: the day before the edge and up to the view's first day. */
+export const earlierSpan = (edge: DayId, viewFirst: DayId): { from: DayId; to: DayId } =>
+  pressSpan(edge, viewFirst, -1);
 
 export function useEarlier(edge: HeldEdge, viewFirst: DayId, later = false): Earlier {
   const [busy, setBusy] = useState(false);
@@ -52,12 +69,7 @@ export function useEarlier(edge: HeldEdge, viewFirst: DayId, later = false): Ear
     const mine = ++request.current;
     setBusy(true);
     setFailed(false);
-    const end = addDays(earlier, EARLIER_DAYS);
-    load(
-      later
-        ? { from: addDays(earlier, 1), to: viewFirst > end ? viewFirst : end }
-        : earlierSpan(earlier, viewFirst),
-    ).then(
+    load(pressSpan(earlier, viewFirst, later ? 1 : -1)).then(
       (ok) => {
         if (mine !== request.current) return;
         inFlight.current = false;

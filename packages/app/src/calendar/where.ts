@@ -275,13 +275,26 @@ export function useFacesLater(
   const showDeclined = useCalendarDevice()?.settings.showDeclined ?? true;
   const first = span?.first ?? null;
   const last = span?.last ?? null;
+  const { events, calendars } = sources;
+  const expand = useMemo(() => {
+    /* The span and the port scope the cache too: a moved span or a new port works the occurrences out again. */
+    void first;
+    void last;
+    void port;
+    let made: ReturnType<typeof occurrencesIn> | null = null;
+    return (query: Parameters<typeof occurrencesIn>[0]["query"]): ReturnType<typeof occurrencesIn> =>
+      (made ??= occurrencesIn({ events, calendars, query, zone, zones }));
+  }, [events, calendars, first, last, zone, zones, port]);
   return useMemo(() => {
+    /* The zone reaches the occurrences through the lazy expand; kept here so a zone change rebuilds the faces. */
+    void zone;
+    void zones;
     const work = () => {
       const from = dayOfIso(first);
       const to = dayOfIso(last);
       const at = dayOfIso(today);
       if (port === NONE || from === null || to === null || at === null) return null;
-      const occurrences = occurrencesIn({ ...sources, query: { from, to }, zone, zones });
+      const occurrences = expand({ from, to });
       return {
         capped: occurrences.capped,
         hiddenBusy: occurrences.hiddenBusy,
@@ -309,7 +322,7 @@ export function useFacesLater(
     };
     let made: { readonly faces: ReturnType<typeof work> } | null = null;
     return () => (made ??= { faces: work() }).faces;
-  }, [sources, first, last, today, zone, zones, port, own, showDeclined]);
+  }, [sources, expand, first, last, today, zone, zones, port, own, showDeclined]);
 }
 
 export function useFaces(...span: Parameters<typeof useFacesLater>) {

@@ -173,7 +173,16 @@ export function SearchSeat({ children }: { readonly children: ReactNode }): Reac
           if (presented === "INBOX" && m.folder === "ohmail/Screener") return placeLabel(m.folder);
           return placeLabel(presented ?? m.folder);
         },
-        placeOfFolder: (key) => (Object.hasOwn(PLACE_LABEL, key) ? (PLACE_LABEL[key] ?? key) : key),
+        /* A view key stands only where the inventory says the key IS the system folder; a personal folder of its
+           own that happens to share the name keeps its own words. */
+        placeOfFolder: (key) => {
+          if (!Object.hasOwn(PLACE_LABEL, key)) return key;
+          const pick = model.facets
+            ?.find((group) => group.group === "folder")
+            ?.items.find((item) => item.pick.group === "folder" && item.pick.key === key)?.pick;
+          if (pick?.group === "folder" && pick.raw != null) return placeLabel(pick.raw);
+          return PLACE_LABEL[key] ?? key;
+        },
       },
       junk: junk ?? NONE,
       junkReadable,
@@ -185,6 +194,7 @@ export function SearchSeat({ children }: { readonly children: ReactNode }): Reac
       marks: marksOf,
     }),
     [
+      model.facets,
       now,
       placeOf,
       heldPlaces,

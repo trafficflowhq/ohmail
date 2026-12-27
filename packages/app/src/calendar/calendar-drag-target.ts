@@ -160,6 +160,7 @@ export function listenDrag(
   if (touchmove) doc.addEventListener("touchmove", touchmove, { passive: false });
   doc.addEventListener("keydown", escape, true);
   view?.addEventListener("blur", cleanup);
+  view?.addEventListener("pagehide", cleanup);
   // A width change moves the day columns: drop the stale geometry at once.
   const resize = () => {
     if (view && view.innerWidth !== width) cleanup();
@@ -172,6 +173,7 @@ export function listenDrag(
     if (touchmove) doc.removeEventListener("touchmove", touchmove);
     doc.removeEventListener("keydown", escape, true);
     view?.removeEventListener("blur", cleanup);
+    view?.removeEventListener("pagehide", cleanup);
     view?.removeEventListener("resize", resize);
   };
 }

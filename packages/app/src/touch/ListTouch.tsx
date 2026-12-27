@@ -12,6 +12,7 @@ import {
   useSyncExternalStore,
   type CSSProperties,
 } from "react";
+import { usePull } from "@ohmail/app-logic/session/pull-new-mail";
 import { PULL_FIRE, PULL_HOLD, PULL_HOLD_CAP_MS } from "@ohmail/app-logic/touch";
 import { pullMark } from "@ohmail/tokens";
 import { Button } from "@ohmail/ui/base";
@@ -120,6 +121,7 @@ export function ListTouch({
   children,
 }: ListTouchProps) {
   const frame = useContext(FrameContext)?.api;
+  const ground = usePull();
   const touch = frame?.plan.pointer === "coarse";
   const compact = frame?.plan.columns === 1;
   const t = useText("sync");
@@ -138,6 +140,8 @@ export function ListTouch({
     pull !== NONE && (pull.busy || pull.result)
       ? t(pull.busy ? "pulling" : (pull.result?.key ?? "pull"))
       : null;
+  /* The arrival count is a sibling of the result: it is spoken by the hidden status, not by the visible notice. */
+  const arrived = ground !== null && pull !== NONE && pull.run === ground.pull ? (ground.arrived ?? 0) : 0;
   useEffect(() => {
     const el = scroller.current;
     if ((!touchRows && !touchPull) || !el) return;
@@ -153,7 +157,7 @@ export function ListTouch({
       {touchPull ? <PullRoom store={store} held={held} scroller={scroller} /> : null}
       {touchPull ? (
         <span className="oh-vh" role="status">
-          {feedback}
+          {feedback ?? (arrived ? t("pullArrived", { count: arrived }) : null)}
         </span>
       ) : null}
       {(touch || compact) && pull !== NONE && feedback !== null && !quietFeedback ? (

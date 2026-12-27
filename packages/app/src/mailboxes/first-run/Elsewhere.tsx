@@ -7,6 +7,7 @@ import type { ReactNode } from "react";
 import { Page, RadioLines, Sentence, Tag } from "@ohmail/ui/base";
 import { SettingLine } from "@ohmail/ui/mail";
 import type { OnboardingFacts } from "@ohmail/app-logic/doors/onboarding";
+import { displayAddress } from "@ohmail/app-logic/text/idn";
 import { holderName } from "@ohmail/app-logic/mailboxes/first-run/rules";
 import type { FirstRunRow } from "@ohmail/app-logic/mailboxes/first-run/ground";
 import { holderSentence, readerHolder } from "@ohmail/app-logic/reading/reader-holder";
@@ -64,7 +65,7 @@ export function Elsewhere({ run, say, service }: StepProps): ReactNode {
     <StepForm run={run} submit={run.acts.answerClaim}>
       <Page
         {...stepTop(run, say, { back: true })}
-        trail={run.mailbox === null ? undefined : <Tag>{run.mailbox.address}</Tag>}
+        trail={run.mailbox === null ? undefined : <Tag>{displayAddress(run.mailbox.address)}</Tag>}
         refusal={refusalOf(run, say)}
         material={
           <RadioLines<"here" | "read" | "">

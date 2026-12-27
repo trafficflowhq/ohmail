@@ -360,7 +360,15 @@ it.each([false, true])("moves no row when the report leaves a list scrolled to i
         ]),
       ),
     );
-  const before = await tops();
+  // The list draws its last rows a moment after the scroll: measured once it stands.
+  let before = await tops();
+  await expect
+    .poll(async () => {
+      const earlier = before;
+      before = await tops();
+      return JSON.stringify(before) === JSON.stringify(earlier);
+    }, { interval: 200 })
+    .toBe(true);
   await capture(page, `reads-end-1024-standing${safari ? "-webkit" : ""}`);
   await page.locator(".fr-report .oh-report").first().waitFor({ state: "detached", timeout: 15_000 });
   await page.waitForTimeout(300);

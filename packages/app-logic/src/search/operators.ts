@@ -48,11 +48,20 @@ export function parseOperators(text: string): TypedText {
     if (i >= text.length) break;
     const at = i;
     const startsQuoted = quoted;
-    /* The query allows a run of marks and dashes before an operand: a quote right after them still opens the span. */
-    let p = at;
-    while (p < text.length && "!&|()<:-".includes(text[p]!)) p++;
+    /* A quote opens a span at the token's start or after a closing one; marks and dashes keep that, letters end it. */
+    let mayOpen = true;
     while (i < text.length && !isSpace(text[i]!)) {
-      if (text[i] === '"') quoted = quoted ? false : i === p;
+      const c = text[i]!;
+      if (c === '"') {
+        if (quoted) {
+          quoted = false;
+          /* A joined query goes on: the next quote may open a second span. */
+          mayOpen = true;
+        } else if (mayOpen) quoted = true;
+      } else if (!"!&|()<:-".includes(c)) {
+        /* A word letter ends it, so an inch mark inside a word opens nothing. */
+        mayOpen = false;
+      }
       i++;
     }
     const token = text.slice(at, i);

@@ -83,8 +83,10 @@ function readAs(w: string, words: readonly string[]): string | null {
   for (const t of words) {
     const tu = units(t);
     if (distance(wu, tu, 1) <= 1) return t;
-    if (tu.length > wu.length) {
-      const prefix = tu.slice(0, wu.length);
+    // A typed prefix near the word start: compare the prefix at n, n+1 and n−1 letters.
+    for (const n of [wu.length, wu.length + 1, wu.length - 1]) {
+      if (n >= tu.length) continue;
+      const prefix = tu.slice(0, n);
       if (distance(wu, prefix, 1) <= 1) return typeof prefix === "string" ? prefix : prefix.join("");
     }
   }

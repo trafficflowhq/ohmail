@@ -7,7 +7,7 @@ import { useFrame } from "../frame/commands.js";
 import { needsWriteReview } from "./faces.js";
 import { useWriteRecovery } from "./write-recovery.js";
 import { eventRefString } from "../frame/product.js";
-import { useText, useTimeZone } from "../text/index.js";
+import { useLocale, useText, useTimeZone } from "../text/index.js";
 import { useCalendarCheck } from "./check.js";
 import { connectionName, calendarCheckDeadline, useCalendarWake } from "./connection-notice.js";
 import { useMailPatterns, useChooseChange } from "./patterns.js";
@@ -15,6 +15,7 @@ import { useSources } from "./where.js";
 import { saveStatus } from "./save-status.js";
 import { useCalendarLoading } from "./CalendarFirstStep.js";
 import {
+  dayLong,
   daySpanOf,
   recurrenceKeyOf,
   recurrenceKeyString,
@@ -180,6 +181,7 @@ function ChangeRow({
   const zone = useTimeZone();
   const e = useText("event");
   const t = useText("calendar");
+  const locale = useLocale();
   const anchor = useRef<HTMLDivElement>(null);
   const { item, key, label, refusal, viewOnly } = change;
   const { record } = item;
@@ -237,7 +239,12 @@ function ChangeRow({
   return (
     <div ref={anchor} data-calendar-change="">
       <WaitRow
-        what={record.title}
+        what={
+          <>
+            {record.title}
+            {day ? <span className="oh-vh">{` ${dayLong(day, locale)}`}</span> : null}
+          </>
+        }
         why={label}
         refused={!!refusal}
         about={refusal ? e(calendarRefusalSentence(refusal.word)) : undefined}

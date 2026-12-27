@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button, Counters, Menu, MenuItem, Page, Slot, Tag } from "@ohmail/ui/base";
 import { SettingLine, SettingNote } from "@ohmail/ui/mail";
 import { decisionCountSentence, type WindowChoice } from "@ohmail/app-logic/mailboxes/first-run/rules";
+import { displayAddress } from "@ohmail/app-logic/text/idn";
 import type { FirstRunDecisionCount } from "@ohmail/app-logic/doors/first-run-host";
 import type { MailboxId } from "@ohmail/app-logic/mailboxes/connect/types";
 import { SaidWith } from "../../text/Said.js";
@@ -39,7 +40,7 @@ function BulkMailboxes({
             <SettingLine
               key={row.id}
               dense
-              label={row.address}
+              label={displayAddress(row.address)}
               value={mailboxCount(counts.get(row.id), say)}
             />
           ))}
@@ -167,7 +168,9 @@ export function Window({ run, say }: StepProps): ReactNode {
       <Page
         {...stepTop(run, say, { back: true })}
         columns={2}
-        trail={run.bulk || run.mailbox === null ? undefined : <Tag wrap>{run.mailbox.address}</Tag>}
+        trail={
+          run.bulk || run.mailbox === null ? undefined : <Tag wrap>{displayAddress(run.mailbox.address)}</Tag>
+        }
         refusal={refusalOf(run, say)}
         material={
           run.bulk ? (

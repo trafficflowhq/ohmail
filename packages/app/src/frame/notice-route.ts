@@ -1,4 +1,4 @@
-import { readerZones, reminderOccurrence } from "@ohmail/app-logic/calendar/alerts";
+import { readerZones, reminderOccurrence, startMsOf } from "@ohmail/app-logic/calendar/alerts";
 import { daySpanOf, eventTimeOf, type CalendarPort } from "@ohmail/app-logic/calendar";
 import { fragmentOf } from "./route.js";
 
@@ -13,11 +13,24 @@ export function calendarNoticeFragment(
   const events = port.events();
   const event = events.find(({ record }) => record.id === id)?.record;
   if (!event) return null;
-  if (startMs !== undefined) {
-    const occurrence = reminderOccurrence(events, id, startMs, zone, readerZones());
-    return occurrence
-      ? fragmentOf({ place: "week", sub: occurrence.day, open: occurrence.open, words: {}, stage: null })
-      : null;
+  const zones = readerZones();
+  let at: number | null | undefined = startMs;
+  // A repeating record or exception starts a week ahead, so its notice needs the occurrence's own moment.
+  if (at === undefined && (event.repeat !== null || event.recurrenceId !== "")) {
+    const start = eventTimeOf(event.start);
+    at = start === null ? null : startMsOf(start, zone, zones);
+  }
+  if (at !== undefined && at !== null) {
+    const occurrence = reminderOccurrence(events, id, at, zone, zones);
+    if (occurrence)
+      return fragmentOf({
+        place: "week",
+        sub: occurrence.day,
+        open: occurrence.open,
+        words: {},
+        stage: null,
+      });
+    if (startMs !== undefined) return null;
   }
   const start = eventTimeOf(event.start);
   const day = start && daySpanOf({ start, end: start }, zone)?.first;

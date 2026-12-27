@@ -83,7 +83,8 @@ export function useTagsList(input: TagsInput): TagsModel {
     () => (tagId === null ? input.messages : input.messages.filter((m) => labelIdsOf(m).includes(tagId))),
     [input.messages, tagId],
   );
-  const messages = useQuickLetters("tags", tagged);
+  const sorted = useMemo(() => [...tagged].sort(newestFirst), [tagged]);
+  const messages = useQuickLetters("tags", sorted);
   const [shut, setShut] = useState<ReadonlySet<string>>(() => new Set());
   const ordered = useMemo(() => [...tags].sort(compareTagOrder), [tags]);
   const tag = tagId === null ? null : (tags.find((x) => x.id === tagId) ?? null);
@@ -93,7 +94,8 @@ export function useTagsList(input: TagsInput): TagsModel {
   if (tag === null && seenId !== null && seenId !== tagId) setSeenId(null);
   const carrying = useMemo(() => {
     const of = new Map<string, EngineMessage[]>();
-    for (const m of [...messages].sort(newestFirst)) {
+    /* `sorted` above is already newest first; filtering keeps that order, so no second sort is needed. */
+    for (const m of messages) {
       for (const id of labelIdsOf(m)) {
         const rows = of.get(id) ?? [];
         rows.push(m);

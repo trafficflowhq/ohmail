@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Menu, MenuGroup, MenuItem } from "@ohmail/ui/base";
 import { CalendarSquare, type CalendarRailProps } from "@ohmail/ui/calendar";
 import { useText } from "../text/index.js";
@@ -12,6 +12,7 @@ export function CalendarSwatches({
   readonly rows: CalendarRailProps["calendars"]["accounts"];
 }) {
   const t = useText("calendar");
+  const warningId = useId();
   const anchor = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const hasCalendars = rows.some(({ calendars }) => calendars.length > 0);
@@ -21,6 +22,9 @@ export function CalendarSwatches({
   }, [hasCalendars]);
   if (!hasCalendars) return null;
   const label = t("calendars");
+  const warnings: string[] = [];
+  for (const { warning } of rows) if (warning && !warnings.includes(warning)) warnings.push(warning);
+  const outage = warnings.join(" ");
   return (
     <>
       <button
@@ -31,6 +35,7 @@ export function CalendarSwatches({
         aria-label={label}
         aria-haspopup="menu"
         aria-expanded={open}
+        aria-describedby={outage ? warningId : undefined}
         data-tip={label}
         onClick={() => setOpen(!open)}
       >
@@ -40,6 +45,14 @@ export function CalendarSwatches({
           )),
         )}
       </button>
+      {outage ? (
+        <span
+          id={warningId}
+          style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clipPath: "inset(50%)" }}
+        >
+          {outage}
+        </span>
+      ) : null}
       <Menu anchor={anchor} label={label} open={open} onClose={() => setOpen(false)} anchored fit="beside">
         {rows.map(({ id, name, calendars }) => (
           <MenuGroup key={id ?? name} title={name}>

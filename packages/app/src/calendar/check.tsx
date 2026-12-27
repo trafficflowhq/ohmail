@@ -35,7 +35,7 @@ export function CalendarCheckScope({ children }: { children: ReactNode }) {
   const [busy, setBusy] = useState(false);
   const check = setup === NONE ? NONE : setup.check;
   const connections =
-    mirror?.connections.filter((c) => c.provider !== "caldav" || c.status !== "reconnect") ?? [];
+    mirror?.connections.filter((c) => c.status !== "reconnect" && c.status !== "removing") ?? [];
   const value =
     check !== NONE && connections.length
       ? {

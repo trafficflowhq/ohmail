@@ -1387,14 +1387,18 @@ export function icsRecurrence(rec: IcsRecurrence | null): IcsRecurrenceSaying | 
   if (!rec) return null;
   const n = rec.interval;
   const days = rec.byDay;
+  // BYDAY is the actual meeting days (the parser refuses ordinals and the other selectors).
+  if (days.length > 0) {
+    if (n === 1) return { key: "weeklyOn", days };
+    if (rec.freq === "WEEKLY") return { key: "everyNWeeksOn", n, days };
+    return null; // no words can carry this restriction
+  }
   switch (rec.freq) {
     case "DAILY":
       return n === 1 ? { key: "daily" } : { key: "everyNDays", n };
     case "WEEKLY":
-      if (n === 1) return days.length > 0 ? { key: "weeklyOn", days } : { key: "weekly" };
-      return days.length > 0 ? { key: "everyNWeeksOn", n, days } : { key: "everyNWeeks", n };
+      return n === 1 ? { key: "weekly" } : { key: "everyNWeeks", n };
     case "MONTHLY":
-      // An ordinal BYDAY never reaches here (the parser refuses it): a plain monthly rule.
       return n === 1 ? { key: "monthly" } : { key: "everyNMonths", n };
     case "YEARLY":
       return n === 1 ? { key: "yearly" } : { key: "everyNYears", n };

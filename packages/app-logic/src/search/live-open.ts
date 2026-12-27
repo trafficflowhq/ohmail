@@ -18,7 +18,8 @@ export function useSearchOpen(
     if (args.route.open === null) args.commands.go({ ...args.route, words }, { replace: true });
     carry(message);
     args.commands.go(
-      { ...args.route, open: message.id, words },
+      // The target is built by hand: spreading the runtime route would leak wholeThread, which PlaceLiveRoute omits.
+      { place: args.route.place, sub: args.route.sub, open: message.id, words },
       {
         entered: entered ? true : undefined,
         replace: args.route.open === null ? undefined : true,

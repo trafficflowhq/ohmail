@@ -1,4 +1,6 @@
 /** @vitest-environment jsdom */
+import { writePress } from "../../../packages/app-logic/src/screener/screener-presses.js";
+import { tabWorlds } from "../../../test/support/screener-tabs.js";
 import type { EngineMessage } from "@ohmail/wire";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import * as React from "react";
@@ -210,4 +212,35 @@ it("an unread change keeps the pages already loaded", async () => {
   await flush();
   expect(ids()).toContain(ONWARD.messageId);
   expect(presented(engine).get<EngineMessage>("message", arrival.id)?.folder).toBe("ohmail/Screener");
+});
+
+describe("a decision a tab that is gone left on a sender past the first page", () => {
+  it("goes out when the page that lists the sender is there", async () => {
+    // A press nobody holds any more: its owner's lock is free.
+    Object.defineProperty(navigator, "locks", { configurable: true, value: tabWorlds().tab("the tab").locks });
+    const asked: string[] = [];
+    const serve = globalThis.fetch;
+    globalThis.fetch = ((url: string, init?: RequestInit) => {
+      if (init?.method === "POST") asked.push(url);
+      return serve(url, init);
+    }) as typeof fetch;
+    try {
+      writePress({
+        v: 2, press: "left", owner: "a tab that is gone", at: Date.now(),
+        rows: [{ key: "key-1", intent: {
+          v: 1, id: ONWARD.messageId, dest: "screened", read: false, scope: "sender", quiet: false, at: Date.now(),
+          derived: true, heldIds: [], from: ONWARD.sender,
+        } }],
+      }, null);
+      const engine = new OhmailEngine({ adapter: new HttpAdapter({ baseUrl: "/api" }) });
+      await engine.start();
+      await mount(engine);
+      expect(asked.filter((u) => u.includes("/screener/")), "sent before anything named the sender").toEqual([]);
+      await act(async () => { state.current!.waitingMore.load(); });
+      await flush();
+      expect(asked.filter((u) => u.includes(`/screener/${ONWARD.messageId}`))).toHaveLength(1);
+    } finally {
+      Reflect.deleteProperty(navigator, "locks");
+    }
+  });
 });

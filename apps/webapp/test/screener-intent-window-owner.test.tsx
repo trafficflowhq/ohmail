@@ -3,35 +3,26 @@ import type { EngineMessage, EngineMutation, Folder } from "@ohmail/wire";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { flushSync } from "react-dom";
 import { TextProvider } from "@ohmail/app/text";
 import { useScreenerWords } from "../../../packages/app/src/screener/words.js";
 import {
-  OhmailEngine, MemoryMirrorStore, mutationEffects,
+  OhmailEngine, MemoryMirrorStore, MutationRejectedError, mutationEffects,
   type MirrorStore, type SyncChange,
 } from "@ohmail/client-engine";
 import en from "../messages/en.json";
 import { screenerIntentsKey } from "@ohmail/app-logic/screener/screener-intents";
+import { pressesOf } from "../../../packages/app-logic/src/screener/screener-presses.js";
 import { createIntentWindows, intentWindowsChannel } from "@ohmail/app-logic/press/intent-windows";
+import { resetDurabilityForTest } from "@ohmail/client-engine/durable";
 import { settleFirstPaint } from "./_first-paint.js";
+import { tabWorlds, type TabWorld } from "../../../test/support/screener-tabs.js";
 
 /**
- * ═══ ONE TAB OWNS AN OPEN UNDO WINDOW ══════════════════════════════════════════════════════
- *
- * ## THE MEASURED SEQUENCE (jsdom, two mounts over one `localStorage`)
- *
- *   1. tab A presses `n` on a stranger. The intent is journalled, the toast offers Undo, and
- *      nothing is on the wire — the whole point of the window;
- *   2. tab B opens inside those seconds. Its boot read finds the journal entry, its own `pending`
- *      map is empty, so it commits: `screener_decide` on the wire, the mail filed, the sender
- *      unsubscribed;
- *   3. tab A presses Undo and is told *"Undone — 1 waiting again."* — success reported over an act
- *      that has already happened, on the one screen a person visits to be sure about their mail.
- *
- * ## WHY AN ASK AND NOT A BROADCAST
- *
- * A claim posted at the press cannot reach a tab that was not open yet, which is precisely tab B.
- * So a booting tab asks and waits; ownership expires with the window's own length, so a tab that
- * died mid-window withholds nothing for longer than the window could have lasted.
+ * ONE TAB OWNS AN OPEN UNDO WINDOW, and the measured sequence it is for: tab A presses `n` on a stranger, nothing is on
+ * the wire yet; tab B opens inside those seconds, finds the press on disk and sends it; tab A presses Undo and is told
+ * "Undone — 1 waiting again." over an act that has already happened. A lock says whose the press is: B waits for A's,
+ * and gets it when A is gone, not when a clock says it should be.
  */
 
 (globalThis as unknown as { React: unknown }).React = React;
@@ -64,6 +55,11 @@ async function freshStore(): Promise<MirrorStore> {
   return store;
 }
 
+/** The answer the server owes, held back until let go. */
+let hold: Promise<void> | null = null;
+/** What the server has had under each key, as its middleware keeps it. */
+let had = new Map<string, string>();
+
 function engineOver(store: MirrorStore): OhmailEngine {
   return new OhmailEngine({
     store, now: () => NOW,
@@ -72,8 +68,16 @@ function engineOver(store: MirrorStore): OhmailEngine {
         changes: { creates: [], updates: [], moves: [], deletes: [] },
         cursor: store.getCursor(), hasMore: false, serverTime: NOW.toISOString(),
       }),
-      mutate: async (m) => {
-        sent.push(m);
+      mutate: async (m, opts) => {
+        const key = opts?.idempotencyKey ?? "";
+        const { unsubscribeIds: _live, ...words } = m as unknown as Record<string, unknown>;
+        const before = had.get(key);
+        if (before !== undefined && before !== JSON.stringify(words)) {
+          throw new MutationRejectedError("this key was used with another request", { status: 409, code: "idempotency_replay" });
+        }
+        had.set(key, JSON.stringify(words));
+        if (before === undefined) sent.push(m);
+        await hold;
         const changes: SyncChange[] = mutationEffects(store, m, { now: () => NOW, uuid: () => `id-${++seq}` })
           .map((e) => ({
             type: e.type, op: e.move ? "move" : "update", id: e.id, seq: ++seq,
@@ -95,10 +99,18 @@ interface StateLike {
   decide: (sender: unknown, dest: string, opts: { read: boolean; scope: string }) => void;
   markAllSpam: (scopeOf: () => string) => void;
   spamAllCount: number;
+  refused: (id: string) => boolean;
   flush: () => void;
 }
 
 interface Tab {
+  world: TabWorld;
+  /** Do something in this tab. */
+  run: (fn: () => void) => Promise<void>;
+  /** The Screener leaves the page, its session over, and the tab stays. */
+  leave: () => Promise<void>;
+  /** The tab is gone, without a word: nothing of it runs any more. */
+  kill: () => Promise<void>;
   get: () => StateLike;
   said: string[];
   undo: () => Promise<void>;
@@ -107,9 +119,13 @@ interface Tab {
 }
 
 const roots: Root[] = [];
+const worlds: TabWorld[] = [];
+let tabs = tabWorlds();
 
-/** A TAB: its own mount, its own toast log, its own Undo button. */
-async function mountTab(engine: OhmailEngine): Promise<Tab> {
+/** A TAB: its own mount, its own locks and timers, its own toast log, its own Undo button. */
+async function mountTab(engine: OhmailEngine, same?: TabWorld): Promise<Tab> {
+  const world = same ?? tabs.tab(`tab ${worlds.length}`);
+  worlds.push(world);
   const { useScreenerState } = await import("@ohmail/app-logic/screener/screener-state");
   const said: string[] = [];
   const undos: Array<() => void> = [];
@@ -130,16 +146,29 @@ async function mountTab(engine: OhmailEngine): Promise<Tab> {
   const root = createRoot(host);
   roots.push(root);
   await act(async () => {
-    root.render(h(TextProvider, {
-      locale: "en", messages: en as never, timeZone: "UTC", children: h(Probe),
-    }));
+    tabs.as(world, () => {
+      // Synchronously, so that what mounts asks for this tab's locks.
+      flushSync(() => root.render(h(TextProvider, {
+        locale: "en", messages: en as never, timeZone: "UTC", children: h(Probe),
+      })));
+    });
   });
+  const run = async (fn: () => void): Promise<void> => { await act(async () => { tabs.as(world, fn); }); };
   return {
+    world, run,
+    leave: async () => {
+      roots.splice(roots.indexOf(root), 1);
+      await run(() => flushSync(() => root.unmount()));
+    },
+    kill: async () => {
+      tabs.kill(world);
+      roots.splice(roots.indexOf(root), 1);
+      await act(async () => root.unmount());
+    },
     get: () => latest!,
     said,
-    undo: async () => { await act(async () => { undos[undos.length - 1]?.(); }); },
-    /* THE HANDSHAKE'S OWN WAIT, plus a render. `ask()` settles on a timer, so a mount that has
-       not been given the clock has not finished booting. */
+    undo: () => run(() => { undos[undos.length - 1]?.(); }),
+    /* The locks and the other tabs' storage take a moment, plus a render. */
     settle: async () => {
       await act(async () => { await vi.advanceTimersByTimeAsync(400); });
       await act(async () => { force?.(); });
@@ -169,154 +198,494 @@ beforeEach(() => {
   vi.setSystemTime(NOW);
   seq = 0;
   sent = [];
+  hold = null;
+  had = new Map();
+  resetDurabilityForTest();
   window.localStorage.clear();
+  tabs = tabWorlds();
+  tabs.install();
 });
 afterEach(async () => {
+  for (const w of worlds.splice(0)) tabs.kill(w);
   for (const r of roots.splice(0)) await act(async () => r.unmount());
+  tabs.uninstall();
   vi.useRealTimers();
 });
+
+/** What stands on disk, by sender row. */
+const onDisk = (): string[] => pressesOf(null).flatMap((p) => p.rows.map((r) => r.intent.id));
+const decided = (): string[] => decides().map((m) => (m as { senderId: string }).senderId);
+
+/** A queue of `count` senders, the held one among them. */
+async function queueOf(count: number): Promise<MirrorStore> {
+  const store = await freshStore();
+  for (let n = 2; n <= count; n++) {
+    const more = msg(`h${n}`, `sender${n}@else.example`, "ohmail/Screener");
+    await store.applyChanges([
+      { type: "message", op: "create", id: more.id, seq: ++seq, updatedAt: more.updatedAt, entity: more },
+    ]);
+  }
+  return store;
+}
+const later = (ms: number): Promise<void> => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+const screenOut = (tab: Tab, id = "h1"): Promise<void> =>
+  tab.run(() => {
+    tab.get().decide(tab.get().waiting.find((x) => x.id === id), "screened", { read: false, scope: "sender" });
+  });
+/** Past every row's own leaving and the one Undo of them all, with its commits. */
+const SETTLED = 20_000;
 
 describe("the Screener's undo window belongs to one tab", () => {
   it("a second tab does not commit a window the first tab still holds", async () => {
     const store = await freshStore();
     const tabA = await mountTab(engineOver(store));
     await tabA.settle();
-    expect(tabA.get().waiting).toHaveLength(1);
-
-    await act(async () => {
-      tabA.get().decide(tabA.get().waiting[0], "screened", { read: false, scope: "sender" });
-    });
+    await screenOut(tabA);
     expect(decides(), "nothing may reach the wire inside the window").toHaveLength(0);
-    expect(window.localStorage.getItem(screenerIntentsKey(null))).toContain("h1");
+    expect(onDisk()).toEqual(["h1"]);
 
-    // TAB B opens while that window is still counting down.
     const tabB = await mountTab(engineOver(store));
     await tabB.settle();
+    expect(decides(), "the second tab committed a decision the first tab still held").toHaveLength(0);
+    expect(onDisk(), "the second tab consumed the first tab's press").toEqual(["h1"]);
+    expect(tabB.get().waiting.map((x) => x.id), "the row was offered in the second tab").toEqual([]);
 
-    expect(decides(), "the second tab committed a decision the first tab still held")
-      .toHaveLength(0);
-    expect(
-      window.localStorage.getItem(screenerIntentsKey(null)),
-      "the second tab consumed the first tab's journal entry",
-    ).toContain("h1");
-    /* AND IT IS NOT OFFERED THERE EITHER: the sender is being decided in another window, so
-       offering the row here would put one sender in two presses. */
-    expect(tabB.get().waiting.map((x) => x.id), "the row was offered in the second tab")
-      .toEqual([]);
-
-    // Tab A's Undo is still an undo: nothing has been sent, and it says so.
     await tabA.undo();
+    await tabB.settle();
     expect(decides(), "the undo was reported over a decision that had been sent").toHaveLength(0);
-    expect(tabA.said[tabA.said.length - 1]).toBe(en.screener.toastUndone.replace(
-      "{count, plural, one {Undone — 1 waiting again.} other {Undone — # waiting again.}}",
-      "Undone — 1 waiting again.",
-    ));
-    expect(window.localStorage.getItem(screenerIntentsKey(null)),
-      "the undo left the decision armed on disk").toBeNull();
+    expect(tabA.said.at(-1)).toBe("Undone — 1 waiting again.");
+    expect(onDisk(), "the undo left the decision on disk").toEqual([]);
+    expect(tabB.get().waiting.map((x) => x.id), "a row taken back never came back in the second tab").toEqual(["h1"]);
+  });
+
+  it("a press that ends by itself is sent once, by the tab that made it", async () => {
+    const store = await freshStore();
+    const tabA = await mountTab(engineOver(store));
+    const tabB = await mountTab(engineOver(store));
+    await tabA.settle();
+    await screenOut(tabA);
+    await later(SETTLED);
+    await tabB.settle();
+    expect(decided()).toEqual(["h1"]);
+    expect(onDisk()).toEqual([]);
   });
 
   it("the row comes back to the second tab once the first tab takes it back", async () => {
     const store = await freshStore();
     const tabA = await mountTab(engineOver(store));
-    await tabA.settle();
-    await act(async () => {
-      tabA.get().decide(tabA.get().waiting[0], "screened", { read: false, scope: "sender" });
-    });
     const tabB = await mountTab(engineOver(store));
+    await tabA.settle();
+    await screenOut(tabA);
     await tabB.settle();
-    expect(tabB.get().waiting.map((x) => x.id)).toEqual([]);
-
+    expect(tabB.get().waiting).toEqual([]);
     await tabA.undo();
     await tabB.settle();
-    expect(
-      tabB.get().waiting.map((x) => x.id),
-      "a released row never came back — the second tab would withhold the sender for good",
-    ).toEqual(["h1"]);
-    expect(decides(), "the release made the second tab replay a reversed decision")
-      .toHaveLength(0);
-  });
-
-  it("the replay waits for the answers rather than racing them", async () => {
-    /* THE WAIT ITSELF, and it needs its own arm: removing it left every other case in this file
-       green, because advancing the clock in one lump delivers the answer before the timer fires.
-       Here the clock never moves, so a replay that did not wait has nothing to have heard. */
-    const store = await freshStore();
-    const tabA = await mountTab(engineOver(store));
-    await tabA.settle();
-    await act(async () => {
-      tabA.get().decide(tabA.get().waiting[0], "screened", { read: false, scope: "sender" });
-    });
-
-    const tabB = await mountTab(engineOver(store));
-    await tabB.microtasks();
-    expect(decides(), "the second tab replayed before any tab could answer").toHaveLength(0);
-
-    await tabB.settle();
-    expect(decides(), "and it must not replay once the answer is in either").toHaveLength(0);
+    expect(tabB.get().waiting.map((x) => x.id), "the second tab would withhold the sender for good").toEqual(["h1"]);
+    await tabA.kill();
+    await later(SETTLED);
+    expect(decides(), "a decision taken back was carried out by the second tab").toHaveLength(0);
   });
 
   it("a STRANDED intent is still replayed — nobody answers for a tab that is gone", async () => {
-    /* The other direction, and the one that would be silently broken by a handshake that failed
-       closed: an intent left by a killed tab has no owner, so the boot replay must take it. */
     const store = await freshStore();
-    window.localStorage.setItem(screenerIntentsKey(null), JSON.stringify([{
-      v: 1, id: "h1", dest: "screened", read: false, scope: "sender", quiet: false,
-      at: NOW.getTime() - 1000, derived: true, heldIds: ["h1"],
-      from: { name: null, address: "news@bulk.example" },
-    }]));
-    const tab = await mountTab(engineOver(store));
-    await tab.settle();
-    expect(decides(), "a stranded decision was not replayed").toHaveLength(1);
-    expect(window.localStorage.getItem(screenerIntentsKey(null))).toBeNull();
+    const tabA = await mountTab(engineOver(store));
+    await tabA.settle();
+    await screenOut(tabA);
+    await tabA.kill();
+    const tabB = await mountTab(engineOver(store));
+    expect(tabB.get().waiting, "a decided sender stood undecided at the boot").toEqual([]);
+    await tabB.settle();
+    expect(decided()).toEqual(["h1"]);
+  });
+
+  it("the replay waits for the answers rather than racing them", async () => {
+    // A frozen tab answers nothing for an hour, and keeps its lock.
+    const store = await queueOf(3);
+    const tabA = await mountTab(engineOver(store));
+    await tabA.settle();
+    await tabA.run(() => tabA.get().markAllSpam(() => "sender"));
+    await later(3_000);
+    tabs.freeze(tabA.world);
+    const tabB = await mountTab(engineOver(store));
+    await tabB.settle();
+    await later(60 * 60_000);
+    expect(decides(), "a press was taken from a tab that lives").toHaveLength(0);
+    await tabA.undo();
+    await act(async () => { tabs.thaw(tabA.world); });
+    await later(SETTLED);
+    expect(decides()).toHaveLength(0);
   });
 });
 
 describe("Mark all spam in a second tab", () => {
   it("skips the sender another tab holds, and moves the number it states", async () => {
-    const store = await freshStore();
-    const other = msg("h2", "promo@else.example", "ohmail/Screener");
-    await store.applyChanges([{ type: "message", op: "create", id: other.id, seq: ++seq, updatedAt: other.updatedAt, entity: other }]);
-    // Both tabs open first, so B learns of A's window by its claim and not from the journal at boot.
+    const store = await queueOf(2);
     const tabA = await mountTab(engineOver(store));
-    await tabA.settle();
     const tabB = await mountTab(engineOver(store));
-    await tabB.settle();
-    const held = tabA.get().waiting.find((x) => x.id === "h1");
-    await act(async () => { tabA.get().decide(held, "screened", { read: false, scope: "sender" }); });
+    await tabA.settle();
+    await screenOut(tabA);
     await tabB.settle();
     expect(tabB.get().waiting.map((x) => x.id), "premise: B withholds the row A holds").toEqual(["h2"]);
-    const stated = tabB.get().spamAllCount;
-    await act(async () => { tabB.get().markAllSpam(() => "sender"); });
-    await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
-    await act(async () => { tabB.get().flush(); });
-    await act(async () => { await Promise.resolve(); });
-
-    expect(decides().map((m) => (m as { senderId: string }).senderId)).toEqual(["h2"]);
-    expect(stated).toBe(1);
+    expect(tabB.get().spamAllCount).toBe(1);
+    await tabB.run(() => tabB.get().markAllSpam(() => "sender"));
+    await later(1000);
+    await tabB.run(() => tabB.get().flush());
+    await tabB.microtasks();
+    expect(decided()).toEqual(["h2"]);
   });
 });
 
 describe("a bulk decided in steps under one Undo", () => {
   it("is the first tab's for as long as its Undo stands, counted from its last row", async () => {
-    const store = await freshStore();
-    for (const n of [2, 3, 4, 5, 6]) {
-      const more = msg(`h${n}`, `sender${n}@else.example`, "ohmail/Screener");
-      await store.applyChanges([
-        { type: "message", op: "create", id: more.id, seq: ++seq, updatedAt: more.updatedAt, entity: more },
-      ]);
-    }
+    const store = await queueOf(7);
     const tabA = await mountTab(engineOver(store));
     await tabA.settle();
-    await act(async () => { tabA.get().markAllSpam(() => "sender"); });
-    /* Past the first row's own window, inside the one Undo of them all. */
-    await act(async () => { await vi.advanceTimersByTimeAsync(8_100); });
+    await tabA.run(() => tabA.get().markAllSpam(() => "sender"));
+    await later(8_150);
+    vi.setSystemTime(Date.now() + 5_000);
     const tabB = await mountTab(engineOver(store));
     await tabB.settle();
     expect(decides(), "the second tab sent part of a bulk the first tab can still take back").toHaveLength(0);
     await tabA.undo();
     await tabB.settle();
+    await later(SETTLED);
     expect(decides()).toHaveLength(0);
-    expect(tabA.get().waiting).toHaveLength(6);
+    expect(tabA.get().waiting).toHaveLength(7);
+    expect(tabB.get().waiting).toHaveLength(7);
+  });
+});
+
+describe("a tab that is gone leaves its presses to the next", () => {
+  it("an already-open tab takes over without another mirror change", async () => {
+    const store = await freshStore();
+    const tabA = await mountTab(engineOver(store));
+    const tabB = await mountTab(engineOver(store));
+    await tabA.settle();
+    await screenOut(tabA);
+    await tabB.settle();
+    expect(decides()).toHaveLength(0);
+    await tabA.kill();
+    await tabB.settle();
+    expect(decided(), "the press of a dead tab was not carried out").toEqual(["h1"]);
+    await later(SETTLED);
+    expect(decided(), "it was carried out twice").toEqual(["h1"]);
+    expect(onDisk()).toEqual([]);
+  });
+
+  it("two replacement tabs carry each abandoned decision out once", async () => {
+    const store = await queueOf(7);
+    const tabA = await mountTab(engineOver(store));
+    await tabA.settle();
+    await tabA.run(() => tabA.get().markAllSpam(() => "sender"));
+    await later(4000);
+    expect(onDisk()).toHaveLength(7);
+    await tabA.kill();
+    let answer = (): void => {};
+    hold = new Promise((done) => { answer = done; });
+    const tabB = await mountTab(engineOver(store));
+    const tabC = await mountTab(engineOver(store));
+    await tabB.settle();
+    await tabC.settle();
+    answer();
+    await later(SETTLED);
+    expect(decided().sort()).toEqual(["h1", "h2", "h3", "h4", "h5", "h6", "h7"]);
+    expect(onDisk()).toEqual([]);
+  });
+
+  it("a tab killed while it takes over leaves the press to the third", async () => {
+    const store = await freshStore();
+    const tabA = await mountTab(engineOver(store));
+    const tabB = await mountTab(engineOver(store));
+    const tabC = await mountTab(engineOver(store));
+    await tabA.settle();
+    await screenOut(tabA);
+    await tabB.settle();
+    // B's locks are free with it: it never gets to run what A left.
+    tabs.kill(tabB.world);
+    await tabA.kill();
+    await tabC.settle();
+    expect(decided()).toEqual(["h1"]);
+  });
+});
+
+describe("a bulk is one press", () => {
+  it("closing during the first steps keeps the whole press", async () => {
+    const store = await queueOf(7);
+    const tabA = await mountTab(engineOver(store));
+    await tabA.settle();
+    await tabA.run(() => tabA.get().markAllSpam(() => "sender"));
+    await later(490);
+    await tabA.kill();
+    const tabB = await mountTab(engineOver(store));
+    await tabB.settle();
+    await later(SETTLED);
+    expect(decided().sort()).toEqual(["h1", "h2", "h3", "h4", "h5", "h6", "h7"]);
+  });
+
+  it("Undo during the steps takes back the rows that have not left yet too", async () => {
+    const store = await queueOf(7);
+    const tabA = await mountTab(engineOver(store));
+    await tabA.settle();
+    await tabA.run(() => tabA.get().markAllSpam(() => "sender"));
+    await later(490);
+    await tabA.undo();
+    expect(onDisk()).toEqual([]);
+    await tabA.kill();
+    const tabB = await mountTab(engineOver(store));
+    await tabB.settle();
+    await later(SETTLED);
+    expect(decides()).toHaveLength(0);
+    expect(tabB.get().waiting).toHaveLength(7);
+  });
+
+  it("a sender pressed alone while the bulk is leaving is decided once, as pressed", async () => {
+    const store = await queueOf(7);
+    const tabA = await mountTab(engineOver(store));
+    await tabA.settle();
+    await tabA.run(() => tabA.get().markAllSpam(() => "sender"));
+    await later(10);
+    const last = tabA.get().waiting.at(-1)!;
+    await screenOut(tabA, last.id);
+    await later(SETTLED);
+    expect(decided().filter((id) => id === last.id)).toHaveLength(1);
+    expect(decides().find((m) => (m as { senderId: string }).senderId === last.id)).toMatchObject({ dest: "screened" });
+    expect(onDisk()).toEqual([]);
+  });
+});
+
+const ALL = ["h1", "h2", "h3", "h4", "h5", "h6", "h7"];
+
+describe("a storage or a lock that fails", () => {
+  it("Undo sends nothing, whatever the storage answers to it", async () => {
+    const store = await queueOf(3);
+    const tabA = await mountTab(engineOver(store));
+    await tabA.settle();
+    await tabA.run(() => tabA.get().markAllSpam(() => "sender"));
+    await later(3_000);
+    const refused = vi.spyOn(Storage.prototype, "removeItem").mockImplementation(() => { throw new DOMException("no", "SecurityError"); });
+    const full = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new DOMException("full", "QuotaExceededError"); });
+    await tabA.undo();
+    await later(SETTLED);
+    refused.mockRestore();
+    full.mockRestore();
+    expect(decides()).toHaveLength(0);
+    expect(tabA.get().waiting).toHaveLength(3);
+  });
+
+  it("a storage that cannot be read at the Undo leaves nothing for the next tab", async () => {
+    const store = await freshStore();
+    const tabA = await mountTab(engineOver(store));
+    await tabA.settle();
+    await screenOut(tabA);
+    const unread = vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => { throw new DOMException("no", "SecurityError"); });
+    await tabA.undo();
+    unread.mockRestore();
+    await tabA.kill();
+    const tabB = await mountTab(engineOver(store));
+    await tabB.settle();
+    await later(SETTLED);
+    expect(decides()).toHaveLength(0);
+    expect(tabB.get().waiting).toHaveLength(1);
+  });
+
+  it("a tab that is refused its lock takes nothing from another, and offers no Undo it could not keep", async () => {
+    const store = await queueOf(2);
+    const tabA = await mountTab(engineOver(store));
+    await tabA.settle();
+    await screenOut(tabA);
+    const without = tabs.tab("refused");
+    (without as { locks: unknown }).locks = { request: () => Promise.reject(new DOMException("no", "SecurityError")) };
+    const tabB = await mountTab(engineOver(store), without);
+    worlds.push(without);
+    await tabB.settle();
+    await later(2_000);
+    expect(decides(), "it carried out a press whose tab lives").toHaveLength(0);
+    await screenOut(tabB, "h2");
+    await tabB.microtasks();
+    expect(decided(), "a press nobody can see the holder of waited for an Undo").toEqual(["h2"]);
+    await tabA.undo();
+    await later(SETTLED);
+    expect(decided()).toEqual(["h2"]);
+  });
+
+  it("an Undo whose record will not go empties it, and no later tab carries the press out", async () => {
+    const store = await queueOf(3);
+    const tabA = await mountTab(engineOver(store));
+    await tabA.settle();
+    await tabA.run(() => tabA.get().markAllSpam(() => "sender"));
+    await later(3_000);
+    const refused = vi.spyOn(Storage.prototype, "removeItem").mockImplementation(() => { throw new DOMException("no", "SecurityError"); });
+    await tabA.undo();
+    refused.mockRestore();
+    // Emptied where it stands, before anything is tried again.
+    expect(onDisk()).toEqual([]);
+    await tabA.kill();
+    const tabB = await mountTab(engineOver(store));
+    await tabB.settle();
+    await later(SETTLED);
+    expect(decides()).toHaveLength(0);
+  });
+
+  it("a lock refused after the press ends its Undo: it is sent, and Undo says so", async () => {
+    const store = await freshStore();
+    let refuse = (): void => {};
+    const slow = tabs.tab("slow");
+    (slow as { locks: unknown }).locks = {
+      request: () => new Promise((_ok, no) => { refuse = () => no(new DOMException("no", "SecurityError")); }),
+    };
+    worlds.push(slow);
+    const tabA = await mountTab(engineOver(store), slow);
+    await tabA.settle();
+    await screenOut(tabA);
+    expect(decides()).toHaveLength(0);
+    await act(async () => { refuse(); });
+    await tabA.settle();
+    expect(decided()).toEqual(["h1"]);
+    await tabA.undo();
+    expect(tabA.said.at(-1)).toBe(en.screener.toastUndoExpired);
+  });
+
+  it("a bulk the disk will not keep goes out at once, whole, though the page goes right after", async () => {
+    const store = await queueOf(7);
+    const tabA = await mountTab(engineOver(store));
+    await tabA.settle();
+    const full = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new DOMException("full", "QuotaExceededError"); });
+    await tabA.run(() => tabA.get().markAllSpam(() => "sender"));
+    await tabA.leave();
+    full.mockRestore();
+    await later(SETTLED);
+    expect(decided().sort()).toEqual(ALL);
+  });
+
+  it("where the disk will not name a new owner, one tab still carries the press out", async () => {
+    const store = await freshStore();
+    const tabA = await mountTab(engineOver(store));
+    const tabB = await mountTab(engineOver(store));
+    const tabC = await mountTab(engineOver(store));
+    await tabA.settle();
+    await screenOut(tabA);
+    await tabB.settle();
+    let answer = (): void => {};
+    hold = new Promise((done) => { answer = done; });
+    const full = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new DOMException("full", "QuotaExceededError"); });
+    let asked = 0;
+    const count = had.set.bind(had);
+    had.set = (k, v) => { asked += 1; return count(k, v); };
+    await tabA.kill();
+    await tabB.settle();
+    await tabC.settle();
+    full.mockRestore();
+    expect(asked).toBe(1);
+    answer();
+    await later(SETTLED);
+    expect(decided()).toEqual(["h1"]);
+  });
+});
+
+describe("the Screener leaves the page with its session", () => {
+  for (const [when, ms] of [["before its first row has left", 0], ["after the first rows", 300], ["under the one Undo", 4_000]] as const) {
+    it(`a bulk left ${when} is carried out whole by the next, once`, async () => {
+      const store = await queueOf(7);
+      const tabA = await mountTab(engineOver(store));
+      await tabA.settle();
+      await tabA.run(() => tabA.get().markAllSpam(() => "sender"));
+      if (ms > 0) await later(ms);
+      await tabA.leave();
+      await later(SETTLED);
+      expect(decides(), "a Screener that is gone sent something").toHaveLength(0);
+      const again = await mountTab(engineOver(store), tabA.world);
+      await again.settle();
+      await later(SETTLED);
+      expect(decided().sort()).toEqual(ALL);
+      expect(onDisk()).toEqual([]);
+    });
+  }
+});
+
+describe("a decision on its way", () => {
+  it("the later word about a sender stands, also when the tab dies before the bulk reaches them", async () => {
+    const store = await queueOf(7);
+    const tabA = await mountTab(engineOver(store));
+    await tabA.settle();
+    await tabA.run(() => tabA.get().markAllSpam(() => "sender"));
+    await later(10);
+    const last = tabA.get().waiting.at(-1)!;
+    await screenOut(tabA, last.id);
+    await tabA.kill();
+    const tabB = await mountTab(engineOver(store));
+    await tabB.settle();
+    await later(SETTLED);
+    expect(decided().sort()).toEqual(ALL);
+    expect(decides().find((m) => (m as { senderId: string }).senderId === last.id)).toMatchObject({ dest: "screened" });
+  });
+
+  it("the other tab does not offer the sender while the answer is awaited", async () => {
+    const store = await freshStore();
+    const tabA = await mountTab(engineOver(store));
+    const tabB = await mountTab(engineOver(await freshStore()));
+    await tabA.settle();
+    let answer = (): void => {};
+    hold = new Promise((done) => { answer = done; });
+    await screenOut(tabA);
+    await later(SETTLED);
+    expect(decided()).toEqual(["h1"]);
+    expect(tabB.get().waiting, "a sender whose decision is on the wire was offered again").toEqual([]);
+    answer();
+    await later(1_000);
+    expect(onDisk()).toEqual([]);
+  });
+
+  it("one the server had before the tab died stands, though fewer letters wait by then", async () => {
+    const store = await freshStore();
+    const second = { ...msg("h1b", "news@bulk.example", "ohmail/Screener"), date: "2026-08-10T08:00:00.000Z" };
+    await store.applyChanges([{ type: "message", op: "create", id: second.id, seq: ++seq, updatedAt: second.updatedAt, entity: second }]);
+    const tabA = await mountTab(engineOver(store));
+    await tabA.settle();
+    hold = new Promise(() => {});
+    await tabA.run(() => tabA.get().markAllSpam(() => "sender"));
+    await later(SETTLED);
+    expect(decided()).toEqual(["h1"]);
+    await tabA.kill();
+    hold = null;
+    // One of the two letters was filed by hand elsewhere meanwhile.
+    await store.applyChanges([{ type: "message", op: "move", id: second.id, seq: ++seq, updatedAt: NOW.toISOString(), entity: { ...second, folder: "INBOX", placeDecided: true } } as SyncChange]);
+    const tabB = await mountTab(engineOver(store));
+    await tabB.settle();
+    await later(1_000);
+    expect(decided(), "the decision was made a second time").toEqual(["h1"]);
+    expect(tabB.get().refused("h1"), "a decision that stands was called refused").toBe(false);
+    expect(onDisk()).toEqual([]);
+  });
+});
+
+describe("the journal of the version before", () => {
+  const entry = (age: number) => [{
+    v: 1, id: "h1", dest: "screened", read: false, scope: "sender", quiet: false,
+    at: NOW.getTime() - age, derived: true, heldIds: ["h1"],
+    from: { name: null, address: "news@bulk.example" },
+  }];
+
+  it("a stranded entry is carried out, once, whichever of two tabs reads it", async () => {
+    const store = await freshStore();
+    window.localStorage.setItem(screenerIntentsKey(null), JSON.stringify(entry(10 * 60_000)));
+    const tabA = await mountTab(engineOver(store));
+    await mountTab(engineOver(store));
+    await tabA.settle();
+    await later(SETTLED);
+    expect(decided()).toEqual(["h1"]);
+    expect(window.localStorage.getItem(screenerIntentsKey(null))).toBeNull();
+  });
+
+  it("one an open tab of that version may still take back waits, and its sender with it", async () => {
+    const store = await freshStore();
+    window.localStorage.setItem(screenerIntentsKey(null), JSON.stringify(entry(1_000)));
+    const tab = await mountTab(engineOver(store));
+    await tab.settle();
+    await later(30_000);
+    expect(decides()).toHaveLength(0);
+    expect(tab.get().waiting).toEqual([]);
+    await later(2 * 60_000);
+    expect(decided()).toEqual(["h1"]);
   });
 });
 

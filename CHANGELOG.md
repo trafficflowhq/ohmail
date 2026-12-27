@@ -21,6 +21,12 @@ release gathers those files into its own section below.
 Signed installers — a real Apple Developer ID and an Authenticode certificate. See
 [Roadmap](README.md#roadmap).
 
+## [2.2.34] — 2026-12-27
+
+### A decision in the Screener is safe between several windows
+
+With ohmail open in more than one window, Undo in the Screener now always takes the decision back: the other window no longer carries it out in the meantime, also when the computer's clock is changed or a window has been asleep. If a window is closed while its Undo still stands, the next one carries the decision out at once, each sender once. A decision over many senders is kept as a whole from the moment you press, so closing the window while the rows are still leaving loses none.
+
 ## [2.2.33] — 2026-12-27
 
 ### The mail about a refused mailbox is on
@@ -26106,7 +26112,8 @@ no network in any of them.
   Gatekeeper, SmartScreen and the AppImage's executable bit all need a manual
   step, and that is a real cost of a preview rather than something to gloss over.
 
-[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.33...HEAD
+[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.34...HEAD
+[2.2.34]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.34
 [2.2.33]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.33
 [2.2.32]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.32
 [2.2.31]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.31

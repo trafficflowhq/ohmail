@@ -12,6 +12,7 @@ import { threadWalk, type Walk } from "@ohmail/client-engine";
 import { nextFrame, type ThreadDomNames } from "../reading/reader-seen.js";
 import type { ThreadWalkChannel } from "../reading/thread-walk-channel.js";
 import { scrollProgrammatically, stampLive } from "../session/programmatic-scroll.js";
+import { useAnchorRelease } from "./opening-release.js";
 import {
   LANDING_ROOM,
   measureLanding,
@@ -67,8 +68,6 @@ export interface ThreadWalkInput {
 
 /** A ceiling, not a schedule: a conversation still growing after this has something else wrong with it. */
 export const ANCHOR_CEILING_MS = 6000;
-/** What may be a person's intent, heard first (capture) on the column's own window. */
-const HANDOVER = ["wheel", "touchmove", "keydown", "pointerdown"] as const;
 
 export interface ThreadWalk {
   /** The index of the letter the reader is on, or -1 before the column is measured. */
@@ -332,44 +331,6 @@ function useLayoutWatch(
       win.removeEventListener("resize", soon);
     };
   }, [scroller, scope, key, measure, look, landOwed, wasClamped, moved, captureMovedAnchor]);
-}
-
-/** The opening gives way to the visible letter after a gesture or the ceiling. */
-function useAnchorRelease(
-  scroller: HTMLElement | null,
-  anchored: { current: boolean },
-  requested: boolean,
-  pin: { current: string | null },
-  initialId: string | undefined,
-  measure: () => void,
-  landingTop: { current: number | null },
-  release: () => void,
-  ceiling: number,
-): void {
-  const prior = useRef(requested);
-  useLayoutEffect(() => {
-    if (prior.current === requested) return;
-    prior.current = anchored.current = requested;
-    if (requested) {
-      pin.current = initialId ?? null;
-      landingTop.current = null;
-      measure();
-    }
-  }, [requested, anchored, pin, initialId, measure, landingTop]);
-  useEffect(() => {
-    const win = scroller?.ownerDocument.defaultView;
-    if (!win || !requested || (!anchored.current && landingTop.current === null)) return;
-    const timer = win.setTimeout(() => (anchored.current = false), ceiling);
-    const handover = (event: Event): void => {
-      const own = event.type === "keydown" || !scroller || event.composedPath().includes(scroller);
-      if (own || !(event.target instanceof win.Element)) release();
-    };
-    for (const ev of HANDOVER) win.addEventListener(ev, handover, true);
-    return () => {
-      win.clearTimeout(timer);
-      for (const ev of HANDOVER) win.removeEventListener(ev, handover, true);
-    };
-  }, [scroller, anchored, requested, landingTop, release, ceiling]);
 }
 
 /**

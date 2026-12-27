@@ -88,18 +88,18 @@ export function useLetterHeadPresentation(props: LetterHeadProps) {
   // A folded phone card is a list item. Its row owns the sender text and context menu.
   const listSender = preview && Boolean(props.selection);
   const hasMenu = !preview || props.markUnread !== undefined;
+  const authors = authorsOf(message);
+  const mineSender = props.pending || (authors.length === 1 && mine(message.from.address));
   const head: Omit<MessageHeadProps, "stamp"> = {
     preview: preview,
     state: props.sendControls,
     staticMetadata: props.pending || listSender ? true : undefined,
     selection: props.selection,
     sender: {
-      name: authorsOf(message).map(nameOf).join(", "),
+      name: authors.map(nameOf).join(", "),
       address: message.from.address,
-      displayAddress: authorsOf(message)
-        .map((author) => displayAddress(author.address))
-        .join(", "),
-      printed: props.pending || mine(message.from.address) ? t("head.youSender") : undefined,
+      displayAddress: authors.map((author) => displayAddress(author.address)).join(", "),
+      printed: mineSender ? t("head.youSender") : undefined,
       expanded: card === `${message.id} from`,
       controls: senderCard,
       onPress: props.pending || listSender ? undefined : person(message.from, `${message.id} from`),

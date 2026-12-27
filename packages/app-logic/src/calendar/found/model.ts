@@ -5,6 +5,7 @@
  */
 import {
   eventTimeOf,
+  instantOf,
   instantOfFloating,
   momentOrUtc,
   type EventTime,
@@ -56,7 +57,10 @@ function alreadyOnOf(
   for (const record of sameTitle) {
     let own = seen.get(record);
     if (own === undefined) {
-      own = eventTimeOf(record.start);
+      // A zoned start in a zone no source knows names no moment: the wall read as UTC is a guess, and must
+      // not decide "already on". Here it skips the record.
+      const saved = eventTimeOf(record.start);
+      own = saved?.kind === "zoned" ? instantOf(saved, zones) : saved;
       seen.set(record, own);
     }
     if (own === null || isDay(own) !== isDay(start)) continue;
