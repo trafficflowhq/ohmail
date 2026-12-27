@@ -56,7 +56,8 @@ export interface ExchangeInvitations {
 const ITEM_ID = /^[A-Za-z0-9+/_-]{16,512}={0,2}$/;
 const ANSWERS: Readonly<Record<string, ExchangeAnswer>> = {
   accepted: "accepted",
-  tentativelyAccepted: "tentative",
+  // Graph's own spelling of the answer is mixed case; the key is the answer written in lower case.
+  tentativelyaccepted: "tentative",
   declined: "declined",
 };
 
@@ -137,7 +138,8 @@ export function makeExchangeInvitations(deps: MicrosoftDeps): ExchangeInvitation
       const one = recordOf(answer.json, deps.zones, deps.clock.now());
       if (one.kind !== "item" || one.item.kind !== "upsert") return { ok: true, value: null };
       const status = isRecord(answer.json.responseStatus) ? answer.json.responseStatus.response : undefined;
-      const said = typeof status === "string" && Object.hasOwn(ANSWERS, status) ? ANSWERS[status]! : null;
+      const key = typeof status === "string" ? status.toLowerCase() : "";
+      const said = Object.hasOwn(ANSWERS, key) ? ANSWERS[key]! : null;
       return { ok: true, value: { event: one.item.event, id: one.item.id, answer: said } };
     },
   };

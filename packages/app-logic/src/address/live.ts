@@ -41,15 +41,40 @@ export function useAddressLive(args: PlaceLiveArgs, own: AddressLiveOwn): Addres
     address,
     direction: side === "all" ? "any" : side,
   });
-  const archiveRows = useMemo(
-    () =>
-      atStamp(
-        derived,
-        archive.items.map(({ hit }) => engine.storePageRow(hit.message)).filter((row) => row !== null),
-      ),
-    [archive.items, engine, derived],
-  );
-  const feed = usePlaceListFeed(args, own, archiveRows);
+  /* One resolver keyed by id, shared by the visible hits and the ready pass: the store is read once
+     per letter, so a letter gone from the store leaves both the rows and the counts. */
+  const projection = useMemo(() => {
+    const read = new Map<string, EngineMessage | null>();
+    const rowOf = (id: string, message: EngineMessage): EngineMessage | null => {
+      if (!read.has(id)) read.set(id, engine.storePageRow(message));
+      return read.get(id) ?? null;
+    };
+    const rows = archive.items
+      .map(({ hit }) => rowOf(hit.message.id, hit.message))
+      .filter((row) => row !== null);
+    const pass = archive.archive;
+    const kept = pass?.state === "ready" ? pass.items.filter((m) => rowOf(m.id, m) !== null) : null;
+    return {
+      rows: atStamp(derived, rows),
+      view: {
+        items: archive.items,
+        counts: archive.counts,
+        coverage: archive.coverage,
+        indexing: archive.indexing,
+        rows,
+        archive:
+          pass?.state === "ready" && kept
+            ? {
+                ...pass,
+                items: kept,
+                /* The total loses only the letters removed, floored at what is left, so a full page stays full. */
+                total: Math.max(pass.total - (pass.items.length - kept.length), kept.length),
+              }
+            : pass,
+      },
+    };
+  }, [archive.archive, archive.counts, archive.coverage, archive.indexing, archive.items, engine, derived]);
+  const feed = usePlaceListFeed(args, own, projection.rows);
   const { placeLabel } = own;
   const model = useAddressList({
     ...feed.list,
@@ -58,7 +83,7 @@ export function useAddressLive(args: PlaceLiveArgs, own: AddressLiveOwn): Addres
     address,
     messages,
     side,
-    archive: { ...archive, rows: archiveRows },
+    archive: projection.view,
     choose: (next) => setChoice({ address, side: next }),
     settled: feed.settled,
     owed: feed.owed,

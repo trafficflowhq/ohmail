@@ -25,6 +25,7 @@ import { useSignal } from "../frame/feeds.js";
 import { usePressWhereOn } from "../frame/room.js";
 import { NONE } from "../host/index.js";
 import { useText } from "../text/index.js";
+import { useResultText } from "../text/use-result-text.js";
 import { FolderRail } from "./FolderRail.js";
 
 const FOLDER_DELETE_SETTLE_MS = 250;
@@ -62,6 +63,7 @@ export function FolderRailSeat() {
   const consent = useConsent();
   const press = usePressWhereOn();
   const rail = useText("rail");
+  const words = useResultText(rail);
   /* A letter dragged from a list: each folder that would take it says so, the one under the pointer most. */
   const dragging = useSignal(useDragFeed());
   const [localPins, setPinned] = useState<readonly string[]>([]);
@@ -93,7 +95,7 @@ export function FolderRailSeat() {
     if (act.kind === "folder_delete" && verdict.kind === "applied") {
       await settleFolderDelete(host.engine, act.folderId);
     }
-    if (verdict.kind === "refused") report(rail("folderVerbFailed"));
+    if (verdict.kind === "refused") report(words.current("folderVerbFailed"));
   });
   if (live === null) return null;
   if (live.ready && live.folders.length === 0 && !(writable && available.length > 0)) return null;

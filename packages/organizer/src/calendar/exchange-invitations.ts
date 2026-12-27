@@ -141,9 +141,9 @@ export async function exchangeInvitationPass(input: ExchangeInvitationInput): Pr
   if (lookup === undefined) return 0;
   const { db, key, memory } = input;
   const nowMs = input.now();
-  const scanned = memory.exchangeScannedAt.get(key.id);
-  if (scanned !== undefined && nowMs - scanned < EXCHANGE_SCAN_EVERY_MS) return 0;
-  remember(memory.exchangeScannedAt, key.id, nowMs);
+  const next = memory.exchangeNextAt.get(key.id);
+  if (next !== undefined && nowMs < next) return 0;
+  remember(memory.exchangeNextAt, key.id, nowMs + EXCHANGE_SCAN_EVERY_MS);
   const settled = settledLetters(memory, key);
   const head = sql`lower(substr(${messageBodies.text}, 1, ${sql.raw(String(HEAD_CHARS))}))`;
   const found = await inConnection(db, key, async ({ tx, held }) =>
@@ -206,6 +206,13 @@ export async function exchangeInvitationPass(input: ExchangeInvitationInput): Pr
       if (answer.reason === "timeout" && input.signal.aborted) break;
       if (answer.reason === "not_found") settle(memory, at);
       else failedOnce(memory, at);
+      // A wait Graph asked for past the next ordinary look holds the connection off that long too.
+      if (answer.reason === "throttled" && answer.retryAfterMs !== null && answer.retryAfterMs > 0)
+        remember(
+          memory.exchangeNextAt,
+          key.id,
+          Math.max(nowMs + EXCHANGE_SCAN_EVERY_MS, input.now() + answer.retryAfterMs),
+        );
       // Graph asked to be left alone, or the sign-in no longer opens: nothing more is asked this turn.
       if (
         answer.reason === "throttled" ||

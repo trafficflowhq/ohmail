@@ -10,6 +10,7 @@
  */
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { cssRect } from "@ohmail/app-logic/geometry";
+import { streamKeyIntent } from "@ohmail/app-logic/streams";
 
 /** How far a hand moves the stream before a pinned marker follows the line again, in px. */
 const LET_GO_PX = 24;
@@ -87,8 +88,9 @@ export function useStreamMarker(port: HTMLElement | null, panel: string | null):
     const onBar = (event: PointerEvent): void => {
       if (event.target === port) byHand();
     };
+    /* One reading of the keys, the stream's: Space on a button is its press, not a scroll gesture. */
     const keys = (event: KeyboardEvent): void => {
-      if (/^(Page(Up|Down)|Home|End| )$/.test(event.key)) byHand();
+      if (streamKeyIntent(event) !== null) byHand();
     };
     port.addEventListener("scroll", onScroll, { passive: true });
     port.addEventListener("wheel", byHand, { passive: true });
