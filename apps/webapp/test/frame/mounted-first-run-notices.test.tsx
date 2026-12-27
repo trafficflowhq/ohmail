@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { FeatureEntry } from "@ohmail/app/host";
 import en from "../../messages/en.json";
 import { json } from "../account/account-harness";
@@ -48,6 +48,11 @@ vi.mock("../../app/(product)/demo/host", async (load) => {
     },
   };
 });
+
+/* The stage is a chunk of its own, loaded in real time while the page's clock is moved by hand. */
+beforeAll(async () => {
+  await import("@ohmail/app/mailboxes/first-run");
+}, 60_000);
 
 afterEach(closeMailPage);
 
