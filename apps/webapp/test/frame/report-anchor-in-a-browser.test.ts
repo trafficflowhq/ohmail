@@ -373,7 +373,8 @@ it.each([false, true])("moves no row when the report leaves a list scrolled to i
   await page.locator(".fr-report .oh-report").first().waitFor({ state: "detached", timeout: 15_000 });
   await page.waitForTimeout(300);
   await capture(page, `reads-end-1024-gone${safari ? "-webkit" : ""}`);
-  expect(await tops(), "every row where it stood").toEqual(before);
+  // A last row drawn only now has not moved; every row that was measured stands.
+  expect(await tops(), "every row where it stood").toMatchObject(before);
 }, 40_000);
 
 it.each([false, true])("follows the list's width as the person widens it, Safari: %s", async (safari) => {

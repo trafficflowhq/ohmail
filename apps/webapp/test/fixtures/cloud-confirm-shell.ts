@@ -533,6 +533,11 @@ export async function tick(ms: number): Promise<void> {
       await flush();
     });
   }
+  // A place whose code is a part of its own is on screen once that part has loaded, which no fake timer brings.
+  await act(async () => {
+    await vi.dynamicImportSettled();
+    await flush();
+  });
 }
 
 /* ── Reading the screen ────────────────────────────────────────────────────────────────────── */
