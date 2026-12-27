@@ -85,13 +85,15 @@ export async function followWidget(
   zone: string,
   navigate: (fragment: string) => void,
   join?: (href: string) => void,
+  current: () => boolean = () => true,
 ) {
   if (!calendarWidgetSelection(generation)) return;
   try {
     if (readWidgetTarget(await resolve(generation)) === null) return;
     await refresh();
     const target = readWidgetTarget(await resolve(generation));
-    if (!target) return;
+    // A queued tap during the refresh supersedes this one: it loses, silently.
+    if (!target || !current()) return;
     if (generation.split("/")[1]?.startsWith("j")) {
       const hit = widgetOccurrence(store, zone, target);
       const href = verifiedCallLink(hit?.record.callLink);

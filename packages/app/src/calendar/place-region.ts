@@ -56,7 +56,16 @@ for (const [alias, key] of Object.entries(CITY_ALIASES)) {
 
 function ownCity(zone: string): City | undefined {
   const name = platformZoneName(zone);
-  return name === null ? undefined : CITY_BY_KEY.get(name.toLowerCase());
+  if (name === null) return undefined;
+  const direct = CITY_BY_KEY.get(name.toLowerCase());
+  if (direct !== undefined) return direct;
+  // A name the map does not hold may still be a platform alias; the platform says which city it is.
+  try {
+    const resolved = new Intl.DateTimeFormat("en", { timeZone: name }).resolvedOptions().timeZone;
+    return CITY_BY_KEY.get(resolved.toLowerCase());
+  } catch {
+    return undefined;
+  }
 }
 
 export function placeRegion(zone: string | null | undefined, deviceZone: string) {

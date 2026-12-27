@@ -5,6 +5,7 @@
 import type { EngineMessage } from "@ohmail/wire";
 import { createContext, useContext, useMemo, useState } from "react";
 import type { AddressView } from "./archive.js";
+import { displayAddress } from "../text/idn.js";
 import { newestFirst, usePlaceList, type PlaceList, type PlaceListInput } from "../place-list/place-list.js";
 
 export type AddressSide = "all" | "from" | "to";
@@ -78,12 +79,21 @@ export function useAddressList(input: AddressInput): AddressModel {
     return { from: fromThem, to: toThem, all: both };
   }, [messages, address]);
   const letters = archive?.rows ?? (side === "from" ? from : side === "to" ? to : all);
+  /* The heading reads the newest name once per set of letters, not once per keystroke of the query. */
+  const name = useMemo(
+    () => newestName([...all, ...letters].sort(newestFirst), address),
+    [all, letters, address],
+  );
   const rows = useMemo(() => {
     const text = query.trim().normalize("NFC").toLowerCase();
     if (!text) return letters;
     const words = text.split(/\s+/);
     return letters.filter((letter) => {
-      const people = [letter.from, ...recipientsOf(letter)].flatMap(({ name, address }) => [name, address]);
+      /* Each participant also answers under the domain the screen shows, so the shown spelling finds it. */
+      const people = [letter.from, ...recipientsOf(letter)].flatMap(({ name, address }) => {
+        const shown = displayAddress(address);
+        return shown === address ? [name, address] : [name, address, shown];
+      });
       const written = [letter.subject, letter.snippet, letter.body, letter.attachment?.filename, ...people]
         .join(" ")
         .toLowerCase();
@@ -113,7 +123,7 @@ export function useAddressList(input: AddressInput): AddressModel {
   return {
     list,
     address,
-    name: newestName([...all, ...letters].sort(newestFirst), address),
+    name,
     side,
     query,
     setQuery: (text) => setFilter({ address, text }),

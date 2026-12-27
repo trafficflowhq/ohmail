@@ -366,7 +366,13 @@ function Problem({
   }
   return (
     <div className="sync-line sync-issue">
-      <span className="sync-warning" role="img" aria-label={t(row.issue)} tabIndex={0}>
+      <span
+        className="sync-warning"
+        role="img"
+        aria-label={t(row.issue)}
+        aria-describedby={nameId}
+        tabIndex={0}
+      >
         <Icon name="warn" size={16} />
         <span className="sync-reason">{t(row.issue)}</span>
       </span>

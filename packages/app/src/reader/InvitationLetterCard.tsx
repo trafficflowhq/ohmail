@@ -26,6 +26,7 @@ import { useLetterWays } from "./invitation-letter-ways.js";
 import type { CalendarEventFace } from "../calendar/faces.js";
 import { useInvitationFiling } from "./use-invitation-filing.js";
 import { refusedAnswer, useLetterRemoval } from "./invitation-letter-acts.js";
+import { useCalendarLetter } from "../calendar/use-event-letters.js";
 
 export interface InvitationLetterProps {
   message: EngineMessage;
@@ -335,6 +336,7 @@ export function PendingInvitationControls({
   const text = useText("readerInvitation");
   const { files } = useDoors();
   const { detailsFrom, message } = invitation;
+  const letter = useCalendarLetter(message.id, message.mailboxId);
   const hold = files?.hold;
   // The preview can outlive the reader that began loading the calendar attachment.
   useEffect(() => detailsFrom && hold?.(message.id), [detailsFrom, hold, message.id]);
@@ -352,7 +354,7 @@ export function PendingInvitationControls({
     label: t("actions.openLetter"),
     link: {
       label: invitation.message.subject,
-      onPress: () => commands.go({ place: "ohbox", open: invitation.message.id }),
+      onPress: letter ? letter.open : () => commands.go({ place: "ohbox", open: invitation.message.id }),
     },
   });
   return render({

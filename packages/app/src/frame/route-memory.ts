@@ -73,8 +73,10 @@ export function useListReturn(host: FrameHost) {
         beforeCalendar.current = departingOhbox;
         rememberMailView(scope, departingOhbox);
       }
-      if (here.place === "ohbox" && (next.place === "search" || next.place === "screener"))
-        beforeTransient.current = departingOhbox;
+      // A departure from Ohbox refreshes the memory: browser Back can revisit Ohbox without this callback.
+      if (here.place === "ohbox")
+        beforeTransient.current =
+          next.place === "search" || next.place === "screener" ? departingOhbox : null;
       if (next.place !== "ohbox") return;
       if (isCalendarPlace(here.place)) {
         const saved = beforeCalendar.current;

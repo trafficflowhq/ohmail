@@ -39,7 +39,7 @@ function observanceOf(c: Component, room: number): Observance | null | "too_many
   const from = fileOffsetOf(firstFilled(c, "TZOFFSETFROM"));
   const to = fileOffsetOf(firstFilled(c, "TZOFFSETTO"));
   if (start === null || from === null || to === null) return null;
-  const rule = propertyOf(c, "RRULE");
+  const rule = firstFilled(c, "RRULE");
   const lists = propertiesOf(c, "RDATE");
   // Counted on the text, before a list is cut into its dates.
   if (lists.reduce((sum, p) => sum + listLength(p.value), 0) > room) return "too_many";
@@ -60,7 +60,7 @@ function observanceOf(c: Component, room: number): Observance | null | "too_many
  * is one this file does not define. Blocks without their three required lines are left out.
  */
 export function zoneDefinitionOf(c: Component): ZoneDefinition | null {
-  const tzid = propertyOf(c, "TZID")?.value.trim() ?? "";
+  const tzid = firstFilled(c, "TZID")?.value.trim() ?? "";
   if (tzid === "" || tzid.length > MAX_ZONE_NAME_CHARS) return null;
   const observances: Observance[] = [];
   let onsets = 0;

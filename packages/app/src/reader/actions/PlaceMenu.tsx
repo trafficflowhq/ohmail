@@ -2,7 +2,7 @@ import { useContext, useEffect, useRef, type RefObject } from "react";
 import { StepPastSenderContext, useListVisit } from "@ohmail/app-logic/reading";
 import { PILE_VERB_KEY } from "@ohmail/app-logic/screener";
 import type { ScreeningDest } from "@ohmail/app-logic/press/sender-screening";
-import { Menu, MenuItem, MenuRule, type IconName } from "@ohmail/ui/base";
+import { Menu, MenuItem, MenuRule, isComposingKey, type IconName } from "@ohmail/ui/base";
 import type { EngineMessage } from "@ohmail/wire";
 import { useFrame } from "../../frame/commands.js";
 import { useText } from "../../text/index.js";
@@ -159,18 +159,15 @@ export function PlaceMenu({
       initialFocus={first}
       onKey={(e) => {
         // A composing key belongs to the input method: keep it, route nothing, skip the toolbar fallback.
-        if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return true;
+        if (isComposingKey(e.nativeEvent)) return true;
         if (armed) armTimer();
-        if (e.ctrlKey || e.metaKey || e.altKey) return false;
+        if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return false;
         const key = e.key.toLowerCase();
         const hit = place.places.find((p) => p.key === key);
         if (!hit && key !== SPAM_KEY && key !== "s") return false;
-        /* A held key is one press: consume the repeats, act only on the first. */
-        if (e.repeat) {
-          e.preventDefault();
-          return true;
-        }
         e.preventDefault();
+        /* A held key is one press: consume the repeats, act only on the first. */
+        if (e.repeat) return true;
         if (hit || key === SPAM_KEY) {
           choose(hit ? hit.dest : "spam");
           return true;

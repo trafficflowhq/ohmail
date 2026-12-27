@@ -840,7 +840,7 @@ export function OwnEnd() {
  * THE ONE CONTROL OVER A FOLDED HISTORY, on every surface that renders one (this file and the
  * framed body in `MessageBody`). A real button: Enter and Space come with the element, and it keeps
  * its place in the tree when the history mounts after it, so focus stays on it. `aria-controls`
- * names the region that exists only while open.
+ * names the region: it stays in the tree while the history is folded, hidden and empty.
  */
 export function HistoryToggle({ open, controls, onToggle }: { open: boolean; controls: string; onToggle: () => void }) {
   return (
@@ -922,8 +922,12 @@ export function BodyText({ text, rich, richHistory, ownImages = NO_OWN_IMAGES, f
   const toggle = (
     <HistoryToggle key="t" open={open} controls={region} onToggle={(richHistory ?? range)?.envelope && onOpenEnvelope ? onOpenEnvelope : () => setOpenedFor(open ? null : key)} />
   );
+  // The region stays in the tree folded — hidden and empty — so the button's aria-controls always
+  // names an element, and opening and folding fill and empty that one element.
   const shown = (children: ReactNode): ReactNode =>
-    open ? <div key="h" id={region} className="msg-history">{children}</div> : null;
+    open
+      ? <div key="h" id={region} className="msg-history">{children}</div>
+      : <div key="h" id={region} hidden />;
 
   if (useRich && richHistory) {
     const before = renderNodes(richHistory.before, "b", ownImages, links);

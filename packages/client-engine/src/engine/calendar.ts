@@ -45,6 +45,12 @@ type CalendarRead =
   | { kind: "ok" | "pending" | "stalled" }
   | { kind: "failed"; word: "sign_in_refused" | "unavailable" };
 
+/** A `to` written as a bare day ends at that day's last instant, not at its midnight. */
+function spanEnd(to: Date | string): Date {
+  const at = new Date(to);
+  return typeof to === "string" && /^\d{4}-\d{2}-\d{2}$/.test(to) ? new Date(at.getTime() + 86_400_000 - 1) : at;
+}
+
 export abstract class EngineCalendar extends EngineLifecycle {
   /** Whether the account's local calendar intents have finished loading. */
   calendarQueueReady(): boolean {
@@ -239,7 +245,7 @@ export abstract class EngineCalendar extends EngineLifecycle {
     if (!snapshot || this.snapshotUnavailable) return false;
     const named = span === undefined
       ? undefined
-      : { from: new Date(span.from).toISOString(), to: new Date(span.to).toISOString() };
+      : { from: new Date(span.from).toISOString(), to: spanEnd(span.to).toISOString() };
     let cursor: string | undefined;
     let wrote = false;
     for (;;) {

@@ -29,9 +29,9 @@ export interface DialogProps {
   hot?: boolean;
   /** The sentence is about one of the two apps: it ends in that app's own dot. */
   product?: "mail" | "cal";
-  /** At most one line under it. */
+  /** At most one line under it; it is the dialog description. */
   line?: string;
-  /** Use the line as the dialog description and announce changes to it. */
+  /** Announce changes to the line as a live status. */
   announceLine?: boolean;
   /** `delete`: Enter confirms wherever the keys are. */
   kind?: "delete";
@@ -101,7 +101,7 @@ export function Dialog(props: DialogProps) {
     under,
   } = props;
   const name = useId();
-  const description = line && announceLine ? `${name}-line` : undefined;
+  const description = line ? `${name}-line` : undefined;
   /* What a press came to is said when it appears: by a change inside a region that stands. */
   const held = useSaidOnArrival(Boolean(props.open && props.said && !props.said.refused)) ? true : undefined;
   const keys = (e: KeyboardEvent<HTMLDivElement>) => {

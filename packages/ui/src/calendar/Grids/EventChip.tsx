@@ -12,7 +12,7 @@ import type {
 import { Icon } from "../../icons/Icon.js";
 import { cx, toneOf, toneStyle, type CalendarTone } from "../tone.js";
 import { useEventTitle } from "../use-event-title.js";
-import { DescriptionWords } from "../DescriptionWords.js";
+import { DescriptionWords, useDescriptionWords } from "../DescriptionWords.js";
 import { CalendarSquare } from "./CalendarSquare.js";
 import { blockLayout, type BlockPlace } from "./chip-layout.js";
 import "./event-chip.css";
@@ -364,18 +364,21 @@ export function EventChip(p: EventChipProps) {
   return p.state === "draft" && p.drag !== "copy" ? <ArrivingDraft {...p} /> : <Chip {...p} />;
 }
 
+function Pill(p: EventPillProps) {
+  const { attrs, words } = useDescriptionWords(p.description);
+  return (
+    <button {...shared(p, p.style)} {...attrs}>
+      {lead(p)}
+      <ChipTitle title={p.title} state={p.state} lines={1} />
+      {tail(p)}
+      {p.dayEdges && <DayGrips {...p.dayEdges} />}
+      {words}
+    </button>
+  );
+}
 function Chip(p: EventChipProps) {
   if (p.size === "block") return <Block {...p} />;
-  if (p.size === "pill") {
-    return (
-      <button {...shared(p, p.style)} aria-description={p.description}>
-        {lead(p)}
-        <ChipTitle title={p.title} state={p.state} lines={1} />
-        {tail(p)}
-        {p.dayEdges && <DayGrips {...p.dayEdges} />}
-      </button>
-    );
-  }
+  if (p.size === "pill") return <Pill {...p} />;
   return (
     <button {...shared(p, p.style)} data-run={p.run ? "" : undefined}>
       {lead(p)}
