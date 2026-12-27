@@ -144,7 +144,7 @@ export interface PlaceSuggesterConfig {
 export interface PlaceSuggesterDeps {
   /** The lookup of the geocoder's name, at every call. Required: a default would ship a branch never run. */
   readonly resolver: HostResolver;
-  /** The clock of the limits, the cache and the holds, in ms. Absent: the wall clock. */
+  /** The clock of the limits, the cache and the holds, in ms. Absent: elapsed ms since the program started. */
   readonly now?: () => number;
 }
 
@@ -208,7 +208,7 @@ function retryAfterMs(raw: string | string[] | undefined, fallback: number): num
 interface AccountPace { tokens: number; at: number; minuteFrom: number; inMinute: number; calledAt: number }
 
 export function makePlaceSuggester(cfg: PlaceSuggesterConfig, deps: PlaceSuggesterDeps): PlaceSuggester {
-  const now = deps.now ?? Date.now;
+  const now = deps.now ?? (() => performance.now());
   const paces = new Map<string, AccountPace>();
   let sweptAt = 0;
   let calls: number[] = [];

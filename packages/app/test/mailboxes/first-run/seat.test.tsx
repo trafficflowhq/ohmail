@@ -13,7 +13,7 @@
  * account under the same frame meets nothing of the first.
  */
 import type { EngineMessage } from "@ohmail/wire";
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { OhmailEngine } from "@ohmail/client-engine";
@@ -204,7 +204,14 @@ function seated(o: Seated) {
     </TextProvider>
   );
   const view = render(frame(o.scope ?? SCOPE));
-  return { mail, address, as: (scope: string) => view.rerender(frame(scope)), unmount: view.unmount };
+  return {
+    mail,
+    address,
+    as: (scope: string) => view.rerender(frame(scope)),
+    unmount: view.unmount,
+    /** The next opening of the same account on this device. */
+    again: () => render(frame(o.scope ?? SCOPE)),
+  };
 }
 
 beforeEach(() => {
@@ -604,7 +611,7 @@ describe("the guided decision is the Screener's own", () => {
       organizeConsentedAt: "2026-11-02T00:00:00.000Z",
       initialImportCompletedAt: "2026-11-02T01:00:00.000Z",
     });
-    const { mail, unmount } = seated({
+    const { mail, unmount, again } = seated({
       mailboxes: async () => [organized],
       verbs: verbs({ ai: "on" }),
       letters: [letter("m1"), letter("m2")],
@@ -622,14 +629,19 @@ describe("the guided decision is the Screener's own", () => {
     );
     await answered();
     expect(title()).toBe(O.noOneWaits.replace(/\.$/, ""));
-    /* The decision is committed with the frame, as one taken in the Screener is: once. */
+    /* A frame that goes away inside the undo window sends nothing itself: the press stands on this device, and the
+       next opening carries it out, as one taken in the Screener is: once. */
     unmount();
+    await settle();
+    expect(mail.mutations).toEqual([]);
+    again();
+    await waitFor(() => expect(mail.mutations).not.toEqual([]), { timeout: 8_000 });
     await settle();
     expect(mail.mutations.filter((m) => JSON.stringify(m).includes("ben@kiln.example"))).toHaveLength(1);
     /* One write: the sender's own rule. No letter of theirs is marked read by it. */
     expect(mail.mutations.map((m) => m.kind)).toEqual(["rule_create"]);
     expect(mail.mutations[0]).toMatchObject({ ruleKind: "sender", match: "ben@kiln.example" });
-  });
+  }, 20_000);
 });
 
 describe("what the run says of the account is what the ground holds of it", () => {

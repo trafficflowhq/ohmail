@@ -1,5 +1,6 @@
-import { useId, type MouseEventHandler, type ReactNode } from "react";
+import { useId, useRef, type MouseEventHandler, type ReactNode } from "react";
 import { Button } from "../Primitives/Button.js";
+import { useReplacementFocus } from "../use-replacement-focus.js";
 import { EndDot } from "../Primitives/EndDot.js";
 import type { IconName } from "../../icons/Icon.js";
 import { useSaidOnArrival } from "../said-on-arrival.js";
@@ -77,9 +78,19 @@ function NoticeCard({
   const held = useSaidOnArrival(true) ? true : undefined;
   const small = compact === true;
   const titleId = useId();
+  const root = useRef<HTMLDivElement>(null);
+  const replacement = useReplacementFocus(
+    root,
+    progressPercent !== undefined
+      ? ".oh-notice-meter"
+      : ".oh-notice-acts button:not(:disabled):not([aria-disabled=true])",
+  );
   const collapsed = disclosure?.collapsed === true;
   return (
     <div
+      ref={root}
+      onFocus={replacement.onFocus}
+      onBlur={replacement.onBlur}
       className="oh-notice"
       role="status"
       aria-labelledby={small ? titleId : undefined}
@@ -112,6 +123,7 @@ function NoticeCard({
         <div
           className="oh-notice-meter"
           role="progressbar"
+          tabIndex={-1}
           aria-label={title}
           aria-valuenow={progressPercent ?? undefined}
         >

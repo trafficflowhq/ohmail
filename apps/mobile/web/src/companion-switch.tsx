@@ -33,18 +33,19 @@ export function companionSwitch(
     const absent = os !== "ios" && state === "absent";
     const error = useText("viewError");
     const [ask, setAsk] = useState(false);
-    const [failed, setFailed] = useState(false);
+    // Which sentence names the failure: the app never opened, or the store never opened.
+    const [failed, setFailed] = useState<null | "companion.failed" | "companion.storeFailed">(null);
     const pressing = useRef(false);
     async function open() {
       if (pressing.current) return;
-      setFailed(false);
+      setFailed(null);
       pressing.current = true;
       try {
         const missing = absent || (await door.open({ to: "last" }) === "absent");
         if (!missing || (os !== "ios" && door.state.read() === "here")) setAsk(false);
         else if (!ask) setAsk(true);
       } catch {
-        setFailed(true);
+        setFailed("companion.failed");
         if (!ask) setAsk(true);
       } finally {
         pressing.current = false;
@@ -55,9 +56,9 @@ export function companionSwitch(
       pressing.current = true;
       try {
         if (await door.get()) setAsk(false);
-        else setFailed(true);
+        else setFailed("companion.storeFailed");
       } catch {
-        setFailed(true);
+        setFailed("companion.storeFailed");
       } finally {
         pressing.current = false;
       }
@@ -66,7 +67,7 @@ export function companionSwitch(
     useEffect(() => {
       if (os !== "ios" && state === "here") {
         setAsk(false);
-        setFailed(false);
+        setFailed(null);
       }
     }, [state, os]);
     const app = door.product;
@@ -80,8 +81,8 @@ export function companionSwitch(
           onSwitch={(to) => { if (to === (mail ? "mail" : "cal")) void open(); }}
         />
         {ask ? (
-          <Dialog open title={t("companion.title", { app })} line={os === "ios" ? t("companion.failed") : t("companion.line", { app })} keysOn="cancel"
-            said={failed && os !== "ios" ? { line: t("companion.failed"), refused: true } : undefined}
+          <Dialog open title={t("companion.title", { app })} line={os === "ios" ? (failed ? t(failed, { os }) : t("companion.failed")) : t("companion.line", { app })} keysOn="cancel"
+            said={failed && os !== "ios" ? { line: t(failed, { os }), refused: true } : undefined}
             confirm={os === "ios" ? { label: error("tryAgain"), onPress: () => void open() } : store}
             second={os === "ios" ? store : undefined}
             cancel={{ label: t("companion.cancel") }} onClose={() => setAsk(false)}

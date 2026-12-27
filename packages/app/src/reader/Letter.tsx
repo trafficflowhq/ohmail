@@ -124,7 +124,7 @@ export function Letter(props: LetterViewProps) {
       data-body-ready={letterReady(message, body) ? "" : undefined}
     >
       {sendAnnouncement(pendingSend)}
-      {look === "tint" && unread ? <span className="oh-vh">{messageText("rowUnread")}</span> : null}
+      {unread ? <span className="oh-vh">{messageText("rowUnread")}</span> : null}
       <Message
         readerCard
         clip={clip}

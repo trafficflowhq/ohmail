@@ -56,12 +56,15 @@ export function QuickLook(props: QuickLookProps) {
   const renderPortal = useContext(portalRenderer);
   const { open, onClose, label, kind, prev, next, pages, hints, children } = props;
   const stage = useRef<HTMLDivElement | null>(null);
-  // The arrow wrapper that held the keys, so their loss can be told from a shift inside the stage.
+  // The arrow or page button that held the keys, so their loss can be told from a shift inside the stage.
   const side = useRef<HTMLElement | null>(null);
-  const watchSide = (event: FocusEvent<HTMLDivElement>) => {
-    const wrapper = (event.target as HTMLElement).closest("[data-side]");
-    if (wrapper instanceof HTMLElement) {
-      side.current = wrapper;
+  const watchSide = (event: FocusEvent<HTMLElement>) => {
+    const button = (event.target as HTMLElement).closest("button");
+    if (
+      button instanceof HTMLElement &&
+      (button.closest("[data-side]") || button.closest(".oh-quicklook-pager"))
+    ) {
+      side.current = button;
     } else if (event.target !== document.body) {
       side.current = null;
     }
@@ -72,8 +75,8 @@ export function QuickLook(props: QuickLookProps) {
       side.current = null;
       return;
     }
-    const wrapper = side.current;
-    if (!wrapper || wrapper.isConnected) return;
+    const holder = side.current;
+    if (!holder || holder.isConnected) return;
     const active = document.activeElement;
     if (active && active !== document.body && active.isConnected) return;
     const dialog = stage.current?.closest('[role="dialog"]');
@@ -120,7 +123,7 @@ export function QuickLook(props: QuickLookProps) {
       first={(box) => box}
       onKey={keys}
     >
-      {quickLookHead(props)}
+      {quickLookHead(props, watchSide)}
       <div className="oh-quicklook-stage" ref={stage} onFocusCapture={watchSide}>
         {prev ? round("prev", prev, "back") : null}
         <div className="oh-quicklook-look" data-kind={kind}>
@@ -157,9 +160,12 @@ export function QuickLook(props: QuickLookProps) {
   );
 }
 
-function quickLookHead({ name, facts, pageCount, pages, all, download, close, onClose }: QuickLookProps) {
+function quickLookHead(
+  { name, facts, pageCount, pages, all, download, close, onClose }: QuickLookProps,
+  watch: (event: FocusEvent<HTMLElement>) => void,
+) {
   return (
-    <header className="oh-quicklook-head">
+    <header className="oh-quicklook-head" onFocusCapture={watch}>
       <div className="oh-quicklook-id">
         <b className="oh-quicklook-name">{name}</b>
         <span className="oh-quicklook-facts">{facts}</span>

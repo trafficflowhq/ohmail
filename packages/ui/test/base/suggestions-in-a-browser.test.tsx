@@ -681,12 +681,12 @@ describe("a held conversation square", () => {
     const page = await mount("squares", { phone: true });
     try {
       const square = page.getByRole("button", { name: "Message" });
-      await square.dispatchEvent("pointerdown", { pointerType: "touch", bubbles: true });
+      await square.dispatchEvent("pointerdown", { pointerType: "touch", isPrimary: true, bubbles: true });
       const preview = page.getByText("Preview of the message");
       await preview.waitFor({ state: "visible" });
       const background = await preview.evaluate((el) => getComputedStyle(el).backgroundColor);
       expect(background).not.toBe("rgba(0, 0, 0, 0)");
-      await square.dispatchEvent("pointerup", { pointerType: "touch", bubbles: true });
+      await square.dispatchEvent("pointerup", { pointerType: "touch", isPrimary: true, bubbles: true });
     } finally {
       await page.close();
     }

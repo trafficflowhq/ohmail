@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { useHoursScroller } from "../../src/calendar/grid/index.js";
 
 let height = 420;
+let heightOf: ((hourPx: number) => number) | null = null;
 let notify: (() => void) | null = null;
 class Observer {
   constructor(callback: () => void) {
@@ -15,6 +16,7 @@ class Observer {
 beforeEach(() => {
   vi.stubGlobal("ResizeObserver", Observer);
   height = 420;
+  heightOf = null;
   notify = null;
   drawn.length = 0;
 });
@@ -42,23 +44,25 @@ function Hours({ fixed }: { readonly fixed?: boolean }) {
       onScroll={hours.onScroll}
       ref={(el) => {
         hours.ref.current = el;
-        if (el !== null) Object.defineProperty(el, "clientHeight", { configurable: true, get: () => height });
+        if (el !== null)
+          Object.defineProperty(el, "clientHeight", {
+            configurable: true,
+            get: () => heightOf?.(hours.hourPx) ?? height,
+          });
       }}
     />
   );
 }
 
-it("a grown fitted grid counts the hours below into view without a scroll", () => {
+it("settles where the grid's own height follows its hours", () => {
+  // The browser's layout: taller hours make a shorter room, and the shorter room asks for lower hours.
+  heightOf = (hourPx) => (hourPx > 38 ? 900 : 1000);
   const el = render(<Hours />).getByTestId("hours");
-  act(() => {
-    el.scrollTop = 28;
-    el.dispatchEvent(new Event("scroll", { bubbles: true }));
-  });
-  expect(drawn.at(-1)).toEqual({ from: 60, to: 960 });
-  height = 560;
+  expect(el.isConnected, "the grid drew without end and was taken down").toBe(true);
+  const settled = drawn.length;
   act(() => notify?.());
-  expect(drawn.at(-1)).toEqual({ from: 60, to: 1260 });
-  expect(el.scrollTop).toBe(28);
+  act(() => notify?.());
+  expect(drawn.length - settled, "one measurement, at most one new height").toBeLessThanOrEqual(2);
 });
 
 it("an unchanged measurement adds no draw for a fixed grid", () => {

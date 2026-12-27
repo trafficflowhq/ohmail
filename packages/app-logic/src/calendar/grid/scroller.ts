@@ -102,39 +102,6 @@ function clearTop(
   return Math.max(0, top - room);
 }
 
-/** Measures the sheet and reads the bounds the way a scroll does. A fitted grid whose hour height changed sets the
-    new height and returns, so placement runs at the new scale before the bounds are read; otherwise only bounds that
-    differ move the hours and ask for a draw. */
-function measureGrid(
-  node: HTMLDivElement,
-  o: {
-    hourPx: number;
-    fixedHourHeight: boolean | undefined;
-    fitBehindDock: boolean | undefined;
-    spanHours: number;
-    setFittedHour: Dispatch<SetStateAction<number>>;
-    inView: RefObject<{ from: number; to: number } | null>;
-    roomOf: RefObject<{ height: number; view: number } | null>;
-    draw: Dispatch<SetStateAction<number>>;
-  },
-): void {
-  const { view, air, least } = gridRoom(node);
-  if (!o.fixedHourHeight) {
-    const height = o.fitBehindDock ? node.clientHeight : view;
-    const fitted = height > 0 ? fitHour(height - 2 * air, o.spanHours, least) : null;
-    if (fitted !== null && fitted !== o.hourPx) {
-      o.setFittedHour(fitted);
-      return;
-    }
-  }
-  if (view <= 0) return;
-  const next = { from: (node.scrollTop / o.hourPx) * 60, to: ((node.scrollTop + view) / o.hourPx) * 60 };
-  if (o.inView.current?.from === next.from && o.inView.current?.to === next.to) return;
-  if (o.inView.current !== null) o.roomOf.current = null;
-  o.inView.current = next;
-  o.draw((n) => n + 1);
-}
-
 export function useHoursScroller(input: HoursScrollerInput): HoursScroller {
   const { hours, room, fitBehindDock, fixedHourHeight, hourDefault } = input;
   const ref = useRef<HTMLDivElement | null>(null);
@@ -145,6 +112,21 @@ export function useHoursScroller(input: HoursScrollerInput): HoursScroller {
   const seen = useRef<string | null>(null);
   const [, draw] = useState(0);
   const spanHours = (hours.to - hours.from) / 60;
+
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (el === null || fixedHourHeight) return;
+    const measure = () => {
+      const { view, air, least } = gridRoom(el);
+      const height = fitBehindDock ? el.clientHeight : view;
+      if (height > 0) setFittedHour(fitHour(height - 2 * air, spanHours, least));
+    };
+    measure();
+    if (typeof ResizeObserver !== "function") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [room, spanHours, fitBehindDock, fixedHourHeight]);
 
   const placedFor = useRef<{ key: string; hourPx: number } | null>(null);
   /* The minute at the top, as last placed or scrolled to. A shorter grid's offset is clamped by the browser before
@@ -194,19 +176,7 @@ export function useHoursScroller(input: HoursScrollerInput): HoursScroller {
   useLayoutEffect(() => {
     roomOf.current = null;
   });
-  // A draw or a new height changes the room the hours have; a scroll cannot. One measurement for both grid kinds,
-  // after placement: a new fitted height is set first, so the bounds are read at the new scale.
-  useLayoutEffect(() => {
-    const node = ref.current;
-    if (node === null) return;
-    const watch = { hourPx, fixedHourHeight, fitBehindDock, spanHours, setFittedHour, inView, roomOf, draw };
-    const measure = () => measureGrid(node, watch);
-    measure();
-    if (typeof ResizeObserver !== "function") return;
-    const observer = new ResizeObserver(measure);
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, [hourPx, fixedHourHeight, room, spanHours, fitBehindDock]);
+  useFixedHourRoom(ref, hourPx, !!fixedHourHeight, room, inView, roomOf, draw);
 
   useLayoutEffect(() => {
     const el = ref.current;
@@ -249,4 +219,37 @@ export function useHoursScroller(input: HoursScrollerInput): HoursScroller {
       pressed.current = id;
     },
   };
+}
+
+/* With a fixed hour height nothing measures the sheet into the hours, so a growth without a scroll would leave the
+   hours below counted as out of sight. Read the room the same way a scroll does: once after the placement, and on
+   every resize. Only bounds that differ move the hours and ask for a draw; the scroll itself is never written. */
+function useFixedHourRoom(
+  el: RefObject<HTMLDivElement | null>,
+  hourPx: number,
+  fixed: boolean,
+  room: unknown,
+  inView: RefObject<{ from: number; to: number } | null>,
+  roomOf: RefObject<{ height: number; view: number } | null>,
+  draw: Dispatch<SetStateAction<number>>,
+): void {
+  useLayoutEffect(() => {
+    const node = el.current;
+    if (node === null || !fixed) return;
+    const measure = () => {
+      const view = gridRoom(node).view;
+      if (view <= 0) return;
+      const next = { from: (node.scrollTop / hourPx) * 60, to: ((node.scrollTop + view) / hourPx) * 60 };
+      if (inView.current !== null && inView.current.from === next.from && inView.current.to === next.to)
+        return;
+      if (inView.current !== null) roomOf.current = null;
+      inView.current = next;
+      draw((n) => n + 1);
+    };
+    measure();
+    if (typeof ResizeObserver !== "function") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [el, hourPx, fixed, room, inView, roomOf, draw]);
 }

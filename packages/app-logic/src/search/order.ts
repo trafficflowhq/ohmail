@@ -65,8 +65,8 @@ export function orderHits(
     });
     decorated.sort((x, y) => {
       const byTime = dir === -1 ? y.at - x.at : x.at - y.at;
-      const byId = dir === -1 ? y.id.localeCompare(x.id) : x.id.localeCompare(y.id);
-      return byTime || byId;
+      // Lazy: undated pairs subtract to NaN and still need the id tie break.
+      return byTime || (dir === -1 ? y.id.localeCompare(x.id) : x.id.localeCompare(y.id));
     });
     return decorated.map((d) => d.hit);
   }

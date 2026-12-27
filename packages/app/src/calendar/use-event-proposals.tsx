@@ -16,6 +16,7 @@ import { fragmentOf } from "../frame/route.js";
 import { useCalendarOwnAddresses } from "./own-addresses.js";
 import { useLocale, useText, useTimeZone } from "../text/index.js";
 import { canProposeRecord, eventOwned, onSharedCalDav } from "./editable-event.js";
+import { calendarComposing } from "./event-card-keys.js";
 import type { CalendarEventFace } from "./faces.js";
 import { calendarInterval } from "./event-words.js";
 import { changedTimes, type EventChange } from "./event-time-change.js";
@@ -212,9 +213,7 @@ function useProposalMail(port: CalendarPort) {
     lifetime.current = id;
     setSent([]);
     sending.current = false;
-    return () => {
-      lifetime.current = null;
-    };
+    return () => void (lifetime.current = null);
   }, [port, host.engine]);
 
   const pending = () => [
@@ -365,6 +364,7 @@ export function ProposalQuestion({
       className="cal-event-panel"
       data-proposal=""
       onKeyDown={(event) => {
+        if (calendarComposing(event.nativeEvent)) return;
         if (event.key === "Escape") {
           event.preventDefault();
           event.stopPropagation();
