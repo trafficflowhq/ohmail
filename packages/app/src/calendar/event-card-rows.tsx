@@ -5,6 +5,7 @@ import type { EventCardRow } from "@ohmail/ui/calendar";
 import { NONE, type HostContract } from "../host/index.js";
 import { useLocale, useText, type Text } from "../text/index.js";
 import { useCalendarOwnAddresses } from "./own-addresses.js";
+import { letterLabel } from "./letter-label.js";
 import { eventDetails } from "./event-card-details.js";
 import type { CalendarEventFace } from "./faces.js";
 import type { useEventLetters } from "./use-event-letters.js";
@@ -44,7 +45,7 @@ function EventLetterHistory({ links }: { links: Links }) {
           onPress={letter.open}
           describedBy={links.length > 1 ? descId : undefined}
         >
-          {letter.subject?.trim() ? letter.subject : t("actions.openLetter")}
+          {letterLabel(letter.subject, t)}
         </Button>
         {links.length > 1 && (
           <span id={descId} hidden>

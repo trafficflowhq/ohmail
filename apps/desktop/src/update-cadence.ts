@@ -141,9 +141,6 @@ export function lineOf(report: UpdateReport): UpdateOffer | null {
     ...(failed ? { failed } : {}),
   });
   if (report.state === "available") return line("available", `available:${version}`);
-  if (report.state === "downloading" && report.progressPercent !== undefined) {
-    return { kind: "downloading", version, key: `downloading:${version}`, progressPercent: report.progressPercent };
-  }
   if (report.state === "failed" && report.downloadFailed) {
     /* A press's failure is said at once. A scheduled one is said once a day, not under each check's new stamp. */
     const at = report.pressedAt;
@@ -160,7 +157,13 @@ export function lineOf(report: UpdateReport): UpdateOffer | null {
       ? line("failed", key, "install")
       : { kind: "failed", version, key, failed: "install" };
   }
-  if (report.state === "downloading") return { kind: "downloading", version, key: `downloading:${version}` };
+  if (report.state === "downloading")
+    return {
+      kind: "downloading",
+      version,
+      key: `downloading:${version}`,
+      ...(report.progressPercent !== undefined ? { progressPercent: report.progressPercent } : {}),
+    };
   if (report.state === "ready" && (report.canInstall || report.held)) {
     const at = report.pressedAt;
     return line("ready", typeof at === "number" ? `ready:${version}@${at}` : `ready:${version}`);

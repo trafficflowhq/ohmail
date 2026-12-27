@@ -134,6 +134,9 @@ export function useOrganizerNotices(input: OrganizerNoticesInput): PaneNotice[] 
     return [
       {
         kind: kind === "stopped" ? "organizingStopped" : "organizedElsewhere",
+        /* The id names the sorted changes that made this notice, even when one stands alone, so a press kept
+           from a former post cannot answer a later change that took its place. */
+        id: JSON.stringify(rows.map(({ id, at }) => [id, at])),
         title: titleOf(kind, rows),
         ...(kind === "stopped" ? { hot: true as const } : {}),
         ...(why ? { line: { key: why } } : {}),

@@ -42,15 +42,18 @@ function palette(doc: Document) {
 function paceBursts(frame: HTMLIFrameElement, port: Element) {
   let pending = 0;
   let animation = 0;
+  // The top the queued distance was measured at; any other top means someone else scrolled.
+  let anchored = port.scrollTop;
   function advance() {
     animation = 0;
-    if (!frame.isConnected || !port.clientHeight) {
+    if (!frame.isConnected || !port.clientHeight || port.scrollTop !== anchored) {
       pending = 0;
       return;
     }
     const limit = Math.ceil(port.clientHeight / 2);
     const step = Math.min(limit, Math.max(-limit, pending));
     port.scrollTop += step;
+    anchored = port.scrollTop;
     pending -= step;
     if (pending) animation = requestAnimationFrame(advance);
   }
@@ -69,6 +72,8 @@ function paceBursts(frame: HTMLIFrameElement, port: Element) {
     )
       return;
     const top = port.scrollTop;
+    if (top !== anchored) pending = 0;
+    anchored = top;
     pending = Math.max(-top, Math.min(port.scrollHeight - port.clientHeight - top, pending + event.deltaY));
     if (!pending && !animation) return;
     event.preventDefault();

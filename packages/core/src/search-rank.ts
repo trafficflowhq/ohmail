@@ -201,6 +201,9 @@ function readExclusions(q: string): { asked: string; excluded: string[] } {
     for (let k = between ? i + 1 : i; k < j; k++) cut.fill(1, kept[k]!.start, kept[k]!.end);
     i = j;
   }
+  const removed = (x: { start: number; out: boolean }): boolean => x.out || cut[x.start] === 1;
+  // The whole query is the outermost group: nothing but removed operands asks for nothing at all.
+  if (ops.every(removed)) return { asked: "", excluded };
   // Then a parenthesis pair one of whose ends went, or which held nothing but removed operands.
   const open: number[] = [];
   for (let i = 0; i < q.length; i++) {
@@ -209,7 +212,6 @@ function readExclusions(q: string): { asked: string; excluded: string[] } {
     if (q[i] !== ")" || open.length === 0) continue;
     const o = open.pop()!;
     const held = ops.filter((x) => x.start > o && x.end <= i);
-    const removed = (x: { start: number; out: boolean }): boolean => x.out || cut[x.start] === 1;
     // An emptied group goes whole, stray separators included; a group with a cut edge loses just its ends.
     if (held.length > 0 && held.every(removed)) cut.fill(1, o, i + 1);
     else if (cut[o] === 1 || cut[i] === 1) cut[o] = cut[i] = 1;

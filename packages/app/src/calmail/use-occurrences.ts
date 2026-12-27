@@ -61,7 +61,9 @@ export function useOccurrencesAhead(days: number): Around | null {
   const minute = at?.minutes ?? null;
   return useMemo(
     () =>
-      shown === null || day === null || minute === null ? null : { now: { day, minute, zone, zones }, shown },
-    [shown, day, minute, zone, zones],
+      shown === null || day === null || minute === null
+        ? null
+        : { now: { day, minute, zone, zones, nowMs }, shown },
+    [shown, day, minute, zone, zones, nowMs],
   );
 }

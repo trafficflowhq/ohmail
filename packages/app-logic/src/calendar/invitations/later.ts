@@ -194,14 +194,16 @@ export function laterWordsOf(letters: readonly Letter[], zones: ZoneSource): Lat
   };
 }
 
-const known = new WeakMap<EntityReader, { stamp: number; words: LaterWords }>();
+const known = new WeakMap<EntityReader, { stamp: number; zones: ZoneSource; words: LaterWords }>();
 
 /** What the letters a mirror holds say, worked out once for each state of the mail, however many ask. */
 export function laterWordsIn(mirror: EntityReader, zones: ZoneSource): LaterWords {
   const stamp = mirror.stampOf("message");
   const held = known.get(mirror);
-  if (held?.stamp === stamp) return held.words;
+  // The words place a letter by these zone rules, so rules the device changed are new words even while the
+  // mail itself stands still.
+  if (held?.stamp === stamp && held.zones === zones) return held.words;
   const words = laterWordsOf(mirror.list<EngineMessage>("message"), zones);
-  known.set(mirror, { stamp, words });
+  known.set(mirror, { stamp, zones, words });
   return words;
 }
