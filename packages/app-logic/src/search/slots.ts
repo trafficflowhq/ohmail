@@ -212,11 +212,13 @@ export function useResultSlots(
   const visibleCount = (tag ? confirmed : walked - removed) + offset;
   const found = ready !== null && pressed.length === 0 ? Math.max(count, visibleCount) : visibleCount;
   const awaitingTagRows = tag !== undefined && hasOwed;
+  const floor = ready !== null && !tag && !ready.totalExact ? Math.max(count, confirmed + offset) : count;
+  const staleAbout = ready !== null && ready.about !== null && ready.about < floor;
   const verdictReady =
     ready && tag
       ? { ...ready, total: found, about: null, totalExact: ready.totalExact && walker.atEnd() && !hasOwed }
-      : ready && count !== ready.total
-        ? { ...ready, total: count }
+      : ready && (floor !== ready.total || staleAbout)
+        ? { ...ready, total: floor, ...(staleAbout ? { about: null } : {}) }
         : ready;
   const emptyTagPage = tag !== undefined && ready !== null && found === 0 && !walker.atEnd();
   const verdict = verdictModel(

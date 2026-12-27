@@ -137,6 +137,7 @@ function useActionBar({
     onScreen
       ? { label: screening("action"), dialog: screeningDialog, onPress: onScreen, place: place?.trigger }
       : undefined,
+    menu,
   ).map((verb) => menuState(verb, menu, screeningDialog?.open === true, touchClose));
   const groups = usePillGroups(
     Boolean(place && showPanel && !reply && !run),

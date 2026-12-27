@@ -75,7 +75,7 @@ export function MenuItem({
       role={checked === undefined ? "menuitem" : many ? "menuitemcheckbox" : "menuitemradio"}
       aria-checked={checked}
       aria-haspopup={opens}
-      aria-keyshortcuts={shortcut}
+      aria-keyshortcuts={disabled ? undefined : shortcut}
       data-shortcut-hint={shortcut ? (shortcutHint ?? keyHint) : undefined}
       aria-label={label ?? (description ? children : undefined)}
       aria-describedby={description || noteSpoken ? descriptionId : undefined}

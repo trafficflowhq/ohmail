@@ -42,8 +42,10 @@ import { useCalendarSwipe } from "../calendar/use-calendar-swipe.js";
 import { useAgendaScroll } from "./use-agenda-scroll.js";
 import { HeldNotice } from "../calendar/HeldNotice.js";
 import { useLocale, useText } from "../text/index.js";
+import { miniDayActivity } from "./mini-day-activity.js";
 import "./agenda.css";
 
+export { miniDayActivity };
 export interface AgendaViewProps {
   readonly input: RangeInput;
   readonly acts: RangeActs;
@@ -374,11 +376,7 @@ function PhoneMonth({
   );
   const weekOfAnchor = weekStartOf(input.anchor, input.weekStart);
   const weeks = folded ? grid.weeks.filter((week) => week.id === weekOfAnchor) : grid.weeks;
-  const busy = new Set(
-    grid.weeks.flatMap((w) =>
-      w.pieces.flatMap((p) => Array.from({ length: p.to - p.from + 1 }, (_, k) => addDays(w.id, p.from + k))),
-    ),
-  );
+  const st = useText("calsearch");
   return (
     <div className="cal-ag-month">
       <MiniMonth
@@ -387,10 +385,11 @@ function PhoneMonth({
         label={monthName(monthOfDay(input.anchor), locale, yearOf(input.today))}
         weekdays={weekdayNames(locale, input.weekStart, "narrow")}
         days={weeks.flatMap((w) =>
-          w.days.map((d) => ({
-            ...miniDay(d, input.anchor, locale, yearOf(input.today)),
-            busy: busy.has(d.id) || d.more > 0,
-          })),
+          w.days.map((d, index) => {
+            const activity = miniDayActivity(w, index, d.more, st);
+            const day = miniDay(d, input.anchor, locale, yearOf(input.today));
+            return { ...day, busy: activity.busy, description: activity.description };
+          }),
         )}
         onDayPress={(id) => acts.pick(id)}
       />

@@ -3,7 +3,11 @@ import type { CSSProperties } from "react";
 
 export const DROP = "[data-cal-drop-day]";
 
-export function dayTarget(view: HTMLElement, point: PointerEvent, kind?: string) {
+export function dayTarget(
+  view: HTMLElement,
+  point: Pick<PointerEvent, "clientX" | "clientY">,
+  kind?: string,
+) {
   const doc = view.ownerDocument;
   const hits = doc.elementsFromPoint?.(point.clientX, point.clientY) ?? [
     doc.elementFromPoint?.(point.clientX, point.clientY),

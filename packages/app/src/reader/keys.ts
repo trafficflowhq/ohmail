@@ -40,7 +40,8 @@ export function useReaderKeys(on: boolean, now: { verbs: Verbs; visit: ListVisit
   };
   // Shift+I belongs to Done throughout Action, even while a save disables it.
   const menuOnly = verbs.action !== null && verbs.readSlot === "markRead";
-  const bind = on && !menuOnly && (visit === null || visit.row);
+  /* A missing slot has no verb to run: `u` binds nothing where the panel offers none. */
+  const bind = on && !menuOnly && verbs.readSlot !== null && (visit === null || visit.row);
   useOptionalKeyBindings(bind ? [read] : [], visit ? "global" : "view");
 }
 

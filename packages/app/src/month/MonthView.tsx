@@ -35,6 +35,7 @@ import { spokenLine, spokenRun } from "./spoken-run.js";
 import { useCalendarSwipe } from "../calendar/use-calendar-swipe.js";
 import { HeldNotice } from "../calendar/HeldNotice.js";
 import { useLocale, useText, type Text } from "../text/index.js";
+import { miniDayActivity } from "../agenda/AgendaView.js";
 import type { MonthRun } from "./use-month-run.js";
 import { PickedDay } from "./MonthDayAgenda.js";
 import "./month.css";
@@ -183,6 +184,7 @@ function PhoneMonth({
   onDayPress: (day: string) => void;
 }) {
   const t = useText("month");
+  const st = useText("calsearch");
   const locale = useLocale();
   const thisYear = yearOf(input.today);
   return (
@@ -192,26 +194,24 @@ function PhoneMonth({
       onDayPointerDown={onSlot}
       weekdays={weekdayNames(locale, input.weekStart, "narrow")}
       days={grid.weeks.flatMap((week) =>
-        week.days.map((d, index) => ({
-          ...miniDay(d, picked, locale, thisYear),
-          weekend: (input.weekStart + index) % 7 >= 5,
-          run:
-            selection && d.id >= selection.first && d.id <= selection.last
-              ? {
-                  tone: selection.tone ?? "neutral",
-                  first: d.id === selection.first || index === 0,
-                  last: d.id === selection.last || index === 6,
-                }
-              : undefined,
-          busy: week.pieces.some((piece) => piece.from <= index && index <= piece.to) || d.more > 0,
-          marks: [
-            ...new Set(
-              week.pieces
-                .filter((piece) => piece.from <= index && index <= piece.to)
-                .map((piece) => piece.item.tone),
-            ),
-          ].slice(0, 3),
-        })),
+        week.days.map((d, index) => {
+          const activity = miniDayActivity(week, index, d.more, st);
+          return {
+            ...miniDay(d, picked, locale, thisYear),
+            weekend: (input.weekStart + index) % 7 >= 5,
+            run:
+              selection && d.id >= selection.first && d.id <= selection.last
+                ? {
+                    tone: selection.tone ?? "neutral",
+                    first: d.id === selection.first || index === 0,
+                    last: d.id === selection.last || index === 6,
+                  }
+                : undefined,
+            busy: activity.busy,
+            description: activity.description,
+            marks: [...new Set(activity.pieces.map((piece) => piece.item.tone))].slice(0, 3),
+          };
+        }),
       )}
       weekNumbers={input.weekNumbers ? grid.weeks.map((w) => monthWeekNumber(w.number, t)) : undefined}
       onDayPress={onDayPress}

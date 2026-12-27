@@ -69,10 +69,15 @@ export function unansweredChange(props: InvitationLetterProps, copy?: CalendarEv
   return scheduleChanged(props, copy);
 }
 
+// The same place may arrive with or without precomposed accents; one shape reads as equal.
+function placeText(place: string | null | undefined) {
+  return (place ?? "").trim().normalize("NFC");
+}
+
 export function invitationChanged(props: InvitationLetterProps, record?: CalendarEventRecord) {
   if (!record || record.sequence >= props.invitation.sequence) return false;
   return (
     scheduleChanged(props, record) ||
-    ((props.copyable || props.place !== null) && (record.place ?? "").trim() !== (props.place ?? "").trim())
+    ((props.copyable || props.place !== null) && placeText(record.place) !== placeText(props.place))
   );
 }

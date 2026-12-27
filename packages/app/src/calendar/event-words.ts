@@ -66,13 +66,14 @@ export function eventWhen(
   if (!a) return null;
   const span = daySpanOf({ start: a, end: b || a }, zone, zones);
   if (!span) return null;
+  const endDate = (day: string) => dayShort(day, locale, span.first.slice(0, 4));
   const date = dayShort(span.first, locale);
   if (span.startMinute === null)
-    return length === "dated" && span.last !== span.first ? `${date}–${dayShort(span.last, locale)}` : date;
+    return length === "dated" && span.last !== span.first ? `${date}–${endDate(span.last)}` : date;
   const from = clockTime(span.startMinute, locale);
   const finish = b && daySpanOf({ start: b, end: b }, zone, zones);
   if (finish && finish.first !== span.first && finish.startMinute !== null) {
-    return `${date}, ${from}–${dayShort(finish.first, locale)}, ${clockTime(finish.startMinute, locale)}`;
+    return `${date}, ${from}–${endDate(finish.first)}, ${clockTime(finish.startMinute, locale)}`;
   }
   if (!length || span.endMinute === null) return `${date}, ${from}`;
   const suffix = endClockSuffix(

@@ -35,7 +35,8 @@ export interface MonthRailProps {
 export function MonthRail({ label, entries, current, spaced, onPick, children }: MonthRailProps) {
   /* A scroll can take the step under the keys away; the new current step then takes the place. */
   const steps = useRef<HTMLElement | null>(null);
-  const keys = useReplacementFocus(steps, 'button[aria-current="true"]');
+  /* No current year is left (say, the undated tail is gone): the last remaining year is the nearest step. */
+  const keys = useReplacementFocus(steps, 'button[aria-current="true"]', "button:last-child");
   /* The same box with and without steps: rows that stand before the steps arrive keep their nodes, and the keys. */
   if (entries.length === 0)
     return (
