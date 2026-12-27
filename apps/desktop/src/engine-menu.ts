@@ -118,8 +118,8 @@ export function shutEnginePageMenu(
     if (event.defaultPrevented || !event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
     if (event.key?.toLowerCase() !== "c") return;
     const field = doc.activeElement;
-    if (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) {
-      // Email and number fields can have a selection without exposing its bounds.
+    // Email and number fields can have a selection without exposing its bounds. A switch, a choice or a slider has none.
+    if (field instanceof HTMLTextAreaElement || (field instanceof HTMLInputElement && inTextField(field))) {
       if (field.selectionStart === null || field.selectionStart !== field.selectionEnd) return;
     }
     if (doc.getSelection()?.isCollapsed ?? true) event.preventDefault();

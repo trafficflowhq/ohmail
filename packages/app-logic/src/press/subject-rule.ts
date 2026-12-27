@@ -85,6 +85,10 @@ export const MAX_SUBJECT_SCAN = 300;
  */
 const EMPTY_BRACKET_PAIR = /^[\[\(\{]\s*[\]\)\}]$/;
 
+/** An inferred label must hold one character outside whitespace, ASCII digits and brackets: a bare
+ * date is not a word, and a rule keyed on it would catch the sender's whole year of mail. */
+const LABEL_HAS_WORD_CHAR = /[^\s0-9\[\](){}]/u;
+
 /** A candidate whose brackets do not pair is a cut fragment of an unclosed tag, not a label. */
 function bracketsBalanced(candidate: string): boolean {
   const open: string[] = [];
@@ -123,7 +127,7 @@ function candidatesOf(line: string, labels: boolean): string[] {
     if (
       label.length >= MIN_SUBJECT_TOKEN_CHARS &&
       label.length <= 80 &&
-      !EMPTY_BRACKET_PAIR.test(label) &&
+      LABEL_HAS_WORD_CHAR.test(label) &&
       bracketsBalanced(label)
     ) {
       out.push({ token: label, rank: 1 });

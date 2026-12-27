@@ -184,9 +184,12 @@ function readExclusions(q: string): { asked: string; excluded: string[] } {
   if (excluded.length === 0) return { asked: q, excluded };
   const cut = new Uint8Array(q.length);
   const mark = (i: number): boolean => i >= 0 && i < q.length && own[i] === 0 && QUERY_MARK.test(q[i]!);
-  for (const o of ops) {
+  // A separator between two exclusions goes with them: `-old & -new` is one cut, not a left-behind `&`.
+  for (const [n, o] of ops.entries()) {
     if (!o.out) continue;
-    cut.fill(1, o.from, o.end);
+    const prev = n > 0 ? ops[n - 1]! : undefined;
+    const joined = prev !== undefined && prev.out && /^[\s&|]*$/u.test(q.slice(prev.end, o.from));
+    cut.fill(1, joined ? prev!.end : o.from, o.end);
     for (let i = o.from - 1; mark(i); i--) cut[i] = 1;
     for (let i = o.end; mark(i); i++) cut[i] = 1;
   }

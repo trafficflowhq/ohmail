@@ -47,17 +47,26 @@ export function useFolderBranches(
 
   // Visiting a folder reveals its parents here. Only a deliberate toggle changes another screen.
   const { set: keepLocal } = opened;
-  const revealed = useRef(visitId);
+  const parentPrefix = (path: string | null) => path?.slice(0, path.lastIndexOf("/") + 1) ?? null;
+  const revealed = useRef({ visitId, prefix: parentPrefix(open) });
   const [temporary, reveal] = useState<string[]>([]);
   useEffect(() => {
-    if (revealed.current === visitId) return;
+    const prefix = parentPrefix(open);
+    const seen = revealed.current;
+    /* The same pair, even a fresh folders map, keeps a manual collapse as it is. */
+    if (seen.visitId === visitId && seen.prefix === prefix) return;
     if (visitId === null || open === null) {
-      if (revealed.current === null) return;
-      revealed.current = null;
+      if (seen.visitId === null) return;
       reveal([]);
+      revealed.current = { visitId: null, prefix: null };
       return;
     }
-    revealed.current = visitId;
+    if (seen.visitId === visitId && seen.prefix === null) {
+      /* Boot resolved the path for the visit already known: remember it, open nothing. */
+      revealed.current = { visitId, prefix };
+      return;
+    }
+    revealed.current = { visitId, prefix };
     const at = open.indexOf("|");
     const mailbox = open.slice(0, at);
     const parents: string[] = [];

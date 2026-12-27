@@ -50,7 +50,7 @@ import { canonicalDestination } from "@trafficflow/core/folder-name";
 import { isSharedProviderDomain } from "@trafficflow/core/rule-order";
 import { Avatar, Icon, InfoNote, Kbd } from "@ohmail/ui/sender-sheet";
 import { ContactCard, type ContactCardProps } from "@ohmail/ui/mail";
-import { Button, MenuItem, useOpenLayer } from "@ohmail/ui/base";
+import { Button, isComposingKey, MenuItem, useOpenLayer } from "@ohmail/ui/base";
 import { usePileNames } from "../../shell/decision-copy";
 import { avatarHue, initialsOf, placeLabel } from "../../shell/format";
 import { displayAddress, displayAddressee, displayDomain } from "@ohmail/app-logic/text/idn";
@@ -103,6 +103,20 @@ const STAYED_KEY: Record<StayedWhy, string> = {
 
 /** The sheet's id, which its opener names in `aria-controls` while it stands. */
 export const SENDER_SHEET_ID = "sender-sheet";
+
+/**
+ * One activation branch for the tiles: a held press must not repeat the choice — a destination can
+ * be picked and a rule question confirmed by the SAME key press that opened it. A composing,
+ * modified or unrelated key is left to the platform; an owned key takes its default even while
+ * held, but only the first press acts.
+ */
+function tileKey(e: React.KeyboardEvent, run: () => void, space: boolean): void {
+  const owned = e.key === "Enter" || (space && e.key === " ");
+  if (!owned || e.defaultPrevented || isComposingKey(e.nativeEvent)) return;
+  if (e.altKey || e.metaKey || e.shiftKey || e.ctrlKey) return;
+  e.preventDefault();
+  if (!e.repeat) run();
+}
 
 export interface SenderMenuState {
   /** Any message from the sender — the mirror resolves the rest. */
@@ -852,12 +866,7 @@ export function SenderMenu({
               // keyboard cannot reach is the same defect as one rendered off-screen.
               tabIndex={0}
               onClick={() => commit(dest)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ") {
-                  e.preventDefault();
-                  commit(dest);
-                }
-              }}
+              onKeyDown={(e) => tileKey(e, () => commit(dest), true)}
             >
               {piles[dest]}
               {/* The two destinations that can send mail on your behalf are marked before you
@@ -1065,7 +1074,7 @@ function ResolveStep({
 
   const onKey = (e: React.KeyboardEvent) => {
     if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); onChoice(step.choice === 0 ? 1 : 0); }
-    else if (e.key === "Enter") { e.preventDefault(); onCommit(); }
+    else tileKey(e, onCommit, false);
   };
 
   return (

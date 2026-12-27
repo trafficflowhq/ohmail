@@ -87,16 +87,17 @@ export function useCalendarFileOpen(
     [calendarPort, calendarText, commands, engine, openEvent, slot],
   );
   useEffect(() => {
-    const listener = (event: Event) => {
-      const text = (event as CustomEvent<unknown>).detail;
-      if (typeof text === "string") open(text);
+    const held = globalThis as { __ohmailCalendarFile?: unknown };
+    // One take for both arrivals: the held value is cleared when it is the one being taken,
+    // so a later rerender (a new language makes a new open) cannot open it a second time.
+    const take = (text: unknown) => {
+      if (typeof text !== "string") return;
+      if (held.__ohmailCalendarFile === text) delete held.__ohmailCalendarFile;
+      open(text);
     };
+    const listener = (event: Event) => take((event as CustomEvent<unknown>).detail);
     globalThis.addEventListener("ohmail:calendar-file", listener);
-    const held = (globalThis as { __ohmailCalendarFile?: unknown }).__ohmailCalendarFile;
-    if (typeof held === "string") {
-      delete (globalThis as { __ohmailCalendarFile?: unknown }).__ohmailCalendarFile;
-      open(held);
-    }
+    take(held.__ohmailCalendarFile);
     return () => globalThis.removeEventListener("ohmail:calendar-file", listener);
   }, [open]);
   const choose = useCallback(
