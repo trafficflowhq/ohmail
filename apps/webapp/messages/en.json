@@ -7027,6 +7027,7 @@
     "capped": "This day holds more than can be worked out at once. Some events may not be shown."
   },
   "month": {
+    "pickedDate": "{day}, selected",
     "title": "Month",
     "back": "Back to month",
     "moreAgenda": "{count, plural, one {# more} other {# more}} on {day}, Agenda",
