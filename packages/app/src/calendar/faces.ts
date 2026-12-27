@@ -17,6 +17,7 @@ import type { CalendarEventView } from "./view.js";
 /** An event as every view takes it: the time grid's face, and the words Search finds it by. */
 export interface CalendarEventFace extends CalendarEventView {
   readonly recordId: string;
+  readonly busy?: boolean;
   readonly updatedAt?: string;
   readonly seriesUpdatedAt?: string;
   readonly people: readonly string[];
@@ -211,6 +212,7 @@ export function faceOf(
   const { people, searchAddresses } = guestPeople(o);
   return {
     ...time,
+    ...(o.record.busy === false && { busy: false }),
     title: o.record.title,
     state: stateOf(o, answer, waits),
     repeats: o.occurrence.source === "override" ? "apart" : o.occurrence.source === "rule" ? "series" : null,

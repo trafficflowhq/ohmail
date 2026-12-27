@@ -3,7 +3,15 @@
  */
 import { StepPastSenderContext, nextOtherSender, type StepPastSender } from "@ohmail/app-logic/reading";
 import { QuickCapture } from "../place-list/quick-return.js";
-import { createContext, useRef, useCallback, useContext, useSyncExternalStore, type ReactNode } from "react";
+import {
+  createContext,
+  useRef,
+  useCallback,
+  useContext,
+  useSyncExternalStore,
+  useLayoutEffect,
+  type ReactNode,
+} from "react";
 import { useStagedCursor, type StagedCursor } from "@ohmail/app-logic/ohbox";
 import { StreamModelContext, useStream, type StreamInput, type StreamModel } from "@ohmail/app-logic/streams";
 import { useFrame } from "../frame/commands.js";
@@ -52,6 +60,11 @@ export function StreamState({ model, children }: { model: StreamModel; children:
   const scroller = model.scroller;
   const page = useCallback(() => scroller?.ownerDocument ?? null, [scroller]);
   const staged = useStagedCursor(useCursorStaging(page));
+  /* The staged row leaves the list before the paint that would open it: drop it, so nothing opens the missing item. */
+  useLayoutEffect(() => {
+    const at = staged.read();
+    if (at !== null && !model.items.some((m) => m.id === at)) staged.drop();
+  }, [staged, model.items]);
   useStagedKeys(staged, page);
   return (
     <StreamModelContext.Provider value={model}>
