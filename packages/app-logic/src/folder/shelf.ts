@@ -13,6 +13,7 @@ import {
   folderTree,
   type FolderTreeRow,
 } from "../lists/folders.js";
+import { displayNameKey } from "../text/label-key.js";
 
 /** The folders the shelf shows at most. */
 export const SHELF_SIZE = 7;
@@ -149,20 +150,32 @@ export function hasManyFolderRoots(folders: readonly FolderEntity[]): boolean {
 
 /** The rows whose whole path matches, whole-path gate as {@link folderMatches}. */
 function matchingPaths<T extends { folder: FolderEntity }>(rows: readonly T[], looked: string): T[] {
-  return rows.filter((row) => folderMatches(row.folder.name, looked));
+  /* A name may hide a lookalike character; the cleaned query still finds those letters on screen. */
+  const cleaned = displayNameKey(looked.toLowerCase());
+  return rows.filter(
+    (row) =>
+      folderMatches(row.folder.name, looked) ||
+      (cleaned !== "" && displayNameKey(row.folder.name.toLowerCase()).includes(cleaned)),
+  );
 }
 
 /**
  * Matching rows in two groups: the ones whose own name starts with the typed one first, the rest in their order. The
  * start reads the leaf as it stands or composed, so a typed and a stored umlaut of different spellings still meet.
+ * The cleaned leaf starting with the cleaned query also counts as a start.
  */
 function prefixFirst<T extends { folder: FolderEntity }>(rows: readonly T[], looked: string): T[] {
   const typed = looked.normalize("NFC");
+  const cleaned = displayNameKey(looked.toLowerCase());
   const prefix: T[] = [];
   const rest: T[] = [];
   for (const row of rows) {
     const leaf = folderLeafOf(row.folder.name).toLowerCase();
-    (leaf.startsWith(looked) || leaf.normalize("NFC").startsWith(typed) ? prefix : rest).push(row);
+    const starts =
+      leaf.startsWith(looked) ||
+      leaf.normalize("NFC").startsWith(typed) ||
+      (cleaned !== "" && displayNameKey(leaf).startsWith(cleaned));
+    (starts ? prefix : rest).push(row);
   }
   return [...prefix, ...rest];
 }

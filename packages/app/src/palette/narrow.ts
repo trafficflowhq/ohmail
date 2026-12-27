@@ -5,9 +5,11 @@ export function narrow<T extends { readonly label: string }>(
   rows: readonly T[],
   query: string,
 ): readonly T[] {
-  /* Pasted text brings tabs and nonbreaking spaces: split on any run of whitespace. */
-  const words = query.split(/\s+/).filter((word) => word !== "");
-  if (words.length === 0) return rows;
+  if (query.trim() === "") return rows;
+  /* Pasted text brings tabs and nonbreaking spaces: split on any run of whitespace. A token that is only format
+     marks (zero-width space, soft hyphen) is not a word — pasting hides them between real words. */
+  const words = query.split(/\s+/).filter((word) => word !== "" && /\P{Cf}/u.test(word));
+  if (words.length === 0) return [];
   const wordForms = words.map((word) => searchForms(word));
   return rows.filter((row) => {
     const labelForms = searchForms(row.label);

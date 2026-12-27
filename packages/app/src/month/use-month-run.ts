@@ -76,6 +76,7 @@ export function useMonthRun(anchor: string | null, weekStart: number, owner: obj
     rowHeight: number;
     anchor: string;
     row: number;
+    visibleRows: number;
   } | null>(null);
 
   useLayoutEffect(() => {
@@ -100,7 +101,14 @@ export function useMonthRun(anchor: string | null, weekStart: number, owner: obj
     const previous =
       last?.owner === owner && last.first === first && (last.mounted || last.anchor === anchor) ? last : null;
     let row = previous?.row ?? initial;
-    if (previous?.anchor !== anchor) {
+    /** The picked day sat fully in view before the window lost rows: it must not fall out. */
+    const shrunk =
+      previous !== null &&
+      previous.mounted &&
+      visibleRows < previous.visibleRows &&
+      picked >= previous.row &&
+      picked + 1 <= previous.row + previous.visibleRows + 0.01;
+    if (previous?.anchor !== anchor || shrunk) {
       if (picked < row) row = picked;
       else if (picked + 1 > row + visibleRows + 0.01) row = Math.ceil(picked + 1 - visibleRows);
     }
@@ -109,7 +117,7 @@ export function useMonthRun(anchor: string | null, weekStart: number, owner: obj
       row = el.scrollTop / rowHeight;
       setPosition({ first, row });
     }
-    before.current = { owner, mounted: true, first, rowHeight, anchor, row };
+    before.current = { owner, mounted: true, first, rowHeight, anchor, row, visibleRows };
   }, [el, anchor, room.height, first, rowHeight, initial, picked, maxRow, visibleRows, owner]);
 
   if (anchor === null) return null;

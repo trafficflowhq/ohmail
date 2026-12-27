@@ -267,6 +267,28 @@ export function TimeGrid(props: TimeGridProps) {
   const inHours = now !== undefined && now.minutes >= firstHour * 60 && now.minutes <= lastHour * 60;
   const nowAt = now !== undefined && inHours && days.some((d) => d.today) ? now.minutes : null;
   const frame: Frame = { firstHour, hourHeight, crease, nowAt };
+  // The hour labels, with the current time spliced in between its neighbours rather than after them.
+  const axisHours: ReactNode[] = hourLabels.map((label, i) =>
+    hourGivesWay(firstHour + i, nowAt, hourHeight) ? null : (
+      <span key={i} className="oh-tg-hr" style={{ top: i * hourHeight }}>
+        {label}
+      </span>
+    ),
+  );
+  if (now !== undefined && nowAt !== null) {
+    axisHours.splice(
+      Math.ceil(nowAt / 60) - firstHour,
+      0,
+      <span
+        key="now"
+        className="oh-tg-hr"
+        data-now=""
+        style={{ top: minuteTop(nowAt, firstHour, hourHeight) }}
+      >
+        {now.label}
+      </span>,
+    );
+  }
   const style = {
     "--oh-tg-days": days.length,
     "--oh-tg-hour": `${hourHeight}px`,
@@ -295,13 +317,7 @@ export function TimeGrid(props: TimeGridProps) {
         <Edge side="above" days={days} crease={crease} />
         <div className="oh-tg-grid">
           <div className="oh-tg-axis">
-            {hourLabels.map((label, i) =>
-              hourGivesWay(firstHour + i, nowAt, hourHeight) ? null : (
-                <span key={i} className="oh-tg-hr" style={{ top: i * hourHeight }}>
-                  {label}
-                </span>
-              ),
-            )}
+            {axisHours}
             {secondAxis ? (
               <div role="group" aria-label={secondAxis.label}>
                 {secondAxis.hours.map((label, i) => (
@@ -310,11 +326,6 @@ export function TimeGrid(props: TimeGridProps) {
                   </span>
                 ))}
               </div>
-            ) : null}
-            {now !== undefined && nowAt !== null ? (
-              <span className="oh-tg-hr" data-now="" style={{ top: minuteTop(nowAt, firstHour, hourHeight) }}>
-                {now.label}
-              </span>
             ) : null}
           </div>
           {days.map((d, i) => (

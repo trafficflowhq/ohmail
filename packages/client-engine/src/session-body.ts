@@ -9,7 +9,7 @@
  * and `attempt` remounts a preview per try. Keys include uidValidity.
  */
 
-import type { UnsubscribeHeaderState, WithheldMarker } from "@ohmail/wire";
+import type { MessageBodyWire, UnsubscribeHeaderState, WithheldMarker } from "@ohmail/wire";
 import { isWithheldMarker } from "./types.js";
 
 /** What one key holds mid-session. Absent from the map ⇒ never asked (the caller's "idle"). */
@@ -139,15 +139,12 @@ export interface OlderBodyWire {
 }
 
 /**
- * Narrow the stored-body wire to the door's outcome — the same forward-compatible reading
- * `HttpAdapter`'s `narrowBody` performs for the mirror path, restated here because that
- * function is private to the adapter and this module deliberately does not reach into it. A
- * field the server stops sending must never become `undefined` rendered into a page; a marker
- * outside the closed set reads as an ordinary body; the raw `headers` the route also serves
- * are dropped on the floor — they never enter this session state, exactly as they never enter
- * the mirror.
+ * Narrow the stored-body wire to the shape a letter renders as. TWO consumers: `HttpAdapter`'s
+ * mirror path (which imports this as `narrowBody`) and this module's session door, via
+ * {@link narrowOlderBody} below. A malformed envelope is a broken transport, never a letter —
+ * rejecting keeps Retry real on both.
  */
-export function narrowOlderBody(wire: {
+export function narrowStoredBody(wire: {
   text?: unknown;
   html?: unknown;
   loadedRemoteContent?: unknown;
@@ -155,13 +152,11 @@ export function narrowOlderBody(wire: {
   unsubscribeUrl?: unknown;
   withheld?: unknown;
   damaged?: unknown;
-}): OlderBodyOutcome {
-  // A malformed envelope is a broken transport, never a letter — rejecting keeps Retry real.
+}): MessageBodyWire {
   if (wire === null || typeof wire !== "object" || Array.isArray(wire)) {
     throw new Error("the mail engine's stored-body answer is not an object");
   }
   return {
-    kind: "ok",
     text: typeof wire.text === "string" ? wire.text : "",
     html: typeof wire.html === "string" ? wire.html : null,
     loadedRemoteContent: wire.loadedRemoteContent === true,
@@ -172,9 +167,15 @@ export function narrowOlderBody(wire: {
         ? wire.unsubscribe
         : "no_header",
     unsubscribeUrl: typeof wire.unsubscribeUrl === "string" ? wire.unsubscribeUrl : null,
-    withheld: isWithheldMarker(wire.withheld) ? wire.withheld : null,
+    ...(isWithheldMarker(wire.withheld) ? { withheld: wire.withheld } : {}),
     ...(wire.damaged === true ? { damaged: true as const } : {}),
   };
+}
+
+/** The session door's outcome: the same narrowing, plus the door's `kind` and a settled `withheld`. */
+export function narrowOlderBody(wire: Parameters<typeof narrowStoredBody>[0]): OlderBodyOutcome {
+  const body = narrowStoredBody(wire);
+  return { ...body, kind: "ok", withheld: body.withheld ?? null };
 }
 
 /**

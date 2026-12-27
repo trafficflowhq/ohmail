@@ -61,7 +61,24 @@ export function createChannel<Ev>(
 
   const post = (id: number, kind: string, ask: object): void => {
     const text = JSON.stringify({ ...envelope.ask(ask), id, epoch, kind });
-    for (const frame of framesOf(text, id, epoch)) port.post(frame);
+    // The platform may say the frame never left: a throw or a rejected promise. Then this request
+    // cannot be answered, so it is refused once here; a cancel or an answered id has no entry, ignored.
+    const lost = (): void => {
+      const waiting = pending.get(id);
+      if (!waiting) return;
+      pending.delete(id);
+      waiting.fail(new BridgeRefused("unreachable"));
+    };
+    for (const frame of framesOf(text, id, epoch)) {
+      let out: void | Promise<unknown>;
+      try {
+        out = port.post(frame);
+      } catch {
+        lost();
+        return;
+      }
+      if (out instanceof Promise) out.catch(() => lost());
+    }
   };
 
   port.listen((text) => {

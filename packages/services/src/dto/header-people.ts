@@ -29,28 +29,29 @@ type PeopleFacts = Pick<MessageDTO, "replyTo" | "replyToUnclear" | "authors" | "
  * mirror of an older server): a client then asks once and otherwise answers the author. `replyToUnclear` where the line
  * holds an address and still names nobody for certain. `authors` only for several.
  *
- * `cache` is a per-page map: one sync page repeats the same From line many times, and the key is the
- * whole unchanged line. A hit with several authors is cloned so every letter gets its own objects.
+ * `cache` is a per-page map: one sync page repeats the same line — From or Reply-To — many times, and the key is
+ * the whole unchanged single line. Every answer is cloned, so every letter gets its own objects.
  */
 export function headerFacts(facts: HeaderFacts, cache?: Map<string, EmailAddress[]>): PeopleFacts {
-  const lines = linesOf(facts.from);
-  if (lines.length === 0) return {};
-  let from: EmailAddress[];
-  if (lines.length === 1 && cache !== undefined) {
+  const readOnce = (lines: string[]): EmailAddress[] => {
+    if (lines.length === 0) return [];
+    if (lines.length > 1 || cache === undefined) return peopleOfHeader(lines);
     const line = lines[0]!;
     const hit = cache.get(line);
     if (hit === undefined) {
-      from = peopleOfHeader(lines);
-      cache.set(line, from);
-    } else {
-      from = hit.length > 1 ? hit.map((p) => ({ ...p })) : hit;
+      const parsed = peopleOfHeader(lines);
+      cache.set(line, parsed);
+      return parsed.map((p) => ({ ...p }));
     }
-  } else {
-    from = peopleOfHeader(lines);
-  }
+    return hit.map((p) => ({ ...p }));
+  };
+  const lines = linesOf(facts.from);
+  if (lines.length === 0) return {};
+  const from = readOnce(lines);
   const answersId = answersIdOf(facts.answers);
-  const replyTo = headerPeople(facts.replyTo) ?? [];
-  const unclear = replyTo.length === 0 && linesOf(facts.replyTo).some((line) => line.includes("@"));
+  const replyLines = linesOf(facts.replyTo);
+  const replyTo = readOnce(replyLines);
+  const unclear = replyTo.length === 0 && replyLines.some((line) => line.includes("@"));
   return {
     replyTo, ...(unclear ? { replyToUnclear: true as const } : {}), ...(from.length > 1 ? { authors: from } : {}), ...(answersId ? { answersId } : {}),
   };

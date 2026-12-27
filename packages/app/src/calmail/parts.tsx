@@ -4,7 +4,7 @@
  * Both draw nothing where this host has no calendar or nothing is left to list.
  */
 import { TodayList, type TodayListRow } from "@ohmail/ui/calendar";
-import { clockTime, dayShort } from "@ohmail/app-logic/calendar";
+import { clockTime, dayShort, yearOf } from "@ohmail/app-logic/calendar";
 import { comingUpOf, todayRowsOf, type TodayRow } from "@ohmail/app-logic/calendar/beside";
 import { useFrame } from "../frame/commands.js";
 import { useLocale, useText } from "../text/index.js";
@@ -16,12 +16,12 @@ export const TODAY_ROWS = 5;
 export const COMING_DAYS = 60;
 export const COMING_ROWS = 3;
 
-export function useRowOf(): (row: TodayRow, withDay: boolean) => TodayListRow {
+export function useRowOf(): (row: TodayRow, withDay: boolean, today?: string) => TodayListRow {
   const t = useText("calmail");
   const cal = useText("calendar");
   const locale = useLocale();
   const { commands } = useFrame();
-  return (row, withDay) => {
+  return (row, withDay, today) => {
     const hour = row.allDay
       ? t("allDay")
       : row.startMinute === null
@@ -30,7 +30,11 @@ export function useRowOf(): (row: TodayRow, withDay: boolean) => TodayListRow {
     return {
       id: row.id,
       mark: { kind: "calendar", tone: row.hue },
-      time: row.now ? t("now") : withDay ? `${dayShort(row.day, locale)} ${hour}` : hour,
+      time: row.now
+        ? t("now")
+        : withDay
+          ? `${dayShort(row.day, locale, today ? yearOf(today) : undefined)} ${hour}`
+          : hour,
       title: row.title === null ? t("busy") : row.title.trim() === "" ? cal("file.untitled") : row.title,
       now: row.now,
       tag: row.toAnswer ? { text: t("toAnswer"), hot: true } : undefined,
@@ -68,5 +72,11 @@ export function ComingUp({ address, name }: { readonly address: string; readonly
   if (around === null) return null;
   const rows = comingUpOf(around.shown, address, COMING_ROWS, around.now);
   if (rows.length === 0) return null;
-  return <TodayList kind="coming" label={t("coming", { name })} rows={rows.map((row) => rowOf(row, true))} />;
+  return (
+    <TodayList
+      kind="coming"
+      label={t("coming", { name })}
+      rows={rows.map((row) => rowOf(row, true, around.now.day))}
+    />
+  );
 }

@@ -8,6 +8,7 @@ import type { DraftBodyRead } from "./adapter.js";
 import type { DraftFilesDoor } from "../draft-files-door.js";
 import { saveReceipt } from "../engine/letter-save.js";
 import { BODIES_IDS_MAX } from "../engine/server-wire.js";
+import { narrowStoredBody as narrowBody } from "../session-body.js";
 import {
   CursorExpiredError,
   FOLDER_OF_VIEW,
@@ -415,25 +416,6 @@ export const SYNC_BODY_TIMEOUT_MS = 60_000;
  * longer: the same read cost class as its sibling, the response is gzipped,
  * and timing out late costs the reader those seconds with nothing offered.
  */
-function narrowBody(wire: Partial<MessageBodyWire>): MessageBodyWire {
-  return {
-    text: typeof wire.text === "string" ? wire.text : "",
-    html: typeof wire.html === "string" ? wire.html : null,
-    loadedRemoteContent: wire.loadedRemoteContent === true,
-    unsubscribe:
-      wire.unsubscribe === "one_click" ||
-      wire.unsubscribe === "mailto_only" ||
-      wire.unsubscribe === "not_one_click"
-        ? wire.unsubscribe
-        : "no_header",
-    unsubscribeUrl: typeof wire.unsubscribeUrl === "string" ? wire.unsubscribeUrl : null,
-    // Carried only when the server said a member of the closed set, so an older server — or an
-    // ordinary stored body — narrows to a record without the key, exactly as the wire.
-    ...(isWithheldMarker(wire.withheld) ? { withheld: wire.withheld } : {}),
-    ...(wire.damaged === true ? { damaged: true as const } : {}),
-  };
-}
-
 /**
  * THE FIVE ANSWERS `POST /drafts/:id/send` SPEAKS. Anything else at a status that says the server
  * ACTED is ambiguity — see the guard that reads this set.

@@ -11,7 +11,8 @@ type MailboxKind = "mailServerDown" | "mailboxPassword" | "mailboxSync";
 export const severalSignIns = (kind: MailboxKind, mail: MailState): boolean =>
   kind === "mailboxPassword" && (mail.refusedSignIns ?? 0) > 1;
 
-/** What the notice of a failing mailbox is called. Its id is the mailbox's, and moves with the count, so a hidden one returns. */
+/** What the notice of a failing mailbox is called. Its id moves with what blocks the mailbox — a hidden one
+ * returns when the reason changes, and stays hidden while the minutes of one reason grow. */
 export function mailboxNotice(kind: MailboxKind, mail: MailState, t: Text): FrameNotice {
   if (severalSignIns(kind, mail)) {
     const count = mail.refusedSignIns!;
@@ -25,7 +26,13 @@ export function mailboxNotice(kind: MailboxKind, mail: MailState, t: Text): Fram
   const key = mail.address ? "named" : "title";
   return {
     kind,
-    id: mail.mailboxId,
+    id:
+      kind === "mailboxSync" &&
+      mail.key === "blocked" &&
+      mail.mailboxId !== undefined &&
+      mail.reason !== undefined
+        ? JSON.stringify([mail.mailboxId, mail.reason])
+        : mail.mailboxId,
     title: t(`connection.${kind}.${key}`, mail.address ? { address: mail.address } : undefined),
     hot: true,
   };

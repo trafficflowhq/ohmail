@@ -193,7 +193,7 @@ function looseWords(kept: Buffer, declared: string | undefined): { words: string
   const closing = declared === undefined ? undefined : `--${declared}--`;
   const rest = kept
     .toString("utf8")
-    .replace(/\r\n/g, "\n")
+    .replace(/\r\n?/g, "\n")
     .split("\n")
     .filter((line) => line !== opening && line !== closing && !USUAL_SENTENCE.test(line.trim()))
     .join("\n")
