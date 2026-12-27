@@ -104,11 +104,9 @@ export const MAX_PROVIDER_WAIT_MS = 15 * 60 * 1000;
 function quotaAlert(message: string): boolean {
   const text = message.toLowerCase().replace(/[ \t]+/g, " ");
   return (
-    text.includes("exceeded command") ||
-    text.includes("exceeded bandwidth") ||
-    text.includes("bandwidth limits") ||
-    text.includes("bandwidth limit exceeded") ||
-    /too many (?:(?:simultaneous|concurrent|open) )?(?:imap )?connections/.test(text)
+    /(?:exceeded command|exceeded bandwidth|bandwidth limits|bandwidth limit exceeded)/.test(text) ||
+    /(?:too many (?:(?:simultaneous|concurrent|open) )?(?:imap )?connections|maximum number of connections from user(?:[+]ip)? exceeded)/
+      .test(text)
   );
 }
 

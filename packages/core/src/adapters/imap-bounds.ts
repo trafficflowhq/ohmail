@@ -365,6 +365,9 @@ export class ImapDeadline {
       const because = new ImapBoundExceeded(
         this.bound, this.budgetMs, this.budgetMs - remaining, folder,
       );
+      // Retiring the connection can reject this abandoned op — hand it a handler so the late
+      // error cannot escape as a second unhandled rejection. Never awaited: op may never settle.
+      void op.catch(() => undefined);
       onAbandon?.(because);
       throw because;
     }

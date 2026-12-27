@@ -75,7 +75,7 @@ export function CalendarMiniMonth({
   return (
     <MiniMonth
       size={strip ? "strip" : mode === "picker" && plan.device === "phone" ? "phone" : "rail"}
-      label={strip ? t("weekOf", { date: dayShort(start, locale) }) : name}
+      label={strip ? t("weekOf", { date: dayShort(start, locale, yearOf(today)) }) : name}
       head={strip ? undefined : { ...head, open: onMonth && { onPress: () => onMonth(firstOfMonth(month)) } }}
       weekdays={weekdayNames(locale, weekStart, "narrow").filter((_, index) => weekdayVisible(index))}
       days={weeks.flatMap((week) =>

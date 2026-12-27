@@ -37,7 +37,7 @@ export const subjectOrganizerMissing = "subjectOrgNobody";
  * one regex so `Re: Fwd: Re:` collapses in full.
  */
 // The dotted spelling "Antw.:" gets its one optional period here; no other token grows one.
-const REPLY_PREFIX = /^\s*(re|aw|fwd|fw|wg|tr|antw\.?)\s*(\[\d+\])?\s*:\s*/i;
+const REPLY_PREFIX = /^\s*(re|aw|fwd|fw|wg|tr|antw\.?)\s*(\[\d+\])?\s*[:：]\s*/i;
 
 /** Strip every leading reply/forward decoration. Bounded, so a hostile subject cannot spin here. */
 export function stripReplyPrefixes(subject: string): string {

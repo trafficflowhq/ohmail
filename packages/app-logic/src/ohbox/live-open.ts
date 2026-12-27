@@ -48,18 +48,21 @@ function useArrivalInView(open: string | null, row: OpenAndCursorOwn["row"], res
     last.current = open;
     owed.current =
       !restoring && open !== null && open !== named.current
-        ? { id: open, until: Date.now() + ARRIVAL_LOOK_MS }
+        ? { id: open, until: performance.now() + ARRIVAL_LOOK_MS }
         : null;
     named.current = open;
   }
   useEffect(() => {
     const arrival = owed.current;
     if (arrival === null) return;
-    const at = row(arrival.id);
-    if (at === null) {
-      if (Date.now() > arrival.until) owed.current = null;
+    /* The deadline is inclusive: the look ends when the clock passes the last moment, and a row found after that
+       is too late to pull the Ohbox back. */
+    if (performance.now() > arrival.until) {
+      owed.current = null;
       return;
     }
+    const at = row(arrival.id);
+    if (at === null) return;
     owed.current = null;
     at.scrollIntoView?.({ block: "center" });
   });

@@ -72,18 +72,23 @@ export class CalendarSummary {
       };
       const notice = summaryNotice(summary);
       const agenda = summary.agenda;
+      let begun = false;
       void postCalendarSummaryOnce(
         scope,
         day,
         current,
         async () => {
+          begun = true;
           const taken = current() ? post(notice, current, { agenda, zone }) : false;
           const result = await taken;
           if (result === false && this.claim === claim) this.claim = null;
           return result === true;
         },
         this.emitter.lockSummary,
-      ).catch(() => {});
+      ).catch(() => {
+        // The lock never let the post begin: free the day so the next check tries again.
+        if (!begun && this.claim === claim) this.claim = null;
+      });
     } catch {
       // A closed or unreadable calendar has no agenda to announce.
     }

@@ -304,8 +304,10 @@ export class StreamScrollCore {
     if (this.jumpInFlight(el)) return; // a jump in flight emits nothing
     if (this.heldStands(el)) return;
     let current: HTMLElement | null = null;
-    if (el.scrollTop + el.clientHeight >= el.scrollHeight - 2) {
-      current = cards[cards.length - 1]!; // pinned to the end: the last card is current
+    // The end pin counts only once the pile is really scrolled (scrollTop above zero); at rest a pile
+    // that fits takes the reading-line walk, whose first card is current.
+    if (el.scrollTop > 0 && el.scrollTop + el.clientHeight >= el.scrollHeight - 2) {
+      current = cards[cards.length - 1]!; // scrolled and pinned to the end: the last card is current
     } else {
       const top = cssRect(el).top;
       for (const c of cards) {

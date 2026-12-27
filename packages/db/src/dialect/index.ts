@@ -561,8 +561,8 @@ export const ESZETT_FOLD_MAX = 3;
  */
 export function eszettForms(text: string): string[] {
   // An excluded word (`-strasse`) is never folded: OR-ing the forms would let each form's exclusion
-  // admit the other, so such a text reads as typed.
-  if (/(^|\s)-+\s*\S*(ss|ß|ẞ)/i.test(text)) return [text];
+  // admit the other, so such a text reads as typed. The tokenizer owns quote boundaries and dash parity.
+  if (text.includes("-") && queryTokens(text).some((t) => t.negated && /ss|ß|ẞ/i.test(t.text))) return [text];
   const folded = text.replace(/[ßẞ]/g, "ss");
   const at = [...folded.matchAll(/ss/gi)].map((m) => m.index).slice(0, ESZETT_FOLD_MAX);
   if (at.length === 0) return [text];

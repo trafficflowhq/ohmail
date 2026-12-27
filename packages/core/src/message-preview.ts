@@ -32,6 +32,10 @@ export function snippetOfText(text: string, html?: string | null): string {
   if (!words.trim() && source === text && !/<(?:!doctype\s+html\b|\?xml\b|(?:html|head|body)(?=[\s/>]))/i.test(text)) {
     words = text;
   }
+  // A blank document with a readable second part: fall back to that instead of an empty preview.
+  if (!words.trim() && source === text && html && html !== text) {
+    words = htmlWords(html);
+  }
   return previewWords(words).slice(0, MESSAGE_PREVIEW_LIMIT);
 }
 
