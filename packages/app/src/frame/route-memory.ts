@@ -3,7 +3,7 @@ import type { ListEntryPosition } from "../host/device.js";
 import { NONE } from "../host/contract.js";
 import type { FrameHost, LayoutPlan, Route, RouteTarget } from "./contract.js";
 import { HOME } from "./frame-address.js";
-import { CALENDAR_HOME, isCalendarPlace } from "./product.js";
+import { CALENDAR_HOME, isCalendarPlace, takesEvent } from "./product.js";
 import { fragmentOf, routeOf } from "./route.js";
 
 const LAST_MAIL_ROUTE = "ohmail:last-mail-route";
@@ -141,7 +141,7 @@ export function useRouteMemory(route: Route, home: Route) {
   if (isCalendarPlace(route.place)) {
     saved.lastCalendar = route;
     if (route.place !== "calsettings") saved.beforeCalendarSettings = route;
-    if (route.place !== "calsettings" && route.place !== "frommail" && route.place !== "calsearch") {
+    if (takesEvent(route.place) && route.place !== "calsearch") {
       saved.calendarView = route;
     }
   } else {
@@ -157,6 +157,16 @@ export function useRouteMemory(route: Route, home: Route) {
     }
   }
   return memory;
+}
+
+/** Where an event lands when it is opened from a place that shows no event: the last view that does. */
+export function eventViewFrom(
+  saved: Pick<ReturnType<typeof useRouteMemory>["current"], "lastCalendar" | "calendarView">,
+  plan: LayoutPlan,
+): Route {
+  return saved.lastCalendar !== null && takesEvent(saved.lastCalendar.place)
+    ? saved.lastCalendar
+    : (saved.calendarView ?? calendarHome(plan));
 }
 
 /** A place under its own word: what a kept letter is remembered by (a letter open under one tag is not another's). */

@@ -57,3 +57,34 @@
   letter-spacing: 0.04em;
   white-space: nowrap;
 }
+
+[data-onboarding] .way-nb {
+  display: inline-block;
+  max-inline-size: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+[data-onboarding] .way-nb:has([aria-expanded], [for]) {
+  max-inline-size: calc(100% - 0.5em);
+  white-space: nowrap;
+}
+
+@container (max-width: 320px) {
+  .way-code {
+    font-size: var(--t-title);
+  }
+}
+
+[data-onboarding] .way-nb:has([for]) {
+  display: inline-flex;
+  align-items: baseline;
+}
+
+[data-onboarding] .way-nb > [for] {
+  min-inline-size: 0;
+}
+
+:root[data-device="phone"] [data-onboarding] .mbx-manual-disclosure {
+  min-height: var(--h-s);
+}

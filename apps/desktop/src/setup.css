@@ -21,21 +21,24 @@
   gap: 0;
   margin: 0;
   padding: var(--s2);
-  background: var(--sheet);
+  background: var(--soft-sheet);
   border-radius: var(--r-sheet);
 }
 
 .desktop-setup .door-grid .door-tile {
   --oh-menu-item-pad: var(--s3) var(--s4);
   display: grid;
-  grid-template-columns: 1fr auto;
+  grid-template-columns: minmax(0, 1fr) auto;
+  min-height: var(--h-xl);
+  align-items: center;
+  overflow-wrap: anywhere;
   gap: var(--s1) var(--s3);
   white-space: normal;
   text-align: start;
 }
 
 .desktop-setup .door-tile:enabled:hover {
-  background: var(--soft-sheet);
+  background: var(--hover);
 }
 
 .desktop-setup .door-tile > .oh-icon {
@@ -77,7 +80,7 @@
 
 /* Leave space for the full provider names in both languages, up to four per row. */
 .desktop-setup .oh-choicetiles-grid {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(12em, 23%)), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(10em, 23%)), 1fr));
 }
 
 .desktop-setup .pvp-note {
@@ -117,4 +120,33 @@
   justify-items: start;
   gap: var(--s2);
   margin: 0;
+}
+
+.desktop-setup .oh-fieldstack {
+  max-width: none;
+}
+
+.desktop-setup .setup-details:has(.cloud-ways) {
+  color: var(--ink);
+  font-size: var(--t-ui);
+}
+
+.desktop-setup .setup-details:has(.cloud-ways):has([aria-expanded="true"]) {
+  flex-basis: 100%;
+}
+
+.desktop-setup .cloud-ways {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  margin-top: var(--s2);
+  padding: var(--s2);
+  border-radius: var(--r-row);
+  background: var(--soft-sheet);
+}
+
+@container (min-width: 270px) {
+  :root[data-device="phone"] .desktop-setup .oh-choicetiles-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }

@@ -51,11 +51,7 @@ const dayMonthOf = (at: Date, zone: string, locale: string, time: string): strin
 export function letterStampInstant(
   message: Pick<EngineMessage, "date" | "sortAt" | "arrivedAt">,
 ): string | null {
-  const sortAt =
-    message.sortAt != null && Number.isFinite(Date.parse(message.sortAt))
-      ? message.sortAt
-      : message.arrivedAt;
-  return shownDateOf({ date: message.date, sortAt });
+  return shownDateOf(message);
 }
 
 /**

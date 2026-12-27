@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { DOOR_COPY } from "../src/door-copy.js";
 import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
 
@@ -151,9 +152,29 @@ const pollsMade = (): number =>
   asked.filter((a) => a.command === "engine_request" && a.payload?.url === "/cloud/signin").length;
 
 describe("the browser path is one confirm, not a code", () => {
+  it("offers another way to sign in when the browser cannot open an approval", async () => {
+    const invoke = host.__TAURI_INTERNALS__!.invoke;
+    host.__TAURI_INTERNALS__!.invoke = async (command, payload) => {
+      if (command === "open_link") throw new Error("no browser");
+      return invoke(command, payload);
+    };
+    const { el } = await mount("signIn");
+    await click(buttonSaying(el, "Other ways to sign in"));
+    await click(buttonSaying(el, "Sign in with browser"));
+    await click(buttonSaying(el, "Open ohmail.app"));
+    for (const retry of [false, true]) {
+      if (retry) await click(buttonSaying(el, "Open the browser again"));
+      expect(el.textContent).not.toContain("link-desktop");
+      expect(el.textContent).toContain("Set a default browser");
+    }
+    await click(buttonSaying(el, "Other ways to sign in"));
+    expect(buttonSaying(el, "Use my password instead")).toBeTruthy();
+  });
+
   it("shows a mistake only for the poll that rejected a code", async () => {
     polls = [encode(202, JSON.stringify({ status: "pending", browserCodeRequired: true, retryAfterMs: 2000 }))];
     const { el } = await mount("signIn");
+    await click(buttonSaying(el, "Other ways to sign in"));
     await click(buttonSaying(el, "Sign in with browser"));
     await click(buttonSaying(el, "Open ohmail.app"));
     await elapse(2000);
@@ -169,6 +190,7 @@ describe("the browser path is one confirm, not a code", () => {
     const prompt = encode(202, JSON.stringify({ status: "pending", browserCodeRequired: true, retryAfterMs: 2000 }));
     polls = [prompt, pending("busy"), pending("unreachable"), prompt, prompt];
     const { el } = await mount("signIn");
+    await click(buttonSaying(el, "Other ways to sign in"));
     await click(buttonSaying(el, "Sign in with browser"));
     await click(buttonSaying(el, "Open ohmail.app"));
     await elapse(2000);
@@ -190,6 +212,7 @@ describe("the browser path is one confirm, not a code", () => {
     const prompt = encode(202, JSON.stringify({ status: "pending", browserCodeRequired: true, retryAfterMs: 2000 }));
     polls = [prompt, encode(200, JSON.stringify({ status: "signed_in" }))];
     const { el, entered } = await mount("signIn");
+    await click(buttonSaying(el, "Other ways to sign in"));
     await click(buttonSaying(el, "Sign in with browser"));
     await click(buttonSaying(el, "Open ohmail.app"));
     await elapse(2000);
@@ -207,9 +230,40 @@ describe("the browser path is one confirm, not a code", () => {
     expect(entered).toHaveLength(1);
   });
 
+  it("keeps the browser available beside the manual field without losing typed digits", async () => {
+    approval = () => encode(200, JSON.stringify({ approvalId: ID, expiresIn: 300, returnsProof: true }));
+    polls = [encode(202, JSON.stringify({ status: "pending", browserCodeRequired: true, retryAfterMs: 2000 }))];
+    const { el } = await mount("signIn");
+    await click(buttonSaying(el, DOOR_COPY.cloudOtherWays));
+    await click(buttonSaying(el, DOOR_COPY.cloudUseBrowser));
+    await click(buttonSaying(el, DOOR_COPY.cloudOpenBrowser));
+    await elapse(2000);
+    await type(el, "cloud-browser-code", "12");
+    await click(buttonSaying(el, DOOR_COPY.cloudReopen));
+    expect(el.querySelector<HTMLInputElement>("#cloud-browser-code")!.value).toBe("12");
+    const requests = asked.filter(a => a.payload?.url === "/cloud/signin/approval");
+    expect(requests.map(a => a.payload?.method)).toEqual(["POST", "GET"]);
+    expect(asked.filter(a => a.command === "open_link").map(a => a.payload))
+      .toEqual(Array(2).fill({ key: "approve", request: ID }));
+  });
+
+  it("opens the same pending request again without replacing the verifier", async () => {
+    approval = () => encode(200, JSON.stringify({ approvalId: ID, expiresIn: 300, returnsProof: true }));
+    const { el } = await mount("signIn");
+    await click(buttonSaying(el, DOOR_COPY.cloudOtherWays));
+    await click(buttonSaying(el, DOOR_COPY.cloudUseBrowser));
+    await click(buttonSaying(el, DOOR_COPY.cloudOpenBrowser));
+    await click(buttonSaying(el, DOOR_COPY.cloudReopen));
+    const requests = asked.filter(a => a.payload?.url === "/cloud/signin/approval");
+    expect(requests.map(a => a.payload?.method)).toEqual(["POST", "GET"]);
+    const opened = asked.filter(a => a.command === "open_link");
+    expect(opened.map(a => a.payload)).toEqual(Array(2).fill({ key: "approve", request: ID }));
+  });
+
   it("on a door already chosen: no address, the page opened by its request id, signed in on approval", async () => {
     polls = [pending(), pending(), encode(200, JSON.stringify({ status: "signed_in" }))];
     const { el, entered } = await mount("signIn");
+    await click(buttonSaying(el, "Other ways to sign in"));
     await click(buttonSaying(el, "Sign in with browser"));
     expect(el.querySelector("#cloud-address"), "the approval asked for an address").toBeNull();
     expect(el.querySelector("#cloud-handoff"), "the approval asked for a code").toBeNull();
@@ -232,6 +286,7 @@ describe("the browser path is one confirm, not a code", () => {
   it("on a fresh door: the address names the mailbox it will hold, and the door is configured first", async () => {
     polls = [encode(200, JSON.stringify({ status: "signed_in" }))];
     const { el, entered } = await mount("configure");
+    await click(buttonSaying(el, "Other ways to sign in"));
     await click(buttonSaying(el, "Sign in with browser"));
     const label = el.querySelector('label[for="cloud-address"]')?.textContent ?? "";
     expect(label).toMatch(/^The ohmail mailbox this .+ will hold$/);
@@ -247,6 +302,7 @@ describe("the browser path is one confirm, not a code", () => {
   it("a busy server is a wait with its own line, never a refusal", async () => {
     polls = [pending("busy"), encode(200, JSON.stringify({ status: "signed_in" }))];
     const { el, entered } = await mount("signIn");
+    await click(buttonSaying(el, "Other ways to sign in"));
     await click(buttonSaying(el, "Sign in with browser"));
     await click(buttonSaying(el, "Open ohmail.app"));
     await elapse(2000);
@@ -258,6 +314,7 @@ describe("the browser path is one confirm, not a code", () => {
   it("the request's own lifetime ends the wait, with a sentence, and the polling stops", async () => {
     approval = () => encode(200, JSON.stringify({ approvalId: ID, expiresIn: 5 }));
     const { el, entered } = await mount("signIn");
+    await click(buttonSaying(el, "Other ways to sign in"));
     await click(buttonSaying(el, "Sign in with browser"));
     await click(buttonSaying(el, "Open ohmail.app"));
     await elapse(2000);
@@ -273,6 +330,7 @@ describe("the browser path is one confirm, not a code", () => {
   it("a refusal ends the request with the engine's sentence", async () => {
     polls = [encode(410, JSON.stringify({ error: { code: "approval_denied", message: "This request was declined in the browser." } }), "Gone")];
     const { el } = await mount("signIn");
+    await click(buttonSaying(el, "Other ways to sign in"));
     await click(buttonSaying(el, "Sign in with browser"));
     await click(buttonSaying(el, "Open ohmail.app"));
     await elapse(2000);
@@ -290,6 +348,7 @@ describe("the browser path is one confirm, not a code", () => {
     ] as const) {
       polls = [encode(410, JSON.stringify({ error: { code, message: `engine words for ${code}` } }), "Gone")];
       const { el } = await mount("signIn");
+      await click(buttonSaying(el, "Other ways to sign in"));
       await click(buttonSaying(el, "Sign in with browser"));
       await click(buttonSaying(el, "Open ohmail.app"));
       await elapse(2000);
@@ -306,6 +365,7 @@ describe("the browser path is one confirm, not a code", () => {
       error: { code: "approval_not_offered", message: "Your ohmail Cloud does not offer browser approval yet. Type a code instead." },
     }), "Conflict");
     const { el } = await mount("signIn");
+    await click(buttonSaying(el, "Other ways to sign in"));
     await click(buttonSaying(el, "Sign in with browser"));
     await click(buttonSaying(el, "Open ohmail.app"));
     expect(el.textContent).toContain("Your ohmail Cloud does not offer browser approval yet. Type a code instead.");
@@ -315,9 +375,11 @@ describe("the browser path is one confirm, not a code", () => {
 
   it("Type a code instead stops the wait: no poll after the press", async () => {
     const { el } = await mount("signIn");
+    await click(buttonSaying(el, "Other ways to sign in"));
     await click(buttonSaying(el, "Sign in with browser"));
     await click(buttonSaying(el, "Open ohmail.app"));
     await elapse(2000);
+    await click(buttonSaying(el, "Other ways to sign in"));
     await click(buttonSaying(el, "Type a code instead"));
     const made = pollsMade();
     await elapse(10_000);
@@ -346,6 +408,7 @@ describe("the wait belongs to the engine, not to the chooser", () => {
   it("a new chooser resumes the wait, and a confirm made after the reopen signs in", async () => {
     polls = [pending(), pending(), pending(), encode(200, JSON.stringify({ status: "signed_in" }))];
     const first = await mount("signIn");
+    await click(buttonSaying(first.el, "Other ways to sign in"));
     await click(buttonSaying(first.el, "Sign in with browser"));
     await click(buttonSaying(first.el, "Open ohmail.app"));
     await elapse(2000);
@@ -360,16 +423,18 @@ describe("the wait belongs to the engine, not to the chooser", () => {
 
     const second = await remount("signIn");
     expect(stops, "closing the chooser ended the wait at the engine").toBe(0);
+    await click(buttonSaying(second.el, "Other ways to sign in"));
     await click(buttonSaying(second.el, "Sign in with browser"));
     const disabledWhileReading = buttonSaying(second.el, "Open ohmail.app").disabled;
     await act(async () => { releaseHealth(); });
     expect(stops, "selecting browser sign-in cancelled the held approval").toBe(0);
     expect(disabledWhileReading, "the approval start was enabled before reading the saved wait").toBe(true);
     expect(second.el.textContent, "the reopened chooser did not say it is waiting").toContain("Waiting for your browser…");
-    const resumed = buttonSaying(second.el, "Open ohmail.app");
-    expect(resumed.disabled).toBe(true);
+    const resumed = buttonSaying(second.el, DOOR_COPY.cloudReopen);
+    expect(resumed.disabled).toBe(false);
     await click(resumed);
-    expect(asked.filter((a) => a.command === "open_link")).toHaveLength(1);
+    expect(asked.filter(a => a.payload?.url === "/cloud/signin/approval").map(a => a.payload?.method)).toEqual(["POST", "GET"]);
+    expect(asked.filter(a => a.command === "open_link").map(a => a.payload)).toEqual(Array(2).fill({ key: "approve", request: ID }));
     await elapse(2000);
     await elapse(2000);
     await elapse(2000);
@@ -379,6 +444,7 @@ describe("the wait belongs to the engine, not to the chooser", () => {
 
   it("Back ends the wait at the engine, and a chooser opened after it resumes nothing", async () => {
     const first = await mount("signIn");
+    await click(buttonSaying(first.el, "Other ways to sign in"));
     await click(buttonSaying(first.el, "Sign in with browser"));
     await click(buttonSaying(first.el, "Open ohmail.app"));
     await click(buttonSaying(first.el, "Back"));
@@ -462,6 +528,7 @@ describe("a press the gate re-routes keeps its wait", () => {
     holdTheRequest();
     const { el, render } = await shared();
     await render("overlay", "configure");
+    await click(buttonSaying(el, "Other ways to sign in"));
     await click(buttonSaying(el, "Sign in with browser"));
     await type(el, "cloud-address", "mila@lichtgrat.example");
     await click(buttonSaying(el, "Open ohmail.app"));
@@ -477,8 +544,10 @@ describe("a press the gate re-routes keeps its wait", () => {
     holdTheRequest();
     const { el, render } = await shared();
     await render("card", "signIn");
+    await click(buttonSaying(el, "Other ways to sign in"));
     await click(buttonSaying(el, "Sign in with browser"));
     await click(buttonSaying(el, "Open ohmail.app"));
+    await click(buttonSaying(el, "Other ways to sign in"));
     await click(buttonSaying(el, "Type a code instead"));
     await act(async () => { release(); });
     await elapse(0);
@@ -491,6 +560,7 @@ describe("a press the gate re-routes keeps its wait", () => {
     const { el } = await mount("signIn");
     await elapse(0);
     expect(el.textContent).toContain("Waiting for your browser…");
+    await click(buttonSaying(el, "Other ways to sign in"));
     await click(buttonSaying(el, "Use my password instead"));
     expect(stops).toBe(1);
     expect(el.querySelector("#cloud-password"), "the press did not open the password form").not.toBeNull();
@@ -499,6 +569,7 @@ describe("a press the gate re-routes keeps its wait", () => {
   it("CONTROL: a press nothing re-routes opens its page once and resumes nothing twice", async () => {
     const { el, render } = await shared();
     await render("card", "signIn");
+    await click(buttonSaying(el, "Other ways to sign in"));
     await click(buttonSaying(el, "Sign in with browser"));
     await click(buttonSaying(el, "Open ohmail.app"));
     await elapse(0);

@@ -183,7 +183,7 @@ export function fullDateTime(instant: Date, zone: string, locale = "en"): string
 
 /**
  * The stamp dates the `Date:` header, unless it is missing, unreadable or later than the row's sort instant (a header
- * after its arrival, `sortAtOf`): then the sort instant, which is the arrival. With neither the answer is "" — there
+ * after its arrival, `sortAtOf`): then that instant, or the recorded arrival when there is no sort instant. With neither the answer is "" — there
  * is no instant to format; callers render no stamp rather than an empty one. A FUTURE date (a resurfaced or scheduled row) takes the dated branch:
  * `daysAgo` goes negative, and a weekday for something that has not happened reads as the past. The zone is REQUIRED
  * and has no default: every band is a statement about the reader's calendar, and a defaulted call site would render a
@@ -191,7 +191,7 @@ export function fullDateTime(instant: Date, zone: string, locale = "en"): string
  * so.
  */
 export function messageStamp(
-  m: Pick<EngineMessage, "time" | "date" | "sortAt">,
+  m: Pick<EngineMessage, "time" | "date" | "sortAt" | "arrivedAt">,
   now: Date,
   /** The IANA zone the reader is in. REQUIRED — see above. */
   zone: string,
@@ -219,7 +219,7 @@ type MessageStampBand = "clock" | "day";
 
 /** Use the stamp's chosen band when a sentence needs to name its time or day. */
 export function messageStampWithBand(
-  m: Pick<EngineMessage, "time" | "date" | "sortAt">,
+  m: Pick<EngineMessage, "time" | "date" | "sortAt" | "arrivedAt">,
   now: Date,
   zone: string,
   locale: string,
@@ -231,10 +231,19 @@ export function messageStampWithBand(
   return { text, band };
 }
 
-/** The instant every stamp of a message dates: the header while it is at or before the sort instant, else that. */
-export function shownDateOf(m: Pick<EngineMessage, "date" | "sortAt">): string | null {
-  const sorted = m.sortAt == null ? Number.NaN : Date.parse(m.sortAt);
-  if (!Number.isFinite(sorted)) return m.date;
-  const header = m.date == null ? Number.NaN : Date.parse(m.date);
-  return Number.isFinite(header) && header <= sorted ? m.date : m.sortAt!;
+function parseAt(value: string | null | undefined): number {
+  return value == null ? Number.NaN : Date.parse(value);
+}
+
+/** The instant every stamp of a message dates: the header while it is at or before the sort instant (else the recorded
+ * arrival, when there is no sort instant), else that. */
+export function shownDateOf(
+  m: Pick<EngineMessage, "date" | "sortAt" | "arrivedAt">,
+): string | null {
+  const sortMs = parseAt(m.sortAt);
+  const boundMs = Number.isFinite(sortMs) ? sortMs : parseAt(m.arrivedAt);
+  if (!Number.isFinite(boundMs)) return m.date;
+  const bound = Number.isFinite(sortMs) ? m.sortAt! : m.arrivedAt!;
+  const headerMs = parseAt(m.date);
+  return Number.isFinite(headerMs) && headerMs <= boundMs ? m.date : bound;
 }

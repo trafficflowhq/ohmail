@@ -37,12 +37,6 @@ function logUnanswered(cause: string): void {
   console.warn("[search] the whole-mailbox pass did not answer:", cause);
 }
 
-/** The device's rows' conversations at the moment the store's first page lands, by tier — they keep their places. */
-export interface DeviceOrder {
-  exact: string[];
-  similar: string[];
-}
-
 interface AskedSearch {
   question: number;
   text: string;
@@ -78,12 +72,10 @@ export function useStorePass(
   /** The question is narrowed beside its words: with none it is still asked. */
   blankAsks: boolean,
 ): StorePass {
-  /* The device's rows at this render, which the walker reads when the store's first page lands. */
-  const deviceOrder = useRef<DeviceOrder>({ exact: [], similar: [] });
-  deviceOrder.current = {
-    exact: (result?.items ?? []).map((h) => searchConversationKeyOf(h.message)),
-    similar: (result?.similar ?? []).map((h) => searchConversationKeyOf(h.message)),
-  };
+  /* The device's rows at this render, which the walker reads when the store's first page lands.
+     Only the tier it asks for is keyed — a wordless local filter asks for neither. */
+  const deviceRows = useRef(result);
+  deviceRows.current = result;
   const walker = useMemo(() => new StoreSearchWalker(engine), [engine]);
   const rev = useSyncExternalStore(walker.subscribe, walker.revision, walker.revision);
   const [retryTick, setRetryTick] = useState(0);
@@ -110,14 +102,17 @@ export function useStorePass(
     const settled = asked || !typed;
     walker.start(
       { query: trimmed, sort, ...(storeFilters ? { filters: storeFilters } : {}) },
-      (tier) => (tier === "similar" ? deviceOrder.current.similar : deviceOrder.current.exact),
+      (tier) =>
+        ((tier === "similar" ? deviceRows.current?.similar : deviceRows.current?.items) ?? []).map((h) =>
+          searchConversationKeyOf(h.message),
+        ),
       settled ? 0 : ARCHIVE_DEBOUNCE_MS,
       settled ? 0 : STORE_SEARCH_FOLLOWUP_HOLD_MS,
     );
     askedText.current = { question: walker.question(), text: trimmed, filters: storeFilters };
     return () => walker.stop();
     // `sort` and the pressed facet are NEW QUESTIONS for the store, not re-presentations.
-  }, [walker, trimmed, available, retryTick, sort, storeFilters, deviceOrder, blankAsks]);
+  }, [walker, trimmed, available, retryTick, sort, storeFilters, deviceRows, blankAsks]);
   useEffect(() => () => walker.clear(), [walker]);
 
   const cause = walker.failureCause();

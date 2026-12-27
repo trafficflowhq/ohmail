@@ -54,17 +54,23 @@ export const firstLinesBottom = (item: StreamItemBox, minimum: number): number =
 const JUDGED_FIRST_LINES_PX = 140;
 
 function judgedEvidence(unread: (item: StreamItemBox) => boolean) {
-  let clocks = new Map<string, number>();
+  /** A missing id is not admitted; `null` waits for the body before the dwell starts. */
+  let clocks = new Map<string, number | null>();
   return {
     observe(look: StreamLook, admit: boolean): string[] {
-      const next = new Map<string, number>();
+      const next = new Map<string, number | null>();
       const read: string[] = [];
       const foot = look.scrollTop + look.viewHeight;
       for (const item of look.items) {
-        const since = clocks.get(item.id) ?? (admit ? look.at : undefined);
-        if (since === undefined || item.height <= 0 || !unread(item)) continue;
+        if (!admit && !clocks.has(item.id)) continue;
+        if (item.height <= 0 || !unread(item)) continue;
         const firstLines = firstLinesBottom(item, JUDGED_FIRST_LINES_PX);
         if (item.top < look.scrollTop - 0.5 || firstLines > foot + 0.5) continue;
+        if (!item.ready && !item.lines?.lead) {
+          next.set(item.id, null);
+          continue;
+        }
+        const since = clocks.get(item.id) ?? look.at;
         if (look.at - since >= THREAD_READ_HOLD_MS) read.push(item.id);
         else next.set(item.id, since);
       }
@@ -72,7 +78,11 @@ function judgedEvidence(unread: (item: StreamItemBox) => boolean) {
       return read;
     },
     get due(): number | null {
-      return clocks.size === 0 ? null : Math.min(...clocks.values()) + THREAD_READ_HOLD_MS;
+      let first: number | null = null;
+      for (const since of clocks.values()) {
+        if (since !== null && (first === null || since < first)) first = since;
+      }
+      return first === null ? null : first + THREAD_READ_HOLD_MS;
     },
     forget: (id: string) => clocks.delete(id),
     clear: () => clocks.clear(),

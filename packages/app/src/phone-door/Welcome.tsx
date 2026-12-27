@@ -25,14 +25,13 @@ export function Welcome({ door, to }: StepProps): ReactNode {
   }, []);
   return (
     <Page
-      centerLead
       acts={
         <>
-          <Button size="l" onPress={() => to({ step: "scan" })}>
-            {t("welcome.scan")}
-          </Button>
-          <Button size="l" kind="two" onPress={() => to({ step: "signIn" })}>
+          <Button size="l" onPress={() => to({ step: "signIn" })}>
             {t("welcome.signIn")}
+          </Button>
+          <Button size="l" kind="two" onPress={() => to({ step: "scan" })}>
+            {t("welcome.scan")}
           </Button>
           <div className="phone-welcome-self-hosted">
             <Button kind="quiet" onPress={() => to({ step: "signIn", address: "" })}>

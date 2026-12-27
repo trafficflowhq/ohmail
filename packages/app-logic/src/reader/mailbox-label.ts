@@ -9,7 +9,7 @@
  */
 
 import { isSharedProviderDomain } from "@trafficflow/core/rule-order";
-import { labelKey } from "../text/label-key.js";
+import { displayNameKey } from "../text/label-key.js";
 
 /** What the resolver reads of a mailbox — `MailboxFacts`' three relevant fields, structurally. */
 export interface MailboxLabelFact {
@@ -76,7 +76,7 @@ const REGISTRY_PARTS: ReadonlySet<string> = new Set(["co", "com", "org", "net", 
 const CHIP_LETTERS = 4;
 
 /** The local name key as a display word: also case-insensitive, where address halves are compared. */
-const shortKey = (value: string) => labelKey(value).toLowerCase();
+const shortKey = (value: string) => displayNameKey(value).toLowerCase();
 
 const halves = (a: string): [string, string] => {
   const at = a.lastIndexOf("@");
@@ -128,16 +128,16 @@ function tellingNames(facts: readonly MailboxLabelFact[]): (m: MailboxLabelFact)
   for (const m of facts) {
     const name = m.displayName?.trim();
     if (name) {
-      const key = labelKey(name);
+      const key = displayNameKey(name);
       holders.set(key, (holders.get(key) ?? new Set()).add(m.address.trim().toLowerCase()));
     }
   }
   return (m) => {
     const name = m.displayName?.trim();
-    if (!name || holders.get(labelKey(name))!.size !== 1) return null;
+    if (!name || holders.get(displayNameKey(name))!.size !== 1) return null;
     // A name that reads as another address names the wrong mailbox; fall back to the address.
     const own = m.address.trim().toLowerCase();
-    const folded = name.normalize("NFC");
+    const folded = displayNameKey(name);
     return folded.toLowerCase() === own || !addresses.has(folded.toLowerCase()) ? name : null;
   };
 }

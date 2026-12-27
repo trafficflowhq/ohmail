@@ -48,11 +48,12 @@ interface CalendarFrameHeadProps {
 }
 
 export function CalendarFrameHead(props: CalendarFrameHeadProps) {
-  const { where, settings, port, go, commands } = props;
+  const { settings, port, go, commands } = props;
   const head = useCalendarHead(props);
   const {
     showStrip,
     swipe,
+    place,
     anchor,
     today,
     toDate,
@@ -91,12 +92,12 @@ export function CalendarFrameHead(props: CalendarFrameHeadProps) {
       {menu ? (
         <CalendarHeadMenu
           menu={menu}
-          where={where}
+          where={head.menuDate}
           settings={settings}
           port={port}
           anchors={anchors}
           views={one ? views.filter(({ value }) => value !== "week") : views}
-          current={one && where.place === "week" ? "day" : where.place}
+          current={one && place === "week" ? "day" : place}
           dated={dated}
           desktop={props.plan.device === "desktop"}
           bar={props.plan.rail === "dock" && phone}
@@ -208,14 +209,15 @@ function useCalendarHead({
     toDate(null);
     onToday(top);
   };
+  /* The day a switch carries: the route's, today's, or the month shown's first, per where the month stands. */
+  const carried =
+    !monthRun || visibleMonth === monthOfDay(anchor)
+      ? route.sub
+      : visibleMonth === monthOfDay(today)
+        ? null
+        : firstOfMonth(visibleMonth);
   const select = (view: CalendarPlaceId) => {
     if (view === place) return;
-    const carried =
-      !monthRun || visibleMonth === monthOfDay(anchor)
-        ? route.sub
-        : visibleMonth === monthOfDay(today)
-          ? null
-          : firstOfMonth(visibleMonth);
     go({ place: view, sub: carried });
   };
   const search = () => commands.go({ place: "calsearch", sub: route.sub });
@@ -256,6 +258,8 @@ function useCalendarHead({
     place,
     anchor,
     today,
+    /** The date menu's origin: the month shown, else where the body stands. */
+    menuDate: { today, anchor: monthRun ? (carried ?? today) : anchor },
     menu,
     anchors: { date: dateAnchor, more: moreAnchor, views: viewsAnchor },
     openDate,

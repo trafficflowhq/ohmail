@@ -725,6 +725,20 @@ export function readClockAt(c: FormContext, i: number): ClockMatch | null {
     const half = after?.half ?? c.halfBefore;
     if (nightUnsure(first, half)) return null;
     const start = settled(c, first, half);
+    // "from 9am to noon": a noon word after a range word ends the range, but only when nothing else
+    // follows it — "to Noon Street" is a start's name, not an end.
+    const rel = word(look(c.r, first.next));
+    if (
+      range === null &&
+      c.lex.language === "en" &&
+      (rel === "to" || rel === "till" || rel === "until") &&
+      NOON_WORDS.has(word(look(c.r, first.next + 1)))
+    ) {
+      const tail = look(c.r, first.next + 2);
+      if (tail === undefined || tail.kind === "break") {
+        return finish(c, i, start, { hour: 12, minute: 0 }, first.next + 2);
+      }
+    }
     const end = range === null ? null : settled(c, range.face, half).at;
     // Each takes its own turns: one reads the half a marked end names into an unmarked start, the
     // other reads the unmarked end into the half a marked start names.

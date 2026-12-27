@@ -227,15 +227,15 @@ function press(el: HTMLElement, label: string): Promise<void> {
   if (found.length !== 1) throw new Error(`expected one button saying "${label}", found ${found.length}`);
   return act(async () => { found[0]!.dispatchEvent(new MouseEvent("click", { bubbles: true })); });
 }
-function browserButton(el: HTMLElement): HTMLButtonElement {
-  const button = [...el.querySelectorAll("button")].find((item) => item.textContent === "Sign in with browser");
+function browserButton(el: HTMLElement, label = DOOR_COPY.cloudUseBrowser): HTMLButtonElement {
+  const button = [...el.querySelectorAll("button")].find((item) => item.textContent === label);
   if (!button) throw new Error("the browser sign-in button is missing");
   return button;
 }
 
 function submitBrowserForm(el: HTMLElement): Promise<void> {
   return act(async () => {
-    browserButton(el).form!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    browserButton(el, DOOR_COPY.cloudReopen).form!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
   });
 }
 
@@ -248,7 +248,7 @@ async function type(el: HTMLElement, id: string, value: string): Promise<void> {
   await act(async () => { setter.call(input, value); input.dispatchEvent(new Event("input", { bubbles: true })); });
 }
 async function pickCloud(el: HTMLElement): Promise<void> {
-  await until(el, "the first-run chooser", () => text(el).includes("Which mailbox is this?"));
+  await until(el, "the first-run chooser", () => text(el).includes("Where should ohmail organize your mail?"));
   const tile = [...el.querySelectorAll(".door-tile")].find((b) => b.querySelector(".door-name")?.textContent === "ohmail Cloud");
   await act(async () => { tile!.dispatchEvent(new MouseEvent("click", { bubbles: true })); });
 }
@@ -313,17 +313,20 @@ describe("a fresh install's Cloud door is one motion", () => {
     await until(el, "the browser launcher", () => opened.length === 1);
     expect(await overlap).toMatchObject({ approvalId: null, resume: { note: null } });
     expect(await beginBrowserApproval("", false, true)).toMatchObject({ approvalId: null, resume: { note: null } });
-    const disabledDuringLaunch = browserButton(el).disabled;
-    await press(el, "Sign in with browser");
+    // Only the pending request can be reopened. Submitting the form must never start another.
+    expect(text(el)).not.toContain(DOOR_COPY.cloudUseBrowser);
     await submitBrowserForm(el);
     releaseBrowser();
     await until(el, "the browser wait", () => text(el).includes(DOOR_COPY.cloudApproveWaiting));
-    const disabledDuringWait = browserButton(el).disabled;
-    await press(el, "Sign in with browser");
+    expect(text(el)).not.toContain(DOOR_COPY.cloudUseBrowser);
     await submitBrowserForm(el);
-    expect({ disabledDuringLaunch, disabledDuringWait }).toEqual({ disabledDuringLaunch: true, disabledDuringWait: true });
     expect(starts).toBe(2);
     expect(opened).toHaveLength(1);
+    expect(browserButton(el, DOOR_COPY.cloudReopen).disabled).toBe(false);
+    await press(el, DOOR_COPY.cloudReopen);
+    await until(el, "the same request again", () => opened.length === 2);
+    expect(opened[1]).toBe(opened[0]);
+    expect(starts).toBe(2);
     await server.read(opened[0]!);
     await server.confirm(opened[0]!);
     const confirmedAt = Date.now();
@@ -337,7 +340,7 @@ describe("a fresh install's Cloud door is one motion", () => {
       // FROM THE CLAIM ON: the chooser stays until the mail — no boot frame, no second chooser.
       if (sawSigningIn && !mailMounted(el)) {
         if (el.querySelector(".gate-boot")) heldBroken ??= "a boot frame replaced the held chooser";
-        if (t.includes("Which mailbox is this?")) heldBroken ??= "the chooser started over";
+        if (t.includes("Where should ohmail organize your mail?")) heldBroken ??= "the chooser started over";
         if (!t.includes("Signing in…")) heldBroken ??= "the held chooser stopped saying it is signing in";
       }
     });
@@ -456,6 +459,7 @@ describe("a fresh install's Cloud door is one motion", () => {
     });
     const el = await render();
     await pickCloud(el);
+    await press(el, DOOR_COPY.cloudOtherWays);
     await press(el, DOOR_COPY.cloudSignInWithCode);
     expect(el.querySelector("#cloud-address"), "the code path asked for no address").not.toBeNull();
     await type(el, "cloud-address", server.browser);

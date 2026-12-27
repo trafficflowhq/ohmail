@@ -31,6 +31,9 @@ import {
 /** `g`, a space, and one more key. */
 const GOES = /^g \S$/;
 
+/** A fresh press, not a repeat: a held key answers once. */
+export const freshPress = (event: KeyboardEvent) => !event.repeat;
+
 export interface PlaceChord {
   readonly chord: string;
   readonly place: PlaceEntry;
@@ -127,7 +130,7 @@ function Bound({
       group: "navigate" as const,
       label: goesTo(words, place, rail),
       /* A held digit is one go-to: a repeat falls through to nothing. */
-      when: (e: KeyboardEvent) => !e.repeat,
+      when: freshPress,
       run: goTo(place),
     })),
   ];

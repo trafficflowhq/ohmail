@@ -98,6 +98,57 @@ async function loginWithPasskey(
 
 // ─────────────────────────────────────────────────────────────────────────────
 
+describe("browser approval after a full sign-in", () => {
+  it.each(["passkey", "recovery code"])("uses the server step-up window after a %s login", async method => {
+    const { deps, clock } = await makeDeps();
+    const email = "iris@mountain.example";
+    const e = await register(deps, email);
+    const { authenticator, res } = await enrollPasskey(deps, {
+      cookie: e.cookie,
+      headers: { "x-csrf-token": e.csrf, "x-ohmail-expected-account": e.accountId,
+        "x-ohmail-expected-family": setCookieMap(e.res).tf_family! },
+    });
+    expect(res.status).toBe(200);
+    const enrolled = setCookieMap(res);
+    const recoveryLogin = async () => {
+      const generated = await H(req("POST", "/auth/2fa/recovery-codes", {
+        cookie: `__Host-tf_session=${enrolled.tf_session}; __Host-tf_csrf=${enrolled.tf_csrf}`,
+        headers: { "x-csrf-token": enrolled.tf_csrf! },
+      }), deps);
+      expect(generated.status).toBe(200);
+      const { codes } = await generated.json();
+      const login = await H(req("POST", "/auth/login", { body: JSON.stringify({ email, password: PW }) }), deps);
+      const { loginToken } = await login.json();
+      return H(req("POST", "/auth/2fa/recovery-codes/verify", {
+        body: JSON.stringify({ loginToken, code: codes[0] }),
+      }), deps);
+    };
+    const verified = method === "passkey" ? await loginWithPasskey(deps, email, authenticator) : await recoveryLogin();
+    expect(verified.status).toBe(200);
+    const jar = setCookieMap(verified);
+    const headers = { "x-forwarded-for": "203.0.113.72", "x-csrf-token": jar.tf_csrf! };
+    const cookie = `__Host-tf_session=${jar.tf_session}; __Host-tf_csrf=${jar.tf_csrf}`;
+    const hosted = { ...deps, hello: { ...deps.hello!, flavor: "managed" as const } };
+    const check = async (stale: boolean) => {
+      const path = "/auth/desktop-approval";
+      const issued = await H(req("POST", path, {
+        headers, body: JSON.stringify({ challenge: "a".repeat(43), approvalCodes: true, proofReturn: "manual" }),
+      }), hosted);
+      expect(issued.status).toBe(200);
+      const url = path + "/" + (await issued.json()).approvalId;
+      const facts = await H(req("GET", url, { cookie, headers }), hosted);
+      expect((await facts.json()).stepUpRequired).toBe(stale);
+      const press = await H(req("POST", url + "/confirm", { cookie, headers, body: "{}" }), hosted);
+      expect(press.status).toBe(stale ? 403 : 200);
+      if (stale) expect((await press.json()).error.code).toBe("step_up_required");
+    };
+    clock.advance(deps.authConfig.stepUpWindowMs);
+    await check(false);
+    clock.advance(1);
+    await check(true);
+  });
+});
+
 describe("HTTP-only onboarding: register → enrollment session → passkey → codes → login", () => {
   it("does not store an unsupported signup locale", async () => {
     const { db, deps } = await makeDeps();

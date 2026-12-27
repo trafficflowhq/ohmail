@@ -6,6 +6,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { NextIntlClientProvider } from "next-intl";
 import messages from "../messages/en.json";
 import de from "../messages/de.json";
+import { firstScreenCatalog } from "../i18n/first-screen";
 
 /**
  * `/approve` — the browser's one confirm for a desktop's sign-in, asserted on RENDERED output: the
@@ -36,6 +37,8 @@ let readAnswers: Answer<unknown>[] = [];
 let confirmAnswers: Answer<unknown>[] = [];
 let confirmCalls = 0;
 let denyCalls = 0;
+let denyAnswers: Answer<unknown>[];
+let passkeyAnswer: Answer<unknown>;
 let stepUpTotpCalls = 0;
 let stepUpPasskeyCalls = 0;
 let enrolled = { webauthn: false, totp: true };
@@ -63,25 +66,27 @@ vi.mock("../app/api-client", async () => {
       },
       denyDesktopApproval: (...a: Parameters<typeof actual.auth.denyDesktopApproval>) => {
         denyCalls += 1;
-        return realRead ? actual.auth.denyDesktopApproval(...a) : Promise.resolve({ denied: true });
+        return realRead ? actual.auth.denyDesktopApproval(...a) : next(denyAnswers);
       },
       session: (...a: Parameters<typeof actual.auth.session>) => (realRead
         ? actual.auth.session(...a)
         : Promise.resolve({ user: { accountId: ACCT, email: "m@example.test", twofaEnrolled: enrolled }, scope: "full" })),
+      stepUpRecoveryCode: actual.auth.stepUpRecoveryCode,
       stepUpTotp: (...a: Parameters<typeof actual.auth.stepUpTotp>) => {
         stepUpTotpCalls += 1;
         return realRead ? actual.auth.stepUpTotp(...a) : Promise.resolve({ ok: true as const });
       },
       stepUpWebauthnOptions: () => Promise.resolve({ options: {} }),
-      stepUpWebauthnVerify: () => { stepUpPasskeyCalls += 1; return Promise.resolve({ ok: true }); },
+      stepUpWebauthnVerify: () => { stepUpPasskeyCalls += 1; return passkeyAnswer(); },
     },
   };
 });
 
 const { ApiError, apiOwnerBinding, bindApiOwner, blockApiOwner } = await import("../app/api-client");
 const { markSessionAlive } = await import("@ohmail/app-logic/session/session-truth");
-const { takeApprovalReturn } = await import("../app/(product)/approve/approval-return");
+const { takeApprovalReturn, declinePending, rememberDecline, finishDecline } = await import("../app/(product)/approve/approval-return");
 const refusal = (status: number, code: string): Error => new ApiError(status, code, `server words for ${code}`);
+const claimed = () => Promise.reject(refusal(410, "approval_used"));
 const busy = (): Error =>
   new ApiError(503, "db_busy", "busy", undefined, { coded: true, retryable: true, retryAfterMs: 20 });
 const facts = (over: Record<string, unknown> = {}) => ({
@@ -156,6 +161,8 @@ beforeEach(() => {
   replaced.length = 0;
   readAnswers = [() => Promise.resolve(facts())];
   confirmAnswers = [() => Promise.resolve({ approved: true })];
+  denyAnswers = [() => Promise.resolve({ denied: true })];
+  passkeyAnswer = () => Promise.resolve({ ok: true });
   confirmCalls = 0; denyCalls = 0; stepUpTotpCalls = 0; stepUpPasskeyCalls = 0;
   enrolled = { webauthn: false, totp: true };
   passkeyBrowser = false;
@@ -166,6 +173,7 @@ afterEach(async () => {
   if (root) { const r = root; await act(async () => { r.unmount(); }); root = null; }
   host?.remove();
   host = null;
+  finishDecline(ID);
   clearClientState();
 });
 
@@ -178,14 +186,15 @@ async function waitFor(predicate: () => boolean, what: string, timeout = 3000): 
   throw new Error(`timed out waiting for: ${what}; saw: ${host?.textContent}`);
 }
 
-async function mount(request = ID, locale: "en" | "de" = "en"): Promise<HTMLDivElement> {
+async function mount(request = ID, locale: "en" | "de" = "en", firstScreen = false, phone = false): Promise<HTMLDivElement> {
+  const words = locale === "de" ? de : messages;
   const { ApproveRoute } = await import("../app/(product)/approve/ApproveRoute.js");
   host = document.createElement("div");
   document.body.appendChild(host);
   root = createRoot(host);
   await act(async () => {
     root!.render(h(NextIntlClientProvider, {
-      locale, messages: locale === "de" ? de : messages, timeZone: "UTC", children: h(ApproveRoute, { request }),
+      locale, messages: firstScreen ? firstScreenCatalog(words) : words, timeZone: "UTC", children: h(ApproveRoute, { request, phone }),
     }));
   });
   return host;
@@ -208,6 +217,7 @@ describe("the page names the account the confirm signs in to", () => {
 
 describe("the page names the computer and asks once", () => {
   it("shows the label, the platform and the network class — no address — and one press confirms", async () => {
+    readAnswers.push(claimed);
     const el = await mount();
     await waitFor(() => el.textContent!.includes("studio-mac"), "the request");
     // The sentence names the computer; its platform and where it asked from are the line's facts.
@@ -352,8 +362,8 @@ describe("the page says when the computer asked from another network", () => {
   it.each([
     ["iOS", "de", "Auf diesem Gerät anmelden", "ohmail-App"],
     ["Android", "en", "Sign in on this device", "ohmail app"],
-    ["Linux", "en", "Sign in ohmail on this computer", "ohmail app"],
-    ["Windows", "de", "ohmail auf diesem Computer anmelden", "ohmail-App"],
+    ["Linux", "en", "Sign in to ohmail on this computer", "ohmail app"],
+    ["Windows", "de", "Auf diesem Computer bei ohmail anmelden", "ohmail-App"],
   ] as const)("names the device and the pairing code on %s in %s", async (platform, locale, title, source) => {
     readAnswers = [() => Promise.resolve(facts({ platform, network: "same", codeRequired: true }))];
     const el = await mount(ID, locale);
@@ -380,6 +390,7 @@ describe("the page says when the computer asked from another network", () => {
 
   it("warns before confirming an older app on a different network without a code", async () => {
     readAnswers = [() => Promise.resolve(facts({ network: "different", legacyApproval: true }))];
+    readAnswers.push(claimed);
     const el = await mount();
     await waitFor(() => networkLine(el) !== null, "the warning");
     expect(networkLine(el)?.textContent).toBe(messages.approve.otherNetwork);
@@ -441,9 +452,704 @@ describe("the hosted build's page", () => {
   });
 });
 
+describe("approval remains under the person’s control", () => {
+  const installed = { network: "same", codeRequired: true, stepUpRequired: false };
+  const phone = { network: "same", platform: "Android" };
+
+  it.each(["submit", "session change"])("drops the old recovery form on %s and checks the new account", async event => {
+    realRead = true;
+    document.cookie = `__Host-tf_owner=${ACCT}; path=/; Secure`;
+    const second = held<Wire>();
+    let switched = false;
+    wire((_m, url) => {
+      if (url === "/api/auth/session") return switched ? second.promise : { status: 200, body: session(ACCT) };
+      if (url === READ) return { status: 200, body: facts(switched ? {} : { proofReturn: "manual", stepUpRequired: true }) };
+      return UNAUTHORIZED;
+    });
+    const el = await mount();
+    await press(button(el, messages.stepUp.useRecovery));
+    const input = el.querySelector("input")!;
+    const value = "r".repeat(12);
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(input.value).toBe(value);
+    expect(accountLine(el)).toContain(session(ACCT).user.email);
+    switched = true;
+    document.cookie = `__Host-tf_owner=${OTHER}; path=/; Secure`;
+    if (event === "submit") await press(button(el, "Confirm"));
+    else await act(async () => { window.dispatchEvent(new Event("ohmail.session-changed")); });
+    expect(el.querySelector("input")).toBeNull();
+    expect(el.textContent).not.toContain(session(ACCT).user.email);
+    expect(el.querySelectorAll("button")).toHaveLength(0);
+    expect(sent.some(line => line.includes("/step-up/") || line.endsWith("/confirm"))).toBe(false);
+    await act(async () => { second.release({ status: 200, body: sessionAs(OTHER, "new@post.example") }); });
+    await waitFor(() => accountLine(el).includes("new@post.example"), "the newly checked account");
+    expect(apiOwnerBinding()).toEqual({ kind: "bound", owner: OTHER });
+    expect(el.querySelector("input")).toBeNull();
+    expect(button(el, "Not me").disabled).toBe(false);
+    expect(confirmCalls).toBe(0);
+  });
+
+  it("returns from sign-in to decline the same request when renewal has ended for good", async () => {
+    realRead = true;
+    document.cookie = `__Host-tf_owner=${ACCT}; path=/; Secure`;
+    document.cookie = "__Host-tf_csrf=stale; path=/; Secure";
+    wire((_m, url) => {
+      if (url === "/api/auth/session") return { status: 200, body: session(ACCT) };
+      if (url === READ) return { status: 200, body: facts({ platform: "Android" }) };
+      if (url === "/auth/refresh") return REFRESH_MISSING;
+      return UNAUTHORIZED;
+    });
+    const el = await mount(ID, "en", false, true);
+    await press(button(el, "Not me"));
+    expect(sent).toContain("POST /auth/refresh");
+    expect(replaced).toEqual(["/login"]);
+    expect(takeApprovalReturn()).toBe(`/approve?request=${ID}&device=phone`);
+    expect(takeApprovalReturn()).toBeNull();
+    expect(el.textContent).not.toContain(messages.approve.tryDeclineAgain);
+    expect(el.querySelectorAll("button")).toHaveLength(0);
+    expect(confirmCalls).toBe(0);
+  });
+
+  it.each([
+    ["read", 429], ["recovery", 429], ["read", 502], ["recovery", 503],
+  ] as const)("keeps Not me when the %s returns %s", async (stage, status) => {
+    const fail = () => Promise.reject(refusal(status, status === 429 ? "rate_limited" : "unavailable"));
+    readAnswers = stage === "read" ? [fail] : [
+      () => Promise.resolve(facts({ approved: true, browserCodePending: true })), fail,
+    ];
+    const el = await mount();
+    await press(button(el, "Not me"));
+    expect(el.textContent).toContain(messages.approve.deniedTitle);
+    expect(denyCalls).toBe(1);
+    expect(confirmCalls).toBe(0);
+  });
+
+  it("stops a busy first read when the person declines", async () => {
+    const read = vi.fn(() => Promise.reject(busy()));
+    readAnswers = [read];
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const el = await mount();
+      expect(el.textContent).toContain("The server is busy");
+      await press(button(el, "Not me"));
+      await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+      expect(el.textContent).toContain(messages.approve.deniedTitle);
+      expect(read).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("never paints digits that expired during recovery", async () => {
+    const reply = held<unknown>();
+    readAnswers = [
+      () => Promise.resolve(facts({ approved: true, browserCodePending: true, expiresIn: 1 })),
+      () => reply.promise,
+    ];
+    const el = await mount();
+    const added: Node[] = [];
+    const observer = new MutationObserver(changes => changes.forEach(c => added.push(...c.addedNodes)));
+    observer.observe(el, { childList: true, subtree: true });
+    const now = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 2000);
+    try {
+      await act(async () => { reply.release(facts({ approved: true, expiresIn: 0, browserCode: "7".repeat(6) })); });
+      expect(added.some(n => n.textContent?.includes("7".repeat(6)))).toBe(false);
+      expect(el.textContent).toContain(messages.approve.expired);
+    } finally {
+      now.mockRestore();
+      observer.disconnect();
+    }
+  });
+
+  it.each([
+    ["read, account change, listener", async () => {
+      readAnswers = [async () => {
+        document.cookie = `__Host-tf_owner=${OTHER}; path=/; Secure`;
+        return facts();
+      }];
+      const el = await mount();
+      expect(accountLine(el)).toBe("");
+      expect(el.querySelectorAll("button")).toHaveLength(0);
+      expect(el.textContent).toContain(messages.session.refusedOwnerMismatch);
+    }],
+    ["decline, expired session, sign-in, decline retry", async () => {
+      const { markSessionDead } = await import("@ohmail/app-logic/session/session-truth");
+      denyAnswers = [
+        async () => { markSessionDead(); throw refusal(401, "unauthorized"); },
+        async () => ({ denied: true }),
+      ];
+      const first = await mount();
+      await press(button(first, "Not me"));
+      expect(replaced).toEqual(["/login"]);
+      const back = takeApprovalReturn();
+      expect(back).toBe(`/approve?request=${ID}`);
+      await act(async () => { root!.unmount(); });
+      first.remove();
+      markSessionAlive();
+      const el = await mount(new URL(back!, location.origin).searchParams.get("request")!);
+      expect(el.textContent).not.toContain(messages.approve.confirm);
+      expect(el.querySelectorAll("button")).toHaveLength(1);
+      await press(button(el, "Not me"));
+      expect(el.textContent).toContain(messages.approve.deniedTitle);
+      expect(denyCalls).toBe(2);
+      expect(declinePending(ID)).toBe(false);
+      expect(takeApprovalReturn()).toBeNull();
+    }],
+    ["verification, account change, late refusal", async () => {
+      realRead = true;
+      let account = ACCT;
+      const verify = held<Wire>();
+      document.cookie = `__Host-tf_owner=${ACCT}; path=/; Secure`;
+      document.cookie = "__Host-tf_csrf=first; path=/; Secure";
+      wire((_m, url) => {
+        if (url === "/api/auth/session") return { status: 200, body: sessionAs(account, `${account}@post.example`), account };
+        if (url === READ) return { status: 200, body: facts(account === ACCT ? { proofReturn: "manual", stepUpRequired: true } : {}), account };
+        if (url.endsWith("/step-up/recovery-code")) return verify.promise;
+        return UNAUTHORIZED;
+      });
+      const el = await mount();
+      await press(button(el, messages.stepUp.useRecovery));
+      const input = el.querySelector("input")!;
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "r".repeat(12));
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      await press(button(el, "Confirm"));
+      expect(sent.some(line => line.endsWith("/step-up/recovery-code"))).toBe(true);
+      account = OTHER;
+      document.cookie = `__Host-tf_owner=${OTHER}; path=/; Secure`;
+      await act(async () => { window.dispatchEvent(new Event("ohmail.session-changed")); });
+      expect(accountLine(el)).toContain(`${OTHER}@post.example`);
+      await act(async () => { verify.release({ status: 200, body: { ok: true }, account: ACCT }); });
+      expect(accountLine(el)).toContain(`${OTHER}@post.example`);
+      expect(button(el, "Not me").disabled).toBe(false);
+      expect(button(el, "Confirm").disabled).toBe(false);
+    }],
+    ["decline, session recheck, successful retry, late sign-out", async () => {
+      const { auth } = await import("../app/api-client");
+      denyAnswers = [async () => { throw refusal(0, "owner_absent"); }, async () => ({ denied: true })];
+      const el = await mount();
+      const reply = held<void>();
+      const read = auth.session;
+      const sessionRead = vi.spyOn(auth, "session").mockImplementationOnce(async opts => {
+        await reply.promise;
+        return { ...await read(opts), scope: "enrollment" as const };
+      });
+      try {
+        await press(button(el, "Not me"));
+        expect(sessionRead).toHaveBeenCalledTimes(1);
+        await press(button(el, "Not me"));
+        expect(el.textContent).toContain(messages.approve.deniedTitle);
+        await act(async () => { reply.release(); });
+        expect(replaced).toEqual([]);
+        expect(takeApprovalReturn()).toBeNull();
+        expect(sessionRead.mock.calls[0]![0]?.signal?.aborted).toBe(true);
+      } finally {
+        sessionRead.mockRestore();
+      }
+    }],
+  ] as const)("approval event order · %s", async (_name, run) => {
+    await run();
+    expect(confirmCalls).toBe(0);
+  });
+
+  it.each([
+    ["en", "ohcal"], ["de", "ohcal-preview"], ["de", "ohmail"], ["en", "ohmail-preview"],
+  ] as const)("names the app throughout the phone approval in %s for %s", async (locale, scheme) => {
+    const app = scheme.split("-")[0]!;
+    readAnswers = [async () => facts({ ...phone, proofReturn: scheme, scope: app === "ohcal" ? "calendar" : undefined, label: "Mila" })];
+    const el = await mount(ID, locale, true, true);
+    expect(el.textContent).toContain(locale === "de" ? `Auf Mila bei ${app} anmelden` : `Sign in to ${app} on Mila`);
+    expect(el.textContent).not.toContain(app === "ohcal" ? "ohmail" : "ohcal");
+  });
+
+  it.each(["en", "de"] as const)("names ohcal on the self-hosted phone prompt in %s", async locale => {
+    readAnswers = [async () => facts({ ...phone, scope: "calendar", label: "ohcal · Android", network: "different", bindingRequired: true, browserCodeAvailable: true })];
+    const el = await mount(ID, locale, true, true);
+    expect(el.textContent).toContain(locale === "de" ? "Auf Android bei ohcal anmelden" : "Sign in to ohcal on Android");
+    expect(el.textContent).not.toContain("ohmail");
+  });
+
+  it.each([["en", "#returned"], ["de", ""]] as const)("names ohcal during phone return in %s", async (locale, hash) => {
+    readAnswers = [
+      async () => facts({ ...phone, scope: "calendar", approved: true, browserCodePending: true }),
+      async () => facts({ browserCode: "7".repeat(6) }),
+    ];
+    window.history.replaceState(null, "", location.pathname + hash);
+    try {
+      const el = await mount(ID, locale, true, true);
+      expect(el.textContent).toContain(locale === "de" ? "Gib diesen Code in ohcal ein" : "ohcal opens automatically");
+      expect(el.textContent).not.toContain("ohmail");
+    } finally {
+      window.history.replaceState(null, "", location.pathname);
+    }
+  });
+
+  it.each([
+    ["ohcal", "Mila"], [undefined, "ohcal · Mila"], ["ohcal-preview", "ohcal"],
+  ])("ignores an unscoped calendar claim from %s and %s", async (proofReturn, label) => {
+    readAnswers = [async () => facts({ ...phone, proofReturn, label })];
+    const el = await mount(ID, "en", true, true);
+    expect(el.textContent).toContain("Sign in to ohmail on");
+    expect(el.textContent).not.toContain("ohcal");
+  });
+
+  it.each(["en", "de"] as const)("shows only calendar access on the installed phone in %s", async locale => {
+    readAnswers = [async () => facts({ ...phone, ...installed, label: "Mila", scope: "calendar", totpProof: "proof" })];
+    const el = await mount(ID, locale, true, true);
+    expect(el.textContent).toContain(locale === "de" ? "Nur Kalender" : "Calendar only");
+    expect(el.textContent).toContain("ohcal");
+    expect(el.textContent).not.toContain("ohmail");
+    await press(button(el, (locale === "de" ? de : messages).approve.useAuthenticator));
+    expect(el.textContent).toContain("ohcal");
+    expect(el.textContent).not.toContain("ohmail");
+  });
+
+  it.each(["busy retry", "passkey", "proof"])("checks for a decline before the storage event at %s", async stage => {
+    realRead = true;
+    document.cookie = `__Host-tf_owner=${ACCT}; path=/; Secure`;
+    document.cookie = "__Host-tf_csrf=c1; path=/; Secure";
+    const late = held<void>();
+    const hand = vi.spyOn(await import("../app/(product)/approve/hand-over"), "handOver").mockReturnValue(true);
+    const posts = () => sent.filter(path => path === `POST ${READ}/confirm`).length;
+    passkeyBrowser = true;
+    passkeyAnswer = async () => { await late.promise; return { ok: true }; };
+    const signedIn = session(ACCT);
+    signedIn.user.twofaEnrolled.webauthn = true;
+    wire(async (_method, url) => {
+      if (url === "/api/auth/session") return { status: 200, body: signedIn };
+      if (url === READ) return { status: 200, body: facts({ network: "same", proofReturn: "manual", stepUpRequired: stage === "passkey" }) };
+      if (url !== READ + "/confirm") return UNAUTHORIZED;
+      if (stage === "busy retry" && posts() === 1) return { status: 503, body: { error: { code: "db_busy", message: "busy" } } };
+      if (stage === "proof") await late.promise;
+      return { status: 200, body: { approved: true, browserCode: "8".repeat(6) } };
+    });
+    const el = await mount();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      if (stage === "passkey") {
+        await press([...el.querySelectorAll("button")].find(b => /passkey/i.test(b.textContent ?? ""))!);
+        expect(stepUpPasskeyCalls).toBe(1);
+      } else {
+        await press(button(el, "Confirm"));
+        expect(posts()).toBe(1);
+        if (stage === "busy retry") expect(el.textContent).toContain("The server is busy");
+      }
+      rememberDecline(ID);
+      await act(async () => { late.release(); await vi.advanceTimersByTimeAsync(2000); });
+      expect(posts()).toBe(stage === "passkey" ? 0 : 1);
+      expect(hand).not.toHaveBeenCalled();
+      expect(el.textContent).not.toContain("8".repeat(6));
+      expect(el.querySelectorAll("button")).toHaveLength(1);
+      expect(button(el, "Not me").disabled).toBe(false);
+    } finally {
+      hand.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  it.each(["local", "both"])("keeps the decline when %s storage is full and the session ends", async blocked => {
+    const { markSessionDead } = await import("@ohmail/app-logic/session/session-truth");
+    const { resetDurabilityForTest } = await import("@ohmail/app-logic/storage/durable");
+    const set = Storage.prototype.setItem;
+    const write = vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, key, value) {
+      if (this === localStorage || blocked === "both") throw new DOMException("Full", "QuotaExceededError");
+      set.call(this, key, value);
+    });
+    try {
+      denyAnswers = [async () => { markSessionDead(); throw refusal(401, "unauthorized"); }];
+      const first = await mount();
+      await press(button(first, "Not me"));
+      expect(denyCalls).toBe(1);
+      if (blocked === "both") {
+        expect(replaced).toEqual([]);
+        expect(first.textContent).toContain("in a few minutes");
+        expect(first.textContent).not.toContain(messages.approve.confirm);
+        return;
+      }
+      expect(takeApprovalReturn()).toBe(`/approve?request=${ID}`);
+      await act(async () => { root!.unmount(); });
+      first.remove();
+      markSessionAlive();
+      const el = await mount();
+      expect(el.textContent).not.toContain(messages.approve.confirm);
+      denyAnswers = [async () => ({ denied: true })];
+      await press(button(el, "Not me"));
+      expect(el.textContent).toContain(messages.approve.deniedTitle);
+      expect(declinePending(ID)).toBe(false);
+    } finally {
+      write.mockRestore();
+      resetDurabilityForTest();
+    }
+  });
+
+  it.each(["approval_denied", "approval_used"])("shows the server result after another tab finishes with %s", async code => {
+    const el = await mount();
+    const changed = () => act(async () => {
+      window.dispatchEvent(new StorageEvent("storage", { key: "ohmail.approve.decline." + ID }));
+    });
+    rememberDecline(ID);
+    await changed();
+    expect(el.textContent).not.toContain(messages.approve.confirm);
+    readAnswers = [async () => { throw refusal(410, code); }];
+    finishDecline(ID);
+    await changed();
+    expect(el.textContent).toContain(code === "approval_denied" ? messages.approve.deniedTitle : messages.approve.late);
+    expect(el.textContent).not.toContain(messages.approve.declineFailed);
+    expect(el.querySelectorAll("button")).toHaveLength(0);
+    expect(denyCalls).toBe(0);
+  });
+
+  it("keeps the decline action with only the initial German words", async () => {
+    readAnswers = [() => Promise.resolve(facts({ proofReturn: "manual", stepUpRequired: true }))];
+    const el = await mount(ID, "de", true);
+    expect(el.textContent).toContain("studio-mac");
+    await press(button(el, de.approve.deny));
+    expect(denyCalls).toBe(1);
+    expect(el.textContent).toContain(de.approve.deniedTitle);
+    expect(confirmCalls).toBe(0);
+  });
+
+  it("a late request read cannot reopen a decline", async () => {
+    const read = held<unknown>();
+    readAnswers = [() => read.promise];
+    const el = await mount();
+    await press(button(el, "Not me"));
+    await act(async () => { read.release(facts({ approved: true })); });
+    expect(denyCalls).toBe(1);
+    expect(el.textContent).toContain(messages.approve.deniedTitle);
+    expect(el.textContent).not.toContain(DONE);
+  });
+
+  it("opening another request in the same tab drops the previous device even if the new read fails", async () => {
+    const el = await mount();
+    expect(el.textContent).toContain("studio-mac");
+    readAnswers = [() => Promise.reject(refusal(410, "approval_expired"))];
+    const { ApproveRoute } = await import("../app/(product)/approve/ApproveRoute.js");
+    await act(async () => {
+      root!.render(h(NextIntlClientProvider, {
+        locale: "en", messages, timeZone: "UTC", children: h(ApproveRoute, { request: ID.replace(/^4/, "5") }),
+      }));
+    });
+    expect(el.textContent).toContain(messages.approve.expired);
+    expect(el.textContent).not.toContain("studio-mac");
+    expect(el.querySelectorAll("button")).toHaveLength(0);
+  });
+
+  it("keeps a phone request about this device through a slow read and a decline", async () => {
+    const read = held<unknown>();
+    readAnswers = [() => read.promise];
+    const el = await mount(ID, "en", true, true);
+    expect(el.textContent).toContain("Sign in on this device");
+    await press(button(el, "Not me"));
+    await act(async () => { read.release(facts(phone)); });
+    expect(el.textContent).toContain(messages.approve.phoneReturn);
+    expect(el.textContent).not.toContain("computer");
+  });
+
+  it.each(["read", "recover"])("a failed %s leaves a way to decline or reload", async stage => {
+    readAnswers = stage === "read" ? [() => Promise.reject(busy())] : [
+      () => Promise.resolve(facts({ approved: true, browserCodePending: true })),
+      () => Promise.reject(new TypeError("offline")),
+    ];
+    const el = await mount();
+    await waitFor(() => el.textContent!.includes(messages.approve.signInUnchecked), "reload guidance");
+    expect(el.textContent).not.toContain(messages.approve.confirm);
+    await press(button(el, "Not me"));
+    expect(denyCalls).toBe(1);
+    expect(el.textContent).toContain(messages.approve.deniedTitle);
+  });
+
+  it("an expired decline ends even if the original read is still pending", async () => {
+    const read = held<unknown>();
+    readAnswers = [() => read.promise];
+    denyAnswers = [() => Promise.reject(refusal(410, "approval_expired"))];
+    const el = await mount();
+    await press(button(el, "Not me"));
+    expect(el.textContent).toContain(messages.approve.expired);
+    await act(async () => { read.release(facts()); });
+    expect(el.querySelectorAll("button")).toHaveLength(0);
+  });
+
+  it("a late confirmation cannot reopen an expired request", async () => {
+    const confirm = held<unknown>();
+    readAnswers = [() => Promise.resolve(facts({ expiresIn: 1 }))];
+    confirmAnswers = [() => confirm.promise];
+    const el = await mount();
+    await press(button(el, "Confirm"));
+    await waitFor(() => el.textContent!.includes(messages.approve.expired), "expiry");
+    await act(async () => { confirm.release({ approved: true }); });
+    expect(el.textContent).toContain(messages.approve.expired);
+    expect(el.querySelectorAll("button")).toHaveLength(0);
+  });
+
+  it("a poll refused for a different account removes the fallback and the actions", async () => {
+    const browserCode = "7".repeat(6);
+    readAnswers = [
+      () => Promise.resolve(facts({ approved: true, browserCodePending: true })),
+      () => Promise.resolve(facts({ approved: true, browserCode })),
+      () => Promise.reject(refusal(0, "owner_mismatch")),
+    ];
+    const el = await mount();
+    expect(el.textContent).toContain(browserCode);
+    await waitFor(() => !el.textContent!.includes(browserCode), "withdraw the digits");
+    expect(el.textContent).toContain(messages.session.refusedOwnerMismatch);
+    expect(el.querySelectorAll("button")).toHaveLength(0);
+  });
+
+  it("a decline refused for another account gives account guidance without a retry", async () => {
+    denyAnswers = [() => Promise.reject(refusal(0, "owner_mismatch"))];
+    const el = await mount();
+    await press(button(el, "Not me"));
+    expect(el.textContent).toContain(messages.session.refusedOwnerMismatch);
+    expect(el.querySelectorAll("button")).toHaveLength(0);
+  });
+
+  it("a session change hides the digits but keeps the pending request revocable", async () => {
+    const browserCode = "7".repeat(6);
+    readAnswers = [
+      () => Promise.resolve(facts({ approved: true, browserCodePending: true })),
+      () => Promise.resolve(facts({ approved: true, browserCode })),
+      () => Promise.resolve(facts({ approved: true, confirmedElsewhere: true })),
+    ];
+    const el = await mount();
+    expect(el.textContent).toContain(browserCode);
+    await waitFor(() => !el.textContent!.includes(browserCode), "withdraw the digits");
+    expect(el.textContent).toContain(messages.approve.confirmedElsewhere);
+    await press(button(el, "Not me"));
+    expect(denyCalls).toBe(1);
+  });
+
+  async function start(client: typeof installed | typeof phone) {
+    readAnswers = [() => Promise.resolve(facts(client))];
+    const el = await mount();
+    if ("codeRequired" in client) {
+      const input = el.querySelector("input")!;
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "5".repeat(6));
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+    }
+    await press(button(el, "Confirm"));
+    expect(confirmCalls).toBe(1);
+    return el;
+  }
+
+  for (const client of [installed, phone]) {
+    const name = "codeRequired" in client ? "installed app" : "self-hosted phone";
+    it(name + ": decline beats an outstanding confirmation", async () => {
+      const confirm = held<unknown>();
+      confirmAnswers = [() => confirm.promise];
+      const el = await start(client);
+      await press(button(el, "Not me"));
+      expect(denyCalls).toBe(1);
+      await act(async () => { confirm.release({ approved: true }); });
+      expect(el.textContent).toContain(messages.approve.deniedTitle);
+      expect(el.textContent).not.toContain(DONE);
+    });
+
+    it(name + ": confirmation is still revocable until the claim", async () => {
+      const el = await start(client);
+      expect(el.textContent).not.toContain(DONE);
+      await press(button(el, "Not me"));
+      expect(denyCalls).toBe(1);
+      expect(el.textContent).toContain(messages.approve.deniedTitle);
+    });
+  }
+
+  it.each(["en", "de"] as const)("a lost decline gives device sign-out instructions in %s", async locale => {
+    const words = locale === "de" ? de.approve : messages.approve;
+    denyAnswers = [() => Promise.reject(refusal(410, "approval_used"))];
+    const el = await mount(ID, locale);
+    await press(button(el, words.deny));
+    expect(el.textContent).toContain(words.doneTitle.replace(/\.$/, ""));
+    expect(el.textContent).toContain(locale === "de" ? "Einstellungen" : "Settings");
+    expect(el.textContent).toContain(locale === "de" ? "Geräte" : "Devices");
+    expect(el.textContent).toMatch(/sign .*out|abmelden/i);
+    expect(el.querySelectorAll("button")).toHaveLength(0);
+  });
+
+  it("an expired decline cannot be retried", async () => {
+    denyAnswers = [() => Promise.reject(refusal(410, "approval_expired"))];
+    const el = await mount();
+    await press(button(el, "Not me"));
+    expect(el.textContent).toContain(messages.approve.expired);
+    expect(el.querySelectorAll("button")).toHaveLength(0);
+  });
+});
+
+describe("Not me stops confirmation", () => {
+  const automatic = { proofReturn: "manual", network: "same" };
+  it("ignores a passkey that succeeds while the decline is pending", async () => {
+    enrolled = { webauthn: true, totp: true };
+    passkeyBrowser = true;
+    const factor = held<unknown>();
+    const decline = held<unknown>();
+    passkeyAnswer = () => factor.promise;
+    denyAnswers = [() => decline.promise];
+    readAnswers = [() => Promise.resolve(facts({ ...automatic, stepUpRequired: true }))];
+    const el = await mount();
+    await press([...el.querySelectorAll("button")].find(b => /passkey/i.test(b.textContent ?? ""))!);
+    expect(stepUpPasskeyCalls).toBe(1);
+    await press(button(el, "Not me"));
+    expect(denyCalls).toBe(1);
+    await act(async () => { factor.release({ ok: true }); });
+    expect(confirmCalls).toBe(0);
+    await act(async () => { decline.release({ denied: true }); });
+    expect(el.textContent).toContain("Not signed in");
+  });
+
+  it("cancels a busy retry and ignores a late answer", async () => {
+    readAnswers = [() => Promise.resolve(facts(automatic))];
+    confirmAnswers = [() => Promise.reject(busy()), () => Promise.resolve({ approved: true })];
+    const el = await mount();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      await press(button(el, "Confirm"));
+      expect(el.textContent).toContain("The server is busy");
+      await press(button(el, "Not me"));
+      await act(async () => { await vi.advanceTimersByTimeAsync(100); });
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(denyCalls).toBe(1);
+    expect(confirmCalls).toBe(1);
+    expect(el.textContent).toContain("Not signed in");
+  });
+
+  it("discards a late proof even when the decline fails", async () => {
+    const confirm = held<unknown>();
+    readAnswers = [() => Promise.resolve(facts(automatic))];
+    confirmAnswers = [() => confirm.promise];
+    denyAnswers = [() => Promise.reject(refusal(503, "unavailable"))];
+    const el = await mount();
+    await press(button(el, "Confirm"));
+    await press(button(el, "Not me"));
+    const browserCode = "8".repeat(6);
+    await act(async () => { confirm.release({ approved: true, browserCode }); });
+    expect(denyCalls).toBe(1);
+    expect(el.textContent!.includes(browserCode)).toBe(false);
+    expect(el.textContent!.includes(messages.approve.declineFailed)).toBe(true);
+    expect(el.textContent!.includes(DONE)).toBe(false);
+  });
+
+  it.each(["request", "code", "handover"])("offers only a decline retry after failure on the %s page", async page => {
+    const browserCode = "8".repeat(6);
+    readAnswers = page === "request" ? [() => Promise.resolve(facts(automatic))] : [
+      () => Promise.resolve(facts({ approved: true, browserCodePending: true })),
+      () => Promise.resolve(facts({ approved: true, browserCode })),
+    ];
+    denyAnswers = [() => Promise.reject(refusal(503, "unavailable")), () => Promise.resolve({ denied: true })];
+    if (page === "handover") window.history.replaceState(null, "", "#returned");
+    try {
+      const el = await mount();
+      expect(el.textContent!.includes(browserCode)).toBe(page === "code");
+      await press(button(el, "Not me"));
+      expect(el.textContent!.includes(messages.approve.declineFailed)).toBe(true);
+      expect(el.textContent!.includes(browserCode)).toBe(false);
+      expect(el.textContent!.includes(messages.approve.confirm)).toBe(false);
+      await press(button(el, "Not me"));
+      expect(el.textContent).toContain("Not signed in");
+      expect(denyCalls).toBe(2);
+      expect(confirmCalls).toBe(0);
+    } finally {
+      if (page === "handover") window.history.replaceState(null, "", window.location.pathname);
+    }
+  });
+});
+
+describe("waiting for the app to claim", () => {
+  it("a second session waits without a code until the app claims", async () => {
+    const spent = held<unknown>();
+    let polls = 0;
+    readAnswers = [
+      () => Promise.resolve(facts({ approved: true, confirmedElsewhere: true })),
+      () => { polls++; return spent.promise.then(() => { throw refusal(410, "approval_used"); }); },
+    ];
+    const el = await mount();
+    expect(el.textContent!.includes(messages.approve.confirmedElsewhere)).toBe(true);
+    expect(el.textContent!.includes(DONE)).toBe(false);
+    expect(el.textContent).not.toMatch(/\d{6}/);
+    expect(polls).toBe(0);
+    await waitFor(() => polls > 0, "the app claim");
+    expect(el.textContent!.includes(DONE)).toBe(false);
+    await act(async () => { spent.release(null); });
+    expect(el.textContent).toContain(DONE);
+    expect(confirmCalls).toBe(0);
+  });
+
+  it.each(["manual", undefined])("waits for a manual return even with capability %s", async proofReturn => {
+    const browserCode = "7".repeat(6);
+    readAnswers = [
+      () => Promise.resolve(facts({ network: "same", proofReturn })),
+      () => Promise.reject(refusal(410, "approval_used")),
+    ];
+    confirmAnswers = [() => Promise.resolve({ approved: true, browserCode })];
+    const el = await mount();
+    await press(button(el, "Confirm"));
+    expect(el.textContent!.includes(browserCode)).toBe(true);
+    expect(el.textContent!.includes(DONE)).toBe(false);
+    await waitFor(() => el.textContent!.includes(DONE), "the app claim");
+    expect(el.textContent!.includes(browserCode)).toBe(false);
+  });
+});
+
+describe("an unverifiable network", () => {
+  it.each(["en", "de"] as const)("explains how to continue before offering a factor in %s", async locale => {
+    readAnswers = [() => Promise.resolve(facts({ proofReturn: "manual", network: "unknown", stepUpRequired: true }))];
+    const el = await mount(ID, locale);
+    const words = (locale === "de" ? de : messages).approve;
+    expect(el.textContent!.includes(words.networkUnknown.replace(/\.$/, ""))).toBe(true);
+    expect(el.querySelector("input")).toBeNull();
+    expect(button(el, words.confirm).disabled).toBe(true);
+    await press(button(el, words.deny));
+    expect(confirmCalls).toBe(0);
+    expect(denyCalls).toBe(1);
+  });
+
+  it("warns before confirming an older Cloud request without an app code", async () => {
+    readAnswers = [() => Promise.resolve(facts({ legacyApproval: true, network: "unknown" }))];
+    const el = await mount();
+    expect(el.textContent!.includes(messages.approve.networkUnknown.replace(/\.$/, ""))).toBe(true);
+    expect(button(el, "Confirm").disabled).toBe(true);
+    expect(button(el, "Not me").disabled).toBe(false);
+  });
+
+  it("keeps the request when the network becomes unknown during confirmation", async () => {
+    readAnswers = [() => Promise.resolve(facts({ proofReturn: "manual", network: "same" }))];
+    confirmAnswers = [() => Promise.reject(refusal(403, "approval_network"))];
+    const el = await mount();
+    await press(button(el, "Confirm"));
+    expect(el.textContent!.includes(messages.approve.networkUnknown.replace(/\.$/, ""))).toBe(true);
+    expect(button(el, "Confirm").disabled).toBe(true);
+    expect(button(el, "Not me").disabled).toBe(false);
+  });
+});
+
 describe("a stale factor is asked for inline and the confirm retried", () => {
+  it("asks once on the page and shows the fallback across networks", async () => {
+    const browserCode = "7".repeat(6);
+    readAnswers = [() => Promise.resolve(facts({ network: "different", proofReturn: "45678/" + "a".repeat(32), stepUpRequired: true }))];
+    confirmAnswers = [() => Promise.resolve({ approved: true, browserCode })];
+    const el = await mount();
+    await waitFor(() => el.textContent!.includes("studio-mac"), "the request");
+    expect(dialog(el)).toBeNull();
+    expect(el.querySelectorAll("input")).toHaveLength(1);
+    const input = el.querySelector("input")!;
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+    await act(async () => { setter.call(input, "3".repeat(6)); input.dispatchEvent(new Event("input", { bubbles: true })); });
+    await act(async () => { input.form!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
+    expect(stepUpTotpCalls).toBe(1);
+    expect(confirmCalls).toBe(1);
+    expect(el.textContent!.includes(browserCode)).toBe(true);
+  });
+
   it("the six-digit arm: one code, then the confirm runs again by itself", async () => {
     confirmAnswers = [() => Promise.reject(refusal(403, "step_up_required")), () => Promise.resolve({ approved: true })];
+    readAnswers.push(claimed);
     const el = await mount();
     await waitFor(() => el.textContent!.includes("studio-mac"), "the request");
     await press(button(el, "Confirm"));
@@ -463,6 +1169,7 @@ describe("a stale factor is asked for inline and the confirm retried", () => {
     enrolled = { webauthn: true, totp: true };
     passkeyBrowser = true;
     confirmAnswers = [() => Promise.reject(refusal(403, "step_up_required")), () => Promise.resolve({ approved: true })];
+    readAnswers.push(claimed);
     const el = await mount();
     await waitFor(() => el.textContent!.includes("studio-mac"), "the request");
     await press(button(el, "Confirm"));
@@ -522,6 +1229,7 @@ describe("the ways a request ends, and the ways the server says wait", () => {
   it("a busy read is retried and the page renders; a busy confirm keeps Confirm live", async () => {
     readAnswers = [() => Promise.reject(busy()), () => Promise.resolve(facts())];
     confirmAnswers = [() => Promise.reject(busy()), () => Promise.resolve({ approved: true })];
+    readAnswers.push(claimed);
     const el = await mount();
     await waitFor(() => el.textContent!.includes("studio-mac"), "the request after a busy read");
     await press(button(el, "Confirm"));
@@ -562,7 +1270,10 @@ describe("the ways a request ends, and the ways the server says wait", () => {
 
   it("an already-confirmed request reads as done", async () => {
     readAnswers = [() => Promise.resolve(facts({ approved: true }))];
+    readAnswers.push(claimed);
     const el = await mount();
+    expect(el.textContent).not.toContain(DONE);
+    expect(button(el, "Not me").disabled).toBe(false);
     await waitFor(() => el.textContent!.includes(DONE), "done");
   });
 
@@ -612,6 +1323,43 @@ describe("the page settles whose browser this is before it asks for the request"
       && accountLine(el) !== "", "the request and the account line");
     expect(el.textContent).not.toMatch(LOST);
     expect(replaced).toEqual([]);
+  });
+
+  it.each([false, true])("keeps the installed authenticator choice with a step-up verdict of %s", async stepUpRequired => {
+    readAnswers = [() => Promise.resolve(facts({ network: "same", codeRequired: true, stepUpRequired, totpProof: "a".repeat(32) }))];
+    const el = await mount();
+    await press(button(el, "Use authenticator app"));
+    if (stepUpRequired) expect(codeField(el)?.labels?.[0]?.textContent).toBe(messages.stepUp.codeLabel);
+    else expect(el.querySelector("input")?.getAttribute("aria-label")).toContain("authenticator app");
+    expect(button(el, "Not me").disabled).toBe(false);
+    expect(confirmCalls).toBe(0);
+  });
+
+  it("checks a stale session before asking for the installed authenticator proof and never replays a factor", async () => {
+    readAnswers = [() => Promise.resolve(facts({
+      network: "same", codeRequired: true, stepUpRequired: true, totpProof: "a".repeat(32),
+    }))];
+    const browserCode = "7".repeat(6);
+    confirmAnswers = [() => Promise.resolve({ approved: true, browserCode })];
+    const el = await mount();
+    await press(button(el, "Use authenticator app"));
+    expect(dialog(el)).not.toBeNull();
+    const fill = (input: HTMLInputElement, digit: string) => act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, digit.repeat(6));
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await fill(codeField(el)!, "3");
+    await press(button(el, "Confirm"));
+    expect(stepUpTotpCalls).toBe(1);
+    expect(confirmCalls).toBe(0);
+    expect(el.textContent).toContain(messages.approve.checkAuthenticator);
+    expect(el.textContent).toContain(messages.approve.authenticatorCode.replace("{app}", "ohmail"));
+    const input = el.querySelector("input")!;
+    expect(input.value).toBe("");
+    await fill(input, "4");
+    await press(button(el, "Confirm"));
+    expect(confirmCalls).toBe(1);
+    expect(el.textContent).toContain(browserCode);
   });
 
   it("submits only the chosen authenticator proof, handles a typo and shows the return code", async () => {
@@ -714,6 +1462,9 @@ describe("the page settles whose browser this is before it asks for the request"
     document.cookie = "__Host-tf_csrf=c1; path=/; Secure";
     wire((m, url) => {
       if (url === "/api/auth/session") return { status: 200, body: session(ACCT) };
+      if (url === READ && sent.includes(`POST ${READ}/confirm`)) {
+        return { status: 410, body: { error: { code: "approval_used", message: "Used" } } };
+      }
       if (url === READ) return { status: 200, body: facts() };
       if (m === "POST" && url === `${READ}/confirm`) return { status: 200, body: { approved: true } };
       return UNAUTHORIZED;
@@ -843,6 +1594,7 @@ describe("the page settles whose browser this is before it asks for the request"
     const el = await mount();
     await waitFor(() => reads().length > 0 && !el.textContent!.includes(messages.approve.working), "the read's answer");
     expect(el.textContent, "another account's request rendered").not.toContain("studio-mac");
+    expect(el.querySelectorAll("button")).toHaveLength(0);
     expect(apiOwnerBinding()).toEqual({ kind: "pending", owner: ACCT });
   });
 
@@ -883,6 +1635,7 @@ describe("the page settles whose browser this is before it asks for the request"
     await press(button(el, "Not me"));
     await waitFor(() => replaced.length > 0, "the sign-in");
     expect(replaced).toEqual(["/login"]);
+    expect(takeApprovalReturn()).toBe(`/approve?request=${ID}`);
     expect(el.textContent).not.toMatch(LOST);
     expect(sent.filter((s) => s.endsWith("/deny")), "a deny left with no account named").toEqual([]);
   });
@@ -904,6 +1657,7 @@ describe("the page settles whose browser this is before it asks for the request"
     await press(button(el, "Bestätigen"));
     await waitFor(() => el.textContent!.includes(de.session.refusedOwnerMismatch), "the German mismatch sentence");
     expect(el.textContent).not.toContain("This window is signed in to a different account");
+    expect(el.querySelectorAll("button")).toHaveLength(0);
     expect(sent.filter((s) => s.endsWith("/confirm"))).toEqual([]);
   });
 

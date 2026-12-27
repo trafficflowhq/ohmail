@@ -32,6 +32,16 @@ function fake(answers: Array<(call: Call) => Response | Promise<Response>>): { f
 }
 
 describe("requestDesktopApproval", () => {
+  it("keeps the device code when an older service does not acknowledge automatic return", async () => {
+    const deviceCode = "6".repeat(6);
+    const { calls, fetchImpl } = fake([() => json({ approvalId: ID, expiresIn: 300, deviceCode })]);
+    const answer = await requestDesktopApproval({
+      baseUrl: "https://mail.example", label: "studio", fetchImpl, proofReturn: "41234/" + "a".repeat(32),
+    }, "c".repeat(43));
+    expect(calls[0]!.body.approvalCodes).toBe(true);
+    expect(answer.deviceCode === deviceCode && answer.returnsProof === undefined).toBe(true);
+  });
+
   it("sends the challenge, the label and the kind, and answers the id and lifetime", async () => {
     const { fetchImpl, calls } = fake([() => json({ approvalId: ID, expiresIn: 300, deviceCode: '012345' })]);
     const got = await requestDesktopApproval(

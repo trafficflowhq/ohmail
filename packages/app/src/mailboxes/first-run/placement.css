@@ -31,6 +31,10 @@
   margin-block-start: var(--s4);
 }
 
+.mbx-run-address {
+  margin-block-start: var(--s3);
+}
+
 /* The three counts come a moment after the page: their room is kept, so the button under them stays where it is. */
 .mbx-run-counts[data-kept] {
   --mbx-run-count: calc(var(--t-head) + 1px);
@@ -184,4 +188,11 @@
   display: flex;
   flex-direction: column;
   flex: 1;
+}
+
+/* Give the page the whole stage even on a short desktop step. */
+:root[data-face="paper"]:not([data-device="phone"]) :is(.mbx-run, .mbx-run-step) {
+  height: 100%;
+  min-height: 0;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
 }

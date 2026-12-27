@@ -618,7 +618,7 @@
     "welcomeTitle": "Mail von Menschen, zu denen du Ja gesagt hast.",
     "welcomeStart": "Postfach verbinden",
     "vanishedTitle": "Dieses Postfach ist nicht mehr verbunden",
-    "vanishedLead": "Die Einrichtung wurde für ein Postfach geöffnet, das dieser Account nicht mehr hat. Hier hat sich nichts geändert, deine anderen Postfächer sind unberührt. Unter Einstellungen → Postfächer kannst du es wieder verbinden.",
+    "vanishedLead": "Deine anderen Postfächer bleiben unverändert. Unter Einstellungen → Postfächer kannst du dieses wieder verbinden.",
     "vanishedLeave": "ohmail öffnen",
     "chooseTitle": "Für welches Postfach ist diese Einrichtung?",
     "chooseLead": "Hier ist mehr als ein Postfach verbunden. Wähle das, das du einrichten willst; die anderen bleiben, wie sie sind.",

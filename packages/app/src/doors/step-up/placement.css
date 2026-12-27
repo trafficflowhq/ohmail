@@ -2,3 +2,16 @@
 .way-step-up-form {
   display: contents;
 }
+
+.way-approval-factor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s3);
+  margin-block-start: var(--s4);
+}
+
+.way-approval-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}

@@ -315,6 +315,13 @@ describe("the door chooser", () => {
   it("the Cloud door offers a person with no account the sign-up page, by its key", async () => {
     browserShell();
     const el = await render("cloud");
+    const disclosure = el.querySelector<HTMLButtonElement>(".setup-details button")!;
+    expect(disclosure.getAttribute("aria-expanded")).toBe("false");
+    const methods = el.querySelector(".cloud-ways")!;
+    expect(methods.closest("[hidden]")).toBeTruthy();
+    await press(el, "Other ways to sign in");
+    expect(disclosure.getAttribute("aria-expanded")).toBe("true");
+    expect(methods.closest("[hidden]")).toBeNull();
     expect(el.textContent).toContain("No account yet?");
     await press(el, "Create one in your browser");
     expect(opened).toEqual([{ key: "join" }]);
@@ -323,6 +330,7 @@ describe("the door chooser", () => {
   it("a browser that will not open is said with the page's address", async () => {
     browserShell(true);
     const el = await render("cloud");
+    await press(el, "Other ways to sign in");
     await press(el, "Create one in your browser");
     expect(el.querySelector(".join-error")!.textContent).toContain("ohmail.app/join");
   });
@@ -353,6 +361,15 @@ describe("the door chooser", () => {
 
   it("says what each door does with the mail, and names the self-hosted one for what it is", async () => {
     const el = await render();
+    expect(el.querySelectorAll(".door-say[hidden]")).toHaveLength(4);
+    expect(tiles(el).map(tile => tile.querySelector(".door-say:not([hidden])")!.textContent)).toEqual([
+      "Connect directly to your mailbox.",
+      "Read only when it’s offline.",
+      "Use a server you run.",
+      "We organize mail for you.",
+    ]);
+    await press(el, "Compare options");
+    expect(el.querySelectorAll(".door-say[hidden]")).toHaveLength(0);
     const [local, host, server, cloud] =
       tiles(el).map((t) => t.querySelector(".door-say")!.textContent!);
     expect(local).toContain("Your own IMAP mailbox, organized right here.");
@@ -375,6 +392,7 @@ describe("the door chooser", () => {
    */
   it("the local tile says the other devices can join later, which is where host mode lives", async () => {
     const el = await render();
+    await press(el, "Compare options");
     expect(tiles(el)[0]!.textContent)
       .toContain("Other devices of yours can use it later, under Settings → Devices.");
     expect(hostDoorFor({ state: "serving", mode: "local" })).toBe("local");
@@ -391,6 +409,7 @@ describe("the door chooser", () => {
    */
   it("CLAIM: 'Nothing is sent anywhere' on the local door, and the configuration says so", async () => {
     const el = await render();
+    await press(el, "Compare options");
     expect(tiles(el)[0]!.textContent).toContain("Nothing is sent anywhere.");
 
     const it = install();
@@ -463,6 +482,7 @@ describe("the door chooser", () => {
 
   it("CLAIM: the travel sentence sits beneath all three, and says the mailbox is the master", async () => {
     const el = await render();
+    await press(el, "Compare options");
     const travel = el.querySelector(".door-travel")!.textContent!;
     expect(travel).toContain("Move between these anytime.");
     // The two facts the sentence rests on: the profile travels in the mailbox, and the mailbox wins.
@@ -489,6 +509,7 @@ describe("the door chooser", () => {
    */
   it("CLAIM: the chooser's travel sentence agrees with the landing's, and claims no more", async () => {
     const el = await render();
+    await press(el, "Compare options");
     const travel = el.querySelector(".door-travel")!.textContent!;
     const landing = (en as unknown as { leave: { sub: string; note: string } }).leave;
 

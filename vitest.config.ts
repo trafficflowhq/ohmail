@@ -209,6 +209,7 @@ export default defineConfig({
       // subpaths above give: a string `find` is a prefix match, so the barrel entry would
       // rewrite this specifier to `…/src/index.ts/durable` and resolve nothing.
       { find: "@ohmail/client-engine/diagnostics", replacement: r("./packages/client-engine/src/diagnostics.ts") },
+      { find: "@ohmail/client-engine/letter-layout", replacement: r("./packages/client-engine/src/letter-layout.ts") },
       { find: "@ohmail/client-engine/durable", replacement: r("./packages/client-engine/src/durable.ts") },
       { find: "@ohmail/client-engine/send-fingerprint", replacement: r("./packages/client-engine/src/send-fingerprint.ts") },
       { find: "@ohmail/client-engine/html-tree-budget", replacement: r("./packages/client-engine/src/html-tree-budget.ts") },

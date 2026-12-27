@@ -48,10 +48,11 @@ import { CAPTION_KEY, type BlockNotice, type NoticeKind } from "./BlockNotice";
 import { treeWithin } from "@ohmail/client-engine/html-tree-budget";
 import { displayPictures, SCREEN_PICTURES } from "./display-pictures";
 import { DEFERRED_SHEET_ATTR, DEFERRED_SRC_ATTR, DEFERRED_STYLE_ATTR, PARK_FLAT_ATTR, deferCss, proxiedImages, type ResolveImage } from "./proxied-images";
-import { QUOTED_HISTORY_LIMITS, drawsNoWords, hiddenByOwnStyle, isForwardSubject, quotedDomTree, quotedHistoryVerdictOfHtml, withoutFiller, type QuotedDomNode, type QuotedHint, type QuotedVerdict } from "@ohmail/client-engine";
+import { drawsNoWords, hiddenByOwnStyle, withoutFiller } from "@ohmail/client-engine";
 import {
+  QUOTED_HISTORY_LIMITS, isForwardSubject, quotedDomTree, quotedHistoryVerdictOfHtml, type QuotedDomNode, type QuotedHint, type QuotedVerdict,
   letterBand, letterMediaAt, letterPaperOf, parseCssColor, type LetterBody, type LetterBreak, type LetterFrame, type LetterPaper, type Rgb,
-} from "@ohmail/client-engine";
+} from "@ohmail/client-engine/letter-layout";
 import { scrollProgrammatically } from "@ohmail/app-logic/session/programmatic-scroll";
 import { useEngineOrNull } from "@ohmail/app-logic/engine";
 import { cachedMailPreview, mailDocCacheFor, type MailDocCache, type MailDocInputs } from "./mail-doc-cache";

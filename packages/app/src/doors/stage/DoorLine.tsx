@@ -50,5 +50,5 @@ export function Break(): ReactNode {
 
 /** A small fact, or how long is left: a tag. A catalogue sentence drawn as a tag drops its closing full stop. */
 export function Fact({ children }: { children: string }): ReactNode {
-  return <Tag>{children.endsWith(".") ? children.slice(0, -1) : children}</Tag>;
+  return <Tag wrap>{children.endsWith(".") ? children.slice(0, -1) : children}</Tag>;
 }

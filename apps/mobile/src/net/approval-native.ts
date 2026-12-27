@@ -12,9 +12,10 @@ interface SelfHostApprovalBrowser {
   closeSelfHostApproval(): Promise<void>;
 }
 
-export function approvalBrowser(selfHosted: boolean): Pick<BrowserApprovalDeps, "open" | "close" | "pkce" | "now" | "sleep"> {
+export function approvalBrowser(selfHosted: boolean): Pick<BrowserApprovalDeps, "open" | "close" | "pkce" | "now" | "sleep" | "proofReturn"> {
   let dismiss: (() => void) | undefined;
   return {
+    ...(selfHosted ? {} : { proofReturn: APP.scheme }),
     async open(url, signal, onClosed, launch) {
       if (selfHosted) {
         const browser = requireOptionalNativeModule<SelfHostApprovalBrowser>("OhmailShell");
@@ -34,9 +35,9 @@ export function approvalBrowser(selfHosted: boolean): Pick<BrowserApprovalDeps, 
       dismiss = () => {
         if (Platform.OS === "ios") browser.dismissAuthSession();
       };
-      // Approval is polled. A browser redirect has no authority to sign this app in.
+      // Only this sheet can return the proof. The server still checks it with our verifier.
       void browser.openAuthSessionAsync(url, `${APP.scheme}://browser-approval`).then(
-        (result) => onClosed(result.type === "locked" ? "failed" : "cancelled"),
+        (result) => onClosed(result.type === "success" ? { url: result.url } : result.type === "locked" ? "failed" : "cancelled"),
         () => onClosed("failed"),
       );
       return true;

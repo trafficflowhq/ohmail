@@ -102,6 +102,7 @@ const classified: Record<string, number> = {
   "apps/desktop/src/main.tsx": 1,
   "apps/desktop/src/omarchy-paint.ts": 1,
   "apps/desktop/src/window-sweep.ts": 2,
+  "apps/webapp/app/(product)/approve/approval-return.ts": 1,
   "apps/webapp/app/(product)/resume/signed-out-note.ts": 1,
   "apps/webapp/app/bootstrap-answer.ts": 1,
   "apps/webapp/app/bootstrap-script.ts": 1,

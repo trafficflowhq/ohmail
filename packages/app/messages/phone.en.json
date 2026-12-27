@@ -9,7 +9,7 @@
       "ring": "Ring the doorbell",
       "scan": "Scan QR",
       "signIn": "Sign in",
-      "signInSelfHosted": "Sign in self hosted"
+      "signInSelfHosted": "Use your own server"
     },
     "scan": {
       "camera": "Camera",
@@ -24,7 +24,9 @@
       "notACode": "Not an ohmail code."
     },
     "signIn": {
-      "waiting": "Finish signing in in the browser.",
+      "confirm": "Confirm this request in your browser.",
+      "other": "Other ways to sign in",
+      "waiting": "Waiting for your browser…",
       "finishing": "Finishing sign-in…"
     },
     "server": {

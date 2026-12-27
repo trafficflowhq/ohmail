@@ -1259,6 +1259,9 @@ function GateScreens({
     );
   }
   if (hostedPreAuth && !hostedSessionGone) {
+    // This form replaces the switch chooser. A session update can finish sign-in before
+    // the form receives its own reply, so the old chooser must not cover the new mailbox.
+    if (overlay === "doors") setOverlay(null);
     return (
       <DoorChooser
         start={ownServer ? "server" : "cloud"}

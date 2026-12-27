@@ -11,7 +11,7 @@ import { trashPlace } from "../trash/place.js";
 import { newsPlace } from "../news/place.js";
 import { laterPlace, parkedPlace, resurfacePlace } from "../piles/place.js";
 import { receiptsPlace } from "../receipts/place.js";
-import { screenerPlace } from "../screener/place.js";
+import { lazyScreenerPlace } from "../screener/lazy-place.js";
 import { searchPlace } from "../search/place.js";
 import { ohboxPlace } from "../ohbox/place.js";
 import { actionPlace } from "../action/place.js";
@@ -44,7 +44,7 @@ const SEATED: MailPlaces = {
   parked: parkedPlace,
   resurface: resurfacePlace,
   search: searchPlace,
-  screener: screenerPlace,
+  screener: lazyScreenerPlace,
   drafts: draftsPlaceOn(DraftsSeat),
   history: historyPlace,
   trash: trashPlace,
