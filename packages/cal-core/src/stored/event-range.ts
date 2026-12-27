@@ -61,8 +61,8 @@ export function derivedRange(input: EventRangeInput, zones: ZoneSource = intlZon
     lastEndMs = Math.max(lastEndMs, at + length);
   }
   if (input.rules.length > 0) {
-    const lastStart = lastStartOf(start, startMs, input.rules, zones);
-    lastEndMs = lastStart === null ? null : Math.max(lastEndMs, lastStart + length);
+    const lastEnd = lastEndOf(input, start, startMs, length, zones);
+    lastEndMs = lastEnd === null ? null : Math.max(lastEndMs, lastEnd);
   }
   const occurrenceAt = input.recurrenceId === "" ? null : occurrenceMoment(input.recurrenceId, zones);
   // A row that replaces an occurrence nobody can place hides nothing anywhere: refused like a start.
@@ -98,22 +98,32 @@ function lengthOf(start: EventTime, startMs: number, input: EventRangeInput, zon
 }
 
 /**
- * The latest start any rule can reach, or `null` when one never ends: no COUNT and no UNTIL, a
+ * The latest end any rule can reach, or `null` when one never ends: no COUNT and no UNTIL, a
  * rule the core cannot read, or one whose walk stopped at a ceiling before its end. An endless
- * answer is the safe one — the series is then held in every span after its start.
+ * answer is the safe one — the series is then held in every span after its start. A floating
+ * UNTIL on a zoned series is read on that zone's own clock, not on UTC's.
  */
-function lastStartOf(
+function lastEndOf(
+  input: EventRangeInput,
   start: EventTime,
   startMs: number,
-  rules: readonly string[],
+  length: number,
   zones: ZoneSource,
 ): number | null {
-  let last = startMs;
-  for (const text of rules) {
+  let last = startMs + length;
+  for (const text of input.rules) {
     const rule = parseRRule(text);
     if (rule === null || (rule.count === null && rule.until === null)) return null;
     if (rule.until !== null) {
-      last = Math.max(last, untilMoment(rule.until, zones));
+      if (rule.until.kind === "floating" && start.kind === "zoned") {
+        const cutoff = atClock(start, rule.until.wall);
+        const at = momentOrUtc(cutoff, zones);
+        const one =
+          input.end === null ? lengthOf(cutoff, at, { ...input, rules: [], added: [] }, zones) : length;
+        last = Math.max(last, at + one);
+      } else {
+        last = Math.max(last, untilMoment(rule.until, zones) + length);
+      }
       continue;
     }
     const walk = walkRule(rule, clockOf(start), {
@@ -122,7 +132,7 @@ function lastStartOf(
       maxPerPeriod: MAX_OCCURRENCES_PER_EXPANSION,
     });
     for (let w = walk.next(); w !== null; w = walk.next())
-      last = Math.max(last, momentOrUtc(atClock(start, w), zones));
+      last = Math.max(last, momentOrUtc(atClock(start, w), zones) + length);
     if (walk.capped) return null;
   }
   return last;

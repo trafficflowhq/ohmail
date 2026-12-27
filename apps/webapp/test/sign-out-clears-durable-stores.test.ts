@@ -736,8 +736,15 @@ describe("sign-out clears the durable decision stores", () => {
         const keepsCalendarChoice = key === CALENDAR_NOTICES_KEY && calendarPreference?.at.some(
           (path) => resolve(project, path) === resolve(file),
         );
+        // The same module keeps the one-time sign-in return in this tab and a decline deadline
+        // across tabs. Losing that deadline on sign-out would offer Confirm again after sign-in.
+        const approval = file === resolve(APP, "(product)/approve/approval-return.ts") &&
+          (key === "ohmail.approve.request" || key === "ohmail.approve.decline.") &&
+          STORED_KEYS.some((row: StoredKeyRow) => row.key === key && row.owner === "web" && !row.words &&
+            row.erased === "never" && row.store === (key === "ohmail.approve.request" ? "sessionStorage" : "localStorage") &&
+            row.at.some(path => resolve(project, path) === file));
         const transientSignal = file === signalFile && (key === sessionSignal || key === tabEvent);
-        if (!swept && !exempt && !keepsCalendarChoice && !transientSignal) undecided.push(`${file}: ${key}`);
+        if (!swept && !exempt && !keepsCalendarChoice && !approval && !transientSignal) undecided.push(`${file}: ${key}`);
       }
     }
     expect(

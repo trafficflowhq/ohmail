@@ -62,11 +62,14 @@ export function listenToTouch(
       touchFrom = cssPoint(t);
       return;
     }
-    rule.hand("touch", now(), true);
     /* The finger's travel in CSS px, as the slop is: under the Text size a viewport read is off by its zoom. */
     const at = cssPoint(t);
     const dy = Math.abs(at.y - touchFrom.y);
-    if (dy > TOUCH_SLOP_PX && dy > Math.abs(at.x - touchFrom.x)) still("touch");
+    /* A tap with a few px of drift stays a tap: only real travel puts a hand on the stream. */
+    if (dy > TOUCH_SLOP_PX && dy > Math.abs(at.x - touchFrom.x)) {
+      rule.hand("touch", now(), true);
+      still("touch");
+    }
   };
   const onTouchEnd = (): void => {
     touchFrom = null;

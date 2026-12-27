@@ -257,36 +257,50 @@ export function formatContentLine(p: Property): string {
   return pieces.join("");
 }
 
+/** One display name from a CN cut at unquoted commas: a single trailing backslash on each nonfinal piece escaped the comma and comes off. */
+const displayFromPieces = (values: readonly string[]): string =>
+  values
+    .map((v, i) => (i < values.length - 1 && v.endsWith("\\") && !v.endsWith("\\\\") ? v.slice(0, -1) : v))
+    .join(",");
+
 /** Names are compared without regard to case (RFC 5545 section 3.1), and kept as written. */
 export const sameName = (a: string, b: string): boolean => a === b || a.toUpperCase() === b.toUpperCase();
 
 /**
  * The first value of a property's parameter, or `null`.
  *
- * A CN on an ORGANIZER or ATTENDEE line skips a blank or bare one; a TZID skips a bare parameter or one
+ * A CN on an ORGANIZER or ATTENDEE line, and a PARTSTAT on an ATTENDEE line, skip a blank or bare one;
+ * a TZID skips a bare parameter or one
  * decoding to a single empty string, so a named zone that follows wins. A person's CN is one display
- * string, so its values are joined at commas: an unquoted comma in a name cuts nothing. The first match
- * stays as the answer when none of the skips leaves a better value. For TZID with one value and outer
+ * string, so its values are joined at commas: an unquoted comma in a name cuts nothing, and the escaping
+ * backslash before the cut comes off each piece. The first match stays as the answer when none of the
+ * skips leaves a better value. For TZID with one value and outer
  * spaces or tabs in the raw spelling, trims those outside characters before parsing, preserving spaces inside quotes.
  */
 export function paramOf(p: Property, name: string): string | null {
   const isZone = sameName(name, "TZID");
   const namedCN = sameName(name, "CN") && (sameName(p.name, "ORGANIZER") || sameName(p.name, "ATTENDEE"));
+  // One answer policy: an answer word (a CN, a PARTSTAT) that begins blank or bare carries no answer, so a later one wins.
+  const answer = namedCN || (sameName(name, "PARTSTAT") && sameName(p.name, "ATTENDEE"));
   let first: Param | null = null;
   for (const param of p.params) {
     if (!sameName(param.name.trim(), name)) continue;
     first ??= param;
 
-    // One skip decision: an unnamed CN, or a zone that carries no name of its own.
+    // One skip decision: an answer word with no first value of its own, or a zone that carries no name of its own.
     if (
-      (namedCN && (param.values[0] === undefined || param.values[0]!.trim() === "")) ||
+      (answer && (param.values[0] === undefined || param.values[0]!.trim() === "")) ||
       (isZone && (param.bare || (param.values.length === 1 && param.values[0]!.trim() === "")))
     ) {
       continue;
     }
 
-    // A CN is one display string: every value of it, decoded, joined as it was written between the commas.
-    if (namedCN) return param.values.join(",");
+    // A CN is one display string: a single value is it; at split commas an escaping backslash comes off each unquoted piece.
+    if (namedCN) {
+      if (param.values.length === 1) return param.values[0]!;
+      if (param.raw.includes('"')) return param.values.join(",");
+      return displayFromPieces(param.values);
+    }
 
     // Padding: a single zone value with outer spaces or tabs in the raw spelling is trimmed and reparsed.
     if (isZone && param.values.length === 1 && !param.bare && param.raw.length > 0) {

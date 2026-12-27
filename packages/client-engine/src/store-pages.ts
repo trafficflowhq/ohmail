@@ -313,6 +313,10 @@ export function readTimelineWire(wire: unknown): StoreTimeline | null {
     const date = typeof x.first.date === "string" ? x.first.date : null;
     months.push({ month: x.month, count: x.count, first: { date, id: x.first.id } });
   }
+  // Newest first whatever order the wire sent: a server listing its months oldest-first would
+  // otherwise make August the first segment, and paging below it would skip all September mail.
+  // YYYY-MM strings compare chronologically; this array is freshly built, never the input's.
+  months.sort((a, b) => (a.month < b.month ? 1 : a.month > b.month ? -1 : 0));
   return {
     total: w.total, months, undated: typeof w.undated === "number" ? w.undated : 0,
     ...(w.seek === true ? { seek: true } : {}),

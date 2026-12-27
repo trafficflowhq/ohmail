@@ -8,6 +8,7 @@
  * It never holds an address, a subject, a folder name, a host name or a sentence.
  */
 
+import { buildSection, platformSection, type BuildInput, type BuildSection, type PlatformInput, type PlatformSection } from "./facts.js";
 import { sha256Hex } from "./sha256.js";
 import {
   readSelfCheck, type SelfCheckFolderClass, type SelfCheckUnreadable, type SelfCheckVerdict,
@@ -17,11 +18,11 @@ import {
   type DiagnosticCrashRecord, type DiagnosticLogEntry,
 } from "./scrub.js";
 import {
-  DIAGNOSTIC_ARCH, DIAGNOSTIC_BLOCK_REASONS, DIAGNOSTIC_DISABLED_REASONS, DIAGNOSTIC_ENTITY_TYPES,
-  DIAGNOSTIC_MAILBOX_ERROR_CODES, DIAGNOSTIC_OS, memberOr,
-  type DiagnosticArch, type DiagnosticBlockReason, type DiagnosticDisabledReason,
+  DIAGNOSTIC_BLOCK_REASONS, DIAGNOSTIC_DISABLED_REASONS, DIAGNOSTIC_ENTITY_TYPES,
+  DIAGNOSTIC_MAILBOX_ERROR_CODES, memberOr,
+  type DiagnosticBlockReason, type DiagnosticDisabledReason,
   type DiagnosticEntityType, type DiagnosticLeaseOutcome, type DiagnosticMailboxErrorCode,
-  type DiagnosticOs, type DiagnosticRole, type DiagnosticSurface, type DiagnosticSyncOutcome,
+  type DiagnosticRole, type DiagnosticSurface, type DiagnosticSyncOutcome,
 } from "./vocab.js";
 
 export const DIAGNOSTIC_BUNDLE_KIND = "ohmail-diagnostics";
@@ -38,8 +39,7 @@ export type DiagnosticWindow =
   | { mode: "full" }
   | { mode: "windowed"; days: number; minRows: number; maxRows: number | null };
 
-export interface BuildSection { k: "build"; surface: DiagnosticSurface; version: string | null; commit: string | null }
-export interface PlatformSection { k: "platform"; os: DiagnosticOs | null; arch: DiagnosticArch | null; osVersion: string | null }
+export type { BuildSection, PlatformSection } from "./facts.js";
 export interface InstallSection { k: "install"; hash: string; since: string | null; rotatesAfterDays: number }
 export interface ProcessSection {
   k: "process";
@@ -122,8 +122,8 @@ export interface DiagnosticInstallRecord { id: string; mintedAt: string }
 export interface DiagnosticInput {
   surface: DiagnosticSurface;
   now: Date;
-  build: { version?: string | null; commit?: string | null };
-  platform: { os?: string | null; arch?: string | null; osVersion?: string | number | null };
+  build: BuildInput;
+  platform: PlatformInput;
   install: DiagnosticInstallRecord;
   app?: { uptimeMs?: number | null; heapUsedBytes?: number | null; heapTotalBytes?: number | null };
   store?: {
@@ -137,14 +137,10 @@ export interface DiagnosticInput {
   log?: readonly string[];
 }
 
-const VERSION_RE = /^\d{1,4}\.\d{1,4}\.\d{1,6}(?:-[0-9A-Za-z.]{1,32})?$/;
-const COMMIT_RE = /^(?:[0-9a-f]{7,40}|dev)$/;
-const OS_VERSION_RE = /^\d{1,5}(?:\.\d{1,5}){0,3}$/;
 const INSTALL_ID_RE = /^[0-9a-f]{32}$/;
 const DAY_MS = 86_400_000;
 
 const count = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? Math.round(v) : null);
-const text = (re: RegExp, v: unknown): string | null => (typeof v === "string" && re.test(v) ? v : null);
 
 /** The keyed hash every id in the file wears. The install id is the key and never leaves. */
 function keyedHash(installId: string, domain: string, value: string): string {
@@ -247,15 +243,9 @@ export function buildDiagnosticBundle(input: DiagnosticInput): DiagnosticBundle 
     else otherTypes += c;
   }
 
-  const osVersion = typeof input.platform.osVersion === "number" ? String(input.platform.osVersion) : input.platform.osVersion;
   const sections: DiagnosticSection[] = [
-    { k: "build", surface: input.surface, version: text(VERSION_RE, input.build.version), commit: text(COMMIT_RE, input.build.commit) },
-    {
-      k: "platform",
-      os: memberOr(DIAGNOSTIC_OS, input.platform.os),
-      arch: memberOr(DIAGNOSTIC_ARCH, input.platform.arch),
-      osVersion: text(OS_VERSION_RE, osVersion),
-    },
+    buildSection(input.surface, input.build),
+    platformSection(input.platform),
     {
       k: "install",
       hash: hash("install", ""),

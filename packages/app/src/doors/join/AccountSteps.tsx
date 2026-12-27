@@ -241,7 +241,7 @@ export function VerifyStep({ door, state, join, progress }: StepProps<"verify">)
     <Page
       aside={progress}
       back={<JoinBack door={door} join={join} signIn />}
-      line={join("step_verify_lead", { email: door.fields.email.trim() })}
+      line={join("step_verify_lead")}
       note={join("verifyWhy")}
       refusal={refusalOf(pending, door.refusal)}
       acts={

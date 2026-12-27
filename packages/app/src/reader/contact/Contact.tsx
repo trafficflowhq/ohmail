@@ -105,13 +105,16 @@ export function ContactDetails({
             else setCopyFailed(true);
           },
         };
+  // A nameless row falls back to its address, so the heading and label must read it decoded too.
+  const shownAddress = displayAddress(person.address);
+  const shownName = person.name === person.address ? shownAddress : person.name;
   return (
     <ContactCard
       open
       portal={screening !== undefined}
       onClose={onClose}
-      label={t("contactAria", { who: person.name })}
-      person={{ name: person.name, address: displayAddress(person.address) }}
+      label={t("contactAria", { who: shownName })}
+      person={{ name: shownName, address: shownAddress }}
       {...screening}
       {...card}
       anchor={person.anchor}
@@ -130,7 +133,7 @@ export function ContactDetails({
       more={
         <>
           {card?.more}
-          <ContactEvents person={person} onClose={onClose} />
+          <ContactEvents person={{ ...person, name: shownName }} onClose={onClose} />
         </>
       }
     >

@@ -127,15 +127,21 @@ export interface CalendarInfo {
 export function calendarInfo(calendar: CalObject): CalendarInfo {
   // A blank first line (an escaped newline, an empty value) must not hide the words in a later
   // one: the scan walks the names in order, then the file, and yields each nonblank value, lazily.
-  function* scan(...names: string[]): Generator<string, void, void> {
+  // Some publishers pad the field name (a space or tab before the colon): exact matches come first,
+  // then the padded ones, each pass in name order, then file order, lazily.
+  function* matches(padded: boolean, names: readonly string[]): Generator<string, void, void> {
     for (const name of names) {
       for (const p of calendar.tree.properties) {
-        if (sameName(p.name, name)) {
+        if ((padded ? p.name.trimEnd() !== p.name : p.name.trimEnd() === p.name) && sameName(p.name.trimEnd(), name)) {
           const value = unescapeText(p.value).trim();
           if (value !== "") yield value;
         }
       }
     }
+  }
+  function* scan(...names: string[]): Generator<string, void, void> {
+    yield* matches(false, names);
+    yield* matches(true, names);
   }
   const text = (...names: string[]): string | null => {
     for (const value of scan(...names)) return value;

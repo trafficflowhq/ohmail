@@ -6096,12 +6096,17 @@ async fn engine_request<R: tauri::Runtime>(
         Some(session) => shell.calendar_engine(session).ok_or("the calendar session changed")?,
         None => shell.engine(),
     };
+    let signing_in = method == "POST" && url == "/cloud/signin";
     let wakes = crate::secondary_window::writes_mail_or_calendar(&method, &url);
     let answer = engine.request_async(EngineRequest { method, url, headers, body }).await?;
     if let Some(session) = session {
         if shell.calendar_engine(session).is_none_or(|current| !Arc::ptr_eq(&current, &engine)) {
             return Err("the calendar session changed".into());
         }
+    }
+    // A pending poll is 202. Only bring the app forward once the engine accepts the sign-in.
+    if signing_in && answer.status == 200 && Arc::ptr_eq(&shell.engine(), &engine) {
+        crate::host::show_main_window(window.app_handle());
     }
     if wakes && (200..300).contains(&answer.status) {
         for (label, _) in window.app_handle().webview_windows() {

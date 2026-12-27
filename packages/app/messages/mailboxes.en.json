@@ -618,7 +618,7 @@
     "welcomeTitle": "Mail from people you said yes to.",
     "welcomeStart": "Connect a mailbox",
     "vanishedTitle": "That mailbox is no longer connected",
-    "vanishedLead": "Setup was opened for a mailbox this account does not hold any more. Nothing here has changed, and your other mailboxes are untouched. You can connect it again under Settings → Mailboxes.",
+    "vanishedLead": "Your other mailboxes are unchanged. To reconnect this one, open Settings → Mailboxes.",
     "vanishedLeave": "Open ohmail",
     "chooseTitle": "Which mailbox is this setup for?",
     "chooseLead": "More than one mailbox is connected here. Choose the one to set up; the others stay as they are.",

@@ -8,7 +8,7 @@ import {
   type SelfCheck,
   type SelfCheckDiffer,
   type SelfCheckUnreadable,
-} from "@trafficflow/core/diagnostics";
+} from "@trafficflow/core/diagnostics/light";
 import type { MailboxFacts } from "../../mail-state/mail-state.js";
 
 /** What one press answered. `failed` is the request itself — nothing was read. */

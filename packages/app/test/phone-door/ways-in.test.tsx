@@ -62,14 +62,14 @@ describe("the first screen", () => {
     expect(says(W.welcome.line[app])).toBe(true);
     expect(screen.getByRole("button", { name: "Scan QR" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Sign in" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Sign in self hosted" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Use your own server" })).toBeTruthy();
     expect(screen.getAllByRole("button")).toHaveLength(4); // The three choices and the doorbell.
     expect(screen.queryByRole("textbox")).toBeNull();
   });
 
   it.each(["ohmail", "ohcal"] as const)("shows the exact German choices for %s", (app) => {
     draw(fakePhoneDoor({ config: { app, language: "de" } }), undefined, "de");
-    for (const name of ["QR scannen", "Anmelden", "Bei eigenem Server anmelden"])
+    for (const name of ["QR scannen", "Anmelden", "Eigenen Server verwenden"])
       expect(screen.getByRole("button", { name })).toBeTruthy();
   });
 
@@ -83,7 +83,7 @@ describe("the first screen", () => {
       expect(fake.asked).toEqual([{ kind: "sign-in", ask: { address: null } }]);
       expect(screen.getByRole("alert").textContent).toBe(R[code]);
       press(W.back);
-      for (const name of ["Scan QR", "Sign in", "Sign in self hosted"])
+      for (const name of ["Scan QR", "Sign in", "Use your own server"])
         expect(screen.getByRole("button", { name })).toBeTruthy();
     },
   );
@@ -94,6 +94,9 @@ describe("the first screen", () => {
     press("Sign in");
     await settle();
     expect(screen.getByRole("button", { name: W.back })).toBeTruthy();
+    expect(says(W.signIn.confirm)).toBe(true);
+    expect(screen.getByRole("status").textContent).toBe(W.signIn.waiting);
+    expect(screen.getByRole("button", { name: W.signIn.other })).toBeTruthy();
 
     act(() => {
       fake.tell({ session: "opening" });
@@ -117,7 +120,7 @@ describe("the first screen", () => {
       },
     });
     draw(fake);
-    press("Sign in self hosted");
+    press("Use your own server");
     type(W.server.label, "http://mail.example.test");
     press(W.server.continue);
     await settle();

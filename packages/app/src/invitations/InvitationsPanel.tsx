@@ -4,7 +4,7 @@ import { CalendarList } from "../calendar/patterns.js";
  * the calendar goes to its day. An answer goes through the calendar's writes door and nothing else; once our server has
  * taken it, the next invitation that waits opens. Nothing is kept: every version of the mirror is read again.
  */
-import { useEffect, useLayoutEffect, useRef, type KeyboardEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, type KeyboardEvent, type RefObject } from "react";
 import { Button, Empty, RefusalLine } from "@ohmail/ui/base";
 import { SidePanel } from "@ohmail/ui/calendar";
 import { GroupHeading, ListHead } from "@ohmail/ui/mail";
@@ -47,6 +47,7 @@ function PanelOn({
   const found = useInvitations(port);
   const all = found === null ? [] : GROUPS.flatMap((g) => found.groups[g]);
   const openIndex = all.findIndex((r) => eventRefString(r.ref) === route.open);
+  const rowsRef = useRef<HTMLDivElement>(null);
 
   const wayTo = useLetterWay();
   const openLetter = (id: string) => wayTo(id)?.();
@@ -65,10 +66,7 @@ function PanelOn({
     openIndex,
     found?.groups.toAnswer[0] ?? found?.groups.changed[0] ?? found?.groups.unsupported[0],
   );
-  const step = (by: number) => {
-    const to = stepIn(all, openIndex + by, plan.device !== "phone");
-    if (to) show(to);
-  };
+  const step = walkSteps(all, openIndex, plan.device === "phone", rowsRef, show);
 
   const { answer, retry, letGo } = useInvitationActions(port, found, show);
   const head = (
@@ -123,7 +121,7 @@ function PanelOn({
         <Empty mark={t("mark")} label={t("allAnswered", { count: groups.answered.length })} />
       ) : null}
       {/* A list's own keys, while the keyboard is in it: no key is heard outside the panel. */}
-      <div role="group" onKeyDown={keysOf(step, onClose)}>
+      <div role="group" ref={rowsRef} onKeyDown={keysOf(step, onClose)}>
         {GROUPS.map((g) =>
           groups[g].length === 0 ? null : (
             <section key={g} aria-label={t(`group.${g}`)}>
@@ -172,6 +170,27 @@ function keysOf(step: (by: number) => void, close: () => void) {
 /** Where a step lands. On the phone the sheet's own buttons step one row, or nowhere past the end; the list clamps. */
 function stepIn(all: readonly InvitationRow[], at: number, clamped: boolean): InvitationRow | undefined {
   return all[clamped ? Math.max(0, Math.min(all.length - 1, at)) : at];
+}
+
+/** The keys' walk: ask for the row the step lands on, and on the desktop leave the keyboard on that row. */
+function walkSteps(
+  all: readonly InvitationRow[],
+  openIndex: number,
+  phone: boolean,
+  rows: RefObject<HTMLDivElement | null>,
+  show: (row: InvitationRow) => void,
+): (by: number) => void {
+  return (by) => {
+    const to = stepIn(all, openIndex + by, !phone);
+    if (!to) return;
+    if (!phone && !to.letter) {
+      const buttons = rows.current?.querySelectorAll<HTMLElement>(
+        `:scope > section > [role="list"] > [role="listitem"] > [role="button"]`,
+      );
+      buttons?.[all.indexOf(to)]?.focus();
+    }
+    show(to);
+  };
 }
 
 function useInitialInvitation(

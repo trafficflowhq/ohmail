@@ -228,7 +228,11 @@ function FactorStep(p: {
       back={<Button kind="quiet" icon="back" label={login("back")} onPress={door.restart} />}
       trail={
         <DoorLine>
-          <EndDot kind="ink">{login("iAmSaid", { email: email.trim() }).replace(/\.$/, "")}</EndDot>
+          <span>
+            <EndDot kind="ink" wrapLastWord>
+              {login("iAmSaid", { email: email.trim() }).replace(/\.$/, "")}
+            </EndDot>
+          </span>
         </DoorLine>
       }
       refusal={refusal}

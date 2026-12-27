@@ -180,12 +180,8 @@ export function calendarSnapshotOf(input: SnapshotInput): CalendarSnapshot | nul
     };
   });
 
-  // Invitations the person still has to answer, from today to the snapshot's last day: one for each event.
-  const toAnswer = new Set(
-    listed
-      .filter((l) => l.first <= lastDay && l.last >= todayN && l.event.toAnswer)
-      .map((l) => l.event.eventId),
-  ).size;
+  // The widget counts invitations to answer from today; the day's summary counts from its own morning.
+  const countFrom = (firstDay: number) => invitationsToAnswer(listed, lastDay, firstDay);
 
   return readCalendarSnapshot({
     v: CALENDAR_SNAPSHOT_VERSION,
@@ -195,12 +191,25 @@ export function calendarSnapshotOf(input: SnapshotInput): CalendarSnapshot | nul
     alerts: alerts.alerts,
     days,
     month: { year, month, ...monthMarks(listed, monthFrom, monthTo) },
-    toAnswer,
+    toAnswer: countFrom(todayN),
     summary: input.summaryOn
-      ? summaryOf(input, shownDays, today.minutes, days, agendas, toAnswer, firstTimedStarts)
+      ? summaryOf(input, shownDays, today.minutes, days, agendas, countFrom, firstTimedStarts)
       : null,
     ...(week ? { week: weekMarks(listed, firstWeekDay, lastWeekDay) } : {}),
   });
+}
+
+// Invitations the person still has to answer, from a first day to the snapshot's last day: one for each event.
+function invitationsToAnswer(
+  listed: readonly PresentationEvent[],
+  lastDay: number,
+  firstDay: number,
+): number {
+  return new Set(
+    listed
+      .filter((l) => l.first <= lastDay && l.last >= firstDay && l.event.toAnswer)
+      .map((l) => l.event.eventId),
+  ).size;
 }
 
 function weekMarks(
@@ -248,7 +257,7 @@ function summaryOf(
   nowMinutes: number,
   days: readonly SnapshotDay[],
   agendas: readonly SummaryEvent[][],
-  toAnswer: number,
+  toAnswerCount: (firstDay: number) => number,
   firstTimedStarts: readonly (number | null)[],
 ): SnapshotSummary | null {
   const at =
@@ -265,6 +274,7 @@ function summaryOf(
   );
   const which = todayMs === null ? (at > nowMinutes ? 0 : 1) : todayMs > input.nowMs ? 0 : 1;
   const day = shownDays[which]!;
+  const dayToAnswer = toAnswerCount(dayNumber(day));
   const atMs =
     which === 0
       ? todayMs
@@ -281,7 +291,7 @@ function summaryOf(
     atMs,
     events: listed.events.length + listed.more,
     first,
-    toAnswer,
+    toAnswer: dayToAnswer,
     ...(input.summaryTitles === undefined ? {} : { agenda: agendas[which] }),
   };
 }

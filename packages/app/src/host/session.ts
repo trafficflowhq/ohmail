@@ -69,5 +69,7 @@ export function confirmedAccountForScope({ engine, session }: Pick<HostContract,
  * with {@link HostSession.mirrorAccount}: a desktop's copy carries an account id of its own, made on that computer.
  */
 export function accountInView(host: Pick<HostContract, "engine" | "session">): string | null {
-  return confirmedAccountForScope(host) ?? host.session.scopeAccount;
+  const { scopeAccount } = host.session;
+  // Any answer but a name of an account is no account: a host that gave none shows nobody's.
+  return confirmedAccountForScope(host) ?? (typeof scopeAccount === "string" ? scopeAccount : null);
 }

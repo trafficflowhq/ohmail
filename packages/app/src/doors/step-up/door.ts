@@ -45,7 +45,7 @@ export interface StepUpProps {
   /** The press that opened this dialog after an asynchronous refusal. */
   returnFocus?: () => HTMLElement | null;
   /** The factor verified: run the parked verb, once. */
-  onVerified(): void;
+  onVerified(factor?: StepUpFactor): void;
   /** Cancel, Esc or the scrim: nothing ran. */
   onCancel(): void;
   /** A factor landed after Cancel and was thrown away: the parked verb did not run, and the place says so. */

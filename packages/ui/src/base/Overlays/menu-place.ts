@@ -1,6 +1,6 @@
 import type { KeyboardEvent, MouseEvent } from "react";
 /** Where a menu stands: at its anchor or at a point, flipped and held inside the window. */
-import { isComposingKey } from "./composing-key.js";
+import { consumeFirstPress, isComposingKey } from "./composing-key.js";
 import { cssPoint, cssRect } from "../ui-zoom.js";
 
 export interface Point {
@@ -170,7 +170,7 @@ export function keepsNativeMenuOnPress(event: PressEvent): boolean {
 
 export function contextTrigger(open: (at: Point | Element) => void): {
   onContextMenu: (e: { preventDefault(): void; clientX: number; clientY: number }) => void;
-  onKeyDown: (e: ContextKey & { currentTarget: Element; preventDefault(): void }) => void;
+  onKeyDown: (e: ContextKey & { repeat: boolean; currentTarget: Element; preventDefault(): void }) => void;
 } {
   return {
     onContextMenu: (e) => {
@@ -179,8 +179,7 @@ export function contextTrigger(open: (at: Point | Element) => void): {
     },
     onKeyDown: (e) => {
       if (!isContextMenuKey(e)) return;
-      e.preventDefault();
-      open(e.currentTarget);
+      if (consumeFirstPress(e)) open(e.currentTarget);
     },
   };
 }

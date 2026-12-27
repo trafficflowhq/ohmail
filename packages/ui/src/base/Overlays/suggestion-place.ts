@@ -100,12 +100,17 @@ function place(
   const at = elementOf(anchor);
   if (!at) return;
   const [field, stage, view] = [edgesOf(at), edgesOf(layer), cssViewport()];
-  /* Over the keyboard: what the window shows of the page ends above it. */
+  /* Over the keyboard: what the window shows of the page runs from its offset to above the keyboard. */
   const sight = globalThis.visualViewport;
-  const floor = sight ? Math.min(view.height, (sight.offsetTop + sight.height) / uiZoom()) : view.height;
+  const zoom = uiZoom();
+  const floor = sight ? Math.min(view.height, (sight.offsetTop + sight.height) / zoom) : view.height;
   const held = elementOf(boundary);
   const inside = held ? edgesOf(held) : { left: 0, top: 0, right: view.width, bottom: view.height };
-  const room = { ...inside, top: Math.max(inside.top, 0), bottom: Math.min(inside.bottom, floor) };
+  const room = {
+    ...inside,
+    top: Math.max(inside.top, 0, sight ? sight.offsetTop / zoom : 0),
+    bottom: Math.min(inside.bottom, floor),
+  };
   const words = align === "text" ? card.querySelector("[data-words]") : null;
   const out = words ? edgesOf(words).left - edgesOf(card).left - leadOf(at) : 0;
   const left = field.left - out;

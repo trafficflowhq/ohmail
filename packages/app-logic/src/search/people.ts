@@ -13,21 +13,20 @@ export interface RestingSearchPerson {
   readonly to: number;
 }
 
-/** Compare two names as NFC, with every whitespace run between words folded to one ordinary space. */
+/** Compare two names as NFC, with every whitespace run folded to one space and the final sigma met as plain sigma. */
 function foldName(s: string): string {
-  return s.toLowerCase().normalize("NFC").trim().replace(/\s+/g, " ");
+  return s.toLowerCase().normalize("NFC").replaceAll("ς", "σ").trim().replace(/\s+/g, " ");
 }
 
 /** The text is one whole address of the book: nearer than any name prefix. */
 const EXACT_ADDRESS = -1;
 
 /** How near a person is to the text: −1 is the exact address, 0 the nearest name, null not meant at all. */
-function rankOf(p: Pick<AddressBookEntry, "name" | "address">, t: string): number | null {
+function rankOf(p: Pick<AddressBookEntry, "name" | "address">, t: string, q: string): number | null {
   const address = p.address.toLowerCase();
   if (address === t) return EXACT_ADDRESS;
   const name = p.name.toLowerCase();
   const folded = foldName(p.name);
-  const q = foldName(t);
   if (name.startsWith(t) || folded.startsWith(q)) return 0;
   if (name.split(/\s+/).some((w) => w.startsWith(t)) || folded.includes(" " + q)) return 1;
   const domain = address.slice(address.lastIndexOf("@") + 1);
@@ -43,11 +42,12 @@ function rankOf(p: Pick<AddressBookEntry, "name" | "address">, t: string): numbe
 export function onePersonMeant(text: string, book: readonly AddressBookEntry[]): AddressBookEntry | null {
   const t = text.trim().toLowerCase();
   if (t === "") return null;
+  const q = foldName(t);
   let best: AddressBookEntry | null = null;
   let bestRank = Number.POSITIVE_INFINITY;
   let atBest = 0;
   for (const p of book) {
-    const rank = rankOf(p, t);
+    const rank = rankOf(p, t, q);
     if (rank === EXACT_ADDRESS) return p;
     if (rank === null || rank > bestRank) continue;
     if (rank < bestRank) {
@@ -69,8 +69,7 @@ export function sharesName(
   const folded = foldName(name);
   const address = p.address.toLowerCase();
   for (const other of book) {
-    const otherName = other.name.toLowerCase();
-    if (foldName(otherName) === folded && other.address.toLowerCase() !== address) return true;
+    if (foldName(other.name) === folded && other.address.toLowerCase() !== address) return true;
   }
   return false;
 }
@@ -80,10 +79,11 @@ export function peopleFor<T extends Pick<AddressBookEntry, "name" | "address" | 
   book: readonly T[],
 ): T[] {
   const t = text.trim().toLowerCase();
+  const q = foldName(t);
   const now = Date.now();
   const ranked: { p: T; rank: number; activity: number }[] = [];
   for (const p of book) {
-    const rank = t === "" ? 0 : rankOf(p, t);
+    const rank = t === "" ? 0 : rankOf(p, t, q);
     if (rank !== null) ranked.push({ p, rank, activity: activity(p, now) });
   }
   return ranked

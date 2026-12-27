@@ -141,6 +141,7 @@ export default defineConfig({
       { find: "@trafficflow/core/ai-transports", replacement: r("./packages/core/src/ai/transports/index.ts") },
       { find: "@trafficflow/core/ai-provider-env", replacement: r("./packages/core/src/ai/transports/host.ts") },
       { find: "@trafficflow/core/transport-frame", replacement: r("./packages/core/src/transport-frame.ts") },
+      { find: "@trafficflow/core/diagnostics/light", replacement: r("./packages/core/src/diagnostics/light.ts") },
       { find: "@trafficflow/core/diagnostics", replacement: r("./packages/core/src/diagnostics/index.ts") },
       // The SSRF gate + its pin. Node-only (node:http), on its own subpath so nothing that lacks
       // node builtins can reach it by importing the barrel, and above the bare name like the rest.
@@ -207,6 +208,8 @@ export default defineConfig({
       // The durable-write door as a leaf, ABOVE the bare name for the ordering reason the core
       // subpaths above give: a string `find` is a prefix match, so the barrel entry would
       // rewrite this specifier to `…/src/index.ts/durable` and resolve nothing.
+      { find: "@ohmail/client-engine/diagnostics", replacement: r("./packages/client-engine/src/diagnostics.ts") },
+      { find: "@ohmail/client-engine/letter-layout", replacement: r("./packages/client-engine/src/letter-layout.ts") },
       { find: "@ohmail/client-engine/durable", replacement: r("./packages/client-engine/src/durable.ts") },
       { find: "@ohmail/client-engine/send-fingerprint", replacement: r("./packages/client-engine/src/send-fingerprint.ts") },
       { find: "@ohmail/client-engine/html-tree-budget", replacement: r("./packages/client-engine/src/html-tree-budget.ts") },

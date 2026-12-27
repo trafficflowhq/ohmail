@@ -9,6 +9,7 @@ import type { PaneProps } from "../frame/contract.js";
 import { LetterRows, ListColumn } from "../place-list/index.js";
 import { displayAddress } from "@ohmail/app-logic/text/idn";
 import { useText, type Text } from "../text/index.js";
+import { addressEmpty } from "./empty-label.js";
 import "../search/search.css";
 
 export function AddressList({ plan }: PaneProps) {
@@ -75,17 +76,7 @@ export function AddressList({ plan }: PaneProps) {
           spoken={(m) => (m.unread ? t("row.unread") : t("row.read"))}
         />
       ) : null}
-      {model.empty ? (
-        <Empty
-          label={
-            model.query.trim()
-              ? search("nothingMatched")
-              : model.archive
-                ? t(`archive.empty.${model.side}`, { address: displayAddress(model.address) })
-                : t(`empty.${model.side}`)
-          }
-        />
-      ) : null}
+      {model.empty ? <Empty label={addressEmpty(model, t, search, true)} /> : null}
       {model.loading ? <Empty label={t("loading")} /> : null}
       <ArchiveScope model={model} t={t} />
     </ListColumn>

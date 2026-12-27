@@ -105,7 +105,7 @@ const WEAK_ATTRIBUTION: RegExp[] = [
 ];
 
 const ANSWER = String.raw`(?:answers?|replies|responses?|comments?|notes|remarks|antwort(?:en)?|anmerkungen|kommentare|bemerkungen|notizen|r[ée]ponses?|commentaires|remarques|risposte|commenti|respuestas|comentarios|notas|antwoorden|opmerkingen|commentaar)`;
-const WHERE = String.raw`(?:below|inline|in-line|in the text|at the end|underneath|unten|im text|am ende|darunter|ci-dessous|en dessous|dans le texte|[àa] la fin|sotto|di seguito|nel testo|alla fine|abajo|debajo|a continuaci[óo]n|en el texto|al final|hieronder|in de tekst|aan het eind)`;
+const WHERE = String.raw`(?:below|inline|in-line|in the text|at the end|underneath|unten|im text|am ende|darunter|ci-dessous|en dessous|dans le texte|[àa] la fin|sotto|di seguito|nel testo|alla fine|abajo|debajo|a continuaci[óo]n|en el texto|al final|hieronder|in de tekst|aan het eind)\b`;
 const INK = String.raw`\b(?:in|en|in het)\s+(?:blue|red|green|bold|colou?r|blau|rot|gr[üu]n|fett|farbe|bleu|rouge|vert|gras|blu|rosso|verde|grassetto|azul|rojo|negrita|blauw|rood|groen|vetgedrukt)\b`;
 /** Inside the text: unlike "below", never the place a forward follows. */
 const IN_TEXT = String.raw`(?:inline|in-line|in the text|im text|dans le texte|nel testo|en el texto|in de tekst)`;
@@ -822,7 +822,7 @@ function firstHopEnd(L: Line[], f: Facts, from: number, to: number): number {
 function leadOf(L: Line[], s: number): string {
   let lead = "";
   for (let i = 0; i < s; i++) if (!L[i]!.blank) lead += `${L[i]!.text}\n`;
-  return lead;
+  return lead.normalize("NFD").replace(/\p{M}/gu, "");
 }
 
 /** The message is a forward by its subject: what its history opens with is the content it delivers. */

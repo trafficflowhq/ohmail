@@ -4,7 +4,7 @@
  * version and kept by nobody.
  */
 import { useCalendarSwitched } from "./CalendarFirstStep.js";
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useContext, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import {
   addDays,
   agendaFrom,
@@ -33,12 +33,12 @@ import { hoursInView } from "../calsettings/hours.js";
 import { useCalendarDevice } from "../calsettings/device.js";
 import { useCalendarSettings } from "../calsettings/settings-read.js";
 import { useCalendarOwnAddresses } from "./own-addresses.js";
-import { useFrame } from "../frame/commands.js";
+import { FrameContext, useFrame } from "../frame/commands.js";
 import type { AnyPlaceId, CalendarPlaceId, Route } from "../frame/contract.js";
 import { isCalendarPlace } from "../frame/product.js";
 import { useTimeZone, useText } from "../text/index.js";
 import { AGENDA_DAYS, AGENDA_MORE } from "../agenda/index.js";
-import { useNow } from "../frame/minute-clock.js";
+import { useNow as useMinuteClock } from "../frame/minute-clock.js";
 import { saveStatus, useSaveTimes } from "./save-status.js";
 import { useMailPatterns, useSelectedChange } from "./patterns.js";
 import { faceOf, type CalendarEventFace } from "./faces.js";
@@ -70,7 +70,10 @@ export function shifted(place: CalendarPlaceId, anchor: string, n: number, oneDa
 /** Days Search looks ahead of today. */
 const AHEAD_DAYS = 180;
 
-export { useNow } from "../frame/minute-clock.js";
+export function useNow(active = true): number {
+  const wake = useContext(FrameContext)?.api.host.signals?.wake;
+  return useMinuteClock(active, wake === NONE ? undefined : wake);
+}
 
 /** The account's calendar settings, asked once per port; until they answer, the plain defaults. */
 export function useSettings(port: CalendarPort | typeof NONE): CalendarViewSettings {

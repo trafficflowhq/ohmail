@@ -21,6 +21,46 @@ release gathers those files into its own section below.
 Signed installers — a real Apple Developer ID and an Authenticode certificate. See
 [Roadmap](README.md#roadmap).
 
+## [2.2.36] — 2026-12-27
+
+### Confirm Cloud sign-in in your browser
+
+Sign in to ohmail Cloud on your computer or phone and confirm the app in your browser. A recent second
+factor counts. If the browser cannot reach the app, type the code it shows into the app.
+
+Choose “Not me” to stop a request until the app signs in. If the app has already signed in,
+the browser shows where to sign it out.
+
+### Switching Cloud accounts on desktop
+
+After signing in to a different account, the app no longer asks where to organize mail a second time.
+
+### Signing in without a default browser
+
+When the browser cannot open, ohmail suggests setting a default browser or choosing another way to sign in. The old address led to a different request.
+
+### A simpler first sign-in
+
+Open ohmail Cloud and choose Sign in with browser. You can see which computer and account you’re about to connect,
+and confirm in the same place. Other ways to sign in are together under one button. The first mailbox, setup
+questions and progress of the first read now share the same layout.
+
+### A lighter start for the inbox
+
+The web and desktop apps load the code that finds quoted replies and adjusts a letter’s colors with the letter reader.
+
+### The app starts with less to load
+
+The parts that write a diagnostic file load when you ask for one, not each time ohmail opens.
+
+### Returning to the phone after sign-in
+
+ohmail and ohcal keep the browser’s sign-in link out of app navigation, even when the phone has closed the app.
+
+### Less to load when mail opens
+
+The web and desktop apps load the Screener columns after the first list appears, or as soon as you open the Screener.
+
 ## [2.2.35] — 2026-12-27
 
 ### Security, Devices and Account show their details in the desktop app
@@ -26127,7 +26167,8 @@ no network in any of them.
   Gatekeeper, SmartScreen and the AppImage's executable bit all need a manual
   step, and that is a real cost of a preview rather than something to gloss over.
 
-[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.35...HEAD
+[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.36...HEAD
+[2.2.36]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.36
 [2.2.35]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.35
 [2.2.34]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.34
 [2.2.33]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.33

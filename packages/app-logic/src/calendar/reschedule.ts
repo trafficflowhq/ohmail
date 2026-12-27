@@ -87,6 +87,13 @@ export function reschedule(
   return first && last ? { start: storedTimeOf(first), end: storedTimeOf(last) } : null;
 }
 
+/** A dragged target snapped to the quarter hour, never pulled back against the drag's own direction. */
+export function snappedMinute(origin: number, delta: number): number {
+  const step = 15;
+  const snapped = Math.round((origin + delta) / step) * step;
+  return delta > 0 ? Math.max(snapped, origin) : delta < 0 ? Math.min(snapped, origin) : snapped;
+}
+
 /** The vertical destination in its own day, shared by the visible drag and the write. */
 export function moveTime(item: GridItem, delta: number, snap: boolean, zone: string, zones: ZoneSource) {
   const span = wallSpanOf(item, zone, zones);
@@ -98,7 +105,7 @@ export function moveTime(item: GridItem, delta: number, snap: boolean, zone: str
   const last = start + length > dayMinutes ? dayMinutes - step : dayMinutes - length;
   const proposed = start + delta;
   // Target and ceiling stand apart: a drag never pulls the meeting across its own start.
-  const target = snap ? Math.round(proposed / step) * step : proposed;
+  const target = snap ? snappedMinute(start, delta) : proposed;
   const ceiling = snap ? Math.floor(last / step) * step : Math.max(last, start);
   const bounded = Math.min(Math.max(target, 0), ceiling);
   const minute = delta > 0 ? Math.max(bounded, start) : delta < 0 ? Math.min(bounded, start) : start;

@@ -270,10 +270,16 @@
     "offlineNoteServer": "These settings are kept on your ohmail server, so you can’t change them while this computer is offline."
   },
   "desktopDoor": {
+    "doorHostShort": "Read only when it’s offline.",
+    "doorCompare": "Compare options",
+    "cloudReopen": "Open the browser again",
+    "cloudApprovalNoBrowser": "Couldn’t open the browser. Set a default browser or sign in another way.",
+    "cloudOpening": "Opening your browser…",
+    "cloudOtherWays": "Other ways to sign in",
     "machineMac": "Mac",
     "machinePc": "PC",
     "machineComputer": "computer",
-    "chooserTitle": "Which mailbox is this?",
+    "chooserTitle": "Where should ohmail organize your mail?",
     "chooserGroupAria": "Which computer does the organizing",
     "doorLocalName": "On this {machine}",
     "doorLocalSay": "Your own IMAP mailbox, organized right here. Nothing is sent anywhere. Other devices of yours can use it later, under Settings → Devices.",
@@ -642,6 +648,10 @@
     "selfHostInvalidMailbox": "That does not look like a mailbox address.",
     "selfHostCouldNotUndo": "This computer is now set up for that address. Choose it again to give a different one.",
     "selfHostConfigureFailed": "Server settings unchanged. Try again.",
-    "selfHostStillStarting": "Still starting. Try again shortly."
+    "selfHostStillStarting": "Still starting. Try again shortly.",
+    "doorLocalShort": "Connect directly to your mailbox.",
+    "doorServerShort": "Use a server you run.",
+    "doorCloudShort": "We organize mail for you.",
+    "cloudConfirm": "Confirm this request in your browser."
   }
 }

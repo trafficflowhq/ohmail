@@ -201,7 +201,9 @@ function bridged(): { url: string; body: string }[] {
  * one-confirm approval (`desktop-approval.test.tsx`); the code arm is its fallback, one press away.
  */
 async function browserPath(el: HTMLElement): Promise<void> {
+  await click(buttonSaying(el, "Other ways to sign in"));
   await click(buttonSaying(el, "Sign in with browser"));
+  await click(buttonSaying(el, "Other ways to sign in"));
   await click(buttonSaying(el, "Type a code instead"));
   await type(el, "cloud-address", "mila@lichtgrat.example");
 }
@@ -315,6 +317,7 @@ describe("an ohmail:// activation", () => {
     await click(buttonSaying(el, "Open ohmail.app"));
     // Back to the password form — a half-typed password is in front of the person now, and an
     // event from another application must not submit a sign-in under them.
+    await click(buttonSaying(el, "Other ways to sign in"));
     await click(buttonSaying(el, "Use my password instead"));
 
     const before = bridged().length;

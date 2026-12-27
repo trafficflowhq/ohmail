@@ -44,10 +44,16 @@ export function useColumnWidths(columns: RefObject<HTMLElement | null>): ColumnW
     writeColumns(merged);
   }, []);
   useEffect(() => {
-    const view = columns.current?.ownerDocument.defaultView;
+    const doc = columns.current?.ownerDocument;
+    const view = doc?.defaultView;
     view?.addEventListener("pagehide", flush);
+    const onHide = () => {
+      if (doc?.visibilityState === "hidden") flush();
+    };
+    doc?.addEventListener("visibilitychange", onHide);
     return () => {
       view?.removeEventListener("pagehide", flush);
+      doc?.removeEventListener("visibilitychange", onHide);
       if (keep.current) clearTimeout(keep.current);
     };
   }, [columns, flush]);

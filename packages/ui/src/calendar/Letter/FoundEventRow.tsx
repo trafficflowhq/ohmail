@@ -33,9 +33,9 @@ export interface FoundEventRowProps {
 export function FoundEventRow({ when, title, second, tag, add, dismiss, on }: FoundEventRowProps) {
   // Repeated rows say which appointment a button belongs to through this one description.
   const wordsId = useId();
-  // Offer to added takes the buttons away; the Show that replaces them keeps the place.
+  // Buttons appear or vanish as the calendar stops accepting or takes back; whichever stands after the change keeps the place.
   const root = useRef<HTMLDivElement | null>(null);
-  const replacement = useReplacementFocus(root, ":scope > button");
+  const replacement = useReplacementFocus(root, "button:not(:disabled)");
   return (
     <div
       ref={root}

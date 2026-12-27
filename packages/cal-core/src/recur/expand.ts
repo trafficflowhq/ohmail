@@ -224,8 +224,8 @@ function unwalked(rule: RRule, start: Wall, options: WalkOptions): RuleWalk {
  */
 export function walkRule(given: RRule, start: Wall, options: WalkOptions): RuleWalk {
   // The clock readings the line's lists name for a day, by the lengths of the lists alone: a line past the ceiling is known for one before a member of them is looked at.
-  const named = options.dateOnly ? 1 : (given.byHour.length || 1) * (given.byMinute.length || 1) * (given.bySecond.length || 1);
-  if (named > (options.maxPerDay ?? MAX_CLOCK_READINGS_PER_DAY)) return unwalked(given, start, options);
+  const readingsPerDay = options.dateOnly ? 1 : (given.byHour.length || 1) * (given.byMinute.length || 1) * (given.bySecond.length || 1);
+  if (readingsPerDay > (options.maxPerDay ?? MAX_CLOCK_READINGS_PER_DAY)) return unwalked(given, start, options);
   const rule = withDefaults(given, start);
   const plan = planOf(rule);
   const startSeconds = wallSeconds(start);
@@ -311,6 +311,19 @@ export function walkRule(given: RRule, start: Wall, options: WalkOptions): RuleW
     for (let d = first; d < first + length && d <= LAST_DAY; d++) if (dayIsIn(plan, d, inMonth)) into.push(d);
   };
 
+  /** The days of one month the caller has already selected: when nothing but a month day names a day, the month's own numbers answer, no civil date is made. */
+  const monthDaysIn = (year: number, month: number, into: number[]): void => {
+    const first = daysFromCivil(year, month, 1);
+    const length = daysInMonth(year, month);
+    if (plan.monthDays === null || plan.weekdays !== null || plan.yearDays !== null || plan.weekNos !== null) {
+      daysIn(first, length, into);
+      return;
+    }
+    const byDay = plan.monthDays;
+    steps += length;
+    for (let n = 1; n <= length; n++) if (named(byDay, n, length)) into.push(first + n - 1);
+  };
+
   /** The readings of period number `k`, before BYSETPOS picks among them. Its days are asked here, a step each; its readings are not made. */
   const readingsOf = (k: number): Period | "too many" => {
     const at = base + k * rule.interval;
@@ -319,7 +332,7 @@ export function walkRule(given: RRule, start: Wall, options: WalkOptions): RuleW
       case "YEARLY": {
         if (weekPlaces === null) {
           if (monthsOfYear === null) daysIn(daysFromCivil(at, 1, 1), daysInYear(at), days);
-          else for (const month of monthsOfYear) daysIn(daysFromCivil(at, month, 1), daysInMonth(at, month), days);
+          else for (const month of monthsOfYear) monthDaysIn(at, month, days);
         } else {
           // Only the named weeks are asked, a week each; a year lacking one costs a step, not nothing.
           const weeks = weeksInYear(at, plan.weekStart);
@@ -334,7 +347,7 @@ export function walkRule(given: RRule, start: Wall, options: WalkOptions): RuleW
         const year = Math.floor(at / 12);
         const month = (at % 12) + 1;
         if (plan.months !== null && !plan.months.has(month)) steps++;
-        else daysIn(daysFromCivil(year, month, 1), daysInMonth(year, month), days);
+        else monthDaysIn(year, month, days);
         break;
       }
       case "WEEKLY":

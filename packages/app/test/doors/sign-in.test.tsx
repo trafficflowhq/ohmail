@@ -76,7 +76,7 @@ describe("the password step", () => {
   it("is named by its heading, and takes the email and the password by their names", () => {
     const { door, acts } = doorOf(password());
     draw(door);
-    expect(screen.getByRole("heading", { level: 1, name: /^I’m / })).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 1, name: /^I’m signing in with / })).toBeTruthy();
     const email = screen.getByRole("textbox", { name: L.emailLabel }) as HTMLInputElement;
     const pw = screen.getByLabelText(L.passwordLabel) as HTMLInputElement;
     expect([email.autocomplete, pw.autocomplete, pw.type]).toEqual([
@@ -368,7 +368,7 @@ describe("its states and its German", () => {
   it("says the German catalogue's words, with no key on the page", () => {
     const { door } = doorOf({ at: "password", busy: false, refusal: { word: "slowed" } });
     const view = draw(door, de as unknown as Words, "de");
-    expect(screen.getByRole("heading", { level: 1, name: /^Ich bin / })).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 1, name: /^Ich melde mich mit / })).toBeTruthy();
     expect(screen.getByRole("alert").textContent).toBe(de.login.signInSlowed);
     expect(view.container.textContent).not.toMatch(/\blogin\.[a-zA-Z]+/);
   });

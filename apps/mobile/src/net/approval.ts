@@ -5,9 +5,10 @@ import { discardAdmission, MANAGED_ORIGIN, probePairing, type MintedPair, type M
 import { withinApprovalDeadline } from "./approval-deadline";
 import { addressProblem, parseServerAddress, PROBE_DEADLINE_MS } from "./server-base";
 
-export type ApprovalBrowserExit = "cancelled" | "failed" | "wrong-server";
+export type ApprovalBrowserExit = "cancelled" | "failed" | "wrong-server" | { url: string };
 
 export interface BrowserApprovalDeps {
+  readonly proofReturn?: string;
   showCode?: (code: string) => Promise<void>;
   enterCode?: (incorrect: boolean, signal: AbortSignal, expiresAt: number) => Promise<string | null>;
   readonly fetchImpl: FetchLike;
@@ -70,6 +71,7 @@ export async function probeBrowserSignIn(env: PairingEnv, origin: string, signal
 
 type ApprovalBody = {
   approvalId?: unknown;
+  returnsProof?: unknown;
   expiresIn?: unknown;
   deviceCode?: unknown;
   bindingCode?: unknown;
@@ -119,6 +121,12 @@ function refusalFor(status: number, code?: unknown): Refusal {
   return refuse("signInRefused");
 }
 
+function sheetReturn(url: string, scheme: string, id: string): string | undefined {
+  const prefix = scheme + "://browser-approval#" + id + ".";
+  const code = url.slice(prefix.length);
+  return url.startsWith(prefix) && /^\d{6}$/.test(code) ? code : undefined;
+}
+
 /** The browser URL carries the request ID. The launch proof goes to its private cookie jar. */
 export async function awaitBrowserApproval(
   deps: BrowserApprovalDeps, { origin, selfHosted = origin !== MANAGED_ORIGIN }: { origin: string; selfHosted?: boolean },
@@ -133,9 +141,11 @@ export async function awaitBrowserApproval(
     if (signal.aborted) return refused(refuse("connectSuperseded"));
     verifier = pkce.verifier;
     started = await post(deps.fetchImpl, `${origin}/auth/desktop-approval`, {
-      challenge: pkce.challenge, kind: deps.kind, label: deps.label, approvalCodes: true,
+      challenge: pkce.challenge, kind: deps.kind, approvalCodes: true,
+      // A self-hosted request has no return scheme to name the app in the browser.
+      label: selfHosted && deps.calendarOnly ? `ohcal · ${deps.label}` : deps.label,
       ...(deps.calendarOnly ? { scope: "calendar" } : {}),
-      ...(selfHosted ? { launchOrigin: origin } : {}),
+      ...(selfHosted ? { launchOrigin: origin } : { proofReturn: deps.proofReturn }),
     });
   } catch {
     return refused(refuse("signInUnreachable"));
@@ -169,14 +179,21 @@ export async function awaitBrowserApproval(
 
   if (signal.aborted) return refused(refuse("connectSuperseded"));
   if (deps.now() >= expiresAt) return refused(refuse("signInExpired"));
+  const scheme = !selfHosted && started.body?.returnsProof === true ? deps.proofReturn : undefined;
   let closed: ApprovalBrowserExit | null = null;
-  const browserProblem = () => {
-    if (closed === "wrong-server") return refuse("signInWrongServer", page.host);
-    return closed === "failed" ? refuse("signInNoBrowser") : null;
-  };
+  let returned: string | undefined;
+  let reopen = false;
+  const open = () => deps.open(page.href, signal, (result) => {
+    if (closed || signal.aborted) return;
+    if (typeof result === "string") { closed = result; return; }
+    returned = scheme ? sheetReturn(result.url, scheme, approvalId) : undefined;
+    if (returned) closed = "cancelled";
+    else reopen = true;
+  }, launchProof);
+  const browserProblem = () => closed === "wrong-server" ? refuse("signInWrongServer", page.host)
+    : closed === "failed" ? refuse("signInNoBrowser") : null;
   try {
-    const opened = await deps.open(page.href, signal, (result) => { closed = result; }, launchProof);
-    if (!opened) return refused(refuse("signInNoBrowser"));
+    if (!await open()) return refused(refuse("signInNoBrowser"));
   } catch {
     return refused(refuse("signInNoBrowser"));
   }
@@ -194,7 +211,9 @@ export async function awaitBrowserApproval(
       if (deps.now() >= expiresAt) return refused(refuse("signInExpired"));
       // Let a claim that already went out settle so its caller can revoke a late mint after Back.
       const browserReturned = closed === "cancelled";
-      const response = await post(deps.fetchImpl, `${origin}/auth/desktop-approval/claim`, { ...claim, browserCode });
+      const body = { ...claim, browserCode: returned ?? browserCode };
+      returned = undefined;
+      const response = await post(deps.fetchImpl, `${origin}/auth/desktop-approval/claim`, body);
       if (response.status !== 202) {
         if (!response.ok) return refused(refusalFor(response.status, response.body?.error?.code));
         const { accessToken, refreshToken } = response.body?.tokens ?? {};
@@ -206,6 +225,14 @@ export async function awaitBrowserApproval(
         return browserRefusal
           ? { ok: false, reason: browserRefusal, issued }
           : { ok: true, approved: issued, ...(response.body?.scope === "calendar" ? { scope: "calendar" } : {}) };
+      }
+      // A return during this poll belongs to the next claim, before any manual prompt.
+      if (returned) continue;
+      // An unrelated callback closed the sheet. Reopen the same page while the request is live.
+      if (reopen && !closed && !signal.aborted && deps.now() < expiresAt) {
+        reopen = false;
+        if (!await open()) return refused(refuse("signInNoBrowser"));
+        if (returned) continue;
       }
       // Let the person read the code before closing the browser. The native sheet opens on return.
       if (response.body?.browserCodeRequired === true && closed === "cancelled") {

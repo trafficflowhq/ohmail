@@ -3,6 +3,7 @@
  * settle step, the request read, the step-up-gated confirm, the busy wait, the way back after a sign-in); the page
  * names the computer in the words it gave for itself, where it asked from, and the account the confirm binds.
  */
+import type { ApprovalHandover } from "./states.js";
 import type { StepUpDoor, StepUpProps } from "../step-up/door.js";
 
 /** The computer that asks, as the server read it: its own label, its platform, and when and from where it asked. */
@@ -17,6 +18,7 @@ export interface ApproveAsked {
   /** The server compared the computer's network with this browser's and found them different. */
   readonly otherNetwork: boolean;
   readonly networkUnknown?: boolean;
+  readonly automatic?: boolean;
   readonly legacyApproval?: boolean;
   readonly codeRequired?: boolean;
   readonly authenticator?: boolean;
@@ -34,11 +36,16 @@ export type ApproveState =
   /** Opened without a request: the page opens from the app. */
   | { readonly at: "bare" }
   /** Whose browser this is, or the request, is being asked; `retryIn` while a busy server is waited out. */
-  | { readonly at: "checking"; readonly retryIn: number | null }
+  | {
+      readonly at: "checking";
+      readonly retryIn: number | null;
+      readonly canDeny?: boolean;
+      readonly phone?: boolean;
+    }
   /** The sign-in could not be checked. */
-  | { readonly at: "unchecked" }
+  | { readonly at: "unchecked"; readonly canDeny?: boolean; readonly phone?: boolean }
   /** The browser cannot act for this account: the shell's sentence. */
-  | { readonly at: "refused"; readonly said: string }
+  | { readonly at: "refused"; readonly said: string; readonly phone?: boolean }
   /** The request cannot be confirmed any more: expired, used, declined, not this account's; the shell's sentence. */
   | { readonly at: "gone"; readonly said: string | null; readonly phone?: boolean }
   | {
@@ -49,14 +56,17 @@ export type ApproveState =
       readonly retryIn: number | null;
       /** Why the last press did not confirm, or that a factor came back after Cancel: the shell's sentence. */
       readonly refusal: string | null;
-      /** The confirm met a closed step-up window: the second factor is asked over the page. */
+      /** The confirm met a closed step-up window: the page asks for the second factor. */
       readonly factor: boolean;
     }
+  | { readonly at: "declining"; readonly busy: boolean; readonly refusal: string | null }
+  | ApprovalHandover
   | { readonly at: "code"; readonly code: string; readonly remaining: number; readonly busy: boolean }
-  | { readonly at: "done"; readonly phone?: boolean }
+  | { readonly at: "done"; readonly phone?: boolean; readonly late?: boolean }
   | { readonly at: "denied"; readonly phone?: boolean };
 
 export interface ApproveDoor {
+  readonly app?: "ohmail" | "ohcal";
   readonly state: ApproveState;
   copyCode?(): void;
   readonly copied?: boolean | undefined;

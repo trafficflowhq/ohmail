@@ -16,6 +16,7 @@ vi.mock("../../../src/mailboxes/first-run/parts.js", () => ({
 vi.mock("../../../src/text/index.js", () => ({ useLocale: () => "en" }));
 vi.mock("@ohmail/ui/base", () => ({
   Page: ({ children }: { readonly children: ReactNode }) => <>{children}</>,
+  Sentence: ({ children }: { readonly children: ReactNode }) => <>{children}</>,
   Tag: ({ children }: { readonly children: ReactNode }) => <>{children}</>,
   Button: () => null,
   Counters: () => null,

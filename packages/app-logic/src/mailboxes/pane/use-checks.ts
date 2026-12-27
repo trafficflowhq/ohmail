@@ -5,7 +5,7 @@
  * the filings are re-read when the row's own figures move, and their two presses move no mail here.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { readSelfCheck } from "@trafficflow/core/diagnostics";
+import { readSelfCheck } from "@trafficflow/core/diagnostics/light";
 import type { MailboxId } from "../connect/types.js";
 import { NONE, type FilingCalls, type None, type PaneCalls } from "./calls.js";
 import { filingGroupsOf, type FilingGroup } from "./filings.js";

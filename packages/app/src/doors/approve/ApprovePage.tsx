@@ -1,14 +1,10 @@
-/**
- * A COMPUTER ASKS TO BE SIGNED IN. The page names it in its sentence, in the words it gave for itself; under it, as
- * small facts, what it runs, when and from where it asked, and the account the confirm binds; then the one line that
- * matters and the server's own countdown; Confirm and Not me. A stale second factor is asked over the page by the one
- * dialog, and the confirm runs once it verifies. It holds no address and no request id: every press is the door's.
- */
+/** The browser keeps the request in view while the person confirms it. */
 import { useState, type ReactNode } from "react";
-import { Button, Page } from "@ohmail/ui/base";
+import { Button, Field, Page, Sentence } from "@ohmail/ui/base";
 import { NONE, type None } from "../../host/contract.js";
 import { useText, type Text } from "../../text/index.js";
 import { clock } from "../stage/clock.js";
+import { DoorForm } from "../stage/DoorForm.js";
 import { ColdMark } from "../stage/ColdMark.js";
 import { Break, DoorLine, Fact, Heavy, Note } from "../stage/DoorLine.js";
 import { Said, SaidWith } from "../../text/Said.js";
@@ -34,8 +30,9 @@ const refusalOf = (said: (string | null)[]): readonly [string] | readonly [strin
 };
 
 function instructions(asked: ApproveAsked): string {
+  if (asked.automatic || asked.legacyApproval) return asked.networkUnknown ? "networkUnknown" : "onlyYours";
   if (asked.authenticator) return "authenticatorCode";
-  if (asked.otherNetwork && !asked.legacyApproval) {
+  if (asked.otherNetwork) {
     if (!asked.browserCodeAvailable) return "sameNetworkRequired";
     return asked.bindingRequired ? "bindingCode" : "browserCodeOffer";
   }
@@ -44,15 +41,25 @@ function instructions(asked: ApproveAsked): string {
 }
 
 /** The page's line where there is a computer to confirm: its facts, the line that matters, and the time left. */
-function AskLine({ state, t }: { state: Extract<ApproveState, { at: "ask" }>; t: Text }): ReactNode {
+function AskLine({
+  state,
+  t,
+  app,
+}: {
+  app: string;
+  state: Extract<ApproveState, { at: "ask" }>;
+  t: Text;
+}): ReactNode {
   const { asked } = state;
   return (
     <DoorLine>
-      {asked.platform !== null ? <Fact>{asked.platform}</Fact> : null}
+      {asked.platform !== null ? (
+        <Fact>{app === "ohcal" ? asked.platform + " · " + t("calendarOnly") : asked.platform}</Fact>
+      ) : null}
       <Fact>{whenOf(asked, t)}</Fact>
       {asked.account !== null ? <Fact>{t("signsIn", { email: asked.account })}</Fact> : null}
       <Break />
-      <Heavy>{t(instructions(asked))}</Heavy>
+      <Heavy>{t(state.factor ? "onlyYours" : instructions(asked), { app })}</Heavy>
       <Break />
       {/* A busy server's wait stands where the time left stands: Confirm stays live meanwhile. */}
       <Fact>
@@ -74,82 +81,186 @@ function Ask({
   t: Text;
 }): ReactNode {
   const { asked } = state;
+  const app = door.app ?? "ohmail";
   const waiting = state.retryIn !== null;
   const [code, setCode] = useState("");
-  const needsCode = asked.otherNetwork ? asked.bindingRequired : asked.codeRequired;
+  const needsCode = !asked.automatic && (asked.otherNetwork ? asked.bindingRequired : asked.codeRequired);
   const blocked =
-    (asked.otherNetwork && !asked.legacyApproval && !asked.browserCodeAvailable) ||
-    (needsCode && (asked.networkUnknown || code.length !== 6));
+    ((asked.automatic || asked.legacyApproval) && asked.networkUnknown) ||
+    (asked.otherNetwork && !asked.automatic && !asked.legacyApproval && !asked.browserCodeAvailable) ||
+    (needsCode && (asked.networkUnknown || code.length !== 6)) ||
+    (state.busy && !waiting);
   const phone = asked.platform === "iOS" || asked.platform === "Android";
-  return (
-    <>
-      <Page
-        back={<ColdMark />}
-        refusal={refusalOf([asked.otherNetwork ? t("otherNetwork") : null, state.refusal])}
-        material={<AskLine state={state} t={t} />}
-        acts={
-          <>
-            {needsCode && !asked.networkUnknown ? (
-              <input
-                aria-label={t(instructions(asked))}
+  const confirm = () => {
+    if (blocked) return;
+    if (asked.authenticator) setCode("");
+    if (needsCode) door.confirm(code);
+    else door.confirm();
+  };
+  const page = (
+    <Page
+      back={<ColdMark />}
+      refusal={refusalOf([asked.otherNetwork ? t("otherNetwork") : null, state.refusal])}
+      material={
+        <>
+          <AskLine state={state} t={t} app={app} />
+          {state.factor ? (
+            <StepUpDialog
+              door={door.stepUp}
+              {...door.factor}
+              approval={{
+                automatic: !!asked.automatic,
+                confirm: t("confirm"),
+                deny: t("deny"),
+                onDeny: door.deny,
+              }}
+            />
+          ) : needsCode && !asked.networkUnknown ? (
+            <div className="way-door-fields" data-under="">
+              <Field
+                bare
+                label={t(instructions(asked), { app })}
+                placeholder={t("digits")}
                 inputMode="numeric"
                 autoComplete="off"
                 maxLength={6}
                 value={code}
-                onChange={(e) => setCode(e.currentTarget.value.replace(/\D/g, ""))}
+                onChange={(value) => setCode(value.replace(/\D/g, ""))}
                 disabled={state.busy}
               />
-            ) : null}
-            <Button
-              size="l"
-              onPress={() => {
-                if (asked.authenticator) setCode("");
-                if (needsCode) door.confirm(code);
-                else door.confirm();
-              }}
-              disabled={blocked || (state.busy && !waiting)}
-            >
+            </div>
+          ) : null}
+        </>
+      }
+      acts={
+        state.factor ? null : (
+          <>
+            <Button size="l" type="submit" disabled={blocked}>
               {state.busy && !waiting ? t("working") : t("confirm")}
             </Button>
-            {door.switchCode ? (
+            <Button kind="two" size="l" onPress={door.deny}>
+              {t("deny")}
+            </Button>
+            {!asked.automatic && door.switchCode ? (
               <Button
-                kind="two"
+                kind="quiet"
                 size="l"
-                disabled={state.busy || state.factor}
+                disabled={state.busy}
                 onPress={() => {
                   setCode("");
                   door.switchCode?.();
                 }}
               >
-                {t(asked.authenticator ? "useDevice" : "useAuthenticator")}
+                {t(asked.authenticator ? "useDevice" : "useAuthenticator", { app })}
               </Button>
             ) : null}
-            <Button kind="two" size="l" onPress={door.deny} disabled={state.busy}>
-              {t("deny")}
-            </Button>
           </>
-        }
-      >
-        {asked.label === null ? (
-          <Said text={t(phone ? "phoneTitle" : "title")} />
-        ) : (
-          /* The computer's name stands whole, as the computer gave it: drawn as text, never as markup. */
-          <SaidWith
-            parts={t.rich(phone ? "phoneTitleOn" : "titleOn", {
-              computer: asked.label,
-              name: (chunks: ReactNode) => <span className="way-nb">{chunks}</span>,
-            })}
-          />
-        )}
-      </Page>
+        )
+      }
+    >
+      {asked.label === null ? (
+        <Said text={t(phone ? "phoneTitle" : "title")} />
+      ) : (
+        /* The computer's name stands whole, as the computer gave it: drawn as text, never as markup. */
+        <SaidWith
+          parts={t.rich(phone ? "phoneTitleOn" : "titleOn", {
+            app,
+            computer: asked.label,
+            name: (chunks: ReactNode) => <span className="way-nb">{chunks}</span>,
+          })}
+        />
+      )}
+    </Page>
+  );
+  return (
+    <>
+      {state.factor ? page : <DoorForm onSubmit={confirm}>{page}</DoorForm>}
       {/* The wait is said as it counts, as the shipped page did; the tag shows it. */}
       {waiting ? (
         <p className="way-unseen" role="status">
           {t("busyRetrying", { seconds: state.retryIn ?? 0 })}
         </p>
       ) : null}
-      {state.factor ? <StepUpDialog door={door.stepUp} {...door.factor} /> : null}
     </>
+  );
+}
+
+function Waiting({
+  app = "ohmail",
+  deny,
+  state,
+}: Pick<ApproveDoor, "app" | "deny"> & {
+  state: Extract<ApproveState, { at: "handover" | "declining" }>;
+}): ReactNode {
+  const declining = state.at === "declining";
+  const status = declining
+    ? state.refusal
+      ? "tryDeclineAgain"
+      : "declining"
+    : state.elsewhere
+      ? "confirmedElsewhere"
+      : state.waitingForClaim
+        ? "waiting"
+        : "handover";
+  const t = useText("approve");
+  return (
+    <Page
+      back={<ColdMark />}
+      refusal={declining && state.refusal ? [state.refusal] : undefined}
+      acts={
+        <Button kind="two" size="l" onPress={deny} disabled={declining && state.busy}>
+          {t("deny")}
+        </Button>
+      }
+    >
+      <div role="status">
+        <Said text={t(status, { app })} level={1} />
+      </div>
+    </Page>
+  );
+}
+
+function Fallback({
+  door,
+  state,
+  t,
+}: {
+  door: ApproveDoor;
+  state: Extract<ApproveState, { at: "code" }>;
+  t: Text;
+}): ReactNode {
+  return (
+    <Page
+      back={<ColdMark />}
+      material={
+        <DoorLine>
+          <Heavy>
+            {t(door.copied ? "pasteCode" : door.copied === false ? "copyFailed" : "browserCodeInstructions")}
+          </Heavy>
+          <Break />
+          <Fact>{t("left", { time: clock(state.remaining) })}</Fact>
+        </DoorLine>
+      }
+      acts={
+        <>
+          {door.copyCode ? (
+            <Button size="l" onPress={door.copyCode} disabled={state.busy}>
+              {t("copyCode")}
+            </Button>
+          ) : null}
+          <Button kind="two" size="l" onPress={door.deny}>
+            {t("deny")}
+          </Button>
+        </>
+      }
+    >
+      <div role="status">
+        <Said level={1} text={t("codeTitle", { app: door.app ?? "ohmail" })} />
+        <Sentence size="xl">
+          <span className="way-code">{state.code}</span>
+        </Sentence>
+      </div>
+    </Page>
   );
 }
 
@@ -163,7 +274,12 @@ export function ApprovePage({ door }: { door: ApproveDoor | None }): ReactNode {
       </Page>
     );
   const { state } = door;
-  const title = <Said text={t("title")} />;
+  const title = <Said text={t("phone" in state && state.phone ? "phoneTitle" : "title")} />;
+  const decline = (
+    <Button kind="two" size="l" onPress={door.deny}>
+      {t("deny")}
+    </Button>
+  );
   switch (state.at) {
     case "closed":
       return (
@@ -179,11 +295,11 @@ export function ApprovePage({ door }: { door: ApproveDoor | None }): ReactNode {
       );
     case "checking":
       return (
-        <div className="way-live" aria-busy="true" aria-live="polite">
+        <div className="way-live" aria-live="polite">
           <Page
             back={back}
             line={state.retryIn === null ? t("working") : t("busyRetrying", { seconds: state.retryIn })}
-            acts={null}
+            acts={state.canDeny ? decline : null}
           >
             {title}
           </Page>
@@ -191,7 +307,7 @@ export function ApprovePage({ door }: { door: ApproveDoor | None }): ReactNode {
       );
     case "unchecked":
       return (
-        <Page back={back} refusal={[t("signInUnchecked")]} acts={null}>
+        <Page back={back} refusal={[t("signInUnchecked")]} acts={state.canDeny ? decline : null}>
           {title}
         </Page>
       );
@@ -204,54 +320,20 @@ export function ApprovePage({ door }: { door: ApproveDoor | None }): ReactNode {
     case "gone":
       return (
         <Page back={back} refusal={[state.said ?? t(state.phone ? "expiredPhone" : "expired")]} acts={null}>
-          {state.phone ? <Said text={t("phoneTitle")} /> : title}
+          {title}
         </Page>
       );
+    case "declining":
+    case "handover":
+      return <Waiting state={state} app={door.app ?? "ohmail"} deny={door.deny} />;
     case "code":
-      return (
-        <Page
-          back={back}
-          material={
-            <DoorLine>
-              <Heavy>
-                {t(
-                  door.copied
-                    ? "pasteCode"
-                    : door.copied === false
-                      ? "copyFailed"
-                      : "browserCodeInstructions",
-                )}
-              </Heavy>
-              <Break />
-              <Fact>{t("left", { time: clock(state.remaining) })}</Fact>
-            </DoorLine>
-          }
-          acts={
-            <>
-              {door.copyCode ? (
-                <Button size="l" onPress={door.copyCode} disabled={state.busy}>
-                  {t("copyCode")}
-                </Button>
-              ) : null}
-              <Button kind="two" size="l" onPress={door.deny} disabled={state.busy}>
-                {t("deny")}
-              </Button>
-            </>
-          }
-        >
-          <span aria-live="polite">{state.code}</span>
-        </Page>
-      );
+      return <Fallback door={door} state={state} t={t} />;
     case "done":
-      if (state.phone)
-        return (
-          <Page back={back} line={t("phoneReturn")} acts={null}>
-            <Said text={t("phoneApproved")} dot="ink" />
-          </Page>
-        );
       return (
-        <Page back={back} line={t("doneBody")} note={t("doneNote")} acts={null}>
-          <Said text={t("doneTitle")} dot="ink" />
+        <Page back={back} line={t(state.late ? "late" : "doneBody")} acts={null}>
+          <div role="status">
+            <Said level={1} text={t("doneTitle")} dot="ink" />
+          </div>
         </Page>
       );
     case "denied":

@@ -8,7 +8,7 @@ import type { RowPerson } from "@ohmail/ui/mail";
 import type { SearchWords } from "./beside.js";
 import { displayAddress } from "@ohmail/app-logic/text/idn";
 
-/** The subject cut around the first matched word that appears in it; null where none stands in it. */
+/** The subject cut around the matched word: the first term that stands whole in it wins, else the first one that appears at all. */
 export interface MarkedSubject {
   readonly before: string;
   readonly marked: string;
@@ -36,12 +36,27 @@ function wholeWordAt(lower: string, term: string): number {
 
 export function markedSubject(subject: string, hit: Pick<SearchHit, "matches">): MarkedSubject | null {
   const lower = subject.toLowerCase();
-  const match = hit.matches.find(({ term }) => term !== "" && lower.includes(term.toLowerCase()));
-  if (!match) return null;
-  const whole = wholeWordAt(lower, match.term.toLowerCase());
-  const at = whole >= 0 ? whole : lower.indexOf(match.term.toLowerCase());
+  let at = -1;
+  let termLength = 0;
+  for (const { term } of hit.matches) {
+    if (term === "") continue;
+    const lowered = term.toLowerCase();
+    const start = lower.indexOf(lowered);
+    if (start < 0) continue;
+    if (at < 0) {
+      /* Fallback: the first term that appears in the subject at all, whole or not. */
+      at = start;
+      termLength = lowered.length;
+    }
+    const whole = wholeWordAt(lower, lowered);
+    if (whole >= 0) {
+      at = whole;
+      termLength = lowered.length;
+      break;
+    }
+  }
   if (at < 0) return null;
-  const limit = at + match.term.toLowerCase().length;
+  const limit = at + termLength;
   let start = at;
   let end = limit;
   /* Lowering can add code units (İ becomes i with a dot), so the lowered positions drift past the original;

@@ -260,6 +260,7 @@ export {
   type AheadWhen, type NoticedEvent,
 } from "./notices/make.js";
 export { readAhead, readAheadSet, readCalendarSnapshot, readLabel } from "./notices/closed.js";
+export { idOf as noticeIdOf } from "./notices/shapes.js";
 export { leadWords, type LeadWords } from "./notices/lead.js";
 export {
   NOTICE_PRESSES, NOTICE_PRESS_WRITES, decidePress, pressWrites, type NoticePress, type NoticePressAnswer, type PressedOn,
@@ -1057,54 +1058,10 @@ export {
 } from "./mail-render-rules.js";
 // A picture's size from its own bytes, the image proxy's sizer: the phone's standalone door has no proxy.
 export { imageDimensions, type ImageSize } from "@trafficflow/core/image-dimensions";
-// Where a body's quoted history starts and ends — one reading for every reader. See `quoted-history.ts`.
-export {
-  QUOTED_HISTORY_LIMITS,
-  isForwardSubject,
-  quotedDomTree,
-  quotedHistoryCut,
-  quotedHistoryOfHtml,
-  quotedHistoryOfText,
-  quotedHistoryReadingOfHtml,
-  quotedHistoryVerdictOfHtml,
-  type QuotedAt,
-  type QuotedHint,
-  type QuotedDomNode,
-  type QuotedNodeRange,
-  type QuotedTextRange,
-  type QuotedTree,
-  type QuotedVerdict,
-} from "./quoted-history.js";
-// How light a letter is, at the width it is drawn: one gate for every reader. See `letter-paper.ts`.
-export {
-  BACKGROUND_VALUE_MAX,
-  BG_SCAN_LIMIT,
-  LETTER_BLOCK_DEPTH,
-  LETTER_BREAKS_MAX,
-  LETTER_MEDIA_HEIGHT_PX,
-  LETTER_PRELUDE_MAX,
-  LIGHT_LUMINANCE,
-  NEUTRAL_CHROMA,
-  READABLE_CONTRAST,
-  backgroundTokens,
-  contrastRatio,
-  cssHex,
-  letterBand,
-  letterMediaAt,
-  letterPaperOf,
-  mailIsLight,
-  paintedPaper,
-  parseCssColor,
-  relativeLuminance,
-  type LetterBody,
-  type LetterBreak,
-  type LetterFrame,
-  type LetterMedia,
-  type LetterPaper,
-  type LetterPaperInput,
-  type Meter,
-  type Rgb,
-} from "./letter-paper.js";
+// Sign-out clears the document cache without loading the letter renderer.
+export { letterBand } from "./letter-band.js";
+export type { LetterBreak } from "./letter-paper.js";
+export type { QuotedHint } from "./quoted-history.js";
 
 // Which side failed for a file that could not be fetched — the one table both readers render from.
 export { attachmentFaultClass, type AttachmentFaultClass } from "./attachment-fault.js";
@@ -1153,34 +1110,6 @@ export {
   autoUnsubscribeConfirms, unsubscribeClaim, unsubscribeLetterOf, unsubscribeMayAsk, unsubscribePostureOf,
   type UnsubscribeClaim, type UnsubscribeLetter,
 } from "./unsubscribe-claim.js";
-// The local diagnostic file — core's one builder, for the phone. See `diagnostics.ts`.
-export {
-  DIAGNOSTIC_FILE_NAME,
-  DIAGNOSTIC_LOG_LINES,
-  buildDiagnosticBundle,
-  diagnosticInstall,
-  readSelfCheck,
-  renderDiagnosticBundle,
-  selfCheckSaid,
-  supportBlock,
-  supportBody,
-  supportFacts,
-  supportMailto,
-  withSupportBlock,
-  withoutSupportBlock,
-  SUPPORT_ADDRESS,
-  type SupportFacts,
-  type SupportMailboxInput,
-  type SupportWords,
-  type DiagnosticBundle,
-  type DiagnosticInput,
-  type DiagnosticInstallRecord,
-  type DiagnosticMailboxInput,
-  type SelfCheck,
-  type SelfCheckDiffer,
-  type SelfCheckSaid,
-  type SelfCheckUnreadable,
-} from "./diagnostics.js";
 // The filing refusal classes every client words, and their narrowing. See `filing-reasons.ts`.
 export { FILING_REFUSAL_REASONS, filingRefusalReason } from "./filing-reasons.js";
 // The first-import floor's bounded window, read by the web strip and the phone Screener alike.

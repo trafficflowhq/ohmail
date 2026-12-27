@@ -55,19 +55,17 @@ function TextPreview({ blob, download, list }: { blob: Blob; download: boolean; 
   useEffect(() => {
     let live = true;
     const bounded = blob.slice(0, MAX_TEXT_CHARS * 4);
-    // The list path stays plain text; single notes follow their byte-order mark.
-    const read = list
-      ? bounded.text()
-      : bounded.arrayBuffer().then((buffer) => {
-          const bytes = new Uint8Array(buffer);
-          const is32le = bytes[0] === 0xff && bytes[1] === 0xfe && bytes[2] === 0x00 && bytes[3] === 0x00;
-          const is32be = bytes[0] === 0x00 && bytes[1] === 0x00 && bytes[2] === 0xfe && bytes[3] === 0xff;
-          if (is32le || is32be) return decodeWideText(new DataView(buffer), !is32be);
-          let label = "utf-8";
-          if (!is32le && !is32be && bytes[0] === 0xff && bytes[1] === 0xfe) label = "utf-16le";
-          if (!is32le && !is32be && bytes[0] === 0xfe && bytes[1] === 0xff) label = "utf-16be";
-          return new TextDecoder(label).decode(buffer);
-        });
+    // Every text path follows its byte-order mark; UTF-32 before UTF-16, UTF-8 otherwise.
+    const read = bounded.arrayBuffer().then((buffer) => {
+      const bytes = new Uint8Array(buffer);
+      const is32le = bytes[0] === 0xff && bytes[1] === 0xfe && bytes[2] === 0x00 && bytes[3] === 0x00;
+      const is32be = bytes[0] === 0x00 && bytes[1] === 0x00 && bytes[2] === 0xfe && bytes[3] === 0xff;
+      if (is32le || is32be) return decodeWideText(new DataView(buffer), !is32be);
+      let label = "utf-8";
+      if (!is32le && !is32be && bytes[0] === 0xff && bytes[1] === 0xfe) label = "utf-16le";
+      if (!is32le && !is32be && bytes[0] === 0xfe && bytes[1] === 0xff) label = "utf-16be";
+      return new TextDecoder(label).decode(buffer);
+    });
     void read.then(
       (text) => {
         if (!live) return;
@@ -76,13 +74,9 @@ function TextPreview({ blob, download, list }: { blob: Blob; download: boolean; 
         let tail = "";
         // A list cut inside one destination would link a wrong prefix; keep the fragment out.
         const boundary = text[cut.length];
-        if (
-          list &&
-          cut.length > 0 &&
-          boundary !== undefined &&
-          /\S/.test(boundary) &&
-          /\S/.test(cut[cut.length - 1])
-        ) {
+        // A cut at the byte cap can end mid-link with nothing left to inspect.
+        const cutInsideLink = boundary === undefined ? blob.size > bounded.size : /\S/.test(boundary);
+        if (list && cut.length > 0 && cutInsideLink && /\S/.test(cut[cut.length - 1])) {
           let end = cut.length;
           while (end > 0 && /\S/.test(cut[end - 1])) end -= 1;
           tail = cut.slice(end);

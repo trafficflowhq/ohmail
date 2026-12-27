@@ -39,7 +39,7 @@ const EN = {
   machineComputer: "computer",
 
   /* ── THE DOOR CHOOSER: which machine does the organizing ─────────────────────────────────── */
-  chooserTitle: "Which mailbox is this?",
+  chooserTitle: "Where should ohmail organize your mail?",
   chooserGroupAria: "Which computer does the organizing",
   doorLocalName: (machine: string) => `On this ${machine}`,
   /* "Nothing is sent anywhere." IS BYTE-IDENTICAL AND STAYS THAT WAY — `desktop-door-chooser`
@@ -180,6 +180,16 @@ const EN = {
   cloudHandoffHint: "The code works once and lasts a couple of minutes.",
   cloudUsePassword: "Use my password instead",
   cloudUseBrowser: "Sign in with browser",
+  cloudOtherWays: "Other ways to sign in",
+  cloudOpening: "Opening your browser…",
+  cloudReopen: "Open the browser again",
+  cloudApprovalNoBrowser: "Couldn’t open the browser. Set a default browser or sign in another way.",
+  doorCompare: "Compare options",
+  doorLocalShort: "Connect directly to your mailbox.",
+  doorHostShort: "Read only when it’s offline.",
+  doorServerShort: "Use a server you run.",
+  doorCloudShort: "We organize mail for you.",
+  cloudConfirm: "Confirm this request in your browser.",
   /* The one sentence the chooser says about the machine rather than about the mailbox. */
   noBrowser: (machine: string) =>
     `This ${machine} would not open a browser. The page is at ohmail.app/link-desktop.`,

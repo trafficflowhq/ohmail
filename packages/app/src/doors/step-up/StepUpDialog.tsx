@@ -98,7 +98,7 @@ function Asked(p: {
   t: Text;
   factor: StepUpFactor;
   said: string | null;
-  describedBy: string;
+  describedBy: string | undefined;
   typed: string;
   type: (typed: string) => void;
   field: RefObject<HTMLInputElement | HTMLTextAreaElement | null>;
@@ -159,10 +159,57 @@ function hasNoFactors(factors: StepUpFactors | null): boolean {
   return factors !== null && !factors.passkey && !factors.code && !factors.recovery;
 }
 
-export function StepUpDialog(
-  props: StepUpProps & { door: StepUpDoor; line?: string; noFactor?: ReactNode },
-): ReactNode {
-  const { door, line, noFactor } = props;
+interface Approval {
+  automatic: boolean;
+  confirm: string;
+  deny: string;
+  onDeny(): void;
+}
+
+/** A pending sign-in already has a page. Ask there and leave the request details in view. */
+function ApprovalFactor(p: {
+  approval: Approval;
+  title: string;
+  label: string;
+  cancel: string;
+  ready: boolean;
+  press(): void;
+  leave(): void;
+  field: ReactNode;
+  ways: ReactNode;
+}) {
+  return (
+    <div
+      className="way-approval-factor"
+      role={p.approval.automatic ? "group" : "dialog"}
+      aria-label={p.title}
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && !event.nativeEvent.isComposing) p.leave();
+      }}
+    >
+      {p.field}
+      <div className="way-approval-buttons">
+        <Button size="l" disabled={!p.ready} onPress={p.press}>
+          {p.label}
+        </Button>
+        <Button size="l" kind="two" onPress={p.approval.onDeny}>
+          {p.approval.deny}
+        </Button>
+        {!p.approval.automatic && (
+          <Button kind="quiet" onPress={p.leave}>
+            {p.cancel}
+          </Button>
+        )}
+      </div>
+      {p.ways && <div className="way-approval-buttons">{p.ways}</div>}
+    </div>
+  );
+}
+
+type Props = StepUpProps & { door: StepUpDoor; line?: string; noFactor?: ReactNode; approval?: Approval };
+
+function useStepUp(props: Props) {
+  const { door, noFactor } = props;
   const t = useText("stepUp");
   /**
    * THE CEREMONY'S GENERATION: Cancel, Esc, the scrim and leaving end it before the place hears anything, so a factor
@@ -188,7 +235,11 @@ export function StepUpDialog(
   useFactorsOnOpen(door, hands, end, { factors: setFactors, factor: setFactor, refusal: setRefusal });
 
   /* A code's field takes the keys as its way appears; the kit's dialog has put them on its first button by then. */
-  useEffect(() => field.current?.focus(), [factor]);
+  // On the approval page the device and the warning must be read before the field.
+  const inlineApproval = !!props.approval;
+  useEffect(() => {
+    if (!inlineApproval) field.current?.focus();
+  }, [factor, inlineApproval]);
   /** The one way out: the ceremony ends first, and only then does the place get its page back. */
   const leave = useCallback((): void => {
     end();
@@ -215,7 +266,8 @@ export function StepUpDialog(
           hands.current.onDiscarded();
           return;
         }
-        hands.current.onVerified();
+        if (props.approval) hands.current.onVerified(factor);
+        else hands.current.onVerified();
         return;
       }
       // A refused factor ends the ceremony: a second answer cannot act either.
@@ -233,10 +285,59 @@ export function StepUpDialog(
     setTyped("");
     setRefusal(null);
   };
-  /* Its sentences are not in the first cut: wordless until they have arrived; the factors are read meanwhile. */
-  if (!t.has(TITLE.code)) return <div className="way-live" aria-busy="true" />;
+  /* The factors can arrive before the words. */
+  if (!t.has(TITLE.code)) return null;
   const said = refusal === null ? null : sentenceOf(refusal, t);
   const instead = factors === null ? [] : WAYS.filter((way) => way !== factor && factors[way]);
+  const control =
+    alternative ??
+    (factor === "passkey" && said === null ? undefined : (
+      <Asked
+        t={t}
+        factor={factor}
+        said={said}
+        describedBy={props.approval ? undefined : factor === "code" ? `${detail} ${detail}-hint` : detail}
+        typed={typed}
+        type={setTyped}
+        field={field}
+        submit={press}
+      />
+    ));
+  const ways = waysOf(t, instead, use);
+  const label = busy
+    ? t("working")
+    : factor === "passkey"
+      ? t("passkey")
+      : (props.approval?.confirm ?? t("verify"));
+  return { t, factor, label, control, ways, detail, ready, press, leave };
+}
+
+export function StepUpDialog(props: Props): ReactNode {
+  const step = useStepUp(props);
+  if (!step && props.approval)
+    return (
+      <div className="way-approval-buttons">
+        <Button kind="two" size="l" onPress={props.approval.onDeny}>
+          {props.approval.deny}
+        </Button>
+      </div>
+    );
+  if (!step) return <div className="way-live" aria-busy="true" />;
+  const { t, factor, label, control, ways, detail, ready, press, leave } = step;
+  if (props.approval)
+    return (
+      <ApprovalFactor
+        approval={props.approval}
+        title={t(TITLE[factor])}
+        label={label}
+        cancel={t("cancel")}
+        ready={ready}
+        press={press}
+        leave={leave}
+        field={control}
+        ways={ways}
+      />
+    );
   return (
     <Dialog
       key={factor}
@@ -247,7 +348,7 @@ export function StepUpDialog(
       title={withoutStop(t(TITLE[factor]))}
       hot
       confirm={{
-        label: busy ? t("working") : factor === "passkey" ? t("passkey") : t("verify"),
+        label,
         onPress: press,
         /* Never off while it works: a button that turns off drops the keys out of the dialog, and Esc would then cancel
            nothing while the factor is on its way. It says it is working and takes no second press instead. */
@@ -255,24 +356,12 @@ export function StepUpDialog(
         keyHint: "↵",
       }}
       cancel={{ label: t("cancel"), keyHint: "Esc" }}
-      under={waysOf(t, instead, use)}
+      under={ways}
     >
-      {alternative ??
-        (factor === "passkey" && said === null ? undefined : (
-          <Asked
-            t={t}
-            factor={factor}
-            said={said}
-            describedBy={factor === "code" ? `${detail} ${detail}-hint` : detail}
-            typed={typed}
-            type={setTyped}
-            field={field}
-            submit={press}
-          />
-        ))}
+      {control}
       <FactorDetail
         id={detail}
-        line={line ?? t("door")}
+        line={props.line ?? t("door")}
         hint={factor === "code" ? t("codeHint") : undefined}
       />
     </Dialog>

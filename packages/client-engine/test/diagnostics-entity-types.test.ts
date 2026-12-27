@@ -5,7 +5,8 @@
  */
 import { describe, expect, it } from "vitest";
 import { DIAGNOSTIC_ENTITY_TYPES } from "@trafficflow/core/diagnostics";
-import { MIRROR_ENTITY_TYPES, buildDiagnosticBundle } from "../src/index.js";
+import { buildDiagnosticBundle } from "../src/diagnostics.js";
+import { MIRROR_ENTITY_TYPES } from "../src/index.js";
 
 describe("the diagnostic file's entity types are the mirror's", () => {
   it("member for member, in order", () => {

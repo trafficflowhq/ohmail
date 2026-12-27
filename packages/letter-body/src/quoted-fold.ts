@@ -5,7 +5,7 @@
  * folded document fetches and links is what is still in it: a folded history loads no picture
  * and reports no link.
  */
-import { quotedDomTree, quotedHistoryCut, quotedHistoryReadingOfHtml, type QuotedAt, type QuotedDomNode, type QuotedHint, type QuotedVerdict } from "@ohmail/client-engine";
+import { quotedDomTree, quotedHistoryCut, quotedHistoryReadingOfHtml, type QuotedAt, type QuotedDomNode, type QuotedHint, type QuotedVerdict } from "@ohmail/client-engine/letter-layout";
 import type { BodyNode, RichFold } from "./BodyText";
 
 interface Blocked { url: string; via: string }

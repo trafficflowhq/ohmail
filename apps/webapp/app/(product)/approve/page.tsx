@@ -3,8 +3,10 @@ import { SELF_HOST_BUILD } from "../../self-host-marketing";
 import { resolveInternalApiOrigin } from "../../api-origin";
 import { ApproveClosed } from "./ApproveClosed";
 import { ApproveRoute } from "./ApproveRoute";
-import { isApprovalId, isApprovalLaunch } from "./approval-return";
+import { isApprovalId, isApprovalLaunch } from "./request-id";
 import type { SearchParamsLike } from "../../demo-mode";
+
+export const metadata = { referrer: "no-referrer" } as const;
 
 const firstValue = (value: string | string[] | undefined) => Array.isArray(value) ? value[0] : value;
 

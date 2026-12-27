@@ -10,7 +10,7 @@ import {
   BACKGROUND_VALUE_MAX, LETTER_BLOCK_DEPTH, LETTER_BREAKS_MAX, LETTER_PRELUDE_MAX, backgroundTokens, contrastRatio, cssHex, letterBand,
   letterMediaAt, letterPaperOf, mailIsLight, paintedPaper, parseCssColor, quotedDomTree, relativeLuminance,
   type LetterBreak, type Meter, type QuotedDomNode,
-} from "../src/index";
+} from "../src/letter-layout";
 
 const drawn = (css: string, width: number, meter?: Meter): string | null => letterMediaAt({ width }, meter).sheet(css);
 /** Does `@media <prelude>` hold in a frame `width` wide? */

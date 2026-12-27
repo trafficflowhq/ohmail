@@ -125,14 +125,48 @@ describe("a computer asks to be signed in", () => {
     expect(page()).not.toContain(W.left.replace("{time}", "4:40"));
     expect((screen.getByRole("button", { name: W.confirm }) as HTMLButtonElement).disabled).toBe(false);
     cleanup();
-    draw(ask({ busy: true }));
+    const { door } = draw(ask({ busy: true }));
     expect((screen.getByRole("button", { name: W.working }) as HTMLButtonElement).disabled).toBe(true);
-    expect((screen.getByRole("button", { name: W.deny }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: W.deny }));
+    expect(door.deny).toHaveBeenCalledTimes(1);
+    expect(door.confirm).not.toHaveBeenCalled();
   });
 
   it("the shell's sentence for the last press stands under the page's sentence", () => {
     draw(ask({ refusal: W.busyGaveUp }));
     expect(screen.getByRole("alert").textContent).toContain(W.busyGaveUp);
+  });
+
+  it("keeps one factor in the page and suppresses the device prompt for automatic return", () => {
+    const { door } = draw(
+      ask({ factor: true }, { automatic: true, codeRequired: true, authenticator: true }),
+    );
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getAllByRole("textbox")).toEqual([screen.getByLabelText(en.stepUp.codeLabel)]);
+    expect(screen.queryByText(W.authenticatorCode.replace("{app}", "ohmail"))).toBeNull();
+    expect(screen.getByRole("button", { name: W.confirm })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: W.deny }));
+    expect(door.deny).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the network warning without requiring a code for automatic return", () => {
+    const { door } = draw(ask({}, { automatic: true, otherNetwork: true, bindingRequired: true }));
+    expect(screen.getByRole("alert").textContent).toContain(W.otherNetwork);
+    expect(screen.queryByRole("textbox")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: W.confirm }));
+    expect(door.confirm).toHaveBeenCalledWith();
+  });
+
+  it("submits a requested device code with Enter and never sends a partial one", () => {
+    const { door } = draw(ask({}, { codeRequired: true }));
+    const field = screen.getByRole("textbox") as HTMLInputElement;
+    expect(field.form).toBeTruthy();
+    fireEvent.change(field, { target: { value: "123" } });
+    fireEvent.submit(field.form!);
+    expect(door.confirm).not.toHaveBeenCalled();
+    fireEvent.change(field, { target: { value: "123456" } });
+    fireEvent.submit(field.form!);
+    expect(door.confirm).toHaveBeenCalledWith("123456");
   });
 
   it("a stale second factor is asked over the page, and its answers are the door's", () => {
@@ -170,7 +204,8 @@ describe("every other state is one sentence", () => {
   it("done and denied say their own sentences", () => {
     draw({ at: "done" });
     expect(page()).toContain(stop(W.doneTitle));
-    expect(page()).toContain(W.doneNote);
+    expect(page()).toContain(W.doneBody);
+    expect(screen.getByRole("status").textContent).toContain(stop(W.doneTitle));
     cleanup();
     draw({ at: "denied" });
     expect(page()).toContain(W.deniedTitle);
@@ -190,4 +225,64 @@ describe("every other state is one sentence", () => {
       de.approve.titleOn.replace("<name>{computer}</name>", "Kitchen laptop").replace(/\.$/, ""),
     );
   });
+});
+type Decline = "available" | "sending" | "absent";
+const declineStates: Record<ApproveState["at"], [ApproveState, Decline][]> = {
+  closed: [[{ at: "closed" }, "absent"]],
+  bare: [[{ at: "bare" }, "absent"]],
+  checking: [
+    [{ at: "checking", retryIn: null }, "absent"],
+    [{ at: "checking", retryIn: null, canDeny: true }, "available"],
+    [{ at: "checking", retryIn: 2, canDeny: true }, "available"],
+  ],
+  unchecked: [
+    [{ at: "unchecked" }, "absent"],
+    [{ at: "unchecked", canDeny: true }, "available"],
+  ],
+  refused: [[{ at: "refused", said: W.signInUnchecked }, "absent"]],
+  gone: [[{ at: "gone", said: W.expired }, "absent"]],
+  ask: [
+    [ask(), "available"],
+    [ask({ busy: true }), "available"],
+    [ask({ busy: true, retryIn: 2 }), "available"],
+    [ask({ refusal: W.busyGaveUp }), "available"],
+    [ask({ factor: true }), "available"],
+    [ask({ factor: true }, { automatic: true }), "available"],
+    [ask({}, { networkUnknown: true, automatic: true }), "available"],
+    [ask({}, { otherNetwork: true, bindingRequired: true }), "available"],
+    [ask({}, { codeRequired: true }), "available"],
+    [ask({}, { codeRequired: true, authenticator: true }), "available"],
+  ],
+  handover: [
+    [{ at: "handover", phone: true }, "available"],
+    [{ at: "handover", phone: false, waitingForClaim: true }, "available"],
+    [{ at: "handover", phone: false, elsewhere: true }, "available"],
+  ],
+  code: [
+    [{ at: "code", code: "7".repeat(6), remaining: 30, busy: false }, "available"],
+    [{ at: "code", code: "7".repeat(6), remaining: 30, busy: true }, "available"],
+  ],
+  declining: [
+    [{ at: "declining", busy: true, refusal: null }, "sending"],
+    [{ at: "declining", busy: false, refusal: W.declineFailed }, "available"],
+  ],
+  done: [
+    [{ at: "done" }, "absent"],
+    [{ at: "done", late: true }, "absent"],
+  ],
+  denied: [[{ at: "denied" }, "absent"]],
+};
+
+it.each(Object.values(declineStates).flat())("Not me in approval state %#", (state, expected) => {
+  const { door } = draw(state);
+  const decline = screen.queryByRole("button", { name: W.deny });
+  if (expected === "absent") {
+    expect(decline).toBeNull();
+    return;
+  }
+  expect(decline).not.toBeNull();
+  expect((decline as HTMLButtonElement).disabled).toBe(expected === "sending");
+  fireEvent.click(decline!);
+  expect(door.deny).toHaveBeenCalledTimes(expected === "sending" ? 0 : 1);
+  expect(door.confirm).not.toHaveBeenCalled();
 });

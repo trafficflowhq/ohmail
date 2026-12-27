@@ -5,6 +5,7 @@ import {
   type SessionRenewalDoor,
 } from "@ohmail/client-engine";
 import type { EngineMessage, SearchPlaceCount } from "@ohmail/wire";
+import { labelKey } from "../text/label-key.js";
 import { useEffect, useMemo, useState } from "react";
 
 type InventoryEngine = Pick<OhmailEngine, "read" | "searchPlaces">;
@@ -87,13 +88,13 @@ function mirrorPlaces(engine: InventoryEngine, _messageStamp: number): Map<strin
 export function folderPicks(paths: readonly string[]): { group: "folder"; key: string; raw: string }[] {
   const derived = paths.map((raw) => {
     const display = folderKeyOf(raw);
-    return { raw, display, name: display.normalize("NFC") };
+    return { raw, display, name: labelKey(display) };
   });
   const counts = new Map<string, number>();
   for (const one of derived) counts.set(one.name, (counts.get(one.name) ?? 0) + 1);
   const shadowed = new Set<string>();
   for (const one of derived) {
-    if ((counts.get(one.name) ?? 0) > 1) shadowed.add(one.raw.normalize("NFC"));
+    if ((counts.get(one.name) ?? 0) > 1) shadowed.add(labelKey(one.raw));
   }
   return derived.map(({ raw, display, name }) => ({
     group: "folder",

@@ -56,16 +56,26 @@ export function SignInStep({ door, seed, back }: StepProps) {
         smaller
         back={finishing ? undefined : <Button kind="quiet" icon="back" label={t("back")} onPress={back} />}
         refusal={reason ? [say(reason.said)] : undefined}
-        line={waiting ? t(finishing ? "signIn.finishing" : "signIn.waiting") : undefined}
+        afterLine={
+          waiting ? (
+            <span role="status">{t(finishing ? "signIn.finishing" : "signIn.waiting")}</span>
+          ) : undefined
+        }
         acts={
           selfHosted && !waiting ? (
             <Button type="submit" size="l">
               {t("server.continue")}
             </Button>
+          ) : waiting && !finishing && !selfHosted ? (
+            <Button kind="quiet" size="l" onPress={back}>
+              {t("signIn.other")}
+            </Button>
           ) : null
         }
       >
-        {selfHosted && !waiting ? (
+        {waiting && !finishing ? (
+          <Said text={t("signIn.confirm")} />
+        ) : selfHosted && !waiting ? (
           <SaidWith
             parts={t.rich("server.say", {
               blank: () => (

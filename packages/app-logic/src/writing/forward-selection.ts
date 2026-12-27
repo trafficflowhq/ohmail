@@ -1,7 +1,7 @@
 import type { ComposeAttachment, DraftForwardSource, EngineMessage } from "@ohmail/wire";
 import { forwardSubject, MutationRejectedError, threadOf, type EntityReader } from "@ohmail/client-engine";
 import { FORWARD_MAX_RAW_BYTES, SEND_MAX_ATTACHMENT_PARTS } from "@trafficflow/core/attachment-limits";
-import { sha256Hex } from "@trafficflow/core/diagnostics";
+import { sha256Hex } from "@trafficflow/core/diagnostics/light";
 import { readAsBase64 } from "../write/file-rules.js";
 
 function messageTime(message: EngineMessage): number {

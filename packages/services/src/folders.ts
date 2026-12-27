@@ -76,6 +76,17 @@ function opOf(r: OpColumns): UserFolderOp | null {
 }
 
 /**
+ * The list's order, one comparator for every whole list read: by folder path, then by mailbox id
+ * on equal paths — two mailboxes holding the same paths must not let the query's row order decide
+ * the sequence the rail draws. Code-unit comparison throughout, so one spelling of the order.
+ */
+function byFolderThenMailbox(a: UserFolderRow, b: UserFolderRow): number {
+  if (a.folder !== b.folder) return a.folder < b.folder ? -1 : 1;
+  if (a.mailboxId !== b.mailboxId) return a.mailboxId < b.mailboxId ? -1 : 1;
+  return 0;
+}
+
+/**
  * Every user folder of the account, post-exclusion — the rows `/sync` materializes as `folder`
  * entities and `setFoldersEnabled` writes change rows for. One query, account-scoped through the
  * mailbox join; deterministic order (by path) so two reads of one state emit the same sequence.
@@ -99,9 +110,7 @@ export async function listUserFolders(db: Db, accountId: string): Promise<UserFo
     .innerJoin(mailboxes, eq(mailboxes.id, mailboxFolders.mailboxId))
     .leftJoin(folderOps, eq(folderOps.folderId, mailboxFolders.id))
     .where(and(eq(mailboxes.accountId, accountId), isNull(mailboxes.foldersDisabledAt)));
-  return rows
-    .flatMap((r) => userRowOf(r) ?? [])
-    .sort((a, b) => (a.folder < b.folder ? -1 : a.folder > b.folder ? 1 : 0));
+  return rows.flatMap((r) => userRowOf(r) ?? []).sort(byFolderThenMailbox);
 }
 
 /**
@@ -129,9 +138,7 @@ export async function listMailboxUserFolders(
     .innerJoin(mailboxes, eq(mailboxes.id, mailboxFolders.mailboxId))
     .leftJoin(folderOps, eq(folderOps.folderId, mailboxFolders.id))
     .where(and(eq(mailboxes.accountId, accountId), eq(mailboxFolders.mailboxId, mailboxId)));
-  return rows
-    .flatMap((r) => userRowOf(r) ?? [])
-    .sort((a, b) => (a.folder < b.folder ? -1 : a.folder > b.folder ? 1 : 0));
+  return rows.flatMap((r) => userRowOf(r) ?? []).sort(byFolderThenMailbox);
 }
 
 /**

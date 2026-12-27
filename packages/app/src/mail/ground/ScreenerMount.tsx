@@ -30,8 +30,9 @@ import type { Translator } from "@ohmail/app-logic/text/translator";
 import { useFrame, usePress } from "../../frame/index.js";
 import { useMailboxWord } from "../../frame/room.js";
 import { NONE } from "../../host/index.js";
-import { ScreenerAbove, segmentOf, type ScreenerBeside } from "../../screener/index.js";
-import { ScreenerPrimer } from "../../screener/Primer.js";
+import { ScreenerAbove } from "../../screener/ScreenerAbove.js";
+import { segmentOf, type ScreenerBeside } from "../../screener/contract.js";
+import { IdlePrimer } from "../../screener/lazy-place.js";
 import { useScreenerWords } from "../../screener/words.js";
 import { useText } from "../../text/index.js";
 
@@ -51,7 +52,7 @@ export function ScreenerMount({
   const engine = useEngine();
   const demo = useDemoMode();
   const press = usePress();
-  const { state, mailboxes: facts } = useMailState();
+  const { state, pulled, mailboxes: facts } = useMailState();
   const mailboxWord = useMailboxWord();
   const aiRefusal = useText("aiRefusal") as unknown as Translator;
   const text = useScreenerWords();
@@ -142,7 +143,7 @@ export function ScreenerMount({
   const beside = useMemo((): ScreenerBeside => ({ ...others, letters }), [others, letters]);
   return (
     <ScreenerAbove model={model} beside={beside}>
-      <ScreenerPrimer active={screenerOn ? segmentOf(route.sub) : null} />
+      <IdlePrimer usable={pulled > 0 || settled} active={screenerOn ? segmentOf(route.sub) : null} />
       {children}
     </ScreenerAbove>
   );

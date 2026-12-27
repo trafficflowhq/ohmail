@@ -19,8 +19,8 @@ vi.mock("react-native", async () => ({
 }));
 /** The html detector made to throw, as a hostile part might make it. */
 const detector = vi.hoisted(() => ({ throws: false }));
-vi.mock("@ohmail/client-engine", async (importOriginal) => {
-  const real = await importOriginal<typeof import("@ohmail/client-engine")>();
+vi.mock("@ohmail/client-engine/letter-layout", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@ohmail/client-engine/letter-layout")>();
   return {
     ...real,
     quotedHistoryVerdictOfHtml: (...args: Parameters<typeof real.quotedHistoryVerdictOfHtml>) => {

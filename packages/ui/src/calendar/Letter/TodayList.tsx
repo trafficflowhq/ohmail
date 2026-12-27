@@ -2,6 +2,7 @@ import { useId, type CSSProperties, type ReactNode } from "react";
 import { Dot } from "../../base/Primitives/Dot.js";
 import { design } from "../../base/tokens.js";
 import { Icon } from "../../icons/Icon.js";
+import { DescriptionWords } from "../DescriptionWords.js";
 import { CalendarSquare } from "../Grids/CalendarSquare.js";
 import type { CalendarTone } from "../tone.js";
 import "./today-list.css";
@@ -85,40 +86,46 @@ export function TodayList({ kind, label, heading, rows, more, actions }: TodayLi
           {kind === "coming" && more ? <small className="oh-today-date">{more}</small> : null}
         </h4>
       ) : null}
-      {rows.map((row) => (
-        <button
-          key={row.id}
-          type="button"
-          className="oh-control oh-today-row"
-          data-now={row.now ? "" : undefined}
-          /* In Today the tag is unseen; say its words to a screen reader instead. */
-          aria-description={kind === "today" ? row.tag?.text : undefined}
-          onClick={row.onPress}
-        >
-          {kind === "today" ? (
-            <>
-              {mark(row.mark)}
-              <time className="oh-today-time">{row.time}</time>
-              <span className="oh-today-title">{row.title}</span>
-            </>
-          ) : (
-            <>
-              <span className="oh-today-mark">{mark(row.mark)}</span>
-              <span className="oh-today-lines">
+      {rows.map((row, i) => {
+        /* In Today the tag is unseen; say its words to a screen reader instead. */
+        const tag = kind === "today" ? row.tag?.text : undefined;
+        const tagId = tag ? `${id}-tag-${i}` : undefined;
+        return (
+          <button
+            key={row.id}
+            type="button"
+            className="oh-control oh-today-row"
+            data-now={row.now ? "" : undefined}
+            aria-description={tag}
+            aria-describedby={tagId}
+            onClick={row.onPress}
+          >
+            {tag && tagId ? <DescriptionWords id={tagId} text={tag} /> : null}
+            {kind === "today" ? (
+              <>
+                {mark(row.mark)}
+                <time className="oh-today-time">{row.time}</time>
                 <span className="oh-today-title">{row.title}</span>
-                <span className="oh-today-second">
-                  <time className="oh-today-time">{row.time}</time>
-                  {row.tag ? (
-                    <span className="oh-tag oh-today-tag" data-hot={row.tag.hot ? "" : undefined}>
-                      {row.tag.text}
-                    </span>
-                  ) : null}
+              </>
+            ) : (
+              <>
+                <span className="oh-today-mark">{mark(row.mark)}</span>
+                <span className="oh-today-lines">
+                  <span className="oh-today-title">{row.title}</span>
+                  <span className="oh-today-second">
+                    <time className="oh-today-time">{row.time}</time>
+                    {row.tag ? (
+                      <span className="oh-tag oh-today-tag" data-hot={row.tag.hot ? "" : undefined}>
+                        {row.tag.text}
+                      </span>
+                    ) : null}
+                  </span>
                 </span>
-              </span>
-            </>
-          )}
-        </button>
-      ))}
+              </>
+            )}
+          </button>
+        );
+      })}
       {more && kind === "today" ? <p className="oh-text oh-today-more">{more}</p> : null}
       {actions}
     </div>

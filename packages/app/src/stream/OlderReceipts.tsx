@@ -1,3 +1,4 @@
+import { arrivalMs } from "@ohmail/app-logic/streams";
 import type { EngineMessage } from "@ohmail/wire";
 import { civilDay } from "@ohmail/app-logic/search/dates";
 import { useQuickState } from "@ohmail/app-logic/lists/quick-find";
@@ -19,7 +20,7 @@ export function OlderReceipts({ oldest }: { oldest: EngineMessage | undefined })
         size="s"
         icon="search"
         onPress={() => {
-          const date = new Date(oldest.sortAt ?? oldest.date ?? oldest.arrivedAt ?? "");
+          const date = new Date(arrivalMs(oldest) ?? Number.NaN);
           // A one-character term is skipped by the store, so it stays out; the folder alone is the base.
           const base = { folder: oldest.folder, ...(filter.length >= 2 ? { q: filter } : {}) };
           commands.go({

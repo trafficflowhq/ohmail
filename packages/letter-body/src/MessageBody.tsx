@@ -48,10 +48,11 @@ import { CAPTION_KEY, type BlockNotice, type NoticeKind } from "./BlockNotice";
 import { treeWithin } from "@ohmail/client-engine/html-tree-budget";
 import { displayPictures, SCREEN_PICTURES } from "./display-pictures";
 import { DEFERRED_SHEET_ATTR, DEFERRED_SRC_ATTR, DEFERRED_STYLE_ATTR, PARK_FLAT_ATTR, deferCss, proxiedImages, type ResolveImage } from "./proxied-images";
-import { QUOTED_HISTORY_LIMITS, drawsNoWords, hiddenByOwnStyle, isForwardSubject, quotedDomTree, quotedHistoryVerdictOfHtml, withoutFiller, type QuotedDomNode, type QuotedHint, type QuotedVerdict } from "@ohmail/client-engine";
+import { drawsNoWords, hiddenByOwnStyle, withoutFiller } from "@ohmail/client-engine";
 import {
+  QUOTED_HISTORY_LIMITS, isForwardSubject, quotedDomTree, quotedHistoryVerdictOfHtml, type QuotedDomNode, type QuotedHint, type QuotedVerdict,
   letterBand, letterMediaAt, letterPaperOf, parseCssColor, type LetterBody, type LetterBreak, type LetterFrame, type LetterPaper, type Rgb,
-} from "@ohmail/client-engine";
+} from "@ohmail/client-engine/letter-layout";
 import { scrollProgrammatically } from "@ohmail/app-logic/session/programmatic-scroll";
 import { useEngineOrNull } from "@ohmail/app-logic/engine";
 import { cachedMailPreview, mailDocCacheFor, type MailDocCache, type MailDocInputs } from "./mail-doc-cache";
@@ -2615,6 +2616,7 @@ function preTextOf(node: ChildNode, b: RichBudget, nest: number): string {
   const tag = el.tagName.toLowerCase();
   if (unseen(el)) return "";
   if (tag === "br") return "\n";
+  if (tag === "img") return proseNameOf(el) ?? "";
   let s = "";
   for (const child of el.childNodes) s += preTextOf(child, b, nest + 1);
   return s;
@@ -4609,7 +4611,7 @@ export interface MessageBodyProps {
   /** The message's subject: a forward's prefix ("WG:", "Fwd:") keeps the message it forwards out of the history fold. */
   subject?: string | null;
   envelope?: QuotedHint["envelope"];
-  onOpenEnvelope?: () => void;
+  onOpenEnvelope?: (event?: { currentTarget: EventTarget | null }) => void;
   /** Whether the reader has already consented to remote content for THIS message. */
   remoteLoaded?: boolean;
   /**
@@ -5308,8 +5310,8 @@ export function MessageBody({
   const historyOpen = historyFor === foldId;
   const sheetId = useId();
   const frameFold = mail?.state === "ok" && !framelessView && !(mail.prose && hasText) && mail.fold !== null ? mail.fold : null;
-  const toggleFrameHistory = useCallback(() => {
-    if (frameFold?.envelope && onOpenEnvelope) onOpenEnvelope();
+  const toggleFrameHistory = useCallback((event?: { currentTarget: EventTarget | null }) => {
+    if (frameFold?.envelope && onOpenEnvelope) onOpenEnvelope(event);
     else setHistoryFor(historyOpen ? null : foldId);
   }, [frameFold, onOpenEnvelope, historyOpen, foldId]);
   const frameFolded = frameFold !== null && !historyOpen;

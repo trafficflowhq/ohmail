@@ -15,7 +15,7 @@ import { useText } from "../../text/index.js";
 import { MODIFIER_KEYS } from "../modifier-keys.js";
 import { sheetColumns } from "./rows.js";
 
-import { SHEET_CHORD, useKeyboardHelpAvailable } from "../../frame/keyboard/availability.js";
+import { runSheetKey, SHEET_CHORD, useKeyboardHelpAvailable } from "../../frame/keyboard/availability.js";
 
 /** The browser's zoom keys: with Ctrl or Meta the page zooms, so the sheet leaves them be. */
 const ZOOM_KEYS: ReadonlySet<string> = new Set(["+", "=", "-", "0"]);
@@ -53,7 +53,7 @@ export function KeySheet({ open, onClose }: OverProps) {
             group: "app",
             label: t("sheet"),
             inWriting: true,
-            run: () => commands.over(over === "keys" ? null : "keys"),
+            run: (e) => runSheetKey(e, () => commands.over(over === "keys" ? null : "keys")),
           },
         ]
       : [],
@@ -78,8 +78,8 @@ export function KeySheet({ open, onClose }: OverProps) {
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
     if (keepsTheSheet(e)) return false;
     e.preventDefault();
-    if (e.repeat && e.key === SHEET_CHORD) return true;
-    onClose();
+    if (e.key === SHEET_CHORD) runSheetKey(e.nativeEvent, onClose);
+    else onClose();
     return true;
   };
   const bindings = held.open === shown ? held.bindings : shown ? store.snapshot() : [];

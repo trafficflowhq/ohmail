@@ -107,6 +107,8 @@ export function InvitationCard({
       </div>
     );
   }
+  // Repeated cards say which appointment the show button opens.
+  const showWords = [title, when].filter(Boolean).join(" ");
   const said = (
     <>
       <p className="oh-text oh-invcard-kind">{kind}</p>
@@ -134,11 +136,7 @@ export function InvitationCard({
         <div className="oh-invcard-foot">
           {goes ? <span className="oh-invcard-goes">{goes}</span> : null}
           <span className="oh-invcard-room" />
-          {show ? (
-            <Button kind="quiet" size="s" onPress={show.onPress}>
-              {show.label}
-            </Button>
-          ) : null}
+          {show ? <ShowWay show={show} saidId={saidId} words={showWords} /> : null}
         </div>
       ) : null}
     </>
@@ -149,5 +147,25 @@ export function InvitationCard({
       {leaf}
       <div className="oh-invcard-said">{said}</div>
     </div>
+  );
+}
+
+/** The way to the calendar, said with the appointment it opens, so two cards differ by ear. */
+function ShowWay({
+  show,
+  saidId,
+  words,
+}: {
+  show: NonNullable<InvitationCardProps["show"]>;
+  saidId: string;
+  words: string;
+}) {
+  return (
+    <>
+      <Button kind="quiet" size="s" onPress={show.onPress} describedBy={words ? saidId : undefined}>
+        {show.label}
+      </Button>
+      {words ? <DescriptionWords id={saidId} text={words} /> : null}
+    </>
   );
 }

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { daySpanOf, wallSpanOf, type ZoneSource } from "@ohmail/app-logic/calendar";
+import { daySpanOf, wallSpanOf, weekdayOfDay, type ZoneSource } from "@ohmail/app-logic/calendar";
 import { useKeyBindings, type KeyBinding } from "@ohmail/app-logic/keys";
 import type { EventRef, Route } from "../frame/contract.js";
 import { useText, type Text } from "../text/index.js";
@@ -15,6 +15,7 @@ export function useGridKeys({
   zones,
   open,
   create,
+  weekdaysOnly = false,
 }: {
   where: Where | null;
   events: readonly CalendarEventFace[];
@@ -24,12 +25,16 @@ export function useGridKeys({
   zones: ZoneSource;
   open: (event: EventRef) => void;
   create: ((day: string, from: number, to: number) => void) | null;
+  weekdaysOnly?: boolean;
 }): number | null {
   const t = useText("calendar");
   const [picked, setPicked] = useState<{ span: string; minute: number } | null>(null);
   const span = `${where?.place ?? ""}/${where?.anchor ?? ""}`;
   const minute = picked?.span === span ? picked.minute : null;
-  const grid = where?.place === "day" || where?.place === "week";
+  // A week with weekend columns hidden has none on a Saturday or Sunday, so the hour keys have nowhere to stand.
+  const grid =
+    where?.place === "day" ||
+    (where?.place === "week" && (!weekdaysOnly || weekdayOfDay(where.anchorDay) < 5));
   const first = where?.anchor === where?.today ? Math.floor((where?.now.minutes ?? 0) / 60) * 60 : 9 * 60;
   const move = (n: number) =>
     setPicked({ span, minute: minute === null ? first : Math.max(0, Math.min(23 * 60, minute + n)) });

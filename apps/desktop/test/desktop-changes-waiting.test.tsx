@@ -249,7 +249,7 @@ describe("where the person reads it", () => {
       const observed = polls;
       await until("the original installation reports the same status again", () => polls > observed);
       await act(async () => { release(); });
-      await until("normal single-mailbox logout returned to chooser", () => text().includes("Which mailbox is this?"));
+      await until("normal single-mailbox logout returned to chooser", () => text().includes("Where should ohmail organize your mail?"));
       expect(logoutTargets).toEqual(["first"]);
       return;
     }
@@ -264,12 +264,12 @@ describe("where the person reads it", () => {
       await until("replacement native door drawn", () =>
         buttons("Remove").length === 0 && text().includes("Mailboxes are managed in ohmail on the web"));
     }
-    const before = { drawer: !!el!.querySelector('[role="region"][aria-label="Mailboxes"]'), chooser: text().includes("Which mailbox is this?") };
+    const before = { drawer: !!el!.querySelector('[role="region"][aria-label="Mailboxes"]'), chooser: text().includes("Where should ohmail organize your mail?") };
     expect(before).toEqual({drawer: true, chooser: false});
     await act(async () => { release(); });
     await new Promise((done) => setTimeout(done, 250));
     await act(async () => {});
-    const after = { drawer: !!el!.querySelector('[role="region"][aria-label="Mailboxes"]'), chooser: text().includes("Which mailbox is this?") };
+    const after = { drawer: !!el!.querySelector('[role="region"][aria-label="Mailboxes"]'), chooser: text().includes("Where should ohmail organize your mail?") };
     expect({logoutTargets, after}, JSON.stringify({keyKind, logoutTargets, before, after, route: window.location.hash})).toEqual({logoutTargets: hold === "delete" ? [] : ["first"], after: before});
   }
 
