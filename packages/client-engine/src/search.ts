@@ -170,7 +170,7 @@ function compoundPrefixOf(text: string): { text: string; anchor: string } | null
   if (anchor === undefined) return null;
   const shape = text.endsWith(".") ? text.slice(0, -1) : text;
   if (!/[./@+]/u.test(shape)) return null;
-  // The existing lexical arm owns decimals and other digit-only compounds.
+  // The lexical arm owns decimals: literalHits answers a complete decimal exactly, without longer prefixes.
   if (!/\p{L}/u.test(shape)) return null;
   return { text: text.toLowerCase(), anchor: anchor.toLowerCase() };
 }
@@ -480,6 +480,8 @@ export class SearchIndex {
         hits.set(id, { score: weight, match: { token: q, term: q, fuzzy: false } });
       }
     }
+    // A complete decimal is a finished number: `3.14` is its own term, and `3.141` is another number, not a prefix.
+    if (/^\d+\.\d+$/u.test(q)) return hits;
     for (const [term, map] of this.postings) {
       if (term === q || !term.startsWith(q)) continue;
       // `your` → `yours`, `agai` → `again`: from four letters the server's text holds no stopword to start.

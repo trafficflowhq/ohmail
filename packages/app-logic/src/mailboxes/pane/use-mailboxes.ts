@@ -196,7 +196,6 @@ export function useMailboxes(input: MailboxesInput): MailboxesList {
   const allowance = useAllowance(latest, alive);
   const writes = useRef(0);
   const owed = useRef(false);
-  const late = useRef(false);
   const [behind, setBehind] = useState(false);
   const lastRead = useRef<readonly MailboxRow[] | null>(null);
   const awaitingSync = useRef(new Map<string, number>());
@@ -235,10 +234,7 @@ export function useMailboxes(input: MailboxesInput): MailboxesList {
       // A read issued after the last answered write settles it, whichever read that is.
       if (epoch === writes.current && owed.current) {
         owed.current = false;
-        if (late.current && alive.current) {
-          late.current = false;
-          setBehind(false);
-        }
+        if (alive.current) setBehind(false);
       }
       if (!counts && accepted && countsOwed.current && !counting.current) {
         countsOwed.current = false;
@@ -258,7 +254,6 @@ export function useMailboxes(input: MailboxesInput): MailboxesList {
   const afterWrite = useCallback(async (): Promise<boolean> => {
     writes.current += 1;
     owed.current = true;
-    late.current = false;
     wins().publish();
     let timer: ReturnType<typeof setTimeout> | undefined;
     await Promise.race([
@@ -269,10 +264,7 @@ export function useMailboxes(input: MailboxesInput): MailboxesList {
     ]);
     clearTimeout(timer);
     if (!owed.current) return true;
-    if (alive.current) {
-      late.current = true;
-      setBehind(true);
-    }
+    if (alive.current) setBehind(true);
     return false;
   }, [alive, read, wins]);
 

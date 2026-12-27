@@ -275,9 +275,7 @@ function useQuickGuest(name: string | undefined, guests: readonly CalendarGuest[
   const own = useOwnAddresses();
   if (!name) return undefined;
   const exclude = [...own, ...guests.map(({ address }) => address)].map((address) => address.toLowerCase());
-  return calendarInviteeSuggestions(host.engine.read(), name, exclude).find(
-    ({ name: display }) => display.split(/\s+/)[0]?.toLowerCase() === name.toLowerCase(),
-  );
+  return calendarInviteeSuggestions(host.engine.read(), name, exclude, "quick")[0];
 }
 
 function useNewDraftPreview(

@@ -5,7 +5,7 @@ import { mailboxProfiles } from "./consent-cutline.js";
 import type { AppliedRuleRequest, UnsettledRulePress } from "./engine.js";
 import { PROFILE_APPLIED_MAX } from "./profile-bound.js";
 import { heldRuleId, heldRuleKey, oneRowPerKey, ruleKeyOf } from "./rule-twins.js";
-import { rulesAsRun, rulesList, senderKey } from "./selectors.js";
+import { rulesAsRun, rulesList, rulesNewestFirst, senderKey } from "./selectors.js";
 import type { EntityReader } from "./store.js";
 
 /**
@@ -70,7 +70,7 @@ export function rulesShown(
   for (const [k, list] of variants) if (!held.has(k)) listed(k, list);
   const names = profiles.map((p) => p.from.name?.trim() ?? "");
   const holder = names.length > 0 && names.every((n) => n !== "" && n === names[0]) ? names[0]! : null;
-  return { source: "published", rules: newestFirst(rows), holder };
+  return { source: "published", rules: rulesNewestFirst(rows), holder };
 }
 
 /**
@@ -178,16 +178,6 @@ function byKey(rules: readonly RuleDTO[]): Map<string, RuleDTO[]> {
 
 const ordered = (r: RuleDTO) => ({ ...r, effect: effectForDestination(canonicalDestination(r.destination)) });
 const twinOrder = (a: RuleDTO, b: RuleDTO): number => compareTwins(ordered(a), ordered(b));
-
-/** {@link rulesAsRun}'s order: newest first, the id breaking ties. */
-function newestFirst(rows: RuleDTO[]): RuleDTO[] {
-  return rows.sort((a, b) => {
-    const ta = a.createdAt ? Date.parse(a.createdAt) : 0;
-    const tb = b.createdAt ? Date.parse(b.createdAt) : 0;
-    if (ta !== tb) return tb - ta;
-    return a.id < b.id ? 1 : a.id > b.id ? -1 : 0;
-  });
-}
 
 /** Filing or correcting a held sender also decides future letters from that sender. */
 export function ruleForReleasedSender(

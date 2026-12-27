@@ -7600,6 +7600,7 @@
       "theirs": "Theirs"
     },
     "call": {
+      "copyFailed": "Couldn’t copy the link. Try again.",
       "label": "Call",
       "video": "Video call",
       "link": "Call link",

@@ -99,13 +99,14 @@ export function useSearchList(input: SearchListInput): SearchListModel {
     length,
     openKey: rows.openKey,
     slotAt: rows.slotAt,
-    /* The list's size as a screen reader hears it: the walked slots once the store's last page is in, the count the
-       head states while that count is exact, and unknown (-1) until then. */
-    setSize: walker.atEnd()
-      ? storeLength + rows.offset
-      : pressed.length === 0 && ready?.totalExact === true
-        ? Math.max(rows.found, length)
-        : -1,
+    /* The size a screen reader hears: spoken matches, walked slots, the head's exact count, or -1. */
+    setSize:
+      rows.spokenSize ??
+      (walker.atEnd()
+        ? storeLength + rows.offset
+        : pressed.length === 0 && ready?.totalExact === true
+          ? Math.max(rows.found, length)
+          : -1),
     found: rows.found,
     awaitingTagRows: rows.awaitingTagRows,
     similar: similarOn,

@@ -82,8 +82,9 @@ export function useOverlayFocus(
   useLayoutEffect(() => {
     if (!open) return;
     /* A control that opened it takes the keys back; without one, whatever had them. */
+    const holder = document.activeElement;
     const returnTo = how.current.anchor;
-    const back = returnTo?.() ?? document.activeElement;
+    const back = returnTo?.() ?? holder;
     const el = box.current;
     const stays = how.current.notOnTouch && el && onTouch(el);
     if (el && !stays) (how.current.first(el) ?? el).focus({ preventScroll: true });
@@ -91,7 +92,20 @@ export function useOverlayFocus(
     return () => {
       release?.();
       const target = how.current.resolveReturn?.() ?? (back?.isConnected ? back : returnTo?.());
-      if (target instanceof HTMLElement && target.isConnected) target.focus({ preventScroll: true });
+      if (target instanceof HTMLElement && target.isConnected) {
+        target.focus({ preventScroll: true });
+        /* A plain wrapper takes no keys: hand them to the control it holds, outside the closing box. */
+        const now = document.activeElement;
+        if (
+          (now === document.body || (el !== null && el.contains(now))) &&
+          holder instanceof HTMLElement &&
+          holder.isConnected &&
+          target !== holder &&
+          target.contains(holder) &&
+          !(el !== null && el.contains(holder))
+        )
+          holder.focus({ preventScroll: true });
+      }
     };
   }, [open, box, inertBackground]);
 }
