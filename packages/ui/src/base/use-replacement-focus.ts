@@ -7,7 +7,7 @@ import { useLayoutEffect, useRef, type FocusEventHandler, type RefObject } from 
  */
 export function useReplacementFocus(
   root: RefObject<HTMLElement | null>,
-  selector: string,
+  selector: string | ((host: HTMLElement) => HTMLElement | undefined),
   fallback?: string,
 ): { onFocus: FocusEventHandler; onBlur: FocusEventHandler } {
   const remembered = useRef<HTMLElement | null>(null);
@@ -17,7 +17,8 @@ export function useReplacementFocus(
     remembered.current = null;
     const host = root.current;
     if (!host?.isConnected || document.activeElement !== document.body) return;
-    const landed = host.querySelector<HTMLElement>(selector);
+    const landed =
+      typeof selector === "function" ? selector(host) : host.querySelector<HTMLElement>(selector);
     (landed ?? (fallback === undefined ? null : host.querySelector<HTMLElement>(fallback)))?.focus({
       preventScroll: true,
     });

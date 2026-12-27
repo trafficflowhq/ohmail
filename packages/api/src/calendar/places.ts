@@ -304,6 +304,8 @@ export function makePlaceSuggester(cfg: PlaceSuggesterConfig, deps: PlaceSuggest
       if (word === "dial") return held("down", retryAfterMs(retryAfter, HOLD_REBUILD_MS), "rebuilding", log);
       return held("down", retryAfterMs(retryAfter, HOLD_DOWN_MS), "unavailable", log);
     }
+    // A server's own error keeps the geocoder away as long as its Retry-After asks, like the 503's.
+    if (status >= 500 && status < 600) return held("down", retryAfterMs(retryAfter, HOLD_DOWN_MS), "status", log, status);
     return held("down", HOLD_DOWN_MS, "status", log, status);
   }
 
