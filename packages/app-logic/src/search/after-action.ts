@@ -16,7 +16,7 @@ interface SearchAfterAction {
   readonly close?: () => void;
 }
 
-/** Follow a reader action from its original slot. A glance or a mailbox update does not start a walk. */
+/** Follow a reader action from its last confirmed slot. A glance or a mailbox update does not start a walk. */
 export function useSearchAfterAction(list: SearchAfterAction): (message: EngineMessage) => boolean {
   const acted = useRef<{
     message: EngineMessage;
@@ -25,6 +25,8 @@ export function useSearchAfterAction(list: SearchAfterAction): (message: EngineM
     question: string;
     departed: boolean;
   } | null>(null);
+
+  const hit = list.openId == null ? null : list.hitAt(list.index);
 
   useEffect(() => {
     const last = acted.current;
@@ -41,6 +43,8 @@ export function useSearchAfterAction(list: SearchAfterAction): (message: EngineM
     }
     if (list.stillMatches(last.message)) {
       if (last.departed) acted.current = null;
+      // Results can shift under the reader; remember where the letter stands now.
+      else if (hit !== null && hit !== "gone" && hit.message.id === last.message.id) last.index = list.index;
       return;
     }
     last.departed = true;
@@ -61,7 +65,6 @@ export function useSearchAfterAction(list: SearchAfterAction): (message: EngineM
     list.close?.();
   });
 
-  const hit = list.openId == null ? null : list.hitAt(list.index);
   return (message) => {
     if (message.id !== list.openId) return false;
     if (!hit || hit === "gone" || hit.message.id !== message.id) return false;

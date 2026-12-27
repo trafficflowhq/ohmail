@@ -10,6 +10,11 @@ import { dayBounds, narrowed, upperDate, type SearchNarrowing } from "./question
 
 const same = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
 
+/** Without a sort instant the header decides, as in every list; without a header, the day the mailbox recorded it. */
+export function searchDateOf(m: EngineMessage): string | null {
+  return m.sortAt == null && m.date != null ? m.date : letterStampInstant(m);
+}
+
 function onSide(m: EngineMessage, address: string, dir: "any" | "from" | "to"): boolean {
   // Only the side asked for is read: the sender alone answers a sender question, and a recipient hit answers
   // without opening a second list.
@@ -43,8 +48,7 @@ export function narrowingMatch(
     if (n.person !== null && !onSide(m, n.person.address, n.person.dir)) return false;
     if (m.id !== openId && n.unread && !m.unread) return false;
     if (from !== null || to !== null) {
-      // Without a sort instant the header decides, as in every list; without a header, the day the mailbox recorded it.
-      const date = m.sortAt == null && m.date != null ? m.date : letterStampInstant(m);
+      const date = searchDateOf(m);
       if (date === null) return false;
       const at = Date.parse(date);
       if (!Number.isFinite(at)) return false;

@@ -10,6 +10,7 @@
  */
 import { useEffect, useRef } from "react";
 import { documentHidden } from "../session/document-hidden.js";
+import { watchClockRestore } from "../session/day-clock.js";
 import { afterPaint } from "../lists/visit.js";
 
 export interface VisitMarker {
@@ -53,9 +54,11 @@ export function useOhboxVisitMark(engine: VisitMarker | null | undefined, open: 
     };
     document.addEventListener("visibilitychange", onVisibility);
     window.addEventListener("pagehide", onPageHide);
+    const stopRestore = watchClockRestore(() => { if (!documentHidden()) seen.current = true; });
     return () => {
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("pagehide", onPageHide);
+      stopRestore();
     };
   }, [open]);
 }

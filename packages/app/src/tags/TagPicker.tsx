@@ -44,6 +44,8 @@ export function TagPicker({
     );
   });
   const exact = shown.find(({ name }) => normalized(name).nfc === sought.nfc);
+  // A whole folded word beats a longer name that merely holds the typed one (Alte Straße vs Straße).
+  const whole = shown.find(({ name }) => normalized(name).folded === sought.folded);
   const create = onCreate && draft && !draft.taken && !exact ? draft.name : null;
   const toggle = (id: string) => onToggle(id, !assigned.includes(id));
 
@@ -76,7 +78,7 @@ export function TagPicker({
         onEnter={() => {
           const typed = query.trim().toLowerCase();
           const literal = shown.find(({ name }) => name.toLowerCase() === typed);
-          const first = literal ?? exact ?? shown[0];
+          const first = literal ?? exact ?? whole ?? shown[0];
           if (first) toggle(first.id);
           else if (create) onCreate?.(create);
         }}

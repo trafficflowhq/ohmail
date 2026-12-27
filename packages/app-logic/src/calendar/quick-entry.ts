@@ -57,6 +57,8 @@ const NEXT = new Set(["next", "nächsten", "naechsten", "kommenden"]);
 const EVERY = new Set(["every", "jeden", "jede", "jedes"]);
 const clockWord = (word = ""): boolean => ["am", "pm", "uhr"].includes(word);
 const stripOrdinals = (word: string) => word.replace(/\b(\d{1,2})(?:st|nd|rd|th)\b/g, "$1");
+// a lone day.month only counts as a date when the final dot marks it as one
+const completeDotted = (token: string) => (/^\d{1,2}\.\d{1,2}$/.test(token) ? token + "." : token);
 const dayNumber = (word = "") => {
   const plain = stripOrdinals(word);
   return Number(/^\d{1,2}\.?$/.test(plain) ? plain.replace(".", "") : NaN);
@@ -151,7 +153,8 @@ function dateAt(words: Word[], at: number, today: string, absoluteBase = today):
   if (range) return found(range.size + Number(prefixed), range.value);
   const named = namedDate(words, i, absoluteBase);
   if (named) return found(named.size + Number(prefixed), { day: named.value });
-  const exact = numericDate(keyAt(words, i), absoluteBase);
+  const numeric = word === "am" ? completeDotted(keyAt(words, i)) : keyAt(words, i);
+  const exact = numericDate(numeric, absoluteBase);
   if (exact) return found(1 + Number(prefixed), { day: exact });
   const weekday = weekdayPart(words, i, today);
   return weekday ? found(weekday.size + Number(prefixed), weekday.value, weekday.keep) : undefined;
@@ -260,8 +263,7 @@ export function readDateQuery(line: string, today: string): string | null {
   const weekday = weekdayDateQuery(text, today);
   if (weekday) return weekday;
   const startOfYear = today.slice(0, 4) + "-01-01";
-  const numeric = /^(\d{1,2})\.(\d{1,2})$/.test(text) ? text + "." : text;
-  const ordinal = stripOrdinals(numeric);
+  const ordinal = stripOrdinals(completeDotted(text));
   const words = entryWords(ordinal);
   const reading = dateAt(words, 0, today, startOfYear);
   return reading && reading.size === words.length && !reading.keep && !reading.value.endDay

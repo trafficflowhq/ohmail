@@ -309,6 +309,8 @@ function Row({
   const cancelled = e.state === "off" && !("letter" in e && e.letter);
   const context = useCalendarMenu();
   const description = useRowDescription(e.waits && !("letter" in e), e.status);
+  /* Without the listing the description never reaches the button, so the label carries it. */
+  const extra = listing ? undefined : cancelled ? e.status?.text : description;
   const content = (
     <AgendaRow
       listing={listing && { ...listing, description }}
@@ -317,8 +319,10 @@ function Row({
       mark={{ kind: "calendar", tone: e.tone }}
       title={e.title}
       label={
-        cancelled
-          ? [e.title, words, e.second, ...e.people, calendar("edit.cancelled")].filter(Boolean).join(" · ")
+        cancelled || extra
+          ? [e.title, words, e.second, ...e.people, cancelled ? calendar("edit.cancelled") : undefined, extra]
+              .filter(Boolean)
+              .join(" · ")
           : undefined
       }
       recordId={e.ref.event}

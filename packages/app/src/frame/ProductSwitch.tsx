@@ -1,4 +1,11 @@
-import { createContext, useContext, useState, type ComponentType, type MouseEvent } from "react";
+import {
+  createContext,
+  useContext,
+  useState,
+  type ComponentType,
+  type KeyboardEvent,
+  type MouseEvent,
+} from "react";
 import { MailRowMenu, type MenuTarget } from "./ContextMenu.js";
 import { useOpenWindow } from "./windows.js";
 import { useKeyBindings } from "@ohmail/app-logic/keys";
@@ -41,10 +48,10 @@ export function ProductSwitch({ kind, onRail }: { kind: SwitcherProps["kind"]; o
   const offered = useSwitchOffered();
   const windows = useOpenWindow();
   const [menu, setMenu] = useState<(MenuTarget & { product: Product }) | null>(null);
-  function openMenu(to: Product, event: MouseEvent<HTMLButtonElement>) {
+  function openMenu(to: Product, event: MouseEvent<HTMLButtonElement> | KeyboardEvent<HTMLButtonElement>) {
     event.preventDefault();
     setMenu({
-      at: event.type === "contextmenu" ? cssPoint(event) : event.currentTarget,
+      at: event.type === "contextmenu" && "clientX" in event ? cssPoint(event) : event.currentTarget,
       anchor: event.currentTarget,
       product: to,
     });

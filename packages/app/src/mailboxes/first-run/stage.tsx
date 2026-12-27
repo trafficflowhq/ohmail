@@ -24,7 +24,7 @@ import { Ai, Provider } from "./Ai.js";
 import { Consent } from "./Consent.js";
 import { Decide } from "./Decide.js";
 import { Elsewhere } from "./Elsewhere.js";
-import { useStepEntry } from "./focus.js";
+import { takeSetupEscape, useStepEntry } from "./focus.js";
 import { MailboxStep } from "./MailboxStep.js";
 import { Choose, Vanished, Welcome } from "./Opening.js";
 import { Confirms, type StepProps } from "./parts.js";
@@ -210,12 +210,8 @@ function Walk(p: RunProps & { ground: FirstRunGround; refreshing: boolean }): Re
       data-onboarding=""
       tabIndex={-1}
       onKeyDown={(event) => {
-        /* Escape ASKS rather than acts, heard in a field too: a form you cannot leave is a trap. But a candidate's
-           own Escape ends the composing character: it belongs to the input method, not to the run. */
-        if (event.key !== "Escape" || event.defaultPrevented) return;
-        if (event.nativeEvent.isComposing || event.keyCode === 229) return;
-        event.preventDefault();
-        run.acts.escape();
+        /* A held repeat is consumed but never acts: only a true press asks. */
+        if (takeSetupEscape(event)) run.acts.escape();
       }}
     >
       <Step {...props} />
