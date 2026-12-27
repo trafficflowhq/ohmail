@@ -1,6 +1,6 @@
 import { useId, type ReactNode } from "react";
 import { Button } from "../../base/Primitives/Button.js";
-import { DescriptionWords } from "../DescriptionWords.js";
+import { DescriptionWords } from "../../base/DescriptionWords.js";
 import { CalendarSquare } from "../Grids/CalendarSquare.js";
 import type { CalendarTone } from "../tone.js";
 import "./invitation-card.css";

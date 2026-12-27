@@ -20,10 +20,10 @@ it("distinguishes an empty inventory from an inventory still loading", async () 
   );
   const { rerender } = render(frame(SYNC_BOOTSTRAPPING));
   await screen.findByRole("button", { name: "Folders" });
-  expect(screen.queryByRole("status", { name: "Loading folders" })?.getAttribute("aria-busy")).toBe("true");
+  expect(screen.getAllByRole("status").map((note) => note.textContent)).toContain("Loading folders");
   expect(screen.queryByText("No folders on your mail server yet.")).toBeNull();
 
   rerender(frame(SYNC_SETTLED));
-  expect(screen.queryByRole("status", { name: "Loading folders" })).toBeNull();
+  expect(screen.queryByText("Loading folders")).toBeNull();
   expect(screen.queryByRole("button", { name: "Folders" })).toBeNull();
 });

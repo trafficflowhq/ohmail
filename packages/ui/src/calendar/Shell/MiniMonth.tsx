@@ -1,7 +1,7 @@
 import { useId, type MouseEventHandler } from "react";
 import { Button } from "../../base/Primitives/Button.js";
 import { EndDot } from "../../base/Primitives/EndDot.js";
-import { DescriptionWords } from "../DescriptionWords.js";
+import { DescriptionWords } from "../../base/DescriptionWords.js";
 import { cx, toneOf, toneStyle, type CalendarTone } from "../tone.js";
 import { CalendarSquare } from "../Grids/CalendarSquare.js";
 import { WeekNumber, type WeekNumberProps } from "../Grids/WeekNumber.js";
