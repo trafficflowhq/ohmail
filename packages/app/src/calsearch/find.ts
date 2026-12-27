@@ -6,6 +6,7 @@ import {
   type ViewEvent,
   type ZoneSource,
 } from "@ohmail/app-logic/calendar";
+import { displayAddress } from "@ohmail/app-logic/text/idn";
 
 export function findCalendarEvents(
   query: string,
@@ -29,14 +30,21 @@ export function findCalendarEvents(
     ...(day ? { date: day, includeText: text ?? false } : {}),
     items,
     keyOf: (event) => event.id,
-    textOf: (event) => [
-      event.title,
-      event.second,
-      event.searchPlace,
-      ...event.people,
-      event.notes,
-      ...(event.searchAddresses ?? []),
-    ],
+    textOf: (event) => {
+      // The reader sees guest domains decoded; keep the stored spelling and add the readable one.
+      const words = (text: string) => {
+        const shown = displayAddress(text);
+        return shown === text ? [text] : [text, shown];
+      };
+      return [
+        event.title,
+        event.second,
+        event.searchPlace,
+        ...event.people.flatMap(words),
+        event.notes,
+        ...(event.searchAddresses ?? []).flatMap(words),
+      ];
+    },
     today,
     zone,
     zones,

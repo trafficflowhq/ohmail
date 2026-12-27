@@ -13,15 +13,35 @@ export function keyboardLift(platform: string, keyboardHeight: number, bottomIns
   return platform === "android" && keyboardHeight > 0 ? keyboardHeight + bottomInset : 0;
 }
 
+/**
+ * One watch over the keyboard's height, stopped by the returned call. On iOS the frame change is
+ * watched too, so a turn that lifts the keyboard to a new height without a hide still reports; on
+ * Android only the show and the hide arrive. While hidden, a frame of the old height is ignored.
+ */
+export function watchKeyboardHeight(change: (height: number) => void, early = false): () => void {
+  const ios = Platform.OS === "ios";
+  const will = ios && early;
+  let visible = (Keyboard.metrics?.()?.height ?? 0) > 0;
+  const shown = Keyboard.addListener(will ? "keyboardWillShow" : "keyboardDidShow", (e) => {
+    visible = true;
+    change(e.endCoordinates.height);
+  });
+  const hidden = Keyboard.addListener(will ? "keyboardWillHide" : "keyboardDidHide", () => {
+    visible = false;
+    change(0);
+  });
+  const frame = ios ? Keyboard.addListener(will ? "keyboardWillChangeFrame" : "keyboardDidChangeFrame", (e) => {
+    if (visible) change(e.endCoordinates.height);
+  }) : null;
+  return () => { shown.remove(); hidden.remove(); frame?.remove(); };
+}
+
 export function useKeyboardHeight(enabled = true): number {
   const [height, setHeight] = useState(0);
   useEffect(() => {
     if (!enabled) return undefined;
     setHeight(Keyboard.metrics?.()?.height ?? 0);
-    const ios = Platform.OS === "ios";
-    const shown = Keyboard.addListener(ios ? "keyboardWillShow" : "keyboardDidShow", (e) => setHeight(e.endCoordinates.height));
-    const hidden = Keyboard.addListener(ios ? "keyboardWillHide" : "keyboardDidHide", () => setHeight(0));
-    return () => { shown.remove(); hidden.remove(); };
+    return watchKeyboardHeight(setHeight, true);
   }, [enabled]);
   return enabled ? height : 0;
 }

@@ -1,6 +1,7 @@
 import type { CalendarPort } from "@ohmail/app-logic/calendar";
 import { calendarNoticeFragment, fragmentOf } from "@ohmail/app/frame";
 import type { FrameSupplies } from "@ohmail/app/host";
+import { noticeIdOf } from "@ohmail/client-engine";
 
 /** Open an event that the calendar still serves to this window. */
 export function openCalendarNotice(
@@ -15,7 +16,8 @@ export function openCalendarNotice(
 export function openMailNotice(
   address: FrameSupplies["address"], letter: string | undefined, hasLetter: (id: string) => boolean,
 ): boolean {
-  const open = letter && /^[\w-]{1,128}$/.test(letter) && hasLetter(letter) ? letter : null;
+  const id = noticeIdOf(letter);
+  const open = id !== null && hasLetter(id) ? id : null;
   address.write(fragmentOf({ place: "ohbox", sub: null, open, words: {}, stage: null }), "push");
   return true;
 }

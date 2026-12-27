@@ -2615,6 +2615,7 @@ function preTextOf(node: ChildNode, b: RichBudget, nest: number): string {
   const tag = el.tagName.toLowerCase();
   if (unseen(el)) return "";
   if (tag === "br") return "\n";
+  if (tag === "img") return proseNameOf(el) ?? "";
   let s = "";
   for (const child of el.childNodes) s += preTextOf(child, b, nest + 1);
   return s;
@@ -4609,7 +4610,7 @@ export interface MessageBodyProps {
   /** The message's subject: a forward's prefix ("WG:", "Fwd:") keeps the message it forwards out of the history fold. */
   subject?: string | null;
   envelope?: QuotedHint["envelope"];
-  onOpenEnvelope?: () => void;
+  onOpenEnvelope?: (event?: { currentTarget: EventTarget | null }) => void;
   /** Whether the reader has already consented to remote content for THIS message. */
   remoteLoaded?: boolean;
   /**
@@ -5308,8 +5309,8 @@ export function MessageBody({
   const historyOpen = historyFor === foldId;
   const sheetId = useId();
   const frameFold = mail?.state === "ok" && !framelessView && !(mail.prose && hasText) && mail.fold !== null ? mail.fold : null;
-  const toggleFrameHistory = useCallback(() => {
-    if (frameFold?.envelope && onOpenEnvelope) onOpenEnvelope();
+  const toggleFrameHistory = useCallback((event?: { currentTarget: EventTarget | null }) => {
+    if (frameFold?.envelope && onOpenEnvelope) onOpenEnvelope(event);
     else setHistoryFor(historyOpen ? null : foldId);
   }, [frameFold, onOpenEnvelope, historyOpen, foldId]);
   const frameFolded = frameFold !== null && !historyOpen;

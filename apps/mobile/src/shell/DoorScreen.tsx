@@ -9,7 +9,7 @@ import { CameraView, useCameraPermissions } from "expo-camera";
 import * as Crypto from "expo-crypto";
 import { router } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { BackHandler, Keyboard, Platform, StyleSheet, View } from "react-native";
+import { BackHandler, Platform, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { buildCommit } from "../build-info";
@@ -26,6 +26,7 @@ import { NotifyPermission } from "../ui/NotifyPermission";
 import { AppLockSetting } from "../ui/AppLock";
 import { nativePosture } from "../ui/posture/posture-native";
 import { foldReading, pageKeyboardHeight, watchFolds } from "./glass-facts";
+import { watchKeyboardHeight } from "../ui/keyboard-lift";
 import { useNotifyPermission } from "../ui/useNotifyPermission";
 import { APP } from "../variant-native";
 import { markCalendarCopiesPrepared } from "./shell-stores-native";
@@ -157,13 +158,9 @@ export function DoorScreen({ asked, top = 0 }: { asked: DoorAt | null; top?: num
     }
   }, [host, insets.bottom]);
   useEffect(() => {
-    const shown = Keyboard.addListener("keyboardDidShow", (e) => {
-      keyboard.current = e.endCoordinates.height;
-      host.send({ type: "keyboard", reading: { height: pageKeyboardHeight(Platform.OS, keyboard.current, now.current.insets.bottom) } });
-    });
-    const hidden = Keyboard.addListener("keyboardDidHide", () => {
-      keyboard.current = 0;
-      host.send({ type: "keyboard", reading: { height: 0 } });
+    const stopKeys = watchKeyboardHeight((height) => {
+      keyboard.current = height;
+      host.send({ type: "keyboard", reading: { height: pageKeyboardHeight(Platform.OS, height, now.current.insets.bottom) } });
     });
     const net = onNetworkChange((s) => host.send({ type: "network", online: s !== "offline" }));
     /* BACK ASKS THE PAGE, which answers within its deadline or not at all. Not taken, the door's own way out; and
@@ -174,7 +171,7 @@ export function DoorScreen({ asked, top = 0 }: { asked: DoorAt | null; top?: num
       });
       return true;
     });
-    return () => { shown.remove(); hidden.remove(); net(); back.remove(); };
+    return () => { stopKeys(); net(); back.remove(); };
   }, [host]);
 
   const usable = native !== null && webViewVerdict(native.webViewCheck()) === "usable";

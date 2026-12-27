@@ -287,7 +287,12 @@ export function makeReader(deps: AdapterDeps): CalendarReader {
         if (!listed.ok) return refuse(listed.reason, listed.reason === "sign_in_refused" ? listed.retryAfterMs
           : wait || listed.retryAfterMs);
         if (!listed.complete) incomplete = true;
-        for (const calendar of listed.calendars) if (!calendars.has(calendar.id)) calendars.set(calendar.id, calendar);
+        for (const calendar of listed.calendars) {
+          const first = calendars.get(calendar.id);
+          if (first === undefined) calendars.set(calendar.id, calendar);
+          // A server that lists the same collection twice: the name may come only with the later copy.
+          else if (first.name === null && calendar.name !== null) calendars.set(calendar.id, { ...first, name: calendar.name });
+        }
       }
       return { ok: true, value: [...calendars.values()], ...(incomplete && { incomplete: { retryAfterMs: wait || null } }) };
     },

@@ -1,6 +1,6 @@
 import type { EngineMessage } from "@ohmail/wire";
 import { comingUpOf, contactAddressKey as keyOf } from "@ohmail/app-logic/calendar/beside";
-import { addDays } from "@ohmail/app-logic/calendar";
+import { addDays, boundariesOf, eventTimeOf } from "@ohmail/app-logic/calendar";
 import { MenuItem } from "@ohmail/ui/base";
 import { TodayList, type TodayListRow } from "@ohmail/ui/calendar";
 import { useSharedCalendarSettings } from "../calsettings/settings-read.js";
@@ -72,15 +72,34 @@ function ContactEventsOn({ person, onClose }: Props) {
         continue;
       const span = row.when;
       const end = span.endMinute ?? 0;
-      /* As the rest of today weighs it: over when its end is today and not after this minute. */
+      /* As the rest of today weighs it: over when its end is past. A repeated hour's halves part only by the
+         moment, so where a today-ending row's times read as instants or zoned ones, the moment decides. */
+      const nowMs = around.now.nowMs;
+      const start =
+        nowMs !== undefined && span.last === today && row.fields.start !== undefined
+          ? eventTimeOf(row.fields.start)
+          : null;
+      const stop =
+        nowMs !== undefined && span.last === today && row.fields.end !== undefined
+          ? eventTimeOf(row.fields.end)
+          : null;
+      const at =
+        start !== null &&
+        stop !== null &&
+        (start.kind === "instant" || start.kind === "zoned") &&
+        (stop.kind === "instant" || stop.kind === "zoned")
+          ? boundariesOf({ start, end: stop }, around.now.zone, around.now.zones)
+          : null;
       const over =
         span.last < today ||
-        (span.last === today &&
-          !span.allDay &&
-          span.endMinute !== null &&
-          (span.first === today && span.startMinute === span.endMinute
-            ? end < around.now.minute
-            : end <= around.now.minute));
+        (at !== null && nowMs !== undefined
+          ? at.last <= nowMs
+          : span.last === today &&
+            !span.allDay &&
+            span.endMinute !== null &&
+            (span.first === today && span.startMinute === span.endMinute
+              ? end < around.now.minute
+              : end <= around.now.minute));
       if (over) continue;
       rows.push({
         day: row.day,

@@ -19,6 +19,7 @@ import { syncMayRead } from "@ohmail/app-logic/session/sync-scheduler";
 import { mailboxAddressCount } from "@ohmail/app-logic/reader";
 import { useMailState } from "@ohmail/app-logic/mail-state";
 import { dropLegal } from "@ohmail/app-logic/lists/drag-source";
+import { useSaidOnArrival } from "@ohmail/ui/base";
 import { useDragFeed, useFrame } from "../frame/commands.js";
 import { useSignal } from "../frame/feeds.js";
 import { usePressWhereOn } from "../frame/room.js";
@@ -28,6 +29,16 @@ import { FolderRail } from "./FolderRail.js";
 
 const FOLDER_DELETE_SETTLE_MS = 250;
 const FOLDER_DELETE_SETTLE_WINDOW_MS = 1_500;
+
+/** The shelf's loading note: its words are said on arrival, held from a reader for a frame, then given. */
+function FolderLoading({ text }: { text: string }) {
+  const held = useSaidOnArrival(true);
+  return (
+    <p className="oh-text oh-railnote" role="status">
+      <span aria-hidden={held || undefined}>{text}</span>
+    </p>
+  );
+}
 
 /** Give a just-recorded folder delete a bounded completion drain before the ordinary wake/poll path. */
 export async function settleFolderDelete(
@@ -150,11 +161,7 @@ export function FolderRailSeat() {
             }
       }
     >
-      {!live.ready && live.folders.length === 0 ? (
-        <p className="oh-text oh-railnote" role="status" aria-busy="true" aria-label={rail("folderLoading")}>
-          {rail("folderLoading")}
-        </p>
-      ) : null}
+      {!live.ready && live.folders.length === 0 ? <FolderLoading text={rail("folderLoading")} /> : null}
     </FolderRail>
   );
 }

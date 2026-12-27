@@ -222,9 +222,7 @@ function FoldedCard({
       }
       subject={hasReceiptEvents ? undefined : m.subject || undefined}
       amount={hasReceiptEvents ? undefined : headingAmount}
-      files={
-        hasReceiptEvents && m.hasAttachments ? <span className="oh-vh">{t("item.file")}</span> : undefined
-      }
+      files={m.hasAttachments ? <span className="oh-vh">{t("item.file")}</span> : undefined}
       clipAction={canReply ? <CardReply id={m.id} /> : undefined}
       clip={
         phone

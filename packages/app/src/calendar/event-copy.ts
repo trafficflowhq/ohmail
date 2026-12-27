@@ -47,10 +47,13 @@ export function slotShift(
     const wall = wallSpanOf(face, zone, zones, "second");
     return wall && { days: 0, minutes: Math.round((wall.to - wall.from) * 60) / 60 };
   }
-  return {
-    days: dayDelta(span.first, slot.day),
-    minutes: slot.minute === undefined || span.startMinute === null ? 0 : slot.minute - span.startMinute,
-  };
+  const days = dayDelta(span.first, slot.day);
+  if (span.allDay || slot.minute === undefined || span.startMinute === null) return { days, minutes: 0 };
+  // The slot's minute is whole; drop the source's seconds so the copy starts on the minute chosen.
+  const wall = wallSpanOf(face, zone, zones, "second");
+  if (!wall) return { days, minutes: slot.minute - span.startMinute };
+  const seconds = ((Math.round(wall.from * 60) % 60) + 60) % 60;
+  return { days, minutes: ((slot.minute - span.startMinute) * 60 - seconds) / 60 };
 }
 
 export function copyFields(

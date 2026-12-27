@@ -1,13 +1,18 @@
 /** What a month chip's name says to the ear: the struck or unanswered word when one is due, and the appointment's days. */
 import { clockTime, dayLong, type DaySpan, type ViewEvent } from "@ohmail/app-logic/calendar";
 import { spokenState } from "../calendar/chip-label.js";
+import type { CalendarEventView } from "../calendar/view.js";
 import type { Text } from "../text/index.js";
 
 type Piece = { readonly item: ViewEvent; readonly startMinute: number | null };
 
-/** The word a state asks to have said after the name, said by the grid's own rule. */
-const tailOf = (piece: Piece, t: Text): string | null =>
-  spokenState(piece.item.state, Boolean("letter" in piece.item && piece.item.letter), t);
+/** The word a state asks to have said after the name; when none, the change a drawn letter writes on the second line. */
+const tailOf = (piece: Piece, t: Text): string | null => {
+  const item: ViewEvent & { readonly letter?: CalendarEventView["letter"] } = piece.item;
+  const spoken = spokenState(item.state, Boolean("letter" in piece.item && piece.item.letter), t);
+  if (spoken !== null) return spoken;
+  return item.letter && item.second === item.letter.text ? item.second : null;
+};
 
 /** One naming for every spoken line: the clock when there is one, the name, its days, then the state's word. */
 const spokenOf = (

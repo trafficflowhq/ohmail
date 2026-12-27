@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { displayAddress } from "@ohmail/app-logic/text/idn";
 import { SettingLine } from "@ohmail/ui/mail";
 import { DoorSheet } from "./DoorSheet.js";
 
@@ -11,7 +12,7 @@ export function MailboxRows({
   return (
     <DoorSheet kind="facts">
       {rows.map((row) => (
-        <SettingLine key={row.id} label={row.address} tag={row.tag} />
+        <SettingLine key={row.id} label={displayAddress(row.address)} tag={row.tag} />
       ))}
     </DoorSheet>
   );

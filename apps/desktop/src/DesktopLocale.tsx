@@ -3,7 +3,7 @@ import { IntlProvider } from "use-intl";
 import { TextProvider, type Messages } from "@ohmail/app/text";
 
 import { tellShellLanguage } from "./shell-language.js";
-import { LocaleContext, useAppLocale, type LocaleControls } from "../../webapp/app/shell/LocaleContext.js";
+import { LocaleContext, useAppLocale, useSystemTimeZone, type LocaleControls } from "../../webapp/app/shell/LocaleContext.js";
 import {
   DEFAULT_LOCALE,
   LOCALES,
@@ -131,7 +131,7 @@ function LoadedLocale({ initial, children }: {
     [locale, apply, adopt, busy],
   );
 
-  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const zone = useSystemTimeZone();
   return (
     <LocaleContext.Provider value={controls}>
       <IntlProvider

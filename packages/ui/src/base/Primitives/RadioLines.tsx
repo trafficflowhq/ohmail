@@ -1,5 +1,5 @@
 import { useRef, type KeyboardEvent } from "react";
-import { consumeFirstPress } from "../Overlays/composing-key.js";
+import { consumeFirstPress, isComposingKey } from "../Overlays/composing-key.js";
 import "./radio-lines.css";
 import { Tag } from "./Tag.js";
 
@@ -34,6 +34,14 @@ export interface RadioLinesProps<V extends string> {
   disabled?: boolean;
 }
 
+/** The arrow step a key asks for; null when the key belongs to the page or to an IME composition. */
+export function choiceStep(e: KeyboardEvent<HTMLDivElement>): number | null {
+  if (e.defaultPrevented || isComposingKey(e.nativeEvent) || e.ctrlKey || e.metaKey || e.altKey) return null;
+  if (e.key === "ArrowDown" || e.key === "ArrowRight") return 1;
+  if (e.key === "ArrowUp" || e.key === "ArrowLeft") return -1;
+  return 0;
+}
+
 /** Two answers with consequences. The choice takes effect at once; the arrows move it. */
 export function RadioLines<V extends string>({
   label,
@@ -49,11 +57,11 @@ export function RadioLines<V extends string>({
   const enabled = options.flatMap((option, i) => (disabled || option.disabled ? [] : [i]));
   const stop = enabled.find((i) => options[i]!.value === value) ?? enabled[0];
   const move = (e: KeyboardEvent<HTMLDivElement>) => {
-    // Ctrl, Meta and Alt with any key belong to the page (scrolling, document navigation).
-    if (e.ctrlKey || e.metaKey || e.altKey || busy) return;
+    const step = choiceStep(e);
+    if (step === null || busy) return;
     if (e.key === "Enter") {
       const form = e.currentTarget.closest("form");
-      if (form === null || e.defaultPrevented) return;
+      if (form === null) return;
       // A held Enter repeats; only its first press submits, and the radio must not click again.
       if (!consumeFirstPress(e)) return;
       const controls = form.ownerDocument.querySelectorAll<HTMLButtonElement | HTMLInputElement>(
@@ -65,12 +73,6 @@ export function RadioLines<V extends string>({
         ?.click();
       return;
     }
-    const step =
-      e.key === "ArrowDown" || e.key === "ArrowRight"
-        ? 1
-        : e.key === "ArrowUp" || e.key === "ArrowLeft"
-          ? -1
-          : 0;
     const edge = e.key === "Home" ? 0 : e.key === "End" ? options.length - 1 : null;
     if (!step && edge === null) return;
     if (stop === undefined) return;

@@ -14,6 +14,7 @@ import {
   type NoticeTaken,
 } from "@ohmail/client-engine";
 import { INVITATION_RETRY_MS, type HostNoticeEmitter, type NoticeReads } from "./notice-reads.js";
+import { documentHidden } from "../session/document-hidden.js";
 
 export class InvitationHistory {
   nextAtMs: number | null = null;
@@ -157,13 +158,19 @@ export function scheduleNoticeWake(
     }
     fire();
   };
+  // A return from suspension wakes the due deadline only while the window is actually visible.
+  const onVisible = (): void => {
+    if (!documentHidden()) thaw();
+  };
   globalThis.addEventListener?.("pageshow", thaw);
   globalThis.addEventListener?.("focus", thaw);
+  globalThis.addEventListener?.("visibilitychange", onVisible);
   arm();
   return () => {
     stopped = true;
     globalThis.removeEventListener?.("pageshow", thaw);
     globalThis.removeEventListener?.("focus", thaw);
+    globalThis.removeEventListener?.("visibilitychange", onVisible);
     if (timer !== null) clearTimeout(timer);
   };
 }

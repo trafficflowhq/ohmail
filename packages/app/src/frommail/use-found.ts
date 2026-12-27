@@ -14,6 +14,7 @@ import {
   type FoundRow,
 } from "@ohmail/app-logic/calendar/found";
 import { UNDO_MS } from "@ohmail/app-logic/press/undo-window";
+import { useDayClock } from "@ohmail/app-logic/session/day-clock";
 import { usePressWhereOn } from "../frame/room.js";
 import { useFrame, useReport } from "../frame/commands.js";
 import { NONE } from "../host/index.js";
@@ -29,6 +30,7 @@ export function useFound(port: CalendarPort | typeof NONE) {
   const preferred = said?.newEventsCalendarId ?? null;
   const device = useCalendarDevice()?.settings;
   const zone = useTimeZone();
+  useDayClock(null, zone); // a wake only: the day-turn re-renders, the reads below stay fresh
   const zones = readerZones();
   const now = nowIn(Date.now(), zone, zones);
   const today = now === null ? null : isoOfDay(now.day);

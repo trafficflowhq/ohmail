@@ -46,13 +46,21 @@ export interface RRule {
 /** The largest INTERVAL and COUNT read: beyond a million neither names a calendar anybody keeps. */
 const MAX_RULE_NUMBER = 1_000_000;
 
+/** The members of a list: split by comma, trimmed, with the leading-zero width padding a calendar may add taken off once here. Empty members are left out. */
+function members(value: string): string[] {
+  const out: string[] = [];
+  for (const part of value.split(",")) {
+    const member = part.trim().replace(/^([+-]?)0+(?=\d)/, "$1");
+    if (member !== "") out.push(member);
+  }
+  return out;
+}
+
 /** The numbers a list names, each once, in the order first written. A member written again is told by one look, however long the list. */
 function numbers(key: string, value: string, min: number, max: number, signed: boolean): number[] | null {
   const out: number[] = [];
   const seen = new Set<number>();
-  for (const part of value.split(",")) {
-    // A calendar may pad a member with leading zeroes for width; they change no value.
-    const member = part.trim().replace(/^([+-]?)0+(?=\d)/, "$1");
+  for (const member of members(value)) {
     if (!/^[+-]?\d{1,3}$/.test(member)) return null;
     const n = Number(member);
     const size = Math.abs(n);
@@ -63,15 +71,15 @@ function numbers(key: string, value: string, min: number, max: number, signed: b
     seen.add(v);
     out.push(v);
   }
-  return out;
+  // A list that named no member is not a rule; an empty list here would widen the rule.
+  return out.length > 0 ? out : null;
 }
 
 function byDays(value: string): ByDay[] | null {
   const out: ByDay[] = [];
   const seen = new Set<string>();
-  for (const part of value.split(",")) {
-    // Leading zeroes after an optional sign are width padding and change no value.
-    const m = /^([+-]?\d{1,2})?(MO|TU|WE|TH|FR|SA|SU)$/.exec(part.trim().replace(/^([+-]?)0+(?=\d)/, "$1").toUpperCase());
+  for (const part of members(value)) {
+    const m = /^([+-]?\d{1,2})?(MO|TU|WE|TH|FR|SA|SU)$/.exec(part.toUpperCase());
     if (!m) return null;
     const ordinal = m[1] === undefined ? 0 : Number(m[1]);
     if (m[1] !== undefined && (ordinal === 0 || Math.abs(ordinal) > 53)) return null;
@@ -81,7 +89,8 @@ function byDays(value: string): ByDay[] | null {
     seen.add(id);
     out.push({ ordinal, weekday: m[2] as Weekday });
   }
-  return out;
+  // As the number lists: a list that named no weekday is not a rule.
+  return out.length > 0 ? out : null;
 }
 
 /** Every part a rule can have. A part of another name makes a rule this reader cannot follow, and is not held to find that out. */

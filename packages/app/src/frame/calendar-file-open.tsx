@@ -10,7 +10,7 @@ import {
   type IcsEventPreview,
 } from "@ohmail/app-logic/calendar";
 import { viewOnlyOf } from "@ohmail/app-logic/calendar";
-import { calendarFileDay, calendarFileSeed } from "./calendar-file.js";
+import { calendarFileDay, calendarFileEndDay, calendarFileSeed } from "./calendar-file.js";
 import type { FrameCommands, FrameHost } from "./contract.js";
 import type { FrameInner } from "./commands.js";
 import type { ReportSlotApi } from "./report-slot.js";
@@ -121,10 +121,14 @@ function clockDescriptionOf(time: IcsEventPreview["start"]): string | null {
   return zone === null ? clock : `${clock} ${zone}`;
 }
 
-/** The clock range of a timed event; a missing or all-day end leaves the start alone. */
-function clockRangeDescriptionOf(event: IcsEventPreview): string | null {
+/** The clock range of a timed event; a missing or all-day end leaves the start alone. An all-day event only shows a range when it runs past its first day. */
+function rangeDescriptionOf(event: IcsEventPreview): string | null {
   const start = clockDescriptionOf(event.start);
-  if (start === null) return null;
+  if (start === null) {
+    const firstDay = calendarFileDay(event.start);
+    const last = calendarFileEndDay(event);
+    return last !== null && last > firstDay ? `${firstDay} – ${last}` : null;
+  }
   const end = event.end;
   if (!end || end.allDay) return start;
   const endClock = clockDescriptionOf(end);
@@ -156,9 +160,7 @@ export function CalendarFileChooser({
       cancel={{ label: t("closeEvent") }}
     >
       {events.map((event, index) => {
-        const description = [clockRangeDescriptionOf(event), event.location?.trim()]
-          .filter(Boolean)
-          .join(" · ");
+        const description = [rangeDescriptionOf(event), event.location?.trim()].filter(Boolean).join(" · ");
         const clockIdHere = `${clockId}-clock-${index}`;
         return (
           <div key={`${event.uid ?? "event"}-${index}`} role="listitem">
