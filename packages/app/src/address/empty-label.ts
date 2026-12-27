@@ -5,12 +5,15 @@ import type { Text } from "../text/index.js";
 
 /**
  * `detailed` picks the archive's longer sentence with the decoded address (the list's column) over
- * the plain one (the reading column's blank). A "to" column over a senders-only archive searched
- * only the recent mail, so it says that instead of claiming nothing was ever sent to the address.
+ * the plain one (the reading column's blank). A senders-only archive searched only the recent mail
+ * and only by sender, so the "to" column says that, and the "All" column says the search's own
+ * "nothing matched" instead of claiming nothing exists — the scope is what the bySenderWhy line
+ * already states.
  */
 export function addressEmpty(model: AddressModel, t: Text, search: Text, detailed: boolean): string {
   if (model.side === "to" && model.archive?.coverage === "senders-only") return search("saidBoundedEmpty");
-  if (model.query.trim()) return search("nothingMatched");
+  if (model.query.trim() || (model.side === "all" && model.archive?.coverage === "senders-only"))
+    return search("nothingMatched");
   if (detailed && model.archive)
     return t(`archive.empty.${model.side}`, { address: displayAddress(model.address) });
   return t(`empty.${model.side}`);

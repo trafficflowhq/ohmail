@@ -21,8 +21,6 @@ export function autoReplyByUsWhere(d: Dialect, row: {
   fromAddress: SQL;
   /** The row's `message_id_header`. NULL never correlates, which is correct: no id, no identity. */
   messageIdHeader: SQL;
-  /** A positive WHERE filter that can drive a Postgres scan from the sender index. */
-  indexSender?: true;
 }): SQL {
   const sender = sql`lower(${row.fromAddress})`;
   const ownAddresses = sql`
@@ -39,11 +37,6 @@ export function autoReplyByUsWhere(d: Dialect, row: {
         from ${messageBodies} mb where mb.message_id = ${row.id}
     ), false)
   )`;
-  if (row.indexSender && d.name === "pg") {
-    // The account's addresses are an initplan. Postgres can probe the sender index for each
-    // address before looking at the ledger and bodies of the resulting messages.
-    return sql`(${d.indexedInSubquery(sender, ownAddresses)} and ${evidence})`;
-  }
   return sql`case when ${sender} in (${ownAddresses}) then ${evidence} else false end`;
 }
 

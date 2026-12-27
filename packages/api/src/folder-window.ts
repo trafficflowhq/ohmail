@@ -1,5 +1,6 @@
 import { and, eq, ne } from "drizzle-orm";
 import { mailboxes } from "@trafficflow/db";
+import { normalizeMessageId } from "@trafficflow/core/mail";
 import {
   FOLDER_PAGE_MAX, epochOf, sameEpoch, type FolderPage, type FolderPageItem,
 } from "@trafficflow/core/adapters/imap";
@@ -86,11 +87,16 @@ export async function requireWindowFolders(
 }
 
 /**
- * A Message-ID as a comparable key: trimmed, angle brackets off. The live envelope carries
- * `<id@host>`; the mirror stores the id the parser kept, which is bare — so without this
- * normalisation the two sides of the attribution join never meet.
+ * A Message-ID as a comparable key, read with the SAME parser the mirror used when it stored the
+ * id — so the live envelope's `<id@host>` and the stored value always meet. The parser removes
+ * exactly one pair of angle brackets; brackets left unmatched stay (a nested `<<Ab2>>` keeps the
+ * mirror's `<Ab2`, distinct from `Ab2`), and a comment wrapper (`<Ab2> (copy)`) reduces to the
+ * bare id. As before, "no id" is the empty key.
  */
-export const midKey = (raw: string): string => raw.trim().replace(/^<|>$/g, "");
+export const midKey = (raw: string): string => {
+  const id = normalizeMessageId(raw);
+  return id === null || id === "<>" ? "" : id;
+};
 
 /**
  * AND THE EPOCH IS BOUNDED, because the protocol bounds it. `^[1-9][0-9]*$` accepted a decimal

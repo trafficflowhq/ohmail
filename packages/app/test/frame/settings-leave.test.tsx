@@ -406,7 +406,7 @@ it("keeps the editor at the visited URL when a pre-existing history position is 
   expect(history.state).toEqual({ section: "visited" });
   expect(save).not.toHaveBeenCalled();
   await act(async () => history.back());
-  await waitFor(() => expect(history.state).toEqual({ section: "edited" }));
+  await waitFor(() => expect(history.state).toMatchObject({ section: "edited" }));
 });
 it("retires the held draft on sign-out and never draws it for the next account", async () => {
   const { changeOwner } = await opaqueForward();

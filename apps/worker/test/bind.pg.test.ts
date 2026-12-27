@@ -7,14 +7,12 @@ import { runMigrations } from "@trafficflow/db/admin";
 import { PG_TEST_URL, flightsOf, realPgAvailable, recordPgWire } from "@trafficflow/db/testing";
 import { calendarPool, inConnection, passDb } from "@ohmail/organizer/calendar-sync";
 import { bindWorker } from "../src/start/bind.js";
-import { makeAwayReplySweep } from "../src/away-reply-sweep.js";
 
 /**
  * THE WORKER'S VIEWS ON THE WIRE. What is read through `roster` rides transactions that name no
  * account; what is done through `forAccount(id)`, the repository's calls included, rides
- * transactions that name that account and no other. A pass that walks accounts itself is handed
- * the way to each one's handle, and a calendar turn binds the connection's own account over the
- * roster's view. Read off the bytes the worker's own kind of pool wrote.
+ * transactions that name that account and no other. A calendar turn binds the connection's own account over
+ * the roster's view. Read off the bytes the worker's own kind of pool wrote.
  */
 const wire = recordPgWire();
 const PG_UP = await realPgAvailable();
@@ -69,20 +67,6 @@ describe.skipIf(!PG_UP)("the worker's handles name their account on the wire (re
     expect(flights.filter((f) => f.door === "plain")).toEqual([]);
     expect(flights.map((f) => f.account)).toEqual([B, A]);
     expect(flights.every((f) => f.statements.some((s) => s.includes('"mailboxes"')))).toBe(true);
-  });
-
-  it("the away-reply sweep is handed the way to each account's handle, and walks each under its own", async () => {
-    const binding = bindWorker(owned.db);
-    const asked: string[] = [];
-    const flights = await written(() => makeAwayReplySweep().runOnce((accountId) => {
-      asked.push(accountId);
-      return binding.forAccount(accountId).db as never;
-    }, [A, B, A]));
-    expect(asked).toEqual([A, B, A]);
-    expect(flights.filter((f) => f.door === "plain")).toEqual([]);
-    const turns: Array<string | null> = [];
-    for (const f of flights) if (turns.at(-1) !== f.account) turns.push(f.account);
-    expect(turns).toEqual([A, B, A]);
   });
 
   it("a calendar turn binds the connection's account over the roster's view", async () => {

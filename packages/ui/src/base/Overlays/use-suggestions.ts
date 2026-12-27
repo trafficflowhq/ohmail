@@ -177,7 +177,9 @@ function useAnswers<R extends SuggestionRow>(options: SuggestionsOptions<R>) {
       );
     }, pause);
   };
-  return { answers, busy, question, rest, clearAnswers };
+  /* Whether a question is still on its way — the pause or a flight out — so a key does not start it again. */
+  const pending = () => out.current.pause !== undefined || out.current.flight !== undefined;
+  return { answers, busy, question, rest, clearAnswers, pending };
 }
 
 /**
@@ -236,7 +238,7 @@ export function useSuggestions<R extends SuggestionRow = SuggestionRow>(
   options: SuggestionsOptions<R>,
 ): Suggestions<R> {
   const { id, text, onText, own, free, onTake } = options;
-  const { answers, busy, question, rest, clearAnswers } = useAnswers(options);
+  const { answers, busy, question, rest, clearAnswers, pending } = useAnswers(options);
   /* Shut until a person types: a field that was filled offers nothing. */
   const [shut, setShut] = useState(true);
   const [unasked, setUnasked] = useState(false);
@@ -300,8 +302,9 @@ export function useSuggestions<R extends SuggestionRow = SuggestionRow>(
       /* A shifted arrow selects the text the browser shows; the list leaves it alone. */
       if (event.shiftKey) return false;
       if (shown) setAt(stepped(rows, active, key === "ArrowDown", free));
-      else if (key === "ArrowDown") show(true);
-      else return false;
+      /* A question already on its way stands: the key is taken, but it does not restart it. */
+      else if (key === "ArrowDown" && !pending()) show(true);
+      else if (key !== "ArrowDown") return false;
       event.preventDefault();
       return true;
     }

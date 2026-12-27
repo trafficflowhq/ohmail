@@ -77,9 +77,11 @@ export function parseDate(value: string): PlainDate | null {
   return isValidDate(year, month, day) ? { kind: "date", year, month, day } : null;
 }
 
-/** A clock reading and whether it is an instant: the trailing Z or an explicit zero offset, `+0000` or `+00:00`. Seconds may be left out; a leap second reads as :59. The T and Z may be lower case. Seconds may carry a decimal tail of nothing but zeros, one digit or more. */
+/** A clock reading and whether it is an instant: the trailing Z or a signed numeric offset, `+0530` or `-04:00`. Seconds may be left out; a leap second reads as :59. The T and Z may be lower case. Seconds may carry a decimal tail of nothing but zeros, one digit or more. */
 export function parseDateTime(value: string): { wall: Wall; utc: boolean } | null {
-  const m = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(?:(\d{2})(?:\.0+)?)?(Z|\+00:?00)?$/i.exec(value);
+  const m = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(?:(\d{2})(?:\.0+)?)?(Z|[+-]\d{2}(?::?\d{2})?)?$/i.exec(
+    value,
+  );
   if (!m) return null;
   const [year, month, day, hour, minute] = [
     Number(m[1]),
@@ -90,7 +92,12 @@ export function parseDateTime(value: string): { wall: Wall; utc: boolean } | nul
   ];
   const second = Math.min(Number(m[6] ?? 0), 59);
   if (!isValidDate(year, month, day) || hour > 23 || minute > 59 || Number(m[6] ?? 0) > 60) return null;
-  return { wall: { year, month, day, hour, minute, second }, utc: m[7] !== undefined };
+  const wall = { year, month, day, hour, minute, second };
+  const suffix = m[7];
+  if (suffix === undefined) return { wall, utc: false };
+  if (suffix.toUpperCase() === "Z") return { wall, utc: true };
+  const offset = parseUtcOffset(suffix.replace(":", ""));
+  return offset === null ? null : { wall: wallFromSeconds(wallSeconds(wall) - offset), utc: true };
 }
 
 /** What a line's parameters say about the times it holds: that they are dates whatever they look like (`VALUE=DATE`), and the zone they are in. */

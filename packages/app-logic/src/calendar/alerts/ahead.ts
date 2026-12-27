@@ -172,6 +172,7 @@ export function reminderOccurrence(
   startMs: number,
   zone: string,
   zones: ZoneSource,
+  zonesRead = false,
 ): { day: string; open: string } | null {
   if (!Number.isSafeInteger(startMs) || startMs < 0) return null;
   const day = nowIn(startMs, zone, zones)?.day;
@@ -181,7 +182,9 @@ export function reminderOccurrence(
   // Only this record's own series is expanded: another series' start is no business of this reminder.
   const key = recordSeriesKey(record);
   const own = events.filter((event) => recordSeriesKey(event.record) === key);
-  const calendars = [{ id: record.calendarId, shown: true, access: "owner" }] as CalendarRecord[];
+  const calendars = [
+    { id: record.calendarId, shown: true, access: "owner", ...(zonesRead && { zonesRead: true }) },
+  ] as CalendarRecord[];
   const { shown } = occurrencesIn({ events: own, calendars, query: { from: day, to: day }, zone, zones });
   const match = shown.find(
     (o) => o.record.id === id && startMsOf(o.occurrence.start, zone, zones) === startMs,

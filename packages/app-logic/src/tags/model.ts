@@ -9,6 +9,7 @@ import { countWhen, listSurface, saysEmpty } from "@ohmail/client-engine";
 import type { EngineMessage, TagEntity as TagDTO } from "@ohmail/wire";
 import { createContext, useContext, useMemo, useState } from "react";
 import { labelIdsOf } from "../text/format.js";
+import { labelKey } from "../text/label-key.js";
 import { newestFirst, usePlaceList, type PlaceList, type PlaceListInput } from "../place-list/place-list.js";
 
 export interface TagsInput extends Omit<PlaceListInput, "rows"> {
@@ -42,7 +43,9 @@ export function judgeTagName(tags: readonly TagDTO[], tagId: string, draft: stri
   // An imported name may hold two spaces: a draft nobody changed is still the name it has.
   if (now === name || now === draft) return { kind: "same" };
   // Lower-case without the locale: a Turkish-default device would spell "I" as a dotless ı and miss the duplicate.
-  const other = tags.find((tag) => tag.id !== tagId && tag.name.toLowerCase() === name.toLowerCase());
+  // labelKey folds to the NFC name the picker shows: a combining accent or a double space is the same name.
+  const key = labelKey(name.toLowerCase());
+  const other = tags.find((tag) => tag.id !== tagId && labelKey(tag.name.toLowerCase()) === key);
   return other ? { kind: "taken", name: other.name } : { kind: "save", name };
 }
 

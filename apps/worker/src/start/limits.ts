@@ -26,14 +26,3 @@ export const BUBBLE_UP_EVERY_MS = 60_000;
  * would be a fleet-wide grouped aggregate bought against no user-visible latency.
  */
 export const INBOUND_QUIET_EVERY_MS = 6 * 60 * 60 * 1000;
-
-/**
- * How soon the away-reply sweep retries while it is still owed — fifteen minutes. The sweep runs
- * ONCE PER WORKER PROCESS and its gate closes only on an attempt in which every account walked to
- * exhaustion; this interval governs the case where it did NOT (an account that threw, or hit the
- * safety bound), which would otherwise repeat on every cycle — a hot loop for a persistently failing
- * account. It starts DUE, so the first attempt is the first cycle after start. The pass is a REPAIR:
- * once a release carrying `autoReplyByUs` reaches every client, this and the pass it calls can be
- * deleted outright, which is why there is no daily belt.
- */
-export const AWAY_REPLY_REDELIVER_RETRY_MS = 15 * 60 * 1000;

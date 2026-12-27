@@ -16,6 +16,7 @@ import { feedLineUndo, waterlineIdOf, type OhmailEngine } from "@ohmail/client-e
 import type { ShellDispatch } from "../press/shell-dispatch.js";
 import { dispatchMarkAllRead, dispatchMarkAllUndo } from "../reading/read-all.js";
 import { createSeenBatcher } from "../reading/seen-batch.js";
+import { markSeenOver } from "../reader/mark-seen.js";
 import type { StreamLeaveCommit } from "./leave.js";
 
 /** How long the mark-all offer stands, longer than a plain sentence: the press is usually meant. */
@@ -30,6 +31,8 @@ export interface MarkAllWords {
 export interface StreamWrites {
   /** The read rule's glances: batched, one mutation a pause. */
   readonly markSeen: (ids: readonly string[]) => void;
+  /** Mark one letter unread: its queued glance is withdrawn first, so the flush does not re-read it. */
+  readonly markUnread: (id: string) => void;
   /** The leave's one anchored commit. */
   readonly onLeaveSeen: (commit: StreamLeaveCommit) => void;
   /** Mark all read: the unread ids with their Undo, then the line to the top of the pile. */
@@ -58,6 +61,8 @@ export function useStreamWrites(
     [engine, view, mutateAndReport],
   );
   return useMemo((): StreamWrites => {
+    // Mark unread rides the same seam as the batch, but it says the id itself — so the queued glance goes first.
+    const markSeen = markSeenOver({ mutateAndReport });
     const onLeaveSeen = (commit: StreamLeaveCommit): void => {
       // The departing visit's pending glances go first.
       batch.flushNow();
@@ -72,6 +77,10 @@ export function useStreamWrites(
     return {
       markSeen: (ids) => {
         for (const id of ids) batch.add(id);
+      },
+      markUnread: (id) => {
+        batch.discard(id);
+        void markSeen([id], true);
       },
       onLeaveSeen,
       /* The press clears both statements the place makes: the unread ids ride the chunked `mark_seen`, and the line

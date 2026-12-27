@@ -39,7 +39,7 @@ export function useSearchList(input: SearchListInput): SearchListModel {
   const trimmed = wordsAsked(asking, searchBy);
   const resting = asking.trim() === "" && !isNarrowed;
   const mailboxTotal = useMailboxTotal(scope, input.readMailboxTotal, resting);
-  const overviewPeople = usePeopleOverview(engine, searchBy === "people" ? input.people : undefined);
+  const overviewPeople = usePeopleOverview(engine, apart && !narrowing.person ? input.people : undefined);
   const [sort, setSort] = useSearchSort(scope, trimmed === "" && isNarrowed);
   const rows = useResultSlots(input, trimmed, sort, pressed, q);
   const trackPreviewEdit = usePreviewEdit(input, trimmed, rows.openMatches);

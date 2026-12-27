@@ -3,8 +3,21 @@
  * A place the person chose inside the stage stays. The two questions are the kit's dialog (`parts.tsx`): it takes
  * the keys as it is asked, keeps them while it stands, and gives them back to where the person was.
  */
-import { useLayoutEffect, type RefObject } from "react";
+import { useLayoutEffect, type KeyboardEvent, type RefObject } from "react";
+import { isComposingKey } from "@ohmail/ui/base";
 import type { OnboardingStep } from "@ohmail/app-logic/doors/onboarding";
+
+/**
+ * Escape ASKS rather than acts, heard in a field too: a form you cannot leave is a trap. A composing character's own
+ * Escape belongs to the input method; a held repeat only widens a list and must not act. True means: take the key,
+ * and act once.
+ */
+export function takeSetupEscape(event: KeyboardEvent<HTMLElement>): boolean {
+  if (event.key !== "Escape" || event.defaultPrevented) return false;
+  if (isComposingKey(event.nativeEvent)) return false;
+  event.preventDefault();
+  return !event.repeat;
+}
 
 /** Where ↵ belongs as a step opens. */
 const STEP_ENTRY =

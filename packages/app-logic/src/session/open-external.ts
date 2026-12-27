@@ -197,22 +197,25 @@ const QUOTE_PAIRS: ReadonlyArray<[string, string]> = [
   ["『", "』"],
 ];
 
+/** Bracket openers with the closer that ends them; a path may sit inside one of these pairs. */
+const BRACKET_PAIRS: ReadonlyMap<string, string> = new Map([
+  ["(", ")"],
+  ["（", "）"],
+  ["[", "]"],
+  ["{", "}"],
+  ["［", "］"],
+  ["｛", "｝"],
+]);
+
+const BRACKET_CLOSERS: ReadonlySet<string> = new Set(BRACKET_PAIRS.values());
+
 /** Peel sentence punctuation from prose while retaining balanced delimiters in paths and hosts. */
 export function proseDestination(raw: string, before?: string): string {
-  const pairs = [
-    ["(", ")"],
-    ["（", "）"],
-    ["[", "]"],
-    ["{", "}"],
-  ] as const;
   const excess = new Map<string, number>();
-  for (const [left, right] of pairs) {
-    let count = 0;
-    for (const char of raw) {
-      if (char === left) count--;
-      if (char === right) count++;
-    }
-    excess.set(right, count);
+  for (const char of raw) {
+    const closer = BRACKET_PAIRS.get(char);
+    if (closer !== undefined) excess.set(closer, (excess.get(closer) ?? 0) - 1);
+    else if (BRACKET_CLOSERS.has(char)) excess.set(char, (excess.get(char) ?? 0) + 1);
   }
   let end = raw.length;
   // Only when `before` is an opener: peel its own closer, at most once.

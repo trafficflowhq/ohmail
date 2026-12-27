@@ -112,8 +112,11 @@ export function parseRRule(value: string): RRule | null {
     const eq = segment.indexOf("=");
     if (eq <= 0) return null;
     const key = segment.slice(0, eq).trim().toUpperCase();
-    if (!PART_NAMES.has(key) || parts.has(key)) return null;
-    parts.set(key, segment.slice(eq + 1).trim());
+    if (!PART_NAMES.has(key)) return null;
+    const text = segment.slice(eq + 1).trim();
+    // A field written again is an echo only while it says the same thing; a different value stays unreadable.
+    if (parts.has(key) && parts.get(key) !== text) return null;
+    parts.set(key, text);
   }
   const take = (key: string): string | undefined => {
     const v = parts.get(key);

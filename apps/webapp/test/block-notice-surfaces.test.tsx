@@ -232,7 +232,8 @@ describe("the reading pane", () => {
     expect(more, "the premise: a recipient renders the details press").not.toBeNull();
     fireEvent.click(more!);
     // The exact date is there in details (its wording is `conversation.test.ts`'s claim).
-    expect(within(headOf("solo")!).queryByText("Sat 1 Aug 2026, 09:00", { exact: false }), "the date left the details block").not.toBeNull();
+    const dates = within(headOf("solo")!).queryAllByText("Sat 1 Aug 2026, 09:00", { exact: false });
+    expect(dates.filter((e) => !e.hidden), "the date left the details block").toHaveLength(1);
     // The sentence in full: in the studio's head it is the glyph's card, one press away.
     expect(sentenceOf(glyphIn(headOf("solo"), COPY.pixelCaption)!, COPY.pixelCaption), "details does not print the sentence").toBe(COPY.pixelOnly);
   });

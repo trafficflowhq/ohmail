@@ -78,6 +78,15 @@
   </screenshots>
 
   <releases>
+    <release version="2.2.37" date="2026-12-27">
+      <description>
+        <ul>
+          <li>Links inside a letter can be reached with the keyboard</li>
+          <li>Meetings are read as they were written</li>
+          <li>Search goes on where it paused</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.2.36" date="2026-12-27">
       <description>
         <ul>
@@ -113,13 +122,6 @@
           <li>The mail about a refused mailbox is on</li>
           <li>The last day away starts with tomorrow at night too</li>
           <li>Signing in to Outlook again changes the mailbox you chose, or nothing</li>
-        </ul>
-      </description>
-    </release>
-    <release version="2.2.32" date="2026-12-27">
-      <description>
-        <ul>
-          <li>A mail server without encryption asks for your permission when you open its form</li>
         </ul>
       </description>
     </release>

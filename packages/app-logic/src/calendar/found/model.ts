@@ -21,6 +21,7 @@ import type {
 import type { ListedRef } from "../invitations/index.js";
 import { viewOnlyOf } from "../offers.js";
 import { daySpanOf } from "../spans/days.js";
+import { explicitlyHidden } from "../window.js";
 import type { FoundRow } from "./contract.js";
 import { fieldsOf, timesOf } from "./fields.js";
 import { mayOffer } from "./gate.js";
@@ -80,10 +81,21 @@ function alreadyOnOf(
 }
 
 export function foundOf(input: FoundInput): FoundRow[] {
-  const shown = new Set(input.calendars.filter((c) => c.shown && c.access !== "busy").map((c) => c.id));
+  const shown = new Map(
+    input.calendars.filter((c) => c.shown && c.access !== "busy").map((c) => [c.id, c] as const),
+  );
   const standing = input.events
     .map((e) => e.record)
-    .filter((r) => shown.has(r.calendarId) && !r.heldBack && r.status !== "cancelled");
+    .flatMap((r) => {
+      const calendar = shown.get(r.calendarId);
+      // A null key tests a whole-record hide only, not one occurrence.
+      return calendar !== undefined &&
+        !r.heldBack &&
+        r.status !== "cancelled" &&
+        !explicitlyHidden(r, null, null, calendar.access)
+        ? [r]
+        : [];
+    });
   // Grouped on the first offer, so a record of another title never has its start read.
   let byTitle: Map<string, CalendarEventRecord[]> | null = null;
   const seen = new Map<CalendarEventRecord, EventTime | null>();

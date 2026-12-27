@@ -76,8 +76,6 @@
     "passkey": "Continue with passkey",
     "totpLabel": "Six-digit code from your authenticator app",
     "totpVerify": "Verify code",
-    "betaNote": "This ohmail is not connected to a server.",
-    "betaCta": "Open the demo",
     "emailLabel": "Email",
     "passwordLabel": "Password",
     "emailWanted": "Type your email address.",
@@ -167,7 +165,6 @@
     "didYouMean": "Did you mean {address}?",
     "accountChanged": "This browser is now signed in as {email}. Nothing was created or changed here, because it would belong to that account and not to the one you started. Finish or close the other tab, then reload this page.",
     "accountConflict": "This browser has been signed in as another account since you started. Nothing was created or changed. Finish or close the other tab, then reload this page.",
-    "manualProgress": "Mailbox setup, step 2 of 3",
     "manualTitle": "My mail is on IMAP",
     "manualSignIn": "Connect with <address></address> and <password></password>",
     "manualAddress": "email address",
@@ -4806,7 +4803,8 @@
     "deleteQueuedForOrganizer": "Move to Trash queued for the next sync.",
     "stillWaitingForOrganizer": "Still waiting for the ohmail that organizes this mailbox.",
     "auditOpen": "See all",
-    "auditOpenAria": "See all {count, plural, one {1 message} other {# messages}}",
+    "auditOpenAria": "See all messages to and from this address",
+    "auditOpenCountAria": "See all {count, plural, one {1 message} other {# messages}}",
     "auditAria": "Messages from {subject}, and where each one sits",
     "auditTitleDomain": "Everyone at {domain}",
     "auditClose": "Close",
@@ -5512,10 +5510,6 @@
     "offlineNoteServer": "These settings are kept on your ohmail server, so you can’t change them while this computer is offline."
   },
   "desktopDoor": {
-    "doorLocalShort": "Connect directly to your mailbox.",
-    "doorServerShort": "Use a server you run.",
-    "doorCloudShort": "We organize mail for you.",
-    "cloudConfirm": "Confirm this request in your browser.",
     "doorHostShort": "Read only when it’s offline.",
     "doorCompare": "Compare options",
     "cloudReopen": "Open the browser again",
@@ -5894,7 +5888,11 @@
     "selfHostInvalidMailbox": "That does not look like a mailbox address.",
     "selfHostCouldNotUndo": "This computer is now set up for that address. Choose it again to give a different one.",
     "selfHostConfigureFailed": "Server settings unchanged. Try again.",
-    "selfHostStillStarting": "Still starting. Try again shortly."
+    "selfHostStillStarting": "Still starting. Try again shortly.",
+    "doorLocalShort": "Connect directly to your mailbox.",
+    "doorServerShort": "Use a server you run.",
+    "doorCloudShort": "We organize mail for you.",
+    "cloudConfirm": "Confirm this request in your browser."
   },
   "phoneDoor": {
     "back": "Back",
@@ -6137,6 +6135,7 @@
       "title": "Open {app}",
       "line": "You can get {app} from this phone’s app store.",
       "failed": "This phone could not open the app.",
+      "storeFailed": "{os, select, ios {The App Store could not be opened.} other {Google Play could not be opened.}}",
       "appStore": "Open the App Store",
       "playStore": "Open Google Play",
       "cancel": "Cancel"
@@ -7048,8 +7047,8 @@
     "capped": "This day holds more than can be worked out at once. Some events may not be shown."
   },
   "month": {
-    "pickedDate": "{day}, selected",
     "title": "Month",
+    "pickedDate": "{day}, selected",
     "back": "Back to month",
     "moreAgenda": "{count, plural, one {# more} other {# more}} on {day}, Agenda",
     "more": "+{count}",
@@ -7622,7 +7621,6 @@
       "theirs": "Theirs"
     },
     "call": {
-      "copyFailed": "Couldn’t copy the link. Try again.",
       "label": "Call",
       "video": "Video call",
       "link": "Call link",
@@ -7631,7 +7629,8 @@
       "remove": "Remove the call",
       "join": "Join",
       "copy": "Copy",
-      "copied": "Copied"
+      "copied": "Copied",
+      "copyFailed": "Couldn’t copy the link. Try again."
     },
     "location": {
       "placeholder": "A place",

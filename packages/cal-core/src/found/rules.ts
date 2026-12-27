@@ -335,10 +335,20 @@ const opens = (lex: Lexicon, stop: Token, after: Token | undefined): boolean =>
 function endsSentence(w: Walk, i: number, t: Token, before: Token | undefined): boolean {
   const { r, lex } = w;
   if (t.kind === "break") {
-    const label = look(r, i + 1);
-    if (!(label?.kind === "word" && lex.timeLabels.has(label.low) && isStop(look(r, i + 2), ":")))
-      return true;
-    const value = look(r, i + 3);
+    let at = i + 1;
+    const next = (): Token | undefined => {
+      // Star marks of a bold span step aside: "**15:30**" reads like "15:30".
+      let stars = 2;
+      let seen = look(r, at++);
+      while (seen?.kind === "mark" && seen.low === "*" && stars > 0) {
+        stars -= 1;
+        seen = look(r, at++);
+      }
+      return seen;
+    };
+    const label = next();
+    if (!(label?.kind === "word" && lex.timeLabels.has(label.low) && isStop(next(), ":"))) return true;
+    const value = next();
     return !(value?.kind === "num" || (value?.kind === "word" && NOON_WORDS.has(value.low)));
   }
   if (t.kind !== "mark") return false;

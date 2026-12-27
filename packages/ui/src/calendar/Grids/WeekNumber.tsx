@@ -1,5 +1,5 @@
 import type { CSSProperties, MouseEventHandler } from "react";
-import { useDescriptionWords } from "../DescriptionWords.js";
+import { useDescriptionWords } from "../../base/DescriptionWords.js";
 import "./week-number.css";
 
 export interface WeekNumberProps {

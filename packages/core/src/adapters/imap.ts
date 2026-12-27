@@ -1711,7 +1711,7 @@ export function countPlainVanished(client: unknown): boolean {
 }
 
 const IMAP_MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
-const IMAP_DATE_TIME = /^\s*(\d{1,2})-([A-Za-z]{3})-(\d{4})[ \t]+(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,9}))?[ \t]+([+-])(\d{2}):?(\d{2})\s*$/;
+const IMAP_DATE_TIME = /^\s*(\d{1,2})-([A-Za-z]{3})-(\d{4})[ \t]+(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,9}))?(?:[ \t]+([+-])(\d{2}):?(\d{2})|[ \t]?(?:UTC|GMT)|[ \t]?Z)\s*$/i;
 
 /**
  * An RFC 3501 date-time (`dd-Mon-yyyy HH:MM:SS ±HHMM`) as an instant, read by hand. imapflow reads
@@ -1720,6 +1720,9 @@ const IMAP_DATE_TIME = /^\s*(\d{1,2})-([A-Za-z]{3})-(\d{4})[ \t]+(\d{2}):(\d{2})
  * Some servers put a colon inside the zone offset (`±HH:MM`); one optional colon is allowed there.
  * Some servers add fractional seconds after the seconds; an optional fraction of up to nine digits
  * is allowed there and counts as milliseconds (digits past the third are cut).
+ * Some servers name the zero zone in words instead of writing `+0000`: a space or tab before
+ * `UTC` or `GMT`, or an optional space or tab before a trailing `Z`, case insensitive, all read
+ * as +0000. A missing numeric zone stays unrecognized, as do other abbreviations.
  */
 export function imapDateTime(v: unknown): Date | null {
   if (v instanceof Date) return Number.isFinite(v.getTime()) ? v : null;
@@ -1727,9 +1730,12 @@ export function imapDateTime(v: unknown): Date | null {
   const m = IMAP_DATE_TIME.exec(v);
   if (m === null) return null;
   const month = IMAP_MONTHS.indexOf(m[2]!.toLowerCase());
-  const [day, year, hh, mm, ss, zh, zm] = [m[1], m[3], m[4], m[5], m[6], m[9], m[10]].map(Number) as [
-    number, number, number, number, number, number, number,
+  const [day, year, hh, mm, ss] = [m[1], m[3], m[4], m[5], m[6]].map(Number) as [
+    number, number, number, number, number,
   ];
+  // A word zone (UTC, GMT, Z) carries no numeric offset: it reads as +0000.
+  const zh = Number(m[9] ?? 0);
+  const zm = Number(m[10] ?? 0);
   if (month < 0 || day < 1 || hh > 23 || mm > 59 || ss > 60 || zm > 59) return null;
   const ms = Number((m[7] ?? "").slice(0, 3).padEnd(3, "0"));
   const local = Date.UTC(year, month, day, hh, mm, Math.min(ss, 59), ms);

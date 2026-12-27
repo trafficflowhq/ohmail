@@ -145,6 +145,7 @@ export function calendarPortOf(parts: PortParts) {
     settings: parts.settings,
     ready: parts.ready,
     settingsVersion: () => parts.engine.store.stampOf("settings"),
+    zonesRead: (id: string) => parts.engine.store.get<CalendarRecord>("calendar", id)?.zonesRead === true,
     ...(parts.setSuggestionDismissed ? { setSuggestionDismissed: parts.setSuggestionDismissed } : {}),
     setup: parts.setup,
     held: parts.held,
@@ -158,7 +159,7 @@ export function calendarPortOf(parts: PortParts) {
         off();
       };
     },
-  } satisfies CalendarPort & { resumeWrites(): void; suspendWrites(): void };
+  } satisfies CalendarPort & { resumeWrites(): void; suspendWrites(): void; zonesRead(id: string): boolean };
 }
 
 function lateReportsOf(

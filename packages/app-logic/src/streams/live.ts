@@ -29,7 +29,6 @@ import type { PlaceLiveArgs } from "../lists/place-live.js";
 import { useMailState } from "../mail-state/mail-state-binding.js";
 import { useStableCallback } from "../press/stable-callback.js";
 import { useTakeEntered } from "../place-list/entered.js";
-import { markSeenOver } from "../reader/mark-seen.js";
 import { readLetterBody } from "../reader/open-conversation.js";
 import { useBodyStamp } from "../reading/body-arrival.js";
 import { usePresented } from "../reading/presented-mirror.js";
@@ -152,7 +151,6 @@ export function useStreamLive(place: StreamPlace, args: PlaceLiveArgs, own: Stre
     [t],
   );
   const writes = useStreamWrites(engine, view, press, words);
-  const markSeen = useMemo(() => markSeenOver(press), [press]);
   /* The pending glances leave with the tab, and with the place. */
   const { flush } = writes;
   const { onPageHide } = own;
@@ -187,7 +185,7 @@ export function useStreamLive(place: StreamPlace, args: PlaceLiveArgs, own: Stre
     partition,
     markSeen: writes.markSeen,
     onLeaveSeen: writes.onLeaveSeen,
-    markUnread: (id) => void markSeen([id], true),
+    markUnread: writes.markUnread,
     markAllRead: (ids) => writes.markAllRead(ids, top),
     textOf: (id) => readableText(previewOf(id)),
     hasPreviewMarkup: (id) => Boolean(previewOf(id)?.html),

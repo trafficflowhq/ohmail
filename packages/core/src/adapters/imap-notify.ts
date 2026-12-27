@@ -306,6 +306,8 @@ export class FolderWatch {
       }) as Driver;
       this.client = client;
       const own = client;
+      // A reconnect replaces this watch's connection; an answer from before it must change nothing.
+      const current = () => !this.closed && this.client === own;
       this.countCommands(own);
       // Without a listener an asynchronous socket error would be an uncaught exception.
       own.on("error", () => { /* the close that follows reopens */ });
@@ -340,7 +342,9 @@ export class FolderWatch {
       try {
         const response = await own.exec("NOTIFY", NOTIFY_SET);
         response.next();
+        if (!current()) return;
       } catch (err) {
+        if (!current()) return;
         if ((err as { responseStatus?: unknown }).responseStatus !== undefined) {
           this.event("refused");
           return void this.stop(own);

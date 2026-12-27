@@ -1,10 +1,8 @@
 import { useState } from "react";
+import { fold } from "@ohmail/app-logic/calendar";
 import { Field, Menu, MenuItem } from "@ohmail/ui/base";
 import { useText } from "../text/index.js";
 import { knownZones, zoneCity, zoneForCity, zoneName } from "./zone-names.js";
-
-/** One form of a name or id to compare: spaced, lowercase, without accent marks. */
-const fold = (text: string) => text.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
 
 export function ZoneMenu({
   anchor,

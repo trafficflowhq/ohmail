@@ -12,6 +12,8 @@ export function historyPosition(window: Window) {
   const remembered = new WeakMap<object, EntryPosition>();
   let last: EntryPosition = { sequence, index: 0 };
   let size = history.length;
+  const initial = history.state;
+  let first = true;
 
   function known(): EntryPosition | null {
     const navigation = (window as Window & { navigation?: { currentEntry?: { index: number } } }).navigation;
@@ -31,20 +33,42 @@ export function historyPosition(window: Window) {
     return remembered.get(state) ?? null;
   }
 
-  function remember(position: EntryPosition): EntryPosition {
+  function remember(position: EntryPosition, guessed = false): EntryPosition {
+    first = false;
     last = position;
     size = history.length;
-    if (position.sequence !== "browser" && Number.isFinite(size)) {
+    if (!guessed && position.sequence !== "browser" && Number.isFinite(size)) {
       if (history.state == null) markEntry(window, { ohmailPosition: position });
       else if (typeof history.state === "object") remembered.set(history.state, position);
     }
     return position;
   }
   return {
-    current: () => remember(known() ?? last),
+    current: () => {
+      // A back restores a copy of a state, so object memory cannot reach the first entry: mark it where it
+      // stands, once, while the very state handed at construction is still the one that stands.
+      if (first) {
+        first = false;
+        const state = history.state;
+        if (
+          state === initial &&
+          state !== null &&
+          typeof state === "object" &&
+          !("ohmailPosition" in state) &&
+          Number.isFinite(size) &&
+          size === history.length &&
+          !known()
+        )
+          markEntry(window, { ohmailPosition: last });
+        return remember(known() ?? last);
+      }
+      const found = known();
+      return found ? remember(found) : remember(last, true);
+    },
     pushed: (from: EntryPosition) => remember(known() ?? { ...from, index: from.index + 1 }),
     returned: remember,
     arrived(): EntryPosition | null {
+      first = false;
       const position = known() ?? (history.length > size ? { ...last, index: last.index + 1 } : null);
       return position && remember(position);
     },

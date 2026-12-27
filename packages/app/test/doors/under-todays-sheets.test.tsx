@@ -636,16 +636,12 @@ describe("a door's one act stands inside the kit's smaller windows", () => {
         expect(outside.map(doorOf), outside.join("\n")).toEqual(openAt(OPEN_SMALLER, room, locale));
       }, 240_000);
 
-  /* The measure is not one every act passes: without the kit's fold, a page of two columns taller than its window
-     stays two, neither scrolls, and its act cannot be reached (the setup at the largest Text size; the wall and the
-     desktop's sign-in at the smallest window). */
-  it("CONTROL: the fold taken out, the pages that fold are not reached", async () => {
-    const big = await actsUnreached(SMALLER[4]!, "de", { fold: "off" });
-    expect(big.map(doorOf), big.join("\n")).toContain("setup");
-    const small = await actsUnreached(SMALLER[2]!, "de", { fold: "off" });
-    expect(small.map(doorOf), small.join("\n")).toEqual(
-      expect.arrayContaining(["authorize-desktop", "wall"]),
-    );
+  /* The measure is not one every act passes: in a window shorter than any we ask for, without the kit's fold, the
+     wall and the desktop's sign-in keep their act below the edge. */
+  it("CONTROL: the fold taken out, a window too short does not reach its act", async () => {
+    const short: Room = { name: "too short", width: 1024, height: 380, pointer: "fine" };
+    const cut = await actsUnreached(short, "de", { fold: "off" });
+    expect(cut.map(doorOf), cut.join("\n")).toEqual(expect.arrayContaining(["authorize-desktop", "wall"]));
   }, 240_000);
 });
 

@@ -33,6 +33,18 @@ type PhoneInvitationProps = {
   onKeys: KeyboardEventHandler<HTMLDivElement>;
 };
 
+/** A press at the end of the list would leave the keyboard on a turned-off arrow; hand it to the picker. */
+function keepOnPicker(
+  button: HTMLButtonElement | undefined,
+  move: () => void,
+  rows: InvitationRow[],
+  target: number,
+  direction: number,
+) {
+  const edge = target + direction < 0 || target + direction >= rows.length;
+  if (button && edge && button.ownerDocument.activeElement === button) move();
+}
+
 export function PhoneInvitation({
   groups,
   compact,
@@ -65,9 +77,12 @@ export function PhoneInvitation({
           count: posGroup ? groups[posGroup].length : rows.length,
         })
       : t("title");
-  const step = (direction: number) => {
-    const item = rows[index + direction];
-    if (item) show(item);
+  const step = (direction: number, button?: HTMLButtonElement) => {
+    const target = index + direction;
+    const item = rows[target];
+    if (!item) return;
+    keepOnPicker(button, () => anchor.current?.focus({ preventScroll: true }), rows, target, direction);
+    show(item);
   };
   return (
     <div role="dialog" aria-label={t("title")} className="cal-invitation-sheet" onKeyDown={onKeys}>
@@ -99,7 +114,7 @@ export function PhoneInvitation({
                   icon="back"
                   label={t("previous")}
                   disabled={!previous}
-                  onPress={() => step(-1)}
+                  onPress={(event) => step(-1, event.currentTarget)}
                 />
                 <Button
                   kind="quiet"
@@ -107,7 +122,7 @@ export function PhoneInvitation({
                   icon="fwd"
                   label={t("next")}
                   disabled={!next}
-                  onPress={() => step(1)}
+                  onPress={(event) => step(1, event.currentTarget)}
                 />
                 <Button kind="quiet" size="s" icon="x" label={t("close")} onPress={close} />
               </div>

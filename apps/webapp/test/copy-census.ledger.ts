@@ -152,6 +152,13 @@ export const EXEMPT: Record<string, Exemption[]> = {
     { text: "--oh-today-ink-ol", why: "the same, mono light" },
     { text: "--oh-today-ink-od", why: "the same, mono dark" },
   ],
+  "packages/ui/src/mail/Reading/WarnRow.tsx": [
+    { text: "[data-reading-scroll]", why: "a CSS selector — `closest` finds the reading column that takes the keyboard when the way on goes away" },
+  ],
+  "packages/ui/src/base/Feedback/Notice.tsx": [
+    { text: ":scope > .oh-notice-acts:not(.oh-notice-related) > button:nth-child(", why: "the head of a CSS selector — `querySelector` finds the notice's answer at its place" },
+    { text: "):not(:disabled):not([aria-disabled=true])", why: "the same selector's end — an answer that can be pressed" },
+  ],
   "packages/ui/src/mail/Shell/Sheet.tsx": [
     { text: "[data-reading-scroll]", why: "a CSS selector — `querySelector` finds the box a reading column's sheets scroll in, for a part that does not draw the column" },
   ],

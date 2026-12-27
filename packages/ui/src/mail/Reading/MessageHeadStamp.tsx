@@ -1,5 +1,5 @@
 import type { MessageHeadProps } from "./MessageHead.js";
-import { useDescriptionWords } from "../../calendar/DescriptionWords.js";
+import { useDescriptionWords } from "../../base/DescriptionWords.js";
 
 export function HeadStamp({ stamp, staticMetadata }: Pick<MessageHeadProps, "stamp" | "staticMetadata">) {
   const said = useDescriptionWords(stamp.title);

@@ -6,23 +6,21 @@
  */
 import { useEffect, useState } from "react";
 import { Menu, MenuItem } from "@ohmail/ui/base";
+import { useWindowReport } from "@ohmail/app/frame";
+import { browserClipboard } from "@ohmail/app/host/browser";
 import { copyLetterSelection, letterHoldsSelection, selectWholeLetter } from "@ohmail/app/reader";
 import { DOOR_COPY } from "./door-copy.js";
 import { onLinkMenu, type LinkMenuAsk } from "./engine-menu.js";
 
-async function copy(text: string): Promise<void> {
-  try {
-    await navigator.clipboard.writeText(text);
-  } catch {
-    /* Nothing copied; the menu has closed and the link stays where it was. */
-  }
-}
-
 export function LinkMenu() {
   const [menu, setMenu] = useState<LinkMenuAsk | null>(null);
+  const report = useWindowReport();
   useEffect(() => onLinkMenu(setMenu), []);
   if (menu === null) return null;
   const close = () => setMenu(null);
+  const copy = async (text: string): Promise<void> => {
+    if ((await browserClipboard(window)(text)) === false) report?.(DOOR_COPY.linkAddressNotCopied);
+  };
   const then = (run: () => void) => () => {
     close();
     run();

@@ -62,6 +62,13 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
+/** What a line shows: its text without the words kept for screen readers. */
+function shownText(line: Element): string | null {
+  const copy = line.cloneNode(true) as Element;
+  for (const hidden of copy.querySelectorAll("[hidden]")) hidden.remove();
+  return copy.textContent;
+}
+
 describe("each letter's body", () => {
   it("is handed its own pictures: its own proxy, and the press only where its sender waits or claims a name", () => {
     const pictures = seam();
@@ -820,7 +827,7 @@ describe("the head", () => {
     });
     await screen.findByRole("button", { name: `you (${ME[0]!.address})` });
     const line = screen.getByRole("button", { name: "Ada Kiln" }).closest("p")!;
-    expect(line.textContent).toBe(`to you (${ME[0]!.address}) · cc Ada Kiln details`);
+    expect(shownText(line)).toBe(`to you (${ME[0]!.address}) · cc Ada Kiln details`);
   });
 
   it("on a phone two recipients of one first name keep their whole names", async () => {
@@ -830,8 +837,8 @@ describe("the head", () => {
     }));
     mountReader({ letters: [letter("k2", { to })], open: "k2", size: "phone" });
     const line = (await screen.findByRole("button", { name: "Lea Hofer" })).closest("p")!;
-    expect(line.textContent).toMatch(/^to Lea Hofer, Lea Amsler/);
-    expect(line.textContent).not.toContain("Aziz");
+    expect(shownText(line)).toMatch(/^to Lea Hofer, Lea Amsler/);
+    expect(shownText(line)).not.toContain("Aziz");
   });
 
   it("Later, Park and Resurface are toggles that say whether the letter is filed there", () => {

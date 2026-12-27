@@ -161,6 +161,9 @@ const DE_MONTHS = indexed(
 
 const set = (...words: string[]): ReadonlySet<string> => new Set(words);
 
+/** A stem with the four endings the "next" family comes in, umlaut spelling and ae alike. */
+const inflect = (stem: string): string[] => ["en", "e", "er", "es"].map((e) => stem + e);
+
 /**
  * English words that name a day and its night at once: a relative day (days after the letter's)
  * that also moves a clock beside it into the night. One row puts such a word in both tables.
@@ -313,11 +316,12 @@ const DE: Lexicon = {
     ["heute", 0],
     ["morgen", 1],
     ["übermorgen", 2],
+    ["uebermorgen", 2],
   ]),
   articles: set("den", "am", "dem"),
   ordinalBefore: set("am", "den", "vom", "zum", "ab"),
-  next: set("nächsten", "nächste", "nächster", "nächstes"),
-  afterNext: set("übernächsten", "übernächste", "übernächster", "übernächstes"),
+  next: set(...inflect("nächst"), ...inflect("naechst")),
+  afterNext: set(...inflect("übernächst"), ...inflect("uebernaechst")),
   week: set("woche", "wochen"),
   counts: set("einer", "zwei", "drei", "vier"),
   past: set("letzten", "letzte", "letzter", "letztes", "gestern", "vorgestern", "seit"),
@@ -333,7 +337,16 @@ const DE: Lexicon = {
   hoursAfter: set(),
   hoursBefore: set(),
   was: set("war", "waren", "gewesen"),
-  cancel: set("abgesagt", "absagen", "absage", "entfällt", "storniert", "annulliert"),
+  cancel: set(
+    "abgesagt",
+    "absagen",
+    "absage",
+    "annullierung",
+    "annulliert",
+    "entfällt",
+    "stornierung",
+    "storniert",
+  ),
   cancelNewDay: new Map(),
   cancelVerbs: set("fällt", "fallen"),
   cancelParticle: "aus",

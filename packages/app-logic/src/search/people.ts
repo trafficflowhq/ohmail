@@ -31,7 +31,7 @@ function rankOf(p: Pick<AddressBookEntry, "name" | "address">, t: string, q: str
   if (name.split(/\s+/).some((w) => w.startsWith(t)) || folded.includes(" " + q)) return 1;
   const domain = address.slice(address.lastIndexOf("@") + 1);
   if (address.startsWith(t) || domain.startsWith(t)) return 2;
-  if (t.length > 2 && (name.includes(t) || address.includes(t) || folded.includes(q))) return 3;
+  if (q.length > 2 && (name.includes(t) || address.includes(t) || folded.includes(q))) return 3;
   return null;
 }
 

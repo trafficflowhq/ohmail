@@ -76,8 +76,6 @@
     "passkey": "Mit Passkey fortfahren",
     "totpLabel": "Sechsstelliger Code aus deiner Authenticator-App",
     "totpVerify": "Code prüfen",
-    "betaNote": "Dieses ohmail ist mit keinem Server verbunden.",
-    "betaCta": "Demo öffnen",
     "emailLabel": "E-Mail",
     "passwordLabel": "Passwort",
     "emailWanted": "Gib deine E-Mail-Adresse ein.",
@@ -167,7 +165,6 @@
     "didYouMean": "Meintest du {address}?",
     "accountChanged": "Dieser Browser ist jetzt als {email} angemeldet. Hier wurde nichts erstellt oder geändert, denn es würde zu diesem Account gehören und nicht zu dem, mit dem du begonnen hast. Beende oder schließe den anderen Tab und lade diese Seite neu.",
     "accountConflict": "Dieser Browser wurde seit deinem Beginn mit einem anderen Account angemeldet. Es wurde nichts erstellt oder geändert. Beende oder schließe den anderen Tab und lade diese Seite neu.",
-    "manualProgress": "Postfach einrichten, Schritt 2 von 3",
     "manualTitle": "Meine E-Mails liegen auf IMAP",
     "manualSignIn": "Mit <address></address> und <password></password> verbinden",
     "manualAddress": "E-Mail-Adresse",
@@ -3292,7 +3289,7 @@
     "sameNetworkRequired": "Öffne diese Seite im selben Netzwerk wie das Gerät, das du anmelden möchtest. Am Computer kannst du auch einen Anmeldecode verwenden.",
     "otherNetwork": "Diese Anfrage kam von einer anderen Netzwerkadresse als dieser Browser.",
     "notOffered": "Dieser Server bestätigt keine Computer-Anmeldungen über den Browser.",
-    "signsIn": "Konto · {email}",
+    "signsIn": "Account · {email}",
     "confirm": "Bestätigen",
     "confirmedElsewhere": "In einer anderen Sitzung bestätigt. Wir warten auf die App …",
     "declining": "Anfrage wird abgelehnt …",
@@ -4806,7 +4803,8 @@
     "deleteQueuedForOrganizer": "Die Mail kommt beim nächsten Abgleich in den Papierkorb.",
     "stillWaitingForOrganizer": "Wartet noch auf das ohmail, das dieses Postfach organisiert.",
     "auditOpen": "Alle ansehen",
-    "auditOpenAria": "Alle {count, plural, one {1 Nachricht} other {# Nachrichten}} ansehen",
+    "auditOpenAria": "Alle Nachrichten an und von dieser Adresse ansehen",
+    "auditOpenCountAria": "Alle {count, plural, one {1 Nachricht} other {# Nachrichten}} ansehen",
     "auditAria": "Nachrichten von {subject}, und wo jede einzelne liegt",
     "auditTitleDomain": "Alle bei {domain}",
     "auditClose": "Schließen",
@@ -6137,6 +6135,7 @@
       "title": "{app} öffnen",
       "line": "Du findest {app} im App Store dieses Handys.",
       "failed": "Dieses Handy konnte die App nicht öffnen.",
+      "storeFailed": "{os, select, ios {Der App Store konnte nicht geöffnet werden.} other {Google Play konnte nicht geöffnet werden.}}",
       "appStore": "App Store öffnen",
       "playStore": "Google Play öffnen",
       "cancel": "Abbrechen"
@@ -7048,8 +7047,8 @@
     "capped": "Dieser Tag enthält mehr, als auf einmal berechnet werden kann. Einige Termine werden vielleicht nicht gezeigt."
   },
   "month": {
-    "pickedDate": "{day}, ausgewählt",
     "title": "Monat",
+    "pickedDate": "{day}, ausgewählt",
     "back": "Zurück zum Monat",
     "moreAgenda": "{count, plural, one {# weiterer} other {# weitere}} am {day}, Agenda",
     "more": "+{count}",
@@ -7625,7 +7624,6 @@
       "theirs": "Andere Fassung"
     },
     "call": {
-      "copyFailed": "Der Link ließ sich nicht kopieren. Versuche es erneut.",
       "label": "Anruf",
       "video": "Videoanruf",
       "link": "Anruflink",
@@ -7634,7 +7632,8 @@
       "remove": "Anruf entfernen",
       "join": "Teilnehmen",
       "copy": "Kopieren",
-      "copied": "Kopiert"
+      "copied": "Kopiert",
+      "copyFailed": "Der Link ließ sich nicht kopieren. Versuche es erneut."
     },
     "location": {
       "placeholder": "Ein Ort",

@@ -1753,7 +1753,7 @@ it("opens the exact refusal from the activity list", async () => {
 
 it.each([
   ["agenda/2026-11-16", ".cal-ag-list", "cf5642568629877e5c3b7458a583b9addc3740f0d9f5cbef43e06e31da1fc106"],
-  ["find?q=Workshop", ".cal-sr-list", "38cfed4198b3ec8e0cd2820332ccea9830d65d5bbf81e73acb0df6c9a098aa2c"],
+  ["find?q=Workshop", ".cal-sr-list", "fa69c985de117426aff872ddfb28552d339e69c8c5b1f5c97491a1ddb30f0f94"],
   ["month/2026-11-16", ".cal-mo", "3a774a421a5f7d69486e43201c1a85f45c9ad1cfbfe43f09e1e705fed1b6394c"],
   ["agenda/2026-11-16/e/0", ".oh-ecard", "c8566af3ce2f43b190f42b0dd88915efb220db7513fad3ff5dc7044f32b0f878"],
 ])("keeps the original calendar markup at %s", async (view, selector, expected) => {
@@ -1770,11 +1770,11 @@ it.each([
 });
 
 it.each([
-  ["day/2026-11-16", "d972e7a60371d07f0ddbb96f87a4a04cd6cefaaf4d28a389d3bcf877f19a7b1e"],
-  ["week/2026-11-16", "8a9236bc0eb62336b9ff697db8537c9dbd41ba732e24bb0843214e7ee180ff74"],
-  ["year/2026-11-16", "792bf6f0be0a10ccb805d9bea62f420c8956d331bdcbad3dd4603a9efeb36e3a"],
+  ["day/2026-11-16", "e79de31fa162bbbcd6a916704c150eec1e426c71a67642e03e6378313e9faab8"],
+  ["week/2026-11-16", "4ff27ce279e388af5b401aac18783a4aaa8c219775d411178eaa298f6b2937ec"],
+  ["year/2026-11-16", "d74f7a1ac87bf1b2825ddda26df643c21dc1a98150f4ddd5149cd72814e9dda6"],
   ["agenda/2026-11-16", "3d384032ebfec1fe1dcbbb866c0c48f824565c0b8e3ee544ba66cfb45c7674f7"],
-  ["find?q=Workshop", "40f2c194cbb3bfd922b36953bfadc12dc1b5b7bf87319c9ae31a98ca16e42fd3"],
+  ["find?q=Workshop", "2fd433db22243c058d3fffeb2a0ae47e5974697b11597ed88e2b5315f5b666ae"],
   ["agenda/2026-11-16/e/0", "045bfdb29f87c136da73903e9e68e8758f60c222b936d3a683d748bd37bb0f23"],
   ["from-mail", "61c131a9f8a494a6288980c3c427809425824e3e72fa4f54944c95f2440a974d"],
   ["calendars", "7398c3be0f451f817fde5c2c74eb5e49251d777fe9c309dbc93bd58558b94c42"],

@@ -20,8 +20,19 @@ const withState = (words: string, { state, letter }: CalendarEventView, calendar
   return tail ? `${words}, ${tail}` : words;
 };
 
+/** A failed save shows only an icon, which says nothing; its words join the name so the ear hears it. */
+export const withSaveFailure = <T extends string | undefined>(
+  label: T,
+  item: Pick<CalendarEventView, "title" | "status">,
+): T | string => {
+  const failure = item.status?.failed ? item.status.text : "";
+  if (!failure) return label;
+  const said = label ?? item.title;
+  return said.endsWith(failure) ? said : `${said}, ${failure}`;
+};
+
 export const allDayLabel = (item: CalendarEventView, view: Text, calendar: Text): string =>
-  withState(view("chipAllDay", { title: item.title }), item, calendar);
+  withSaveFailure(withState(view("chipAllDay", { title: item.title }), item, calendar), item);
 
 /** The spoken minute is the one on the clock: 11:59:45 is said 11:59, never rounded up to 12:00. */
 export const segmentClock = (minute: number): string => clockOf(Math.floor(minute));

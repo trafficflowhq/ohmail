@@ -5,7 +5,6 @@
  */
 import { useEffect, useState } from "react";
 import { watchClockRestore } from "@ohmail/app-logic/session/day-clock";
-import { documentHidden } from "@ohmail/app-logic/session/document-hidden";
 import type { WakeSignal } from "../host/index.js";
 
 /** A minute: the clock the body reads now by. */
@@ -23,17 +22,12 @@ export function useNow(active = true, signal?: WakeSignal): number {
       next = setTimeout(tick, MINUTE_MS - (stamp % MINUTE_MS));
     };
     const stopRestore = watchClockRestore(tick);
-    const onReturn = () => {
-      if (!documentHidden()) tick();
-    };
-    if (typeof self !== "undefined") self.addEventListener("visibilitychange", onReturn);
     const unsubscribe = signal?.subscribe((why) => {
       if (why === "foreground") tick();
     });
     tick();
     return () => {
       stopRestore();
-      if (typeof self !== "undefined") self.removeEventListener("visibilitychange", onReturn);
       if (next !== undefined) clearTimeout(next);
       unsubscribe?.();
     };

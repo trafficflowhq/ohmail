@@ -22,6 +22,7 @@ import { calendarComposing } from "../calendar/event-card-keys.js";
 import { useLetterWay } from "../calendar/use-event-letters.js";
 import { NONE } from "../host/index.js";
 import { useText } from "../text/index.js";
+import { useResultText } from "../text/use-result-text.js";
 import { PhoneInvitation } from "./PhoneInvitation.js";
 import { InvitationItem } from "./InvitationItem.js";
 import { GROUPS, useInvitations, type Invitations } from "./use-invitations.js";
@@ -181,13 +182,19 @@ function walkSteps(
   show: (row: InvitationRow) => void,
 ): (by: number) => void {
   return (by) => {
-    const to = stepIn(all, openIndex + by, !phone);
+    /* On the desktop, step from the row the keyboard stands on, not from the open one. */
+    const buttons = phone
+      ? []
+      : Array.from(
+          rows.current?.querySelectorAll<HTMLElement>(
+            `:scope > section > [role="list"] > [role="listitem"] > [role="button"]`,
+          ) ?? [],
+        );
+    const from = buttons.findIndex((button) => button === button.ownerDocument.activeElement);
+    const to = stepIn(all, (from < 0 ? openIndex : from) + by, !phone);
     if (!to) return;
     if (!phone && !to.letter) {
-      const buttons = rows.current?.querySelectorAll<HTMLElement>(
-        `:scope > section > [role="list"] > [role="listitem"] > [role="button"]`,
-      );
-      buttons?.[all.indexOf(to)]?.focus();
+      buttons[all.indexOf(to)]?.focus();
     }
     show(to);
   };
@@ -234,8 +241,8 @@ function useInvitationActions(
   show: (row: InvitationRow) => void,
 ) {
   const { commands } = useFrame();
-  const t = useText("invitations");
-  const e = useText("event");
+  const t = useResultText(useText("invitations"));
+  const e = useResultText(useText("event"));
   const report = useReport();
   /* The newest reading, for what happens after a press has been answered. */
   const latest = useRef<Invitations | null>(found);
@@ -258,20 +265,20 @@ function useInvitationActions(
     try {
       outcome = await pressAnswer(port, row, value);
     } catch {
-      report(e("refusal.unknown"));
+      report(e.current("refusal.unknown"));
       return;
     } finally {
       out.current.delete(row.recordId);
     }
     if (!outcome.pressed) {
-      report(e(outcome.say ?? "refusal.gone"));
+      report(e.current(outcome.say ?? "refusal.gone"));
       return;
     }
     if (outcome.verdict?.kind !== "taken") {
-      if (outcome.say !== null) report(e(outcome.say));
+      if (outcome.say !== null) report(e.current(outcome.say));
       return;
     }
-    report(t(`answer.${value}`));
+    report(t.current(`answer.${value}`));
     if (!mounted.current) return;
     const waiting = (latest.current?.groups.toAnswer ?? []).filter((r) => r.recordId !== row.recordId);
     const next = waiting[Math.max(0, was)] ?? waiting[0];
@@ -282,7 +289,7 @@ function useInvitationActions(
     act: Extract<CalendarAct, { kind: "calendar_write_retry" | "calendar_write_dismiss" }>,
   ) => {
     const heard = await pressAndHear(port, act);
-    if (heard.say !== null) report(e(heard.say));
+    if (heard.say !== null) report(e.current(heard.say));
   };
 
   const retry = async (row: InvitationRow) => {

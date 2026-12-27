@@ -263,6 +263,10 @@ describe("the composer's hold follows the outbox", () => {
     walk(join(__dirname, "../../../packages/app/src"));
     walk(join(__dirname, "../../../packages/app-logic/src"));
     walk(join(__dirname, "../../../packages/letter-body/src"));
-    expect(callers, "a discard that bypasses discardUnsavedChange").toEqual(["../../../packages/app-logic/src/writing/mail-send.ts"]);
+    /* The Screener's is no discard of a change: the server had that decision already, and it only leaves the list. */
+    expect(callers, "a discard that bypasses discardUnsavedChange").toEqual([
+      "../../../packages/app-logic/src/screener/screener-state.ts",
+      "../../../packages/app-logic/src/writing/mail-send.ts",
+    ]);
   });
 });

@@ -229,7 +229,9 @@ function noticeOf(
     case "late":
       return {
         kind,
-        id: mail?.mailboxId,
+        /* One interruption is the mailbox plus the instant fetching stopped; the mailbox alone would
+           carry a Hide across a later day's outage too. Locale- and offset-independent. */
+        id: JSON.stringify([mail?.mailboxId, Date.parse(mail!.asOf!)]),
         title: t("connection.late.since", { time: new Date(mail!.asOf!) }),
       };
     case "behind":

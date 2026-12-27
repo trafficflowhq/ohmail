@@ -36,10 +36,13 @@ export function SearchPeople({
   onPick: (p: AddressBookEntry, dir: "any" | "from" | "to") => void;
 }) {
   const side = open !== null && (open.key === "from" || open.key === "to") ? open.key : null;
+  /* The operator comes from the live field while resting comes from deferred text: a side being typed shows its
+     live match, not the resting people. */
+  const resting = model.resting && side === null;
   if (model.person !== null || beside.people === NONE || model.addressOnly) return null;
-  if (side === null && words === "" && !model.resting) return null;
+  if (side === null && words === "" && !resting) return null;
   const overview = new Map(model.restingPeople.map((entry) => [entry.person.address, entry]));
-  const who = model.resting
+  const who = resting
     ? model.restingPeople
     : (side !== null && sideMatches !== undefined
         ? sideMatches()
@@ -47,7 +50,7 @@ export function SearchPeople({
       ).map((person) => overview.get(person.address) ?? { person, from: 0, to: 0 });
   if (who.length === 0) return null;
   // The rows hold All themselves, so pressing it rerenders them alone, not the ranking above.
-  return <PeopleRows who={who} side={side} resting={model.resting} onPick={onPick} />;
+  return <PeopleRows who={who} side={side} resting={resting} onPick={onPick} />;
 }
 
 /** The rows and their All/Fewer toggle, over matches already built: the toggle never reads the book again. */

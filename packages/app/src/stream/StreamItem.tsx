@@ -1,6 +1,6 @@
 import { memo, useLayoutEffect, useRef, useState, type ComponentProps, type PointerEvent } from "react";
 import type { EngineMessage } from "@ohmail/wire";
-import type { ConversationShown } from "@ohmail/app-logic/reader";
+import { drawsNoWords, type ConversationShown } from "@ohmail/app-logic/reader";
 import type { StreamModel } from "@ohmail/app-logic/streams";
 import { displayAddress } from "@ohmail/app-logic/text/idn";
 import { Button, mailContextTrigger } from "@ohmail/ui/base";
@@ -102,6 +102,7 @@ export const StreamItem = memo(function StreamItem(props: StreamItemProps) {
   }, [card, whole, m.id]);
   // A linked News card hands its landing to the thread reader.
   const anchorThread = props.linked || (place === "receipts" && addressed);
+  const subject = whole ? m.subject?.trim() : undefined;
   return (
     <div
       ref={card}
@@ -114,7 +115,7 @@ export const StreamItem = memo(function StreamItem(props: StreamItemProps) {
       data-unseen={m.unread ? "" : undefined}
       tabIndex={whole ? 0 : undefined}
       role={whole ? "group" : undefined}
-      aria-label={whole ? m.subject?.trim() || senderOf(m).name : undefined}
+      aria-label={whole ? (subject && !drawsNoWords(subject) ? subject : senderOf(m).name) : undefined}
       onFocus={(event) => {
         const card = event.currentTarget;
         if (

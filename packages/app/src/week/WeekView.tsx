@@ -119,8 +119,8 @@ export function WeekView(props: CalendarViewProps) {
       weekend: weekdayOfDay(d.day) >= 5,
       cursor: dayCursor(d.id, d.day, slot, props.cursor, anchor),
       picked: d.picked,
-      above: capsule(d, "above", hours.show, t, head.label),
-      below: capsule(d, "below", hours.show, t, head.label),
+      above: capsule(d, "above", hours.show, t, calendar, locale, head.label),
+      below: capsule(d, "below", hours.show, t, calendar, locale, head.label),
       free: d.free.map((gap) => ({
         minutes: gap.at,
         text: dayWords("free", { length: freeHours(dayWords, gap.minutes) }),
@@ -208,6 +208,8 @@ function capsule(
   side: "above" | "below",
   show: ReturnType<typeof useHoursScroller>["show"],
   t: ReturnType<typeof useText>,
+  calendar: ReturnType<typeof useText>,
+  locale: string,
   dayLabel: string,
 ) {
   const list = side === "above" ? d.above : d.below;
@@ -221,6 +223,7 @@ function capsule(
           : { kind: "calendar" as const, tone: s.item.tone },
       )}
       label={`${dayLabel} · ${t(side, { count: list.length })}`}
+      description={timedLabel(nearest, t, calendar, locale)}
       onPress={() => show(nearest.top, side)}
     />
   );

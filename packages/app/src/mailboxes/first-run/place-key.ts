@@ -26,26 +26,25 @@ export function usePlaceKey(
   }, [senderAddress, mailboxId]);
   return (event) => {
     const since = armed.current;
-    /* A held s repeats without ending or extending the prefix; modifiers, composition and the IME path still end it. */
-    const held =
-      event.repeat &&
-      event.key === "s" &&
+    const key = event.key.toLowerCase();
+    /* No Alt, Ctrl, Meta or Shift, no composition, no IME path — as chordMatches reads a plain letter. */
+    const plain =
       !event.altKey &&
       !event.ctrlKey &&
       !event.metaKey &&
       !event.shiftKey &&
       !event.nativeEvent.isComposing &&
       event.keyCode !== 229;
-    if (held) return undefined;
+    /* A held s repeats without ending or extending the prefix; anything else ends it. */
+    if (event.repeat && plain && key === "s") return undefined;
     armed.current = null;
-    if (event.altKey || event.ctrlKey || event.metaKey || event.repeat) return undefined;
-    if (event.nativeEvent.isComposing || event.keyCode === 229) return undefined;
+    if (!plain || event.repeat) return undefined;
     const now = Date.now();
     // A clock that went backwards is not in time; the letter stays on its own.
     const second = since !== null && now - since >= 0 && now - since < SEQUENCE_MS;
-    const pressed = second ? `s ${event.key}` : event.key;
+    const pressed = second ? `s ${key}` : key;
     if (pressed === "s") armed.current = now;
-    const place = pressed === "s" ? "first" : PLACES.find(({ key }) => key === pressed);
+    const place = pressed === "s" ? "first" : PLACES.find((entry) => entry.key === pressed);
     if (place !== undefined) event.preventDefault();
     return place;
   };

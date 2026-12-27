@@ -206,12 +206,12 @@ export function errorConditions(body: Uint8Array): readonly string[] {
   return readDav(body, MULTISTATUS_LIMITS, "inventory", conditions).ok ? conditions : [];
 }
 
-/** A byte order mark at the front, or the "<?" the XML declaration opens with in UTF-16, names the byte order; the declaration itself is never read for it. */
+/** A byte order mark at the front, or the opening "<" with its zero byte beside it, names the byte order: that zero byte is not ordinary UTF-8 XML text, so a listing without a mark or declaration still reads. */
 function decodeMarked(body: Uint8Array): string {
   const order =
     body[0] === 0xff && body[1] === 0xfe ? "utf-16le" : body[0] === 0xfe && body[1] === 0xff ? "utf-16be"
-    : body[0] === 0x3c && body[1] === 0x00 && body[2] === 0x3f && body[3] === 0x00 ? "utf-16le"
-    : body[0] === 0x00 && body[1] === 0x3c && body[2] === 0x00 && body[3] === 0x3f ? "utf-16be"
+    : body[0] === 0x3c && body[1] === 0x00 ? "utf-16le"
+    : body[0] === 0x00 && body[1] === 0x3c ? "utf-16be"
     : "utf-8";
   return new TextDecoder(order, { fatal: true }).decode(body);
 }

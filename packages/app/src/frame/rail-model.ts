@@ -51,6 +51,8 @@ export interface RailFootModel {
   } | null;
   /** The quiet tools at the end of the account's line (the command palette, the light and dark switch), as given. */
   readonly tools?: readonly {
+    /** A steady seat for this tool: when the sign changes the same button keeps the focus. */
+    readonly id?: string;
     readonly icon: IconName;
     /** Its name, with its key where it has one: "Command palette · Ctrl K". */
     readonly label: string;

@@ -11,6 +11,7 @@ import { SettingNote, Sheet, TickList } from "@ohmail/ui/mail";
 import { displayAddress } from "@ohmail/app-logic/text/idn";
 import type { SeedOffer } from "@ohmail/app-logic/mailboxes/first-run/seed-offer";
 import type { SeedReview as SeedReviewModel } from "@ohmail/app-logic/mailboxes/first-run/use-seed-review";
+import { takeSetupEscape } from "./focus.js";
 import type { Say } from "./words.js";
 
 /**
@@ -72,12 +73,6 @@ function People({ review, busy, say }: { review: SeedReviewModel; busy: boolean;
   );
 }
 
-/** A composing character's own Escape, as the stage already guards it: some input methods send keyCode 229 with
-   isComposing false. */
-function composingEscape(native: KeyboardEvent): boolean {
-  return native.isComposing || native.keyCode === 229;
-}
-
 /** The review the frame read (`SeedReviewContext`, read where its offer is worked out), drawn on the stage. */
 export function SeedReview({
   review,
@@ -92,10 +87,8 @@ export function SeedReview({
   const said = (key: "errorConnection" | null): string =>
     key === "errorConnection" ? say("seed.errorConnection") : say("seed.errorGeneric");
   const dismissOnEscape: KeyboardEventHandler<HTMLElement> = (event) => {
-    if (event.key !== "Escape" || event.defaultPrevented || composingEscape(event.nativeEvent)) return;
-    event.preventDefault();
-    /* A held repeat only widens the list; it must never act as "Not now", nor reach a page below. */
-    if (event.repeat) return;
+    /* A held repeat only widens the list; it is consumed but never acts as "Not now", nor reaches a page below. */
+    if (!takeSetupEscape(event)) return;
     /* A narrowed list widens first: the Escape in the field takes back what was typed, the next one is Not now. */
     if (review.filter !== "") {
       review.setFilter("");

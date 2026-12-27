@@ -6,7 +6,7 @@ import { externalTargetOf, mailtoTargetOf, proseDestination } from "@ohmail/app-
  * (a bracket or quote that may open the prose), so a URL after plain letters keeps its trailing marks.
  */
 function closingInlineMark(before: string): string | null {
-  const marks = /(?:^|[\s\p{Ps}\p{Pi}\p{Pf}'])((?:\*\*|`){1,2})$/u.exec(before)?.[1];
+  const marks = /(?:^|[\s\p{Ps}\p{Pi}\p{Pf}\p{Quotation_Mark}])((?:\*\*|`){1,2})$/u.exec(before)?.[1];
   // Repeated identical marks (four stars or two backticks) are no paired opener.
   if (marks === undefined || marks === "****" || marks === "``") return null;
   return marks.split("").reverse().join("");

@@ -5,7 +5,6 @@
  * A-label form for ever. The decode is one-way, and the two places an address is both shown and
  * typed (compose recipients, the connect form) are left alone — their content IS the wire value.
  */
-import { drawsNoWords } from "@ohmail/client-engine";
 
 /**
  * The LOCAL PART is never touched: SMTPUTF8 local parts arrive as UTF-8 already. Hand-rolled
@@ -184,12 +183,18 @@ export function displayAddress(address: string): string {
 }
 
 /**
+ * A name of spaces and marks that draw nothing: the letter reader's own rule (`drawsNoWords`), written here
+ * because the phone's sign-in page reads this file and may not carry the mail engine.
+ */
+const DRAWS_NOTHING = /^[\s\u034f\p{Cf}]*$/u;
+
+/**
  * A person, as a line names them: their display name when they have one, else their address in
  * readable form. The shape `senderName`/`foldRecipient` and half the Screener's rows repeat by
  * hand; centralised so the decode cannot be forgotten at the next one.
  */
 export function displayAddressee(name: string | null | undefined, address: string): string {
-  return name && !drawsNoWords(name) ? name : displayAddress(address);
+  return name && !DRAWS_NOTHING.test(name) ? name : displayAddress(address);
 }
 
 /**

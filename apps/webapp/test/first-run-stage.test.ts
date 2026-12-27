@@ -90,12 +90,15 @@ describe("the hosted facts and frame contract", () => {
   it("holds the modal gate and answers EXACTLY ONE key of its own, Escape", () => {
     const mounted = screen("stage.tsx");
     expect(mounted).toContain("useModalGate(true)");
-    expect([...mounted.matchAll(/event\.key\s*[!=]+\s*"([^"]+)"/g)].map((match) => match[1])).toEqual(["Escape"]);
+    // The stage asks one shared rule (`focus.ts`) and reads no key itself.
+    expect([...mounted.matchAll(/event\.key\b/g)]).toEqual([]);
+    expect([...screen("focus.ts").matchAll(/event\.key\s*[!=]+\s*"([^"]+)"/g)].map((match) => match[1])).toEqual(["Escape"]);
     expect([...mounted.matchAll(/chord:\s*"([^"]+)"/g)]).toEqual([]);
   });
 
   it("Escape ASKS rather than acting — a keystroke may not silently end setup", () => {
-    expect(screen("stage.tsx")).toMatch(/event\.preventDefault\(\);\s*run\.acts\.escape\(\);/);
+    expect(screen("stage.tsx")).toMatch(/if \(takeSetupEscape\(event\)\) run\.acts\.escape\(\);/);
+    expect(screen("focus.ts")).toMatch(/event\.preventDefault\(\);\s*return !event\.repeat;/);
     expect(model("actions.ts")).toContain('escape: () => a.setConfirm((c) => (c === "cancel" ? null : "cancel"))');
   });
 

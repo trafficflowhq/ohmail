@@ -541,15 +541,15 @@ export function rulesInPlay(input: {
   const byPrint = new Map<string, RuleLine>();
   for (const r of named) {
     const key = ruleFingerprint(r);
-    const body = ruleTerms(r).body !== null;
+    // A body rule is counted only where this client read every row it could claim.
+    const mine = ruleTerms(r).body !== null && unjudged.has(r.id) ? null : counts.get(r.id) ?? 0;
     const line = byPrint.get(key);
     if (line) {
       line.rules.push(r);
-      if (line.count !== null) line.count += counts.get(r.id) ?? 0;
+      line.count = line.count === null || mine === null ? null : line.count + mine;
       continue;
     }
-    // A body rule is counted only where this client read every row it could claim.
-    const fresh: RuleLine = { rules: [r], count: body && unjudged.has(r.id) ? null : counts.get(r.id) ?? 0 };
+    const fresh: RuleLine = { rules: [r], count: mine };
     byPrint.set(key, fresh);
     lines.push(fresh);
   }

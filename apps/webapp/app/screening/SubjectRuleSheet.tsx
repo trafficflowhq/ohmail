@@ -150,8 +150,8 @@ export function SubjectRuleSheet({
    * destinations out of reach entirely. Same hook, same rule: flip, cap, scroll — never clip.
    */
   const { style, full } = useOverlayFit(rootRef, state);
-  useFocusFollows(rootRef, { enter: "root", onEscape: onClose });
-  useOpenLayer(true, onClose);
+  useFocusFollows(rootRef, { enter: "root", onEscape: onBack });
+  useOpenLayer(true, onBack);
 
   /* THE ARROW WALK OF THE TERM RADIOS — Right/Down forward, Left/Up back, wrapping; the radio
      they land on is pressed, so the choice and the cleared destination follow the focus. Only

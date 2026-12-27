@@ -56,9 +56,9 @@ export function saidOf(model: SearchListModel, t: Text, locale: string): Said {
   if (model.storeIndexing !== null)
     lines.push({ say: t("saidIndexing", { percent: model.storeIndexing }), busy: true });
   if (model.bounded !== null) {
-    // A finished walk over ranked rows is told its rank; every other case can still go further.
+    // A finished walk over ranked rows is told its rank; a paused walk, and every other case, can still go further.
     const ranked = (model.sort ?? "relevance") === "relevance";
-    if (ranked && v.kind !== "unfinished" && model.found > 0 && !model.cutShort) {
+    if (ranked && !model.walkPaused && v.kind !== "unfinished" && model.found > 0 && !model.cutShort) {
       // Under facets, found is the count left; unfiltered, found may be the archive total.
       const left = model.filtered ? model.found : model.bounded;
       lines.push({ say: t("saidBounded", { count: left.toLocaleString(locale) }) });

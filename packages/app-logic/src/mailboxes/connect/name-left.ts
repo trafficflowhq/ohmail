@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { NONE, type ConnectFormInput } from "./calls.js";
 import type { ConnectFacts, ConnectOutcome } from "./state.js";
 import { useMachine, type Machine } from "./use-machine.js";
@@ -29,16 +29,30 @@ export function useNamedMachine(
 ): { readonly machine: Machine; readonly nameLeft: NameLeft | null } {
   const [held, setHeld] = useState<{ readonly of: Connected; readonly name: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  /* The edit's whole run: retry holds it, and keep ends nothing while it stands. */
+  const held0 = useRef(false);
   const end = ({ nameLeft: _name, ...of }: Connected): void => {
     setHeld(null);
     input.onDone(of);
   };
   const retry = async (of: Connected): Promise<void> => {
-    if (busy || input.door.edit === NONE) return;
+    if (held0.current || input.door.edit === NONE) return;
+    held0.current = true;
     setBusy(true);
     const off = await input.door.edit(of.mailboxId, { displayName: null }).catch(() => null);
     setBusy(false);
-    if (off?.ok) end(of);
+    if (off?.ok) {
+      end(of);
+      held0.current = false;
+      return;
+    }
+    held0.current = false;
+  };
+  const keep = (of: Connected): void => {
+    if (held0.current) return;
+    held0.current = true;
+    end(of);
+    held0.current = false;
   };
   const onDone: ConnectFormInput["onDone"] = (outcome) =>
     outcome.kind === "connected" && outcome.nameLeft
@@ -54,7 +68,7 @@ export function useNamedMachine(
             name: held.name,
             busy,
             retry: () => void retry(held.of),
-            keep: () => end(held.of),
+            keep: () => keep(held.of),
           },
   };
 }

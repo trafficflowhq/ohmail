@@ -25,6 +25,17 @@ export function findCalendarEvents(
     day = weekday ?? readDateQuery(query, today) ?? undefined;
     text = weekday !== null;
   }
+  // Decoding a guest address is costly; one map per call serves every event.
+  const shownOf = new Map<string, string>();
+  const appendWords = (out: (string | null | undefined)[], text: string) => {
+    out.push(text);
+    let shown = shownOf.get(text);
+    if (shown === undefined) {
+      shown = displayAddress(text);
+      shownOf.set(text, shown);
+    }
+    if (shown !== text) out.push(shown);
+  };
   return searchEvents({
     query,
     ...(day ? { date: day, includeText: text ?? false } : {}),
@@ -32,18 +43,11 @@ export function findCalendarEvents(
     keyOf: (event) => event.id,
     textOf: (event) => {
       // The reader sees guest domains decoded; keep the stored spelling and add the readable one.
-      const words = (text: string) => {
-        const shown = displayAddress(text);
-        return shown === text ? [text] : [text, shown];
-      };
-      return [
-        event.title,
-        event.second,
-        event.searchPlace,
-        ...event.people.flatMap(words),
-        event.notes,
-        ...(event.searchAddresses ?? []).flatMap(words),
-      ];
+      const words: (string | null | undefined)[] = [event.title, event.second, event.searchPlace];
+      for (const person of event.people) appendWords(words, person);
+      words.push(event.notes);
+      for (const extra of event.searchAddresses ?? []) appendWords(words, extra);
+      return words;
     },
     today,
     zone,

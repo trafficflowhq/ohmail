@@ -3,7 +3,7 @@
  * person is set, the switch Both / From / To in their place), then Unread and the days beside the answer's own
  * filters. Each is a new question, asked at once; a press again takes one off.
  */
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { SearchSender } from "@ohmail/wire";
 import {
   ADDRESS_QUERY,
@@ -43,6 +43,17 @@ const MENU_PEOPLE = 40;
 export function SearchPersonRow({ model, beside }: { model: SearchListModel; beside: SearchBeside }) {
   const t = useText("search");
   const person = model.person;
+  /* A keyboard pick (Enter or a click with no pointer behind it) must land the keyboard back in the search field:
+     the menu unmounts, so focus falls to the body. Set here, spent on the next commit. */
+  const landed = useRef(false);
+  useLayoutEffect(() => {
+    if (!landed.current) return;
+    landed.current = false;
+    const doc = model.boxRef.current?.ownerDocument;
+    if (person !== null && doc !== undefined && doc.activeElement === doc.body) {
+      model.boxRef.current?.focus({ preventScroll: true });
+    }
+  });
   if (person !== null)
     return (
       <Seg
@@ -58,17 +69,19 @@ export function SearchPersonRow({ model, beside }: { model: SearchListModel; bes
     );
   if (beside.people === NONE) return null;
   const people = beside.people;
-  const take = (p: Pick<SearchSender, "address" | "name">, dir: SearchPerson["dir"]) =>
+  const take = (p: Pick<SearchSender, "address" | "name">, dir: SearchPerson["dir"], keyboard: boolean) => {
+    if (keyboard) landed.current = true;
     model.setPerson({ address: p.address, name: p.name === "" ? null : p.name, dir });
+  };
   return (
     <div className="sr-filters" data-filter-row="" role="group" aria-label={t("person")}>
       <PeopleMenu
         word={t("facetFrom")}
         people={beside.senders?.local ?? people}
         archive={beside.senders?.archive}
-        pick={(p) => take(p, "from")}
+        pick={(p, keyboard) => take(p, "from", keyboard)}
       />
-      <PeopleMenu word={t("to")} people={people} pick={(p) => take(p, "to")} />
+      <PeopleMenu word={t("to")} people={people} pick={(p, keyboard) => take(p, "to", keyboard)} />
     </div>
   );
 }
@@ -123,7 +136,7 @@ function PeopleMenu({
   word: string;
   people: () => readonly SearchSender[];
   archive?: () => Promise<readonly SearchSender[] | null>;
-  pick: (p: Pick<SearchSender, "name" | "address">) => void;
+  pick: (p: Pick<SearchSender, "name" | "address">, keyboard: boolean) => void;
 }) {
   const t = useText("search");
   const [open, setOpen] = useState(false);
@@ -155,9 +168,9 @@ function PeopleMenu({
     setAnswer(undefined);
     setQuery("");
   };
-  const choose = (person: Pick<SearchSender, "name" | "address">) => {
+  const choose = (person: Pick<SearchSender, "name" | "address">, keyboard: boolean) => {
     close();
-    pick(person);
+    pick(person, keyboard);
   };
   return (
     <>
@@ -192,7 +205,7 @@ function PeopleMenu({
           placeholder={t("nameOrAddress")}
           value={query}
           onChange={setQuery}
-          onEnter={() => exact && choose(exact)}
+          onEnter={() => exact && choose(exact, true)}
         />
         <DialogChoices
           className="sr-person-list"
@@ -201,7 +214,7 @@ function PeopleMenu({
           populated={!!exact || listed.length > 0}
         >
           {exact && !listed.some((p) => p.address === address) ? (
-            <MenuItem stacked onPress={() => choose(exact)}>
+            <MenuItem stacked onPress={(event) => choose(exact, event.detail === 0)}>
               {address}
             </MenuItem>
           ) : null}
@@ -213,7 +226,7 @@ function PeopleMenu({
                 key={p.address}
                 stacked
                 note={named ? p.address : undefined}
-                onPress={() => choose(p)}
+                onPress={(event) => choose(p, event.detail === 0)}
               >
                 {named ? name : p.address}
               </MenuItem>

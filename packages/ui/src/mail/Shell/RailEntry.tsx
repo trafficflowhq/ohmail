@@ -10,6 +10,7 @@ import {
 import { KeyHint } from "../../base/index.js";
 import { tagDot } from "../../base/Primitives/hue.js";
 import { isContextMenuKey } from "../../base/Overlays/menu-place.js";
+import { consumeFirstPress } from "../../base/Overlays/composing-key.js";
 import { cssPoint, cssRect } from "../../base/ui-zoom.js";
 import { Icon, type IconName } from "../../icons/Icon.js";
 import { animate, motionShape } from "../../motion/motion.js";
@@ -184,7 +185,7 @@ export function RailEntry(props: RailEntryProps) {
         onMenu
           ? (event) => {
               if (event.defaultPrevented || !isContextMenuKey(event)) return;
-              event.preventDefault();
+              if (!consumeFirstPress(event)) return;
               const rect = cssRect(event.currentTarget);
               onMenu({ x: rect.left, y: rect.bottom }, event.currentTarget);
             }

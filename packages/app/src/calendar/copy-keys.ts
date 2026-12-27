@@ -1,6 +1,6 @@
 import { isTypingTarget, modGlyph, type KeyBinding } from "@ohmail/app-logic/keys";
 import type { Text } from "../text/index.js";
-import { calendarComposing } from "./event-card-keys.js";
+import { calendarCommandBlocked } from "./event-card-keys.js";
 
 const verbs = { c: "copy", x: "cut", v: "paste", d: "duplicate" } as const;
 export type CopyVerb = (typeof verbs)[keyof typeof verbs];
@@ -23,8 +23,7 @@ export function copyKeys(
 
 export function copyVerb(event: KeyboardEvent): CopyVerb | undefined {
   if (
-    event.repeat ||
-    calendarComposing(event) ||
+    calendarCommandBlocked(event.repeat, event) ||
     event.altKey ||
     event.shiftKey ||
     event.metaKey === event.ctrlKey ||

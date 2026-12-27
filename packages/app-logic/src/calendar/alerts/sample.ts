@@ -8,7 +8,15 @@
  * gone through. Left out, not carried: the provider's echo of the person's own move then meets no entry to compare
  * with, and the next real change is compared with the event as the echo left it.
  */
-import { dayNumber, eventTimeOf, type ZoneSource } from "@ohmail/cal-core";
+import {
+  addDays,
+  addDuration,
+  dayNumber,
+  eventTimeOf,
+  parseDuration,
+  type EventTime,
+  type ZoneSource,
+} from "@ohmail/cal-core";
 import type { CalendarLook, CalendarSample, CalendarStanding } from "@ohmail/client-engine";
 import type { EventWithWrites } from "@ohmail/client-engine/calendar-acts";
 import type {
@@ -41,6 +49,23 @@ const COUNTED: readonly CalendarAnswer[] = ["accepted", "tentative", "declined"]
 function startOf(record: CalendarEventRecord, zone: string, zones: ZoneSource): number | null {
   const start = eventTimeOf(record.start);
   return start === null ? null : startMsOf(start, zone, zones);
+}
+
+/**
+ * A single event's written end: the written end when given, else what the start and a length say on the reader's own
+ * clock — a day to its next midnight, a clock with no zone plus a length read as elapsed hours.
+ */
+function writtenEndOf(record: CalendarEventRecord, zone: string, zones: ZoneSource): EventTime | null {
+  if (record.repeat !== null || record.thisAndFuture) return null;
+  if (record.end !== null) return eventTimeOf(record.end);
+  const start = eventTimeOf(record.start);
+  if (start === null || (start.kind !== "date" && start.kind !== "floating")) return null;
+  const given = record.duration === null ? null : parseDuration(record.duration);
+  const length = given !== null && !given.negative ? given : null;
+  if (length === null) return start.kind === "date" ? addDays(start, 1) : start;
+  return start.kind === "date"
+    ? addDuration(start, length, zones)
+    : addDuration({ kind: "zoned", wall: start.wall, tzid: zone }, length, zones, "occurrence");
 }
 
 /** The calendar's part of a notice sample, with `before` the sample the caller compared last (or `null`). */
@@ -124,7 +149,7 @@ export function calendarLookOf(input: CalendarLookInput): CalendarLook {
     invitationEndMs(id) {
       const r = events.get(id);
       if (r === undefined) return undefined;
-      const written = r.repeat === null && !r.thisAndFuture && r.end ? eventTimeOf(r.end) : null;
+      const written = writtenEndOf(r, input.zone, input.zones);
       const end = written === null ? Date.parse(r.endsAt ?? "") : startMsOf(written, input.zone, input.zones);
       const start = startOf(r, input.zone, input.zones);
       return end !== null && start !== null && Number.isFinite(end) && end >= start ? end : null;

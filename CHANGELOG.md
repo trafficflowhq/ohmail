@@ -21,6 +21,24 @@ release gathers those files into its own section below.
 Signed installers — a real Apple Developer ID and an Authenticode certificate. See
 [Roadmap](README.md#roadmap).
 
+## [2.2.37] — 2026-12-27
+
+### Links inside a letter can be reached with the keyboard
+
+The Tab key now goes through the links of an open letter. A letter you mark unread in News or Receipts stays unread,
+and the details of a letter name the folder it is in.
+
+### Meetings are read as they were written
+
+Meetings written with a numeric time offset or without seconds keep their start, and a subscribed calendar keeps its
+video links. An event marked free no longer counts as a conflict. When a meeting from mail cannot be added to your
+calendar, ohmail says so.
+
+### Search goes on where it paused
+
+When a search has read many letters without finding more, it now offers to go on. Contacts with Greek names are
+found from their first letters, and a word with an umlaut is found and marked in either spelling.
+
 ## [2.2.36] — 2026-12-27
 
 ### Confirm Cloud sign-in in your browser
@@ -26167,7 +26185,8 @@ no network in any of them.
   Gatekeeper, SmartScreen and the AppImage's executable bit all need a manual
   step, and that is a real cost of a preview rather than something to gloss over.
 
-[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.36...HEAD
+[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.37...HEAD
+[2.2.37]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.37
 [2.2.36]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.36
 [2.2.35]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.35
 [2.2.34]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.34

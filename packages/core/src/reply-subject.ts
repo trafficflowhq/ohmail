@@ -109,8 +109,21 @@ export function baseSubject(subject: string): string {
   }
 }
 
-const LEADING_PREFIX_RE = new RegExp(`^(${SUBJECT_PREFIX_TOKENS.join("|")})${PREFIX_TAIL}`, "i");
-const FORWARD_TOKENS = new Set(SUBJECT_PREFIXES.filter((p) => p.kind === "forward").map((p) => p.token));
+/**
+ * Display-only forward spellings the stored table does not cover: zh-Hant/Hant-j kanji forms and
+ * the dotted Turkish initial, which does not case-fold to the ASCII token. Used by the reader's
+ * forward face only; the stored table, the SQL pattern and the thread naming stay untouched.
+ */
+const FORWARD_DISPLAY_ALIASES = ["轉發", "転送", "İlt", "i\u0307lt"] as const;
+
+const LEADING_PREFIX_RE = new RegExp(
+  `^(${[...SUBJECT_PREFIX_TOKENS, ...FORWARD_DISPLAY_ALIASES].join("|")})${PREFIX_TAIL}`,
+  "i",
+);
+const FORWARD_TOKENS = new Set([
+  ...SUBJECT_PREFIXES.filter((p) => p.kind === "forward").map((p) => p.token),
+  ...FORWARD_DISPLAY_ALIASES.map((a) => a.toLowerCase()),
+]);
 
 /**
  * Does the subject open with an UNAMBIGUOUS forward prefix, as the sender's client wrote it?
@@ -121,9 +134,6 @@ const FORWARD_TOKENS = new Set(SUBJECT_PREFIXES.filter((p) => p.kind === "forwar
  * threading, naming or a merge.
  */
 export function opensWithForwardPrefix(subject: string): boolean {
-  // A Turkish forward, "İlt", opens with a dotted İ (U+0130, or I + combining dot above); fold that
-  // one initial to ASCII i so the token table below decides as usual. No other word is touched.
-  const head = subject.trim().replace(/^(?:İ|I\u0307)(?=lt\b)/i, "i");
-  const m = head.match(LEADING_PREFIX_RE);
+  const m = subject.trim().match(LEADING_PREFIX_RE);
   return m !== null && FORWARD_TOKENS.has(m[1]!.toLowerCase());
 }

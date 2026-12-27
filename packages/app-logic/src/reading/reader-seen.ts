@@ -215,18 +215,21 @@ export function letterBodyIsReady(
 /** Cache the reading geometry in scroll coordinates. A scroll changes the view, not the panels. */
 function panelGeometry(scroller: HTMLElement, names: ThreadDomNames) {
   const offset = () => scroller.scrollTop - cssRect(scroller).top;
+  const shapeOf = (heights: number[]): string =>
+    [scroller.scrollHeight, scroller.clientHeight, scroller.clientWidth, ...heights].join(",");
   const read = () => {
     const panels = panelsOf(scroller, names);
-    const shape = [scroller.scrollHeight, scroller.clientHeight, scroller.clientWidth, ...panels.map((p) => p.height)];
-    return { panels, shape: shape.join(","), at: offset(), unread: unreadIn(scroller) };
+    return { panels, shape: shapeOf(panels.map((p) => p.height)), at: offset(), unread: unreadIn(scroller) };
   };
-  let cached = read();
+  /* No observers to announce a change of layout: every look has to read again. */
+  const blind = typeof ResizeObserver === "undefined" || typeof MutationObserver === "undefined";
+  let cached: ReturnType<typeof read> | undefined;
   let dirty = false;
   return {
-    initial: cached.shape,
+    initial: shapeOf(Array.from(scroller.querySelectorAll("[data-conv-id]"), (el) => cssRect(el).height)),
     invalidate: () => { dirty = true; },
     look(view: ThreadView) {
-      if (dirty || typeof ResizeObserver === "undefined" || typeof MutationObserver === "undefined") {
+      if (cached === undefined || dirty || blind) {
         cached = read();
         dirty = false;
       }

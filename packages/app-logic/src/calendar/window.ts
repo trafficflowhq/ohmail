@@ -194,12 +194,14 @@ export function occurrencesIn(input: OccurrenceInput): SpanOccurrences {
         : occurrence.source === "override" && !record.thisAndFuture
           ? record.recurrenceId
           : recurrenceKeyString(occurrence.key);
+    // A cancelled or declined meeting no longer occupies the hour, even while hidden.
+    const inactive = record.status === "cancelled" || record.myAnswer === "declined";
     if (explicitlyHidden(record, series, key, calendar.access)) {
-      if (record.busy) hiddenBusy.push({ id: record.id, start, end });
+      if (record.busy && !inactive) hiddenBusy.push({ id: record.id, start, end });
       continue;
     }
     if (
-      (record.status === "cancelled" || record.myAnswer === "declined") &&
+      inactive &&
       [record, series].some((source) => source?.removedOccurrences?.some((at) => at === "" || at === key))
     )
       continue;

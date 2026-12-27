@@ -70,8 +70,7 @@ function rowOf(o: ShownOccurrence, input: InvitationsInput): InvitationRow {
   const unsupported = !viewOnly && repliesUnsupported(calendar, connection);
   const span = daySpanOf(o.occurrence, input.zone, input.zones);
   const end = o.occurrence.end;
-  const endDay =
-    span && !span.allDay ? daySpanOf({ start: end, end }, input.zone, input.zones)?.first : undefined;
+  const finish = span && !span.allDay ? daySpanOf({ start: end, end }, input.zone, input.zones) : null;
   return {
     ref: { event: (o.series ?? record).id, occurrence: o.key, day: o.day },
     recordId: record.id,
@@ -90,7 +89,12 @@ function rowOf(o: ShownOccurrence, input: InvitationsInput): InvitationRow {
     viewOnly: viewOnly || unsupported,
     ...(unsupported && { repliesUnsupported: true }),
     connectionStopped: connection !== undefined && !connectionAllowsCalendarWrites(connection),
-    when: span && endDay && endDay !== span.first ? { ...span, endDay } : span,
+    // The end's own span pairs the shown end date with the true clock reading; the start span's
+    // endMinute can be the wrapped 1440 marker a clock never passed through.
+    when:
+      span && finish && finish.first !== span.first
+        ? { ...span, endDay: finish.first, endMinute: finish.startMinute ?? span.endMinute }
+        : span,
     place: record.place,
   };
 }

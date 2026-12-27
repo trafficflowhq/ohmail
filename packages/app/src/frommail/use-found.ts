@@ -19,6 +19,7 @@ import { usePressWhereOn } from "../frame/room.js";
 import { useFrame, useReport } from "../frame/commands.js";
 import { NONE } from "../host/index.js";
 import { useText, useTimeZone } from "../text/index.js";
+import { useResultText } from "../text/use-result-text.js";
 import { useCalendarDevice } from "../calsettings/device.js";
 import { useCalendarSettings } from "../calsettings/settings-read.js";
 import { useSources } from "../calendar/where.js";
@@ -99,7 +100,7 @@ function outOf(port: CalendarPort): Set<string> {
  */
 export function useAdd(port: CalendarPort, found: ReturnType<typeof useFound>) {
   const t = useText("frommail");
-  const e = useText("event");
+  const e = useResultText(useText("event"));
   const report = useReport();
   const [busy, setBusy] = useState(false);
   /* The newest reading, for the rows after the first press. */
@@ -124,15 +125,18 @@ export function useAdd(port: CalendarPort, found: ReturnType<typeof useFound>) {
         let heard: Awaited<ReturnType<typeof addFound>>;
         try {
           heard = await addFound(port, now, calendarId);
+        } catch {
+          return void report(e.current("refusal.unknown"));
         } finally {
           out.delete(row.id);
         }
         /* The refusal is the last thing said: a count said after it would replace it. */
-        if (heard.verdict?.kind === "refused") return void (heard.say !== null && report(e(heard.say)));
+        if (heard.verdict?.kind === "refused")
+          return void (heard.say !== null && report(e.current(heard.say)));
         if (heard.verdict?.kind === "taken") taken += 1;
       }
       if (taken > 1) report(t("addedMany", { count: taken }));
-      else if (taken === 1) report(e("taken.create"));
+      else if (taken === 1) report(e.current("taken.create"));
     } finally {
       setBusy(false);
     }

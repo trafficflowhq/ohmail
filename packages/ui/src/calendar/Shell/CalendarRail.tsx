@@ -69,6 +69,10 @@ export function CalendarRail({
       ) : null}
     </>
   );
+  /* One line for the shut fold: every account's warning, once each, in account order. */
+  const outage = calendars.open
+    ? ""
+    : [...new Set(calendars.accounts.map((a) => a.warning).filter(Boolean))].join(" ");
   const groups: ReactNode[] = [
     mini,
     places,
@@ -77,10 +81,10 @@ export function CalendarRail({
         kind="fold"
         expanded={calendars.open}
         status={
-          !calendars.open && calendars.accounts.some((a) => a.warning)
+          outage
             ? {
                 mark: <SaveMark kind="warn" />,
-                description: calendars.accounts.find((a) => a.warning)?.warning,
+                description: outage,
               }
             : undefined
         }
